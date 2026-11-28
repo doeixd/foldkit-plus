@@ -49,7 +49,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +2,359 on 2026-11-26 (CI read 236,063): metakit's core evaluator and judge grew with Sets,
 // Domain.Id/Ordinal and Pipeable/Inspectable, and foldkit-remote/sync gained IVM and Effect
 // integration. Ceiling: CI's reading plus ~400, rounded up.
-const CEILING = 236_500
+// +375 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+const CEILING = 236_900
 
 clientBudget({
   name: 'auth',

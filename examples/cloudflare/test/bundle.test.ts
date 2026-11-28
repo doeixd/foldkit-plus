@@ -40,7 +40,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // with Sets, Domain.Id/Ordinal and Pipeable/Inspectable, and foldkit-remote gained IVM fixes and
 // Effect Clock/Random integration. Ceiling: reading plus ~400, rounded up.
 // +9 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
-const CEILING = 233_000
+// +514 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+const CEILING = 233_600
 
 clientBudget({
   name: 'cloudflare',

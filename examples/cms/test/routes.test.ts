@@ -27,7 +27,8 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // evaluator/judge growth (Sets, Domain.Id/Ordinal, Pipeable/Inspectable) and foldkit-remote
 // IVM/Effect integration carried by the shared entry. Ceilings: CI's reading plus ~450, rounded up.
 // Studio +3 bytes over its last ceiling: MetaKit's W1 correctness fixes (2026-11-28).
-const CEILINGS = { studio: 382_600, site: 336_600 }
+// Studio +467 bytes over its last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+const CEILINGS = { studio: 383_100, site: 336_600 }
 
 /** Strings only the editor's code writes: its form control's kind, its toolbar's keys. */
 const EDITOR = ['RichTextInput', 'FormattingToolbarKeys']

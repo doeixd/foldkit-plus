@@ -61,7 +61,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // Domain.Id/Ordinal and Pipeable/Inspectable, and foldkit-remote gained IVM coverage/reparenting
 // fixes and Effect Clock integration. Ceiling: CI's reading plus ~400, rounded up.
 // +177 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
-const CEILING = 230_700
+// +370 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+const CEILING = 231_100
 
 clientBudget({
   name: 'entity',

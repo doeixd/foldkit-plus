@@ -22,7 +22,7 @@ This post explains why we are going a different way, and what we are building in
 2. **MetaKit UI** is the name we have chosen for the successor to Foldkit: a runtime and renderer of its own, built on MetaKit and Effect.
 3. **Foldkit Plus**, our set of packages that extend Foldkit, will then be rebuilt on MetaKit UI.
 
-All of it is work in progress, and you should read the rest with that in mind. MetaKit is unreleased, and the current work on it is fixing correctness defects that two independent reviews found. MetaKit UI is a design: there is no runtime yet. A written plan comes first, then one small application measured against the same application built idiomatically in Effect UI. Every code sample below that shows MetaKit UI is a sketch of a proposed API, and it will change. The order of work and its gates are in [the project's direction page](https://github.com/doeixd/foldkit-plus/blob/ui-polish/docs/direction.md).
+All of it is work in progress, and you should read the rest with that in mind. MetaKit is unreleased, and the current work on it is fixing correctness defects that two independent reviews found. MetaKit UI is a design: there is no runtime yet. A written plan comes first, then one small application measured against the same application built idiomatically in Effect UI. Every code sample below that shows MetaKit UI is a sketch of a proposed API, and it will change. The order of work and its gates are in [the project's direction page](https://github.com/doeixd/foldkit-plus/blob/main/docs/direction.md).
 
 The thesis is this. If an application keeps its own meaning (what each state change reads, writes and guarantees) in a form that tools can inspect, then one description can serve many purposes. Type checking, proofs, incremental computation, data fetching, offline operation, resuming a server-rendered page and developer tooling stop being separate problems. The information that solves one of them usually helps with the others.
 
@@ -193,7 +193,7 @@ The first half of this is not hypothetical. MetaKit today takes a Schema with an
 
 What does not exist yet is the rest of the picture: named states, invariants across the regions of an application, and a UI runtime whose every state change goes through such transitions. Those are aims of MetaKit UI.
 
-A proof is only worth something if it is about the program that runs. A fact about unbounded integers does not justify a rewrite over JavaScript's floating-point numbers. This is where most of this week's MetaKit work went. Arithmetic past the safe integer range is refused, not rounded. Postgres and SQLite disagree about `NaN` and about text holding a NUL character, so MetaKit refuses both instead of picking a side. A [generated test](https://github.com/doeixd/foldkit-plus/blob/ui-polish/packages/metakit/test/reader-agreement.test.ts) now holds three evaluators to the same answer on 2,000 random expressions.
+A proof is only worth something if it is about the program that runs. A fact about unbounded integers does not justify a rewrite over JavaScript's floating-point numbers. This is where most of this week's MetaKit work went. Arithmetic past the safe integer range is refused, not rounded. Postgres and SQLite disagree about `NaN` and about text holding a NUL character, so MetaKit refuses both instead of picking a side. A [generated test](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/test/reader-agreement.test.ts) now holds three evaluators to the same answer on 2,000 random expressions.
 
 Input from outside, authorisation, asynchronous Messages and plain TypeScript handlers still need run-time checks. The point is architectural: formal reasoning becomes an extension of the definitions the application already has. There is no second specification to keep in step by hand.
 
@@ -522,7 +522,7 @@ That is MetaKit UI, the successor to Foldkit we are working towards.
 ## Where to go next
 
 - **What can I run today?** MetaKit: start with its [README](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/README.md) and the [introduction](https://github.com/doeixd/foldkit-plus/blob/main/docs/blog/2026-11-26-introducing-metakit.md).
-- **What is the order of work, and what is known and unknown?** The [direction page](https://github.com/doeixd/foldkit-plus/blob/ui-polish/docs/direction.md) and the [MetaKit plan](https://github.com/doeixd/foldkit-plus/blob/ui-polish/docs/design/metakit-PLAN.md).
+- **What is the order of work, and what is known and unknown?** The [direction page](https://github.com/doeixd/foldkit-plus/blob/main/docs/direction.md) and the [MetaKit plan](https://github.com/doeixd/foldkit-plus/blob/main/docs/design/metakit-PLAN.md).
 - **What is the design of MetaKit UI?** The [successor RFC](https://github.com/doeixd/foldkit-plus/issues/612) and the [MetaKit RFC](https://github.com/doeixd/foldkit-plus/issues/598). One part of the successor RFC is out of date: MetaKit UI has its own runtime, and is not an adapter onto Effect UI.
 
 ## Further reading

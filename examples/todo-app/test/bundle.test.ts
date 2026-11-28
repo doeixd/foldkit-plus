@@ -40,7 +40,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // Domain.Id/Ordinal, Pipeable/Inspectable, nested folds) and foldkit-sync Effect tracing. Ceiling:
 // CI's reading plus ~500, rounded up.
 // +25 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
-const CEILING = 176_700
+// +185 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+const CEILING = 176_900
 
 clientBudget({
   name: 'todo-app',
