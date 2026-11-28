@@ -196,7 +196,7 @@ const proved = Verdict.isTrue(await Effect.runPromise(Prove.fn(netAvailable)))
 const available = await Effect.runPromise(
   Effect.gen(function* () {
     const interp = yield* Interpreter.Interpreter
-    return yield* interp.runFn(netAvailable, { balance: 500, reserved: 120 }, { checked: true })
+    return yield* interp.runFn(netAvailable, { balance: 500, reserved: 120 })
   }),
 )
 ```
@@ -204,7 +204,7 @@ const available = await Effect.runPromise(
 What happened:
 
 - `Prove.fn(netAvailable)` verifies in Z3 that `netAvailable` never overflows, always satisfies `NonNeg`, and always holds `result <= balance` whenever `reserved <= balance` (`proved === true`).
-- `interp.runFn(..., { checked: true })` validates the parameters, checks `where`, evaluates the body, checks `returns` and `ensures`, and returns `380` (omitting `checked` skips the extra contract checks for hot paths).
+- `interp.runFn(...)` validates the parameters, checks `where`, evaluates the body, checks `returns` and `ensures`, and returns `380` (`interp.eval(netAvailable.body, args)` runs the body alone, for hot paths).
 - Functions compose with `andThen`, `partial`, `ifElse`, and boolean combinators (`Fn.and`, `Fn.or`, `Fn.not`) while carrying their contracts forward.
 
 ## The rest of the toolkit
