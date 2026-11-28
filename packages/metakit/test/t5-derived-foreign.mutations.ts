@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: '{ ...spec.foreign, ...foreign }',
-        replace: '{ ...foreign, ...spec.foreign }',
+        find: '      if (given.has(key)) continue\n',
+        replace: '',
       },
     ],
     tests,
@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: '{ ...spec.foreign, ...foreign }',
-        replace: '{ ...foreign }',
+        find: '    ...(spec.foreign === undefined ? {} : { requires: spec.foreign }),\n',
+        replace: '',
       },
     ],
     tests,

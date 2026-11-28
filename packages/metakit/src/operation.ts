@@ -538,6 +538,8 @@ export interface Implementation<O extends AnyOperation = AnyOperation> {
   readonly op: O
   readonly key: string
   readonly entry: ForeignImplementation
+  /** A derived operation's definition-time table, which `implementations` brings along. */
+  readonly requires?: ForeignImplementations
 }
 
 /**
@@ -577,7 +579,10 @@ export type OperationImplementations = ForeignImplementations & {
 
 /**
  * Collect implementations under a `name` (used in reports and obligation names).
- * Refuses two implementations for the same `id@version`.
+ * Refuses two implementations for the same `id@version`. A derived operation's
+ * implementation brings along the implementations it was defined with, each
+ * under its own key unless the list gives that key, so an interpreter
+ * allowlist governs them like any other.
  */
 export const implementations = (
   name: string,
@@ -593,6 +598,30 @@ export const implementations = (
     }
     entries.set(item.key, item)
     table[item.key] = item.entry
+  }
+  // A definition-time table built with `implementations` already holds what
+  // its own derived operations brought, so one level reaches every depth.
+  const given = new Set(entries.keys())
+  for (const item of list) {
+    if (item.requires === undefined) continue
+    const requiredMeta: ImplementationsMeta | undefined = Object.hasOwn(
+      item.requires,
+      IMPLEMENTATIONS_META,
+    )
+      ? (item.requires as OperationImplementations)[IMPLEMENTATIONS_META]
+      : undefined
+    for (const [key, entry] of Object.entries(item.requires)) {
+      if (given.has(key)) continue
+      const brought = table[key]
+      if (brought !== undefined && brought !== entry) {
+        throw new Error(
+          `[metakit] Operation.implementations: derived operations in "${name}" were defined with two implementations of "${key}"; pass the one to use in the list.`,
+        )
+      }
+      table[key] = entry
+      const implementation = requiredMeta?.entries.get(key)
+      if (implementation !== undefined) entries.set(key, implementation)
+    }
   }
   Object.defineProperty(table, IMPLEMENTATIONS_META, {
     value: { name, entries } satisfies ImplementationsMeta,
@@ -653,6 +682,8 @@ export interface AnyDerivedOperation extends AnyOperation {
 /**
  * Define a named, versioned `Operation` backed by a canonical `Fn` body.
  * Validates that `paramOrder` names every parameter of `definition` once.
+ * Its `implementation` runs the body's inner operations only from the table
+ * it is evaluated with, which `Operation.implementations` fills from `foreign`.
  */
 export const derived = <
   const Id extends string,
@@ -672,7 +703,11 @@ export const derived = <
   readonly returns: R
   readonly nulls?: N
   readonly claims?: C
-  /** Optional foreign implementations needed if `definition.body` calls other foreign/derived ops. */
+  /**
+   * Implementations of the operations `definition.body` calls. The body runs
+   * only from the table it is evaluated with; `Operation.implementations`
+   * adds these to a table holding this operation's `implementation`.
+   */
   readonly foreign?: ForeignImplementations
 }): DerivedOperation<Id, V, OrderedParamSchemas<P, Order>, R, N, C, P, FR> => {
   if (
@@ -719,8 +754,9 @@ export const derived = <
     ...(spec.claims === undefined ? {} : { claims: spec.claims }),
   }) as Operation<Id, V, OrderedParamSchemas<P, Order>, R, N, C>
 
-  // The body runs its inner operations from the table it is evaluated with;
-  // the one given at definition fills only what that table lacks (T5).
+  // The body runs its inner operations only from the table it is evaluated
+  // with, so an interpreter allowlist governs them; `implementations` brings
+  // the definition-time table into that table (`requires`).
   const implementation: Implementation<Operation<Id, V, OrderedParamSchemas<P, Order>, R, N, C>> = {
     op,
     key: Node.foreignName(op.descriptor),
@@ -730,11 +766,12 @@ export const derived = <
         for (let i = 0; i < spec.paramOrder.length; i++) {
           env[spec.paramOrder[i]!] = values[i]
         }
-        const result = evalNode(spec.definition.body.node, env, { ...spec.foreign, ...foreign })
+        const result = evalNode(spec.definition.body.node, env, foreign)
         if (Node.isRefusal(result)) throw result
         return result
       },
     },
+    ...(spec.foreign === undefined ? {} : { requires: spec.foreign }),
   }
 
   return Object.assign(op, {

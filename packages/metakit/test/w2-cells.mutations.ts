@@ -1,0 +1,108 @@
+/**
+ * Mutations for the W2 cells: a derived operation's inner implementations,
+ * `Machine.each` and a postcondition, and what a guarded `Fn` call states.
+ * Run with: `pnpm mutate packages/metakit/test/w2-cells.mutations.ts`
+ */
+const allowlist = [
+  'packages/metakit/test/composition-table.test.ts',
+  'packages/metakit/test/t5-derived-foreign.test.ts',
+  'packages/metakit/test/w2-cells-allowlist.test.ts',
+]
+const guard = ['packages/metakit/test/w2-cells-guard.test.ts']
+
+export default [
+  {
+    name: 'a derived body merges its definition-time table again',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: 'const result = evalNode(spec.definition.body.node, env, foreign)',
+        replace:
+          'const result = evalNode(spec.definition.body.node, env, { ...spec.foreign, ...foreign })',
+      },
+    ],
+    tests: allowlist,
+  },
+  {
+    name: 'implementations skips a derived operation’s requirements',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: '    if (item.requires === undefined) continue\n',
+        replace: '    continue\n',
+      },
+    ],
+    tests: allowlist,
+  },
+  {
+    name: 'implementations lets a second brought implementation of one key win silently',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: 'if (brought !== undefined && brought !== entry) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests: allowlist,
+  },
+  {
+    name: 'Machine.each stops refusing a child postcondition',
+    edits: [
+      {
+        file: '../src/machine.ts',
+        find: '      Option.isSome((transition as Transition.Transition<Child, unknown, unknown, unknown>).ensures)\n',
+        replace: '      false\n',
+      },
+    ],
+    tests: ['packages/metakit/test/composition-table.test.ts'],
+  },
+  {
+    name: 'the guarded call drops the literal condition',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: 'rules: [...exact.rules.map(rule => rule.expr.node), ...literalRules(schema.ast, [])],',
+        replace: 'rules: exact.rules.map(rule => rule.expr.node),',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guarded call discharges isInt on a term that is not an integer',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: '    if (integerValued(value)) return []\n',
+        replace: '    return []\n',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guarded call stops discharging isInt on an operation with an integer result',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: "  (Node.$is('Call')(node) &&\n",
+        replace: '  (false &&\n',
+      },
+    ],
+    tests: ['packages/metakit/test/composition-table.test.ts'],
+  },
+  {
+    name: 'the guarded call drops a tagged union member’s checks',
+    edits: [{ file: '../src/fn.ts', find: '        tagged.push(plan)\n', replace: '' }],
+    tests: guard,
+  },
+  {
+    name: 'the guarded call no longer throws on a check it cannot state',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: '  const check = plan.unstated[0]\n  if (check === undefined) return\n',
+        replace: '  return\n  const check = plan.unstated[0]\n  if (check === undefined) return\n',
+      },
+    ],
+    tests: guard,
+  },
+]

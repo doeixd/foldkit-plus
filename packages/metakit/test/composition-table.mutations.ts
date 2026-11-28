@@ -91,8 +91,8 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: '{ ...spec.foreign, ...foreign }',
-        replace: '{ ...spec.foreign }',
+        find: 'const result = evalNode(spec.definition.body.node, env, foreign)',
+        replace: 'const result = evalNode(spec.definition.body.node, env, spec.foreign)',
       },
     ],
     tests,

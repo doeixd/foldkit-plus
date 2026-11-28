@@ -61,9 +61,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '    for (const [name, paramSchema] of paramEntries) {\n      const argNode = argNodes.get(name)!',
+        find: '    for (const { name, plan } of paramPlans) {\n      const argNode = argNodes.get(name)!',
         replace:
-          '    for (const [name, paramSchema] of [] as typeof paramEntries) {\n      const argNode = argNodes.get(name)!',
+          '    for (const { name, plan } of [] as typeof paramPlans) {\n      const argNode = argNodes.get(name)!',
       },
     ],
     tests,
@@ -84,9 +84,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '    if (Option.isSome(parts.returnSchema)) {\n      const retSchema = parts.returnSchema.value',
+        find: "    if (Option.isSome(returnPlan)) {\n      refuseUnstated(returnPlan.value, 'fn: returns')",
         replace:
-          '    if (false && Option.isSome(parts.returnSchema)) {\n      const retSchema = parts.returnSchema.value',
+          "    if (false && Option.isSome(returnPlan)) {\n      refuseUnstated(returnPlan.value, 'fn: returns')",
       },
     ],
     tests,

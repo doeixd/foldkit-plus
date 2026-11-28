@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/operation`: a derived operation runs its inner operations only from the table it is evaluated with; `Operation.implementations` brings along the implementations a derived operation was defined with, so an interpreter allowlist governs them. `Machine.each` refuses a child transition with `ensures`. A symbolic `Fn` call refuses at build a Schema check it cannot state (use `f.bare` for the unguarded body).
 - `@doeixd/metakit/language`: `Language.implement` and `implementSome` automatically use a derived operation's own `.implementation`, omit derived operation keys from the required argument type, and reject hand-written entries for derived operations at compile time and run time (#665).
 - `@doeixd/metakit/inspect`: `Inspect.fn` removes `hasWhere` (use `whereCount > 0`), changes `returns` to `Option<ReadonlyArray<FieldSpec>>` so struct returns list every field, emits scalar `returnsJsonSchema` directly instead of wrapping it in a `$` object, and counts `ensures` clauses carried in composition obligations (#670).
 - `@doeixd/metakit`: claim rewrites need evidence unless you pass `Expr.RewritePolicy.trusted`; `checkOperation` returns that evidence and `foreignEvidence` is removed; a `Fn` called inside an expression keeps its contracts (`f.bare` for the body alone); `Interpreter.runFn` always checks (#662, #667).

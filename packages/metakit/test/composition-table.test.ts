@@ -22,9 +22,8 @@
  *   and a keyed list element is not a row.
  * - `Fn.implies` is `or(not(f), g)`, covered by those rows.
  *
- * Failing cells (`it.fails`, each with its defect beside it):
- * `Operation.derived` allowlist with a definition-time table, and
- * `Machine.each` postcondition.
+ * `Machine.each` postcondition is kept by refusal: `Machine.each` throws at
+ * definition on a child transition with `ensures` rather than drop it.
  */
 import { Effect, Exit, Layer, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -229,8 +228,8 @@ const fnContracts: ReadonlyArray<FnContract> = [
       .body(({ x, k }) => Num.sub(x, Num.add(k, 10))),
     intKeeps: 25,
     intBreaks: 5,
-    // A rule the guarded call can state: it drops a Literal type and unread
-    // checks such as `isInt` from the part itself (reported, not a combinator cell).
+    // A rule written with `Expr.refine`; a literal return type is the guard's
+    // own cell (`w2-cells-guard.test.ts`), not a combinator's.
     bool: Fn.params({ x: Schema.Int })
       .returns(Expr.refine<typeof Schema.Boolean>($ => Eq.is($, true))(Schema.Boolean))
       .body(({ x }) => Ord.gte(x, 0)),
@@ -417,6 +416,7 @@ const bundledWithAdd = Operation.implementations(
   viaAddBundled.implementation,
   Operation.implement(add, (a, b) => Math.min(1000, a + b)),
 )
+const bundledAlone = Operation.implementations('bundled', viaAddBundled.implementation)
 
 const sumAt = sum(xFlags, 1)
 const sumExpanded = Operation.expandDerived(sumAt, [sum])
@@ -494,16 +494,21 @@ describe('composition table: Operation.derived', () => {
     expect(Exit.isSuccess(await run(['table.viaAdd@1', 'table.add@1']))).toBe(true)
   })
 
-  // Defect: the implementation given at definition (`foreign`) fills what the
-  // sandboxed table lacks, so an allowlist that excludes `table.add@1` still
-  // runs it inside the derived body (6, not a refusal). Fixing it needs the
-  // allowlist to reach the derived body or definition-time tables to go.
-  it.fails('Operation.derived keeps allowlist when its definition bundles an implementation', async () => {
-    const run = (allowed: ReadonlyArray<string>) =>
-      sandboxed(allowed, bundledWithAdd, Interpreter.evalExpr(viaAddBundled(xFlags), { x: 5 }))
-    expect(Exit.isFailure(await run(['table.viaAddBundled@1']))).toBe(true)
-    expect(Exit.isSuccess(await run(['table.viaAddBundled@1', 'table.add@1']))).toBe(true)
-  })
+  // The body runs only from the evaluating table; `Operation.implementations`
+  // brings the definition-time `add` along under its own key, which the
+  // allowlist filters like any other.
+  it.each([
+    { table: 'with add given', foreign: bundledWithAdd },
+    { table: 'with add brought along', foreign: bundledAlone },
+  ])(
+    'Operation.derived keeps allowlist when its definition bundles an implementation ($table)',
+    async ({ foreign }) => {
+      const run = (allowed: ReadonlyArray<string>) =>
+        sandboxed(allowed, foreign, Interpreter.evalExpr(viaAddBundled(xFlags), { x: 5 }))
+      expect(Exit.isFailure(await run(['table.viaAddBundled@1']))).toBe(true)
+      expect(Exit.isSuccess(await run(['table.viaAddBundled@1', 'table.add@1']))).toBe(true)
+    },
+  )
 })
 
 describe('composition table: Operation.expandDerived', () => {
@@ -718,6 +723,13 @@ const Bump = Transition.make({
   apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
   ensures: ({ state, next }) => Ord.gt(next.n, state.n),
 })
+/** The same step without a postcondition, which every lift (`Machine.each` too) takes. */
+const BumpPlain = Transition.make({
+  state: Counter,
+  input: ByInput,
+  when: ({ state, input }) => Ord.lte(Num.add(state.n, input.by), 100),
+  apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
+})
 /** The same step with a postcondition it breaks. */
 const BumpLying = Transition.make({
   state: Counter,
@@ -825,13 +837,13 @@ const tallies = { items: [{ id: 'a', meta: { hits: 5 } }] }
 
 describe('composition table: Machine.lift, Machine.each, Transition.lift', () => {
   it.each(lifts)('$name keeps precondition', ({ step }) => {
-    expect(step(Bump, 5, 5)).toEqual(Result.succeed(10))
-    expect(step(Bump, 95, 10)).toMatchObject({ failure: { why: { _tag: 'Guard' } } })
+    expect(step(BumpPlain, 5, 5)).toEqual(Result.succeed(10))
+    expect(step(BumpPlain, 95, 10)).toMatchObject({ failure: { why: { _tag: 'Guard' } } })
   })
 
   it.each(lifts)('$name keeps parameter Schema', ({ step }) => {
-    expect(step(Bump, 5, 10)).toEqual(Result.succeed(15))
-    expect(step(Bump, 5, 11)).toMatchObject({ failure: { why: { _tag: 'Input' } } })
+    expect(step(BumpPlain, 5, 10)).toEqual(Result.succeed(15))
+    expect(step(BumpPlain, 5, 11)).toMatchObject({ failure: { why: { _tag: 'Input' } } })
   })
 
   it.each(lifts.filter(lift => lift.name !== 'Machine.each'))(
@@ -842,21 +854,18 @@ describe('composition table: Machine.lift, Machine.each, Transition.lift', () =>
     },
   )
 
-  // Defect: `Machine.each` gives every lifted transition `ensures: none`, so a
-  // child's postcondition is dropped. `Prove.transition` cannot show it either
-  // way: it answers Unknown for both (it cannot lower the `rows.any` guard).
-  // Read here as the lifted postcondition over one step of the list.
-  it.fails('Machine.each keeps postcondition', () => {
-    const env = {
-      state: { items: [{ id: 'a', n: 5 }] },
-      input: { by: 5, id: 'a' },
-      supplied: {},
-      next: { items: [{ id: 'a', n: 10 }] },
-    }
-    const holds = (tr: ChildStep) =>
-      Option.map(eachAt(tr).ensures, ensures => Expr.evalResult(ensures, env))
-    expect(holds(Bump)).toEqual(Option.some(Result.succeed(true)))
-    expect(holds(BumpLying)).toEqual(Option.some(Result.succeed(false)))
+  // `Machine.each` cannot lift a child's postcondition over the element it
+  // touched yet, so it refuses the child rather than drop the postcondition.
+  it('Machine.each keeps postcondition', () => {
+    expect(() => eachAt(Bump)).toThrow(/Machine\.each: transition "tr" has a postcondition/)
+    expect(() => eachAt(BumpLying)).toThrow(/cannot carry a postcondition yet/)
+    expect(eachAt(BumpPlain).ensures).toEqual(Option.none())
+    expect(
+      Result.map(
+        Transition.step(eachAt(BumpPlain), { items: [{ id: 'a', n: 5 }] }, { by: 5, id: 'a' }),
+        ({ state }) => state.items[0]!.n,
+      ),
+    ).toEqual(Result.succeed(10))
   })
 
   it('Machine.each (nested write) keeps implementations table', () => {

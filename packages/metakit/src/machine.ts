@@ -552,7 +552,8 @@ const liftEachTransition = <Outer, Child, K extends string>(
  * Lift every transition of a child `machine` over a keyed list `list`: each
  * transition's input gains `{ [key]: Child[K] }`, targeting the element(s)
  * whose `key` field equals that input value. Refuses at definition time if
- * `Child`'s schema has no property `key`.
+ * `Child`'s schema has no property `key`, or if a child transition has
+ * `ensures`: a postcondition is not lifted over the element yet, and is not dropped.
  */
 export const each = <
   Outer,
@@ -569,6 +570,15 @@ export const each = <
     throw new Error(
       `[metakit] Machine.each: the element of "${Path.format(list.segments)}" has no key field "${key}"; give the field each element is identified by.`,
     )
+  }
+  for (const [tag, transition] of Object.entries(child.transitions)) {
+    if (
+      Option.isSome((transition as Transition.Transition<Child, unknown, unknown, unknown>).ensures)
+    ) {
+      throw new Error(
+        `[metakit] Machine.each: transition "${tag}" has a postcondition (ensures), and each cannot carry a postcondition yet; lift that transition without one, or lift it with Machine.lift over one child.`,
+      )
+    }
   }
   return {
     transitions: Object.fromEntries(
