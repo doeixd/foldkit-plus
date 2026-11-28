@@ -29,7 +29,7 @@ const integerOps: ReadonlySet<string> = new Set<Node.CoreOpId>([
   'null.coalesce',
 ])
 
-/** Whether `node` is an integer whatever the row holds, and reads the row. */
+/** Whether `node` reads the row and yields a safe integer, null, or a refusal under its path Schemas. */
 export const isIntegerTerm = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: () => false,
@@ -55,17 +55,17 @@ export const isIntegerTerm = (node: Node.Node): boolean =>
   })
 
 export const isIntegerLiteral = (node: Node.Node): boolean =>
-  Node.$is('Lit')(node) && typeof node.value === 'number' && Number.isInteger(node.value)
+  Node.$is('Lit')(node) && typeof node.value === 'number' && Number.isSafeInteger(node.value)
 
 /**
- * Whether `node` always evaluates to an integer, null, or a refusal — including
+ * Whether `node` always evaluates to a safe integer, null, or a refusal, including
  * constant integer expressions (`9000 + 9000`) and conditional branches mixing
  * integer terms with integer literals. Used to discharge `effect/schema/isInt`
  * during derived-operation expansion without relaxing `isIntegerTerm` for SQL.
  */
 export const isAlwaysInteger = (node: Node.Node): boolean =>
   Node.$match(node, {
-    Lit: ({ value }) => value === null || (typeof value === 'number' && Number.isInteger(value)),
+    Lit: literal => literal.value === null || isIntegerLiteral(literal),
     Path: ({ ast }) => Option.isSome(ast) && isIntAst(ast.value),
     Call: ({ op, args }) =>
       op.id === 'str.len' ||

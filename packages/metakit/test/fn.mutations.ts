@@ -52,8 +52,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '  assertNoOpaque(node)\n  const argNodes = new Map<string, Node.Node>()',
-        replace: '  void node\n  const argNodes = new Map<string, Node.Node>()',
+        find: 'const substituteArgNodes = (\n  node: Node.Node,\n  argNodes: ReadonlyMap<string, Node.Node>,\n): Node.Node => {\n  assertNoOpaque(node)',
+        replace:
+          'const substituteArgNodes = (\n  node: Node.Node,\n  argNodes: ReadonlyMap<string, Node.Node>,\n): Node.Node => {',
       },
     ],
     tests: ['packages/metakit/test/fn.test.ts'],

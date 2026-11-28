@@ -60,9 +60,14 @@ export default [
     name: 'the guarded call drops the literal condition',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: 'rules: [...exact.rules.map(rule => rule.expr.node), ...literalRules(schema.ast, [])],',
-        replace: 'rules: exact.rules.map(rule => rule.expr.node),',
+        file: '../src/ops/guard.ts',
+        find: '      compare(inOp, target, candidates),\n',
+        replace: '',
+      },
+      {
+        file: '../src/ops/guard.ts',
+        find: '      ? target => [compare(isOp, target, ast.literal)]',
+        replace: '      ? () => []',
       },
     ],
     tests: guard,
@@ -91,16 +96,22 @@ export default [
   },
   {
     name: 'the guarded call drops a tagged union member’s checks',
-    edits: [{ file: '../src/fn.ts', find: '        tagged.push(plan)\n', replace: '' }],
+    edits: [
+      {
+        file: '../src/ops/guard.ts',
+        find: '      compare(inOp, tag, values),\n      ...members.flatMap',
+        replace: '      compare(inOp, tag, values),\n      ...members.slice(0, 0).flatMap',
+      },
+    ],
     tests: guard,
   },
   {
     name: 'the guarded call no longer throws on a check it cannot state',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '  const check = plan.unstated[0]\n  if (check === undefined) return\n',
-        replace: '  return\n  const check = plan.unstated[0]\n  if (check === undefined) return\n',
+        file: '../src/ops/guard.ts',
+        find: '      if (unread !== undefined) throw new UnstatedGuard(unread.describe, at)\n',
+        replace: '',
       },
     ],
     tests: guard,

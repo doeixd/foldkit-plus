@@ -49,9 +49,8 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: "      if (Node.$is('Lit')(argNode)) {\n        Schema.decodeUnknownSync(paramSchema as unknown as Schema.Codec<unknown>)(argNode.value)\n      }",
-        replace:
-          "      if (false && Node.$is('Lit')(argNode)) {\n        Schema.decodeUnknownSync(paramSchema as unknown as Schema.Codec<unknown>)(argNode.value)\n      }",
+        find: '        argNodes.set(name, Node.Lit({ value: decode(argNode.value) }))',
+        replace: '        argNodes.set(name, argNode)',
       },
     ],
     tests,
@@ -61,9 +60,8 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '    for (const { name, plan } of paramPlans) {\n      const argNode = argNodes.get(name)!',
-        replace:
-          '    for (const { name, plan } of [] as typeof paramPlans) {\n      const argNode = argNodes.get(name)!',
+        find: '      argNodes.set(name, argNode)\n      const contract =',
+        replace: '      argNodes.set(name, argNode)\n      continue\n      const contract =',
       },
     ],
     tests,
@@ -84,9 +82,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: "    if (Option.isSome(returnPlan)) {\n      refuseUnstated(returnPlan.value, 'fn: returns')",
+        find: "    if (Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns')) {",
         replace:
-          "    if (false && Option.isSome(returnPlan)) {\n      refuseUnstated(returnPlan.value, 'fn: returns')",
+          "    if (false && Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns')) {",
       },
     ],
     tests,

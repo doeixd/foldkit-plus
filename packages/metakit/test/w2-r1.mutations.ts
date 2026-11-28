@@ -1,0 +1,138 @@
+const guard = ['packages/metakit/test/w2-r1-guard.test.ts']
+const expansion = ['packages/metakit/test/w2-r1-expansion.test.ts']
+
+export default [
+  {
+    name: 'the guard drops tagged union membership',
+    edits: [
+      {
+        file: '../src/ops/guard.ts',
+        find: '      compare(inOp, tag, values),\n',
+        replace: '',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guard drops required field presence',
+    edits: [
+      {
+        file: '../src/ops/guard.ts',
+        find: '        return [isNotNullNode(field), ...rules]',
+        replace: '        return rules',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guard accepts a required nullable field it cannot check for presence',
+    edits: [
+      {
+        file: '../src/ops/guard.ts',
+        find: '        if (!optional && plan.nullable) {',
+        replace: '        if (false && !optional && plan.nullable) {',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guard drops the element fold',
+    edits: [
+      {
+        file: '../src/ops/guard.ts',
+        find: "      return [rowsOver('every', target, { each, where })]",
+        replace: '      return []',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guard ignores an unread element check',
+    edits: [
+      {
+        file: '../src/ops/guard.ts',
+        find: "          const rules = member.conditions(value, terms, [...at, '*'])",
+        replace: '          const rules = []',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'expansion omits literal parameter guards',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: '          for (const [i, plan] of argPlans.entries()) {',
+        replace: '          for (const [i, plan] of argPlans.slice(0, 0).entries()) {',
+      },
+    ],
+    tests: expansion,
+  },
+  {
+    name: 'expansion drops an unused argument that may refuse',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: '          } else {\n            return Node.Call({ op, args: expandedArgs })\n          }',
+        replace: '          }',
+      },
+    ],
+    tests: expansion,
+  },
+  {
+    name: 'ensures leaves a whole params read in the caller environment',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: '      if (head === undefined) {\n        const entries: Array<readonly [string, unknown]> = []',
+        replace:
+          '      if (head === undefined) return Option.none()\n      {\n        const entries: Array<readonly [string, unknown]> = []',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guard requires a non-null optional parameter',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: '      if (!optional && !plan.nullable) {',
+        replace: '      if (!plan.nullable) {',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guard substitutes the encoded literal',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: '        argNodes.set(name, Node.Lit({ value: decode(argNode.value) }))',
+        replace: '        decode(argNode.value)\n        argNodes.set(name, argNode)',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'the guard silently accepts a transformed symbolic argument',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: '      if (needsDecoding) {',
+        replace: '      if (false && needsDecoding) {',
+      },
+    ],
+    tests: guard,
+  },
+  {
+    name: 'guards discharge isInt for unsafe integer literals',
+    edits: [
+      {
+        file: '../src/ops/integerTerm.ts',
+        find: 'Number.isSafeInteger(node.value)',
+        replace: 'Number.isInteger(node.value)',
+      },
+    ],
+    tests: [...guard, ...expansion],
+  },
+]

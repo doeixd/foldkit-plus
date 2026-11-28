@@ -31,8 +31,9 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: '        for (const rule of resultExact.rules) {',
-        replace: '        for (const rule of [] as typeof resultExact.rules) {',
+        find: 'for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, [])) {',
+        replace:
+          'for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, []).slice(0, 0)) {',
       },
     ],
     tests,
@@ -42,9 +43,8 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: '        for (let i = 0; i < argExact.length; i++) {\n          const argNode = expandedArgs[i]!',
-        replace:
-          '        for (let i = 0; i < 0; i++) {\n          const argNode = expandedArgs[i]!',
+        find: 'conditions.push({ cond: ownNulls ? allowNull(argNode, cond) : cond, contract })',
+        replace: 'void cond',
       },
     ],
     tests,
@@ -54,8 +54,16 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: '        if (!canDischargeUnread(resultExact.unread, expandedBody)) {',
-        replace: '        if (false && !canDischargeUnread(resultExact.unread, expandedBody)) {',
+        find: `          for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, [])) {
+            conditions.push({ cond: allowNull(expandedBody, cond), contract: \`\${key}: result\` })
+          }`,
+        replace: `          try {
+            for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, [])) {
+              conditions.push({ cond: allowNull(expandedBody, cond), contract: \`\${key}: result\` })
+            }
+          } catch (error) {
+            if (!(error instanceof UnstatedGuard)) throw error
+          }`,
       },
     ],
     tests,

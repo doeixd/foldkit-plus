@@ -102,8 +102,9 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: 'for (const rule of resultExact.rules) {',
-        replace: 'for (const rule of resultExact.rules.slice(0, 0)) {',
+        find: 'for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, [])) {',
+        replace:
+          'for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, []).slice(0, 0)) {',
       },
     ],
     tests,

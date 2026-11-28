@@ -116,6 +116,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/fn`, `@doeixd/metakit/operation`: a guarded `Fn` call and a guarded expansion refuse exactly where the checked call does for union membership, collection elements, optional keys, decoded literals, the whole `params` in `ensures`, safe integers, and unused arguments that may refuse. If the guard cannot state a check, building the call throws or expansion keeps the call.
 - `@doeixd/metakit`: the prepared interpreter reads a `-0` as `0` and refuses a `Match` over a value JSON cannot write as `unmatched`, as evaluation does (#676), and `Expr.judge` no longer takes part of a `Schema.Record` for the whole of it (#677).
 - `@doeixd/metakit/conformance`, `@doeixd/metakit/operation`: `checkOperation` now checks `claims.total` over the sampled argument pools (rejecting refusals and null results for non-null arguments of strict operations), emits `'tested'` rewrite evidence when it holds, `lawObligations` collects `total` obligations, and `Operation.describe` / `Operation.compare` include `total` (#666).
 - `@doeixd/metakit/operation`: `Operation.expandDerived` keeps the refusals of the call it replaces, and leaves a call unexpanded where it cannot state a check (#661).

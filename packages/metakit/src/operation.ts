@@ -8,15 +8,16 @@
  * Schemas so every claim's domain is enforced at run time.
  */
 import { Equal, Option, Schema, SchemaAST } from 'effect'
-import { rulesOfExact, type UnreadCheck } from './expr.js'
 import type { Fn, ParamSchemas, ReturnCarrier } from './fn.js'
 import * as Node from './node.js'
 import { orOp } from './ops/bool.js'
-import { toNode, wrap, type ExprInput, type NullOf } from './ops/core.js'
+import { isExpr, toNode, wrap, type ExprInput, type NullOf } from './ops/core.js'
 import { evalNode, type ForeignImplementation, type ForeignImplementations } from './ops/eval.js'
-import { guardedBy, type GuardCondition } from './ops/guard.js'
+import { allowNull, guardedBy, guardPlan, UnstatedGuard, type GuardCondition } from './ops/guard.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
+import { cannotRefuse } from './ops/kind.js'
 import { isNullOp } from './ops/null.js'
+import { readsOfNode } from './ops/reads.js'
 export { applyForeign } from './ops/eval.js'
 import type { Expr } from './path.js'
 
@@ -783,42 +784,59 @@ export const derived = <
 
 const DEFAULT_MAX_DERIVED_NODES = 10_000
 
-const canDischargeUnread = (unread: ReadonlyArray<UnreadCheck>, target: Node.Node): boolean =>
-  unread.every(
-    check =>
-      check.at.length === 0 &&
-      Option.exists(check.id, id => id === 'effect/schema/isInt') &&
-      isAlwaysInteger(target),
-  )
-
 const substituteRuleTarget = (ruleNode: Node.Node, target: Node.Node): Node.Node =>
-  Node.substitutePaths(ruleNode, segments =>
-    segments.length === 0 ? Option.some(target) : Option.none(),
-  )
-
-const allowNullRule = (target: Node.Node, cond: Node.Node): Node.Node =>
-  Node.Call({
-    op: orOp,
-    args: [Node.Call({ op: isNullOp, args: [target] }), cond],
+  Node.substitutePaths(ruleNode, segments => {
+    if (segments.length === 0) return Option.some(target)
+    throw new UnstatedGuard('projection from a scalar operation value', segments)
   })
+
+const operationGuardTerms = {
+  project: substituteRuleTarget,
+  integer: (target: Node.Node): ReadonlyArray<Node.Node> => {
+    if (isAlwaysInteger(target)) return []
+    throw new UnstatedGuard('effect/schema/isInt', [])
+  },
+}
+
+const readParameters = (definition: AnyDerivedOperation['definition']): ReadonlySet<string> => {
+  if (!('body' in definition) || !isExpr(definition.body)) return new Set()
+  return new Set(
+    Option.getOrElse(readsOfNode(definition.body.node), () => []).flatMap(([head]) =>
+      head === undefined ? [] : [head],
+    ),
+  )
+}
+
+const anyNull = (args: ReadonlyArray<Node.Node>): Node.Node =>
+  args
+    .map<Node.Node>(value => Node.Call({ op: isNullOp, args: [value] }))
+    .reduce((left, right) => Node.Call({ op: orOp, args: [left, right] }))
 
 /**
  * Symbolically expand calls to any `DerivedOperation` in `ops` using their
  * canonical `Fn` definitions, preserving argument and result Schema refusals
  * and strict null propagation so SQL, Tier 3, and Z3 readers can lower and
- * verify them directly. Calls whose argument or result Schemas carry checks
- * that cannot be stated or discharged stay unexpanded. Detects cyclic
- * expansions and enforces `maxNodes`.
+ * verify them directly. Literal parameter types become equality or
+ * membership checks. Calls stay unexpanded when a check cannot be stated
+ * or discharged, or when the body ignores an argument that may refuse.
+ * Detects cyclic expansions and enforces `maxNodes`.
  */
 export const expandDerived = <Env, A>(
   expr: Expr<Env, A>,
   ops: ReadonlyArray<AnyDerivedOperation>,
   options?: { readonly maxNodes?: number },
 ): Expr<Env, A> => {
-  const byKey = new Map<string, AnyDerivedOperation>()
-  for (const op of ops) {
-    byKey.set(Node.foreignName(op.descriptor), op)
-  }
+  const byKey = new Map(
+    ops.map(op => [
+      Node.foreignName(op.descriptor),
+      {
+        derivedOp: op,
+        reads: readParameters(op.definition),
+        args: op.descriptor.args.map(guardPlan),
+        result: guardPlan(op.descriptor.result),
+      },
+    ]),
+  )
   if (byKey.size === 0) return expr
   const maxNodes = options?.maxNodes ?? DEFAULT_MAX_DERIVED_NODES
   let budget = 0
@@ -836,8 +854,9 @@ export const expandDerived = <Env, A>(
         const expandedArgs = args.map(arg => expandNode(arg, active))
         if (!Node.isForeign(op)) return Node.Call({ op, args: expandedArgs })
         const key = Node.foreignName(op)
-        const derivedOp = byKey.get(key)
-        if (derivedOp === undefined) return Node.Call({ op, args: expandedArgs })
+        const entry = byKey.get(key)
+        if (entry === undefined) return Node.Call({ op, args: expandedArgs })
+        const { derivedOp, reads, args: argPlans, result: resultPlan } = entry
         if (active.has(key)) {
           throw new Error(
             `[metakit] Operation.expandDerived: cyclic derived operation expansion detected at "${key}"`,
@@ -848,64 +867,52 @@ export const expandDerived = <Env, A>(
             `[metakit] Operation.expandDerived: "${key}" expected ${derivedOp.paramOrder.length} argument(s), got ${expandedArgs.length}`,
           )
         }
-        const argRecord: Record<string, Expr<never, unknown>> = {}
-        for (let i = 0; i < derivedOp.paramOrder.length; i++) {
-          argRecord[derivedOp.paramOrder[i]!] = wrap(expandedArgs[i]!)
+        const riskyReads: Array<Node.Node> = []
+        for (const [index, arg] of expandedArgs.entries()) {
+          if (cannotRefuse(arg)) continue
+          if (reads.has(derivedOp.paramOrder[index]!)) {
+            riskyReads.push(arg)
+          } else {
+            return Node.Call({ op, args: expandedArgs })
+          }
         }
+        const argRecord = Object.fromEntries(
+          derivedOp.paramOrder.map((name, index) => [name, wrap(expandedArgs[index]!)]),
+        )
         const inlined = derivedOp.definition.bare(argRecord as never).node
         const nextActive = new Set(active)
         nextActive.add(key)
         const expandedBody = expandNode(inlined, nextActive)
 
-        const argSchemas = derivedOp.descriptor.args
-        const resultSchema = derivedOp.descriptor.result
-        const argExact = argSchemas.map(schema => rulesOfExact(schema))
-        const resultExact = rulesOfExact(resultSchema)
-
-        for (let i = 0; i < argExact.length; i++) {
-          if (!canDischargeUnread(argExact[i]!.unread, expandedArgs[i]!)) {
-            return Node.Call({ op, args: expandedArgs })
+        const conditions: Array<GuardCondition> = []
+        const ownNulls = derivedOp.descriptor.nulls === 'own'
+        try {
+          for (const [i, plan] of argPlans.entries()) {
+            const argNode = expandedArgs[i]!
+            const contract = `${key}: argument ${i + 1}`
+            for (const cond of plan.conditions(argNode, operationGuardTerms, [])) {
+              conditions.push({ cond: ownNulls ? allowNull(argNode, cond) : cond, contract })
+            }
           }
-        }
-        if (!canDischargeUnread(resultExact.unread, expandedBody)) {
+          for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, [])) {
+            conditions.push({ cond: allowNull(expandedBody, cond), contract: `${key}: result` })
+          }
+        } catch (error) {
+          if (!(error instanceof UnstatedGuard)) throw error
           return Node.Call({ op, args: expandedArgs })
         }
 
-        const conditions: Array<GuardCondition> = []
-        const ownNulls = derivedOp.descriptor.nulls === 'own'
-        for (let i = 0; i < argExact.length; i++) {
-          const argNode = expandedArgs[i]!
-          const contract = `${key}: argument ${i + 1}`
-          for (const rule of argExact[i]!.rules) {
-            const cond = substituteRuleTarget(rule.expr.node, argNode)
-            conditions.push({
-              cond: ownNulls ? allowNullRule(argNode, cond) : cond,
-              contract,
-            })
-          }
-        }
-        for (const rule of resultExact.rules) {
-          const cond = substituteRuleTarget(rule.expr.node, expandedBody)
-          conditions.push({
-            cond: allowNullRule(expandedBody, cond),
-            contract: `${key}: result`,
-          })
-        }
-
         const guardedBody = guardedBy(conditions, expandedBody)
-        if (derivedOp.descriptor.nulls === 'strict' && expandedArgs.length > 0) {
-          let anyNull: Node.Node = Node.Call({ op: isNullOp, args: [expandedArgs[0]!] })
-          for (let i = 1; i < expandedArgs.length; i++) {
-            anyNull = Node.Call({
-              op: orOp,
-              args: [anyNull, Node.Call({ op: isNullOp, args: [expandedArgs[i]!] })],
-            })
-          }
+        if (!ownNulls && expandedArgs.length > 0) {
           return Node.If({
-            cond: anyNull,
+            cond: anyNull(expandedArgs),
             then: Node.Lit({ value: null }),
             otherwise: guardedBody,
           })
+        }
+        if (riskyReads.length > 0) {
+          // Even a parameter read by the body may sit in an untaken branch.
+          return Node.If({ cond: anyNull(riskyReads), then: guardedBody, otherwise: guardedBody })
         }
         return guardedBody
       },

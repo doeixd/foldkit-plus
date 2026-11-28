@@ -13,11 +13,19 @@ import * as Node from './node.js'
 import { currentEach } from './ops/arr.js'
 import * as Bool from './ops/bool.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput } from './ops/core.js'
-import { remOp } from './ops/divRem.js'
-import * as Eq from './ops/eq.js'
-import { guardedBy, type GuardCondition } from './ops/guard.js'
+import {
+  allowNull,
+  conjoin,
+  guardedBy,
+  guardPlan,
+  integerConditions,
+  isIntCheck,
+  isNotNullNode,
+  UnstatedGuard,
+  type GuardCondition,
+} from './ops/guard.js'
 import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
-import { coalesceOp, isNullOp } from './ops/null.js'
+import { coalesceOp } from './ops/null.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor, SchemaOf } from './path.js'
 
@@ -35,6 +43,10 @@ export type ParamPaths<P extends ParamSchemas> = {
 /** Argument inputs accepted when calling a `Fn` symbolically inside an expression. */
 export type ArgInputs<P extends ParamSchemas> = {
   readonly [K in keyof P]: ExprInput<never, Path.Read<P[K]['Type']>>
+}
+
+type GuardedArgInputs<P extends ParamSchemas> = {
+  readonly [K in keyof P]: ExprType<never, Path.Read<P[K]['Type']>> | P[K]['Encoded']
 }
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
@@ -147,12 +159,13 @@ export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pi
  * A callable, inspectable, verifiable MetaKit function.
  *
  * - **Symbolic call (`fn(args)`)**: substitutes `args` into `body` under a
- *   refusing guard enforcing parameter Schemas and non-nullness, `where`,
- *   `returns`, and `ensures` (decoding literal arguments at build time).
- *   A Schema check the guard cannot state (anything but the numeric bounds,
- *   `Expr.refine`, literal types, `isInt`, and these inside the members of a
- *   union told apart by `_tag`) makes the call throw at build.
- *   Use `fn.bare(args)` for the unguarded substituted body.
+ *   refusing guard for the parameter Schemas, `where`, `returns`, and `ensures`.
+ *   Pass literal arguments in their encoded form. The call decodes them at
+ *   build time and substitutes the decoded values. A missing optional key
+ *   reads as null. Building the call throws for a check it cannot express,
+ *   including a symbolic argument that needs decoding or a read of all
+ *   `params` in `ensures` with any symbolic argument. Use `fn.bare(args)`
+ *   for the unguarded substituted body.
  * - **Direct runtime (`fn.run(args)`)**: runs `fn.runChecked(args)` and throws
  *   `FnContractError` on contract violation.
  * - **Checked runtime (`fn.runChecked(args)`)**: validates `params`, `where`,
@@ -170,8 +183,8 @@ export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
   readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
   /** Scoped intermediate contract obligations preserved across composition. */
   readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>
-  /** Guarded symbolic call: decodes literal arguments and guards `body` with parameter Schemas, `where`, `returns`, and `ensures`; throws at build on a Schema check it cannot state. */
-  <Args extends ArgInputs<P>>(args: Args): ExprType<MergedArgEnv<Args>, R>
+  /** Accepts encoded literals and symbolic arguments. Builds the guarded body or throws when it cannot express a check. */
+  <Args extends GuardedArgInputs<P>>(args: Args): ExprType<MergedArgEnv<Args>, R>
   /** Unguarded symbolic call: substitutes argument expressions directly into `body` without contract guards. */
   readonly bare: <Args extends ArgInputs<P>>(
     args: Args,
@@ -520,7 +533,6 @@ const substituteArgs = (
   paramNames: ReadonlySet<string>,
   args: Readonly<Record<string, unknown>>,
 ): Node.Node => {
-  assertNoOpaque(node)
   const argNodes = new Map<string, Node.Node>()
   for (const name of paramNames) {
     if (!Object.hasOwn(args, name)) {
@@ -528,6 +540,14 @@ const substituteArgs = (
     }
     argNodes.set(name, toNode(args[name]))
   }
+  return substituteArgNodes(node, argNodes)
+}
+
+const substituteArgNodes = (
+  node: Node.Node,
+  argNodes: ReadonlyMap<string, Node.Node>,
+): Node.Node => {
+  assertNoOpaque(node)
   const outerEach = currentEach()
   const avoided = new Set(collectRootSegments(argNodes.values()))
   if (outerEach !== Node.EACH) avoided.add(outerEach)
@@ -544,31 +564,11 @@ const substituteArgs = (
   })
 }
 
-const conjoin = (nodes: ReadonlyArray<Node.Node>): Node.Node => {
-  if (nodes.length === 0) return Node.Lit({ value: true })
-  let acc = nodes[0]!
-  for (let i = 1; i < nodes.length; i++) {
-    acc = Node.Call({ op: Bool.andOp, args: [acc, nodes[i]!] })
-  }
-  return acc
-}
-
 const assertReturnSchemaUnset = (returnSchema: Option.Option<Schema.Top>): void => {
   if (Option.isSome(returnSchema)) {
     throw new Error('[metakit/fn] a return Schema is already set')
   }
 }
-
-const admitsNull = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNull(ast) ||
-  SchemaAST.isUndefined(ast) ||
-  SchemaAST.isAny(ast) ||
-  SchemaAST.isUnknown(ast) ||
-  Option.isSome(Path.optionInner(ast)) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(admitsNull))
-
-const isNotNullNode = (node: Node.Node): Node.Node =>
-  Node.Call({ op: Bool.notOp, args: [Node.Call({ op: isNullOp, args: [node] })] })
 
 const substituteSelf = (ruleNode: Node.Node, target: Node.Node, name: string): Node.Node => {
   const outerEach = currentEach()
@@ -602,7 +602,19 @@ const substituteEnsuresCall = (
     }
     if (segments[0] === 'params') {
       const head = segments[1]
-      if (head === undefined || !argNodes.has(head)) return Option.none()
+      if (head === undefined) {
+        const entries: Array<readonly [string, unknown]> = []
+        for (const [name, arg] of argNodes) {
+          if (!Node.$is('Lit')(arg)) {
+            throw new Error(
+              '[metakit/fn] fn: ensures reads all of params with a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.',
+            )
+          }
+          entries.push([name, arg.value])
+        }
+        return Option.some(Node.Lit({ value: Object.fromEntries(entries) }))
+      }
+      if (!argNodes.has(head)) return Option.none()
       const replacement = argNodes.get(head)!
       return Option.some(
         segments.length === 2 ? replacement : projectArg(replacement, segments.slice(2), head),
@@ -612,155 +624,9 @@ const substituteEnsuresCall = (
   })
 }
 
-const selfAt = (at: ReadonlyArray<string>): Node.Node =>
-  Node.Path({ segments: at, ast: Option.none() })
-
-const nullOr = (target: Node.Node, cond: Node.Node): Node.Node =>
-  Node.Call({ op: Bool.orOp, args: [Node.Call({ op: isNullOp, args: [target] }), cond] })
-
-/** Equalities for the literal types in `ast`, over the value at `at`. */
-const literalRules = (ast: SchemaAST.AST, at: ReadonlyArray<string>): ReadonlyArray<Node.Node> => {
-  if (SchemaAST.isLiteral(ast)) {
-    return [Node.Call({ op: Eq.isOp, args: [selfAt(at), Node.Lit({ value: ast.literal })] })]
-  }
-  if (SchemaAST.isUnion(ast)) {
-    const nullish = ast.types.some(t => SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
-    const present = ast.types.filter(t => !SchemaAST.isNull(t) && !SchemaAST.isUndefined(t))
-    const literals = present.filter(SchemaAST.isLiteral)
-    if (literals.length > 0 && literals.length === present.length) {
-      const candidates = [...literals.map(t => t.literal), ...(nullish ? [null] : [])]
-      return [Node.Call({ op: Eq.inOp, args: [selfAt(at), Node.Lit({ value: candidates })] })]
-    }
-    if (nullish && present.length === 1) {
-      return literalRules(present[0]!, at).map(rule => nullOr(selfAt(at), rule))
-    }
-    return []
-  }
-  if (SchemaAST.isObjects(ast)) {
-    return ast.propertySignatures.flatMap(prop => {
-      if (typeof prop.name !== 'string') return []
-      const childAt = [...at, prop.name]
-      const rules = literalRules(prop.type, childAt)
-      return SchemaAST.isOptional(prop.type)
-        ? rules.map(rule => nullOr(selfAt(childAt), rule))
-        : rules
-    })
-  }
-  return []
-}
-
-const isIntCheck = (check: Expr.UnreadCheck): boolean =>
-  Option.exists(check.id, id => id === 'effect/schema/isInt')
-
 /**
- * What a guarded call states for one Schema, read once per `Fn`: its rules
- * and literal equalities over the value at `[]`, where an `isInt` check sits,
- * each member's plan of a union told apart by `_tag`, and the checks it cannot
- * state, which make the call refuse to build.
- */
-interface GuardPlan {
-  readonly rules: ReadonlyArray<Node.Node>
-  readonly integerAt: ReadonlyArray<ReadonlyArray<string>>
-  readonly tagged: ReadonlyArray<TaggedPlan>
-  readonly unstated: ReadonlyArray<Expr.UnreadCheck>
-  readonly nullable: boolean
-}
-
-interface TaggedPlan {
-  readonly at: ReadonlyArray<string>
-  readonly members: ReadonlyArray<{
-    readonly tag: SchemaAST.LiteralValue
-    readonly plan: GuardPlan
-  }>
-}
-
-const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
-  SchemaAST.isUnion(ast)
-    ? ast.types.filter(t => !SchemaAST.isNull(t) && !SchemaAST.isUndefined(t))
-    : [ast]
-
-/** The type at property path `at` under `ast`, through nullish unions. */
-const astAt = (ast: SchemaAST.AST, at: ReadonlyArray<string>): Option.Option<SchemaAST.AST> => {
-  if (at.length === 0) return Option.some(ast)
-  const present = presentMembers(ast)
-  const only = present.length === 1 ? present[0]! : undefined
-  if (only === undefined || !SchemaAST.isObjects(only)) return Option.none()
-  const prop = only.propertySignatures.find(p => p.name === at[0])
-  return prop === undefined ? Option.none() : astAt(prop.type, at.slice(1))
-}
-
-const tagOf = (member: SchemaAST.AST): Option.Option<SchemaAST.LiteralValue> => {
-  if (!SchemaAST.isObjects(member)) return Option.none()
-  const prop = member.propertySignatures.find(p => p.name === '_tag')
-  return prop !== undefined && SchemaAST.isLiteral(prop.type)
-    ? Option.some(prop.type.literal)
-    : Option.none()
-}
-
-/**
- * The members of the union at `at`, each with its own plan, when every
- * member is told apart by a distinct `_tag` literal and the union carries no
- * check of its own (which would stay unread).
- */
-const taggedPlanAt = (ast: SchemaAST.AST, at: ReadonlyArray<string>): Option.Option<TaggedPlan> =>
-  Option.flatMap(astAt(ast, at), union => {
-    if (!SchemaAST.isUnion(union) || (union.checks?.length ?? 0) > 0) return Option.none()
-    const present = presentMembers(union)
-    const tags = present.map(tagOf)
-    if (!tags.every(Option.isSome)) return Option.none()
-    const values = tags.map(tag => tag.value)
-    if (new Set(values).size !== values.length) return Option.none()
-    return Option.some({
-      at,
-      members: present.map((member, i) => ({
-        tag: values[i]!,
-        plan: guardPlan(Schema.make<Schema.Top>(member)),
-      })),
-    })
-  })
-
-const guardPlan = (schema: Schema.Top): GuardPlan => {
-  const exact = Expr.rulesOfExact(schema)
-  const tagged: Array<TaggedPlan> = []
-  const unstated: Array<Expr.UnreadCheck> = []
-  for (const check of exact.unread) {
-    if (isIntCheck(check)) continue
-    const key = check.at.join('.')
-    if (tagged.some(plan => plan.at.join('.') === key)) continue
-    Option.match(taggedPlanAt(schema.ast, check.at), {
-      onNone: () => unstated.push(check),
-      onSome: plan => {
-        tagged.push(plan)
-        for (const member of plan.members) {
-          unstated.push(
-            ...member.plan.unstated.map(inner => ({ ...inner, at: [...check.at, ...inner.at] })),
-          )
-        }
-      },
-    })
-  }
-  return {
-    rules: [...exact.rules.map(rule => rule.expr.node), ...literalRules(schema.ast, [])],
-    integerAt: exact.unread.filter(isIntCheck).map(check => check.at),
-    tagged,
-    unstated,
-    nullable: admitsNull(schema.ast),
-  }
-}
-
-const refuseUnstated = (plan: GuardPlan, contract: string): void => {
-  const check = plan.unstated[0]
-  if (check === undefined) return
-  const where = check.at.length === 0 ? '' : ` at .${check.at.join('.')}`
-  throw new Error(
-    `[metakit/fn] ${contract}: the guarded call cannot state the check ${check.describe}${where}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
-  )
-}
-
-/**
- * Whether `node` is an integer, null or a refusal whatever the row holds: an
- * integer term or literal, or a call of an operation whose result Schema is an
- * integer (every reader refuses or trusts the operation's declared result).
+ * Whether `node` yields a safe integer, null or a refusal under the declared
+ * path Schemas. Readers enforce or trust the result Schema of a foreign call.
  */
 const integerValued = (node: Node.Node): boolean =>
   isIntegerTerm(node) ||
@@ -772,47 +638,30 @@ const integerValued = (node: Node.Node): boolean =>
       check => check.at.length === 0 && isIntCheck(check),
     ))
 
-/**
- * The guard conditions `plan` gives over `target`. An `isInt` check is
- * discharged where the value is an integer term or literal, and otherwise
- * stated as `num.rem(value, 1) = 0`, which refuses a fraction. A tagged
- * union's member conditions hold where its `_tag` is that member's.
- */
-const planConditions = (plan: GuardPlan, target: Node.Node, name: string): Array<Node.Node> => [
-  ...plan.rules.map(rule => substituteSelf(rule, target, name)),
-  ...plan.tagged.flatMap(({ at, members }) => {
-    const value = substituteSelf(selfAt(at), target, name)
-    const tag = substituteSelf(selfAt([...at, '_tag']), target, name)
-    return members.flatMap(member => {
-      const conds = planConditions(member.plan, value, name)
-      if (conds.length === 0) return []
-      // An `If`, not `or`: another member's conditions never run, so a field
-      // two members share cannot refuse under the wrong one.
-      return [
-        Node.If({
-          cond: Node.Call({ op: Eq.isOp, args: [tag, Node.Lit({ value: member.tag })] }),
-          then: conjoin(conds),
-          otherwise: Node.Lit({ value: true }),
-        }),
-      ]
-    })
-  }),
-  ...plan.integerAt.flatMap(at => {
-    const value = substituteSelf(selfAt(at), target, name)
-    if (integerValued(value)) return []
-    const whole = Node.Call({
-      op: Eq.isOp,
-      args: [
-        Node.Call({
-          op: remOp,
-          args: [value, Node.Lit({ value: 1 }), Node.Lit({ value: 'refuse' })],
-        }),
-        Node.Lit({ value: 0 }),
-      ],
-    })
-    return [nullOr(value, whole)]
-  }),
-]
+const planConditions = (
+  plan: ReturnType<typeof guardPlan>,
+  target: Node.Node,
+  contract: string,
+): ReadonlyArray<Node.Node> => {
+  try {
+    return plan.conditions(
+      target,
+      {
+        project: substituteSelf,
+        integer: value => {
+          if (integerValued(value)) return []
+          return integerConditions(value)
+        },
+      },
+      [],
+    )
+  } catch (error) {
+    if (!(error instanceof UnstatedGuard)) throw error
+    throw new Error(
+      `[metakit/fn] ${contract}: the guarded call cannot state the check ${error.message}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
+    )
+  }
+}
 
 const buildFn = <P extends ParamSchemas, R>(parts: {
   readonly params: P
@@ -831,7 +680,13 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
     ob,
     checkSchema: Option.map(ob.schema, s => Schema.is(s)),
   }))
-  const paramPlans = paramEntries.map(([name, schema]) => ({ name, plan: guardPlan(schema) }))
+  const paramPlans = paramEntries.map(([name, schema]) => ({
+    name,
+    decode: Schema.decodeUnknownSync(schema),
+    needsDecoding: SchemaAST.toType(schema.ast) !== schema.ast,
+    optional: SchemaAST.isOptional(schema.ast),
+    plan: guardPlan(schema),
+  }))
   const obligationPlans = parts.obligations.map(ob => Option.map(ob.schema, guardPlan))
   const returnPlan = Option.map(parts.returnSchema, guardPlan)
 
@@ -840,43 +695,45 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
   ): ExprType<MergedArgEnv<Args>, ReturnCarrier<R>> =>
     wrap(substituteArgs(parts.body.node, paramNames, args))
 
-  const callSymbolic = <Args extends ArgInputs<P>>(args: Args): ExprType<MergedArgEnv<Args>, R> => {
+  const callSymbolic = <Args extends GuardedArgInputs<P>>(
+    args: Args,
+  ): ExprType<MergedArgEnv<Args>, R> => {
     const argNodes = new Map<string, Node.Node>()
-    for (const [name, paramSchema] of paramEntries) {
+    const conditions: Array<GuardCondition> = []
+    for (const { name, decode, needsDecoding, optional, plan } of paramPlans) {
       if (!Object.hasOwn(args, name)) {
         throw new Error(`[metakit/fn] missing argument "${name}"`)
       }
-      const argNode = toNode((args as Readonly<Record<string, unknown>>)[name])
+      const argNode = toNode<never, unknown>(args[name])
       if (Node.$is('Lit')(argNode)) {
-        Schema.decodeUnknownSync(paramSchema as unknown as Schema.Codec<unknown>)(argNode.value)
+        argNodes.set(name, Node.Lit({ value: decode(argNode.value) }))
+        continue
       }
       argNodes.set(name, argNode)
-    }
-    const subBody = substituteArgs(parts.body.node, paramNames, args)
-    const conditions: Array<GuardCondition> = []
-
-    for (const { name, plan } of paramPlans) {
-      const argNode = argNodes.get(name)!
-      if (Node.$is('Lit')(argNode)) continue
       const contract = `fn: param ${name}`
-      refuseUnstated(plan, contract)
-      for (const cond of planConditions(plan, argNode, name)) {
-        conditions.push({ cond, contract })
+      if (needsDecoding) {
+        throw new Error(
+          `[metakit/fn] ${contract}: the guarded call cannot decode a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
+        )
       }
-      if (!plan.nullable) {
+      for (const cond of planConditions(plan, argNode, contract)) {
+        conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })
+      }
+      if (!optional && !plan.nullable) {
         conditions.push({ cond: isNotNullNode(argNode), contract })
       }
     }
+    const subBody = substituteArgNodes(parts.body.node, argNodes)
 
     for (const w of parts.whereClauses) {
       conditions.push({
-        cond: substituteArgs(w.node, paramNames, args),
+        cond: substituteArgNodes(w.node, argNodes),
         contract: 'fn: where',
       })
     }
 
     for (const [index, ob] of parts.obligations.entries()) {
-      const obExpr = substituteArgs(ob.expr.node, paramNames, args)
+      const obExpr = substituteArgNodes(ob.expr.node, argNodes)
       const wrapWhen = (cond: Node.Node): Node.Node =>
         Option.match(ob.when, {
           onNone: () => cond,
@@ -884,7 +741,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
             Node.If({
               cond: Node.Call({
                 op: coalesceOp,
-                args: [substituteArgs(whenExpr.node, paramNames, args), Node.Lit({ value: false })],
+                args: [substituteArgNodes(whenExpr.node, argNodes), Node.Lit({ value: false })],
               }),
               then: cond,
               otherwise: Node.Lit({ value: true }),
@@ -893,8 +750,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
       const contract = `fn: ${ob.kind === 'param' ? 'param' : 'returns'} (${ob.label})`
       const obPlan = obligationPlans[index]!
       if (Option.isSome(obPlan)) {
-        refuseUnstated(obPlan.value, contract)
-        for (const cond of planConditions(obPlan.value, obExpr, ob.label)) {
+        for (const cond of planConditions(obPlan.value, obExpr, contract)) {
           conditions.push({ cond: wrapWhen(cond), contract })
         }
         if (!obPlan.value.nullable) {
@@ -910,8 +766,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
     }
 
     if (Option.isSome(returnPlan)) {
-      refuseUnstated(returnPlan.value, 'fn: returns')
-      for (const cond of planConditions(returnPlan.value, subBody, 'result')) {
+      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns')) {
         conditions.push({ cond, contract: 'fn: returns' })
       }
       if (!returnPlan.value.nullable) {
