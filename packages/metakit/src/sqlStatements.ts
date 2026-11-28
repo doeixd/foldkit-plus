@@ -28,7 +28,7 @@ const text = (sql: string): SqlPiece => SqlPiece.Text({ text: sql })
 export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered => {
   const rules: Array<Sql> = []
   for (const rule of Expr.rulesOf(schema)) {
-    const lowered = lowerNode(rule.expr.node, { dialect, rowPrefix: [] })
+    const lowered = lowerNode(rule.expr.node, { dialect, rowPrefix: [], observe: 'truth' })
     if (Result.isFailure(lowered)) return lowered
     rules.push(lowered.success)
   }
@@ -45,10 +45,11 @@ export const lowerWhere = <Env>(
     readonly env?: Readonly<Record<string, unknown>> | undefined
   },
 ): Lowered =>
-  lowerNode(
-    options.env === undefined ? expr.node : residualizeNode(expr.node, options.env),
-    options,
-  )
+  lowerNode(options.env === undefined ? expr.node : residualizeNode(expr.node, options.env), {
+    dialect: options.dialect,
+    rowPrefix: options.rowPrefix,
+    observe: 'truth',
+  })
 
 /** A transition for one input: what each written column becomes, and the guard. */
 export interface LoweredUpdate {
@@ -76,13 +77,13 @@ export const lowerUpdate = <State, Input, Emit>(
   if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
     return Result.fail(new Refused({ why: Why.Input() }))
   }
-  const lower = (node: Node.Node) =>
-    lowerNode(residualizeNode(node, { input }), { dialect, rowPrefix: ['state'] })
+  const lower = (node: Node.Node, observe: 'truth' | 'value') =>
+    lowerNode(residualizeNode(node, { input }), { dialect, rowPrefix: ['state'], observe })
   const sets: Array<readonly [ReadonlyArray<string>, Sql]> = []
   for (const write of transition.writes) {
-    const value = lower(write.value.node)
+    const value = lower(write.value.node, 'value')
     if (Result.isFailure(value)) return Result.fail(value.failure)
     sets.push([write.target, value.success])
   }
-  return Result.map(lower(transition.when.node), when => ({ sets, when }))
+  return Result.map(lower(transition.when.node, 'truth'), when => ({ sets, when }))
 }

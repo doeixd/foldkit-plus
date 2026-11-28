@@ -162,19 +162,14 @@ const conditionNames = Object.keys(conditions) as ReadonlyArray<keyof typeof con
 const holding = (name: keyof typeof conditions): ReadonlyArray<string> =>
   rows.filter(row => Expr.holds(conditions[name], { row: asState(row) })).map(row => row.id)
 
-/**
- * The one place SQL and memory part, as for `num.mulScaled`: a refusal is NULL
- * in SQL, so a test of nullness holds of a refused sum there and is itself
- * refused in memory.
- */
 const nullness = Expr.in({ row: State }, ({ row }) => Null.isNull(Num.add(row.a, row.b)))
+const holdingNullness = rows
+  .filter(row => Expr.holds(nullness, { row: asState(row) }))
+  .map(row => row.id)
+  .sort()
 const refusedSums = rows
   .filter(row => row.a !== null && row.b !== null && expected('a + b').get(row.id) === null)
   .map(row => row.id)
-const heldWhereRefused = [
-  ...rows.filter(row => Expr.holds(nullness, { row: asState(row) })).map(row => row.id),
-  ...refusedSums,
-].sort()
 
 const UNTOUCHED = 4_611_686_018_427_387_904n
 
@@ -267,14 +262,14 @@ describe('Postgres stores and filters as Expr.evalResult does', () => {
     expect(found.rows.map(row => row.id)).toEqual(holding(name))
   })
 
-  it('holds a nullness test of a refused sum, which memory refuses', async () => {
+  it('selects only genuine null sums', async () => {
     expect(refusedSums.length).toBeGreaterThan(8)
     const where = Result.getOrThrow(Sql.toWhere(nullness))
     const found = await pg.query<{ id: string }>(
       `SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`,
       [...where.params],
     )
-    expect(found.rows.map(row => row.id)).toEqual(heldWhereRefused)
+    expect(found.rows.map(row => row.id)).toEqual(holdingNullness)
   })
 
   it('sums two int4 columns past int4 without raising', async () => {
@@ -380,12 +375,11 @@ describe('SQLite stores and filters as Expr.evalResult does', () => {
     expect(found.map(row => row['id'])).toEqual(holding(name))
   })
 
-  it('holds a nullness test of a refused sum, which memory refuses', () => {
+  it('selects only genuine null sums', () => {
     const where = Result.getOrThrow(Sql.toWhere(nullness, { dialect: 'sqlite' }))
-    const found = db
-      .prepare(`SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`)
-      .all(...(where.params as Array<SQLInputValue>))
-    expect(found.map(row => row['id'])).toEqual(heldWhereRefused)
+    expect(where.params).toEqual([])
+    const found = db.prepare(`SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`).all()
+    expect(found.map(row => row['id'])).toEqual(holdingNullness)
   })
 })
 

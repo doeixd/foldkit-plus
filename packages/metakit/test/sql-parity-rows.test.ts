@@ -72,7 +72,7 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
     Relation.sum(row, Lines, each => each.amount),
     0,
   ),
-  'sum is 0': Eq.is(
+  'sum is 0': Eq.equals(
     Relation.sum(row, Lines, each => each.amount),
     0,
   ),

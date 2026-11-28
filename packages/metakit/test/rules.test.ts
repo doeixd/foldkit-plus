@@ -117,7 +117,7 @@ describe('Expr.rulesOf', () => {
     }
     if (Result.isSuccess(sqlite)) {
       expect(sqlite.success).toBe(
-        'CHECK (((("note" IS NULL) OR (length("note") > 0)) AND (("tag" IS NULL) OR (length("tag") > 0))) IS TRUE)',
+        'CHECK (((("note" IS NULL) OR ((CASE WHEN instr("note", char(0)) > 0 THEN NULL ELSE length("note") END) > 0)) AND (("tag" IS NULL) OR ((CASE WHEN instr("tag", char(0)) > 0 THEN NULL ELSE length("tag") END) > 0))) IS TRUE)',
       )
     }
 

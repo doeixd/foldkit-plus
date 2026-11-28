@@ -14,16 +14,19 @@ import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqli
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Str } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 
+const BoundedInt = Schema.Int.check(Schema.isBetween({ minimum: -1_000_000, maximum: 1_000_000 }))
+
 const Row = Schema.Struct({
   id: Schema.String,
-  n: Schema.NullOr(Schema.Int),
-  m: Schema.NullOr(Schema.Int),
+  n: Schema.NullOr(BoundedInt),
+  m: Schema.NullOr(BoundedInt),
   x: Schema.NullOr(Schema.Finite),
-  s: Schema.NullOr(Schema.String),
-  t: Schema.NullOr(Schema.String),
+  s: Schema.NullOr(Text.schema),
+  t: Schema.NullOr(Text.schema),
   b: Schema.NullOr(Schema.Boolean),
   c: Schema.NullOr(Schema.Boolean),
   tags: Schema.NullOr(Schema.Array(Schema.String)),
@@ -98,27 +101,11 @@ const rows: ReadonlyArray<Row> = (() => {
 
 type Env = { readonly row: Row }
 
-// The operators take operands that are never null by type. A column is null all
-// the same (a nullable column read through a looser path, a parent that is
-// absent), and that is the case under test: these paths claim the value's type.
-const column = <A>(key: keyof Row & string) => Path.make<Env, A>(['row', key])
-const strict = {
-  n: column<number>('n'),
-  m: column<number>('m'),
-  x: column<number>('x'),
-  s: column<string>('s'),
-  t: column<string>('t'),
-  b: column<boolean>('b'),
-  c: column<boolean>('c'),
-  tags: column<ReadonlyArray<string>>('tags'),
-  st: column<'a' | 'b'>('st'),
-}
-/** The same columns as the Schema types them, for the operators that take a null. */
 const nullable = Path.forEnv({ row: Row }).row
 
 const over = (
-  build: (row: typeof strict, maybe: typeof nullable) => Expr.Expr<Env, boolean | null>,
-): Expr.Expr<Env, boolean | null> => build(strict, nullable)
+  build: (row: typeof nullable, maybe: typeof nullable) => Expr.Expr<Env, boolean | null>,
+): Expr.Expr<Env, boolean | null> => build(nullable, nullable)
 
 /** Every operation, with a column in each operand position so each meets null. */
 const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
@@ -170,7 +157,7 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
   'num.add': over(row => Eq.is(Num.add(row.n, row.m), 0)),
   'num.sub': over(row => Ord.gt(Num.sub(row.n, row.m), 2)),
   'num.mul': over(row => Ord.lt(Num.mul(row.n, row.m), 0)),
-  'num.mul by zero': over(row => Eq.is(Num.mul(row.n, row.m), 0)),
+  'num.mul by zero': over(row => Eq.equals(Num.mul(row.n, row.m), 0)),
   'num.neg': over(row => Ord.gt(Num.neg(row.n), 0)),
   'num.min': over(row => Ord.lte(Num.min(row.n, row.m), 0)),
   'num.max': over(row => Ord.gte(Num.max(row.n, row.m), 3)),

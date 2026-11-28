@@ -42,13 +42,13 @@ const arithRows: ReadonlyArray<ArithRow> = [
 const arithPredicates: ReadonlyArray<
   readonly [name: string, expr: Expr.Expr<{ readonly row: ArithRow }, boolean | null>]
 > = [
-  ['Eq.is(x * 0, 0)', Expr.in({ row: ArithRow }, ({ row }) => Eq.is(Num.mul(row.x, 0), 0))],
+  ['Eq.equals(x * 0, 0)', Expr.in({ row: ArithRow }, ({ row }) => Eq.equals(Num.mul(row.x, 0), 0))],
   ['(x - 1) = MAX', Expr.in({ row: ArithRow }, ({ row }) => Eq.equals(Num.sub(row.x, 1), MAX))],
   ['(x + -1) = MAX', Expr.in({ row: ArithRow }, ({ row }) => Eq.equals(Num.add(row.x, -1), MAX))],
   ['(x + 1) = -MAX', Expr.in({ row: ArithRow }, ({ row }) => Eq.equals(Num.add(row.x, 1), -MAX))],
   ['-x < 0', Expr.in({ row: ArithRow }, ({ row }) => Ord.lt(Num.neg(row.x), 0))],
   ['-x > 0', Expr.in({ row: ArithRow }, ({ row }) => Ord.gt(Num.neg(row.x), 0))],
-  ['Eq.is(i * 0, 0)', Expr.in({ row: ArithRow }, ({ row }) => Eq.is(Num.mul(row.i, 0), 0))],
+  ['Eq.equals(i * 0, 0)', Expr.in({ row: ArithRow }, ({ row }) => Eq.equals(Num.mul(row.i, 0), 0))],
 ]
 
 const TextRow = Schema.Struct({
@@ -275,7 +275,7 @@ describe('Postgres (PGlite) K24 parity', () => {
 
   it('CHECK rejects unsafe operand and NaN as Schema.is does', async () => {
     const SafeArith = Schema.Struct({ x: Schema.Finite }).pipe(
-      Expr.refine($ => Eq.is(Num.mul($.x, 0), 0)),
+      Expr.refine($ => Eq.equals(Num.mul($.x, 0), 0)),
     )
     const arithCheck = Result.getOrThrow(Sql.toCheck(SafeArith))
     await pg.exec(`CREATE TABLE "checked_arith" ("x" DOUBLE PRECISION, ${arithCheck})`)
@@ -359,7 +359,7 @@ describe('SQLite (node:sqlite) K24 parity', () => {
 
   it('CHECK rejects unsafe operand and NUL text as Schema.is does', () => {
     const SafeArith = Schema.Struct({ x: Schema.Finite }).pipe(
-      Expr.refine($ => Eq.is(Num.mul($.x, 0), 0)),
+      Expr.refine($ => Eq.equals(Num.mul($.x, 0), 0)),
     )
     const arithCheck = Result.getOrThrow(Sql.toCheck(SafeArith, { dialect: 'sqlite' }))
     db.exec(`CREATE TABLE "checked_arith" ("x" REAL, ${arithCheck})`)
@@ -462,8 +462,8 @@ describe('columns whose Schema already rules out the refusal get no guard', () =
   })
 
   it('Schema.Int gets no operand guard in arithmetic, and Eq.among against [] gets no guard', () => {
-    const intMul = Expr.in({ row: ArithRow }, ({ row }) => Eq.is(Num.mul(row.i, 0), 0))
-    const finiteMul = Expr.in({ row: ArithRow }, ({ row }) => Eq.is(Num.mul(row.x, 0), 0))
+    const intMul = Expr.in({ row: ArithRow }, ({ row }) => Eq.equals(Num.mul(row.i, 0), 0))
+    const finiteMul = Expr.in({ row: ArithRow }, ({ row }) => Eq.equals(Num.mul(row.x, 0), 0))
     for (const dialect of ['postgres', 'sqlite'] as const) {
       const intSql = Result.getOrThrow(Sql.toWhere(intMul, { dialect })).text
       const finiteSql = Result.getOrThrow(Sql.toWhere(finiteMul, { dialect })).text

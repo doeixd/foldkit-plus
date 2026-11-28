@@ -69,8 +69,9 @@ export default [
     edits: [
       {
         file: sqlLowering,
-        find: "'bool.not': (args, ctx) => one(args, ctx, inner => q`(NOT ${inner})`),",
-        replace: "'bool.not': (args, ctx) => one(args, ctx, inner => q`(${inner})`),",
+        find: "'bool.not': (args, ctx) =>\n    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(NOT ${inner})`),",
+        replace:
+          "'bool.not': (args, ctx) =>\n    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(${inner})`),",
       },
     ],
     tests,
@@ -78,7 +79,11 @@ export default [
   {
     name: 'an or compiles as an and',
     edits: [
-      { file: sqlLowering, find: "'bool.or': infix('OR'),", replace: "'bool.or': infix('AND')," },
+      {
+        file: sqlLowering,
+        find: 'both(args, inner, (left, right) => q`(${left} OR ${right})`),',
+        replace: 'both(args, inner, (left, right) => q`(${left} AND ${right})`),',
+      },
     ],
     tests,
   },

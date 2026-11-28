@@ -2,7 +2,7 @@
 
 Using plain `number` for money, `Date` for calendar dates, and plain strings for ordered statuses lets subtle bugs compile: adding USD to EUR, shifting a due date across a timezone boundary, or sorting `"pro"` after `"free"` alphabetically.
 
-`@doeixd/metakit/domain`, a subpath of the `@doeixd/metakit` package (`pnpm add @doeixd/metakit effect`), gives you branded integer-backed Effect Schemas, `Money`, `Decimal`, `CalendarDay` and `OrderedEnum`, whose operations are exact integer arithmetic in JavaScript and, with the exception noted under multiplication, in SQL and in the Z3 solver. `@doeixd/metakit/aggregates` adds row summaries (`sum`, `count`, `min`, `max`, `every`, `any`) that update by adding or removing one row's contribution (a delta) instead of adding every row again, and `@doeixd/metakit/aggregates/sql` compiles them to SQL.
+`@doeixd/metakit/domain`, a subpath of the `@doeixd/metakit` package (`pnpm add @doeixd/metakit effect`), gives you branded integer-backed Effect Schemas, `Money`, `Decimal`, `CalendarDay` and `OrderedEnum`, whose operations are exact integer arithmetic in JavaScript, in SQL and in the Z3 solver. `@doeixd/metakit/aggregates` adds row summaries (`sum`, `count`, `min`, `max`, `every`, `any`) that update by adding or removing one row's contribution (a delta) instead of adding every row again, and `@doeixd/metakit/aggregates/sql` compiles them to SQL.
 
 The code blocks continue one file: `Schema`, `Expr`, `Num` and the first block's imports stay in scope. `Expr.refine` attaches a rule to a Schema as data, `Expr.in` builds an expression over named inputs, and `Expr.eval` runs one in memory.
 
@@ -67,9 +67,11 @@ totalVat.evaluate([{ net: Money.minor('USD', 12_35), vat: Decimal.units(200, 3) 
 // 247
 ```
 
-One difference remains between SQL and memory. SQL has no refusal to give, so a refused product is `NULL`. Every operation that is null for a null operand (an order, arithmetic, `Eq.equals`) then agrees with memory, where the rule does not hold. A test of nullness (`Null.isNull`, `Eq.is`, `Eq.isNot`, `Null.coalesce`) is the exception: it holds of a refused product in SQL and is itself refused in memory. To keep a product out of refusal, bound its operands with `Schema.isBetween`, which the checker then reads to show the product stays in range.
+SQL returns `NULL` for a refused product. A `Null.isNull` test of a row's decimal product lowers to SQL that returns true for a missing operand and `NULL` for overflow. A `WHERE` clause keeps only rows where the test gives true.
 
-`Num.add`, `Num.sub` and `Num.mul` read the same way. Evaluation refuses an operand or a result past ±(2^53 − 1) (every finite IEEE 754 double past that bound is an integer); SQL would hand back a float (SQLite) or a number past the range (Postgres, which raises on an `integer` sum or product past its own range), so the SQL gives `NULL` there too, over both integer fields and `Schema.Finite` fields, and an order or an equality over the result is not true on either side. The same two exceptions hold: `Null.isNull` of a refused result holds in SQL and is refused in memory, and so does a `Bool.or` whose other side is true (SQL's `TRUE OR NULL` is true; memory refuses the whole). Arithmetic over request values alone is folded and refused before any SQL is written.
+SQL also tests for refusal inside `Null.coalesce`, `Eq.is`, `Eq.isNot`, `Eq.in`, `Bool.or`, negated `Bool.and`, a `Match` with a fallback, and related-row folds. For example, when a comparison refuses, `Bool.or` gives `NULL` even if its other branch is true. If SQL cannot express an operand's refusal at one of these positions, lowering names it in `SqlUnsupportedError`. A custom operation that may refuse inside `Null.coalesce` gives this error even with a registered SQL implementation.
+
+`Num.add`, `Num.sub` and `Num.mul` use the same range tests. A refused operand or result past ±(2^53 − 1) gives `NULL` in SQL for both integer and `Schema.Finite` fields. Lowering evaluates arithmetic over request values alone before generating SQL and reports any refusal at that point.
 
 `opProperties` declares no property of `num.mulScaled`. Commutativity holds (either order gives one answer, which a test checks) but no reader reads it for this operation. The unit that leaves a product alone is `10^shift`, which depends on the call and which one row of the table cannot name, and the result is monotone in an operand only for operands of one sign, where the checker reads a direction that holds for every value.
 

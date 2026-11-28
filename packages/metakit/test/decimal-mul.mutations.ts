@@ -99,8 +99,8 @@ export default [
   mutation(
     'SQL does not refuse an operand past the safe range beside a zero',
     sqlText,
-    "    ' OR ',\n    ...outside([LEFT]),\n",
-    '',
+    "return [...outside(result), ' OR ', ...outside([LEFT]), ' OR ', ...outside([RIGHT])]",
+    "return [...outside(result), ' OR ', ...outside([RIGHT])]",
     parity,
   ),
   mutation(
@@ -113,15 +113,15 @@ export default [
   mutation(
     'SQL tests only the product when it moves up',
     sqlText,
-    "return guarded(['(', ...wide, up, ')'], ['(', ...exact, up, ')'])",
-    "return guarded(wide, ['(', ...exact, up, ')'])",
+    "shift < 0 ? ['(', ...wide, ` * ${10n ** BigInt(-shift)})`] : wide",
+    'wide',
     parity,
   ),
   mutation(
     'SQL writes a zero for a null operand past the last divisor',
     sqlText,
-    "guarded(wide, ['(', ...exact, ' * 0)'])",
-    "guarded(wide, ['0'])",
+    "guarded(['(', ...exact, ' * 0)'])",
+    "guarded(['0'])",
     parity,
   ),
   mutation(

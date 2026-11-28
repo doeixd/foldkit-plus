@@ -178,8 +178,8 @@ export default [
   mutation(
     'SQL takes the second branch of a choice whose condition is null',
     lowering,
-    'q`(CASE WHEN ${c} THEN ${typedArm(then, t)} WHEN NOT ${c} THEN ${typedArm(otherwise, e)} END)`',
-    'q`(CASE WHEN ${c} THEN ${typedArm(then, t)} ELSE ${typedArm(otherwise, e)} END)`',
+    'q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`',
+    'q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} ELSE ${typedArm(ctx.dialect, otherwise, e)} END)`',
     parityTests,
   ),
   mutation(
@@ -199,8 +199,8 @@ export default [
   mutation(
     'SQL equality is unknown of a null',
     lowering,
-    "'eq.isNot': textEqual(byDialect('IS DISTINCT FROM', 'IS NOT')),",
-    "'eq.isNot': textEqual(() => '<>'),",
+    "textEqual(byDialect('IS DISTINCT FROM', 'IS NOT'))(args, inner),",
+    "textEqual(() => '<>')(args, inner),",
     parityTests,
   ),
   mutation(

@@ -71,7 +71,7 @@ describe('Str and Arr core ops across eval, residualize, SQL/PGlite, Zone, and Z
   it('matches JS Expr.eval row-for-row against Postgres (PGlite) including emoji, LIKE wildcards, and text[]', async () => {
     const allRows = (await db.query<Item>(`SELECT * FROM "items" ORDER BY "id"`)).rows
     const predicates = [
-      Expr.in({ row: Item }, ({ row }) => Eq.is(Str.len(row.name), 1)),
+      Expr.in({ row: Item }, ({ row }) => Eq.equals(Str.len(row.name), 1)),
       Expr.in({ row: Item }, ({ row }) => Ord.gte(Str.len(row.name), 4)),
       Expr.in({ row: Item }, ({ row }) => Str.startsWith(row.name, '100%_')),
       Expr.in({ row: Item }, ({ row }) => Str.contains(row.name, '_test\\')),

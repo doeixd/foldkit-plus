@@ -14,7 +14,7 @@ const Owner = Schema.Struct({ id: Schema.String })
 const Line = Schema.Struct({
   id: Schema.String,
   owner: Schema.String,
-  amount: Schema.Int,
+  amount: Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 })),
   units: Schema.Int,
 })
 const Lines = Relation.make('Line.owner', Line)
@@ -41,7 +41,7 @@ const total = Relation.sum(
   each => Num.add(each.amount, 5),
   each => Ord.gte(each.units, 2),
 )
-const predicate = Eq.is(total, 15)
+const predicate = Eq.equals(total, 15)
 const surrounded = Bool.and(Eq.is(row.id, 'o1'), predicate)
 
 const found = (query: typeof predicate): ReadonlyArray<unknown> => {

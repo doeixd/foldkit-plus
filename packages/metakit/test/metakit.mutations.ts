@@ -194,8 +194,8 @@ export default [
     edits: [
       {
         file: sql,
-        find: "'eq.is': textEqual(byDialect('IS NOT DISTINCT FROM', 'IS')),",
-        replace: "'eq.is': textEqual(() => '='),",
+        find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),",
+        replace: "textEqual(() => '=')(args, inner),",
       },
     ],
     tests: sqlTests,

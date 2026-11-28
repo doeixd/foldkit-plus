@@ -261,7 +261,11 @@ export const toCheck = <S extends Schema.Top>(
   )
 }
 
-/** A boolean `Expr` as a parameterized SQL `WHERE` predicate, which keeps a row only where it is true. */
+/**
+ * A boolean `Expr` as a parameterized SQL `WHERE` predicate. Only true keeps
+ * a row. Where an enclosing operator could read refusal as a value, lowering
+ * tests for refusal or names the operand in `SqlUnsupportedError`.
+ */
 export const toWhere = <Env>(
   expr: Expr.Expr<Env, boolean | null>,
   options?: SqlOptions,

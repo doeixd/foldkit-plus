@@ -200,8 +200,35 @@ export const cannotRefuse = (node: Node.Node): boolean =>
               op,
               args.map(arg => [cannotRefuse(arg), kindOf(arg)]),
             ),
-    If: () => false,
-    Match: () => false,
+    If: ({ cond, then, otherwise }) =>
+      cannotRefuse(cond) &&
+      Option.exists(kindOf(cond), kind => kind === 'boolean') &&
+      cannotRefuse(then) &&
+      cannotRefuse(otherwise),
+    Match: ({ on, cases, otherwise }) => {
+      if (!cannotRefuse(on)) return false
+      if (!cases.every(([, arm]) => cannotRefuse(arm))) return false
+      if (Option.isSome(otherwise)) return cannotRefuse(otherwise.value)
+      const labels = new Set(cases.map(([label]) => Node.wellFormed(label)))
+      if (Node.$is('Lit')(on)) {
+        return (
+          on.value === null ||
+          on.value === undefined ||
+          (typeof on.value === 'string' && labels.has(Node.wellFormed(on.value)))
+        )
+      }
+      return (
+        Node.$is('Path')(on) &&
+        Option.exists(on.ast, ast =>
+          present(ast).every(
+            member =>
+              SchemaAST.isLiteral(member) &&
+              typeof member.literal === 'string' &&
+              labels.has(Node.wellFormed(member.literal)),
+          ),
+        )
+      )
+    },
     Opaque: () => false,
     Rows: rows => {
       const source = Node.rowsSource(rows.over)

@@ -36,13 +36,11 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: `      const target =
-        ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
-          ? q\`\${needle} COLLATE BINARY\`
-          : needle
-      const present = candidates.filter(item => item !== null && item !== undefined)`,
-        replace: `      const target = needle
-      const present = candidates.filter(item => item !== null && item !== undefined)`,
+        find: `        const target =
+          ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
+            ? q\`\${needle} COLLATE BINARY\`
+            : needle`,
+        replace: '        const target = needle',
       },
     ],
     tests,
@@ -52,11 +50,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: `            const target =
-              ctx.dialect === 'sqlite' && needleKind(on) === 'text'
-                ? q\`(\${rawTarget} COLLATE BINARY)\`
-                : rawTarget`,
-        replace: '            const target = rawTarget',
+        find: 'const target = matchTarget(ctx, on, rawTarget)',
+        replace: 'const target = rawTarget',
       },
     ],
     tests,

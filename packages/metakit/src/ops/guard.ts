@@ -21,6 +21,13 @@ export interface GuardCondition {
   readonly contract: string
 }
 
+/** A single contract guard built by `guardedBy`, recognised for SQL lowering. */
+export interface GuardedNode {
+  readonly cond: Node.Node
+  readonly contract: string
+  readonly body: Node.Node
+}
+
 /**
  * Wrap `body` in nested fallback-free `Match` guards for each condition in
  * order. A condition evaluating to `false` or `null` refuses `unmatched` with
@@ -40,6 +47,36 @@ export const guardedBy = (conditions: ReadonlyArray<GuardCondition>, body: Node.
       }),
     body,
   )
+
+/** Recognise a contract guard node built by `guardedBy`. */
+export const matchGuard = (node: Node.Node): Option.Option<GuardedNode> => {
+  if (!Node.$is('Match')(node) || Option.isSome(node.otherwise) || node.cases.length !== 1) {
+    return Option.none()
+  }
+  const [label, body] = node.cases[0]!
+  if (label !== 'ok' || !Node.$is('If')(node.on)) return Option.none()
+  const { cond: ifCond, then, otherwise } = node.on
+  if (
+    !Node.$is('Lit')(then) ||
+    then.value !== 'ok' ||
+    !Node.$is('Lit')(otherwise) ||
+    typeof otherwise.value !== 'string' ||
+    otherwise.value === 'ok'
+  ) {
+    return Option.none()
+  }
+  if (
+    !Node.$is('Call')(ifCond) ||
+    Node.isForeign(ifCond.op) ||
+    ifCond.op.id !== 'null.coalesce' ||
+    ifCond.args.length !== 2
+  ) {
+    return Option.none()
+  }
+  const fallback = ifCond.args[1]!
+  if (!Node.$is('Lit')(fallback) || fallback.value !== false) return Option.none()
+  return Option.some({ cond: ifCond.args[0]!, contract: otherwise.value, body })
+}
 
 const selfAt = (segments: ReadonlyArray<string>): Node.Node =>
   Node.Path({ segments, ast: Option.none() })

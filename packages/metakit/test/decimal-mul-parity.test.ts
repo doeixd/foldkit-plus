@@ -148,23 +148,17 @@ describe('what the fixtures are', () => {
   })
 })
 
-/**
- * The one place SQL and memory part, which the docs name: a refusal is NULL in
- * SQL, so a test of nullness holds of a refused product there and is itself
- * refused in memory. Every consumer that is null-strict (an order, arithmetic,
- * `Eq.equals`) agrees, as the rows above show.
- */
 const nullness = Expr.in(
   { row: Schema.Struct({ a: Schema.NullOr(Schema.Int), b: Schema.NullOr(Schema.Int) }) },
   ({ row }) => Null.isNull(Num.mulScaled(row.a, row.b, { shift: 2 })),
 )
-const inMemory = rows
+const holdingNullness = rows
   .filter(row => Expr.holds(nullness, { row: { a: numberOf(row.a), b: numberOf(row.b) } }))
   .map(row => row.id)
+  .sort()
 const refusedAtTwo = rows
   .filter(row => row.a !== null && row.b !== null && expected(2).get(row.id) === null)
   .map(row => row.id)
-const heldWhereRefused = [...inMemory, ...refusedAtTwo].sort()
 
 const pgRows = pgTable('rows', {
   id: pgText('id').primaryKey(),
@@ -206,14 +200,14 @@ describe('Postgres stores what Expr.evalResult gives', () => {
     expect(read(found.rows)).toEqual(expected(shift))
   })
 
-  it('holds a nullness test of a refused product, which memory refuses', async () => {
+  it('selects only genuine null products', async () => {
     expect(refusedAtTwo.length).toBeGreaterThan(8)
     const where = Result.getOrThrow(Sql.toWhere(nullness))
     const found = await pg.query<{ id: string }>(
       `SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`,
       [...where.params],
     )
-    expect(found.rows.map(row => row.id)).toEqual(heldWhereRefused)
+    expect(found.rows.map(row => row.id)).toEqual(holdingNullness)
   })
 
   it.each(shifts)('through Drizzle, at shift %i', async shift => {
@@ -249,12 +243,11 @@ describe('SQLite stores what Expr.evalResult gives', () => {
     expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(expected(shift))
   })
 
-  it('holds a nullness test of a refused product, which memory refuses', () => {
+  it('selects only genuine null products', () => {
     const where = Result.getOrThrow(Sql.toWhere(nullness, { dialect: 'sqlite' }))
-    const found = db
-      .prepare(`SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`)
-      .all(...(where.params as Array<SQLInputValue>))
-    expect(found.map(row => row['id'])).toEqual(heldWhereRefused)
+    expect(where.params).toEqual([])
+    const found = db.prepare(`SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`).all()
+    expect(found.map(row => row['id'])).toEqual(holdingNullness)
   })
 
   it.each(shifts)('through Drizzle, at shift %i', async shift => {

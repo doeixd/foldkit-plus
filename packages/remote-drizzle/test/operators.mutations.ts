@@ -106,8 +106,8 @@ export default [
     edits: [
       {
         file: sqlLowering,
-        find: '(ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`)',
-        replace: '(ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : s)',
+        find: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`',
+        replace: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : s',
       },
     ],
     tests,

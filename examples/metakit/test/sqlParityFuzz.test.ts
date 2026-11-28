@@ -7,7 +7,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { Bool, Eq, Expr, Null, Num, Ord, Str, Time } from '@doeixd/metakit'
-import { CalendarDay } from '@doeixd/metakit/domain'
+import { CalendarDay, Text } from '@doeixd/metakit/domain'
 import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
 
@@ -15,8 +15,8 @@ const Row = Schema.Struct({
   id: Schema.String,
   a: Schema.NullOr(Schema.Int),
   b: Schema.NullOr(Schema.Int),
-  s: Schema.NullOr(Schema.String),
-  t: Schema.NullOr(Schema.String),
+  s: Schema.NullOr(Text.schema),
+  t: Schema.NullOr(Text.schema),
   flag: Schema.NullOr(Schema.Boolean),
   d1: Schema.NullOr(CalendarDay.schema),
   d2: Schema.NullOr(CalendarDay.schema),
@@ -26,7 +26,7 @@ type Row = typeof Row.Type
 const Param = Schema.Struct({
   pNum: Schema.NullOr(Schema.Int),
   pNum2: Schema.NullOr(Schema.Int),
-  pStr: Schema.NullOr(Schema.String),
+  pStr: Schema.NullOr(Text.schema),
   pBool: Schema.NullOr(Schema.Boolean),
   pDay1: Schema.NullOr(CalendarDay.schema),
   pDay2: Schema.NullOr(CalendarDay.schema),

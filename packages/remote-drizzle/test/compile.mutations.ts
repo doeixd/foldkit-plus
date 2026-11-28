@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlLowering.ts',
-        find: 'one(args, ctx, s => (ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`)),',
-        replace: 'one(args, ctx, s => q`lower(${s})`),',
+        find: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`',
+        replace: 'q`lower(${s})`',
       },
     ],
     tests: ['packages/remote-drizzle/test/conformance.test.ts'],

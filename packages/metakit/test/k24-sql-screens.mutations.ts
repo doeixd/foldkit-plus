@@ -7,10 +7,12 @@
 const lowering = '../src/sqlLowering.ts'
 const tests = ['packages/metakit/test/k24-sql-screens.test.ts']
 
-const mutation = (name: string, find: string, replace: string) => ({
+const screens = [...tests, 'packages/metakit/test/sql-absorbed-refusal.test.ts']
+
+const mutation = (name: string, find: string, replace: string, files = tests) => ({
   name,
   edits: [{ file: lowering, find, replace }],
-  tests,
+  tests: files,
 })
 
 export default [
@@ -21,13 +23,15 @@ export default [
   ),
   mutation(
     'the SQLite NUL guard is dropped',
-    "    if (screen.nul && dialect === 'sqlite' && mayHoldNul(node)) {\n      checks.push(q`instr(${sql}, char(0)) > 0`)\n    }",
-    '    if (false) {\n      checks.push(q`instr(${sql}, char(0)) > 0`)\n    }',
+    "    if (screen.nul && dialect === 'sqlite' && mayHoldNul(node)) {",
+    '    if (false) {',
+    screens,
   ),
   mutation(
     'the Postgres NaN guard is dropped',
-    "    if (screen.nan && dialect === 'postgres' && mayBeNaN(node)) {\n      checks.push(q`(${sql} = 'NaN'::float8)`)\n    }",
-    "    if (false) {\n      checks.push(q`(${sql} = 'NaN'::float8)`)\n    }",
+    "    if (screen.nan && dialect === 'postgres' && mayBeNaN(node)) {",
+    '    if (false) {',
+    screens,
   ),
   mutation(
     'the NUL guard is also applied to Text.schema columns',
@@ -41,13 +45,13 @@ export default [
   ),
   mutation(
     'the Match NUL guard is dropped',
-    "                : guardOperands(\n                    ctx.dialect,\n                    [[on, rawTarget]],\n                    q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,\n                    { nul: true, nan: false },\n                  ),",
-    "                : q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,",
+    "                      q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,\n                      { nul: true, nan: false },",
+    "                      q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,\n                      { nul: false, nan: false },",
   ),
   mutation(
     'the numeric order NaN guard is dropped',
-    '          q`(${left} ${operator} ${right})`,\n          { nul: false, nan: true },',
-    '          q`(${left} ${operator} ${right})`,\n          { nul: false, nan: false },',
+    '              q`(${left} ${operator} ${right})`,\n              { nul: false, nan: true },',
+    '              q`(${left} ${operator} ${right})`,\n              { nul: false, nan: false },',
   ),
   mutation(
     'eq.among against an empty list is guarded instead of FALSE',
