@@ -133,8 +133,8 @@ export default [
     edits: [
       {
         file: statements,
-        find: "{ dialect: options.dialect, rowPrefix: options.rowPrefix, observe: 'truth' }",
-        replace: "{ dialect: options.dialect, rowPrefix: options.rowPrefix, observe: 'value' }",
+        find: "    rowPrefix: options.rowPrefix,\n    observe: 'truth',\n",
+        replace: "    rowPrefix: options.rowPrefix,\n    observe: 'value',\n",
       },
     ],
     tests: d24Tests,

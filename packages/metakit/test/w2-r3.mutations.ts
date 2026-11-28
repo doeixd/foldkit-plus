@@ -1,0 +1,98 @@
+/**
+ * Mutation specification for W2 review findings 2, 9, and 11:
+ * - Finding 2: opaque evidence brand check, claim-snapshot comparison,
+ *   derived dependency binding check, and frozen operation claims
+ * - Finding 9: deterministic null combinations in `total` check pools
+ * - Finding 11: `Language.restrict` reads default SQL lowerings from the
+ *   language value itself rather than a side WeakMap keyed by original identity
+ */
+const evidenceTests = ['packages/metakit/test/w2-r3-evidence.test.ts']
+const totalNullTests = ['packages/metakit/test/w2-r3-total-nulls.test.ts']
+const languageDefaultTests = ['packages/metakit/test/w2-r3-language-defaults.test.ts']
+
+export default [
+  {
+    name: 'evidence accepted without the brand check',
+    edits: [
+      {
+        file: '../src/ops/laws.ts',
+        find: '        if (entry === undefined) return false',
+        replace:
+          '        if (entry === undefined) return raw.descriptor === op && raw.implementation === boundImpl && raw.claims.has(claim) && ASSURANCE_RANK[raw.assurance] >= minRank',
+      },
+    ],
+    tests: evidenceTests,
+  },
+  {
+    name: 'evidence accepted without the claim-snapshot comparison',
+    edits: [
+      {
+        file: '../src/ops/laws.ts',
+        find: '          sameClaimValue(currentClaim, entry.claimSnapshots.get(claim)) &&',
+        replace: '          true &&',
+      },
+    ],
+    tests: evidenceTests,
+  },
+  {
+    name: 'evidence accepted without the dependency check',
+    edits: [
+      {
+        file: '../src/ops/laws.ts',
+        find: '          dependenciesMatch(entry.dependencies, foreign)',
+        replace: '          true',
+      },
+    ],
+    tests: evidenceTests,
+  },
+  {
+    name: 'claims not frozen on Operation.define / derived',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: '    out.identity = Object.freeze({ value: freezeClaimValue(id.value), side: id.side })',
+        replace: '    out.identity = id',
+      },
+      {
+        file: '../src/operation.ts',
+        find: '  return Object.freeze(out)',
+        replace: '  return out',
+      },
+    ],
+    tests: evidenceTests,
+  },
+  {
+    name: 'null combinations dropped from the total pools',
+    edits: [
+      {
+        file: '../src/operationChecks.ts',
+        find: "      if (desc.nulls === 'own' && desc.args.length > 0) {",
+        replace: "      if (false && desc.nulls === 'own' && desc.args.length > 0) {",
+      },
+    ],
+    tests: totalNullTests,
+  },
+  {
+    name: 'restrict reads defaults from the original object only',
+    edits: [
+      {
+        file: '../src/language.ts',
+        find: 'const derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>',
+        replace:
+          'const originalDefaults = new WeakMap<object, ForeignLowerings>()\nconst derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>',
+      },
+      {
+        file: '../src/language.ts',
+        find: '  return language\n}',
+        replace:
+          '  if (defaults !== undefined) originalDefaults.set(language, defaults)\n  return language\n}',
+      },
+      {
+        file: '../src/language.ts',
+        find: '  const defaults = language.lowerings',
+        replace: '  const defaults = originalDefaults.get(language)',
+      },
+    ],
+    tests: languageDefaultTests,
+  },
+]

@@ -110,18 +110,21 @@ export const residualizeNode = (
               ),
             })
           }
-          return Option.match(rewriteForeign(residual, op, nextArgs, foreign[key], rewritePolicy), {
-            onNone: () => Node.Call({ op, args: nextArgs }),
-            onSome: (made): Node.Node =>
-              'value' in made
-                ? Node.Lit({ value: made.value })
-                : 'call' in made
-                  ? Node.Call({
-                      op: made.call,
-                      args: [made.operand, Node.Lit({ value: made.literal })],
-                    })
-                  : made.operand,
-          })
+          return Option.match(
+            rewriteForeign(residual, op, nextArgs, foreign[key], rewritePolicy, foreign),
+            {
+              onNone: () => Node.Call({ op, args: nextArgs }),
+              onSome: (made): Node.Node =>
+                'value' in made
+                  ? Node.Lit({ value: made.value })
+                  : 'call' in made
+                    ? Node.Call({
+                        op: made.call,
+                        args: [made.operand, Node.Lit({ value: made.literal })],
+                      })
+                    : made.operand,
+            },
+          )
         }
         if (nextArgs.every(Node.$is('Lit'))) {
           return Node.Lit({

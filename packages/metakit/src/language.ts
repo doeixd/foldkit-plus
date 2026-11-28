@@ -113,6 +113,8 @@ export interface Language<
   readonly families: F
   /** Flat list of every operation declared in `families`. */
   readonly operations: ReadonlyArray<AnyOperation>
+  /** Default SQL lowerings carried on the language value, preserved through `compose`, `restrict`, and shallow copies. */
+  readonly lowerings?: ForeignLowerings | undefined
   /** Exhaustive implementation table (missing any non-derived operation is a compile error; derived operations use their own `.implementation`). */
   readonly implement: (name: string, impls: ImplementationsFor<F>) => OperationImplementations
   /** Partial implementation table (for a browser page that only runs a subset; derived operations use their own `.implementation`). */
@@ -138,8 +140,6 @@ export interface LanguageOptions {
   /** Default SQL lowerings validated by `language.sql(dialect)`. */
   readonly lowerings?: ForeignLowerings | undefined
 }
-
-const defaultLowerings = new WeakMap<object, ForeignLowerings>()
 
 const derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>
   Object.hasOwn(op, 'implementation')
@@ -229,6 +229,7 @@ export const make = <
   const language: Language<Families> = {
     families,
     operations,
+    ...(defaults === undefined ? {} : { lowerings: defaults }),
     implement: (name, impls) =>
       collect(
         name,
@@ -260,7 +261,6 @@ export const make = <
     describe: () => operations.map(describeOp),
     obligations: (tables, opts) => lawObligations(operations, tables, opts),
   }
-  if (defaults !== undefined) defaultLowerings.set(language, defaults)
   return language
 }
 
@@ -344,8 +344,8 @@ export const compose = <A extends FamilyMap, B extends FamilyMap>(
     if (errB !== undefined) return Effect.fail(errB)
 
     const families = merged as ComposedFamilies<A, B>
-    const left = defaultLowerings.get(a)
-    const right = defaultLowerings.get(b)
+    const left = a.lowerings
+    const right = b.lowerings
     if (left === undefined || right === undefined) {
       return Effect.succeed(make(families, { lowerings: left ?? right }))
     }
@@ -427,7 +427,7 @@ export const restrict = <F extends FamilyMap, const S extends FamilySelection<F>
     }
   }
   const families = out as RestrictedFamilies<F, S>
-  const defaults = defaultLowerings.get(language)
+  const defaults = language.lowerings
   if (defaults === undefined) return make(families)
 
   const entries = Object.values(out).flatMap(family =>

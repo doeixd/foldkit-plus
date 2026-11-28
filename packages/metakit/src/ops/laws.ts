@@ -375,17 +375,174 @@ const ASSURANCE_RANK: Readonly<Record<EvidenceAssurance, number>> = {
   builtin: 3,
 }
 
+const freezeClaimSnapshot = (value: unknown): unknown => {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return Object.freeze(value.map(freezeClaimSnapshot))
+  const copy: Record<string, unknown> = {}
+  for (const key of Object.keys(value)) {
+    copy[key] = freezeClaimSnapshot((value as Record<string, unknown>)[key])
+  }
+  return Object.freeze(copy)
+}
+
+const sameClaimValue = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true
+  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') {
+    return false
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, idx) => sameClaimValue(item, right[idx]))
+    )
+  }
+  const leftKeys = Object.keys(left)
+  const rightKeys = Object.keys(right)
+  if (leftKeys.length !== rightKeys.length) return false
+  const leftRec = left as Record<string, unknown>
+  const rightRec = right as Record<string, unknown>
+  return leftKeys.every(
+    key => Object.hasOwn(rightRec, key) && sameClaimValue(leftRec[key], rightRec[key]),
+  )
+}
+
+interface EvidenceRecord {
+  readonly descriptor: Node.ForeignOp
+  readonly implementation: ForeignImplementation
+  readonly assurance: EvidenceAssurance
+  readonly claimSnapshots: ReadonlyMap<ForeignClaimKind, unknown>
+  readonly dependencies: ReadonlyMap<string, ForeignImplementation | undefined>
+}
+
+let constructEvidence!: (
+  descriptor: Node.ForeignOp,
+  implementation: ForeignImplementation,
+  claims: ReadonlySet<ForeignClaimKind>,
+  assurance: EvidenceAssurance,
+  claimSnapshots: ReadonlyMap<ForeignClaimKind, unknown>,
+  dependencies: ReadonlyMap<string, ForeignImplementation | undefined>,
+) => ForeignRewriteEvidence
+
+let inspectEvidence!: (value: unknown) => EvidenceRecord | undefined
+
 /**
- * Evidence authorizing algebraic rewrites for a specific foreign operation
- * descriptor bound to a specific JS implementation function. Rebinding the
- * operation to a different implementation or using a different descriptor
- * invalidates this evidence.
+ * Opaque evidence authorizing algebraic rewrites for a specific foreign
+ * operation descriptor bound to a specific JS implementation function.
+ * Instances are created only by `Conformance.checkOperation`; rebinding the
+ * operation or any derived dependency, or changing a claim, invalidates this
+ * evidence.
  */
-export interface ForeignRewriteEvidence {
+export class ForeignRewriteEvidence {
+  readonly #descriptor: Node.ForeignOp
+  readonly #implementation: ForeignImplementation
+  readonly #assurance: EvidenceAssurance
+  readonly #claimSnapshots: ReadonlyMap<ForeignClaimKind, unknown>
+  readonly #dependencies: ReadonlyMap<string, ForeignImplementation | undefined>
+
   readonly descriptor: Node.ForeignOp
   readonly implementation: ForeignImplementation
   readonly claims: ReadonlySet<ForeignClaimKind>
   readonly assurance: EvidenceAssurance
+
+  private constructor(
+    descriptor: Node.ForeignOp,
+    implementation: ForeignImplementation,
+    claims: ReadonlySet<ForeignClaimKind>,
+    assurance: EvidenceAssurance,
+    claimSnapshots: ReadonlyMap<ForeignClaimKind, unknown>,
+    dependencies: ReadonlyMap<string, ForeignImplementation | undefined>,
+  ) {
+    this.#descriptor = descriptor
+    this.#implementation = implementation
+    this.#assurance = assurance
+    this.#claimSnapshots = claimSnapshots
+    this.#dependencies = dependencies
+    this.descriptor = descriptor
+    this.implementation = implementation
+    this.claims = claims
+    this.assurance = assurance
+    Object.freeze(this)
+  }
+
+  static {
+    constructEvidence = (
+      descriptor,
+      implementation,
+      claims,
+      assurance,
+      claimSnapshots,
+      dependencies,
+    ) =>
+      new ForeignRewriteEvidence(
+        descriptor,
+        implementation,
+        claims,
+        assurance,
+        claimSnapshots,
+        dependencies,
+      )
+    inspectEvidence = value => {
+      if (
+        typeof value !== 'object' ||
+        value === null ||
+        !(value instanceof ForeignRewriteEvidence) ||
+        !(#claimSnapshots in value)
+      ) {
+        return undefined
+      }
+      return {
+        descriptor: value.#descriptor,
+        implementation: value.#implementation,
+        assurance: value.#assurance,
+        claimSnapshots: value.#claimSnapshots,
+        dependencies: value.#dependencies,
+      }
+    }
+  }
+}
+
+/**
+ * Internal factory used only by `Conformance.checkOperation` to mint opaque
+ * `ForeignRewriteEvidence` with frozen claim snapshots and dependency bindings.
+ */
+export const issueForeignEvidence = (params: {
+  readonly descriptor: Node.ForeignOp
+  readonly implementation: ForeignImplementation
+  readonly claims: ReadonlyArray<ForeignClaimKind>
+  readonly assurance: EvidenceAssurance
+  readonly dependencies?: ReadonlyMap<string, ForeignImplementation | undefined>
+}): ForeignRewriteEvidence => {
+  const snapshots = new Map<ForeignClaimKind, unknown>()
+  for (const claim of params.claims) {
+    const value = params.descriptor.claims?.[claim]
+    if (value !== undefined) {
+      snapshots.set(claim, freezeClaimSnapshot(value))
+    }
+  }
+  const dependencies = new Map<string, ForeignImplementation | undefined>(params.dependencies ?? [])
+  return constructEvidence(
+    params.descriptor,
+    params.implementation,
+    new Set(snapshots.keys()),
+    params.assurance,
+    snapshots,
+    dependencies,
+  )
+}
+
+const dependenciesMatch = (
+  dependencies: ReadonlyMap<string, ForeignImplementation | undefined>,
+  foreign: ForeignImplementations | undefined,
+): boolean => {
+  if (dependencies.size === 0) return true
+  if (foreign === undefined) return false
+  for (const [depKey, expected] of dependencies) {
+    const actual = Object.hasOwn(foreign, depKey) ? foreign[depKey] : undefined
+    if (actual !== expected) return false
+  }
+  return true
 }
 
 /**
@@ -396,11 +553,12 @@ export interface ForeignRewriteEvidence {
  * - `Expr.RewritePolicy.trusted`: applies declared `op.claims` when an
  *   implementation is bound.
  * - `Expr.RewritePolicy.verified(evidence, { minAssurance? })`: applies a claim
- *   rewrite only when `evidence` holds a matching entry for the exact operation
- *   descriptor, bound implementation, and claim at or above `minAssurance`
- *   (default `'tested'`). Conservative fallback preserves the original call
- *   (`Unknown` in `judge`) when evidence is absent, insufficient, or
- *   invalidated by rebinding.
+ *   rewrite only when `evidence` holds a genuine `ForeignRewriteEvidence`
+ *   instance matching the exact operation descriptor, bound implementation,
+ *   current claim value, recorded dependency bindings, and claim at or above
+ *   `minAssurance` (default `'tested'`). Conservative fallback preserves the
+ *   original call (`Unknown` in `judge`) when evidence is absent, insufficient,
+ *   or invalidated by rebinding.
  */
 export type ForeignRewritePolicy = Data.TaggedEnum<{
   readonly Trusted: {}
@@ -435,6 +593,7 @@ export const permitsForeignRewrite = (
   op: Node.ForeignOp,
   boundImpl: ForeignImplementation | undefined,
   claim: ForeignClaimKind,
+  foreign?: ForeignImplementations,
 ): boolean => {
   if (policy === undefined) return false
   return RewritePolicy.$match(policy, {
@@ -442,13 +601,20 @@ export const permitsForeignRewrite = (
     Verified: ({ evidence, minAssurance }) => {
       if (boundImpl === undefined) return false
       const minRank = ASSURANCE_RANK[minAssurance]
-      return evidence.some(
-        entry =>
+      const currentClaim = op.claims?.[claim]
+      if (currentClaim === undefined) return false
+      return evidence.some(raw => {
+        const entry = inspectEvidence(raw)
+        if (entry === undefined) return false
+        return (
           entry.descriptor === op &&
           entry.implementation === boundImpl &&
-          entry.claims.has(claim) &&
-          ASSURANCE_RANK[entry.assurance] >= minRank,
-      )
+          entry.claimSnapshots.has(claim) &&
+          ASSURANCE_RANK[entry.assurance] >= minRank &&
+          sameClaimValue(currentClaim, entry.claimSnapshots.get(claim)) &&
+          dependenciesMatch(entry.dependencies, foreign)
+        )
+      })
     },
   })
 }
@@ -489,7 +655,7 @@ export const foreignCallCannotRefuse = <T>(
   if (op.claims?.total !== true) return false
   const key = Node.foreignName(op)
   if (!Object.hasOwn(foreign, key)) return false
-  if (!permitsForeignRewrite(policy, op, foreign[key], 'total')) return false
+  if (!permitsForeignRewrite(policy, op, foreign[key], 'total', foreign)) return false
   if (op.args === undefined || op.checkArgs === undefined || args.length !== op.args.length) {
     return false
   }
@@ -514,6 +680,7 @@ export const rewriteForeign = <T>(
   args: ReadonlyArray<T>,
   boundImpl?: ForeignImplementation,
   policy?: ForeignRewritePolicy,
+  foreign?: ForeignImplementations,
 ): Option.Option<Rewrite<T>> => {
   const { claims, args: argSchemas, checkArgs } = op
   if (claims === undefined || argSchemas === undefined || checkArgs === undefined) {
@@ -534,7 +701,7 @@ export const rewriteForeign = <T>(
   if (
     args.length === 1 &&
     claims.idempotent === true &&
-    permitsForeignRewrite(policy, op, boundImpl, 'idempotent')
+    permitsForeignRewrite(policy, op, boundImpl, 'idempotent', foreign)
   ) {
     const inner = view.unary(args[0]!)
     if (
@@ -552,7 +719,7 @@ export const rewriteForeign = <T>(
 
     if (
       claims.absorbing !== undefined &&
-      permitsForeignRewrite(policy, op, boundImpl, 'absorbing')
+      permitsForeignRewrite(policy, op, boundImpl, 'absorbing', foreign)
     ) {
       const { value, result, side } = claims.absorbing
       const drops = (operand: T, index: number): boolean =>
@@ -565,7 +732,10 @@ export const rewriteForeign = <T>(
       }
     }
 
-    if (claims.identity !== undefined && permitsForeignRewrite(policy, op, boundImpl, 'identity')) {
+    if (
+      claims.identity !== undefined &&
+      permitsForeignRewrite(policy, op, boundImpl, 'identity', foreign)
+    ) {
       const { value, side } = claims.identity
       if (
         (side === 'left' || side === 'both') &&
@@ -585,7 +755,7 @@ export const rewriteForeign = <T>(
 
     if (
       claims.idempotent === true &&
-      permitsForeignRewrite(policy, op, boundImpl, 'idempotent') &&
+      permitsForeignRewrite(policy, op, boundImpl, 'idempotent', foreign) &&
       view.same(left, right) &&
       withinSchema(left, 0, strict) &&
       withinSchema(right, 1, strict)

@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: rewrite evidence is opaque and made only by `checkOperation`; it no longer applies once the operation's claim or a derived operation's dependency binding changes, and an operation's claims are frozen.
 - `@doeixd/metakit/sql`: SQL gives `NULL` where evaluation refuses, including inside `or`, negated `and`, `coalesce`, `isNull`, equality, a fallback `Match` and folds. For refusal at those positions, lowering names the operand in `SqlUnsupportedError` only when SQL cannot express its refusal, such as for a custom operation or opaque term.
 - `@doeixd/metakit/operation`: a derived operation runs its inner operations only from the table it is evaluated with; `Operation.implementations` brings along the implementations a derived operation was defined with, so an interpreter allowlist governs them. `Machine.each` refuses a child transition with `ensures`. A symbolic `Fn` call refuses at build a Schema check it cannot state (use `f.bare` for the unguarded body).
 - `@doeixd/metakit/language`: `Language.implement` and `implementSome` automatically use a derived operation's own `.implementation`, omit derived operation keys from the required argument type, and reject hand-written entries for derived operations at compile time and run time (#665).
@@ -117,6 +118,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/conformance`: the `total` check samples every combination of null arguments; `@doeixd/metakit/language`: a copied language keeps its SQL defaults through `restrict` and `compose`.
 - `@doeixd/metakit/sql`: a guarded scalar on Postgres is typed by its kind, and SQLite text ordering screens NUL text.
 - `@doeixd/metakit/fn`, `@doeixd/metakit/operation`: a guarded `Fn` call and a guarded expansion refuse exactly where the checked call does for union membership, collection elements, optional keys, decoded literals, the whole `params` in `ensures`, safe integers, and unused arguments that may refuse. If the guard cannot state a check, building the call throws or expansion keeps the call.
 - `@doeixd/metakit`: the prepared interpreter reads a `-0` as `0` and refuses a `Match` over a value JSON cannot write as `unmatched`, as evaluation does (#676), and `Expr.judge` no longer takes part of a `Schema.Record` for the whole of it (#677).

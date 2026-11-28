@@ -263,8 +263,18 @@ const resultKind = (schema: Schema.Top, id: string): Node.ValueKind => {
   return kind
 }
 
+const freezeClaimValue = <T>(value: T): T => {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return Object.freeze(value.map(freezeClaimValue)) as unknown as T
+  const copy: Record<string, unknown> = {}
+  for (const key of Object.keys(value)) {
+    copy[key] = freezeClaimValue((value as Record<string, unknown>)[key])
+  }
+  return Object.freeze(copy) as T
+}
+
 const toForeignClaims = (raw: Record<string, unknown> | undefined): Node.ForeignClaims => {
-  if (raw === undefined) return {}
+  if (raw === undefined) return Object.freeze({})
   const out: {
     identity?: { readonly value: unknown; readonly side: Node.ClaimSide }
     absorbing?: { readonly value: unknown; readonly result: unknown; readonly side: Node.ClaimSide }
@@ -276,29 +286,37 @@ const toForeignClaims = (raw: Record<string, unknown> | undefined): Node.Foreign
     total?: true
   } = {}
   if (raw['identity'] !== undefined) {
-    out.identity = raw['identity'] as { readonly value: unknown; readonly side: Node.ClaimSide }
+    const id = raw['identity'] as { readonly value: unknown; readonly side: Node.ClaimSide }
+    out.identity = Object.freeze({ value: freezeClaimValue(id.value), side: id.side })
   }
   if (raw['absorbing'] !== undefined) {
-    out.absorbing = raw['absorbing'] as {
+    const abs = raw['absorbing'] as {
       readonly value: unknown
       readonly result: unknown
       readonly side: Node.ClaimSide
     }
+    out.absorbing = Object.freeze({
+      value: freezeClaimValue(abs.value),
+      result: freezeClaimValue(abs.result),
+      side: abs.side,
+    })
   }
   if (raw['idempotent'] === true) out.idempotent = true
   if (raw['commutative'] === true) out.commutative = true
   if (raw['associative'] !== undefined) {
-    out.associative = raw['associative'] as true | { readonly unlessRefused: true }
+    const assoc = raw['associative'] as true | { readonly unlessRefused: true }
+    out.associative =
+      typeof assoc === 'object' ? Object.freeze({ unlessRefused: assoc.unlessRefused }) : assoc
   }
   if (raw['invertible'] !== undefined) {
     const inv = (raw['invertible'] as { readonly inverse: 'self' | AnyOperation }).inverse
-    out.invertible = { inverse: inv === 'self' ? 'self' : inv.descriptor }
+    out.invertible = Object.freeze({ inverse: inv === 'self' ? 'self' : inv.descriptor })
   }
   if (raw['monotone'] !== undefined) {
-    out.monotone = [...(raw['monotone'] as ReadonlyArray<Node.MonotoneDirection>)]
+    out.monotone = Object.freeze([...(raw['monotone'] as ReadonlyArray<Node.MonotoneDirection>)])
   }
   if (raw['total'] === true) out.total = true
-  return out
+  return Object.freeze(out)
 }
 
 /**
@@ -407,7 +425,7 @@ export const define = <
     readonly result: R
     readonly nulls: N
     readonly claims: C
-  } = {
+  } = Object.freeze({
     _tag: 'Foreign',
     id: spec.id,
     version: spec.version,
@@ -418,7 +436,7 @@ export const define = <
     checkArgs,
     checkResult,
     claims: claims as Node.ForeignClaims & C,
-  }
+  })
 
   const build = ((...args: ReadonlyArray<ExprInput<never, unknown>>) =>
     wrap(Node.Call({ op: descriptor, args: args.map(toNode) }))) as Operation<Id, V, Args, R, N, C>

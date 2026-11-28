@@ -13,12 +13,17 @@ import * as Node from './node.js'
 import {
   implementationsMeta,
   type AnyOperation,
+  type Implementation,
   type OperationImplementations,
 } from './operation.js'
 import type { SqlDialect } from './operationSql.js'
-import { applyForeign } from './ops/eval.js'
+import { applyForeign, type ForeignImplementation } from './ops/eval.js'
 import { present } from './ops/kind.js'
-import type { ForeignClaimKind, ForeignRewriteEvidence } from './ops/laws.js'
+import {
+  issueForeignEvidence,
+  type ForeignClaimKind,
+  type ForeignRewriteEvidence,
+} from './ops/laws.js'
 import type { Expr } from './path.js'
 import { sameAnswer } from './propertyChecks.js'
 import * as Temporal from './temporal.js'
@@ -178,6 +183,26 @@ export interface OperationReport {
   readonly discharges: ReadonlyArray<Temporal.Discharge>
   /** Bound rewrite evidence (`assurance: 'tested'`) for each checked rewrite claim that held. */
   readonly evidence: ReadonlyArray<ForeignRewriteEvidence>
+}
+
+const ownNullCombinations = (
+  base: ReadonlyArray<unknown>,
+): ReadonlyArray<ReadonlyArray<unknown>> => {
+  const arity = base.length
+  if (arity === 0) return []
+  if (arity <= 4) {
+    const combos: Array<ReadonlyArray<unknown>> = []
+    const total = 1 << arity
+    for (let mask = 0; mask < total; mask++) {
+      combos.push(base.map((v, idx) => ((mask & (1 << idx)) !== 0 ? null : v)))
+    }
+    return combos
+  }
+  const combos: Array<ReadonlyArray<unknown>> = [base.map(() => null)]
+  for (let pos = 0; pos < arity; pos++) {
+    combos.push(base.map((v, idx) => (idx === pos ? null : v)))
+  }
+  return combos
 }
 
 const failMsg = (
@@ -602,7 +627,18 @@ export const checkOperation = (
       return true
     }
     if (bad === undefined) {
-      if (desc.args.length === 0) {
+      if (desc.nulls === 'own' && desc.args.length > 0) {
+        const nullBase = argSamples.map(
+          (s, idx) =>
+            s.hand.find(v => v !== null) ?? s.seeded.find(v => v !== null) ?? pools[idx]![0]!,
+        )
+        for (const combo of ownNullCombinations(nullBase)) {
+          if (!checkTotal(combo)) break
+        }
+      }
+      if (bad !== undefined) {
+        // Already failed on a null combination.
+      } else if (desc.args.length === 0) {
         checkTotal([])
       } else if (desc.args.length === 1) {
         for (const x of pools[0]!) {
@@ -693,16 +729,89 @@ export const checkOperation = (
   const evidence: ReadonlyArray<ForeignRewriteEvidence> =
     boundImpl !== undefined && heldRewriteClaims.length > 0
       ? [
-          {
+          issueForeignEvidence({
             descriptor: desc,
             implementation: boundImpl,
-            claims: new Set(heldRewriteClaims),
+            claims: heldRewriteClaims,
             assurance: 'tested',
-          },
+            dependencies: collectDependencies(op, name, boundImpl, table),
+          }),
         ]
       : []
 
   return { ok: failures.length === 0, seed, calls: callCount, failures, discharges, evidence }
+}
+
+const bodyNodeOf = (op: AnyOperation): Node.Node | undefined => {
+  if (!('definition' in op)) return undefined
+  const def = (op as { readonly definition?: unknown }).definition
+  if ((typeof def !== 'object' && typeof def !== 'function') || def === null || !('body' in def)) {
+    return undefined
+  }
+  const body = (def as { readonly body?: unknown }).body
+  if (typeof body !== 'object' || body === null || !('node' in body)) return undefined
+  const node = (body as { readonly node?: unknown }).node
+  return typeof node === 'object' && node !== null && '_tag' in node
+    ? (node as Node.Node)
+    : undefined
+}
+
+const derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>
+  'implementation' in op
+    ? (op as { readonly implementation?: Implementation }).implementation
+    : undefined
+
+const collectDependencies = (
+  op: AnyOperation,
+  name: string,
+  boundImpl: ForeignImplementation,
+  table: OperationImplementations,
+): ReadonlyMap<string, ForeignImplementation | undefined> => {
+  const { entries } = implementationsMeta(table)
+  const dependencies = new Map<string, ForeignImplementation | undefined>()
+  const visited = new Set<string>([name])
+  const queue: Array<string> = []
+
+  const enqueueKey = (depKey: string): void => {
+    if (visited.has(depKey)) return
+    visited.add(depKey)
+    const impl = Object.hasOwn(table, depKey) ? table[depKey] : undefined
+    dependencies.set(depKey, impl)
+    queue.push(depKey)
+  }
+
+  const enqueueFrom = (
+    targetOp: AnyOperation,
+    targetEntry: ForeignImplementation | undefined,
+    record: Implementation | undefined,
+  ): void => {
+    if (record?.requires !== undefined) {
+      for (const depKey of Object.keys(record.requires)) enqueueKey(depKey)
+    }
+    const derivedImpl = derivedImplementationOf(targetOp)
+    if (derivedImpl !== undefined && targetEntry === derivedImpl.entry) {
+      if (derivedImpl.requires !== undefined) {
+        for (const depKey of Object.keys(derivedImpl.requires)) enqueueKey(depKey)
+      }
+      const body = bodyNodeOf(targetOp)
+      if (body !== undefined) {
+        const innerOps = new Map<string, Node.ForeignOp>()
+        collectNodeOps(body, innerOps)
+        for (const depKey of innerOps.keys()) enqueueKey(depKey)
+      }
+    }
+  }
+
+  enqueueFrom(op, boundImpl, entries.get(name))
+  while (queue.length > 0) {
+    const depKey = queue.shift()!
+    const depRecord = entries.get(depKey)
+    if (depRecord !== undefined) {
+      const depEntry = Object.hasOwn(table, depKey) ? table[depKey] : undefined
+      enqueueFrom(depRecord.op, depEntry, depRecord)
+    }
+  }
+  return dependencies
 }
 
 const collectNodeOps = (node: Node.Node, out: Map<string, Node.ForeignOp>): void => {

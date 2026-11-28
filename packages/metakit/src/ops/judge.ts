@@ -213,15 +213,18 @@ const judge = (
         const key = Node.foreignName(op)
         if (!Object.hasOwn(foreign, key)) return openCall(op, judged, foreign, rewritePolicy)
         if (known) return applyForeign(op, judged, foreign)
-        return Option.match(rewriteForeign(view, op, judged, foreign[key], rewritePolicy), {
-          onNone: () => openCall(op, judged, foreign, rewritePolicy),
-          onSome: made =>
-            'value' in made
-              ? made.value
-              : 'call' in made
-                ? openCall(made.call, [made.operand, made.literal], foreign, rewritePolicy)
-                : made.operand,
-        })
+        return Option.match(
+          rewriteForeign(view, op, judged, foreign[key], rewritePolicy, foreign),
+          {
+            onNone: () => openCall(op, judged, foreign, rewritePolicy),
+            onSome: made =>
+              'value' in made
+                ? made.value
+                : 'call' in made
+                  ? openCall(made.call, [made.operand, made.literal], foreign, rewritePolicy)
+                  : made.operand,
+          },
+        )
       }
       if (known) return Node.apply(op, judged)
       return Option.match(rewrite(view, op, judged), {
