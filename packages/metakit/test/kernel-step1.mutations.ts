@@ -252,8 +252,8 @@ const operations = [
     parityTests,
     'SQL answers null of a null value among nothing',
     '../src/sqlLowering.ts',
-    'if (items.length === 0) return Result.succeed(q`FALSE`)',
-    'if (items.length === 0) return Result.succeed(q`((${needle} IS NULL) AND NULL)`)',
+    'Result.map(inner.lower(args[0]!), () => q`FALSE`),',
+    'Result.map(inner.lower(args[0]!), needle => q`((${needle} IS NULL) AND NULL)`),',
   ),
   mutation(
     conformanceTests,

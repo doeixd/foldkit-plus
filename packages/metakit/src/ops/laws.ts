@@ -427,6 +427,8 @@ let constructEvidence!: (
 
 let inspectEvidence!: (value: unknown) => EvidenceRecord | undefined
 
+const EVIDENCE_TOKEN: unique symbol = Symbol('metakit/ForeignRewriteEvidence')
+
 /**
  * Opaque evidence authorizing algebraic rewrites for a specific foreign
  * operation descriptor bound to a specific JS implementation function.
@@ -447,6 +449,7 @@ export class ForeignRewriteEvidence {
   readonly assurance: EvidenceAssurance
 
   private constructor(
+    token: typeof EVIDENCE_TOKEN,
     descriptor: Node.ForeignOp,
     implementation: ForeignImplementation,
     claims: ReadonlySet<ForeignClaimKind>,
@@ -454,6 +457,11 @@ export class ForeignRewriteEvidence {
     claimSnapshots: ReadonlyMap<ForeignClaimKind, unknown>,
     dependencies: ReadonlyMap<string, ForeignImplementation | undefined>,
   ) {
+    if (token !== EVIDENCE_TOKEN) {
+      throw new Error(
+        '[metakit] ForeignRewriteEvidence cannot be constructed directly; obtain evidence from Conformance.checkOperation.',
+      )
+    }
     this.#descriptor = descriptor
     this.#implementation = implementation
     this.#assurance = assurance
@@ -476,6 +484,7 @@ export class ForeignRewriteEvidence {
       dependencies,
     ) =>
       new ForeignRewriteEvidence(
+        EVIDENCE_TOKEN,
         descriptor,
         implementation,
         claims,

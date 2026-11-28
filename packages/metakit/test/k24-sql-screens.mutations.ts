@@ -55,7 +55,7 @@ export default [
   ),
   mutation(
     'eq.among against an empty list is guarded instead of FALSE',
-    '      if (items.length === 0) return Result.succeed(q`FALSE`)',
-    '      if (items.length === 0) return Result.succeed(guardOperands(ctx.dialect, [[args[0]!, needle]], q`FALSE`, { nul: true, nan: true }))',
+    '        Result.map(inner.lower(args[0]!), () => q`FALSE`),',
+    '        Result.map(inner.lower(args[0]!), needle => guardOperands(ctx.dialect, [[args[0]!, needle]], q`FALSE`, { nul: true, nan: true })),',
   ),
 ]

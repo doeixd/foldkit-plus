@@ -1077,6 +1077,13 @@ const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       return unsupported('eq.among requires a literal array of candidates in SQL')
     }
     const candidates: ReadonlyArray<unknown> = list.value
+    if (candidates.length === 0) {
+      // No candidate is false for any value (decision 19 skips NUL/NaN screening),
+      // while a needle computation that refuses must yield NULL rather than FALSE.
+      return absorb('eq.among', [args[0]!], ctx, inner =>
+        Result.map(inner.lower(args[0]!), () => q`FALSE`),
+      )
+    }
     return Result.flatMap(ctx.lower(args[0]!), needle => {
       const target =
         ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
@@ -1089,8 +1096,6 @@ const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         if (Result.isFailure(lowered)) return lowered
         items.push(lowered.success)
       }
-      // No candidate is false whatever the value, as SQLite answers `x IN ()` and Drizzle writes an empty `inArray`.
-      if (items.length === 0) return Result.succeed(q`FALSE`)
       if (ctx.covered) return Result.succeed(q`(${target} IN (${joined(items, ', ')}))`)
       return Result.succeed(
         guardOperands(

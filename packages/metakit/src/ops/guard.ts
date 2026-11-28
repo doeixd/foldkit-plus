@@ -13,7 +13,10 @@ import { andOp, notOp } from './bool.js'
 import { toNode, wrap } from './core.js'
 import { remOp } from './divRem.js'
 import { inOp, isOp } from './eq.js'
+import { present as presentAst } from './kind.js'
 import { coalesceOp, isNullOp } from './null.js'
+import { lteOp } from './ord.js'
+import { startsWithOp } from './str.js'
 
 /** One condition guarding an expression, paired with the contract label named in its refusal. */
 export interface GuardCondition {
@@ -112,6 +115,8 @@ type Conditions = (
 
 interface GuardPlan {
   readonly nullable: boolean
+  /** True only when the Schema itself admits `null` (not merely `undefined` or an omitted optional key). */
+  readonly admitsExplicitNull: boolean
   readonly conditions: Conditions
 }
 
@@ -140,6 +145,104 @@ const admitsNull = (ast: SchemaAST.AST): boolean =>
   Option.isSome(optionInner(ast)) ||
   (SchemaAST.isUnion(ast) && ast.types.some(admitsNull))
 
+const admitsExplicitNull = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isNull(ast) ||
+  SchemaAST.isAny(ast) ||
+  SchemaAST.isUnknown(ast) ||
+  (SchemaAST.isUnion(ast) && ast.types.some(admitsExplicitNull))
+
+type ValueType = 'string' | 'number' | 'boolean' | 'object'
+
+const astFitsType = (ast: SchemaAST.AST, kind: ValueType): boolean => {
+  const members = presentAst(ast)
+  if (members.length === 0) return true
+  switch (kind) {
+    case 'string':
+      return members.every(
+        m => SchemaAST.isString(m) || (SchemaAST.isLiteral(m) && typeof m.literal === 'string'),
+      )
+    case 'number':
+      return members.every(
+        m => SchemaAST.isNumber(m) || (SchemaAST.isLiteral(m) && typeof m.literal === 'number'),
+      )
+    case 'boolean':
+      return members.every(
+        m => SchemaAST.isBoolean(m) || (SchemaAST.isLiteral(m) && typeof m.literal === 'boolean'),
+      )
+    case 'object':
+      return members.every(SchemaAST.isObjects)
+  }
+}
+
+const nodeFitsType = (node: Node.Node, kind: ValueType): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => {
+      if (value === null || value === undefined) return true
+      switch (kind) {
+        case 'string':
+          return typeof value === 'string'
+        case 'number':
+          return typeof value === 'number'
+        case 'boolean':
+          return typeof value === 'boolean'
+        case 'object':
+          return typeof value === 'object' && !Array.isArray(value)
+      }
+    },
+    Path: ({ ast }) => Option.exists(ast, a => astFitsType(a, kind)),
+    Call: ({ op, args }) => {
+      if (!Node.isForeign(op) && op.id === 'null.coalesce') {
+        return args.every(arg => nodeFitsType(arg, kind))
+      }
+      switch (kind) {
+        case 'string':
+          return op.returns === 'text'
+        case 'number':
+          return op.returns === 'number'
+        case 'boolean':
+          return op.returns === 'boolean'
+        case 'object':
+          return false
+      }
+    },
+    If: ({ then, otherwise }) => nodeFitsType(then, kind) && nodeFitsType(otherwise, kind),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => nodeFitsType(arm, kind)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: arm => nodeFitsType(arm, kind) }),
+    Opaque: () => false,
+    Rows: ({ fold, op }) => {
+      switch (kind) {
+        case 'string':
+          return fold === 'reduce' && op?.returns === 'text'
+        case 'number':
+          return (
+            fold === 'count' ||
+            fold === 'sum' ||
+            fold === 'min' ||
+            fold === 'max' ||
+            (fold === 'reduce' && op?.returns === 'number')
+          )
+        case 'boolean':
+          return (
+            fold === 'any' || fold === 'every' || (fold === 'reduce' && op?.returns === 'boolean')
+          )
+        case 'object':
+          return false
+      }
+    },
+  })
+
+const elementAstOf = (node: Node.Node): Option.Option<SchemaAST.AST> => {
+  if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return Option.none()
+  const members = presentAst(node.ast.value)
+  if (members.length !== 1) return Option.none()
+  const only = members[0]!
+  if (!SchemaAST.isArrays(only) || only.elements.length !== 0 || only.rest.length !== 1) {
+    return Option.none()
+  }
+  return Option.some(only.rest[0]!)
+}
+
 const portableLiteral = (value: SchemaAST.LiteralValue): boolean =>
   typeof value !== 'bigint' &&
   Node.refusedForEquality('eq.is', [value]) === undefined &&
@@ -165,7 +268,7 @@ const unionConditions = (ast: SchemaAST.Union): Conditions => {
       return unsupported('unrepresentable literal union')
     }
     const candidates = [...present.map(member => member.literal), ...(nullable ? [null] : [])]
-    const members = present.map(planAst)
+    const members = present.map(member => planAst(member))
     return (target, terms, at) => [
       compare(inOp, target, candidates),
       ...members.flatMap((member, index) => {
@@ -191,7 +294,7 @@ const unionConditions = (ast: SchemaAST.Union): Conditions => {
   const values = tags.map(tag => tag.value)
   if (new Set(values).size !== values.length) return unsupported('multi-branch union checks')
   if (!values.every(portableLiteral)) return unsupported('unrepresentable union tag')
-  const members = present.map(planAst)
+  const members = present.map(member => planAst(member, true))
   return (target, terms, at) => {
     const tag = terms.project(selfAt(['_tag']), target, '_tag')
     const conditions = [
@@ -212,7 +315,11 @@ const unionConditions = (ast: SchemaAST.Union): Conditions => {
   }
 }
 
-const shapeConditions = (ast: SchemaAST.AST): Conditions => {
+const shapeConditions = (
+  ast: SchemaAST.AST,
+  integer: boolean,
+  taggedMember: boolean,
+): Conditions => {
   if (SchemaAST.isLiteral(ast)) {
     return portableLiteral(ast.literal)
       ? target => [compare(isOp, target, ast.literal)]
@@ -226,17 +333,24 @@ const shapeConditions = (ast: SchemaAST.AST): Conditions => {
       plan: planAst(type),
       optional: SchemaAST.isOptional(type),
     }))
-    return (target, terms, at) =>
-      fields.flatMap(({ name, plan, optional }) => {
+    return (target, terms, at) => {
+      if (!taggedMember && fields.length > 0 && !nodeFitsType(target, 'object')) {
+        throw new UnstatedGuard('object type', at)
+      }
+      return fields.flatMap(({ name, plan, optional }) => {
         if (typeof name !== 'string') throw new UnstatedGuard('symbol key', at)
         if (!optional && plan.nullable) {
           throw new UnstatedGuard('presence of a required nullable field', [...at, name])
+        }
+        if (optional && !plan.admitsExplicitNull) {
+          throw new UnstatedGuard('null for an optional field', [...at, name])
         }
         const field = terms.project(selfAt([name]), target, name)
         const rules = plan.conditions(field, terms, [...at, name])
         if (optional) return rules.map(cond => allowNull(field, cond))
         return [isNotNullNode(field), ...rules]
       })
+    }
   }
   if (SchemaAST.isArrays(ast)) {
     if (ast.elements.length !== 0 || ast.rest.length !== 1) return unsupported('tuple shape')
@@ -244,7 +358,7 @@ const shapeConditions = (ast: SchemaAST.AST): Conditions => {
     return (target, terms, at) => {
       const each = currentEach()
       const where = bodyOf(
-        Option.none(),
+        elementAstOf(target),
         element => {
           const value = toNode(element)
           const rules = member.conditions(value, terms, [...at, '*'])
@@ -263,28 +377,47 @@ const shapeConditions = (ast: SchemaAST.AST): Conditions => {
       member.conditions(target, terms, at).map(cond => allowNull(target, cond))
   }
   if (nullOnly(ast)) return target => [Node.Call({ op: isNullOp, args: [target] })]
-  if (
-    SchemaAST.isNumber(ast) ||
-    SchemaAST.isString(ast) ||
-    SchemaAST.isBoolean(ast) ||
-    SchemaAST.isUnknown(ast) ||
-    SchemaAST.isAny(ast)
-  ) {
+  if (SchemaAST.isString(ast)) {
+    return target =>
+      nodeFitsType(target, 'string')
+        ? []
+        : [Node.Call({ op: startsWithOp, args: [target, Node.Lit({ value: '' })] })]
+  }
+  if (SchemaAST.isNumber(ast)) {
+    return target =>
+      integer || nodeFitsType(target, 'number')
+        ? []
+        : [Node.Call({ op: lteOp, args: [target, target] })]
+  }
+  if (SchemaAST.isBoolean(ast)) {
+    return target =>
+      nodeFitsType(target, 'boolean')
+        ? []
+        : [
+            Node.If({
+              cond: target,
+              then: Node.Lit({ value: true }),
+              otherwise: Node.Lit({ value: true }),
+            }),
+          ]
+  }
+  if (SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast)) {
     return () => []
   }
   return unsupported(`${ast._tag} shape`)
 }
 
-const planAst = (ast: SchemaAST.AST): GuardPlan => {
+const planAst = (ast: SchemaAST.AST, taggedMember = false): GuardPlan => {
   // Read only this node's refinements here. Each child has its own target
   // and null policy, including an array element bound by its fold.
   const own = new SchemaAST.Unknown(undefined, ast.checks)
   const exact = rulesOfExact(Schema.make<Schema.Top>(own))
   const unread = exact.unread.find(check => !isIntCheck(check))
   const integer = exact.unread.some(isIntCheck)
-  const shape = shapeConditions(ast)
+  const shape = shapeConditions(ast, integer, taggedMember)
   return {
     nullable: admitsNull(ast),
+    admitsExplicitNull: admitsExplicitNull(ast),
     conditions: (target, terms, at) => {
       if (unread !== undefined) throw new UnstatedGuard(unread.describe, at)
       return [

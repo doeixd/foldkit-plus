@@ -15,7 +15,7 @@ import { isExpr, toNode, wrap, type ExprInput, type NullOf } from './ops/core.js
 import { evalNode, type ForeignImplementation, type ForeignImplementations } from './ops/eval.js'
 import { allowNull, guardedBy, guardPlan, UnstatedGuard, type GuardCondition } from './ops/guard.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
-import { cannotRefuse } from './ops/kind.js'
+import { cannotRefuse, isFiniteNumber, present } from './ops/kind.js'
 import { isNullOp } from './ops/null.js'
 import { readsOfNode } from './ops/reads.js'
 export { applyForeign } from './ops/eval.js'
@@ -830,6 +830,37 @@ const anyNull = (args: ReadonlyArray<Node.Node>): Node.Node =>
     .map<Node.Node>(value => Node.Call({ op: isNullOp, args: [value] }))
     .reduce((left, right) => Node.Call({ op: orOp, args: [left, right] }))
 
+/** Whether `node` can never evaluate to a non-finite number (`Infinity`, `-Infinity`, `NaN`). */
+const isGuaranteedFinite = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => typeof value !== 'number' || Number.isFinite(value),
+    Path: ({ ast }) =>
+      Option.exists(ast, value =>
+        present(value).every(
+          member =>
+            isFiniteNumber(member) ||
+            (SchemaAST.isLiteral(member) &&
+              typeof member.literal === 'number' &&
+              Number.isFinite(member.literal)),
+        ),
+      ),
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) && op.id === 'null.coalesce'
+        ? args.every(isGuaranteedFinite)
+        : op.returns === 'number',
+    If: ({ then, otherwise }) => isGuaranteedFinite(then) && isGuaranteedFinite(otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isGuaranteedFinite(arm)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: isGuaranteedFinite }),
+    Opaque: () => false,
+    Rows: ({ fold, op }) =>
+      fold === 'count' ||
+      fold === 'sum' ||
+      fold === 'min' ||
+      fold === 'max' ||
+      (fold === 'reduce' && op?.returns === 'number'),
+  })
+
 /**
  * Symbolically expand calls to any `DerivedOperation` in `ops` using their
  * canonical `Fn` definitions, preserving argument and result Schema refusals
@@ -901,6 +932,9 @@ export const expandDerived = <Env, A>(
         const nextActive = new Set(active)
         nextActive.add(key)
         const expandedBody = expandNode(inlined, nextActive)
+        if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(expandedBody)) {
+          return Node.Call({ op, args: expandedArgs })
+        }
 
         const conditions: Array<GuardCondition> = []
         const ownNulls = derivedOp.descriptor.nulls === 'own'

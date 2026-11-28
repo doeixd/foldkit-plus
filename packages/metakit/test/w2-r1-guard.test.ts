@@ -78,9 +78,9 @@ describe('whole params in a guarded ensures', () => {
 
 describe('optional keys and decoded arguments', () => {
   it('admits an absent optional key and checks it when present', () => {
-    const f = Fn.make({ x: Schema.optionalKey(Schema.Int) }, () => 1)
-    const call = f({ x: Path.make<Open, number>(['x']) })
-    for (const input of [{}, { x: 2 }]) {
+    const f = Fn.make({ x: Schema.optionalKey(Schema.NullOr(Schema.Int)) }, () => 1)
+    const call = f({ x: Path.make<Open, number | null>(['x']) })
+    for (const input of [{}, { x: 2 }, { x: null }]) {
       expect(f.runChecked(input)).toEqual(Result.succeed(1))
       expect(Expr.evalResult(call, input)).toEqual(f.runChecked(input))
     }

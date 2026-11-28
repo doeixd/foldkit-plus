@@ -118,6 +118,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit`: a guarded `Fn` call accepts an omitted optional argument, refuses a null where the Schema admits only absence, states or refuses at build a parameter type its argument is not known to fit, and keeps an unused argument's refusal; an expansion refuses a non-finite argument as the call does; SQL refuses an empty-list `among` whose needle refuses; rewrite evidence cannot be constructed outside `checkOperation`.
 - `@doeixd/metakit/conformance`: the `total` check samples every combination of null arguments; `@doeixd/metakit/language`: a copied language keeps its SQL defaults through `restrict` and `compose`.
 - `@doeixd/metakit/sql`: a guarded scalar on Postgres is typed by its kind, and SQLite text ordering screens NUL text.
 - `@doeixd/metakit/fn`, `@doeixd/metakit/operation`: a guarded `Fn` call and a guarded expansion refuse exactly where the checked call does for union membership, collection elements, optional keys, decoded literals, the whole `params` in `ensures`, safe integers, and unused arguments that may refuse. If the guard cannot state a check, building the call throws or expansion keeps the call.

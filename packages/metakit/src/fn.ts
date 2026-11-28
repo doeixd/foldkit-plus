@@ -25,15 +25,28 @@ import {
   type GuardCondition,
 } from './ops/guard.js'
 import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
-import { coalesceOp } from './ops/null.js'
+import { cannotRefuse, present } from './ops/kind.js'
+import { coalesceOp, isNullOp } from './ops/null.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor, SchemaOf } from './path.js'
 
 /** A record mapping parameter names to Effect Schemas. */
 export type ParamSchemas = Readonly<Record<string, SchemaOf>>
 
+type OptionalTypeKeys<P extends ParamSchemas> = {
+  [K in keyof P]: P[K] extends { readonly '~type.optionality': 'optional' } ? K : never
+}[keyof P]
+
+type OptionalEncodedKeys<P extends ParamSchemas> = {
+  [K in keyof P]: P[K] extends { readonly '~encoded.optionality': 'optional' } ? K : never
+}[keyof P]
+
 /** Runtime value record for parameter schemas `P`. */
-export type ParamValues<P extends ParamSchemas> = { readonly [K in keyof P]: P[K]['Type'] }
+export type ParamValues<P extends ParamSchemas> = [OptionalTypeKeys<P>] extends [never]
+  ? { readonly [K in keyof P]: P[K]['Type'] }
+  : { readonly [K in Exclude<keyof P, OptionalTypeKeys<P>>]: P[K]['Type'] } & {
+      readonly [K in OptionalTypeKeys<P>]?: P[K]['Type']
+    }
 
 /** Path accessors passed to `body` and `where` builders. */
 export type ParamPaths<P extends ParamSchemas> = {
@@ -41,13 +54,32 @@ export type ParamPaths<P extends ParamSchemas> = {
 }
 
 /** Argument inputs accepted when calling a `Fn` symbolically inside an expression. */
-export type ArgInputs<P extends ParamSchemas> = {
-  readonly [K in keyof P]: ExprInput<never, Path.Read<P[K]['Type']>>
-}
+export type ArgInputs<P extends ParamSchemas> = [OptionalTypeKeys<P>] extends [never]
+  ? {
+      readonly [K in keyof P]: ExprInput<never, Path.Read<P[K]['Type']>>
+    }
+  : {
+      readonly [K in Exclude<keyof P, OptionalTypeKeys<P>>]: ExprInput<
+        never,
+        Path.Read<P[K]['Type']>
+      >
+    } & {
+      readonly [K in OptionalTypeKeys<P>]?: ExprInput<never, Path.Read<P[K]['Type']>>
+    }
 
-type GuardedArgInputs<P extends ParamSchemas> = {
-  readonly [K in keyof P]: ExprType<never, Path.Read<P[K]['Type']>> | P[K]['Encoded']
-}
+type GuardedArgInputs<P extends ParamSchemas> = [OptionalEncodedKeys<P>] extends [never]
+  ? {
+      readonly [K in keyof P]: ExprType<never, Path.Read<P[K]['Type']>> | P[K]['Encoded']
+    }
+  : {
+      readonly [K in Exclude<keyof P, OptionalEncodedKeys<P>>]:
+        | ExprType<never, Path.Read<P[K]['Type']>>
+        | P[K]['Encoded']
+    } & {
+      readonly [K in OptionalEncodedKeys<P>]?:
+        | ExprType<never, Path.Read<P[K]['Type']>>
+        | P[K]['Encoded']
+    }
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
   x: infer I,
@@ -249,10 +281,26 @@ const ensuresPathsOf = <P extends ParamSchemas, R>(
   ),
 })
 
+const fieldAstOf = (
+  ast: Option.Option<SchemaAST.AST>,
+  rest: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> => {
+  let current = ast
+  for (const seg of rest) {
+    if (Option.isNone(current)) return Option.none()
+    const members = present(current.value)
+    if (members.length !== 1 || !SchemaAST.isObjects(members[0]!)) return Option.none()
+    const prop = members[0]!.propertySignatures.find(p => p.name === seg)
+    current = prop === undefined ? Option.none() : Option.some(prop.type)
+  }
+  return current
+}
+
 /** Project nested segments `rest` off a substituted argument `Node`. */
 const projectArg = (arg: Node.Node, rest: ReadonlyArray<string>, paramName: string): Node.Node =>
   Node.$match(arg, {
-    Path: ({ segments }) => Node.Path({ segments: [...segments, ...rest], ast: Option.none() }),
+    Path: ({ segments, ast }) =>
+      Node.Path({ segments: [...segments, ...rest], ast: fieldAstOf(ast, rest) }),
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
     If: ({ cond, then, otherwise }) =>
@@ -532,10 +580,15 @@ const substituteArgs = (
   node: Node.Node,
   paramNames: ReadonlySet<string>,
   args: Readonly<Record<string, unknown>>,
+  optionalNames?: ReadonlySet<string>,
 ): Node.Node => {
   const argNodes = new Map<string, Node.Node>()
   for (const name of paramNames) {
     if (!Object.hasOwn(args, name)) {
+      if (optionalNames?.has(name)) {
+        argNodes.set(name, Node.Lit({ value: null }))
+        continue
+      }
       throw new Error(`[metakit/fn] missing argument "${name}"`)
     }
     argNodes.set(name, toNode(args[name]))
@@ -586,6 +639,7 @@ const substituteEnsuresCall = (
   node: Node.Node,
   argNodes: ReadonlyMap<string, Node.Node>,
   resultNode: Node.Node,
+  omittedParams: ReadonlySet<string>,
 ): Node.Node => {
   assertNoOpaque(node)
   const outerEach = currentEach()
@@ -605,6 +659,7 @@ const substituteEnsuresCall = (
       if (head === undefined) {
         const entries: Array<readonly [string, unknown]> = []
         for (const [name, arg] of argNodes) {
+          if (omittedParams.has(name)) continue
           if (!Node.$is('Lit')(arg)) {
             throw new Error(
               '[metakit/fn] fn: ensures reads all of params with a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.',
@@ -663,6 +718,13 @@ const planConditions = (
   }
 }
 
+const evaluateStrict = (node: Node.Node): Node.Node =>
+  Node.If({
+    cond: Node.Call({ op: isNullOp, args: [node] }),
+    then: Node.Lit({ value: true }),
+    otherwise: Node.Lit({ value: true }),
+  })
+
 const buildFn = <P extends ParamSchemas, R>(parts: {
   readonly params: P
   readonly paramsSchema: Schema.Struct<P>
@@ -674,6 +736,9 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
 }): Fn<P, R> => {
   const paramEntries = Object.entries(parts.params)
   const paramNames = new Set(Object.keys(parts.params))
+  const optionalNames = new Set(
+    paramEntries.filter(([, schema]) => SchemaAST.isOptional(schema.ast)).map(([name]) => name),
+  )
   const decodeParams = Schema.decodeUnknownResult(parts.paramsSchema)
   const checkReturn = Option.map(parts.returnSchema, s => Schema.is(s))
   const obligationChecks = parts.obligations.map(ob => ({
@@ -693,18 +758,25 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
   const bare = <Args extends ArgInputs<P>>(
     args: Args,
   ): ExprType<MergedArgEnv<Args>, ReturnCarrier<R>> =>
-    wrap(substituteArgs(parts.body.node, paramNames, args))
+    wrap(substituteArgs(parts.body.node, paramNames, args, optionalNames))
 
   const callSymbolic = <Args extends GuardedArgInputs<P>>(
     args: Args,
   ): ExprType<MergedArgEnv<Args>, R> => {
+    const argValues = new Map<string, unknown>(Object.entries(args))
     const argNodes = new Map<string, Node.Node>()
+    const omittedParams = new Set<string>()
     const conditions: Array<GuardCondition> = []
     for (const { name, decode, needsDecoding, optional, plan } of paramPlans) {
-      if (!Object.hasOwn(args, name)) {
+      if (!argValues.has(name)) {
+        if (optional) {
+          omittedParams.add(name)
+          argNodes.set(name, Node.Lit({ value: null }))
+          continue
+        }
         throw new Error(`[metakit/fn] missing argument "${name}"`)
       }
-      const argNode = toNode<never, unknown>(args[name])
+      const argNode = toNode<never, unknown>(argValues.get(name))
       if (Node.$is('Lit')(argNode)) {
         argNodes.set(name, Node.Lit({ value: decode(argNode.value) }))
         continue
@@ -716,11 +788,20 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
           `[metakit/fn] ${contract}: the guarded call cannot decode a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
         )
       }
+      if (optional && !plan.admitsExplicitNull) {
+        throw new Error(
+          `[metakit/fn] ${contract}: the guarded call cannot distinguish an explicit null from absence for an optional parameter; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
+        )
+      }
+      const before = conditions.length
       for (const cond of planConditions(plan, argNode, contract)) {
         conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })
       }
       if (!optional && !plan.nullable) {
         conditions.push({ cond: isNotNullNode(argNode), contract })
+      }
+      if (conditions.length === before && !Node.$is('Path')(argNode) && !cannotRefuse(argNode)) {
+        conditions.push({ cond: evaluateStrict(argNode), contract })
       }
     }
     const subBody = substituteArgNodes(parts.body.node, argNodes)
@@ -759,7 +840,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
       }
       for (const e of ob.ensures) {
         conditions.push({
-          cond: wrapWhen(substituteEnsuresCall(e.node, argNodes, obExpr)),
+          cond: wrapWhen(substituteEnsuresCall(e.node, argNodes, obExpr, omittedParams)),
           contract: `fn: ensures (${ob.label})`,
         })
       }
@@ -776,7 +857,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
 
     for (const e of parts.ensuresClauses) {
       conditions.push({
-        cond: substituteEnsuresCall(e.node, argNodes, subBody),
+        cond: substituteEnsuresCall(e.node, argNodes, subBody, omittedParams),
         contract: 'fn: ensures',
       })
     }
@@ -787,7 +868,9 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
   const precondition = <Args extends ArgInputs<P>>(
     args: Args,
   ): ExprType<MergedArgEnv<Args>, boolean | null> =>
-    wrap(conjoin(parts.whereClauses.map(w => substituteArgs(w.node, paramNames, args))))
+    wrap(
+      conjoin(parts.whereClauses.map(w => substituteArgs(w.node, paramNames, args, optionalNames))),
+    )
 
   const run = (args: ParamValues<P>, options?: Expr.ReaderOptions): R =>
     Result.getOrThrow(runChecked(args, options))
