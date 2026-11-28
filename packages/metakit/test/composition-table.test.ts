@@ -1,0 +1,901 @@
+/**
+ * W2 step 3: the composition table. Each row asks whether one contract a part
+ * carries survives one combinator: the composed thing refuses (or does not
+ * admit, rewrite or lower) an input that breaks the contract, and accepts one
+ * that keeps it, exactly as the part did.
+ *
+ * Not applicable (left out of the tables, not skipped):
+ * - `Operation.derived` SQL lowerings: an unexpanded derived call has no
+ *   lowering of its own; it lowers through its expansion (expandDerived's row).
+ * - `Operation.expandDerived` precondition, postcondition: `Operation.derived`
+ *   refuses a definition carrying `where`, `ensures` or obligations (its rows
+ *   assert that), so no expansion has one to keep.
+ * - `Language.compose`, `Language.restrict` precondition, postcondition,
+ *   rewrite policy: a Language holds operations, whose contracts are their
+ *   argument and result Schemas; it builds no reader and changes no claim.
+ * - `Machine.lift`, `Machine.each`, `Transition.lift` rewrite policy: a step
+ *   evaluates and rewrites nothing (decision 23).
+ * - `Machine.lift`, `Machine.each`, `Transition.lift` return Schema: a
+ *   transition has no result Schema; the next state's Schema is the one the
+ *   caller gives `Prove.transition`, which the postcondition rows use.
+ * - `Machine.each` SQL lowerings: `Sql.toUpdate` writes columns of one row,
+ *   and a keyed list element is not a row.
+ * - `Fn.implies` is `or(not(f), g)`, covered by those rows.
+ *
+ * Failing cells (`it.fails`, each with its defect beside it):
+ * `Operation.derived` allowlist with a definition-time table, and
+ * `Machine.each` postcondition.
+ */
+import { Effect, Exit, Layer, Option, Result, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Bool, Eq, Expr, Node, Num, Ord, Path } from '../src/index.js'
+import * as Conformance from '../src/conformance.js'
+import * as Fn from '../src/fn.js'
+import * as Interpreter from '../src/interpreter.js'
+import * as Language from '../src/language.js'
+import * as Machine from '../src/machine.js'
+import * as Operation from '../src/operation.js'
+import * as OperationSql from '../src/operationSql.js'
+import * as Prove from '../src/prove.js'
+import * as Sql from '../src/sql.js'
+import * as Transition from '../src/transition.js'
+import * as Verdict from '../src/verdict.js'
+
+const NonNeg = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const Flags = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
+
+/** An operation with an identity claim, an honest implementation and SQL lowerings. */
+const add = Operation.define({
+  id: 'table.add',
+  version: 1,
+  args: [Flags, Flags],
+  returns: Flags,
+  nulls: 'strict',
+  claims: { identity: { value: 0, side: 'both' } },
+})
+const honest = Operation.implementations(
+  'honest',
+  Operation.implement(add, (a, b) => Math.min(1000, a + b)),
+)
+const addLowerings = OperationSql.lowerings(
+  OperationSql.lowering(add, {
+    sqlite: (a, b) => OperationSql.piece`(${a} + ${b})`,
+    postgres: (a, b) => OperationSql.piece`(${a} + ${b})`,
+  }),
+)
+
+/** Does any node under `node` call `op`? */
+const calls = (node: Node.Node, op: Operation.AnyOperation): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: () => false,
+    Opaque: () => false,
+    Rows: rows =>
+      [Node.rowsSource(rows.over), ...Node.rowsBody(rows)].some(child => calls(child, op)),
+    Call: call =>
+      (Node.isForeign(call.op) && Node.foreignName(call.op) === Node.foreignName(op.descriptor)) ||
+      call.args.some(arg => calls(arg, op)),
+    If: ({ cond, then, otherwise }) => calls(cond, op) || calls(then, op) || calls(otherwise, op),
+    Match: ({ on, cases, otherwise }) =>
+      calls(on, op) ||
+      cases.some(([, arm]) => calls(arm, op)) ||
+      Option.exists(otherwise, arm => calls(arm, op)),
+  })
+
+// ---------------------------------------------------------------------------
+// Fn combinators
+// ---------------------------------------------------------------------------
+
+type Open = Readonly<Record<string, unknown>>
+/** The argument a symbolic call is given: an open read of `x`. */
+const xOpen = Path.make<Open, number>(['x'])
+/** A read of `x` known to hold a `Flags`, which verified evidence needs before it rewrites. */
+const xFlags = Path.make<Open, number>(['x'], Option.some(Flags.ast))
+
+type IntFn = Fn.Fn<{ readonly x: typeof Schema.Int }, number>
+type BoolFn = Fn.Fn<{ readonly x: typeof Schema.Int }, boolean>
+
+/**
+ * The readers of a composed `Fn`: its checked run, its guarded symbolic call
+ * (and that call as a predicate, for SQL), and the interpreter's `runFn` at `x = 5`.
+ */
+interface Probe {
+  readonly checked: (
+    args: Open,
+    options?: Expr.ReaderOptions,
+  ) => Result.Result<unknown, Fn.FnContractError>
+  readonly symbolic: Expr.Expr<Open, unknown>
+  readonly predicate: Expr.Expr<Open, boolean | null>
+  readonly runFive: Effect.Effect<unknown, Fn.FnContractError>
+}
+
+type X = typeof xOpen
+
+const probeInt = (f: IntFn, x: X): Probe => ({
+  checked: (args, options) => f.runChecked(args, options),
+  symbolic: f({ x }),
+  predicate: Ord.gte(f({ x }), 0),
+  runFive: Interpreter.runFn(f, { x: 5 }),
+})
+const probeBool = (f: BoolFn, x: X): Probe => ({
+  checked: (args, options) => f.runChecked(args, options),
+  symbolic: f({ x }),
+  predicate: f({ x }),
+  runFive: Interpreter.runFn(f, { x: 5 }),
+})
+
+const idY = Fn.make({ y: Schema.Int }, ({ y }) => y)
+const idX = Fn.make({ x: Schema.Int }, ({ x }) => x)
+const yes = Fn.constant({}, true)
+const no = Fn.constant({}, false)
+const zero = Fn.constant({}, 0)
+
+/** Where a numeric part sits in a combinator. `partial` needs a second parameter, fixed to 0. */
+type IntWithK = Fn.Fn<{ readonly x: typeof Schema.Int; readonly k: typeof Schema.Int }, number>
+
+const intPositions: ReadonlyArray<{
+  readonly name: string
+  readonly place: (f: IntFn, withK: IntWithK, x: X) => Probe
+}> = [
+  { name: 'Fn.compose (first)', place: (f, _, x) => probeInt(Fn.compose(f, idY), x) },
+  { name: 'Fn.compose (second)', place: (f, _, x) => probeInt(Fn.compose(idX, f), x) },
+  {
+    name: 'Fn.map',
+    place: (f, _, x) =>
+      probeInt(
+        Fn.map(f, result => result),
+        x,
+      ),
+  },
+  {
+    name: 'Fn.contramap',
+    place: (f, _, x) =>
+      probeInt(
+        Fn.contramap(f, { x: Schema.Int }, args => ({ x: args.x })),
+        x,
+      ),
+  },
+  { name: 'Fn.partial', place: (_, withK, x) => probeInt(Fn.partial(withK, { k: 0 }), x) },
+  { name: 'Fn.iterate', place: (f, _, x) => probeInt(Fn.iterate(f, 2), x) },
+  { name: 'Fn.ifElse (then)', place: (f, _, x) => probeInt(Fn.ifElse(yes, f, zero), x) },
+  { name: 'Fn.ifElse (else)', place: (f, _, x) => probeInt(Fn.ifElse(no, zero, f), x) },
+]
+
+const boolPositions: ReadonlyArray<{
+  readonly name: string
+  readonly place: (f: BoolFn, x: X) => Probe
+}> = [
+  { name: 'Fn.and (left)', place: (f, x) => probeBool(Fn.and(f, yes), x) },
+  { name: 'Fn.and (right)', place: (f, x) => probeBool(Fn.and(yes, f), x) },
+  { name: 'Fn.or (left)', place: (f, x) => probeBool(Fn.or(f, no), x) },
+  { name: 'Fn.or (right)', place: (f, x) => probeBool(Fn.or(no, f), x) },
+  { name: 'Fn.not', place: (f, x) => probeBool(Fn.not(f), x) },
+  { name: 'Fn.ifElse (cond)', place: (f, x) => probeBool(Fn.ifElse(f, yes, no), x) },
+]
+
+type Phase = Fn.FnContractError['phase']
+
+/** One contract on a numeric and a boolean part, with an input that keeps it and one that breaks it. */
+interface FnContract {
+  readonly contract: 'precondition' | 'parameter Schema' | 'return Schema' | 'postcondition'
+  readonly phase: Phase
+  /** The word the symbolic guard's refusal names. */
+  readonly names: string
+  readonly int: IntFn
+  readonly intWithK: IntWithK
+  readonly intKeeps: number
+  readonly intBreaks: number
+  readonly bool: BoolFn
+  readonly boolKeeps: number
+  readonly boolBreaks: number
+}
+
+const fnContracts: ReadonlyArray<FnContract> = [
+  {
+    contract: 'precondition',
+    phase: 'where',
+    names: 'where',
+    int: Fn.make({ x: Schema.Int }, ({ x }) => x).where(({ x }) => Ord.lte(x, 100)),
+    intWithK: Fn.make({ x: Schema.Int, k: Schema.Int }, ({ x, k }) => Num.add(x, k)).where(
+      ({ x }) => Ord.lte(x, 100),
+    ),
+    intKeeps: 5,
+    intBreaks: 101,
+    bool: Fn.make({ x: Schema.Int }, ({ x }) => Ord.gte(x, 0)).where(({ x }) => Ord.lte(x, 100)),
+    boolKeeps: 5,
+    boolBreaks: 101,
+  },
+  {
+    contract: 'parameter Schema',
+    phase: 'params',
+    names: 'param',
+    int: Fn.make({ x: NonNeg }, ({ x }) => x),
+    intWithK: Fn.make({ x: NonNeg, k: Schema.Int }, ({ x, k }) => Num.add(x, k)),
+    intKeeps: 4,
+    intBreaks: -1,
+    bool: Fn.make({ x: NonNeg }, ({ x }) => Ord.gte(x, 5)),
+    boolKeeps: 4,
+    boolBreaks: -1,
+  },
+  {
+    contract: 'return Schema',
+    phase: 'returns',
+    names: 'returns',
+    int: Fn.params({ x: Schema.Int })
+      .returns(NonNeg)
+      .body(({ x }) => Num.sub(x, 10)),
+    intWithK: Fn.params({ x: Schema.Int, k: Schema.Int })
+      .returns(NonNeg)
+      .body(({ x, k }) => Num.sub(x, Num.add(k, 10))),
+    intKeeps: 25,
+    intBreaks: 5,
+    // A rule the guarded call can state: it drops a Literal type and unread
+    // checks such as `isInt` from the part itself (reported, not a combinator cell).
+    bool: Fn.params({ x: Schema.Int })
+      .returns(Expr.refine<typeof Schema.Boolean>($ => Eq.is($, true))(Schema.Boolean))
+      .body(({ x }) => Ord.gte(x, 0)),
+    boolKeeps: 5,
+    boolBreaks: -1,
+  },
+  {
+    contract: 'postcondition',
+    phase: 'ensures',
+    names: 'ensures',
+    int: Fn.make({ x: Schema.Int }, ({ x }) => Num.mul(x, 2)).ensures(({ params, result }) =>
+      Ord.gte(result, params.x),
+    ),
+    intWithK: Fn.make({ x: Schema.Int, k: Schema.Int }, ({ x, k }) =>
+      Num.add(Num.mul(x, 2), k),
+    ).ensures(({ params, result }) => Ord.gte(result, params.x)),
+    intKeeps: 3,
+    intBreaks: -3,
+    bool: Fn.make({ x: Schema.Int }, ({ x }) => Ord.gte(x, 0)).ensures(({ params, result }) =>
+      Bool.or(Bool.not(result), Ord.gt(params.x, 0)),
+    ),
+    boolKeeps: 5,
+    boolBreaks: 0,
+  },
+]
+
+interface FnCell {
+  readonly name: string
+  readonly probe: Probe
+  readonly keeps: number
+  readonly breaks: number
+  readonly phase: Phase
+  readonly names: string
+}
+
+const fnCells: ReadonlyArray<FnCell> = fnContracts.flatMap(c => [
+  ...intPositions.map(p => ({
+    name: `${p.name} keeps ${c.contract}`,
+    probe: p.place(c.int, c.intWithK, xOpen),
+    keeps: c.intKeeps,
+    breaks: c.intBreaks,
+    phase: c.phase,
+    names: c.names,
+  })),
+  ...boolPositions.map(p => ({
+    name: `${p.name} keeps ${c.contract}`,
+    probe: p.place(c.bool, xOpen),
+    keeps: c.boolKeeps,
+    breaks: c.boolBreaks,
+    phase: c.phase,
+    names: c.names,
+  })),
+])
+
+/** Parts that call `add`, so a table, a policy, an allowlist or a lowering decides them. */
+const foreignInt: IntFn = Fn.make({ x: Flags }, ({ x }) => add(x, 0))
+const foreignIntWithK = Fn.make({ x: Flags, k: Schema.Int }, ({ x, k }) => Num.add(add(x, 0), k))
+const foreignBool: BoolFn = Fn.make({ x: Flags }, ({ x }) => Ord.gte(add(x, 0), 1))
+
+const foreignCells: ReadonlyArray<{ readonly name: string; readonly probe: Probe }> = [
+  ...intPositions.map(p => ({ name: p.name, probe: p.place(foreignInt, foreignIntWithK, xFlags) })),
+  ...boolPositions.map(p => ({ name: p.name, probe: p.place(foreignBool, xFlags) })),
+]
+
+/** Run `effect` on an interpreter holding `foreign`, sandboxed to `allowed`. */
+const sandboxed = <A, E>(
+  allowed: ReadonlyArray<string>,
+  foreign: Expr.ForeignImplementations,
+  effect: Effect.Effect<A, E>,
+) =>
+  Effect.runPromiseExit(
+    effect.pipe(
+      Effect.provide(
+        Interpreter.withAllowlist(new Set(allowed)).pipe(
+          Layer.provide(Interpreter.layer({ foreign })),
+        ),
+      ),
+    ),
+  )
+
+const runFnUnder = (allowed: ReadonlyArray<string>, probe: Probe) =>
+  sandboxed(allowed, honest, probe.runFive)
+
+const evidence = Conformance.checkOperation(add, honest).evidence
+
+describe('composition table: Fn combinators', () => {
+  it.each(fnCells)('$name', ({ probe, keeps, breaks, phase, names }) => {
+    expect(Result.isSuccess(probe.checked({ x: keeps }))).toBe(true)
+    expect(probe.checked({ x: breaks })).toMatchObject({ failure: { phase } })
+
+    expect(Result.isSuccess(Expr.evalResult(probe.symbolic, { x: keeps }))).toBe(true)
+    expect(Expr.evalResult(probe.symbolic, { x: breaks })).toMatchObject({
+      failure: { reason: 'unmatched', detail: expect.stringContaining(names) },
+    })
+  })
+
+  it.each(foreignCells)('$name keeps implementations table', ({ probe }) => {
+    expect(Result.isFailure(probe.checked({ x: 5 }))).toBe(true)
+    expect(Result.isSuccess(probe.checked({ x: 5 }, { foreign: honest }))).toBe(true)
+    expect(Result.isFailure(Expr.evalResult(probe.symbolic, { x: 5 }))).toBe(true)
+    expect(Result.isSuccess(Expr.evalResult(probe.symbolic, { x: 5 }, { foreign: honest }))).toBe(
+      true,
+    )
+  })
+
+  it.each(foreignCells)('$name keeps allowlist', async ({ probe }) => {
+    expect(Exit.isFailure(await runFnUnder(['table.other@1'], probe))).toBe(true)
+    expect(Exit.isSuccess(await runFnUnder(['table.add@1'], probe))).toBe(true)
+  })
+
+  it.each(foreignCells)('$name keeps rewrite policy', ({ probe }) => {
+    const residual = (options: Expr.ReaderOptions) =>
+      Expr.residualize(probe.symbolic, {}, options).node
+    expect(calls(probe.symbolic.node, add)).toBe(true)
+    expect(calls(residual({ foreign: honest }), add)).toBe(true)
+    expect(
+      calls(residual({ foreign: honest, rewritePolicy: Expr.RewritePolicy.verified([]) }), add),
+    ).toBe(true)
+    expect(
+      calls(
+        residual({ foreign: honest, rewritePolicy: Expr.RewritePolicy.verified(evidence) }),
+        add,
+      ),
+    ).toBe(false)
+    expect(
+      calls(residual({ foreign: honest, rewritePolicy: Expr.RewritePolicy.trusted }), add),
+    ).toBe(false)
+  })
+
+  it.each(foreignCells)('$name keeps SQL lowerings', ({ probe }) => {
+    const lower = (foreign: OperationSql.ForeignLowerings) =>
+      Sql.toWhere(probe.predicate, { dialect: 'sqlite', rowPrefix: [], foreign })
+    expect(Result.isFailure(lower(OperationSql.lowerings()))).toBe(true)
+    expect(Result.isSuccess(lower(addLowerings))).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Operation.derived and Operation.expandDerived
+// ---------------------------------------------------------------------------
+
+const sumDefinition = Fn.make({ a: Flags, b: Flags }, ({ a, b }) => Num.add(a, b))
+/** `a + b` over `Flags`: its argument and result Schemas are the contracts. */
+const sum = Operation.derived({
+  id: 'table.sum',
+  version: 1,
+  definition: sumDefinition,
+  paramOrder: ['a', 'b'],
+  returns: Flags,
+  claims: { identity: { value: 0, side: 'both' } },
+})
+/**
+ * Bounds with no `isInt`: an expansion leaves a call unexpanded where a
+ * check it cannot state (`isInt` of `add`'s result) would be lost.
+ */
+const Bounded = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
+/** A derived operation whose body calls `add`, which a table must implement. */
+const viaAdd = Operation.derived({
+  id: 'table.viaAdd',
+  version: 1,
+  definition: Fn.make({ a: Bounded }, ({ a }) => add(a, 1)),
+  paramOrder: ['a'],
+  returns: Bounded,
+})
+/** The same body, given `add`'s implementation when it is defined. */
+const viaAddBundled = Operation.derived({
+  id: 'table.viaAddBundled',
+  version: 1,
+  definition: Fn.make({ a: Bounded }, ({ a }) => add(a, 1)),
+  paramOrder: ['a'],
+  returns: Bounded,
+  foreign: honest,
+})
+
+const sumTable = Operation.implementations('sum', sum.implementation)
+const viaAddTable = Operation.implementations('viaAdd', viaAdd.implementation)
+const viaAddWithAdd = Operation.implementations(
+  'viaAdd+add',
+  viaAdd.implementation,
+  Operation.implement(add, (a, b) => Math.min(1000, a + b)),
+)
+const bundledWithAdd = Operation.implementations(
+  'bundled+add',
+  viaAddBundled.implementation,
+  Operation.implement(add, (a, b) => Math.min(1000, a + b)),
+)
+
+const sumAt = sum(xFlags, 1)
+const sumExpanded = Operation.expandDerived(sumAt, [sum])
+const viaAddExpanded = Operation.expandDerived(viaAdd(xFlags), [viaAdd])
+
+describe('composition table: Operation.derived', () => {
+  // An Operation call cannot enforce a `Fn` contract, so the definition is
+  // refused rather than the contract dropped; the same body without it derives.
+  const plain = Fn.make({ a: Flags }, ({ a }) => a)
+  it.each([
+    { contract: 'precondition', contracted: plain.where(({ a }) => Ord.lte(a, 10)) },
+    {
+      contract: 'postcondition',
+      contracted: plain.ensures(({ params, result }) => Ord.gte(result, params.a)),
+    },
+  ])('Operation.derived keeps $contract', ({ contracted }) => {
+    const derive = (definition: typeof plain) => () =>
+      Operation.derived({
+        id: 'table.contracted',
+        version: 1,
+        definition,
+        paramOrder: ['a'],
+        returns: Flags,
+      })
+    expect(derive(contracted)).toThrow(/where\/ensures\/obligations/)
+    expect(derive(plain)).not.toThrow()
+  })
+
+  it('Operation.derived keeps parameter Schema', () => {
+    expect(Expr.evalResult(sumAt, { x: 5 }, { foreign: sumTable })).toEqual(Result.succeed(6))
+    expect(Expr.evalResult(sumAt, { x: -1 }, { foreign: sumTable })).toMatchObject({
+      failure: { reason: 'ill-typed', detail: expect.stringContaining('argument 1') },
+    })
+  })
+
+  it('Operation.derived keeps return Schema', () => {
+    expect(Expr.evalResult(sumAt, { x: 999 }, { foreign: sumTable })).toEqual(Result.succeed(1000))
+    expect(Expr.evalResult(sumAt, { x: 1000 }, { foreign: sumTable })).toMatchObject({
+      failure: { reason: 'ill-typed', detail: expect.stringContaining('result Schema') },
+    })
+  })
+
+  it('Operation.derived keeps implementations table', () => {
+    expect(Expr.evalResult(viaAdd(xFlags), { x: 5 }, { foreign: viaAddWithAdd })).toEqual(
+      Result.succeed(6),
+    )
+    expect(
+      Result.isFailure(Expr.evalResult(viaAdd(xFlags), { x: 5 }, { foreign: viaAddTable })),
+    ).toBe(true)
+  })
+
+  it('Operation.derived keeps rewrite policy', () => {
+    const call = sum(xFlags, 0)
+    const sumEvidence = Conformance.checkOperation(sum, sumTable).evidence
+    const residual = (options: Expr.ReaderOptions) => Expr.residualize(call, {}, options).node
+    expect(calls(residual({ foreign: sumTable }), sum)).toBe(true)
+    expect(
+      calls(residual({ foreign: sumTable, rewritePolicy: Expr.RewritePolicy.verified([]) }), sum),
+    ).toBe(true)
+    expect(
+      calls(
+        residual({ foreign: sumTable, rewritePolicy: Expr.RewritePolicy.verified(sumEvidence) }),
+        sum,
+      ),
+    ).toBe(false)
+    expect(
+      calls(residual({ foreign: sumTable, rewritePolicy: Expr.RewritePolicy.trusted }), sum),
+    ).toBe(false)
+  })
+
+  it('Operation.derived keeps allowlist', async () => {
+    const run = (allowed: ReadonlyArray<string>) =>
+      sandboxed(allowed, viaAddWithAdd, Interpreter.evalExpr(viaAdd(xFlags), { x: 5 }))
+    expect(Exit.isFailure(await run(['table.viaAdd@1']))).toBe(true)
+    expect(Exit.isSuccess(await run(['table.viaAdd@1', 'table.add@1']))).toBe(true)
+  })
+
+  // Defect: the implementation given at definition (`foreign`) fills what the
+  // sandboxed table lacks, so an allowlist that excludes `table.add@1` still
+  // runs it inside the derived body (6, not a refusal). Fixing it needs the
+  // allowlist to reach the derived body or definition-time tables to go.
+  it.fails('Operation.derived keeps allowlist when its definition bundles an implementation', async () => {
+    const run = (allowed: ReadonlyArray<string>) =>
+      sandboxed(allowed, bundledWithAdd, Interpreter.evalExpr(viaAddBundled(xFlags), { x: 5 }))
+    expect(Exit.isFailure(await run(['table.viaAddBundled@1']))).toBe(true)
+    expect(Exit.isSuccess(await run(['table.viaAddBundled@1', 'table.add@1']))).toBe(true)
+  })
+})
+
+describe('composition table: Operation.expandDerived', () => {
+  it('Operation.expandDerived keeps parameter Schema', () => {
+    expect(calls(sumExpanded.node, sum)).toBe(false)
+    expect(Expr.evalResult(sumExpanded, { x: 5 })).toEqual(Result.succeed(6))
+    expect(Expr.evalResult(sumExpanded, { x: -1 })).toMatchObject({
+      failure: { reason: 'unmatched', detail: expect.stringContaining('argument 1') },
+    })
+  })
+
+  it('Operation.expandDerived keeps return Schema', () => {
+    expect(Expr.evalResult(sumExpanded, { x: 999 })).toEqual(Result.succeed(1000))
+    expect(Expr.evalResult(sumExpanded, { x: 1000 })).toMatchObject({
+      failure: { reason: 'unmatched', detail: expect.stringContaining('result') },
+    })
+  })
+
+  it('Operation.expandDerived keeps implementations table', () => {
+    expect(calls(viaAddExpanded.node, viaAdd)).toBe(false)
+    expect(Expr.evalResult(viaAddExpanded, { x: 5 }, { foreign: honest })).toEqual(
+      Result.succeed(6),
+    )
+    expect(Result.isFailure(Expr.evalResult(viaAddExpanded, { x: 5 }))).toBe(true)
+  })
+
+  it('Operation.expandDerived keeps rewrite policy', () => {
+    const viaZero = Operation.derived({
+      id: 'table.viaZero',
+      version: 1,
+      definition: Fn.make({ a: Bounded }, ({ a }) => add(a, 0)),
+      paramOrder: ['a'],
+      returns: Bounded,
+    })
+    const expanded = Operation.expandDerived(viaZero(xFlags), [viaZero])
+    const residual = (options: Expr.ReaderOptions) => Expr.residualize(expanded, {}, options).node
+    expect(calls(expanded.node, viaZero)).toBe(false)
+    expect(calls(residual({ foreign: honest }), add)).toBe(true)
+    expect(
+      calls(residual({ foreign: honest, rewritePolicy: Expr.RewritePolicy.verified([]) }), add),
+    ).toBe(true)
+    expect(
+      calls(
+        residual({ foreign: honest, rewritePolicy: Expr.RewritePolicy.verified(evidence) }),
+        add,
+      ),
+    ).toBe(false)
+    expect(
+      calls(residual({ foreign: honest, rewritePolicy: Expr.RewritePolicy.trusted }), add),
+    ).toBe(false)
+  })
+
+  it('Operation.expandDerived keeps SQL lowerings', () => {
+    const lower = (expr: Expr.Expr<Open, boolean | null>, foreign: OperationSql.ForeignLowerings) =>
+      Sql.toWhere(expr, { dialect: 'sqlite', rowPrefix: [], foreign })
+    expect(Result.isFailure(lower(Ord.gte(sumAt, 0), OperationSql.lowerings()))).toBe(true)
+    expect(Result.isSuccess(lower(Ord.gte(sumExpanded, 0), OperationSql.lowerings()))).toBe(true)
+    expect(Result.isFailure(lower(Ord.gte(viaAddExpanded, 0), OperationSql.lowerings()))).toBe(true)
+    expect(Result.isSuccess(lower(Ord.gte(viaAddExpanded, 0), addLowerings))).toBe(true)
+  })
+
+  it('Operation.expandDerived keeps allowlist', async () => {
+    const run = (allowed: ReadonlyArray<string>) =>
+      sandboxed(allowed, honest, Interpreter.evalExpr(viaAddExpanded, { x: 5 }))
+    expect(Exit.isFailure(await run(['table.other@1']))).toBe(true)
+    expect(Exit.isSuccess(await run(['table.add@1']))).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Language.compose and Language.restrict
+// ---------------------------------------------------------------------------
+
+const inc = Operation.define({
+  id: 'table.inc',
+  version: 1,
+  args: [Flags],
+  returns: Flags,
+  nulls: 'strict',
+})
+const dbl = Operation.define({
+  id: 'table.dbl',
+  version: 1,
+  args: [Flags],
+  returns: Flags,
+  nulls: 'strict',
+})
+const incLowering = OperationSql.lowering(inc, {
+  sqlite: a => OperationSql.piece`(${a} + 1)`,
+  postgres: a => OperationSql.piece`(${a} + 1)`,
+})
+const dblLowering = OperationSql.lowering(dbl, {
+  sqlite: a => OperationSql.piece`(${a} * 2)`,
+  postgres: a => OperationSql.piece`(${a} * 2)`,
+})
+const Counting = Language.make(
+  { count: { inc } },
+  { lowerings: OperationSql.lowerings(incLowering) },
+)
+const Doubling = Language.make(
+  { scale: { dbl } },
+  { lowerings: OperationSql.lowerings(dblLowering) },
+)
+const DoublingUnlowered = Language.make({ scale: { dbl } })
+const Both = Effect.runSync(Language.compose(Counting, Doubling))
+const CountingOnly = Language.restrict(Both, { count: true })
+
+const bothImpl = Both.implement('both', {
+  count: { inc: a => a + 1 },
+  scale: { dbl: a => a * 2 },
+})
+const countingImpl = CountingOnly.implement('counting', { count: { inc: a => a + 1 } })
+
+const incAt = inc(xFlags)
+const dblAt = dbl(xFlags)
+
+describe('composition table: Language.compose', () => {
+  it('Language.compose keeps parameter Schema', () => {
+    expect(Expr.evalResult(incAt, { x: 5 }, { foreign: bothImpl })).toEqual(Result.succeed(6))
+    expect(Expr.evalResult(incAt, { x: -1 }, { foreign: bothImpl })).toMatchObject({
+      failure: { reason: 'ill-typed', detail: expect.stringContaining('argument 1') },
+    })
+  })
+
+  it('Language.compose keeps return Schema', () => {
+    expect(Expr.evalResult(dblAt, { x: 500 }, { foreign: bothImpl })).toEqual(Result.succeed(1000))
+    expect(Expr.evalResult(dblAt, { x: 501 }, { foreign: bothImpl })).toMatchObject({
+      failure: { reason: 'ill-typed', detail: expect.stringContaining('result Schema') },
+    })
+  })
+
+  it('Language.compose keeps implementations table', () => {
+    expect(Expr.evalResult(dbl(incAt), { x: 5 }, { foreign: bothImpl })).toEqual(Result.succeed(12))
+    expect(() =>
+      // @ts-expect-error: the composed table is exhaustive, so `scale.dbl` is required
+      Both.implement('missing', { count: { inc: a => a + 1 } }),
+    ).toThrow(/missing implementation for "scale\.dbl"/)
+  })
+
+  it('Language.compose keeps SQL lowerings', () => {
+    const lowered = Both.sql('sqlite')
+    expect(
+      Result.isSuccess(
+        Sql.toWhere(Ord.gte(dbl(incAt), 0), { dialect: 'sqlite', rowPrefix: [], foreign: lowered }),
+      ),
+    ).toBe(true)
+    const partlyLowered = Effect.runSync(Language.compose(Counting, DoublingUnlowered))
+    expect(() => partlyLowered.sql('sqlite')).toThrow(/no sqlite lowering of "table\.dbl@1"/)
+  })
+
+  it('Language.compose keeps allowlist', async () => {
+    const run = (allowed: ReadonlyArray<string>) =>
+      sandboxed(allowed, bothImpl, Interpreter.evalExpr(dbl(incAt), { x: 5 }))
+    expect(Exit.isFailure(await run(['table.inc@1']))).toBe(true)
+    expect(Exit.isSuccess(await run(['table.inc@1', 'table.dbl@1']))).toBe(true)
+  })
+})
+
+describe('composition table: Language.restrict', () => {
+  it('Language.restrict keeps parameter Schema', () => {
+    expect(Expr.evalResult(incAt, { x: 5 }, { foreign: countingImpl })).toEqual(Result.succeed(6))
+    expect(Expr.evalResult(incAt, { x: -1 }, { foreign: countingImpl })).toMatchObject({
+      failure: { reason: 'ill-typed', detail: expect.stringContaining('argument 1') },
+    })
+  })
+
+  it('Language.restrict keeps return Schema', () => {
+    expect(Expr.evalResult(incAt, { x: 999 }, { foreign: countingImpl })).toEqual(
+      Result.succeed(1000),
+    )
+    expect(Expr.evalResult(incAt, { x: 1000 }, { foreign: countingImpl })).toMatchObject({
+      failure: { reason: 'ill-typed', detail: expect.stringContaining('result Schema') },
+    })
+  })
+
+  it('Language.restrict keeps implementations table', () => {
+    expect(Result.isFailure(Expr.evalResult(dblAt, { x: 5 }, { foreign: countingImpl }))).toBe(true)
+    expect(() =>
+      // @ts-expect-error: the kept family must still be implemented
+      CountingOnly.implement('missing', {}),
+    ).toThrow(/missing implementation for "count\.inc"/)
+  })
+
+  it('Language.restrict keeps SQL lowerings', () => {
+    const lowered = CountingOnly.sql('sqlite')
+    const lower = (expr: Expr.Expr<Open, boolean | null>) =>
+      Sql.toWhere(expr, { dialect: 'sqlite', rowPrefix: [], foreign: lowered })
+    expect(Result.isSuccess(lower(Ord.gte(incAt, 0)))).toBe(true)
+    expect(Result.isFailure(lower(Ord.gte(dblAt, 0)))).toBe(true)
+  })
+
+  it('Language.restrict keeps allowlist', async () => {
+    const run = (allowed: ReadonlyArray<string>) =>
+      sandboxed(allowed, countingImpl, Interpreter.evalExpr(incAt, { x: 5 }))
+    expect(Exit.isFailure(await run(['table.dbl@1']))).toBe(true)
+    expect(Exit.isSuccess(await run(['table.inc@1']))).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Machine.lift, Machine.each, Transition.lift
+// ---------------------------------------------------------------------------
+
+const Small = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 }))
+const Counter = Schema.Struct({ id: Schema.String, n: Flags })
+const ByInput = Schema.Struct({ by: Small })
+
+const Bump = Transition.make({
+  state: Counter,
+  input: ByInput,
+  when: ({ state, input }) => Ord.lte(Num.add(state.n, input.by), 100),
+  apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
+  ensures: ({ state, next }) => Ord.gt(next.n, state.n),
+})
+/** The same step with a postcondition it breaks. */
+const BumpLying = Transition.make({
+  state: Counter,
+  input: ByInput,
+  when: ({ state, input }) => Ord.lte(Num.add(state.n, input.by), 100),
+  apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
+  ensures: ({ state, next }) => Ord.lt(next.n, state.n),
+})
+/** A step whose guard and write call `add`. */
+const BumpForeign = Transition.make({
+  state: Counter,
+  input: ByInput,
+  when: ({ state, input }) => Ord.lte(add(state.n, input.by), 100),
+  apply: ({ state, input }) => [Transition.set(state.n, add(state.n, input.by))],
+})
+
+type ChildStep = typeof BumpForeign
+
+const Outer = Schema.Struct({ child: Counter })
+const OuterList = Schema.Struct({ items: Schema.Array(Counter) })
+
+/** How one lift runs a child step on a child holding `n`, given `by`. */
+interface Lift {
+  readonly name: string
+  readonly step: (
+    tr: ChildStep,
+    n: number,
+    by: number,
+    options?: Expr.ReaderOptions,
+  ) => Result.Result<number, Transition.Refused>
+  readonly sandboxStep: (
+    tr: ChildStep,
+    allowed: ReadonlyArray<string>,
+  ) => Promise<Exit.Exit<unknown, Transition.Refused>>
+  readonly prove: (tr: ChildStep) => Promise<Verdict.Verdict>
+}
+
+const once = (tr: ChildStep) => Machine.make({ state: Counter, transitions: { tr } })
+
+const liftedAt = (tr: ChildStep) => Transition.lift(Path.from(Outer).child, tr)
+const machineLiftedAt = (tr: ChildStep) =>
+  Machine.lift(Path.from(Outer).child, once(tr)).transitions.tr
+const eachAt = (tr: ChildStep) =>
+  Machine.each(Path.from(OuterList).items, 'id', once(tr)).transitions.tr
+
+const outerLift = (
+  name: string,
+  at: (tr: ChildStep) => Transition.Transition<typeof Outer.Type, { readonly by: number }, unknown>,
+): Lift => ({
+  name,
+  step: (tr, n, by, options) =>
+    Result.map(
+      Transition.step(at(tr), { child: { id: 'a', n } }, { by }, undefined, options),
+      ({ state }) => state.child.n,
+    ),
+  sandboxStep: (tr, allowed) =>
+    sandboxed(allowed, honest, Interpreter.step(at(tr), { child: { id: 'a', n: 5 } }, { by: 5 })),
+  prove: tr => Effect.runPromise(Prove.transition(Outer, at(tr))),
+})
+
+const lifts: ReadonlyArray<Lift> = [
+  outerLift('Transition.lift', liftedAt),
+  outerLift('Machine.lift', machineLiftedAt),
+  {
+    name: 'Machine.each',
+    step: (tr, n, by, options) =>
+      Result.map(
+        Transition.step(
+          eachAt(tr),
+          { items: [{ id: 'a', n }] },
+          { by, id: 'a' },
+          undefined,
+          options,
+        ),
+        ({ state }) => state.items[0]!.n,
+      ),
+    sandboxStep: (tr, allowed) =>
+      sandboxed(
+        allowed,
+        honest,
+        Interpreter.step(eachAt(tr), { items: [{ id: 'a', n: 5 }] }, { by: 5, id: 'a' }),
+      ),
+    prove: tr => Effect.runPromise(Prove.transition(OuterList, eachAt(tr))),
+  },
+]
+
+/**
+ * A child writing a nested field, which `Machine.each` runs through its
+ * opaque step rather than a `rows` patch: its guard and write call `add`.
+ */
+const Tally = Schema.Struct({ id: Schema.String, meta: Schema.Struct({ hits: Flags }) })
+const Tallies = Schema.Struct({ items: Schema.Array(Tally) })
+const Hit = Transition.make({
+  state: Tally,
+  input: ByInput,
+  when: ({ state, input }) => Ord.lte(add(state.meta.hits, input.by), 100),
+  apply: ({ state, input }) => [Transition.set(state.meta.hits, add(state.meta.hits, input.by))],
+})
+const hit = Machine.each(
+  Path.from(Tallies).items,
+  'id',
+  Machine.make({ state: Tally, transitions: { Hit } }),
+).transitions.Hit
+const tallies = { items: [{ id: 'a', meta: { hits: 5 } }] }
+
+describe('composition table: Machine.lift, Machine.each, Transition.lift', () => {
+  it.each(lifts)('$name keeps precondition', ({ step }) => {
+    expect(step(Bump, 5, 5)).toEqual(Result.succeed(10))
+    expect(step(Bump, 95, 10)).toMatchObject({ failure: { why: { _tag: 'Guard' } } })
+  })
+
+  it.each(lifts)('$name keeps parameter Schema', ({ step }) => {
+    expect(step(Bump, 5, 10)).toEqual(Result.succeed(15))
+    expect(step(Bump, 5, 11)).toMatchObject({ failure: { why: { _tag: 'Input' } } })
+  })
+
+  it.each(lifts.filter(lift => lift.name !== 'Machine.each'))(
+    '$name keeps postcondition',
+    async ({ prove }) => {
+      expect(Verdict.isTrue(await prove(Bump))).toBe(true)
+      expect(Verdict.isFalse(await prove(BumpLying))).toBe(true)
+    },
+  )
+
+  // Defect: `Machine.each` gives every lifted transition `ensures: none`, so a
+  // child's postcondition is dropped. `Prove.transition` cannot show it either
+  // way: it answers Unknown for both (it cannot lower the `rows.any` guard).
+  // Read here as the lifted postcondition over one step of the list.
+  it.fails('Machine.each keeps postcondition', () => {
+    const env = {
+      state: { items: [{ id: 'a', n: 5 }] },
+      input: { by: 5, id: 'a' },
+      supplied: {},
+      next: { items: [{ id: 'a', n: 10 }] },
+    }
+    const holds = (tr: ChildStep) =>
+      Option.map(eachAt(tr).ensures, ensures => Expr.evalResult(ensures, env))
+    expect(holds(Bump)).toEqual(Option.some(Result.succeed(true)))
+    expect(holds(BumpLying)).toEqual(Option.some(Result.succeed(false)))
+  })
+
+  it('Machine.each (nested write) keeps implementations table', () => {
+    const step = (options?: Expr.ReaderOptions) =>
+      Result.map(
+        Transition.step(hit, tallies, { by: 5, id: 'a' }, undefined, options),
+        ({ state }) => state.items[0]!.meta.hits,
+      )
+    expect(step({ foreign: honest })).toEqual(Result.succeed(10))
+    expect(Result.isFailure(step())).toBe(true)
+  })
+
+  it('Machine.each (nested write) keeps allowlist', async () => {
+    const sandboxStep = (allowed: ReadonlyArray<string>) =>
+      sandboxed(allowed, honest, Interpreter.step(hit, tallies, { by: 5, id: 'a' }))
+    expect(Exit.isFailure(await sandboxStep(['table.other@1']))).toBe(true)
+    expect(Exit.isSuccess(await sandboxStep(['table.add@1']))).toBe(true)
+  })
+
+  it.each(lifts)('$name keeps implementations table', ({ step }) => {
+    expect(step(BumpForeign, 5, 5, { foreign: honest })).toEqual(Result.succeed(10))
+    expect(Result.isFailure(step(BumpForeign, 5, 5))).toBe(true)
+  })
+
+  it.each(lifts)('$name keeps allowlist', async ({ sandboxStep }) => {
+    expect(Exit.isFailure(await sandboxStep(BumpForeign, ['table.other@1']))).toBe(true)
+    expect(Exit.isSuccess(await sandboxStep(BumpForeign, ['table.add@1']))).toBe(true)
+  })
+
+  it.each([
+    { name: 'Transition.lift', at: liftedAt },
+    { name: 'Machine.lift', at: machineLiftedAt },
+  ])('$name keeps SQL lowerings', ({ at }) => {
+    const lower = (foreign: OperationSql.ForeignLowerings) =>
+      Sql.toUpdate('outer', at(BumpForeign), { by: 5 }, { dialect: 'sqlite', foreign })
+    expect(
+      Result.isSuccess(Sql.toUpdate('child', BumpForeign, { by: 5 }, { foreign: addLowerings })),
+    ).toBe(true)
+    expect(Result.isFailure(lower(OperationSql.lowerings()))).toBe(true)
+    expect(Result.isSuccess(lower(addLowerings))).toBe(true)
+  })
+})
