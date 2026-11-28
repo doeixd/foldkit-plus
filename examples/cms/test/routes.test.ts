@@ -28,7 +28,8 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // IVM/Effect integration carried by the shared entry. Ceilings: CI's reading plus ~450, rounded up.
 // Studio +3 bytes over its last ceiling: MetaKit's W1 correctness fixes (2026-11-28).
 // Studio +467 bytes over its last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
-const CEILINGS = { studio: 383_100, site: 336_600 }
+// Site +552 bytes over its last ceiling: the same W2 work.
+const CEILINGS = { studio: 383_100, site: 337_200 }
 
 /** Strings only the editor's code writes: its form control's kind, its toolbar's keys. */
 const EDITOR = ['RichTextInput', 'FormattingToolbarKeys']
