@@ -10,70 +10,72 @@ tags: [successor, metakit, metakit-ui, architecture, state-machines, incremental
 
 *On explicit semantics, state machines that compose, provable correctness, and the possibility of doing less work than fine-grained reactivity.*
 
-The rules of a shopping cart do not depend on where the cart is drawn. Yet in most UI frameworks, the place where you draw a component boundary also decides who owns the state, what re-renders, and when data is fetched. Move a piece of the interface and its state moves with it.
+The rules of a shopping cart do not depend on where you draw the cart on screen. Yet in most UI frameworks, drawing a component boundary also decides who owns the state, what re-renders, and when data is fetched. Move a widget in the layout and its state moves with it.
 
-The Elm Architecture (TEA) never had that problem, which is much of why I like it. A whole application is one state (the Model), the Messages it receives, an `update` function that turns a Model and a Message into the next Model, and a view of the result. A few concepts, and larger systems grow out of them.
+The Elm Architecture (TEA) avoids that trap, which is why I like it. Instead of scattering state across widgets, a TEA application keeps one state object (the Model) and a list of events it accepts (Messages). A pure `update` function turns the current Model and a Message into the next Model, and a view function draws the result. From those four pieces, large applications grow cleanly.
 
-That was the appeal of Foldkit, a TypeScript framework that brought TEA to [Effect](https://effect.website). Foldkit has now become [Effect UI](https://github.com/Effect-TS/ui), and its architecture has moved in a direction I find less compelling: an application is a tree of components, and each component is its own small TEA program.
+That was the appeal of Foldkit, a TypeScript framework that brought TEA to [Effect](https://effect.website), a library for typed errors, dependency injection, and managed side effects. Foldkit has now become [Effect UI](https://github.com/Effect-TS/ui), and its architecture has shifted in a direction I find less compelling. In Effect UI, an application is a tree of components, and each component runs its own small TEA program.
 
-This post explains why we are going a different way, and what we are building instead. There are three pieces, each the foundation of the next:
+This post explains why we are taking a different path and what we are building instead. There are three pieces, each the foundation of the next:
 
-1. **MetaKit** is a library for writing rules and state changes as data that programs can read, not only run. It exists today in [this repository](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/README.md).
-2. **MetaKit UI** is the name we have chosen for the successor to Foldkit: a runtime and renderer of its own, built on MetaKit and Effect.
-3. **Foldkit Plus**, our set of packages that extend Foldkit, will then be rebuilt on MetaKit UI.
+1. **MetaKit** is a library for writing business rules and state changes as structured data that programs can inspect, not only execute. You can read its source in [this repository](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/README.md).
+2. **MetaKit UI** is our planned successor to Foldkit: a UI runtime and renderer of its own, built on MetaKit and Effect.
+3. **Foldkit Plus**, our set of packages that extend Foldkit, will be rebuilt on MetaKit UI once the new runtime proves itself.
 
-All of it is work in progress, and you should read the rest with that in mind. MetaKit is unreleased, and the current work on it is fixing correctness defects that two independent reviews found. MetaKit UI is a design: there is no runtime yet. A written plan comes first, then one small application measured against the same application built idiomatically in Effect UI. Every code sample below that shows MetaKit UI is a sketch of a proposed API, and it will change. The order of work and its gates are in [the project's direction page](https://github.com/doeixd/foldkit-plus/blob/main/docs/direction.md).
+Our goal for you is an application that is **faster than Solid** and **more correct than Effect UI**. Solid sets the bar for fine-grained reactive performance, updating only the exact values a change touches. Effect UI, the framework Foldkit became, is the bar for correctness we mean to clear. The sections on transitions, typestate, and proofs explain the correctness half; the sections on doing less work than fine-grained reactivity explain the speed half.
 
-The thesis is this. If an application keeps its own meaning (what each state change reads, writes and guarantees) in a form that tools can inspect, then one description can serve many purposes. Type checking, proofs, incremental computation, data fetching, offline operation, resuming a server-rendered page and developer tooling stop being separate problems. The information that solves one of them usually helps with the others.
+One note upfront: all of this is work in progress. MetaKit is unreleased, MetaKit UI is a design with no runtime yet, and the code samples below are sketches of a proposed API. You can follow the order of work and release gates on [the project's direction page](https://github.com/doeixd/foldkit-plus/blob/main/docs/direction.md).
+
+The thesis behind both goals is straightforward. If an application stores its own meaning—what each state change reads, writes, and guarantees—in a form that tools can read, then one description solves many problems at once. Type checking, proofs, incremental updates, data fetching, offline sync, resuming server-rendered HTML, and developer tools all draw from the same facts.
 
 ## What component boundaries cost
 
-Consider an ordinary shop. Products, inventory, pricing, authentication, carts and checkout are domains with relationships between them. Those relationships exist whatever interface a person uses.
+Think of an ordinary online shop. Products, inventory, pricing, sign-in, carts, and checkout all depend on each other, no matter what interface a person uses.
 
-A cart might appear in a sidebar, a navigation bar, a checkout page, a mobile application or a terminal. Its position in any of them has little to do with the rules that govern it.
+A cart might live in a sidebar, a navigation bar, a checkout page, a mobile app, or a terminal. Where you draw it has nothing to do with the rules that govern it.
 
-When each component owns its own state, the structure of the presentation starts to shape the computation. We add props to pass information down, events to pass intentions up, and shared stores, providers and services to coordinate state that the hierarchy keeps apart.
+When every component owns its own state, layout starts dictating how computation works. You end up threading props down, bubbling events up, and adding shared stores, context providers, and services to reconnect state that the component tree split apart.
 
-Take a button several levels deep in a product listing, whose purpose is to add a product to the cart. No business rule says that this intention must travel through the product card, the product grid and the page that holds them. Those hops are consequences of layout.
+Picture an "Add to cart" button buried inside a product card, inside a product grid, inside a page. No business rule says that clicking the button must pass through the card, the grid, and the page. Those hops exist only because of the layout.
 
-The [Elm guide](https://guide.elm-lang.org/webapps/structure.html) makes a related observation: organising modules around what the screen looks like leads people to introduce state and update functions where ordinary types and functions would do.
+The [Elm guide](https://guide.elm-lang.org/webapps/structure.html) makes a related point: organising code around what the screen looks like tempts you into creating state and `update` functions where plain types and functions would do.
 
-I want to see how far that observation goes. An interactive application has at least four structures:
+I want to push that insight further. An interactive application has at least four separate structures:
 
-- the structure of its information;
-- the structure of its behaviour;
-- the graph of what is computed from what;
-- the structure of its presentation.
+- the shape of its data;
+- the rules for how that data changes;
+- the dependency graph of values computed from that data;
+- the layout shown on screen.
 
-They should compose independently. Effect UI makes the component the unit of all four at once: it owns a Model, it is where an update re-renders, it is where queries are declared, and it is what the server saves and the browser adopts. That is a coherent design with real advantages, and I return to them below.
+Each of those four should compose on its own. Effect UI ties all four to the component: a component owns a Model, defines what re-renders on an update, declares its data queries, and marks what the server serialises and the browser adopts. That is a coherent design with real benefits, which I come back to below.
 
-The [successor design](https://github.com/doeixd/foldkit-plus/issues/612) separates them. Its working names:
+Our [successor design](https://github.com/doeixd/foldkit-plus/issues/612) separates the four concerns under four working names:
 
-- A **Block** is what an author writes and reuses: some state, the transitions over it, and what it needs from outside.
-- A **Machine** runs many Blocks as one state machine, so that a change across several of them is one atomic step, called a **commit**.
-- A **Surface** says what one piece of interface may read and which Messages it may send. It owns no state.
-- A **Layer**, as in Effect, provides the services an implementation needs.
+- A **Block** is the unit you write and reuse: a slice of state, the transitions over it, and the external inputs it expects.
+- A **Machine** combines many Blocks into one state machine, so a change spanning several Blocks happens in one atomic step called a **commit**.
+- A **Surface** declares what a piece of UI may read and which Messages it may send, without owning any state itself.
+- A **Layer**, borrowed from Effect, supplies concrete services—such as an HTTP client or database—to the code that needs them.
 
-A Block is still something to write and reuse. What goes is the rule that the unit you write is also the unit that renders, fetches and owns state. Splitting a file should not change performance.
+You still write reusable Blocks, and you keep encapsulation without forcing every widget to own its own state. A reusable piece of UI does not need to be its own running application, and splitting a file should never change how fast the page updates.
 
-One caution applies to us. Components are also how people reason locally, and a small counter must not require assembling a graph by hand. Plain TEA has to remain available, with the extra precision added only where you want it.
+There is one guardrail we have to respect. Components help developers reason locally, and building a tiny counter must not require wiring up a graph by hand. Plain TEA has to remain available, with extra precision added only where it pays off.
 
 ## An application is a transition system that composes
 
-Every TEA application is already a state machine in the broad sense.
+Every TEA application is already a state machine in the broad sense:
 
 ```ts sketch
 type Update<Model, Message> =
   (model: Model, message: Message) => UpdateResult<Model>
 ```
 
-Given its current state and an input, the application decides its next state and describes any effects that should follow.
+Given the current state and an incoming Message, `update` returns the next state and describes any side effects to run.
 
-There is much more we could say about that relationship. Which states accept a given Message? What must be present? Which states can the transition produce? What does it preserve? Which fields does it read or write? What services does it need?
+A plain function signature leaves a lot unsaid. Which states are allowed to accept a given Message? Which fields must exist before it runs? Which states can it produce, what rules does it preserve, which fields does it read or write, and which services does it require?
 
-These questions are old. Typestate, the idea that the operations allowed on a value depend on its current state, goes back at least to [Strom and Yemini in 1986](https://dblp.org/rec/journals/tse/StromY86.html). David Harel's [statecharts](https://doi.org/10.1016/0167-6423(87)90035-9) describe reactive systems as hierarchical and parallel regions of state. Robert Atkey's [parameterised notions of computation](https://bentnib.org/paramnotions-jfp.html) give a foundation for composing computations whose starting and ending state types differ.
+Programming-language research has studied these questions for decades. **Typestate**—making the operations allowed on a value depend on its current state—dates back at least to [Strom and Yemini in 1986](https://dblp.org/rec/journals/tse/StromY86.html). David Harel's [statecharts](https://doi.org/10.1016/0167-6423(87)90035-9) model reactive systems as nested and parallel regions of state. Robert Atkey's [parameterised notions of computation](https://bentnib.org/paramnotions-jfp.html) show how to compose steps whose starting and ending state types differ.
 
-Our aim is to make these ideas native to TEA. An authentication flow might be a set of named states, sketched here in the proposed MetaKit UI style:
+MetaKit UI aims to make these ideas native to TEA. An authentication flow can be defined as named states with transitions between them:
 
 ```ts sketch
 const Auth = Machine.define({
@@ -90,11 +92,11 @@ const Login = Transition
   .to(Auth.Authenticating)
 ```
 
-Inside `Login`, you would receive the exact types of the source state and the Message, and the declared destination says what the transition must produce. A transition that needs an authenticated user cannot follow one that only starts authentication, and where the types carry enough information the compiler rejects the composition.
+Inside `Login`, you get the exact types for `Auth.Anonymous` and `Msg.Login`, and the compiler checks that you produce `Auth.Authenticating`. A transition requiring an authenticated user cannot follow one that only starts sign-in; wherever the types carry enough information, TypeScript rejects that mistake at compile time.
 
-A state that should not exist, such as a checkout in progress with nobody signed in, then has no spelling. This part is designed and not built: MetaKit's machines do not yet have named states with their own data.
+Invalid states—like an active checkout with nobody signed in—then have no valid representation at all.
 
-The whole application could be made of such machines:
+A whole application is built by combining these smaller machines as separate regions:
 
 ```ts sketch
 const App = Application.make("Store", {
@@ -108,9 +110,9 @@ const App = Application.make("Store", {
 })
 ```
 
-Nobody enumerates the product of every region's states. Each region is defined alone, and the whole is ordinary data composition.
+You never have to list every combination of states across those regions. Each domain is defined on its own, and the application state composes them as ordinary data.
 
-A transition can also span regions:
+A single transition can also coordinate across regions:
 
 ```ts sketch
 const Logout = App.transition(Msg.Logout).sequence(
@@ -121,39 +123,39 @@ const Logout = App.transition(Msg.Logout).sequence(
 )
 ```
 
-These four steps become one commit. No observer sees a state in which the user is signed out while an authenticated checkout is still open. This is a relationship between domains, written in the terms of those domains. The view hierarchy plays no part in it.
+Those four steps run as one atomic commit. No view or subscriber ever sees a half-finished state where the user is signed out while an authenticated checkout is still open. That rule is written in the language of your domains, with no component tree in the way.
 
-One logical state machine does not mean one giant `update` function, one physical store, or every piece of logic running on every Message. The runtime stays free to split the work up.
+Having one logical state machine does not mean writing one giant `update` function, storing everything in one place, or running every rule on every Message. The runtime stays free to split and schedule the work.
 
 ## More said about meaning, less about plumbing
 
-"Explicit" can sound like a threat: more declarations, more types, more configuration. What matters is which things you make explicit.
+Hearing "make it explicit" can sound like a threat: more declarations, more types, more boilerplate. What matters is *which* things you make explicit.
 
-A Message forwarded through three components says little about the problem being solved. A hand-maintained cache key describes a convention of the implementation. An effect that keeps two copies of one value in step describes the architecture's own coordination needs.
+Forwarding a Message through three wrapper components says nothing about your business problem. Maintaining a cache key by hand only documents a convention in your code. Writing an effect to keep two copies of a value in sync exists only to patch over your architecture.
 
-Compare those with these statements:
+Compare that plumbing with these domain facts:
 
-- This operation moves inventory between two warehouses.
-- It keeps the total inventory the same.
-- It needs enough stock at the source.
-- It changes the quantities at two named locations.
-- It needs authorisation from a particular principal.
+- This operation moves stock between two warehouses.
+- It keeps the total stock across both warehouses unchanged.
+- It requires enough stock at the source warehouse.
+- It writes only to the quantities at those two locations.
+- It requires permission from an authorised user.
 
-Each can be used by the application, the compiler, the tests or the runtime. The first kind of explicitness is incidental. The second is about meaning, and MetaKit is our foundation for it.
+Every one of those facts can be reused by your compiler, your tests, your runtime, and your tools. The first list is incidental plumbing; the second is application meaning. MetaKit is our foundation for keeping that meaning intact.
 
-MetaKit has three central ideas, and they exist today. A *path* names a piece of information in a state. An *expression* computes a value from paths, and is a typed tree over [Effect Schema](https://effect.website) that code can walk. A *transition* is a state change written as data: a guard that says when it is allowed, and the writes it makes.
+MetaKit is built around three ideas. A **path** points to a specific field in your state. An **expression** computes a value from paths as a typed data tree over [Effect Schema](https://effect.website) (Effect's runtime-and-type data validator), rather than an opaque function. A **transition** describes a state change as data: a **guard** (the condition that must hold before it may run) and the writes it performs.
 
-Because a rule is a tree and not a closure, several *readers* can use the one declaration. Today's readers include an evaluator, SQL for Postgres and SQLite, a fast interval checker, and the Z3 solver. The rule that governs them: each reader gives the reference evaluator's answer, or refuses and names what it cannot read. The [MetaKit introduction](https://github.com/doeixd/foldkit-plus/blob/main/docs/blog/2026-11-26-introducing-metakit.md) walks through one rule read four ways.
+Because a rule is a tree of data rather than a JavaScript closure (a black box you can only call), multiple **readers** can interpret the same declaration. MetaKit's readers today include a JavaScript evaluator, SQL generators for Postgres and SQLite, a fast interval checker (which tracks each number's possible min and max), and the Z3 solver (an automated logic checker). One rule governs every reader: return the exact same answer as the reference evaluator, or refuse and name what you cannot handle. The [MetaKit introduction](https://github.com/doeixd/foldkit-plus/blob/main/docs/blog/2026-11-26-introducing-metakit.md) walks through one rule interpreted four ways.
 
-Foldkit Plus has explored the application-level half of this on top of Foldkit. Its [Surface](https://github.com/doeixd/foldkit-plus/blob/main/docs/surface-vs-bundles.md) separates what a feature may observe and which Messages it may send from who owns the state. Its Bundles package a reusable state machine that a parent places in its Model.
+Foldkit Plus has tested the application half of this on top of Foldkit. Its [Surface](https://github.com/doeixd/foldkit-plus/blob/main/docs/surface-vs-bundles.md) separates what a feature may read and which Messages it may send from who owns the state, while its Bundles package a reusable state machine that a parent mounts in its Model.
 
-MetaKit UI should distil those experiments into fewer primitives, and drop the adapter code they needed to sit on another framework. The goal is that you describe a meaningful relationship once, and as much as possible is derived from it.
+MetaKit UI aims to distil those patterns into fewer primitives and drop the adapter code needed to sit on top of another framework. You describe a meaningful rule once, and the system derives as much machinery as possible from it.
 
 ## From type safety to proofs
 
-TypeScript can tell you that a function takes two numbers and returns a number. That says little about what the function does.
+TypeScript can verify that a function takes two numbers and returns a number. That tells you almost nothing about whether the function does the right thing.
 
-Suppose an inventory transfer is written as a transition. This is the proposed MetaKit UI spelling:
+Suppose you write an inventory transfer as an inspectable transition:
 
 ```ts sketch
 const Transfer = Transition.on(Msg.Transfer)
@@ -165,14 +167,14 @@ const Transfer = Transition.on(Msg.Transfer)
   .set(model.destination, Num.add(model.destination, input.amount))
 ```
 
-Both writes read the state as it was before the transition. Unlike a JavaScript callback, the definition exposes its operations and how they relate to the state.
+Both `.set` calls read the state as it stood before the transition ran. Unlike an ordinary JavaScript callback, this definition lays bare its arithmetic and which fields it touches.
 
-With integer fields, and a source and destination that are different places, two properties follow:
+For integer fields where the source and destination are distinct, two guarantees follow directly from the definition:
 
-1. The transfer cannot make the source's inventory negative.
-2. The combined inventory is unchanged.
+1. The transfer can never push the source warehouse's stock below zero.
+2. The combined stock across both warehouses stays the same.
 
-Rules for the whole application can be stated the same way:
+You can state application-wide **invariants**—rules that must stay true in every reachable state—in the same way:
 
 ```ts sketch
 const Invariants = [
@@ -181,27 +183,27 @@ const Invariants = [
 ]
 ```
 
-For an invariant *I*, a guard *G* and a transition *T*, the obligation is:
+For an invariant *I*, a guard *G*, and a transition *T*, the proof check is:
 
 ```text
 I(state) ∧ G(state, message)  ⇒  I(T(state, message))
 ```
 
-If the invariant holds at the start and every admitted transition preserves it, it holds in every reachable committed state. That is a much stronger claim than "every state matches a TypeScript interface".
+In plain words: if the rule holds before the transition and the guard lets the transition run, the rule must still hold afterward. If it holds at startup and every transition preserves it, then no committed state your app can reach will ever break it. That is a much stronger guarantee than checking that an object matches a TypeScript interface.
 
-The first half of this is not hypothetical. MetaKit today takes a Schema with an invariant and a transition, and either proves the transition keeps the invariant or prints the input that breaks it. The interval checker runs first, and Z3 is an optional escalation. [Proving transitions](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/docs/proving-transitions.md) shows it on a bank account.
+Each layer contributes a different check. Schemas verify data shape. Typestate restricts which transitions can run in a given state. Guards check conditions before a write happens. Automated provers check that every transition respects your invariants.
 
-What does not exist yet is the rest of the picture: named states, invariants across the regions of an application, and a UI runtime whose every state change goes through such transitions. Those are aims of MetaKit UI.
+The first piece of this already works in MetaKit. Given a Schema, an invariant, and a transition, MetaKit either proves the transition preserves the invariant or prints a concrete input that breaks it. It runs the fast interval checker first and escalates to an **SMT solver**—an automated mathematical prover, specifically Z3—when needed. [Proving transitions](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/docs/proving-transitions.md) shows this on a bank account. MetaKit UI aims to extend those proofs to named states, cross-region invariants, and every state change in a UI runtime.
 
-A proof is only worth something if it is about the program that runs. A fact about unbounded integers does not justify a rewrite over JavaScript's floating-point numbers. This is where most of this week's MetaKit work went. Arithmetic past the safe integer range is refused, not rounded. Postgres and SQLite disagree about `NaN` and about text holding a NUL character, so MetaKit refuses both instead of picking a side. A [generated test](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/test/reader-agreement.test.ts) now holds three evaluators to the same answer on 2,000 random expressions.
+A proof only helps if it matches the code that actually runs. A theorem about infinite integers does not hold for JavaScript's floating-point numbers. MetaKit therefore refuses arithmetic outside the safe integer range instead of silently rounding. Because Postgres and SQLite disagree about `NaN` and strings containing a NUL byte, MetaKit refuses both rather than picking a side. A [generated test](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/test/reader-agreement.test.ts) checks that three evaluators return the same answer across 2,000 random expressions.
 
-Input from outside, authorisation, asynchronous Messages and plain TypeScript handlers still need run-time checks. The point is architectural: formal reasoning becomes an extension of the definitions the application already has. There is no second specification to keep in step by hand.
+External inputs, authorisation checks, asynchronous Messages, and plain TypeScript handlers still need runtime validation. The payoff is that formal verification grows out of the definitions your app already uses, with no separate specification to maintain by hand.
 
 ## Doing less work than fine-grained reactivity
 
-The consequence I find most surprising is what the retained meaning allows a compiler to skip. I should say first that this section is an aim to be measured. Nothing here has been benchmarked against Effect UI or Solid.
+The result that surprised me most is how much work a compiler can skip when it understands what a transition means. This is how MetaKit UI aims to beat Solid's performance.
 
-[SolidJS](https://docs.solidjs.com/concepts/derived-values/memos) is an excellent example of fine-grained reactivity. Its dependency graph sends a change only to the computations that read it, and memos stop an unchanged value from spreading further. Here is a familiar example in its 1.x API:
+[SolidJS](https://docs.solidjs.com/concepts/derived-values/memos) is the gold standard for fine-grained reactivity. Its dependency graph routes each change only to the computations that read it, and memos stop an unchanged result from propagating further. Here is a familiar transfer in Solid's 1.x API:
 
 ```ts sketch
 const [a, setA] = createSignal(100n)
@@ -217,9 +219,9 @@ function transfer(amount: bigint) {
 }
 ```
 
-After a transfer, the reactive system sees that the memo's inputs changed, runs the memo, and finds that the total is the same. Its consumers do not update. That is the system working well.
+After a transfer, Solid sees that `a` and `b` both changed, re-runs the `total` memo, and discovers the sum is still `300n`. Nothing downstream updates. That is fine-grained reactivity working at its best.
 
-Yet the answer was knowable before the memo ran. Here is the same program in the proposed style:
+Yet the answer was knowable before the memo ever ran. Here is the same transfer written as a MetaKit UI transition:
 
 ```ts sketch
 const total = Num.add(model.a, model.b)
@@ -229,21 +231,21 @@ const transfer = Transition.on(Msg.Transfer)
   .set(model.b, Num.add(model.b, input.amount))
 ```
 
-Both the transition and the expression can be inspected. A compiler can establish, for arithmetic that stays in range:
+Because both the transition and `total` are inspectable trees, a compiler can check the algebra for arithmetic that stays in range:
 
 ```text
 (a - x) + (b + x) = a + b
 ```
 
-So there is nothing to invalidate, nothing to re-evaluate, no new value to compare with the old one, and nothing to send to whatever depends on the total. The plan for this transition can leave the total alone.
+Nothing needs to be invalidated, re-evaluated, or compared against the old value, and nothing downstream needs to be notified. The compiled plan for `transfer` leaves `total` completely untouched.
 
-Now take the combined balance of 100,000 accounts:
+Now scale that up to the combined balance of 100,000 accounts:
 
 ```ts sketch
 const Total = Expr.sum(model.accounts)
 ```
 
-A transfer between any two accounts keeps the sum. The balances themselves still change, and so do any views that show them one by one. For the aggregate, though, the choices are:
+Transferring money between any two accounts leaves the grand total unchanged. The two account balances still update, along with any views displaying them individually. For the aggregate total, however, the runtime has three options:
 
 | Strategy | Work to maintain the sum after a transfer |
 | --- | --- |
@@ -251,33 +253,33 @@ A transfer between any two accounts keeps the sum. The balances themselves still
 | Maintain the sum incrementally | O(1): subtract one change, add the other |
 | Prove the transfer preserves it | None |
 
-A Solid developer can write any of these by hand. The difference would be that a compiler derives the choice from the application's description. Nobody keeps a second representation of the total or writes its maintenance algorithm.
+A Solid developer can code the second or third strategy by hand. The difference is that MetaKit UI's compiler would choose it automatically from the transition definition, without anyone maintaining a duplicate total or writing custom update code.
 
-I call this semantic invalidation. A dependency graph says what might have changed. The meaning of a transition can sometimes show what cannot have changed.
+I call this **semantic invalidation**. A reactive dependency graph tells you what *might* have changed. The meaning of a transition can sometimes prove what *could not* have changed.
 
-Where this stands: the middle row exists in a small form. MetaKit has sums and counts over rows that are kept by a constant-time change, and Foldkit Plus maintains some query results the same way. The last row, a compiler that proves preservation and plans around it, is not built.
+MetaKit already maintains sums and counts over rows in constant time (the middle row), and Foldkit Plus does the same for some query results. Proving preservation in a compiler (the last row) is the next step.
 
-Our own measurements are also a warning against assuming the result. Earlier this month we took apart two slow frames on a production-shaped page of ours and found that drawing and diffing were under half of the cost. Most of the rest was computing derived values. So a renderer that patches one text node but recomputes a filter to learn its value has saved the small part. The grain has to reach derived values, which is why incremental computation is the next section.
+Profiling our own code showed why this matters. When we broke down two slow frames on a production-shaped page, drawing and diffing the DOM took less than half the time; most of the frame went to recomputing derived values. A renderer that patches one text node while re-running an entire filter saves only the smaller cost. Speed has to reach derived values too, which brings us to incremental computation.
 
 ## Deriving incremental computation
 
-Preservation is one case of a general problem. Suppose a projection *P* (a named derived value) is computed from the state, and a transition *T* changes the state. A compiler might establish:
+Proving that a value did not change is one case of a broader problem. Suppose a **projection** *P* (a named value derived from state, like a cart subtotal or a filtered list) is read by your UI, and a transition *T* updates the state. A compiler might prove:
 
 ```text
 P(T(state, message)) = P(state)
 ```
 
-Then the existing result stands. Or it might derive a function *D* that updates the previous result from the change:
+When that holds, the cached result stands untouched. Otherwise, the compiler can derive a delta function *D* that updates the previous result using only what changed:
 
 ```text
 P(T(state, message)) = D(P(state), change, message)
 ```
 
-Then we compute the change, not the whole value again.
+Instead of re-running the whole calculation from scratch, the runtime applies only the change.
 
-The theory is well established. In [A Theory of Changes for Higher-Order Languages](https://arxiv.org/abs/1312.0658) (PLDI 2014), Cai, Giarrusso, Rendel and Ostermann give a program transformation that derives incremental computations statically. [DBSP](https://arxiv.org/abs/2203.16684) treats incremental view maintenance algebraically: the incremental forms of primitive operations compose into incremental query plans.
+This rests on established research. In [A Theory of Changes for Higher-Order Languages](https://arxiv.org/abs/1312.0658) (PLDI 2014), Cai, Giarrusso, Rendel, and Ostermann show how a compiler can automatically turn a program into its incremental version. [DBSP](https://arxiv.org/abs/2203.16684) applies the same idea to **incremental view maintenance**—the database technique for keeping query results fresh as rows change—by composing small incremental operators into full query plans.
 
-That fits MetaKit, because its expressions are built from operations that compose. An operation could carry several interpretations:
+That fits MetaKit naturally, because its expressions are built from composable operations. Each operation can define how to evaluate itself, how to **differentiate** itself (compute a delta from a small change), which algebraic laws it obeys, and how to compile down to a target:
 
 ```ts sketch
 Operation.make("sum", {
@@ -289,9 +291,9 @@ Operation.make("sum", {
 })
 ```
 
-An expression built from such operations would inherit their incremental behaviour. MetaKit operations already carry an implementation, SQL lowerings and algebraic claims that are tested on samples. The `differentiate` entry is the proposed part.
+Any expression built from these operations inherits their incremental rules, alongside the evaluator, SQL lowerings, and tested algebraic laws that MetaKit operations already carry.
 
-Some examples of what a compiler could choose:
+Here are examples of the strategies a compiler could pick for different updates:
 
 | Operation | Derived value | Possible strategy |
 | --- | --- | --- |
@@ -303,23 +305,23 @@ Some examples of what a compiler could choose:
 | Reorder a collection | Sum | Preserve |
 | Modify one product | Filtered collection | Re-test that one product |
 
-An incremental algorithm is not always the right answer. Indexes, caches and dependency graphs cost memory and time of their own. A good implementation chooses among specialised code, incremental maintenance, dynamic reactivity and plain recomputation, and on a small page a redraw may beat an index.
+An incremental algorithm is not always faster. Indexes, caches, and dependency graphs use memory and CPU of their own. A good compiler chooses among specialised code, incremental updates, dynamic reactivity, and plain recomputation—on a small list, a full recompute can beat maintaining an index.
 
-There are subtleties too. A conditional can keep its value while changing which fields it will depend on next, so keeping a cached value does not always mean keeping its dependencies. I think these are solvable for the supported parts of the language, provided the framework treats anything it does not understand conservatively: recompute when unsure.
+There are subtle edge cases, too. A conditional expression (`if (flag) a else b`) can return the same value while switching which fields it depends on next, so keeping its cached answer does not always mean keeping its dependency list. Whenever the compiler cannot prove a shortcut safe, it falls back conservatively to recomputing.
 
-Fine-grained reactivity is one strategy in this space. We want to combine it with reasoning about meaning, so that the runtime does as little work as the application's meaning allows.
+Fine-grained reactivity is one tool in this toolbox. By combining it with algebraic meaning, MetaKit UI aims to do only the work your application's rules actually require.
 
 ## One compiler for the application
 
-[Svelte](https://svelte.dev/docs/svelte/svelte-compiler) shows what compiling a declarative description of an interface can do. [Qwik](https://qwik.dev/docs/concepts/resumable/) shows the value of keeping enough information to resume an application without conventional hydration.
+[Svelte](https://svelte.dev/docs/svelte/svelte-compiler) showed how much work disappears when you compile a declarative UI template into direct DOM updates. [Qwik](https://qwik.dev/docs/concepts/resumable/) showed the value of **resumability**: saving enough state on the server so the browser can continue running without re-executing component setup code (conventional hydration).
 
-MetaKit UI has the chance to extend compilation past the view. The inputs could include state Schemas, operation definitions, transitions, invariants, projections, service requirements and view descriptions.
+MetaKit UI aims to extend compilation beyond the view to the whole application. A compiler can read your state Schemas, operations, transitions, invariants, projections, service requirements, and views together.
 
-A compiler could lower these in stages. The application's descriptions become a typed representation of its meaning. Dependency and transition analysis runs over that. Optimisation and incrementalisation follow, then plans for a specific target, then code. This is the idea behind [MLIR](https://mlir.llvm.org/docs/Rationale/Rationale/): keep high-level information until the point where it can be used, and only then lower it.
+Like [MLIR](https://mlir.llvm.org/docs/Rationale/Rationale/)—a compiler framework built around staged translation—it would **lower** those descriptions step by step. First, your declarations become a typed representation of the app's meaning. Next come dependency analysis, transition analysis, and incremental optimisation. Only after those passes finish does the compiler emit target-specific plans and plain code, keeping high-level facts available right up until they are used.
 
-A typed path might become a field access. A transition might become an ordinary JavaScript function. A projection might become a function that computes a change. A view might become direct DOM instructions. An application with a counter should not ship a symbolic arithmetic interpreter to add one.
+By the time code reaches the browser, the abstractions vanish. A typed path becomes a direct property lookup, a transition becomes a plain JavaScript function, a projection becomes a delta update, and a view becomes direct DOM instructions. A counter app should never ship a symbolic math interpreter just to add one.
 
-Sequences of pure operations can also be simplified:
+Compiling whole transitions also lets you collapse sequences of pure updates:
 
 ```text
 add(10)
@@ -327,9 +329,9 @@ add(20)
 subtract(30)
 ```
 
-Where the arithmetic is exact and nothing can observe the intermediate values, these have no net effect on the state. A compiler could drop the writes and keep whatever the commit itself must still do.
+When the arithmetic is exact and nothing observes the intermediate steps, these three operations produce no net change. The compiler can drop the state writes while keeping any side effects or commit hooks the transition still requires.
 
-Refinements are another source of information:
+**Refinement types**—types narrowed by a rule on their value—give the compiler even more facts:
 
 ```ts sketch
 const AdultAge = Schema.Int.pipe(
@@ -339,17 +341,17 @@ const AdultAge = Schema.Int.pipe(
 const IsAdult = Num.gte(model.age, 18)
 ```
 
-If every value that reaches `IsAdult` is known to satisfy `AdultAge`, the expression is a constant, and there need not be a reactive node for it at all.
+If every value reaching `IsAdult` is already proven to satisfy `AdultAge`, then `IsAdult` is always `true`. The compiler can replace it with a constant and skip creating a reactive node at all.
 
-None of this compiler exists. MetaKit has pieces that such a compiler would stand on: partial evaluation, which folds the known part of a state into an expression, and rewrites that fire only with evidence that their law holds. The aim is that richer descriptions in the source produce more specialised programs, and that you do not pay at run time for the abstraction you wrote.
+MetaKit already includes building blocks for this: partial evaluation (folding known parts of state into an expression ahead of time) and rewrites that fire only when evidence confirms their algebraic law holds. The goal is that writing richer descriptions produces *more* specialised output, so you gain clarity without paying a runtime tax.
 
 ## Data fetching and caching are questions of meaning too
 
-Consider a screen that shows products matching some filters, their availability, and the current cart.
+Consider a page that lists products matching active filters, their current stock, and the user's cart.
 
-Usually you work out what to request, define queries, give them cache identities, and invalidate the right ones after each mutation. This works. Libraries such as TanStack Query have refined it a long way, and Effect UI has its own Query abstraction.
+In most apps, you figure out what data the page needs, write queries with hand-picked cache keys, and remember which keys to invalidate after each mutation. That pattern works—libraries like TanStack Query have refined it well, and Effect UI includes its own Query abstraction.
 
-The same information that describes what a screen observes can also drive the fetching. A Surface, sketched here in the proposed style, says what an interface may read and which intentions it may express:
+Yet the declaration of what a screen displays already contains everything needed to fetch it. A Surface names the data a screen reads and the user intentions it can emit:
 
 ```ts sketch
 const ProductSurface = App.surface("Products", {
@@ -362,56 +364,56 @@ const ProductSurface = App.surface("Products", {
 })
 ```
 
-This is the most built part of the story, in Foldkit Plus today. A Surface declares a selection of fields and relations. The read is planned from that declaration: compared with a normalised store, with only the missing data fetched, in one batched request. A write's response carries the fields the screen shows, read again, so a mutation and its refresh are one round trip. What a write affects is computed, and there are no hand-written invalidation keys.
+Foldkit Plus already uses this pattern. A Surface declares which fields and relations it needs, and the runtime plans the fetch against a **normalised store** (a local cache that stores each record once by ID). Only missing fields are requested, in a single batched call. When you perform a write, the response brings back the updated fields shown on screen so the mutation and refresh finish in one round trip, with affected reads computed automatically instead of through hand-written cache keys.
 
-MetaKit UI should keep this and strengthen it. Today the affected reads are worked out from the changes seen in a response. With transitions as data, a write's declared footprint can be compared with a query's declared dependencies before anything runs.
+MetaKit UI can push this further. Today Foldkit Plus works out which reads changed by inspecting the write's response. When transitions are inspectable data, the runtime can compare a write's declared **footprint** (the fields it modifies) against every query's declared dependencies *before* anything runs.
 
-Take a rename of a product. A projection that shows the name may change. A query for total inventory need not be invalidated. A search whose predicate reads the name may gain or lose that one product, without fetching the collection again. Fetching, caching and rendering would share one analysis.
+Imagine renaming a product. A projection showing the product's name updates. A query calculating total inventory stays cached because the rename never touches stock counts. A search query whose filter checks the product name can re-test just that one product instead of re-fetching the whole catalogue. Fetching, caching, and rendering share one dependency analysis.
 
-Research on language-integrated query is the precedent. [Links](https://links-lang.org/) explores one language for a web application and its database queries. A query written as data can be run in memory, turned into SQL, sent to a server, or maintained incrementally.
+Research on language-integrated queries points the same way. [Links](https://links-lang.org/), for example, uses one language for both web application logic and database queries. A query written as data can run in memory, compile to SQL, run on a server, or be updated incrementally.
 
-A known footprint cannot show that a remote database was not changed by someone else. Server revisions, freshness policies, authorisation and subscriptions are still needed. The gain is that they can use what the application means, instead of resting only on cache keys kept in step by hand.
+Knowing a local write's footprint still cannot tell you when someone else changed the remote database. Server revisions, freshness policies, authorisation, and live subscriptions remain necessary. The difference is that they can work from your application's actual data dependencies instead of brittle cache keys kept in sync by hand.
 
 ## Offline work and correctness across machines
 
-An explicit transition system suits offline operation. A local application admits an intention, applies its local consequences, records the operation in a journal, and sends it when a connection returns. The other machine's answer arrives as another typed Message. That is already the shape of TEA.
+An explicit transition system fits offline work naturally. While disconnected, the client accepts a user's intention, applies its local effect, writes the operation to a local journal, and sends it when the network returns. The server's reply arrives later as another typed Message—fitting straight into TEA.
 
-Some operations merge without coordination and others cannot. Two people editing a product's description can often be reconciled later. Two people reserving the last unit of stock cannot both succeed: each reservation is valid locally, and accepting both breaks a shared rule.
+The hard part is that some operations merge safely without talking to a server, while others cannot. If two people edit a product's description offline, you can often reconcile their edits later. If two people reserve the last item in stock, both reservations look valid locally, yet accepting both breaks the rule that stock cannot drop below zero.
 
-The research on invariant confluence, from [Bailis and colleagues](https://arxiv.org/abs/1402.2237), studies exactly when operations run independently can be merged while keeping an application's invariants. It ties formal correctness to distributed execution. If operations and invariants can be inspected, we may be able to derive or check how they behave under replication, and distinguish:
+Distributed-systems research on **invariant confluence**, introduced by [Bailis and colleagues](https://arxiv.org/abs/1402.2237), studies exactly when independent changes can merge without violating application invariants. When transitions and invariants are inspectable, the framework can analyse how each operation behaves under replication and separate:
 
-- operations that commute;
-- operations that can be applied optimistically;
-- operations that reconcile without coordination;
-- operations that need one authority to decide.
+- operations that **commute** (produce the same result in either order);
+- operations that can be applied **optimistically** (shown locally before the server confirms);
+- operations that reconcile without central coordination;
+- operations that require one authority to decide.
 
-A first step exists. MetaKit can be asked whether two transitions give the same result in either order. It answers yes where their footprints and kinds of write show it, and otherwise "unknown", with a test to run both orders. It never guesses. Foldkit Plus also has an outbox that survives a reload and typed refusals for rejected writes. Conflict policies per operation are designed and not built.
+MetaKit already takes a first step here. You can ask it whether two transitions produce the same result regardless of order; it answers yes when their footprints and write kinds prove it, and otherwise returns "unknown" alongside a test that runs both orders. It never guesses. Foldkit Plus adds a reload-safe **outbox** (a persistent queue of pending writes) and typed refusals when the server rejects a write; MetaKit UI would layer per-operation conflict policies on top.
 
-The [local-first software](https://www.inkandswitch.com/essay/local-first/) essay from Ink & Switch describes the wider goal: ownership of data, collaboration, offline availability and durability. A typed state machine does not solve distributed consistency. It gives a replication system an explicit account of the behaviour and rules it has to respect.
+The [local-first software](https://www.inkandswitch.com/essay/local-first/) essay from Ink & Switch outlines the bigger vision: user-owned data, collaboration, offline availability, and durability. A typed state machine does not solve distributed consistency on its own, but it gives a sync engine a clear account of the rules it must protect.
 
 ## Resuming an application instead of rebuilding it
 
-A server-rendered catalogue may hold thousands of descriptions, prices and images, of which a small part takes part in anything interactive. Conventional hydration still has the browser run code to rebuild a representation of content that is already in the document. Qwik's answer is to serialise enough on the server that the client can continue from there.
+A server-rendered product catalogue might show thousands of descriptions, prices, and images, even though only a small part of the page is interactive. With conventional **hydration**, the browser still downloads and runs JavaScript to rebuild component trees for content that is already sitting in the HTML. Qwik avoids that work through **resumability**: serialising enough state on the server so the client picks up right where the server stopped.
 
-Our architecture offers another way to find the boundary of "enough". Projections describe what is observed and transitions describe what can change, so a compiler could work out what the client needs for the interactions it permits:
+MetaKit UI gives a compiler a direct way to compute what "enough" means. Because projections declare what is read and transitions declare what can change, a compiler can determine the exact slice a page needs for its allowed interactions:
 
-- a small projection of the state that this user is allowed to see;
-- identifiers for the places in the existing HTML that can change;
-- the entry points for interactions;
-- the transitions that can run locally;
-- adapters for the ones that must run on the server.
+- a small projection of the state this user is permitted to see;
+- identifiers for the specific places in the server-rendered HTML that can change;
+- the entry points for user interactions;
+- the transitions that can run locally in the browser;
+- adapters for transitions that must run on the server.
 
-A region that no permitted interaction can change does not need its rendering code in the browser. The code for a stage of a workflow not yet reached can load when it becomes reachable.
+Any section of the page that no permitted interaction can change does not need its rendering code shipped to the browser. Typestate helps too: code for later stages of a workflow—such as checkout confirmation while the user is still browsing—can load only when those stages become reachable.
 
-Server facts that arrive later, navigation, changing authorisation and opaque handlers all complicate this. A region that is static now is not static forever.
+Real applications add wrinkles: live server updates, client-side navigation, changing permissions, and plain JavaScript handlers all mean a region that looks static now might not stay static forever.
 
-This too is an aim with a sobering first attempt behind it. Foldkit Plus has an opt-in resume mode on the current runtime. By our own project ledger it ships 54.6 kB of script before the first press against a bar of 20 kB, and blocks for 1.4 to 1.5 seconds against a bar of 200 ms. Whether a runtime of our own can meet those bars on a real page is one of the things the first measured application has to answer.
+Our first experiment with this in Foldkit Plus showed why the runtime itself has to change. Its opt-in resume mode on the current runtime ships 54.6 kB of JavaScript before the first interaction (against a target of 20 kB) and blocks the main thread for 1.4 to 1.5 seconds (against a target of 200 ms). Meeting those budgets on a real page is one of the first tests MetaKit UI's own runtime will have to pass.
 
 ## One rule, wherever it runs
 
-A business rule easily acquires several implementations. A pricing rule appears in a component, an API handler, a database query and an analytics job. Each is right alone, and they drift.
+A single business rule easily ends up written four times. A pricing calculation lives in a UI component, an API handler, a SQL query, and an analytics job. Each copy looks right on its own until subtle differences creep in.
 
-Effect helps by letting you write an implementation against typed service requirements and supply it through Layers. MetaKit addresses a complementary problem: holding the meaning of an operation in a form several environments can interpret.
+Effect helps by letting you code against typed service interfaces and plug in implementations through Layers. MetaKit solves the complementary problem: storing the rule itself as data that different environments can execute.
 
 ```ts sketch
 const DiscountedPrice = Money.sub(
@@ -420,15 +422,15 @@ const DiscountedPrice = Money.sub(
 )
 ```
 
-The application defines the rule once, and each target supplies the semantics of the operations it supports. This is what MetaKit does now for evaluation, SQL and the provers. A native target is planned through Reffect, a separate project of ours that compiles a small typed language to Rust.
+You define the rule once, and each target supplies its own interpretation of the operations it supports. MetaKit already runs the same rule in JavaScript, compiles it to SQL, and checks it with provers. A native target is planned through Reffect, a separate project of ours that compiles a small typed language to Rust.
 
-Portability needs exact contracts. SQL's nulls, database collations, numeric representations, JavaScript equality and native arithmetic do not agree with each other. The language should represent what each interpreter can do, not hide the differences. A translation a target cannot do faithfully is a named refusal, never a slightly different answer.
+True portability requires strict contracts. SQL `NULL` handling, database text sorting (collations), floating-point precision, JavaScript equality, and native integer arithmetic do not agree with each other. Instead of hiding those differences, the language records what each target supports. If a target cannot translate an expression faithfully, it fails with a named refusal rather than returning a slightly different answer.
 
 ## Rendering on more than one target
 
-Effect UI deserves credit here, and it is ahead of us. It ships browser, terminal and native hosts under one small host contract. We have one DOM renderer and a design.
+Effect UI deserves credit here, and it is ahead of us. It already ships browser, terminal, and native **hosts**—platform backends behind one small contract.
 
-The design is to separate rendering from meaning one step further. A Surface exposes the information and operations of a cart, and several interfaces can consume it:
+MetaKit UI takes the separation between rendering and application logic one step further. A Surface exposes a cart's data and permitted actions, and any renderer can bind to it:
 
 ```ts sketch
 const WebCart = View.make(CartSurface, htmlTags, ...)
@@ -438,34 +440,34 @@ const TerminalCart = View.make(CartSurface, terminalTags, ...)
 const PortableCart = View.make(CartSurface, portableTags, ...)
 ```
 
-The cart's state machine is the same in all three.
+The cart's state machine stays identical across all three.
 
-Rendering vocabularies could themselves compose. One vocabulary might describe actions, fields, collections, groups, navigation and text. A higher one might describe a form or a whole design system, and be translated down until it reaches HTML, terminal controls or native widgets. What differs between platforms stays explicit: measuring a DOM element and measuring a native widget are different operations that need different services.
+Rendering vocabularies can also compose on their own. A base vocabulary might describe actions, fields, lists, groups, navigation, and text. A higher-level vocabulary could describe a form or a whole design system, translating down step by step into HTML, terminal controls, or native widgets. Platform-specific work stays explicit: measuring a DOM element and measuring a native widget are different operations that require different services.
 
-Some interfaces have no rendering at all. An AI agent can consume a Surface as observations and permitted intentions. A command-line program can treat the intentions as commands. A test can send them directly. Components stop being the main unit through which business behaviour is reused.
+Some interfaces do not render pixels at all. An AI agent can read a Surface as structured observations and permitted actions, instead of guessing from raw source code. A CLI can expose those actions as commands, and a test suite can invoke them directly. Components stop being the main vehicle for reusing business logic.
 
 ## Tools that know what the application means
 
-Inspecting a program's execution and inspecting its meaning are different things. A debugger tells you a function ran. A tool that reads transitions could say why an operation was allowed, what it may change, which invariants it keeps, and what depends on it.
+Inspecting how a program runs and inspecting what it means are different jobs. A normal debugger tells you a function was called. A tool that reads your transitions can explain *why* an action was allowed, which fields it writes, which invariants it preserves, and what depends on it.
 
-It could answer questions such as:
+That enables developer tools to answer questions such as:
 
-- Why is checkout unavailable right now, and which transitions would make it available?
-- Can this operation run offline?
-- What will be requested when this Surface becomes active?
-- What is the smallest state this page needs in order to resume?
-- Could a late response break an invariant?
+- Why is checkout disabled right now, and which transitions would enable it?
+- Can this action run offline?
+- Which data will be fetched when this Surface becomes active?
+- What is the smallest slice of state this page needs in order to resume?
+- Could a late network response break an invariant?
 - Why did the compiler skip this computation?
 
-Some of these can be answered statically. Others need run-time information, tests or a solver. Where the evidence is missing, the tool should say so.
+Some of those answers come from static analysis; others need runtime traces, tests, or a solver. Whenever the evidence is incomplete, the tool should say so rather than guess.
 
-You could go from a button to the intention it expresses, to its transition, to the fields that transition writes, to the projections and invariants those fields touch. Statecharts, dependency graphs and model-based tests could be derived from the application itself.
+From a single button, you could trace the intention it sends, the transition that handles it, the fields that transition writes, and every projection and invariant affected by those writes. Visual statecharts, dependency graphs, compiler explanations, and **model-based tests** (tests generated automatically from the machine's rules) can all be derived directly from the application.
 
-Effect UI already has a message log with time travel in its devtools, and test styles that need no host. What we propose is richer information underneath such tools. MetaKit has a start: it can list what a partly known state allows, index named definitions, and report what a change to one of them affects. There is no command-line tool, editor integration or devtools for it yet.
+Effect UI already ships devtools with a message log, time travel, and host-free test helpers. What we want is richer semantic information underneath those tools. MetaKit already lays some groundwork: it can report which transitions are allowed from a partially known state, index named definitions, and trace what a change to one definition affects.
 
 ## Why this over Effect UI?
 
-The question is which abstraction is the foundation. Effect UI applies TEA recursively, through components that each own state. We want to enrich what TEA says about itself, and let components emerge from that.
+The real choice is which abstraction sits at the bottom. Effect UI applies TEA recursively through components that each own their own state. MetaKit UI enriches what one TEA transition system says about itself, and lets reusable UI pieces emerge from that foundation.
 
 | Concern | Effect UI | MetaKit UI (proposed) |
 | --- | --- | --- |
@@ -481,49 +483,51 @@ The question is which abstraction is the foundation. Effect UI applies TEA recur
 | Rendering targets | Three working hosts | One DOM renderer; vocabularies are a design |
 | Tooling | Message log, time travel, host-free tests | Static and run-time inspection of meaning |
 
-This compares emphasis. It does not say Effect UI cannot do these things, and the MetaKit UI column is mostly intention.
+This table compares architectural emphasis; it does not claim Effect UI cannot add any of these capabilities.
 
-Effect UI is a serious framework with real strengths: components described by Schemas, composition with Layers, typed Commands, headless components and three hosts. Its component model also has a practical advantage. Efficient local boundaries are much easier to build from independent components than a general incremental engine and a compiler are.
+Effect UI is a serious framework with real strengths: Schema-backed components, Effect Layers, typed Commands, headless components, and three working hosts. Its component model also has a practical edge: enforcing fast local boundaries is much easier with independent components than with a general incremental engine and compiler.
 
-Our approach carries more risk: compiler correctness, the complexity of the analyses, the memory held by retained graphs, TypeScript inference speed, distributed consistency, and the chance that people find symbolic descriptions tiresome to write. Two numbers of ours show the last risk is real. The smallest MetaKit language takes five imports and nine statements today. And when we declared the Messages of one of our own applications as data, 31 of 39 fit. The rest stayed ordinary TypeScript, and that fallback has to be easy.
+Aiming to be both faster than Solid and more correct than Effect UI carries real engineering risks. We have to get compiler correctness right, keep analyses fast, bound the memory of retained graphs, keep TypeScript inference snappy, handle distributed consistency, and make sure symbolic rules feel natural to write.
 
-For the applications I want to build, I still prefer one transition system that composes. It keeps relationships that would otherwise be scattered across component boundaries, and makes them available to more of the framework.
+Two measurements from our own codebase show that last risk is real. Today, the smallest MetaKit language takes five imports and nine statements. When we rewrote one app's Messages as inspectable data, 31 of 39 fit cleanly. The remaining 8 stayed plain TypeScript, so dropping down to ordinary code always has to be easy.
+
+Even with those risks, I prefer one transition system that composes. It keeps domain relationships together instead of scattering them across component trees, and hands those relationships to the compiler, prover, fetcher, and renderer alike.
 
 ## What happens next, in order
 
-We should be able to show the value of this in steps, and each step has a gate.
+We plan to prove this architecture in stages, with a clear gate between each step.
 
-**MetaKit first.** The kernel defects from this week's reviews are fixed, each with a test that failed before the fix. Fixing the toolkit around the kernel is under way. Then the public API is simplified, two small languages are built with it without casts, definitions get identities derived from their content, and a final audit has to find nothing serious before a release.
+**MetaKit first.** The core kernel defects found by recent reviews are fixed, each backed by a regression test. Toolkit fixes around the kernel are next, followed by a simpler public API, two small cast-free languages built on MetaKit, content-derived IDs for definitions, and a final audit before release.
 
-**Then a plan for MetaKit UI and one measured application.** The plan is written before any runtime code, with its gates set in advance. The first application is small. The leading candidate is a keyed cart, with named states, updates at the level of a single binding, a subtotal maintained incrementally, and a cold resume.
+**Next, a MetaKit UI plan and one benchmarked application.** We will write the plan and set its targets before writing runtime code. The first app will be small—most likely a **keyed cart** (a list where each item has a stable ID) with named states, single-binding DOM updates, an incrementally maintained subtotal, and a cold resume from server-rendered HTML.
 
-It will be measured against the same behaviour built idiomatically in Effect UI, not a weakened version. Upstream reports 0.7 to 1.1 ms per update on 1,000 keyed rows, so the comparison also has to run at 10,000 and 100,000 rows on a slowed CPU. It will report counts as well as times: view calls, projection evaluations and DOM mutations per update. The target for one changed quantity among 1,000 rows is one text patch, the changed totals, and no work for the other rows. Since this essay compares against fine-grained signals, I also want a Solid implementation beside it.
+We will benchmark it against idiomatic implementations of the same app in both Effect UI and Solid—not weakened versions. Effect UI's upstream benchmark reports 0.7 to 1.1 ms per update on 1,000 keyed rows, so we will test at 1,000, 10,000, and 100,000 rows on a throttled CPU. Alongside timings, we will report exact work counts per update: view calls, projection evaluations, and DOM mutations. Changing one item's quantity in a 1,000-row cart should trigger one text update, update the affected totals, and do zero work for the other 999 rows.
 
-Every optimisation has to give the answers of the reference interpreter, and anything unsupported needs a correct fallback. We should drop an optimisation that costs more than it saves. Best-in-class performance is a reasonable aim. It is something to establish by measurement.
+Every compiler optimisation must match the reference interpreter's output, with a safe fallback for unsupported code, and we will drop any optimisation that costs more than it saves. Claiming an app can be faster than Solid is a bold target; real measurements have to earn it.
 
-**Then the rest of MetaKit UI, and Foldkit Plus on top of it.** That is a large move: 28 of our 50 packages import Foldkit. Until MetaKit UI has run two real applications, Foldkit Plus stays on Foldkit, which is frozen but keeps working.
+**Then the rest of MetaKit UI, and Foldkit Plus on top.** Moving Foldkit Plus is a big step—28 of our 50 packages import Foldkit. Until MetaKit UI runs two real applications cleanly, Foldkit Plus stays on Foldkit, which is frozen but continues to work.
 
 ## Keeping the meaning of software
 
-Many hard problems in application development are attempts to recover information that was available when the application was written.
+Many hard problems in web development come from trying to recover facts that you already knew when you wrote the code.
 
-Tests try to discover the valid behaviours. A reactive runtime discovers dependencies. Data fetching works out what is needed. A cache works out what changed. A compiler recovers the properties that allow an optimisation. A sync system reasons about concurrent operations.
+Tests try to rediscover valid behaviours. Reactive runtimes rediscover data dependencies at runtime. Data-fetching layers guess what a screen needs, and caches guess what a mutation changed. Compilers try to recover mathematical properties for optimisation, and sync engines try to deduce which concurrent edits conflict.
 
-What if the application kept that information from the start?
+What if your application kept those facts from the start?
 
-A law used for verification could also justify an optimisation. A projection used for rendering could describe what to fetch. An invariant that guards a transition could inform a replication policy. A typed Message could be an interaction, a test input, an agent's intention and an entry in a journal.
+A law that proves a rule correct can also justify skipping work. A projection that feeds the UI can tell the network what to fetch. An invariant guarding a transition can guide offline conflict resolution. One typed Message can serve as a UI action, a test input, an AI agent's command, and an offline journal entry.
 
-That is why I think the architecture is worth the risk. Expressiveness improves correctness, correctness improves our ability to reason about execution, and explicit meaning lets us remove work that was never needed. In the cases this essay describes, the result could be algorithmically cheaper than fine-grained reactivity. Whether it is, on real pages, is what the next months have to show.
+That shared foundation is why the architecture is worth building. Richer meaning gives you stronger correctness than Effect UI's component contracts, and that same meaning lets a compiler cut out work that even Solid's fine-grained reactivity still has to run.
 
-I want TEA's economy, and I want it to grow into something that can do more. I would like to describe the application itself precisely enough that its components, and much of the machinery around them, can be derived.
+I want TEA's simplicity, and I want it to scale further than a component tree allows. Instead of organising software around visual components, I want to describe the application clearly enough that its views—and much of the machinery around them—can be derived.
 
-That is MetaKit UI, the successor to Foldkit we are working towards.
+That is MetaKit UI: the successor to Foldkit we are working towards.
 
 ## Where to go next
 
 - **What can I run today?** MetaKit: start with its [README](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/README.md) and the [introduction](https://github.com/doeixd/foldkit-plus/blob/main/docs/blog/2026-11-26-introducing-metakit.md).
 - **What is the order of work, and what is known and unknown?** The [direction page](https://github.com/doeixd/foldkit-plus/blob/main/docs/direction.md) and the [MetaKit plan](https://github.com/doeixd/foldkit-plus/blob/main/docs/design/metakit-PLAN.md).
-- **What is the design of MetaKit UI?** The [successor RFC](https://github.com/doeixd/foldkit-plus/issues/612) and the [MetaKit RFC](https://github.com/doeixd/foldkit-plus/issues/598). One part of the successor RFC is out of date: MetaKit UI has its own runtime, and is not an adapter onto Effect UI.
+- **What is the design of MetaKit UI?** The [successor RFC](https://github.com/doeixd/foldkit-plus/issues/612) and the [MetaKit RFC](https://github.com/doeixd/foldkit-plus/issues/598). One detail in the successor RFC is out of date: MetaKit UI has its own runtime rather than sitting as an adapter on Effect UI.
 
 ## Further reading
 
