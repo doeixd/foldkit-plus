@@ -5,7 +5,7 @@
  * Reads Effect `SchemaAST`, `Expr.refinementsOf` and `Domain.domainOf`
  * directly — no interpreter interface in between.
  */
-import { Option, Schema, SchemaAST } from 'effect'
+import { Match, Option, Schema, SchemaAST } from 'effect'
 import { domainOfAst, type DomainMetadata } from './domain/annotation.js'
 import * as Expr from './expr.js'
 import { isIntCheck } from './intCheck.js'
@@ -344,29 +344,40 @@ export const toJsonSchema = <S extends Schema.Top>(
   return json
 }
 
+const valueJsonSchema = (schema: Schema.Top): Readonly<Record<string, unknown>> => {
+  const rules = ruleNodes(schema)
+  return fieldJson(readField('$', schema.ast, false, rules, []), rules)
+}
+
 /** Inspected metadata for a `@doeixd/metakit/fn` `Fn` or `FnSpec` (forms, docs, agent tools). */
 export interface FnSpecInfo {
   readonly params: ReadonlyArray<FieldSpec>
   readonly paramsJsonSchema: Readonly<Record<string, unknown>>
-  readonly returns: Option.Option<FieldSpec>
+  /** Field specs of the return Schema (one `$` entry for a scalar, every field for a struct). */
+  readonly returns: Option.Option<ReadonlyArray<FieldSpec>>
+  /** JSON Schema of the return value itself (scalar schema directly, or object schema for a struct). */
   readonly returnsJsonSchema: Option.Option<Readonly<Record<string, unknown>>>
-  readonly hasWhere: boolean
   readonly whereCount: number
+  /** True when any postcondition exists directly on the function or in its carried composition obligations. */
   readonly hasEnsures: boolean
+  /** Total postconditions directly on the function and in its carried composition obligations. */
   readonly ensuresCount: number
 }
 
 /** Extract parameter specs, JSON Schemas, return metadata, and contract counts from a `Fn` or `FnSpec`. */
 export const fn = <P extends ParamSchemas, R>(target: Fn<P, R> | FnSpec<P, R>): FnSpecInfo => {
-  const retSpecs = Option.map(target.returnSchema, s => fieldSpecs(s))
+  const obligationEnsuresCount = Match.valueTags(target, {
+    Fn: f => f.obligations.reduce((sum, ob) => sum + ob.ensures.length, 0),
+    FnSpec: () => 0,
+  })
+  const ensuresCount = target.ensuresClauses.length + obligationEnsuresCount
   return {
     params: fieldSpecs(target.paramsSchema),
     paramsJsonSchema: toJsonSchema(target.paramsSchema),
-    returns: Option.flatMap(retSpecs, list => Option.fromUndefinedOr(list[0])),
-    returnsJsonSchema: Option.map(target.returnSchema, s => toJsonSchema(s)),
-    hasWhere: target.whereClauses.length > 0,
+    returns: Option.map(target.returnSchema, s => fieldSpecs(s)),
+    returnsJsonSchema: Option.map(target.returnSchema, valueJsonSchema),
     whereCount: target.whereClauses.length,
-    hasEnsures: target.ensuresClauses.length > 0,
-    ensuresCount: target.ensuresClauses.length,
+    hasEnsures: ensuresCount > 0,
+    ensuresCount,
   }
 }

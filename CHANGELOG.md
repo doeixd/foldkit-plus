@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/language`: `Language.implement` and `implementSome` automatically use a derived operation's own `.implementation`, omit derived operation keys from the required argument type, and reject hand-written entries for derived operations at compile time and run time (#665).
+- `@doeixd/metakit/inspect`: `Inspect.fn` removes `hasWhere` (use `whereCount > 0`), changes `returns` to `Option<ReadonlyArray<FieldSpec>>` so struct returns list every field, emits scalar `returnsJsonSchema` directly instead of wrapping it in a `$` object, and counts `ensures` clauses carried in composition obligations (#670).
 - `@doeixd/metakit`: claim rewrites need evidence unless you pass `Expr.RewritePolicy.trusted`; `checkOperation` returns that evidence and `foreignEvidence` is removed; a `Fn` called inside an expression keeps its contracts (`f.bare` for the body alone); `Interpreter.runFn` always checks (#662, #667).
 - `@doeixd/metakit/fn`: a second `.returns()` declaration throws. Combine the checks you need in one return Schema.
 - `@doeixd/metakit`: a literal (`Expr.lit`, or a plain value where an expression is expected) that is a bigint, a symbol or a function, or a list holding one, throws where it is built; no reader can hold one, and the artifact codec already refused it.
@@ -113,6 +115,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/conformance`, `@doeixd/metakit/operation`: `checkOperation` now checks `claims.total` over the sampled argument pools (rejecting refusals and null results for non-null arguments of strict operations), emits `'tested'` rewrite evidence when it holds, `lawObligations` collects `total` obligations, and `Operation.describe` / `Operation.compare` include `total` (#666).
 - `@doeixd/metakit/operation`: `Operation.expandDerived` keeps the refusals of the call it replaces, and leaves a call unexpanded where it cannot state a check (#661).
 - `@doeixd/metakit/machine`: `Machine.each` runs child guards, emits and steps with the caller's operation implementations, and a child guard that refuses refuses the dispatch instead of matching nothing (#663).
 - `@doeixd/metakit/operation`: a derived operation runs its inner operations from the implementations table it is evaluated with, falling back to the one it was defined with only for what that table lacks (#664).

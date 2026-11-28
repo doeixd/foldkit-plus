@@ -33,7 +33,7 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
   })
   const honest = Operation.implementations(
     'honest',
-    Operation.implement(add, (a, b) => a + b),
+    Operation.implement(add, (a, b) => Math.min(0x7fff_ffff, a + b)),
   )
   const lying = Operation.implementations(
     'lying',
@@ -67,7 +67,7 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
     ).toBe(true)
   })
 
-  it('authorizes verified rewrites from checkOperation evidence, bound to descriptor and implementation, and never for total', () => {
+  it('authorizes verified rewrites from checkOperation evidence, bound to descriptor and implementation, including total', () => {
     const call = add($.x, 0)
     const report = Conformance.checkOperation(add, honest)
     expect(report.ok).toBe(true)
@@ -117,10 +117,15 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
       ),
     ).toBe(true)
 
-    // total yields no evidence in checkOperation yet
+    // total yields tested evidence in checkOperation (T7), authorizing verified judge folding
     const totalGuard = Bool.and(false, Eq.is(add($.x, 1), 0))
     expect(
       Verdict.isUnknown(
+        Expr.judge(totalGuard, {}, { foreign: honest, rewritePolicy: emptyPolicy }),
+      ),
+    ).toBe(true)
+    expect(
+      Verdict.isFalse(
         Expr.judge(totalGuard, {}, { foreign: honest, rewritePolicy: verifiedPolicy }),
       ),
     ).toBe(true)

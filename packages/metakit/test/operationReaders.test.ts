@@ -366,18 +366,20 @@ describe('custom operation readers (abstract checker)', () => {
       'total',
       Operation.implement(totalCheck, x => x % 2 === 0),
     )
-    // checkOperation yields no evidence for total yet (T7)
+    // checkOperation checks total and yields tested evidence (T7)
     const totalReport = Conformance.checkOperation(totalCheck, totalImpls)
-    expect(totalReport.evidence).toEqual([])
+    expect(totalReport.ok).toBe(true)
+    expect(totalReport.evidence).toHaveLength(1)
+    expect(totalReport.evidence[0]!.claims.has('total')).toBe(true)
 
-    // On $.granted (fits Flags): absent policy or verified without total evidence keeps Unknown/Call; trusted absorbs to False/Lit(false)!
+    // On $.granted (fits Flags): absent policy or verified without total evidence keeps Unknown/Call; verified with total evidence or trusted absorbs to False/Lit(false)!
     const onGranted = Bool.and(false, totalCheck($.granted))
     expect(
       Verdict.isUnknown(
         Expr.judge(
           onGranted,
           {},
-          { foreign: totalImpls, rewritePolicy: Expr.RewritePolicy.verified(totalReport.evidence) },
+          { foreign: totalImpls, rewritePolicy: Expr.RewritePolicy.verified([]) },
         ),
       ),
     ).toBe(true)
@@ -386,10 +388,18 @@ describe('custom operation readers (abstract checker)', () => {
         Expr.residualize(
           onGranted,
           {},
-          { foreign: totalImpls, rewritePolicy: Expr.RewritePolicy.verified(totalReport.evidence) },
+          { foreign: totalImpls, rewritePolicy: Expr.RewritePolicy.verified([]) },
         ).node,
       ),
     ).toBe(true)
+
+    const verifiedTotalOpts = {
+      foreign: totalImpls,
+      rewritePolicy: Expr.RewritePolicy.verified(totalReport.evidence),
+    } satisfies Expr.ReaderOptions
+    expect(Verdict.isFalse(Expr.judge(onGranted, {}, verifiedTotalOpts))).toBe(true)
+    const verifiedFolded = Expr.residualize(onGranted, {}, verifiedTotalOpts)
+    expect(Node.$is('Lit')(verifiedFolded.node) && verifiedFolded.node.value === false).toBe(true)
 
     const trustedTotalOpts = {
       foreign: totalImpls,

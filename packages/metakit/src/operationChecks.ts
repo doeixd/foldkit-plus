@@ -273,7 +273,12 @@ export const checkOperation = (
         obligation,
         result: Temporal.WalkResult.Held({ seed, runs }),
       })
-      if (claimName === 'identity' || claimName === 'absorbing' || claimName === 'idempotent') {
+      if (
+        claimName === 'identity' ||
+        claimName === 'absorbing' ||
+        claimName === 'idempotent' ||
+        claimName === 'total'
+      ) {
         heldRewriteClaims.push(claimName)
       }
     }
@@ -577,6 +582,65 @@ export const checkOperation = (
     recordClaim('monotone', runs, bad)
   }
 
+  if (claims.total === true) {
+    const pools = argSamples.map((_, i) => allOf(i))
+    let bad: string | undefined = pools.some(p => p.length === 0)
+      ? emptyPoolMsg('total')
+      : undefined
+    let runs = 0
+    const checkTotal = (args: ReadonlyArray<unknown>): boolean => {
+      runs += 1
+      const res = run(desc, args)
+      if (Node.isRefusal(res)) {
+        bad = failMsg(desc, 'total', args, res, 'a non-refused value')
+        return false
+      }
+      if (desc.nulls === 'strict' && !args.includes(null) && res === null) {
+        bad = failMsg(desc, 'total', args, res, 'a non-null value')
+        return false
+      }
+      return true
+    }
+    if (bad === undefined) {
+      if (desc.args.length === 0) {
+        checkTotal([])
+      } else if (desc.args.length === 1) {
+        for (const x of pools[0]!) {
+          if (!checkTotal([x])) break
+        }
+      } else if (desc.args.length === 2) {
+        const handA = argSamples[0]!.hand
+        const handB = argSamples[1]!.hand
+        outer: for (const a of handA) {
+          for (const b of handB) {
+            if (!checkTotal([a, b])) break outer
+          }
+        }
+        if (bad === undefined) {
+          for (let i = 0; i < 1000; i++) {
+            if (!checkTotal([pick(pools[0]!), pick(pools[1]!)])) break
+          }
+        }
+      } else {
+        const base = argSamples.map(
+          (s, idx) =>
+            s.hand.find(v => v !== null) ?? s.seeded.find(v => v !== null) ?? pools[idx]![0]!,
+        )
+        outer: for (let pos = 0; pos < argSamples.length; pos++) {
+          for (const val of argSamples[pos]!.hand) {
+            if (!checkTotal(base.map((v, idx) => (idx === pos ? val : v)))) break outer
+          }
+        }
+        if (bad === undefined) {
+          for (let i = 0; i < 1000; i++) {
+            if (!checkTotal(pools.map(p => pick(p)))) break
+          }
+        }
+      }
+    }
+    recordClaim('total', runs, bad)
+  }
+
   // Baseline sample so SQL parity runs even when an operation declares no algebraic claims.
   if ((options?.sql?.length ?? 0) > 0 && desc.args.length > 0) {
     const pools = argSamples.map((_, i) => allOf(i))
@@ -685,6 +749,7 @@ const claimNamesOf = (claims: Node.ForeignClaims): ReadonlyArray<string> => {
   if (claims.associative !== undefined) names.push('associative')
   if (claims.invertible !== undefined) names.push('invertible')
   if (claims.monotone !== undefined) names.push('monotone')
+  if (claims.total === true) names.push('total')
   return names
 }
 

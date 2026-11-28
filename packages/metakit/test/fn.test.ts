@@ -106,7 +106,6 @@ describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases'
 
     const info = Inspect.fn(calc)
     expect(info.params.map(p => p.name)).toEqual(['amount', 'rate'])
-    expect(info.hasWhere).toBe(true)
     expect(info.whereCount).toBe(1)
     expect(info.hasEnsures).toBe(true)
     expect(info.ensuresCount).toBe(1)

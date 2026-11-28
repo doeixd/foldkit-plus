@@ -43,24 +43,67 @@ export type ImplementationFn<O> =
     ? (...args: RunArgs<Args, N>) => Schema.Schema.Type<R> | null
     : never
 
-/** Exhaustive implementation record matching every family and operation in `F`. */
-export type ImplementationsFor<
+type IsDerivedOp<O> = O extends { readonly implementation: Implementation } ? true : false
+
+type ManualOpKeys<Family extends Readonly<Record<string, AnyOperation>>> = {
+  [Op in keyof Family]: IsDerivedOp<Family[Op]> extends true ? never : Op
+}[keyof Family]
+
+type DerivedOpKeys<Family extends Readonly<Record<string, AnyOperation>>> = {
+  [Op in keyof Family]: IsDerivedOp<Family[Op]> extends true ? Op : never
+}[keyof Family]
+
+type FamilyImplementations<Family extends Readonly<Record<string, AnyOperation>>> = [
+  DerivedOpKeys<Family>,
+] extends [never]
+  ? { readonly [Op in keyof Family]: ImplementationFn<Family[Op]> }
+  : { readonly [Op in ManualOpKeys<Family>]: ImplementationFn<Family[Op]> } & {
+      readonly [Op in DerivedOpKeys<Family>]?: never
+    }
+
+type ManualFamilyKeys<F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>> =
+  {
+    [Family in keyof F]: [ManualOpKeys<F[Family]>] extends [never] ? never : Family
+  }[keyof F]
+
+type DerivedOnlyFamilyKeys<
   F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>,
 > = {
-  readonly [Family in keyof F]: {
-    readonly [Op in keyof F[Family]]: ImplementationFn<F[Family][Op]>
-  }
-}
+  [Family in keyof F]: [ManualOpKeys<F[Family]>] extends [never] ? Family : never
+}[keyof F]
 
-/** Partial implementation record (e.g. a browser page implementing a subset of operations). */
+/**
+ * Exhaustive implementation record matching every non-derived operation in `F`.
+ * Derived operations (`Operation.derived`) supply their own `.implementation`
+ * automatically and must not be provided here.
+ */
+export type ImplementationsFor<
+  F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>,
+> = [DerivedOnlyFamilyKeys<F>] extends [never]
+  ? { readonly [Family in keyof F]: FamilyImplementations<F[Family]> }
+  : { readonly [Family in ManualFamilyKeys<F>]: FamilyImplementations<F[Family]> } & {
+      readonly [Family in DerivedOnlyFamilyKeys<F>]?: {
+        readonly [Op in keyof F[Family]]?: never
+      }
+    }
+
+type PartialFamilyImplementations<Family extends Readonly<Record<string, AnyOperation>>> = [
+  DerivedOpKeys<Family>,
+] extends [never]
+  ? { readonly [Op in keyof Family]?: ImplementationFn<Family[Op]> | undefined }
+  : { readonly [Op in ManualOpKeys<Family>]?: ImplementationFn<Family[Op]> | undefined } & {
+      readonly [Op in DerivedOpKeys<Family>]?: never
+    }
+
+/**
+ * Partial implementation record (e.g. a browser page implementing a subset of
+ * non-derived operations). Derived operations supply their own `.implementation`
+ * automatically and must not be provided here.
+ */
 export type PartialImplementationsFor<
   F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>,
 > = {
-  readonly [Family in keyof F]?:
-    | {
-        readonly [Op in keyof F[Family]]?: ImplementationFn<F[Family][Op]> | undefined
-      }
-    | undefined
+  readonly [Family in keyof F]?: PartialFamilyImplementations<F[Family]> | undefined
 }
 
 export interface Language<
@@ -70,9 +113,9 @@ export interface Language<
   readonly families: F
   /** Flat list of every operation declared in `families`. */
   readonly operations: ReadonlyArray<AnyOperation>
-  /** Exhaustive implementation table (missing any operation is a compile error). */
+  /** Exhaustive implementation table (missing any non-derived operation is a compile error; derived operations use their own `.implementation`). */
   readonly implement: (name: string, impls: ImplementationsFor<F>) => OperationImplementations
-  /** Partial implementation table (for a browser page that only runs a subset). */
+  /** Partial implementation table (for a browser page that only runs a subset; derived operations use their own `.implementation`). */
   readonly implementSome: (
     name: string,
     impls: PartialImplementationsFor<F>,
@@ -97,6 +140,11 @@ export interface LanguageOptions {
 }
 
 const defaultLowerings = new WeakMap<object, ForeignLowerings>()
+
+const derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>
+  Object.hasOwn(op, 'implementation')
+    ? (op as AnyOperation & { readonly implementation?: Implementation }).implementation
+    : undefined
 
 /**
  * Define a domain language from named families of `Operation`s.
@@ -130,6 +178,7 @@ export const make = <
     impls: Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>>,
     requireAll: boolean,
   ): OperationImplementations => {
+    const method = requireAll ? 'implement' : 'implementSome'
     const list: Array<Implementation> = []
     for (const familyName of Object.keys(families)) {
       const family = families[familyName]!
@@ -140,6 +189,16 @@ export const make = <
           familyImpls !== undefined && Object.hasOwn(familyImpls, opName)
             ? familyImpls[opName]
             : undefined
+        const derived = derivedImplementationOf(op)
+        if (derived !== undefined) {
+          if (fn !== undefined) {
+            throw new Error(
+              `[metakit/language] ${method}("${name}"): "${familyName}.${opName}" (${Node.foreignName(op.descriptor)}) is a derived operation and uses its own implementation; remove the hand-written entry.`,
+            )
+          }
+          list.push(derived)
+          continue
+        }
         if (fn === undefined) {
           if (requireAll) {
             throw new Error(

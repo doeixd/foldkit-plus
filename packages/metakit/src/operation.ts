@@ -449,6 +449,7 @@ export interface OperationDescription {
     readonly associative?: true | { readonly unlessRefused: true }
     readonly invertible?: { readonly inverse: string }
     readonly monotone?: ReadonlyArray<Node.MonotoneDirection>
+    readonly total?: true
   }
 }
 
@@ -480,6 +481,7 @@ export const describe = (op: AnyOperation): OperationDescription => {
           }
         : {}),
       ...(claims.monotone !== undefined ? { monotone: claims.monotone } : {}),
+      ...(claims.total === true ? { total: true } : {}),
     },
   }
 }
