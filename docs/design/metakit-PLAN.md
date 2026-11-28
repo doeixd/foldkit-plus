@@ -565,6 +565,22 @@ Both were checked to exist on this machine (`agy` 1.5.18, `codex-cli` 0.160.0) a
 
 *Done when:* the composition table passes with no skipped cell; T3 and T10 are settled by compiled type tests; every T entry is fixed or struck.
 
+*Status (2026-11-28): done; CI green at `73e2e40d7`.* Decisions 21 (checked by default), 22 (guarded expansion), 23 (`Opaque.run` gets the table), 24 and 24a (SQL refuses, or tests the refusal, where an operator would read a refusal's NULL). T1–T13 fixed (T14, T17 to W3; T15 to W6; T16 to W4); K22–K24 from W1's review fixed. The composition table (`composition-table.test.ts`, 155 rows) passes with no skipped cell.
+
+| Work | Built by | Commit |
+|---|---|---|
+| T3 (probe), T5, T9, T10, T11 | Codex (T5's dispatcher by the coordinator) | `08a1207f5` |
+| T4 (decision 23) | Gemini | `b0913249b` |
+| T1, T2, T3, T8, T13 (decisions 21, 22) | Gemini, after Codex's T1 test | `8609e4569` |
+| T6, T7, T12 | Gemini (checks finished by the coordinator) | `50f20042d` |
+| K22, K23 | coordinator | `f9c5a5069` |
+| K24 | Gemini, finished by an Opus subagent | `7b3960fca` |
+| Composition table; its three defects | Opus subagents | `5b0859029`, `1bac361e2` |
+
+- **The independent review** (Codex) found 11 defects, six High. All were fixed in `6c03c837b` (Codex), `8ce43f1a0` (decision 24 by Gemini, 24a by Codex) and `4cd2290b6` (Gemini). The re-review (its report cut off by the provider's filter; its probe rerun by the coordinator) confirmed them and found seven more (A–G), fixed in `abf2b0e44` (Gemini) and confirmed by the same probe.
+- **Bundle ceilings** were raised with the growth's reason recorded, in `13398c76b` and `73e2e40d7`.
+- **Builders.** Codex and Gemini both hit usage limits once; Opus subagents covered. With one builder at a time, the memory reaper still stopped Gemini three times near the end of a run; each was finished by hand or by a subagent.
+
 ### W3. Simplify: the inventory and what it removes
 
 *Needs:* W2. *Tier:* the default model. This is `#649` P0 and P1.
