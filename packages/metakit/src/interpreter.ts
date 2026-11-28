@@ -14,7 +14,8 @@ import * as Expr from './expr.js'
 import type * as Fn from './fn.js'
 import * as Language from './language.js'
 import * as Node from './node.js'
-import { applyForeign, evalNode, matchArm } from './ops/eval.js'
+import { applyForeign, evalNode, matchArm, normalizeRead } from './ops/eval.js'
+import { formatValue } from './ops/format.js'
 import { readable } from './path.js'
 import type * as Policy from './policy.js'
 import * as Transition from './transition.js'
@@ -516,9 +517,10 @@ const readStep = (current: unknown, segment: string): unknown => {
   return (value as Record<string, unknown>)[segment]
 }
 
+// As evaluation reads a path: absent is null, and a number reads -0 as 0.
 const finishRead = (value: unknown): unknown => {
   const out = readable(value)
-  return out === undefined ? null : out
+  return out === undefined ? null : normalizeRead(out)
 }
 
 const compilePath = (segments: ReadonlyArray<string>): CompiledFn => {
@@ -627,7 +629,7 @@ const compileNode = (
           return new Node.Refusal({
             reason: 'unmatched',
             at: 'match',
-            detail: `no case names ${JSON.stringify(target)}`,
+            detail: `no case names ${formatValue(target)}`,
           })
         }
       },
