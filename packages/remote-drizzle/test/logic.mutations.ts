@@ -47,8 +47,8 @@ export default [
     edits: [
       {
         file: sqlLowering,
-        find: "'ord.lt': numeric(() => '<'),",
-        replace: "'ord.lt': numeric(() => '<='),",
+        find: "'ord.lt': numberOrder('<'),",
+        replace: "'ord.lt': numberOrder('<='),",
       },
     ],
     tests,

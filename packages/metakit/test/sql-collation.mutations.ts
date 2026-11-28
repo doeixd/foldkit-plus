@@ -22,12 +22,11 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: `      both(args, ctx, (left, right) =>
-        text && ctx.dialect === 'sqlite'
-          ? q\`(\${left} COLLATE BINARY \${operator(ctx.dialect)} \${right})\`
-          : q\`(\${left} \${operator(ctx.dialect)} \${right})\`,`,
-        replace: `      both(args, ctx, (left, right) =>
-        q\`(\${left} \${operator(ctx.dialect)} \${right})\`,`,
+        find: `        const cmp =
+          text && ctx.dialect === 'sqlite'
+            ? q\`(\${left} COLLATE BINARY \${operator(ctx.dialect)} \${right})\`
+            : q\`(\${left} \${operator(ctx.dialect)} \${right})\``,
+        replace: `        const cmp = q\`(\${left} \${operator(ctx.dialect)} \${right})\``,
       },
     ],
     tests,

@@ -61,7 +61,7 @@ export default [
   ),
   mutation(
     'Postgres sums in the columns own integer type, which raises past int4 and int8',
-    '(CAST(${l} AS numeric) ${operator} ${r})',
-    '(${l} ${operator} ${r})',
+    '(CAST(${sl} AS numeric) ${operator} ${sr})',
+    '(${sl} ${operator} ${sr})',
   ),
 ]

@@ -54,12 +54,15 @@ const pgLanes = entity(
 const lite = (value: SQL) => new SQLiteDialect().sqlToQuery(value)
 const pg = (value: SQL) => new PgDialect().sqlToQuery(value)
 
-// Arithmetic a row decides is NULL past ±(2^53−1), where evaluation refuses it (#674).
+// Arithmetic a row decides is NULL past ±(2^53−1), where evaluation refuses it (#674),
+// and so is an operand no Schema bounds there, such as a field read without one (#678).
 const PAST_SAFE = '9007199254740992'
-const pgSafe = (sum: string) =>
-  `NULLIF(NULLIF(LEAST(GREATEST((${sum}), -${PAST_SAFE}), ${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
-const liteSafe = (sum: string) =>
-  `NULLIF(NULLIF(max(min((${sum}), ${PAST_SAFE}), -${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
+const pgClamp = (value: string) =>
+  `NULLIF(NULLIF(LEAST(GREATEST(${value}, -${PAST_SAFE}), ${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
+const liteClamp = (value: string) =>
+  `NULLIF(NULLIF(max(min(${value}, ${PAST_SAFE}), -${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
+const pgSafe = (sum: string) => pgClamp(`(${sum})`)
+const liteSafe = (sum: string) => liteClamp(`(${sum})`)
 
 const compile = (
   predicate: Predicate,
@@ -155,11 +158,11 @@ describe('a fraction beside an integer field', () => {
   it('is read as it is beside a number field, and typed so on Postgres', () => {
     const where = Expr.eq(Expr.add(Lane.fields.weight, 0.5), 2.5)
     expect(pg(compile(where, pgLanes))).toEqual({
-      sql: `${pgSafe('"lanes"."weight" + cast($1 as double precision)')} = $2`,
+      sql: `${pgSafe(`${pgClamp('"lanes"."weight"')} + ${pgClamp('cast($1 as double precision)')}`)} = $2`,
       params: [0.5, 2.5],
     })
     expect(lite(compile(where, sqliteLanes))).toEqual({
-      sql: `${liteSafe('"lanes"."weight" + ?')} = ?`,
+      sql: `${liteSafe(`${liteClamp('"lanes"."weight"')} + ?`)} = ?`,
       params: [0.5, 2.5],
     })
   })
@@ -208,11 +211,11 @@ describe('a computed assignment', () => {
 
   it('types a number by its own value on Postgres, as no column types it', () => {
     expect(pg(computationSql(add, pgLanes, 'Lane.count'))).toEqual({
-      sql: pgSafe('"lanes"."count" + cast($1 as integer)'),
+      sql: pgSafe(`${pgClamp('"lanes"."count"')} + cast($1 as integer)`),
       params: [1],
     })
     expect(lite(computationSql(add, sqliteLanes, 'Lane.count'))).toEqual({
-      sql: liteSafe('"lanes"."count" + ?'),
+      sql: liteSafe(`${liteClamp('"lanes"."count"')} + ?`),
       params: [1],
     })
   })
@@ -223,14 +226,14 @@ describe('a computed assignment', () => {
       args: [Computation.Field({ key: 'count' }), Computation.Value({ value: 3_000_000_000 })],
     })
     expect(pg(computationSql(wide, pgLanes, 'Lane.count')).sql).toBe(
-      pgSafe('"lanes"."count" + cast($1 as bigint)'),
+      pgSafe(`${pgClamp('"lanes"."count"')} + cast($1 as bigint)`),
     )
     const fraction = Computation.Call({
       operator: 'number.add',
       args: [Computation.Field({ key: 'weight' }), Computation.Value({ value: 0.5 })],
     })
     expect(pg(computationSql(fraction, pgLanes, 'Lane.weight')).sql).toBe(
-      pgSafe('"lanes"."weight" + cast($1 as double precision)'),
+      pgSafe(`${pgClamp('"lanes"."weight"')} + ${pgClamp('cast($1 as double precision)')}`),
     )
   })
 

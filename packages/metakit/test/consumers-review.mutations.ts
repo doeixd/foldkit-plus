@@ -248,8 +248,8 @@ export default [
   mutation(
     'a list of only null is written IN ()',
     lowering,
-    'if (items.length === 0) return Result.succeed(q`(${target} IS NULL)`)',
-    'if (false) return Result.succeed(q`(${target} IS NULL)`)',
+    'if (items.length === 0) return guarded(q`(${target} IS NULL)`)',
+    'if (false) return guarded(q`(${target} IS NULL)`)',
     loweringTests,
   ),
   mutation(

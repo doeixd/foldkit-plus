@@ -16,9 +16,15 @@ export default [
         find: `  // Postgres negates an \`int4\` in int4 arithmetic before any later cast, and raises on -2147483648.
   'num.neg': (args, ctx) =>
     ctx.dialect === 'postgres' && isIntegerTerm(args[0]!)
-      ? one(args, ctx, inner => q\`(CAST((- CAST(\${inner} AS numeric)) AS bigint))\`)
-      : one(args, ctx, inner => q\`(- \${inner})\`),`,
-        replace: "  'num.neg': (args, ctx) => one(args, ctx, inner => q`(- ${inner})`),",
+      ? one(
+          args,
+          ctx,
+          inner =>
+            q\`(CAST((- CAST(\${safeOperand(ctx.dialect, args[0]!, inner)} AS numeric)) AS bigint))\`,
+        )
+      : one(args, ctx, inner => q\`(- \${safeOperand(ctx.dialect, args[0]!, inner)})\`),`,
+        replace:
+          "  'num.neg': (args, ctx) =>\n    one(args, ctx, inner => q`(- ${safeOperand(ctx.dialect, args[0]!, inner)})`),",
       },
     ],
     tests,

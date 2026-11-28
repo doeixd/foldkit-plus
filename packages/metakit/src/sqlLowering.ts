@@ -9,7 +9,7 @@
  */
 import { Data, Option, Result, SchemaAST } from 'effect'
 import { isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
-import { present } from './ops/kind.js'
+import { isFiniteNumber, isSafeRead, isText, maxAbsOfAst, present } from './ops/kind.js'
 import * as Node from './node.js'
 import { isShift } from './ops/mulScaled.js'
 import { isOnZero, isRoundingMode } from './ops/divRem.js'
@@ -181,13 +181,113 @@ const clampSafe = (dialect: SqlDialect, expr: Sql): Sql =>
     ? q`NULLIF(NULLIF(LEAST(GREATEST(${expr}, -${PAST_SAFE}), ${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
     : q`NULLIF(NULLIF(max(min(${expr}, ${PAST_SAFE}), -${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
 
+const clampedOps: ReadonlySet<string> = new Set<Node.CoreOpId>([
+  'num.add',
+  'num.sub',
+  'num.mul',
+  'time.addDays',
+  'time.daysBetween',
+])
+
 /**
- * `+`, `-` or `*` as evaluation gives it: NULL where a row-dependent result
- * leaves ±(2^53−1). When every operand is an integer term or integer literal
- * (at least one a term), Postgres forms the result as `numeric` so `int4`/`int8`
- * arithmetic cannot raise on overflow, then casts back to `bigint`. Non-integer
- * terms (`Schema.Finite`, etc.) stay in their own type and still clamp to NULL
- * past ±(2^53−1), while refusing a fraction literal beside an integer column.
+ * Whether `node` is already proven within ±(2^53−1) (or null): a literal
+ * (screened by `literal`), a safe-integer path (`Schema.Int`, `Money`,
+ * `Decimal`), a bounded numeric path, or an already-clamped arithmetic call.
+ */
+const isBoundedSafe = (node: Node.Node): boolean =>
+  Node.$is('Lit')(node) ||
+  isSafeRead(node) ||
+  (Node.$is('Path')(node) &&
+    Option.exists(node.ast, ast =>
+      Option.exists(maxAbsOfAst(ast), bound => bound <= Number.MAX_SAFE_INTEGER),
+    )) ||
+  (Node.$is('Call')(node) &&
+    !Node.isForeign(node.op) &&
+    (node.op.id === 'num.mulScaled' ||
+      node.op.id === 'num.neg' ||
+      (clampedOps.has(node.op.id) && !node.args.every(Node.$is('Lit')))))
+
+const safeOperand = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql =>
+  isBoundedSafe(node) ? sql : clampSafe(dialect, sql)
+
+/** Whether `node` can evaluate to text holding a NUL character on SQLite. */
+const mayHoldNul = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: ({ ast }) =>
+      Option.exists(ast, value =>
+        present(value).some(
+          member =>
+            (SchemaAST.isString(member) && !isText(member)) ||
+            (SchemaAST.isLiteral(member) &&
+              typeof member.literal === 'string' &&
+              member.literal.includes('\u0000')),
+        ),
+      ),
+    Call: ({ op, args }) =>
+      (op.returns === 'text' || op.returns === 'operand') && args.some(mayHoldNul),
+    If: ({ then, otherwise }) => mayHoldNul(then) || mayHoldNul(otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.some(([, branch]) => mayHoldNul(branch)) || Option.exists(otherwise, mayHoldNul),
+    Opaque: () => false,
+    Rows: ({ fold, value }) =>
+      (fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul),
+  })
+
+/** Whether `node` can evaluate to NaN on Postgres. */
+const mayBeNaN = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: ({ ast }) =>
+      Option.exists(ast, value =>
+        present(value).some(member => SchemaAST.isNumber(member) && !isFiniteNumber(member)),
+      ),
+    Call: ({ op, args }) => !Node.isForeign(op) && op.returns === 'operand' && args.some(mayBeNaN),
+    If: ({ then, otherwise }) => mayBeNaN(then) || mayBeNaN(otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.some(([, branch]) => mayBeNaN(branch)) || Option.exists(otherwise, mayBeNaN),
+    Opaque: () => false,
+    Rows: ({ fold, value }) =>
+      (fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN),
+  })
+
+/**
+ * Guard `body` with `NULL` where an operand holds a value evaluation refuses:
+ * NUL text on SQLite or NaN on Postgres. Identical operands are deduplicated
+ * by node key so a column compared with itself is checked once.
+ */
+const guardOperands = (
+  dialect: SqlDialect,
+  operands: ReadonlyArray<readonly [node: Node.Node, sql: Sql]>,
+  body: Sql,
+  screen: { readonly nul: boolean; readonly nan: boolean },
+): Sql => {
+  const seen = new Set<string>()
+  const checks: Array<Sql> = []
+  for (const [node, sql] of operands) {
+    const k = Node.key(node)
+    if (seen.has(k)) continue
+    seen.add(k)
+    if (screen.nul && dialect === 'sqlite' && mayHoldNul(node)) {
+      checks.push(q`instr(${sql}, char(0)) > 0`)
+    }
+    if (screen.nan && dialect === 'postgres' && mayBeNaN(node)) {
+      checks.push(q`(${sql} = 'NaN'::float8)`)
+    }
+  }
+  return checks.length === 0
+    ? body
+    : q`(CASE WHEN ${joined(checks, ' OR ')} THEN NULL ELSE ${body} END)`
+}
+
+/**
+ * `+`, `-` or `*` as evaluation gives it: NULL where a row-dependent operand
+ * or result leaves ±(2^53−1). When every operand is an integer term or integer
+ * literal (at least one a term), Postgres forms the result as `numeric` so
+ * `int4`/`int8` arithmetic cannot raise on overflow, then casts back to
+ * `bigint`. Non-integer terms (`Schema.Finite`, etc.) stay in their own type
+ * and clamp both unbounded operands and the result to NULL past ±(2^53−1),
+ * while refusing a fraction literal beside an integer column.
  * Literal-only arithmetic is folded and refused before SQL is written.
  */
 const exact =
@@ -200,16 +300,41 @@ const exact =
     }
     const integers = [left, right].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))
     if (integers) {
-      return both(args, ctx, (l, r) =>
-        ctx.dialect === 'postgres'
-          ? q`CAST(${clampSafe('postgres', q`(CAST(${l} AS numeric) ${operator} ${r})`)} AS bigint)`
-          : clampSafe('sqlite', q`(${l} ${operator} ${r})`),
-      )
+      return both(args, ctx, (l, r) => {
+        const sl = safeOperand(ctx.dialect, left, l)
+        const sr = safeOperand(ctx.dialect, right, r)
+        return ctx.dialect === 'postgres'
+          ? q`CAST(${clampSafe('postgres', q`(CAST(${sl} AS numeric) ${operator} ${sr})`)} AS bigint)`
+          : clampSafe('sqlite', q`(${sl} ${operator} ${sr})`)
+      })
     }
     return Result.flatMap(noFractionBesideInteger(left, right), () =>
-      both(args, ctx, (l, r) => clampSafe(ctx.dialect, q`(${l} ${operator} ${r})`)),
+      both(args, ctx, (l, r) =>
+        clampSafe(
+          ctx.dialect,
+          q`(${safeOperand(ctx.dialect, left, l)} ${operator} ${safeOperand(ctx.dialect, right, r)})`,
+        ),
+      ),
     )
   }
+
+/** A numeric ordering operator: refuses fractions beside integers and screens NaN on Postgres. */
+const numberOrder =
+  (operator: string): SqlLowerer =>
+  (args, ctx) =>
+    Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
+      both(args, ctx, (left, right) =>
+        guardOperands(
+          ctx.dialect,
+          [
+            [args[0]!, left],
+            [args[1]!, right],
+          ],
+          q`(${left} ${operator} ${right})`,
+          { nul: false, nan: true },
+        ),
+      ),
+    )
 
 const byDialect =
   <A>(postgres: A, sqlite: A) =>
@@ -237,11 +362,21 @@ const textEqual =
   (args, ctx) => {
     const text = needleKind(args[0]!) === 'text' || needleKind(args[1]!) === 'text'
     return Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
-      both(args, ctx, (left, right) =>
-        text && ctx.dialect === 'sqlite'
-          ? q`(${left} COLLATE BINARY ${operator(ctx.dialect)} ${right})`
-          : q`(${left} ${operator(ctx.dialect)} ${right})`,
-      ),
+      both(args, ctx, (left, right) => {
+        const cmp =
+          text && ctx.dialect === 'sqlite'
+            ? q`(${left} COLLATE BINARY ${operator(ctx.dialect)} ${right})`
+            : q`(${left} ${operator(ctx.dialect)} ${right})`
+        return guardOperands(
+          ctx.dialect,
+          [
+            [args[0]!, left],
+            [args[1]!, right],
+          ],
+          cmp,
+          { nul: true, nan: true },
+        )
+      }),
     )
   }
 
@@ -318,11 +453,16 @@ export const sqlOps: Readonly<Record<Node.CoreOpId, SqlLowerer>> = {
         if (Result.isFailure(lowered)) return lowered
         items.push(lowered.success)
       }
-      if (candidates.length === 0) return Result.succeed(q`FALSE`)
-      if (items.length === 0) return Result.succeed(q`(${target} IS NULL)`)
+      // Unlike `eq.among`, membership refuses NUL text and NaN even among no candidate.
+      const guarded = (body: Sql) =>
+        Result.succeed(
+          guardOperands(ctx.dialect, [[args[0]!, needle]], body, { nul: true, nan: true }),
+        )
+      if (candidates.length === 0) return guarded(q`FALSE`)
+      if (items.length === 0) return guarded(q`(${target} IS NULL)`)
       const among = q`(${target} IN (${joined(items, ', ')}))`
       // `IN` is unknown of a null needle; membership answers false, so `NOT` of it holds.
-      return Result.succeed(
+      return guarded(
         present.length < candidates.length
           ? q`(${among} OR (${target} IS NULL))`
           : q`((${target} IS NOT NULL) AND ${among})`,
@@ -350,7 +490,14 @@ export const sqlOps: Readonly<Record<Node.CoreOpId, SqlLowerer>> = {
       }
       // No candidate is false whatever the value, as SQLite answers `x IN ()` and Drizzle writes an empty `inArray`.
       if (items.length === 0) return Result.succeed(q`FALSE`)
-      return Result.succeed(q`(${target} IN (${joined(items, ', ')}))`)
+      return Result.succeed(
+        guardOperands(
+          ctx.dialect,
+          [[args[0]!, needle]],
+          q`(${target} IN (${joined(items, ', ')}))`,
+          { nul: true, nan: true },
+        ),
+      )
     })
   },
   'null.isNull': (args, ctx) => one(args, ctx, inner => q`(${inner} IS NULL)`),
@@ -374,18 +521,23 @@ export const sqlOps: Readonly<Record<Node.CoreOpId, SqlLowerer>> = {
   'str.lte': textOrder('<='),
   'str.gt': textOrder('>'),
   'str.gte': textOrder('>='),
-  'ord.lt': numeric(() => '<'),
-  'ord.lte': numeric(() => '<='),
-  'ord.gt': numeric(() => '>'),
-  'ord.gte': numeric(() => '>='),
+  'ord.lt': numberOrder('<'),
+  'ord.lte': numberOrder('<='),
+  'ord.gt': numberOrder('>'),
+  'ord.gte': numberOrder('>='),
   'num.add': exact('+'),
   'num.sub': exact('-'),
   'num.mul': exact('*'),
   // Postgres negates an `int4` in int4 arithmetic before any later cast, and raises on -2147483648.
   'num.neg': (args, ctx) =>
     ctx.dialect === 'postgres' && isIntegerTerm(args[0]!)
-      ? one(args, ctx, inner => q`(CAST((- CAST(${inner} AS numeric)) AS bigint))`)
-      : one(args, ctx, inner => q`(- ${inner})`),
+      ? one(
+          args,
+          ctx,
+          inner =>
+            q`(CAST((- CAST(${safeOperand(ctx.dialect, args[0]!, inner)} AS numeric)) AS bigint))`,
+        )
+      : one(args, ctx, inner => q`(- ${safeOperand(ctx.dialect, args[0]!, inner)})`),
   'num.mulScaled': (args, ctx) => {
     const shift = args[2]
     if (!Node.$is('Lit')(shift) || !isShift(shift.value)) {
@@ -668,7 +820,14 @@ export const lowerNode = (
                 Result.map(ctx.lower(fallback), f => q` ELSE ${typedArm(fallback, f)}`),
             })
             return Result.map(rest, e =>
-              allNull ? q`NULL` : q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,
+              allNull
+                ? q`NULL`
+                : guardOperands(
+                    ctx.dialect,
+                    [[on, rawTarget]],
+                    q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,
+                    { nul: true, nan: false },
+                  ),
             )
           })
         },
