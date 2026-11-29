@@ -11,6 +11,7 @@
  */
 import { Context, Effect, Layer, Match, Option, Schema } from 'effect'
 import * as Artifact from './artifact.js'
+import { sha256Hex } from './sha256.js'
 import * as Expr from './expr.js'
 import {
   readiness,
@@ -209,13 +210,6 @@ const uniqueSorted = (values: Iterable<string>): ReadonlyArray<string> =>
   [...new Set(values)].sort()
 
 const cmpId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
-
-const sha256Hex = (text: string): Effect.Effect<string> =>
-  Effect.promise(async () => {
-    const bytes = new TextEncoder().encode(text)
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
-    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
-  })
 
 const readsOfExpr = (expr: ExprType<never, unknown>): ReadonlyArray<string> =>
   Option.match(Expr.reads(expr), {

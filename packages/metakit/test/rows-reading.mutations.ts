@@ -76,7 +76,7 @@ export default [
     name: 'artifact encodeExpr leaks reading into the wire node',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactEncode.ts',
         find: `                  : { op: { id: rows.op.id, version: rows.op.version } }),
               }`,
         replace: `                  : { op: { id: rows.op.id, version: rows.op.version } }),
@@ -90,7 +90,7 @@ export default [
     name: 'artifact decode does not attach rowsReading',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactDecode.ts',
         find: `                return rowsNode({
                   fold: rows.fold,`,
         replace: `                return Node.Rows({

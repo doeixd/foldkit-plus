@@ -30,7 +30,7 @@ export default [
     name: 'artifact resolveAstSegments skips Union members for tagged paths',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactKinds.ts',
         find: `  if (SchemaAST.isUnion(unwrapped)) {
     const nonNullMembers = unwrapped.types.filter(`,
         replace: `  if (false && SchemaAST.isUnion(unwrapped)) {

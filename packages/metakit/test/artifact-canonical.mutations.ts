@@ -3,7 +3,7 @@ export default [
     name: 'the codec writes a bound read as its level, not its distance',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactEncode.ts',
         find: '                bound: scope.length - 1 - index,',
         replace: '                bound: index,',
       },
@@ -14,7 +14,7 @@ export default [
     name: 'decode resolves a distance from the outermost fold',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactDecode.ts',
         find: '                  const fold = bound[bound.length - 1 - distance]',
         replace: '                  const fold = bound[distance]',
       },

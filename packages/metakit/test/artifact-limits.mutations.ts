@@ -5,7 +5,7 @@ export default [
     name: 'encoding does not count literal values as nodes',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactEncode.ts',
         find: `          Lit: ({ value }) =>
             copyLiteral(value, depth, budget).pipe(`,
         replace: `          Lit: ({ value }) =>
@@ -21,7 +21,7 @@ export default [
     name: 'decoding ignores the string limit',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactDecode.ts',
         find: 'const budget = makeBudget(resolveLimits(options.limits))',
         replace:
           'const budget = makeBudget({ ...resolveLimits(options.limits), maxStringLength: Infinity })',
@@ -33,7 +33,7 @@ export default [
     name: 'encoding accepts calls with the wrong arity',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactEncode.ts',
         find: 'yield* checkArity(op, args.length)',
         replace: '',
       },

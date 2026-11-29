@@ -10,7 +10,7 @@ export default [
     name: 'encodeExpr allows Opaque nodes instead of failing',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactEncode.ts',
         find: `          Opaque: ({ name }) =>
             Effect.fail(
               new UnsupportedNodeError({
@@ -27,7 +27,7 @@ export default [
     name: 'registry ignores conflicting duplicate operations',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactRegistry.ts',
         find: `        if (existing !== undefined) {
           if (!compatibleOps(existing, op)) {`,
         replace: `        if (existing !== undefined) {
@@ -40,7 +40,7 @@ export default [
     name: 'decode skips allowlist check for foreign operations',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactDecode.ts',
         find: `      if (!Node.isForeignAllowed(key, foreignAllow)) {
         return Effect.fail(`,
         replace: `      if (false && !Node.isForeignAllowed(key, foreignAllow)) {
@@ -53,7 +53,7 @@ export default [
     name: 'decode skips arity validation',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactDecode.ts',
         find: 'yield* checkArity(resolvedOp, args.length)',
         replace: '',
       },
@@ -64,7 +64,7 @@ export default [
     name: 'decode skips result type compatibility check',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactDecode.ts',
         find: `    const inferredKind = inferNodeKind(decodedNode)
     if (!kindCompatible(inferredKind, options.result.ast)) {`,
         replace: `    const inferredKind = inferNodeKind(decodedNode)
@@ -77,7 +77,7 @@ export default [
     name: 'decode skips path scope validation',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactDecode.ts',
         find: `                const resolved = resolveRootSegment(segments)
                 if (Option.isNone(resolved)) {`,
         replace: `                const resolved = resolveRootSegment(segments)
@@ -90,7 +90,7 @@ export default [
     name: 'evidenceKey caches across unidentified foreign implementations',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactCanonical.ts',
         find: `        const identity = identities.get(key)!
         if (Option.isNone(identity)) return Effect.succeed(Option.none())`,
         replace: `        const identity = identities.get(key)!
