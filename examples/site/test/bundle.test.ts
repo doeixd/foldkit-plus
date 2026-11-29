@@ -72,7 +72,8 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // Shell +177 bytes over its last ceiling: MetaKit's W1 correctness fixes (2026-11-28).
 // Shell 194,346 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
 // Shell 194,824 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
-const CEILINGS = { shell: 194_900, gallery: 467_000 }
+// Gallery 467,773 bytes after the same MetaKit work (checked after the shell, so it showed second).
+const CEILINGS = { shell: 194_900, gallery: 467_800 }
 
 /** Strings only the previews' state writes: the ids its widgets are initialised with. */
 const PREVIEWS = ['preview-heading', 'preview-trip']
