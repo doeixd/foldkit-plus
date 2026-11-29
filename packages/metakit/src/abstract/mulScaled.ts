@@ -6,7 +6,7 @@
  * function that never decreases (half-even rounding, or a multiple), and
  * whether the call has a value turns on the product and not on the result.
  */
-import { isShift, roundHalfEvenBig } from '../ops/mulScaled.js'
+import { isShift, roundHalfEvenBig } from '../ops/num.js'
 import { SAFE } from './fields.js'
 import * as Interval from './interval.js'
 

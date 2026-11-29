@@ -1,6 +1,7 @@
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Null, Num, Ord, Path } from '@doeixd/metakit'
+import { coreOps } from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
 
 describe('metakit/conformance (Galois & partial-eval soundness)', () => {
@@ -12,7 +13,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
   })
 
   it('covers every primitive', () => {
-    expect(reports.map(report => report.op)).toEqual(Object.keys(Conformance.coreOps))
+    expect(reports.map(report => report.op)).toEqual(Object.keys(coreOps))
     expect(reports).toHaveLength(50)
   })
 

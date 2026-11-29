@@ -6,7 +6,7 @@ import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { holdsOf } from './witness.js'
-import type { Slice } from '../abstract/unordered.js'
+import type { Slice } from '../abstract/check.js'
 
 /**
  * Prove that `goal` holds of every environment the Schemas of `shape` accept

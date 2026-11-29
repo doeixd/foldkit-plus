@@ -10,7 +10,7 @@
  */
 import { Schema } from 'effect'
 import * as Bool from '../ops/bool.js'
-import type { EnvOfInput, ExprInput, NullOf } from '../ops/core.js'
+import type { EnvOfInput, ExprInput, NullOf } from '../build.js'
 import * as Str from '../ops/str.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'

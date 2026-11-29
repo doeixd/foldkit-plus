@@ -4,7 +4,8 @@
  * finite number, and knows a guard over NaN does not fire.
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { Abstract, Bool, Expr, Num, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Expr, Num, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import { describe, expect, it } from 'vitest'

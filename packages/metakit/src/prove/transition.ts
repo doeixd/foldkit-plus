@@ -1,6 +1,5 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import * as AbstractCheck from '../abstract/check.js'
-import type { Slice } from '../abstract/unordered.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { notOp, orOp } from '../ops/bool.js'
@@ -218,7 +217,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
   { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
   SolverUnavailableError
 > => {
-  const slices: Array<Slice> = [[['state'], stateSchema]]
+  const slices: Array<AbstractCheck.Slice> = [[['state'], stateSchema]]
   if (Option.isSome(tr.inputSchema)) slices.push([['input'], tr.inputSchema.value])
   // A supplied value is any its Schema admits: the proof holds for every time and id.
   if (Option.isSome(tr.suppliedSchema)) slices.push([['supplied'], tr.suppliedSchema.value])

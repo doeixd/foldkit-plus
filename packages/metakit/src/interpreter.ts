@@ -10,12 +10,11 @@
  */
 import { Clock, Context, Effect, Exit, Layer, Option, Result } from 'effect'
 import * as Artifact from './artifact.js'
+import { applyForeign, evalNode, formatValue, matchArm, normalizeRead } from './build.js'
 import * as Expr from './expr.js'
 import type * as Fn from './fn.js'
 import { readiness } from './languageReadiness.js'
 import * as Node from './node.js'
-import { applyForeign, evalNode, matchArm, normalizeRead } from './ops/eval.js'
-import { formatValue } from './ops/format.js'
 import { readable } from './path.js'
 import type * as Policy from './policy.js'
 import * as Transition from './transition.js'

@@ -9,7 +9,7 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { coreOps } from '../src/conformance.js'
+import { coreOps } from '../src/build.js'
 import * as Text from '../src/domain/text.js'
 import * as Node from '../src/node.js'
 import { judgeNode, Settled, settleNode } from '../src/ops/judge.js'

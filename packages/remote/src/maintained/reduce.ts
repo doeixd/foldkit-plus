@@ -11,12 +11,8 @@
  */
 import { Option } from 'effect'
 import { Node, type Expr } from '@doeixd/metakit'
-import { reduceProperties } from '@doeixd/metakit/build'
-import {
-  applyForeign,
-  type AnyOperation,
-  type OperationImplementations,
-} from '@doeixd/metakit/operation'
+import { applyForeign, reduceProperties } from '@doeixd/metakit/build'
+import type { AnyOperation, OperationImplementations } from '@doeixd/metakit/operation'
 import type { Keeper } from './deltas.js'
 
 export interface ReduceDefinition<Row, V> {

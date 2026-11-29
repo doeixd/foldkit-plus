@@ -13,10 +13,12 @@ const drizzle = /^drizzle-orm(?:\/|$)/
 const solver = /^(?:prove(?:\/.*)?\.ts|z3-solver(?:\/|$))/
 const lawChecks = /^(?:operationChecks\.ts|temporal\.ts|effect\/Arbitrary)$/
 const storeCheck = /^storeCheck\.ts$/
+const checker = /^abstract(?:\/.*|)\.ts$/
 const inMemory = [sql, drizzle, solver, storeCheck]
 
 const entries = [
   { entry: '.', excludes: inMemory },
+  { entry: './abstract', excludes: [...inMemory, lawChecks] },
   { entry: './domain', excludes: inMemory },
   { entry: './aggregates', excludes: inMemory },
   { entry: './aggregates/sql', excludes: [drizzle, solver, storeCheck] },
@@ -50,7 +52,7 @@ const entries = [
   { entry: './sql', excludes: [drizzle, solver, storeCheck] },
   { entry: './prove', excludes: [sql, drizzle, storeCheck] },
   { entry: './conformance', excludes: inMemory },
-  { entry: './build', excludes: inMemory },
+  { entry: './build', excludes: [...inMemory, checker] },
   { entry: './relation', excludes: inMemory },
 ]
 

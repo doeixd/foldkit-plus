@@ -9,7 +9,7 @@
 import { Option, Schema } from 'effect'
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
-import { isExpr, toNode, wrap, type EnvOfInput, type ExprInput } from '../ops/core.js'
+import { isExpr, toNode, wrap, type EnvOfInput, type ExprInput } from '../build.js'
 import * as Num from '../ops/num.js'
 import * as Ord from '../ops/ord.js'
 import type { Expr } from '../path.js'

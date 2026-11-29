@@ -7,7 +7,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
-  Abstract,
   Arr,
   Bool,
   Eq,
@@ -20,6 +19,7 @@ import {
   Transition,
   Verdict,
 } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 

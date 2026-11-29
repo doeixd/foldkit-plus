@@ -39,7 +39,7 @@ export default [
   policy(
     'the Zone proves an implication over a number that may be NaN',
     '../src/policy.ts',
-    'return ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])',
+    'return AbstractCheck.ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])',
     'return verdict',
   ),
   policy(

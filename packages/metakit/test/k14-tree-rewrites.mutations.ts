@@ -61,7 +61,7 @@ export default [
   path: Path.Path<Outer, Child | null | undefined>,
   machine: Machine<Child, Transitions>,
 ): Lifted<Outer, Transitions> => {
-  assertLiftablePath(path)`,
+  Transition.assertLiftablePath(path)`,
         replace: `export const lift = <Outer, Child, Transitions extends Readonly<Record<string, unknown>>>(
   path: Path.Path<Outer, Child | null | undefined>,
   machine: Machine<Child, Transitions>,

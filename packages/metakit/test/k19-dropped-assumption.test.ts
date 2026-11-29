@@ -1,6 +1,7 @@
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Arr, Bool, Eq, Expr, Ord, Path, Str, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Ord, Path, Str, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 
 describe('K19 (#672): dropped assumptions must not produce False refutations', () => {
   it('answers Unknown, not False, for the issue #672 unsatisfiable list-fold Schema', () => {

@@ -1,9 +1,11 @@
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Bool, Eq, Expr, Num, Ord, Path, Verdict, opProperties } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Ord, Path, Verdict, opProperties } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { coreOps } from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
 
-const resolve = (id: keyof typeof Conformance.coreOps) => Conformance.coreOps[id]
+const resolve = (id: keyof typeof coreOps) => coreOps[id]
 const binary = { arity: 2, resolve }
 
 describe('opProperties', () => {
@@ -14,7 +16,7 @@ describe('opProperties', () => {
   })
 
   it('checks each operation that declares something, and every operation has a row', () => {
-    expect(reports.map(report => report.op)).toEqual(Object.keys(Conformance.coreOps))
+    expect(reports.map(report => report.op)).toEqual(Object.keys(coreOps))
     const declaring = Object.entries(opProperties)
       .filter(([, row]) => Object.keys(row).length > 0)
       .map(([id]) => id)

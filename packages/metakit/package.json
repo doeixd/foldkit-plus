@@ -32,6 +32,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./abstract": {
+      "foldkit-plus:source": "./src/abstract.ts",
+      "types": "./dist/abstract.d.ts",
+      "import": "./dist/abstract.js"
+    },
     "./domain": {
       "foldkit-plus:source": "./src/domain.ts",
       "types": "./dist/domain.d.ts",

@@ -1,5 +1,5 @@
 import { Option, Predicate, Schema, SchemaAST } from 'effect'
-import type { Slice } from '../abstract/unordered.js'
+import type { Slice } from '../abstract/check.js'
 import * as Node from '../node.js'
 import { isInteger, textChecksOf, type TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'

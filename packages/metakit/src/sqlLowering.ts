@@ -20,8 +20,7 @@ import {
   present,
 } from './ops/kind.js'
 import * as Node from './node.js'
-import { isShift } from './ops/mulScaled.js'
-import { isOnZero, isRoundingMode } from './ops/divRem.js'
+import { isOnZero, isRoundingMode, isShift } from './ops/num.js'
 import * as Path from './path.js'
 import { mulScaledChunks, mulScaledRefusalChunks, LEFT, type Chunk } from './sqlMulScaled.js'
 

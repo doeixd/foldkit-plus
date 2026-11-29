@@ -9,6 +9,7 @@
     "types": ["node"],
     "paths": {
       "@doeixd/metakit": ["../metakit/src/index.ts"],
+      "@doeixd/metakit/abstract": ["../metakit/src/abstract.ts"],
       "@doeixd/metakit/aggregates": ["../metakit/src/aggregates.ts"],
       "@doeixd/metakit/aggregates/sql": ["../metakit/src/aggregatesSql.ts"],
       "@doeixd/metakit/artifact": ["../metakit/src/artifact.ts"],
@@ -172,6 +173,7 @@
       "foldkit-plus/media/vite": ["./src/media/vite.ts"],
       "foldkit-plus/metadata": ["./src/metadata.ts"],
       "foldkit-plus/metakit": ["./src/metakit.ts"],
+      "foldkit-plus/metakit/abstract": ["./src/metakit/abstract.ts"],
       "foldkit-plus/metakit/aggregates": ["./src/metakit/aggregates.ts"],
       "foldkit-plus/metakit/aggregates/sql": ["./src/metakit/aggregates/sql.ts"],
       "foldkit-plus/metakit/artifact": ["./src/metakit/artifact.ts"],

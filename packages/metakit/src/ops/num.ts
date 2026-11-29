@@ -15,10 +15,12 @@ import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
 import * as Ord from './ord.js'
 
 export { gt, gte, gtOp, gteOp, lt, lte, ltOp, lteOp } from './ord.js'
-export { mulScaled } from './mulScaled.js'
+export { isShift, mulScaled, mulScaledOp, roundHalfEvenBig } from './mulScaled.js'
 export {
   div,
   divOp,
+  isOnZero,
+  isRoundingMode,
   rem,
   remOp,
   round,

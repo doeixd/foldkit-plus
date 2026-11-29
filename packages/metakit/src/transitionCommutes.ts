@@ -24,7 +24,7 @@
  * both orders.
  */
 import { Option, SchemaAST, type Schema } from 'effect'
-import { collectFields, SAFE, type FieldInfo } from './abstract/fields.js'
+import { collectFields, SAFE, type FieldInfo } from './abstract/check.js'
 import * as Interval from './abstract/interval.js'
 import * as Node from './node.js'
 import type { ReaderOptions } from './expr.js'

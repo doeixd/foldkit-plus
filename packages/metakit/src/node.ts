@@ -3,7 +3,7 @@
  * set of 50 primitive operators (`CoreOpId`).
  *
  * Every reader's table (`sqlOps`, `abstractOps`, `smtOps`, `opProperties`) is
- * typed by `CoreOpId`, and `Conformance.coreOps` holds the operator
+ * typed by `CoreOpId`, and `coreOps` (from `@doeixd/metakit/build`) holds the operator
  * descriptors under the same type, so adding a primitive fails to compile
  * until every reader implements it. Derived helpers (`min`, `max`, `abs`,
  * `clamp`, `between`, `isNotNull`, `implies`) are plain TypeScript functions

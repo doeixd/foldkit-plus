@@ -15,10 +15,8 @@ import * as Node from './node.js'
 import type { AnyOperation } from './operation.js'
 import { wrap } from './ops/core.js'
 import { rows as rowsNode } from './ops/rowsReading.js'
-import { coreArity, coreOps, isCoreOpId } from './ops/table.js'
+import { coreArity, coreOps, isCoreOpId } from './build.js'
 import { format as formatPath, optionInner, type EnvOf, type Expr } from './path.js'
-
-export { isCoreOpId } from './ops/table.js'
 
 /** Current wire format version for portable expression artifacts. */
 export const CODEC_VERSION = 1 as const

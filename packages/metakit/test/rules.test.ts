@@ -1,6 +1,7 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Expr, Null, Num, Path, Str, Verdict } from '@doeixd/metakit'
+import { Expr, Null, Num, Path, Str, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import * as Sql from '@doeixd/metakit/sql'
 
 const shown = (schema: Schema.Top) =>

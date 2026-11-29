@@ -18,6 +18,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `expr.ts` | kernel |
 | `index.ts` | kernel |
 | `node.ts` | kernel |
+| `ops/arity.ts` | kernel |
 | `ops/arr.ts` | kernel |
 | `ops/bool.ts` | kernel |
 | `ops/core.ts` | kernel |
@@ -54,15 +55,15 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `transitionOpaque.ts` | kernel |
 | `verdict.ts` | kernel |
 
-Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the sixteen interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they stay re-exported from `.` until their own `@doeixd/metakit/abstract` entry lands. [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
+Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the sixteen interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they have their own entry, `@doeixd/metakit/abstract`, and `.` no longer exports them. [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
 
 `ops/guard.ts` is listed where it lives today. B4 moves these function contract guards into the standard library.
 
 ### Names exported by `.`
 
-- Namespaces `Abstract`, `Arr`, `Bool`, `Eq`, `Expr`, `Interval`, `Node`, `Null`, `Num`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
+- Namespaces `Arr`, `Bool`, `Eq`, `Expr`, `Node`, `Null`, `Num`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
 - Types `CommuteCondition`, `Direction`, `Domain`, `EnvOf`, `Expression`, `FoldProperties`, `IdempotentCondition`, `NoSupplied`, `OpProperties`, `PathAccessor`, `SchemaOf`, `Side`, `TransitionDef`, `WayOfWriting`, `WriteProperties`.
-- Values `ZERO`, `Zone`, `addWrites`, `combineWrites`, `foldProperties`, `foldPropertiesOf`, `opProperties`, `reduceProperties`, `setWrites`, `writeProperties`.
+- Values `addWrites`, `combineWrites`, `foldProperties`, `foldPropertiesOf`, `opProperties`, `reduceProperties`, `setWrites`, `writeProperties`.
 
 The generated list shows the export kinds for both entries. A namespace export makes the names exported by its module available under that namespace. [Root exports](./inventory.generated.md#doeixdmetakit) · [Build exports](./inventory.generated.md#doeixdmetakitbuild)
 
@@ -70,15 +71,25 @@ The generated list shows the export kinds for both entries. A namespace export m
 
 | Export | Status | Reason |
 | --- | --- | --- |
+| `EnvOfInput` | base | The environment an argument needs: the expression's own, or none for a literal. |
 | `ExprInput` | base | Types arguments that can become expressions. |
 | `ForeignImplementation` | base | Types a supplied implementation for one foreign operation. |
 | `ForeignImplementations` | base | Types the table a reader receives for foreign calls. |
+| `NullOf` | base | Adds `null` to a result type when the argument may be null. |
 | `Settled` | base | Represents the result of partial evaluation, including an unknown result. |
+| `ValueOfInput` | base | The value type of an argument: the expression's result, or the literal's own. |
+| `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
+| `coreArity` | base | Gives the argument count of each core operator by id. |
+| `coreOps` | base | Gives the descriptor of each core operator by id, the table every reader's table is typed against. |
 | `evalNode` | base | Runs the reference expression evaluator. |
+| `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
 | `fractionBesideInteger` | hook to remove | Exposes a SQL refusal rule for one caller. B4 replaces it with shared term facts. |
+| `isCoreOpId` | base | Says whether a string names a core operator. |
 | `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
+| `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
+| `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
 | `readsOfNode` | base | Identifies the paths a node reads. |
 | `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |
 | `reduceProperties` | base | A `reduce` fold's properties from its operation's claims, under the rewrite policy (decision 46); in `ops/` so a page maintaining a reduce reaches the claim gate without the property table. |
@@ -88,13 +99,27 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `toNode` | base | Extracts an expression's node or constructs a literal node. |
 | `wrap` | base | Exposes a node as a typed expression. |
 
+### Names the base gained inside a namespace
+
+Each is a member of a namespace the root entry exports, so it is not in the lists above.
+
+| Name | Status | Reason |
+| --- | --- | --- |
+| `Num.isOnZero` | namespace member | Recognizes the `onZero` choice of `Num.div` and `Num.rem` that SQL lowering and the solver's lowering read. |
+| `Num.isRoundingMode` | namespace member | Recognizes a rounding mode of `Num.div`, `Num.toInt` and `Num.round` for the same readers. |
+| `Num.isShift` | namespace member | Recognizes a scale shift `Num.mulScaled` accepts, for the readers that lower it. |
+| `Num.mulScaledOp` | namespace member | The descriptor of `num.mulScaled`, for a domain that builds the call itself. |
+| `Num.roundHalfEvenBig` | namespace member | The half-even division of two bigints that `Num.mulScaled` rounds by, shared with the interval checker and `Decimal`. |
+| `Transition.assertLiftablePath` | namespace member | Refuses a lift along a path through an `Option`; `Transition.lift` and the machine's `lift` share it. |
+
+`Abstract.SAFE`, `Abstract.noCandidate`, `Abstract.ordered` and `Abstract.Slice` are public on the `@doeixd/metakit/abstract` entry, which is outside the base.
+
 ## `@doeixd/metakit`
 
 Entry source [src/index.ts](../src/index.ts).
 
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
-| `Abstract` | Kernel | interval and zone analysis of expressions and transitions | 3 · [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | Yes, from Nodes, Paths and Verdict with the abstract domains |
 | `Arr` | Kernel | array predicates and operations as expression nodes | 9 · [examples/foldkit/domains-plus/src/client/binder.ts](../../../examples/foldkit/domains-plus/src/client/binder.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [examples/metakit/src/techtree/catalog.ts](../../../examples/metakit/src/techtree/catalog.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts) | No | Yes, from core operators, Rows nodes and typed element paths |
 | `Bool` | Kernel | boolean expression combinators with evaluator null rules | 15 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/entity/src/expr/logic.ts](../../../packages/entity/src/expr/logic.ts), [packages/entity/src/pins.ts](../../../packages/entity/src/pins.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | Yes, from core operator descriptors and build.call |
 | `CommuteCondition` | Kernel | names conditions for two writes to commute | 0 | No | Yes, from the declared write-law table |
@@ -106,7 +131,6 @@ Entry source [src/index.ts](../src/index.ts).
 | `Expression` | Kernel | ties an inspectable node to its input and result types | 0 | No | No, typed expression contract |
 | `FoldProperties` | Kernel | describes laws of a row fold | 0 | No | No, declared fold-law vocabulary |
 | `IdempotentCondition` | Kernel | names conditions for an idempotent write | 0 | No | Yes, from the declared write-law table |
-| `Interval` | Kernel | numeric bounds and their abstract arithmetic | 0 | No | No, abstract-domain rules |
 | `NoSupplied` | Kernel | spells the empty supplied-values type | 0 | No | Yes, empty mapped record |
 | `Node` | Kernel | inspectable expression variants and node comparison | 36 · [packages/entity/src/environment.ts](../../../packages/entity/src/environment.ts), [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/expr/arithmetic.ts](../../../packages/entity/src/expr/arithmetic.ts), [packages/entity/src/expr/compare.ts](../../../packages/entity/src/expr/compare.ts), [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/kind.ts](../../../packages/entity/src/expr/kind.ts), [packages/entity/src/expr/logic.ts](../../../packages/entity/src/expr/logic.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/operator.ts](../../../packages/entity/src/expr/operator.ts), [packages/entity/src/expr/order.ts](../../../packages/entity/src/expr/order.ts), [packages/entity/src/expr/primitive.ts](../../../packages/entity/src/expr/primitive.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/expr/text.ts](../../../packages/entity/src/expr/text.ts), [packages/entity/src/expr/value.ts](../../../packages/entity/src/expr/value.ts), [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/pins.ts](../../../packages/entity/src/pins.ts), [packages/entity/src/queryErrors.ts](../../../packages/entity/src/queryErrors.ts), [packages/entity/src/reading.ts](../../../packages/entity/src/reading.ts), [packages/entity/src/text.ts](../../../packages/entity/src/text.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/guard/src/check.ts](../../../packages/guard/src/check.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts), [packages/remote-drizzle/src/compile.ts](../../../packages/remote-drizzle/src/compile.ts), [packages/remote-drizzle/src/index.ts](../../../packages/remote-drizzle/src/index.ts), [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts), [packages/remote-drizzle/src/nodes.ts](../../../packages/remote-drizzle/src/nodes.ts), [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts), [packages/remote-drizzle/src/rewrites.ts](../../../packages/remote-drizzle/src/rewrites.ts), [packages/remote/src/maintained/aggregate.ts](../../../packages/remote/src/maintained/aggregate.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/optimistic.ts](../../../packages/remote/src/optimistic.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | Yes, identity counter and maps used by node comparison | No, kernel representation |
 | `Null` | Kernel | null-aware expression constructors | 5 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/entity/src/expr/logic.ts](../../../packages/entity/src/expr/logic.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts) | No | Yes, from core operator descriptors and build.call |
@@ -125,8 +149,6 @@ Entry source [src/index.ts](../src/index.ts).
 | `Verdict` | Kernel | records true, false or unknown and the evidence behind it | 23 · [examples/entity/src/language.ts](../../../examples/entity/src/language.ts), [examples/entity/src/languageApp.ts](../../../examples/entity/src/languageApp.ts), [examples/entity/src/questions.ts](../../../examples/entity/src/questions.ts), [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts), [packages/entity/src/enumerate.ts](../../../packages/entity/src/enumerate.ts), [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/entity/src/laws.ts](../../../packages/entity/src/laws.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/refine.ts](../../../packages/entity/src/refine.ts), [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts), [packages/guard/src/agent.ts](../../../packages/guard/src/agent.ts), [packages/guard/src/check.ts](../../../packages/guard/src/check.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts), [packages/guard/src/may.ts](../../../packages/guard/src/may.ts), [packages/remote/src/can.ts](../../../packages/remote/src/can.ts), [packages/remote/src/canOf.ts](../../../packages/remote/src/canOf.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/remote/src/matching.ts](../../../packages/remote/src/matching.ts), [packages/remote/src/mutation.ts](../../../packages/remote/src/mutation.ts), [packages/remote/src/whyReasons.ts](../../../packages/remote/src/whyReasons.ts), [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | No, kernel verdict vocabulary |
 | `WayOfWriting` | Kernel | names the supported write shapes | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from the supported Transition write variants |
 | `WriteProperties` | Kernel | describes commute and idempotence claims for a write shape | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, declared write-law vocabulary |
-| `ZERO` | Kernel | names the distinguished zero variable of a Zone | 0 | No | No, zone representation convention |
-| `Zone` | Kernel | tracks difference constraints and detects empty zones | 0 | Yes, matrix, closure flag and emptiness flag per zone | No, mutable difference-bound domain implementation |
 | `addWrites` | Kernel | publishes the guarded commutation law for add | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from numeric addition laws and the integer range condition |
 | `combineWrites` | Kernel | publishes laws conditional on the combining operation | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, write-law declaration |
 | `foldProperties` | Kernel | collects the declared laws of built-in folds | 0 | No | Yes, partly from the underlying operation laws plus fold-specific facts |
@@ -135,6 +157,17 @@ Entry source [src/index.ts](../src/index.ts).
 | `reduceProperties` | Kernel | projects reduce-fold laws out of a foreign operation's claims the rewrite policy applies | 2 · [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/maintained/classify.ts](../../../packages/remote/src/maintained/classify.ts) | No | Yes, from the operation claims and RewritePolicy.applies |
 | `setWrites` | Kernel | exposes the same-literal commutation row on its own | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from the set row of writeProperties |
 | `writeProperties` | Kernel | collects conditional laws by write shape | 0 | No | No, authored write laws |
+
+## `@doeixd/metakit/abstract`
+
+Entry source [src/abstract.ts](../src/abstract.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Abstract` | Adapters and tooling | interval and zone analysis of expressions and transitions | 3 · [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | Yes, from Nodes, Paths and Verdict with the abstract domains |
+| `Interval` | Adapters and tooling | numeric bounds and their abstract arithmetic | 0 | No | No, abstract-domain rules |
+| `ZERO` | Adapters and tooling | names the distinguished zero variable of a Zone | 0 | No | No, zone representation convention |
+| `Zone` | Adapters and tooling | tracks difference constraints and detects empty zones | 0 | Yes, matrix, closure flag and emptiness flag per zone | No, mutable difference-bound domain implementation |
 
 ## `@doeixd/metakit/aggregates`
 
@@ -204,7 +237,6 @@ Entry source [src/artifact.ts](../src/artifact.ts).
 | `encodeExpr` | Adapters and tooling | validates and serializes inspectable expressions as portable data | 0 | No | Yes, from a Node walk, wire constructors and budget checks |
 | `evidenceKey` | Adapters and tooling | hashes reader context and stable implementation identities | 0 | No | Yes, from evidence inputs and deterministic serialization and hashing |
 | `fingerprint` | Adapters and tooling | hashes the canonical wire form | 0 | No | Yes, from encodeExpr, canonicalJson and SHA-256 |
-| `isCoreOpId` | Adapters and tooling | checks membership of the closed operator set | 0 | No | Yes, from the core operator table |
 | `registry` | Adapters and tooling | indexes operations and rejects incompatible duplicate identities | 0 | No | Yes, from Operation identities and signature comparison |
 
 ## `@doeixd/metakit/build`
@@ -213,15 +245,25 @@ Entry source [src/build.ts](../src/build.ts).
 
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
+| `EnvOfInput` | Kernel | gives the environment an expression or literal argument needs | 0 | No | Yes, conditional type over Expression |
 | `ExprInput` | Kernel | lets builders accept a literal or an expression | 0 | No | Yes, union of the result type and Expression |
 | `ForeignImplementation` | Kernel | types the evaluator hook for a foreign operation | 0 | No | No, reader implementation contract |
 | `ForeignImplementations` | Kernel | types reader lookup by foreign operation identity | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/entity/src/reading.ts](../../../packages/entity/src/reading.ts) | No | Yes, record of ForeignImplementation |
+| `NullOf` | Kernel | adds null to a result type when an argument may be null | 0 | No | Yes, conditional type over ValueOfInput |
 | `Settled` | Kernel | represents known outcomes or open terms with read paths | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | No, partial evaluator outcome vocabulary |
+| `ValueOfInput` | Kernel | gives the value type of an expression or literal argument | 0 | No | Yes, conditional type over Expression |
+| `applyForeign` | Kernel | performs the reference foreign lookup and call with refusal rules | 2 · [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, reference foreign-call semantics |
 | `call` | Kernel | builds an expression from an operator descriptor and checks core arity | 0 | No | Yes, from toNode, Node call constructors, arity and wrap |
+| `coreArity` | Kernel | gives the argument count of each core operator | 0 | No | Yes, from the core operator table |
+| `coreOps` | Kernel | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
 | `evalNode` | Kernel | runs any raw node against a concrete environment | 3 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | No | No, reference expression evaluator |
+| `formatValue` | Kernel | writes any value into a refusal's detail | 0 | No | No, reference formatting rule |
 | `fractionBesideInteger` | Kernel | detects mixed integer and fractional terms unsafe for lowering | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from a Node walk and numeric kind information |
+| `isCoreOpId` | Kernel | says whether a string names a core operator | 0 | No | Yes, from the core operator table |
 | `isExpr` | Kernel | recognizes the expression brand | 5 · [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/sets.ts](../../../packages/entity/src/sets.ts) | No | Yes, from Path.ExprTypeId |
 | `judgeNode` | Kernel | converts partial boolean evaluation to a Verdict | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from settleNode and Verdict |
+| `matchArm` | Kernel | chooses the branch a `Match` takes, or the null or refusal it gives | 0 | No | No, reference arm rule |
+| `normalizeRead` | Kernel | reads `-0` as `0` as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
 | `residualizeNode` | Kernel | substitutes known inputs and applies permitted rewrites | 1 · [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts) | No | Yes, from the node evaluator, operator laws and substitutions |
 | `rows` | Kernel | builds a `Rows` node carrying the reference evaluation and judgement reading | 1 · [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts) | No | Yes, from Node.Rows and the reference RowsReading |
@@ -253,7 +295,6 @@ Entry source [src/conformance.ts](../src/conformance.ts).
 | `checkProperties` | Adapters and tooling | checks an operator's declared laws against samples | 0 | No | Yes, from the core evaluator and sampled property equations |
 | `checkResidualizeSoundness` | Adapters and tooling | checks residual evaluation and definite judgments against evaluation | 0 | No | Yes, from generated environments, a mask, and the evaluator and partial readers |
 | `checkWriteProperties` | Adapters and tooling | checks write-law claims against actual steps | 0 | No | Yes, from sampled states and Transition.step |
-| `coreOps` | Adapters and tooling | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
 | `lawObligations` | Adapters and tooling | collects required law evidence for reachable custom operations | 1 · [packages/entity/src/conformance/index.ts](../../../packages/entity/src/conformance/index.ts) | No | Yes, from operation reachability, claims and table or dialect identity |
 | `residualSettled` | Adapters and tooling | reports what remains open after residualizing | 0 | No | Yes, from residualizeNode and inspection of the residual |
 | `residualVerdict` | Adapters and tooling | classifies the residual of a boolean expression | 0 | No | Yes, from residualSettled and Verdict |
@@ -513,7 +554,6 @@ Entry source [src/operation.ts](../src/operation.ts).
 | `OperationImplementations` | Standard library | adds named table metadata to reader lookup | 3 · [packages/remote/src/maintained/classify.ts](../../../packages/remote/src/maintained/classify.ts), [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, intersection of ForeignImplementations and symbol-keyed metadata |
 | `OrderedParamSchemas` | Standard library | turns a named parameter Schema record into an ordered tuple | 0 | No | Yes, maps the order tuple into the Schema record |
 | `RunArgs` | Standard library | adds nullable implementation arguments only for own-null operations | 0 | No | Yes, mapped argument Schema types and the null rule |
-| `applyForeign` | Standard library | performs the reference foreign lookup and call with refusal rules | 2 · [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, reference foreign-call semantics |
 | `compare` | Standard library | finds the first difference between operation descriptions | 0 | No | Yes, from comparison of normalized signature fields |
 | `define` | Standard library | defines a callable custom operation from declared Schemas and laws | 6 · [examples/foldkit/domains-plus/src/client/binderShared.ts](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [packages/entity/src/expr/operator.ts](../../../packages/entity/src/expr/operator.ts), [packages/remote-drizzle/src/rewrites.ts](../../../packages/remote-drizzle/src/rewrites.ts) | No | Yes, from a foreign descriptor and the expression node builder |
 | `derived` | Standard library | gives a checked function a versioned name and positional calling | 0 | No | Yes, from define, parameter references, and the function's checked evaluation |
@@ -792,7 +832,7 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | --- | --- | --- | --- |
 | `AllowlistPolicy` | `core` | [artifact.ts:764](../src/artifact.ts#L764) | admitted core operator ids |
 | `AllowlistPolicy` | `foreign` | [artifact.ts:766](../src/artifact.ts#L766) | admitted foreign operation identities |
-| `Artifact.isCoreOpId` | `id` | [ops/table.ts:129](../src/ops/table.ts#L129) | core descriptor membership by id |
+| `Build.isCoreOpId` | `id` | [ops/table.ts:129](../src/ops/table.ts#L129) | core descriptor membership by id |
 | `Conformance.checkFoldProperties` | `fold` | [foldChecks.ts:99](../src/foldChecks.ts#L99) | declared row fold for the sampled check |
 | `Conformance.checkOpSoundness` | `id` | [conformance.ts:245](../src/conformance.ts#L245) | core operator selected from the descriptor table |
 | `Conformance.checkProperties` | `context.resolve parameter id` | [propertyChecks.ts:120](../src/propertyChecks.ts#L120) | core inverse operation the resolver looks up |

@@ -10,6 +10,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "paths": {
       "@doeixd/metakit": ["../../packages/metakit/src/index.ts"],
+      "@doeixd/metakit/abstract": ["../../packages/metakit/src/abstract.ts"],
       "@doeixd/metakit/aggregates": ["../../packages/metakit/src/aggregates.ts"],
       "@doeixd/metakit/aggregates/sql": ["../../packages/metakit/src/aggregatesSql.ts"],
       "@doeixd/metakit/artifact": ["../../packages/metakit/src/artifact.ts"],
@@ -144,6 +145,7 @@
       "foldkit-plus/media/vite": ["../../packages/plus/src/media/vite.ts"],
       "foldkit-plus/metadata": ["../../packages/plus/src/metadata.ts"],
       "foldkit-plus/metakit": ["../../packages/plus/src/metakit.ts"],
+      "foldkit-plus/metakit/abstract": ["../../packages/plus/src/metakit/abstract.ts"],
       "foldkit-plus/metakit/aggregates": ["../../packages/plus/src/metakit/aggregates.ts"],
       "foldkit-plus/metakit/aggregates/sql": ["../../packages/plus/src/metakit/aggregates/sql.ts"],
       "foldkit-plus/metakit/artifact": ["../../packages/plus/src/metakit/artifact.ts"],

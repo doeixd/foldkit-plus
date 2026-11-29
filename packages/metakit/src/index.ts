@@ -24,9 +24,6 @@ export * as Time from './ops/time.js'
 export * as Str from './ops/str.js'
 export * as Arr from './ops/arr.js'
 export * as Sets from './ops/set.js'
-export * as Interval from './abstract/interval.js'
-export { Zone, ZERO } from './abstract/zone.js'
-export * as Abstract from './abstract/check.js'
 export {
   foldProperties,
   foldPropertiesOf,

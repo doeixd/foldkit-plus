@@ -6,7 +6,8 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Node, Num, Ord, Path, Verdict, opProperties } from '@doeixd/metakit'
+import { Eq, Expr, Node, Num, Ord, Path, Verdict, opProperties } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import * as Rows from '@doeixd/metakit/aggregates'
 import { Decimal, Money } from '@doeixd/metakit/domain'
 import * as Prove from '@doeixd/metakit/prove'

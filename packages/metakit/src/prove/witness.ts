@@ -1,6 +1,6 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import type { Model } from 'z3-solver'
-import type { Slice } from '../abstract/unordered.js'
+import type { Slice } from '../abstract/check.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'

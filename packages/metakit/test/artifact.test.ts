@@ -1,6 +1,7 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, Str, Time } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, Str, Time } from '../src/index.js'
+import { Abstract } from '../src/abstract.js'
 import * as Artifact from '../src/artifact.js'
 import * as Inspect from '../src/inspect.js'
 import * as Language from '../src/language.js'

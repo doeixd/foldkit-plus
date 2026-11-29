@@ -9,7 +9,8 @@
  * - `Inspect.toJsonSchema` & `Expr.rulesOf` on `Schema.Option`, `Schema.optional(Schema.NullOr(...))`
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { Abstract, Arr, Bool, Eq, Expr, Null, Num, Path, Str, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Null, Num, Path, Str, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import { Text } from '@doeixd/metakit/domain'
 import * as Inspect from '@doeixd/metakit/inspect'
 import * as Prove from '@doeixd/metakit/prove'

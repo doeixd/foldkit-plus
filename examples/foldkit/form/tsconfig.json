@@ -7,6 +7,7 @@
     "composite": true,
     "paths": {
       "@doeixd/metakit": ["../../../packages/metakit/src/index.ts"],
+      "@doeixd/metakit/abstract": ["../../../packages/metakit/src/abstract.ts"],
       "@doeixd/metakit/aggregates": ["../../../packages/metakit/src/aggregates.ts"],
       "@doeixd/metakit/aggregates/sql": ["../../../packages/metakit/src/aggregatesSql.ts"],
       "@doeixd/metakit/artifact": ["../../../packages/metakit/src/artifact.ts"],

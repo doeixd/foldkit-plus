@@ -23,11 +23,13 @@ import { normalize } from './normalize.js'
 import { AbstractState } from './state.js'
 import { proved } from './support.js'
 
-export { collectFields } from './fields.js'
+export { collectFields, SAFE } from './fields.js'
 export type { FieldInfo, FieldKind } from './fields.js'
 export { abstractOps } from './ops.js'
 export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
 export { AbstractState } from './state.js'
+export { noCandidate } from './support.js'
+export { ordered, type Slice } from './unordered.js'
 
 interface Write {
   readonly target: ReadonlyArray<string>

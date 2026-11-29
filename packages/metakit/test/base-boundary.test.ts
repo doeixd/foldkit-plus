@@ -150,6 +150,7 @@ const markPublic = (file: string, name: string) => {
 const rootEntry = entries.get(manifest.name)!
 const buildEntry = entries.get(`${manifest.name}/build`)!
 markPublic(rootEntry, '*')
+markPublic(entries.get(`${manifest.name}/abstract`)!, '*')
 for (const name of exportNames(buildEntry)) {
   if (documentedBuild.get(name) === 'base') markPublic(buildEntry, name)
 }
@@ -241,9 +242,8 @@ const inspect = (source: ts.SourceFile, report: (target: string, name: string) =
     const target = resolve(file, specifier)
     if (!target || target === file) return
     const crossesKernel = !kernel.has(file) && kernel.has(target)
-    // Row 33 moved `abstract/` outside the kernel. Until `@doeixd/metakit/abstract` exists as an
-    // entry, treat what `index.ts` re-exports from `abstract/` (`Abstract`, `Interval`, `Zone`,
-    // `ZERO`) as its public surface so other modules cannot reach private `abstract/` internals.
+    // Row 33 put `abstract/` outside the kernel behind its own entry, `@doeixd/metakit/abstract`;
+    // other modules take only what that entry exports, not the checker's internals.
     const crossesAbstract = !isAbstract(file) && isAbstract(target)
     if (!crossesKernel && !crossesAbstract && !entryFiles.has(target)) return
     const exported = exportNames(target)
@@ -335,21 +335,6 @@ const allowlist = [
   'abstract/fits.ts → ops/textChecks.ts: textChecksOf', // B4 · term facts
   'abstract/lists.ts → ops/kind.ts: isFiniteNumber', // B4 · term facts
   'abstract/lists.ts → ops/kind.ts: present', // B4 · term facts
-  'abstract/mulScaled.ts → ops/mulScaled.ts: isShift', // B4 · operator helpers
-  'abstract/mulScaled.ts → ops/mulScaled.ts: roundHalfEvenBig', // B4 · operator helpers
-  'abstract/rowOf.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
-  'artifact.ts → ops/table.ts: coreArity', // B4 · core operator descriptors
-  'artifact.ts → ops/table.ts: coreOps', // B4 · core operator descriptors
-  'artifact.ts → ops/table.ts: isCoreOpId', // B4 · core operator descriptors
-  'conformance.ts → ops/table.ts: coreOps', // B4 · core operator descriptors
-  'domain/calendarDay.ts → ops/core.ts: call', // B4 · constructor inputs
-  'domain/decimal.ts → ops/core.ts: ValueOfInput', // B4 · constructor inputs
-  'domain/fixed.ts → ops/core.ts: ValueOfInput', // B4 · constructor inputs
-  'domain/fixed.ts → ops/core.ts: call', // B4 · constructor inputs
-  'domain/fixed.ts → ops/mulScaled.ts: mulScaledOp', // B4 · operator helpers
-  'domain/fixed.ts → ops/mulScaled.ts: roundHalfEvenBig', // B4 · operator helpers
-  'domain/money.ts → ops/core.ts: ValueOfInput', // B4 · constructor inputs
-  'domain/ordinal.ts → ops/core.ts: NullOf', // B4 · constructor inputs
   'fn.ts → ops/guard.ts: GuardCondition', // B4 · move contract guards
   'fn.ts → ops/guard.ts: UnstatedGuard', // B4 · move contract guards
   'fn.ts → ops/guard.ts: allowNull', // B4 · move contract guards
@@ -365,43 +350,20 @@ const allowlist = [
   'fn.ts → ops/integerTerm.ts: isIntegerTerm', // B4 · term facts
   'fn.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
   'fn.ts → ops/kind.ts: present', // B4 · term facts
-  'interpreter.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
-  'interpreter.ts → ops/eval.ts: matchArm', // B4 · shared reader rules
-  'interpreter.ts → ops/eval.ts: normalizeRead', // B4 · shared reader rules
-  'interpreter.ts → ops/format.ts: formatValue', // B4 · shared reader rules
-  'machine.ts → transitionLift.ts: assertLiftablePath', // B4 · lift contract
-  'operation.ts → ops/core.ts: NullOf', // B4 · constructor inputs
-  'operation.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
   'operation.ts → ops/guard.ts: UnstatedGuard', // B4 · move contract guards
   'operation.ts → ops/guard.ts: storedGuardInputs', // B4 · move contract guards
   'operation.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
   'operation.ts → ops/kind.ts: isFiniteNumber', // B4 · term facts
   'operation.ts → ops/kind.ts: present', // B4 · term facts
-  'operationChecks.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
   'operationChecks.ts → ops/kind.ts: present', // B4 · term facts
   'operationChecks.ts → ops/laws.ts: issueForeignEvidence', // B4 · foreign evidence
-  'policy.ts → abstract/unordered.ts: Slice', // B4 · row 33
-  'policy.ts → abstract/unordered.ts: ordered', // B4 · row 33
   'propertyChecks.ts → ops/kind.ts: isPortableValue', // B4 · term facts
   'propertyChecks.ts → ops/kind.ts: isSafeNumber', // B4 · term facts
-  'prove/fn.ts → abstract/unordered.ts: Slice', // B4 · row 33
-  'prove/lower.ts → abstract/support.ts: noCandidate', // B4 · row 33
-  'prove/lower.ts → ops/divRem.ts: isOnZero', // B4 · operator helpers
-  'prove/lower.ts → ops/divRem.ts: isRoundingMode', // B4 · operator helpers
-  'prove/lower.ts → ops/mulScaled.ts: isShift', // B4 · operator helpers
-  'prove/policy.ts → abstract/unordered.ts: Slice', // B4 · row 33
-  'prove/shape.ts → abstract/unordered.ts: Slice', // B4 · row 33
   'prove/shape.ts → ops/textChecks.ts: TextChecks', // B4 · term facts
   'prove/shape.ts → ops/textChecks.ts: isInteger', // B4 · term facts
   'prove/shape.ts → ops/textChecks.ts: textChecksOf', // B4 · term facts
-  'prove/solve.ts → abstract/unordered.ts: Slice', // B4 · row 33
-  'prove/transition.ts → abstract/unordered.ts: Slice', // B4 · row 33
   'prove/transition.ts → ops/kind.ts: isPortableRead', // B4 · term facts
   'prove/transition.ts → ops/textChecks.ts: TextChecks', // B4 · term facts
-  'prove/witness.ts → abstract/unordered.ts: Slice', // B4 · row 33
-  'relation.ts → ops/core.ts: NullOf', // B4 · constructor inputs
-  'sqlLowering.ts → ops/divRem.ts: isOnZero', // B4 · operator helpers
-  'sqlLowering.ts → ops/divRem.ts: isRoundingMode', // B4 · operator helpers
   'sqlLowering.ts → ops/guard.ts: matchGuard', // B4 · move contract guards
   'sqlLowering.ts → ops/integerTerm.ts: isFraction', // B4 · term facts
   'sqlLowering.ts → ops/integerTerm.ts: isIntegerLiteral', // B4 · term facts
@@ -413,8 +375,6 @@ const allowlist = [
   'sqlLowering.ts → ops/kind.ts: kindOf', // B4 · term facts
   'sqlLowering.ts → ops/kind.ts: maxAbsOfAst', // B4 · term facts
   'sqlLowering.ts → ops/kind.ts: present', // B4 · term facts
-  'sqlLowering.ts → ops/mulScaled.ts: isShift', // B4 · operator helpers
-  'transitionCommutes.ts → abstract/fields.ts: SAFE', // B4 · row 33
   'transitionCommutes.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
   'transitionCommutes.ts → ops/kind.ts: kindOf', // B4 · term facts
 ] as const

@@ -6,7 +6,8 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Bool, Eq, Expr, Node, Null, Num, Ord, Path, Str, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Null, Num, Ord, Path, Str, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import * as Prove from '@doeixd/metakit/prove'
 
 const Row = Schema.Struct({

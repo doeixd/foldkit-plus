@@ -18,7 +18,7 @@ import {
   type OperationImplementations,
 } from './operation.js'
 import type { SqlDialect } from './operationSql.js'
-import { applyForeign, type ForeignImplementation } from './ops/eval.js'
+import { applyForeign, type ForeignImplementation } from './build.js'
 import { present } from './ops/kind.js'
 import {
   issueForeignEvidence,

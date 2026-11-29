@@ -1,6 +1,7 @@
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Bool, Eq, Expr, Node, Ord, Path, Transition, Verdict } from '../src/index.js'
+import { Bool, Eq, Expr, Node, Ord, Path, Transition, Verdict } from '../src/index.js'
+import { Abstract } from '../src/abstract.js'
 import * as Conformance from '../src/conformance.js'
 import * as Operation from '../src/operation.js'
 

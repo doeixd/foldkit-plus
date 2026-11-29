@@ -12,7 +12,6 @@
  */
 import { Option, Pipeable, Result, type Schema } from 'effect'
 import * as AbstractCheck from './abstract/check.js'
-import { ordered, type Slice } from './abstract/unordered.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
@@ -159,13 +158,13 @@ export const checkImplication = <
   // Refuting a consequent under assumed facts does not establish a reachable antecedent.
   if (Verdict.isFalse(verdict))
     return Verdict.Unknown('a counterexample requires a reachable allow rule')
-  return ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])
+  return AbstractCheck.ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])
 }
 
 const slicesOf = (policy: {
   readonly rowSchema: Schema.Top
   readonly principalSchema: Schema.Top
-}): ReadonlyArray<Slice> => [
+}): ReadonlyArray<AbstractCheck.Slice> => [
   [['row'], policy.rowSchema],
   [['principal'], policy.principalSchema],
 ]
@@ -200,7 +199,7 @@ export const checkConsistent = <
   ]
   const state = new AbstractCheck.AbstractState(hypotheses, fields)
   for (const h of hypotheses) state.assume(h)
-  const dead = () => ordered(Verdict.False<never>(), slicesOf(policy), [target.node])
+  const dead = () => AbstractCheck.ordered(Verdict.False<never>(), slicesOf(policy), [target.node])
   if (!state.propagate()) {
     return dead()
   }

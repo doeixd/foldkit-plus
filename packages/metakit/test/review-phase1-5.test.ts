@@ -1,18 +1,7 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import {
-  Abstract,
-  Arr,
-  Bool,
-  Eq,
-  Expr,
-  Node,
-  Null,
-  Num,
-  Ord,
-  Path,
-  Transition,
-} from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Path, Transition } from '../src/index.js'
+import { Abstract } from '../src/abstract.js'
 import { Zone } from '../src/abstract/zone.js'
 import * as Machine from '../src/machine.js'
 import * as Judge from '../src/ops/judge.js'

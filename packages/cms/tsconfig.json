@@ -8,6 +8,7 @@
     "noEmit": false,
     "paths": {
       "@doeixd/metakit": ["../metakit/src/index.ts"],
+      "@doeixd/metakit/abstract": ["../metakit/src/abstract.ts"],
       "@doeixd/metakit/aggregates": ["../metakit/src/aggregates.ts"],
       "@doeixd/metakit/aggregates/sql": ["../metakit/src/aggregatesSql.ts"],
       "@doeixd/metakit/artifact": ["../metakit/src/artifact.ts"],

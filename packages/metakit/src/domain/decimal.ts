@@ -5,7 +5,7 @@
  * `ord.*` and `eq.*`.
  */
 import { Option, Result, Schema } from 'effect'
-import type { EnvOfInput, ExprInput, ValueOfInput } from '../ops/core.js'
+import type { EnvOfInput, ExprInput, ValueOfInput } from '../build.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 import * as Fixed from './fixed.js'

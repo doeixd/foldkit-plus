@@ -10,7 +10,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
-  Abstract,
   Bool,
   Eq,
   Expr,
@@ -24,9 +23,10 @@ import {
   Verdict,
   opProperties,
 } from '@doeixd/metakit'
-import { call } from '@doeixd/metakit/build'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { call, coreOps } from '@doeixd/metakit/build'
 import { Domain, Text } from '@doeixd/metakit/domain'
-import { checkProperties, coreOps } from '@doeixd/metakit/conformance'
+import { checkProperties } from '@doeixd/metakit/conformance'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 

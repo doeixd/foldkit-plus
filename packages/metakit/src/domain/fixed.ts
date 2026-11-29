@@ -7,7 +7,7 @@
 import { Data, Option, Result, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
-import { call, toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../ops/core.js'
+import { call, toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../build.js'
 import * as Eq from '../ops/eq.js'
 import { mulScaledOp, roundHalfEvenBig } from '../ops/mulScaled.js'
 import * as Num from '../ops/num.js'

@@ -2,7 +2,7 @@ import { Context, Data, Effect, Layer, Option, Semaphore, type Scope } from 'eff
 import type { Solver as Z3Solver } from 'z3-solver'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
-import type { Slice } from '../abstract/unordered.js'
+import type { Slice } from '../abstract/check.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { lowering, Unsupported, type Z3 } from './lower.js'

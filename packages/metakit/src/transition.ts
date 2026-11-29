@@ -32,7 +32,7 @@ import type { ReaderOptions } from './expr.js'
 
 export { can } from './can.js'
 export { commutes, idempotent } from './transitionCommutes.js'
-export { lift } from './transitionLift.js'
+export { assertLiftablePath, lift } from './transitionLift.js'
 export {
   append,
   exclude,

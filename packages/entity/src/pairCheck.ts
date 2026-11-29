@@ -9,7 +9,8 @@
  * Its own file, imported by `laws.ts` alone: a page never carries the checker.
  */
 import { Data, Match, Option, Schema } from 'effect'
-import { Abstract, Expr, Node, Verdict } from '@doeixd/metakit'
+import { Expr, Node, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import { evalNode } from '@doeixd/metakit/build'
 import { finiteValues } from './enumerate.js'
 import { judgeAgainst, readsBefore, type Invariant } from './invariant.js'

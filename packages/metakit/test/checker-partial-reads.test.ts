@@ -6,7 +6,8 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Null, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Null, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import * as Policy from '@doeixd/metakit/policy'
 
 const Int = Schema.Struct({ x: Schema.Int })

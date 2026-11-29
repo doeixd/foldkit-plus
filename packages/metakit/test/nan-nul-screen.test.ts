@@ -6,7 +6,8 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Node, Path, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Node, Path, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import { OrderedEnum, Text } from '@doeixd/metakit/domain'
 import * as Prove from '@doeixd/metakit/prove'
 

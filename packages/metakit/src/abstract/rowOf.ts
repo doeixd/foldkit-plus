@@ -6,7 +6,7 @@
  */
 import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { applyForeign, type ForeignImplementations } from '../ops/eval.js'
+import { applyForeign, type ForeignImplementations } from '../build.js'
 import { RewritePolicy, type ForeignRewritePolicy } from '../ops/laws.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'

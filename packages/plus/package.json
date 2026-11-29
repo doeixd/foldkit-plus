@@ -313,6 +313,11 @@
       "types": "./dist/metakit.d.mts",
       "import": "./dist/metakit.mjs"
     },
+    "./metakit/abstract": {
+      "foldkit-plus:source": "./src/metakit/abstract.ts",
+      "types": "./dist/metakit/abstract.d.mts",
+      "import": "./dist/metakit/abstract.mjs"
+    },
     "./metakit/domain": {
       "foldkit-plus:source": "./src/metakit/domain.ts",
       "types": "./dist/metakit/domain.d.mts",

@@ -7,7 +7,8 @@
  */
 import { Option, Schema } from 'effect'
 import type { AnyQuery } from 'foldkit-entity'
-import { Abstract, Bool, type Expr, Node, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, type Expr, Node, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import { wrap } from '@doeixd/metakit/build'
 
 const readInputPath = (
