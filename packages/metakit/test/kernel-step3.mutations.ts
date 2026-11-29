@@ -1,7 +1,7 @@
 /**
  * Step 3 of the unification plan, broken in turn: the `Rows` node in every
  * reader, the list operations and ways of writing, the fold and write
- * property tables, and each rule of `Transition.commutes`:
+ * property tables, and each rule of `Pairs.commutes`:
  *   `pnpm mutate packages/metakit/test/kernel-step3.mutations.ts`
  */
 const commutes = '../src/transitionCommutes.ts'
@@ -32,7 +32,7 @@ const mutation = (
 ) => ({ name, edits: [{ file, find, replace }], tests })
 
 export default [
-  // Transition.commutes, rule by rule.
+  // Pairs.commutes, rule by rule.
   mutation(
     transitionTests,
     'rule 1: a term that may read anything is taken to read nothing',

@@ -1,6 +1,6 @@
 /**
  * A declared write as a metakit `Transition`, so the checker, the prover,
- * `Transition.commutes` and the graph read an Entity's writes as they read
+ * `Pairs.commutes` and the graph read an Entity's writes as they read
  * any other transition (the kernel convergence note, "How are an insert and a
  * delete transitions"). Its own entry, `foldkit-entity/transition`: a page
  * that declares writes does not carry it.

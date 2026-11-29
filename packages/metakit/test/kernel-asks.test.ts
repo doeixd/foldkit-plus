@@ -1,5 +1,5 @@
 /**
- * Three asks of the kernel: `Transition.commutes` reads negation, `Transition.step`
+ * Three asks of the kernel: `Pairs.commutes` reads negation, `Transition.step`
  * runs a transition that calls a foreign operation, and an integer total is
  * refused past the safe range wherever it is kept.
  */
@@ -12,6 +12,7 @@ import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import { call } from '@doeixd/metakit/build'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Pairs from '../src/pairs.js'
 
 const Counter = Schema.Struct({
   count: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 })),
@@ -42,21 +43,21 @@ const decrementFraction = Transition.make({
   apply: ({ state, input }) => [Transition.add(state.ratio, Num.neg(input.by))],
 })
 
-describe('Transition.commutes reads negation', () => {
+describe('Pairs.commutes reads negation', () => {
   it.each([
-    ['an increment and a decrement', () => Transition.commutes(increment, decrement)],
-    ['two decrements', () => Transition.commutes(decrement, decrement)],
-    ['a decrement and an increment', () => Transition.commutes(decrement, increment)],
+    ['an increment and a decrement', () => Pairs.commutes(increment, decrement)],
+    ['two decrements', () => Pairs.commutes(decrement, decrement)],
+    ['a decrement and an increment', () => Pairs.commutes(decrement, increment)],
   ] as const)('%s of one bounded integer commute', (_, decide) => {
     expect(Verdict.isTrue(decide())).toBe(true)
   })
 
   it('does not decide where the total is unbounded, as for two increments', () => {
-    expect(Verdict.isTrue(Transition.commutes(looseDecrement, looseDecrement))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(looseDecrement, looseDecrement))).toBe(false)
   })
 
   it('does not decide where the negated amount is not an integer', () => {
-    expect(Verdict.isTrue(Transition.commutes(decrementFraction, decrementFraction))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(decrementFraction, decrementFraction))).toBe(false)
   })
 
   it('does not decide where a total plus both amounts could leave the safe range', () => {
@@ -73,7 +74,7 @@ describe('Transition.commutes reads negation', () => {
       input: By,
       apply: ({ state, input }) => [Transition.add(state.n, Num.neg(input.by))],
     })
-    expect(Verdict.isTrue(Transition.commutes(down, down))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(down, down))).toBe(false)
   })
 
   it('negates the interval of the amount, not only its sign', () => {
@@ -90,7 +91,7 @@ describe('Transition.commutes reads negation', () => {
       input: Schema.Struct({ by: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })) }),
       apply: ({ state, input }) => [Transition.add(state.n, Num.neg(input.by))],
     })
-    expect(Verdict.isTrue(Transition.commutes(down, down))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(down, down))).toBe(true)
   })
 
   it('agrees with a run of both orders', () => {

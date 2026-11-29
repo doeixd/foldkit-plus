@@ -1,6 +1,6 @@
 /**
  * The findings of the Phase 1 review gate, each as the reviewer's probe:
- * `Transition.commutes` over literals a set compares as one, and a seeded run
+ * `Pairs.commutes` over literals a set compares as one, and a seeded run
  * of both orders of every list-write pair it calls commuting over awkward
  * literals.
  */
@@ -10,10 +10,11 @@ import { Eq, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { Text } from '@doeixd/metakit/domain'
 import * as Prove from '@doeixd/metakit/prove'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 const None = Schema.Struct({})
 
-describe('Transition.commutes compares literals as the set does', () => {
+describe('Pairs.commutes compares literals as the set does', () => {
   const State = Schema.Struct({ tags: Schema.Array(Schema.String) })
   const tag = Transition.make({
     state: State,
@@ -27,7 +28,7 @@ describe('Transition.commutes compares literals as the set does', () => {
   })
 
   it('a lone surrogate and U+FFFD are one member: an include and an exclude of them do not decide', () => {
-    expect(Verdict.isTrue(Transition.commutes(tag, untag))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(tag, untag))).toBe(false)
     const start = { tags: [] }
     const tagFirst = Result.flatMap(Transition.run(tag, start, {}), next =>
       Transition.run(untag, next, {}),
@@ -66,14 +67,14 @@ describe('Transition.commutes compares literals as the set does', () => {
       input: None,
       apply: ({ state }) => [Transition.exclude(state.tags, '1')],
     })
-    expect(Verdict.isTrue(Transition.commutes(one, text))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(one, text))).toBe(false)
     const zero = Transition.make({
       state: Mixed,
       input: None,
       apply: ({ state }) => [Transition.exclude(state.tags, 0)],
     })
     // Excluding 0 from text is refused; excluding the text first leaves nothing to refuse it.
-    expect(Verdict.isTrue(Transition.commutes(text, zero))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(text, zero))).toBe(false)
     const run = (a: typeof one, b: typeof one) =>
       Result.isSuccess(
         Result.flatMap(Transition.run(a, { tags: ['1'] }, {}), next => Transition.run(b, next, {})),
@@ -95,7 +96,7 @@ describe('Transition.commutes compares literals as the set does', () => {
       input: None,
       apply: ({ state }) => [Transition.removeWhere(state.todos, todo => todo.done)],
     })
-    expect(Verdict.isTrue(Transition.commutes(byId, cleared))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(byId, cleared))).toBe(false)
     const start = { todos: [{ id: 'a', done: true }] }
     const byIdFirst = Result.flatMap(Transition.run(byId, start, { id: 'a\u0000' }), next =>
       Transition.run(cleared, next, {}),
@@ -197,7 +198,7 @@ const seeded = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
-describe('every list-write pair Transition.commutes calls commuting gives one outcome in either order', () => {
+describe('every list-write pair Pairs.commutes calls commuting gives one outcome in either order', () => {
   const Todo = Schema.Struct({ id: Text.schema, title: Schema.String })
   const State = Schema.Struct({
     tags: Schema.Array(Schema.String),
@@ -312,7 +313,7 @@ describe('every list-write pair Transition.commutes calls commuting gives one ou
   it('calls some pairs of each way commuting, and runs both orders of each', () => {
     const commuting = entries.flatMap(([nameA, a]) =>
       entries.flatMap(([nameB, b]) =>
-        Verdict.isTrue(Transition.commutes(a, b)) ? [[nameA, a, nameB, b] as const] : [],
+        Verdict.isTrue(Pairs.commutes(a, b)) ? [[nameA, a, nameB, b] as const] : [],
       ),
     )
     for (const way of ['include tags', 'exclude mixed', 'remove todo', 'patch todo']) {

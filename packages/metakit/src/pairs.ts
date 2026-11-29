@@ -1,8 +1,8 @@
 /**
  * Which pairs of a machine's transitions need a test (`@doeixd/metakit/pairs`).
  *
- * Two transitions whose footprints overlap can be answered in either order.
- * For each such pair `Transition.commutes` answers: `True` needs no test, and
+ * For each pair whose footprints overlap, `commutes` asks whether either
+ * order gives the same outcome. `True` needs no test, and
  * `pairs` says which rule decided it; `Unknown` is an obligation of the kind
  * `walk`. `walkPair` runs both orders from states and inputs generated from
  * the machine's Schemas and compares what they leave: the state, the records
@@ -27,10 +27,12 @@ import { commutes } from './transitionCommutes.js'
 import { wayOf } from './transitionWay.js'
 import * as Verdict from './verdict.js'
 
+export { commutes, idempotent } from './transitionCommutes.js'
+
 type Segments = ReadonlyArray<string>
 type AnyTransition = Transition.Transition<unknown, unknown, unknown, unknown>
 
-/** One pair of transitions whose footprints overlap, and what `Transition.commutes` says of it. */
+/** One pair of transitions whose footprints overlap, and what `Pairs.commutes` says of it. */
 export interface Pair<Tag extends string = string> {
   readonly name: `${Tag}/${Tag}`
   readonly over: readonly [Tag, Tag]
@@ -71,10 +73,10 @@ const ruleOf = (first: AnyTransition, second: AnyTransition): string => {
 
 /**
  * Every pair of `machine`'s transitions whose footprints overlap (a
- * transition that writes pairs with itself), each with `Transition.commutes`'
+ * transition that writes pairs with itself), each with `Pairs.commutes`'
  * answer. A pair on disjoint state is left out: it commutes by construction.
  * An opaque transition is `Unknown` against every pair that overlaps its
- * declared reads and writes. `options` are what `Transition.commutes` takes:
+ * declared reads and writes. `options` are what `Pairs.commutes` takes:
  * without a rewrite policy no operation's claims decide a pair.
  */
 export const pairs = <State, Transitions extends Readonly<Record<string, unknown>>>(
@@ -101,7 +103,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
     }
   })
 
-/** The pairs `Transition.commutes` left to a walk, as obligations. */
+/** The pairs `Pairs.commutes` left to a walk, as obligations. */
 export const owed = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options?: ReaderOptions,
@@ -327,7 +329,7 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
 /** Why a walk that drew no state is `Broken`: it ran no case, so it answers nothing about the order. */
 const unsampled = 'no state was sampled for this pair'
 
-/** Whose pairs they are, and what `Transition.commutes` reads claims under (`ReaderOptions`). */
+/** Whose pairs they are, and what `Pairs.commutes` reads claims under (`ReaderOptions`). */
 export interface DeclareOptions extends Temporal.Scope, ReaderOptions {}
 
 /** Whose pairs they are, what claims are read under, and how hard to walk them. */

@@ -1,5 +1,5 @@
 /**
- * Three asks of the kernel, broken in turn: `Transition.commutes` reading
+ * Three asks of the kernel, broken in turn: `Pairs.commutes` reading
  * negation, `Transition.step` taking foreign implementations, and a total
  * refused past the safe range:
  *   `pnpm mutate packages/metakit/test/kernel-asks.mutations.ts`

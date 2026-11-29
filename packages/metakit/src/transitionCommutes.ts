@@ -1,7 +1,7 @@
 /**
- * `Transition.commutes`: whether two transitions give one state, one set of
- * emitted records and one refusal in either order, decided from their
- * footprints and the ways their writes name, never by running them.
+ * `commutes` checks whether two transitions give one state, one set of
+ * emitted records and one refusal in either order. It reads their
+ * footprints and the shapes of their writes.
  *
  * 1. A footprint that may read anything (an opaque term with no declared
  *    reads) is `Unknown`.
@@ -24,12 +24,11 @@
  * both orders.
  */
 import { Option, SchemaAST, type Schema } from 'effect'
-import { collectFields, SAFE, type FieldInfo } from './abstract/check.js'
-import * as Interval from './abstract/interval.js'
+import { Abstract, Interval } from './abstract.js'
 import * as Node from './node.js'
 import type { ReaderOptions } from './expr.js'
+import * as Facts from './facts.js'
 import { elementAst } from './ops/arr.js'
-import { cannotRefuse, kindOf } from './ops/kind.js'
 import { RewritePolicy, type ForeignClaimKind } from './ops/laws.js'
 import { readsOfNode, readsOfTerm } from './ops/reads.js'
 import * as Path from './path.js'
@@ -164,9 +163,9 @@ const integerOf = (
     ['input', transition.inputSchema],
     ['supplied', transition.suppliedSchema],
   ]
-  const fields = new Map<string, FieldInfo>()
+  const fields = new Map<string, Abstract.FieldInfo>()
   for (const [slice, schema] of slices) {
-    if (Option.isSome(schema)) collectFields(schema.value.ast, [slice], fields)
+    if (Option.isSome(schema)) Abstract.collectFields(schema.value.ast, [slice], fields)
   }
   const info = Array.from(fields.values()).find(
     field => Path.format(field.segments) === Path.format(node.segments),
@@ -197,7 +196,7 @@ const inRange = (a: AnyTransition, wa: AnyWrite, b: AnyTransition, wb: AnyWrite)
   if (Option.isNone(total) || Option.isNone(byA) || Option.isNone(byB)) return false
   const [t, x, y] = [total.value, byA.value, byB.value]
   return [Interval.add(t, x), Interval.add(t, y), Interval.add(Interval.add(t, x), y)].every(
-    passed => Interval.within(passed, SAFE),
+    passed => Interval.within(passed, Abstract.SAFE),
   )
 }
 
@@ -260,20 +259,20 @@ const elementField = (write: AnyWrite, key: string): Option.Option<SchemaAST.AST
  */
 const steady = (write: AnyWrite): boolean => {
   const keyed = (key: string, value: Node.Node) =>
-    cannotRefuse(value) &&
-    cannotRefuse(
+    Facts.cannotRefuse(value) &&
+    Facts.cannotRefuse(
       Node.Path({ segments: [key], ast: elementField(write, key), bound: Node.binder() }),
     )
   // A value set is written, not compared: a read gives what it holds, even text with a NUL.
   const sets = (set: ReadonlyArray<readonly [string, Node.Node]>) =>
     setBodies(set).every(
-      body => Node.$is('Path')(body) || Node.$is('Lit')(body) || cannotRefuse(body),
+      body => Node.$is('Path')(body) || Node.$is('Lit')(body) || Facts.cannotRefuse(body),
     )
   return Way.$match(write.way, {
     remove: ({ key, value }) => keyed(key, value),
-    removeWhere: ({ test }) => cannotRefuse(test),
+    removeWhere: ({ test }) => Facts.cannotRefuse(test),
     patch: ({ key, value, set }) => keyed(key, value) && sets(set),
-    patchWhere: ({ test, set }) => cannotRefuse(test) && sets(set),
+    patchWhere: ({ test, set }) => Facts.cannotRefuse(test) && sets(set),
     set: () => false,
     add: () => false,
     combine: () => false,
@@ -311,7 +310,7 @@ const holds = (
       return true
     case 'one-kind':
       return Option.exists(Option.all([valueOf(wa), valueOf(wb)]), ([x, y]) => {
-        const [kx, ky] = [kindOf(x), kindOf(y)]
+        const [kx, ky] = [Facts.kindOf(x), Facts.kindOf(y)]
         return Option.isSome(kx) && Option.isSome(ky) && kx.value === ky.value
       })
     case 'same-literal':

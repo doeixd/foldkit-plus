@@ -107,32 +107,32 @@ const owesWalk = (verdict: Verdict.Verdict<never>): boolean =>
 
 describe('Transition.combine', () => {
   it('commutes and is idempotent for flagsOr, and is Unknown with walk for flagsAndNot', () => {
-    expect(Verdict.isTrue(Transition.commutes(Grant, Grant, verified))).toBe(true)
-    expect(Verdict.isTrue(Transition.idempotent(Grant, verified))).toBe(true)
-    expect(owesWalk(Transition.commutes(Revoke, Revoke, verified))).toBe(true)
-    expect(owesWalk(Transition.idempotent(Revoke, verified))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(Grant, Grant, verified))).toBe(true)
+    expect(Verdict.isTrue(Pairs.idempotent(Grant, verified))).toBe(true)
+    expect(owesWalk(Pairs.commutes(Revoke, Revoke, verified))).toBe(true)
+    expect(owesWalk(Pairs.idempotent(Revoke, verified))).toBe(true)
   })
 
   it('commutes for flagsXor (not idempotent) and stays Unknown across different operations', () => {
-    expect(Verdict.isTrue(Transition.commutes(Toggle, Toggle, verified))).toBe(true)
-    expect(Verdict.isUnknown(Transition.idempotent(Toggle, verified))).toBe(true)
-    expect(Verdict.isUnknown(Transition.commutes(Grant, Toggle, verified))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(Toggle, Toggle, verified))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.idempotent(Toggle, verified))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(Grant, Toggle, verified))).toBe(true)
   })
 
   it('refuses to prove commutes or idempotent when associativity is only unlessRefused', () => {
-    expect(Verdict.isUnknown(Transition.commutes(MaybeAssoc, MaybeAssoc, trusted))).toBe(true)
-    expect(Verdict.isUnknown(Transition.idempotent(MaybeAssoc, trusted))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(MaybeAssoc, MaybeAssoc, trusted))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.idempotent(MaybeAssoc, trusted))).toBe(true)
   })
 
   it('applies no claim without a policy: a combine owes the walk an unclaimed one does', () => {
-    expect(owesWalk(Transition.commutes(Grant, Grant))).toBe(true)
-    expect(owesWalk(Transition.idempotent(Grant))).toBe(true)
+    expect(owesWalk(Pairs.commutes(Grant, Grant))).toBe(true)
+    expect(owesWalk(Pairs.idempotent(Grant))).toBe(true)
     // Evidence for another operation shows nothing of this one.
     const xorOnly = {
       foreign: impls,
       rewritePolicy: Expr.RewritePolicy.verified(checkOperation(flagsXor, impls).evidence),
     }
-    expect(owesWalk(Transition.commutes(Grant, Grant, xorOnly))).toBe(true)
+    expect(owesWalk(Pairs.commutes(Grant, Grant, xorOnly))).toBe(true)
   })
 
   it('K29: false claims decide nothing unless trusted by name', () => {
@@ -167,8 +167,8 @@ describe('Transition.combine', () => {
     expect(run(10, 1, 5)).toBe(33)
     expect(run(10, 5, 1)).toBe(29)
 
-    expect(owesWalk(Transition.commutes(Step, Step))).toBe(true)
-    expect(owesWalk(Transition.idempotent(Step))).toBe(true)
+    expect(owesWalk(Pairs.commutes(Step, Step))).toBe(true)
+    expect(owesWalk(Pairs.idempotent(Step))).toBe(true)
 
     const report = checkOperation(lying, lyingImpls)
     expect(report.ok).toBe(false)
@@ -176,11 +176,11 @@ describe('Transition.combine', () => {
       foreign: lyingImpls,
       rewritePolicy: Expr.RewritePolicy.verified(report.evidence),
     }
-    expect(owesWalk(Transition.commutes(Step, Step, shown))).toBe(true)
-    expect(owesWalk(Transition.idempotent(Step, shown))).toBe(true)
+    expect(owesWalk(Pairs.commutes(Step, Step, shown))).toBe(true)
+    expect(owesWalk(Pairs.idempotent(Step, shown))).toBe(true)
 
-    expect(Verdict.isTrue(Transition.commutes(Step, Step, trusted))).toBe(true)
-    expect(Verdict.isTrue(Transition.idempotent(Step, trusted))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(Step, Step, trusted))).toBe(true)
+    expect(Verdict.isTrue(Pairs.idempotent(Step, trusted))).toBe(true)
   })
 
   it('lists a combine pair as owed in /pairs without a policy, and decided under one', () => {

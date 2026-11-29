@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The order of the application's Messages: which pairs of its transitions
- * overlap, which `Transition.commutes` decides, and the walk each other pair
+ * overlap, which `Pairs.commutes` decides, and the walk each other pair
  * has (`pairs.obligations.ts`, which declares and walks them).
  */
 import { Verdict } from '@doeixd/metakit'
@@ -26,7 +26,7 @@ describe('the pairs of the todo machine', () => {
     expect(decided.map(({ name, why }) => [name, why])).toEqual([
       [
         'ClearedCompleted/ClearedCompleted',
-        'a removeWhere and a removeWhere of "todos": no element can refuse either',
+        'a remove and a remove of "todos": no element can refuse either',
       ],
     ])
     expect(Pairs.owed(todoMachine)).toHaveLength(pairs.length - decided.length)

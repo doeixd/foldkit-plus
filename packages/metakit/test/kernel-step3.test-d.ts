@@ -1,7 +1,7 @@
 /**
  * The types step 3 adds: a list fold's arrow typed by the list's element, a
  * write with a shape reader, a patch that names only the element's
- * fields, the records a transition emits, and `Transition.commutes` over two
+ * fields, the records a transition emits, and `Pairs.commutes` over two
  * transitions of one state.
  */
 import { Result, Schema } from 'effect'
@@ -16,6 +16,7 @@ import {
   type Verdict,
 } from '@doeixd/metakit'
 import * as Relation from '@doeixd/metakit/relation'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 type Equals<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -136,10 +137,16 @@ const Other = Transition.make({
   input: ById,
   apply: () => [],
 })
-const verdict = Transition.commutes(Toggled, Toggled)
+const verdict = Pairs.commutes(Toggled, Toggled)
 holds<Equals<typeof verdict, Verdict.Verdict<never>>>()
+const repeated = Pairs.idempotent(Toggled)
+holds<Equals<typeof repeated, Verdict.Verdict<never>>>()
 // @ts-expect-error the two change different states
-void Transition.commutes(Toggled, Other)
+void Pairs.commutes(Toggled, Other)
+// @ts-expect-error import commutes from @doeixd/metakit/pairs
+void Transition.commutes
+// @ts-expect-error import idempotent from @doeixd/metakit/pairs
+void Transition.idempotent
 
 // A relation's arrow is given a path for the pointing row.
 const Line = Schema.Struct({ amount: Schema.Int, open: Schema.Boolean })

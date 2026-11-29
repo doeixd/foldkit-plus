@@ -17,7 +17,7 @@ const checker = /^abstract(?:\/.*|)\.ts$/
 const inMemory = [sql, drizzle, solver, storeCheck]
 
 const entries = [
-  { entry: '.', excludes: inMemory },
+  { entry: '.', excludes: [...inMemory, checker] },
   { entry: './abstract', excludes: [...inMemory, lawChecks] },
   { entry: './domain', excludes: inMemory },
   { entry: './aggregates', excludes: inMemory },

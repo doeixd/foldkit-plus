@@ -60,6 +60,8 @@ Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor 
 
 `fnGuard.ts` builds and recognizes a function's contract guard. `fnGuardPlan.ts` translates Schema checks into those guards. Both are standard library modules.
 
+`transitionCommutes.ts` implements the static readers in `@doeixd/metakit/pairs` using the kernel and the abstract checker.
+
 ### Names exported by `.`
 
 - Namespaces `Arr`, `Bool`, `Eq`, `Expr`, `Node`, `Null`, `Num`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
@@ -132,7 +134,7 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Transition.assertLiftablePath` | namespace member | Refuses a lift along a path through an `Option`; `Transition.lift` and the machine's `lift` share it. |
 | `Transition.wayOf` | namespace member | Recognizes the shape of a write's value and extracts its operands. |
 
-`Abstract.SAFE`, `Abstract.noCandidate`, `Abstract.ordered` and `Abstract.Slice` are public on the `@doeixd/metakit/abstract` entry, which is outside the base.
+`Abstract.SAFE`, `Abstract.collectFields`, `Abstract.noCandidate`, `Abstract.ordered`, `Abstract.FieldInfo` and `Abstract.Slice` are public on the `@doeixd/metakit/abstract` entry, which is outside the base.
 
 ## `@doeixd/metakit`
 
@@ -615,9 +617,11 @@ Entry source [src/pairs.ts](../src/pairs.ts).
 | `DeclareOptions` | Standard library | configures an evidence scope and the claim policy pairs are read under | 0 | No | Yes, from Temporal scope and Expr.ReaderOptions |
 | `Pair` | Standard library | records the verdict for two overlapping transitions | 0 | No | Yes, from transition tags and a commute Verdict |
 | `SettleOptions` | Standard library | configures an evidence scope, the claim policy and sampling | 0 | No | Yes, from DeclareOptions and walk options |
+| `commutes` | Standard library | checks whether two transitions can run in either order | 0 | No | Yes, from footprints, write shapes, write laws and checked bounds |
 | `declare` | Standard library | gives overlapping pairs as evidence of decisions and open obligations | 0 | No | Yes, from pairs, owed and Temporal.evidence |
+| `idempotent` | Standard library | checks whether immediately repeating a transition has the same effect | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from footprints, write shapes and write laws |
 | `owed` | Standard library | turns undecided overlapping pairs into walk obligations | 0 | No | Yes, filters pairs and constructs obligations |
-| `pairs` | Standard library | finds overlapping transition pairs and their commutation verdicts | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from footprints and Transition.commutes |
+| `pairs` | Standard library | finds overlapping transition pairs and their commutation verdicts | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from footprints and commutes |
 | `settle` | Standard library | walks every overlapping pair and gives the walks as evidence | 0 | No | Yes, from pairs, walkPair and Temporal.evidence |
 | `walkPair` | Standard library | compares both transition orders on deterministic sampled states | 0 | No | Yes, from generation, Transition.step and outcome comparison |
 

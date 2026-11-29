@@ -86,8 +86,8 @@ export default [
     ['packages/sync/test/convergenceCombine.test.ts'],
     'a copy is read with no rewrite policy',
     '../src/convergence.ts',
-    '      const verdict = Transition.idempotent(transition, options)',
-    '      const verdict = Transition.idempotent(transition)',
+    '      const verdict = Pairs.idempotent(transition, options)',
+    '      const verdict = Pairs.idempotent(transition)',
   ),
   mutation(
     ['packages/sync/test/convergenceCombine.test.ts'],

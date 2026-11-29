@@ -56,7 +56,7 @@ export { isExpr, wrap as fromNode, RewritePolicy }
 
 /**
  * What evaluation, `residualize`, `judge` and every reader that answers from
- * a custom operation's claims (`Transition.commutes`, `Transition.idempotent`,
+ * a custom operation's claims (`Pairs.commutes`, `Pairs.idempotent`,
  * the `Abstract` checks, `reduceProperties`) take besides what they read: the
  * implementations of the foreign operations it calls, by id, and an optional
  * `rewritePolicy` (`Expr.RewritePolicy.trusted` or

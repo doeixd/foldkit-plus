@@ -486,6 +486,34 @@ test('a page reading only Expr.eval and Num.lte from metakit keeps no sql, prove
   expect([...built, ...source].filter(id => forbidden.test(id))).toEqual([])
 }, 120_000)
 
+test('metakit keeps the checker off the root and temporal evidence off a commutes-only import', async () => {
+  const root = scratchIn('metakit', 'published-')
+  made.push(root)
+  const index = await buildPublished('metakit', root)
+  const source = join(packages, 'metakit', 'src')
+  const kept = async (entry: string, imported: string) =>
+    (
+      await pageModules(
+        root,
+        `import { ${imported} } from 'pkg'\nexport const used = ${imported}`,
+        [{ find: 'pkg', replacement: entry }],
+      )
+    )
+      .filter(({ length }) => length > 0)
+      .map(({ id }) => id)
+
+  for (const entry of [index, join(source, 'index.ts')]) {
+    const modules = await kept(entry, 'Transition')
+    expect(modules.some(id => /\/transition\.(js|ts)$/.test(id))).toBe(true)
+    expect(modules.filter(id => /\/abstract(?:\/|\.(js|ts)$)/.test(id))).toEqual([])
+  }
+  for (const entry of [join(dirname(index), 'pairs.js'), join(source, 'pairs.ts')]) {
+    const modules = await kept(entry, 'commutes')
+    expect(modules.some(id => /\/transitionCommutes\.(js|ts)$/.test(id))).toBe(true)
+    expect(modules.filter(id => /\/temporal\.(js|ts)$/.test(id))).toEqual([])
+  }
+}, 120_000)
+
 /**
  * The subpaths of metakit a page may import carry no SQL lowering, no Drizzle
  * and no solver, built or source. Broken by hand: `import './sqlLowering.js'`

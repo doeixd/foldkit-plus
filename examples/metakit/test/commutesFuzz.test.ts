@@ -3,7 +3,7 @@
  *
  * Builds a multi-field machine with every write way (`add`, `set`, `insert`,
  * `remove`, `removeWhere`, `patch`, `patchWhere`, `include`, `exclude`) and
- * verifies that EVERY pair `Transition.commutes` declares `True` actually
+ * verifies that EVERY pair `Pairs.commutes` declares `True` actually
  * produces identical state, emitted records, and refusal status in both orders
  * across 200 randomized executions.
  */
@@ -102,7 +102,7 @@ const BoardMachine = Machine.make({
 })
 
 describe('Bug-Hunting Sweep 3: Commutativity soundness stress', () => {
-  it('every pair Transition.commutes marks True actually commutes under seeded walks', () => {
+  it('every pair Pairs.commutes marks True actually commutes under seeded walks', () => {
     const pairs = Pairs.pairs(BoardMachine)
     const provedPairs = pairs.filter(p => Verdict.isTrue(p.verdict))
     expect(provedPairs.length).toBeGreaterThan(0)
@@ -115,7 +115,7 @@ describe('Bug-Hunting Sweep 3: Commutativity soundness stress', () => {
     }
 
     // Sanity check: MarkDone vs RenameItem (disjoint fields) commutes directly
-    expect(Verdict.isTrue(Transition.commutes(MarkDone, RenameItem))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(MarkDone, RenameItem))).toBe(true)
 
     // Sanity check: Inc vs Dec (bounded adds) commutes
     const incDec = pairs.find(p => p.name === 'Inc/Dec' || p.name === 'Dec/Inc')

@@ -1,6 +1,6 @@
 /**
  * The ways of writing a list, the records a step emits, and
- * `Transition.commutes`: each rule of the note's six, and a seeded run of
+ * `Pairs.commutes`: each rule of the note's six, and a seeded run of
  * both orders of every pair it calls commuting.
  */
 import { Option, Result, Schema } from 'effect'
@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Ord, Path, Str, Transition, Verdict } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 // Ids hold no NUL: a removal by a key that may hold one is refused by some elements and not others.
 const Todo = Schema.Struct({
@@ -203,7 +204,7 @@ describe('the ways of writing a list', () => {
     expect(lifted.writes.map(write => Transition.wayOf(write)._tag)).toEqual(['patch'])
     expect(Transition.footprint(lifted).writes).toEqual([['inner', 'todos', '*', 'completed']])
     // The lift's guard reads whether the child is there, which every write under it meets.
-    expect(Verdict.isUnknown(Transition.commutes(lifted, Transition.lift(at, Renamed)))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(lifted, Transition.lift(at, Renamed)))).toBe(true)
   })
 })
 
@@ -307,44 +308,36 @@ const RenamedFromCompleted = Transition.make({
   ],
 })
 
-describe('Transition.commutes', () => {
+describe('Pairs.commutes', () => {
   it.each([
-    ['a toggle and a rename', () => Transition.commutes(Toggled, Renamed), true],
-    ['a rename and a clear of the completed', () => Transition.commutes(Renamed, Cleared), true],
-    ['a toggle and a clear of the completed', () => Transition.commutes(Toggled, Cleared), false],
-    ['a removal by id and a toggle', () => Transition.commutes(Deleted, Toggled), true],
-    ['two removals', () => Transition.commutes(Deleted, Cleared), true],
-    ['two inserts: the order shows', () => Transition.commutes(Submitted, Restored), false],
-    ['two appends', () => Transition.commutes(Appended, Appended), false],
-    ['an insert and a toggle', () => Transition.commutes(Submitted, Toggled), false],
-    ['two includes', () => Transition.commutes(Tagged, Tagged), true],
-    [
-      'an include and an exclude of input values',
-      () => Transition.commutes(Tagged, Untagged),
-      false,
-    ],
-    ['two adds to a bounded total', () => Transition.commutes(Counted, Counted), true],
-    ['two adds to an unbounded total', () => Transition.commutes(Loosened, Loosened), false],
-    ['two adds to a fraction', () => Transition.commutes(Scaled, Scaled), false],
-    ['two sets of one literal', () => Transition.commutes(SetTitle('x'), SetTitle('x')), true],
-    [
-      'two sets of different literals',
-      () => Transition.commutes(SetTitle('x'), SetTitle('y')),
-      false,
-    ],
+    ['a toggle and a rename', () => Pairs.commutes(Toggled, Renamed), true],
+    ['a rename and a clear of the completed', () => Pairs.commutes(Renamed, Cleared), true],
+    ['a toggle and a clear of the completed', () => Pairs.commutes(Toggled, Cleared), false],
+    ['a removal by id and a toggle', () => Pairs.commutes(Deleted, Toggled), true],
+    ['two removals', () => Pairs.commutes(Deleted, Cleared), true],
+    ['two inserts: the order shows', () => Pairs.commutes(Submitted, Restored), false],
+    ['two appends', () => Pairs.commutes(Appended, Appended), false],
+    ['an insert and a toggle', () => Pairs.commutes(Submitted, Toggled), false],
+    ['two includes', () => Pairs.commutes(Tagged, Tagged), true],
+    ['an include and an exclude of input values', () => Pairs.commutes(Tagged, Untagged), false],
+    ['two adds to a bounded total', () => Pairs.commutes(Counted, Counted), true],
+    ['two adds to an unbounded total', () => Pairs.commutes(Loosened, Loosened), false],
+    ['two adds to a fraction', () => Pairs.commutes(Scaled, Scaled), false],
+    ['two sets of one literal', () => Pairs.commutes(SetTitle('x'), SetTitle('x')), true],
+    ['two sets of different literals', () => Pairs.commutes(SetTitle('x'), SetTitle('y')), false],
     [
       'an opaque term that may read anything',
-      () => Transition.commutes(opaqueReadingAll, Tagged),
+      () => Pairs.commutes(opaqueReadingAll, Tagged),
       false,
     ],
-    ['a guard reading what the other writes', () => Transition.commutes(Guarded, Toggled), false],
-    ['an amount reading the total', () => Transition.commutes(Doubled, Counted), false],
+    ['a guard reading what the other writes', () => Pairs.commutes(Guarded, Toggled), false],
+    ['an amount reading the total', () => Pairs.commutes(Doubled, Counted), false],
     [
       'a set reading a field the other patch sets',
-      () => Transition.commutes(RenamedFromCompleted, Toggled),
+      () => Pairs.commutes(RenamedFromCompleted, Toggled),
       false,
     ],
-    ['writes to different paths', () => Transition.commutes(Tagged, Counted), true],
+    ['writes to different paths', () => Pairs.commutes(Tagged, Counted), true],
   ] as const)('%s', (_, decide, commuting) => {
     const verdict = decide()
     expect(Verdict.isTrue(verdict)).toBe(commuting)
@@ -367,8 +360,8 @@ describe('Transition.commutes', () => {
         input: None,
         apply: ({ state }) => [Transition.exclude(state.tags, tag)],
       })
-    expect(Verdict.isTrue(Transition.commutes(include('a'), exclude('b')))).toBe(true)
-    expect(Verdict.isTrue(Transition.commutes(include('a'), exclude('a')))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(include('a'), exclude('b')))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(include('a'), exclude('a')))).toBe(false)
   })
 })
 
@@ -400,7 +393,7 @@ const entry = <I, E>(
 ): Entry => ({
   name,
   runs: inputs.map(input => (state: Model) => Transition.step(transition, state, input)),
-  commutesWith: other => other.against(theirs => Transition.commutes(transition, theirs)),
+  commutesWith: other => other.against(theirs => Pairs.commutes(transition, theirs)),
   against: visit => visit(transition),
 })
 
@@ -498,7 +491,7 @@ const alike = (left: Outcome, right: Outcome): boolean =>
       }),
   })
 
-describe('every pair Transition.commutes calls commuting gives one outcome in either order', () => {
+describe('every pair Pairs.commutes calls commuting gives one outcome in either order', () => {
   const pairs = entries.flatMap(a => entries.map(b => [a, b] as const))
   const commuting = () => pairs.filter(([a, b]) => Verdict.isTrue(a.commutesWith(b)))
 

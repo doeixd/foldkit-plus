@@ -1258,8 +1258,9 @@ prediction treats as unknown and a writer answers as its own error.
 ### A write as a metakit transition: `foldkit-entity/transition`
 
 `transitionOf(write)` (from `foldkit-entity/transition`) gives a declared write
-as a metakit `Transition`, so metakit's checker, prover, `Transition.commutes`
-and graph read it as they read any transition. Its state is the row's place in
+as a MetaKit `Transition` that its checker, prover and graph can read. You can
+pass it to `commutes` from `@doeixd/metakit/pairs` to check whether two writes
+can run in either order. Its state is the row's place in
 its table, `{ present, row }` (`present` says whether the row is there; `row` is
 the Entity's row as the store holds it), its input is the write's input with
 each key in its stored form, and what no caller passes arrives as `supplied`

@@ -1,5 +1,5 @@
 /**
- * `Transition.idempotent`, rule by rule, and the `idempotent` row of each way
+ * `Pairs.idempotent`, rule by rule, and the `idempotent` row of each way
  * of writing with its generated check:
  *   `pnpm mutate packages/metakit/test/idempotent.mutations.ts`
  */

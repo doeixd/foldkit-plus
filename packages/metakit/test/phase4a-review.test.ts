@@ -9,6 +9,7 @@ import * as Eval from '../src/ops/eval.js'
 import { judgeNode } from '../src/ops/judge.js'
 import * as Relation from '../src/relation.js'
 import * as Sql from '../src/sql.js'
+import * as Pairs from '../src/pairs.js'
 
 const Uint31 = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0x7fffffff }))
 
@@ -344,7 +345,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     expect(OperationSql.isForeignLowerings({ aggregateForDialect: () => null })).toBe(false)
   })
 
-  it('L3: Transition.commutes checks both opA and opB claims in same-operation', () => {
+  it('L3: Pairs.commutes checks both opA and opB claims in same-operation', () => {
     const opGood = Operation.define({
       id: 'rev.commCheck',
       version: 1,
@@ -372,6 +373,6 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
       input: Input,
       apply: ({ state, input }) => [Transition.combine(state.flags, opBad, input.mask)],
     })
-    expect(Transition.commutes(tGood, tBad)._tag).not.toBe('True')
+    expect(Pairs.commutes(tGood, tBad)._tag).not.toBe('True')
   })
 })

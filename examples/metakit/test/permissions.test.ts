@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { Option, Result } from 'effect'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { Expr, Node, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Expr, Node, Ord, Path, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Conformance from '@doeixd/metakit/conformance'
 import * as Operation from '@doeixd/metakit/operation'
@@ -24,6 +24,7 @@ import {
   serverLowerings,
   Toggle,
 } from '../src/permissions.js'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 describe('examples/metakit permissions (checked custom algebras)', () => {
   it('checks all 4 operations in memory and discharges every reachable obligation', () => {
@@ -173,12 +174,12 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
     expect(Verdict.isTrue(Abstract.checkInvariant(PermissionState, clamped, verified))).toBe(true)
 
     // Transition.combine commutes / idempotent verdicts, under the evidence.
-    expect(Verdict.isTrue(Transition.commutes(Grant, Grant, verified))).toBe(true)
-    expect(Verdict.isTrue(Transition.idempotent(Grant, verified))).toBe(true)
-    expect(Verdict.isTrue(Transition.commutes(Toggle, Toggle, verified))).toBe(true)
-    expect(Verdict.isUnknown(Transition.idempotent(Toggle, verified))).toBe(true)
-    expect(Verdict.isUnknown(Transition.commutes(Revoke, Revoke, verified))).toBe(true)
-    expect(Verdict.isUnknown(Transition.commutes(Grant, Grant))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(Grant, Grant, verified))).toBe(true)
+    expect(Verdict.isTrue(Pairs.idempotent(Grant, verified))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(Toggle, Toggle, verified))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.idempotent(Toggle, verified))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(Revoke, Revoke, verified))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(Grant, Grant))).toBe(true)
 
     // Arr.reduce in memory matches Postgres bit_or.
     expect(

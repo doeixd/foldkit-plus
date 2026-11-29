@@ -8,8 +8,7 @@
  * the footprint of a step written as code.
  *
  * The same `Transition` drives `Transition.step`, child lifting
- * (`Transition.lift`), SQL's guarded `UPDATE`, the checker, the solver, and
- * whether two transitions swap order (`Transition.commutes`).
+ * (`Transition.lift`), SQL's guarded `UPDATE`, and static readers.
  */
 import { Data, Option, Pipeable, Result, Schema } from 'effect'
 import * as Node from './node.js'
@@ -29,7 +28,6 @@ import type { ReaderOptions } from './expr.js'
 import { Way, wayOf } from './transitionWay.js'
 
 export { can } from './can.js'
-export { commutes, idempotent } from './transitionCommutes.js'
 export { assertLiftablePath, lift } from './transitionLift.js'
 export {
   append,

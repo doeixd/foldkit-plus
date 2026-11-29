@@ -1,10 +1,11 @@
 /**
- * `Transition.idempotent`: each rule of its five, and a run of every
+ * `Pairs.idempotent`: each rule of its five, and a run of every
  * transition it calls idempotent, twice in a row, over states the Model holds.
  */
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Expr, Num, Str, Transition, Verdict } from '@doeixd/metakit'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 const Todo = Schema.Struct({
   id: Schema.String,
@@ -132,15 +133,15 @@ const twice = (transition: Step, state: Model, input: Input) => {
   return [first, second] as const
 }
 
-describe('Transition.idempotent', () => {
+describe('Pairs.idempotent', () => {
   it.each(Object.entries(cases))('is true of a transition that %s', (_name, transition) => {
-    expect(Verdict.isTrue(Transition.idempotent(transition))).toBe(true)
+    expect(Verdict.isTrue(Pairs.idempotent(transition))).toBe(true)
   })
 
   it.each(Object.entries(refused))(
     'says why it does not decide one that %s',
     (_name, transition) => {
-      const verdict = Transition.idempotent(transition)
+      const verdict = Pairs.idempotent(transition)
       expect(Verdict.isUnknown(verdict) && verdict.reason.length > 0).toBe(true)
     },
   )

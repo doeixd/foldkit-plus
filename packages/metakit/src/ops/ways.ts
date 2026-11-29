@@ -72,7 +72,7 @@ export type CommuteCondition =
  *   and total `associative: true`.
  *
  * All hold of a write whose values read no path the transition writes; a
- * value that does is `Transition.idempotent`'s to refuse, not the way's.
+ * value that does is `Pairs.idempotent`'s to refuse, not the way's.
  */
 export type IdempotentCondition = 'always' | 'sets-unread' | 'idempotent-operation'
 

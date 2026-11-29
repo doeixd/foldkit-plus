@@ -5,7 +5,7 @@
  * - `Domain.Money` & `Domain.Decimal` (`Money.mul` / `num.mulScaled` exact half-even rounding)
  * - `Transition.make` with `supplied`, `emits`, `Transition.add`, `Transition.set`
  * - `Abstract.checkTransition`, `Prove.machine` (Z3), and counterexample witnesses
- * - `Transition.commutes` & `Pairs.pairs`
+ * - `Pairs.commutes` & `Pairs.pairs`
  * - `Sql.toCheck` & `Sql.toUpdate` executed in PGlite
  * - `Temporal.requirements` & `Store.mount` capability enforcement
  */

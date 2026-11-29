@@ -167,7 +167,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.exclude(state.tags, 'c')],
     })
-    expect(Transition.commutes(AddB, DropC)._tag).toBe('True')
+    expect(Pairs.commutes(AddB, DropC)._tag).toBe('True')
     const start = { tags: ['c', 'a'] }
     const ab = Result.getOrThrow(
       Transition.run(DropC, Result.getOrThrow(Transition.run(AddB, start, {})), {}),
@@ -179,7 +179,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     expect(ba).toEqual({ tags: ['a', 'b'] })
   })
 
-  it('L4: Transition.commutes does not treat +0 and -0 as the same literal', () => {
+  it('L4: Pairs.commutes does not treat +0 and -0 as the same literal', () => {
     const State = Schema.Struct({ n: Schema.Number })
     const Pos = Transition.make({
       state: State,
@@ -191,10 +191,10 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.n, -0)],
     })
-    expect(Transition.commutes(Pos, Neg)._tag).not.toBe('True')
+    expect(Pairs.commutes(Pos, Neg)._tag).not.toBe('True')
   })
 
-  it('H2 (deep review 2): Transition.idempotent rejects patchWhere writing a field read by a fallible test', () => {
+  it('H2 (deep review 2): Pairs.idempotent rejects patchWhere writing a field read by a fallible test', () => {
     const State = Schema.Struct({
       list: Schema.Array(Schema.Struct({ id: Schema.String, n: Schema.Int })),
     })
@@ -209,7 +209,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
         ),
       ],
     })
-    expect(Transition.idempotent(Risky)._tag).not.toBe('True')
+    expect(Pairs.idempotent(Risky)._tag).not.toBe('True')
     const r1 = Transition.run(Risky, { list: [{ id: '1', n: 5 }] }, {})
     expect(Result.isSuccess(r1)).toBe(true)
     if (Result.isSuccess(r1)) {
@@ -226,7 +226,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
       input: Schema.Struct({ id: Schema.String }),
       apply: ({ state, input }) => [Transition.insert(state.list, { id: input.id, title: 'x' })],
     })
-    expect(Transition.idempotent(Add)._tag).toBe('True')
+    expect(Pairs.idempotent(Add)._tag).toBe('True')
     // Both run 1 (empty list) and run 2 must agree on NUL keys (both refused).
     expect(Result.isFailure(Transition.run(Add, { list: [] }, { id: '\0' }))).toBe(true)
   })

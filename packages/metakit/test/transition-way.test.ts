@@ -4,6 +4,7 @@ import { wrap } from '@doeixd/metakit/build'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import { expect, it } from 'vitest'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 const Item = Schema.Struct({ id: Schema.String, title: Schema.String, done: Schema.Boolean })
 const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
@@ -175,7 +176,7 @@ it('reads the way of the value and requires the first operand to read the target
   const add = made(Transition.add(state.count, 1))
   const same = made(Transition.set(state.count, Num.add(state.count, 1)))
   const other = made(Transition.set(state.count, Num.add(state.other, 1)))
-  expect(Verdict.isTrue(Transition.commutes(add, same))).toBe(true)
+  expect(Verdict.isTrue(Pairs.commutes(add, same))).toBe(true)
   expect(Transition.wayOf(other.writes[0]!)).toEqual(Transition.Way.set())
 })
 

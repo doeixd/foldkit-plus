@@ -210,7 +210,6 @@ const findCycles = (graph: ReadonlyMap<string, ReadonlyArray<string>>): string[]
 // the cycle is broken; new cycles and stale entries both fail this gate.
 const allowlist = [
   'ops/divRem.ts → ops/num.ts → ops/divRem.ts',
-  'transition.ts → transitionCommutes.ts → transition.ts',
   'transition.ts → transitionLift.ts → transition.ts',
   'transition.ts → transitionLists.ts → transition.ts',
   'transition.ts → transitionOpaque.ts → transition.ts',
@@ -229,4 +228,13 @@ test('MetaKit source modules have an acyclic value-import graph', () => {
   const unexpected = [...cycles].filter(cycle => !allowed.has(cycle)).sort()
   const stale = allowlist.filter(cycle => !cycles.has(cycle))
   expect({ unexpected, stale }).toEqual({ unexpected: [], stale: [] })
+})
+
+test.each(['index.ts', 'build.ts'])('%s does not reach the abstract checker', entry => {
+  const graph = buildGraph(loadSources())
+  const reachable = new Set([entry])
+  for (const file of reachable) {
+    for (const dependency of graph.get(file) ?? []) reachable.add(dependency)
+  }
+  expect([...reachable].filter(file => file.startsWith('abstract/'))).toEqual([])
 })

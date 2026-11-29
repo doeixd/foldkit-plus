@@ -4,10 +4,10 @@
  *
  * Replicas converge by replaying the server's order, so a replica's
  * optimistic result can be rebased: its own Message, shown at once, is
- * replayed after one it did not know of. From `Transition.commutes`, a rebase
+ * replayed after one it did not know of. From `Pairs.commutes`, a rebase
  * of two durable Messages that commute changes nothing a replica showed;
  * where they may not, it possibly does, and a two-replica walk in both orders
- * is owed. From `Transition.idempotent`, an immediate back-to-back copy of a
+ * is owed. From `Pairs.idempotent`, an immediate back-to-back copy of a
  * durable Message changes nothing when its writes are idempotent (`harmless`);
  * otherwise (`removed by id`) even an immediate copy would count twice. In both
  * cases, a copy delivered later after another write relies on id deduplication
@@ -30,7 +30,7 @@ type AnyTransition = Transition.Transition<unknown, unknown, unknown, unknown>
 export interface RebasePair<Tag extends string = string> {
   readonly name: `${Tag}/${Tag}`
   readonly over: readonly [Tag, Tag]
-  /** `never` where `Transition.commutes` is true; `possible` where it does not decide. */
+  /** `never` where `Pairs.commutes` is true; `possible` where it does not decide. */
   readonly rebase: 'never' | 'possible'
   /** For `never` the rule that decided it; for `possible` why `commutes` does not. */
   readonly why: string
@@ -53,7 +53,7 @@ export interface Convergence<Tag extends string = string> {
 /**
  * Read `machine`'s durable `tags`: for each overlapping pair whether a rebase
  * can change what a replica showed, and for each Message what its copy needs.
- * `options` are what `Transition.commutes` and `Transition.idempotent` take: a
+ * `options` are what `Pairs.commutes` and `Pairs.idempotent` take: a
  * `combine` is read from its operation's claims only under a rewrite policy
  * (`Expr.RewritePolicy.verified` with what `checkOperation` returned).
  */
@@ -84,13 +84,16 @@ export const convergence = <
       })),
     redelivery: unique.map((tag): Redelivery<Tag> => {
       const transition = machine.transitions[tag] as AnyTransition
-      const verdict = Transition.idempotent(transition, options)
+      const verdict = Pairs.idempotent(transition, options)
       return Verdict.match<never, Redelivery<Tag>>(verdict, {
-        True: () => ({
-          tag,
-          copy: 'harmless' as const,
-          why: `every way of writing it is idempotent: ${[...new Set(transition.writes.map(({ way }) => way._tag))].join(', ') || 'it writes nothing'}`,
-        }),
+        True: () => {
+          const ways = new Set(transition.writes.map(write => Transition.wayOf(write)._tag))
+          return {
+            tag,
+            copy: 'harmless',
+            why: `every way of writing it is idempotent: ${[...ways].join(', ') || 'it writes nothing'}`,
+          }
+        },
         False: () => ({ tag, copy: 'removed by id' as const, why: 'a witness shows it is not' }),
         Unknown: ({ reason }) => ({ tag, copy: 'removed by id' as const, why: reason }),
       })

@@ -7,6 +7,7 @@ import * as Machine from '../src/machine.js'
 import * as Path from '../src/path.js'
 import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
+import * as Pairs from '../src/pairs.js'
 
 const Todo = Schema.Struct({
   id: Schema.String,
@@ -126,7 +127,7 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
     }
 
     // Renamed sets `title`, Toggled sets `completed`: disjoint fields commute!
-    const verdict = Transition.commutes(EachApp.transitions.Renamed, EachApp.transitions.Toggled)
+    const verdict = Pairs.commutes(EachApp.transitions.Renamed, EachApp.transitions.Toggled)
     expect(Verdict.isTrue(verdict)).toBe(true)
   })
 
@@ -164,16 +165,14 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
     expect(mMissing).toBe(m3)
 
     // Algebraic properties: idempotent, commutes with nothing.
-    expect(Verdict.isTrue(Transition.idempotent(EachApp.transitions.MovedTodo))).toBe(true)
+    expect(Verdict.isTrue(Pairs.idempotent(EachApp.transitions.MovedTodo))).toBe(true)
     expect(
       Verdict.isUnknown(
-        Transition.commutes(EachApp.transitions.MovedTodo, EachApp.transitions.MovedTodo),
+        Pairs.commutes(EachApp.transitions.MovedTodo, EachApp.transitions.MovedTodo),
       ),
     ).toBe(true)
     expect(
-      Verdict.isUnknown(
-        Transition.commutes(EachApp.transitions.MovedTodo, EachApp.transitions.Renamed),
-      ),
+      Verdict.isUnknown(Pairs.commutes(EachApp.transitions.MovedTodo, EachApp.transitions.Renamed)),
     ).toBe(true)
 
     // Duplicate keys stay strictly idempotent (Bout 3.8 H2).

@@ -10,6 +10,7 @@ import { Transition, Verdict } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Held, Relation, Write } from '../src/index.js'
 import { suppliedOf, transitionOf } from '../src/writeTransition.js'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))
 const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
@@ -283,9 +284,9 @@ describe('transitionOf: what the checker, the prover and the graph read', () => 
   })
 })
 
-describe('Transition.commutes over entity writes', () => {
+describe('Pairs.commutes over entity writes', () => {
   const answer = (a: Parameters<typeof transitionOf>[0], b: Parameters<typeof transitionOf>[0]) =>
-    Transition.commutes(transitionOf(a), transitionOf(b))
+    Pairs.commutes(transitionOf(a), transitionOf(b))
 
   it('two increments of one field commute', () => {
     expect(Verdict.isTrue(answer(restock, restock))).toBe(true)

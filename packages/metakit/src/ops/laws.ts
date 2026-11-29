@@ -487,7 +487,7 @@ const dependenciesMatch = (
 /**
  * Trust policy controlling whether a reader answers from a foreign
  * operation's declared `claims`: the rewrites of `residualize` and `judge`,
- * `Transition.can`, `Transition.commutes` and `Transition.idempotent`, the
+ * `Transition.can`, `Pairs.commutes` and `Pairs.idempotent`, the
  * checker's bounds from a `monotone` claim, and what reorders or inverts a
  * `reduce` fold.
  *

@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: import `commutes` and `idempotent` from `@doeixd/metakit/pairs` in place of `Transition.commutes` and `Transition.idempotent`.
 - `@doeixd/metakit`: a `WriteEquation` holds its target and value. Replace `write.way` with `Transition.wayOf(write)`, drop the fifth `WriteEquation` type argument, and pass the target and expression value to `Transition.writtenPaths`.
 - `@doeixd/metakit/fn`: a guarded symbolic call now throws the exported `UnstatedGuard` with `contract` and `check` fields when it cannot express a check. Use `f.deferred(args)` to pass an expression for every parameter and handle that error as a `Result` failure. Pass `Expr.lit(null)` for an absent optional parameter. `Fn.guard` builds the guard node and `Fn.guardOf` recognizes its shape.
 - `@doeixd/metakit/operation`: `AnyDerivedOperation.definition` exposes the body. Keep the concrete derived operation's type to call its definition or use `Operation.expandDerived` to expand an expression.

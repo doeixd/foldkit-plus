@@ -16,7 +16,7 @@
  *   `keep` leaves is no longer); `@doeixd/metakit/aggregates` keeps a total by
  *   deltas only over the domain where `sum` is commutative, associative and
  *   invertible, and starts it at `identity`;
- * - of a way of writing, `Transition.commutes` and `foldkit-remote`'s replay
+ * - of a way of writing, `Pairs.commutes` and `foldkit-remote`'s replay
  *   of a pending write over a newer value read `commutes`.
  *
  * What partial evaluation reads is declared in `ops/laws.ts`, which a page
