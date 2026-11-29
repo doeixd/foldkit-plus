@@ -1,7 +1,7 @@
 /**
  * Mutation specification for Decisions 21 & 22:
  * - `permitsForeignRewrite` refuses absent policy and checks descriptor identity
- * - `guardedBy` coalesces null conditions to false
+ * - `guard` coalesces null conditions to false
  * - symbolic `Fn` calls decode literals and guard param, where, returns, ensures
  * - `fn.run` and `Interpreter.runFn` enforce contracts by default
  */
@@ -34,12 +34,12 @@ export default [
     tests,
   },
   {
-    name: 'guardedBy drops coalesce(cond, false)',
+    name: 'guard drops coalesce(cond, false)',
     edits: [
       {
-        file: '../src/ops/guard.ts',
-        find: '          cond: Node.Call({ op: coalesceOp, args: [cond, Node.Lit({ value: false })] }),',
-        replace: '          cond,',
+        file: '../src/fnGuard.ts',
+        find: 'cond: Node.Call({ op: coalesceOp, args: [cond, Node.Lit({ value: false })] }),',
+        replace: 'cond,',
       },
     ],
     tests,
@@ -49,8 +49,8 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '        argNodes.set(name, Node.Lit({ value: decode(argNode.value) }))',
-        replace: '        argNodes.set(name, argNode)',
+        find: 'Node.Lit({ value: decode(node.value) })',
+        replace: 'node',
       },
     ],
     tests,
@@ -60,8 +60,8 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '      argNodes.set(name, argNode)\n      const contract =',
-        replace: '      argNodes.set(name, argNode)\n      continue\n      const contract =',
+        find: '      if (!needsGuard) continue\n',
+        replace: '      continue\n',
       },
     ],
     tests,
@@ -82,9 +82,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: "    if (Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
+        find: "    if (Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
         replace:
-          "    if (false && Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
+          "    if (false && Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
       },
     ],
     tests,

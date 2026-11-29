@@ -27,7 +27,6 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/eq.ts` | kernel |
 | `ops/eval.ts` | kernel |
 | `ops/format.ts` | kernel |
-| `ops/guard.ts` | kernel |
 | `ops/integerTerm.ts` | kernel |
 | `ops/judge.ts` | kernel |
 | `ops/kind.ts` | kernel |
@@ -58,7 +57,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 
 Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the sixteen interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they have their own entry, `@doeixd/metakit/abstract`, and `.` no longer exports them. [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
 
-`ops/guard.ts` is listed where it lives today. B4 moves these function contract guards into the standard library.
+`fnGuard.ts` builds and recognizes a function's contract guard. `fnGuardPlan.ts` translates Schema checks into those guards. Both are standard library modules.
 
 ### Names exported by `.`
 
@@ -363,23 +362,29 @@ Entry source [src/fn.ts](../src/fn.ts).
 | --- | --- | --- | --- | --- | --- |
 | `ArgInputs` | Standard library | types literal and symbolic named arguments including optional keys | 0 | No | Yes, from parameter Schemas and ExprInput |
 | `DEFAULT_MAX_EXPANSION_NODES` | Standard library | sets the default bound on iterate unrolling | 0 | No | No, chosen expansion budget |
+| `DeferredArgs` | Standard library | requires an expression for every named parameter | 0 | No | Yes, a record keyed by parameter names |
 | `EnsuresEnv` | Standard library | structures postcondition inputs as parameters and result | 0 | No | Yes, record of ParamValues and result |
 | `EnsuresPaths` | Standard library | exposes typed accessors to postcondition inputs | 0 | No | Yes, PathAccessor over EnsuresEnv fields |
 | `Fn` | Standard library | combines callable expression substitution with contract-aware execution | 0 | No | No, callable contract and composition protocol |
 | `FnContractError` | Standard library | reports which function contract phase failed | 0 | No | No, typed contract diagnostic |
 | `FnObligation` | Standard library | describes guarded intermediate checks kept by composition | 0 | No | No, obligation contract between function builders and readers |
 | `FnSpec` | Standard library | supports building the signature and contracts before the body | 0 | No | Yes, from function parts and a staged builder |
+| `Fn.deferred` | Standard library | builds a guarded call over expressions and reports checks it cannot state as a Result failure | 0 | No | Yes, from function substitution and guards |
+| `Guard` | Standard library | describes a recognized contract guard's condition, label and body | 0 | No | Yes, from the nodes in the guard shape |
 | `MergedArgEnv` | Standard library | intersects environments from symbolic arguments | 0 | No | Yes, from the argument expressions' environment parameters |
 | `ParamPaths` | Standard library | maps parameter names to typed accessors | 0 | No | Yes, from ParamValues and PathAccessor |
 | `ParamSchemas` | Standard library | constrains named parameter Schemas | 0 | No | Yes, record of SchemaOf |
 | `ParamValues` | Standard library | extracts parameter values and optional keys from their Schemas | 0 | No | Yes, mapped types over Schema Type and optionality |
 | `ReturnCarrier` | Standard library | admits an underlying primitive at a branded Schema boundary | 0 | No | Yes, from TypeScript conditional types over the declared result |
+| `UnstatedGuard` | Standard library | names the function contract and check that cannot be expressed | 0 | No | No, typed contract diagnostic |
 | `and` | Standard library | combines two predicates and retains contract obligations | 0 | No | Yes, from Bool.and, merged parameters and obligation transport |
 | `complete` | Standard library | checks a table binds every operation of a language, at compile time and at definition | 1 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts) | No | Yes, from the language's operations and the table's keys |
 | `compose` | Standard library | substitutes one function into another and carries intermediate checks | 0 | No | Yes, from expression substitution and Fn contract parts |
 | `describe` | Standard library | serializable operation descriptions for a client/server compatibility check | 0 | No | Yes, mapped from Operation.describe |
 | `constant` | Standard library | builds a function returning one literal | 0 | No | Yes, from make and a literal body |
 | `contramap` | Standard library | adapts named argument expressions to a new parameter Schema | 0 | No | Yes, from substitution, make and transported contracts |
+| `guard` | Standard library | builds a node that refuses when a contract condition is false or null | 0 | No | Yes, from Match, If and Null.coalesce |
+| `guardOf` | Standard library | recognizes a contract guard by its node shape | 0 | No | Yes, from inspecting Match, If and the condition call |
 | `identity` | Standard library | builds a one-argument function returning its input | 0 | No | Yes, from make, its parameter path and returns |
 | `ifElse` | Standard library | selects a function branch and guards its contract checks | 0 | No | Yes, from expression branching with conditional contract transport |
 | `implies` | Standard library | combines predicates as logical implication | 0 | No | Yes, from not and or |

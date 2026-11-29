@@ -9,26 +9,26 @@
  */
 import { Data, Option, Pipeable, Result, Schema, SchemaAST } from 'effect'
 import * as Expr from './expr.js'
-import * as Node from './node.js'
-import * as Bool from './ops/bool.js'
-import { toNode, wrap, type EnvOfInput, type ExprInput } from './ops/core.js'
+import { guard, type GuardCondition } from './fnGuard.js'
 import {
   allowNull,
   conjoin,
-  guardedBy,
   guardPlan,
   integerConditions,
   isIntCheck,
   isNotNullNode,
-  storedGuardInputs,
-  UnstatedGuard,
-  type GuardCondition,
-} from './ops/guard.js'
+  UnstatedCheck,
+} from './fnGuardPlan.js'
+import * as Node from './node.js'
+import * as Bool from './ops/bool.js'
+import { toNode, wrap, type EnvOfInput, type ExprInput } from './ops/core.js'
 import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { cannotRefuse, present } from './ops/kind.js'
 import { coalesceOp, isNullOp } from './ops/null.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor, SchemaOf } from './path.js'
+
+export { guard, guardOf, type Guard } from './fnGuard.js'
 
 /** A record mapping parameter names to Effect Schemas. */
 export type ParamSchemas = Readonly<Record<string, SchemaOf>>
@@ -80,6 +80,11 @@ type GuardedArgInputs<P extends ParamSchemas> = [OptionalEncodedKeys<P>] extends
         | ExprType<never, Path.Read<P[K]['Type']>>
         | P[K]['Encoded']
     }
+
+/** Expressions for every parameter. Pass `Expr.lit(null)` for an absent optional parameter. */
+export type DeferredArgs<P extends ParamSchemas> = Readonly<
+  Record<keyof P & string, ExprType<never, unknown>>
+>
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
   x: infer I,
@@ -163,6 +168,19 @@ export class FnContractError extends Data.TaggedError('FnContractError')<{
   }
 }
 
+/** A function contract check that could not be expressed as a guard. */
+export class UnstatedGuard extends Data.TaggedError('UnstatedGuard')<{
+  readonly contract: string
+  readonly check: string
+}> {
+  override get message(): string {
+    return `[metakit/fn] ${this.contract}: the guarded call cannot state the check ${this.check}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`
+  }
+}
+
+const guardError = (contract: string, check: string, message: string): UnstatedGuard =>
+  Object.defineProperty(new UnstatedGuard({ contract, check }), 'message', { value: message })
+
 /** Signature-first specification built with `Fn.params(...)` before attaching `.body(...)`. */
 export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pipeable {
   readonly _tag: 'FnSpec'
@@ -217,6 +235,10 @@ export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
   readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>
   /** Accepts encoded literals and symbolic arguments. Builds the guarded body or throws when it cannot express a check. */
   <Args extends GuardedArgInputs<P>>(args: Args): ExprType<MergedArgEnv<Args>, R>
+  /** Builds a guarded call over expressions without decoding literals at build time. */
+  readonly deferred: <Args extends DeferredArgs<P>>(
+    args: Args,
+  ) => Result.Result<ExprType<MergedArgEnv<Args>, R>, UnstatedGuard>
   /** Unguarded symbolic call: substitutes argument expressions directly into `body` without contract guards. */
   readonly bare: <Args extends ArgInputs<P>>(
     args: Args,
@@ -320,17 +342,23 @@ const projectArg = (arg: Node.Node, rest: ReadonlyArray<string>, paramName: stri
         otherwise: Option.map(otherwise, branch => projectArg(branch, rest, paramName)),
       }),
     Call: () => {
-      throw new UnstatedGuard(
+      throw guardError(
+        `fn: param ${paramName}`,
+        `projection .${rest.join('.')}`,
         `[metakit/fn] cannot project ".${rest.join('.')}" off computed argument "${paramName}"; pass a Path or literal.`,
       )
     },
     Opaque: () => {
-      throw new UnstatedGuard(
+      throw guardError(
+        `fn: param ${paramName}`,
+        `projection .${rest.join('.')}`,
         `[metakit/fn] cannot project ".${rest.join('.')}" off opaque argument "${paramName}".`,
       )
     },
     Rows: () => {
-      throw new UnstatedGuard(
+      throw guardError(
+        `fn: param ${paramName}`,
+        `projection .${rest.join('.')}`,
         `[metakit/fn] cannot project ".${rest.join('.')}" off fold argument "${paramName}".`,
       )
     },
@@ -362,7 +390,9 @@ const assertNoOpaque = (root: Node.Node): void => {
         if (Option.isSome(otherwise)) stack.push(otherwise.value)
       },
       Opaque: ({ name }) => {
-        throw new UnstatedGuard(
+        throw guardError(
+          'fn: symbolic substitution',
+          `Opaque node "${name}"`,
           `[metakit/fn] cannot symbolically substitute Opaque node "${name}": Opaque functions read their original environment; use fn.run() or fn.runChecked() instead`,
         )
       },
@@ -471,7 +501,9 @@ const substituteEnsuresCall = (
         for (const [name, arg] of argNodes) {
           if (omittedParams.has(name)) continue
           if (!Node.$is('Lit')(arg)) {
-            throw new UnstatedGuard(
+            throw guardError(
+              'fn: ensures',
+              'whole params with a symbolic argument',
               '[metakit/fn] fn: ensures reads all of params with a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.',
             )
           }
@@ -503,33 +535,32 @@ const integerValued = (node: Node.Node): boolean =>
       check => check.at.length === 0 && isIntCheck(check),
     ))
 
+const guardedInteger = (value: Node.Node): ReadonlyArray<Node.Node> =>
+  integerValued(value) ? [] : integerConditions(value)
+
+const deferredInteger = (value: Node.Node): ReadonlyArray<Node.Node> => {
+  if (isAlwaysInteger(value)) return []
+  throw new UnstatedCheck('effect/schema/isInt')
+}
+
 const planConditions = (
   plan: ReturnType<typeof guardPlan>,
   target: Node.Node,
   contract: string,
-  stored: boolean,
+  integer: (value: Node.Node) => ReadonlyArray<Node.Node>,
 ): ReadonlyArray<Node.Node> => {
   try {
     return plan.conditions(
       target,
       {
         project: substituteSelf,
-        integer: value => {
-          if (stored) {
-            if (isAlwaysInteger(value)) return []
-            throw new UnstatedGuard('effect/schema/isInt')
-          }
-          if (integerValued(value)) return []
-          return integerConditions(value)
-        },
+        integer,
       },
       [],
     )
   } catch (error) {
-    if (!(error instanceof UnstatedGuard)) throw error
-    throw new UnstatedGuard(
-      `[metakit/fn] ${contract}: the guarded call cannot state the check ${error.message}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
-    )
+    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error
+    throw new UnstatedGuard({ contract, check: error.message })
   }
 }
 
@@ -582,16 +613,24 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
   ): ExprType<MergedArgEnv<Args>, ReturnCarrier<R>> =>
     wrap(substituteArgs(parts.body.node, paramNames, args, optionalNames))
 
-  const callSymbolic = <Args extends GuardedArgInputs<P>>(
-    args: Args,
-  ): ExprType<MergedArgEnv<Args>, R> => {
-    const stored = storedGuardInputs in args
+  const buildCall = (
+    args: Readonly<Record<string, unknown>>,
+    prepare: (
+      node: Node.Node,
+      parameter: (typeof paramPlans)[number],
+    ) => Option.Option<{ readonly node: Node.Node; readonly needsGuard: boolean }>,
+    integer: (value: Node.Node) => ReadonlyArray<Node.Node>,
+  ): Node.Node => {
     const argValues = new Map<string, unknown>(Object.entries(args))
     const argNodes = new Map<string, Node.Node>()
     const omittedParams = new Set<string>()
     const conditions: Array<GuardCondition> = []
-    for (const { name, decode, needsDecoding, optional, plan } of paramPlans) {
-      if (!argValues.has(name)) {
+    for (const parameter of paramPlans) {
+      const { name, needsDecoding, optional, plan } = parameter
+      const arg = argValues.has(name)
+        ? prepare(toNode<never, unknown>(argValues.get(name)), parameter)
+        : Option.none()
+      if (Option.isNone(arg)) {
         if (optional) {
           omittedParams.add(name)
           argNodes.set(name, Node.Lit({ value: null }))
@@ -599,25 +638,26 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
         }
         throw new Error(`[metakit/fn] missing argument "${name}"`)
       }
-      const argNode = toNode<never, unknown>(argValues.get(name))
-      if (!stored && Node.$is('Lit')(argNode)) {
-        argNodes.set(name, Node.Lit({ value: decode(argNode.value) }))
-        continue
-      }
+      const { node: argNode, needsGuard } = arg.value
       argNodes.set(name, argNode)
+      if (!needsGuard) continue
       const contract = `fn: param ${name}`
       if (needsDecoding) {
-        throw new UnstatedGuard(
+        throw guardError(
+          contract,
+          'decoding a symbolic argument',
           `[metakit/fn] ${contract}: the guarded call cannot decode a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
         )
       }
       if (optional && !plan.admitsExplicitNull) {
-        throw new UnstatedGuard(
+        throw guardError(
+          contract,
+          'distinguishing explicit null from absence',
           `[metakit/fn] ${contract}: the guarded call cannot distinguish an explicit null from absence for an optional parameter; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
         )
       }
       const before = conditions.length
-      for (const cond of planConditions(plan, argNode, contract, stored)) {
+      for (const cond of planConditions(plan, argNode, contract, integer)) {
         conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })
       }
       if (!optional && !plan.nullable) {
@@ -654,7 +694,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
       const contract = `fn: ${ob.kind === 'param' ? 'param' : 'returns'} (${ob.label})`
       const obPlan = obligationPlans[index]!
       if (Option.isSome(obPlan)) {
-        for (const cond of planConditions(obPlan.value, obExpr, contract, stored)) {
+        for (const cond of planConditions(obPlan.value, obExpr, contract, integer)) {
           conditions.push({ cond: wrapWhen(cond), contract })
         }
         if (!obPlan.value.nullable) {
@@ -670,7 +710,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
     }
 
     if (Option.isSome(returnPlan)) {
-      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {
+      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {
         conditions.push({ cond, contract: 'fn: returns' })
       }
       if (!returnPlan.value.nullable) {
@@ -685,7 +725,45 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
       })
     }
 
-    return wrap(guardedBy(conditions, subBody))
+    return guard(conditions, subBody)
+  }
+
+  const callSymbolic = <Args extends GuardedArgInputs<P>>(
+    args: Args,
+  ): ExprType<MergedArgEnv<Args>, R> =>
+    wrap(
+      buildCall(
+        args,
+        (node, { decode }) =>
+          Option.some(
+            Node.$is('Lit')(node)
+              ? { node: Node.Lit({ value: decode(node.value) }), needsGuard: false }
+              : { node, needsGuard: true },
+          ),
+        guardedInteger,
+      ),
+    )
+
+  const deferred = <Args extends DeferredArgs<P>>(
+    args: Args,
+  ): Result.Result<ExprType<MergedArgEnv<Args>, R>, UnstatedGuard> => {
+    try {
+      return Result.succeed(
+        wrap(
+          buildCall(
+            args,
+            (node, { optional }) =>
+              optional && Node.$is('Lit')(node) && node.value === null
+                ? Option.none()
+                : Option.some({ node, needsGuard: true }),
+            deferredInteger,
+          ),
+        ),
+      )
+    } catch (error) {
+      if (error instanceof UnstatedGuard) return Result.fail(error)
+      throw error
+    }
   }
 
   const precondition = <Args extends ArgInputs<P>>(
@@ -851,6 +929,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
         ],
       }),
     bare,
+    deferred,
     precondition,
     run,
     runChecked,

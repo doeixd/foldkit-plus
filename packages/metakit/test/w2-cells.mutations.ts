@@ -60,12 +60,12 @@ export default [
     name: 'the guarded call drops the literal condition',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: '      compare(inOp, target, candidates),\n',
         replace: '',
       },
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: '      ? target => [compare(isOp, target, ast.literal)]',
         replace: '      ? () => []',
       },
@@ -77,8 +77,8 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '    if (integerValued(value)) return []\n',
-        replace: '    return []\n',
+        find: '  integerValued(value) ? [] : integerConditions(value)',
+        replace: '  []',
       },
     ],
     tests: guard,
@@ -98,7 +98,7 @@ export default [
     name: 'the guarded call drops a tagged union member’s checks',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: '      compare(inOp, tag, values),\n      ...members.flatMap',
         replace: '      compare(inOp, tag, values),\n      ...members.slice(0, 0).flatMap',
       },
@@ -109,8 +109,8 @@ export default [
     name: 'the guarded call no longer throws on a check it cannot state',
     edits: [
       {
-        file: '../src/ops/guard.ts',
-        find: '      if (unread !== undefined) throw new UnstatedGuard(unread.describe, at)\n',
+        file: '../src/fnGuardPlan.ts',
+        find: '      if (unread !== undefined) throw new UnstatedCheck(unread.describe, at)\n',
         replace: '',
       },
     ],

@@ -5,6 +5,17 @@ const tests = ['packages/metakit/test/derivedOperation.test.ts']
 
 export default [
   {
+    name: 'Operation.expandDerived treats an own-null argument as absence',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: "          derivedOp.descriptor.nulls === 'own' &&",
+        replace: '          false &&',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'Operation.derived skips missing args check',
     edits: [
       {
@@ -20,8 +31,8 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '    return wrap(guardedBy(conditions, subBody))',
-        replace: '    return wrap(stored ? subBody : guardedBy(conditions, subBody))',
+        find: '    return guard(conditions, subBody)',
+        replace: '    return integer === deferredInteger ? subBody : guard(conditions, subBody)',
       },
     ],
     tests,
@@ -79,7 +90,8 @@ export default [
       {
         file: '../src/fn.ts',
         find: '    for (const [index, ob] of parts.obligations.entries()) {',
-        replace: '    for (const [index, ob] of (stored ? [] : parts.obligations).entries()) {',
+        replace:
+          '    for (const [index, ob] of (integer === deferredInteger ? [] : parts.obligations).entries()) {',
       },
     ],
     tests,
@@ -100,9 +112,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: "for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
+        find: "for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
         replace:
-          "for (const cond of stored ? [] : planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
+          "for (const cond of integer === deferredInteger ? [] : planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
       },
     ],
     tests,
@@ -114,7 +126,7 @@ export default [
         file: '../src/fn.ts',
         find: 'conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })',
         replace:
-          'if (!stored) conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })',
+          'if (integer !== deferredInteger) conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })',
       },
     ],
     tests,
@@ -124,9 +136,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '    if (!(error instanceof UnstatedGuard)) throw error\n    throw new UnstatedGuard(',
+        find: '    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error\n    throw new UnstatedGuard(',
         replace:
-          "    if (!(error instanceof UnstatedGuard)) throw error\n    if (stored && error.message !== 'effect/schema/isInt') return []\n    throw new UnstatedGuard(",
+          "    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error\n    if (integer === deferredInteger && error.message !== 'effect/schema/isInt') return []\n    throw new UnstatedGuard(",
       },
     ],
     tests,

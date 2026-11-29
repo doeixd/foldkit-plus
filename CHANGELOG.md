@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/fn`: a guarded symbolic call now throws the exported `UnstatedGuard` with `contract` and `check` fields when it cannot express a check. Use `f.deferred(args)` to pass an expression for every parameter and handle that error as a `Result` failure. Pass `Expr.lit(null)` for an absent optional parameter. `Fn.guard` builds the guard node and `Fn.guardOf` recognizes its shape.
+- `@doeixd/metakit/operation`: `AnyDerivedOperation.definition` exposes the body. Keep the concrete derived operation's type to call its definition or use `Operation.expandDerived` to expand an expression.
 - `@doeixd/metakit/build`: import `Facts` and use `Facts.fractionBesideInteger(node)` in place of the flat `fractionBesideInteger(node)` export. `Facts` also exposes the term, Schema and value queries shared by MetaKit readers.
 - `@doeixd/metakit`: the interval and zone checker has its own entry, `@doeixd/metakit/abstract`, and `.` no longer exports `Abstract`, `Interval`, `Zone` or `ZERO`. Change `import { Abstract } from '@doeixd/metakit'` to `import { Abstract } from '@doeixd/metakit/abstract'` (`foldkit-plus/metakit/abstract` for the forwarded name). `Abstract` also exports `ordered`, `Slice`, `SAFE` and `noCandidate`, which `/policy` and `/prove` read.
 - `@doeixd/metakit/conformance`, `@doeixd/metakit/artifact`, `@doeixd/metakit/operation`: `coreOps`, `isCoreOpId` and `applyForeign` are no longer exported from where they were. Import them from `@doeixd/metakit/build`, which also exports `coreArity`, `matchArm`, `normalizeRead`, `formatValue`, `EnvOfInput`, `ValueOfInput` and `NullOf`.

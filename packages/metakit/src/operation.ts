@@ -7,13 +7,12 @@
  * descriptor. Evaluation checks arguments and results against the declared
  * Schemas so every claim's domain is enforced at run time.
  */
-import { Equal, Option, Result, Schema, SchemaAST } from 'effect'
-import type { Fn, ParamSchemas } from './fn.js'
+import { Equal, Option, Record, Result, Schema, SchemaAST } from 'effect'
+import type { Fn, ParamSchemas, UnstatedGuard } from './fn.js'
 import * as Node from './node.js'
 import { orOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput, type NullOf } from './build.js'
 import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
-import { storedGuardInputs, UnstatedGuard } from './ops/guard.js'
 import { cannotRefuse, isFiniteNumber, present } from './ops/kind.js'
 import { isNullOp } from './ops/null.js'
 import { readsOfNode } from './ops/reads.js'
@@ -680,6 +679,9 @@ export type OrderedParamSchemas<
 
 const parameterSchema: unique symbol = Symbol('metakit/operation/parameterSchema')
 const positionalOrder: unique symbol = Symbol('metakit/operation/positionalOrder')
+const expandDeferred: unique symbol = Symbol('metakit/operation/expandDeferred')
+
+type DeferredExpansion = (args: ReadonlyArray<Node.Node>) => Result.Result<Node.Node, UnstatedGuard>
 
 type ParameterReference<S extends Schema.Top> = { readonly [parameterSchema]: S }
 type ParameterReferences<P extends ParamSchemas> = {
@@ -707,6 +709,7 @@ export interface DerivedOperation<
 > extends Operation<Id, V, Args, R, N, C> {
   readonly definition: Fn<P, FR>
   readonly [positionalOrder]: ReadonlyArray<string>
+  readonly [expandDeferred]: DeferredExpansion
   /** Canonical JS implementation that checks the function's contracts. */
   readonly implementation: Implementation<Operation<Id, V, Args, R, N, C>>
 }
@@ -714,11 +717,10 @@ export interface DerivedOperation<
 /** Any `DerivedOperation`, regardless of its concrete signature. */
 export interface AnyDerivedOperation extends AnyOperation {
   readonly definition: {
-    (args: never): Expr<never, unknown>
-    readonly bare: (args: never) => Expr<never, unknown>
     readonly body: Expr<never, unknown>
   }
   readonly [positionalOrder]: ReadonlyArray<string>
+  readonly [expandDeferred]: DeferredExpansion
   readonly implementation: Implementation
 }
 
@@ -826,9 +828,22 @@ export const derived = <
     ...(spec.foreign === undefined ? {} : { requires: spec.foreign }),
   }
 
+  const positions = new Map(order.map((name, index) => [name, index]))
+  const expand: DeferredExpansion = nodes =>
+    Result.map(
+      definition.deferred(
+        Record.map<keyof P & string, Schema.Top, Expr<never, unknown>>(
+          definition.params,
+          (_, name) => wrap(nodes[positions.get(name)!]!),
+        ),
+      ),
+      expr => expr.node,
+    )
+
   return Object.assign(op, {
     definition,
     [positionalOrder]: order,
+    [expandDeferred]: expand,
     implementation,
   })
 }
@@ -931,6 +946,19 @@ export const expandDerived = <Env, A>(
             `[metakit] Operation.expandDerived: "${key}" expected ${order.length} argument(s), got ${expandedArgs.length}`,
           )
         }
+        // A deferred call takes a literal null as absence for an optional parameter.
+        // An own-null operation passes that value to its implementation as a present key.
+        if (
+          derivedOp.descriptor.nulls === 'own' &&
+          expandedArgs.some(
+            (arg, index) =>
+              Node.$is('Lit')(arg) &&
+              arg.value === null &&
+              SchemaAST.isOptional(derivedOp.descriptor.args[index]!.ast),
+          )
+        ) {
+          return Node.Call({ op, args: expandedArgs })
+        }
         const riskyReads: Array<Node.Node> = []
         for (const [index, arg] of expandedArgs.entries()) {
           if (cannotRefuse(arg)) continue
@@ -940,20 +968,11 @@ export const expandDerived = <Env, A>(
             return Node.Call({ op, args: expandedArgs })
           }
         }
-        const argRecord = {
-          ...Object.fromEntries(order.map((name, index) => [name, wrap(expandedArgs[index]!)])),
-          [storedGuardInputs]: true,
-        }
-        let inlined: Node.Node
-        try {
-          inlined = derivedOp.definition(argRecord as never).node
-        } catch (error) {
-          if (!(error instanceof UnstatedGuard)) throw error
-          return Node.Call({ op, args: expandedArgs })
-        }
+        const inlined = derivedOp[expandDeferred](expandedArgs)
+        if (Result.isFailure(inlined)) return Node.Call({ op, args: expandedArgs })
         const nextActive = new Set(active)
         nextActive.add(key)
-        const guardedBody = expandNode(inlined, nextActive)
+        const guardedBody = expandNode(inlined.success, nextActive)
         if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {
           return Node.Call({ op, args: expandedArgs })
         }

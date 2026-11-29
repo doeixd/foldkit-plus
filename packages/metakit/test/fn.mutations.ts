@@ -3,6 +3,50 @@
  */
 export default [
   {
+    name: 'fn: guard uses the success label for a failed contract named ok',
+    edits: [
+      {
+        file: '../src/fnGuard.ts',
+        find: "(contract === 'ok' ? 'pass' : 'ok')",
+        replace: "'ok'",
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: guardOf accepts a match with a fallback',
+    edits: [
+      {
+        file: '../src/fnGuard.ts',
+        find: ' || Option.isSome(node.otherwise)',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: deferred throws the unstated guard',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: '      if (error instanceof UnstatedGuard) return Result.fail(error)',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: deferred forgets that null names an absent optional argument',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: "optional && Node.$is('Lit')(node) && node.value === null",
+        replace: 'false',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
     name: 'fn: keep a body that reads the element of a fold it is not inside',
     edits: [
       {

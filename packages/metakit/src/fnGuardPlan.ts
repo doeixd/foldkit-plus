@@ -1,88 +1,16 @@
-/**
- * Shared contract guard built from existing kernel nodes (`Match`, `If`,
- * `null.coalesce`): refuses `unmatched` naming the violated contract whenever
- * a guard condition evaluates to `false` or `null`, and lowers to a SQL `CASE`
- * with no `ELSE` so failed guards yield `NULL`.
- */
 import { Option, Schema, SchemaAST } from 'effect'
-import { rulesOfExact, type UnreadCheck } from '../expr.js'
-import * as Node from '../node.js'
-import { optionInner } from '../path.js'
-import { bodyOf, rowsOver } from './arr.js'
-import { andOp, notOp } from './bool.js'
-import { toNode, wrap } from './core.js'
-import { remOp } from './divRem.js'
-import { inOp, isOp } from './eq.js'
-import { present as presentAst } from './kind.js'
-import { coalesceOp, isNullOp } from './null.js'
-import { lteOp } from './ord.js'
-import { startsWithOp } from './str.js'
-
-// Operation arguments are stored values, so expansion guards literals at evaluation time.
-export const storedGuardInputs = Symbol('metakit/storedGuardInputs')
-
-/** One condition guarding an expression, paired with the contract label named in its refusal. */
-export interface GuardCondition {
-  readonly cond: Node.Node
-  readonly contract: string
-}
-
-/** A single contract guard built by `guardedBy`, recognised for SQL lowering. */
-export interface GuardedNode {
-  readonly cond: Node.Node
-  readonly contract: string
-  readonly body: Node.Node
-}
-
-/**
- * Wrap `body` in nested fallback-free `Match` guards for each condition in
- * order. A condition evaluating to `false` or `null` refuses `unmatched` with
- * `contract` in its detail; a refused condition propagates its refusal.
- */
-export const guardedBy = (conditions: ReadonlyArray<GuardCondition>, body: Node.Node): Node.Node =>
-  conditions.reduceRight<Node.Node>(
-    (acc, { cond, contract }) =>
-      Node.Match({
-        on: Node.If({
-          cond: Node.Call({ op: coalesceOp, args: [cond, Node.Lit({ value: false })] }),
-          then: Node.Lit({ value: 'ok' }),
-          otherwise: Node.Lit({ value: contract }),
-        }),
-        cases: [['ok', acc]],
-        otherwise: Option.none(),
-      }),
-    body,
-  )
-
-/** Recognise a contract guard node built by `guardedBy`. */
-export const matchGuard = (node: Node.Node): Option.Option<GuardedNode> => {
-  if (!Node.$is('Match')(node) || Option.isSome(node.otherwise) || node.cases.length !== 1) {
-    return Option.none()
-  }
-  const [label, body] = node.cases[0]!
-  if (label !== 'ok' || !Node.$is('If')(node.on)) return Option.none()
-  const { cond: ifCond, then, otherwise } = node.on
-  if (
-    !Node.$is('Lit')(then) ||
-    then.value !== 'ok' ||
-    !Node.$is('Lit')(otherwise) ||
-    typeof otherwise.value !== 'string' ||
-    otherwise.value === 'ok'
-  ) {
-    return Option.none()
-  }
-  if (
-    !Node.$is('Call')(ifCond) ||
-    Node.isForeign(ifCond.op) ||
-    ifCond.op.id !== 'null.coalesce' ||
-    ifCond.args.length !== 2
-  ) {
-    return Option.none()
-  }
-  const fallback = ifCond.args[1]!
-  if (!Node.$is('Lit')(fallback) || fallback.value !== false) return Option.none()
-  return Option.some({ cond: ifCond.args[0]!, contract: otherwise.value, body })
-}
+import { rulesOfExact, type UnreadCheck } from './expr.js'
+import * as Node from './node.js'
+import { bodyOf, rowsOver } from './ops/arr.js'
+import { andOp, notOp } from './ops/bool.js'
+import { toNode, wrap } from './ops/core.js'
+import { remOp } from './ops/divRem.js'
+import { inOp, isOp } from './ops/eq.js'
+import { present as presentAst } from './ops/kind.js'
+import { isNullOp } from './ops/null.js'
+import { lteOp } from './ops/ord.js'
+import { startsWithOp } from './ops/str.js'
+import { optionInner } from './path.js'
 
 const selfAt = (segments: ReadonlyArray<string>): Node.Node =>
   Node.Path({ segments, ast: Option.none() })
@@ -123,7 +51,7 @@ interface GuardPlan {
   readonly conditions: Conditions
 }
 
-export class UnstatedGuard extends Error {
+export class UnstatedCheck extends Error {
   constructor(check: string, at: ReadonlyArray<string> = []) {
     super(at.length === 0 ? check : `${check} at .${at.join('.')}`)
   }
@@ -132,7 +60,7 @@ export class UnstatedGuard extends Error {
 const unsupported =
   (check: string): Conditions =>
   (_, __, at) => {
-    throw new UnstatedGuard(check, at)
+    throw new UnstatedCheck(check, at)
   }
 
 const compare = (op: typeof isOp | typeof inOp, target: Node.Node, value: unknown): Node.Node =>
@@ -338,15 +266,15 @@ const shapeConditions = (
     }))
     return (target, terms, at) => {
       if (!taggedMember && fields.length > 0 && !nodeFitsType(target, 'object')) {
-        throw new UnstatedGuard('object type', at)
+        throw new UnstatedCheck('object type', at)
       }
       return fields.flatMap(({ name, plan, optional }) => {
-        if (typeof name !== 'string') throw new UnstatedGuard('symbol key', at)
+        if (typeof name !== 'string') throw new UnstatedCheck('symbol key', at)
         if (!optional && plan.nullable) {
-          throw new UnstatedGuard('presence of a required nullable field', [...at, name])
+          throw new UnstatedCheck('presence of a required nullable field', [...at, name])
         }
         if (optional && !plan.admitsExplicitNull) {
-          throw new UnstatedGuard('null for an optional field', [...at, name])
+          throw new UnstatedCheck('null for an optional field', [...at, name])
         }
         const field = terms.project(selfAt([name]), target, name)
         const rules = plan.conditions(field, terms, [...at, name])
@@ -422,7 +350,7 @@ const planAst = (ast: SchemaAST.AST, taggedMember = false): GuardPlan => {
     nullable: admitsNull(ast),
     admitsExplicitNull: admitsExplicitNull(ast),
     conditions: (target, terms, at) => {
-      if (unread !== undefined) throw new UnstatedGuard(unread.describe, at)
+      if (unread !== undefined) throw new UnstatedCheck(unread.describe, at)
       return [
         ...exact.rules.map(rule => terms.project(rule.expr.node, target, at.at(-1) ?? 'value')),
         ...shape(target, terms, at),

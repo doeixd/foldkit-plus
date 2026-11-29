@@ -327,20 +327,8 @@ const inspect = (source: ts.SourceFile, report: (target: string, name: string) =
 
 // Remove each exception as its source changes in W3.
 const allowlist = [
-  'fn.ts → ops/guard.ts: GuardCondition', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: UnstatedGuard', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: allowNull', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: conjoin', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: guardPlan', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: guardedBy', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: integerConditions', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: isIntCheck', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: isNotNullNode', // B4 · move contract guards
-  'fn.ts → ops/guard.ts: storedGuardInputs', // B4 · move contract guards
-  'operation.ts → ops/guard.ts: UnstatedGuard', // B4 · move contract guards
-  'operation.ts → ops/guard.ts: storedGuardInputs', // B4 · move contract guards
-  'operationChecks.ts → ops/laws.ts: issueForeignEvidence', // B4 · foreign evidence
-  'sqlLowering.ts → ops/guard.ts: matchGuard', // B4 · move contract guards
+  // Conformance mints opaque evidence for kernel rewrite policy. Rows 34 and 52 do not assign this boundary.
+  'operationChecks.ts → ops/laws.ts: issueForeignEvidence',
 ] as const
 
 test('MetaKit source modules use the public kernel and entry exports without hidden state', () => {

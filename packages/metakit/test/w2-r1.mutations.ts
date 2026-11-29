@@ -6,7 +6,7 @@ export default [
     name: 'the guard drops tagged union membership',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: '      compare(inOp, tag, values),\n',
         replace: '',
       },
@@ -17,7 +17,7 @@ export default [
     name: 'the guard drops required field presence',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: '        return [isNotNullNode(field), ...rules]',
         replace: '        return rules',
       },
@@ -28,7 +28,7 @@ export default [
     name: 'the guard accepts a required nullable field it cannot check for presence',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: '        if (!optional && plan.nullable) {',
         replace: '        if (false && !optional && plan.nullable) {',
       },
@@ -39,7 +39,7 @@ export default [
     name: 'the guard drops the element fold',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: "      return [rowsOver('every', target, { binder, where })]",
         replace: '      return []',
       },
@@ -50,7 +50,7 @@ export default [
     name: 'the guard ignores an unread element check',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: "          const rules = member.conditions(value, terms, [...at, '*'])",
         replace: '          const rules = []',
       },
@@ -62,9 +62,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: 'for (const cond of planConditions(plan, argNode, contract, stored)) {',
+        find: 'for (const cond of planConditions(plan, argNode, contract, integer)) {',
         replace:
-          'for (const cond of stored ? [] : planConditions(plan, argNode, contract, stored)) {',
+          'for (const cond of integer === deferredInteger ? [] : planConditions(plan, argNode, contract, integer)) {',
       },
     ],
     tests: expansion,
@@ -108,8 +108,8 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '        argNodes.set(name, Node.Lit({ value: decode(argNode.value) }))',
-        replace: '        decode(argNode.value)\n        argNodes.set(name, argNode)',
+        find: 'Node.Lit({ value: decode(node.value) })',
+        replace: '(decode(node.value), node)',
       },
     ],
     tests: guard,

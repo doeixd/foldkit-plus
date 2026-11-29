@@ -62,7 +62,7 @@ export default [
     name: 'D: parameter guard skips runtime primitive type check on Unknown path',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: "        : [Node.Call({ op: startsWithOp, args: [target, Node.Lit({ value: '' })] })]",
         replace: '        : []',
       },
@@ -73,7 +73,7 @@ export default [
     name: 'D2: parameter guard allows unverified non-empty struct argument',
     edits: [
       {
-        file: '../src/ops/guard.ts',
+        file: '../src/fnGuardPlan.ts',
         find: "      if (!taggedMember && fields.length > 0 && !nodeFitsType(target, 'object')) {",
         replace:
           "      if (false && !taggedMember && fields.length > 0 && !nodeFitsType(target, 'object')) {",

@@ -166,6 +166,23 @@ it('lowers expanded result and argument guards to SQL in both dialects', async (
   }
 }, 30_000)
 
+it('keeps an own-null call whose explicit null would become an omitted parameter', () => {
+  const definition = Fn.make({ n: Schema.optionalKey(Schema.Int) }, () => 2).returns(Schema.Int)
+  const OwnNull = Operation.derived({
+    id: 'test.ownNull',
+    version: 1,
+    definition,
+    args: p => [p.n],
+    nulls: 'own',
+  })
+  const foreign = Operation.implementations('own null', OwnNull.implementation)
+  const call = OwnNull(null)
+  const expanded = Operation.expandDerived(call, [OwnNull])
+  const original = Expr.evalResult(call, {}, { foreign })
+  expect(Result.isFailure(original)).toBe(true)
+  expect(Expr.evalResult(expanded, {}, { foreign })).toEqual(original)
+})
+
 it('keeps a call with an integer or custom check that rulesOfExact cannot discharge', () => {
   const fractionDefinition = Fn.make({ a: Schema.Int }, ({ a }) => Num.add(a, 0.5)).returns(
     Schema.Int,

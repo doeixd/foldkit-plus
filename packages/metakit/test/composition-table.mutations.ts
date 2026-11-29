@@ -102,9 +102,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: "for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
+        find: "for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
         replace:
-          "for (const cond of stored ? [] : planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
+          "for (const cond of integer === deferredInteger ? [] : planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
       },
     ],
     tests,

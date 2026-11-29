@@ -8,7 +8,7 @@
  * with its own column and bind strategy.
  */
 import { Data, Option, Result, SchemaAST } from 'effect'
-import { matchGuard } from './ops/guard.js'
+import { guardOf } from './fnGuard.js'
 import { isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import {
   cannotRefuse,
@@ -220,7 +220,7 @@ const isNullGuardDisjunction = (left: Node.Node, right: Node.Node): boolean => {
 const unwrapGuardBody = (node: Node.Node): Node.Node => {
   let current = node
   for (;;) {
-    const guard = matchGuard(current)
+    const guard = guardOf(current)
     if (Option.isNone(guard)) return current
     current = guard.value.body
   }
@@ -399,7 +399,7 @@ const mayRefuse = (node: Node.Node): boolean => {
 }
 
 const describeOperand = (node: Node.Node): string => {
-  const guard = matchGuard(node)
+  const guard = guardOf(node)
   if (Option.isSome(guard)) return `guarded call (${guard.value.contract})`
   return Node.$match(node, {
     Lit: ({ value }) => String(value),
@@ -696,7 +696,7 @@ const arithmeticRefusal = (
 /** Known refusal tests. An empty list means the term can only yield values or null. */
 const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<RefusalChecks> => {
   if (!mayRefuse(node)) return known()
-  const guard = matchGuard(node)
+  const guard = guardOf(node)
   if (Option.isSome(guard)) {
     const { cond, body } = guard.value
     const check = refusedSql(cond, ctx)
@@ -1528,7 +1528,7 @@ const lowerExpression = (
           ),
         ),
       Match: matchNode => {
-        const guard = matchGuard(matchNode)
+        const guard = guardOf(matchNode)
         if (Option.isSome(guard)) {
           const { cond, body } = guard.value
           if (ctx.covered) {
