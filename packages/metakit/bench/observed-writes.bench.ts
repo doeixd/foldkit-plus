@@ -1,5 +1,6 @@
 import { Schema } from 'effect'
 import { Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import { test } from 'vitest'
 
 const State = Schema.Struct({ count: Schema.Int })
@@ -17,5 +18,5 @@ test('evaluate a scalar write', async ({ bench }) => {
 
 test('evaluate and observe a scalar write', async ({ bench }) => {
   await bench('evaluate and observe a scalar write', () =>
-    Transition.stepObserved(Add, state, input)).run()
+    Machine.stepObserved(Add, state, input)).run()
 })

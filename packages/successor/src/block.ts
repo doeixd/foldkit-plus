@@ -1,6 +1,6 @@
 import { Data, Option, Result, Schema } from 'effect'
-import { Path, Transition } from '@doeixd/metakit'
-import type { Machine } from '@doeixd/metakit/machine'
+import { Path } from '@doeixd/metakit'
+import type { Machine, ObservedWrite } from '@doeixd/metakit/machine'
 
 type Transitions = Readonly<Record<string, unknown>>
 
@@ -49,7 +49,7 @@ export class StaleTarget extends Data.TaggedError('SuccessorStaleTarget')<{
 
 export interface Observed<State> {
   readonly state: State
-  readonly writes: ReadonlyArray<Transition.ObservedWrite>
+  readonly writes: ReadonlyArray<ObservedWrite>
 }
 
 export interface ChildStep<Row, Output> extends Observed<Row> {

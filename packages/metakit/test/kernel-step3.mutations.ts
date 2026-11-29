@@ -255,8 +255,8 @@ export default [
     transitionTests,
     'a patch is declared to write the whole list',
     transition,
-    '? way.set.map(([field]) => [...target, Path.EVERY, field])',
-    '? [target]',
+    'return patchedFields(write)?.map(([field]) => [...target, Path.EVERY, field]) ?? [target]',
+    'return [target]',
   ),
   mutation(
     transitionTests,

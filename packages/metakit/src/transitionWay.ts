@@ -6,6 +6,7 @@ import { isNotOp, isOp } from './ops/eq.js'
 import { addOp } from './ops/num.js'
 import type { WayOfWriting } from './ops/ways.js'
 import type { WriteEquation } from './transition.js'
+import { readsList, readsTargetOf } from './transitionPatch.js'
 
 /** The shape of a write's value, with the operands used by the write laws. */
 export type Way = Data.TaggedEnum<{
@@ -43,9 +44,6 @@ const keyOf = (node: Node.Node, binder: Node.Binder): string | undefined =>
   Node.$is('Path')(node) && node.bound === binder && node.segments.length === 1
     ? node.segments[0]
     : undefined
-
-const readsList = (rows: Node.Rows, readsTarget: (node: Node.Node) => boolean): boolean =>
-  Node.RowsOver.$is('List')(rows.over) && readsTarget(rows.over.list)
 
 const appendParts = ([, first, ...fields]: ReadonlyArray<Node.Node>): ReadonlyArray<Node.Node> =>
   fields.length === 0 && first !== undefined ? [first] : fields
@@ -132,13 +130,7 @@ export const wayOf = (write: Write): Way => {
 }
 
 const recognise = ({ target, value }: Write): Way => {
-  const readsTarget = (node: Node.Node): boolean =>
-    Node.$is('Path')(node) &&
-    node.bound === undefined &&
-    node.segments.length === target.length + 1 &&
-    node.segments[0] === 'state' &&
-    target.every((segment, index) => node.segments[index + 1] === segment)
-
+  const readsTarget = readsTargetOf(target)
   const { node } = value
   if (Node.$is('Call')(node)) {
     const { op, args } = node

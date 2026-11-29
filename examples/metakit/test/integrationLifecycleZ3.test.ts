@@ -116,26 +116,24 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
       ],
     }
     const noopPatch = Result.getOrThrow(
-      Transition.stepObserved(BumpMatching, initial, { tag: 'missing' }),
+      Machine.stepObserved(BumpMatching, initial, { tag: 'missing' }),
     )
     expect(noopPatch.state).toBe(initial)
     expect(noopPatch.writes).toEqual([])
 
     const noopRemove = Result.getOrThrow(
-      Transition.stepObserved(RemoveMatching, initial, { tag: 'missing' }),
+      Machine.stepObserved(RemoveMatching, initial, { tag: 'missing' }),
     )
     expect(noopRemove.state).toBe(initial)
     expect(noopRemove.writes).toEqual([])
 
     const noopMove = Result.getOrThrow(
-      Transition.stepObserved(MoveRow, initial, { id: 1, toIndex: 0 }),
+      Machine.stepObserved(MoveRow, initial, { id: 1, toIndex: 0 }),
     )
     expect(noopMove.state).toBe(initial)
     expect(noopMove.writes).toEqual([])
 
-    const moved = Result.getOrThrow(
-      Transition.stepObserved(MoveRow, initial, { id: 2, toIndex: 0 }),
-    )
+    const moved = Result.getOrThrow(Machine.stepObserved(MoveRow, initial, { id: 2, toIndex: 0 }))
     expect(moved.state.rows.map(r => r.id)).toEqual([2, 1])
     expect(moved.writes.length).toBeGreaterThan(0)
   })

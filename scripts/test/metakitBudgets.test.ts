@@ -21,13 +21,23 @@ const manifest: Manifest = JSON.parse(
 )
 
 /** Brotli bytes of what a page loads, and each kept module's minified length. */
-const measure = async (root: string, page: string, entry: string) => {
+const measure = async (
+  root: string,
+  page: string,
+  entry: string,
+  aliases: Readonly<Record<string, string>> = {},
+) => {
   writeFileSync(join(root, 'page.ts'), page)
   const result = await buildPage({
     configFile: false,
     logLevel: 'silent',
     root,
-    resolve: { alias: [{ find: 'pkg', replacement: entry }] },
+    resolve: {
+      alias: [
+        { find: 'pkg', replacement: entry },
+        ...Object.entries(aliases).map(([find, replacement]) => ({ find, replacement })),
+      ],
+    },
     build: {
       write: false,
       minify: true,
@@ -175,6 +185,24 @@ test('the cold step floor: decoding one stored state and running one transition 
   expect(modules.some(({ id }) => id.includes('/dist/transition.js'))).toBe(true)
   expect(modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
   expect(schema.modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
+  // Naming a write's way is tooling's job; a page that only steps never loads it (row 51).
+  expect(modules.map(({ id }) => id).filter(id => id.includes('/dist/transitionWay.'))).toEqual([])
   expect(brotli).toBeLessThanOrEqual(coldStepCeiling)
   expect(brotli - schema.brotli).toBeLessThanOrEqual(coldStepShareCeiling)
+}, 120_000)
+
+test('a page that builds a Machine holds no module that names a write’s way', async () => {
+  const page = [
+    `import { Schema } from 'effect'`,
+    `import { Transition } from 'pkg'`,
+    `import * as Machine from 'machine'`,
+    `const State = Schema.Struct({ n: Schema.Int })`,
+    `const Add = Transition.make({ state: State, input: Schema.Struct({ by: Schema.Int }), apply: ({ state, input }) => [Transition.add(state.n, input.by)] })`,
+    `export const machine = Machine.make({ state: State, transitions: { Add } })`,
+  ].join('\n')
+  const { modules } = await measure(root, page, index, {
+    machine: join(dirname(index), manifest.exports['./machine']!.import.replace('./dist/', '')),
+  })
+  expect(modules.some(({ id }) => id.includes('/dist/machine.js'))).toBe(true)
+  expect(modules.filter(({ id }) => id.includes('/dist/transitionWay.'))).toEqual([])
 }, 120_000)

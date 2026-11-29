@@ -25,7 +25,7 @@ import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor, StatePath } from './path.js'
 import type { ReaderOptions } from './expr.js'
-import { Way, wayOf } from './transitionWay.js'
+import { patchedFields } from './transitionPatch.js'
 
 export { can } from './can.js'
 export { assertLiftablePath, lift } from './transitionLift.js'
@@ -444,91 +444,9 @@ const accepts = (schema: Schema.Top): ((value: unknown) => boolean) => {
   return accept
 }
 
-type StepResult<State, Emit> = { readonly state: State; readonly emitted: ReadonlyArray<Emit> }
-
-/** An observed change under a state path. A keyed field names the domain key, not a list index. */
-export type ObservedWrite =
-  | { readonly kind: 'path'; readonly path: ReadonlyArray<string> }
-  | { readonly kind: 'membership'; readonly path: ReadonlyArray<string> }
-  | {
-      readonly kind: 'keyed-field'
-      readonly path: ReadonlyArray<string>
-      readonly key: { readonly field: string; readonly value: string | number | boolean }
-      readonly field: string
-    }
-
-const readMember = (row: object, key: string): unknown =>
-  Object.hasOwn(row, key) ? Path.readable((row as Record<string, unknown>)[key]) : undefined
-
-/** A patch preserves element order, so each changed reference identifies the element it replaced. */
-const observePatch = <State>(
-  path: ReadonlyArray<string>,
-  key: string,
-  fields: ReadonlyArray<readonly [string, Node.Node]>,
-  before: State,
-  after: State,
-): ReadonlyArray<ObservedWrite> => {
-  const list = Path.make<State, unknown>(path)
-  const previous = Path.readable(Option.getOrUndefined(Path.get(list, before)))
-  const next = Path.readable(Option.getOrUndefined(Path.get(list, after)))
-  const whole = [{ kind: 'path', path }] as const
-  if (!Array.isArray(previous) || !Array.isArray(next) || previous.length !== next.length)
-    return whole
-  const keys = new Set<string | number | boolean>()
-  const changes: Array<ObservedWrite> = []
-  for (let at = 0; at < previous.length; at++) {
-    const prior: unknown = previous[at]
-    const updated: unknown = next[at]
-    if (Object.is(prior, updated)) continue
-    if (
-      typeof prior !== 'object' ||
-      prior === null ||
-      typeof updated !== 'object' ||
-      updated === null
-    )
-      return whole
-    const value = readMember(prior, key)
-    if (
-      (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') ||
-      !Object.is(value, readMember(updated, key)) ||
-      keys.has(value)
-    )
-      return whole
-    keys.add(value)
-    for (const [field] of fields) {
-      if (
-        Object.hasOwn(prior, field) !== Object.hasOwn(updated, field) ||
-        !Object.is(readMember(prior, field), readMember(updated, field))
-      ) {
-        changes.push({ kind: 'keyed-field', path, key: { field: key, value }, field })
-      }
-    }
-  }
-  return changes.length === 0 ? whole : changes
-}
-
-const observeWrite = <State>(
-  path: ReadonlyArray<string>,
-  way: Way,
-  before: State,
-  after: State,
-): ReadonlyArray<ObservedWrite> => {
-  const subtree = (): ReadonlyArray<ObservedWrite> => [{ kind: 'path', path }]
-  const membership = (): ReadonlyArray<ObservedWrite> => [{ kind: 'membership', path }]
-  return Way.$match(way, {
-    set: subtree,
-    add: subtree,
-    combine: subtree,
-    append: membership,
-    insert: membership,
-    remove: membership,
-    removeWhere: membership,
-    patch: ({ key, set }) => observePatch(path, key, set, before, after),
-    patchWhere: subtree,
-    include: membership,
-    exclude: membership,
-    move: membership,
-  })
+export type StepResult<State, Emit> = {
+  readonly state: State
+  readonly emitted: ReadonlyArray<Emit>
 }
 
 /**
@@ -551,29 +469,17 @@ export const step = <State, Input, Emit, Supplied>(
   ...args: SuppliedArgs<Supplied>
 ): Result.Result<StepResult<State, Emit>, Refused> => evaluateStep(transition, state, input, args)
 
-/** Run one step and return the observed state writes when it succeeds. */
-export const stepObserved = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
-  state: NoInfer<State>,
-  input: NoInfer<Input>,
-  ...args: SuppliedArgs<Supplied>
-): Result.Result<
-  StepResult<State, Emit> & { readonly writes: ReadonlyArray<ObservedWrite> },
-  Refused
-> => {
-  const writes: Array<ObservedWrite> = []
-  return Result.map(evaluateStep(transition, state, input, args, writes), result => ({
-    ...result,
-    writes,
-  }))
-}
-
-const evaluateStep = <State, Input, Emit, Supplied>(
+/** `step`, calling `onWrite` for each write that changed the state; `stepObserved` is its one caller. */
+export const evaluateStep = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   state: State,
   input: Input,
   [supplied, options]: SuppliedArgs<Supplied>,
-  observed?: Array<ObservedWrite>,
+  onWrite?: (
+    write: WriteEquation<State, Input, unknown, Supplied>,
+    before: State,
+    after: State,
+  ) => void,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const given = supplied ?? ({} as Supplied)
   const env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
@@ -623,10 +529,8 @@ const evaluateStep = <State, Input, Emit, Supplied>(
     const { target } = write
     const written = writeAt(nextState, target, value)
     if (Result.isFailure(written)) return Result.fail(written.failure)
-    if (observed !== undefined && !Object.is(nextState, written.success)) {
-      for (const change of observeWrite(target, wayOf(write), nextState, written.success))
-        observed.push(change)
-    }
+    if (onWrite !== undefined && !Object.is(nextState, written.success))
+      onWrite(write, nextState, written.success)
     nextState = written.success
   }
   return Result.succeed({ state: nextState, emitted })
@@ -704,10 +608,7 @@ export const writtenPaths = (
   write: Pick<WriteEquation<never, never, unknown, never>, 'target' | 'value'>,
 ): ReadonlyArray<ReadonlyArray<string>> => {
   const { target } = write
-  const way = wayOf(write)
-  return Way.$is('patch')(way) || Way.$is('patchWhere')(way)
-    ? way.set.map(([field]) => [...target, Path.EVERY, field])
-    : [target]
+  return patchedFields(write)?.map(([field]) => [...target, Path.EVERY, field]) ?? [target]
 }
 
 /** The nodes of a transition that read: its guard, each written value, and each emitted record. */

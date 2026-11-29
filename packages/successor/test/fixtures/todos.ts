@@ -122,7 +122,7 @@ export const toggle = (
   const fold = (candidate: Model): Observed<Model> => {
     const nextRow = Option.getOrThrow(rows.get(candidate, target.key)).model
     if (maintenance === 'incremental') {
-      return Result.getOrThrow(Transition.stepObserved(delta, candidate, nextRow.done))
+      return Result.getOrThrow(Machine.stepObserved(delta, candidate, nextRow.done))
     }
     const remaining = freshCount(candidate)
     return {
@@ -135,8 +135,7 @@ export const toggle = (
     parent,
     target,
     input: undefined,
-    update: (row, input) =>
-      Transition.stepObserved(rows.child.machine.transitions.Toggle, row, input),
+    update: (row, input) => Machine.stepObserved(rows.child.machine.transitions.Toggle, row, input),
     fold,
   })
 }
@@ -209,11 +208,11 @@ export const plan = define({
     },
     TodoRenamed: (parent, { target, label }) =>
       evolveTarget(parent, target, label, (row, input) =>
-        Transition.stepObserved(rows.child.machine.transitions.Rename, row, input),
+        Machine.stepObserved(rows.child.machine.transitions.Rename, row, input),
       ),
     TodoCompletionChanged: (parent, event) => {
       const next = evolveTarget(parent, event.target, event.done, (row, input) =>
-        Transition.stepObserved(rows.child.machine.transitions.ChangeDone, row, input),
+        Machine.stepObserved(rows.child.machine.transitions.ChangeDone, row, input),
       )
       if (next === parent) return parent
       const before = Option.getOrThrow(rows.get(parent, event.target.key)).model

@@ -28,7 +28,7 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     }
 
     const added = Result.getOrThrow(
-      Transition.stepObserved(AddItem, start, {
+      Machine.stepObserved(AddItem, start, {
         id: 'i1',
         sku: 'KB-75',
         unitPrice: usd(12_000),
@@ -41,7 +41,7 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     )
 
     const patched = Result.getOrThrow(
-      Transition.stepObserved(SetQuantity, added.state, { id: 'i1', qty: 3 }),
+      Machine.stepObserved(SetQuantity, added.state, { id: 'i1', qty: 3 }),
     )
     expect(patched.state.items[0]?.qty).toBe(3)
     expect(

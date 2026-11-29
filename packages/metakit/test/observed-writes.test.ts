@@ -1,5 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { Path, Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import { expect, it } from 'vitest'
 
 const Todo = Schema.Struct({ id: Schema.String, title: Schema.String, done: Schema.Boolean })
@@ -20,7 +21,7 @@ it('keeps no-op state writes empty and returns emitted records', () => {
     apply: ({ state }) => [Transition.set(state.remaining, state.remaining)],
     emits: ({ state }) => [Transition.emit('Counted', { remaining: state.remaining })],
   })
-  const result = Result.getOrThrow(Transition.stepObserved(Announce, fixture, {}))
+  const result = Result.getOrThrow(Machine.stepObserved(Announce, fixture, {}))
   expect(result.state).toBe(fixture)
   expect(result.writes).toEqual([])
   expect(result.emitted).toEqual([{ _tag: 'Counted', remaining: 2 }])
@@ -39,7 +40,7 @@ it('observes only the changed field of a keyed row after reordering and lifting'
   for (const rows of [fixture.rows, [...fixture.rows].reverse()]) {
     const state = { todos: { ...fixture, rows } }
     const result = Result.getOrThrow(
-      Transition.stepObserved(Lifted, state, { id: 'one', title: 'New' }),
+      Machine.stepObserved(Lifted, state, { id: 'one', title: 'New' }),
     )
     expect(result.writes).toEqual([
       {
@@ -60,10 +61,10 @@ it('distinguishes list membership from a write with conservative scope', () => {
     apply: ({ state, input }) => [Transition.insert(state.rows, input)],
   })
   const added = Result.getOrThrow(
-    Transition.stepObserved(Add, fixture, { id: 'three', title: 'Third', done: false }),
+    Machine.stepObserved(Add, fixture, { id: 'three', title: 'Third', done: false }),
   )
   expect(added.writes).toEqual([{ kind: 'membership', path: ['rows'] }])
-  const duplicate = Result.getOrThrow(Transition.stepObserved(Add, fixture, fixture.rows[0]!))
+  const duplicate = Result.getOrThrow(Machine.stepObserved(Add, fixture, fixture.rows[0]!))
   expect(duplicate.writes).toEqual([])
 
   let calls = 0
@@ -78,7 +79,7 @@ it('distinguishes list membership from a write with conservative scope', () => {
       return { rows: [], remaining: 0 }
     },
   })
-  expect(Result.getOrThrow(Transition.stepObserved(Clear, fixture, {})).writes).toEqual([
+  expect(Result.getOrThrow(Machine.stepObserved(Clear, fixture, {})).writes).toEqual([
     { kind: 'path', path: ['rows'] },
     { kind: 'path', path: ['remaining'] },
   ])
@@ -95,6 +96,6 @@ it('returns no successful delta when a later write is refused', () => {
     input: Empty,
     apply: ({ state }) => [Transition.set(state.count, 1), Transition.set(state.other.value, 4)],
   })
-  const result = Transition.stepObserved(Update, { count: 0, other: Option.some({ value: 0 }) }, {})
+  const result = Machine.stepObserved(Update, { count: 0, other: Option.some({ value: 0 }) }, {})
   expect(Result.isFailure(result) && result.failure.reason).toContain('inside the Option')
 })

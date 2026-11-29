@@ -46,11 +46,17 @@ export default [
     'Node.key(elementKey) !== byKey || valid.args.some(arg => Node.key(arg) !== byKey)',
     'valid.args.some(arg => Node.key(arg) !== byKey)',
   ),
-  edit(
-    'wayOf: a read of another state field counts as the target',
-    'target.every((segment, index) => node.segments[index + 1] === segment)',
-    'true',
-  ),
+  {
+    name: 'wayOf: a read of another state field counts as the target',
+    edits: [
+      {
+        file: '../src/transitionPatch.ts',
+        find: 'target.every((segment, index) => node.segments[index + 1] === segment)',
+        replace: 'true',
+      },
+    ],
+    tests,
+  },
   edit(
     'wayOf: a remove whose value reads the element stays broad',
     'if (key !== undefined && Option.isNone(Node.unbound(right)))',

@@ -108,7 +108,7 @@ Use paths from `state` as write targets. Use `Transition.pathsOf(stateSchema, in
 
 Use `Machine.intent` when the same control checks a transition and builds its message. The guard's `Verdict` is `Unknown` while it needs input. For a transition declared with `supplied: { now: Schema.Int }`, the host attaches the clock value by passing `{ ...message, supplied: { now } }` to `dispatch`. Dispatch checks the guard against the current state.
 
-`Transition.stepObserved(Withdraw, account, { amount: 500 })` returns `{ state, emitted, writes }` on success. A same-value assignment adds no entry to `writes`. Other entries name a state path, a list with changed membership, or a field of a keyed row. Lifted paths start at the parent state, and opaque writes report the whole subtree they write.
+`Machine.stepObserved(Withdraw, account, { amount: 500 })` returns `{ state, emitted, writes }` on success. A same-value assignment adds no entry to `writes`. Other entries name a state path, a list with changed membership, or a field of a keyed row. Lifted paths start at the parent state, and opaque writes report the whole subtree they write.
 
 ## 4. Prove that every transition preserves the schema invariants
 

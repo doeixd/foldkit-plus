@@ -20,6 +20,7 @@ import * as Path from './path.js'
 import * as Transition from './transition.js'
 
 export { affordances, canDispatch, intent, type Intent } from './can.js'
+export { stepObserved, type ObservedWrite } from './transitionObserve.js'
 
 type AnyTransition<State> = {
   readonly _tag: 'Transition'

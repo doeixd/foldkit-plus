@@ -3,7 +3,7 @@
  *
  * Exercises:
  * - `Machine.compose` + `Machine.lazyChild` (dynamic import of Checkout sub-machine)
- * - `Transition.stepObserved` (minimal field-level write patches)
+ * - `Machine.stepObserved` (minimal field-level write patches)
  * - `Aggregates.sum` & `Aggregates.count` (O(1) deltas + `AggregatesSql.toSql` in PGlite)
  * - `Domain.Money` + `Domain.OrderedEnum` (loyalty tiers `bronze < silver < gold < platinum`)
  */
