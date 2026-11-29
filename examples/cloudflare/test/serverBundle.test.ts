@@ -52,7 +52,8 @@ import { record } from '../../../scripts/perf-report.mjs'
 // +1221 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
 // +39922 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
 // 4,780,040 bytes raw after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
-const CEILING = 4_782_000
+// 4,806,946 bytes raw after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+const CEILING = 4_808_000
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.

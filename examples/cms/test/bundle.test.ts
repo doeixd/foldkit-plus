@@ -67,7 +67,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // Domain.Id/Ordinal and Pipeable/Inspectable, and foldkit-remote gained IVM fixes and Effect Clock
 // integration. Ceiling: CI's reading plus ~400, rounded up.
 // +664 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
-const CEILING = 173_200
+// 173,210 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+const CEILING = 173_300
 
 clientBudget({
   name: 'cms',
