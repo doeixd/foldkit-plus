@@ -1,0 +1,32 @@
+/**
+ * Consumer of `exportComposedA.ts`: re-exports each value unannotated and holds
+ * the positive and negative type tests. Checked by
+ * `tsc -b examples/metakit/tsconfig.declarations.json`.
+ */
+import * as Language from '@doeixd/metakit/language'
+import { addFn, addOp, composedLanguage, negateOp, restrictedLanguage } from './exportComposedA.js'
+
+export const composedExports = {
+  addFn,
+  addOp,
+  composedLanguage,
+  restrictedLanguage,
+  composedAdd: composedLanguage.families.math.add,
+  restrictedAdd: restrictedLanguage.families.math.add,
+  restrictedDescription: Language.describe(restrictedLanguage),
+}
+
+// Positive: the imported operations keep their signature through both Languages.
+export const sum = addOp(1, 2)
+export const negated = composedLanguage.families.sign.negate(5)
+export const keptAdd = restrictedLanguage.families.math.add
+export const keptNegate: typeof negateOp = restrictedLanguage.families.sign.negate
+
+// @ts-expect-error add takes two arguments, not three
+addOp(1, 2, 3)
+// @ts-expect-error the restriction kept only math.add, not math.negate
+restrictedLanguage.families.math.negate
+// @ts-expect-error the composed language has no family "other"
+composedLanguage.families.other
+// @ts-expect-error restrict names only operations the family has
+Language.restrict(composedLanguage, { math: ['missing'] })
