@@ -453,9 +453,10 @@ W0 truth ──► W1 kernel ──► W4 contract ──► W6 targets (SQL rep
                                    W7 successor spike ┘ (needs W1; independent of W4–W6)
                                    W9 tooling (needs W3)
 
-W1–W9 ──► W10 full audit ──► release (W8 step 4)
+W1–W9 ──► W11 build common things ──► W10 full audit ──► release (W8 step 4)
 ```
 
+- **W11 comes before W10.** Building ordinary software with MetaKit finds what reading it does not: missing features, defects, awkward design. W10 then audits the package as W11 left it. (W11 is numbered after W10 because it was added later; the order is as drawn.)
 - **W10 is last and gates the release.** Nothing is published before it finds no High or Medium.
 
 - **W0 first, and small.** Nothing else can be judged while CI is red and the documents disagree.
@@ -698,9 +699,24 @@ This workstream is the bridge from stage 1 to stage 2: a plan and one measured s
 2. **A CLI** over the index (`#646` P0 lists one; nothing claims it).
 3. **Vite, editor, DevTools, MCP** only after a consumer inside the repository asks for one. `#646`'s own order is diagnostics-only first.
 
+### W11. Build common things, and fix what building them shows
+
+*Needs:* W1–W9. *Tier:* judgement (choosing what to fix and how); ordinary (each build and each fix). Added by the maintainer, 2026-11-28: "build common things to exercise DX, correctness, design, and use that experience to add missing features, fix bugs, improve design, smooth rough edges."
+
+W5 builds two small languages to test W3's design. W11 builds the software people actually write, with only the published entries and documents, and treats every stumble as a finding.
+
+1. **Pick the builds**, about eight, each small enough to finish in a day and together covering every entry point: a shopping cart with prices, discounts and stock (rules, aggregates, SQL); sign-up and checkout forms with cross-field validation (`Fn` contracts, refusals shown to a person); a role-based permission check served to a page and to a database query (policies, SQL lowering, the prover); an order or ticket workflow with states and allowed moves (machines, transitions, `Prove.machine`); a feature-flag and pricing-rules engine an operator edits at run time (the portable codec, the interpreter, untrusted programs as data); a booking calendar with overlapping intervals (domain Schemas, temporal obligations); a dashboard of derived totals over related rows (relations, the dependency graph, incremental reads); and a small custom language with its own operations (`Operation`, `Language.complete`, `/language/sql`). Record the list with what each must exercise in `docs/design/metakit-DOGFOOD.md`.
+2. **Build each one cold**: an agent that has not seen the source, given only the README, the guides and the skill reference, writes it as a runnable example under `examples/metakit/` with tests. It keeps a log as it goes: each place it guessed, read the source, wrote a cast, repeated ceremony, met an error that did not name the thing, the reason and the fix (rule 6), or found something it needed missing.
+3. **Probe correctness while building**: for each build, run its rules through every reader it can reach (evaluation, SQL on both dialects, the checker, the prover) on generated inputs, and compare with the reference. A disagreement is a defect, filed in §6 with a probe.
+4. **Triage the logs** into one table in `metakit-DOGFOOD.md`: missing feature, defect, design problem, rough edge (ceremony, naming, inference, an unclear error), documentation gap. Each row gets a severity and a fate: fixed (commit), filed (issue), decided (§9.3 row), or rejected (with the reason). A missing feature is built when two builds need it or one needs it and nothing in plain TypeScript or Effect does it (§4.3); otherwise it is recorded with what would make it earn its place.
+5. **Fix by the usual recipe** (§0): a design question goes to §9.3 and is decided by §9.1; a defect gets a failing test first; a rough edge is fixed where it is (a better error, a default, an inferred type) rather than documented around. Breaking changes are allowed (0.x), each with a changelog line.
+6. **Build again**: after the fixes, a fresh cold agent rebuilds two of the builds from scratch. Compare the logs: casts, guesses, source reads, ceremony lines and unclear errors per build, before and after.
+
+*Done when:* every build runs with tests and no cast; every log row has a fate; the rebuild's counts are lower than the first build's on every measure, or each that is not has a recorded reason; CI is green. W10 then audits the package as it stands.
+
 ### W10. The full audit
 
-*Needs:* W1–W9. *Tier:* judgement. This is the last workstream and gates the release.
+*Needs:* W1–W9 and W11. *Tier:* judgement. This is the last workstream and gates the release.
 
 Everything before this fixes what was known. W10 looks for what was not, across the whole package as it then stands, in six dimensions. Each has a method that produces evidence, not an opinion.
 
