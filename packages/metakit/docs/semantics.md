@@ -79,7 +79,7 @@ The fourth rule decides which part of a term is evaluated, and in what scope: a 
 
 Evaluation here is the reference evaluator: `Expr.evalResult` returns a refusal as a failure, and `Expr.evaluate` throws it.
 
-**`Lit`.** `Expr.lit(value)` reads nothing, so its environment type is `unknown`, and evaluation gives the value. A literal is a number, a boolean, a string, null, or an array or plain object of these. A literal holding a bigint, a symbol or a function, at any depth, throws where it is built.
+**`Lit`.** `Expr.lit(value)` reads nothing, so its environment type is `unknown`, and evaluation gives the value. A literal is a number, a boolean, a string, null, or an array or plain object of these. A literal holding anything else, at any depth (a bigint, a symbol, a function, a `Date`, a `Map`, a `Set`, an `Option` or any other class instance), throws where it is built; encode a time as integer milliseconds and a collection as an array or object.
 
 **`Path`.** A path to a field whose Schema type is `T` is an `Expr<Env, T>`. Evaluation reads the field. A step that is missing, `undefined` or `Option.none()` reads as null.
 
@@ -89,6 +89,7 @@ Evaluation here is the reference evaluator: `Expr.evalResult` returns a refusal 
 - The first refused argument decides the result.
 - With no refusal, the operator's null rule applies: a strict operator gives null for any null argument, and an own-null operator (§1) handles null itself.
 - A custom operation, one you define with `Operation.define`, runs the implementation the caller passes (`foreign`), and a refused argument decides before it runs, even where the operation handles null itself.
+- A derived operation (`Operation.derived`), run through its implementation, refuses with the reason its body refused with (`unsafe-integer`), as its expansion does; this holds for a refusal in its `where`, an obligation or `ensures` too. A contract that did not hold names itself in the detail, and the reason says which mechanism refused: `unmatched` from the expansion's guard, `ill-typed` from the call's own argument and result checks, `failed` from the implementation's `where` and `ensures`. A custom operation you write refuses by throwing, and that is `failed`.
 
 **`If`.** The condition is `boolean | null`, and the result has either branch's type, plus null where the condition may be null. Evaluation evaluates the condition, then only the branch it chooses: `then` for true, `otherwise` for false. A null condition gives null, a refused one passes its refusal on, and any other value is refused as `ill-typed`.
 

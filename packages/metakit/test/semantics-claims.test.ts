@@ -920,6 +920,32 @@ describe('§4 each node kind', () => {
     })
   })
 
+  describe('a derived operation', () => {
+    const Positive = Operation.derived({
+      id: 'semantics.positive',
+      version: 1,
+      definition: Fn.make({ x: Schema.Int }, ({ x }) => Num.add(x, 1))
+        .where(({ x }) => Ord.gt(x, 0))
+        .returns(Schema.Int),
+      args: p => [p.x],
+    })
+    const foreign = Operation.implementations('positive', Positive.implementation)
+    const expansion = (arg: number) =>
+      evalNode(Operation.expandDerived(Positive(arg), [Positive]).node, {})
+
+    it('refuses with the reason its body refused with, through its implementation as through its expansion', () => {
+      const run = (arg: number) => evalNode(Positive(arg).node, {}, foreign)
+      const overflow = Number.MAX_SAFE_INTEGER
+      expect(run(overflow)).toMatchObject({ reason: 'unsafe-integer' })
+      expect(expansion(overflow)).toMatchObject({ reason: 'unsafe-integer' })
+    })
+
+    it('says which mechanism refused when a contract did not hold, and the reasons differ by path', () => {
+      expect(evalNode(Positive(-1).node, {}, foreign)).toMatchObject({ reason: 'failed' })
+      expect(expansion(-1)).toMatchObject({ reason: 'unmatched' })
+    })
+  })
+
   describe('If', () => {
     it("the condition is boolean | null, and the result has either branch's type, plus null where the condition may be null", () => {
       const sure = Expr.when(Ord.gt($c.n, 0), { then: 1, else: 'a' })

@@ -51,22 +51,23 @@ export const wrap = <Env, A>(node: Node.Node): Expr<Env, A> =>
 export const isExpr = (value: unknown): value is Expr<never, unknown> =>
   typeof value === 'object' && value !== null && ExprTypeId in value
 
-/** A value outside MetaKit's value domain, which no reader can hold: a bigint, a symbol or a function, at any depth. */
-const outsideDomain = (value: unknown): boolean =>
-  typeof value === 'bigint' ||
-  typeof value === 'symbol' ||
-  typeof value === 'function' ||
-  (Array.isArray(value) && value.some(outsideDomain)) ||
-  (typeof value === 'object' &&
-    value !== null &&
-    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null) &&
-    Object.values(value).some(outsideDomain))
+/** A value outside MetaKit's value domain, which no reader can hold: a bigint, a symbol, a function or an object that is neither an array nor plain (a `Date`, a `Map`, a class instance), at any depth. */
+const outsideDomain = (value: unknown): boolean => {
+  if (typeof value === 'bigint' || typeof value === 'symbol' || typeof value === 'function') {
+    return true
+  }
+  if (typeof value !== 'object' || value === null) return false
+  if (Array.isArray(value)) return value.some(outsideDomain)
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return true
+  return Object.values(value).some(outsideDomain)
+}
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
 export const literal = (value: unknown): Node.Node => {
   if (outsideDomain(value)) {
     throw new Error(
-      `[metakit] a literal must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'a value holding one that is not' : typeof value}`,
+      `[metakit] a literal must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'a value holding one that is not (encode a Date as date.getTime(), a Map or Set as an array or object)' : typeof value}`,
     )
   }
   return Node.Lit({ value })
