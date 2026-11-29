@@ -231,7 +231,7 @@ describe('Arr.reduce', () => {
     const pg = Sql.toWhere(pred, {
       dialect: 'postgres',
       table: 'users',
-      relations: { 'Role.userId': { table: 'roles', foreignKey: 'user_id' } },
+      relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
       foreign: serverLowerings,
     })
     expect(Result.isSuccess(pg)).toBe(true)
@@ -243,7 +243,7 @@ describe('Arr.reduce', () => {
     const sqlite = Sql.toWhere(pred, {
       dialect: 'sqlite',
       table: 'users',
-      relations: { 'Role.userId': { table: 'roles', foreignKey: 'user_id' } },
+      relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
       foreign: serverLowerings,
     })
     expect(Result.isFailure(sqlite)).toBe(true)

@@ -172,11 +172,11 @@ export interface ForeignLowerings {
     arg: S,
     combine: (parts: ReadonlyArray<string | S>) => S,
   ) => Result.Result<S, SqlUnsupportedError>
-  /** Convert into a `ForeignSql<S>` table for `@doeixd/metakit/sql` or `@doeixd/metakit/drizzle`. */
+  /** Convert into `[operation, ForeignSql<S>]` pairs for `@doeixd/metakit/sql` or `@doeixd/metakit/drizzle`. */
   readonly toForeignSql: <S>(
     dialect: SqlDialect,
     combine: (parts: ReadonlyArray<string | S>) => S,
-  ) => Readonly<Record<string, ForeignSql<S>>>
+  ) => ReadonlyArray<readonly [AnyOperation, ForeignSql<S>]>
 }
 
 /** Whether `value` is a `ForeignLowerings` table built by `lowerings(...)`. */
@@ -246,14 +246,12 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
   const toForeignSql = <S>(
     dialect: SqlDialect,
     combine: (parts: ReadonlyArray<string | S>) => S,
-  ): Readonly<Record<string, ForeignSql<S>>> => {
-    const table: Record<string, ForeignSql<S>> = {}
-    for (const [key, item] of entries) {
+  ): ReadonlyArray<readonly [AnyOperation, ForeignSql<S>]> => {
+    const table: Array<readonly [AnyOperation, ForeignSql<S>]> = []
+    for (const item of entries.values()) {
       const fn = item[dialect]
       if (fn === undefined) continue
-      table[key] = {
-        sql: args => renderPiece(fn(...args.map(rawPiece)), combine),
-      }
+      table.push([item.op, { sql: args => renderPiece(fn(...args.map(rawPiece)), combine) }])
     }
     return table
   }

@@ -92,7 +92,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
       Sql.toWhere(roomAvailableFor, {
         dialect: 'postgres',
         table: 'rooms',
-        relations: { 'Reservation.roomId': { table: 'reservations', foreignKey: 'roomId' } },
+        relations: [[RoomReservations, { table: 'reservations', foreignKey: 'roomId' }]],
         env: { window: { start: day('2026-06-12'), end: day('2026-06-14') } },
       }),
     )
@@ -107,7 +107,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
       Sql.toWhere(popularRoom, {
         dialect: 'postgres',
         table: 'rooms',
-        relations: { 'Reservation.roomId': { table: 'reservations', foreignKey: 'roomId' } },
+        relations: [[RoomReservations, { table: 'reservations', foreignKey: 'roomId' }]],
         env: { filter: { minBookings: 1 } },
       }),
     )
@@ -158,7 +158,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
           Sql.toWhere(expr, {
             dialect: 'postgres',
             table: 'rooms',
-            relations: { 'Reservation.roomId': { table: 'reservations', foreignKey: 'roomId' } },
+            relations: [[RoomReservations, { table: 'reservations', foreignKey: 'roomId' }]],
           }),
       },
     )

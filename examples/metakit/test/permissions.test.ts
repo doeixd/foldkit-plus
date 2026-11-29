@@ -23,6 +23,7 @@ import {
   Revoke,
   serverLowerings,
   Toggle,
+  UserRoles,
 } from '../src/permissions.js'
 import * as Pairs from '@doeixd/metakit/pairs'
 
@@ -95,7 +96,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
       const pgWhere = Sql.toWhere(Ord.gte(relatedEffectivePermissions, 5), {
         dialect: 'postgres',
         table: 'users',
-        relations: { 'Role.userId': { table: 'roles', foreignKey: 'user_id' } },
+        relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
         foreign: serverLowerings,
       })
       expect(Result.isSuccess(pgWhere)).toBe(true)
@@ -111,7 +112,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
       const sqliteWhere = Sql.toWhere(Ord.gte(relatedEffectivePermissions, 5), {
         dialect: 'sqlite',
         table: 'users',
-        relations: { 'Role.userId': { table: 'roles', foreignKey: 'user_id' } },
+        relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
         foreign: serverLowerings,
       })
       expect(Result.isFailure(sqliteWhere)).toBe(true)

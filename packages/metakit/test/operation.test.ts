@@ -263,13 +263,13 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
     })
     const server = OperationSql.lowerings(orSql, xorSql)
 
-    const sqliteTable = server.toForeignSql<string>('sqlite', parts => parts.join(''))
-    const pgTable = server.toForeignSql<string>('postgres', parts => parts.join(''))
-    expect(sqliteTable['flags.or@1']!.sql(['"a"', '"b"'], 'sqlite')).toBe('("a" | "b")')
-    expect(sqliteTable['flags.xor@1']!.sql(['"a"', '"b"'], 'sqlite')).toBe(
+    const sqliteTable = new Map(server.toForeignSql<string>('sqlite', parts => parts.join('')))
+    const pgTable = new Map(server.toForeignSql<string>('postgres', parts => parts.join('')))
+    expect(sqliteTable.get(flagsOr)!.sql(['"a"', '"b"'], 'sqlite')).toBe('("a" | "b")')
+    expect(sqliteTable.get(flagsXor)!.sql(['"a"', '"b"'], 'sqlite')).toBe(
       '(("a" | "b") - ("a" & "b"))',
     )
-    expect(pgTable['flags.xor@1']!.sql(['"a"', '"b"'], 'postgres')).toBe('("a" # "b")')
+    expect(pgTable.get(flagsXor)!.sql(['"a"', '"b"'], 'postgres')).toBe('("a" # "b")')
 
     const missingDialect = server.forDialect('postgres', flagsClamp.descriptor)
     expect(Result.isFailure(missingDialect)).toBe(true)

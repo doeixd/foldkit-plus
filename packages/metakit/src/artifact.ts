@@ -1350,12 +1350,14 @@ export interface EvidenceKeyInput {
    */
   readonly requiredForeignOps?: ReadonlyArray<string>
   /**
-   * Stable identity of each foreign implementation (`id@version -> Option<string>`).
-   * Pass `Option.none()` for any implementation without a reliable identity;
-   * `evidenceKey` then returns `Option.none()` so evidence is never reused
-   * across anonymous closures.
+   * Stable identity of each foreign implementation, as `[operation, identity]`
+   * pairs; an operation listed twice throws. Pass `Option.none()` for any
+   * implementation without a reliable identity; `evidenceKey` then returns
+   * `Option.none()` so evidence is never reused across anonymous closures.
    */
-  readonly foreignIdentities?: Readonly<Record<string, Option.Option<string>>>
+  readonly foreignIdentities?: ReadonlyArray<
+    readonly [Node.ForeignOperation, Option.Option<string>]
+  >
   /** Proof or execution assumptions (e.g. `{ timeoutMs: 10000 }`). */
   readonly assumptions?: Readonly<Record<string, string | number | boolean>>
 }
@@ -1365,20 +1367,23 @@ export interface EvidenceKeyInput {
  * Returns `Option.none()` if any required foreign op lacks a stable identity or
  * any entry in `foreignIdentities` is `Option.none()`.
  */
-export const evidenceKey = (input: EvidenceKeyInput): Effect.Effect<Option.Option<EvidenceKey>> =>
-  Effect.suspend(() => {
+export const evidenceKey = (input: EvidenceKeyInput): Effect.Effect<Option.Option<EvidenceKey>> => {
+  const identities =
+    input.foreignIdentities === undefined
+      ? undefined
+      : Node.foreignTable(input.foreignIdentities, 'foreignIdentities')
+  return Effect.suspend(() => {
     const resolvedForeign: Record<string, string> = {}
     if (input.requiredForeignOps !== undefined && input.requiredForeignOps.length > 0) {
-      if (input.foreignIdentities === undefined) return Effect.succeed(Option.none())
+      if (identities === undefined) return Effect.succeed(Option.none())
       for (const req of input.requiredForeignOps) {
-        if (!Object.hasOwn(input.foreignIdentities, req)) return Effect.succeed(Option.none())
-        const identity = input.foreignIdentities[req]!
-        if (Option.isNone(identity)) return Effect.succeed(Option.none())
+        const identity = identities.get(req)
+        if (identity === undefined || Option.isNone(identity)) return Effect.succeed(Option.none())
       }
     }
-    if (input.foreignIdentities !== undefined) {
-      for (const key of Object.keys(input.foreignIdentities).sort()) {
-        const identity = input.foreignIdentities[key]!
+    if (identities !== undefined) {
+      for (const key of [...identities.keys()].sort()) {
+        const identity = identities.get(key)!
         if (Option.isNone(identity)) return Effect.succeed(Option.none())
         resolvedForeign[key] = identity.value
       }
@@ -1398,3 +1403,4 @@ export const evidenceKey = (input: EvidenceKeyInput): Effect.Effect<Option.Optio
       Effect.map(hex => Option.some(`ev:sha256:${hex}` as EvidenceKey)),
     )
   })
+}

@@ -139,10 +139,10 @@ const cases = Object.entries(predicates).flatMap(([name, predicate]) => [
 const held = (predicate: Expr.Expr<Env, boolean | null>): ReadonlyArray<string> =>
   owners.filter(id => Expr.eval(predicate, envOf(id)) === true)
 
-const textOptions = (dialect: Sql.SqlDialect) => ({
+const textOptions = (dialect: Sql.SqlDialect): Sql.SqlOptions => ({
   dialect,
   table: 'owners',
-  relations: { 'Line.owner': { table: 'lines', foreignKey: 'owner' } },
+  relations: [[Lines, { table: 'lines', foreignKey: 'owner' }]],
 })
 
 const pgOwners = pgTable('owners', { id: pgText('id').primaryKey() })
@@ -190,7 +190,7 @@ describe('Postgres answers as Expr.eval does over related rows', () => {
   it.each(cases)('%s, through Drizzle', async (_, predicate) => {
     const where = Result.getOrThrow(
       Drizzle.toWhere(predicate, pgOwners, {
-        relations: { 'Line.owner': { table: pgLines, foreignKey: pgLines.owner } },
+        relations: [[Lines, { table: pgLines, foreignKey: pgLines.owner }]],
       }),
     )
     const found = await drizzlePg({ client: pg })
@@ -229,7 +229,7 @@ describe('SQLite answers as Expr.eval does over related rows', () => {
     const where = Result.getOrThrow(
       Drizzle.toWhere(predicate, sqliteOwners, {
         dialect: 'sqlite',
-        relations: { 'Line.owner': { table: sqliteLines, foreignKey: sqliteLines.owner } },
+        relations: [[Lines, { table: sqliteLines, foreignKey: sqliteLines.owner }]],
       }),
     )
     const found = await drizzleSqlite({ client: db })
@@ -253,7 +253,7 @@ describe('what SQL refuses of rows, by name', () => {
   ] as const)('a Drizzle relation %s that is a column of the wrong table', (name, columns) => {
     const refused = Drizzle.toWhere(Eq.is(Relation.count(row, Lines), 1), sqliteOwners, {
       dialect: 'sqlite',
-      relations: { 'Line.owner': { table: sqliteLines, ...columns } },
+      relations: [[Lines, { table: sqliteLines, ...columns }]],
     })
     expect(Result.isFailure(refused) && refused.failure.reason).toContain(
       `${name} "id" is not a column of its table`,
@@ -288,7 +288,7 @@ describe('what SQL refuses of rows, by name', () => {
     const refused = Sql.toWhere(
       Relation.any(row, Lines, each => each.open),
       {
-        relations: { 'Line.owner': { table: 'lines', foreignKey: 'owner' } },
+        relations: [[Lines, { table: 'lines', foreignKey: 'owner' }]],
       },
     )
     expect(Result.isFailure(refused) && refused.failure.reason).toContain('need the table')

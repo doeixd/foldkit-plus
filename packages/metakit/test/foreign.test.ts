@@ -22,13 +22,14 @@ type Row = typeof Row.Type
 type Env = { readonly row: Row }
 const { row } = Path.forEnv({ row: Row })
 
-const double = Operation.define({
+const Double = Operation.define({
   id: 'app.double',
   version: 1,
   args: [Schema.Number],
   returns: Schema.Number,
   nulls: 'strict',
-}).descriptor
+})
+const double = Double.descriptor
 const shout = Operation.define({
   id: 'app.shout',
   version: 2,
@@ -175,15 +176,18 @@ describe('SQL', () => {
   }
 
   it('writes the SQL its table gives, with the parameters in place', () => {
-    const table: Sql.ForeignSqlTable = {
-      'app.double@1': {
-        sql: ([n]) => [
-          Sql.SqlPiece.Text({ text: '(2 * ' }),
-          ...n!,
-          Sql.SqlPiece.Text({ text: ')' }),
-        ],
-      },
-    }
+    const table: Sql.ForeignSqlTable = [
+      [
+        Double,
+        {
+          sql: ([n]) => [
+            Sql.SqlPiece.Text({ text: '(2 * ' }),
+            ...n!,
+            Sql.SqlPiece.Text({ text: ')' }),
+          ],
+        },
+      ],
+    ]
     const where = Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign: table }))
     expect(where.text).toBe('((2 * "n") > ?)')
     const found = db
@@ -193,9 +197,7 @@ describe('SQL', () => {
   })
 
   it('writes the Drizzle SQL its table gives', async () => {
-    const table: Drizzle.ForeignDrizzle = {
-      'app.double@1': { sql: ([n]): SQL => drizzleSql`(2 * ${n})` },
-    }
+    const table: Drizzle.ForeignDrizzle = [[Double, { sql: ([n]): SQL => drizzleSql`(2 * ${n})` }]]
     const where = Result.getOrThrow(
       Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign: table }),
     )
@@ -204,7 +206,15 @@ describe('SQL', () => {
   })
 
   it('refuses a call its table has no entry of that version for, naming it', () => {
-    for (const foreign of [{}, { 'app.double@9': { sql: () => [] } }]) {
+    const DoubleNine = Operation.define({
+      id: 'app.double',
+      version: 9,
+      args: [Schema.Number],
+      returns: Schema.Number,
+      nulls: 'strict',
+    })
+    const tables: ReadonlyArray<Sql.ForeignSqlTable> = [[], [[DoubleNine, { sql: () => [] }]]]
+    for (const foreign of tables) {
       const where = Sql.toWhere(isBig, { dialect: 'sqlite', foreign })
       expect(Result.isFailure(where) && where.failure.reason).toContain('app.double@1')
     }

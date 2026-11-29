@@ -175,7 +175,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       Sql.toWhere(hasActiveChild, {
         dialect: 'postgres',
         table: 'categories',
-        relations: { 'Category.parentId': { table: 'categories', foreignKey: 'parentId' } },
+        relations: [[Children, { table: 'categories', foreignKey: 'parentId' }]],
       }),
     )
     const pgRows = await pg.query<{ id: string }>(
@@ -204,7 +204,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       Sql.toWhere(hasActiveChild, {
         dialect: 'sqlite',
         table: 'categories',
-        relations: { 'Category.parentId': { table: 'categories', foreignKey: 'parentId' } },
+        relations: [[Children, { table: 'categories', foreignKey: 'parentId' }]],
       }),
     )
     const sqRows = sqlite
@@ -250,13 +250,12 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       Sql.toWhere(hasConfirmed, {
         dialect: 'postgres',
         table: 'tenant_rooms',
-        relations: {
-          'Booking.tenantRoom': {
-            table: 'bookings',
-            foreignKey: ['tenantId', 'roomCode'],
-            key: ['tenantId', 'code'],
-          },
-        },
+        relations: [
+          [
+            RoomBookings,
+            { table: 'bookings', foreignKey: ['tenantId', 'roomCode'], key: ['tenantId', 'code'] },
+          ],
+        ],
       }),
     )
     const rows = await pg.query<{ tenantId: string; code: string }>(

@@ -44,7 +44,7 @@ describe('Interpreter.prepare (#645 P2)', () => {
 
     const plan = await Effect.runPromise(
       Interpreter.prepare(expr, {
-        foreignIdentities: { 'math.scale@1': Option.some('js-v1') },
+        foreignIdentities: [[Scale, Option.some('js-v1')]],
       }).pipe(Effect.provide(Interpreter.withForeign(mathImpls))),
     )
 
@@ -111,7 +111,7 @@ describe('Interpreter.prepare (#645 P2)', () => {
 
     const anonPlan = await Effect.runPromise(
       Interpreter.prepare(rowsExpr, {
-        foreignIdentities: { 'math.scale@1': Option.none() },
+        foreignIdentities: [[Scale, Option.none()]],
       }),
     )
     expect(Option.isSome(anonPlan.fingerprint)).toBe(true)

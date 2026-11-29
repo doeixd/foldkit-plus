@@ -487,8 +487,8 @@ export const allow = <
 // ---------------------------------------------------------------------------
 
 export interface PrepareOptions {
-  /** Stable identities for foreign implementations (`id@version -> Option<string>`). */
-  readonly foreignIdentities?: Readonly<Record<string, Option.Option<string>>>
+  /** Stable identities for foreign implementations, as `Artifact.EvidenceKeyInput.foreignIdentities`. */
+  readonly foreignIdentities?: Artifact.EvidenceKeyInput['foreignIdentities']
   /** Optional fingerprint of relevant environment Schema constraints. */
   readonly schemaFingerprint?: string
   /** Execution/proof assumptions bound into `evidenceKey`. */

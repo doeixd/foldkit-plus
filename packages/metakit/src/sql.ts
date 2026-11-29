@@ -28,7 +28,9 @@ import {
   inlineLiteral,
   relatedSubquery,
   relationSql,
+  relationTables,
   type ForeignSql,
+  type RelationName,
 } from './sqlRender.js'
 import type { Refused, Transition } from './transition.js'
 
@@ -56,15 +58,19 @@ export interface RelationTable {
   readonly key?: string | ReadonlyArray<string>
 }
 
-/** The table of each relation a `Rows` node over related rows names, by relation. */
-export type RelationTables = Readonly<Record<string, RelationTable>>
+/**
+ * The table of each relation a `Rows` node over related rows names, as
+ * `[relation, table]` pairs. A relation listed twice throws.
+ */
+export type RelationTables = ReadonlyArray<readonly [RelationName, RelationTable]>
 
 /**
- * The SQL of each foreign operation, by `id@version` (`Node.foreignName`):
- * pieces from the lowered arguments, which this module renders with the
- * rest. A foreign call with no entry is refused by that name.
+ * The SQL of each foreign operation, as `[operation, sql]` pairs: pieces
+ * from the lowered arguments, which this module renders with the rest. A
+ * foreign call with no entry is refused by its `id@version`; an operation
+ * listed twice throws.
  */
-export type ForeignSqlTable = Readonly<Record<string, ForeignSql<Sql>>>
+export type ForeignSqlTable = ReadonlyArray<readonly [Node.ForeignOperation, ForeignSql<Sql>]>
 
 export interface SqlFragment {
   readonly text: string
@@ -106,6 +112,10 @@ const renderer = (options: {
   const params: Array<unknown> = []
   let aliasCount = 0
   const column = columnNames(options.column)
+  const foreign = isForeignLowerings(options.foreign)
+    ? options.foreign
+    : Node.foreignTable(options.foreign, 'foreign')
+  const relations = relationTables(options.relations ?? [])
   const render = (
     sql: Sql,
     related?: { readonly alias: string },
@@ -122,7 +132,7 @@ const renderer = (options: {
         },
         // Pieces, not text: a parameter keeps its place however the entry orders the arguments.
         Foreign: ({ op, args }) => {
-          const table = options.foreign
+          const table = foreign
           if (isForeignLowerings(table)) {
             return Result.flatMap(Result.all(args.map(arg => render(arg, related))), rendered =>
               table.renderCall(options.dialect, op, rendered, parts => parts.join('')),
@@ -167,7 +177,7 @@ const renderer = (options: {
         }),
       )
     }
-    return Result.flatMap(relationSql(options.relations ?? {}, piece.relation), related => {
+    return Result.flatMap(relationSql(relations, piece.relation), related => {
       const selfRef = related.table === outer
       const alias = selfRef ? `__rel_${aliasCount++}` : related.table
       const fkCols = Array.isArray(related.foreignKey) ? related.foreignKey : [related.foreignKey]
@@ -213,14 +223,13 @@ const renderer = (options: {
                 piece.fold === 'reduce' && piece.op !== undefined
                   ? val => {
                       const op = piece.op!
-                      if (!isForeignLowerings(options.foreign)) {
+                      if (!isForeignLowerings(foreign)) {
                         return Result.fail(
                           new SqlUnsupportedError({
                             reason: `[metakit/sql] Arr.reduce over "${Node.foreignName(op)}" has no ${options.dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${options.dialect} } }) or read the rows into memory.`,
                           }),
                         )
                       }
-                      const foreign = options.foreign
                       const identity = op.claims?.identity?.value
                       return Result.flatMap(literal(identity), idPieces =>
                         Result.flatMap(
@@ -261,7 +270,7 @@ export const toCheck = <S extends Schema.Top>(
     dialect,
     column: options?.column ?? defaultColumn,
     inline: true,
-    foreign: {},
+    foreign: [],
   })
   return Result.map(
     Result.flatMap(lowerCheck(schema, dialect), sql => render(sql)),
@@ -283,7 +292,7 @@ export const toWhere = <Env>(
     dialect,
     column: options?.column ?? defaultColumn,
     inline: false,
-    foreign: options?.foreign ?? {},
+    foreign: options?.foreign ?? [],
     table: options?.table,
     relations: options?.relations,
   })
@@ -322,7 +331,7 @@ export const toUpdate = <State, Input, Emit>(
     dialect,
     column: options?.column ?? defaultColumn,
     inline: false,
-    foreign: options?.foreign ?? {},
+    foreign: options?.foreign ?? [],
   })
   return Result.flatMap(lowerUpdate(transition, input, dialect), ({ sets, when }) => {
     const assignments: Array<string> = []

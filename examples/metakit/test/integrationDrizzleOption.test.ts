@@ -101,13 +101,12 @@ describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integratio
       Drizzle.toWhere(Num.gte(highestRulePriority, 50), flagsTable, {
         dialect: 'postgres',
         foreign: rolloutPgSql,
-        relations: {
-          [FlagRules.name]: {
-            table: flagRulesTable,
-            foreignKey: flagRulesTable.flagKey,
-            key: flagsTable.key,
-          },
-        },
+        relations: [
+          [
+            FlagRules,
+            { table: flagRulesTable, foreignKey: flagRulesTable.flagKey, key: flagsTable.key },
+          ],
+        ],
       }),
     )
     const highRows = await db

@@ -91,9 +91,9 @@ export default [
     edits: [
       {
         file: '../src/artifact.ts',
-        find: `        const identity = input.foreignIdentities[key]!
+        find: `        const identity = identities.get(key)!
         if (Option.isNone(identity)) return Effect.succeed(Option.none())`,
-        replace: `        const identity = input.foreignIdentities[key]!
+        replace: `        const identity = identities.get(key)!
         if (false && Option.isNone(identity)) return Effect.succeed(Option.none())`,
       },
     ],

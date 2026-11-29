@@ -7,6 +7,7 @@
 import { Option, Result } from 'effect'
 import * as Node from './node.js'
 import * as Path from './path.js'
+import type { Relation } from './relation.js'
 import { SqlUnsupportedError, type RelatedFold, type SqlDialect } from './sqlLowering.js'
 
 const unsupported = (reason: string): Result.Result<never, SqlUnsupportedError> =>
@@ -19,22 +20,44 @@ export interface ForeignSql<S> {
 
 /** The entry of `table` for a foreign call, by `id@version`, refused by that name where it has none. */
 export const foreignSql = <S>(
-  table: Readonly<Record<string, ForeignSql<S>>>,
+  table: ReadonlyMap<string, ForeignSql<S>>,
   op: Node.ForeignOp,
 ): Result.Result<ForeignSql<S>, SqlUnsupportedError> => {
   const name = Node.foreignName(op)
-  const entry = Object.hasOwn(table, name) ? table[name] : undefined
+  const entry = table.get(name)
   return entry !== undefined
     ? Result.succeed(entry)
     : unsupported(`no SQL is given for the foreign operation ${name}`)
 }
 
+/** A relation as a table of relations names it: the `Relation` value, by its name. */
+export type RelationName = Pick<Relation<unknown>, '_tag' | 'name'>
+
+/**
+ * The entries of a list of `[relation, table]` pairs by the relation's name.
+ * A relation listed twice throws.
+ */
+export const relationTables = <R>(
+  pairs: ReadonlyArray<readonly [RelationName, R]>,
+): ReadonlyMap<string, R> => {
+  const entries = new Map<string, R>()
+  for (const [relation, value] of pairs) {
+    if (entries.has(relation.name)) {
+      throw new Error(
+        `[metakit/sql] relations: ${relation.name} is listed twice; list each relation once.`,
+      )
+    }
+    entries.set(relation.name, value)
+  }
+  return entries
+}
+
 /** The entry of `table` for a relation, refused by name where it has none. */
 export const relationSql = <R>(
-  table: Readonly<Record<string, R>>,
+  table: ReadonlyMap<string, R>,
   relation: string,
 ): Result.Result<R, SqlUnsupportedError> => {
-  const entry = Object.hasOwn(table, relation) ? table[relation] : undefined
+  const entry = table.get(relation)
   return entry === undefined
     ? unsupported(`no table is given for the rows related through ${relation}`)
     : Result.succeed(entry)

@@ -460,13 +460,20 @@ describe('metakit/artifact & language (#645 P1)', () => {
   it('separates EvidenceKey by reader, profile, foreign identity, and returns none for anonymous closures', async () => {
     const expr = Expr.in({ actor: Actor }, ({ actor }) => Ord.gte(actor.limit, 0))
     const fp = await Effect.runPromise(Artifact.fingerprint(expr))
+    const ApplyFee = Operation.define({
+      id: 'billing.applyFee',
+      version: 1,
+      args: [Schema.Int] as const,
+      returns: Schema.Int,
+      nulls: 'strict',
+    })
 
     const kPg = await Effect.runPromise(
       Artifact.evidenceKey({
         fingerprint: fp,
         reader: { id: 'metakit/sql', version: '0.1.0' },
         profile: 'postgres',
-        foreignIdentities: { 'billing.applyFee@1': Option.some('sql-v1') },
+        foreignIdentities: [[ApplyFee, Option.some('sql-v1')]],
       }),
     )
     const kSqlite = await Effect.runPromise(
@@ -474,14 +481,14 @@ describe('metakit/artifact & language (#645 P1)', () => {
         fingerprint: fp,
         reader: { id: 'metakit/sql', version: '0.1.0' },
         profile: 'sqlite',
-        foreignIdentities: { 'billing.applyFee@1': Option.some('sql-v1') },
+        foreignIdentities: [[ApplyFee, Option.some('sql-v1')]],
       }),
     )
     const kUnidentified = await Effect.runPromise(
       Artifact.evidenceKey({
         fingerprint: fp,
         reader: { id: 'metakit/js', version: '0.1.0' },
-        foreignIdentities: { 'billing.applyFee@1': Option.none() },
+        foreignIdentities: [[ApplyFee, Option.none()]],
       }),
     )
 

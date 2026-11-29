@@ -275,6 +275,33 @@ export const foreignAllowlist = (
 ): ReadonlySet<string> => new Set(ops.map(foreignName))
 
 /**
+ * An operation as `Operation.define` returns it, named by the descriptor it
+ * holds: what a table of `[operation, value]` pairs names each entry by.
+ */
+export interface ForeignOperation {
+  readonly descriptor: ForeignOp
+}
+
+/**
+ * The entries of a list of `[operation, value]` pairs by `id@version`.
+ * An operation listed twice throws, naming `table`.
+ */
+export const foreignTable = <V>(
+  pairs: ReadonlyArray<readonly [ForeignOperation, V]>,
+  table: string,
+): ReadonlyMap<string, V> => {
+  const entries = new Map<string, V>()
+  for (const [op, value] of pairs) {
+    const name = foreignName(op.descriptor)
+    if (entries.has(name)) {
+      throw new Error(`[metakit] ${table}: ${name} is listed twice; list each operation once.`)
+    }
+    entries.set(name, value)
+  }
+  return entries
+}
+
+/**
  * Whether a foreign operation's `id@version` name is permitted by `allowlist`.
  * Matches exact `id@version` names; `undefined` permits every operation.
  */

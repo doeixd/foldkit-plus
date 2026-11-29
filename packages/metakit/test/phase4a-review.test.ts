@@ -214,7 +214,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
       {
         dialect: 'sqlite',
         table: 'parent',
-        relations: { 'Item.parentId': { table: 'items', foreignKey: 'parent_id' } },
+        relations: [[ParentItems, { table: 'items', foreignKey: 'parent_id' }]],
         foreign: nulLow,
       },
     )

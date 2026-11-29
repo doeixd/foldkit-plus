@@ -306,10 +306,10 @@ describe('nested list folds: the readers agree (decision 41)', () => {
       return true
     })
     for (const dialect of ['postgres', 'sqlite'] as const) {
-      const options = {
+      const options: Sql.SqlOptions = {
         dialect,
         table: 'owners',
-        relations: { 'Line.owner': { table: 'lines', foreignKey: 'owner' } },
+        relations: [[Lines, { table: 'lines', foreignKey: 'owner' }]],
       }
       const fromAlone = Result.getOrThrow(Sql.toWhere(alone, options))
       expect(Result.getOrThrow(Sql.toWhere(inside!, options))).toEqual(fromAlone)

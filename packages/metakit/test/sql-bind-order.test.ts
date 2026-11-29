@@ -29,10 +29,10 @@ db.exec(`INSERT INTO "owners" VALUES ('o1'), ('o2')`)
 // o1: one line passes the filter (10 + 5 = 15). o2: none passes.
 db.exec(`INSERT INTO "lines" VALUES ('l1', 'o1', 10, 3), ('l2', 'o1', 1, 1), ('l3', 'o2', 10, 1)`)
 
-const options = {
-  dialect: 'sqlite' as const,
+const options: Sql.SqlOptions = {
+  dialect: 'sqlite',
   table: 'owners',
-  relations: { 'Line.owner': { table: 'lines', foreignKey: 'owner' } },
+  relations: [[Lines, { table: 'lines', foreignKey: 'owner' }]],
 }
 
 const total = Relation.sum(

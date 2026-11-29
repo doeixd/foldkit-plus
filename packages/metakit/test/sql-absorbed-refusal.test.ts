@@ -117,7 +117,7 @@ const envWithItems = (row: Row) => ({
 const relationOpts = (dialect: Sql.SqlDialect): Sql.SqlOptions => ({
   dialect,
   table: 'rows',
-  relations: { 'Item.owner': { table: 'items', foreignKey: 'owner' } },
+  relations: [[Items, { table: 'items', foreignKey: 'owner' }]],
   foreign: foreignSql,
 })
 
@@ -403,7 +403,7 @@ describe('SQL predicates agree with Expr.holds on Postgres and SQLite', () => {
         Sql.toWhere(predicate, {
           dialect,
           table: 'rows',
-          relations: { 'Score.owner': { table: 'scores', foreignKey: 'owner' } },
+          relations: [[Scores, { table: 'scores', foreignKey: 'owner' }]],
         }),
       )
       const query = `SELECT id FROM "rows" WHERE ${where.text} ORDER BY id`

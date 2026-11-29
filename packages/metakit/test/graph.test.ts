@@ -316,11 +316,18 @@ describe('metakit/graph', () => {
           prepare: residual =>
             Sql.toWhere(residual, {
               dialect: 'sqlite',
-              foreign: {
-                'test.ahead@1': {
-                  sql: ([rank, floor]) => [...rank!, Sql.SqlPiece.Text({ text: ' > ' }), ...floor!],
-                },
-              },
+              foreign: [
+                [
+                  ahead,
+                  {
+                    sql: ([rank, floor]) => [
+                      ...rank!,
+                      Sql.SqlPiece.Text({ text: ' > ' }),
+                      ...floor!,
+                    ],
+                  },
+                ],
+              ],
             }),
         }).ready,
       ).toBe(true)
@@ -351,7 +358,7 @@ describe('metakit/graph', () => {
             prepare: residual =>
               Sql.toWhere(residual, {
                 table: 'parents',
-                relations: { 'Child.parentId': { table: 'children', foreignKey: 'parent_id' } },
+                relations: [[children, { table: 'children', foreignKey: 'parent_id' }]],
               }),
           },
         ).ready,

@@ -5,6 +5,7 @@ import * as Conformance from '@doeixd/metakit/conformance'
 import * as Language from '@doeixd/metakit/language'
 import * as Sql from '@doeixd/metakit/sql'
 import {
+  FlagRules,
   RolloutLanguage,
   flagActiveFor,
   highestRulePriority,
@@ -102,7 +103,7 @@ describe('Example 5: Feature-Flag & Rollout Custom Language', () => {
       Sql.toWhere(Num.gte(highestRulePriority, 50), {
         dialect: 'postgres',
         table: 'flags',
-        relations: { 'FlagRule.flagKey': { table: 'flag_rules', foreignKey: 'flagKey' } },
+        relations: [[FlagRules, { table: 'flag_rules', foreignKey: 'flagKey' }]],
         foreign: rolloutPgSql,
       }),
     )

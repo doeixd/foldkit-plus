@@ -358,8 +358,8 @@ Entry source [src/drizzle.ts](../src/drizzle.ts).
 | --- | --- | --- | --- | --- | --- |
 | `DrizzleOptions` | Adapters and tooling | selects Drizzle column and foreign/relation lowering context | 0 | No | Yes, from shared SQL options specialized to Drizzle |
 | `DrizzleRelation` | Adapters and tooling | maps a named relation to a Drizzle table and join keys | 0 | No | No, caller-supplied database mapping |
-| `DrizzleRelations` | Adapters and tooling | indexes Drizzle relation mappings by relation id | 0 | No | Yes, record of DrizzleRelation |
-| `ForeignDrizzle` | Adapters and tooling | maps versioned operations to Drizzle SQL renderers | 0 | No | Yes, record of ForeignSql specialized to Drizzle SQL |
+| `DrizzleRelations` | Adapters and tooling | pairs each Relation with its Drizzle mapping | 0 | No | Yes, list of [Relation, DrizzleRelation] pairs |
+| `ForeignDrizzle` | Adapters and tooling | pairs each foreign operation with its Drizzle SQL renderer | 0 | No | Yes, list of [operation, ForeignSql] pairs specialized to Drizzle SQL |
 | `toCheck` | Adapters and tooling | renders Schema rules as Drizzle CHECK expressions | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from Schema rules and the SQL lowerer with Drizzle rendering |
 | `toUpdate` | Adapters and tooling | renders declared writes and a guard as a Drizzle update | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from Transition writes, input Schema checks and the shared SQL lowerer |
 | `toWhere` | Adapters and tooling | renders a predicate as a Drizzle WHERE expression | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from the shared SQL lowerer and Drizzle's SQL constructors |
@@ -703,10 +703,10 @@ Entry source [src/sql.ts](../src/sql.ts).
 | --- | --- | --- | --- | --- | --- |
 | `ColumnName` | Adapters and tooling | customizes path-to-column rendering | 0 | No | Yes, callback from path segments to SQL text |
 | `ForeignSql` | Adapters and tooling | specifies a dialect-aware foreign SQL renderer | 0 | No | No, renderer binding contract |
-| `ForeignSqlTable` | Adapters and tooling | maps operation identities to SQL renderer callbacks | 0 | No | Yes, record of ForeignSql over lowered Sql |
+| `ForeignSqlTable` | Adapters and tooling | pairs each foreign operation with its SQL renderer callback | 0 | No | Yes, list of [operation, ForeignSql] pairs over lowered Sql |
 | `RelatedFold` | Adapters and tooling | names row folds that the SQL reader supports for relations | 0 | No | Yes, subset of Node.RowsFold |
 | `RelationTable` | Adapters and tooling | maps a relation to an SQL table and join columns | 0 | No | No, caller-supplied database mapping |
-| `RelationTables` | Adapters and tooling | indexes SQL relation mappings by relation id | 0 | No | Yes, record of RelationTable |
+| `RelationTables` | Adapters and tooling | pairs each Relation with its SQL mapping | 0 | No | Yes, list of [Relation, RelationTable] pairs |
 | `Sql` | Adapters and tooling | represents lowered SQL as an ordered sequence of pieces | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | Yes, readonly array of SqlPiece |
 | `SqlContext` | Adapters and tooling | passes dialect, observation context and recursion to SQL lowerers | 0 | No | No, lowerer context contract |
 | `SqlDialect` | Adapters and tooling | names the available dialects | 0 | No | No, dialect vocabulary |
@@ -861,7 +861,7 @@ Counts here use the public import paths defined above.
 
 ## String references in public inputs
 
-**87 string-named input slots.** (Plan §9.3 row 55 took 15 out: a machine's transitions and a policy's rules now carry their keys as `name`, and `Machine.intent`, `Pairs.walkPair`, `Prove.machine`'s `pin` and `allowUnknown`, the policy functions, `Interpreter.allow` and its backend take the member; `Machine.canDispatch` is removed.) Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
+**81 string-named input slots.** (Plan §9.3 row 55 took 15 out: a machine's transitions and a policy's rules now carry their keys as `name`, and `Machine.intent`, `Pairs.walkPair`, `Prove.machine`'s `pin` and `allowUnknown`, the policy functions, `Interpreter.allow` and its backend take the member; `Machine.canDispatch` is removed. Row 56 took 6 more: `Sql.ForeignSqlTable`, `Sql.RelationTables`, `Drizzle.ForeignDrizzle`, `Drizzle.DrizzleRelations` and the `foreignIdentities` of `EvidenceKeyInput` and `Interpreter.prepare` are lists of `[thing, value]` pairs naming the operation or `Relation` by value.) Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
 
 The count includes selectors used to decode external data and refer to database objects. (`Language.implement` and `implementSome`, four slots, were removed by decision 3; a table now binds each operation by value.) Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data and ordinary payload fields are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
 
@@ -883,10 +883,7 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `DependencyGraph.overlaps` | `writerB` | [graph/structure.ts:211](../src/graph/structure.ts#L211) | second indexed writer |
 | `Drizzle.DrizzleRelation` | `foreignKey` | [drizzle.ts:36](../src/drizzle.ts#L36) | related table join column key or keys |
 | `Drizzle.DrizzleRelation` | `key` | [drizzle.ts:37](../src/drizzle.ts#L37) | parent table join column key or keys |
-| `Drizzle.DrizzleRelations` | `record keys` | [drizzle.ts:41](../src/drizzle.ts#L41) | relation definitions whose Drizzle mapping is supplied |
-| `Drizzle.ForeignDrizzle` | `record keys` | [drizzle.ts:48](../src/drizzle.ts#L48) | operation identities whose Drizzle lowering is supplied |
 | `DrizzleOptions` | `rowPrefix` | [drizzle.ts:53](../src/drizzle.ts#L53) | environment field path reserved for the target row |
-| `EvidenceKeyInput` | `foreignIdentities keys` | [artifact.ts:1358](../src/artifact.ts#L1358) | operations with supplied stable implementation identities |
 | `EvidenceKeyInput` | `requiredForeignOps` | [artifact.ts:1352](../src/artifact.ts#L1352) | foreign operations required by the expression |
 | `Expr.match` | `cases keys` | [expr.ts:194](../src/expr.ts#L194) | members of the expression’s literal union |
 | `Expr.matchOrElse` | `cases keys` | [expr.ts:226](../src/expr.ts#L226) | selected members of the expression’s literal union |
@@ -902,7 +899,6 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Graph.rowPath` | `entity` | [graph/structure.ts:41](../src/graph/structure.ts#L41) | entity namespace that owns the row fields |
 | `Graph.rowPath` | `segments` | [graph/structure.ts:41](../src/graph/structure.ts#L41) | row field path |
 | `Interpreter.makeMemoryBackend` | `options.allowlist` | [interpreter.ts:130](../src/interpreter.ts#L130) | allowed foreign identities |
-| `Interpreter.prepare` | `options.foreignIdentities keys` | [interpreter.ts:484](../src/interpreter.ts#L484) | operation identities whose implementation evidence is keyed |
 | `Interpreter.withAllowlist` | `allowedForeignOps` | [interpreter.ts:247](../src/interpreter.ts#L247) | allowed foreign identities |
 | `InterpreterBackend.rebind` | `options.allowlist` | [interpreter.ts:123](../src/interpreter.ts#L123) | allowed foreign identities |
 | `Language.restrict` | `selection keys and member names` | [language.ts:385](../src/language.ts#L385) | retained families and retained operations in each family |
@@ -928,11 +924,9 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `SemanticIndexService.explain` | `id` | [tooling.ts:187](../src/tooling.ts#L187) | indexed declaration to explain |
 | `SemanticIndexService.impact` | `changedIds` | [tooling.ts:182](../src/tooling.ts#L182) | ids of changed declarations |
 | `SemanticIndexService.references` | `id` | [tooling.ts:177](../src/tooling.ts#L177) | indexed declaration whose references are requested |
-| `Sql.ForeignSqlTable` | `record keys` | [sql.ts:59](../src/sql.ts#L59) | operation identities whose lowering is supplied |
 | `Sql.RelationTable` | `foreignKey` | [sql.ts:47](../src/sql.ts#L47) | related table join column or columns |
 | `Sql.RelationTable` | `key` | [sql.ts:48](../src/sql.ts#L48) | parent table join column or columns |
 | `Sql.RelationTable` | `table` | [sql.ts:46](../src/sql.ts#L46) | database table for the relation |
-| `Sql.RelationTables` | `record keys` | [sql.ts:52](../src/sql.ts#L52) | relation definitions whose SQL mapping is supplied |
 | `Sql.toUpdate` | `options.whereId.column` | [sql.ts:307](../src/sql.ts#L307) | declared state key rendered as a column |
 | `Sql.toUpdate` | `table` | [sql.ts:300](../src/sql.ts#L300) | target database table by name |
 | `SqlOptions` | `rowPrefix` | [sql.ts:76](../src/sql.ts#L76) | environment field path reserved for the target row |
