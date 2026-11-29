@@ -198,7 +198,7 @@ describe('Transition.combine', () => {
     const Outer = Schema.Struct({ perms: State })
     const $outer = Path.forSchema(Outer)
     const lifted = Transition.lift($outer.perms, Grant)
-    expect(lifted.writes[0]?.way._tag).toBe('combine')
+    expect(Transition.wayOf(lifted.writes[0]!)._tag).toBe('combine')
     const liftedStepped = Transition.step(
       lifted,
       { perms: { granted: 1 } },

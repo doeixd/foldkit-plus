@@ -147,8 +147,8 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: 'boolean | null>(movePost(post.node)),',
-        replace: 'boolean | null>(Node.Lit({ value: true })),',
+        find: 'boolean | null>(movePost(post.node))',
+        replace: 'boolean | null>(Node.Lit({ value: true }))',
       },
     ],
     tests,

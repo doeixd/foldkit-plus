@@ -37,7 +37,7 @@ export default [
     transitionTests,
     'rule 3: a read of a path the transition writes decides nothing',
     commutes,
-    'const met = meetsAny(stateReads(x), x.writes.flatMap(writtenPaths))',
+    'const met = meetsAny(stateReads(x, writes), x.writes.flatMap(writtenPaths))',
     'const met = undefined',
   ),
   mutation(

@@ -90,7 +90,9 @@ const remove = Write.delete(
 )
 
 const waysOf = (write: Parameters<typeof transitionOf>[0]) =>
-  Object.fromEntries(transitionOf(write).writes.map(each => [each.target.join('.'), each.way._tag]))
+  Object.fromEntries(
+    transitionOf(write).writes.map(each => [each.target.join('.'), Transition.wayOf(each)._tag]),
+  )
 
 const row = {
   id: 'i1',
@@ -129,8 +131,8 @@ describe('transitionOf: ways of writing', () => {
     expect(waysOf(take)).toEqual({ 'row.stock': 'add' })
   })
 
-  it('names a computed field `set` of what it computes', () => {
-    expect(waysOf(recount)).toEqual({ 'row.reserved': 'set' })
+  it('recognises an add in a computed field', () => {
+    expect(waysOf(recount)).toEqual({ 'row.reserved': 'add' })
   })
 
   it('names an insert by setting `present`, with its sets and its context’s values', () => {

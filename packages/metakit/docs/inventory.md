@@ -53,6 +53,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `transitionLift.ts` | kernel |
 | `transitionLists.ts` | kernel |
 | `transitionOpaque.ts` | kernel |
+| `transitionWay.ts` | kernel |
 | `verdict.ts` | kernel |
 
 Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the sixteen interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they have their own entry, `@doeixd/metakit/abstract`, and `.` no longer exports them. [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
@@ -129,6 +130,7 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Num.mulScaledOp` | namespace member | The descriptor of `num.mulScaled`, for a domain that builds the call itself. |
 | `Num.roundHalfEvenBig` | namespace member | The half-even division of two bigints that `Num.mulScaled` rounds by, shared with the interval checker and `Decimal`. |
 | `Transition.assertLiftablePath` | namespace member | Refuses a lift along a path through an `Option`; `Transition.lift` and the machine's `lift` share it. |
+| `Transition.wayOf` | namespace member | Recognizes the shape of a write's value and extracts its operands. |
 
 `Abstract.SAFE`, `Abstract.noCandidate`, `Abstract.ordered` and `Abstract.Slice` are public on the `@doeixd/metakit/abstract` entry, which is outside the base.
 

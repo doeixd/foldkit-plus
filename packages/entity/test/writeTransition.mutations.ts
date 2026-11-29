@@ -46,8 +46,8 @@ export default [
   ),
   inTransition(
     'an increment is a set',
-    'way: Transition.Way.add({ amount: by })',
-    'way: Transition.Way.set()',
+    'value: wrap(Node.Call({ op: Num.addOp, args: [rowOf(field), by] })),',
+    'value: wrap(by),',
   ),
   inTransition(
     'a delete sets present',

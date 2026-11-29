@@ -24,6 +24,7 @@ import { writeProperties, type CommuteCondition } from './properties.js'
 import * as Temporal from './temporal.js'
 import * as Transition from './transition.js'
 import { commutes } from './transitionCommutes.js'
+import { wayOf } from './transitionWay.js'
 import * as Verdict from './verdict.js'
 
 type Segments = ReadonlyArray<string>
@@ -55,16 +56,16 @@ const ofWay = (tag: string): string => (/^[aeiou]/.test(tag) ? `an ${tag}` : `a 
 
 /** The rule behind a `True` pair: each pair of writes that meet, the way of each and the condition that held. */
 const ruleOf = (first: AnyTransition, second: AnyTransition): string => {
-  const rules = first.writes.flatMap(a =>
-    second.writes
+  const rules = first.writes.flatMap(a => {
+    const left = wayOf(a)._tag
+    return second.writes
       .filter(b => Path.meets(a.target, b.target))
-      .map(
-        b =>
-          `${ofWay(a.way._tag)} and ${ofWay(b.way._tag)} of "${Path.format(a.target)}": ${
-            conditions[writeProperties[a.way._tag].commutes[b.way._tag] ?? 'always']
-          }`,
-      ),
-  )
+      .map(b => {
+        const right = wayOf(b)._tag
+        const condition = writeProperties[left].commutes[right] ?? 'always'
+        return `${ofWay(left)} and ${ofWay(right)} of "${Path.format(a.target)}": ${conditions[condition]}`
+      })
+  })
   return rules.length === 0 ? 'neither reads what the other writes' : rules.join('; ')
 }
 

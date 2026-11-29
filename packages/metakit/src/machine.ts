@@ -478,7 +478,6 @@ const liftEachTransition = <Outer, Child, K extends string>(
                 value: wrap(
                   rowsOver('patch', listNode, { where: elementCond, set: fields, binder }),
                 ),
-                way: Transition.Way.patch({ key, value: inputKeyNode, set: fields, binder }),
               },
             ]
           })()
@@ -541,7 +540,6 @@ const liftEachTransition = <Outer, Child, K extends string>(
                   },
                 }),
               ),
-              way: Transition.Way.set(),
             },
           ]
 

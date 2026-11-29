@@ -14,7 +14,6 @@ import {
   pathsOf,
   targetOf,
   transitionProto,
-  Way,
   type EmitSpec,
   type Emitted,
   type NoSupplied,
@@ -153,7 +152,6 @@ export const opaque = <
               ),
           }),
         ),
-        way: Way.set(),
       })),
       emits: (config.emits?.(env) ?? []).map((entry): EmitSpec => ({
         tag: entry.tag,

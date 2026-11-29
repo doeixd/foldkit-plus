@@ -186,7 +186,6 @@ const build = (write: AnyWrite): WriteTransition => {
     _tag: 'WriteEquation',
     target,
     value: wrap(value),
-    way: Transition.Way.set(),
   })
   const optional = ({ key, field }: WriteSet) => {
     const decodeKey = Schema.decodeUnknownSync(inputFields[key] as Schema.Codec<unknown>)
@@ -253,7 +252,6 @@ const build = (write: AnyWrite): WriteTransition => {
           _tag: 'WriteEquation',
           target: ['row', field.key],
           value: wrap(Node.Call({ op: Num.addOp, args: [rowOf(field), by] })),
-          way: Transition.Way.add({ amount: by }),
         }
       }),
     )

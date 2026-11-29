@@ -1,6 +1,6 @@
 /**
  * The types step 3 adds: a list fold's arrow typed by the list's element, a
- * write typed by its way of writing, a patch that names only the element's
+ * write with a shape reader, a patch that names only the element's
  * fields, the records a transition emits, and `Transition.commutes` over two
  * transitions of one state.
  */
@@ -71,15 +71,16 @@ holds<Equals<Out<typeof folds.kept>, ReadonlyArray<Todo>>>()
 // @ts-expect-error a test is a boolean, not text
 Expr.in({ state: Model }, ({ state }) => Arr.any(state.todos, todo => todo.title))
 
-// A write is typed by its way of writing.
 const Toggled = Transition.make({
   state: Model,
   input: ById,
   apply: ({ state, input }) => {
     const toggled = Transition.patch(state.todos, input.id, todo => ({ done: Bool.not(todo.done) }))
-    holds<Equals<typeof toggled.way._tag, 'patch'>>()
-    const removed = Transition.remove(state.todos, input.id)
-    holds<Equals<typeof removed.way._tag, 'remove'>>()
+    const way = Transition.wayOf(toggled)
+    holds<Equals<typeof way, Transition.Way>>()
+    const paths = Transition.writtenPaths(toggled)
+    holds<Equals<typeof paths, ReadonlyArray<ReadonlyArray<string>>>>()
+    holds<Equals<keyof typeof toggled, '_tag' | 'target' | 'value'>>()
     return [toggled]
   },
   emits: ({ input }) => [
@@ -87,6 +88,8 @@ const Toggled = Transition.make({
     Transition.emit('Named', { title: input.title, again: 1 }, { when: true }),
   ],
 })
+// @ts-expect-error the write type has no way parameter
+type StoredWay = Transition.WriteEquation<typeof Model.Type, typeof ById.Type, Todo, {}, 'patch'>
 
 // A patch names only the element's fields, each by its type; an Option field takes the value or null.
 Transition.make({

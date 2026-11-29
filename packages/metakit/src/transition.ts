@@ -2,9 +2,7 @@
  * Guarded, single-step state transitions (`Transition<State, Input, Emit, Supplied>`).
  *
  * Pure data: a `when` guard over `{ state, input, supplied }`, a list of
- * writes, each "this path becomes this value" with the way of writing it
- * names (`set`, `add`, and the list writes `append`, `insert`, `remove`,
- * `removeWhere`, `patch`, `patchWhere`, `include`, `exclude`), and a list of
+ * writes, each "this path becomes this value", and a list of
  * records it emits (`Transition.emit`), each a tag, fields and a condition:
  * data describing a Command, never running one. `Transition.opaque` declares
  * the footprint of a step written as code.
@@ -27,8 +25,8 @@ import { addOp } from './ops/num.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor, StatePath } from './path.js'
-import type { WayOfWriting } from './properties.js'
 import type { ReaderOptions } from './expr.js'
+import { Way, wayOf } from './transitionWay.js'
 
 export { can } from './can.js'
 export { commutes, idempotent } from './transitionCommutes.js'
@@ -47,6 +45,7 @@ export {
   type Patch,
 } from './transitionLists.js'
 export { opaque } from './transitionOpaque.js'
+export { Way, wayOf, type WaysByTag } from './transitionWay.js'
 export type { WayOfWriting } from './properties.js'
 
 /** A transition that takes no supplied input. */
@@ -98,56 +97,14 @@ export class Refused extends Data.TaggedError('Refused')<{
   }
 }
 
-/**
- * How a write changes its path, with the parts of its value that are its own
- * (an amount, an element, a key, a test, the fields a `patch` sets): what
- * `Transition.commutes` decides from, through `writeProperties`. A test and
- * the fields set read each element through paths bound to `binder`.
- */
-export type Way = Data.TaggedEnum<{
-  set: {}
-  add: { readonly amount: Node.Node }
-  combine: { readonly op: Node.ForeignOp; readonly value: Node.Node }
-  append: { readonly element: ReadonlyArray<Node.Node> }
-  insert: { readonly element: ReadonlyArray<Node.Node>; readonly key: string }
-  remove: { readonly key: string; readonly value: Node.Node }
-  removeWhere: { readonly test: Node.Node; readonly binder: Node.Binder }
-  patch: {
-    readonly key: string
-    readonly value: Node.Node
-    readonly set: ReadonlyArray<readonly [string, Node.Node]>
-    readonly binder: Node.Binder
-  }
-  patchWhere: {
-    readonly test: Node.Node
-    readonly set: ReadonlyArray<readonly [string, Node.Node]>
-    readonly binder: Node.Binder
-  }
-  include: { readonly value: Node.Node }
-  exclude: { readonly value: Node.Node }
-  move: { readonly key: string; readonly value: Node.Node; readonly toIndex: Node.Node }
-}>
-
-export const Way = Data.taggedEnum<Way>()
-
-/** A single typed write `target := value`, written the way `way` names. */
-export interface WriteEquation<
-  State,
-  Input,
-  V = unknown,
-  Supplied = NoSupplied,
-  W extends WayOfWriting = WayOfWriting,
-> {
+/** A single typed write `target := value`. */
+export interface WriteEquation<State, Input, V = unknown, Supplied = NoSupplied> {
   readonly _tag: 'WriteEquation'
   /** Target path relative to `State` (without the leading `'state'` segment). */
   readonly target: ReadonlyArray<string>
   /** Next-value expression over `{ state, input, supplied }`. */
   readonly value: ExprType<TransitionEnv<State, Input, Supplied>, V>
-  readonly way: WaysByTag[W]
 }
-
-/** Each way of writing, by its tag. */
-export type WaysByTag = { readonly [W in WayOfWriting]: Extract<Way, { readonly _tag: W }> }
 
 /** One record a step emits: a tag, a field per name, and a condition (none: always). */
 export interface EmitSpec {
@@ -278,11 +235,10 @@ export const targetOf = (target: unknown, name: string): ReadonlyArray<string> =
 export const set = <State, Input, V, Supplied = NoSupplied>(
   target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<V>>,
-): WriteEquation<State, Input, V, Supplied, 'set'> => ({
+): WriteEquation<State, Input, V, Supplied> => ({
   _tag: 'WriteEquation',
   target: targetOf(target, 'set'),
   value: wrap<TransitionEnv<State, Input, Supplied>, V>(toNode(value)),
-  way: Way.set(),
 })
 
 /**
@@ -293,15 +249,11 @@ export const set = <State, Input, V, Supplied = NoSupplied>(
 export const add = <State, Input, V extends number | null, Supplied = NoSupplied>(
   target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
   amount: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<V>>,
-): WriteEquation<State, Input, V, Supplied, 'add'> => {
-  const by = toNode(amount)
-  return {
-    _tag: 'WriteEquation',
-    target: targetOf(target, 'add'),
-    value: wrap(Node.Call({ op: addOp, args: [target.node, by] })),
-    way: Way.add({ amount: by }),
-  }
-}
+): WriteEquation<State, Input, V, Supplied> => ({
+  _tag: 'WriteEquation',
+  target: targetOf(target, 'add'),
+  value: wrap(Node.Call({ op: addOp, args: [target.node, toNode(amount)] })),
+})
 
 /** A declared binary operation `(S, S) => S` whose Schema's type is `V`. */
 export interface BinaryOver<V> {
@@ -319,15 +271,11 @@ export const combine = <State, Input, V, Supplied = NoSupplied>(
   target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
   op: BinaryOver<NonNullable<NoInfer<V>>>,
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<V>>,
-): WriteEquation<State, Input, V, Supplied, 'combine'> => {
-  const operand = toNode(value)
-  return {
-    _tag: 'WriteEquation',
-    target: targetOf(target, 'combine'),
-    value: wrap(Node.Call({ op: op.descriptor, args: [target.node, operand] })),
-    way: Way.combine({ op: op.descriptor, value: operand }),
-  }
-}
+): WriteEquation<State, Input, V, Supplied> => ({
+  _tag: 'WriteEquation',
+  target: targetOf(target, 'combine'),
+  value: wrap(Node.Call({ op: op.descriptor, args: [target.node, toNode(value)] })),
+})
 
 /** An emitted record's tag is its `_tag`; a payload field of that name would overwrite it. */
 const rejectReservedField = (name: string): void => {
@@ -673,11 +621,12 @@ const evaluateStep = <State, Input, Emit, Supplied>(
   }
   let nextState = state
   for (const [index, value] of computed.entries()) {
-    const { target, way } = transition.writes[index]!
+    const write = transition.writes[index]!
+    const { target } = write
     const written = writeAt(nextState, target, value)
     if (Result.isFailure(written)) return Result.fail(written.failure)
     if (observed !== undefined && !Object.is(nextState, written.success)) {
-      for (const change of observeWrite(target, way, nextState, written.success))
+      for (const change of observeWrite(target, wayOf(write), nextState, written.success))
         observed.push(change)
     }
     nextState = written.success
@@ -753,11 +702,11 @@ export const run = <State, Input, Emit, Supplied>(
  * The paths a write changes, from the state: its target, or, for a `patch`
  * or `patchWhere`, each field it sets of every element (`todos.*.title`).
  */
-export const writtenPaths = (write: {
-  readonly target: ReadonlyArray<string>
-  readonly way: Way
-}): ReadonlyArray<ReadonlyArray<string>> => {
-  const { way, target } = write
+export const writtenPaths = (
+  write: Pick<WriteEquation<never, never, unknown, never>, 'target' | 'value'>,
+): ReadonlyArray<ReadonlyArray<string>> => {
+  const { target } = write
+  const way = wayOf(write)
   return Way.$is('patch')(way) || Way.$is('patchWhere')(way)
     ? way.set.map(([field]) => [...target, Path.EVERY, field])
     : [target]

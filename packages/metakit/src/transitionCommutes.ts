@@ -35,18 +35,16 @@ import { readsOfNode, readsOfTerm } from './ops/reads.js'
 import * as Path from './path.js'
 import { writeProperties, type CommuteCondition } from './properties.js'
 import { sameAnswer } from './propertyChecks.js'
-import {
-  readingNodes,
-  Way,
-  writtenPaths,
-  type Transition,
-  type WriteEquation,
-} from './transition.js'
+import { readingNodes, writtenPaths, type Transition, type WriteEquation } from './transition.js'
+import { Way, wayOf } from './transitionWay.js'
 import * as Verdict from './verdict.js'
 
 type AnyTransition = Transition<never, never, unknown, never>
-type AnyWrite = WriteEquation<never, never, unknown, never>
+type AnyWrite = WriteEquation<never, never, unknown, never> & { readonly way: Way }
 type Segments = ReadonlyArray<string>
+
+const waysOf = (transition: AnyTransition): ReadonlyArray<AnyWrite> =>
+  transition.writes.map(write => ({ ...write, way: wayOf(write) }))
 
 const walk = (reason: string): Verdict.Verdict<never> =>
   Verdict.Unknown(reason, Option.some({ kind: 'walk', detail: reason }))
@@ -127,7 +125,10 @@ const touches = (read: ReadonlyArray<string>, set: ReadonlyArray<string>): boole
   read.some(field => field === Path.EVERY || set.includes(field))
 
 /** The state reads of a transition that are not a way's own, from the state as writes are. */
-const stateReads = (transition: AnyTransition): ReadonlyArray<Segments> =>
+const stateReads = (
+  transition: AnyTransition,
+  writes: ReadonlyArray<AnyWrite>,
+): ReadonlyArray<Segments> =>
   [
     ...readsOf([transition.when.node]),
     ...readsOf(
@@ -136,7 +137,7 @@ const stateReads = (transition: AnyTransition): ReadonlyArray<Segments> =>
         ...entry.fields.map(([, node]) => node),
       ]),
     ),
-    ...transition.writes.flatMap(ownReadsLeft),
+    ...writes.flatMap(ownReadsLeft),
   ].flatMap(segments => (segments[0] === 'state' ? [segments.slice(1)] : []))
 
 /** The interval of an integer the transition reads, where its Schema bounds it; none otherwise. */
@@ -370,15 +371,17 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
       return walk('an opaque term may read anything')
     }
   }
-  for (const [reader, writer] of [
-    [x, y],
-    [y, x],
+  const writesX = waysOf(x)
+  const writesY = waysOf(y)
+  for (const [reader, readsByWay, writer] of [
+    [x, writesX, y],
+    [y, writesY, x],
   ] as const) {
-    const met = meetsAny(stateReads(reader), writer.writes.flatMap(writtenPaths))
+    const met = meetsAny(stateReads(reader, readsByWay), writer.writes.flatMap(writtenPaths))
     if (met !== undefined) return walk(`one writes "${Path.format(met)}", which the other reads`)
   }
-  for (const wa of x.writes) {
-    for (const wb of y.writes) {
+  for (const wa of writesX) {
+    for (const wb of writesY) {
       if (!Path.meets(wa.target, wb.target)) continue
       const [tagA, tagB] = [wa.way._tag, wb.way._tag]
       const condition = writeProperties[tagA].commutes[tagB]
@@ -452,9 +455,10 @@ export const idempotent = <State, Input, Emit, Supplied>(
     return walk('an opaque term may do anything')
   }
   if (x.emits.length > 0) return walk('it emits records each time it runs')
-  const met = meetsAny(stateReads(x), x.writes.flatMap(writtenPaths))
+  const writes = waysOf(x)
+  const met = meetsAny(stateReads(x, writes), x.writes.flatMap(writtenPaths))
   if (met !== undefined) return walk(`it writes "${Path.format(met)}", which it also reads`)
-  for (const write of x.writes) {
+  for (const write of writes) {
     const tag = write.way._tag
     const condition = writeProperties[tag].idempotent
     if (condition === undefined) {

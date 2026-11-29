@@ -1,8 +1,7 @@
 /**
  * `Transition.lift`: a child's transition run inside a larger state, at a
- * path. Every read and write of the child's state moves under that path, the
- * way each write names moves with it, and the lifted transition is refused
- * where the state holds no child there.
+ * path. Every read and write of the child's state moves under that path,
+ * and the lifted transition is refused where the state holds no child there.
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from './node.js'
@@ -13,7 +12,6 @@ import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
 import {
   transitionProto,
-  Way,
   type EmitSpec,
   type NoSupplied,
   type Transition,
@@ -45,126 +43,104 @@ export const assertLiftablePath = (
 const STATE_ROOTS: ReadonlySet<string> = new Set(['state']) // state: a fixed set read once, never written; a second copy builds the same one
 const POST_ROOTS: ReadonlySet<string> = new Set(['state', 'next']) // state: a fixed set read once, never written; a second copy builds the same one
 
-const rewriteStatePrefix = (
-  node: Node.Node,
+const stateRewriter = (
   outerSegments: ReadonlyArray<string>,
   projected: WeakMap<object, unknown>,
   roots: ReadonlySet<string> = STATE_ROOTS,
-): Node.Node => {
-  if (outerSegments.length === 0) return node
-  return Node.$match(node, {
-    Lit: lit => lit,
-    Path: path => {
-      const head = path.segments[0]
-      return path.bound === undefined && head !== undefined && roots.has(head)
-        ? Node.Path({
-            segments: [head, ...outerSegments, ...path.segments.slice(1)],
-            ast: path.ast,
-          })
-        : path
-    },
-    Call: ({ op, args }) =>
-      Node.Call({
-        op,
-        args: args.map(arg => rewriteStatePrefix(arg, outerSegments, projected, roots)),
-      }),
-    If: ({ cond, then, otherwise }) =>
-      Node.If({
-        cond: rewriteStatePrefix(cond, outerSegments, projected, roots),
-        then: rewriteStatePrefix(then, outerSegments, projected, roots),
-        otherwise: rewriteStatePrefix(otherwise, outerSegments, projected, roots),
-      }),
-    Match: ({ on, cases, otherwise }) =>
-      Node.Match({
-        on: rewriteStatePrefix(on, outerSegments, projected, roots),
-        cases: cases.map(
-          ([v, b]) => [v, rewriteStatePrefix(b, outerSegments, projected, roots)] as const,
-        ),
-        otherwise: Option.map(otherwise, b =>
-          rewriteStatePrefix(b, outerSegments, projected, roots),
-        ),
-      }),
-    Opaque: ({ name, reads, run: fn }) => {
-      const projectState = roots.has('state')
-      const projectNext = roots.has('next')
-      if (!projectState && !projectNext) return Node.Opaque({ name, reads, run: fn })
-      return Node.Opaque({
-        name,
-        reads: Option.map(reads, list =>
-          list.map(segs =>
-            segs[0] !== undefined && roots.has(segs[0])
-              ? [segs[0], ...outerSegments, ...segs.slice(1)]
-              : segs,
+): ((node: Node.Node) => Node.Node) => {
+  if (outerSegments.length === 0) return node => node
+  // A value may share subterms, such as the key an insert reads in its guard and appends.
+  const rewritten = new WeakMap<Node.Node, Node.Node>()
+  const rewrite = (node: Node.Node): Node.Node => {
+    const known = rewritten.get(node)
+    if (known !== undefined) return known
+    const moved = visit(node)
+    rewritten.set(node, moved)
+    return moved
+  }
+  const visit = (node: Node.Node): Node.Node =>
+    Node.$match(node, {
+      Lit: lit => lit,
+      Path: path => {
+        const head = path.segments[0]
+        return path.bound === undefined && head !== undefined && roots.has(head)
+          ? Node.Path({
+              segments: [head, ...outerSegments, ...path.segments.slice(1)],
+              ast: path.ast,
+            })
+          : path
+      },
+      Call: ({ op, args }) =>
+        Node.Call({
+          op,
+          args: args.map(rewrite),
+        }),
+      If: ({ cond, then, otherwise }) =>
+        Node.If({
+          cond: rewrite(cond),
+          then: rewrite(then),
+          otherwise: rewrite(otherwise),
+        }),
+      Match: ({ on, cases, otherwise }) =>
+        Node.Match({
+          on: rewrite(on),
+          cases: cases.map(([v, b]) => [v, rewrite(b)] as const),
+          otherwise: Option.map(otherwise, rewrite),
+        }),
+      Opaque: ({ name, reads, run: fn }) => {
+        const projectState = roots.has('state')
+        const projectNext = roots.has('next')
+        if (!projectState && !projectNext) return Node.Opaque({ name, reads, run: fn })
+        return Node.Opaque({
+          name,
+          reads: Option.map(reads, list =>
+            list.map(segs =>
+              segs[0] !== undefined && roots.has(segs[0])
+                ? [segs[0], ...outerSegments, ...segs.slice(1)]
+                : segs,
+            ),
           ),
-        ),
-        // One projected environment per outer step, so a child's body runs once
-        // however many of its written values read it. Scoped to this lift, so
-        // separate mounts stay independent.
-        run: (env, foreign) => {
-          const outer = env as TransitionEnv<unknown, unknown, unknown> & {
-            readonly next?: unknown
-          }
-          const innerState = projectState
-            ? Path.get(Path.make<unknown, unknown>(outerSegments), outer.state)
-            : Option.some(outer.state)
-          // No child to run over: null, as a read of it is.
-          return Option.match(innerState, {
-            onNone: () => null,
-            onSome: state => {
-              if (projectState && (state === null || state === undefined)) return null
-              const known = projected.get(outer)
-              if (known !== undefined) return fn(known, foreign)
-              let projectedEnv: Record<string, unknown> = projectState
-                ? { ...outer, state }
-                : { ...outer }
-              if (projectNext) {
-                const innerNext = Path.get(Path.make<unknown, unknown>(outerSegments), outer.next)
-                if (
-                  Option.isNone(innerNext) ||
-                  innerNext.value === null ||
-                  innerNext.value === undefined
-                ) {
-                  return null
+          // One projected environment per outer step, so a child's body runs once
+          // however many of its written values read it. Scoped to this lift, so
+          // separate mounts stay independent.
+          run: (env, foreign) => {
+            const outer = env as TransitionEnv<unknown, unknown, unknown> & {
+              readonly next?: unknown
+            }
+            const innerState = projectState
+              ? Path.get(Path.make<unknown, unknown>(outerSegments), outer.state)
+              : Option.some(outer.state)
+            // No child to run over: null, as a read of it is.
+            return Option.match(innerState, {
+              onNone: () => null,
+              onSome: state => {
+                if (projectState && (state === null || state === undefined)) return null
+                const known = projected.get(outer)
+                if (known !== undefined) return fn(known, foreign)
+                let projectedEnv: Record<string, unknown> = projectState
+                  ? { ...outer, state }
+                  : { ...outer }
+                if (projectNext) {
+                  const innerNext = Path.get(Path.make<unknown, unknown>(outerSegments), outer.next)
+                  if (
+                    Option.isNone(innerNext) ||
+                    innerNext.value === null ||
+                    innerNext.value === undefined
+                  ) {
+                    return null
+                  }
+                  projectedEnv = { ...projectedEnv, next: innerNext.value }
                 }
-                projectedEnv = { ...projectedEnv, next: innerNext.value }
-              }
-              projected.set(outer, projectedEnv)
-              return fn(projectedEnv, foreign)
-            },
-          })
-        },
-      })
-    },
-    Rows: rows =>
-      Node.mapRows(
-        rows,
-        source => rewriteStatePrefix(source, outerSegments, projected, roots),
-        body => rewriteStatePrefix(body, outerSegments, projected, roots),
-      ),
-  })
-}
-
-/** `way` with each of its nodes passed through `move`. */
-const moveWay = (way: Way, move: (node: Node.Node) => Node.Node): Way => {
-  const fields = (set: ReadonlyArray<readonly [string, Node.Node]>) =>
-    set.map(([field, value]) => [field, move(value)] as const)
-  return Way.$match(way, {
-    set: () => way,
-    add: ({ amount }) => Way.add({ amount: move(amount) }),
-    combine: ({ op, value }) => Way.combine({ op, value: move(value) }),
-    append: ({ element }) => Way.append({ element: element.map(move) }),
-    insert: ({ element, key }) => Way.insert({ element: element.map(move), key }),
-    remove: ({ key, value }) => Way.remove({ key, value: move(value) }),
-    removeWhere: ({ test, binder }) => Way.removeWhere({ test: move(test), binder }),
-    patch: ({ key, value, set, binder }) =>
-      Way.patch({ key, value: move(value), set: fields(set), binder }),
-    patchWhere: ({ test, set, binder }) =>
-      Way.patchWhere({ test: move(test), set: fields(set), binder }),
-    include: ({ value }) => Way.include({ value: move(value) }),
-    exclude: ({ value }) => Way.exclude({ value: move(value) }),
-    move: ({ key, value, toIndex }) =>
-      Way.move({ key, value: move(value), toIndex: move(toIndex) }),
-  })
+                projected.set(outer, projectedEnv)
+                return fn(projectedEnv, foreign)
+              },
+            })
+          },
+        })
+      },
+      Rows: rows => Node.mapRows(rows, rewrite, rewrite),
+    })
+  return rewrite
 }
 
 /**
@@ -181,10 +157,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied>(
 ): Transition<Outer, Input, Emit, Supplied> => {
   assertLiftablePath(path)
   const projected = new WeakMap<object, unknown>()
-  const move = (node: Node.Node): Node.Node =>
-    rewriteStatePrefix(node, path.segments, projected, STATE_ROOTS)
-  const movePost = (node: Node.Node): Node.Node =>
-    rewriteStatePrefix(node, path.segments, projected, POST_ROOTS)
+  const move = stateRewriter(path.segments, projected)
   return Object.assign(Object.create(transitionProto) as Transition<Outer, Input, Emit, Supplied>, {
     _tag: 'Transition' as const,
     stateSchema: Option.none(),
@@ -214,7 +187,6 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied>(
         _tag: 'WriteEquation',
         target: Object.freeze([...path.segments, ...eq.target]),
         value: wrap<TransitionEnv<Outer, Input, Supplied>, unknown>(move(eq.value.node)),
-        way: moveWay(eq.way, move),
       })),
     ),
     emits: transition.emits.map((entry): EmitSpec => ({
@@ -222,8 +194,9 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied>(
       fields: entry.fields.map(([name, node]) => [name, move(node)] as const),
       when: Option.map(entry.when, move),
     })),
-    ensures: Option.map(transition.ensures, post =>
-      wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node)),
-    ),
+    ensures: Option.map(transition.ensures, post => {
+      const movePost = stateRewriter(path.segments, projected, POST_ROOTS)
+      return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))
+    }),
   })
 }

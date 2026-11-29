@@ -197,10 +197,10 @@ describe('the ways of writing a list', () => {
   })
 
   it('a write names its way, and a lifted write keeps it, its nodes moved under the path', () => {
-    expect(Toggled.writes.map(write => write.way._tag)).toEqual(['patch'])
+    expect(Toggled.writes.map(write => Transition.wayOf(write)._tag)).toEqual(['patch'])
     const at = Path.field<{ readonly inner: Model }, 'inner'>('inner')
     const lifted = Transition.lift(at, Toggled)
-    expect(lifted.writes.map(write => write.way._tag)).toEqual(['patch'])
+    expect(lifted.writes.map(write => Transition.wayOf(write)._tag)).toEqual(['patch'])
     expect(Transition.footprint(lifted).writes).toEqual([['inner', 'todos', '*', 'completed']])
     // The lift's guard reads whether the child is there, which every write under it meets.
     expect(Verdict.isUnknown(Transition.commutes(lifted, Transition.lift(at, Renamed)))).toBe(true)

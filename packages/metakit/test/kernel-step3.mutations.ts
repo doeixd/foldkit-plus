@@ -44,14 +44,14 @@ export default [
     transitionTests,
     'rule 3: a write meeting the other’s read decides nothing',
     commutes,
-    'const met = meetsAny(stateReads(reader), writer.writes.flatMap(writtenPaths))',
+    'const met = meetsAny(stateReads(reader, readsByWay), writer.writes.flatMap(writtenPaths))',
     'const met = undefined',
   ),
   mutation(
     transitionTests,
     'rule 3: a way’s own reads are judged as any read',
     commutes,
-    '    ...transition.writes.flatMap(ownReadsLeft),',
+    '    ...writes.flatMap(ownReadsLeft),',
     '    ...transition.writes.flatMap(write => readsOf([write.value.node])),',
   ),
   mutation(
@@ -234,8 +234,8 @@ export default [
     transitionTests,
     'insert appends a key already there',
     lists,
-    'Node.If({ cond, then: list.node, otherwise: made.node }),',
-    'made.node,',
+    "return write(list, 'insert', Node.If({ cond, then: list.node, otherwise: made.node }))",
+    "return write(list, 'insert', made.node)",
   ),
   mutation(
     transitionTests,

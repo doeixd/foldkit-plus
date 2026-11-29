@@ -1,7 +1,6 @@
 /**
  * The ways of writing a list held in the state. Each builds the value the
- * list becomes, so a step still reads "this path becomes this value"; the way
- * is recorded beside the write for the readers that decide from it.
+ * list becomes.
  *
  * An element is a record of field name to expression, or an expression that
  * gives a whole element (`input.todo`). A key is the element's `id` field
@@ -27,14 +26,7 @@ import { isExpr, toNode, wrap, type ExprInput } from './ops/core.js'
 import { isNotOp, isOp } from './ops/eq.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
-import {
-  targetOf,
-  Way,
-  type NoSupplied,
-  type TransitionEnv,
-  type WaysByTag,
-  type WriteEquation,
-} from './transition.js'
+import { targetOf, type NoSupplied, type TransitionEnv, type WriteEquation } from './transition.js'
 
 type List<State, Input, Supplied, E> = StatePath<
   TransitionEnv<State, Input, Supplied>,
@@ -69,16 +61,14 @@ const elementNodes = (
 /** The fields a `patch` sets of an element, each from an expression over it: no other key compiles. */
 export type Patch<Env, E> = { readonly [F in keyof E]?: ExprInput<Env, Path.Read<E[F]>> }
 
-const write = <State, Input, E, Supplied, W extends Way['_tag']>(
+const write = <State, Input, E, Supplied>(
   list: List<State, Input, Supplied, E>,
   name: string,
   value: Node.Node,
-  way: WaysByTag[W],
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, W> => ({
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => ({
   _tag: 'WriteEquation',
   target: targetOf(list, name),
   value: wrap(value),
-  way,
 })
 
 /** The path of the key field of the element `binder` holds. */
@@ -101,13 +91,12 @@ const optionFields = (list: Node.Node): ReadonlySet<string> =>
     }),
   )
 
-/** The element `element` gives, and the nodes it is made of. */
+/** The appended list and a way to read the appended element's key. */
 const appended = (list: Node.Node, element: unknown, name: string) => {
   const given = elementNodes(element)
   if ('whole' in given) {
     return {
       node: Node.Call({ op: appendOp, args: [list, given.whole] }),
-      parts: [given.whole],
       field: (key: string): Node.Node => {
         if (!Node.$is('Path')(given.whole)) {
           throw new Error(
@@ -124,7 +113,6 @@ const appended = (list: Node.Node, element: unknown, name: string) => {
   }
   if (given.fields.length === 0)
     throw new Error(`[metakit] Transition.${name}: an element has fields`)
-  const values = given.fields.map(([, value]) => value)
   // A field the element's Schema holds as an `Option` takes the value as some, null as none.
   const options = optionFields(list)
   return {
@@ -133,10 +121,9 @@ const appended = (list: Node.Node, element: unknown, name: string) => {
       args: [
         list,
         Node.Lit({ value: given.fields.map(([field]) => [field, options.has(field)] as const) }),
-        ...values,
+        ...given.fields.map(([, value]) => value),
       ],
     }),
-    parts: values,
     field: (key: string): Node.Node => {
       const found = given.fields.find(([field]) => field === key)
       if (found === undefined) {
@@ -151,10 +138,8 @@ const appended = (list: Node.Node, element: unknown, name: string) => {
 export const append = <State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   element: ElementInput<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'append'> => {
-  const made = appended(list.node, element, 'append')
-  return write(list, 'append', made.node, Way.append({ element: made.parts }))
-}
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
+  write(list, 'append', appended(list.node, element, 'append').node)
 
 /** The list with `element` at the end, unless an element has its key; then the list as it was. */
 export const insert = <
@@ -167,7 +152,7 @@ export const insert = <
   list: List<State, Input, Supplied, E>,
   element: ElementInput<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
   options?: { readonly key?: K },
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'insert'> => {
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const key = options?.key ?? 'id'
   const made = appended(list.node, element, 'insert')
   const keyValue = made.field(key)
@@ -182,12 +167,7 @@ export const insert = <
     op: andOp,
     args: [Node.Call({ op: isOp, args: [keyValue, keyValue] }), present],
   })
-  return write(
-    list,
-    'insert',
-    Node.If({ cond, then: list.node, otherwise: made.node }),
-    Way.insert({ element: made.parts, key }),
-  )
+  return write(list, 'insert', Node.If({ cond, then: list.node, otherwise: made.node }))
 }
 
 /** The list without the elements whose key is `value`; every one with it, where two share it. */
@@ -201,7 +181,7 @@ export const remove = <
   list: List<State, Input, Supplied, E>,
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E[K]>>,
   options?: { readonly key?: K },
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'remove'> => {
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const key = options?.key ?? 'id'
   const by = toNode(value)
   const binder = Node.binder()
@@ -212,7 +192,6 @@ export const remove = <
       where: Node.Call({ op: isNotOp, args: [keyOf(binder, key), by] }),
       binder,
     }),
-    Way.remove({ key, value: by }),
   )
 }
 
@@ -220,7 +199,7 @@ export const remove = <
 export const removeWhere = <State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   test: Test<State, Input, Supplied, NoInfer<E>>,
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'removeWhere'> => {
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const binder = Node.binder()
   const passes = bodyOf(
     elementAst(list.node),
@@ -235,7 +214,6 @@ export const removeWhere = <State, Input, E, Supplied = NoSupplied>(
       where: Node.Call({ op: isNotOp, args: [passes, Node.Lit({ value: true })] }),
       binder,
     }),
-    Way.removeWhere({ test: passes, binder }),
   )
 }
 
@@ -267,7 +245,7 @@ export const patch = <
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E[K]>>,
   set: (each: Each<NoInfer<E>>) => Patch<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
   options?: { readonly key?: K },
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'patch'> => {
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const key = options?.key ?? 'id'
   const by = toNode(value)
   const binder = Node.binder()
@@ -285,7 +263,6 @@ export const patch = <
       set: fields,
       binder,
     }),
-    Way.patch({ key, value: by, set: fields, binder }),
   )
 }
 
@@ -294,7 +271,7 @@ export const patchWhere = <State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   test: Test<State, Input, Supplied, NoInfer<E>>,
   set: (each: Each<NoInfer<E>>) => Patch<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'patchWhere'> => {
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const binder = Node.binder()
   const passes = bodyOf(
     elementAst(list.node),
@@ -312,7 +289,6 @@ export const patchWhere = <State, Input, E, Supplied = NoSupplied>(
     list,
     'patchWhere',
     rowsOver('patch', list.node, { where: passes, set: fields, binder }),
-    Way.patchWhere({ test: passes, set: fields, binder }),
   )
 }
 
@@ -320,29 +296,15 @@ export const patchWhere = <State, Input, E, Supplied = NoSupplied>(
 export const include = <State, Input, E extends number | string, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E> | null>,
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'include'> => {
-  const by = toNode(value)
-  return write(
-    list,
-    'include',
-    Node.Call({ op: includeOp, args: [list.node, by] }),
-    Way.include({ value: by }),
-  )
-}
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
+  write(list, 'include', Node.Call({ op: includeOp, args: [list.node, toNode(value)] }))
 
 /** A set held as a sorted list of scalars, with `value` taken out. */
 export const exclude = <State, Input, E extends number | string, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E> | null>,
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'exclude'> => {
-  const by = toNode(value)
-  return write(
-    list,
-    'exclude',
-    Node.Call({ op: excludeOp, args: [list.node, by] }),
-    Way.exclude({ value: by }),
-  )
-}
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
+  write(list, 'exclude', Node.Call({ op: excludeOp, args: [list.node, toNode(value)] }))
 
 /**
  * The list with the element whose key is `value` moved to `toIndex` (clamped
@@ -360,7 +322,7 @@ export const move = <
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E[K]>>,
   toIndex: ExprInput<TransitionEnv<State, Input, Supplied>, number>,
   options?: { readonly key?: K },
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'move'> => {
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const key = options?.key ?? 'id'
   const by = toNode(value)
   const index = toNode(toIndex)
@@ -368,6 +330,5 @@ export const move = <
     list,
     'move',
     Node.Call({ op: moveOp, args: [list.node, Node.Lit({ value: key }), by, index] }),
-    Way.move({ key, value: by, toIndex: index }),
   )
 }

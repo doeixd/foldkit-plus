@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: a `WriteEquation` holds its target and value. Replace `write.way` with `Transition.wayOf(write)`, drop the fifth `WriteEquation` type argument, and pass the target and expression value to `Transition.writtenPaths`.
 - `@doeixd/metakit/fn`: a guarded symbolic call now throws the exported `UnstatedGuard` with `contract` and `check` fields when it cannot express a check. Use `f.deferred(args)` to pass an expression for every parameter and handle that error as a `Result` failure. Pass `Expr.lit(null)` for an absent optional parameter. `Fn.guard` builds the guard node and `Fn.guardOf` recognizes its shape.
 - `@doeixd/metakit/operation`: `AnyDerivedOperation.definition` exposes the body. Keep the concrete derived operation's type to call its definition or use `Operation.expandDerived` to expand an expression.
 - `@doeixd/metakit/build`: import `Facts` and use `Facts.fractionBesideInteger(node)` in place of the flat `fractionBesideInteger(node)` export. `Facts` also exposes the term, Schema and value queries shared by MetaKit readers.

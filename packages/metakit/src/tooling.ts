@@ -22,6 +22,7 @@ import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, type Expr as ExprType } from './path.js'
 import type * as Transition from './transition.js'
+import { wayOf } from './transitionWay.js'
 
 // ---------------------------------------------------------------------------
 // Identity, provenance & definitions
@@ -288,7 +289,7 @@ const fingerprintTransition = (
       Artifact.encodeExpr(w.value).pipe(
         Effect.map(art => ({
           target: w.target,
-          way: w.way._tag,
+          way: wayOf(w)._tag,
           value: Artifact.canonicalJson(art),
         })),
       ),

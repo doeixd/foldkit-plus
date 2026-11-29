@@ -360,8 +360,8 @@ const transitions = [
     suppliedTests,
     'Transition.add sets the amount',
     '../src/transition.ts',
-    'value: wrap(Node.Call({ op: addOp, args: [target.node, by] })),',
-    'value: wrap(by),',
+    'value: wrap(Node.Call({ op: addOp, args: [target.node, toNode(amount)] })),',
+    'value: wrap(toNode(amount)),',
   ),
   mutation(
     suppliedTests,
