@@ -174,6 +174,12 @@ export const rewrite = <T>(
     const left = args[0]!
     const right = args[1]!
 
+    // A known non-null first operand decides `null.coalesce`, whatever the fallback holds or refuses.
+    if (op.id === 'null.coalesce') {
+      const first = view.known(left)
+      if (Option.isSome(first) && first.value !== null) return Option.some({ value: first.value })
+    }
+
     if (laws.absorbing !== undefined) {
       const { value, result, side, unlessRefused } = laws.absorbing
       // A refusal is not absorbed: the operand dropped must be one that cannot be refused.

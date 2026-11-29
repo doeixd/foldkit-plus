@@ -117,6 +117,20 @@ describe('partial evaluation', () => {
     expect(Expr.residualize(expr, {}).node).toEqual(residual)
   })
 
+  it('a settled first argument decides coalesce, whatever the fallback holds or refuses', () => {
+    const mayRefuse = Num.div($.n, $.m, { rounding: 'floor' })
+    const lit = (value: unknown) => Node.Lit({ value })
+    expect(Expr.residualize(Null.coalesce(2, $.m), {}).node).toEqual(lit(2))
+    expect(Expr.residualize(Null.coalesce(2, mayRefuse), {}).node).toEqual(lit(2))
+    expect(Expr.residualize(Null.coalesce($.n, mayRefuse), { n: 5 }).node).toEqual(lit(5))
+    expect(Expr.residualize(Null.coalesce($.n, $.m), { n: null }).node).toEqual($.m.node)
+    // A null first argument leaves the fallback, refusal included.
+    const other = Num.div($.m, $.m, { rounding: 'floor' })
+    expect(Expr.residualize(Null.coalesce($.n, other), { n: null }).node).toEqual(other.node)
+    // An unknown first argument decides nothing.
+    expect(Expr.residualize(Null.coalesce($.n, 2), {}).node._tag).toBe('Call')
+  })
+
   it('among one candidate is equals of it', () => {
     expect(Expr.residualize(Eq.among($.n, [3]), {}).node).toEqual(Eq.equals($.n, 3).node)
   })

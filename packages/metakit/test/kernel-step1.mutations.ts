@@ -447,6 +447,25 @@ const options = [
   ),
 ]
 
+const kernelOps = ['packages/metakit/test/kernel-ops.test.ts']
+
+const coalesce = [
+  mutation(
+    kernelOps,
+    'a known non-null first argument no longer decides coalesce',
+    laws,
+    'if (Option.isSome(first) && first.value !== null)',
+    'if (false)',
+  ),
+  mutation(
+    kernelOps,
+    'a known null first argument decides coalesce',
+    laws,
+    'if (Option.isSome(first) && first.value !== null)',
+    'if (Option.isSome(first))',
+  ),
+]
+
 export default [
   ...table,
   ...checks,
@@ -456,4 +475,5 @@ export default [
   ...foreign,
   ...transitions,
   ...options,
+  ...coalesce,
 ]
