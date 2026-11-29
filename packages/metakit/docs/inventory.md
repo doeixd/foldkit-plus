@@ -514,13 +514,13 @@ Entry source [src/language.ts](../src/language.ts).
 | `ComposedFamilies` | Standard library | merges family and operation keys at the type level | 0 | No | Yes, mapped types over both family maps |
 | `FamilySelection` | Standard library | types retaining a family or selecting its operation names | 0 | No | Yes, from family and operation key types |
 | `Language` | Standard library | groups operation constructors as data; tables, SQL lowering and obligations are functions over it | 0 | No | Yes, from operation families and default lowering entries |
-| `LanguageConflictError` | Standard library | reports a collision when composing languages | 0 | No | No, typed composition diagnostic |
+| `LanguageConflictError` | Standard library | thrown on a collision when composing languages | 0 | No | No, typed composition diagnostic |
 | `LanguageOptions` | Standard library | provides default SQL lowerings to a language definition | 0 | No | Yes, wraps ForeignLowerings as an optional setting |
 | `ReadinessReport` | Standard library | summarizes portability, requirements and unsupported paths | 0 | No | Yes, from a node visit and target capability checks |
 | `ReadinessTarget` | Standard library | types the supported capability-check targets and their inputs | 0 | No | No, declared target vocabulary |
 | `RestrictedFamilies` | Standard library | projects selected operations into smaller family types | 0 | No | Yes, mapped by FamilySelection |
 | `UnsupportedReason` | Standard library | gives the path and kind of a target gap | 0 | No | No, readiness diagnostic vocabulary |
-| `compose` | Standard library | joins languages and rejects conflicting operations or lowerings | 0 | No | Yes, from merging family and lowering tables and rebuilding via make |
+| `compose` | Standard library | joins languages synchronously and throws on conflicting operations or lowerings | 0 | No | Yes, from merging family and lowering tables and rebuilding via make |
 | `make` | Standard library | builds a typed vocabulary with checked binding and SQL conveniences | 1 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts) | No | Yes, from Operation definitions and implementation/lowering tables |
 | `readiness` | Standard library | reports required operations, portability and target gaps inside Effect.sync | 0 | No | Yes, from a pure node walk and target capability checks |
 | `restrict` | Standard library | selects operations and keeps their default SQL lowerings | 0 | No | Yes, from filtering family and lowering tables and rebuilding via make |

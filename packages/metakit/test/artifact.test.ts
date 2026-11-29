@@ -504,12 +504,12 @@ describe('metakit/artifact & language (#645 P1)', () => {
     })
 
     // Compose merges ops inside the shared `billing` family.
-    const Combined = await Effect.runPromise(Language.compose(BillingLang, DiscountLang))
+    const Combined = Language.compose(BillingLang, DiscountLang)
     expect(Combined.operations).toHaveLength(2)
     expect(Combined.families.billing.applyFee).toBe(ApplyFee)
     expect(Combined.families.billing.discount).toBe(Discount)
 
-    // Conflicting definition in same slot fails with LanguageConflictError.
+    // A conflicting definition in the same slot throws immediately.
     const BadFee = Operation.define({
       id: 'billing.applyFee',
       version: 2,
@@ -518,10 +518,12 @@ describe('metakit/artifact & language (#645 P1)', () => {
       nulls: 'strict',
     })
     const ConflictLang = Language.make({ billing: { applyFee: BadFee } })
-    const conflict = await Effect.runPromise(
-      Effect.flip(Language.compose(BillingLang, ConflictLang)),
+    expect(() => Language.compose(BillingLang, ConflictLang)).toThrow(
+      expect.objectContaining({
+        constructor: Language.LanguageConflictError,
+        location: 'billing.applyFee',
+      }),
     )
-    expect(conflict._tag).toBe('LanguageConflictError')
 
     // Restrict derives a smaller host vocabulary.
     const BrowserLang = Language.restrict(Combined, { billing: ['applyFee'] })
@@ -644,10 +646,14 @@ describe('metakit/artifact & language (#645 P1)', () => {
     const dupErr = await Effect.runPromise(Effect.flip(Artifact.registry(ApplyFee, StringFee)))
     expect(dupErr._tag).toBe('DuplicateOperationError')
 
-    // 6. Language.compose returns LanguageConflictError when same op appears in two different slots
+    // 6. Language.compose throws when the same op appears in two different slots
     const AliasLang = Language.make({ billing: { applyFeeAlias: ApplyFee } })
-    const dupSlot = await Effect.runPromise(Effect.flip(Language.compose(BillingLang, AliasLang)))
-    expect(dupSlot._tag).toBe('LanguageConflictError')
+    expect(() => Language.compose(BillingLang, AliasLang)).toThrow(
+      expect.objectContaining({
+        constructor: Language.LanguageConflictError,
+        location: 'billing.applyFee@1',
+      }),
+    )
 
     // 7. Language.readiness reports unsupported-node for SQL set.union / Rows over List and Z3 time.addMonths
     const setUnionExpr = Expr.in({ tags: Schema.Array(Schema.String) }, ({ tags }) =>

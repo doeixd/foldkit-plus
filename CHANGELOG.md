@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/language`: call `Language.compose(a, b)` directly in place of running it as an Effect. Catch `LanguageConflictError` at construction if you need to handle a conflict.
 - `@doeixd/metakit/operation`: calling a primitive or derived operation with the wrong number of arguments throws when building the expression. Pass one argument for every slot in `args`.
 - `@doeixd/metakit`: import `commutes` and `idempotent` from `@doeixd/metakit/pairs` in place of `Transition.commutes` and `Transition.idempotent`.
 - `@doeixd/metakit`: a `WriteEquation` holds its target and value. Replace `write.way` with `Transition.wayOf(write)`, drop the fifth `WriteEquation` type argument, and pass the target and expression value to `Transition.writtenPaths`.
@@ -174,7 +175,7 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit/machine`: `Machine.each` runs child guards, emits and steps with the caller's operation implementations, and a child guard that refuses refuses the dispatch instead of matching nothing (#663).
 - `@doeixd/metakit/operation`: a derived operation runs its inner operations from the implementations table it is evaluated with, falling back to the one it was defined with only for what that table lacks (#664).
 - `@doeixd/metakit/interpreter`: an operation must appear in every layered `withAllowlist` to be available to the interpreter (#668).
-- `@doeixd/metakit/language`: `Language.restrict` preserves default SQL lowerings for retained operations. `Language.compose` merges defaults and fails with `LanguageConflictError` when two lowerings for the same operation and dialect differ by reference (#669).
+- `@doeixd/metakit/language`: `Language.restrict` preserves default SQL lowerings for retained operations. `Language.compose` merges defaults and throws `LanguageConflictError` when two lowerings for the same operation and dialect differ by reference (#669).
 - `@doeixd/metakit`: `Abstract.checkInvariant`, `checkGoal`, `checkTransition` and `Policy.checkConsistent` no longer refute (or call a rule dead) past an equality, inequality or membership they keep only part of, compare a struct or list literal assumed twice as one value, and check a step as refused where a write lies under a field that holds no value.
 - `@doeixd/metakit/sql`: `num.add`, `num.sub` and `num.mul` give `NULL` in SQL where their result is an integer past ±(2^53−1), as evaluation refuses it, over fractional fields and for products too (#674).
 - `@doeixd/metakit/sql`: SQL gives `NULL` where evaluation refuses an arithmetic operand past ±(2^53−1), text holding a NUL in a SQLite column, or NaN in a Postgres number column (#678).

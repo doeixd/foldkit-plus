@@ -4,7 +4,7 @@
  * annotations, for `exportComposedB.ts` to re-export. A TS2742/TS4023 here
  * fails `tsc -b examples/metakit/tsconfig.declarations.json` (`emitDeclarationOnly`).
  */
-import { Effect, Schema } from 'effect'
+import { Schema } from 'effect'
 import { Num } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Language from '@doeixd/metakit/language'
@@ -29,9 +29,16 @@ export const negateOp = Operation.define({
   returns: Schema.Int,
 })
 
-export const mathLanguage = Language.make({ math: { add: addOp, negate: negateOp } })
+const subtractOp = Operation.define({
+  id: 'composed.subtract',
+  version: 1,
+  args: [Schema.Int, Schema.Int],
+  returns: Schema.Int,
+})
+
+export const mathLanguage = Language.make({ math: { add: addOp, subtract: subtractOp } })
 export const signLanguage = Language.make({ sign: { negate: negateOp } })
-export const composedLanguage = Effect.runSync(Language.compose(mathLanguage, signLanguage))
+export const composedLanguage = Language.compose(mathLanguage, signLanguage)
 export const restrictedLanguage = Language.restrict(composedLanguage, {
   math: ['add'],
   sign: true,

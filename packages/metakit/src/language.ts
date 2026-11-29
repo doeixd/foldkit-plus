@@ -1,5 +1,5 @@
 /** Group typed custom operations into families. */
-import { Effect, Schema } from 'effect'
+import { Schema } from 'effect'
 import * as Node from './node.js'
 import {
   describe as describeOp,
@@ -128,87 +128,81 @@ export type ComposedFamilies<A extends FamilyMap, B extends FamilyMap> = {
  * Compose two `Language`s into one while preserving literal operation IDs and types.
  * Identical `AnyOperation` references are merged idempotently; conflicting
  * operations or distinct default lowerings for the same operation and dialect
- * fail with `LanguageConflictError`.
+ * throw `LanguageConflictError`.
  */
 export const compose = <A extends FamilyMap, B extends FamilyMap>(
   a: Language<A>,
   b: Language<B>,
-): Effect.Effect<Language<ComposedFamilies<A, B>>, LanguageConflictError> =>
-  Effect.suspend(() => {
-    const merged: Record<string, Record<string, AnyOperation>> = {}
-    const byOpKey = new Map<string, { readonly slot: string; readonly op: AnyOperation }>()
+): Language<ComposedFamilies<A, B>> => {
+  const merged: Record<string, Record<string, AnyOperation>> = {}
+  const byOpKey = new Map<string, { readonly slot: string; readonly op: AnyOperation }>()
 
-    const addLanguage = (families: FamilyMap): LanguageConflictError | undefined => {
-      for (const familyName of Object.keys(families)) {
-        const family = families[familyName]!
-        const target = (merged[familyName] ??= {})
-        for (const opName of Object.keys(family)) {
-          const op = family[opName]!
-          const slot = `${familyName}.${opName}`
-          const existingSlot = target[opName]
-          if (existingSlot !== undefined && existingSlot !== op) {
-            return new LanguageConflictError({
-              location: slot,
-              detail: `slot "${slot}" is defined differently by both languages`,
-            })
-          }
-          const key = Node.foreignName(op.descriptor)
-          const existingKey = byOpKey.get(key)
-          if (existingKey !== undefined && (existingKey.op !== op || existingKey.slot !== slot)) {
-            return new LanguageConflictError({
-              location: key,
-              detail: `operation "${key}" conflicts between "${existingKey.slot}" and "${slot}"`,
-            })
-          }
-          target[opName] = op
-          byOpKey.set(key, { slot, op })
+  const addLanguage = (families: FamilyMap): void => {
+    for (const familyName of Object.keys(families)) {
+      const family = families[familyName]!
+      const target = (merged[familyName] ??= {})
+      for (const opName of Object.keys(family)) {
+        const op = family[opName]!
+        const slot = `${familyName}.${opName}`
+        const existingSlot = target[opName]
+        if (existingSlot !== undefined && existingSlot !== op) {
+          throw new LanguageConflictError({
+            location: slot,
+            detail: `slot "${slot}" is defined differently by both languages`,
+          })
         }
-      }
-      return undefined
-    }
-
-    const errA = addLanguage(a.families)
-    if (errA !== undefined) return Effect.fail(errA)
-    const errB = addLanguage(b.families)
-    if (errB !== undefined) return Effect.fail(errB)
-
-    const families = merged as ComposedFamilies<A, B>
-    const left = a.lowerings
-    const right = b.lowerings
-    if (left === undefined || right === undefined) {
-      return Effect.succeed(make(families, { lowerings: left ?? right }))
-    }
-
-    const entries = new Map(left.entries)
-    for (const [key, entry] of right.entries) {
-      const previous = entries.get(key)
-      if (previous === undefined) {
-        entries.set(key, entry)
-        continue
-      }
-      for (const dialect of sqlDialects) {
-        if (
-          distinctLowerings(previous[dialect], entry[dialect]) ||
-          distinctLowerings(previous.aggregate?.[dialect], entry.aggregate?.[dialect])
-        ) {
-          return Effect.fail(
-            new LanguageConflictError({
-              location: key,
-              detail: `operation "${key}" has different ${dialect} lowerings in both languages`,
-            }),
-          )
+        const key = Node.foreignName(op.descriptor)
+        const existingKey = byOpKey.get(key)
+        if (existingKey !== undefined && (existingKey.op !== op || existingKey.slot !== slot)) {
+          throw new LanguageConflictError({
+            location: key,
+            detail: `operation "${key}" conflicts between "${existingKey.slot}" and "${slot}"`,
+          })
         }
+        target[opName] = op
+        byOpKey.set(key, { slot, op })
       }
-      entries.set(key, {
-        ...previous,
-        ...entry,
-        ...(previous.aggregate !== undefined || entry.aggregate !== undefined
-          ? { aggregate: { ...previous.aggregate, ...entry.aggregate } }
-          : {}),
-      })
     }
-    return Effect.succeed(make(families, { lowerings: { entries } }))
-  })
+  }
+
+  addLanguage(a.families)
+  addLanguage(b.families)
+
+  const families = merged as ComposedFamilies<A, B>
+  const left = a.lowerings
+  const right = b.lowerings
+  if (left === undefined || right === undefined) {
+    return make(families, { lowerings: left ?? right })
+  }
+
+  const entries = new Map(left.entries)
+  for (const [key, entry] of right.entries) {
+    const previous = entries.get(key)
+    if (previous === undefined) {
+      entries.set(key, entry)
+      continue
+    }
+    for (const dialect of sqlDialects) {
+      if (
+        distinctLowerings(previous[dialect], entry[dialect]) ||
+        distinctLowerings(previous.aggregate?.[dialect], entry.aggregate?.[dialect])
+      ) {
+        throw new LanguageConflictError({
+          location: key,
+          detail: `operation "${key}" has different ${dialect} lowerings in both languages`,
+        })
+      }
+    }
+    entries.set(key, {
+      ...previous,
+      ...entry,
+      ...(previous.aggregate !== undefined || entry.aggregate !== undefined
+        ? { aggregate: { ...previous.aggregate, ...entry.aggregate } }
+        : {}),
+    })
+  }
+  return make(families, { lowerings: { entries } })
+}
 
 /** Selection map accepted by `Language.restrict`: `true` keeps a whole family, or pick op names. */
 export type FamilySelection<F extends FamilyMap> = {

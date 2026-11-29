@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect'
+import { Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Language from '../src/language.js'
 import * as LanguageSql from '../src/language/sql.js'
@@ -27,17 +27,15 @@ it('restricts default lowerings to the retained operations', () => {
   expect([...LanguageSql.sql(restricted, 'sqlite').entries]).toEqual([[sqlite.key, sqlite]])
 })
 
-it('retains a default lowering when the other language has none for the operation', async () => {
-  const composed = await Effect.runPromise(Language.compose(language, Language.make(families)))
+it('retains a default lowering when the other language has none for the operation', () => {
+  const composed = Language.compose(language, Language.make(families))
 
   expect(LanguageSql.sql(composed, 'sqlite').entries.get(sqlite.key)?.sqlite).toBe(sqlite.sqlite)
 })
 
-it('merges independent dialect lowerings and repeated references', async () => {
+it('merges independent dialect lowerings and repeated references', () => {
   const other = Language.make(families, { lowerings: Sql.lowerings(postgres) })
-  const composed = await Effect.runPromise(
-    Language.compose(await Effect.runPromise(Language.compose(language, other)), language),
-  )
+  const composed = Language.compose(Language.compose(language, other), language)
 
   expect(LanguageSql.sql(composed, 'sqlite').entries.get(sqlite.key)?.sqlite).toBe(sqlite.sqlite)
   expect(LanguageSql.sql(composed, 'postgres').entries.get(postgres.key)?.postgres).toBe(
@@ -52,16 +50,14 @@ const max = Sql.lowering(Double, { aggregate: { sqlite: x => Sql.piece`max(${x})
 it.each([
   { kind: 'scalar', left: sqlite, right: differentSqlite },
   { kind: 'aggregate', left: sum, right: max },
-])(
-  'refuses conflicting $kind lowerings for the same operation and dialect',
-  async ({ left, right }) => {
-    const result = Language.compose(
-      Language.make(families, { lowerings: Sql.lowerings(left) }),
-      Language.make(families, { lowerings: Sql.lowerings(right) }),
-    )
-
-    const error = await Effect.runPromise(Effect.flip(result))
-    expect(error).toBeInstanceOf(Language.LanguageConflictError)
-    expect(error).toMatchObject({ location: sqlite.key, detail: expect.stringContaining('sqlite') })
-  },
-)
+])('refuses conflicting $kind lowerings for the same operation and dialect', ({ left, right }) => {
+  const a = Language.make(families, { lowerings: Sql.lowerings(left) })
+  const b = Language.make(families, { lowerings: Sql.lowerings(right) })
+  expect(() => Language.compose(a, b)).toThrow(
+    expect.objectContaining({
+      constructor: Language.LanguageConflictError,
+      location: sqlite.key,
+      detail: expect.stringContaining('sqlite'),
+    }),
+  )
+})

@@ -613,7 +613,7 @@ const Doubling = Language.make(
   { lowerings: OperationSql.lowerings(dblLowering) },
 )
 const DoublingUnlowered = Language.make({ scale: { dbl } })
-const Both = Effect.runSync(Language.compose(Counting, Doubling))
+const Both = Language.compose(Counting, Doubling)
 const CountingOnly = Language.restrict(Both, { count: true })
 
 const countBinding = Operation.implement(inc, a => a + 1)
@@ -663,7 +663,7 @@ describe('composition table: Language.compose', () => {
         Sql.toWhere(Ord.gte(dbl(incAt), 0), { dialect: 'sqlite', rowPrefix: [], foreign: lowered }),
       ),
     ).toBe(true)
-    const partlyLowered = Effect.runSync(Language.compose(Counting, DoublingUnlowered))
+    const partlyLowered = Language.compose(Counting, DoublingUnlowered)
     expect(() => LanguageSql.sql(partlyLowered, 'sqlite')).toThrow(
       /no sqlite lowering of "table\.dbl@1"/,
     )

@@ -104,10 +104,8 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: `          const existingSlot = target[opName]
-          if (existingSlot !== undefined && existingSlot !== op) {`,
-        replace: `          const existingSlot = target[opName]
-          if (false && existingSlot !== undefined && existingSlot !== op) {`,
+        find: 'if (existingSlot !== undefined && existingSlot !== op) {',
+        replace: 'if (false && existingSlot !== undefined && existingSlot !== op) {',
       },
     ],
     tests,

@@ -114,8 +114,8 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'return Effect.succeed(make(families, { lowerings: { entries } }))',
-        replace: 'return Effect.succeed(make(families))',
+        find: 'return make(families, { lowerings: { entries } })\n}\n\n/** Selection map',
+        replace: 'return make(families)\n}\n\n/** Selection map',
       },
     ],
     tests,
@@ -125,8 +125,8 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'return make(families, { lowerings: { entries } })',
-        replace: 'return make(families)',
+        find: 'const defaults = language.lowerings\n  if (defaults === undefined)',
+        replace: 'const defaults = language.lowerings\n  if (true)',
       },
     ],
     tests,

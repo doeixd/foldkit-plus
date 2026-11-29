@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { expectTypeOf } from 'vitest'
 import * as Language from '../src/language.js'
 import * as Num from '../src/ops/num.js'
@@ -29,6 +29,15 @@ const Permissions = Language.make({
     xor: flagsXor,
   },
 })
+
+const combined = Language.compose(
+  Language.make({ flags: { or: flagsOr } }),
+  Language.make({ flags: { xor: flagsXor } }),
+)
+expectTypeOf(combined.families.flags.or).toEqualTypeOf<typeof flagsOr>()
+expectTypeOf(combined.families.flags.xor).toEqualTypeOf<typeof flagsXor>()
+// @ts-expect-error composing languages returns the language synchronously
+Effect.runSync(combined)
 
 const orBinding = Operation.implement(flagsOr, (a, b) => a | b)
 const xorBinding = Operation.implement(flagsXor, (a, b) => a ^ b)

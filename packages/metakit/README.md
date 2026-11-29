@@ -135,7 +135,7 @@ REFUTED Withdraw [PIN BROKEN]
 | `@doeixd/metakit/fn` | Browser / server | `Fn.make` and `Fn.params` define callable expression functions with optional input and output rules. |
 | `@doeixd/metakit/operation` | Browser / server | Declare a custom operation with `Operation.define` and bind JavaScript with `Operation.implement`. Use `Operation.derived` to name a checked function built with `Fn`. [Define a custom operation](../../docs/guides/custom-operations.md). |
 | `@doeixd/metakit/operation/sql` | Server | Dialect-specific SQL & aggregate lowerings (`lowering`, `lowerings`, `piece`) for custom operations. |
-| `@doeixd/metakit/language` | Browser / server | Groups custom operations. `Language.complete` checks that a JavaScript table implements them all. |
+| `@doeixd/metakit/language` | Browser / server | Groups custom operations. `Language.compose(a, b)` merges two vocabularies and throws on a conflict. `Language.complete` checks that a JavaScript table implements every operation. |
 | `@doeixd/metakit/language/sql` | Server | Checks that every operation in a language has a lowering for the chosen SQL dialect. |
 | `@doeixd/metakit/syntax` | Browser / server | Pipeable calls (`dual`, `dualLanguage`), staged builders (`grammar`), and checks (`testLanguage`). |
 | `@doeixd/metakit/artifact` | Browser / server | `encodeExpr` and `decodeExpr` round-trip portable expressions. `fingerprint` hashes them. |

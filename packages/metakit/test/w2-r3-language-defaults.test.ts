@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect'
+import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Language from '../src/language.js'
 import * as LanguageSql from '../src/language/sql.js'
@@ -34,7 +34,7 @@ describe('W2 review finding 11: structural copy of a language keeps its SQL defa
     ])
   })
 
-  it('preserves default SQL lowerings and conflict checks through Language.compose on spread copies', async () => {
+  it('preserves default SQL lowerings and conflict checks through Language.compose on spread copies', () => {
     const a = Language.make(
       { math: { double: Double } },
       { lowerings: Sql.lowerings(doubleSqlite) },
@@ -44,7 +44,7 @@ describe('W2 review finding 11: structural copy of a language keeps its SQL defa
       { lowerings: Sql.lowerings(doublePostgres) },
     )
 
-    const composed = await Effect.runPromise(Language.compose({ ...a }, { ...b }))
+    const composed = Language.compose({ ...a }, { ...b })
     expect(LanguageSql.sql(composed, 'sqlite').entries.get(doubleSqlite.key)?.sqlite).toBe(
       doubleSqlite.sqlite,
     )
@@ -54,7 +54,6 @@ describe('W2 review finding 11: structural copy of a language keeps its SQL defa
 
     const altSqlite = Sql.lowering(Double, { sqlite: x => Sql.piece`(${x} + ${x})` })
     const c = Language.make({ math: { double: Double } }, { lowerings: Sql.lowerings(altSqlite) })
-    const err = await Effect.runPromise(Effect.flip(Language.compose({ ...a }, { ...c })))
-    expect(err).toBeInstanceOf(Language.LanguageConflictError)
+    expect(() => Language.compose({ ...a }, { ...c })).toThrow(Language.LanguageConflictError)
   })
 })
