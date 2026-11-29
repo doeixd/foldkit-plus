@@ -1,6 +1,6 @@
 # MetaKit public API inventory
 
-Before changing an export, check what it contributes, which files use it and what state it carries. The [generated export list](./inventory.generated.md) records names and declaration kinds. See the [overlap evidence](#overlap-evidence) for the APIs under review and the [string-reference audit](#string-references-in-public-inputs) for inputs that name a definition.
+Before changing an export, check what it contributes, which files use it and what state it carries. The [generated export list](./inventory.generated.md) records names and declaration kinds. See the [overlap evidence](#overlap-evidence) for the APIs under review and the [string-reference audit](#string-references-in-public-inputs) for inputs that name a definition. The [primitive review](#primitive-review-b5) says which operators, folds and ways of writing every reader must implement.
 
 The **Kernel** defines expressions, transitions and their reference evaluators. The **Standard library** builds on that API. **Adapters and tooling** connect MetaKit to targets such as SQL or provide optional authoring and analysis tools. These are the layers in [the MetaKit plan, §5](../../../docs/design/metakit-PLAN.md#5-architecture-three-layers).
 
@@ -968,3 +968,127 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Transition.patchWhere` | `fields of the patch value` | [transitionLists.ts:280](../src/transitionLists.ts#L280) | element Schema fields to change |
 | `Transition.remove` | `key` | [transitionLists.ts:200](../src/transitionLists.ts#L200) | element Schema field used for identity |
 | `WriteProperties` | `commutes keys` | [ops/ways.ts:81](../src/ops/ways.ts#L81) | declared write forms named in the commutation table |
+
+## Primitive review (B5)
+
+Every reader of an expression (the evaluator, partial evaluation, SQL, the interval and zone checker, the solver) keeps one table row per operator, fold and way of writing. This review asks, for each of them, whether it could be written from the others, so that every reader would lose that row. It is phase 1 of W3 step B5 in the MetaKit plan, which runs [plan §4.3's admission test](../../../docs/design/metakit-PLAN.md#43-admission-what-a-new-thing-must-show) in reverse: the verdicts. Nothing in the source has changed yet.
+
+A row is **primitive** when no expression over the other primitives gives the same answer on every input, or when the one that does costs a reader something measured: an operand written twice, a fact the checker or the solver loses, a law that leaves `opProperties`, an index SQL can no longer use. "The same answer" means the same value, the same null, or a refusal with the same `reason`, as `sameAnswer` compares them. A refusal's `at` field is not compared, since the helpers MetaKit already has name their inner operator (`Num.min` refuses at `ord.lte`). Otherwise the row is **derived**, and the evidence column gives its definition and its class from plan §4.3. A *helper* is a TypeScript function that builds existing terms, as `Num.min` and `Null.isNotNull` are; a *derived operation* is one declared with `Operation.derived`, whose body readers see. A **contested** row has two readings with evidence for each, for a decision.
+
+**Result: 79 rows. 71 primitive, 4 derived (all helpers), 4 contested.**
+
+**How each candidate was probed** (2026-11-29, at `cc08f3b84`). Temporary tests compared the operator with its candidate definition in every reader:
+
+- The reference evaluator, over 200 seeded rows and 400 more holding values no Schema admits: NaN, ±Infinity, 2^53, fractions, text holding a NUL, values of the wrong type, with two such fields per row.
+- `Expr.residualize` and `Expr.judge`, over 60 partly known environments, plus the residual of the bare term and of the operator's laws (`neg(neg(x))`, `isNot(x, x)`).
+- `Sql.toWhere` in both dialects, run on Postgres (PGlite) and SQLite (`node:sqlite`) over the same rows, with `EXPLAIN` against an index on the compared column.
+- `Abstract.checkInvariant` and the solver alone (`refute`, `prove/solve.ts`), on goals chosen per candidate.
+- For folds, the same over related rows (whole and held in part), and for ways, `Pairs.commutes`, `Pairs.idempotent`, `Machine.stepObserved` and `Transition.wayOf`.
+
+### Node kinds
+
+| Row | Verdict | Evidence |
+| --- | --- | --- |
+| `Lit` | primitive | A formation rule (plan §5.0): it introduces a value. |
+| `Path` | primitive | A formation rule: it refers to a field of the environment or to what a fold bound. |
+| `Call` | primitive | A formation rule: strict application of an operator. |
+| `If` | primitive | Decided in row 31: a `Match` cannot test a boolean, and a `Match` with a fallback takes the fallback for a null subject where `If` gives null. |
+| `Match` | primitive | As nested `If` over `eq.is` the subject is written once per case, and nothing can give its `unmatched` refusal (row 31). |
+| `Rows` | primitive | The one binder (§3.2, row 30): a `Call` evaluates its arguments once, in the caller's environment, so it cannot test each element. |
+| `Opaque` | primitive | Where the calculus stops (row 32): no term reproduces arbitrary code. |
+
+### Operators
+
+| Row | Verdict | Evidence |
+| --- | --- | --- |
+| `bool.and` | primitive | Kleene: `and(false, x)` is false for a null `x` and refused for a refused one. `If(a, b, false)` gives null for a null `a` and never evaluates a refused `b`. |
+| `bool.or` | primitive | `not(and(not a, not b))` answers the same on typed input, but refuses `or(true, 'x')` (`ill-typed` at `bool.not`) where `or` gives true. Its SQL is `(NOT ((NOT "b") AND (NOT "c")))` for `("b" OR "c")`. |
+| `bool.not` | primitive | `If(b, false, true)` gives the same answers, but the checker loses `implies(not(n > 0), n <= 0)` (True to Unknown), `residualize` keeps `not(not(b))` as two `If`s where it folds to `b`, and SQL becomes a `CASE` reading `b` twice. |
+| `eq.is` | primitive | The null-safe equality the others build on. Built from `eq.equals` it writes both operands twice. |
+| `eq.isNot` | **derived**, helper | `Bool.not(Eq.is(a, b))`. Same answers in the reference, `residualize` (the reflexive law still folds `isNot(x, x)` to false), `judge`, both SQL dialects (Postgres plans both as `IS DISTINCT FROM`, sequential either way), the checker and the solver. Two refused operands report the left one's refusal in both. |
+| `eq.in` | primitive | `or(is(x, c1), is(x, c2), …)` gives the same answers, but writes the operand once per candidate: 3 nodes become 7 for two candidates, and SQLite's plan becomes a `MULTI-INDEX OR`. |
+| `eq.equals` | primitive | `If(or(isNull(a), isNull(b)), null, is(a, b))` gives the same answers, but reads each operand three times: 11 characters of SQL become 136. |
+| `eq.among` | primitive | An `or` of `eq.equals` gives the same answers, but SQL reads the operand once per candidate (1 read becomes 3). |
+| `null.isNull` | primitive | `eq.is(x, null)` refuses NaN (`non-finite`) and text holding a NUL (`unportable`) where `isNull` answers false. Postgres also writes `IS NOT DISTINCT FROM NULL` for `IS NULL`. |
+| `null.coalesce` | primitive | `If(isNull(a), b, a)` gives the same answers but reads `a` twice (SQL reads 1 column, then 3). The `If` form is the more precise one under `residualize` and `judge`: `null.coalesce(2, m)` stays a call where the `If` folds to 2. |
+| `str.lowerAscii` | primitive | No other operator maps text to text by character. |
+| `str.upperAscii` | primitive | Not built from `lowerAscii`: no operator inverts a case fold. |
+| `str.trim` | primitive | No operator removes characters from text. |
+| `str.concat` | primitive | The only operator that builds text from text. |
+| `str.lt` | primitive | The base text order. |
+| `str.lte` | primitive | `not(str.lt(t, s))` gives the same answers, but writes the `NOT (…)` form that loses SQLite's index for `ord.lte` (below). As `or(lt, equals)` it writes each operand twice. |
+| `str.gt` | **contested** | See [the contested question](#the-contested-question-swapped-operands). |
+| `str.gte` | **contested** | See [the contested question](#the-contested-question-swapped-operands). |
+| `ord.lt` | primitive | The base number order. |
+| `ord.lte` | primitive | `not(lt(b, a))` gives the same answers in every reader, but SQLite plans `("n" <= ?)` as `SEARCH rows USING INDEX` and `(NOT (? < "n"))` as `SCAN rows`. `or(lt, equals)` writes each operand twice. |
+| `ord.gt` | **contested** | See [the contested question](#the-contested-question-swapped-operands). |
+| `ord.gte` | **contested** | See [the contested question](#the-contested-question-swapped-operands). |
+| `num.add` | primitive | The base sum. |
+| `num.sub` | primitive | `add(a, neg(b))` loses partial evaluation: with `a` known null, `sub` folds to null and the derived form stays `(null + -row.m)`, and `judge` answers Unknown where `sub` answers True or False. `num.add`'s `invertible` law names `num.sub`, and the zone checker reads it (`abstract/entail.ts:60-75`). |
+| `num.mul` | primitive | No repeated addition: the calculus has no recursion. |
+| `num.neg` | primitive | `sub(0, x)` gives the same answers, checker and solver verdicts, but loses the involution law: `residualize` folds `neg(neg(n))` to `n` and keeps `(0 - (0 - n))`. `Pairs.commutes` loses two decrements, `add(count, neg(by))` twice (True to Unknown), since `transitionCommutes.ts:154` reads `num.neg`. |
+| `num.mulScaled` | primitive | `div(mul(a, b), 100, half-even)` answers fractional operands that `mulScaled` refuses as `ill-typed`: `n = 2, m = 1.5` gives 0. |
+| `num.div` | primitive | The only rounding division; the other operators have no quotient. |
+| `num.rem` | primitive | `sub(n, mul(div(n, m, toward-zero), m))` gives the same answers, but writes the operands again and again: the SQL that reads `n` once reads it 5 to 22 times, and 57 characters become 852. |
+| `time.addDays` | primitive | `num.add` answers a fractional day (`-1 + 1.5` is 0.5) that `addDays` refuses as `ill-typed`; past 2^53 the two refuse for different reasons (`ill-typed`, `unsafe-integer`); with a null day and an infinite count `addDays` gives null where `num.add` refuses. |
+| `time.addMonths` | primitive | Its calendar formulas use only floor division, products and choices, so an expression could compute it, but that expression writes the day about a dozen times (`daysToCivil`, `ops/time.ts`). |
+| `time.daysBetween` | primitive | As `time.addDays`, against `num.sub`. |
+| `time.startOfMonth` | primitive | As `time.addMonths`. |
+| `time.overlaps` | primitive | `and(lt(s1, e2), lt(s2, e1))` gives false where `overlaps` is null (a null `s1` beside a false second comparison), and `judge` answers False where `overlaps` answers Unknown. It also takes fractions, which `overlaps` refuses. |
+| `str.len` | primitive | The only operator from text to a number. |
+| `str.startsWith` | primitive | No operator takes part of a text. |
+| `str.endsWith` | primitive | As `str.startsWith`. |
+| `str.contains` | primitive | As `str.startsWith`. |
+| `arr.count` | primitive | The fold `count(list, true)` gives the same answers, but SQL refuses a fold over a list column, the checker loses `count >= 0` (True to Unknown), and the solver does not read the fold (`z3 lowering unsupported: the fold rows.count`). |
+| `arr.isEmpty` | primitive | `eq.equals(arr.count(x), 0)` agrees in the reference, partial evaluation, SQL and the solver, but the checker loses `implies(not(isEmpty(tags)), count(tags) > 0)` (True to Unknown). |
+| `arr.has` | primitive | `any(list, each = x)` gives false where `has` is null for a null value, and true where `has` refuses a list holding NaN beside a match. SQL refuses the fold. |
+| `arr.append` | primitive | The only operator that adds an element to a list. |
+| `arr.include` | primitive | `union(xs, append([], x))` refuses a null element (`ill-typed`) where `include` returns the list unchanged, and `judge` loses (False to Unknown). |
+| `arr.exclude` | primitive | As `arr.include`, against `set.difference`. |
+| `arr.move` | primitive | The only operator that reorders a list. |
+| `set.union` | primitive | No fold or operator builds a list from two lists. |
+| `set.intersect` | primitive | `difference(a, difference(a, b))` writes `a` twice. `keep(a, has(b, each))` keeps `a`'s order and duplicates, where set operations sort and remove duplicates, and refuses no element of the other kind. |
+| `set.difference` | primitive | As `set.intersect`, with `keep(a, not(has(b, each)))`. |
+| `set.subset` | **derived**, helper | `Arr.isEmpty(Sets.difference(a, b))`. Same answers in the reference (two refused operands report the left one's refusal in both), `residualize` and `judge`. Both SQL dialects refuse both forms. The checker answers Unknown for both. The solver proves reflexivity, transitivity and `a ⊆ a ∪ b` for both over `Schema.Array(Schema.Int)`. The derived form builds the whole difference where `subset` stops at the first element missing. |
+| `set.disjoint` | **derived**, helper | `Arr.isEmpty(Sets.intersect(a, b))`, with the same evidence as `set.subset`. The solver proves symmetry and that a difference is disjoint from what it removed, for both. |
+
+### The contested question: swapped operands
+
+`ord.gt`, `ord.gte`, `str.gt` and `str.gte` turn on one question: is which of two refusals a call reports part of its answer? A strict `Call` reports the first refused argument in order (`applying`, `node.ts`), and `docs/semantics.md:16` says only that the call "returns that Refusal".
+
+- **Derived** (helpers: `gt(a, b)` is `lt(b, a)`, `gte(a, b)` is `lte(b, a)`). They agree in every reader on value, null and the refusal of one operand: same SQL length and plan (SQLite uses the index for `(? < "n")` as for `("n" > ?)`), same `residualize`, `judge`, checker and solver verdicts. When both operands are refused they report the other operand's refusal: `gt(add(n, 1), add(m, 1))` with `n = 2^53` and `m = Infinity` is `unsafe-integer`, and `lt(add(m, 1), add(n, 1))` is `non-finite`. Text is the same: `unportable` against `ill-typed`.
+- **Primitive.** §4.3 counts the refusal with its reason. The only form that keeps the order, `not(lte(a, b))`, keeps every answer but loses SQLite's index, as `ord.lte` shows.
+
+### Folds
+
+| Row | Verdict | Evidence |
+| --- | --- | --- |
+| `any` | primitive | The solver reads `any` as at least one in the count of its test (`prove/lower.ts:1060`). Its dual, `not(every(list, isNot(p, true)))`, counts another test, so it loses the tie to that count in the way `every` below does. `any` is SQL's `EXISTS`. |
+| `every` | primitive | `not(any(list, isNot(p, true)))` agrees in the reference (refusing tests included), in `judge` over related rows held in part and in both SQL dialects. The solver proves `every(open) → count(open) = count` for `every` and answers Unknown for the derived form: each test gets its own count variable, and `isNot(open, true)` is not tied to `open`. For a test that may refuse, the Postgres text grows from 263 to 393 characters, an aggregate in place of `NOT EXISTS`. |
+| `count` | primitive | `sum(rows, 1, test)` agrees in the reference, `judge` and SQLite, but the solver answers Unknown for `count >= 0` and `count(open) <= count`, which it proves for `count` (it reads `count`, `any` and `every` over related rows and refuses `sum`, `prove/lower.ts:1027-1063`). `foldProperties` gives `count` a `monotone` row that `sum` lacks. Postgres refuses the derived text: `SUM($1)` of an untyped parameter is "function sum(unknown) is not unique". This is the group result `#598` asks to keep: counts and sums are a group, and `reduce` takes a custom operation only, so neither comes from it. |
+| `sum` | primitive | No expression over the others totals any number of elements: `reduce` combines with a custom operation only, never `num.add`. |
+| `min` | primitive | Not a group (`#598`). The only expression is a nested fold, the element whose value is at most every other's: it reads the list twice and costs a square of the elements. |
+| `max` | primitive | As `min`. |
+| `reduce` | primitive | The only fold that applies a custom operation. |
+| `find` | primitive | The only fold that gives an element or a value read from one. |
+| `keep` | primitive | The only fold that gives part of a list. |
+| `patch` | primitive | The only fold that rewrites fields of the elements it keeps. |
+
+### Ways of writing
+
+Since row 51, a way is the shape `Transition.wayOf` recognises in a write's value. A way therefore costs one arm of `wayOf` and one `writeProperties` row. It stays when dropping it would change an answer: the write would be recognised as a wider way, or as `set`, whose row commutes only for one literal and whose value's reads include the target.
+
+| Row | Verdict | Evidence |
+| --- | --- | --- |
+| `set` | primitive | The base: any value `wayOf` does not recognise. |
+| `add` | primitive | As `set`, two `add`s no longer commute (`in-range`). |
+| `combine` | primitive | As `set`, two `combine`s of one operation no longer commute (`same-operation`), and its `idempotent-operation` row is lost. |
+| `append` | primitive | As `set`, `Machine.stepObserved` reports a change to the whole path instead of a change of membership (`transitionObserve.ts:89-102`). |
+| `insert` | primitive | As `set`, its value reads the list it writes, so `Pairs.idempotent` answers Unknown where `insert` is idempotent (`transitionCommutes.ts:74-88`). It is also observed as a change of membership. |
+| `remove` | **derived**, helper | `Transition.removeWhere(list, row => Eq.is(row[key], value))`. With the key field `Text` and then `Schema.String`, both forms give the same `Pairs.commutes` against `remove`, `removeWhere`, `patch`, `patch` of the key, `patchWhere`, `append` and themselves, the same `Pairs.idempotent` and the same `stepObserved` membership. The two share one `writeProperties` row (`removals`). Only the tag `wayOf` returns, which `/tooling` and the text of `Pairs.pairs` print, changes. |
+| `removeWhere` | primitive | The general removal. As `set` it loses its `steady` commutes and its idempotence. |
+| `patch` | primitive | As `patchWhere`, `Machine.stepObserved` reports the whole path instead of each keyed field changed (`observePatch`, `transitionObserve.ts:33-79`). |
+| `patchWhere` | primitive | The general patch. As `set` it loses its `disjoint-fields` commutes and `sets-unread` idempotence. |
+| `include` | primitive | As `set`, two `include`s no longer commute (`one-kind`), nor an `include` and an `exclude` of different literals. |
+| `exclude` | primitive | As `include`. |
+| `move` | primitive | As `set`, its value reads the list, so it is no longer idempotent, and `stepObserved` reports the whole path. |
