@@ -30,6 +30,17 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'evidence forgets the operations it could call but did not have bound',
+    edits: [
+      {
+        file: '../src/ops/laws.ts',
+        find: 'for (const key of mayCall) dependencies.set(key, undefined)',
+        replace: '',
+      },
+    ],
+    tests,
+  },
   equation(
     'left identity puts the unit on the right',
     'const args = [value, b]',

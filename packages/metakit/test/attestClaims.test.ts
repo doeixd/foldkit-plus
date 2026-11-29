@@ -1,6 +1,6 @@
 import { Option, Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { Expr, Node } from '@doeixd/metakit'
+import { Expr, Node, Ord } from '@doeixd/metakit'
 import { attestClaims } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Operation from '@doeixd/metakit/operation'
@@ -252,4 +252,35 @@ test('evidence follows the bindings supplied for attestation, including merged r
   expect(applies({ ...table, [add.key]: add.entry })).toBe(true)
   const changed = Operation.implement(increment, n => n + 2)
   expect(applies({ ...table, [changed.key]: changed.entry })).toBe(false)
+})
+
+test('evidence stops applying once an operation it could call, unbound at check time, is bound', () => {
+  const increment = Operation.define({
+    id: 'probe.unbound',
+    version: 1,
+    args: [Schema.Int],
+    returns: Schema.Int,
+  })
+  const implemented = Operation.implement(increment, n => n + 1)
+  const derive = Operation.derived({
+    id: 'probe.derive-unbound',
+    version: 1,
+    definition: Fn.make({ n: Schema.Int }, ({ n }) =>
+      Expr.when(Ord.gt(n, 0), { then: increment(n), else: n }),
+    ).returns(Schema.Int),
+    args: p => [p.n],
+    foreign: Operation.implementations('required', implemented),
+    claims: { total: true },
+  })
+  const table = Operation.implementations('derived', derive.implementation)
+  const { [implemented.key]: _bound, ...unbound } = table
+  const report = attestClaims(derive.descriptor, unbound, {
+    total: [[-1]],
+    mayCall: [implemented.key],
+  })
+  const verified = Expr.RewritePolicy.verified([Option.getOrThrow(report.evidence)])
+  const applies = (foreign: Node.ForeignImplementations) =>
+    Expr.RewritePolicy.applies(verified, derive.descriptor, 'total', foreign)
+  expect(applies(unbound)).toBe(true)
+  expect(applies({ ...unbound, [implemented.key]: implemented.entry })).toBe(false)
 })

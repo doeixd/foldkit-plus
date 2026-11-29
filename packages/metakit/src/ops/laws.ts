@@ -449,9 +449,13 @@ export const issueForeignEvidence = (
   checked: Readonly<Record<ForeignClaimKind, unknown>>,
   held: ReadonlyArray<ForeignClaimKind>,
   foreign: ForeignImplementations,
+  mayCall: ReadonlyArray<string>,
 ): ForeignRewriteEvidence => {
   const snapshots = new Map<ForeignClaimKind, unknown>()
   for (const claim of held) snapshots.set(claim, freezeClaimSnapshot(checked[claim]))
+  const dependencies = new Map<string, ForeignImplementation | undefined>()
+  for (const key of mayCall) dependencies.set(key, undefined)
+  for (const [key, impl] of Object.entries(foreign)) dependencies.set(key, impl)
   return new ForeignRewriteEvidence(
     EVIDENCE_TOKEN,
     {
@@ -459,7 +463,7 @@ export const issueForeignEvidence = (
       implementation,
       assurance: 'tested',
       claimSnapshots: snapshots,
-      dependencies: new Map(Object.entries(foreign)),
+      dependencies,
     },
     new Set(snapshots.keys()),
   )

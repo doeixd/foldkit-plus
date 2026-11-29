@@ -412,9 +412,13 @@ export const checkOperation = (
   }
 
   const dependencies = collectDependencies(op, name, boundImpl, table)
+  const mayCall = [...dependencies].flatMap(([key, impl]) => (impl === undefined ? [key] : []))
   if (boundImpl !== undefined) dependencies.set(name, boundImpl)
-  const foreign = Object.fromEntries(dependencies)
+  const foreign = Object.fromEntries(
+    [...dependencies].flatMap(([key, impl]) => (impl === undefined ? [] : [[key, impl]])),
+  )
   const { results, evidence } = attestClaims(desc, foreign, {
+    mayCall,
     identity: track('identity', unarySamples()),
     absorbing: track('absorbing', unarySamples()),
     idempotent: track('idempotent', unarySamples()),
@@ -537,9 +541,9 @@ const collectDependencies = (
   name: string,
   boundImpl: ForeignImplementation | undefined,
   table: OperationImplementations,
-): Map<string, ForeignImplementation> => {
+): Map<string, ForeignImplementation | undefined> => {
   const { entries } = implementationsMeta(table)
-  const dependencies = new Map<string, ForeignImplementation>()
+  const dependencies = new Map<string, ForeignImplementation | undefined>()
   const visited = new Set<string>([name])
   const queue: Array<string> = []
 
@@ -547,7 +551,7 @@ const collectDependencies = (
     if (visited.has(depKey)) return
     visited.add(depKey)
     const impl = Object.hasOwn(table, depKey) ? table[depKey] : undefined
-    if (impl !== undefined) dependencies.set(depKey, impl)
+    dependencies.set(depKey, impl)
     queue.push(depKey)
   }
 

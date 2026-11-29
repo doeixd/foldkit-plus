@@ -18,6 +18,12 @@ export interface ClaimSamples {
   /** An argument tuple and a second value to try at one zero-based argument position. */
   readonly monotone?: Iterable<readonly [args: Args, position: number, other: number]>
   readonly total?: Iterable<Args>
+  /**
+   * Names of operations the implementation may call that `foreign` leaves
+   * unbound. The evidence records them as unbound, so it stops applying once
+   * any is bound.
+   */
+  readonly mayCall?: ReadonlyArray<string>
   /** Sees each call the equations make and its answer, as for a SQL parity check. */
   readonly onCall?: (op: Node.ForeignOp, args: Args, answer: unknown) => void
 }
@@ -243,7 +249,14 @@ export const attestClaims = (
 
   const evidence =
     implementation !== undefined && held.length > 0
-      ? Option.some(issueForeignEvidence(op, implementation, claimValues, held, bindings))
+      ? Option.some(
+          issueForeignEvidence(op, implementation, claimValues, held, bindings, [
+            ...(samples.mayCall ?? []),
+            ...(invertible !== undefined && invertible.inverse !== 'self'
+              ? [Node.foreignName(invertible.inverse)]
+              : []),
+          ]),
+        )
       : Option.none()
   return { results, evidence }
 }
