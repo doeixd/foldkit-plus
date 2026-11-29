@@ -17,8 +17,9 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: 'if (Array.isArray(value)) return value.some(outsideDomain)',
-        replace: 'if (Array.isArray(value)) return false',
+        find: "return !('value' in descriptor) || outsideDomain(descriptor.value, inside)",
+        replace:
+          "return !('value' in descriptor) || (isArray ? false : outsideDomain(descriptor.value, inside))",
       },
     ],
     tests,
