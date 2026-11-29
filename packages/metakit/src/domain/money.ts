@@ -14,7 +14,7 @@ import { DOMAIN_ANNOTATION_KEY, domainOfAst } from './annotation.js'
 import type { DecimalValue } from './decimal.js'
 import * as Fixed from './fixed.js'
 
-export const MoneyBrand: unique symbol = Symbol.for('metakit/Money')
+export const MoneyBrand: unique symbol = /*#__PURE__*/ Symbol('metakit/Money')
 
 /** Integer minor-unit amount branded by currency `C` and decimal scale `S`. */
 export type MoneyValue<C extends string, S extends number = 2> = number & {

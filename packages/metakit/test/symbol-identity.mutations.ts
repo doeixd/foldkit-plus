@@ -1,0 +1,36 @@
+const symbols = [
+  ['domain/calendarDay.ts', 'metakit/CalendarDay'],
+  ['domain/decimal.ts', 'metakit/DecimalScale'],
+  ['domain/money.ts', 'metakit/Money'],
+] as const
+const tests = ['packages/metakit/test/symbol-identity.test.ts']
+
+export default [
+  ...symbols.map(([file, key]) => ({
+    name: `${key} uses the global symbol registry`,
+    edits: [{ file: `../src/${file}`, find: `Symbol('${key}')`, replace: `Symbol.for('${key}')` }],
+    tests,
+  })),
+  {
+    name: 'implementation tables lose their metadata across module copies',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: "Symbol.for('metakit/operation/implementations')",
+        replace: "Symbol('metakit/operation/implementations')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'bundle placements cannot find the lift method on a machine',
+    edits: [
+      {
+        file: '../src/machine.ts',
+        find: "Symbol.for('metakit/Machine.lift')",
+        replace: "Symbol('metakit/Machine.lift')",
+      },
+    ],
+    tests,
+  },
+]

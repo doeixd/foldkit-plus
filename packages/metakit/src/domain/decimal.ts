@@ -10,7 +10,7 @@ import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 import * as Fixed from './fixed.js'
 
-export const DecimalScaleBrand: unique symbol = Symbol.for('metakit/DecimalScale')
+export const DecimalScaleBrand: unique symbol = /*#__PURE__*/ Symbol('metakit/DecimalScale')
 
 /** Integer count of fixed-scale decimal units (`10^-S`). */
 export type DecimalValue<S extends number = 2> = number & {

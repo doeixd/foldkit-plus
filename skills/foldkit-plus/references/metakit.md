@@ -65,6 +65,7 @@ void proof
 
 - **Wrapping `Money.make('USD')` with `.schema`.** `Money.make('USD')` is already a `Schema.Codec<MoneyValue<'USD', 2>, number>`. Only `CalendarDay.schema`, `Text.schema` and `OrderedEnum.make(...).schema` expose `.schema`.
 - **Using `Num.sub` to assign back to a `Money` field.** `Num.sub` returns `Expr<Env, number>`, which drops the currency brand. Use `Money.add` / `Money.sub` so `Transition.set(state.balance, ...)` keeps currency and scale safety.
+- **Comparing domain brand symbols across copies of MetaKit.** `CalendarDayBrand`, `DecimalScaleBrand`, and `MoneyBrand` belong to the copy that exports them. To pass a value across copies, decode the integer with `Schema.decodeUnknownSync` using the receiver's domain Schema and the original currency and scale where applicable.
 - **Passing 3 positional args to `Expr.when` or a bare string to `Expr.opaque`.** Use `Expr.when(cond, { then, else })` and `Expr.opaque({ name: '...', reads: [...] }, fn)`.
 - **Conflating `null` with missing (`Unknown`) in partial evaluation.** `{ discount: null }` is a known `null` (folds to a literal in `Expr.residualize` and `Graph.pruneStatic`); omit the key to leave it `Unknown`.
 - **Expecting a proof over plain `Schema.Number`.** Evaluation refuses to order `NaN`, so a rule that compares one does not hold, and no check proves anything that reads a number that may be `NaN`: `Abstract.*`, `Prove.*` and the `@doeixd/metakit/policy` checks answer `Unknown` and name the path. Declare a compared number `Schema.Finite` or `Schema.Int`.

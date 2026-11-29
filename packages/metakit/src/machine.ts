@@ -58,7 +58,7 @@ export type EmitOf<Transitions extends Readonly<Record<string, unknown>>> = Tran
   Transitions[keyof Transitions]
 >
 
-const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift')
+const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // Bundle can lift machines from both copies without importing the runtime. The same key resolves to a separate method slot on each copy's prototype.
 
 const machineProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {

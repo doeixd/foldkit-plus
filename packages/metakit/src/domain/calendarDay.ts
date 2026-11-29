@@ -12,7 +12,7 @@ import * as Time from '../ops/time.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 
-export const CalendarDayBrand: unique symbol = Symbol.for('metakit/CalendarDay')
+export const CalendarDayBrand: unique symbol = /*#__PURE__*/ Symbol('metakit/CalendarDay')
 
 /** Integer epoch day (0 = `1970-01-01`), timezone-free. */
 export type CalendarDayValue = number & { readonly [CalendarDayBrand]: true }

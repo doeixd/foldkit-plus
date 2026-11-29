@@ -592,7 +592,7 @@ export const implement = <
 }
 
 /** Metadata symbol carried on a table built by `implementations`. */
-export const IMPLEMENTATIONS_META = Symbol.for('metakit/operation/implementations')
+export const IMPLEMENTATIONS_META = Symbol.for('metakit/operation/implementations') // Either copy can read the metadata on the table it was given. The slot is write-once per table and duplicate id@version bindings throw.
 
 export interface ImplementationsMeta {
   readonly name: string

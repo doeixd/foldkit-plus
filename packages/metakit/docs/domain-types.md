@@ -98,6 +98,10 @@ const shown = CalendarDay.toIso(checkOut)
 
 `CalendarDay.addDays` and `CalendarDay.diffDays` lower directly to integer `num.add` and `num.sub`, so the zone checker (a built-in arithmetic prover) and Z3 can prove date-range invariants like `checkOut = checkIn + nights` preserves `checkIn < checkOut`.
 
+## Pass domain values between copies of MetaKit
+
+Each copy of MetaKit exports its own `CalendarDayBrand`, `DecimalScaleBrand`, and `MoneyBrand` symbols. If two packages load different copies, pass the integer value and call `Schema.decodeUnknownSync` with the receiving copy's domain Schema. Use `CalendarDay.schema` for epoch days, or construct the `Decimal` or `Money` Schema with the original scale and, for money, currency. The integer alone carries neither scale nor currency.
+
 ## Ordered statuses (`OrderedEnum`)
 
 `OrderedEnum.make(values)` creates a literal-union Schema whose order is its declaration order, with `rank`, `lt`, `lte`, `gt`, `gte`, and `between` helpers that lower to `Expr.match` over integer ranks.

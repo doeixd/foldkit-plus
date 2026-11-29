@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/domain`: `CalendarDayBrand`, `DecimalScaleBrand`, and `MoneyBrand` compare unequal across module copies. Import the symbol from the same copy as the code that compares it. To exchange domain values, pass the integer and decode it with `Schema.decodeUnknownSync` using the receiving copy's domain Schema.
 - `foldkit-agent/metakit`: `machineTools` takes `operations` (the descriptions to list in `x-metakit-operations`) instead of `language`. Pass `operations: Language.describe(language)`.
 - `@doeixd/metakit/graph`: `queryReadiness` and `QueryReadiness` are no longer re-exported, so `/graph` does not reach SQL lowering. Import them from `@doeixd/metakit/graph/readiness`.
 - `@doeixd/metakit/language`: replace `language.implement(name, record)` and its binding-record types with `Language.complete(language, Operation.implementations(name, ...bindings))`. A missing binding is reported by `id@version` at compile time and at definition.
