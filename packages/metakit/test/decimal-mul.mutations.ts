@@ -9,7 +9,6 @@ const lowering = '../src/sqlLowering.ts'
 const checker = '../src/abstract/mulScaled.ts'
 const stateOf = '../src/abstract/state.ts'
 const solver = '../src/prove/mulScaled.ts'
-const solverRow = '../src/prove/lower.ts'
 const aggregates = '../src/aggregates.ts'
 
 const unit = ['packages/metakit/test/decimal-mul.test.ts']
@@ -191,14 +190,14 @@ export default [
   ),
   mutation(
     'the solver does not refuse a product past the safe range',
-    solverRow,
+    '../src/prove/lowerOpsNum.ts',
     'halfEven(z3, product, shift), unsafe(product))',
     'halfEven(z3, product, shift), never)',
     unit,
   ),
   mutation(
     'the solver reads a fraction as an integer',
-    solverRow,
+    '../src/prove/lowerOpsNum.ts',
     "if (!z3.isInt(left) || !z3.isInt(right)) {\n        throw new Unsupported('num.mulScaled of an operand the solver does not read as an integer')",
     "if (false) {\n        throw new Unsupported('num.mulScaled of an operand the solver does not read as an integer')",
     unit,

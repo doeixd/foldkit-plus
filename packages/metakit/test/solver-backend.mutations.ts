@@ -65,7 +65,7 @@ export default [
     name: 'the solver can invent a non-null value for a null-only input',
     edits: [
       {
-        file: '../src/prove/lower.ts',
+        file: '../src/prove/lowerContext.ts',
         find: 'const made = shape.absences.get(name)?.always === true ? z3.Bool.val(true) : z3.Bool.const(name)',
         replace: 'const made = z3.Bool.const(name)',
       },

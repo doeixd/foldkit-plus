@@ -1,6 +1,6 @@
 const mutation = (name: string, find: string) => ({
   name,
-  edits: [{ file: '../src/prove/lower.ts', find, replace: '' }],
+  edits: [{ file: '../src/prove/lowerTerms.ts', find, replace: '' }],
   tests: ['packages/metakit/test/phase1-gate.test.ts'],
 })
 

@@ -11,7 +11,6 @@ const inspect = '../src/inspect.ts'
 const sql = '../src/sql.ts'
 const drizzle = '../src/drizzle.ts'
 const lowering = '../src/sqlLowering.ts'
-const proveLower = '../src/prove/lower.ts'
 const proveShape = '../src/prove/shape.ts'
 const proveSolve = '../src/prove/solve.ts'
 const proveTransition = '../src/prove/transition.ts'
@@ -71,14 +70,14 @@ export default [
   ),
   mutation(
     'the solver takes the last case of a match for every value no case names',
-    proveLower,
+    '../src/prove/lowerNode.ts',
     'refused: z3.Not(target.isNull),',
     'refused: never,',
     proveTests,
   ),
   mutation(
     'the solver compares text with a number',
-    proveLower,
+    '../src/prove/lowerTerms.ts',
     "if (a.kind !== 'null' && b.kind !== 'null' && sorted(a.kind) !== sorted(b.kind)) {",
     'if (false) {',
     proveTests,
@@ -106,14 +105,14 @@ export default [
   ),
   mutation(
     'an integer bound that is a fraction is handed to the solver as an integer',
-    proveLower,
+    '../src/prove/lowerContext.ts',
     'guard(whole ? made.ge(Math.floor(bound) + 1) : made.gt(bound))',
     'guard(made.gt(whole ? z3.Int.val(bound) : bound))',
     proveTests,
   ),
   mutation(
     'an integer result past the safe range is a value',
-    proveLower,
+    '../src/prove/lowerTerms.ts',
     "return strict('num', [a!, b!], result, z3.Or(unsafe(x), unsafe(y), unsafe(result)))",
     "return strict('num', [a!, b!], result)",
     ['packages/metakit/test/prove.test.ts'],

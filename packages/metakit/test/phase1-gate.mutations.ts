@@ -125,7 +125,7 @@ const unsafeOperands = [
   mutation(
     gateTests,
     'the prover reads only the result’s range',
-    '../src/prove/lower.ts',
+    '../src/prove/lowerTerms.ts',
     'z3.Or(unsafe(x), unsafe(y), unsafe(result))',
     'unsafe(result)',
   ),

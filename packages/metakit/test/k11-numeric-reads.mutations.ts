@@ -38,7 +38,7 @@ export default [
     name: 'the prover refuses an unsafe Float64 result only of integer operands',
     edits: [
       {
-        file: '../src/prove/lower.ts',
+        file: '../src/prove/lowerTerms.ts',
         find: 'z3.And(unsafeFp(result), fpInteger(result)),',
         replace: 'z3.And(unsafeFp(result), fpInteger(x), fpInteger(y)),',
       },

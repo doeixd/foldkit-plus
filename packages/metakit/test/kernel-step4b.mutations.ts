@@ -17,7 +17,6 @@ const abstractOps = '../src/abstract/ops.ts'
 const values = '../src/abstract/values.ts'
 const fields = '../src/abstract/fields.ts'
 const state = '../src/abstract/state.ts'
-const proveLower = '../src/prove/lower.ts'
 const proveText = '../src/prove/text.ts'
 const shape = '../src/prove/shape.ts'
 
@@ -81,7 +80,7 @@ export default [
   mutation(
     step,
     'the solver takes a null value among no candidate as null',
-    proveLower,
+    '../src/prove/lowerOpsCore.ts',
     'if (candidates.length === 0) return nullSafe([needle!], never)',
     '',
   ),
@@ -164,7 +163,7 @@ export default [
   mutation(
     step,
     'the solver lets a decided operand absorb a refusal',
-    proveLower,
+    '../src/prove/lowerTerms.ts',
     '      const refused = anyRefused(args)\n      const settled = z3.And(z3.Not(refused), z3.Or(...args.map(settles)))',
     '      const settled = z3.Or(...args.map(settles))\n      const refused = z3.And(z3.Not(settled), anyRefused(args))',
   ),
@@ -237,7 +236,7 @@ export default [
   mutation(
     step,
     'the solver gives a lone surrogate a code of its own',
-    proveLower,
+    '../src/prove/lowerContext.ts',
     'const text = Node.wellFormed(raw)',
     'const text = raw',
   ),

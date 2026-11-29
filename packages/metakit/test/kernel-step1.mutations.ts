@@ -173,7 +173,7 @@ const text = [
   mutation(
     unportableTests,
     'the solver reads no NUL into text',
-    '../src/prove/lower.ts',
+    '../src/prove/lowerNode.ts',
     'if (!abstractOps[op.id].unportable) return term',
     'return term',
   ),
@@ -264,14 +264,14 @@ const operations = [
   mutation(
     opsTests,
     'the solver takes coalesce to be null where its value is',
-    '../src/prove/lower.ts',
+    '../src/prove/lowerOpsCore.ts',
     'isNull: z3.And(z3.Not(a!.refused), a!.isNull, b!.isNull),',
     'isNull: a!.isNull,',
   ),
   mutation(
     opsTests,
     'the solver takes among beside a null candidate to be false',
-    '../src/prove/lower.ts',
+    '../src/prove/lowerOpsCore.ts',
     'return present.length < candidates.length\n        ?',
     'return false\n        ?',
   ),

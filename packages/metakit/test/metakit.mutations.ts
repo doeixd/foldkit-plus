@@ -7,7 +7,6 @@ const partial = '../src/ops/partial.ts'
 const transition = '../src/transition.ts'
 const zone = '../src/abstract/zone.ts'
 const sql = '../src/sqlLowering.ts'
-const proveLower = '../src/prove/lower.ts'
 const proveMachine = '../src/prove/machine.ts'
 const proveShape = '../src/prove/shape.ts'
 const proveSolve = '../src/prove/solve.ts'
@@ -116,7 +115,7 @@ export default [
     name: 'mixed literal sorts silently alias text with numbers',
     edits: [
       {
-        file: proveLower,
+        file: '../src/prove/lowerNode.ts',
         find: "if (info.sort === 'other' && info.literals.length > 0) {",
         replace: 'if (false) {',
       },
