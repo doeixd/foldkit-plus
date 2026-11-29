@@ -111,8 +111,8 @@ const ceilings: Record<string, number> = {
   './policy': 49500,
   // 30,347 bytes measured on 2026-11-29.
   './operation': 31300,
-  // 17,126 bytes measured on 2026-11-29.
-  './operation/sql': 17700,
+  // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
+  './operation/sql': 18300,
   // 27,804 bytes measured on 2026-11-29.
   './language': 28700,
   // 17,104 bytes measured on 2026-11-29.
