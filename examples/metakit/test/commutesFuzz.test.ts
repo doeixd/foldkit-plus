@@ -108,7 +108,12 @@ describe('Bug-Hunting Sweep 3: Commutativity soundness stress', () => {
     expect(provedPairs.length).toBeGreaterThan(0)
 
     for (const pair of provedPairs) {
-      const walked = Pairs.walkPair(BoardMachine, pair.over, { seed: 2026, runs: 80 })
+      const [a, b] = pair.over
+      const walked = Pairs.walkPair(
+        BoardMachine,
+        [BoardMachine.transitions[a], BoardMachine.transitions[b]],
+        { seed: 2026, runs: 80 },
+      )
       expect(walked._tag, `Pair ${pair.name} was marked True (${pair.why}) but broke!`).not.toBe(
         'Broken',
       )

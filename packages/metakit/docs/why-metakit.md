@@ -147,11 +147,13 @@ Every `Expr<Env, A>` is indexed by the environment `Env` it can read. `Account`'
 
 ### 4. Invariant preservation is proved—or refuted with a reproducer
 
-`Prove.machine` checks every transition against `Account`'s invariants (the rules in `Expr.refine`). Rules built from linear arithmetic and `OrderedEnum` are proved by the built-in interval and zone checkers, which run in your process without Z3, a general-purpose solver. If a guard is weakened, the solver is asked for a concrete counterexample. A pin, `pin: ['Withdraw']`, says this transition must stay proved; the report is not `ok` otherwise:
+`Prove.machine` checks every transition against `Account`'s invariants (the rules in `Expr.refine`). Rules built from linear arithmetic and `OrderedEnum` are proved by the built-in interval and zone checkers, which run in your process without Z3, a general-purpose solver. If a guard is weakened, the solver is asked for a concrete counterexample. A pin, `pin: [AccountMachine.transitions.Withdraw]`, says this transition must stay proved; the report is not `ok` otherwise:
 
 ```ts
 const AccountMachine = Machine.make({ state: Account, transitions: { Withdraw } })
-const proof = await Effect.runPromise(Prove.machine(AccountMachine, { pin: ['Withdraw'] }))
+const proof = await Effect.runPromise(
+  Prove.machine(AccountMachine, { pin: [AccountMachine.transitions.Withdraw] }),
+)
 // proof.ok -> true
 // proof.format():
 //   PROVED (zone) Withdraw [pinned]

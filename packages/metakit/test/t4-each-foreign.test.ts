@@ -317,7 +317,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
 
   it('threads foreign implementations through judge, residualize, prepare, and Machine.lift', async () => {
     const partial = { state: startState, input: { id: 'a', threshold: 2 } }
-    const judged = Machine.canDispatch(ParentMachine, 'InputGated', partial, { foreign })
+    const judged = Machine.intent(ParentMachine.transitions.InputGated, { foreign }).can(partial)
     expect(Verdict.isTrue(judged)).toBe(true)
 
     const residual = Expr.residualize(

@@ -92,7 +92,7 @@ describe('metakit/interpreter (Effect service & composable layers)', () => {
           { amount: 25 },
         )
         const fnVal = yield* Interpreter.runFn(BonusFn, { amount: 7 })
-        const allowed = yield* Interpreter.allow(AccountPolicy, 'highValue', {
+        const allowed = yield* Interpreter.allow(AccountPolicy, AccountPolicy.rules.highValue, {
           row: { id: 'a1', balance: 50 },
           principal: { id: 'u1', role: 'viewer' },
         })
@@ -158,6 +158,37 @@ describe('metakit/interpreter (Effect service & composable layers)', () => {
     expect(events.map(e => e.kind)).toEqual(['eval', 'judge'])
     expect(events[0]?.kind === 'eval' && events[0].ok).toBe(true)
     expect(events[1]?.kind === 'judge' && events[1].verdict).toBe('True')
+  })
+
+  it('names the rule it allowed in its event, and refuses a rule of another policy', async () => {
+    const events: Array<Interpreter.InterpreterEvent> = []
+    const make = () =>
+      Policy.make({
+        row: Account,
+        principal: Principal,
+        rules: ({ row }) => ({ positive: Num.gt(row.balance, 0) }),
+      })
+    const policy = make()
+    const env = { row: { id: 'a', balance: 1 }, principal: { id: 'u', role: 'viewer' as const } }
+    const observed = Interpreter.withObserver(event =>
+      Effect.sync(() => {
+        events.push(event)
+      }),
+    )
+    const allowed = await Effect.runPromise(
+      Interpreter.allow(policy, policy.rules.positive, env).pipe(Effect.provide(observed)),
+    )
+    expect(allowed).toBe(true)
+    expect(events.map(e => e.kind === 'allow' && e.rule)).toEqual(['positive'])
+
+    const foreign = await Effect.runPromiseExit(
+      Interpreter.allow(policy, make().rules.positive, env).pipe(
+        Effect.provide(Interpreter.layer()),
+      ),
+    )
+    expect(Exit.isFailure(foreign) && String(foreign.cause)).toContain(
+      'Interpreter.allow: the rule named "positive" is not a member of this definition',
+    )
   })
 
   it('preserves observer middleware when withForeign or withAllowlist is layered on top, and blocks step foreign smuggling', async () => {

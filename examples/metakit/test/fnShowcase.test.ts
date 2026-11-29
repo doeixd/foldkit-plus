@@ -164,7 +164,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     })
 
     const M = Machine.make({ state: Account, transitions: { Withdraw } })
-    const report = await Effect.runPromise(Prove.machine(M, { pin: ['Withdraw'] }))
+    const report = await Effect.runPromise(Prove.machine(M, { pin: [M.transitions.Withdraw] }))
     expect(report.ok).toBe(true)
 
     // Buggy ensures: claims balance strictly increased on withdraw -> Z3 refutes with witness!

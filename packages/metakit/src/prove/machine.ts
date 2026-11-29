@@ -1,5 +1,6 @@
 import { Effect, Option } from 'effect'
-import type { Machine } from '../machine.js'
+import type { ArmOf, Machine } from '../machine.js'
+import { memberName } from '../member.js'
 import type { ProveOptions } from '../prove.js'
 import * as Temporal from '../temporal.js'
 import type * as Transition from '../transition.js'
@@ -71,49 +72,43 @@ const formatEntry = (entry: MachineProofEntry): string => {
  * Verify every transition in a `Machine` under strict/pinned CI discipline:
  *   - `strict` (default `true`): fails if any transition is `refuted`, or
  *     `undecided` without a non-empty reason in `allowUnknown`.
- *   - `pin`: transitions that must remain `proved` (degrading to `undecided`
+ *   - `pin`: arms of `m` that must remain `proved` (degrading to `undecided`
  *     or `refuted` fails the report with `pinBroken: true`).
+ *   - `allowUnknown`: `[arm, reason]` pairs, each an arm of `m` left undecided for that reason.
+ *
+ * An arm of another machine throws. The report is keyed by tag.
  */
 export const machine = <State, Transitions extends Readonly<Record<string, unknown>>>(
   m: Machine<State, Transitions>,
   options?: ProveOptions & {
-    readonly pin?: ReadonlyArray<keyof Transitions & string>
-    readonly allowUnknown?: Readonly<Partial<Record<keyof Transitions & string, string>>>
+    readonly pin?: ReadonlyArray<NoInfer<ArmOf<Transitions>>>
+    readonly allowUnknown?: ReadonlyArray<readonly [NoInfer<ArmOf<Transitions>>, string]>
     readonly strict?: boolean
   },
 ): Effect.Effect<MachineProofReport<keyof Transitions & string>, SolverUnavailableError> => {
   type Tag = keyof Transitions & string
-  const tags = new Set(Object.keys(m.transitions))
   const pinnedSet = new Set<string>()
-  if (options?.pin !== undefined) {
-    for (const tag of options.pin) {
-      if (!tags.has(tag)) {
-        throw new Error(`[metakit] Prove.machine pin references unknown transition "${tag}"`)
-      }
-      pinnedSet.add(tag)
-    }
+  for (const arm of options?.pin ?? []) {
+    pinnedSet.add(memberName(m.transitions, arm, 'Prove.machine pin', 'transition'))
   }
   const allowedMap = new Map<string, string>()
-  if (options?.allowUnknown !== undefined) {
-    for (const [tag, reason] of Object.entries(options.allowUnknown)) {
-      if (reason === undefined) continue
-      if (!tags.has(tag)) {
-        throw new Error(
-          `[metakit] Prove.machine allowUnknown references unknown transition "${tag}"`,
-        )
-      }
-      if (pinnedSet.has(tag)) {
-        throw new Error(
-          `[metakit] Prove.machine transition "${tag}" cannot appear in both pin and allowUnknown`,
-        )
-      }
-      if (reason.trim().length === 0) {
-        throw new Error(
-          `[metakit] Prove.machine allowUnknown for "${tag}" requires a non-empty reason`,
-        )
-      }
-      allowedMap.set(tag, reason.trim())
+  for (const [arm, reason] of options?.allowUnknown ?? []) {
+    const tag = memberName(m.transitions, arm, 'Prove.machine allowUnknown', 'transition')
+    // A record could not name a key twice; a pair list can, and the second reason would hide the first.
+    if (allowedMap.has(tag)) {
+      throw new Error(`[metakit] Prove.machine allowUnknown names transition "${tag}" twice`)
     }
+    if (pinnedSet.has(tag)) {
+      throw new Error(
+        `[metakit] Prove.machine transition "${tag}" cannot appear in both pin and allowUnknown`,
+      )
+    }
+    if (reason.trim().length === 0) {
+      throw new Error(
+        `[metakit] Prove.machine allowUnknown for "${tag}" requires a non-empty reason`,
+      )
+    }
+    allowedMap.set(tag, reason.trim())
   }
   const strict = options?.strict ?? true
 

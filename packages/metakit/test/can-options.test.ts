@@ -50,15 +50,15 @@ it('Transition.can agrees with Expr.judge on the rewrite policy', () => {
 })
 
 it('Machine.intent uses reader options to judge its guard', () => {
-  const confirm = Machine.intent(machine, 'Confirm', { foreign })
+  const confirm = Machine.intent(machine.transitions.Confirm, { foreign })
   const judged = Expr.judge(Confirm.when, { state }, { foreign })
   expect(Verdict.isTrue(judged)).toBe(true)
   expect(confirm.can({ state })).toEqual(judged)
 
-  const verifiedConfirm = Machine.intent(machine, 'Confirm', verified)
+  const verifiedConfirm = Machine.intent(machine.transitions.Confirm, verified)
   expect(Verdict.isUnknown(verifiedConfirm.can({}))).toBe(true)
 
-  const trustedConfirm = Machine.intent(machine, 'Confirm', trustedOptions)
+  const trustedConfirm = Machine.intent(machine.transitions.Confirm, trustedOptions)
   expect(Verdict.isTrue(trustedConfirm.can({}))).toBe(true)
 })
 

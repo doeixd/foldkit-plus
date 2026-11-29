@@ -410,6 +410,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `ArmOf` | type |
+| `Arms` | type |
 | `Composed` | type |
 | `EachLifted` | interface |
 | `EmitOf` | type |
@@ -425,7 +427,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SuppliedOf` | type |
 | `affordances` | const |
 | `attach` | const |
-| `canDispatch` | const |
 | `compose` | const |
 | `each` | const |
 | `intent` | const |
@@ -499,6 +500,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Definition` | interface |
 | `Policy` | interface |
 | `PolicyEnv` | interface |
+| `RuleOf` | type |
+| `Rules` | type |
 | `checkConsistent` | const |
 | `checkImplication` | const |
 | `make` | const |

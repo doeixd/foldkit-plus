@@ -86,13 +86,14 @@ const verified = {
 
 describe('Sync convergence over Transition.combine', () => {
   it('reads no claim without a rewrite policy: every combine pair may rebase', () => {
-    const report = convergence(machine, ['Grant', 'Toggle'])
+    const report = convergence(machine, [machine.transitions.Grant, machine.transitions.Toggle])
     expect(report.pairs.map(({ rebase }) => rebase)).toEqual(['possible', 'possible', 'possible'])
     expect(report.redelivery.map(({ copy }) => copy)).toEqual(['removed by id', 'removed by id'])
   })
 
   it('classifies rebase and redelivery from custom operation claims', () => {
-    const report = convergence(machine, ['Grant', 'Toggle', 'Revoke'], verified)
+    const { Grant, Toggle, Revoke } = machine.transitions
+    const report = convergence(machine, [Grant, Toggle, Revoke], verified)
     const pair = (name: string) => report.pairs.find(p => p.name === name)
     const redelivery = (tag: string) => report.redelivery.find(r => r.tag === tag)
 

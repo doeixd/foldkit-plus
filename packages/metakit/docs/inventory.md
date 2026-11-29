@@ -545,6 +545,8 @@ Entry source [src/machine.ts](../src/machine.ts).
 
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
+| `ArmOf` | Standard library | types any one arm of a machine, for a taker that takes an arm | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, a mapped type over the transition record |
+| `Arms` | Standard library | types a machine's transitions as copies carrying their keys as `name` | 0 | No | Yes, a mapped type over the transition record |
 | `Composed` | Standard library | prefixes child transition tags in a type-level map | 0 | No | Yes, mapped types over own and child transition records |
 | `EachLifted` | Standard library | types child transitions scoped to one keyed list element | 0 | No | Yes, from child transitions, outer state and key input |
 | `EmitOf` | Standard library | extracts emitted values across all transitions | 2 · [examples/todo-app/src/app.ts](../../../examples/todo-app/src/app.ts), [packages/surface/src/declared.ts](../../../packages/surface/src/declared.ts) | No | Yes, from the transition map's emit types |
@@ -559,10 +561,9 @@ Entry source [src/machine.ts](../src/machine.ts).
 | `SuppliedOf` | Standard library | extracts the host-supplied input type | 0 | No | Yes, from a transition's _supplied type |
 | `affordances` | Standard library | classifies all arm guards as available, disabled or pending | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, maps each transition through admission judgment |
 | `attach` | Standard library | builds a machine that includes a resolved child under a prefix | 0 | No | Yes, from machine composition with the supplied child |
-| `canDispatch` | Standard library | applies partial guard judgment to a named arm | 1 · [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts) | No | Yes, transition lookup plus the partial guard reader |
 | `compose` | Standard library | combines own, lifted and lazy child transitions | 2 · [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts) | Yes, retains reference to any supplied lazy children and their load state | Yes, from machine construction and prefixing of child transition records |
 | `each` | Standard library | lifts child transitions to selected keyed rows and rewrites inputs | 0 | No | Yes, from row selection, child Transition evaluation and lifted reads/writes |
-| `intent` | Standard library | selects a named arm and exposes admission and message construction | 0 | No | Yes, from transition lookup, canDispatch and a typed message constructor |
+| `intent` | Standard library | takes an arm and exposes admission and a message tagged with its name | 0 | No | Yes, from the arm's name, Transition.can and a typed message constructor |
 | `lazyChild` | Standard library | defers child loading and shares concurrent loads | 0 | Yes, loaded child and in-flight promise per lazy child | Yes, from the loader with cached promise and result |
 | `lift` | Standard library | lifts every child transition along a state path | 2 · [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts) | No | Yes, maps child transitions through Transition.lift |
 | `make` | Standard library | derives a machine's message Schema and dispatch from a transition map | 10 · [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/treasury/index.ts](../../../examples/metakit/src/treasury/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts), [packages/mixins-ui/src/windowList.ts](../../../packages/mixins-ui/src/windowList.ts) | Yes, shared lift symbol for Bundle. Each prototype owns its method | Yes, from state/transition Schemas and Transition.step |
@@ -640,8 +641,10 @@ Entry source [src/policy.ts](../src/policy.ts).
 | `Definition` | Standard library | gives readers row/principal Schemas and named rules | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, structural subset of Policy |
 | `Policy` | Standard library | adds row/principal evaluation and partial judgment to named rules | 0 | No | Yes, from policy definitions and Expr readers |
 | `PolicyEnv` | Standard library | types the row and principal available to a rule | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, record of row and principal types |
-| `checkConsistent` | Standard library | checks a rule for contradictions under Schema constraints | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from rule lookup and the kernel abstract checker |
-| `checkImplication` | Standard library | checks whether one rule entails another under Schema constraints | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from rule lookup and the kernel abstract checker |
+| `RuleOf` | Standard library | types any one rule of a policy, for a taker that takes a rule | 0 | No | Yes, a mapped type over the rule record |
+| `Rules` | Standard library | types a policy's rules as expressions carrying their keys as `name` | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, a mapped type over the rule record |
+| `checkConsistent` | Standard library | checks a rule for contradictions under Schema constraints | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from the rule's identity check and the kernel abstract checker |
+| `checkImplication` | Standard library | checks whether one rule entails another under Schema constraints | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from the rules' identity checks and the kernel abstract checker |
 | `make` | Standard library | constructs typed policy rules and fail-closed readers | 2 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts) | No | Yes, from Schema path accessors, named expressions and evaluation |
 
 ## `@doeixd/metakit/prove`
@@ -858,7 +861,7 @@ Counts here use the public import paths defined above.
 
 ## String references in public inputs
 
-**102 string-named input slots.** Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
+**87 string-named input slots.** (Plan §9.3 row 55 took 15 out: a machine's transitions and a policy's rules now carry their keys as `name`, and `Machine.intent`, `Pairs.walkPair`, `Prove.machine`'s `pin` and `allowUnknown`, the policy functions, `Interpreter.allow` and its backend take the member; `Machine.canDispatch` is removed.) Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
 
 The count includes selectors used to decode external data and refer to database objects. (`Language.implement` and `implementSome`, four slots, were removed by decision 3; a table now binds each operation by value.) Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data and ordinary payload fields are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
 
@@ -898,17 +901,13 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Graph.modelPath` | `segments` | [graph/structure.ts:35](../src/graph/structure.ts#L35) | model field path |
 | `Graph.rowPath` | `entity` | [graph/structure.ts:41](../src/graph/structure.ts#L41) | entity namespace that owns the row fields |
 | `Graph.rowPath` | `segments` | [graph/structure.ts:41](../src/graph/structure.ts#L41) | row field path |
-| `Interpreter.allow` | `rule` | [interpreter.ts:473](../src/interpreter.ts#L473) | declared policy rule |
 | `Interpreter.makeMemoryBackend` | `options.allowlist` | [interpreter.ts:130](../src/interpreter.ts#L130) | allowed foreign identities |
 | `Interpreter.prepare` | `options.foreignIdentities keys` | [interpreter.ts:484](../src/interpreter.ts#L484) | operation identities whose implementation evidence is keyed |
 | `Interpreter.withAllowlist` | `allowedForeignOps` | [interpreter.ts:247](../src/interpreter.ts#L247) | allowed foreign identities |
-| `InterpreterBackend.allow` | `rule` | [interpreter.ts:112](../src/interpreter.ts#L112) | declared policy rule |
 | `InterpreterBackend.rebind` | `options.allowlist` | [interpreter.ts:123](../src/interpreter.ts#L123) | allowed foreign identities |
 | `Language.restrict` | `selection keys and member names` | [language.ts:385](../src/language.ts#L385) | retained families and retained operations in each family |
 | `lowerNode` | `options.rowPrefix` | [sqlLowering.ts:1448](../src/sqlLowering.ts#L1448) | environment field path reserved for the target row |
-| `Machine.canDispatch` | `tag` | [can.ts:55](../src/can.ts#L55) | registered transition |
 | `Machine.each` | `key` | [machine.ts:565](../src/machine.ts#L565) | field of the child row Schema |
-| `Machine.intent` | `tag` | [can.ts:81](../src/can.ts#L81) | registered transition |
 | `Node.ForeignImplementations` | `record keys` | [node.ts:373](../src/node.ts#L373) | foreign identities in the raw reader binding map |
 | `Node.isForeignAllowed` | `allowlist` | [node.ts:278](../src/node.ts#L278) | list of allowed foreign identities |
 | `Node.isForeignAllowed` | `name` | [node.ts:277](../src/node.ts#L277) | foreign identity tested for membership |
@@ -916,20 +915,9 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Node.RowsOver.Related` | `relation` | [node.ts:411](../src/node.ts#L411) | relation named by a raw related-rows node |
 | `OperationRegistry.resolve` | `id` | [artifact.ts:260](../src/artifact.ts#L260) | declared operation resolved by id and version |
 | `OpProperties` | `invertible.inverse` | [properties.ts:85](../src/properties.ts#L85) | core inverse operation named by a law |
-| `Pairs.walkPair` | `over` | [pairs.ts:229](../src/pairs.ts#L229) | pair of registered transition tags |
 | `Path.accessor` | `segments` | [path.ts:290](../src/path.ts#L290) | initial field path for the accessor |
 | `Path.field` | `key` | [path.ts:84](../src/path.ts#L84) | direct field of the environment type |
 | `Path.make` | `segments` | [path.ts:64](../src/path.ts#L64) | schema field path given as raw segments |
-| `Policy.allow` | `rule` | [policy.ts:60](../src/policy.ts#L60) | declared policy rule |
-| `Policy.can` | `rule` | [policy.ts:65](../src/policy.ts#L65) | declared policy rule |
-| `Policy.checkConsistent` | `rule` | [policy.ts:187](../src/policy.ts#L187) | declared policy rule |
-| `Policy.checkImplication` | `from` | [policy.ts:137](../src/policy.ts#L137) | declared premise rule |
-| `Policy.checkImplication` | `to` | [policy.ts:138](../src/policy.ts#L138) | declared conclusion rule |
-| `Prove.machine` | `allowUnknown keys` | [prove/machine.ts:81](../src/prove/machine.ts#L81) | transitions allowed to remain undecided |
-| `Prove.machine` | `pin` | [prove/machine.ts:80](../src/prove/machine.ts#L80) | transitions required to stay proved |
-| `Prove.policyConsistent` | `rule` | [prove/policy.ts:71](../src/prove/policy.ts#L71) | declared policy rule |
-| `Prove.policyImplies` | `from` | [prove/policy.ts:51](../src/prove/policy.ts#L51) | declared premise rule |
-| `Prove.policyImplies` | `to` | [prove/policy.ts:52](../src/prove/policy.ts#L52) | declared conclusion rule |
 | `queryReadiness` | `options.rowPrefix` | [graph/readiness.ts:36](../src/graph/readiness.ts#L36) | environment field path reserved for the target row |
 | `Relation.define` | `foreignKey` | [relation.ts:108](../src/relation.ts#L108) | declared child field or fields |
 | `Relation.define` | `parentKey` | [relation.ts:109](../src/relation.ts#L109) | declared parent field or fields |

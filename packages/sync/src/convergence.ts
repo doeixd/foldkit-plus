@@ -20,7 +20,7 @@
  * only; no page imports it.
  */
 import { Transition, Verdict, type Expr } from '@doeixd/metakit'
-import type { Machine } from '@doeixd/metakit/machine'
+import type { ArmOf, Machine } from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Temporal from '@doeixd/metakit/temporal'
 
@@ -50,28 +50,39 @@ export interface Convergence<Tag extends string = string> {
   readonly redelivery: ReadonlyArray<Redelivery<Tag>>
 }
 
+/** The tag of `arm`, checked by identity to be one of `machine.transitions`. */
+const tagOf = <Tag extends string>(
+  machine: { readonly transitions: Readonly<Record<string, unknown>> },
+  arm: { readonly name: Tag },
+): Tag => {
+  if (!Object.hasOwn(machine.transitions, arm.name) || machine.transitions[arm.name] !== arm) {
+    throw new Error(
+      `[foldkit-sync] convergence: "${String(arm.name)}" is not an arm of this machine; take it from machine.transitions`,
+    )
+  }
+  return arm.name
+}
+
 /**
- * Read `machine`'s durable `tags`: for each overlapping pair whether a rebase
- * can change what a replica showed, and for each Message what its copy needs.
- * `options` are what `Pairs.commutes` and `Pairs.idempotent` take: a
- * `combine` is read from its operation's claims only under a rewrite policy
- * (`Expr.RewritePolicy.verified` with what `checkOperation` returned).
+ * Read `machine`'s durable Messages, given as its arms (`machine.transitions.Add`):
+ * for each overlapping pair whether a rebase can change what a replica showed,
+ * and for each Message what its copy needs. The result is keyed by tag. An arm
+ * of another machine throws. `options` are what `Pairs.commutes` and
+ * `Pairs.idempotent` take: a `combine` is read from its operation's claims only
+ * under a rewrite policy (`Expr.RewritePolicy.verified` with what
+ * `checkOperation` returned).
  */
 export const convergence = <
   State,
   Transitions extends Readonly<Record<string, unknown>>,
-  const Tag extends keyof Transitions & string,
+  Arm extends ArmOf<Transitions>,
 >(
   machine: Machine<State, Transitions>,
-  tags: ReadonlyArray<Tag>,
+  durableArms: ReadonlyArray<Arm>,
   options?: Expr.ReaderOptions,
-): Convergence<Tag> => {
-  const unique = [...new Set(tags)]
-  for (const tag of unique) {
-    if (!Object.hasOwn(machine.transitions, tag)) {
-      throw new Error(`[foldkit-sync] convergence: the machine declares no transition "${tag}"`)
-    }
-  }
+): Convergence<Arm['name']> => {
+  type Tag = Arm['name']
+  const unique = [...new Set(durableArms.map(arm => tagOf(machine, arm)))]
   const durable = new Set<string>(unique)
   return {
     pairs: Pairs.pairs(machine, options)
@@ -130,13 +141,14 @@ export interface SettleOptions<Tag extends string> extends Temporal.Scope, Expr.
 export const settleConvergence = async <
   State,
   Transitions extends Readonly<Record<string, unknown>>,
-  const Tag extends keyof Transitions & string,
+  Arm extends ArmOf<Transitions>,
 >(
   machine: Machine<State, Transitions>,
-  tags: ReadonlyArray<Tag>,
-  options: SettleOptions<Tag>,
+  durableArms: ReadonlyArray<Arm>,
+  options: SettleOptions<NoInfer<Arm['name']>>,
 ): Promise<Temporal.Evidence> => {
-  const read = convergence(machine, tags, options)
+  type Tag = Arm['name']
+  const read = convergence(machine, durableArms, options)
   const rebasing = (pair: RebasePair<Tag>) => `rebase ${pair.name}`
   const owed = [
     ...read.pairs

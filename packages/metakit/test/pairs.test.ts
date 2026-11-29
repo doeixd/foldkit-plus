@@ -101,29 +101,32 @@ describe('the pairs of a machine', () => {
 })
 
 describe('walking both orders of a pair', () => {
+  const { Bump: bump, Reset: reset, Note: note } = Notebook.transitions
+
   it('breaks on two appends with a seed, and the seed runs the case again', () => {
-    const result = Pairs.walkPair(Notebook, ['Note', 'Note'])
+    const result = Pairs.walkPair(Notebook, [note, note])
     expect(result._tag).toBe('Broken')
     if (!Temporal.WalkResult.$is('Broken')(result)) return
     expect(result.reason).toContain('differ in log')
     expect(result.interleaving).toEqual(['Note', 'Note'])
-    const again = Pairs.walkPair(Notebook, ['Note', 'Note'], { seed: result.seed, runs: 1 })
+    const again = Pairs.walkPair(Notebook, [note, note], { seed: result.seed, runs: 1 })
     expect(again).toEqual(result)
   })
 
   it('holds for two adds of integers in range', () => {
-    expect(Pairs.walkPair(Notebook, ['Bump', 'Bump'])).toEqual(
+    expect(Pairs.walkPair(Notebook, [bump, bump])).toEqual(
       Temporal.WalkResult.Held({ seed: 1, runs: 100 }),
     )
   })
 
   it('breaks where an add meets a set of the same total', () => {
-    expect(Pairs.walkPair(Notebook, ['Bump', 'Reset'])._tag).toBe('Broken')
+    expect(Pairs.walkPair(Notebook, [bump, reset])._tag).toBe('Broken')
   })
 
-  it('refuses a tag the machine does not declare', () => {
-    expect(() => Pairs.walkPair(Notebook, ['Bump', 'Missing' as 'Bump'])).toThrow(
-      'the machine declares no transition "Missing"',
+  it('refuses an arm of another machine, though its name is one of this machine', () => {
+    const Other = Machine.make({ state: State, transitions: { Bump } })
+    expect(() => Pairs.walkPair(Notebook, [bump, Other.transitions.Bump])).toThrow(
+      'Pairs.walkPair: the transition named "Bump" is not a member of this definition',
     )
   })
 
@@ -135,8 +138,9 @@ describe('walking both orders of a pair', () => {
       apply: ({ state }) => [Transition.set(state.count, 1)],
     })
     const Gate = Machine.make({ state: State, transitions: { Once, Reset } })
-    expect(Pairs.walkPair(Gate, ['Once', 'Once'])._tag).toBe('Held')
-    expect(Pairs.walkPair(Gate, ['Once', 'Reset'])._tag).toBe('Broken')
+    const { Once: once, Reset: gateReset } = Gate.transitions
+    expect(Pairs.walkPair(Gate, [once, once])._tag).toBe('Held')
+    expect(Pairs.walkPair(Gate, [once, gateReset])._tag).toBe('Broken')
   })
 
   const reasonOf = (result: Temporal.WalkResult) =>
@@ -154,9 +158,10 @@ describe('walking both orders of a pair', () => {
       state: State,
       transitions: { Left: claim('x'), Right: claim('x') },
     })
-    const result = Pairs.walkPair(Claims, ['Left', 'Right'])
+    const { Left: left, Right: right } = Claims.transitions
+    const result = Pairs.walkPair(Claims, [left, right])
     expect(reasonOf(result)).toContain('which step was refused')
-    expect(Pairs.walkPair(Claims, ['Left', 'Left'])._tag).toBe('Held')
+    expect(Pairs.walkPair(Claims, [left, left])._tag).toBe('Held')
   })
 
   it('compares the records emitted: two writes of one literal still tell what they saw', () => {
@@ -171,7 +176,9 @@ describe('walking both orders of a pair', () => {
       state: State,
       transitions: { Hear: say('Heard'), Shout: say('Shouted') },
     })
-    expect(reasonOf(Pairs.walkPair(Echo, ['Hear', 'Shout']))).toContain('the records emitted')
+    expect(
+      reasonOf(Pairs.walkPair(Echo, [Echo.transitions.Hear, Echo.transitions.Shout])),
+    ).toContain('the records emitted')
   })
 
   it('draws a Message toward the rows the state holds: two renames of one row do not commute', () => {
@@ -191,7 +198,8 @@ describe('walking both orders of a pair', () => {
       ],
     })
     const Shelf = Machine.make({ state: Items, transitions: { Rename } })
-    expect(reasonOf(Pairs.walkPair(Shelf, ['Rename', 'Rename']))).toContain('differ in items')
+    const rename = Shelf.transitions.Rename
+    expect(reasonOf(Pairs.walkPair(Shelf, [rename, rename]))).toContain('differ in items')
   })
 
   it('keeps the Message it generated where a drawn string would break its Schema', () => {
@@ -203,7 +211,8 @@ describe('walking both orders of a pair', () => {
       apply: ({ state, input }) => [Transition.set(state.title, input.a)],
     })
     const Marks = Machine.make({ state: State, transitions: { Mark } })
-    expect(Pairs.walkPair(Marks, ['Mark', 'Mark'])._tag).toBe('Broken')
+    const mark = Marks.transitions.Mark
+    expect(Pairs.walkPair(Marks, [mark, mark])._tag).toBe('Broken')
   })
 })
 

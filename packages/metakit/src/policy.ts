@@ -13,7 +13,9 @@
 import { Option, Pipeable, Result, type Schema } from 'effect'
 import * as AbstractCheck from './abstract/check.js'
 import * as Expr from './expr.js'
+import { memberName } from './member.js'
 import * as Node from './node.js'
+import { wrap } from './ops/core.js'
 import * as Bool from './ops/bool.js'
 import * as Path from './path.js'
 import * as Verdict from './verdict.js'
@@ -48,22 +50,44 @@ const policyProto = /*#__PURE__*/ (() => ({
   },
 }))()
 
+/**
+ * The rules of a policy as it holds them: each a new expression over the
+ * node of the rule it was given, carrying its key as `name`.
+ */
+export type Rules<Row, Principal, Given> = {
+  readonly [K in keyof Given & string]: Expr.Expr<PolicyEnv<Row, Principal>, boolean> & {
+    readonly name: K
+  }
+}
+
+/** Any one rule of a policy whose rules are `R`. */
+export type RuleOf<R> = {
+  [K in keyof R & string]: R[K] & { readonly name: K }
+}[keyof R & string]
+
 export interface Policy<
   Row,
   Principal,
   Rules extends Readonly<Record<string, Expr.Expr<PolicyEnv<Row, Principal>, boolean>>>,
 >
   extends Definition<Row, Principal, Rules>, Pipeable.Pipeable {
-  /** Evaluate a named policy rule against a concrete `{ row, principal }`. */
-  readonly allow: <K extends keyof Rules & string>(
-    rule: K,
-    env: PolicyEnv<Row, Principal>,
-  ) => boolean
-  /** Partially evaluate a named policy rule against `{ row }`, `{ principal }`, or both. */
-  readonly can: <K extends keyof Rules & string>(
-    rule: K,
+  /** Evaluate `rule`, one of `policy.rules`, against a concrete `{ row, principal }`. */
+  readonly allow: (rule: RuleOf<Rules>, env: PolicyEnv<Row, Principal>) => boolean
+  /** Partially evaluate `rule`, one of `policy.rules`, against `{ row }`, `{ principal }`, or both. */
+  readonly can: (
+    rule: RuleOf<Rules>,
     partial: Expr.PartialEnv<PolicyEnv<Row, Principal>>,
   ) => Verdict.Verdict<never>
+}
+
+/** The rule `rule` of `policy`, checked by identity: a rule of another policy throws. */
+const ruleOf = <R extends Expr.Expr<never, boolean>>(
+  policy: { readonly rules: Readonly<Record<string, unknown>> },
+  rule: R & { readonly name: string },
+  who: string,
+): R => {
+  memberName(policy.rules, rule, who, 'rule')
+  return rule
 }
 
 /**
@@ -71,11 +95,13 @@ export interface Policy<
  *
  * Rules are built with typed `PathAccessor`s for `row` and `principal`, and
  * may include `Expr.opaque` predicates for server-only principal checks.
+ * The policy's `rules` carry their keys as `name`: hand one to `allow`,
+ * `can`, the checks and `Prove`.
  */
 export const make = <
   SRow extends Schema.Top,
   SPrincipal extends Schema.Top,
-  Rules extends Readonly<
+  Given extends Readonly<
     Record<string, Expr.Expr<PolicyEnv<SRow['Type'], SPrincipal['Type']>, boolean>>
   >,
 >(config: {
@@ -87,45 +113,50 @@ export const make = <
       PolicyEnv<SRow['Type'], SPrincipal['Type']>,
       SPrincipal['Type']
     >
-  }) => Rules
-}): Policy<SRow['Type'], SPrincipal['Type'], Rules> => {
+  }) => Given
+}): Policy<SRow['Type'], SPrincipal['Type'], Rules<SRow['Type'], SPrincipal['Type'], Given>> => {
   type Row = SRow['Type']
   type Principal = SPrincipal['Type']
+  type Named = Rules<Row, Principal, Given>
   const envAccessors = Path.forEnv({ row: config.row, principal: config.principal }) as {
     readonly row: Path.PathAccessor<PolicyEnv<Row, Principal>, Row>
     readonly principal: Path.PathAccessor<PolicyEnv<Row, Principal>, Principal>
   }
-  const rules = config.rules(envAccessors)
+  // A new expression per key: one rule given under two keys gives two rules, and the one given is not written to.
+  const rules = Object.fromEntries(
+    Object.entries(config.rules(envAccessors)).map(([name, rule]) => [
+      name,
+      Object.assign(wrap<PolicyEnv<Row, Principal>, boolean>(rule.node), { name }),
+    ]),
+  ) as unknown as Named
 
-  const getRule = <K extends keyof Rules & string>(rule: K): Rules[K] => {
-    if (!Object.hasOwn(rules, rule)) {
-      throw new Error(`[metakit] Policy references unknown rule "${rule}"`)
-    }
-    return rules[rule]
-  }
-
-  return Object.assign(Object.create(policyProto) as Policy<Row, Principal, Rules>, {
-    rowSchema: config.row as unknown as Schema.Codec<Row>,
-    principalSchema: config.principal as unknown as Schema.Codec<Principal>,
-    rules,
-    // A rule allows only where it is true: not where it is null, and not where it is refused.
-    allow: (rule: keyof Rules & string, env: PolicyEnv<Row, Principal>) =>
-      Result.match(Expr.evalResult(getRule(rule), env), {
-        onSuccess: value => value === true,
-        onFailure: () => false,
-      }),
-    can: (rule: keyof Rules & string, partial: Expr.PartialEnv<PolicyEnv<Row, Principal>>) =>
-      Expr.judge(getRule(rule), partial),
-  })
+  const policy: Policy<Row, Principal, Named> = Object.assign(
+    Object.create(policyProto) as Policy<Row, Principal, Named>,
+    {
+      rowSchema: config.row as unknown as Schema.Codec<Row>,
+      principalSchema: config.principal as unknown as Schema.Codec<Principal>,
+      rules,
+      // A rule allows only where it is true: not where it is null, and not where it is refused.
+      allow: (rule: RuleOf<Named>, env: PolicyEnv<Row, Principal>) =>
+        Result.match(Expr.evalResult(ruleOf(policy, rule, 'Policy.allow'), env), {
+          onSuccess: value => value === true,
+          onFailure: () => false,
+        }),
+      can: (rule: RuleOf<Named>, partial: Expr.PartialEnv<PolicyEnv<Row, Principal>>) =>
+        Expr.judge(ruleOf(policy, rule, 'Policy.can'), partial),
+    },
+  )
+  return policy
 }
 
 /**
- * Tier 3 synchronous check: does `policy.rules[from]` (together with `row` and
- * `principal` schema invariants) entail `policy.rules[to]`?
+ * Tier 3 synchronous check: does rule `from` of `policy` (together with `row`
+ * and `principal` schema invariants) entail its rule `to`?
  *
- * Typical use: non-disclosure (`Update => Read`). Returns `Verdict.True` when
- * proved synchronously in Zone/Interval, or `Verdict.Unknown` when Z3 is
- * needed (`Prove.policyImplies`).
+ * Typical use: non-disclosure (`policy.rules.Update` entails
+ * `policy.rules.Read`). Returns `Verdict.True` when proved synchronously in
+ * Zone/Interval, or `Verdict.Unknown` when Z3 is needed
+ * (`Prove.policyImplies`). A rule of another policy throws.
  */
 export const checkImplication = <
   Row,
@@ -133,17 +164,11 @@ export const checkImplication = <
   Rules extends Readonly<Record<string, Expr.Expr<PolicyEnv<Row, Principal>, boolean>>>,
 >(
   policy: Definition<Row, Principal, Rules>,
-  from: keyof Rules & string,
-  to: keyof Rules & string,
+  from: NoInfer<RuleOf<Rules>>,
+  to: NoInfer<RuleOf<Rules>>,
 ): Verdict.Verdict<never> => {
-  if (!Object.hasOwn(policy.rules, from)) {
-    throw new Error(`[metakit] Policy.checkImplication unknown rule "${from}"`)
-  }
-  if (!Object.hasOwn(policy.rules, to)) {
-    throw new Error(`[metakit] Policy.checkImplication unknown rule "${to}"`)
-  }
-  const fromRule = policy.rules[from]!
-  const toRule = policy.rules[to]!
+  const fromRule = ruleOf(policy, from, 'Policy.checkImplication')
+  const toRule = ruleOf(policy, to, 'Policy.checkImplication')
   const fields = new Map<string, AbstractCheck.FieldInfo>()
   AbstractCheck.collectFields(policy.rowSchema.ast, ['row'], fields)
   AbstractCheck.collectFields(policy.principalSchema.ast, ['principal'], fields)
@@ -170,12 +195,13 @@ const slicesOf = (policy: {
 ]
 
 /**
- * Tier 3 synchronous check: is `policy.rules[rule]` provably dead
+ * Tier 3 synchronous check: is `rule`, one of `policy.rules`, provably dead
  * (unsatisfiable under the `row` and `principal` schema invariants)?
  *
  * Returns `Verdict.False` when the rule is provably unsatisfiable (dead allow
  * rule), or `Verdict.Unknown` otherwise (use `Prove.policyConsistent` for a
- * concrete satisfying witness or Z3 unsatisfiability proof).
+ * concrete satisfying witness or Z3 unsatisfiability proof). A rule of
+ * another policy throws.
  */
 export const checkConsistent = <
   Row,
@@ -183,12 +209,9 @@ export const checkConsistent = <
   Rules extends Readonly<Record<string, Expr.Expr<PolicyEnv<Row, Principal>, boolean>>>,
 >(
   policy: Definition<Row, Principal, Rules>,
-  rule: keyof Rules & string,
+  rule: NoInfer<RuleOf<Rules>>,
 ): Verdict.Verdict<never> => {
-  if (!Object.hasOwn(policy.rules, rule)) {
-    throw new Error(`[metakit] Policy.checkConsistent unknown rule "${rule}"`)
-  }
-  const target = policy.rules[rule]!
+  const target = ruleOf(policy, rule, 'Policy.checkConsistent')
   const fields = new Map<string, AbstractCheck.FieldInfo>()
   AbstractCheck.collectFields(policy.rowSchema.ast, ['row'], fields)
   AbstractCheck.collectFields(policy.principalSchema.ast, ['principal'], fields)
@@ -214,7 +237,7 @@ export const checkConsistent = <
     return dead()
   }
   return Verdict.Unknown(
-    `Tier 3 could not prove "${rule}" unsatisfiable; escalate to Prove.policyConsistent for a witness`,
+    `Tier 3 could not prove "${rule.name}" unsatisfiable; escalate to Prove.policyConsistent for a witness`,
     Option.none(),
   )
 }

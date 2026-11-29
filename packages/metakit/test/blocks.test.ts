@@ -107,18 +107,18 @@ describe('a child Message on the composed Machine does what it does on the child
     },
   )
 
-  it.each(counts)('canDispatch and affordances from %i', count => {
+  it.each(counts)('intent and affordances from %i', count => {
     const model: Board = { ...start, left: counter(count), right: counter(10 - count) }
-    for (const [name, child] of [
-      ['Left', model.left],
-      ['Right', model.right],
+    for (const [name, child, reset, added] of [
+      ['Left', model.left, Boards.transitions.LeftReset, Boards.transitions.LeftAdded],
+      ['Right', model.right, Boards.transitions.RightReset, Boards.transitions.RightAdded],
     ] as const) {
-      expect(Machine.canDispatch(Boards, `${name}Reset`, { state: model })._tag).toBe(
-        Machine.canDispatch(Counters, 'Reset', { state: child })._tag,
+      expect(Machine.intent(reset).can({ state: model })._tag).toBe(
+        Machine.intent(Counters.transitions.Reset).can({ state: child })._tag,
       )
-      expect(
-        Machine.canDispatch(Boards, `${name}Added`, { state: model, input: { amount: 3 } })._tag,
-      ).toBe(Machine.canDispatch(Counters, 'Added', { state: child, input: { amount: 3 } })._tag)
+      expect(Machine.intent(added).can({ state: model, input: { amount: 3 } })._tag).toBe(
+        Machine.intent(Counters.transitions.Added).can({ state: child, input: { amount: 3 } })._tag,
+      )
       const alone = Machine.affordances(Counters, child)
       const composed = Machine.affordances(Boards, model)
       for (const kind of ['available', 'disabled', 'pending'] as const) {
@@ -164,9 +164,9 @@ describe('a child at a path that may hold none', () => {
       'ExtraReset',
       'ExtraLabelled',
     ])
-    expect(Verdict.isFalse(Machine.canDispatch(Boards, 'SpareLabelled', { state: start }))).toBe(
-      true,
-    )
+    expect(
+      Verdict.isFalse(Machine.intent(Boards.transitions.SpareLabelled).can({ state: start })),
+    ).toBe(true)
   })
 
   it('runs where there is one', () => {

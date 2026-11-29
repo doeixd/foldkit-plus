@@ -563,9 +563,9 @@ test.each([
 
 /**
  * A page that runs transitions through a machine and reads their footprints
- * keeps no partial evaluation: `can`, `canDispatch` and `affordances` are a
+ * keeps no partial evaluation: `can`, `intent` and `affordances` are a
  * module of their own, and the reads walker is `ops/reads`. The second page
- * asks `Machine.canDispatch` and keeps it, so the first can fail.
+ * asks `Machine.intent` and keeps it, so the first can fail.
  */
 test('a page running transitions keeps no judge unless it asks what a partial state allows, and never ops/residualize', async () => {
   const root = scratchIn('metakit', 'published-')
@@ -603,7 +603,7 @@ test('a page running transitions keeps no judge unless it asks what a partial st
       running.filter(id => residualize.test(id) || /\/(can|ops\/judge)\.(js|ts)$/.test(id)),
     ).toEqual([])
     // Asking judges with the lean judge (`ops/judge`, since 103e5f790), which builds no residual.
-    const asking = await kept(page(', Machine.canDispatch'), entries)
+    const asking = await kept(page(', Machine.intent'), entries)
     expect(asking.some(id => /\/ops\/judge\.(js|ts)$/.test(id))).toBe(true)
     expect(asking.filter(id => residualize.test(id))).toEqual([])
   }

@@ -25,7 +25,7 @@ describe('Example 4: Multi-Tenant Document Workflow & Agent Affordances', () => 
     expect(aff1.available).toContain('BillingExported')
     expect(aff1.disabled).toContain('Publish')
 
-    const submitIntent = Machine.intent(DocumentMachine, 'SubmitForReview')
+    const submitIntent = Machine.intent(DocumentMachine.transitions.SubmitForReview)
     expect(Verdict.isTrue(submitIntent.can({ state: sampleDoc }))).toBe(true)
 
     const [inReview] = DocumentMachine.update(sampleDoc, submitIntent.message({}))
@@ -42,22 +42,23 @@ describe('Example 4: Multi-Tenant Document Workflow & Agent Affordances', () => 
   })
 
   it('proves RBAC + ABAC policy implications in Z3 and evaluates partial principal checks', async () => {
+    const { canApprove, canView, canEditArchived, canEdit } = DocumentPolicy.rules
     // Anyone who can approve can also view
     const approveImpliesView = await Effect.runPromise(
-      Prove.policyImplies(DocumentPolicy, 'canApprove', 'canView'),
+      Prove.policyImplies(DocumentPolicy, canApprove, canView),
     )
     expect(Verdict.isTrue(approveImpliesView)).toBe(true)
 
     // Anyone who can edit an archived document is an admin (canEditArchived => canEdit)
     const archivedImpliesEdit = await Effect.runPromise(
-      Prove.policyImplies(DocumentPolicy, 'canEditArchived', 'canEdit'),
+      Prove.policyImplies(DocumentPolicy, canEditArchived, canEdit),
     )
     expect(Verdict.isTrue(archivedImpliesEdit)).toBe(true)
 
     // Partial evaluation with only principal: viewer cannot approve any document
     expect(
       Verdict.isFalse(
-        DocumentPolicy.can('canApprove', {
+        DocumentPolicy.can(canApprove, {
           principal: { userId: 'u2', tenantId: 't1', role: 'viewer' },
         }),
       ),

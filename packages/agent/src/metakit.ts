@@ -8,9 +8,9 @@
  */
 import { Option, Predicate, Result } from 'effect'
 import type { Schema } from 'effect'
-import { type Expr, Verdict } from '@doeixd/metakit'
+import { type Expr, Transition, Verdict } from '@doeixd/metakit'
 import * as Inspect from '@doeixd/metakit/inspect'
-import { canDispatch, type Machine, type MessageOf } from '@doeixd/metakit/machine'
+import type { Machine, MessageOf } from '@doeixd/metakit/machine'
 import type { OperationDescription } from '@doeixd/metakit/operation'
 import type { ExposedMessages, Variant } from './expose.js'
 import { type RefineInputJsonSchema, refineInputJsonSchema } from './jsonSchema.js'
@@ -152,7 +152,7 @@ const addDeclaredConstraints =
  * - its `input` is the transition's input Schema, and its JSON Schema adds the
  *   bounds and domain formats metakit reads from it (`Inspect.toJsonSchema`);
  * - it is `available` unless the transition's guard is `False` for the
- *   current state (`Machine.canDispatch`). A guard that needs the input to
+ *   current state (`Transition.can`). A guard that needs the input to
  *   decide, or reads an opaque term, is `Unknown` and stays available;
  * - a call whose input the guard refuses in that state is refused before
  *   dispatch, as `CapabilityUnavailableError`, after `authorize`;
@@ -195,7 +195,12 @@ export const machineTools = <
   const tools: Record<string, unknown> = Object.create(null)
 
   for (const key of Object.keys(machine.transitions)) {
-    const transition = machine.transitions[key] as {
+    const transition = machine.transitions[key] as unknown as Transition.Transition<
+      State,
+      unknown,
+      unknown,
+      unknown
+    > & {
       readonly inputSchema: Option.Option<Schema.Codec<unknown, unknown, never, never>>
     }
     const input = Option.getOrThrowWith(
@@ -208,7 +213,11 @@ export const machineTools = <
     const available = (model: Model): boolean =>
       // A whole state is a partial one; the conditional type cannot see that of a generic `State`.
       !Verdict.isFalse(
-        canDispatch(machine, tag, { state: state(model) as Expr.PartialEnv<State> }, readerOptions),
+        Transition.can(
+          transition,
+          { state: state(model) as Expr.PartialEnv<State> },
+          readerOptions,
+        ),
       )
 
     // Evaluated, not judged: with the whole input there is nothing left

@@ -73,13 +73,21 @@ describe('Example 1: Treasury & FX Settlement Ledger', () => {
 
     const provedReport = await Effect.runPromise(
       Prove.machine(TreasuryMachine, {
-        pin: ['Credit', 'HoldFunds', 'CaptureHold', 'ReleaseHold', 'Freeze'],
+        pin: [
+          TreasuryMachine.transitions.Credit,
+          TreasuryMachine.transitions.HoldFunds,
+          TreasuryMachine.transitions.CaptureHold,
+          TreasuryMachine.transitions.ReleaseHold,
+          TreasuryMachine.transitions.Freeze,
+        ],
       }),
     )
     expect(provedReport.ok).toBe(true)
 
     const buggyReport = await Effect.runPromise(
-      Prove.machine(BuggyTreasuryMachine, { pin: ['BuggyCapture'] }),
+      Prove.machine(BuggyTreasuryMachine, {
+        pin: [BuggyTreasuryMachine.transitions.BuggyCapture],
+      }),
     )
     expect(buggyReport.ok).toBe(false)
     expect(buggyReport.entries[0]?.status).toBe('refuted')

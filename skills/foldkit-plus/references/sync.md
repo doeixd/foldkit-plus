@@ -368,13 +368,15 @@ Message whose guard is false is refused, so `replica.submit` fails with
 `ReplayError`; do not submit a durable Message the application's own guard
 refuses.
 
-To see what the server's order can change, `convergence(machine, tags)` from
-`foldkit-sync/metakit` reads the declared transitions: per pair of durable
+To see what the server's order can change, `convergence(machine, arms)` from
+`foldkit-sync/metakit` reads the declared transitions, the durable Messages named by
+the machine's arms (`[machine.transitions.Titled, machine.transitions.Tagged]`; an arm
+of another machine throws, and the result is keyed by tag): per pair of durable
 Messages where one writes a path the other reads or writes, `rebase: 'never'` (`commutes` from `@doeixd/metakit/pairs` true) or
 `'possible'`; per Message, `copy: 'harmless'` (an immediate back-to-back copy is
 idempotent, by `idempotent` from the same entry; interleaved copies still rely on id deduplication) or `'removed by id'`.
-A `combine` is read from its operation's claims only under `convergence(machine, tags, { foreign, rewritePolicy })` (`Expr.RewritePolicy.verified(checkOperation(op, table).evidence)`, or `trusted`); `SettleOptions` takes the same two fields.
-`await settleConvergence(machine, tags, { owner, walkPair, walkRedelivery })` returns
+A `combine` is read from its operation's claims only under `convergence(machine, arms, { foreign, rewritePolicy })` (`Expr.RewritePolicy.verified(checkOperation(op, table).evidence)`, or `trusted`); `SettleOptions` takes the same two fields.
+`await settleConvergence(machine, arms, { owner, walkPair, walkRedelivery })` returns
 `Temporal.Evidence` (`@doeixd/metakit/temporal`): each `possible` pair and each copy
 is an obligation, discharged with the two-replica walks you pass; read it with `Temporal.report(evidence)`. A `possible` pair closes when its walk is `Held`, answering "the order matters" if `orderMatters` is true; a `Broken` walk (the replicas ended on different documents) leaves it open even where `orderMatters`, and a `never` pair whose orders differ is refuted. Development and test only.
 

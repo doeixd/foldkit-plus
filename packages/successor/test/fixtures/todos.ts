@@ -108,6 +108,8 @@ const Todos = make(
   }),
 )
 export const countedToggle = Todos.machine.transitions.RemainingChanged
+/** A parent count delta: the machine's arm or a transition no machine holds, such as `invertedDelta`. */
+export type Delta = ReturnType<typeof parentDelta>
 const unchanged = (state: Model): Observed<Model> => ({ state, writes: [] })
 const remainingPath = model.remaining.segments
 
@@ -117,7 +119,7 @@ export const toggle = (
   parent: Model,
   target: Target,
   maintenance: Maintenance,
-  delta = countedToggle,
+  delta: Delta = countedToggle,
 ) => {
   const fold = (candidate: Model): Observed<Model> => {
     const nextRow = Option.getOrThrow(rows.get(candidate, target.key)).model

@@ -93,7 +93,9 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
       state: State,
       transitions: { Inc },
     })
-    expect(() => Pairs.walkPair(M, ['Inc', 'Inc'], { runs: 0 })).toThrow(/positive integer/)
+    expect(() => Pairs.walkPair(M, [M.transitions.Inc, M.transitions.Inc], { runs: 0 })).toThrow(
+      /positive integer/,
+    )
 
     const scope = { owner: 'M', where: 'test:2' }
     const refuted = Temporal.evidence(scope, {

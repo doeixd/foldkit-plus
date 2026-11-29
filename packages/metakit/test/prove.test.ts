@@ -179,7 +179,9 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
       transitions: { Withdraw, Freeze },
     })
     const good = await Effect.runPromise(
-      Prove.machine(GoodMachine, { pin: ['Withdraw', 'Freeze'] }),
+      Prove.machine(GoodMachine, {
+        pin: [GoodMachine.transitions.Withdraw, GoodMachine.transitions.Freeze],
+      }),
     )
     expect(good.ok).toBe(true)
     expect(good.entries.every(e => e.status === 'proved')).toBe(true)
@@ -214,11 +216,12 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
     })
     const strictFail = await Effect.runPromise(Prove.machine(OpaqueMachine))
     expect(strictFail.ok).toBe(false)
+    const { Withdraw: withdraw, CustomOpaque: custom } = OpaqueMachine.transitions
 
     const allowedOk = await Effect.runPromise(
       Prove.machine(OpaqueMachine, {
-        pin: ['Withdraw'],
-        allowUnknown: { CustomOpaque: 'verified by external ledger' },
+        pin: [withdraw],
+        allowUnknown: [[custom, 'verified by external ledger']],
       }),
     )
     expect(allowedOk.ok).toBe(true)
@@ -226,7 +229,7 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
 
     const pinBroken = await Effect.runPromise(
       Prove.machine(OpaqueMachine, {
-        pin: ['CustomOpaque'],
+        pin: [custom],
         strict: false,
       }),
     )
@@ -236,14 +239,36 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
     // Contradictory pin + allowUnknown for the same transition throws immediately
     expect(() =>
       Prove.machine(OpaqueMachine, {
-        pin: ['CustomOpaque'],
-        allowUnknown: { CustomOpaque: 'verified by external ledger' },
+        pin: [custom],
+        allowUnknown: [[custom, 'verified by external ledger']],
       }),
     ).toThrow(/both pin and allowUnknown/)
 
     // Blank allowUnknown reason throws immediately
-    expect(() => Prove.machine(OpaqueMachine, { allowUnknown: { CustomOpaque: '   ' } })).toThrow(
+    expect(() => Prove.machine(OpaqueMachine, { allowUnknown: [[custom, '   ']] })).toThrow(
       /non-empty reason/,
+    )
+
+    // A pair list can name one arm twice, which a record could not
+    expect(() =>
+      Prove.machine(OpaqueMachine, {
+        allowUnknown: [
+          [custom, 'first'],
+          [custom, 'second'],
+        ],
+      }),
+    ).toThrow(/names transition "CustomOpaque" twice/)
+
+    // An arm of another machine is refused in pin and in allowUnknown
+    expect(() => Prove.machine(OpaqueMachine, { pin: [GoodMachine.transitions.Withdraw] })).toThrow(
+      'Prove.machine pin: the transition named "Withdraw" is not a member of this definition',
+    )
+    expect(() =>
+      Prove.machine(OpaqueMachine, {
+        allowUnknown: [[GoodMachine.transitions.Withdraw, 'elsewhere']],
+      }),
+    ).toThrow(
+      'Prove.machine allowUnknown: the transition named "Withdraw" is not a member of this definition',
     )
   }, 30_000)
 })

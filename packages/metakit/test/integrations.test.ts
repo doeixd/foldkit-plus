@@ -139,7 +139,7 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
   })
 
   it('uses the registered withdrawal for admission and message construction', () => {
-    const withdraw = Machine.intent(AccountMachine, 'Withdraw')
+    const withdraw = Machine.intent(AccountMachine.transitions.Withdraw)
     const open: Account = { id: 'u1', balance: 100, reserved: 20, status: 'open' }
     const frozen: Account = { ...open, status: 'frozen' }
     expect(Verdict.isUnknown(withdraw.can({ state: open }))).toBe(true)
@@ -159,18 +159,11 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
       apply: ({ state, input }) => [Transition.add(state.reserved, input.amount)],
     })
     const machine = Machine.make({ state: Account, transitions: { Approve } })
-    const approve = Machine.intent(machine, 'Approve')
+    const approve = Machine.intent(machine.transitions.Approve)
     const input = { amount: 5 }
     expect(Verdict.isUnknown(approve.can({ input }))).toBe(true)
     expect(Verdict.isTrue(approve.can({ input, supplied: { threshold: 5 } }))).toBe(true)
-    expect(
-      Verdict.isFalse(
-        Machine.canDispatch(machine, 'Approve', {
-          input,
-          supplied: { threshold: 4 },
-        }),
-      ),
-    ).toBe(true)
+    expect(Verdict.isFalse(approve.can({ input, supplied: { threshold: 4 } }))).toBe(true)
     const message = approve.message(input)
     expect(message).toEqual({ _tag: 'Approve', input })
     const open: Account = { id: 'u1', balance: 100, reserved: 20, status: 'open' }
@@ -194,7 +187,10 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
     })
     expect(
       Verdict.isTrue(
-        Machine.canDispatch(AccountMachine, 'Withdraw', { state: open, input: { amount: 50 } }),
+        Machine.intent(AccountMachine.transitions.Withdraw).can({
+          state: open,
+          input: { amount: 50 },
+        }),
       ),
     ).toBe(true)
 
@@ -228,12 +224,6 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
       const refused = AccountMachine.dispatch(open, stray)
       expect(Result.isFailure(refused) && refused.failure.reason).toBe(`unknown message "${tag}"`)
       expect(AccountMachine.update(open, stray)[0]).toBe(open)
-      expect(
-        Verdict.isFalse(Machine.canDispatch(AccountMachine, tag as 'Withdraw', { state: open })),
-      ).toBe(true)
-      expect(() => Machine.intent(AccountMachine, tag as 'Withdraw')).toThrow(
-        `unknown message "${tag}"`,
-      )
     },
   )
 })

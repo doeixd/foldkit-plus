@@ -89,37 +89,38 @@ const appTheme: Path.Path<AppModel, 'light' | 'dark'> = Path.of<AppModel>().them
 void appBalance
 void appTheme
 
-// 9. Prove.machine constrains `pin` and `allowUnknown` keys to the Machine's transition names
-const AccountMachine = Machine.make({
+// 9. Prove.machine's `pin` and `allowUnknown` take the Machine's arms
+const Deposit = Transition.make({
   state: Account,
-  transitions: {
-    Deposit: Transition.make({
-      state: Account,
-      input: Schema.Struct({ amount: Schema.Int }),
-      apply: ({ state, input }) => [
-        Transition.set(state.balance, Num.add(state.balance, input.amount)),
-      ],
-    }),
-  },
+  input: Schema.Struct({ amount: Schema.Int }),
+  apply: ({ state, input }) => [
+    Transition.set(state.balance, Num.add(state.balance, input.amount)),
+  ],
+})
+const AccountMachine = Machine.make({ state: Account, transitions: { Deposit } })
+
+void Prove.machine(AccountMachine, {
+  pin: [AccountMachine.transitions.Deposit],
+  allowUnknown: [[AccountMachine.transitions.Deposit, 'demo']],
 })
 
 void Prove.machine(AccountMachine, {
+  // @ts-expect-error a tag is not an arm
   pin: ['Deposit'],
-  allowUnknown: { Deposit: 'demo' },
 })
 
 void Prove.machine(AccountMachine, {
-  // @ts-expect-error 'Typo' is not a transition name on AccountMachine
-  pin: ['Typo'],
+  // @ts-expect-error a Transition no machine named is not an arm
+  pin: [Deposit],
 })
 
 void Prove.machine(AccountMachine, {
-  // @ts-expect-error 'Typo' is not a transition name on AccountMachine
-  allowUnknown: { Typo: 'unknown transition' },
+  // @ts-expect-error 'Typo' is not a transition of AccountMachine
+  allowUnknown: [[AccountMachine.transitions.Typo, 'unknown transition']],
 })
 
 // 10. Prove.machine preserves exact literal transition tag union on report.entries
-const reportEffect = Prove.machine(AccountMachine, { pin: ['Deposit'] })
+const reportEffect = Prove.machine(AccountMachine, { pin: [AccountMachine.transitions.Deposit] })
 void Effect.map(reportEffect, report =>
   report.entries.map(e => {
     const okTag: 'Deposit' = e.tag

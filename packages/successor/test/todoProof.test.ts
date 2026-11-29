@@ -19,6 +19,7 @@ import {
   target,
   todos,
   toggle,
+  type Delta,
 } from './fixtures/todos.js'
 import { reachability, todoSurface } from './fixtures/todoSurface.js'
 
@@ -65,7 +66,7 @@ it('pins the actual composed equations over every supported untouched-row count'
       Eq.equals(remaining, Num.add(others, Expr.when(done, { then: 0, else: 1 }))),
     ),
   )
-  const check = (delta: typeof countedToggle) => {
+  const check = (delta: Delta) => {
     const terms = Option.getOrThrow(countTerms(delta))
     return Transition.make({
       state: State,
@@ -87,15 +88,15 @@ it('pins the actual composed equations over every supported untouched-row count'
       },
     })
   }
-  const prove = (delta: typeof countedToggle) =>
-    Effect.runPromise(
+  const prove = (delta: Delta) => {
+    const machine = Machine.make({ state: State, transitions: { Toggle: check(delta) } })
+    return Effect.runPromise(
       Effect.provide(
-        Prove.machine(Machine.make({ state: State, transitions: { Toggle: check(delta) } }), {
-          pin: ['Toggle'],
-        }),
+        Prove.machine(machine, { pin: [machine.transitions.Toggle] }),
         Prove.z3SolverLayer,
       ),
     )
+  }
   const good = await prove(countedToggle)
   const bad = await prove(invertedDelta)
   expect(good.format()).toContain('PROVED')

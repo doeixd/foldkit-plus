@@ -36,8 +36,8 @@ describe('the checker does not refute past an assumption it reads in part', () =
         allow: Expr.all(Eq.is(row.child, { x: 1 }), Eq.is(row.child, { x: 1 })),
       }),
     })
-    expect(policy.allow('allow', { row: { child: { x: 1 } }, principal: {} })).toBe(true)
-    expect(Verdict.isFalse(Policy.checkConsistent(policy, 'allow'))).toBe(false)
+    expect(policy.allow(policy.rules.allow, { row: { child: { x: 1 } }, principal: {} })).toBe(true)
+    expect(Verdict.isFalse(Policy.checkConsistent(policy, policy.rules.allow))).toBe(false)
   })
 
   it('a step whose write lies under a null field is refused, so it cannot leave a bad state', () => {

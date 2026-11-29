@@ -166,7 +166,9 @@ export const runDemo = async () => {
 
   // 5. Tier 3 Zone proof + Tier 4 Z3 refutation with structured witness
   const validProof = await Effect.runPromise(
-    Prove.machine(AccountMachine, { pin: ['Withdraw', 'Freeze'] }),
+    Prove.machine(AccountMachine, {
+      pin: [AccountMachine.transitions.Withdraw, AccountMachine.transitions.Freeze],
+    }),
   )
   const buggyProof = await Effect.runPromise(Prove.machine(BuggyMachine))
 

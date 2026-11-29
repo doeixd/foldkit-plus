@@ -97,7 +97,7 @@ const frozen = { id: 'a1', balance: 50_000, reserved: 10_000, status: 'frozen' a
 const affordances = Machine.affordances(AccountMachine, frozen)
 // affordances -> { available: [], disabled: ['Withdraw', 'Freeze'], pending: [] }
 
-const withdraw = Machine.intent(AccountMachine, 'Withdraw')
+const withdraw = Machine.intent(AccountMachine.transitions.Withdraw)
 const admission = withdraw.can({ state: frozen }) // False
 const message = withdraw.message({ amount: 500 }) // { _tag: 'Withdraw', input: { amount: 500 } }
 ```
@@ -106,7 +106,7 @@ const message = withdraw.message({ amount: 500 }) // { _tag: 'Withdraw', input: 
 
 Use paths from `state` as write targets. Use `Transition.pathsOf(stateSchema, inputSchema, suppliedSchemas)` to get the same typed accessors outside a transition callback. `input` and `supplied` paths also work in read expressions.
 
-Use `Machine.intent` when the same control checks a transition and builds its message. The guard's `Verdict` is `Unknown` while it needs input. For a transition declared with `supplied: { now: Schema.Int }`, the host attaches the clock value by passing `{ ...message, supplied: { now } }` to `dispatch`. Dispatch checks the guard against the current state.
+Use `Machine.intent` when the same control checks a transition and builds its message. It takes the transition as the machine holds it, `AccountMachine.transitions.Withdraw`: the machine copies each transition it is given and names the copy by its key, so the message is tagged `'Withdraw'` and a misspelt key is a type error on its line. The guard's `Verdict` is `Unknown` while it needs input. For a transition declared with `supplied: { now: Schema.Int }`, the host attaches the clock value by passing `{ ...message, supplied: { now } }` to `dispatch`. Dispatch checks the guard against the current state.
 
 `Machine.stepObserved(Withdraw, account, { amount: 500 })` returns `{ state, emitted, writes }` on success. A same-value assignment adds no entry to `writes`. Other entries name a state path, a list with changed membership, or a field of a keyed row. Lifted paths start at the parent state, and opaque writes report the whole subtree they write.
 
@@ -119,7 +119,9 @@ import { Effect } from 'effect'
 import * as Prove from '@doeixd/metakit/prove'
 
 const report = await Effect.runPromise(
-  Prove.machine(AccountMachine, { pin: ['Withdraw', 'Freeze'] }),
+  Prove.machine(AccountMachine, {
+    pin: [AccountMachine.transitions.Withdraw, AccountMachine.transitions.Freeze],
+  }),
 )
 // report.ok -> true
 // report.format():

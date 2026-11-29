@@ -12,9 +12,12 @@ import * as Temporal from '@doeixd/metakit/temporal'
 import { todoMachine } from '../src/surface.js'
 import { durableTags, walkPair, walkRedelivery } from './sync.convergence.js'
 
-export const read = convergence(todoMachine, durableTags)
+// The contract names its durable Messages by tag; the machine's arms are what `convergence` takes.
+const durableArms = durableTags.map(tag => todoMachine.transitions[tag])
 
-export const evidence = await settleConvergence(todoMachine, durableTags, {
+export const read = convergence(todoMachine, durableArms)
+
+export const evidence = await settleConvergence(todoMachine, durableArms, {
   owner: 'todo-app/sync',
   walkPair: over => walkPair(over),
   walkRedelivery,

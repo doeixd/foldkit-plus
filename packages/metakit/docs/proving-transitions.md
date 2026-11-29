@@ -8,7 +8,7 @@ A state machine here is a set of named transitions over one Effect `Schema`: eac
 
 Install `@doeixd/metakit` and `effect`, and `z3-solver` as a dev dependency: the opaque transition below cannot be proved by the built-in checks, so this example needs the solver (see "`Prove.*` fails with `SolverUnavailableError`"). Run the file as an ES module, since it uses top-level `await`, or put the call inside a test.
 
-Pass `pin` and `allowUnknown` to `Prove.machine`. Both keys are checked against the machine's transition names at compile time, so a typo fails typechecking.
+Pass `pin` and `allowUnknown` to `Prove.machine`. Each names a transition by the value the machine holds for it, `AccountMachine.transitions.Withdraw`, so a misspelt name fails typechecking on its line. `allowUnknown` is a list of `[transition, reason]` pairs.
 
 ```ts
 import { Effect, Schema } from 'effect'
@@ -54,10 +54,10 @@ const AccountMachine = Machine.make({
 
 const report = await Effect.runPromise(
   Prove.machine(AccountMachine, {
-    pin: ['Withdraw'],
-    allowUnknown: {
-      ExternalReconcile: 'Calls external fraudCheck callback',
-    },
+    pin: [AccountMachine.transitions.Withdraw],
+    allowUnknown: [
+      [AccountMachine.transitions.ExternalReconcile, 'Calls external fraudCheck callback'],
+    ],
   }),
 )
 // report.ok -> true
@@ -76,7 +76,7 @@ By default (`strict: true`), `Prove.machine` sets `report.ok = false` when any t
 2. **`undecided` without an entry in `allowUnknown`**: an `Opaque` term, a non-linear expression, a solver timeout (`timeoutMs`, default 10,000) or a proposal that did not replay prevented a proof, and no reason was documented.
 3. **`pinBroken`**: a transition listed in `pin` returned `undecided` or `refuted` instead of `proved`, even with `strict: false`.
 
-`Prove.machine` throws when it is called, before it proves anything, if `allowUnknown` has an empty or whitespace-only reason, if `pin` or `allowUnknown` names a transition the machine does not have, or if one transition is in both. A pinned transition must be proved, so there is nothing to allow.
+`Prove.machine` throws when it is called, before it proves anything, if `allowUnknown` has an empty or whitespace-only reason or names one transition twice, if `pin` or `allowUnknown` holds a transition taken from another machine, or if one transition is in both. A pinned transition must be proved, so there is nothing to allow.
 
 To see what a failed result asks of you: a `refuted` transition needs its guard or writes fixed (read the witness below); an `undecided` one needs the cause removed (an `Opaque` term, a non-linear expression, a number field that may be `NaN`), a higher `timeoutMs` if the solver gave up, or an entry in `allowUnknown` that says why it is acceptable.
 

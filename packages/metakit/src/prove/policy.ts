@@ -36,11 +36,13 @@ const policyShape = <Row, Principal>(pol: {
 }) => ({ row: pol.rowSchema, principal: pol.principalSchema })
 
 /**
- * Prove that `policy.rules[from]` (with the `row` and `principal` Schemas)
- * entails `policy.rules[to]`: non-disclosure is `Update => Read`.
+ * Prove that rule `from` of `pol` (with the `row` and `principal` Schemas)
+ * entails its rule `to`: non-disclosure is `pol.rules.Update` entailing
+ * `pol.rules.Read`.
  *
  * Runs Tier 3 first and asks Z3 where it is undecided. `False` carries a
- * replayed environment that `from` allows and `to` does not.
+ * replayed environment that `from` allows and `to` does not. A rule of
+ * another policy throws.
  */
 export const policyImplies = <
   Row,
@@ -48,19 +50,21 @@ export const policyImplies = <
   Rules extends Readonly<Record<string, Expr.Expr<Policy.PolicyEnv<Row, Principal>, boolean>>>,
 >(
   pol: Policy.Definition<Row, Principal, Rules>,
-  from: keyof Rules & string,
-  to: keyof Rules & string,
+  from: NoInfer<Policy.RuleOf<Rules>>,
+  to: NoInfer<Policy.RuleOf<Rules>>,
   options?: ProveOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> => {
+  // Tier 3 checks that both are rules of `pol`.
   const tier3 = Policy.checkImplication(pol, from, to)
   if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
-  return policy(policyShape(pol), pol.rules[to]!, { ...options, hypotheses: [pol.rules[from]!] })
+  return policy(policyShape(pol), to, { ...options, hypotheses: [from] })
 }
 
 /**
- * Whether `policy.rules[rule]` can allow anything: `True` with a rule some
- * environment satisfies, `False` for a rule none does (a dead rule), and
- * `Unknown` where an opaque term or the solver leaves it undecided.
+ * Whether `rule`, one of `pol.rules`, can allow anything: `True` with a rule
+ * some environment satisfies, `False` for a rule none does (a dead rule), and
+ * `Unknown` where an opaque term or the solver leaves it undecided. A rule of
+ * another policy throws.
  */
 export const policyConsistent = <
   Row,
@@ -68,14 +72,15 @@ export const policyConsistent = <
   Rules extends Readonly<Record<string, Expr.Expr<Policy.PolicyEnv<Row, Principal>, boolean>>>,
 >(
   pol: Policy.Definition<Row, Principal, Rules>,
-  rule: keyof Rules & string,
+  rule: NoInfer<Policy.RuleOf<Rules>>,
   options?: ProveOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> => {
+  // Tier 3 checks that `rule` is one of `pol`'s.
   const tier3 = Policy.checkConsistent(pol, rule)
   if (Verdict.isFalse(tier3)) return Effect.succeed(Verdict.False(Option.none()))
   // An environment where the rule holds refutes "nothing satisfies it".
   return Effect.map(
-    policy(policyShape(pol), Expr.lit(false), { ...options, hypotheses: [pol.rules[rule]!] }),
+    policy(policyShape(pol), Expr.lit(false), { ...options, hypotheses: [rule] }),
     reachable =>
       Verdict.match(reachable, {
         True: () => Verdict.False(Option.none()),
@@ -111,7 +116,8 @@ export const policyAllConsistent = <
     const unreachable: Array<keyof Rules & string> = []
     let ok = true
     for (const name of names) {
-      const verdict = yield* policyConsistent(pol, name, options)
+      const rule = pol.rules[name] as Policy.RuleOf<Rules>
+      const verdict = yield* policyConsistent(pol, rule, options)
       verdicts[name] = verdict
       if (Verdict.isFalse(verdict)) {
         unreachable.push(name)

@@ -64,7 +64,7 @@ describe('foldkit-agent/metakit machineTools over composed Machine (Bout 3.7)', 
     expect(listed.map(c => c.name)).toEqual(['right_dec'])
   })
 
-  it('forwards foreign implementations to canDispatch so available respects foreign guards (M6)', () => {
+  it('forwards foreign implementations to the guard so available respects foreign guards (M6)', () => {
     const isPositive = Operation.define({
       id: 'agent.isPositive',
       version: 1,

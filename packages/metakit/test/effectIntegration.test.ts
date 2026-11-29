@@ -140,7 +140,9 @@ describe('metakit Effect 4.1.4 native integration (Phase 1)', () => {
       rules: ({ row }) => ({ read: Num.gte(row.balance, 0) }),
     })
     expect(
-      pol.pipe(p => p.allow('read', { row: { id: 'a', balance: 1 }, principal: { id: 'u' } })),
+      pol.pipe(p =>
+        p.allow(p.rules.read, { row: { id: 'a', balance: 1 }, principal: { id: 'u' } }),
+      ),
     ).toBe(true)
 
     const Tr = Transition.make({

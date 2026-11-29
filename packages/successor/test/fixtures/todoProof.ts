@@ -9,6 +9,7 @@ import {
   rows,
   target,
   toggle,
+  type Delta,
   type Model,
 } from './todos.js'
 
@@ -22,7 +23,7 @@ const isTrue = (node: Node.Node) => sameTerm(node, Expr.lit(true).node)
 
 // The binding replaces exactly one occurrence and runs the parent once for each output.
 // These terms certify that the only effect is that row's contribution changing by ±1.
-export const countTerms = (delta: typeof countedToggle) => {
+export const countTerms = (delta: Delta) => {
   const done = Path.forSchema(rows.child.model).done
   const toggleRow = rows.child.machine.transitions.Toggle
   const child = toggleRow.writes[0]
@@ -100,7 +101,7 @@ export interface Report {
 }
 
 /** Check both contributions; the untouched rows add the same bounded total before and after. */
-export const verifyToggle = (delta: typeof countedToggle = countedToggle): Report => {
+export const verifyToggle = (delta: Delta = countedToggle): Report => {
   const metadata = {
     claim: 'remaining is the number of incomplete rows after the Toggle commit',
     transition: 'Todos.rows.TodoRow.Toggle',
@@ -172,7 +173,7 @@ export interface CheckedPlan {
   readonly toggle: (before: Model, key: string) => ReturnType<typeof toggle>
 }
 
-export const prepareToggle = (delta: typeof countedToggle = countedToggle): CheckedPlan => {
+export const prepareToggle = (delta: Delta = countedToggle): CheckedPlan => {
   const report = verifyToggle(delta)
   return {
     report,

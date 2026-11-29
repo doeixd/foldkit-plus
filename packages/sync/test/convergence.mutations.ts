@@ -20,6 +20,13 @@ const mutation = (
 
 export default [
   mutation(
+    readTests,
+    'an arm of another machine is taken by its name',
+    '../src/convergence.ts',
+    ' || machine.transitions[arm.name] !== arm',
+    '',
+  ),
+  mutation(
     registerTests,
     'the register drops its tie-break: at one logical time the write that arrived first wins',
     '../src/lww.ts',

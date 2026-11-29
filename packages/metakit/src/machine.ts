@@ -1,7 +1,7 @@
 /**
  * Framework-independent declarative state machine (`@doeixd/metakit/machine`) built
  * over `Transition`s: one declaration drives runtime `dispatch` (TEA `update`
- * / Sync journal) and per-message read/write `footprints`; `canDispatch` and
+ * / Sync journal) and per-message read/write `footprints`; `intent` and
  * `affordances` ask what a partial state allows (UI and agents).
  *
  * Opaque transitions (for arbitrary JS) can coexist beside declarative
@@ -19,7 +19,7 @@ import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import * as Transition from './transition.js'
 
-export { affordances, canDispatch, intent, type Intent } from './can.js'
+export { affordances, intent, type Intent } from './can.js'
 export { stepObserved, type ObservedWrite } from './transitionObserve.js'
 
 type AnyTransition<State> = {
@@ -58,6 +58,33 @@ export type EmitOf<Transitions extends Readonly<Record<string, unknown>>> = Tran
   Transitions[keyof Transitions]
 >
 
+// A member registered again (a child's arm in `compose`, a machine's in `attach`) drops the name it had.
+type Unnamed<T> = T extends { readonly name: string } ? Omit<T, 'name'> : T
+
+/**
+ * A machine's transitions as it holds them, each an *arm*: a copy of the
+ * transition it was given carrying the tag it was registered under as `name`.
+ */
+export type Arms<Transitions> = {
+  readonly [K in keyof Transitions & string]: Unnamed<Transitions[K]> & { readonly name: K }
+}
+
+/** Any one arm of a machine whose transitions are `Transitions`. */
+export type ArmOf<Transitions> = {
+  [K in keyof Transitions & string]: Transitions[K] & { readonly name: K }
+}[keyof Transitions & string]
+
+/** A copy of `transition` (same prototype, same fields) named `name`; the transition given is not written to. */
+const armOf = <T extends object>(transition: T, name: string): T & { readonly name: string } =>
+  Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name })
+
+const armsOf = <Transitions extends Readonly<Record<string, object>>>(
+  transitions: Transitions,
+): Arms<Transitions> =>
+  Object.fromEntries(
+    Object.entries(transitions).map(([tag, transition]) => [tag, armOf(transition, tag)]),
+  ) as Arms<Transitions>
+
 const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // Bundle can lift machines from both copies without importing the runtime. The same key resolves to a separate method slot on each copy's prototype.
 
 const machineProto = /*#__PURE__*/ (() => ({
@@ -89,6 +116,11 @@ const machineProto = /*#__PURE__*/ (() => ({
 export interface Machine<State, Transitions extends Readonly<Record<string, unknown>>>
   extends Pipeable.Pipeable {
   readonly stateSchema: Schema.Codec<State>
+  /**
+   * The arms: each transition the machine was given, copied and carrying
+   * its tag as `name`. Hand one to `intent`, `Pairs.walkPair` or
+   * `Prove.machine`'s `pin` to name that transition.
+   */
   readonly transitions: Transitions
   /**
    * Dispatch a tagged message `{ _tag, input }` against `state`: the next
@@ -123,15 +155,20 @@ export interface Machine<State, Transitions extends Readonly<Record<string, unkn
   }
 }
 
-/** Construct a declarative state machine from a `Schema` and a map of `Transition`s. */
+/**
+ * Construct a declarative state machine from a `Schema` and a map of
+ * `Transition`s. Its `transitions` are arms: copies named by their keys, so
+ * one transition given under two keys gives two arms.
+ */
 export const make = <
   S extends Schema.Top,
-  Transitions extends Readonly<Record<string, AnyTransition<S['Type']>>>,
+  Given extends Readonly<Record<string, AnyTransition<S['Type']>>>,
 >(config: {
   readonly state: S
-  readonly transitions: Transitions
-}): Machine<S['Type'], Transitions> => {
+  readonly transitions: Given
+}): Machine<S['Type'], Arms<Given>> => {
   type State = S['Type']
+  type Transitions = Arms<Given>
   const footprints: Record<
     string,
     {
@@ -142,15 +179,21 @@ export const make = <
   for (const [tag, tr] of Object.entries(config.transitions)) {
     footprints[tag] = Transition.footprint(tr as Transition.Transition<State, never, unknown>)
   }
+  const arms = armsOf(config.transitions)
 
   // A tag may come from outside the types (an agent's tool call): `constructor`
   // names a member of `Object.prototype`, not a transition.
   const transitionOf = (
     tag: string,
   ): Option.Option<Transition.Transition<State, unknown, unknown, unknown>> =>
-    Object.hasOwn(config.transitions, tag)
+    Object.hasOwn(arms, tag)
       ? Option.some(
-          config.transitions[tag] as Transition.Transition<State, unknown, unknown, unknown>,
+          (arms as Readonly<Record<string, unknown>>)[tag] as Transition.Transition<
+            State,
+            unknown,
+            unknown,
+            unknown
+          >,
         )
       : Option.none()
 
@@ -182,14 +225,14 @@ export const make = <
 
   return Object.assign(Object.create(machineProto) as Machine<State, Transitions>, {
     stateSchema: config.state as unknown as Schema.Codec<State>,
-    transitions: config.transitions,
+    transitions: arms,
     dispatch,
     update,
     footprints: footprints as Machine<State, Transitions>['footprints'],
   })
 }
 
-/** A child Machine's transitions, each lifted to run inside `Outer` (`Machine.lift`). */
+/** A child Machine's transitions, each lifted to run inside `Outer` (`Machine.lift`) and named by its tag. */
 export interface Lifted<Outer, Transitions extends Readonly<Record<string, unknown>>> {
   readonly transitions: {
     readonly [K in keyof Transitions & string]: Transition.Transition<
@@ -197,7 +240,7 @@ export interface Lifted<Outer, Transitions extends Readonly<Record<string, unkno
       TransitionInput<Transitions[K]>,
       TransitionEmit<Transitions[K]>,
       SuppliedOf<Transitions[K]>
-    >
+    > & { readonly name: K }
   }
 }
 
@@ -217,7 +260,13 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
     transitions: Object.fromEntries(
       Object.entries(machine.transitions).map(([tag, transition]) => [
         tag,
-        Transition.lift(at, transition as Transition.Transition<Child, unknown, unknown, unknown>),
+        armOf(
+          Transition.lift(
+            at,
+            transition as Transition.Transition<Child, unknown, unknown, unknown>,
+          ),
+          tag,
+        ),
       ]),
     ) as Lifted<Outer, Transitions>['transitions'],
   }
@@ -236,7 +285,7 @@ export interface EachLifted<
       TransitionInput<Transitions[K]> & { readonly [P in KeyField]: KeyValue },
       TransitionEmit<Transitions[K]>,
       SuppliedOf<Transitions[K]>
-    >
+    > & { readonly name: K }
   }
 }
 
@@ -592,11 +641,14 @@ export const each = <
     transitions: Object.fromEntries(
       Object.entries(child.transitions).map(([tag, transition]) => [
         tag,
-        liftEachTransition(
-          list,
-          key,
-          keyProp.value.type,
-          transition as Transition.Transition<Child, unknown, unknown, unknown>,
+        armOf(
+          liftEachTransition(
+            list,
+            key,
+            keyProp.value.type,
+            transition as Transition.Transition<Child, unknown, unknown, unknown>,
+          ),
+          tag,
         ),
       ]),
     ) as EachLifted<Outer, K, Child[K], Transitions>['transitions'],
@@ -719,7 +771,7 @@ export const compose = <
   } & ([SharedTags<Own, Children>] extends [never]
     ? unknown
     : { readonly 'Machine.compose: two transitions share this tag': SharedTags<Own, Children> }),
-): Machine<S['Type'], Composed<Own, Children>> & {
+): Machine<S['Type'], Arms<Composed<Own, Children>>> & {
   readonly lazyChildren: {
     readonly [K in keyof Lazy & string]: LazyChild<
       S['Type'],
@@ -789,9 +841,12 @@ export const attach = <
   child: Child,
 ): Machine<
   State,
-  Own & {
-    readonly [K in keyof Child['transitions'] & string as `${Prefix}${K}`]: Child['transitions'][K]
-  }
+  Own &
+    Arms<{
+      readonly [
+        K in keyof Child['transitions'] & string as `${Prefix}${K}`
+      ]: Child['transitions'][K]
+    }>
 > => {
   const merged: Record<string, AnyTransition<State>> = { ...machine.transitions }
   for (const [tag, transition] of Object.entries(child.transitions)) {
@@ -803,12 +858,14 @@ export const attach = <
     }
     merged[full] = transition
   }
-  return make({
-    state: machine.stateSchema,
-    transitions: merged as Own & {
-      readonly [
-        K in keyof Child['transitions'] & string as `${Prefix}${K}`
-      ]: Child['transitions'][K]
-    },
-  })
+  // Each of `Own` is already named by its key, so `Arms` of it is `Own` again.
+  return make({ state: machine.stateSchema, transitions: merged }) as unknown as Machine<
+    State,
+    Own &
+      Arms<{
+        readonly [
+          K in keyof Child['transitions'] & string as `${Prefix}${K}`
+        ]: Child['transitions'][K]
+      }>
+  >
 }

@@ -18,7 +18,8 @@
  */
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
 import type { ReaderOptions } from './expr.js'
-import type { Machine } from './machine.js'
+import type { ArmOf, Machine } from './machine.js'
+import { memberName } from './member.js'
 import * as Path from './path.js'
 import { writeProperties, type CommuteCondition } from './properties.js'
 import * as Temporal from './temporal.js'
@@ -233,21 +234,18 @@ type Dispatch = (
  * `runs: 1` runs the same case again. `interleaving` is the order that
  * differed from `a` then `b`, and `minimal` the same: a pair has no shorter one.
  *
- * Throws for a tag the machine does not declare.
+ * Throws for an arm that is not one of `machine.transitions`.
  */
 export const walkPair = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
-  over: readonly [keyof Transitions & string, keyof Transitions & string],
+  over: readonly [NoInfer<ArmOf<Transitions>>, NoInfer<ArmOf<Transitions>>],
   options?: Temporal.WalkOptions,
 ): Temporal.WalkResult<keyof Transitions & string> => {
-  const [first, second] = over
-  for (const tag of over) {
-    if (!Object.hasOwn(machine.transitions, tag)) {
-      throw new Error(`[metakit] Pairs.walkPair: the machine declares no transition "${tag}"`)
-    }
-  }
-  const a = machine.transitions[first] as AnyTransition
-  const b = machine.transitions[second] as AnyTransition
+  const [first, second] = over.map(arm =>
+    memberName(machine.transitions, arm, 'Pairs.walkPair', 'transition'),
+  ) as [keyof Transitions & string, keyof Transitions & string]
+  const a = over[0] as unknown as AnyTransition
+  const b = over[1] as unknown as AnyTransition
   const slice = (schema: Option.Option<Schema.Codec<unknown>>) =>
     Option.match(schema, {
       onNone: () => Arbitrary.Constant<unknown>({}),
@@ -373,13 +371,18 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
   options: SettleOptions,
 ): Temporal.Evidence => {
   const walking = { seed: options.seed ?? 1 }
+  const armsAt = (over: readonly [string, string]) =>
+    over.map(tag => machine.transitions[tag]) as unknown as readonly [
+      ArmOf<Transitions>,
+      ArmOf<Transitions>,
+    ]
   const all = pairs(machine, options)
   return Temporal.evidence(options, {
     owed: owedOf(all),
     discharges: all
       .filter(({ verdict }) => !Verdict.isTrue(verdict))
       .map(({ name, over }) => {
-        const result = walkPair(machine, over, { ...walking, runs: options.runs ?? 100 })
+        const result = walkPair(machine, armsAt(over), { ...walking, runs: options.runs ?? 100 })
         // A walk that sampled nothing answers nothing: it stays open.
         const answers = Temporal.WalkResult.$is('Broken')(result) && result.reason !== unsampled
         return {
@@ -393,7 +396,7 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
       .map(({ name, why, over }) => ({
         name,
         reason: why,
-        checked: walkPair(machine, over, { ...walking, runs: options.checks ?? 40 }),
+        checked: walkPair(machine, armsAt(over), { ...walking, runs: options.checks ?? 40 }),
       })),
   })
 }

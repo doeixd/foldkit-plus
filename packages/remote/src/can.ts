@@ -64,7 +64,7 @@ export const Can = {
 
   /**
    * Combine a Remote write's `Can` with a metakit `Machine` / `Transition`
-   * guard `Verdict` (`Transition.can` or `Machine.canDispatch`). A `False`
+   * guard `Verdict` (`Transition.can` or `Machine.intent(arm).can`). A `False`
    * machine guard refuses with `CanRefusal.Unmet`; an `Unknown` guard leaves
    * an otherwise-allowed write undecided with its reason.
    */

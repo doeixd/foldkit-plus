@@ -5,7 +5,6 @@
  *   `pnpm mutate packages/metakit/test/consumers-review.mutations.ts`
  */
 const machine = '../src/machine.ts'
-const can = '../src/can.ts'
 const render = '../src/sqlRender.ts'
 const statements = '../src/sqlStatements.ts'
 const inspect = '../src/inspect.ts'
@@ -38,15 +37,8 @@ export default [
   mutation(
     'a tag naming a member of Object.prototype is taken for a transition',
     machine,
-    'Object.hasOwn(config.transitions, tag)',
-    'config.transitions[tag] !== undefined',
-    integrationTests,
-  ),
-  mutation(
-    'a tag naming no transition can be dispatched',
-    can,
-    'onNone: () => Verdict.False(),',
-    "onNone: () => Verdict.Unknown('no such transition'),",
+    'Object.hasOwn(arms, tag)',
+    '(arms as Readonly<Record<string, unknown>>)[tag] !== undefined',
     integrationTests,
   ),
   mutation(

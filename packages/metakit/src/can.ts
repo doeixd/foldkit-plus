@@ -5,9 +5,10 @@
  * evaluation a transition has, so it lives here: a page that runs
  * transitions and reads their footprints carries none.
  */
-import { Option, Schema } from 'effect'
+import { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type { InputOf, Machine, SuppliedOf } from './machine.js'
+import type { Node } from './node.js'
 import { judgeNode } from './ops/judge.js'
 import type { Transition, TransitionEnv } from './transition.js'
 import * as Verdict from './verdict.js'
@@ -23,16 +24,6 @@ export const can = <State, Input, Emit, Supplied>(
 ): Verdict.Verdict<never> =>
   judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy)
 
-// A tag may come from outside the types (an agent's tool call): `constructor`
-// names a member of `Object.prototype`, not a transition.
-const transitionOf = <State, Transitions extends Readonly<Record<string, unknown>>>(
-  machine: Machine<State, Transitions>,
-  tag: string,
-): Option.Option<Transition<State, unknown, unknown, unknown>> =>
-  Object.hasOwn(machine.transitions, tag)
-    ? Option.some(machine.transitions[tag] as Transition<State, unknown, unknown, unknown>)
-    : Option.none()
-
 type PartialDispatch<State, Arm> = {
   readonly state?: Expr.PartialEnv<State>
   readonly input?: Expr.PartialEnv<InputOf<Arm>>
@@ -41,23 +32,14 @@ type PartialDispatch<State, Arm> = {
     : Expr.PartialEnv<SuppliedOf<Arm>>
 }
 
-/** Whether `machine` can dispatch `tag` from the values known so far. Unknown tags give `False`. */
-export const canDispatch = <
-  State,
-  Transitions extends Readonly<Record<string, unknown>>,
-  K extends keyof Transitions & string,
->(
-  machine: Machine<State, Transitions>,
-  tag: K,
-  partial: PartialDispatch<State, Transitions[NoInfer<K>]>,
-  options?: Expr.ReaderOptions,
-): Verdict.Verdict<never> =>
-  Option.match(transitionOf(machine, tag), {
-    onNone: () => Verdict.False(),
-    onSome: transition => can(transition, partial, options),
-  })
+/** The state an arm runs over. */
+type StateOf<Arm> = Arm extends {
+  readonly when: Expr.Expr<TransitionEnv<infer S, never, never>, boolean | null>
+}
+  ? S
+  : never
 
-/** Admission and client message construction for a machine's registered arm. */
+/** Admission and client message construction for one arm of a machine. */
 export interface Intent<State, Tag extends string, Arm> {
   readonly can: (partial: PartialDispatch<State, Arm>) => Verdict.Verdict<never>
   /** The host attaches any supplied values when it dispatches the message. */
@@ -65,26 +47,27 @@ export interface Intent<State, Tag extends string, Arm> {
 }
 
 /**
- * Select a registered arm. The intent checks the guard against the values you give it,
- * using `options` for custom operation implementations and the rewrite policy.
+ * The intent of `arm`, taken from a machine's `transitions`: its message is
+ * tagged with the arm's `name`, and its `can` checks the guard against the
+ * values you give it, using `options` for custom operation implementations
+ * and the rewrite policy.
  */
 export const intent = <
-  State,
-  Transitions extends Readonly<Record<string, unknown>>,
-  K extends keyof Transitions & string,
+  Arm extends {
+    readonly _tag: 'Transition'
+    readonly name: string
+    readonly when: { readonly node: Node }
+  },
 >(
-  machine: Machine<State, Transitions>,
-  tag: K,
+  arm: Arm,
   options?: Expr.ReaderOptions,
-): Intent<State, K, Transitions[K]> => {
-  const transition = Option.getOrThrowWith(
-    transitionOf(machine, tag),
-    () => new Error(`[metakit] Machine.intent: unknown message "${tag}"`),
-  )
-  const Message = Schema.TaggedStruct(tag, { input: Schema.Unknown })
+): Intent<StateOf<Arm>, Arm['name'], Arm> => {
+  const Message = Schema.TaggedStruct(arm.name, { input: Schema.Unknown })
+  const transition = arm as unknown as Transition<StateOf<Arm>, unknown, unknown, unknown>
   return {
     can: partial => can(transition, partial, options),
-    message: input => Message.make({ input }) as { readonly _tag: K; readonly input: typeof input },
+    message: input =>
+      Message.make({ input }) as { readonly _tag: Arm['name']; readonly input: typeof input },
   }
 }
 
@@ -105,7 +88,8 @@ export const affordances = <State, Transitions extends Readonly<Record<string, u
   const disabled: Array<keyof Transitions & string> = []
   const pending: Array<keyof Transitions & string> = []
   for (const tag of Object.keys(machine.transitions) as Array<keyof Transitions & string>) {
-    Verdict.match(canDispatch(machine, tag, { state }, options), {
+    const transition = machine.transitions[tag] as Transition<State, unknown, unknown, unknown>
+    Verdict.match(can(transition, { state }, options), {
       True: () => available.push(tag),
       False: () => disabled.push(tag),
       Unknown: () => pending.push(tag),

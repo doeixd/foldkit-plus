@@ -269,7 +269,9 @@ describe('Sets: Z3 formal theorem proving (Boolean Algebra of Sets)', () => {
     })
 
     const M = Machine.make({ state: Access, transitions: { GrantRole, DenyRole } })
-    const report = await Effect.runPromise(Prove.machine(M, { pin: ['GrantRole', 'DenyRole'] }))
+    const report = await Effect.runPromise(
+      Prove.machine(M, { pin: [M.transitions.GrantRole, M.transitions.DenyRole] }),
+    )
     expect(report.ok).toBe(true)
 
     // Buggy DenyRole forgets to exclude the newly denied role from active roles -> Z3 refutes!

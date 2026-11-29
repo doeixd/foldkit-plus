@@ -14,10 +14,11 @@ import { enforced, reachesOther, type AnyRule, type Surface } from './attach.js'
 type Term = Expr.Expr<unknown, boolean>
 
 export interface PolicyCheck<Row> {
-  readonly definition: Policy.Definition<
+  /** The checked rules as a `Policy`: hand `definition.rules.Update` and `.Read` to `Prove`. */
+  readonly definition: Policy.Policy<
     Row,
     unknown,
-    Readonly<Record<'Update' | 'Read', Expr.Expr<Policy.PolicyEnv<Row, unknown>, boolean>>>
+    Policy.Rules<Row, unknown, Record<'Update' | 'Read', Term>>
   >
   readonly consistent: Verdict.Verdict<never>
   readonly implication: Verdict.Verdict<never>
@@ -123,15 +124,16 @@ const policy = <E extends AnyEntity>(
     }
     return Expr.all(...terms)
   }
-  const definition = {
-    rowSchema,
-    principalSchema,
-    rules: { Update: rulesOf('Update'), Read: rulesOf('Read') },
-  }
+  const definition = Policy.make({
+    row: rowSchema,
+    principal: principalSchema,
+    rules: () => ({ Update: rulesOf('Update'), Read: rulesOf('Read') }),
+  })
+  const { Update, Read } = definition.rules
   return {
     definition,
-    consistent: Policy.checkConsistent(definition, 'Update'),
-    implication: Policy.checkImplication(definition, 'Update', 'Read'),
+    consistent: Policy.checkConsistent(definition, Update),
+    implication: Policy.checkImplication(definition, Update, Read),
   }
 }
 

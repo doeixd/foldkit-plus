@@ -20,7 +20,7 @@ export default [
   ),
   edit(
     'Machine.affordances drops reader options',
-    'canDispatch(machine, tag, { state }, options)',
-    'canDispatch(machine, tag, { state })',
+    'can(transition, { state }, options)',
+    'can(transition, { state })',
   ),
 ]

@@ -768,8 +768,9 @@ guard refuses.
 Two replicas edit at once. Each shows its own edit at the moment it is made;
 when the server has put the edits in one order, each replays its own after the
 other's (a rebase). If the two edits commute, nothing a person saw changes.
-`convergence(machine, tags)` reads which pairs of durable Messages might
-change it, from the transitions you already declared:
+`convergence(machine, arms)` reads which pairs of durable Messages might
+change it, from the transitions you already declared. You name each durable
+Message by the transition the machine holds for it, `machine.transitions.Titled`:
 
 <!-- docs-check standalone
 import { Schema } from 'effect'
@@ -806,7 +807,8 @@ const machine = Machine.make({
   },
 })
 
-const { pairs, redelivery } = convergence(machine, ['Titled', 'Tagged', 'Cleared'])
+const { Titled, Tagged, Cleared } = machine.transitions
+const { pairs, redelivery } = convergence(machine, [Titled, Tagged, Cleared])
 for (const pair of pairs) console.log(`${pair.name}: ${pair.rebase}`)
 for (const entry of redelivery) console.log(`${entry.tag}: ${entry.copy}`)
 ```
@@ -837,7 +839,7 @@ claims only when you pass a rewrite policy as the third argument:
 evidence `checkOperation(op, table)` returned; without one such a pair is `possible`
 and its copy `removed by id`. The answers say what the
 declaration lets a rebase do; they run nothing. `await settleConvergence(machine,
-tags, { owner, walkPair, walkRedelivery })` makes each `possible` pair and each
+arms, { owner, walkPair, walkRedelivery })` makes each `possible` pair and each
 copy an obligation, discharges them with the two-replica walks you give it, and
 returns the result as evidence: `Temporal.report(evidence)` from
 `@doeixd/metakit/temporal` lists what is still open. `examples/todo-app/test/sync.convergence.ts` is

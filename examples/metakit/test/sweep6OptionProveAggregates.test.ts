@@ -5,7 +5,7 @@
  * - `Aggregates` (`sum`, `count`, `min`, `max`, `any`, `every`) parity across
  *   Memory, Postgres (PGlite), and SQLite (`node:sqlite`) on empty, all-null, and mixed tables
  * - `Sql.toUpdate` executed against real SQLite (`node:sqlite`) with `?` parameter ordering
- * - `Machine.canDispatch` & `Machine.intent` with partial `supplied` values
+ * - `Machine.intent` with partial `supplied` values
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
@@ -249,7 +249,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
     ])
     db.close()
 
-    // Machine.canDispatch & Machine.intent with supplied values
+    // Machine.intent with supplied values
     const TimedDebit = Transition.make({
       state: Wallet,
       input: Schema.Struct({ amount: Schema.Int }),
@@ -265,7 +265,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
       ],
     })
     const M = Machine.make({ state: Wallet, transitions: { TimedDebit } })
-    const intent = Machine.intent(M, 'TimedDebit')
+    const intent = Machine.intent(M.transitions.TimedDebit)
     expect(
       Verdict.isTrue(
         intent.can({

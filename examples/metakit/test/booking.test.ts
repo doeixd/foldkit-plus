@@ -123,7 +123,11 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
   it('proves cancellation policy implications and detects unreachable tiers in Z3', async () => {
     // Every full-refund case implies any-refund
     const imp = await Effect.runPromise(
-      Prove.policyImplies(CancellationPolicy, 'fullRefund', 'anyRefund'),
+      Prove.policyImplies(
+        CancellationPolicy,
+        CancellationPolicy.rules.fullRefund,
+        CancellationPolicy.rules.anyRefund,
+      ),
     )
     expect(Verdict.isTrue(imp)).toBe(true)
 

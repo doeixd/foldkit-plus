@@ -14,6 +14,7 @@ import { applyForeign, evalNode, formatValue, matchArm, normalizeRead } from './
 import * as Expr from './expr.js'
 import type * as Fn from './fn.js'
 import { readiness } from './languageReadiness.js'
+import { memberName } from './member.js'
 import * as Node from './node.js'
 import { readable } from './path.js'
 import type * as Policy from './policy.js'
@@ -100,15 +101,14 @@ export interface InterpreterBackend {
     fn: Fn.Fn<P, R>,
     args: Fn.ParamValues<P>,
   ) => Effect.Effect<R, Fn.FnContractError>
-  /** Evaluate a named `Policy` rule. */
+  /** Evaluate `rule`, one of `policy.rules`; a rule of another policy throws. */
   readonly allow: <
     Row,
     Principal,
     Rules extends Readonly<Record<string, Expr.Expr<Policy.PolicyEnv<Row, Principal>, boolean>>>,
-    K extends keyof Rules & string,
   >(
     policy: Policy.Policy<Row, Principal, Rules>,
-    rule: K,
+    rule: NoInfer<Policy.RuleOf<Rules>>,
     env: NoInfer<Policy.PolicyEnv<Row, Principal>>,
   ) => Effect.Effect<boolean>
   /**
@@ -201,10 +201,8 @@ const memoryBackendOf = (
     runFn: (fn, args) => Effect.fromResult(fn.runChecked(args, readerOptions)),
     allow: (policy, rule, env) =>
       Effect.sync(() => {
-        if (!Object.hasOwn(policy.rules, rule)) {
-          throw new Error(`[metakit] Policy references unknown rule "${rule}"`)
-        }
-        return Result.match(Expr.evalResult(policy.rules[rule]!, env, readerOptions), {
+        memberName(policy.rules, rule, 'Interpreter.allow', 'rule')
+        return Result.match(Expr.evalResult(rule, env, readerOptions), {
           onSuccess: value => value === true,
           onFailure: () => false,
         })
@@ -298,7 +296,7 @@ const wrapTracing = (inner: InterpreterBackend, prefix: string): InterpreterBack
   allow: (policy, rule, env) =>
     inner.allow(policy, rule, env).pipe(
       Effect.withSpan(`${prefix}.allow`, {
-        attributes: { backend: inner.name, rule },
+        attributes: { backend: inner.name, rule: rule.name },
       }),
     ),
   ...(inner.rebind === undefined
@@ -395,7 +393,7 @@ const wrapObserver = (
       yield* observer({
         kind: 'allow',
         backend: inner.name,
-        rule,
+        rule: rule.name,
         durationMs: end - start,
         allowed,
       })
@@ -472,15 +470,14 @@ export const runFn = <P extends Fn.ParamSchemas, R>(
 ): Effect.Effect<R, Fn.FnContractError> =>
   Effect.flatMap(Effect.service(Interpreter), i => i.runFn(fn, args))
 
-/** Evaluate a named `Policy` rule using the current `Interpreter`. */
+/** Evaluate `rule`, one of `policy.rules`, using the current `Interpreter`; a rule of another policy throws. */
 export const allow = <
   Row,
   Principal,
   Rules extends Readonly<Record<string, Expr.Expr<Policy.PolicyEnv<Row, Principal>, boolean>>>,
-  K extends keyof Rules & string,
 >(
   policy: Policy.Policy<Row, Principal, Rules>,
-  rule: K,
+  rule: NoInfer<Policy.RuleOf<Rules>>,
   env: NoInfer<Policy.PolicyEnv<Row, Principal>>,
 ): Effect.Effect<boolean> =>
   Effect.flatMap(Effect.service(Interpreter), i => i.allow(policy, rule, env))

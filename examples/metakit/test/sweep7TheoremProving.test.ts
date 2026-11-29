@@ -63,7 +63,7 @@ describe('Bug-Hunting Sweep 7: Theorem Proving & Formal Verification', () => {
 
     const M = Machine.make({ state: Ledger, transitions: { TransferAtoB, TransferBtoA } })
     const report = await Effect.runPromise(
-      Prove.machine(M, { pin: ['TransferAtoB', 'TransferBtoA'] }),
+      Prove.machine(M, { pin: [M.transitions.TransferAtoB, M.transitions.TransferBtoA] }),
     )
     expect(report.ok).toBe(true)
 
@@ -247,20 +247,21 @@ describe('Bug-Hunting Sweep 7: Theorem Proving & Formal Verification', () => {
       }),
     })
 
+    const { canApprove, notAuthor, sameTenant, buggyEdit } = SafePolicy.rules
     // Separation of duties: canApprove => notAuthor
     expect(
       Verdict.isTrue(
-        await Effect.runPromise(Prove.policyImplies(SafePolicy, 'canApprove', 'notAuthor')),
+        await Effect.runPromise(Prove.policyImplies(SafePolicy, canApprove, notAuthor)),
       ),
     ).toBe(true)
     // Tenant isolation: canApprove => sameTenant
     expect(
       Verdict.isTrue(
-        await Effect.runPromise(Prove.policyImplies(SafePolicy, 'canApprove', 'sameTenant')),
+        await Effect.runPromise(Prove.policyImplies(SafePolicy, canApprove, sameTenant)),
       ),
     ).toBe(true)
     // Cross-tenant escalation: buggyEdit does NOT imply sameTenant -> Z3 produces a counterexample!
-    const leak = await Effect.runPromise(Prove.policyImplies(SafePolicy, 'buggyEdit', 'sameTenant'))
+    const leak = await Effect.runPromise(Prove.policyImplies(SafePolicy, buggyEdit, sameTenant))
     expect(Verdict.isFalse(leak)).toBe(true)
     if (Verdict.isFalse(leak)) {
       expect(Option.isSome(leak.witness)).toBe(true)
