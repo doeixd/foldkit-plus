@@ -6,7 +6,7 @@ export default [
     name: 'optional-union-refinement-dropped',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprRules.ts',
         find: 'if (nullish.length > 0 && presentMembers.length === 1) {',
         replace: 'if (false && nullish.length > 0 && presentMembers.length === 1) {',
       },

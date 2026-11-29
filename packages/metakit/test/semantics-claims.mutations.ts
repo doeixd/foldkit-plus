@@ -57,7 +57,7 @@ export default [
   ),
   edit(
     'a Match permits a case label containing a NUL',
-    'expr.ts',
+    'exprMatch.ts',
     '  checkNoNulLabels(name, keys)\n  const literals = literalsOf(on)',
     '  const literals = literalsOf(on)',
   ),

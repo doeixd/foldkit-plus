@@ -16,7 +16,7 @@ export default [
     name: 'SQL lowerCheck treats absent optional key as failing',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprRules.ts',
         find: 'const isOptionalKey = SchemaAST.isOptional(prop.type)',
         replace: 'const isOptionalKey = false',
       },
@@ -27,7 +27,7 @@ export default [
     name: 'Prover skips optional key nullable guard on schema rules',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprRules.ts',
         find: 'node: guardNullable(rule.node, childAt), message: rule.message',
         replace: 'node: rule.node, message: rule.message',
       },

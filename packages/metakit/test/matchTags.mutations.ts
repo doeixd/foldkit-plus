@@ -8,7 +8,7 @@ export default [
     name: 'checkTagCases skips missing tag check in matchTagsExhaustive',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprMatch.ts',
         find: '  const missingTags = exhaustive ? [...variants.keys()].filter(tag => !keys.includes(tag)) : []',
         replace: '  const missingTags: Array<string> = []',
       },
@@ -19,7 +19,7 @@ export default [
     name: 'checkTagCases skips extra tag check',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprMatch.ts',
         find: '  const unknownTags = keys.filter(key => !variants.has(key))',
         replace: '  const unknownTags: Array<string> = []',
       },

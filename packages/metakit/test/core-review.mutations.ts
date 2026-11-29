@@ -4,6 +4,8 @@
  *   `pnpm mutate packages/metakit/test/core-review.mutations.ts`
  */
 const expr = '../src/expr.ts'
+const exprRules = '../src/exprRules.ts'
+const exprMatch = '../src/exprMatch.ts'
 const transition = '../src/transition.ts'
 const evaluate = '../src/ops/eval.ts'
 const laws = '../src/ops/laws.ts'
@@ -136,7 +138,7 @@ const checker = [
   mutation(
     soundness,
     'a rule on an absent field is a fact about it',
-    expr,
+    exprRules,
     'const isOptionalKey = SchemaAST.isOptional(prop.type)',
     'const isOptionalKey = false',
   ),
@@ -254,14 +256,14 @@ const transitions = [
   mutation(
     edges,
     'a match takes a key that is not a case',
-    expr,
+    exprMatch,
     'if (extra.length > 0) {',
     'if (false) {',
   ),
   mutation(
     edges,
     'a match leaves a value without a case',
-    expr,
+    exprMatch,
     'if (missing.length > 0) {',
     'if (false) {',
   ),
@@ -301,7 +303,7 @@ export default [
   mutation(
     nullStrict,
     'a rule that is null passes a refinement',
-    expr,
+    exprRules,
     'return evalNode(exprNode, input) === true',
     'return evalNode(exprNode, input) !== false',
   ),

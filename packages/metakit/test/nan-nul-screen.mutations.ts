@@ -39,7 +39,7 @@ export default [
     name: 'checkCases drops the NUL case label check',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprMatch.ts',
         find: '  checkNoNulLabels(name, keys)\n  const literals = literalsOf(on)',
         replace: '  const literals = literalsOf(on)',
       },

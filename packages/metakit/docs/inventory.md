@@ -16,6 +16,9 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | --- | --- |
 | `build.ts` | kernel |
 | `expr.ts` | kernel |
+| `exprMatch.ts` | kernel |
+| `exprRules.ts` | kernel |
+| `exprShow.ts` | kernel |
 | `facts.ts` | kernel |
 | `index.ts` | kernel |
 | `node.ts` | kernel |
