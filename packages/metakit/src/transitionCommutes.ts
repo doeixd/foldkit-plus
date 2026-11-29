@@ -78,7 +78,6 @@ const ownReadsLeft = (write: AnyWrite): ReadonlyArray<Segments> =>
     combine: ({ value }) => readsOf([value]),
     append: ({ element }) => readsOf(element),
     insert: ({ element }) => readsOf(element),
-    remove: ({ value }) => readsOf([value]),
     removeWhere: ({ test }) => outside(test),
     patch: ({ value, set }) => [...readsOf([value]), ...setBodies(set).flatMap(outside)],
     patchWhere: ({ test, set }) => [test, ...setBodies(set)].flatMap(outside),
@@ -97,7 +96,6 @@ const elementFieldsRead = (write: AnyWrite): ReadonlyArray<string> =>
     include: () => [],
     exclude: () => [],
     insert: ({ key }) => [key],
-    remove: ({ key }) => [key],
     move: ({ key }) => [key],
     removeWhere: ({ test, binder }) => fieldsRead(binder)(test),
     patch: ({ key, set, binder }) => [key, ...setBodies(set).flatMap(fieldsRead(binder))],
@@ -113,7 +111,6 @@ const fieldsSet = (write: AnyWrite): ReadonlyArray<string> =>
     combine: () => [],
     append: () => [],
     insert: () => [],
-    remove: () => [],
     removeWhere: () => [],
     include: () => [],
     exclude: () => [],
@@ -182,7 +179,6 @@ const inRange = (a: AnyTransition, wa: AnyWrite, b: AnyTransition, wb: AnyWrite)
       set: () => Option.none(),
       append: () => Option.none(),
       insert: () => Option.none(),
-      remove: () => Option.none(),
       removeWhere: () => Option.none(),
       patch: () => Option.none(),
       patchWhere: () => Option.none(),
@@ -209,7 +205,6 @@ const valueOf = (write: AnyWrite): Option.Option<Node.Node> =>
     combine: () => Option.none(),
     append: () => Option.none(),
     insert: () => Option.none(),
-    remove: () => Option.none(),
     removeWhere: () => Option.none(),
     patch: () => Option.none(),
     patchWhere: () => Option.none(),
@@ -269,7 +264,6 @@ const steady = (write: AnyWrite): boolean => {
       body => Node.$is('Path')(body) || Node.$is('Lit')(body) || Facts.cannotRefuse(body),
     )
   return Way.$match(write.way, {
-    remove: ({ key, value }) => keyed(key, value),
     removeWhere: ({ test }) => Facts.cannotRefuse(test),
     patch: ({ key, value, set }) => keyed(key, value) && sets(set),
     patchWhere: ({ test, set }) => Facts.cannotRefuse(test) && sets(set),
@@ -284,8 +278,7 @@ const steady = (write: AnyWrite): boolean => {
   })
 }
 
-const isRemoval = (write: AnyWrite): boolean =>
-  Way.$is('remove')(write.way) || Way.$is('removeWhere')(write.way)
+const isRemoval = (write: AnyWrite): boolean => Way.$is('removeWhere')(write.way)
 
 /** Whether `op` claims each of `claims` as a whole (`associative: true`, not unless refused) and `options` lets a reader apply them. */
 const claimed = (
@@ -418,7 +411,6 @@ const setFieldsRead = (write: AnyWrite): ReadonlyArray<string> =>
     combine: () => [],
     append: () => [],
     insert: () => [],
-    remove: () => [],
     removeWhere: () => [],
     include: () => [],
     exclude: () => [],

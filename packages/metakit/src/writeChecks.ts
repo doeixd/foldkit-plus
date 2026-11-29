@@ -103,10 +103,11 @@ const writesOf = (
       return [...literals, '\0'].map(id =>
         write(state => Transition.insert(state.list, { id, a: true, b: 1, c: true })),
       )
-    case 'remove':
-      return ['p', 'q'].map(id => write(state => Transition.remove(state.list, id)))
     case 'removeWhere':
-      return [write(state => Transition.removeWhere(state.list, each => each.c))]
+      return [
+        write(state => Transition.removeWhere(state.list, each => each.c)),
+        ...['p', 'q'].map(id => write(state => Transition.remove(state.list, id))),
+      ]
     case 'patch':
       return fields.map(sets =>
         write(state => Transition.patch(state.list, 'p', each => setOf(sets, each))),

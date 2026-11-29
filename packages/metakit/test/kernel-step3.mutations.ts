@@ -241,8 +241,8 @@ export default [
     transitionTests,
     'remove keeps the elements with the key',
     lists,
-    'where: unequal(keyOf(binder, key), by),',
-    'where: Node.Call({ op: isOp, args: [keyOf(binder, key), by] }),',
+    'where: unequal(passes, Node.Lit({ value: true })),',
+    'where: Node.Call({ op: isOp, args: [passes, Node.Lit({ value: true })] }),',
   ),
   mutation(
     transitionTests,

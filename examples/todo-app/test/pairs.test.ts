@@ -26,7 +26,7 @@ describe('the pairs of the todo machine', () => {
     expect(decided.map(({ name, why }) => [name, why])).toEqual([
       [
         'ClearedCompleted/ClearedCompleted',
-        'a remove and a remove of "todos": no element can refuse either',
+        'a removeWhere and a removeWhere of "todos": no element can refuse either',
       ],
     ])
     expect(Pairs.owed(todoMachine)).toHaveLength(pairs.length - decided.length)

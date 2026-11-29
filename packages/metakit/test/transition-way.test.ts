@@ -51,9 +51,11 @@ const cases = [
     parts: () => ({ element: [path('input')], key: 'title' }),
   },
   {
-    name: 'remove',
+    name: 'removeWhere',
     write: Transition.remove(state.items, state.label),
-    parts: (prefix: string[]) => ({ key: 'id', value: path('state', ...prefix, 'label') }),
+    parts: (prefix: string[]) => ({
+      test: { args: [path('id'), path('state', ...prefix, 'label')] },
+    }),
   },
   {
     name: 'removeWhere',
@@ -122,7 +124,7 @@ it.each(cases)('recognises $name before and after lifting', ({ name, write, part
   }
 })
 
-it('reads the narrower way from a key-only patchWhere and a boolean-key removeWhere', () => {
+it('reads the narrower way from a key-only patchWhere, and a boolean test as removeWhere', () => {
   const changed = Transition.patchWhere(
     state.items,
     row => Eq.is(row.id, input.id),
@@ -137,9 +139,22 @@ it('reads the narrower way from a key-only patchWhere and a boolean-key removeWh
     value: path('input', 'id'),
     set: [['title', path('input', 'title')]],
   })
-  expect(Transition.wayOf(removed)).toEqual(
-    Transition.Way.remove({ key: 'done', value: Node.Lit({ value: true }) }),
-  )
+  expect(Transition.wayOf(removed)).toMatchObject({ _tag: 'removeWhere', test: path('done') })
+})
+
+it('reads a keep by a negated key comparison not made with true as set', () => {
+  const removal = Transition.remove(state.items, input.id)
+  const { node } = removal.value
+  if (!Node.$is('Rows')(node) || Option.isNone(node.where)) throw new Error('Expected a removal')
+  const negation = node.where.value
+  if (!Node.$is('Call')(negation)) throw new Error('Expected a negation')
+  // `not(is(is(id, by), true))` becomes `not(is(id, by))`, the term `remove` built before B5.
+  const withTrue = negation.args[0]
+  if (withTrue === undefined || !Node.$is('Call')(withTrue))
+    throw new Error('Expected a comparison')
+  const keyed = Node.Call({ ...negation, args: [withTrue.args[0]!] })
+  const value = wrap(Node.Rows({ ...node, where: Option.some(keyed) }))
+  expect(Transition.wayOf({ ...removal, value })).toEqual(Transition.Way.set())
 })
 
 it('keeps a comparison of two fields of the same element as patchWhere', () => {
@@ -267,21 +282,8 @@ it('does not recognise an append of a field twice', () => {
   expect(Transition.wayOf({ ...write, value })).toEqual(Transition.Way.set())
 })
 
-it('does not recognise a removal whose compared value reads the element, nor let a patch commute with it', () => {
-  const removal = Transition.remove(state.items, state.label)
-  const { node } = removal.value
-  if (!Node.$is('Rows')(node) || Option.isNone(node.where)) throw new Error('Expected a removal')
-  const negation = node.where.value
-  if (!Node.$is('Call')(negation)) throw new Error('Expected a negated comparison')
-  const test = negation.args[0]
-  if (test === undefined || !Node.$is('Call')(test)) throw new Error('Expected a comparison')
-  const compared = Node.Call({ ...test, args: [test.args[0]!, reads('title', node.binder)] })
-  const rows = Node.Rows({
-    ...node,
-    where: Option.some(Node.Call({ ...negation, args: [compared] })),
-  })
-  const odd = { ...removal, value: wrap(rows) }
-  expect(Transition.wayOf(odd)._tag).not.toBe('remove')
+it('does not let a patch commute with a removal whose test reads the field it sets', () => {
+  const odd = Transition.removeWhere(state.items, row => Eq.is(row.id, row.title))
   const patched = Transition.patch(state.items, input.id, () => ({ title: input.title }))
   const make = (write: Transition.WriteEquation<typeof State.Type, typeof Input.Type>) =>
     Transition.make({ state: State, input: Input, apply: () => [write] })

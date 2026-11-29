@@ -13,7 +13,6 @@ export default [
     ['add', 'return Way.add({ amount: by })'],
     ['combine', 'return Way.combine({ op, value: by })'],
     ['insert', 'return Way.insert({ element: appendParts(otherwise.args), key })'],
-    ['remove', 'return Way.remove({ key, value: right })'],
     ['removeWhere', 'return Way.removeWhere({ test: left, binder })'],
     ['patch', 'return Way.patch({ key, value: right, set, binder })'],
     ['patchWhere', 'return Way.patchWhere({ test, set, binder })'],
@@ -32,9 +31,9 @@ export default [
     'return Way.patchWhere({ test, set, binder })',
   ),
   edit(
-    'wayOf: boolean-key removeWhere stays broad',
-    'return Way.remove({ key, value: right })',
-    "return Node.$is('Lit')(right) && right.value === true ? Way.removeWhere({ test: left, binder }) : Way.remove({ key, value: right })",
+    'wayOf: a removal keeps by a comparison with true',
+    "Node.$is('Lit')(right) &&\n      right.value === true",
+    'true',
   ),
   edit(
     'wayOf: a key scoped to the element narrows a patch',
@@ -58,11 +57,6 @@ export default [
     tests,
   },
   edit(
-    'wayOf: a remove whose value reads the element stays broad',
-    'if (key !== undefined && Option.isNone(Node.unbound(right)))',
-    'if (key !== undefined)',
-  ),
-  edit(
     'wayOf: an insert whose key reads the searched element stays broad',
     'if (key === undefined || Option.isSome(Node.unbound(by))) return Way.set()',
     'if (key === undefined) return Way.set()',
@@ -77,6 +71,11 @@ export default [
     'namesFieldTwice(otherwise.args) ||',
     '',
   ),
+  {
+    name: 'remove: the removal reads another field than the key',
+    edits: [{ file: '../src/transitionLists.ts', find: '[key]!.node', replace: "['title']!.node" }],
+    tests,
+  },
   {
     name: 'wayOf: lifting discards shared key terms',
     edits: [

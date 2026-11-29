@@ -77,7 +77,7 @@ describe('convergence', () => {
   it('gives the rule that decides a pair that never rebases and why the others are not decided', () => {
     const why = Object.fromEntries(read.pairs.map(({ name, why: reason }) => [name, reason]))
     expect(why['Cleared/Cleared']).toBe(
-      'a remove and a remove of "items": no element can refuse either',
+      'a removeWhere and a removeWhere of "items": no element can refuse either',
     )
     expect(why['Counted/Counted']).toContain('safe range')
     expect(why['Titled/Titled']).toContain('set')

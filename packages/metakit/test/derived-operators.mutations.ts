@@ -46,8 +46,8 @@ export default [
   mutation(
     'a removal is not recognised',
     '../src/transitionWay.ts',
-    "if (node.fold === 'keep' && negated && left !== undefined && right !== undefined) {",
-    "if (node.fold === 'keep' && !negated && left !== undefined && right !== undefined) {",
+    "node.fold === 'keep' &&\n      negated &&",
+    "node.fold === 'keep' &&\n      !negated &&",
     ways,
   ),
 ]

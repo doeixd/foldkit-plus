@@ -15,7 +15,6 @@ export type Way = Data.TaggedEnum<{
   combine: { readonly op: Node.ForeignOp; readonly value: Node.Node }
   append: { readonly element: ReadonlyArray<Node.Node> }
   insert: { readonly element: ReadonlyArray<Node.Node>; readonly key: string }
-  remove: { readonly key: string; readonly value: Node.Node }
   removeWhere: { readonly test: Node.Node; readonly binder: Node.Binder }
   patch: {
     readonly key: string
@@ -178,12 +177,16 @@ const recognise = ({ target, value }: Write): Way => {
       }
       return Way.patchWhere({ test, set, binder })
     }
-    if (node.fold === 'keep' && negated && left !== undefined && right !== undefined) {
-      if (key !== undefined && Option.isNone(Node.unbound(right)))
-        return Way.remove({ key, value: right })
-      if (Node.$is('Lit')(right) && right.value === true)
-        return Way.removeWhere({ test: left, binder })
-    }
+    // `Transition.remove` builds this term too: a removal by key is a `removeWhere`.
+    if (
+      node.fold === 'keep' &&
+      negated &&
+      left !== undefined &&
+      right !== undefined &&
+      Node.$is('Lit')(right) &&
+      right.value === true
+    )
+      return Way.removeWhere({ test: left, binder })
   }
   return Way.set()
 }

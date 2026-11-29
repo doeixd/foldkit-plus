@@ -174,7 +174,28 @@ export const insert = <
 const unequal = (left: Node.Node, right: Node.Node): Node.Node =>
   Node.Call({ op: notOp, args: [Node.Call({ op: isOp, args: [left, right] })] })
 
-/** The list without the elements whose key is `value`; every one with it, where two share it. */
+/** The list without the elements that pass `test`: the term `removeWhere` builds, under `name`. */
+const removal = <State, Input, E, Supplied>(
+  list: List<State, Input, Supplied, E>,
+  name: string,
+  test: (each: Each<unknown>) => unknown,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
+  const binder = Node.binder()
+  const passes = bodyOf(elementAst(list.node), test, `Transition.${name}`, binder)
+  return write(
+    list,
+    name,
+    rowsOver('keep', list.node, {
+      where: unequal(passes, Node.Lit({ value: true })),
+      binder,
+    }),
+  )
+}
+
+/**
+ * The list without the elements whose key is `value`; every one with it, where
+ * two share it. A helper: `removeWhere(list, each => Eq.is(each[key], value))`.
+ */
 export const remove = <
   State,
   Input,
@@ -187,15 +208,16 @@ export const remove = <
   options?: { readonly key?: K },
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const key = options?.key ?? 'id'
-  const by = toNode(value)
-  const binder = Node.binder()
-  return write(
-    list,
-    'remove',
-    rowsOver('keep', list.node, {
-      where: unequal(keyOf(binder, key), by),
-      binder,
-    }),
+  return removal(list, 'remove', each =>
+    wrap(
+      Node.Call({
+        op: isOp,
+        args: [
+          (each as unknown as Readonly<Record<string, Each<unknown>>>)[key]!.node,
+          toNode(value),
+        ],
+      }),
+    ),
   )
 }
 
@@ -203,23 +225,8 @@ export const remove = <
 export const removeWhere = <State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   test: Test<State, Input, Supplied, NoInfer<E>>,
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
-  const binder = Node.binder()
-  const passes = bodyOf(
-    elementAst(list.node),
-    test as (each: Each<unknown>) => unknown,
-    'Transition.removeWhere',
-    binder,
-  )
-  return write(
-    list,
-    'removeWhere',
-    rowsOver('keep', list.node, {
-      where: unequal(passes, Node.Lit({ value: true })),
-      binder,
-    }),
-  )
-}
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
+  removal(list, 'removeWhere', test as (each: Each<unknown>) => unknown)
 
 /** The entries `set` gives for the element `binder` holds: a field per key, each a body over the element. */
 const setOf = (

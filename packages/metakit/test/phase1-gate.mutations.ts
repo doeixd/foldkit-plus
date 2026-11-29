@@ -49,8 +49,8 @@ const commuting = [
     gateTests,
     'a removal by key is steady whatever its key may hold',
     commutes,
-    'remove: ({ key, value }) => keyed(key, value),',
-    'remove: () => true,',
+    'removeWhere: ({ test }) => Facts.cannotRefuse(test),',
+    'removeWhere: () => true,',
   ),
   mutation(
     gateTests,

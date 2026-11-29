@@ -26,7 +26,6 @@ export type WayOfWriting =
   | 'combine'
   | 'append'
   | 'insert'
-  | 'remove'
   | 'removeWhere'
   | 'patch'
   | 'patchWhere'
@@ -105,7 +104,6 @@ export const combineWrites: WriteProperties = {
 // table would stay on a page that reads none of it.
 const removals: WriteProperties = {
   commutes: {
-    remove: 'steady',
     removeWhere: 'steady',
     patch: 'reads-no-set-field',
     patchWhere: 'reads-no-set-field',
@@ -116,7 +114,6 @@ const patches: WriteProperties = {
   commutes: {
     patch: 'disjoint-fields',
     patchWhere: 'disjoint-fields',
-    remove: 'reads-no-set-field',
     removeWhere: 'reads-no-set-field',
   },
   idempotent: 'sets-unread',
@@ -131,7 +128,6 @@ export const writeProperties: { readonly [Way in WayOfWriting]: WriteProperties 
   append: { commutes: {} },
   // An element whose key is there already is left as it is.
   insert: { commutes: {}, idempotent: 'always' },
-  remove: removals,
   removeWhere: removals,
   patch: patches,
   patchWhere: patches,

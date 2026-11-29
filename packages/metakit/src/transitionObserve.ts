@@ -92,7 +92,6 @@ const observeWrite = <State>(
     combine: subtree,
     append: membership,
     insert: membership,
-    remove: membership,
     removeWhere: membership,
     patch: ({ key, set }) => observePatch(path, key, set, before, after),
     patchWhere: subtree,
