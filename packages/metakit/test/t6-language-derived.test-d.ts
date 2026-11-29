@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import { expectTypeOf } from 'vitest'
 import { Num } from '../src/index.js'
 import * as Fn from '../src/fn.js'
 import * as Language from '../src/language.js'
@@ -33,70 +34,19 @@ const DerivedOnly = Language.make({
   },
 })
 
-const SeparateFamilies = Language.make({
-  base: {
-    inc: Inc,
-  },
-  derived: {
-    double: Double,
-  },
-})
+const inc = Operation.implement(Inc, x => x + 1)
+const table = Operation.implementations('js', inc, Double.implementation)
+expectTypeOf(Language.complete(Mixed, table)).toEqualTypeOf<typeof table>()
+Language.complete(DerivedOnly, table)
 
-// Positive: derived operation key is omitted from what implement requires.
-Mixed.implement('js', {
-  math: {
-    inc: x => x + 1,
-  },
-})
+const manualOnly = Operation.implementations('manual', inc)
+// @ts-expect-error: math.double@1 is missing
+Language.complete(Mixed, manualOnly)
 
-// Positive: derived-only language accepts empty object (or empty family).
-DerivedOnly.implement('js', {})
-DerivedOnly.implement('js', { math: {} })
+const derivedOnly = Operation.implementations('derived', Double.implementation)
+Language.complete(DerivedOnly, derivedOnly)
+// @ts-expect-error: math.inc@1 is missing
+Language.complete(Mixed, derivedOnly)
 
-// Positive: derived-only family may be omitted altogether.
-SeparateFamilies.implement('js', {
-  base: {
-    inc: x => x + 1,
-  },
-})
-
-// Negative: omitting a non-derived operation still fails to compile.
-Mixed.implement('missing', {
-  // @ts-expect-error Property 'inc' is missing
-  math: {},
-})
-
-// Negative: supplying an implementation for a derived op inline is a type error.
-Mixed.implement('override-inline', {
-  math: {
-    inc: x => x + 1,
-    // @ts-expect-error derived operation must not be implemented by hand
-    double: (x: number) => x * 2,
-  },
-})
-
-// Negative: supplying an implementation for a derived op via a variable is also a type error.
-const overrideObj = {
-  math: {
-    inc: (x: number) => x + 1,
-    double: (x: number) => x * 2,
-  },
-}
-// @ts-expect-error derived operation must not be implemented by hand
-Mixed.implement('override-var', overrideObj)
-
-// Negative: supplying an implementation for a derived-only family op is a type error.
-DerivedOnly.implement('override-derived-only', {
-  math: {
-    // @ts-expect-error derived operation must not be implemented by hand
-    double: (x: number) => x * 2,
-  },
-})
-
-// Negative: implementSome also rejects a derived operation override.
-Mixed.implementSome('page', {
-  math: {
-    // @ts-expect-error derived operation must not be implemented by hand
-    double: (x: number) => x * 2,
-  },
-})
+// @ts-expect-error: derived operations must use their own implementation
+Operation.implement(Double, x => x * 2)

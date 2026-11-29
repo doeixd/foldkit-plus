@@ -23,6 +23,7 @@
       "@doeixd/metakit/inspect": ["./src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["./src/interpreter.ts"],
       "@doeixd/metakit/language": ["./src/language.ts"],
+      "@doeixd/metakit/language/sql": ["./src/language/sql.ts"],
       "@doeixd/metakit/machine": ["./src/machine.ts"],
       "@doeixd/metakit/operation": ["./src/operation.ts"],
       "@doeixd/metakit/operation/sql": ["./src/operationSql.ts"],

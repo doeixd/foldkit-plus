@@ -33,12 +33,14 @@ const PricingLang = Language.make({
   },
 })
 
-const pricingImpls = PricingLang.implement('pricing-js', {
-  pricing: {
-    discount: (price, bps) => price - Math.trunc((price * bps) / 10000),
-    clamp: (price, lo, hi) => Math.max(lo, Math.min(hi, price)),
-  },
-})
+const pricingImpls = Language.complete(
+  PricingLang,
+  Operation.implementations(
+    'pricing-js',
+    Operation.implement(ApplyDiscount, (price, bps) => price - Math.trunc((price * bps) / 10000)),
+    Operation.implement(ClampPrice, (price, lo, hi) => Math.max(lo, Math.min(hi, price))),
+  ),
+)
 
 const pricingSql = OperationSql.lowerings(
   OperationSql.lowering(ApplyDiscount, {

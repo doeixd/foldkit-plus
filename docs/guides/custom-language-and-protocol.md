@@ -4,26 +4,33 @@ Applications often need domain-specific operations, custom storage adapters, or 
 
 ## Bundle custom operations into a `Language`
 
-`Language.make` (from `@doeixd/metakit/language`) groups your `Operation.define` families into one object with exhaustive `implement`, partial `implementSome` (for browser pages), dialect-checked `sql('sqlite' | 'postgres')`, `describe()` (for client/server compatibility checks and `foldkit-agent/metakit`'s `x-metakit-operations` metadata), and `obligations()`:
+`Language.make` groups operations into named families. Build a JavaScript implementation table, then use `Language.complete` to check that it covers every operation in the language.
 
 ```ts
+import { Schema } from 'effect'
 import * as Language from '@doeixd/metakit/language'
-import { flagsAndNot, flagsOr, flagsXor } from './operations'
+import * as Operation from '@doeixd/metakit/operation'
 
-export const Permissions = Language.make({
-  flags: { or: flagsOr, xor: flagsXor, andNot: flagsAndNot },
+const flagsOr = Operation.define({
+  id: 'flags.or',
+  version: 1,
+  args: [Schema.Int, Schema.Int],
+  returns: Schema.Int,
+  nulls: 'strict',
 })
-
-const serverImpls = Permissions.implement('server', {
-  flags: {
-    or: (a, b) => a | b,
-    xor: (a, b) => a ^ b,
-    andNot: (a, b) => a & ~b,
-  },
-})
+const Permissions = Language.make({ flags: { or: flagsOr } })
+const serverImpls = Operation.implementations(
+  'server',
+  Operation.implement(flagsOr, (a, b) => a | b),
+)
+const checked = Language.complete(Permissions, serverImpls)
 ```
 
-Forgetting `flags.xor` in `Permissions.implement` fails to compile.
+`checked` is the same table as `serverImpls`. Omit the binding and `Language.complete` reports `flags.or@1`. Build a partial table with `Operation.implementations` alone. To bind a derived operation, list its own `.implementation`.
+
+- Use `sql(language, dialect)` from `@doeixd/metakit/language/sql` to check the language's default SQL lowerings. Pass a table from `@doeixd/metakit/operation/sql` as the third argument to check that table.
+- Use `Language.describe(language)` to compare the operation signatures known to the client and server.
+- Use `lawObligations(language, tables)` from `@doeixd/metakit/conformance` to list the laws your implementations must demonstrate.
 
 ## Check a custom store adapter
 

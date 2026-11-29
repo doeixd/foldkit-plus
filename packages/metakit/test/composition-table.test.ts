@@ -32,6 +32,7 @@ import * as Conformance from '../src/conformance.js'
 import * as Fn from '../src/fn.js'
 import * as Interpreter from '../src/interpreter.js'
 import * as Language from '../src/language.js'
+import * as LanguageSql from '../src/language/sql.js'
 import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
 import * as OperationSql from '../src/operationSql.js'
@@ -616,11 +617,19 @@ const DoublingUnlowered = Language.make({ scale: { dbl } })
 const Both = Effect.runSync(Language.compose(Counting, Doubling))
 const CountingOnly = Language.restrict(Both, { count: true })
 
-const bothImpl = Both.implement('both', {
-  count: { inc: a => a + 1 },
-  scale: { dbl: a => a * 2 },
-})
-const countingImpl = CountingOnly.implement('counting', { count: { inc: a => a + 1 } })
+const countBinding = Operation.implement(inc, a => a + 1)
+const countingImpl = Language.complete(
+  CountingOnly,
+  Operation.implementations('counting', countBinding),
+)
+const bothImpl = Language.complete(
+  Both,
+  Operation.implementations(
+    'both',
+    countBinding,
+    Operation.implement(dbl, a => a * 2),
+  ),
+)
 
 const incAt = inc(xFlags)
 const dblAt = dbl(xFlags)
@@ -643,20 +652,22 @@ describe('composition table: Language.compose', () => {
   it('Language.compose keeps implementations table', () => {
     expect(Expr.evalResult(dbl(incAt), { x: 5 }, { foreign: bothImpl })).toEqual(Result.succeed(12))
     expect(() =>
-      // @ts-expect-error: the composed table is exhaustive, so `scale.dbl` is required
-      Both.implement('missing', { count: { inc: a => a + 1 } }),
-    ).toThrow(/missing implementation for "scale\.dbl"/)
+      // @ts-expect-error: the composed language requires table.dbl@1
+      Language.complete(Both, countingImpl),
+    ).toThrow(/missing implementations for "table\.dbl@1"/)
   })
 
   it('Language.compose keeps SQL lowerings', () => {
-    const lowered = Both.sql('sqlite')
+    const lowered = LanguageSql.sql(Both, 'sqlite')
     expect(
       Result.isSuccess(
         Sql.toWhere(Ord.gte(dbl(incAt), 0), { dialect: 'sqlite', rowPrefix: [], foreign: lowered }),
       ),
     ).toBe(true)
     const partlyLowered = Effect.runSync(Language.compose(Counting, DoublingUnlowered))
-    expect(() => partlyLowered.sql('sqlite')).toThrow(/no sqlite lowering of "table\.dbl@1"/)
+    expect(() => LanguageSql.sql(partlyLowered, 'sqlite')).toThrow(
+      /no sqlite lowering of "table\.dbl@1"/,
+    )
   })
 
   it('Language.compose keeps allowlist', async () => {
@@ -688,12 +699,12 @@ describe('composition table: Language.restrict', () => {
     expect(Result.isFailure(Expr.evalResult(dblAt, { x: 5 }, { foreign: countingImpl }))).toBe(true)
     expect(() =>
       // @ts-expect-error: the kept family must still be implemented
-      CountingOnly.implement('missing', {}),
-    ).toThrow(/missing implementation for "count\.inc"/)
+      Language.complete(CountingOnly, Operation.implementations('missing')),
+    ).toThrow(/missing implementations for "table\.inc@1"/)
   })
 
   it('Language.restrict keeps SQL lowerings', () => {
-    const lowered = CountingOnly.sql('sqlite')
+    const lowered = LanguageSql.sql(CountingOnly, 'sqlite')
     const lower = (expr: Expr.Expr<Open, boolean | null>) =>
       Sql.toWhere(expr, { dialect: 'sqlite', rowPrefix: [], foreign: lowered })
     expect(Result.isSuccess(lower(Ord.gte(incAt, 0)))).toBe(true)

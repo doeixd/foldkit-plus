@@ -1,33 +1,14 @@
-/**
- * Domain languages (`@doeixd/metakit/language`, Phase 9 Bout 9.1).
- *
- * Groups typed custom operations into named families so an application can:
- *   - construct expressions with `language.families.<family>.<op>(...)`
- *   - provide exhaustive (`implement`) or partial (`implementSome`) JS tables
- *   - validate dialect SQL lowerings (`sql(dialect, lowerings)`)
- *   - emit serializable descriptions (`describe()`) for client/server comparison
- *   - collect law obligations (`obligations(tables, options)`)
- */
+/** Group typed custom operations into families. */
 import { Effect, Schema } from 'effect'
 import * as Node from './node.js'
 import {
   describe as describeOp,
-  implement as implementOp,
-  implementations,
+  implementationsMeta,
   type AnyOperation,
-  type Implementation,
-  type Operation,
   type OperationDescription,
   type OperationImplementations,
-  type RunArgs,
 } from './operation.js'
-import { lawObligations } from './operationChecks.js'
-import {
-  lowerings as sqlLowerings,
-  type ForeignLowerings,
-  type SqlDialect,
-} from './operationSql.js'
-import type * as Temporal from './temporal.js'
+import type { ForeignLowerings, SqlDialect, SqlLowering } from './operationSql.js'
 
 export {
   readiness,
@@ -36,128 +17,25 @@ export {
   type UnsupportedReason,
 } from './languageReadiness.js'
 
-/** Implementation function type for a single `Operation`. */
-export type ImplementationFn<O> =
-  O extends Operation<
-    string,
-    number,
-    infer Args extends ReadonlyArray<Schema.Top>,
-    infer R extends Schema.Top,
-    infer N extends 'strict' | 'own',
-    object
-  >
-    ? (...args: RunArgs<Args, N>) => Schema.Schema.Type<R> | null
-    : never
+type FamilyMap = Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>
+type LoweringEntries = Pick<ForeignLowerings, 'entries'>
 
-type IsDerivedOp<O> = O extends { readonly implementation: Implementation } ? true : false
-
-type ManualOpKeys<Family extends Readonly<Record<string, AnyOperation>>> = {
-  [Op in keyof Family]: IsDerivedOp<Family[Op]> extends true ? never : Op
-}[keyof Family]
-
-type DerivedOpKeys<Family extends Readonly<Record<string, AnyOperation>>> = {
-  [Op in keyof Family]: IsDerivedOp<Family[Op]> extends true ? Op : never
-}[keyof Family]
-
-type FamilyImplementations<Family extends Readonly<Record<string, AnyOperation>>> = [
-  DerivedOpKeys<Family>,
-] extends [never]
-  ? { readonly [Op in keyof Family]: ImplementationFn<Family[Op]> }
-  : { readonly [Op in ManualOpKeys<Family>]: ImplementationFn<Family[Op]> } & {
-      readonly [Op in DerivedOpKeys<Family>]?: never
-    }
-
-type ManualFamilyKeys<F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>> =
-  {
-    [Family in keyof F]: [ManualOpKeys<F[Family]>] extends [never] ? never : Family
-  }[keyof F]
-
-type DerivedOnlyFamilyKeys<
-  F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>,
-> = {
-  [Family in keyof F]: [ManualOpKeys<F[Family]>] extends [never] ? Family : never
-}[keyof F]
-
-/**
- * Exhaustive implementation record matching every non-derived operation in `F`.
- * Derived operations (`Operation.derived`) supply their own `.implementation`
- * automatically and must not be provided here.
- */
-export type ImplementationsFor<
-  F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>,
-> = [DerivedOnlyFamilyKeys<F>] extends [never]
-  ? { readonly [Family in keyof F]: FamilyImplementations<F[Family]> }
-  : { readonly [Family in ManualFamilyKeys<F>]: FamilyImplementations<F[Family]> } & {
-      readonly [Family in DerivedOnlyFamilyKeys<F>]?: {
-        readonly [Op in keyof F[Family]]?: never
-      }
-    }
-
-type PartialFamilyImplementations<Family extends Readonly<Record<string, AnyOperation>>> = [
-  DerivedOpKeys<Family>,
-] extends [never]
-  ? { readonly [Op in keyof Family]?: ImplementationFn<Family[Op]> | undefined }
-  : { readonly [Op in ManualOpKeys<Family>]?: ImplementationFn<Family[Op]> | undefined } & {
-      readonly [Op in DerivedOpKeys<Family>]?: never
-    }
-
-/**
- * Partial implementation record (e.g. a browser page implementing a subset of
- * non-derived operations). Derived operations supply their own `.implementation`
- * automatically and must not be provided here.
- */
-export type PartialImplementationsFor<
-  F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>,
-> = {
-  readonly [Family in keyof F]?: PartialFamilyImplementations<F[Family]> | undefined
-}
-
-export interface Language<
-  F extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>,
-> {
+export interface Language<F extends FamilyMap = FamilyMap> {
   /** The declared operation families, callable directly as expression constructors. */
   readonly families: F
   /** Flat list of every operation declared in `families`. */
   readonly operations: ReadonlyArray<AnyOperation>
-  /** Default SQL lowerings carried on the language value, preserved through `compose`, `restrict`, and shallow copies. */
-  readonly lowerings?: ForeignLowerings | undefined
-  /** Exhaustive implementation table (missing any non-derived operation is a compile error; derived operations use their own `.implementation`). */
-  readonly implement: (name: string, impls: ImplementationsFor<F>) => OperationImplementations
-  /** Partial implementation table (for a browser page that only runs a subset; derived operations use their own `.implementation`). */
-  readonly implementSome: (
-    name: string,
-    impls: PartialImplementationsFor<F>,
-  ) => OperationImplementations
-  /**
-   * Validate that `lowerings` provides a `dialect` lowering for every operation
-   * in this language, refusing any missing lowering by name.
-   */
-  readonly sql: (dialect: SqlDialect, lowerings?: ForeignLowerings) => ForeignLowerings
-  /** Serializable descriptions of every operation, for server/page comparison and agents. */
-  readonly describe: () => ReadonlyArray<OperationDescription>
-  /** Collect all law-check obligations for this language across `tables`. */
-  readonly obligations: (
-    tables: ReadonlyArray<OperationImplementations>,
-    options?: { readonly dialects?: ReadonlyArray<SqlDialect> },
-  ) => ReadonlyArray<Temporal.WalkObligation>
+  /** Default SQL lowering entries, preserved through composition, restriction, and shallow copies. */
+  readonly lowerings?: LoweringEntries | undefined
 }
 
 export interface LanguageOptions {
-  /** Default SQL lowerings validated by `language.sql(dialect)`. */
-  readonly lowerings?: ForeignLowerings | undefined
+  /** Default SQL lowerings used by `LanguageSql.sql(language, dialect)`. */
+  readonly lowerings?: LoweringEntries | undefined
 }
 
-const derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>
-  Object.hasOwn(op, 'implementation')
-    ? (op as AnyOperation & { readonly implementation?: Implementation }).implementation
-    : undefined
-
-/**
- * Define a domain language from named families of `Operation`s.
- */
-export const make = <
-  const Families extends Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>,
->(
+/** Define a domain language from named families of operations. */
+export const make = <const Families extends FamilyMap>(
   families: Families,
   options?: LanguageOptions,
 ): Language<Families> => {
@@ -179,100 +57,47 @@ export const make = <
     }
   }
 
-  const collect = (
-    name: string,
-    impls: Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>>,
-    requireAll: boolean,
-  ): OperationImplementations => {
-    const method = requireAll ? 'implement' : 'implementSome'
-    const list: Array<Implementation> = []
-    for (const familyName of Object.keys(families)) {
-      const family = families[familyName]!
-      const familyImpls = Object.hasOwn(impls, familyName) ? impls[familyName] : undefined
-      for (const opName of Object.keys(family)) {
-        const op = family[opName]!
-        const fn =
-          familyImpls !== undefined && Object.hasOwn(familyImpls, opName)
-            ? familyImpls[opName]
-            : undefined
-        const derived = derivedImplementationOf(op)
-        if (derived !== undefined) {
-          if (fn !== undefined) {
-            throw new Error(
-              `[metakit/language] ${method}("${name}"): "${familyName}.${opName}" (${Node.foreignName(op.descriptor)}) is a derived operation and uses its own implementation; remove the hand-written entry.`,
-            )
-          }
-          list.push(derived)
-          continue
-        }
-        if (fn === undefined) {
-          if (requireAll) {
-            throw new Error(
-              `[metakit/language] implement("${name}"): missing implementation for "${familyName}.${opName}" (${Node.foreignName(op.descriptor)}).`,
-            )
-          }
-          continue
-        }
-        list.push(
-          implementOp(
-            op as unknown as Operation<
-              string,
-              number,
-              ReadonlyArray<Schema.Top>,
-              Schema.Top,
-              'own',
-              object
-            >,
-            fn as (...args: ReadonlyArray<unknown>) => unknown,
-          ),
-        )
-      }
-    }
-    return implementations(name, ...list)
-  }
-
   const defaults = options?.lowerings
-  const language: Language<Families> = {
+  return {
     families,
     operations,
-    ...(defaults === undefined ? {} : { lowerings: defaults }),
-    implement: (name, impls) =>
-      collect(
-        name,
-        impls as unknown as Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>>,
-        true,
-      ),
-    implementSome: (name, impls) =>
-      collect(
-        name,
-        impls as unknown as Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>>,
-        false,
-      ),
-    sql: (dialect, lowerings) => {
-      const table = lowerings ?? defaults
-      for (const op of operations) {
-        const key = Node.foreignName(op.descriptor)
-        const entry = table?.entries.get(key)
-        const hasLowering =
-          entry !== undefined &&
-          (dialect === 'sqlite' ? entry.sqlite !== undefined : entry.postgres !== undefined)
-        if (!hasLowering) {
-          throw new Error(
-            `[metakit/sql] no ${dialect} lowering of "${key}"; declare one with lowering(..., { ${dialect} }) from metakit/operation/sql.`,
-          )
-        }
-      }
-      return table!
-    },
-    describe: () => operations.map(describeOp),
-    obligations: (tables, opts) => lawObligations(operations, tables, opts),
+    ...(defaults === undefined ? {} : { lowerings: { entries: defaults.entries } }),
   }
-  return language
 }
 
-// ---------------------------------------------------------------------------
-// Phase B (#645 P1): Composable languages & target readiness checks
-// ---------------------------------------------------------------------------
+type OperationKey<Op> = Op extends AnyOperation
+  ? `${Op['descriptor']['id']}@${Op['descriptor']['version']}`
+  : never
+
+type LanguageKeys<F extends FamilyMap> = {
+  [Family in keyof F]: OperationKey<F[Family][keyof F[Family]]>
+}[keyof F] &
+  string
+
+/** Check that a table implements every operation in the language and return that table. */
+export const complete = <
+  F extends FamilyMap,
+  Table extends OperationImplementations<LanguageKeys<NoInfer<F>>>,
+>(
+  language: Language<F>,
+  table: Table,
+): Table => {
+  const missing: Array<string> = []
+  for (const op of language.operations) {
+    const key = Node.foreignName(op.descriptor)
+    if (!Object.hasOwn(table, key)) missing.push(key)
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `[metakit/language] Language.complete("${implementationsMeta(table).name}"): missing implementations for ${missing.map(key => `"${key}"`).join(', ')}.`,
+    )
+  }
+  return table
+}
+
+/** Describe the operations for a client/server compatibility check. */
+export const describe = (language: Language): ReadonlyArray<OperationDescription> =>
+  language.operations.map(describeOp)
 
 /** Two composed languages declared conflicting operations or SQL lowerings. */
 export class LanguageConflictError extends Schema.TaggedError<LanguageConflictError>()(
@@ -282,8 +107,6 @@ export class LanguageConflictError extends Schema.TaggedError<LanguageConflictEr
     detail: Schema.String,
   },
 ) {}
-
-type FamilyMap = Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>
 
 const sqlDialects: ReadonlyArray<SqlDialect> = ['sqlite', 'postgres']
 
@@ -384,7 +207,7 @@ export const compose = <A extends FamilyMap, B extends FamilyMap>(
           : {}),
       })
     }
-    return Effect.succeed(make(families, { lowerings: sqlLowerings(...entries.values()) }))
+    return Effect.succeed(make(families, { lowerings: { entries } }))
   })
 
 /** Selection map accepted by `Language.restrict`: `true` keeps a whole family, or pick op names. */
@@ -436,11 +259,13 @@ export const restrict = <F extends FamilyMap, const S extends FamilySelection<F>
   const defaults = language.lowerings
   if (defaults === undefined) return make(families)
 
-  const entries = Object.values(out).flatMap(family =>
-    Object.values(family).flatMap(op => {
-      const entry = defaults.entries.get(Node.foreignName(op.descriptor))
-      return entry === undefined ? [] : [entry]
-    }),
-  )
-  return make(families, { lowerings: sqlLowerings(...entries) })
+  const entries = new Map<string, SqlLowering>()
+  for (const family of Object.values(out)) {
+    for (const op of Object.values(family)) {
+      const key = Node.foreignName(op.descriptor)
+      const entry = defaults.entries.get(key)
+      if (entry !== undefined) entries.set(key, entry)
+    }
+  }
+  return make(families, { lowerings: { entries } })
 }

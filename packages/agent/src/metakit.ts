@@ -179,8 +179,8 @@ export const machineTools = <
     readonly machine: Machine<State, Transitions>
     /** Implementations for custom `Operation.define` operations called by transitions. */
     readonly foreign?: Expr.ReaderOptions['foreign'] | undefined
-    /** Domain language whose `describe()` is listed on each tool's input schema (`x-metakit-operations`). */
-    readonly language?: { readonly describe: () => ReadonlyArray<OperationDescription> } | undefined
+    /** Operations listed on each tool's input schema (`x-metakit-operations`), such as `Language.describe(language)`. */
+    readonly operations?: ReadonlyArray<OperationDescription> | undefined
   } & ([Model] extends [State]
     ? { readonly state?: ((model: Model) => State) | undefined }
     : { readonly state: (model: Model) => State }),
@@ -190,7 +190,7 @@ export const machineTools = <
     options.state ?? ((model: Model) => model as unknown as State)
   const readerOptions: Expr.ReaderOptions | undefined =
     options.foreign === undefined ? undefined : { foreign: options.foreign }
-  const operations = options.language?.describe()
+  const operations = options.operations
   // A transition may be named `__proto__`, which a plain object would take as its prototype.
   const tools: Record<string, unknown> = Object.create(null)
 

@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import { expectTypeOf } from 'vitest'
 import * as Language from '../src/language.js'
 import * as Num from '../src/ops/num.js'
 import * as Operation from '../src/operation.js'
@@ -29,21 +30,22 @@ const Permissions = Language.make({
   },
 })
 
-// Positive: implement with all operations compiles cleanly.
-Permissions.implement('server', {
-  flags: {
-    or: (a, b) => a | b,
-    xor: (a, b) => a ^ b,
-  },
-})
+const orBinding = Operation.implement(flagsOr, (a, b) => a | b)
+const xorBinding = Operation.implement(flagsXor, (a, b) => a ^ b)
+const full = Operation.implementations('server', orBinding, xorBinding)
+expectTypeOf(full).toEqualTypeOf<Operation.OperationImplementations<'flags.or@1' | 'flags.xor@1'>>()
+expectTypeOf(Language.complete(Permissions, full)).toEqualTypeOf<typeof full>()
 
-// Negative: implement missing flags.xor must fail to compile.
-Permissions.implement('broken', {
-  // @ts-expect-error Property 'xor' is missing
-  flags: {
-    or: (a, b) => a | b,
-  },
-})
+const partial = Operation.implementations('page', orBinding)
+// @ts-expect-error: flags.xor@1 is missing
+Language.complete(Permissions, partial)
+// @ts-expect-error: flags.or@1 and flags.xor@1 are missing
+Language.complete(Permissions, Operation.implementations('empty'))
+
+const asReader = (table: Operation.OperationImplementations) => table
+const widened = asReader(full)
+// @ts-expect-error: the reader's table type carries no specific binding keys
+Language.complete(Permissions, widened)
 
 // Positive: expression mixing Num and language.families.flags infers its environment and flows into Transition.set.
 const State = Schema.Struct({ mask: Mask })

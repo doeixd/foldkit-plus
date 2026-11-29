@@ -2,23 +2,23 @@ const tests = ['packages/metakit/test/t6-language-derived.test.ts']
 
 export default [
   {
-    name: 'Language.implement ignores derived operation implementation',
+    name: 'Language.complete accepts missing bindings',
     edits: [
       {
         file: '../src/language.ts',
-        find: '        const derived = derivedImplementationOf(op)\n        if (derived !== undefined) {',
-        replace: '        const derived = undefined\n        if (derived !== undefined) {',
+        find: 'if (missing.length > 0)',
+        replace: 'if (false && missing.length > 0)',
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/language.test.ts'],
   },
   {
-    name: 'Language.implement silently allows hand-written override of derived operation',
+    name: 'Operation.implement accepts a derived operation',
     edits: [
       {
-        file: '../src/language.ts',
-        find: '          if (fn !== undefined) {\n            throw new Error(',
-        replace: '          if (false && fn !== undefined) {\n            throw new Error(',
+        file: '../src/operation.ts',
+        find: "if ('implementation' in op)",
+        replace: "if (false && 'implementation' in op)",
       },
     ],
     tests,

@@ -2,7 +2,6 @@ import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Str } from '../src/index.js'
 import * as Interpreter from '../src/interpreter.js'
-import * as Language from '../src/language.js'
 import * as Operation from '../src/operation.js'
 import { evalNode } from '../src/ops/eval.js'
 
@@ -22,10 +21,10 @@ const Scale = Operation.define({
   nulls: 'strict',
 })
 
-const MathLang = Language.make({ math: { scale: Scale } })
-const mathImpls = MathLang.implement('math-js', {
-  math: { scale: (a, b) => a * b },
-})
+const mathImpls = Operation.implementations(
+  'math-js',
+  Operation.implement(Scale, (a, b) => a * b),
+)
 
 describe('Interpreter.prepare (#645 P2)', () => {
   it('matches evalNode identically across scalars, paths, If, Match, nulls, refusals, and foreign ops', async () => {

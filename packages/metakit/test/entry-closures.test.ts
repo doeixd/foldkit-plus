@@ -1,0 +1,93 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import { expect, it } from 'vitest'
+
+const packageDir = new URL('../', import.meta.url)
+const manifest: { readonly exports: Readonly<Record<string, { 'foldkit-plus:source': string }>> } =
+  JSON.parse(readFileSync(new URL('package.json', packageDir), 'utf8'))
+
+const sql = /^(?:sql|sqlLowering|sqlRender|operationSql|aggregatesSql|drizzle|language\/sql)\.ts$/
+const drizzle = /^drizzle-orm(?:\/|$)/
+const solver = /^(?:prove(?:\/.*)?\.ts|z3-solver(?:\/|$))/
+const lawChecks = /^(?:operationChecks\.ts|temporal\.ts|effect\/Arbitrary)$/
+const storeCheck = /^storeCheck\.ts$/
+const inMemory = [sql, drizzle, solver, storeCheck]
+
+const entries = [
+  { entry: '.', excludes: inMemory },
+  { entry: './domain', excludes: inMemory },
+  { entry: './aggregates', excludes: inMemory },
+  { entry: './aggregates/sql', excludes: [drizzle, solver, storeCheck] },
+  { entry: './artifact', excludes: [...inMemory, /^interpreter\.ts$/] },
+  { entry: './drizzle', excludes: [solver, storeCheck] },
+  { entry: './fn', excludes: inMemory },
+  { entry: './machine', excludes: inMemory },
+  { entry: './inspect', excludes: [...inMemory, /^interpreter\.ts$/] },
+  { entry: './interpreter', excludes: [...inMemory, lawChecks] },
+  { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
+  {
+    entry: './graph/match',
+    excludes: [/^(?!(?:graph\/match\.ts|path\.ts|node\.ts|effect(?:\/Option)?)$)/],
+  },
+  { entry: './graph/prune', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
+  { entry: './graph/readiness', excludes: [drizzle, solver, storeCheck] },
+  { entry: './policy', excludes: inMemory },
+  { entry: './operation', excludes: inMemory },
+  { entry: './operation/sql', excludes: [drizzle, solver, storeCheck] },
+  { entry: './language', excludes: [...inMemory, lawChecks] },
+  { entry: './language/sql', excludes: [drizzle, solver, storeCheck, lawChecks] },
+  { entry: './store', excludes: [/^(?!(?:store\.ts|effect)$)/] },
+  { entry: './store/check', excludes: [/^(?!(?:storeCheck\.ts|effect)$)/] },
+  { entry: './syntax', excludes: [...inMemory, lawChecks] },
+  { entry: './pairs', excludes: [...inMemory, /^graph(?:\/.*)?\.ts$/] },
+  { entry: './temporal', excludes: inMemory },
+  {
+    entry: './tooling',
+    excludes: [...inMemory, lawChecks, /^(?:vite|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/],
+  },
+  { entry: './sql', excludes: [drizzle, solver, storeCheck] },
+  { entry: './prove', excludes: [sql, drizzle, storeCheck] },
+  { entry: './conformance', excludes: inMemory },
+  { entry: './build', excludes: inMemory },
+  { entry: './relation', excludes: inMemory },
+]
+
+it('covers every MetaKit export', () => {
+  expect(entries.map(({ entry }) => entry).sort()).toEqual(Object.keys(manifest.exports).sort())
+})
+
+it.each(entries)(
+  '$entry stays within its documented import boundary',
+  async ({ entry, excludes }) => {
+    const exported = manifest.exports[entry]!
+    const { metafile } = await build({
+      absWorkingDir: fileURLToPath(packageDir),
+      entryPoints: [exported['foldkit-plus:source']],
+      bundle: true,
+      write: false,
+      metafile: true,
+      format: 'esm',
+      platform: 'browser',
+      conditions: ['foldkit-plus:source'],
+      external: ['effect', 'drizzle-orm', 'z3-solver'],
+      // Check the entry's whole runtime closure, including code a caller could shake out.
+      treeShaking: false,
+    })
+
+    const modules = Object.entries(metafile.inputs)
+    expect(modules.map(([path]) => `./${path}`)).toContain(exported['foldkit-plus:source'])
+    const externals = modules.flatMap(([, input]) => input.imports.filter(link => link.external))
+    const closure = new Set([
+      ...modules.map(([path]) => path.replace(/^src\/|^.*\/node_modules\//, '')),
+      ...externals.map(({ path }) => path),
+    ])
+    expect([...closure].filter(path => excludes.some(pattern => pattern.test(path)))).toEqual([])
+
+    if (entry === './prove') {
+      const z3 = externals.filter(({ path }) => path === 'z3-solver')
+      expect(z3.map(({ kind }) => kind)).toEqual(['dynamic-import'])
+    }
+  },
+)

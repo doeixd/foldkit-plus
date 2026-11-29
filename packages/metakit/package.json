@@ -117,6 +117,11 @@
       "types": "./dist/language.d.ts",
       "import": "./dist/language.js"
     },
+    "./language/sql": {
+      "foldkit-plus:source": "./src/language/sql.ts",
+      "types": "./dist/language/sql.d.ts",
+      "import": "./dist/language/sql.js"
+    },
     "./store": {
       "foldkit-plus:source": "./src/store.ts",
       "types": "./dist/store.d.ts",

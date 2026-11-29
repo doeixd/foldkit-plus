@@ -46,25 +46,31 @@ const DerivedOnlyLang = Language.make({
   },
 })
 
-describe('T6: Language.implement with derived operations', () => {
-  it('uses the derived implementation automatically in a mixed language', () => {
+describe('T6: binding derived operations', () => {
+  it('uses the listed derived implementation in a mixed language', () => {
     const Env = Schema.Struct({ x: Schema.Int })
     const $ = Path.from(Env)
-    const table = MixedLang.implement('js', {
-      math: {
-        inc: x => x + 1,
-      },
-    })
+    const table = Language.complete(
+      MixedLang,
+      Operation.implementations(
+        'js',
+        Operation.implement(Inc, x => x + 1),
+        DoubleInc.implementation,
+      ),
+    )
 
     expect(
       Expr.evaluate(MixedLang.families.math.doubleInc($.x), { x: 4 }, { foreign: table }),
     ).toBe(10)
   })
 
-  it('needs no entries for a language whose operations are all derived', () => {
+  it('covers a derived-only language using its canonical binding', () => {
     const Env = Schema.Struct({ price: Bounded, off: Bounded })
     const $ = Path.from(Env)
-    const table = DerivedOnlyLang.implement('js', {})
+    const table = Language.complete(
+      DerivedOnlyLang,
+      Operation.implementations('js', Discount.implementation),
+    )
 
     expect(
       Expr.evaluate(
@@ -82,40 +88,21 @@ describe('T6: Language.implement with derived operations', () => {
     ).toBe(0)
   })
 
-  it('throws naming the operation if a hand-written implementation is supplied for a derived operation', () => {
+  it('names an omitted derived operation when checking completeness', () => {
+    const partial = Operation.implementations(
+      'js',
+      Operation.implement(Inc, x => x + 1),
+    )
     expect(() =>
-      MixedLang.implement('js', {
-        math: {
-          inc: x => x + 1,
-          // @ts-expect-error derived operation carries its own implementation
-          doubleInc: (x: number) => x * 99,
-        },
-      }),
-    ).toThrow(/math\.doubleInc/)
-
-    expect(() =>
-      DerivedOnlyLang.implement('js', {
-        pricing: {
-          // @ts-expect-error derived operation carries its own implementation
-          discount: () => 0,
-        },
-      }),
-    ).toThrow(/pricing\.discount/)
+      // @ts-expect-error: math.doubleInc@1 is missing
+      Language.complete(MixedLang, partial),
+    ).toThrow('missing implementations for "math.doubleInc@1"')
   })
 
-  it('includes derived implementations in implementSome and rejects hand-written overrides', () => {
-    const table = DerivedOnlyLang.implementSome('page', {})
-    expect(
-      Expr.evaluate(DerivedOnlyLang.families.pricing.discount(80, 25), {}, { foreign: table }),
-    ).toBe(55)
-
+  it('throws at definition when a derived operation is implemented by hand', () => {
     expect(() =>
-      MixedLang.implementSome('page', {
-        math: {
-          // @ts-expect-error derived operation carries its own implementation
-          doubleInc: (x: number) => x * 99,
-        },
-      }),
-    ).toThrow(/math\.doubleInc/)
+      // @ts-expect-error: derived operations carry their own implementations
+      Operation.implement(DoubleInc, x => x * 99),
+    ).toThrow('"math.doubleInc@1" is derived')
   })
 })

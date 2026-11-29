@@ -564,6 +564,7 @@ export interface Implementation<O extends AnyOperation = AnyOperation> {
 /**
  * Bind a JavaScript implementation to `op`. Strict operations receive non-null
  * arguments; `nulls: 'own'` operations receive `T | null`. Throw to refuse.
+ * For a derived operation, use its own `.implementation`.
  */
 export const implement = <
   Id extends string,
@@ -573,15 +574,23 @@ export const implement = <
   N extends 'strict' | 'own',
   C extends object,
 >(
-  op: Operation<Id, V, Args, R, N, C>,
+  op: Operation<Id, V, Args, R, N, C> & { readonly implementation?: never },
   run: (...args: RunArgs<Args, N>) => Schema.Schema.Type<R> | null,
-): Implementation<Operation<Id, V, Args, R, N, C>> => ({
-  op,
-  key: Node.foreignName(op.descriptor),
-  entry: {
-    run: values => run(...(values as unknown as RunArgs<Args, N>)),
-  },
-})
+): Implementation<Operation<Id, V, Args, R, N, C>> => {
+  const key = Node.foreignName(op.descriptor)
+  if ('implementation' in op) {
+    throw new Error(
+      `[metakit] Operation.implement: "${key}" is derived; use the operation's own .implementation.`,
+    )
+  }
+  return {
+    op,
+    key,
+    entry: {
+      run: values => run(...(values as unknown as RunArgs<Args, N>)),
+    },
+  }
+}
 
 /** Metadata symbol carried on a table built by `implementations`. */
 export const IMPLEMENTATIONS_META = Symbol.for('metakit/operation/implementations')
@@ -591,10 +600,15 @@ export interface ImplementationsMeta {
   readonly entries: ReadonlyMap<string, Implementation>
 }
 
-/** A named table of custom operation implementations, accepted by every reader. */
-export type OperationImplementations = ForeignImplementations & {
-  readonly [IMPLEMENTATIONS_META]: ImplementationsMeta
-}
+/** A named table of custom operation implementations with explicitly bound keys `K`. */
+export type OperationImplementations<K extends string = string> = ForeignImplementations &
+  Readonly<Record<K, ForeignImplementation>> & {
+    readonly [IMPLEMENTATIONS_META]: ImplementationsMeta
+  }
+
+type BindingKey<Op extends AnyOperation> = Op extends AnyOperation
+  ? `${Op['descriptor']['id']}@${Op['descriptor']['version']}`
+  : never
 
 /**
  * Collect implementations under a `name` (used in reports and obligation names).
@@ -603,10 +617,10 @@ export type OperationImplementations = ForeignImplementations & {
  * under its own key unless the list gives that key, so an interpreter
  * allowlist governs them like any other.
  */
-export const implementations = (
+export const implementations = <const List extends ReadonlyArray<Implementation>>(
   name: string,
-  ...list: ReadonlyArray<Implementation>
-): OperationImplementations => {
+  ...list: List
+): OperationImplementations<BindingKey<List[number]['op']>> => {
   const table: Record<string, ForeignImplementation> = {}
   const entries = new Map<string, Implementation>()
   for (const item of list) {
@@ -647,7 +661,7 @@ export const implementations = (
     enumerable: false,
     writable: false,
   })
-  return table as OperationImplementations
+  return table as OperationImplementations<BindingKey<List[number]['op']>>
 }
 
 /** Read the name and entries from an `OperationImplementations` table. */

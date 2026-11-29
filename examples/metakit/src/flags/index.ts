@@ -12,6 +12,7 @@ import { Schema } from 'effect'
 import { Arr, Bool, Eq, Expr, Num } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Language from '@doeixd/metakit/language'
+import * as LanguageSql from '@doeixd/metakit/language/sql'
 import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
@@ -83,13 +84,15 @@ export const RolloutLanguage = Language.make({
   rollout: { bucket, semverGte, maxPriority },
 })
 
-export const rolloutImpl = RolloutLanguage.implement('edge', {
-  rollout: {
-    bucket: hashBucket,
-    semverGte: compareSemverGte,
-    maxPriority: (a, b) => Math.max(a, b),
-  },
-})
+export const rolloutImpl = Language.complete(
+  RolloutLanguage,
+  Operation.implementations(
+    'edge',
+    Operation.implement(bucket, hashBucket),
+    Operation.implement(semverGte, compareSemverGte),
+    Operation.implement(maxPriority, (a, b) => Math.max(a, b)),
+  ),
+)
 
 const rolloutLowerings = lowerings(
   lowering(bucket, {
@@ -110,8 +113,8 @@ const rolloutLowerings = lowerings(
   }),
 )
 
-export const rolloutPgSql = RolloutLanguage.sql('postgres', rolloutLowerings)
-export const rolloutSqliteSql = RolloutLanguage.sql('sqlite', rolloutLowerings)
+export const rolloutPgSql = LanguageSql.sql(RolloutLanguage, 'postgres', rolloutLowerings)
+export const rolloutSqliteSql = LanguageSql.sql(RolloutLanguage, 'sqlite', rolloutLowerings)
 
 export const FlagRule = Schema.Struct({
   id: Schema.String,

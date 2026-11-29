@@ -9,11 +9,18 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-agent/metakit`: `machineTools` takes `operations` (the descriptions to list in `x-metakit-operations`) instead of `language`. Pass `operations: Language.describe(language)`.
 - `@doeixd/metakit/graph`: `queryReadiness` and `QueryReadiness` are no longer re-exported, so `/graph` does not reach SQL lowering. Import them from `@doeixd/metakit/graph/readiness`.
+- `@doeixd/metakit/language`: replace `language.implement(name, record)` and its binding-record types with `Language.complete(language, Operation.implementations(name, ...bindings))`. A missing binding is reported by `id@version` at compile time and at definition.
+- `@doeixd/metakit/language`: replace `language.implementSome(name, record)` with `Operation.implementations(name, ...bindings)` for a partial table.
+- `@doeixd/metakit/operation`: `OperationImplementations<K>` tracks the explicitly bound `id@version` keys. Let the table's type infer when passing it to `Language.complete`, or keep the keys in its type annotation.
+- `@doeixd/metakit/operation`: `Operation.implement` rejects derived operations. List the operation's own `.implementation` in the table.
+- `@doeixd/metakit/language`: replace `language.describe()` with `Language.describe(language)`.
+- `@doeixd/metakit/language/sql`: replace `language.sql(dialect, table?)` with `LanguageSql.sql(language, dialect, table?)`. To use the language's default lowering entries as a SQL table, pass the language and dialect.
+- `@doeixd/metakit/conformance`: replace `language.obligations(tables, options?)` with `Conformance.lawObligations(language, tables, options?)`.
 - `@doeixd/metakit`: rewrite evidence is opaque and made only by `checkOperation`; it no longer applies once the operation's claim or a derived operation's dependency binding changes, and an operation's claims are frozen.
 - `@doeixd/metakit/sql`: SQL gives `NULL` where evaluation refuses, including inside `or`, negated `and`, `coalesce`, `isNull`, equality, a fallback `Match` and folds. For refusal at those positions, lowering names the operand in `SqlUnsupportedError` only when SQL cannot express its refusal, such as for a custom operation or opaque term.
 - `@doeixd/metakit/operation`: a derived operation runs its inner operations only from the table it is evaluated with; `Operation.implementations` brings along the implementations a derived operation was defined with, so an interpreter allowlist governs them. `Machine.each` refuses a child transition with `ensures`. A symbolic `Fn` call refuses at build a Schema check it cannot state (use `f.bare` for the unguarded body).
-- `@doeixd/metakit/language`: `Language.implement` and `implementSome` automatically use a derived operation's own `.implementation`, omit derived operation keys from the required argument type, and reject hand-written entries for derived operations at compile time and run time (#665).
 - `@doeixd/metakit/inspect`: `Inspect.fn` removes `hasWhere` (use `whereCount > 0`), changes `returns` to `Option<ReadonlyArray<FieldSpec>>` so struct returns list every field, emits scalar `returnsJsonSchema` directly instead of wrapping it in a `$` object, and counts `ensures` clauses carried in composition obligations (#670).
 - `@doeixd/metakit`: claim rewrites need evidence unless you pass `Expr.RewritePolicy.trusted`; `checkOperation` returns that evidence and `foreignEvidence` is removed; a `Fn` called inside an expression keeps its contracts (`f.bare` for the body alone); `Interpreter.runFn` always checks (#662, #667).
 - `@doeixd/metakit/fn`: a second `.returns()` declaration throws. Combine the checks you need in one return Schema.

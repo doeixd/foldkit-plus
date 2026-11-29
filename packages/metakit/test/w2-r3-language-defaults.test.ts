@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Language from '../src/language.js'
+import * as LanguageSql from '../src/language/sql.js'
 import * as Operation from '../src/operation.js'
 import * as Sql from '../src/operationSql.js'
 
@@ -15,16 +16,22 @@ const tripleSqlite = Sql.lowering(Triple, { sqlite: x => Sql.piece`(${x} * 3)` }
 
 describe('W2 review finding 11: structural copy of a language keeps its SQL defaults', () => {
   it('preserves default SQL lowerings through Language.restrict on a spread copy', () => {
+    const defaults = Sql.lowerings(doubleSqlite, tripleSqlite)
     const full = Language.make(
       { math: { double: Double, triple: Triple } },
-      { lowerings: Sql.lowerings(doubleSqlite, tripleSqlite) },
+      { lowerings: defaults },
     )
     const copy = { ...full }
 
-    expect(copy.sql('sqlite').entries.get(doubleSqlite.key)?.sqlite).toBe(doubleSqlite.sqlite)
+    expect(copy.lowerings).toEqual({ entries: defaults.entries })
+    expect(LanguageSql.sql(copy, 'sqlite').entries.get(doubleSqlite.key)?.sqlite).toBe(
+      doubleSqlite.sqlite,
+    )
 
     const restricted = Language.restrict(copy, { math: ['double'] })
-    expect([...restricted.sql('sqlite').entries]).toEqual([[doubleSqlite.key, doubleSqlite]])
+    expect([...LanguageSql.sql(restricted, 'sqlite').entries]).toEqual([
+      [doubleSqlite.key, doubleSqlite],
+    ])
   })
 
   it('preserves default SQL lowerings and conflict checks through Language.compose on spread copies', async () => {
@@ -38,8 +45,10 @@ describe('W2 review finding 11: structural copy of a language keeps its SQL defa
     )
 
     const composed = await Effect.runPromise(Language.compose({ ...a }, { ...b }))
-    expect(composed.sql('sqlite').entries.get(doubleSqlite.key)?.sqlite).toBe(doubleSqlite.sqlite)
-    expect(composed.sql('postgres').entries.get(doublePostgres.key)?.postgres).toBe(
+    expect(LanguageSql.sql(composed, 'sqlite').entries.get(doubleSqlite.key)?.sqlite).toBe(
+      doubleSqlite.sqlite,
+    )
+    expect(LanguageSql.sql(composed, 'postgres').entries.get(doublePostgres.key)?.postgres).toBe(
       doublePostgres.postgres,
     )
 

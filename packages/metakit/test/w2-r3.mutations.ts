@@ -77,15 +77,20 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'const derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>',
+        find: "type LoweringEntries = Pick<ForeignLowerings, 'entries'>",
         replace:
-          'const originalDefaults = new WeakMap<object, ForeignLowerings>()\nconst derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>',
+          "type LoweringEntries = Pick<ForeignLowerings, 'entries'>\nconst originalDefaults = new WeakMap<object, LoweringEntries>()",
       },
       {
         file: '../src/language.ts',
-        find: '  return language\n}',
+        find: '  const defaults = options?.lowerings\n  return {',
+        replace: '  const defaults = options?.lowerings\n  const language = {',
+      },
+      {
+        file: '../src/language.ts',
+        find: '    ...(defaults === undefined ? {} : { lowerings: { entries: defaults.entries } }),\n  }\n}',
         replace:
-          '  if (defaults !== undefined) originalDefaults.set(language, defaults)\n  return language\n}',
+          '    ...(defaults === undefined ? {} : { lowerings: { entries: defaults.entries } }),\n  }\n  if (defaults !== undefined) originalDefaults.set(language, defaults)\n  return language\n}',
       },
       {
         file: '../src/language.ts',

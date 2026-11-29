@@ -43,11 +43,13 @@ const BillingLang = Language.make({
   billing: { applyFee: ApplyFee },
 })
 
-const billingImpls = BillingLang.implement('billing-js', {
-  billing: {
-    applyFee: (amount, bps) => amount + Math.trunc((amount * bps) / 10000),
-  },
-})
+const billingImpls = Language.complete(
+  BillingLang,
+  Operation.implementations(
+    'billing-js',
+    Operation.implement(ApplyFee, (amount, bps) => amount + Math.trunc((amount * bps) / 10000)),
+  ),
+)
 
 const billingSql = OperationSql.lowerings(
   OperationSql.lowering(ApplyFee, {

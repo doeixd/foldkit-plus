@@ -2,6 +2,7 @@ import { Result } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Num, Verdict } from '@doeixd/metakit'
 import * as Conformance from '@doeixd/metakit/conformance'
+import * as Language from '@doeixd/metakit/language'
 import * as Sql from '@doeixd/metakit/sql'
 import {
   RolloutLanguage,
@@ -108,7 +109,7 @@ describe('Example 5: Feature-Flag & Rollout Custom Language', () => {
     expect(aggPg.text).toContain('COALESCE(MAX(')
 
     // Language metadata for agent/server handshakes
-    const desc = RolloutLanguage.describe()
+    const desc = Language.describe(RolloutLanguage)
     expect(desc.map(d => d.id)).toEqual([
       'rollout.bucket',
       'rollout.semverGte',

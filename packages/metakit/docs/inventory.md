@@ -235,7 +235,9 @@ Entry source [src/fn.ts](../src/fn.ts).
 | `ParamValues` | Standard library | extracts parameter values and optional keys from their Schemas | 0 | No | Yes, mapped types over Schema Type and optionality |
 | `ReturnCarrier` | Standard library | admits an underlying primitive at a branded Schema boundary | 0 | No | Yes, from TypeScript conditional types over the declared result |
 | `and` | Standard library | combines two predicates and retains contract obligations | 0 | No | Yes, from Bool.and, merged parameters and obligation transport |
+| `complete` | Standard library | checks a table binds every operation of a language, at compile time and at definition | 1 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts) | No | Yes, from the language's operations and the table's keys |
 | `compose` | Standard library | substitutes one function into another and carries intermediate checks | 0 | No | Yes, from expression substitution and Fn contract parts |
+| `describe` | Standard library | serializable operation descriptions for a client/server compatibility check | 0 | No | Yes, mapped from Operation.describe |
 | `constant` | Standard library | builds a function returning one literal | 0 | No | Yes, from make and a literal body |
 | `contramap` | Standard library | adapts named argument expressions to a new parameter Schema | 0 | No | Yes, from substitution, make and transported contracts |
 | `identity` | Standard library | builds a one-argument function returning its input | 0 | No | Yes, from make, its parameter path and returns |
@@ -362,12 +364,9 @@ Entry source [src/language.ts](../src/language.ts).
 | --- | --- | --- | --- | --- | --- |
 | `ComposedFamilies` | Standard library | merges family and operation keys at the type level | 0 | No | Yes, mapped types over both family maps |
 | `FamilySelection` | Standard library | types retaining a family or selecting its operation names | 0 | No | Yes, from family and operation key types |
-| `ImplementationFn` | Standard library | infers a JS binding's signature from an operation | 0 | No | Yes, from Operation's argument/result Schemas and null rule |
-| `ImplementationsFor` | Standard library | requires every non-derived binding and omits derived ones | 0 | No | Yes, mapped from language families and operation types |
-| `Language` | Standard library | groups operation constructors and exposes exhaustive binding, SQL and obligations | 0 | No | Yes, from operation families, implementation/lowering tables and obligations |
+| `Language` | Standard library | groups operation constructors as data; tables, SQL lowering and obligations are functions over it | 0 | No | Yes, from operation families and default lowering entries |
 | `LanguageConflictError` | Standard library | reports a collision when composing languages | 0 | No | No, typed composition diagnostic |
 | `LanguageOptions` | Standard library | provides default SQL lowerings to a language definition | 0 | No | Yes, wraps ForeignLowerings as an optional setting |
-| `PartialImplementationsFor` | Standard library | permits a subset of non-derived bindings | 0 | No | Yes, partial mapped records over non-derived operations |
 | `ReadinessReport` | Standard library | summarizes portability, requirements and unsupported paths | 0 | No | Yes, from a node visit and target capability checks |
 | `ReadinessTarget` | Standard library | types the supported capability-check targets and their inputs | 0 | No | No, declared target vocabulary |
 | `RestrictedFamilies` | Standard library | projects selected operations into smaller family types | 0 | No | Yes, mapped by FamilySelection |
@@ -376,6 +375,14 @@ Entry source [src/language.ts](../src/language.ts).
 | `make` | Standard library | builds a typed vocabulary with checked binding and SQL conveniences | 1 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts) | No | Yes, from Operation definitions and implementation/lowering tables |
 | `readiness` | Standard library | reports required operations, portability and target gaps inside Effect.sync | 0 | No | Yes, from a pure node walk and target capability checks |
 | `restrict` | Standard library | selects operations and keeps their default SQL lowerings | 0 | No | Yes, from filtering family and lowering tables and rebuilding via make |
+
+## `@doeixd/metakit/language/sql`
+
+Entry source [src/language/sql.ts](../src/language/sql.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `sql` | Adapters and tooling | checks a language's default or supplied lowerings cover every operation for a dialect and returns the SQL table | 0 | No | Yes, from the language's operations and `lowerings` in /operation/sql |
 
 ## `@doeixd/metakit/machine`
 
@@ -688,15 +695,15 @@ Counts here use the public import paths defined above.
 | Overlap | Observed use | What the source adds |
 | --- | --- | --- |
 | `Fn` and `Operation.derived` | `/fn` has **0** public-path importers across all 27 exports, and `derived` has **0**. Four MetaKit source files take `Fn` or its related types by relative import: [inspect](../src/inspect.ts), [interpreter](../src/interpreter.ts), [operation](../src/operation.ts) and [function prover](../src/prove/fn.ts). | [`Fn`](../src/fn.ts#L208) builds callable expressions from named Schemas and carries preconditions, postconditions and intermediate obligations. [`derived`](../src/operation.ts#L707) gives a body a versioned foreign identity, a positional interface and a canonical JS implementation. It rejects a definition with `where`, `ensures` or intermediate obligations. |
-| `Language.implement` and `Operation.implementations` | **1** file imports `Language.make` and calls `.implement` on the result, the [flags example](../../../examples/metakit/src/flags/index.ts#L86). **3** files import and call `Operation.implementations`, [the domains-plus binder setup](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [the domains-plus machine](../../../examples/foldkit/domains-plus/src/client/machine.ts) and [the permissions example](../../../examples/metakit/src/permissions.ts). | [`Language.implement`](../src/language.ts#L119) checks at compile time that each family, a named group of operations, supplies a JS function for every non-derived operation. It uses the JS functions supplied by derived operations and [delegates to `implementations`](../src/language.ts#L225). [`Operation.implementations`](../src/operation.ts#L606) collects explicit bindings, rejects duplicate operation identities and adds bindings needed by derived bodies. |
+| `Language.implement` and `Operation.implementations` | **1** file imports `Language.make` and calls `.implement` on the result, the [flags example](../../../examples/metakit/src/flags/index.ts#L86). **3** files import and call `Operation.implementations`, [the domains-plus binder setup](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [the domains-plus machine](../../../examples/foldkit/domains-plus/src/client/machine.ts) and [the permissions example](../../../examples/metakit/src/permissions.ts). | [`Language.implement`](../src/language.ts#L119) checks at compile time that each family, a named group of operations, supplies a JS function for every non-derived operation. It uses the JS functions supplied by derived operations and [delegates to `implementations`](../src/language.ts#L225). [`Operation.implementations`](../src/operation.ts#L606) collects explicit bindings, rejects duplicate operation identities and adds bindings needed by derived bodies. | Decided (plan §9.3 row 3): `.implement` and `.implementSome` are removed; `Operation.implementations` is the one table builder and `Language.complete` checks a table against a language.
 | `syntax.grammar` | **0** public-path importers of `grammar` or any other `/syntax` export. | [`grammar`](../src/syntax.ts#L289) yields typed state advancement and a runtime sequence validator from the same state/action table. |
 | `Language.readiness` | **0** public-path importers. **3** MetaKit source files call it by relative import: [interpreter](../src/interpreter.ts#L666), [syntax](../src/syntax.ts#L472) and [tooling](../src/tooling.ts#L257). | [`readiness`](../src/language.ts#L539) walks an expression to report portability, required operators and target gaps for portable, JS, SQL and Z3 targets. Its `Effect.sync` wraps the walk. [`queryReadiness`](../src/graph/readiness.ts#L32) substitutes known query parameters and checks whether the remaining filter can be translated to SQL or prepared by the supplied backend. |
 
 ## String references in public inputs
 
-**107 string-named input slots.** Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
+**103 string-named input slots.** Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
 
-The count includes selectors used to decode external data and refer to database objects. It also includes `Language.implement` and `implementSome`'s new table labels because the plan calls for reviewing that API with the other string references. Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data and ordinary payload fields are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
+The count includes selectors used to decode external data and refer to database objects. (`Language.implement` and `implementSome`, four slots, were removed by decision 3; a table now binds each operation by value.) Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data and ordinary payload fields are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
 
 It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.ts#L65) refers to an existing definition under rule 22. It can repeat the entity label given to `Id.make`, and the implementation does not look up a declaration. That label is outside the count.
 
@@ -740,10 +747,6 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Interpreter.withAllowlist` | `allowedForeignOps` | [interpreter.ts:247](../src/interpreter.ts#L247) | allowed foreign identities |
 | `InterpreterBackend.allow` | `rule` | [interpreter.ts:112](../src/interpreter.ts#L112) | declared policy rule |
 | `InterpreterBackend.rebind` | `options.allowlist` | [interpreter.ts:123](../src/interpreter.ts#L123) | allowed foreign identities |
-| `Language.implement` | `impls keys` | [language.ts:119](../src/language.ts#L119) | declared family and operation names in the exhaustive binding record |
-| `Language.implement` | `name` | [language.ts:119](../src/language.ts#L119) | new table label used in reports and obligation names |
-| `Language.implementSome` | `impls keys` | [language.ts:123](../src/language.ts#L123) | declared family and operation names in the partial binding record |
-| `Language.implementSome` | `name` | [language.ts:122](../src/language.ts#L122) | new partial table label used in reports and obligation names |
 | `Language.restrict` | `selection keys and member names` | [language.ts:385](../src/language.ts#L385) | retained families and retained operations in each family |
 | `lowerNode` | `options.rowPrefix` | [sqlLowering.ts:1448](../src/sqlLowering.ts#L1448) | environment field path reserved for the target row |
 | `Machine.canDispatch` | `tag` | [can.ts:55](../src/can.ts#L55) | registered transition |

@@ -9,6 +9,7 @@
  */
 import { Effect, Option, Schema, SchemaAST } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
+import type { Language } from './language.js'
 import * as Node from './node.js'
 import {
   implementationsMeta,
@@ -863,11 +864,12 @@ const claimNamesOf = (claims: Node.ForeignClaims): ReadonlyArray<string> => {
 }
 
 /**
- * Collect every law obligation reachable from a Machine, Transition, Expr, or
+ * Collect every law obligation reachable from a Language, Machine, Transition, Expr, or
  * list of Operations, for each `OperationImplementations` table (and optional SQL dialects).
  */
 export const lawObligations = (
   from:
+    | Pick<Language, 'operations'>
     | { readonly transitions: Readonly<Record<string, unknown>> }
     | {
         readonly when: Expr<never, boolean | null>
@@ -907,10 +909,11 @@ export const lawObligations = (
     }
   }
 
-  if (Array.isArray(from)) {
-    for (const op of from) addOp(op.descriptor)
-  } else if ('transitions' in from) {
-    for (const t of Object.values(from.transitions)) {
+  const source = 'operations' in from ? from.operations : from
+  if (Array.isArray(source)) {
+    for (const op of source) addOp(op.descriptor)
+  } else if ('transitions' in source) {
+    for (const t of Object.values(source.transitions)) {
       addTransition(
         t as {
           readonly when: Expr<never, boolean | null>
@@ -921,10 +924,10 @@ export const lawObligations = (
         },
       )
     }
-  } else if ('writes' in from) {
-    addTransition(from)
+  } else if ('writes' in source) {
+    addTransition(source)
   } else {
-    collectNodeOps((from as Expr<never, unknown>).node, ops)
+    collectNodeOps((source as Expr<never, unknown>).node, ops)
   }
 
   const obligations: Array<Temporal.WalkObligation> = []

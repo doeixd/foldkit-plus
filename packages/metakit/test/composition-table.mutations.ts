@@ -114,7 +114,7 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'return Effect.succeed(make(families, { lowerings: sqlLowerings(...entries.values()) }))',
+        find: 'return Effect.succeed(make(families, { lowerings: { entries } }))',
         replace: 'return Effect.succeed(make(families))',
       },
     ],
@@ -125,7 +125,7 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'return make(families, { lowerings: sqlLowerings(...entries) })',
+        find: 'return make(families, { lowerings: { entries } })',
         replace: 'return make(families)',
       },
     ],

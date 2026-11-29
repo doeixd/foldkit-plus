@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Language from '../src/language.js'
+import * as LanguageSql from '../src/language/sql.js'
 import * as Operation from '../src/operation.js'
 import * as Sql from '../src/operationSql.js'
 
@@ -23,13 +24,13 @@ it('restricts default lowerings to the retained operations', () => {
 
   const restricted = Language.restrict(full, { math: ['double'] })
 
-  expect([...restricted.sql('sqlite').entries]).toEqual([[sqlite.key, sqlite]])
+  expect([...LanguageSql.sql(restricted, 'sqlite').entries]).toEqual([[sqlite.key, sqlite]])
 })
 
 it('retains a default lowering when the other language has none for the operation', async () => {
   const composed = await Effect.runPromise(Language.compose(language, Language.make(families)))
 
-  expect(composed.sql('sqlite').entries.get(sqlite.key)?.sqlite).toBe(sqlite.sqlite)
+  expect(LanguageSql.sql(composed, 'sqlite').entries.get(sqlite.key)?.sqlite).toBe(sqlite.sqlite)
 })
 
 it('merges independent dialect lowerings and repeated references', async () => {
@@ -38,8 +39,10 @@ it('merges independent dialect lowerings and repeated references', async () => {
     Language.compose(await Effect.runPromise(Language.compose(language, other)), language),
   )
 
-  expect(composed.sql('sqlite').entries.get(sqlite.key)?.sqlite).toBe(sqlite.sqlite)
-  expect(composed.sql('postgres').entries.get(postgres.key)?.postgres).toBe(postgres.postgres)
+  expect(LanguageSql.sql(composed, 'sqlite').entries.get(sqlite.key)?.sqlite).toBe(sqlite.sqlite)
+  expect(LanguageSql.sql(composed, 'postgres').entries.get(postgres.key)?.postgres).toBe(
+    postgres.postgres,
+  )
 })
 
 const differentSqlite = Sql.lowering(Double, { sqlite: x => Sql.piece`(${x} * 2)` })

@@ -109,7 +109,7 @@ describe('foldkit-agent/metakit machineTools over composed Machine (Bout 3.7)', 
     expect(Effect.runSync(runtime.messages.available).map(c => c.name)).toEqual(['dec'])
   })
 
-  it('lists language.describe() in x-metakit-operations on tool input schemas (Bout 9.2)', () => {
+  it("lists a language's operations in x-metakit-operations on tool input schemas", () => {
     const isPositive = Operation.define({
       id: 'agent.isPositive',
       version: 1,
@@ -125,7 +125,7 @@ describe('foldkit-agent/metakit machineTools over composed Machine (Bout 3.7)', 
     const Tools = machineTools({
       agent: CounterAgent,
       machine: CounterMachine,
-      language: Lang,
+      operations: Language.describe(Lang),
     })
     const definition = CounterAgent.make({
       messages: CounterAgent.expose(CounterMsg, {
@@ -142,6 +142,6 @@ describe('foldkit-agent/metakit machineTools over composed Machine (Bout 3.7)', 
     })
     const [tool] = Effect.runSync(runtime.messages.available)
     const ops = (tool!.inputSchema as Readonly<Record<string, unknown>>)['x-metakit-operations']
-    expect(ops).toEqual(Lang.describe())
+    expect(ops).toEqual(Language.describe(Lang))
   })
 })
