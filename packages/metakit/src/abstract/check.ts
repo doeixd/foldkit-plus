@@ -74,7 +74,7 @@ const rulesUnder = (schema: Schema.Top, under: ReadonlyArray<string>): ReadonlyA
 /**
  * `verdict`, except that a refutation by a state that left out an assumption
  * is `Unknown`: the counterexample may be one the dropped rule excludes. A
- * proof stays one, since it holds with fewer assumptions (#672).
+ * proof stays one, since it holds with fewer assumptions.
  */
 const unlessDropped = (state: AbstractState, verdict: Verdict.Verdict<never>) => {
   const [first] = state.dropped
@@ -138,7 +138,7 @@ const stepState = <S extends Schema.Top, I, Emit, Sup>(
     value: normalize(eq.value.node),
   }))
   const postGoals = goals(writes, preInvariants).map(normalize)
-  // A write under a field that holds no value refuses the step (K3), so a step
+  // A write under a field that holds no value refuses the step, so a step
   // taken has a value at every proper prefix of every target.
   const parentsPresent = writes.flatMap(({ target }) =>
     target.slice(0, -1).flatMap((_, at) => {

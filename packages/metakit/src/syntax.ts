@@ -1,5 +1,5 @@
 /**
- * MetaKit DSL authoring toolkit (`@doeixd/metakit/syntax`, #647 P0/P1).
+ * MetaKit DSL authoring toolkit (`@doeixd/metakit/syntax`).
  *
  * Small, orthogonal combinators over the existing MetaKit kernel:
  * - `dual` — data-first / data-last overloads from an `Operation` with an

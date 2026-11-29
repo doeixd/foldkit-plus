@@ -784,7 +784,7 @@ export const footprint = <State, Input, Emit, Supplied>(
   }
 }
 
-/** A transition whose implementation loads on demand (Phase 7, Bout 7.2). */
+/** A transition whose implementation loads on demand. */
 export interface LazyTransition<State, Input = unknown, Emit = never, Supplied = NoSupplied> {
   readonly _tag: 'LazyTransition'
   readonly isLoaded: () => boolean

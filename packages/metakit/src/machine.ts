@@ -638,7 +638,7 @@ export interface LazyMachineLike<State> {
   readonly transitions: Readonly<Record<string, AnyTransition<State>>>
 }
 
-/** A child machine whose code loads on demand (Phase 7, Bout 7.2). */
+/** A child machine whose code loads on demand. */
 export interface LazyChild<State, M extends LazyMachineLike<State> = LazyMachineLike<State>> {
   readonly _tag: 'LazyChild'
   readonly prefix: string

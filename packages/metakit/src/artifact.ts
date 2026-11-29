@@ -1,5 +1,5 @@
 /**
- * Portable semantic artifacts (`@doeixd/metakit/artifact`, #645 P0).
+ * Portable semantic artifacts (`@doeixd/metakit/artifact`).
  *
  * Encodes and decodes the portable subset of MetaKit `Expr` nodes as versioned
  * Effect `Schema` values: paths, JSON-safe literals, bound `Rows` variables,
@@ -1181,7 +1181,7 @@ export const decodeForSchema = <S extends Schema.Top, R extends Schema.Top>(
   )
 
 // ---------------------------------------------------------------------------
-// Phase B (#645 P1): Canonical encoding, ArtifactFingerprint & EvidenceKey
+// Canonical encoding, ArtifactFingerprint & EvidenceKey
 // ---------------------------------------------------------------------------
 
 /** Content fingerprint of a canonical portable expression artifact (`sha256:<hex>`). */

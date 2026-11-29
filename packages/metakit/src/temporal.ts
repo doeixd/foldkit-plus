@@ -913,7 +913,7 @@ const sharedKey = Symbol.for('metakit/temporal/registry')
  * a second copy of this module (a workspace and a published build side by
  * side) reads and adds to the same one.
  */
-/** Typed obligation/discharge factory for an application-defined protocol (Phase 9 Bout 9.5). */
+/** Typed obligation/discharge factory for an application-defined protocol. */
 export interface Protocol<Names extends string> {
   readonly names: ReadonlyArray<Names>
   readonly obligation: <const Name extends Names, const Over extends string>(declared: {

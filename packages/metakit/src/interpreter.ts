@@ -476,7 +476,7 @@ export const allow = <
   Effect.flatMap(Effect.service(Interpreter), i => i.allow(policy, rule, env))
 
 // ---------------------------------------------------------------------------
-// Phase E (#645 P2): Evidence-gated prepared execution (CSP-safe, no eval())
+// Evidence-gated prepared execution (CSP-safe, no eval())
 // ---------------------------------------------------------------------------
 
 export interface PrepareOptions {

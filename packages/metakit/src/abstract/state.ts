@@ -55,7 +55,7 @@ export class AbstractState {
    * The assumptions `assume` and `refute` could not read and so left out.
    * Shared with every clone: a state that knows less admits more, so a
    * refutation found in it, or in any branch split from it, may lie in a
-   * state a dropped rule excludes (#672).
+   * state a dropped rule excludes.
    */
   readonly dropped: Array<{ readonly kind: 'unsupported' | 'opaque'; readonly detail: string }>
   zone: Zone

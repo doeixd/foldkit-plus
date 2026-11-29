@@ -18,7 +18,7 @@ const structWhole = (
   value: Readonly<Record<string, unknown>>,
   struct: SchemaAST.Objects,
 ): boolean =>
-  // A Record declares no keys, so no partial value can be known to hold them all (#677).
+  // A Record declares no keys, so no partial value can be known to hold them all.
   struct.indexSignatures.length === 0 &&
   struct.propertySignatures.every(property => {
     if (typeof property.name !== 'string') return false

@@ -1,5 +1,5 @@
 /**
- * MetaKit semantic developer tooling (`@doeixd/metakit/tooling`, #646 P0).
+ * MetaKit semantic developer tooling (`@doeixd/metakit/tooling`).
  *
  * Shared Effect-native `SemanticIndex` service and `semanticDiff` over
  * MetaKit `Expr` and `Transition` definitions — standalone with zero Vite,

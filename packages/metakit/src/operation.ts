@@ -668,7 +668,7 @@ export const implementationsMeta = (table: OperationImplementations): Implementa
   table[IMPLEMENTATIONS_META]
 
 // ---------------------------------------------------------------------------
-// Derived operations (#648 #7 & #597): named Operations backed by a canonical Fn
+// Derived operations: named Operations backed by a canonical Fn
 // ---------------------------------------------------------------------------
 
 /** Positional argument Schema tuple derived from `P` and `Order`. */

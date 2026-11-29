@@ -939,7 +939,7 @@ const textEqual =
     )
   }
 
-/** A list a transition writes is held in the state, never in a column this phase writes. */
+/** A list a transition writes is held in the state, never in a column SQL writes. */
 const listWrite = (id: Node.CoreOpId): Lowered =>
   unsupported(`${id}: a list held in a column is not written by SQL`)
 
@@ -1078,8 +1078,9 @@ const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     }
     const candidates: ReadonlyArray<unknown> = list.value
     if (candidates.length === 0) {
-      // No candidate is false for any value (decision 19 skips NUL/NaN screening),
-      // while a needle computation that refuses must yield NULL rather than FALSE.
+      // With no candidates, `eq.among` returns false before NUL/NaN screening
+      // (matching SQL `IN ()`), while a needle computation that refuses must still
+      // yield NULL rather than FALSE.
       return absorb('eq.among', [args[0]!], ctx, inner =>
         Result.map(inner.lower(args[0]!), () => q`FALSE`),
       )
