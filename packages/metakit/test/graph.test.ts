@@ -18,6 +18,19 @@ const Account = Schema.Struct({
   discount: Schema.NullOr(Schema.Int),
 })
 
+/** The Model the graph tests address, and the stored rows they bridge to it. */
+const shown = Path.forSchema(
+  Schema.Struct({
+    ui: Schema.Struct({ theme: Schema.String, summary: Schema.String, flag: Schema.Boolean }),
+    remote: Schema.Struct({ notes: Schema.Array(Schema.String) }),
+    note: Schema.Struct({ title: Schema.String }),
+    appVersion: Schema.String,
+    other: Schema.String,
+    dead: Schema.String,
+  }),
+)
+const noteField = Path.forSchema(Schema.Struct({ id: Schema.String, title: Schema.String }))
+
 const AccountMachine = Machine.make({
   state: Account,
   transitions: {
@@ -360,19 +373,34 @@ describe('metakit/graph', () => {
   })
 
   describe('Graph.build unified DependencyGraph (trie index, row->model bridges, explain, unknowns)', () => {
+    it('addresses a Model path and a row field by the segments of the path it is given', () => {
+      expect(Graph.modelPath(shown.ui.theme)).toEqual({ kind: 'model', segments: ['ui', 'theme'] })
+      expect(Graph.rowPath('Note', noteField.title)).toEqual({
+        kind: 'row',
+        entity: 'Note',
+        segments: ['title'],
+      })
+      expect(
+        Graph.addressesOverlap(
+          Graph.rowPath('Note', noteField.title),
+          Graph.rowPath('Note', noteField.id),
+        ),
+      ).toBe(false)
+    })
+
     it('indexes model and row addresses, follows row->model bridges, and explains overlaps', () => {
       const g = Graph.build({
         writers: [
           {
             id: 'EditNote',
             kind: 'write',
-            writes: [Graph.knownEdge(Graph.rowPath('Note', ['title']), 'derived')],
-            reads: [Graph.knownEdge(Graph.rowPath('Note', ['id']), 'derived')],
+            writes: [Graph.knownEdge(Graph.rowPath('Note', noteField.title), 'derived')],
+            reads: [Graph.knownEdge(Graph.rowPath('Note', noteField.id), 'derived')],
           },
           {
             id: 'ToggleTheme',
             kind: 'transition',
-            writes: [Graph.knownEdge(Graph.modelPath(['ui', 'theme']), 'derived')],
+            writes: [Graph.knownEdge(Graph.modelPath(shown.ui.theme), 'derived')],
           },
           {
             id: 'OpaqueReducer',
@@ -384,12 +412,12 @@ describe('metakit/graph', () => {
           {
             id: 'NoteListSurface',
             kind: 'projection',
-            reads: [Graph.knownEdge(Graph.modelPath(['remote', 'notes']), 'declared')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.remote.notes), 'declared')],
           },
           {
             id: 'ThemeBadge',
             kind: 'binding',
-            reads: [Graph.knownEdge(Graph.modelPath(['ui']), 'derived')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.ui), 'derived')],
           },
           {
             id: 'OpaqueSurface',
@@ -399,13 +427,13 @@ describe('metakit/graph', () => {
           {
             id: 'StaticFooter',
             kind: 'binding',
-            reads: [Graph.knownEdge(Graph.modelPath(['appVersion']), 'derived')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.appVersion), 'derived')],
           },
         ],
         links: [
           {
-            row: Graph.rowPath('Note', []),
-            model: Graph.modelPath(['remote', 'notes']),
+            row: Graph.rowPath('Note', noteField),
+            model: Graph.modelPath(shown.remote.notes),
             knowledge: 'derived',
           },
         ],
@@ -424,11 +452,11 @@ describe('metakit/graph', () => {
       ])
 
       // readersOf / writersOf via trie index
-      expect(g.readersOf(Graph.rowPath('Note', ['title']))).toEqual([
+      expect(g.readersOf(Graph.rowPath('Note', noteField.title))).toEqual([
         'NoteListSurface',
         'OpaqueSurface',
       ])
-      expect(g.writersOf(Graph.modelPath(['ui']))).toEqual(['ToggleTheme', 'OpaqueReducer'])
+      expect(g.writersOf(Graph.modelPath(shown.ui))).toEqual(['ToggleTheme', 'OpaqueReducer'])
 
       // explain reports exact bridged & direct reasons
       const bridgedReasons = g.explain('EditNote', 'NoteListSurface')
@@ -451,7 +479,7 @@ describe('metakit/graph', () => {
       expect(g.overlaps('EditNote', 'ToggleTheme')).toEqual([])
       expect(g.overlaps('EditNote', 'OpaqueReducer').length).toBeGreaterThan(0)
       // writersOf traverses RowToModelLink backwards (model -> row)
-      expect(g.writersOf(Graph.modelPath(['remote', 'notes']))).toEqual([
+      expect(g.writersOf(Graph.modelPath(shown.remote.notes))).toEqual([
         'EditNote',
         'OpaqueReducer',
       ])
@@ -463,13 +491,13 @@ describe('metakit/graph', () => {
           {
             id: 'EditNote',
             kind: 'write',
-            writes: [Graph.knownEdge(Graph.rowPath('Note', ['title']), 'derived')],
+            writes: [Graph.knownEdge(Graph.rowPath('Note', noteField.title), 'derived')],
           },
           {
             id: 'ReadNotes',
             kind: 'transition',
-            writes: [Graph.knownEdge(Graph.modelPath(['ui', 'summary']), 'derived')],
-            reads: [Graph.knownEdge(Graph.modelPath(['remote', 'notes']), 'derived')],
+            writes: [Graph.knownEdge(Graph.modelPath(shown.ui.summary), 'derived')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.remote.notes), 'derived')],
           },
           {
             id: 'UnknownWrite',
@@ -485,7 +513,7 @@ describe('metakit/graph', () => {
           {
             id: 'UnknownReadWriter',
             kind: 'transition',
-            writes: [Graph.knownEdge(Graph.modelPath(['ui', 'flag']), 'derived')],
+            writes: [Graph.knownEdge(Graph.modelPath(shown.ui.flag), 'derived')],
             reads: [Graph.unknownEdge()],
           },
         ],
@@ -493,13 +521,13 @@ describe('metakit/graph', () => {
           {
             id: 'Unrelated',
             kind: 'projection',
-            reads: [Graph.knownEdge(Graph.modelPath(['other']), 'derived')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.other), 'derived')],
           },
         ],
         links: [
           {
-            row: Graph.rowPath('Note', []),
-            model: Graph.modelPath(['remote', 'notes']),
+            row: Graph.rowPath('Note', noteField),
+            model: Graph.modelPath(shown.remote.notes),
             knowledge: 'derived',
           },
         ],
@@ -515,14 +543,14 @@ describe('metakit/graph', () => {
     })
 
     it('orders and deduplicates sparse direct and bridged hits by declaration', () => {
-      const row = Graph.rowPath('Note', ['title'])
-      const model = Graph.modelPath(['note', 'title'])
+      const row = Graph.rowPath('Note', noteField.title)
+      const model = Graph.modelPath(shown.note.title)
       const rowEdge = Graph.knownEdge(row)
       const modelEdge = Graph.knownEdge(model)
       const unrelated = Array.from({ length: 32 }, (_, i) => ({
         id: `other${i}`,
         kind: 'binding' as const,
-        reads: [Graph.knownEdge(Graph.modelPath(['other', String(i)]))],
+        reads: [Graph.knownEdge(Graph.modelPath(Path.make(['other', String(i)])))],
       }))
       const graph = Graph.build({
         writers: [
@@ -534,7 +562,7 @@ describe('metakit/graph', () => {
           { id: 'model', kind: 'binding', reads: [modelEdge] },
           { id: 'both', kind: 'binding', reads: [rowEdge, modelEdge] },
           ...unrelated,
-          { id: 'dead', kind: 'binding', reads: [Graph.knownEdge(Graph.modelPath(['dead']))] },
+          { id: 'dead', kind: 'binding', reads: [Graph.knownEdge(Graph.modelPath(shown.dead))] },
         ],
         links: [{ row, model }],
       })
@@ -552,12 +580,12 @@ describe('metakit/graph', () => {
         writers.push({
           id: `W${i}`,
           kind: 'transition',
-          writes: [Graph.knownEdge(Graph.modelPath(['slice', `f${i}`]), 'derived')],
+          writes: [Graph.knownEdge(Graph.modelPath(Path.make(['slice', `f${i}`])), 'derived')],
         })
         readers.push({
           id: `R${i}`,
           kind: 'projection',
-          reads: [Graph.knownEdge(Graph.modelPath(['slice', `f${i}`]), 'declared')],
+          reads: [Graph.knownEdge(Graph.modelPath(Path.make(['slice', `f${i}`])), 'declared')],
         })
       }
       const start = performance.now()

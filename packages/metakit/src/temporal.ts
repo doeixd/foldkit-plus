@@ -176,8 +176,8 @@ export interface Step<State, Name extends string, Of extends string = never> {
   readonly name: Name
   /** The Message or transition this step is an instance of: what an obligation's `over` names. */
   readonly of?: Of
-  /** The steps that must have run before this one (an answer after its send). */
-  readonly after?: ReadonlyArray<NoInfer<Name>>
+  /** The steps of the scenario that must have run before this one (an answer after its send). */
+  readonly after?: ReadonlyArray<Step<State, NoInfer<Name>, string>>
   readonly run: (state: State) => State
 }
 
@@ -249,11 +249,12 @@ export const walk = <State, Name extends string, Of extends string = never>(
     }
     names.add(step.name)
   }
+  const own = new Set<object>(steps)
   for (const step of steps) {
-    const unknown = (step.after ?? []).find(name => !names.has(name))
+    const unknown = (step.after ?? []).find(dependency => !own.has(dependency))
     if (unknown !== undefined) {
       throw new Error(
-        `[metakit] Temporal.walk: step "${step.name}" runs after "${unknown}", which is no step`,
+        `[metakit] Temporal.walk: step "${step.name}" runs after "${unknown.name}", which is no step of this scenario`,
       )
     }
   }
@@ -261,11 +262,13 @@ export const walk = <State, Name extends string, Of extends string = never>(
   /** One seeded order of every step, each after the steps it waits on. */
   const orderOf = (seed: number): ReadonlyArray<S> => {
     const next = generator(seed)
-    const ran = new Set<Name>()
+    const ran = new Set<object>()
     const waiting = [...steps]
     const order: Array<S> = []
     while (waiting.length > 0) {
-      const ready = waiting.filter(step => (step.after ?? []).every(name => ran.has(name)))
+      const ready = waiting.filter(step =>
+        (step.after ?? []).every(dependency => ran.has(dependency)),
+      )
       if (ready.length === 0) {
         throw new Error(
           `[metakit] Temporal.walk: steps ${waiting.map(step => `"${step.name}"`).join(', ')} wait on each other`,
@@ -273,7 +276,7 @@ export const walk = <State, Name extends string, Of extends string = never>(
       }
       const step = ready[Math.floor(next() * ready.length)]!
       waiting.splice(waiting.indexOf(step), 1)
-      ran.add(step.name)
+      ran.add(step)
       order.push(step)
     }
     return order
@@ -303,7 +306,7 @@ export const walk = <State, Name extends string, Of extends string = never>(
   }): { readonly ran: ReadonlyArray<S>; readonly reason: string } => {
     for (const step of failing.ran) {
       const rest = failing.ran.filter(other => other !== step)
-      if (rest.some(other => (other.after ?? []).includes(step.name))) continue
+      if (rest.some(other => (other.after ?? []).includes(step))) continue
       const still = broken(rest)
       if (Option.isSome(still)) return shrunk(still.value)
     }
@@ -334,7 +337,8 @@ export const walk = <State, Name extends string, Of extends string = never>(
 /** One step of an `EffectScenario`: an effectful send, exchange, or transaction. */
 export interface EffectStep<World, Name extends string, E = unknown, R = never> {
   readonly name: Name
-  readonly after?: ReadonlyArray<NoInfer<Name>>
+  /** The steps of the scenario that must have run before this one. */
+  readonly after?: ReadonlyArray<EffectStep<World, NoInfer<Name>, E, R>>
   readonly run: (world: World) => Effect.Effect<void, E, R>
 }
 
@@ -371,12 +375,13 @@ export const walkEffect = <World, Name extends string, E, R>(
       }
       names.add(step.name)
     }
+    const own = new Set<object>(steps)
     for (const step of steps) {
-      const unknown = (step.after ?? []).find(name => !names.has(name))
+      const unknown = (step.after ?? []).find(dependency => !own.has(dependency))
       if (unknown !== undefined) {
         return Effect.die(
           new Error(
-            `[metakit] Temporal.walkEffect: step "${step.name}" runs after "${unknown}", which is no step`,
+            `[metakit] Temporal.walkEffect: step "${step.name}" runs after "${unknown.name}", which is no step of this scenario`,
           ),
         )
       }
@@ -392,11 +397,13 @@ export const walkEffect = <World, Name extends string, E, R>(
 
     const orderOf = (seed: number): ReadonlyArray<S> => {
       const next = generator(seed)
-      const ran = new Set<Name>()
+      const ran = new Set<object>()
       const waiting = [...steps]
       const order: Array<S> = []
       while (waiting.length > 0) {
-        const ready = waiting.filter(step => (step.after ?? []).every(name => ran.has(name)))
+        const ready = waiting.filter(step =>
+          (step.after ?? []).every(dependency => ran.has(dependency)),
+        )
         const step = ready[Math.floor(next() * ready.length)]
         if (step === undefined) {
           throw new Error(
@@ -404,7 +411,7 @@ export const walkEffect = <World, Name extends string, E, R>(
           )
         }
         waiting.splice(waiting.indexOf(step), 1)
-        ran.add(step.name)
+        ran.add(step)
         order.push(step)
       }
       return order
@@ -461,7 +468,7 @@ export const walkEffect = <World, Name extends string, E, R>(
       Effect.gen(function* () {
         for (const step of failing.ran) {
           const rest = failing.ran.filter(other => other !== step)
-          if (rest.some(other => (other.after ?? []).includes(step.name))) continue
+          if (rest.some(other => (other.after ?? []).includes(step))) continue
           const still = yield* broken(rest)
           if (Option.isSome(still)) return yield* shrunk(still.value)
         }
@@ -489,7 +496,8 @@ export const walkEffect = <World, Name extends string, E, R>(
 /** One step of an `AsyncScenario`: a send, an exchange, a transaction, awaited. */
 export interface AsyncStep<World, Name extends string> {
   readonly name: Name
-  readonly after?: ReadonlyArray<NoInfer<Name>>
+  /** The steps of the scenario that must have run before this one. */
+  readonly after?: ReadonlyArray<AsyncStep<World, NoInfer<Name>>>
   readonly run: (world: World) => Promise<void>
 }
 
@@ -515,8 +523,24 @@ export interface AsyncScenario<World, Name extends string> {
 export const walkAsync = async <World, Name extends string>(
   scenario: AsyncScenario<World, Name>,
   options?: WalkOptions,
-): Promise<WalkResult<Name>> =>
-  Effect.runPromise(
+): Promise<WalkResult<Name>> => {
+  type Converted = EffectStep<World, Name, unknown, never>
+  const converted = new Map<AsyncStep<World, Name>, Converted>()
+  /** One effectful step per async step, so `after` keeps pointing at the same step. */
+  const convert = (step: AsyncStep<World, Name>): Converted => {
+    const found = converted.get(step)
+    if (found !== undefined) return found
+    const after: Array<Converted> = []
+    const made: Converted = {
+      name: step.name,
+      after,
+      run: world => Effect.tryPromise({ try: () => step.run(world), catch: cause => cause }),
+    }
+    converted.set(step, made)
+    for (const dependency of step.after ?? []) after.push(convert(dependency))
+    return made
+  }
+  return Effect.runPromise(
     walkEffect<World, Name, unknown, never>(
       {
         initial: Effect.acquireRelease(
@@ -526,17 +550,14 @@ export const walkAsync = async <World, Name extends string>(
               ? Effect.void
               : Effect.promise(() => scenario.finish!(world)).pipe(Effect.ignore),
         ),
-        steps: scenario.steps.map(step => ({
-          name: step.name,
-          ...(step.after === undefined ? {} : { after: step.after }),
-          run: world => Effect.tryPromise({ try: () => step.run(world), catch: cause => cause }),
-        })),
+        steps: scenario.steps.map(convert),
         holds: (world, ran) =>
           Effect.tryPromise({ try: () => scenario.holds(world, ran), catch: cause => cause }),
       },
       options,
     ),
   )
+}
 
 /**
  * A walk run for one obligation, and what it found. `answer` is set only by a
@@ -584,8 +605,9 @@ export const discharge = <Name extends string, Over extends string, State, StepN
   scenario: Scenario<State, StepName, NoInfer<Over>>,
   options?: WalkOptions,
 ): Discharge<Name> => {
+  type S = Step<State, StepName, NoInfer<Over>>
   const available = [...scenario.steps]
-  const matched: Array<StepName> = []
+  const matched: Array<S> = []
   for (const needed of obligation.over) {
     const at = available.findIndex(step => step.of === needed)
     if (at < 0) {
@@ -593,7 +615,7 @@ export const discharge = <Name extends string, Over extends string, State, StepN
         `[metakit] Temporal.discharge: obligation "${obligation.name}" is over ${obligation.over.join(', ')}, but the scenario has too few steps of "${needed}"`,
       )
     }
-    matched.push(available[at]!.name)
+    matched.push(available[at]!)
     available.splice(at, 1)
   }
   if (!obligation.eitherOrder)
@@ -603,15 +625,14 @@ export const discharge = <Name extends string, Over extends string, State, StepN
   if (first === undefined || second === undefined || matched.length !== 2) {
     throw new Error(`[metakit] Temporal.discharge: "${obligation.name}" must name two occurrences`)
   }
-  const byName = new Map(scenario.steps.map(step => [step.name, step]))
-  const canPrecede = (before: StepName, after: StepName): boolean => {
-    const seen = new Set<StepName>()
-    const pending = [before]
-    for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
-      if (name === after) return false
-      if (seen.has(name)) continue
-      seen.add(name)
-      for (const dependency of byName.get(name)?.after ?? []) pending.push(dependency)
+  const canPrecede = (before: S, after: S): boolean => {
+    const seen = new Set<object>()
+    const pending: Array<Step<State, StepName, string>> = [before]
+    for (let step = pending.pop(); step !== undefined; step = pending.pop()) {
+      if (step === after) return false
+      if (seen.has(step)) continue
+      seen.add(step)
+      pending.push(...(step.after ?? []))
     }
     return true
   }
@@ -620,7 +641,7 @@ export const discharge = <Name extends string, Over extends string, State, StepN
     forward: OrderCoverage
     reverse: OrderCoverage
   } = {
-    steps: [first, second],
+    steps: [first.name, second.name],
     forward: canPrecede(first, second) ? 'unsampled' : 'causally-forbidden',
     reverse: canPrecede(second, first) ? 'unsampled' : 'causally-forbidden',
   }
@@ -635,12 +656,21 @@ export const discharge = <Name extends string, Over extends string, State, StepN
     ['reverse', second, first],
   ] as const) {
     if (coverage[direction] === 'causally-forbidden') continue
-    const steps = scenario.steps.map(step =>
-      step.name === after ? { ...step, after: [...(step.after ?? []), before] } : step,
-    )
+    // Each step is copied so `after` can point at the copies; the one forced to wait gains `before`.
+    const copies = new Map<
+      Step<State, StepName, string>,
+      S & { readonly after: Array<Step<State, StepName, string>> }
+    >(scenario.steps.map(step => [step, { ...step, after: [] }]))
+    for (const [step, copy] of copies) {
+      for (const dependency of step.after ?? []) {
+        copy.after.push(copies.get(dependency) ?? dependency)
+      }
+      if (step === after) copy.after.push(copies.get(before)!)
+    }
+    const steps = [...copies.values()]
     const result = walk({ ...scenario, steps }, { seed, runs: 1 })
     if (WalkResult.$is('Broken')(result)) {
-      if (result.interleaving.includes(after)) coverage[direction] = 'observed'
+      if (result.interleaving.includes(after.name)) coverage[direction] = 'observed'
       return { obligation: obligation.name, result, coverage }
     }
     coverage[direction] = 'observed'
@@ -935,46 +965,40 @@ export const report = (...evidence: ReadonlyArray<Evidence>): ObligationReport =
   }
 }
 
-/** Typed obligation/discharge factory for an application-defined protocol. */
-export interface Protocol<Names extends string> {
-  readonly names: ReadonlyArray<Names>
-  readonly obligation: <const Name extends Names, const Over extends string>(declared: {
-    readonly name: Name
-    readonly over: ReadonlyArray<Over>
-    readonly shows: string
-  }) => WalkObligation<Name, Over>
-  readonly discharge: <Name extends Names, Over extends string, State, StepName extends string>(
-    obligation: WalkObligation<Name, Over>,
-    scenario: Scenario<State, StepName, NoInfer<Over>>,
+/** `discharge` for the obligations of one application-defined protocol. */
+export interface Protocol<Owed extends WalkObligation> {
+  readonly names: ReadonlyArray<Owed['name']>
+  readonly discharge: <Taken extends Owed, State, StepName extends string>(
+    obligation: Taken,
+    scenario: Scenario<State, StepName, NoInfer<Taken['over'][number]>>,
     options?: WalkOptions,
-  ) => Discharge<Name>
+  ) => Discharge<Taken['name']>
 }
 
 /**
- * Define a typed protocol whose `obligation` and `discharge` only accept the
- * declared `names`, so an unknown obligation name fails to compile and throws
- * at runtime.
+ * Define a protocol from its obligations (`obligation(...)`), so `discharge`
+ * accepts only those: another obligation is a type error, and throws when it
+ * is passed anyway.
  */
-export const protocol = <const Names extends string>(
-  names: ReadonlyArray<Names>,
-): Protocol<Names> => {
-  const allowed = new Set<string>(names)
-  const check = (name: string, where: string): void => {
-    if (!allowed.has(name)) {
+export const protocol = <const Owed extends ReadonlyArray<WalkObligation>>(
+  owed: Owed,
+): Protocol<Owed[number]> => ({
+  names: owed.map(({ name }) => name),
+  discharge: (taken, scenario, options) => {
+    if (!owed.includes(taken)) {
       throw new Error(
-        `[metakit] Temporal.protocol.${where}: "${name}" is not in protocol [${names.join(', ')}]`,
+        `[metakit] Temporal.protocol.discharge: obligation "${taken.name}" is not in the protocol [${owed.map(({ name }) => name).join(', ')}]`,
       )
     }
-  }
-  return {
-    names,
-    obligation: declared => {
-      check(declared.name, 'obligation')
-      return obligation(declared)
-    },
-    discharge: (ob, scenario, options) => {
-      check(ob.name, 'discharge')
-      return discharge(ob, scenario, options)
-    },
-  }
-}
+    return discharge(taken, scenario, options)
+  },
+})
+
+/**
+ * A `Discharge` of `obligation` written by hand, for a walk run some other way
+ * (`@doeixd/metakit/pairs` makes its own).
+ */
+export const discharged = <const Name extends string, Over extends string>(
+  obligation: WalkObligation<Name, Over>,
+  found: Omit<Discharge, 'obligation'>,
+): Discharge<Name> => ({ obligation: obligation.name, ...found })

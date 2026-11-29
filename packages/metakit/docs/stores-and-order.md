@@ -173,13 +173,20 @@ const reply =
   (page: Page): Page =>
     request < page.latest ? page : { shown: balance, latest: request }
 
+const sendFirst: Temporal.Step<Page, string> = { name: 'send first', run: page => page }
+const sendSecond: Temporal.Step<Page, string> = {
+  name: 'send second',
+  after: [sendFirst],
+  run: page => page,
+}
+
 const twoDeposits: Temporal.Scenario<Page, string, 'Deposit'> = {
   initial: () => ({ shown: 0, latest: 0 }),
   steps: [
-    { name: 'send first', run: page => page },
-    { name: 'send second', after: ['send first'], run: page => page },
-    { name: 'reply first', of: 'Deposit', after: ['send first'], run: reply(1, 10) },
-    { name: 'reply second', of: 'Deposit', after: ['send second'], run: reply(2, 30) },
+    sendFirst,
+    sendSecond,
+    { name: 'reply first', of: 'Deposit', after: [sendFirst], run: reply(1, 10) },
+    { name: 'reply second', of: 'Deposit', after: [sendSecond], run: reply(2, 30) },
   ],
   holds: (page, ran) =>
     ran.includes('reply second') && page.shown !== 30
@@ -192,7 +199,7 @@ const discharges = deposits === undefined ? [] : [Temporal.discharge(deposits, t
 // Held over 202 runs, with both orders of reply first and reply second observed.
 ```
 
-`after` names the steps that must run first. `holds` receives the names of the steps run so far and returns a reason if the property fails. `of` matches the replies to the transitions in the obligation. `Temporal.discharge` picks the first distinct matching occurrences in the scenario and tries each feasible direction before its seeded walk.
+`after` lists the steps, as values, that must run first; a step that is not in the scenario is refused when it is walked. `holds` receives the names of the steps run so far and returns a reason if the property fails. `of` matches the replies to the transitions in the obligation. `Temporal.discharge` picks the first distinct matching occurrences in the scenario and tries each feasible direction before its seeded walk.
 
 `Held` means every tried order passed. `coverage` names the matched steps and marks each direction as `observed`, `causally-forbidden`, or `unsampled`. A generated pair stays open when an `after` dependency prevents one direction.
 

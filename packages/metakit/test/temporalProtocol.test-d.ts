@@ -1,18 +1,36 @@
+import { Option } from 'effect'
+import { expectTypeOf } from 'vitest'
 import * as Temporal from '../src/temporal.js'
 
-const Proto = Temporal.protocol(['expire-vs-restore'] as const)
-
-// Positive: declared name compiles.
-export const valid = Proto.obligation({
+const expireVsRestore = Temporal.obligation({
   name: 'expire-vs-restore',
-  over: ['ExpireUndo', 'Restore'] as const,
+  over: ['ExpireUndo', 'Restore'],
   shows: 'valid protocol obligation',
 })
-
-// Negative: unknown name fails to compile.
-export const invalid = Proto.obligation({
-  // @ts-expect-error Type '"unknown-name"' is not assignable to type '"expire-vs-restore"'.
-  name: 'unknown-name',
-  over: ['ExpireUndo'] as const,
-  shows: 'unknown',
+const elsewhere = Temporal.obligation({
+  name: 'elsewhere',
+  over: ['ExpireUndo'],
+  shows: 'not in the protocol',
 })
+const Proto = Temporal.protocol([expireVsRestore])
+
+const scenario: Temporal.Scenario<number, 'expire', 'ExpireUndo' | 'Restore'> = {
+  initial: () => 0,
+  steps: [{ name: 'expire', of: 'ExpireUndo', run: n => n }],
+  holds: () => Option.none(),
+}
+
+// The protocol's names come from its obligations.
+expectTypeOf(Proto.names).toEqualTypeOf<ReadonlyArray<'expire-vs-restore'>>()
+// A discharge of the protocol's obligation names it.
+expectTypeOf(
+  Proto.discharge(expireVsRestore, scenario).obligation,
+).toEqualTypeOf<'expire-vs-restore'>()
+// @ts-expect-error an obligation the protocol was not made from
+Proto.discharge(elsewhere, scenario)
+
+// A hand-written discharge is made from the obligation and names it.
+expectTypeOf(
+  Temporal.discharged(expireVsRestore, { result: Temporal.WalkResult.Held({ seed: 1, runs: 1 }) })
+    .obligation,
+).toEqualTypeOf<'expire-vs-restore'>()

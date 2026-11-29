@@ -3,6 +3,7 @@ const file = '../src/temporal.ts'
 const store = '../src/store.ts'
 const proveMachine = '../src/prove/machine.ts'
 const tests = ['packages/metakit/test/temporal.test.ts']
+const protocolTests = ['packages/metakit/test/temporalProtocol.test.ts']
 
 // `all`: `walk` and `walkAsync` repeat these lines, and a mutation breaks both.
 const mutation = (name: string, find: string, replace: string, at = file, all = false) => ({
@@ -130,8 +131,8 @@ export default [
   ),
   mutation(
     'a step runs before one it waits on',
-    'const ready = waiting.filter(step => (step.after ?? []).every(name => ran.has(name)))',
-    'const ready = waiting',
+    '(step.after ?? []).every(dependency => ran.has(dependency)),',
+    'true,',
     file,
     true,
   ),
@@ -144,7 +145,7 @@ export default [
   ),
   mutation(
     'shrinking drops a step another waits on',
-    'if (rest.some(other => (other.after ?? []).includes(step.name))) continue',
+    'if (rest.some(other => (other.after ?? []).includes(step))) continue',
     '',
     file,
     true,
@@ -165,4 +166,42 @@ export default [
     'if (false) {',
   ),
   mutation('one step of a transition covers a pair of it', '    available.splice(at, 1)\n', ''),
+  mutation(
+    'a step waiting on a step outside the scenario is run anyway',
+    '(step.after ?? []).find(dependency => !own.has(dependency))',
+    'undefined',
+    file,
+    true,
+  ),
+  mutation(
+    'a forced order keeps the original steps in `after`, which are no steps of the copied scenario',
+    'copy.after.push(copies.get(dependency) ?? dependency)',
+    'copy.after.push(dependency)',
+  ),
+  mutation(
+    'an async step is converted again for each step waiting on it',
+    'if (found !== undefined) return found',
+    '',
+  ),
+  mutation(
+    'an async step loses the steps it waits on',
+    'for (const dependency of step.after ?? []) after.push(convert(dependency))',
+    '',
+  ),
+  {
+    name: 'a protocol discharges an obligation it was not made from',
+    edits: [{ file, find: 'if (!owed.includes(taken)) {', replace: 'if (false) {' }],
+    tests: protocolTests,
+  },
+  {
+    name: 'a hand-written discharge names no obligation',
+    edits: [
+      {
+        file,
+        find: '({ obligation: obligation.name, ...found })',
+        replace: "({ obligation: '', ...found })",
+      },
+    ],
+    tests: protocolTests,
+  },
 ]

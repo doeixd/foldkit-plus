@@ -4,6 +4,7 @@ import { coreOps } from '@doeixd/metakit/build'
 import { checkOpSoundness } from '@doeixd/metakit/conformance'
 import type { DrizzleRelation } from '@doeixd/metakit/drizzle'
 import { withAllowlist } from '@doeixd/metakit/interpreter'
+import { Definition } from '@doeixd/metakit/tooling'
 import * as Operation from '@doeixd/metakit/operation'
 import { toWhere } from '@doeixd/metakit/sql'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
@@ -50,3 +51,9 @@ const relation: DrizzleRelation = { table, foreignKey: column, key: [column] }
 const byName: DrizzleRelation = { table, foreignKey: 'owner' }
 void relation
 void byName
+
+// A definition builds on the entries earlier definitions returned.
+const balance = Definition.expr('balance', $.row.amount)
+Definition.expr('allowed', Ord.gt($.row.amount, 0), { dependsOn: [balance] })
+// @ts-expect-error an id is not an entry
+Definition.expr('allowed', Ord.gt($.row.amount, 0), { dependsOn: ['balance'] })

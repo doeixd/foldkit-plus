@@ -54,4 +54,48 @@ export default [
     ],
     tests: ['packages/metakit/test/graph.test.ts'],
   },
+  {
+    name: 'a Model address keeps only the first segment of its path',
+    edits: [
+      {
+        file: '../src/graph/structure.ts',
+        find: 'modelAddress(path.segments)',
+        replace: 'modelAddress(path.segments.slice(0, 1))',
+      },
+    ],
+    tests: ['packages/metakit/test/graph.test.ts', 'packages/metakit/test/graph-overlaps.test.ts'],
+  },
+  {
+    name: 'a row address drops the field path',
+    edits: [
+      {
+        file: '../src/graph/structure.ts',
+        find: '  entity,\n  segments: path.segments,',
+        replace: '  entity,\n  segments: [],',
+      },
+    ],
+    tests: ['packages/metakit/test/graph.test.ts', 'packages/metakit/test/graph-overlaps.test.ts'],
+  },
+  {
+    name: 'a definition forgets the entries it builds on',
+    edits: [
+      {
+        file: '../src/tooling.ts',
+        find: '(options?.dependsOn ?? []).map(({ id }) => id)',
+        replace: '[]',
+      },
+    ],
+    tests: ['packages/metakit/test/tooling.test.ts'],
+  },
+  {
+    name: 'a definition names the entries it builds on by their origin',
+    edits: [
+      {
+        file: '../src/tooling.ts',
+        find: '(options?.dependsOn ?? []).map(({ id }) => id)',
+        replace: "(options?.dependsOn ?? []).map(() => 'Account.available')",
+      },
+    ],
+    tests: ['packages/metakit/test/tooling.test.ts'],
+  },
 ]

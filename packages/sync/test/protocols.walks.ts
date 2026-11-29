@@ -245,7 +245,7 @@ const closing = (
   ...steps,
   {
     name: FINAL,
-    after: steps.map(step => step.name),
+    after: steps,
     run: async world => {
       for (const id of ['A', 'B', 'A'] as const) await synchronize(world, id, 'none')
     },
@@ -254,10 +254,16 @@ const closing = (
 
 type StepName = string
 
-const submits = (id: 'A' | 'B'): ReadonlyArray<Temporal.AsyncStep<World, StepName>> => [
-  { name: `submit:${id}1`, run: world => submit(world, id, `${id}1`) },
-  { name: `submit:${id}2`, after: [`submit:${id}1`], run: world => submit(world, id, `${id}2`) },
-]
+const submits = (id: 'A' | 'B'): ReadonlyArray<Temporal.AsyncStep<World, StepName>> => {
+  const first: Temporal.AsyncStep<World, StepName> = {
+    name: `submit:${id}1`,
+    run: world => submit(world, id, `${id}1`),
+  }
+  return [
+    first,
+    { name: `submit:${id}2`, after: [first], run: world => submit(world, id, `${id}2`) },
+  ]
+}
 
 const syncs = (id: 'A' | 'B'): ReadonlyArray<Temporal.AsyncStep<World, StepName>> => [
   { name: `sync:${id}`, run: world => synchronize(world, id, 'none') },
@@ -294,12 +300,13 @@ export const reconnect = (options?: Temporal.WalkOptions) =>
  * cursor with its own pending operations over it, and once both have heard
  * everything they hold one document, with every Message in it once.
  */
-export const twoTabs = (options?: Temporal.WalkOptions) =>
-  Temporal.walkAsync<World, StepName>(
+export const twoTabs = (options?: Temporal.WalkOptions) => {
+  const submitsA = submits('A')
+  return Temporal.walkAsync<World, StepName>(
     {
       initial: openWorld,
       steps: closing([
-        ...submits('A'),
+        ...submitsA,
         ...submits('B'),
         ...syncs('A'),
         ...syncs('B'),
@@ -312,7 +319,7 @@ export const twoTabs = (options?: Temporal.WalkOptions) =>
         // A Message submitted while an exchange is out stays pending over whatever B committed.
         {
           name: 'submit:A3 and A4 while A exchanges',
-          after: ['submit:A2'],
+          after: submitsA.slice(-1),
           run: async world => {
             world.meanwhile = async () => {
               await submit(world, 'A', 'A3')
@@ -339,6 +346,7 @@ export const twoTabs = (options?: Temporal.WalkOptions) =>
     },
     options,
   )
+}
 
 /**
  * The server loses its history and starts another, shorter than the replica's

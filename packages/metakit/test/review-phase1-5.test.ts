@@ -248,7 +248,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     await expect(
       Temporal.walkAsync({
         initial: async () => 0,
-        steps: [{ name: 'a', after: ['missing' as 'a'], run: async () => {} }],
+        steps: [{ name: 'a', after: [{ name: 'a', run: async () => {} }], run: async () => {} }],
         holds: async () => Option.none(),
       }),
     ).rejects.toThrow(/which is no step/)

@@ -222,7 +222,7 @@ const settling = (
   ...steps,
   {
     name: FINAL,
-    after: steps.map(step => step.name),
+    after: steps,
     run: async world => {
       for (const id of ['A', 'B', 'A'] as const) await synchronize(world, id)
     },
@@ -326,24 +326,32 @@ export const walkRedelivery = async (
   // A todo the Message acts on: the base list's, or a new one for the Messages that add.
   const message = messageOf(tag, tag === 'SubmittedTodo' || tag === 'RestoredTodo' ? 'n1' : 'a', 0)
   const expected = await once(message)
+  const submitted: Temporal.AsyncStep<World, string> = {
+    name: 'submit',
+    run: world => submit(world, 'A', message),
+  }
+  const exchanged: Temporal.AsyncStep<World, string> = {
+    name: 'exchange',
+    run: world => synchronize(world, 'A'),
+  }
   return Temporal.walkAsync<World, string>(
     {
       initial: openWorld,
       steps: settling([
-        { name: 'submit', run: world => submit(world, 'A', message) },
+        submitted,
         ...(copy === 'harmless'
           ? [
               {
                 name: 'submit again',
-                after: ['submit'],
+                after: [submitted],
                 run: (world: World) => submit(world, 'A', message),
               },
             ]
           : []),
-        { name: 'exchange', run: world => synchronize(world, 'A') },
+        exchanged,
         {
           name: 'the answer arrives again',
-          after: ['exchange'],
+          after: [exchanged],
           run: world => synchronize(world, 'A', true),
         },
       ]),

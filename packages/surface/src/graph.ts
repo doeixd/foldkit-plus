@@ -24,6 +24,7 @@ import {
   type RowToModelLink,
   type WriterNode,
 } from '@doeixd/metakit/graph'
+import { Path } from '@doeixd/metakit'
 import { covers as pathCovers } from '@doeixd/metakit/graph/match'
 import type { Contract, Finding, Module } from './index.js'
 import { labelOf, pathText, tableCell } from './text.js'
@@ -192,7 +193,9 @@ interface Assembled {
 }
 
 const toAddress = (at: Located): PathAddress =>
-  at.space === 'model' ? modelPath(at.path) : rowPath(at.path[0] ?? '', at.path.slice(1))
+  at.space === 'model'
+    ? modelPath(Path.make(at.path))
+    : rowPath(at.path[0] ?? '', Path.make(at.path.slice(1)))
 
 const addressToPath = (address: PathAddress): ReadonlyArray<string> =>
   address.kind === 'model' ? address.segments : [address.entity, ...address.segments]
@@ -285,7 +288,7 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
       const existing = surfaceReadersMap.get(label) ?? []
       const edges: Array<PathEdge> = [
         ...existing,
-        ...contract.observes.map(path => knownEdge(modelPath(path), 'declared')),
+        ...contract.observes.map(path => knownEdge(modelPath(Path.make(path)), 'declared')),
       ]
       if (contract.unnamed === true || contract.observes.length === 0) {
         edges.push(unknownEdge())
@@ -349,8 +352,8 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
         if (seenLinks.has(linkKey)) continue
         seenLinks.add(linkKey)
         links.push({
-          row: rowPath(entity, []),
-          model: modelPath(owned),
+          row: rowPath(entity, Path.root()),
+          model: modelPath(Path.make(owned)),
           knowledge: 'declared',
         })
       }
@@ -410,7 +413,7 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
       depWritersMap.set(id, {
         id,
         kind: 'transition',
-        writes: [...paths.values()].map(path => knownEdge(modelPath(path), 'derived')),
+        writes: [...paths.values()].map(path => knownEdge(modelPath(Path.make(path)), 'derived')),
       })
     }
   }

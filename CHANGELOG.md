@@ -9,6 +9,9 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/temporal`: a step's `after` (in `Step`, `EffectStep` and `AsyncStep`) lists the steps themselves in place of their names. Give each step a name in a `const` and write `after: [send]` in place of `after: ['send']`; a step that is not one of the scenario's steps is refused when the scenario is walked. `Temporal.protocol` takes the obligations in place of their names (`protocol([expireVsRestore])`) and its `discharge` accepts only those, and `protocol.obligation` is gone: make the obligation with `Temporal.obligation({ name, shows, over })`. `Temporal.discharged(obligation, { result })` writes a `Discharge` by hand in place of an object literal naming the obligation.
+- `@doeixd/metakit/graph`: `modelPath(path)` and `rowPath(entity, path)` take a `Path` in place of a list of segments. Write `modelPath(Path.forSchema(Model).todos)` in place of `modelPath(['todos'])`, and `Path.make(segments)` where the segments are data you hold.
+- `@doeixd/metakit/tooling`: `DefinitionOptions.dependsOn` takes the entries `Definition.expr` and `Definition.transition` returned in place of their ids. Name each earlier definition in a `const` and write `dependsOn: [available]`. A raw `DefinitionEntry` still holds ids, so a decoded index can still hold a cycle and report it.
 - `@doeixd/metakit/syntax`: `grammar.validate(steps, requiredTerminal?)` returns a synchronous `Result`. Use `Result.match` to handle the final state or `GrammarViolationError` in place of yielding or running an Effect.
 - `@doeixd/metakit/language`: `Language.readiness(expr, target)` returns the report synchronously. Use its return value directly in place of yielding or running it as an Effect.
 - `@doeixd/metakit/language`: call `Language.compose(a, b)` directly in place of running it as an Effect. Catch `LanguageConflictError` at construction if you need to handle a conflict.

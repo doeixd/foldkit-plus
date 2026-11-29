@@ -12,7 +12,7 @@ export default [
   ),
   mutation(
     'the deterministic pair trials do not enforce the direction',
-    '{ ...step, after: [...(step.after ?? []), before] }',
-    'step',
+    'if (step === after) copy.after.push(copies.get(before)!)',
+    '',
   ),
 ]

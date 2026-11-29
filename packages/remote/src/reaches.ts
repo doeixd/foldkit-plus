@@ -2,6 +2,7 @@
 import { Match, Option, Schema } from 'effect'
 import { defineTaggedUnion } from 'foldkit/schema'
 import { Footprint, Query as Body, Write, dependenciesOf, type AnyWrite } from 'foldkit-entity'
+import { Path } from '@doeixd/metakit'
 import { build as buildGraph, knownEdge, rowPath, type PathEdge } from '@doeixd/metakit/graph'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { QueryDescriptor } from './query.js'
@@ -42,6 +43,13 @@ const entityNamespace = () => {
   }
 }
 
+/** The edge for the field `key` of the row set `namespace`. */
+const rowEdge = (
+  namespace: string,
+  key: string,
+  knowledge: 'declared' | 'derived' = 'derived',
+): PathEdge => knownEdge(rowPath(namespace, Path.make([key])), knowledge)
+
 /**
  * What `write` may write as `@doeixd/metakit/graph` row edges, or `undefined` when no
  * declaration says (`Mutation.make` or `Footprint.unknown`).
@@ -52,16 +60,14 @@ const writeEdgesOf = (
 ): ReadonlyArray<PathEdge> | undefined => {
   const declared = isMutation(write) ? write.write : write
   if (declared !== undefined) {
-    return Write.writes(declared).map(member =>
-      knownEdge(rowPath(nsOf(member.owner), [member.key]), 'derived'),
-    )
+    return Write.writes(declared).map(member => rowEdge(nsOf(member.owner), member.key))
   }
   const touched = isMutation(write) ? write.footprint : undefined
   if (touched === undefined) return undefined
   const entityNs = nsOf(touched.entity)
   return Footprint.$match(touched.footprint, {
-    Derived: ({ writes }) => writes.map(key => knownEdge(rowPath(entityNs, [key]), 'derived')),
-    Declared: ({ writes }) => writes.map(key => knownEdge(rowPath(entityNs, [key]), 'declared')),
+    Derived: ({ writes }) => writes.map(key => rowEdge(entityNs, key)),
+    Declared: ({ writes }) => writes.map(key => rowEdge(entityNs, key, 'declared')),
     Unknown: () => undefined,
   })
 }
@@ -82,35 +88,31 @@ export const reaches = (
   if (writeEdges === undefined) return Reach.Unknown({ why: 'Handler' })
   if (query.body === undefined) return Reach.Unknown({ why: 'NoBody' })
   const read = Body.dependencies(query.body)
-  const readEdges: Array<PathEdge> = read.fields.map(field =>
-    knownEdge(rowPath(nsOf(field.owner), [field.key]), 'derived'),
-  )
+  const readEdges: Array<PathEdge> = read.fields.map(field => rowEdge(nsOf(field.owner), field.key))
   for (const reach of read.reaches) {
     Match.value(reach).pipe(
       Match.tagsExhaustive({
         Path: path => {
-          readEdges.push(knownEdge(rowPath(nsOf(path.field.owner), [path.field.key]), 'derived'))
+          readEdges.push(rowEdge(nsOf(path.field.owner), path.field.key))
           for (const relation of path.via) {
-            readEdges.push(knownEdge(rowPath(nsOf(relation.owner), [relation.key]), 'derived'))
+            readEdges.push(rowEdge(nsOf(relation.owner), relation.key))
           }
         },
         Exists: exists => {
-          readEdges.push(
-            knownEdge(rowPath(nsOf(exists.relation.owner), [exists.relation.key]), 'derived'),
-          )
+          readEdges.push(rowEdge(nsOf(exists.relation.owner), exists.relation.key))
           for (const relation of exists.via) {
-            readEdges.push(knownEdge(rowPath(nsOf(relation.owner), [relation.key]), 'derived'))
+            readEdges.push(rowEdge(nsOf(relation.owner), relation.key))
           }
           if (Option.isSome(exists.where)) {
             for (const field of dependenciesOf(exists.where.value).fields) {
-              readEdges.push(knownEdge(rowPath(nsOf(field.owner), [field.key]), 'derived'))
+              readEdges.push(rowEdge(nsOf(field.owner), field.key))
             }
           }
         },
         ViewerPath: path => {
-          readEdges.push(knownEdge(rowPath(nsOf(path.field.owner), [path.field.key]), 'derived'))
+          readEdges.push(rowEdge(nsOf(path.field.owner), path.field.key))
           for (const relation of path.via) {
-            readEdges.push(knownEdge(rowPath(nsOf(relation.owner), [relation.key]), 'derived'))
+            readEdges.push(rowEdge(nsOf(relation.owner), relation.key))
           }
         },
       }),

@@ -12,7 +12,7 @@ import { minimizePaths } from './graph/match.js'
 import {
   build,
   knownEdge,
-  modelPath,
+  modelAddress,
   unknownEdge,
   type DependencyGraph,
   type PathEdge,
@@ -90,7 +90,7 @@ export const analyze = <
       const readEdges: Array<PathEdge> = []
       for (const segs of r.value) {
         modelPaths.push(segs)
-        readEdges.push(knownEdge(modelPath(segs), 'derived'))
+        readEdges.push(knownEdge(modelAddress(segs), 'derived'))
       }
       readers.push({ id, kind: 'binding', reads: readEdges })
     }
@@ -110,14 +110,14 @@ export const analyze = <
         if (segs[0] === 'state') {
           const modelSegs = segs.slice(1)
           modelPaths.push(modelSegs)
-          readEdges.push(knownEdge(modelPath(modelSegs), 'derived'))
+          readEdges.push(knownEdge(modelAddress(modelSegs), 'derived'))
         }
       }
     }
     const writeEdges: Array<PathEdge> = []
     for (const w of fp.writes) {
       modelPaths.push(w)
-      writeEdges.push(knownEdge(modelPath(w), 'derived'))
+      writeEdges.push(knownEdge(modelAddress(w), 'derived'))
     }
     writers.push({ id: typedTag, kind: 'transition', writes: writeEdges, reads: readEdges })
   }

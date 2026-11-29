@@ -41,7 +41,8 @@ export interface SourceOrigin {
 }
 
 export interface DefinitionOptions {
-  readonly dependsOn?: ReadonlyArray<DeclarationId>
+  /** The definitions this one builds on: the entries `Definition.expr` and `Definition.transition` returned. */
+  readonly dependsOn?: ReadonlyArray<DefinitionEntry>
   readonly origin?: SourceOrigin
   readonly description?: string
 }
@@ -64,6 +65,9 @@ export type DefinitionEntry =
       readonly description: Option.Option<string>
     }
 
+const idsOf = (options: DefinitionOptions | undefined): ReadonlyArray<DeclarationId> =>
+  (options?.dependsOn ?? []).map(({ id }) => id)
+
 /** Constructors for named MetaKit definitions indexed by `SemanticIndex`. */
 export const Definition = {
   expr: (
@@ -74,7 +78,7 @@ export const Definition = {
     _tag: 'Expr',
     id,
     expr,
-    dependsOn: options?.dependsOn ?? [],
+    dependsOn: idsOf(options),
     origin: Option.fromUndefinedOr(options?.origin),
     description: Option.fromUndefinedOr(options?.description),
   }),
@@ -86,7 +90,7 @@ export const Definition = {
     _tag: 'Transition',
     id,
     transition: transition as unknown as Transition.Transition<never, never, unknown, unknown>,
-    dependsOn: options?.dependsOn ?? [],
+    dependsOn: idsOf(options),
     origin: Option.fromUndefinedOr(options?.origin),
     description: Option.fromUndefinedOr(options?.description),
   }),

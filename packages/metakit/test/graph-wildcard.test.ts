@@ -3,7 +3,7 @@ import { Path } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
 import { minimizePaths, pathsOverlap } from '@doeixd/metakit/graph/match'
 
-const model = (segments: ReadonlyArray<string>) => Graph.modelPath(segments)
+const model = (segments: ReadonlyArray<string>) => Graph.modelPath(Path.make(segments))
 const idOf = (segments: ReadonlyArray<string>) => segments.join('.')
 const writer = (segments: ReadonlyArray<string>) => ({
   id: idOf(segments),

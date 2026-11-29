@@ -153,7 +153,7 @@ export const tabWriters = (options?: Temporal.WalkOptions) => {
         ...steps,
         {
           name: FINAL,
-          after: steps.map(step => step.name),
+          after: steps,
           run: async world => {
             for (const writer of writers) await reload(world, writer)
           },

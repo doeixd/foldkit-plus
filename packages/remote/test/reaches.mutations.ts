@@ -8,8 +8,7 @@
  */
 const file = '../src/reaches.ts'
 const tests = ['packages/remote/test/reaches.test.ts']
-const edge = (owner: string, key: string) =>
-  `knownEdge(rowPath(nsOf(${owner}), [${key}]), 'derived')`
+const edge = (owner: string, key: string) => `rowEdge(nsOf(${owner}), ${key})`
 
 export default [
   {
@@ -17,7 +16,7 @@ export default [
     edits: [
       {
         file,
-        find: `const readEdges: Array<PathEdge> = read.fields.map(field =>\n    ${edge('field.owner', 'field.key')},\n  )`,
+        find: `const readEdges: Array<PathEdge> = read.fields.map(field => ${edge('field.owner', 'field.key')})`,
         replace: 'const readEdges: Array<PathEdge> = []',
       },
     ],
@@ -50,7 +49,7 @@ export default [
     edits: [
       {
         file,
-        find: `          readEdges.push(\n            ${edge('exists.relation.owner', 'exists.relation.key')},\n          )\n`,
+        find: `          readEdges.push(${edge('exists.relation.owner', 'exists.relation.key')})\n`,
         replace: '',
       },
     ],
@@ -168,15 +167,15 @@ export default [
     edits: [
       {
         file,
-        find: "Derived: ({ writes }) => writes.map(key => knownEdge(rowPath(entityNs, [key]), 'derived')),",
+        find: 'Derived: ({ writes }) => writes.map(key => rowEdge(entityNs, key)),',
         replace:
-          "Derived: ({ reads }: { readonly reads: ReadonlyArray<string> }) => reads.map(key => knownEdge(rowPath(entityNs, [key]), 'derived')),",
+          'Derived: ({ reads }: { readonly reads: ReadonlyArray<string> }) => reads.map(key => rowEdge(entityNs, key)),',
       },
       {
         file,
-        find: "Declared: ({ writes }) => writes.map(key => knownEdge(rowPath(entityNs, [key]), 'declared')),",
+        find: "Declared: ({ writes }) => writes.map(key => rowEdge(entityNs, key, 'declared')),",
         replace:
-          "Declared: ({ reads }: { readonly reads: ReadonlyArray<string> }) => reads.map(key => knownEdge(rowPath(entityNs, [key]), 'declared')),",
+          "Declared: ({ reads }: { readonly reads: ReadonlyArray<string> }) => reads.map(key => rowEdge(entityNs, key, 'declared')),",
       },
     ],
     tests,

@@ -1,5 +1,5 @@
 import { Context, Effect, Option } from 'effect'
-import { Expr } from '@doeixd/metakit'
+import { Expr, Path } from '@doeixd/metakit'
 import {
   build,
   knownEdge,
@@ -123,7 +123,7 @@ export const define =
         kind: 'binding',
         reads: Option.match(reads, {
           onNone: () => [unknownEdge()],
-          onSome: paths => paths.map(path => knownEdge(modelPath(path), 'derived')),
+          onSome: paths => paths.map(path => knownEdge(modelPath(Path.make(path)), 'derived')),
         }),
       })),
     })
@@ -142,7 +142,7 @@ export const define =
                 for (const write of writes) {
                   const affected =
                     write.kind === 'keyed-field' ? [...write.path, '*', write.field] : write.path
-                  for (const id of graph.readersOf(modelPath(affected))) dirty.add(id)
+                  for (const id of graph.readersOf(modelPath(Path.make(affected)))) dirty.add(id)
                 }
                 const evaluated = [...dirty]
                 const patched = evaluated.filter(id => bindings.get(id)!(state))
