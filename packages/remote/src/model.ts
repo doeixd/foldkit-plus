@@ -2252,6 +2252,7 @@ const reduceRemote = (
             message.now,
             earlier,
             applied,
+            Option.getOrUndefined(capabilities.replay),
           )
       const repeated = model.mutations.applied.has(message.requestId)
       const written =

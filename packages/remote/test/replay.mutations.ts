@@ -5,6 +5,7 @@
  */
 const replay = '../src/replay.ts'
 const optimistic = '../src/optimistic.ts'
+const model = '../src/model.ts'
 const ways = '../../metakit/src/ops/ways.ts'
 const tests = ['packages/remote/test/replay.test.ts', 'packages/remote/test/temporal.test.ts']
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -91,5 +92,16 @@ export default [
       },
     ],
     tests: ['packages/remote/test/combineReplay.test.ts'],
+  },
+  {
+    name: 'the Model settles a write without the implementations the domain was given (#683)',
+    edits: [
+      {
+        file: model,
+        find: '            applied,\n            Option.getOrUndefined(capabilities.replay),\n          )',
+        replace: '            applied,\n          )',
+      },
+    ],
+    tests: ['packages/remote/test/combineReplayModel.test.ts'],
   },
 ]

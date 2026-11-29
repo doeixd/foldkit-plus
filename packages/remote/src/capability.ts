@@ -24,7 +24,7 @@ import type {
 } from './index.js'
 import type { applyConnectionEvent, applyEntityEvent, awaitEchoes } from './liveEvents.js'
 import type { Kept } from './kept.js'
-import type { settleReplayed } from './replay.js'
+import type { ReplayOptions, settleReplayed } from './replay.js'
 import type { LiveEvent } from './liveState.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { MutationAnswer, MutationState, NormalizedPatch } from './ledger.js'
@@ -70,6 +70,8 @@ export interface Capabilities {
   bodies: Option.Option<BodyCapability>
   /** Read-after tokens (#544); installed by a Mutation the domain registers, whose answers hold rows to them. */
   readAfter: Option.Option<ReadAfterCapability>
+  /** What replaying a pending `combine` over a newer value needs (`Remote.make`'s `replay`); none replays no combine. */
+  replay: Option.Option<ReplayOptions>
 }
 
 export const noCapabilities = (domain: string): Capabilities => ({
@@ -80,6 +82,7 @@ export const noCapabilities = (domain: string): Capabilities => ({
   keeps: model => model.kept,
   bodies: Option.none(),
   readAfter: Option.none(),
+  replay: Option.none(),
 })
 
 /** Where a declaration holds what it installs on a domain that registers it. */

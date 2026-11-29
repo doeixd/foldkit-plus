@@ -13,6 +13,7 @@ import type { EntryWithoutKeepAlive } from 'foldkit/subscription'
 import { Diagnostics, ModelRef, type Projection, type Surface } from 'foldkit-surface'
 import { RemoteClient, liveEventOf, mutateRemote, type RemoteRpcClient } from './client.js'
 import { madeAsOf } from './queue.js'
+import type { ReplayOptions } from './replay.js'
 import {
   emptyConnection,
   hasNext,
@@ -378,6 +379,15 @@ export const make = <
    */
   readonly operators?: MemoryOperators | undefined
   /**
+   * What replaying a pending custom-operation `combine` write over a newer
+   * server value needs: the page's implementations of the operation, and the
+   * policy under which its `commutative` and `associative` claims apply
+   * (`Expr.RewritePolicy.verified(evidence)`, or `trusted`). Without it, or
+   * without a policy, such a write is never replayed: its field is read
+   * again whenever another value moved it meanwhile.
+   */
+  readonly replay?: ReplayOptions | undefined
+  /**
    * Who reads, as a row (`Remote.ref(User, model.me)`), or none for a
    * visitor: whom a declared write predicts each `Derived.exists` for. The
    * store holds one viewer's values, as it holds one principal's: a change
@@ -406,6 +416,7 @@ export const make = <
   bindDomain(defineRemote(config), config.model, {
     verifyPredictions: config.verifyPredictions,
     operators: config.operators,
+    replay: config.replay,
     viewer: config.viewer,
     budget: config.budget,
     historyWindow: config.historyWindow,
@@ -1025,6 +1036,7 @@ const bindDomain = <
   options: {
     readonly verifyPredictions?: boolean | VerifyPredictions | undefined
     readonly operators?: MemoryOperators | undefined
+    readonly replay?: ReplayOptions | undefined
     readonly viewer?:
       | ((model: AppModel) => Option.Option<{ readonly entity: string; readonly id: string }>)
       | undefined
@@ -1035,7 +1047,7 @@ const bindDomain = <
   const operators = Option.fromUndefinedOr(options.operators)
   const budget = checkedBudget(options.budget)
   const historyWindow = checkedHistoryWindow(options.historyWindow)
-  const bound = bindRemote(definition, ref, operators)
+  const bound = bindRemote(definition, ref, operators, options.replay)
   const capabilities = bound[Capability]
   const verify = verification(options.verifyPredictions, {
     mutations: new Set(definition.registry.mutations.keys()),

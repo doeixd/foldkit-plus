@@ -79,6 +79,7 @@ export * from './derived.js'
 export * from './mutationDescriptor.js'
 export * from './schema.js'
 export * from './optimistic.js'
+export type { ReplayOptions } from './replay.js'
 export {
   Capability,
   Installs,

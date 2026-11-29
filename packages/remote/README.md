@@ -2204,6 +2204,14 @@ carries only the table it was given (`Data.operators`, an `Option`, none for
 the default): what judges a body on the client takes the kernel's for none,
 so a page that only reads keeps none of Entity's expression code.
 
+**A pending custom-operation write replays only where you give its implementation.**
+A write that combines a field with a custom operation (`combines` in a pending
+patch) is replayed over a newer value when its answer lands, instead of the field
+being read again, only if `Remote.make({ ..., replay: { foreign, rewritePolicy } })`
+holds the page's implementations of the operation and a policy that applies its
+`commutative` and `associative` claims (`Expr.RewritePolicy.verified(evidence)`
+or `trusted`). Without either, the field is read again.
+
 **A placement can be checked against the server.** `Remote.make({ ...,
 verifyPredictions: true })` places as usual, and also fetches each list it placed
 what the server said in (an answer, as above, or a read or a live patch, as

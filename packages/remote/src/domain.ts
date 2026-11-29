@@ -77,6 +77,7 @@ import { DerivedBy } from './derived.js'
 import type { MutationStatus } from './ledger.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { OptimisticOperation } from './optimistic.js'
+import type { ReplayOptions } from './replay.js'
 import { deadlineOf, plan, refreshedOf, type Deadline, type PlanOptions } from './plan.js'
 import { RemotePolicy } from './policy.js'
 import { stableStringify } from './query.js'
@@ -1398,10 +1399,12 @@ export const bindRemote = <
   definition: RemoteDescriptor<Entities, Queries, Mutations>,
   ref: ModelRef<AppModel, Store>,
   operators: Option.Option<MemoryOperators>,
+  replay?: ReplayOptions | undefined,
 ): BoundRemote<AppModel, Store, EntityName<Entities[number]>> => {
   const store = ModelRef.focus(ref)
   const name = store.dependency.join('.') || 'remote'
   const capabilities = noCapabilities(name)
+  capabilities.replay = Option.fromUndefinedOr(replay)
   for (const mutation of definition.mutations) mutation[Installs](capabilities)
   for (const query of definition.queries) query[Installs]?.(capabilities)
   return {
