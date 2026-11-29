@@ -1,6 +1,7 @@
 import { Schema } from 'effect'
 import { Num, Path, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Pairs from '@doeixd/metakit/pairs'
 import { expectTypeOf } from 'vitest'
 
 const State = Schema.Struct({ total: Schema.Int })
@@ -40,6 +41,11 @@ Machine.intent(child.transitions.Clear)
 void child.transitions.Ad
 // @ts-expect-error a Transition no machine named has no tag to send
 Machine.intent(Add)
+Pairs.walkPair(child, [child.transitions.Add, child.transitions.Rename])
+// @ts-expect-error a Transition no machine named is not an arm of the machine walked
+Pairs.walkPair(child, [Add, child.transitions.Rename])
+// @ts-expect-error a tag is not an arm
+Pairs.walkPair(child, ['Add', 'Rename'])
 
 // One transition under two tags gives two arms, each with its own name.
 const twice = Machine.make({ state: State, transitions: { Add, Top: Add } })
