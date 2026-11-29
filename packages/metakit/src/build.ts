@@ -15,8 +15,7 @@
  * descriptor of every core operator by id, `coreArity` its argument count and
  * `isCoreOpId` says whether a string names one of them. `rows` builds a `Rows`
  * node carrying the reference reading for evaluation and partial judgement.
- * `fractionBesideInteger` says whether SQL lowering refuses a node for a
- * fraction beside an integer term, for a reader that must refuse as SQL does.
+ * `Facts` exposes what a reader can establish about a term, Schema or value.
  */
 import { isForeign, type AnyOp } from './node.js'
 import { call as callNode, type ExprInput } from './ops/core.js'
@@ -41,7 +40,7 @@ export {
   type ForeignImplementations,
 } from './ops/eval.js'
 export { formatValue } from './ops/format.js'
-export { fractionBesideInteger } from './ops/integerTerm.js'
+export * as Facts from './facts.js'
 export { judgeNode, settleNode, Settled } from './ops/judge.js'
 export { readsOfNode, readsOfTerm } from './ops/reads.js'
 export { coreArity } from './ops/arity.js'

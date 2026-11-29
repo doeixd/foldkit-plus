@@ -9,9 +9,10 @@ import { DOMAIN_ANNOTATION_KEY } from '../domain/annotation.js'
 import { optionInner } from '../path.js'
 
 const FINITE: ReadonlySet<string> = new Set(['effect/schema/isInt', 'effect/schema/isFinite']) // state: a fixed set read once, never written; a second copy builds the same one
+const INT: ReadonlySet<string> = new Set(['effect/schema/isInt']) // state: a fixed set read once, never written
 
 /** Whether one of `checks`, or a check grouped in one, is one of `ids`. */
-export const declares = (
+const declares = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
   ids: ReadonlySet<string>,
 ): boolean =>
@@ -34,6 +35,10 @@ export const present = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
 /** A number Schema that admits neither NaN nor an infinity (`Schema.Int`, `Schema.Finite`). */
 export const isFiniteNumber = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isNumber(ast) && declares(ast.checks, FINITE)
+
+/** A number Schema that admits only safe integers (`Schema.Int`). */
+export const isInteger = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isNumber(ast) && declares(ast.checks, INT)
 
 /** A check that refuses text holding a NUL: the one `Text.schema` makes, by its annotation. */
 export const declaresNoNul = (check: SchemaAST.Check<unknown>): boolean => {
@@ -87,8 +92,6 @@ export const isPortableRead = (node: Node.Node): boolean => {
   return Node.$is('Path')(node) && Option.isSome(node.ast) && holdsNoNulText(node.ast.value)
 }
 
-const INT: ReadonlySet<string> = new Set(['effect/schema/isInt']) // state: a fixed set read once, never written; a second copy builds the same one
-
 /** A number within ±(2^53−1), past which arithmetic refuses an operand. */
 export const isSafeNumber = (value: unknown): boolean =>
   typeof value === 'number' && Math.abs(value) <= Number.MAX_SAFE_INTEGER
@@ -101,10 +104,7 @@ export const isSafeNumber = (value: unknown): boolean =>
 export const isSafeRead = (node: Node.Node): boolean =>
   Node.$is('Lit')(node)
     ? isSafeNumber(node.value)
-    : Node.$is('Path')(node) &&
-      Option.exists(node.ast, ast =>
-        present(ast).every(member => SchemaAST.isNumber(member) && declares(member.checks, INT)),
-      )
+    : Node.$is('Path')(node) && Option.exists(node.ast, ast => present(ast).every(isInteger))
 
 /** A literal `isPortableRead` takes: not a refusal, no text holding a NUL, and not NaN. */
 export const isPortableValue = (value: unknown): boolean =>
@@ -169,79 +169,134 @@ const refusesOperandsOnly: ReadonlySet<Node.CoreOpId> = new Set(REFUSES_OPERANDS
  * of every rewrite that drops an operand: a refusal decides before null and
  * is not absorbed.
  */
-export const cannotRefuse = (node: Node.Node): boolean =>
+export const cannotRefuse = (node: Node.Node): boolean => {
+  // A guard may share subterms, and a long conjunction can exceed the JS call stack.
+  const facts = new Map<Node.Node, OperandFacts>()
+  const read = (operand: Node.Node): OperandFacts => facts.get(operand)!
+  const pending: Array<readonly [Node.Node, ready: boolean]> = [[node, false]]
+  while (pending.length > 0) {
+    const [current, ready] = pending.pop()!
+    if (facts.has(current)) continue
+    if (ready) {
+      facts.set(current, operandFactsOf(current, read))
+      continue
+    }
+    pending.push([current, true])
+    for (const operand of refusalInputs(current)) pending.push([operand, false])
+  }
+  return read(node)[0]
+}
+
+type OperandFacts = readonly [cannotRefuse: boolean, kind: Option.Option<Node.ValueKind>]
+
+const refusalInputs = (node: Node.Node): ReadonlyArray<Node.Node> =>
   Node.$match(node, {
-    Lit: ({ value }) => admitted(value),
-    Path: ({ ast }) => Option.exists(ast, admitsNoRefusable),
-    Call: ({ op, args }) =>
-      !Node.isForeign(op) && (op.id === 'eq.in' || op.id === 'eq.among')
-        ? args.length === 2 &&
-          cannotRefuse(args[0]!) &&
-          cannotRefuse(args[1]!) &&
-          Node.$is('Lit')(args[1]!) &&
-          Array.isArray(args[1]!.value)
-        : args.length === 2 &&
-            cannotRefuse(args[0]!) &&
-            cannotRefuse(args[1]!) &&
-            safeBoundedSum(
-              op,
-              Node.$is('Lit')(args[0]!) && typeof args[0]!.value === 'number'
-                ? Option.some(Math.abs(args[0]!.value))
-                : Node.$is('Path')(args[0]!)
-                  ? Option.flatMap(args[0]!.ast, maxAbsOfAst)
-                  : Option.none(),
-              Node.$is('Lit')(args[1]!) && typeof args[1]!.value === 'number'
-                ? Option.some(Math.abs(args[1]!.value))
-                : Node.$is('Path')(args[1]!)
-                  ? Option.flatMap(args[1]!.ast, maxAbsOfAst)
-                  : Option.none(),
-            )
-          ? true
-          : callCannotRefuse(
-              op,
-              args.map(arg => [cannotRefuse(arg), kindOf(arg)]),
-            ),
-    If: ({ cond, then, otherwise }) =>
-      cannotRefuse(cond) &&
-      Option.exists(kindOf(cond), kind => kind === 'boolean') &&
-      cannotRefuse(then) &&
-      cannotRefuse(otherwise),
-    Match: ({ on, cases, otherwise }) => {
-      if (!cannotRefuse(on)) return false
-      if (!cases.every(([, arm]) => cannotRefuse(arm))) return false
-      if (Option.isSome(otherwise)) return cannotRefuse(otherwise.value)
-      const labels = new Set(cases.map(([label]) => Node.wellFormed(label)))
-      if (Node.$is('Lit')(on)) {
-        return (
-          on.value === null ||
-          on.value === undefined ||
-          (typeof on.value === 'string' && labels.has(Node.wellFormed(on.value)))
-        )
-      }
-      return (
-        Node.$is('Path')(on) &&
-        Option.exists(on.ast, ast =>
-          present(ast).every(
-            member =>
-              SchemaAST.isLiteral(member) &&
-              typeof member.literal === 'string' &&
-              labels.has(Node.wellFormed(member.literal)),
-          ),
-        )
+    Lit: () => [],
+    Path: () => [],
+    Call: ({ args }) => args,
+    If: ({ cond, then, otherwise }) => [cond, then, otherwise],
+    Match: ({ on, cases, otherwise }) => [
+      on,
+      ...cases.map(([, arm]) => arm),
+      ...Option.toArray(otherwise),
+    ],
+    Opaque: () => [],
+    Rows: ({ where }) => Option.toArray(where),
+  })
+
+const maxAbsOf = (node: Node.Node): Option.Option<number> => {
+  if (Node.$is('Lit')(node) && typeof node.value === 'number')
+    return Option.some(Math.abs(node.value))
+  if (Node.$is('Path')(node)) return Option.flatMap(node.ast, maxAbsOfAst)
+  return Option.none()
+}
+
+const cannotRefuseCall = (
+  { op, args }: Node.Call,
+  operands: ReadonlyArray<OperandFacts>,
+): boolean => {
+  if (!Node.isForeign(op) && args.length === 2 && operands.every(([safe]) => safe)) {
+    const left = args[0]!
+    const right = args[1]!
+    if (op.id === 'eq.in' || op.id === 'eq.among')
+      return Node.$is('Lit')(right) && Array.isArray(right.value)
+    if (op.id === 'num.add' || op.id === 'num.sub')
+      return safeBoundedSum(op, maxAbsOf(left), maxAbsOf(right))
+  }
+  return callCannotRefuse(op, operands)
+}
+
+const operandFactsOf = (node: Node.Node, read: (node: Node.Node) => OperandFacts): OperandFacts => {
+  const withKind = (safe: boolean): OperandFacts => [
+    safe,
+    kindOfFrom(node, child => read(child)[1]),
+  ]
+  return Node.$match(node, {
+    Lit: ({ value }) => withKind(admitted(value)),
+    Path: ({ ast }) => withKind(Option.exists(ast, admitsNoRefusable)),
+    Call: (call): OperandFacts => {
+      const operands = call.args.map(read)
+      return [
+        cannotRefuseCall(call, operands),
+        callKind(
+          call.op,
+          operands.map(([, kind]) => kind),
+        ),
+      ]
+    },
+    If: ({ cond, then, otherwise }) => {
+      const [safe, kind] = read(cond)
+      return withKind(
+        safe &&
+          Option.exists(kind, each => each === 'boolean') &&
+          read(then)[0] &&
+          read(otherwise)[0],
       )
     },
-    Opaque: () => false,
+    Match: match => withKind(matchCannotRefuse(match, read)),
+    Opaque: () => withKind(false),
     Rows: rows => {
       const source = Node.rowsSource(rows.over)
-      return foldCannotRefuse(
-        rows,
-        Node.$is('Lit')(source)
-          ? holdsValue(rows.over, source.value)
-          : Node.$is('Path')(source) && holdsRead(rows.over, source),
-        Option.match(rows.where, { onNone: () => true, onSome: cannotRefuse }),
+      return withKind(
+        foldCannotRefuse(
+          rows,
+          Node.$is('Lit')(source)
+            ? holdsValue(rows.over, source.value)
+            : Node.$is('Path')(source) && holdsRead(rows.over, source),
+          Option.match(rows.where, { onNone: () => true, onSome: where => read(where)[0] }),
+        ),
       )
     },
   })
+}
+
+const matchCannotRefuse = (
+  { on, cases, otherwise }: Node.Match,
+  read: (node: Node.Node) => OperandFacts,
+): boolean => {
+  if (!read(on)[0]) return false
+  if (!cases.every(([, arm]) => read(arm)[0])) return false
+  if (Option.isSome(otherwise)) return read(otherwise.value)[0]
+  const labels = new Set(cases.map(([label]) => Node.wellFormed(label)))
+  if (Node.$is('Lit')(on)) {
+    return (
+      on.value === null ||
+      on.value === undefined ||
+      (typeof on.value === 'string' && labels.has(Node.wellFormed(on.value)))
+    )
+  }
+  return (
+    Node.$is('Path')(on) &&
+    Option.exists(on.ast, ast =>
+      present(ast).every(
+        member =>
+          SchemaAST.isLiteral(member) &&
+          typeof member.literal === 'string' &&
+          labels.has(Node.wellFormed(member.literal)),
+      ),
+    )
+  )
+}
 
 /**
  * `cannotRefuse` of a `Rows` node, from whether its source is what it folds
@@ -332,7 +387,7 @@ export const safeBoundedSum = (
  */
 export const callCannotRefuse = (
   op: Node.AnyOp,
-  operands: ReadonlyArray<readonly [cannotRefuse: boolean, kind: Option.Option<Node.ValueKind>]>,
+  operands: ReadonlyArray<OperandFacts>,
 ): boolean => {
   if (Node.isForeign(op) || !refusesOperandsOnly.has(op.id)) return false
   const kind = operandKinds[op.id]
@@ -378,14 +433,22 @@ export const callKind = (
   op.returns === 'operand' ? sameKind(operands) : Option.some(op.returns)
 
 /** The kind of `node`'s value where it is neither null nor refused; none when unknown. */
-export const kindOf = (node: Node.Node): Option.Option<Node.ValueKind> =>
+export const kindOf = (node: Node.Node): Option.Option<Node.ValueKind> => kindOfFrom(node, kindOf)
+
+const kindOfFrom = (
+  node: Node.Node,
+  read: (node: Node.Node) => Option.Option<Node.ValueKind>,
+): Option.Option<Node.ValueKind> =>
   Node.$match(node, {
     Lit: ({ value }) => kindOfValue(value),
     Path: ({ ast }) => Option.flatMap(ast, kindOfAst),
-    Call: ({ op, args }) => callKind(op, args.map(kindOf)),
-    If: ({ then, otherwise }) => sameKind([then, otherwise].map(kindOf)),
+    Call: ({ op, args }) => callKind(op, args.map(read)),
+    If: ({ then, otherwise }) => sameKind([read(then), read(otherwise)]),
     Match: ({ cases, otherwise }) =>
-      sameKind([...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].map(kindOf)),
+      sameKind([
+        ...cases.map(([, arm]) => read(arm)),
+        ...Option.toArray(Option.map(otherwise, read)),
+      ]),
     Opaque: () => Option.none(),
     Rows: ({ fold, op }) => {
       if (fold === 'any' || fold === 'every') return Option.some('boolean' as const)

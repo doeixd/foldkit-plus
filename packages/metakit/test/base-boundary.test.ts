@@ -327,14 +327,6 @@ const inspect = (source: ts.SourceFile, report: (target: string, name: string) =
 
 // Remove each exception as its source changes in W3.
 const allowlist = [
-  'abstract/fields.ts → ops/kind.ts: isFiniteNumber', // B4 · term facts
-  'abstract/fields.ts → ops/kind.ts: isText', // B4 · term facts
-  'abstract/fields.ts → ops/kind.ts: present', // B4 · term facts
-  'abstract/fields.ts → ops/textChecks.ts: isInteger', // B4 · term facts
-  'abstract/fits.ts → ops/kind.ts: present', // B4 · term facts
-  'abstract/fits.ts → ops/textChecks.ts: textChecksOf', // B4 · term facts
-  'abstract/lists.ts → ops/kind.ts: isFiniteNumber', // B4 · term facts
-  'abstract/lists.ts → ops/kind.ts: present', // B4 · term facts
   'fn.ts → ops/guard.ts: GuardCondition', // B4 · move contract guards
   'fn.ts → ops/guard.ts: UnstatedGuard', // B4 · move contract guards
   'fn.ts → ops/guard.ts: allowNull', // B4 · move contract guards
@@ -345,38 +337,10 @@ const allowlist = [
   'fn.ts → ops/guard.ts: isIntCheck', // B4 · move contract guards
   'fn.ts → ops/guard.ts: isNotNullNode', // B4 · move contract guards
   'fn.ts → ops/guard.ts: storedGuardInputs', // B4 · move contract guards
-  'fn.ts → ops/integerTerm.ts: isAlwaysInteger', // B4 · term facts
-  'fn.ts → ops/integerTerm.ts: isIntegerLiteral', // B4 · term facts
-  'fn.ts → ops/integerTerm.ts: isIntegerTerm', // B4 · term facts
-  'fn.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
-  'fn.ts → ops/kind.ts: present', // B4 · term facts
   'operation.ts → ops/guard.ts: UnstatedGuard', // B4 · move contract guards
   'operation.ts → ops/guard.ts: storedGuardInputs', // B4 · move contract guards
-  'operation.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
-  'operation.ts → ops/kind.ts: isFiniteNumber', // B4 · term facts
-  'operation.ts → ops/kind.ts: present', // B4 · term facts
-  'operationChecks.ts → ops/kind.ts: present', // B4 · term facts
   'operationChecks.ts → ops/laws.ts: issueForeignEvidence', // B4 · foreign evidence
-  'propertyChecks.ts → ops/kind.ts: isPortableValue', // B4 · term facts
-  'propertyChecks.ts → ops/kind.ts: isSafeNumber', // B4 · term facts
-  'prove/shape.ts → ops/textChecks.ts: TextChecks', // B4 · term facts
-  'prove/shape.ts → ops/textChecks.ts: isInteger', // B4 · term facts
-  'prove/shape.ts → ops/textChecks.ts: textChecksOf', // B4 · term facts
-  'prove/transition.ts → ops/kind.ts: isPortableRead', // B4 · term facts
-  'prove/transition.ts → ops/textChecks.ts: TextChecks', // B4 · term facts
   'sqlLowering.ts → ops/guard.ts: matchGuard', // B4 · move contract guards
-  'sqlLowering.ts → ops/integerTerm.ts: isFraction', // B4 · term facts
-  'sqlLowering.ts → ops/integerTerm.ts: isIntegerLiteral', // B4 · term facts
-  'sqlLowering.ts → ops/integerTerm.ts: isIntegerTerm', // B4 · term facts
-  'sqlLowering.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
-  'sqlLowering.ts → ops/kind.ts: isFiniteNumber', // B4 · term facts
-  'sqlLowering.ts → ops/kind.ts: isSafeRead', // B4 · term facts
-  'sqlLowering.ts → ops/kind.ts: isText', // B4 · term facts
-  'sqlLowering.ts → ops/kind.ts: kindOf', // B4 · term facts
-  'sqlLowering.ts → ops/kind.ts: maxAbsOfAst', // B4 · term facts
-  'sqlLowering.ts → ops/kind.ts: present', // B4 · term facts
-  'transitionCommutes.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
-  'transitionCommutes.ts → ops/kind.ts: kindOf', // B4 · term facts
 ] as const
 
 test('MetaKit source modules use the public kernel and entry exports without hidden state', () => {

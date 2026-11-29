@@ -189,7 +189,7 @@ export default [
     exists,
     'the test is not read',
     kind,
-    'Option.match(rows.where, { onNone: () => true, onSome: cannotRefuse }),',
+    'Option.match(rows.where, { onNone: () => true, onSome: where => read(where)[0] }),',
     'true,',
   ),
   mutation(

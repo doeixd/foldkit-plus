@@ -6,15 +6,13 @@
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { declares } from './kind.js'
-
-const INT: ReadonlySet<string> = new Set(['effect/schema/isInt']) // state: a fixed set read once, never written; a second copy builds the same one
+import { isInteger } from './kind.js'
 
 const isIntAst = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isUnion(ast)
     ? ast.types.some(isIntAst) &&
       ast.types.every(t => isIntAst(t) || SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
-    : SchemaAST.isNumber(ast) && declares(ast.checks, INT)
+    : isInteger(ast)
 
 const INTEGER_OP_IDS: ReadonlyArray<Node.CoreOpId> = [
   'num.add',

@@ -16,6 +16,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | --- | --- |
 | `build.ts` | kernel |
 | `expr.ts` | kernel |
+| `facts.ts` | kernel |
 | `index.ts` | kernel |
 | `node.ts` | kernel |
 | `ops/arity.ts` | kernel |
@@ -73,6 +74,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | --- | --- | --- |
 | `EnvOfInput` | base | The environment an argument needs: the expression's own, or none for a literal. |
 | `ExprInput` | base | Types arguments that can become expressions. |
+| `Facts` | base | Shared static facts about terms, Schemas and values. |
 | `ForeignImplementation` | base | Types a supplied implementation for one foreign operation. |
 | `ForeignImplementations` | base | Types the table a reader receives for foreign calls. |
 | `NullOf` | base | Adds `null` to a result type when the argument may be null. |
@@ -84,7 +86,6 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `coreOps` | base | Gives the descriptor of each core operator by id, the table every reader's table is typed against. |
 | `evalNode` | base | Runs the reference expression evaluator. |
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
-| `fractionBesideInteger` | hook to remove | Exposes a SQL refusal rule for one caller. B4 replaces it with shared term facts. |
 | `isCoreOpId` | base | Says whether a string names a core operator. |
 | `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
@@ -101,10 +102,28 @@ The generated list shows the export kinds for both entries. A namespace export m
 
 ### Names the base gained inside a namespace
 
-Each is a member of a namespace the root entry exports, so it is not in the lists above.
+These rows describe members of namespaces exported by `.` and `/build`.
 
 | Name | Status | Reason |
 | --- | --- | --- |
+| `Facts.cannotRefuse` | namespace member | Checks that a term cannot refuse or produce a value an operation refuses for itself. |
+| `Facts.fractionBesideInteger` | namespace member | Detects mixed integer terms and fractional literals that SQL lowering refuses. |
+| `Facts.isAlwaysInteger` | namespace member | Checks that a term gives a safe integer, null or refusal. |
+| `Facts.isFiniteNumber` | namespace member | Checks that a numeric Schema excludes NaN and infinity. |
+| `Facts.isFraction` | namespace member | Checks that a value is a finite number with a fractional part. |
+| `Facts.isInteger` | namespace member | Checks that a numeric Schema admits only safe integers. |
+| `Facts.isIntegerLiteral` | namespace member | Checks that a term is a safe integer literal. |
+| `Facts.isIntegerTerm` | namespace member | Identifies Schema-typed integer terms for SQL lowering. |
+| `Facts.isPortableRead` | namespace member | Checks that a literal or path excludes values refused by text or equality operations. |
+| `Facts.isPortableValue` | namespace member | Applies the portable-read check to a literal value. |
+| `Facts.isSafeNumber` | namespace member | Checks whether a number is within the safe integer range. |
+| `Facts.isSafeRead` | namespace member | Checks the safe numeric range of a literal or path. |
+| `Facts.isText` | namespace member | Recognizes a text Schema that refuses NUL. |
+| `Facts.kindOf` | namespace member | Identifies a term's non-null value kind when known. |
+| `Facts.maxAbsOfAst` | namespace member | Gives an upper bound on the absolute value of a numeric Schema when shown. |
+| `Facts.present` | namespace member | Lists the present members of a Schema, unwrapping Options. |
+| `Facts.textChecksOf` | namespace member | Reads length and NUL checks and reports whether every check was understood. |
+| `Facts.TextChecks` | namespace member | Describes the checks found by `Facts.textChecksOf`. |
 | `Num.isOnZero` | namespace member | Recognizes the `onZero` choice of `Num.div` and `Num.rem` that SQL lowering and the solver's lowering read. |
 | `Num.isRoundingMode` | namespace member | Recognizes a rounding mode of `Num.div`, `Num.toInt` and `Num.round` for the same readers. |
 | `Num.isShift` | namespace member | Recognizes a scale shift `Num.mulScaled` accepts, for the readers that lower it. |
@@ -258,7 +277,7 @@ Entry source [src/build.ts](../src/build.ts).
 | `coreOps` | Kernel | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
 | `evalNode` | Kernel | runs any raw node against a concrete environment | 3 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | No | No, reference expression evaluator |
 | `formatValue` | Kernel | writes any value into a refusal's detail | 0 | No | No, reference formatting rule |
-| `fractionBesideInteger` | Kernel | detects mixed integer and fractional terms unsafe for lowering | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from a Node walk and numeric kind information |
+| `Facts` | Kernel | exposes static facts about terms, Schemas and values | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from node and Schema traversal |
 | `isCoreOpId` | Kernel | says whether a string names a core operator | 0 | No | Yes, from the core operator table |
 | `isExpr` | Kernel | recognizes the expression brand | 5 · [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/sets.ts](../../../packages/entity/src/sets.ts) | No | Yes, from Path.ExprTypeId |
 | `judgeNode` | Kernel | converts partial boolean evaluation to a Verdict | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from settleNode and Verdict |

@@ -27,7 +27,7 @@ import {
 } from 'foldkit-entity'
 import { envOf, foreignOf, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { Bool, Node, Verdict } from '@doeixd/metakit'
-import { Settled, fractionBesideInteger, judgeNode, settleNode } from '@doeixd/metakit/build'
+import { Facts, Settled, judgeNode, settleNode } from '@doeixd/metakit/build'
 import {
   attached,
   defaultDeny,
@@ -211,7 +211,7 @@ const withInput = (node: Node.Node, input: Row): Node.Node =>
  * value no two readers agree on. Metakit refuses NUL text and NaN and orders
  * ±Infinity; SQL refuses all three, and a guard kept for the statement is
  * never judged in memory. A fraction the guard compares with an integer
- * column is refused too, as SQL lowering refuses it (`fractionBesideInteger`)
+ * column is refused too, as SQL lowering refuses it (`Facts.fractionBesideInteger`)
  * over the guard with the principal's fields put in. Refused here, before any
  * guard, every reader denies.
  */
@@ -223,7 +223,9 @@ const refusesInput = (condition: Condition, input: Row): boolean =>
       Query.dependencies(guard.query).inputs.some(
         key => Object.hasOwn(input, key) && unportable(input[key]),
       ) ||
-      guard.query.where.some(predicate => fractionBesideInteger(withInput(predicate.node, input))),
+      guard.query.where.some(predicate =>
+        Facts.fractionBesideInteger(withInput(predicate.node, input)),
+      ),
     Inherit: () => false,
     And: ({ conditions }) => conditions.some(each => refusesInput(each, input)),
     Or: ({ conditions }) => conditions.some(each => refusesInput(each, input)),

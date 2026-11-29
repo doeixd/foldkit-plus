@@ -188,8 +188,8 @@ export default [
     step,
     'a path cannot be refused whatever its Schema',
     kind,
-    'Path: ({ ast }) => Option.exists(ast, admitsNoRefusable),',
-    'Path: () => true,',
+    'Path: ({ ast }) => withKind(Option.exists(ast, admitsNoRefusable)),',
+    'Path: () => withKind(true),',
   ),
   mutation(
     step,

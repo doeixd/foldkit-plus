@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/build`: import `Facts` and use `Facts.fractionBesideInteger(node)` in place of the flat `fractionBesideInteger(node)` export. `Facts` also exposes the term, Schema and value queries shared by MetaKit readers.
 - `@doeixd/metakit`: the interval and zone checker has its own entry, `@doeixd/metakit/abstract`, and `.` no longer exports `Abstract`, `Interval`, `Zone` or `ZERO`. Change `import { Abstract } from '@doeixd/metakit'` to `import { Abstract } from '@doeixd/metakit/abstract'` (`foldkit-plus/metakit/abstract` for the forwarded name). `Abstract` also exports `ordered`, `Slice`, `SAFE` and `noCandidate`, which `/policy` and `/prove` read.
 - `@doeixd/metakit/conformance`, `@doeixd/metakit/artifact`, `@doeixd/metakit/operation`: `coreOps`, `isCoreOpId` and `applyForeign` are no longer exported from where they were. Import them from `@doeixd/metakit/build`, which also exports `coreArity`, `matchArm`, `normalizeRead`, `formatValue`, `EnvOfInput`, `ValueOfInput` and `NullOf`.
 - `@doeixd/metakit`: `Expr.lit` refuses a symbol inside a plain object (it already refused one inside an array), and a `Lit` node built by hand with a symbol has no `Node.key`: it throws, where it was keyed by a table that only grew. Put the symbol's meaning in a string or a field.

@@ -105,8 +105,8 @@ const unsafeOperands = [
     [...gateTests, nullStrict],
     'a finite number read is a safe number',
     '../src/ops/kind.ts',
-    'SchemaAST.isNumber(member) && declares(member.checks, INT)',
-    'SchemaAST.isNumber(member)',
+    'present(ast).every(isInteger)',
+    'present(ast).every(SchemaAST.isNumber)',
   ),
   mutation(
     ['packages/metakit/test/rows.test.ts'],
@@ -160,7 +160,7 @@ const principals = [
     guardTests,
     'a principal fraction beside an integer column is judged in memory',
     condition,
-    'predicate => fractionBesideInteger(withInput(predicate.node, input))',
+    'predicate =>\n        Facts.fractionBesideInteger(withInput(predicate.node, input))',
     '() => false',
   ),
   mutation(

@@ -4,11 +4,7 @@
  * the length bounds a string Schema sets.
  */
 import { Predicate, SchemaAST } from 'effect'
-import { declares, declaresNoNul } from './kind.js'
-
-/** A number Schema that admits only safe integers (`Schema.Int`). */
-export const isInteger = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNumber(ast) && declares(ast.checks, new Set(['effect/schema/isInt']))
+import { declaresNoNul } from './kind.js'
 
 /**
  * What the checks on a string Schema ask of a value: a length in UTF-16
