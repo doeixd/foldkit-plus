@@ -47,7 +47,7 @@ const CEILINGS: ReadonlyArray<readonly [port: string, ceiling: number]> = [
   // the pages without a text field moved by under 20 bytes. Their first chunks hold no mixins-ui module
   // the pages do not draw (none of bundles, choice, configure, calendar, combobox, fileUpload or
   // rowContent). Each ceiling is the reading plus about 0.5%, rounded up to 500.
-  ['auth', 158_200], // 158,167 bytes after MetaKit's W2 toolkit fixes (2026-11-28)
+  ['auth', 158_400], // 158,246 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28)
   // counter was 115,953 on origin/main (1bbd87d15), 47 under its ceiling; 115,981 here.
   // counter +193 and kanban +171 on 2026-11-18 from themed text selection (90ab7073e), measured in
   // one tree with `defaults.ts` and `theme/oklch.ts` swapped back (115,942 and 137,346): the

@@ -30,7 +30,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +900 on 2026-11-26 (CI read 151,959): foldkit-bundle's placement machine-lifting symbol path and
 // foldkit-surface diagnostics updates. Ceiling: CI's reading plus ~400, rounded up.
 // +467 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
-const CEILING = 152_900
+// 153,217 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
+const CEILING = 153_400
 
 clientBudget({
   name: 'design-system',

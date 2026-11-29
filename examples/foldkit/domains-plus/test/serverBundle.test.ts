@@ -108,7 +108,8 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // `ops/laws.ts` and `ops/residualize.ts`. Ceiling: reading plus ~800, rounded up.
 // +4502 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
 // +6283 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
-const CEILING = 3_408_000
+// 3,410,340 bytes raw after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
+const CEILING = 3_412_000
 
 test('the Worker bundle is at most the budgeted size', async () => {
   const report = await measureServer(resolve(import.meta.dirname, '..'))
