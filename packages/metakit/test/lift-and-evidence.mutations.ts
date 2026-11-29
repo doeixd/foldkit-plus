@@ -25,7 +25,7 @@ export default [
     name: 'the report takes only the last walk',
     edits: [
       {
-        file: '../src/temporal.ts',
+        file: '../src/temporalReport.ts',
         find: `      const failure = broke(walks)
       if (failure !== undefined) {
         open.push({ ...scope, obligation, why: describeDischarge(failure) })
@@ -41,7 +41,7 @@ export default [
     name: 'undischarged counts any passing walk, whatever else broke',
     edits: [
       {
-        file: '../src/temporal.ts',
+        file: '../src/temporalDischarge.ts',
         find: 'return broke(walks) !== undefined || !walks.some(walk => closes(owned, walk))',
         replace: 'return !walks.some(walk => closes(owned, walk))',
       },

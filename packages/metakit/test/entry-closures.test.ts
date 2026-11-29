@@ -11,7 +11,7 @@ const manifest: { readonly exports: Readonly<Record<string, { 'foldkit-plus:sour
 const sql = /^(?:sql|sqlLowering|sqlRender|operationSql|aggregatesSql|drizzle|language\/sql)\.ts$/
 const drizzle = /^drizzle-orm(?:\/|$)/
 const solver = /^(?:prove(?:\/.*)?\.ts|z3-solver(?:\/|$))/
-const lawChecks = /^(?:operationChecks\.ts|temporal\.ts|effect\/Arbitrary)$/
+const lawChecks = /^(?:operationChecks\w*\.ts|temporal\w*\.ts|effect\/Arbitrary)$/
 const storeCheck = /^storeCheck\.ts$/
 const checker = /^abstract(?:\/.*|)\.ts$/
 const inMemory = [sql, drizzle, solver, storeCheck]

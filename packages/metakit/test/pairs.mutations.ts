@@ -8,7 +8,8 @@
  * the todo app's own walks.
  */
 const pairs = '../src/pairs.ts'
-const temporal = '../src/temporal.ts'
+const report = '../src/temporalReport.ts'
+const discharge = '../src/temporalDischarge.ts'
 const properties = '../src/ops/ways.ts'
 const tests = ['packages/metakit/test/pairs.test.ts']
 const evidenceTests = ['packages/metakit/test/temporal-evidence.test.ts']
@@ -81,26 +82,26 @@ export default [
   ),
   mutation(
     'the report is ok while a decision is refuted',
-    temporal,
+    report,
     'ok: open.length === 0 && refuted.length === 0,',
     'ok: open.length === 0,',
   ),
   mutation(
     'the report is ok while an obligation is open',
-    temporal,
+    report,
     'ok: open.length === 0 && refuted.length === 0,',
     'ok: refuted.length === 0,',
   ),
   mutation(
     'a walk that found the order matters does not discharge its obligation',
-    temporal,
+    discharge,
     "WalkResult.$is('Held')(result) || answer !== undefined",
     "WalkResult.$is('Held')(result)",
   ),
   {
     ...mutation(
       'a walk that broke discharges its obligation',
-      temporal,
+      discharge,
       "WalkResult.$is('Held')(result) || answer !== undefined",
       'true',
     ),
@@ -109,15 +110,15 @@ export default [
   },
   mutation(
     'an obligation is declared where its declaring code is not named',
-    temporal,
+    report,
     'where: scope.where ?? callerOf(),',
     "where: scope.where ?? 'unknown',",
   ),
   {
     name: 'a discharge of an obligation not owed is taken',
     edits: [
-      { file: temporal, find: 'if (found === undefined) {', replace: 'if (found === null) {' },
-      { file: temporal, find: 'found.push(discharge)', replace: 'found?.push(discharge)' },
+      { file: report, find: 'if (found === undefined) {', replace: 'if (found === null) {' },
+      { file: report, find: 'found.push(discharge)', replace: 'found?.push(discharge)' },
     ],
     tests,
   },
@@ -125,7 +126,7 @@ export default [
     name: 'a name listed twice in one account is accepted',
     edits: [
       {
-        file: temporal,
+        file: report,
         find: 'if (listed.has(name)) {',
         replace: 'if (listed.has(name) && listed.size < 0) {',
       },
@@ -136,7 +137,7 @@ export default [
     name: 'the report merges two owners’ obligations of one name',
     edits: [
       {
-        file: temporal,
+        file: report,
         find: 'const key = `${owner}\\u0000${name}`',
         replace: 'const key = name',
       },
@@ -147,7 +148,7 @@ export default [
     name: 'one owner and name given twice is accepted, the later replacing the first',
     edits: [
       {
-        file: temporal,
+        file: report,
         find: 'if (before !== undefined) {',
         replace: 'if (before !== undefined && before === owner) {',
       },
@@ -158,12 +159,12 @@ export default [
     name: 'the report reads open obligations kept from an earlier report',
     edits: [
       {
-        file: temporal,
+        file: report,
         find: '  const open: Array<OpenObligation> = []\n  const discharged',
         replace: '  const discharged',
       },
       {
-        file: temporal,
+        file: report,
         find: 'export const report = (',
         replace: 'const open: Array<OpenObligation> = []\nexport const report = (',
       },
@@ -172,7 +173,7 @@ export default [
   },
   mutation(
     'a decided pair a walk broke is not refuted',
-    temporal,
+    report,
     "Option.isSome(checked) && WalkResult.$is('Broken')(checked.value),",
     "Option.isSome(checked) && WalkResult.$is('Held')(checked.value),",
   ),

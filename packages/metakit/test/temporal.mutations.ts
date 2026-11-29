@@ -1,5 +1,7 @@
 /** Mutations for `@doeixd/metakit/store` and `@doeixd/metakit/temporal`: the store refusal, the derived obligations and the walk. */
-const file = '../src/temporal.ts'
+const file = '../src/temporalWalk.ts'
+const obligations = '../src/temporalObligations.ts'
+const discharge = '../src/temporalDischarge.ts'
 const store = '../src/store.ts'
 const proveMachine = '../src/prove/machine.ts'
 const tests = ['packages/metakit/test/temporal.test.ts']
@@ -95,26 +97,31 @@ export default [
     'a blind write into a ruled state asks nothing',
     'if (!readsState && !ruled) continue',
     'if (!readsState) continue',
+    obligations,
   ),
   mutation(
     'a blind write into a state with no rules asks row-atomic',
     'if (!readsState && !ruled) continue',
     '',
+    obligations,
   ),
   mutation(
     'a key naming a transition and an aggregate is taken twice',
     'if (machine !== undefined && Object.hasOwn(machine.transitions, key)) {',
     'if (false) {',
+    obligations,
   ),
   mutation(
     'every pair of transitions is owed a walk',
     '.filter(([, b]) => disturbs(a, b) || disturbs(b, a))',
     '.filter(() => true)',
+    obligations,
   ),
   mutation(
     'a write under a path does not disturb a read of it',
     'Path.meets(left, right)',
     'left.length === right.length && left.every((segment, at) => segment === right[at])',
+    obligations,
   ),
   mutation(
     'the proof report carries no obligations',
@@ -159,13 +166,20 @@ export default [
     'a broken walk discharges its obligation',
     'return broke(walks) !== undefined || !walks.some(walk => closes(owned, walk))',
     "return !walks.some(walk => closes(owned, walk) || WalkResult.$is('Broken')(walk.result))",
+    discharge,
   ),
   mutation(
     'a scenario with no step of the obligation discharges it',
     'if (at < 0) {',
     'if (false) {',
+    discharge,
   ),
-  mutation('one step of a transition covers a pair of it', '    available.splice(at, 1)\n', ''),
+  mutation(
+    'one step of a transition covers a pair of it',
+    '    available.splice(at, 1)\n',
+    '',
+    discharge,
+  ),
   mutation(
     'a step waiting on a step outside the scenario is run anyway',
     '(step.after ?? []).find(dependency => !own.has(dependency))',
@@ -177,6 +191,7 @@ export default [
     'a forced order keeps the original steps in `after`, which are no steps of the copied scenario',
     'copy.after.push(copies.get(dependency) ?? dependency)',
     'copy.after.push(dependency)',
+    discharge,
   ),
   mutation(
     'an async step is converted again for each step waiting on it',
@@ -190,14 +205,14 @@ export default [
   ),
   {
     name: 'a protocol discharges an obligation it was not made from',
-    edits: [{ file, find: 'if (!owed.includes(taken)) {', replace: 'if (false) {' }],
+    edits: [{ file: discharge, find: 'if (!owed.includes(taken)) {', replace: 'if (false) {' }],
     tests: protocolTests,
   },
   {
     name: 'a hand-written discharge names no obligation',
     edits: [
       {
-        file,
+        file: discharge,
         find: '({ obligation: obligation.name, ...found })',
         replace: "({ obligation: '', ...found })",
       },
