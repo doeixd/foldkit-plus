@@ -13,12 +13,12 @@ const Inc = Operation.define({
   nulls: 'strict',
 })
 
+const doubleDefinition = Fn.make({ x: Schema.Int }, ({ x }) => Num.mul(x, 2)).returns(Schema.Int)
 const Double = Operation.derived({
   id: 'math.double',
   version: 1,
-  definition: Fn.make({ x: Schema.Int }, ({ x }) => Num.mul(x, 2)),
-  paramOrder: ['x'] as const,
-  returns: Schema.Int,
+  definition: doubleDefinition,
+  args: p => [p.x],
 })
 
 const Mixed = Language.make({

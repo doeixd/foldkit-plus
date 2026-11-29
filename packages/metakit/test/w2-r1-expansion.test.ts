@@ -7,12 +7,12 @@ import * as Operation from '../src/operation.js'
 it.each([Schema.Literal(1), Schema.Literals([1, 3])])(
   'expands a derived constant under its literal parameter guard',
   Value => {
+    const definition = Fn.make({ x: Value }, () => 1).returns(Schema.Int)
     const Constant = Operation.derived({
       id: 'test.literalConstant',
       version: 1,
-      definition: Fn.make({ x: Value }, () => 1),
-      paramOrder: ['x'],
-      returns: Schema.Int,
+      definition,
+      args: p => [p.x],
     })
     const foreign = Operation.implementations('literal constant', Constant.implementation)
     const x = Path.make<{ readonly x: number }, typeof Value.Type>(
@@ -30,12 +30,12 @@ it.each([Schema.Literal(1), Schema.Literals([1, 3])])(
 )
 
 it('keeps an own-nulls call whose unused argument may refuse', () => {
+  const definition = Fn.make({ x: Schema.Number }, () => 1).returns(Schema.Int)
   const Constant = Operation.derived({
     id: 'test.ownConstant',
     version: 1,
-    definition: Fn.make({ x: Schema.Number }, () => 1),
-    paramOrder: ['x'],
-    returns: Schema.Int,
+    definition,
+    args: p => [p.x],
     nulls: 'own',
   })
   const foreign = Operation.implementations('own constant', Constant.implementation)
@@ -57,9 +57,8 @@ it('keeps a derived call returning an unsafe integer literal under Schema.Int', 
   const Unsafe = Operation.derived({
     id: 'test.unsafeInt',
     version: 1,
-    definition: Fn.make({}, () => 2 ** 53),
-    paramOrder: [],
-    returns: Schema.Int,
+    definition: Fn.make({}, () => 2 ** 53).returns(Schema.Int),
+    args: () => [],
   })
   const foreign = Operation.implementations('unsafe integer', Unsafe.implementation)
   const call = Unsafe()

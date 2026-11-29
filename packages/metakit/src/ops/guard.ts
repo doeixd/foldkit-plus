@@ -18,6 +18,9 @@ import { coalesceOp, isNullOp } from './null.js'
 import { lteOp } from './ord.js'
 import { startsWithOp } from './str.js'
 
+// Operation arguments are stored values, so expansion guards literals at evaluation time.
+export const storedGuardInputs = Symbol('metakit/storedGuardInputs')
+
 /** One condition guarding an expression, paired with the contract label named in its refusal. */
 export interface GuardCondition {
   readonly cond: Node.Node
@@ -121,7 +124,7 @@ interface GuardPlan {
 }
 
 export class UnstatedGuard extends Error {
-  constructor(check: string, at: ReadonlyArray<string>) {
+  constructor(check: string, at: ReadonlyArray<string> = []) {
     super(at.length === 0 ? check : `${check} at .${at.join('.')}`)
   }
 }

@@ -61,9 +61,10 @@ export default [
     name: 'expansion omits literal parameter guards',
     edits: [
       {
-        file: '../src/operation.ts',
-        find: '          for (const [i, plan] of argPlans.entries()) {',
-        replace: '          for (const [i, plan] of argPlans.slice(0, 0).entries()) {',
+        file: '../src/fn.ts',
+        find: 'for (const cond of planConditions(plan, argNode, contract, stored)) {',
+        replace:
+          'for (const cond of stored ? [] : planConditions(plan, argNode, contract, stored)) {',
       },
     ],
     tests: expansion,

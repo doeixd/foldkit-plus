@@ -21,10 +21,11 @@ import {
   integerConditions,
   isIntCheck,
   isNotNullNode,
+  storedGuardInputs,
   UnstatedGuard,
   type GuardCondition,
 } from './ops/guard.js'
-import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
+import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { cannotRefuse, present } from './ops/kind.js'
 import { coalesceOp, isNullOp } from './ops/null.js'
 import * as Path from './path.js'
@@ -316,17 +317,17 @@ const projectArg = (arg: Node.Node, rest: ReadonlyArray<string>, paramName: stri
         otherwise: Option.map(otherwise, branch => projectArg(branch, rest, paramName)),
       }),
     Call: () => {
-      throw new Error(
+      throw new UnstatedGuard(
         `[metakit/fn] cannot project ".${rest.join('.')}" off computed argument "${paramName}"; pass a Path or literal.`,
       )
     },
     Opaque: () => {
-      throw new Error(
+      throw new UnstatedGuard(
         `[metakit/fn] cannot project ".${rest.join('.')}" off opaque argument "${paramName}".`,
       )
     },
     Rows: () => {
-      throw new Error(
+      throw new UnstatedGuard(
         `[metakit/fn] cannot project ".${rest.join('.')}" off fold argument "${paramName}".`,
       )
     },
@@ -428,7 +429,7 @@ const assertNoOpaque = (root: Node.Node): void => {
         if (Option.isSome(otherwise)) stack.push(otherwise.value)
       },
       Opaque: ({ name }) => {
-        throw new Error(
+        throw new UnstatedGuard(
           `[metakit/fn] cannot symbolically substitute Opaque node "${name}": Opaque functions read their original environment; use fn.run() or fn.runChecked() instead`,
         )
       },
@@ -661,7 +662,7 @@ const substituteEnsuresCall = (
         for (const [name, arg] of argNodes) {
           if (omittedParams.has(name)) continue
           if (!Node.$is('Lit')(arg)) {
-            throw new Error(
+            throw new UnstatedGuard(
               '[metakit/fn] fn: ensures reads all of params with a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.',
             )
           }
@@ -697,6 +698,7 @@ const planConditions = (
   plan: ReturnType<typeof guardPlan>,
   target: Node.Node,
   contract: string,
+  stored: boolean,
 ): ReadonlyArray<Node.Node> => {
   try {
     return plan.conditions(
@@ -704,6 +706,10 @@ const planConditions = (
       {
         project: substituteSelf,
         integer: value => {
+          if (stored) {
+            if (isAlwaysInteger(value)) return []
+            throw new UnstatedGuard('effect/schema/isInt')
+          }
           if (integerValued(value)) return []
           return integerConditions(value)
         },
@@ -712,7 +718,7 @@ const planConditions = (
     )
   } catch (error) {
     if (!(error instanceof UnstatedGuard)) throw error
-    throw new Error(
+    throw new UnstatedGuard(
       `[metakit/fn] ${contract}: the guarded call cannot state the check ${error.message}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
     )
   }
@@ -763,6 +769,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
   const callSymbolic = <Args extends GuardedArgInputs<P>>(
     args: Args,
   ): ExprType<MergedArgEnv<Args>, R> => {
+    const stored = storedGuardInputs in args
     const argValues = new Map<string, unknown>(Object.entries(args))
     const argNodes = new Map<string, Node.Node>()
     const omittedParams = new Set<string>()
@@ -777,24 +784,24 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
         throw new Error(`[metakit/fn] missing argument "${name}"`)
       }
       const argNode = toNode<never, unknown>(argValues.get(name))
-      if (Node.$is('Lit')(argNode)) {
+      if (!stored && Node.$is('Lit')(argNode)) {
         argNodes.set(name, Node.Lit({ value: decode(argNode.value) }))
         continue
       }
       argNodes.set(name, argNode)
       const contract = `fn: param ${name}`
       if (needsDecoding) {
-        throw new Error(
+        throw new UnstatedGuard(
           `[metakit/fn] ${contract}: the guarded call cannot decode a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
         )
       }
       if (optional && !plan.admitsExplicitNull) {
-        throw new Error(
+        throw new UnstatedGuard(
           `[metakit/fn] ${contract}: the guarded call cannot distinguish an explicit null from absence for an optional parameter; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
         )
       }
       const before = conditions.length
-      for (const cond of planConditions(plan, argNode, contract)) {
+      for (const cond of planConditions(plan, argNode, contract, stored)) {
         conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })
       }
       if (!optional && !plan.nullable) {
@@ -831,7 +838,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
       const contract = `fn: ${ob.kind === 'param' ? 'param' : 'returns'} (${ob.label})`
       const obPlan = obligationPlans[index]!
       if (Option.isSome(obPlan)) {
-        for (const cond of planConditions(obPlan.value, obExpr, contract)) {
+        for (const cond of planConditions(obPlan.value, obExpr, contract, stored)) {
           conditions.push({ cond: wrapWhen(cond), contract })
         }
         if (!obPlan.value.nullable) {
@@ -847,7 +854,7 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
     }
 
     if (Option.isSome(returnPlan)) {
-      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns')) {
+      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {
         conditions.push({ cond, contract: 'fn: returns' })
       }
       if (!returnPlan.value.nullable) {

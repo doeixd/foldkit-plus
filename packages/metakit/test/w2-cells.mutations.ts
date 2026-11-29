@@ -16,9 +16,9 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: 'const result = evalNode(spec.definition.body.node, env, foreign)',
+        find: 'const result = definition.runChecked(env, { foreign })',
         replace:
-          'const result = evalNode(spec.definition.body.node, env, { ...spec.foreign, ...foreign })',
+          'const result = definition.runChecked(env, { foreign: { ...spec.foreign, ...foreign } })',
       },
     ],
     tests: allowlist,

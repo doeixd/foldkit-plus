@@ -5,13 +5,12 @@ import * as Fn from '../src/fn.js'
 import * as Operation from '../src/operation.js'
 
 describe('W2 r4 finding E: expandDerived preserves non-finite refusals', () => {
-  const echo = Fn.make({ a: Schema.Number }, ({ a }) => a)
+  const echo = Fn.make({ a: Schema.Number }, ({ a }) => a).returns(Schema.Number)
   const derived = Operation.derived({
     id: 'w2.echo',
     version: 1,
     definition: echo,
-    paramOrder: ['a'],
-    returns: Schema.Number,
+    args: p => [p.a],
   })
   const foreign = Operation.implementations('echo', derived.implementation)
 
@@ -37,12 +36,14 @@ describe('W2 r4 finding E: expandDerived preserves non-finite refusals', () => {
     expect(Node.$is('Call')(finiteExpanded.node)).toBe(false)
     expect(Expr.evalResult(finiteExpanded, { row: { x: 42 } })).toEqual(Result.succeed(42))
 
+    const addOneDefinition = Fn.make({ a: Schema.Number }, ({ a }) => Num.add(a, 1)).returns(
+      Schema.Number,
+    )
     const addOne = Operation.derived({
       id: 'w2.addOne',
       version: 1,
-      definition: Fn.make({ a: Schema.Number }, ({ a }) => Num.add(a, 1)),
-      paramOrder: ['a'],
-      returns: Schema.Number,
+      definition: addOneDefinition,
+      args: p => [p.a],
     })
     const NumRow = Schema.Struct({ x: Schema.Number })
     const addExpr = Expr.in({ row: NumRow }, ({ row }) => addOne(row.x))

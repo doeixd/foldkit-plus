@@ -82,9 +82,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: "    if (Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns')) {",
+        find: "    if (Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
         replace:
-          "    if (false && Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns')) {",
+          "    if (false && Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
       },
     ],
     tests,

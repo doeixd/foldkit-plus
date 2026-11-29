@@ -86,9 +86,9 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: "        if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(expandedBody)) {",
+        find: "        if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {",
         replace:
-          "        if (false && derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(expandedBody)) {",
+          "        if (false && derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {",
       },
     ],
     tests: expansionTests,

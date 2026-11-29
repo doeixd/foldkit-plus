@@ -15,22 +15,24 @@ const Inc = Operation.define({
   nulls: 'strict',
 })
 
+const doubleIncDefinition = Fn.make({ x: Schema.Int }, ({ x }) => Num.mul(Inc(x), 2)).returns(
+  Schema.Int,
+)
 const DoubleInc = Operation.derived({
   id: 'math.doubleInc',
   version: 1,
-  definition: Fn.make({ x: Schema.Int }, ({ x }) => Num.mul(Inc(x), 2)),
-  paramOrder: ['x'] as const,
-  returns: Schema.Int,
+  definition: doubleIncDefinition,
+  args: p => [p.x],
 })
 
+const discountDefinition = Fn.make({ price: Bounded, off: Bounded }, ({ price, off }) =>
+  Expr.when(Ord.gte(price, off), { then: Num.sub(price, off), else: 0 }),
+).returns(Bounded)
 const Discount = Operation.derived({
   id: 'pricing.discount',
   version: 1,
-  definition: Fn.make({ price: Bounded, off: Bounded }, ({ price, off }) =>
-    Expr.when(Ord.gte(price, off), { then: Num.sub(price, off), else: 0 }),
-  ),
-  paramOrder: ['price', 'off'] as const,
-  returns: Bounded,
+  definition: discountDefinition,
+  args: p => [p.price, p.off],
 })
 
 const MixedLang = Language.make({

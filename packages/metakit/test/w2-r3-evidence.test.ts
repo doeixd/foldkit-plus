@@ -21,12 +21,12 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
     const innerGood = Operation.implement(inner, x => x)
     const innerTable = Operation.implementations('innerGood', innerGood)
 
+    const definition = Fn.make({ x: Small }, ({ x }) => inner(x)).returns(Small)
     const outer = Operation.derived({
       id: 'w2r3.outer',
       version: 1,
-      definition: Fn.make({ x: Small }, ({ x }) => inner(x)),
-      paramOrder: ['x'],
-      returns: Small,
+      definition,
+      args: p => [p.x],
       claims: { total: true },
       foreign: innerTable,
     })
@@ -67,13 +67,12 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
       returns: Small,
       nulls: 'strict',
     })
-    const outerAddDef = Fn.make({ a: Small, b: Small }, ({ a, b }) => innerAdd(a, b))
+    const outerAddDef = Fn.make({ a: Small, b: Small }, ({ a, b }) => innerAdd(a, b)).returns(Small)
     const outerAdd = Operation.derived({
       id: 'w2r3.outerAdd',
       version: 1,
       definition: outerAddDef,
-      paramOrder: ['a', 'b'],
-      returns: Small,
+      args: p => [p.a, p.b],
       claims: { identity: { value: 0, side: 'both' } },
     })
 
@@ -120,19 +119,19 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
       returns: Small,
       nulls: 'strict',
     })
+    const midDefinition = Fn.make({ x: Small }, ({ x }) => leaf(x)).returns(Small)
     const mid = Operation.derived({
       id: 'w2r3.mid',
       version: 1,
-      definition: Fn.make({ x: Small }, ({ x }) => leaf(x)),
-      paramOrder: ['x'],
-      returns: Small,
+      definition: midDefinition,
+      args: p => [p.x],
     })
+    const topDefinition = Fn.make({ x: Small }, ({ x }) => mid(x)).returns(Small)
     const top = Operation.derived({
       id: 'w2r3.top',
       version: 1,
-      definition: Fn.make({ x: Small }, ({ x }) => mid(x)),
-      paramOrder: ['x'],
-      returns: Small,
+      definition: topDefinition,
+      args: p => [p.x],
       claims: { total: true },
     })
 
@@ -173,13 +172,12 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
       nulls: 'strict',
       claims: { identity: { value: 0, side: 'both' } },
     })
-    const derivedAddDef = Fn.make({ a: Small, b: Small }, ({ a, b }) => add(a, b))
+    const derivedAddDef = Fn.make({ a: Small, b: Small }, ({ a, b }) => add(a, b)).returns(Small)
     const derivedAdd = Operation.derived({
       id: 'w2r3.derivedAdd',
       version: 1,
       definition: derivedAddDef,
-      paramOrder: ['a', 'b'],
-      returns: Small,
+      args: p => [p.a, p.b],
       claims: { identity: { value: 0, side: 'both' } },
     })
 

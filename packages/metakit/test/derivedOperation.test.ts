@@ -12,13 +12,15 @@ import * as Prove from '../src/prove.js'
 import * as Sql from '../src/sql.js'
 
 const Bounded = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }))
+const boundedAddDefinition = Fn.make({ a: Bounded, b: Bounded }, ({ a, b }) =>
+  Num.add(a, b),
+).returns(Bounded)
 
 const BoundedAdd = Operation.derived({
   id: 'test.boundedAdd',
   version: 1,
-  definition: Fn.make({ a: Bounded, b: Bounded }, ({ a, b }) => Num.add(a, b)),
-  paramOrder: ['a', 'b'],
-  returns: Bounded,
+  definition: boundedAddDefinition,
+  args: p => [p.a, p.b],
 })
 const foreign = Operation.implementations('bounded', BoundedAdd.implementation)
 const expand = <E, A>(expr: Expr.Expr<E, A>) => Operation.expandDerived(expr, [BoundedAdd])
@@ -26,15 +28,15 @@ const expand = <E, A>(expr: Expr.Expr<E, A>) => Operation.expandDerived(expr, [B
 it('preserves argument and result refusals under expansion and coalesce', () => {
   const badResult = BoundedAdd(9000, 9000)
   const badArgument = BoundedAdd(-1, 2)
-  for (const { call, contract } of [
-    { call: badResult, contract: 'result' },
-    { call: badArgument, contract: 'argument' },
+  for (const { call, checked, inlined } of [
+    { call: badResult, checked: 'returns contract', inlined: 'fn: returns' },
+    { call: badArgument, checked: 'argument 1', inlined: 'fn: param a' },
   ]) {
     expect(Expr.evalResult(call, {}, { foreign })).toMatchObject({
-      failure: { detail: expect.stringContaining(contract) },
+      failure: { detail: expect.stringContaining(checked) },
     })
     expect(Expr.evalResult(expand(call), {})).toMatchObject({
-      failure: { reason: 'unmatched', detail: expect.stringContaining(contract) },
+      failure: { reason: 'unmatched', detail: expect.stringContaining(inlined) },
     })
   }
   for (const { expr, value } of [
@@ -45,6 +47,70 @@ it('preserves argument and result refusals under expansion and coalesce', () => 
     expect(Expr.evalResult(expr, {}, { foreign })).toEqual(Result.succeed(value))
     expect(Expr.evalResult(expand(expr), {})).toEqual(Result.succeed(value))
   }
+})
+
+it('names a transfer and preserves its precondition in evaluation and SQLite', () => {
+  const definition = Fn.params({ amount: Schema.Int, balance: Bounded })
+    .where(({ balance, amount }) => Ord.gte(balance, amount))
+    .returns(Bounded)
+    .ensures(({ params, result }) => Ord.lte(result, params.balance))
+    .body(({ balance, amount }) => Num.sub(balance, amount))
+  const transfer = Operation.derived({
+    id: 'probe.transfer',
+    version: 1,
+    definition,
+    args: p => [p.balance, p.amount],
+  })
+  const foreign = Operation.implementations('transfer', transfer.implementation)
+  const $ = Path.from(Schema.Struct({ balance: Bounded, amount: Schema.Int }))
+  const call = transfer($.balance, $.amount)
+  const expanded = Operation.expandDerived(call, [transfer])
+  const bad = { balance: 10, amount: 30 }
+  const good = { balance: 100, amount: 30 }
+
+  expect(Expr.evalResult(call, bad, { foreign })).toMatchObject({
+    failure: {
+      reason: 'failed',
+      detail: 'probe.transfer@1: [metakit/fn] where contract failed: precondition did not hold',
+    },
+  })
+  expect(Expr.evalResult(expanded, bad)).toMatchObject({
+    failure: { reason: 'unmatched', detail: 'no case names "fn: where"' },
+  })
+  expect(Expr.evalResult(call, good, { foreign })).toEqual(Result.succeed(70))
+  expect(Expr.evalResult(expanded, good)).toEqual(Result.succeed(70))
+  const sql = Result.getOrThrow(
+    Sql.toWhere(Ord.gt(expanded, 0), { dialect: 'sqlite', rowPrefix: [] }),
+  )
+  expect(sql.text).toMatch(/CASE WHEN .+ THEN \(CASE WHEN/)
+  expect(sql.text).not.toContain(' ELSE ')
+})
+
+it('checks a composed function’s intermediate return even when the final body ignores it', () => {
+  const debit = Fn.make({ balance: Bounded }, ({ balance }) => Num.sub(balance, 30)).returns(
+    Bounded,
+  )
+  const definition = debit.map(() => 1).returns(Schema.Int)
+  const debitAndCount = Operation.derived({
+    id: 'test.debitAndCount',
+    version: 1,
+    definition,
+    args: p => [p.balance],
+  })
+  const foreign = Operation.implementations('debit and count', debitAndCount.implementation)
+  const call = debitAndCount(10)
+  expect(Expr.evalResult(call, {}, { foreign })).toMatchObject({
+    failure: { reason: 'failed', detail: expect.stringContaining('intermediate return Schema') },
+  })
+  expect(Expr.evalResult(Operation.expandDerived(call, [debitAndCount]), {})).toMatchObject({
+    failure: { reason: 'unmatched', detail: expect.stringContaining('fn: returns (') },
+  })
+
+  const valid = debitAndCount(100)
+  expect(Expr.evalResult(valid, {}, { foreign })).toEqual(Result.succeed(1))
+  expect(Expr.evalResult(Operation.expandDerived(valid, [debitAndCount]), {})).toEqual(
+    Result.succeed(1),
+  )
 })
 
 it('lowers expanded result and argument guards to SQL in both dialects', async () => {
@@ -101,12 +167,14 @@ it('lowers expanded result and argument guards to SQL in both dialects', async (
 }, 30_000)
 
 it('keeps a call with an integer or custom check that rulesOfExact cannot discharge', () => {
+  const fractionDefinition = Fn.make({ a: Schema.Int }, ({ a }) => Num.add(a, 0.5)).returns(
+    Schema.Int,
+  )
   const Fraction = Operation.derived({
     id: 'test.fraction',
     version: 1,
-    definition: Fn.make({ a: Schema.Int }, ({ a }) => Num.add(a, 0.5)),
-    paramOrder: ['a'],
-    returns: Schema.Int,
+    definition: fractionDefinition,
+    args: p => [p.a],
   })
   const call = Fraction(2)
   const expanded = Operation.expandDerived(call, [Fraction])
@@ -117,17 +185,28 @@ it('keeps a call with an integer or custom check that rulesOfExact cannot discha
   })
 
   const Even = Schema.Int.check(Schema.makeFilter(n => (n % 2 === 0 ? undefined : 'must be even')))
+  const evenDefinition = Fn.make({ a: Schema.Int, b: Schema.Int }, ({ a, b }) =>
+    Num.add(a, b),
+  ).returns(Even)
   const AddEven = Operation.derived({
     id: 'test.addEven',
     version: 1,
-    definition: Fn.make({ a: Schema.Int, b: Schema.Int }, ({ a, b }) => Num.add(a, b)),
-    paramOrder: ['a', 'b'],
-    returns: Even,
+    definition: evenDefinition,
+    args: p => [p.a, p.b],
   })
   const evenCall = AddEven(1, 2)
   const evenExpanded = Operation.expandDerived(evenCall, [AddEven])
   expect(evenExpanded.node).toEqual(evenCall.node)
-  expect(Node.$is('Call')(evenExpanded.node)).toBe(true)
+  expect(Sql.toWhere(Ord.gt(evenExpanded, 0))).toMatchObject({
+    failure: { reason: expect.stringContaining('test.addEven@1') },
+  })
+  expect(AddEven.definition.runChecked({ a: 1, b: 2 })).toMatchObject({
+    failure: { phase: 'returns' },
+  })
+  const foreign = Operation.implementations('even', AddEven.implementation)
+  expect(Expr.evalResult(evenExpanded, {}, { foreign })).toMatchObject({
+    failure: { reason: 'failed', detail: expect.stringContaining('returns contract failed') },
+  })
 })
 
 describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
@@ -142,8 +221,7 @@ describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
       id: 'pricing.discount',
       version: 1,
       definition: discountFn,
-      paramOrder: ['price', 'off'] as const,
-      returns: Bounded,
+      args: p => [p.price, p.off],
       claims: { total: true },
     })
 
@@ -187,16 +265,17 @@ describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
     expect(Verdict.isTrue(await Effect.runPromise(Prove.fn(proofFn)))).toBe(true)
   })
 
-  it('validates paramOrder at definition time and enforces expansion budget', () => {
-    const f = Fn.make({ a: Schema.Int, b: Schema.Int }, ({ a, b }) => Num.add(a, b))
+  it('validates args at definition time and enforces expansion budget', () => {
+    const f = Fn.make({ a: Schema.Int, b: Schema.Int }, ({ a, b }) => Num.add(a, b)).returns(
+      Schema.Int,
+    )
 
     expect(() =>
       Operation.derived({
         id: 'test.badOrder',
         version: 1,
         definition: f,
-        paramOrder: ['a'] as never,
-        returns: Schema.Int,
+        args: p => [p.a],
       }),
     ).toThrow(/missing parameter/)
 
@@ -205,8 +284,7 @@ describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
         id: 'test.dupOrder',
         version: 1,
         definition: f,
-        paramOrder: ['a', 'a'] as never,
-        returns: Schema.Int,
+        args: p => [p.a, p.a],
       }),
     ).toThrow(/duplicate parameter/)
 
@@ -214,8 +292,7 @@ describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
       id: 'test.add',
       version: 1,
       definition: f,
-      paramOrder: ['a', 'b'] as const,
-      returns: Schema.Int,
+      args: p => [p.a, p.b],
     })
     const nested = Expr.in({ x: Schema.Int }, ({ x }) =>
       AddDerived(AddDerived(x, 1), AddDerived(x, 2)),
@@ -223,13 +300,12 @@ describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
     expect(() => Operation.expandDerived(nested, [AddDerived], { maxNodes: 3 })).toThrow(RangeError)
 
     // Preserves nulls: 'strict' semantics after expandDerived even when Fn body ignores parameter
-    const constFn = Fn.make({ x: Schema.Int }, () => 42)
+    const constFn = Fn.make({ x: Schema.Int }, () => 42).returns(Schema.Int)
     const StrictConst = Operation.derived({
       id: 'test.strictConst',
       version: 1,
       definition: constFn,
-      paramOrder: ['x'] as const,
-      returns: Schema.Int,
+      args: p => [p.x],
     })
     const strictImpls = Operation.implementations('strict', StrictConst.implementation)
     const callNull = Expr.in({ x: Schema.NullOr(Schema.Int) }, ({ x }) => StrictConst(x))
@@ -237,17 +313,17 @@ describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
     expect(Expr.evaluate(callNull, { x: null }, { foreign: strictImpls })).toBeNull()
     expect(Expr.evaluate(expandedNull, { x: null })).toBeNull()
     expect(Expr.evaluate(expandedNull, { x: 7 })).toBe(42)
+  })
 
-    // Rejects Fn definitions carrying where/ensures/obligations
-    const constrainedFn = Fn.make({ x: Schema.Int }, ({ x }) => x).where(({ x }) => Ord.gt(x, 0))
+  it('requires the function to declare a return Schema', () => {
+    const definition = Fn.make({ x: Schema.Int }, ({ x }) => x)
     expect(() =>
       Operation.derived({
-        id: 'test.constrained',
+        id: 'test.missingReturns',
         version: 1,
-        definition: constrainedFn,
-        paramOrder: ['x'] as const,
-        returns: Schema.Int,
+        definition,
+        args: p => [p.x],
       }),
-    ).toThrow(/where\/ensures\/obligations/)
+    ).toThrow(/needs a return Schema declared with \.returns/)
   })
 })

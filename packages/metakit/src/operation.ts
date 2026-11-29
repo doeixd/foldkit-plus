@@ -7,14 +7,13 @@
  * descriptor. Evaluation checks arguments and results against the declared
  * Schemas so every claim's domain is enforced at run time.
  */
-import { Equal, Option, Schema, SchemaAST } from 'effect'
-import type { Fn, ParamSchemas, ReturnCarrier } from './fn.js'
+import { Equal, Option, Result, Schema, SchemaAST } from 'effect'
+import type { Fn, ParamSchemas } from './fn.js'
 import * as Node from './node.js'
 import { orOp } from './ops/bool.js'
-import { isExpr, toNode, wrap, type ExprInput, type NullOf } from './ops/core.js'
-import { evalNode, type ForeignImplementation, type ForeignImplementations } from './ops/eval.js'
-import { allowNull, guardedBy, guardPlan, UnstatedGuard, type GuardCondition } from './ops/guard.js'
-import { isAlwaysInteger } from './ops/integerTerm.js'
+import { toNode, wrap, type ExprInput, type NullOf } from './ops/core.js'
+import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
+import { storedGuardInputs, UnstatedGuard } from './ops/guard.js'
 import { cannotRefuse, isFiniteNumber, present } from './ops/kind.js'
 import { isNullOp } from './ops/null.js'
 import { readsOfNode } from './ops/reads.js'
@@ -36,8 +35,8 @@ export type EnvOfAll<Args extends ReadonlyArray<unknown>, Acc = unknown> = Args 
   ? EnvOfAll<Tail, Head extends Expr<infer E, unknown> ? (unknown extends Acc ? E : Acc & E) : Acc>
   : Acc
 
-type SameSchema<A extends Schema.Top, B extends Schema.Top> = [A] extends [B]
-  ? [B] extends [A]
+type SameSchemaType<A extends Schema.Top, B extends Schema.Top> = [A['Type']] extends [B['Type']]
+  ? [B['Type']] extends [A['Type']]
     ? true
     : false
   : false
@@ -46,15 +45,15 @@ type Binary<Args extends ReadonlyArray<Schema.Top>, R extends Schema.Top> = Args
   infer A extends Schema.Top,
   infer B extends Schema.Top,
 ]
-  ? SameSchema<A, B> extends true
-    ? SameSchema<A, R>
+  ? SameSchemaType<A, B> extends true
+    ? SameSchemaType<A, R>
     : false
   : false
 
 type SameType<
   Args extends ReadonlyArray<Schema.Top>,
   R extends Schema.Top,
-> = Args extends readonly [infer A extends Schema.Top] ? SameSchema<A, R> : Binary<Args, R>
+> = Args extends readonly [infer A extends Schema.Top] ? SameSchemaType<A, R> : Binary<Args, R>
 
 type MonotoneTuple<Args extends ReadonlyArray<Schema.Top>> = {
   readonly [K in keyof Args]: Node.MonotoneDirection
@@ -330,14 +329,14 @@ export const define = <
   const V extends number,
   const Args extends ReadonlyArray<Schema.Top>,
   R extends Schema.Top,
-  const N extends 'strict' | 'own',
+  const N extends 'strict' | 'own' = 'strict',
   const C extends Claims<Args, R> = {},
 >(spec: {
   readonly id: Id & NotCore<Id>
   readonly version: V
   readonly args: Args
   readonly returns: R
-  readonly nulls: N
+  readonly nulls?: N
   readonly claims?: C
 }): Operation<Id, V, Args, R, N, C> => {
   const id: string = spec.id
@@ -430,7 +429,7 @@ export const define = <
     id: spec.id,
     version: spec.version,
     returns,
-    nulls: spec.nulls,
+    nulls: (spec.nulls ?? 'strict') as N,
     args: spec.args,
     result: spec.returns,
     checkArgs,
@@ -680,6 +679,17 @@ export type OrderedParamSchemas<
   readonly [K in keyof Order]: Order[K] extends keyof P ? P[Order[K]] : never
 }
 
+const parameterSchema: unique symbol = Symbol('metakit/operation/parameterSchema')
+const positionalOrder: unique symbol = Symbol('metakit/operation/positionalOrder')
+
+type ParameterReference<S extends Schema.Top> = { readonly [parameterSchema]: S }
+type ParameterReferences<P extends ParamSchemas> = {
+  readonly [K in keyof P]: ParameterReference<P[K]>
+}
+type PositionalReferences<Args extends ReadonlyArray<Schema.Top>> = {
+  readonly [K in keyof Args]: ParameterReference<Args[K]>
+}
+
 /**
  * A named, versioned `Operation` whose canonical meaning is a `Fn` definition.
  * Preserves operation identity in `Expr` / `Artifact` / `Language`, derives a
@@ -697,8 +707,8 @@ export interface DerivedOperation<
   FR,
 > extends Operation<Id, V, Args, R, N, C> {
   readonly definition: Fn<P, FR>
-  readonly paramOrder: ReadonlyArray<keyof P & string>
-  /** Canonical JS implementation derived directly from `definition.body`. */
+  readonly [positionalOrder]: ReadonlyArray<string>
+  /** Canonical JS implementation that checks the function's contracts. */
   readonly implementation: Implementation<Operation<Id, V, Args, R, N, C>>
 }
 
@@ -707,33 +717,36 @@ export interface AnyDerivedOperation extends AnyOperation {
   readonly definition: {
     (args: never): Expr<never, unknown>
     readonly bare: (args: never) => Expr<never, unknown>
+    readonly body: Expr<never, unknown>
   }
-  readonly paramOrder: ReadonlyArray<string>
+  readonly [positionalOrder]: ReadonlyArray<string>
   readonly implementation: Implementation
 }
 
 /**
- * Define a named, versioned `Operation` backed by a canonical `Fn` body.
- * Validates that `paramOrder` names every parameter of `definition` once.
- * Its `implementation` runs the body's inner operations only from the table
- * it is evaluated with, which `Operation.implementations` fills from `foreign`.
+ * Give a function with a return Schema a versioned operation name.
+ * Select every parameter once in `args` to set the positional order.
+ * Its implementation checks the function's contracts against the evaluating table.
  */
 export const derived = <
   const Id extends string,
   const V extends number,
   const P extends ParamSchemas,
-  const Order extends ReadonlyArray<keyof P & string>,
-  R extends Schema.Top,
+  R,
+  const Args extends ReadonlyArray<Schema.Top>,
   N extends 'strict' | 'own' = 'strict',
-  const C extends Claims<OrderedParamSchemas<P, Order>, R> = {},
-  FR extends ReturnCarrier<Schema.Schema.Type<R>> | (N extends 'own' ? null : never) =
-    ReturnCarrier<Schema.Schema.Type<R>>,
+  const C extends object = {},
 >(spec: {
   readonly id: Id & NotCore<Id>
   readonly version: V
-  readonly definition: Fn<P, FR>
-  readonly paramOrder: Order
-  readonly returns: R
+  readonly definition: Fn<P, R>
+  // Check claims after the selector has inferred the tuple.
+  readonly args: (
+    parameters: ParameterReferences<P>,
+  ) => PositionalReferences<Args> &
+    (NoInfer<C> extends Claims<Args, Schema.Codec<R>>
+      ? unknown
+      : 'claims must match the operation signature')
   readonly nulls?: N
   readonly claims?: C
   /**
@@ -742,96 +755,88 @@ export const derived = <
    * adds these to a table holding this operation's `implementation`.
    */
   readonly foreign?: ForeignImplementations
-}): DerivedOperation<Id, V, OrderedParamSchemas<P, Order>, R, N, C, P, FR> => {
-  if (
-    spec.definition.whereClauses.length > 0 ||
-    spec.definition.ensuresClauses.length > 0 ||
-    spec.definition.obligations.length > 0
-  ) {
-    throw new Error(
-      `[metakit] Operation.derived(${spec.id}@${spec.version}): definition cannot carry where/ensures/obligations because Operation calls do not enforce Fn preconditions or obligations`,
-    )
-  }
-  const expectedKeys = Object.keys(spec.definition.params)
+}): DerivedOperation<Id, V, Args, Schema.Codec<R>, N, C, P, R> => {
+  const { definition } = spec
+  const returns = Option.getOrThrowWith(
+    definition.returnSchema,
+    () =>
+      new Error(
+        `[metakit] Operation.derived(${spec.id}@${spec.version}): definition needs a return Schema declared with .returns(schema)`,
+      ),
+  )
+  const references = Object.entries(definition.params).map(
+    ([name, schema]) => [name, { [parameterSchema]: schema }] as const,
+  )
+  const namesByReference = new Map<ParameterReference<Schema.Top>, string>(
+    references.map(([name, ref]) => [ref, name]),
+  )
+  const order: Array<string> = []
   const seen = new Set<string>()
-  for (const name of spec.paramOrder) {
-    if (!Object.hasOwn(spec.definition.params, name)) {
+  for (const ref of spec.args(Object.fromEntries(references) as ParameterReferences<P>)) {
+    const name = namesByReference.get(ref)
+    if (name === undefined) {
       throw new Error(
-        `[metakit] Operation.derived(${spec.id}@${spec.version}): unknown parameter "${name}" in paramOrder`,
+        `[metakit] Operation.derived(${spec.id}@${spec.version}): args must select references from the supplied parameters`,
       )
     }
     if (seen.has(name)) {
       throw new Error(
-        `[metakit] Operation.derived(${spec.id}@${spec.version}): duplicate parameter "${name}" in paramOrder`,
+        `[metakit] Operation.derived(${spec.id}@${spec.version}): duplicate parameter "${name}" in args`,
       )
     }
     seen.add(name)
+    order.push(name)
   }
-  if (seen.size !== expectedKeys.length) {
-    const missing = expectedKeys.filter(k => !seen.has(k))
+  if (seen.size !== references.length) {
+    const missing = references.map(([name]) => name).filter(name => !seen.has(name))
     throw new Error(
-      `[metakit] Operation.derived(${spec.id}@${spec.version}): paramOrder is missing parameter(s): ${missing.join(', ')}`,
+      `[metakit] Operation.derived(${spec.id}@${spec.version}): args is missing parameter(s): ${missing.join(', ')}`,
     )
   }
 
-  const orderedSchemas = spec.paramOrder.map(
-    name => spec.definition.params[name]!,
-  ) as unknown as OrderedParamSchemas<P, Order>
-  const nulls = (spec.nulls ?? 'strict') as N
-  const op = define({
+  const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args
+  const op: Operation<Id, V, Args, Schema.Codec<R>, N, C> = define({
     id: spec.id,
     version: spec.version,
     args: orderedSchemas,
-    returns: spec.returns,
-    nulls,
-    ...(spec.claims === undefined ? {} : { claims: spec.claims }),
-  }) as Operation<Id, V, OrderedParamSchemas<P, Order>, R, N, C>
+    returns,
+    ...(spec.nulls === undefined ? {} : { nulls: spec.nulls }),
+    ...(spec.claims === undefined
+      ? {}
+      : { claims: spec.claims as C & Claims<Args, Schema.Codec<R>> }),
+  })
 
   // The body runs its inner operations only from the table it is evaluated
   // with, so an interpreter allowlist governs them; `implementations` brings
   // the definition-time table into that table (`requires`).
-  const implementation: Implementation<Operation<Id, V, OrderedParamSchemas<P, Order>, R, N, C>> = {
+  const implementation: Implementation<typeof op> = {
     op,
     key: Node.foreignName(op.descriptor),
     entry: {
-      run: (values, foreign) => {
-        const env: Record<string, unknown> = {}
-        for (let i = 0; i < spec.paramOrder.length; i++) {
-          env[spec.paramOrder[i]!] = values[i]
+      run: (values, foreign = {}) => {
+        const env = Object.fromEntries(order.map((name, index) => [name, values[index]]))
+        const result = definition.runChecked(env, { foreign })
+        if (Result.isSuccess(result)) return result.success
+        // Preserve the original refusal text when the body calls another operation.
+        if (result.failure.phase === 'body' && Node.isRefusal(result.failure.cause)) {
+          throw result.failure.cause
         }
-        const result = evalNode(spec.definition.body.node, env, foreign)
-        if (Node.isRefusal(result)) throw result
-        return result
+        throw result.failure
       },
     },
     ...(spec.foreign === undefined ? {} : { requires: spec.foreign }),
   }
 
   return Object.assign(op, {
-    definition: spec.definition,
-    paramOrder: [...spec.paramOrder],
+    definition,
+    [positionalOrder]: order,
     implementation,
   })
 }
 
 const DEFAULT_MAX_DERIVED_NODES = 10_000
 
-const substituteRuleTarget = (ruleNode: Node.Node, target: Node.Node): Node.Node =>
-  Node.substitutePaths(ruleNode, segments => {
-    if (segments.length === 0) return Option.some(target)
-    throw new UnstatedGuard('projection from a scalar operation value', segments)
-  })
-
-const operationGuardTerms = {
-  project: substituteRuleTarget,
-  integer: (target: Node.Node): ReadonlyArray<Node.Node> => {
-    if (isAlwaysInteger(target)) return []
-    throw new UnstatedGuard('effect/schema/isInt', [])
-  },
-}
-
 const readParameters = (definition: AnyDerivedOperation['definition']): ReadonlySet<string> => {
-  if (!('body' in definition) || !isExpr(definition.body)) return new Set()
   return new Set(
     Option.getOrElse(readsOfNode(definition.body.node), () => []).flatMap(([head]) =>
       head === undefined ? [] : [head],
@@ -877,11 +882,9 @@ const isGuaranteedFinite = (node: Node.Node): boolean =>
 
 /**
  * Symbolically expand calls to any `DerivedOperation` in `ops` using their
- * canonical `Fn` definitions, preserving argument and result Schema refusals
- * and strict null propagation so SQL, Tier 3, and Z3 readers can lower and
- * verify them directly. Literal parameter types become equality or
- * membership checks. Calls stay unexpanded when a check cannot be stated
- * or discharged, or when the body ignores an argument that may refuse.
+ * guarded `Fn` definitions, preserving contracts and strict null propagation
+ * for SQL and proof readers. Calls stay unexpanded when a check cannot be
+ * stated or discharged, or when the body ignores an argument that may refuse.
  * Detects cyclic expansions and enforces `maxNodes`.
  */
 export const expandDerived = <Env, A>(
@@ -895,8 +898,6 @@ export const expandDerived = <Env, A>(
       {
         derivedOp: op,
         reads: readParameters(op.definition),
-        args: op.descriptor.args.map(guardPlan),
-        result: guardPlan(op.descriptor.result),
       },
     ]),
   )
@@ -919,57 +920,46 @@ export const expandDerived = <Env, A>(
         const key = Node.foreignName(op)
         const entry = byKey.get(key)
         if (entry === undefined) return Node.Call({ op, args: expandedArgs })
-        const { derivedOp, reads, args: argPlans, result: resultPlan } = entry
+        const { derivedOp, reads } = entry
+        const order = derivedOp[positionalOrder]
         if (active.has(key)) {
           throw new Error(
             `[metakit] Operation.expandDerived: cyclic derived operation expansion detected at "${key}"`,
           )
         }
-        if (expandedArgs.length !== derivedOp.paramOrder.length) {
+        if (expandedArgs.length !== order.length) {
           throw new Error(
-            `[metakit] Operation.expandDerived: "${key}" expected ${derivedOp.paramOrder.length} argument(s), got ${expandedArgs.length}`,
+            `[metakit] Operation.expandDerived: "${key}" expected ${order.length} argument(s), got ${expandedArgs.length}`,
           )
         }
         const riskyReads: Array<Node.Node> = []
         for (const [index, arg] of expandedArgs.entries()) {
           if (cannotRefuse(arg)) continue
-          if (reads.has(derivedOp.paramOrder[index]!)) {
+          if (reads.has(order[index]!)) {
             riskyReads.push(arg)
           } else {
             return Node.Call({ op, args: expandedArgs })
           }
         }
-        const argRecord = Object.fromEntries(
-          derivedOp.paramOrder.map((name, index) => [name, wrap(expandedArgs[index]!)]),
-        )
-        const inlined = derivedOp.definition.bare(argRecord as never).node
-        const nextActive = new Set(active)
-        nextActive.add(key)
-        const expandedBody = expandNode(inlined, nextActive)
-        if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(expandedBody)) {
-          return Node.Call({ op, args: expandedArgs })
+        const argRecord = {
+          ...Object.fromEntries(order.map((name, index) => [name, wrap(expandedArgs[index]!)])),
+          [storedGuardInputs]: true,
         }
-
-        const conditions: Array<GuardCondition> = []
-        const ownNulls = derivedOp.descriptor.nulls === 'own'
+        let inlined: Node.Node
         try {
-          for (const [i, plan] of argPlans.entries()) {
-            const argNode = expandedArgs[i]!
-            const contract = `${key}: argument ${i + 1}`
-            for (const cond of plan.conditions(argNode, operationGuardTerms, [])) {
-              conditions.push({ cond: ownNulls ? allowNull(argNode, cond) : cond, contract })
-            }
-          }
-          for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, [])) {
-            conditions.push({ cond: allowNull(expandedBody, cond), contract: `${key}: result` })
-          }
+          inlined = derivedOp.definition(argRecord as never).node
         } catch (error) {
           if (!(error instanceof UnstatedGuard)) throw error
           return Node.Call({ op, args: expandedArgs })
         }
+        const nextActive = new Set(active)
+        nextActive.add(key)
+        const guardedBody = expandNode(inlined, nextActive)
+        if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {
+          return Node.Call({ op, args: expandedArgs })
+        }
 
-        const guardedBody = guardedBy(conditions, expandedBody)
-        if (!ownNulls && expandedArgs.length > 0) {
+        if (derivedOp.descriptor.nulls === 'strict' && expandedArgs.length > 0) {
           return Node.If({
             cond: anyNull(expandedArgs),
             then: Node.Lit({ value: null }),

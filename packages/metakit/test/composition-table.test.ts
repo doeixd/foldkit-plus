@@ -372,14 +372,13 @@ describe('composition table: Fn combinators', () => {
 // Operation.derived and Operation.expandDerived
 // ---------------------------------------------------------------------------
 
-const sumDefinition = Fn.make({ a: Flags, b: Flags }, ({ a, b }) => Num.add(a, b))
+const sumDefinition = Fn.make({ a: Flags, b: Flags }, ({ a, b }) => Num.add(a, b)).returns(Flags)
 /** `a + b` over `Flags`: its argument and result Schemas are the contracts. */
 const sum = Operation.derived({
   id: 'table.sum',
   version: 1,
   definition: sumDefinition,
-  paramOrder: ['a', 'b'],
-  returns: Flags,
+  args: p => [p.a, p.b],
   claims: { identity: { value: 0, side: 'both' } },
 })
 /**
@@ -387,21 +386,20 @@ const sum = Operation.derived({
  * check it cannot state (`isInt` of `add`'s result) would be lost.
  */
 const Bounded = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
+const viaAddDefinition = Fn.make({ a: Bounded }, ({ a }) => add(a, 1)).returns(Bounded)
 /** A derived operation whose body calls `add`, which a table must implement. */
 const viaAdd = Operation.derived({
   id: 'table.viaAdd',
   version: 1,
-  definition: Fn.make({ a: Bounded }, ({ a }) => add(a, 1)),
-  paramOrder: ['a'],
-  returns: Bounded,
+  definition: viaAddDefinition,
+  args: p => [p.a],
 })
 /** The same body, given `add`'s implementation when it is defined. */
 const viaAddBundled = Operation.derived({
   id: 'table.viaAddBundled',
   version: 1,
-  definition: Fn.make({ a: Bounded }, ({ a }) => add(a, 1)),
-  paramOrder: ['a'],
-  returns: Bounded,
+  definition: viaAddDefinition,
+  args: p => [p.a],
   foreign: honest,
 })
 
@@ -424,26 +422,27 @@ const sumExpanded = Operation.expandDerived(sumAt, [sum])
 const viaAddExpanded = Operation.expandDerived(viaAdd(xFlags), [viaAdd])
 
 describe('composition table: Operation.derived', () => {
-  // An Operation call cannot enforce a `Fn` contract, so the definition is
-  // refused rather than the contract dropped; the same body without it derives.
-  const plain = Fn.make({ a: Flags }, ({ a }) => a)
+  const plain = Fn.make({ a: Flags }, ({ a }) => a).returns(Flags)
   it.each([
-    { contract: 'precondition', contracted: plain.where(({ a }) => Ord.lte(a, 10)) },
+    { phase: 'where', contracted: plain.where(({ a }) => Ord.lte(a, 10)) },
     {
-      contract: 'postcondition',
-      contracted: plain.ensures(({ params, result }) => Ord.gte(result, params.a)),
+      phase: 'ensures',
+      contracted: plain.ensures(({ result }) => Ord.lte(result, 10)),
     },
-  ])('Operation.derived keeps $contract', ({ contracted }) => {
-    const derive = (definition: typeof plain) => () =>
-      Operation.derived({
-        id: 'table.contracted',
-        version: 1,
-        definition,
-        paramOrder: ['a'],
-        returns: Flags,
-      })
-    expect(derive(contracted)).toThrow(/where\/ensures\/obligations/)
-    expect(derive(plain)).not.toThrow()
+  ])('Operation.derived keeps $phase', ({ phase, contracted }) => {
+    const op = Operation.derived({
+      id: 'table.contracted',
+      version: 1,
+      definition: contracted,
+      args: p => [p.a],
+    })
+    const foreign = Operation.implementations('contracted', op.implementation)
+    expect(Expr.evalResult(op(11), {}, { foreign })).toMatchObject({
+      failure: { reason: 'failed', detail: expect.stringContaining(`${phase} contract failed`) },
+    })
+    expect(Expr.evalResult(Operation.expandDerived(op(11), [op]), {})).toMatchObject({
+      failure: { reason: 'unmatched', detail: expect.stringContaining(`fn: ${phase}`) },
+    })
   })
 
   it('Operation.derived keeps parameter Schema', () => {
@@ -456,7 +455,7 @@ describe('composition table: Operation.derived', () => {
   it('Operation.derived keeps return Schema', () => {
     expect(Expr.evalResult(sumAt, { x: 999 }, { foreign: sumTable })).toEqual(Result.succeed(1000))
     expect(Expr.evalResult(sumAt, { x: 1000 }, { foreign: sumTable })).toMatchObject({
-      failure: { reason: 'ill-typed', detail: expect.stringContaining('result Schema') },
+      failure: { reason: 'failed', detail: expect.stringContaining('returns contract failed') },
     })
   })
 
@@ -517,14 +516,14 @@ describe('composition table: Operation.expandDerived', () => {
     expect(calls(sumExpanded.node, sum)).toBe(false)
     expect(Expr.evalResult(sumExpanded, { x: 5 })).toEqual(Result.succeed(6))
     expect(Expr.evalResult(sumExpanded, { x: -1 })).toMatchObject({
-      failure: { reason: 'unmatched', detail: expect.stringContaining('argument 1') },
+      failure: { reason: 'unmatched', detail: expect.stringContaining('fn: param a') },
     })
   })
 
   it('Operation.expandDerived keeps return Schema', () => {
     expect(Expr.evalResult(sumExpanded, { x: 999 })).toEqual(Result.succeed(1000))
     expect(Expr.evalResult(sumExpanded, { x: 1000 })).toMatchObject({
-      failure: { reason: 'unmatched', detail: expect.stringContaining('result') },
+      failure: { reason: 'unmatched', detail: expect.stringContaining('fn: returns') },
     })
   })
 
@@ -537,12 +536,12 @@ describe('composition table: Operation.expandDerived', () => {
   })
 
   it('Operation.expandDerived keeps rewrite policy', () => {
+    const definition = Fn.make({ a: Bounded }, ({ a }) => add(a, 0)).returns(Bounded)
     const viaZero = Operation.derived({
       id: 'table.viaZero',
       version: 1,
-      definition: Fn.make({ a: Bounded }, ({ a }) => add(a, 0)),
-      paramOrder: ['a'],
-      returns: Bounded,
+      definition,
+      args: p => [p.a],
     })
     const expanded = Operation.expandDerived(viaZero(xFlags), [viaZero])
     const residual = (options: Expr.ReaderOptions) => Expr.residualize(expanded, {}, options).node

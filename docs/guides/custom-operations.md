@@ -32,6 +32,36 @@ const report = checkOperation(flagsOr, impls)
 
 `checkOperation` samples boundary values, 200 seeded pairs, and 1,000 triples to verify every claim. If you mistakenly claim `idempotent: true` on XOR, `checkOperation` fails with the counterexample (`flags.xor(5, 5) is 0, not 5`).
 
+## Give a checked function an operation name
+
+Use `Operation.derived` when you already have an inspectable function built with `Fn`. Declare the result Schema on the function with `.returns(schema)`. Use `args` to choose the positional order of its named parameters.
+
+```ts
+import { Schema } from 'effect'
+import { Expr, Num, Ord } from '@doeixd/metakit'
+import * as Fn from '@doeixd/metakit/fn'
+import * as Operation from '@doeixd/metakit/operation'
+
+const debit = Fn.params({ balance: Schema.Int, amount: Schema.Int })
+  .where(({ balance, amount }) => Ord.gte(balance, amount))
+  .returns(Schema.Int)
+  .body(({ balance, amount }) => Num.sub(balance, amount))
+
+const debitOp = Operation.derived({
+  id: 'ledger.debit',
+  version: 1,
+  definition: debit,
+  args: p => [p.balance, p.amount],
+})
+
+const foreign = Operation.implementations('ledger', debitOp.implementation)
+const balance = Expr.eval(debitOp(100, 30), {}, { foreign })
+```
+
+`balance` is `70`. Evaluating `debitOp(10, 30)` refuses because the function's precondition fails. Both operation constructors propagate null arguments by default. To handle nulls in a derived function, use `nulls: 'own'` and give its parameters Schemas that accept null.
+
+Use `Operation.expandDerived(expr, [debitOp])` to inline the body and its contract checks before translating the expression to SQL. Expansion keeps the named call if it cannot express a check or if the body ignores an argument that may refuse. To translate a retained call, supply a SQL lowering that implements the operation and its contracts.
+
 ## Use it in folds and transitions
 
 - **Row folds:** `Arr.reduce($.roles, flagsOr, each => each.bits)` requires `commutative`, `associative`, and a two-sided `identity` at compile time.

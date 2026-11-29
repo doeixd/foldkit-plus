@@ -42,12 +42,12 @@ type Item = typeof Item.Type
 
 const Items = Relation.make('Item.owner', Item)
 
+const boundedDefinition = Fn.make({ x: Schema.Int }, ({ x }) => x).returns(AtMostFive)
 const boundedOp = Operation.derived({
   id: 'test.d24.bounded',
   version: 1,
-  definition: Fn.make({ x: Schema.Int }, ({ x }) => x),
-  paramOrder: ['x'],
-  returns: AtMostFive,
+  definition: boundedDefinition,
+  args: p => [p.x],
 })
 
 const guardedStr = Fn.make({ n: Schema.NullOr(Schema.Int) }, () => 'ok').where(({ n }) =>

@@ -15,6 +15,8 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit/language`: replace `language.implementSome(name, record)` with `Operation.implementations(name, ...bindings)` for a partial table.
 - `@doeixd/metakit/operation`: `OperationImplementations<K>` tracks the explicitly bound `id@version` keys. Let the table's type infer when passing it to `Language.complete`, or keep the keys in its type annotation.
 - `@doeixd/metakit/operation`: `Operation.implement` rejects derived operations. List the operation's own `.implementation` in the table.
+- `@doeixd/metakit/operation`: `Operation.derived` takes a `definition` and an `args` selector and keeps the function's contracts. Replace `paramOrder: ['balance', 'amount']` with `args: p => [p.balance, p.amount]` and move `returns: Schema` to `.returns(Schema)` on the function.
+- `@doeixd/metakit/operation`: `Operation.define` propagates null arguments by default (`nulls: 'strict'`). You can omit an explicit `'strict'` setting. Keep `nulls: 'own'` when your implementation handles nulls.
 - `@doeixd/metakit/language`: replace `language.describe()` with `Language.describe(language)`.
 - `@doeixd/metakit/language/sql`: replace `language.sql(dialect, table?)` with `LanguageSql.sql(language, dialect, table?)`. To use the language's default lowering entries as a SQL table, pass the language and dialect.
 - `@doeixd/metakit/conformance`: replace `language.obligations(tables, options?)` with `Conformance.lawObligations(language, tables, options?)`.

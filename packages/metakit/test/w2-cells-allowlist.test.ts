@@ -18,13 +18,13 @@ const Inner = Operation.define({
 })
 const increment = Operation.implement(Inner, x => x + 1)
 const double = Operation.implement(Inner, x => x * 2)
+const definition = Fn.make({ x: Schema.Int }, ({ x }) => Inner(x)).returns(Schema.Int)
 const via = (id: string, inner: Operation.Implementation) =>
   Operation.derived({
     id,
     version: 1,
-    definition: Fn.make({ x: Schema.Int }, ({ x }) => Inner(x)),
-    paramOrder: ['x'],
-    returns: Schema.Int,
+    definition,
+    args: p => [p.x],
     foreign: Operation.implementations(id, inner),
   })
 const ViaIncrement = via('w2.viaIncrement', increment)

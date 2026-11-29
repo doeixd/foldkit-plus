@@ -26,7 +26,7 @@ const serverImpls = Operation.implementations(
 const checked = Language.complete(Permissions, serverImpls)
 ```
 
-`checked` is the same table as `serverImpls`. Omit the binding and `Language.complete` reports `flags.or@1`. Build a partial table with `Operation.implementations` alone. To bind a derived operation, list its own `.implementation`.
+`checked` is the same table as `serverImpls`. Omit the `flagsOr` implementation and `Language.complete` reports a missing binding for `flags.or@1`. Build a partial table with `Operation.implementations` alone. To bind a function named with `Operation.derived`, list its `.implementation` so evaluation checks contracts such as `where`. [Give a checked function an operation name](./custom-operations.md#give-a-checked-function-an-operation-name).
 
 - Use `sql(language, dialect)` from `@doeixd/metakit/language/sql` to check the language's default SQL lowerings. Pass a table from `@doeixd/metakit/operation/sql` as the third argument to check that table.
 - Use `Language.describe(language)` to compare the operation signatures known to the client and server.
@@ -36,6 +36,13 @@ const checked = Language.complete(Permissions, serverImpls)
 
 Import `checkStore` from `@doeixd/metakit/store/check` (test-only; never imported by server mains) to probe a custom store against its declared `StoreCapabilities`:
 
+<!-- docs-check
+import type { StoreCapabilities } from '@doeixd/metakit/store'
+import type { StoreAdapter, StoreRow } from '@doeixd/metakit/store/check'
+declare const myStoreCapabilities: StoreCapabilities
+declare const openConnection: StoreAdapter['connect']
+declare const seedRows: (parent: StoreRow, children: ReadonlyArray<StoreRow>) => Promise<void>
+-->
 ```ts
 import { checkStore } from '@doeixd/metakit/store/check'
 

@@ -91,8 +91,8 @@ export default [
     edits: [
       {
         file: '../src/operation.ts',
-        find: 'const result = evalNode(spec.definition.body.node, env, foreign)',
-        replace: 'const result = evalNode(spec.definition.body.node, env, spec.foreign)',
+        find: 'const result = definition.runChecked(env, { foreign })',
+        replace: 'const result = definition.runChecked(env, { foreign: spec.foreign ?? {} })',
       },
     ],
     tests,
@@ -101,10 +101,10 @@ export default [
     name: 'Operation.expandDerived drops the result guard',
     edits: [
       {
-        file: '../src/operation.ts',
-        find: 'for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, [])) {',
+        file: '../src/fn.ts',
+        find: "for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
         replace:
-          'for (const cond of resultPlan.conditions(expandedBody, operationGuardTerms, []).slice(0, 0)) {',
+          "for (const cond of stored ? [] : planConditions(returnPlan.value, subBody, 'fn: returns', stored)) {",
       },
     ],
     tests,

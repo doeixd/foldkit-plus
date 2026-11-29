@@ -11,15 +11,14 @@ const Inner = Operation.define({
   returns: Schema.Int,
   nulls: 'strict',
 })
-const definition = Fn.make({ x: Schema.Int }, ({ x }) => Inner(x))
+const definition = Fn.make({ x: Schema.Int }, ({ x }) => Inner(x)).returns(Schema.Int)
 const increment = Operation.implement(Inner, x => x + 1)
 const double = Operation.implement(Inner, x => x * 2)
 const spec = {
   id: 'outer',
   version: 1,
   definition,
-  paramOrder: ['x'] satisfies ['x'],
-  returns: Schema.Int,
+  args: <A>(p: { readonly x: A }) => [p.x] as const,
 }
 
 it('runs inner operations supplied only by the evaluator', () => {
@@ -73,10 +72,11 @@ it('brings along a derived-of-derived operation’s definition-time implementati
     id: 'middle',
     foreign: Operation.implementations('definition', increment),
   })
+  const topDefinition = Fn.make({ x: Schema.Int }, ({ x }) => Middle(x)).returns(Schema.Int)
   const Top = Operation.derived({
     ...spec,
     id: 'top',
-    definition: Fn.make({ x: Schema.Int }, ({ x }) => Middle(x)),
+    definition: topDefinition,
     foreign: Operation.implementations('middle', Middle.implementation),
   })
   const foreign = Operation.implementations('evaluation', Top.implementation)
