@@ -324,7 +324,12 @@ const fieldAstOf = (
 }
 
 /** Project nested segments `rest` off a substituted argument `Node`. */
-const projectArg = (arg: Node.Node, rest: ReadonlyArray<string>, paramName: string): Node.Node =>
+const projectArg = (
+  arg: Node.Node,
+  rest: ReadonlyArray<string>,
+  paramName: string,
+  contract = `fn: param ${paramName}`,
+): Node.Node =>
   Node.$match(arg, {
     Path: ({ segments, ast, bound }) =>
       Node.Path({
@@ -337,32 +342,34 @@ const projectArg = (arg: Node.Node, rest: ReadonlyArray<string>, paramName: stri
     If: ({ cond, then, otherwise }) =>
       Node.If({
         cond,
-        then: projectArg(then, rest, paramName),
-        otherwise: projectArg(otherwise, rest, paramName),
+        then: projectArg(then, rest, paramName, contract),
+        otherwise: projectArg(otherwise, rest, paramName, contract),
       }),
     Match: ({ on, cases, otherwise }) =>
       Node.Match({
         on,
-        cases: cases.map(([v, branch]) => [v, projectArg(branch, rest, paramName)] as const),
-        otherwise: Option.map(otherwise, branch => projectArg(branch, rest, paramName)),
+        cases: cases.map(
+          ([v, branch]) => [v, projectArg(branch, rest, paramName, contract)] as const,
+        ),
+        otherwise: Option.map(otherwise, branch => projectArg(branch, rest, paramName, contract)),
       }),
     Call: () => {
       throw guardError(
-        `fn: param ${paramName}`,
+        contract,
         `projection .${rest.join('.')}`,
         `[metakit/fn] cannot project ".${rest.join('.')}" off computed argument "${paramName}"; pass a Path or literal.`,
       )
     },
     Opaque: () => {
       throw guardError(
-        `fn: param ${paramName}`,
+        contract,
         `projection .${rest.join('.')}`,
         `[metakit/fn] cannot project ".${rest.join('.')}" off opaque argument "${paramName}".`,
       )
     },
     Rows: () => {
       throw guardError(
-        `fn: param ${paramName}`,
+        contract,
         `projection .${rest.join('.')}`,
         `[metakit/fn] cannot project ".${rest.join('.')}" off fold argument "${paramName}".`,
       )
@@ -480,12 +487,6 @@ const assertReturnSchemaUnset = (returnSchema: Option.Option<Schema.Top>): void 
   }
 }
 
-const substituteSelf = (ruleNode: Node.Node, target: Node.Node, name: string): Node.Node => {
-  return Node.substitutePaths(ruleNode, segments =>
-    Option.some(segments.length === 0 ? target : projectArg(target, segments, name)),
-  )
-}
-
 const substituteEnsuresCall = (
   node: Node.Node,
   argNodes: ReadonlyMap<string, Node.Node>,
@@ -558,7 +559,12 @@ const planConditions = (
     return plan.conditions(
       target,
       {
-        project: substituteSelf,
+        project: (rule, value, name) =>
+          Node.substitutePaths(rule, segments =>
+            Option.some(
+              segments.length === 0 ? value : projectArg(value, segments, name, contract),
+            ),
+          ),
         integer,
       },
       [],

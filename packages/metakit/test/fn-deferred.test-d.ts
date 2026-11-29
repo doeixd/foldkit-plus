@@ -43,3 +43,11 @@ expectTypeOf(error.contract).toEqualTypeOf<string>()
 expectTypeOf(error.check).toEqualTypeOf<string>()
 // @ts-expect-error the failure names both the contract and check
 new Fn.UnstatedGuard({ contract: 'fn: param a' })
+
+const projected = Fn.make({ p: Schema.Struct({ x: Schema.Int }) }, ({ p }) => p.x)
+const row = Path.from(Schema.Struct({ q: Schema.Struct({ x: Schema.Int }) }))
+expectTypeOf(projected.deferred({ p: row.q })).toEqualTypeOf<
+  Result.Result<Expression<{ readonly q: { readonly x: number } }, number>, Fn.UnstatedGuard>
+>()
+// @ts-expect-error the projected field cannot replace its enclosing parameter
+projected.deferred({ x: row.q.x })

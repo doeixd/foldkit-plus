@@ -3,6 +3,17 @@
  */
 export default [
   {
+    name: 'fn: projection failure names the field as the contract',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: 'projectArg(value, segments, name, contract)',
+        replace: 'projectArg(value, segments, name)',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
     name: 'fn: guard uses the success label for a failed contract named ok',
     edits: [
       {

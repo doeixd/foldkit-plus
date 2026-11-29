@@ -380,7 +380,7 @@ Entry source [src/fn.ts](../src/fn.ts).
 | `ParamSchemas` | Standard library | constrains named parameter Schemas | 0 | No | Yes, record of SchemaOf |
 | `ParamValues` | Standard library | extracts parameter values and optional keys from their Schemas | 0 | No | Yes, mapped types over Schema Type and optionality |
 | `ReturnCarrier` | Standard library | admits an underlying primitive at a branded Schema boundary | 0 | No | Yes, from TypeScript conditional types over the declared result |
-| `UnstatedGuard` | Standard library | names the function contract and check that cannot be expressed | 0 | No | No, typed contract diagnostic |
+| `UnstatedGuard` | Standard library | names the owning function contract and the check that cannot be expressed | 0 | No | No, typed contract diagnostic |
 | `and` | Standard library | combines two predicates and retains contract obligations | 0 | No | Yes, from Bool.and, merged parameters and obligation transport |
 | `complete` | Standard library | checks a table binds every operation of a language, at compile time and at definition | 1 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts) | No | Yes, from the language's operations and the table's keys |
 | `compose` | Standard library | substitutes one function into another and carries intermediate checks | 0 | No | Yes, from expression substitution and Fn contract parts |

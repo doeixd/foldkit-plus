@@ -85,6 +85,7 @@ test('a projection off a computed argument states its message once, with the pro
   if (!Result.isFailure(result)) throw new Error('Expected an unstated guard')
   expect(result.failure).toMatchObject({
     _tag: 'UnstatedGuard',
+    contract: 'fn: param p',
     check: 'projection .x',
   })
   const message = result.failure.message
