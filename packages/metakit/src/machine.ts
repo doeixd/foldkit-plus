@@ -75,9 +75,17 @@ export type ArmOf<Transitions> = {
   [K in keyof Transitions & string]: Transitions[K] & { readonly name: K }
 }[keyof Transitions & string]
 
-/** A copy of `transition` (same prototype, same fields) named `name`; the transition given is not written to. */
+/**
+ * A frozen copy of `transition` (same prototype, same fields) named `name`; the transition given is not
+ * written to. An arm already named `name` is returned as it is, so `attach` and `compose` keep the arms a
+ * taker was handed from the machine they were built on.
+ */
 const armOf = <T extends object>(transition: T, name: string): T & { readonly name: string } =>
-  Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name })
+  'name' in transition && transition.name === name
+    ? (transition as T & { readonly name: string })
+    : Object.freeze(
+        Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name }),
+      )
 
 const armsOf = <Transitions extends Readonly<Record<string, object>>>(
   transitions: Transitions,
