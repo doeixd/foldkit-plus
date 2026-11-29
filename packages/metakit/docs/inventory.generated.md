@@ -81,6 +81,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `findFold` | const | formation rule: bind |
 | `foldProperties` | const | boundary: laws a reader may rewrite by |
 | `foldPropertiesOf` | const | boundary: laws a reader may rewrite by |
+| `folds` | const | formation rule: bind |
 | `keepFold` | const | formation rule: bind |
 | `maxFold` | const | formation rule: bind |
 | `minFold` | const | formation rule: bind |

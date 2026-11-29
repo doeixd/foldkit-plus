@@ -113,6 +113,7 @@ const kernelClasses = {
     countFold: `${formation}: bind`,
     everyFold: `${formation}: bind`,
     findFold: `${formation}: bind`,
+    folds: `${formation}: bind`,
     keepFold: `${formation}: bind`,
     maxFold: `${formation}: bind`,
     minFold: `${formation}: bind`,
