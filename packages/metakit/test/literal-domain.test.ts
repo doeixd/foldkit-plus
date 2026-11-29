@@ -21,10 +21,11 @@ it('refuses an accessor property without running it', () => {
 })
 
 it('refuses a cyclic object with a clear error', () => {
-  const loop: { self?: unknown } = {}
+  // JSON.parse is `any`: a cycle is not a type a literal's parameter admits
+  const loop = JSON.parse('{}')
   loop.self = loop
   expect(() => Expr.lit(loop)).toThrow('must not contain itself')
-  const list: Array<unknown> = []
+  const list = JSON.parse('[]')
   list.push({ list })
   expect(() => Expr.lit(list)).toThrow('must not contain itself')
 })

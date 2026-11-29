@@ -72,8 +72,21 @@ export interface ReaderOptions {
 /** Annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
 export const REFINEMENT_ANNOTATION_KEY = 'metakit/expr' as const
 
+/**
+ * What `lit` takes: a string, number, boolean, null, or an array or object type of these.
+ * An interface or class (`Date`, `Map`, `Set`, `Option`) has no index signature, so it is refused at the call.
+ */
+export type PlainLiteral =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly PlainLiteral[]
+  | { readonly [key: string]: PlainLiteral }
+
 /** Construct a constant expression. */
-export const lit = <const A>(value: A): ExprType<unknown, A> => wrap(literal(value))
+export const lit = <const A extends PlainLiteral>(value: A): ExprType<unknown, A> =>
+  wrap(literal(value))
 
 type TupleEnv<Terms extends ReadonlyArray<ExprInput<never, unknown>>> = Terms extends readonly []
   ? unknown

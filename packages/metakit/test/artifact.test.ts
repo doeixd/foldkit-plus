@@ -633,7 +633,7 @@ describe('metakit/artifact & language (#645 P1)', () => {
 
     // 4. __proto__ literal key preserved without mutating prototype
     const protoExpr = Expr.in({ actor: Actor }, () =>
-      Expr.lit(JSON.parse('{"__proto__":{"polluted":true}}') as Record<string, unknown>),
+      Expr.lit(JSON.parse('{"__proto__":{"polluted":true}}')),
     )
     const encodedProto = await Effect.runPromise(Artifact.encodeExpr(protoExpr))
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined()

@@ -54,8 +54,11 @@ it('reads implementation metadata across module copies and rejects duplicate bin
 
 it('refuses a symbol in a literal where the literal is built, and has no key for one built by hand', async () => {
   const { Expr, Node } = await import('../src/index.js')
+  // @ts-expect-error the type refuses what the runtime must too
   expect(() => Expr.lit(Symbol('s'))).toThrow('[metakit] a literal must be')
+  // @ts-expect-error the type refuses what the runtime must too
   expect(() => Expr.lit({ inside: Symbol('s') })).toThrow('[metakit] a literal must be')
+  // @ts-expect-error the type refuses what the runtime must too
   expect(() => Expr.lit({ deep: [{ inside: Symbol('s') }] })).toThrow('[metakit] a literal must be')
   expect(() => Node.key(Node.Lit({ value: Symbol('s') }))).toThrow('cannot hold a symbol')
 })

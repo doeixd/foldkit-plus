@@ -38,8 +38,11 @@ describe('Concrete value', () => {
   })
 
   it.each([
+    // @ts-expect-error the type refuses what the runtime must too
     ['a bigint', () => Expr.lit(1n)],
+    // @ts-expect-error the type refuses what the runtime must too
     ['a symbol', () => Expr.lit(Symbol('s'))],
+    // @ts-expect-error the type refuses what the runtime must too
     ['a list holding a bigint', () => Expr.lit([1, 2n])],
   ])(
     'limits concrete values to numbers, booleans, strings, arrays and plain objects: %s literal throws',
@@ -826,6 +829,7 @@ describe('§4 each node kind', () => {
       ['a list holding a Date', [1, new Date(0)]],
       ['an object holding a Set', { ids: new Set([1]) }],
     ])('a literal holding %s, at any depth, throws where it is built', (_, value) => {
+      // @ts-expect-error the type refuses what the runtime must too
       expect(() => Expr.lit(value)).toThrow('[metakit] a literal must be')
     })
   })
