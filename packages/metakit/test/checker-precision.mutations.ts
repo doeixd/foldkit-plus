@@ -11,7 +11,7 @@ const entail = '../src/abstract/entail.ts'
 const fields = '../src/abstract/fields.ts'
 const normalize = '../src/abstract/normalize.ts'
 const check = '../src/abstract/check.ts'
-const ops = '../src/abstract/ops.ts'
+const ops = '../src/abstract/opsDecide.ts'
 const kind = '../src/ops/kind.ts'
 const judge = '../src/ops/judge.ts'
 

@@ -41,7 +41,7 @@ export default [
     name: 'text order assumed is dropped without a record',
     edits: [
       {
-        file: '../src/abstract/ops.ts',
+        file: '../src/abstract/opsRows.ts',
         find: "  assume: (_, state) => state.drop('unsupported', op.id),\n  refute: (_, state) => state.drop('unsupported', op.id),\n})",
         replace: '  assume: () => {},\n  refute: () => {},\n})',
       },

@@ -16,7 +16,7 @@ export default [
     name: 'a term unequal to itself is not a contradiction',
     edits: [
       {
-        file: '../src/abstract/ops.ts',
+        file: '../src/abstract/opsDecide.ts',
         find: "    if (Node.key(args[0]!) === Node.key(args[1]!)) state.markBottom()\n    else state.drop('unsupported', 'eq.is')",
         replace: "    state.drop('unsupported', 'eq.is')",
       },
@@ -27,7 +27,7 @@ export default [
     name: 'a literal assumed twice is compared by reference',
     edits: [
       {
-        file: '../src/abstract/ops.ts',
+        file: '../src/abstract/opsDecide.ts',
         find: 'state.eqFacts.has(pk) && Node.apply(Eq.isOp, [state.eqFacts.get(pk), literal]) !== true',
         replace: 'state.eqFacts.has(pk) && state.eqFacts.get(pk) !== literal',
       },

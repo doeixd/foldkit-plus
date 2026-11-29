@@ -111,7 +111,7 @@ const unsafeOperands = [
   mutation(
     ['packages/metakit/test/rows.test.ts'],
     'a count may be past the safe range',
-    '../src/abstract/ops.ts',
+    '../src/abstract/opsRows.ts',
     '  range: Interval.between(0, Number.MAX_SAFE_INTEGER),\n  forward: () => Interval.between(0, Number.MAX_SAFE_INTEGER),',
     '  range: Interval.between(0, Infinity),\n  forward: () => Interval.between(0, Infinity),',
   ),

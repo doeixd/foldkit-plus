@@ -150,7 +150,7 @@ export default [
   mutation(
     step,
     'the checker lets a decided operand absorb one that may be refused',
-    abstractOps,
+    '../src/abstract/opsDecide.ts',
     '  if (!decisive(direct)) return direct\n  const settled',
     '  return direct\n  const settled',
   ),
@@ -251,7 +251,7 @@ export default [
   mutation(
     step,
     'the checker keeps a raw literal as a fact',
-    abstractOps,
+    '../src/abstract/opsDecide.ts',
     'Node.textIdentity(lit.value ?? null)',
     'lit.value ?? null',
   ),

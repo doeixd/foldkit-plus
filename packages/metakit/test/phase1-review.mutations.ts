@@ -48,7 +48,7 @@ export default [
   ),
   mutation(
     'equal to NaN marks the term valued',
-    '../src/abstract/ops.ts',
+    '../src/abstract/opsDecide.ts',
     "if (typeof literal === 'number' && !Number.isFinite(literal)) {",
     'if (false) {',
   ),

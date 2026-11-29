@@ -6,7 +6,6 @@
 const properties = '../src/properties.ts'
 const propertyChecks = '../src/propertyChecks.ts'
 const interval = '../src/abstract/interval.ts'
-const abstractOps = '../src/abstract/ops.ts'
 const laws = '../src/ops/laws.ts'
 
 const propertyTests = ['packages/metakit/test/properties.test.ts']
@@ -99,7 +98,7 @@ const readers = [
   mutation(
     propertyTests,
     'the checker ignores the declared directions',
-    abstractOps,
+    '../src/abstract/opsRows.ts',
     'return directions === undefined ? () => Interval.top : Interval.monotone(directions, at)',
     'return () => Interval.top',
   ),

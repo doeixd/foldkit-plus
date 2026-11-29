@@ -164,7 +164,7 @@ const checker = [
   mutation(
     soundness,
     'two numbers that may be null are equal by their intervals',
-    abstractOps,
+    '../src/abstract/opsDecide.ts',
     "if (!state.hasValue(a) || !state.hasValue(b)) return Verdict.Unknown('an operand may be null')",
     '',
   ),
@@ -199,7 +199,7 @@ const checker = [
   mutation(
     conformance,
     'a path that is not null is taken to hold no NaN',
-    abstractOps,
+    '../src/abstract/opsDecide.ts',
     'if (literal === null) {\n    state.markNotNull(term)',
     'if (literal === null) {\n    state.markValued(term)',
   ),
