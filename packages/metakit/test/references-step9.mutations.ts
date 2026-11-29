@@ -14,7 +14,7 @@ export default [
     name: 'an allowlist of operations names them by id alone',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeOps.ts',
         find: '=> new Set(ops.map(foreignName))',
         replace: '=> new Set(ops.map(op => op.id))',
       },

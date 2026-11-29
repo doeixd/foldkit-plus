@@ -31,7 +31,9 @@ const entries = [
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
     entry: './graph/match',
-    excludes: [/^(?!(?:graph\/match\.ts|path\.ts|node\.ts|effect(?:\/Option)?)$)/],
+    excludes: [
+      /^(?!(?:graph\/match\.ts|path\.ts|node(?:Ops|Tree|Key|Paths)?\.ts|effect(?:\/Option)?)$)/,
+    ],
   },
   { entry: './graph/prune', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   { entry: './graph/readiness', excludes: [drizzle, solver, storeCheck] },

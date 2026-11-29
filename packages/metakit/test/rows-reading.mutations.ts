@@ -52,7 +52,7 @@ export default [
     name: 'Node.mapRows swaps the fold',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeTree.ts',
         find: '    fold: rows.fold,\n    over: RowsOver.$match(rows.over, {',
         replace: '    fold: { ...rows.fold },\n    over: RowsOver.$match(rows.over, {',
       },

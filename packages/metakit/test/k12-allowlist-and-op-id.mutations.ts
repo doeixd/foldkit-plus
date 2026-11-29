@@ -16,7 +16,7 @@ export default [
     name: 'isForeignAllowed permits every operation even when allowlist is given',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeOps.ts',
         find: '): boolean => allowlist === undefined || allowlist.has(name)',
         replace: '): boolean => allowlist === undefined || true || allowlist.has(name)',
       },

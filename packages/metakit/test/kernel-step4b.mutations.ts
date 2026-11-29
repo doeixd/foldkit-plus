@@ -5,7 +5,6 @@
  * `Text.schema`:
  *   `pnpm mutate packages/metakit/test/kernel-step4b.mutations.ts`
  */
-const node = '../src/node.ts'
 const eq = '../src/ops/eq.ts'
 const bool = '../src/ops/bool.ts'
 const kind = '../src/ops/kind.ts'
@@ -97,7 +96,7 @@ export default [
   mutation(
     step,
     'an equality takes NaN',
-    node,
+    '../src/nodeOps.ts',
     'return Number.isNaN(value) ? unordered(at) : undefined',
     'return undefined',
   ),
@@ -123,7 +122,7 @@ export default [
   mutation(
     step,
     'null decides before an operand a strict operation refuses',
-    node,
+    '../src/nodeOps.ts',
     '    const refuses = isForeign(op) ? undefined : op.refuses',
     '    if (values.includes(null)) return null\n    const refuses = isForeign(op) ? undefined : op.refuses',
   ),

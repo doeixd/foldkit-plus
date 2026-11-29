@@ -5,7 +5,7 @@ export default [
     name: 'Node.mapRows drops Related.cardinality',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeTree.ts',
         find: `      Related: ({ of, relation, cardinality }) =>
         RowsOver.Related({
           of: source(of),

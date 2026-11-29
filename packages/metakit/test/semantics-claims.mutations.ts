@@ -45,7 +45,7 @@ export default [
   ),
   edit(
     'strict operators let null decide before operand refusals',
-    'node.ts',
+    'nodeOps.ts',
     "if (op.nulls === 'strict') {\n    const refused",
     "if (op.nulls === 'strict') {\n    if (values.includes(null)) return null\n    const refused",
   ),
@@ -94,7 +94,7 @@ export default [
   ),
   edit(
     'the last refused argument decides',
-    'node.ts',
+    'nodeOps.ts',
     'const refused = values.find(isRefusal)',
     'const refused = values.findLast(isRefusal)',
   ),
@@ -179,7 +179,7 @@ export default [
   ),
   edit(
     'Node.key writes a bound read by its binder, not its distance',
-    'node.ts',
+    'nodeKey.ts',
     '      return index === -1',
     '      return true',
   ),

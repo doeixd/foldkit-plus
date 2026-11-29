@@ -3,7 +3,6 @@
  * conformance, each in the direction of a wrong answer:
  *   `pnpm mutate packages/metakit/test/core-review.mutations.ts`
  */
-const node = '../src/node.ts'
 const expr = '../src/expr.ts'
 const transition = '../src/transition.ts'
 const evaluate = '../src/ops/eval.ts'
@@ -274,7 +273,7 @@ export default [
   mutation(
     nullStrict,
     'a strict operator computes over a null operand',
-    node,
+    '../src/nodeOps.ts',
     'if (values.includes(null)) return null',
     'if (values.includes(null) && false) return null',
   ),
@@ -365,7 +364,7 @@ export default [
   mutation(
     nullStrict,
     'non-finite literals share a key',
-    node,
+    '../src/nodeKey.ts',
     "if (typeof value === 'number') return `number:${value === 0 ? '0' : String(value)}`",
     "if (typeof value === 'number') return `number:${JSON.stringify(value)}`",
   ),

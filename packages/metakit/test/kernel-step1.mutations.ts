@@ -333,7 +333,7 @@ const foreign = [
   mutation(
     foreignTests,
     'a foreign call is one term whatever its version',
-    '../src/node.ts',
+    '../src/nodeKey.ts',
     '(isForeign(op) ? foreignName(op) : op.id)',
     'op.id',
   ),

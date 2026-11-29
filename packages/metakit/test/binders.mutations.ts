@@ -30,7 +30,7 @@ export default [
     name: 'Node.key writes a bound read as its level, not its distance',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeKey.ts',
         find: ': `^${scope.length - 1 - index}${read}`',
         replace: ': `^${index}${read}`',
       },
@@ -41,7 +41,7 @@ export default [
     name: 'Node.key writes a bound read by its identity alone',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeKey.ts',
         find: '      return index === -1',
         replace: '      return true',
       },
@@ -74,7 +74,7 @@ export default [
     name: 'Node.unbound counts a read bound by an enclosing fold as unbound',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeTree.ts',
         find: '          first(rowsBody(rows), part => visit(part, [...scope, rows.binder])),',
         replace: '          first(rowsBody(rows), part => visit(part, scope)),',
       },

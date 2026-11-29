@@ -48,7 +48,7 @@ export default [
     name: 'a hand-built literal holding a symbol gets a key',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeKey.ts',
         find: "  if (typeof value === 'symbol') {",
         replace: '  if (false) {',
       },
@@ -59,7 +59,7 @@ export default [
     name: 'every object gets the same identity number',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeKey.ts',
         find: '    id = nextIdentity',
         replace: '    id = 1',
       },

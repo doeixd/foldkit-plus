@@ -5,7 +5,7 @@ export default [
     name: 'a list of operation pairs takes an operation listed twice',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeOps.ts',
         find: '    if (entries.has(name)) {\n      throw new Error(`[metakit] ${table}:',
         replace:
           '    if (false && entries.has(name)) {\n      throw new Error(`[metakit] ${table}:',
@@ -17,7 +17,7 @@ export default [
     name: 'a list of operation pairs names each by id alone',
     edits: [
       {
-        file: '../src/node.ts',
+        file: '../src/nodeOps.ts',
         find: '    const name = foreignName(op.descriptor)\n',
         replace: '    const name = op.descriptor.id\n',
       },
