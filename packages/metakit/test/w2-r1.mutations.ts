@@ -40,7 +40,7 @@ export default [
     edits: [
       {
         file: '../src/ops/guard.ts',
-        find: "      return [rowsOver('every', target, { each, where })]",
+        find: "      return [rowsOver('every', target, { binder, where })]",
         replace: '      return []',
       },
     ],

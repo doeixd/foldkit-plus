@@ -82,4 +82,18 @@ export default [
     "...(orderMatters && Temporal.WalkResult.$is('Held')(result)",
     '...(orderMatters',
   ),
+  mutation(
+    ['packages/sync/test/convergenceCombine.test.ts'],
+    'a copy is read with no rewrite policy',
+    '../src/convergence.ts',
+    '      const verdict = Transition.idempotent(transition, options)',
+    '      const verdict = Transition.idempotent(transition)',
+  ),
+  mutation(
+    ['packages/sync/test/convergenceCombine.test.ts'],
+    'a rebase is read with no rewrite policy',
+    '../src/convergence.ts',
+    '    pairs: Pairs.pairs(machine, options)',
+    '    pairs: Pairs.pairs(machine)',
+  ),
 ]

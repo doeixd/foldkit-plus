@@ -25,6 +25,7 @@ import { Equal, Option } from 'effect'
 import {
   addWrites,
   combineWrites,
+  Expr,
   Node,
   setWrites,
   type WayOfWriting,
@@ -156,6 +157,18 @@ const replays = (row: WriteProperties, way: WayOfWriting): boolean => {
 /** Implementations of custom operations by `id@version`, for replaying pending `combine` writes. */
 export type ReplayForeign = OperationImplementations
 
+/**
+ * What replaying a pending `combine` over a newer value needs: the page's
+ * implementations, and the policy under which its operation's `commutative`
+ * and `associative` claims apply (`Expr.RewritePolicy.verified` with what
+ * `checkOperation` returned for these implementations). With no policy a
+ * combine never replays, and its field is read again.
+ */
+export interface ReplayOptions {
+  readonly foreign: ReplayForeign
+  readonly rewritePolicy?: Expr.ForeignRewritePolicy
+}
+
 /** Apply one custom `combine` operation through `applyForeign` so null rules and Schema checks hold. */
 export const applyCombine = (
   foreign: ReplayForeign | undefined,
@@ -173,18 +186,19 @@ export const applyCombine = (
 /**
  * `layer`'s write of `field` of row `key` (the last patch's, as it shows)
  * replayed over `newer`: an amount added to it, a custom operation combined
- * with it (when `foreign` holds its implementation and its claims prove
- * commutativity and associativity), or the value set, absolute, computed or a
- * link. None where its way does not replay, or the value cannot be worked out
- * (a computed one, an amount over what is not a number, a combine with no
- * implementation on the page, or a non-commutative/mismatched combine).
+ * with it (when `replay` holds its implementation and its policy applies its
+ * `commutative` and `associative` claims), or the value set, absolute,
+ * computed or a link. None where its way does not replay, or the value cannot
+ * be worked out (a computed one, an amount over what is not a number, a
+ * combine with no implementation on the page, claims the policy does not
+ * apply, or mismatched combines).
  */
 const replayed = (
   layer: EntityLayer | undefined,
   key: EntityKey,
   field: string,
   newer: unknown,
-  foreign?: ReplayForeign,
+  replay?: ReplayOptions,
 ): Option.Option<unknown> => {
   let mode: 'none' | 'add' | 'combine' = 'none'
   let delta = 0
@@ -217,12 +231,19 @@ const replayed = (
     } else if (combined !== undefined) {
       if (mode === 'add' || !replays(combineWrites, 'combine')) return Option.none()
       if (combineOp !== undefined && combineOp !== combined.op) return Option.none()
-      if (foreign === undefined) return Option.none()
+      if (replay === undefined) return Option.none()
+      const { foreign, rewritePolicy } = replay
       const entry = implementationsMeta(foreign).entries.get(combined.op)
       if (entry === undefined) return Option.none()
-      const claims = entry.op.descriptor.claims
-      if (claims.commutative !== true || claims.associative !== true) return Option.none()
-      const next = applyForeign(entry.op.descriptor, [current, combined.value], foreign)
+      const op = entry.op.descriptor
+      // The claims say so, and the policy lets this page answer from them for its implementation.
+      if (
+        op.claims.associative !== true ||
+        !Expr.RewritePolicy.applies(rewritePolicy, op, 'commutative', foreign) ||
+        !Expr.RewritePolicy.applies(rewritePolicy, op, 'associative', foreign)
+      )
+        return Option.none()
+      const next = applyForeign(op, [current, combined.value], foreign)
       if (Node.isRefusal(next)) return Option.none()
       combineOp = combined.op
       mode = 'combine'
@@ -276,7 +297,7 @@ export const settleReplayed = (
   now: number,
   earlier?: ReadonlySet<string>,
   applied: ReadonlyArray<Row> = entities,
-  foreign?: ReplayForeign,
+  replay?: ReplayOptions,
 ): { readonly kept: Kept; readonly again: ReadonlyArray<AgainRow> } => {
   const held = unexpired(kept, now)
   const asked = new Map<EntityKey, { entity: string; id: string; fields: Set<string> }>()
@@ -288,7 +309,7 @@ export const settleReplayed = (
       if (Equal.equals(newer, values[field])) continue
       if (
         rightAfter(store[key], revision, field) &&
-        Option.exists(replayed(layer, key, field, newer, foreign), value =>
+        Option.exists(replayed(layer, key, field, newer, replay), value =>
           Equal.equals(value, values[field]),
         )
       )

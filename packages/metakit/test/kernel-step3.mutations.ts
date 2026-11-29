@@ -58,7 +58,7 @@ export default [
     [...transitionTests, ...propertyTests],
     'rule 4: any two ways that meet commute',
     commutes,
-    'if (!same || condition === undefined || !holds(condition, x, wa, y, wb)) {',
+    'if (!same || condition === undefined || !holds(condition, x, wa, y, wb, options)) {',
     'if (false) {',
   ),
   mutation(
@@ -169,7 +169,7 @@ export default [
     rowsTests,
     'a body’s read of its element reads the list, not each element',
     reads,
-    "? bases.map(base => [...base, '*', ...segments.slice(1)])",
+    "? bases.map(base => ({ ...base, segments: [...base.segments, '*', ...read.segments] }))",
     '? bases',
   ),
   mutation(
@@ -241,8 +241,8 @@ export default [
     transitionTests,
     'remove keeps the elements with the key',
     lists,
-    'where: Node.Call({ op: isNotOp, args: [keyOf(key), by] })',
-    'where: Node.Call({ op: isOp, args: [keyOf(key), by] })',
+    'where: Node.Call({ op: isNotOp, args: [keyOf(binder, key), by] })',
+    'where: Node.Call({ op: isOp, args: [keyOf(binder, key), by] })',
   ),
   mutation(
     transitionTests,

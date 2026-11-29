@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/operationChecks.ts',
-        find: "        claimName === 'idempotent' ||\n        claimName === 'total'",
-        replace: "        claimName === 'idempotent'",
+        find: '      heldClaims.push(claimName)',
+        replace: "      if (claimName !== 'total') heldClaims.push(claimName)",
       },
     ],
     tests,

@@ -19,11 +19,11 @@ export default [
     tests,
   },
   {
-    name: 'rewriteStatePrefix ignores Rows binders named "state"',
+    name: 'rewriteStatePrefix rewrites a read of a fold element',
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: '      return head !== undefined && roots.has(head) && !bound.has(head)',
+        find: '      return path.bound === undefined && head !== undefined && roots.has(head)',
         replace: '      return head !== undefined && roots.has(head)',
       },
     ],

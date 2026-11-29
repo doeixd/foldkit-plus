@@ -322,11 +322,28 @@ export interface Lit {
   readonly value: unknown
 }
 
-/** A read of the environment at `segments`, typed by the Schema it was built from. */
+/**
+ * The identity a fold or a list write gives the element it binds. A bound
+ * `Path` names it, so no field name of the environment is reserved and
+ * nothing is renamed when terms compose; a reader holds the element under
+ * `slot`, which no path a Schema field spells can reach.
+ */
+export interface Binder {
+  readonly slot: symbol
+}
+
+/** A new binder, distinct from every other. */
+export const binder = (): Binder => ({ slot: Symbol('element') })
+
+/**
+ * A read at `segments`, typed by the Schema it was built from: of the
+ * environment, or, where `bound` is set, of the element that binder holds.
+ */
 export interface PathNode {
   readonly _tag: 'Path'
   readonly segments: ReadonlyArray<string>
   readonly ast: Option.Option<SchemaAST.AST>
+  readonly bound?: Binder | undefined
 }
 
 /** An operator applied to arguments. */
@@ -418,9 +435,6 @@ export const RowsOver = Data.taggedEnum<RowsOver>()
 /** The segment under a row at which the rows pointing at it through `relation` are held. */
 export const relatedSegment = (relation: string): string => `<${relation}`
 
-/** The slice a `Rows` body reads its element under. */
-export const EACH = 'each'
-
 /** How a reader evaluates a body, shows a value, and keeps a `Rows` node it cannot decide. */
 export interface RowsReader<T> {
   readonly judge: (node: Node, env: unknown) => T
@@ -452,8 +466,8 @@ export interface RowsReading {
  * any or every one passes `where`, how many do, the sum, least or greatest of
  * `value` over those that do, the first that does (`find`), the ones that do
  * (`keep`), or each that does changed by `set` (`patch`). `where`, `value`
- * and `set` read the element under the slice `each`; an element passes only
- * where `where` is true.
+ * and `set` read the element through paths bound to `binder`; an element
+ * passes only where `where` is true.
  */
 export interface Rows {
   readonly _tag: 'Rows'
@@ -464,8 +478,8 @@ export interface Rows {
   readonly set: ReadonlyArray<readonly [field: string, value: Node]>
   /** The custom operation a `reduce` fold combines its elements' values with. */
   readonly op?: ForeignOp | undefined
-  /** The slice this fold binds its element under (defaults to `EACH`). */
-  readonly each?: string | undefined
+  /** The binder the body's reads of the element name. */
+  readonly binder: Binder
   /** How concrete evaluation and partial judgement read this node. */
   readonly reading: RowsReading
 }
@@ -499,7 +513,7 @@ export const mapRows = (
     value: Option.map(rows.value, body),
     set: rows.set.map(([field, value]) => [field, body(value)] as const),
     ...(rows.op === undefined ? {} : { op: rows.op }),
-    ...(rows.each === undefined ? {} : { each: rows.each }),
+    binder: rows.binder,
     reading: rows.reading,
   })
 
@@ -510,12 +524,56 @@ export const rowsBody = (rows: Rows): ReadonlyArray<Node> => [
   ...rows.set.map(([, value]) => value),
 ]
 
-/** The slice `rows` binds its element under (`rows.each ?? EACH`). */
-export const rowsEach = (rows: Rows): string => rows.each ?? EACH
+/** The element a reader holds in `env` for `binder`, where it holds one. */
+export const held = (env: unknown, binder: Binder): Option.Option<unknown> =>
+  env !== null && typeof env === 'object' && Object.hasOwn(env, binder.slot)
+    ? Option.some((env as Readonly<Record<symbol, unknown>>)[binder.slot])
+    : Option.none()
 
-/** Whether `segments` reads the element bound under `each` (default `EACH`). */
-export const readsEach = (segments: ReadonlyArray<string>, each: string = EACH): boolean =>
-  segments[0] === each
+/**
+ * The element `binder` holds in `env`, which a bound path reads; throws where
+ * the environment holds none, as for a reference outside every fold that
+ * binds it (a malformed term).
+ */
+export const element = (env: unknown, binder: Binder): unknown =>
+  Option.getOrThrowWith(held(env, binder), escaped)
+
+/** The error of a bound read outside every fold or write that binds it. */
+export const escaped = (): Error =>
+  new Error('[metakit] a path bound to an element was read outside the fold or write that binds it')
+
+/** The binder of a read in `node` that no fold or write inside `node` holds: none where `node` is closed. */
+export const unbound = (node: Node): Option.Option<Binder> => {
+  const visit = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<Binder> =>
+    $match(current, {
+      Lit: () => Option.none(),
+      Path: ({ bound }) =>
+        bound !== undefined && !scope.includes(bound) ? Option.some(bound) : Option.none(),
+      Call: ({ args }) => first(args, arg => visit(arg, scope)),
+      If: ({ cond, then, otherwise }) => first([cond, then, otherwise], part => visit(part, scope)),
+      Match: ({ on, cases, otherwise }) =>
+        first([on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)], part =>
+          visit(part, scope),
+        ),
+      Opaque: () => Option.none(),
+      Rows: rows =>
+        Option.orElse(visit(rowsSource(rows.over), scope), () =>
+          first(rowsBody(rows), part => visit(part, [...scope, rows.binder])),
+        ),
+    })
+  return visit(node, [])
+}
+
+const first = <A>(
+  items: ReadonlyArray<A>,
+  find: (item: A) => Option.Option<Binder>,
+): Option.Option<Binder> => {
+  for (const item of items) {
+    const found = find(item)
+    if (Option.isSome(found)) return found
+  }
+  return Option.none()
+}
 
 const identities = new WeakMap<object, number>()
 const symbols = new Map<symbol, number>()
@@ -570,120 +628,114 @@ const opKey = (op: AnyOp): string => (isForeign(op) ? foreignName(op) : op.id)
  * A string equal for two nodes exactly when they are the same term: the key
  * by which partial evaluation removes duplicates and the checkers name terms.
  * Two opaque nodes are one term only when they share their function.
+ *
+ * A bound read is written as its distance, `^n`, the folds between it and
+ * the one that binds it, so two folds that differ only in their binder have
+ * one key wherever they sit; a read whose binder is outside `node` is
+ * `^#id`, a value of this process, as an opaque node's key is.
  */
-export const key = (node: Node): string =>
-  $match(node, {
+export const key = (node: Node): string => keyWithin(node, [])
+
+/** `node`'s key as a part of a term whose folds around it bind `scope`, innermost last. */
+export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
+  const at = (current: Node): string => keyWithin(current, scope)
+  return $match(node, {
     Lit: ({ value }) => litKey(value),
-    Path: ({ segments }) => `$${JSON.stringify(segments)}`,
-    Call: ({ op, args }) => `${opKey(op)}(${args.map(key).join(',')})`,
-    If: ({ cond, then, otherwise }) => `if(${key(cond)},${key(then)},${key(otherwise)})`,
+    Path: ({ segments, bound }) => {
+      const read = JSON.stringify(segments)
+      if (bound === undefined) return `$${read}`
+      const index = scope.lastIndexOf(bound)
+      return index === -1 ? `^#${identityOf(bound)}${read}` : `^${scope.length - 1 - index}${read}`
+    },
+    Call: ({ op, args }) => `${opKey(op)}(${args.map(at).join(',')})`,
+    If: ({ cond, then, otherwise }) => `if(${at(cond)},${at(then)},${at(otherwise)})`,
     Match: ({ on, cases, otherwise }) =>
-      `match(${key(on)},${cases.map(([value, then]) => `${JSON.stringify(value)}:${key(then)}`).join(',')}${Option.match(
+      `match(${at(on)},${cases.map(([value, then]) => `${JSON.stringify(value)}:${at(then)}`).join(',')}${Option.match(
         otherwise,
-        { onNone: () => '', onSome: rest => `,_:${key(rest)}` },
+        { onNone: () => '', onSome: rest => `,_:${at(rest)}` },
       )})`,
     Opaque: ({ name, run }) => `opaque#${identityOf(run)}:${name}`,
-    Rows: rows =>
-      `rows.${rows.fold}(${RowsOver.$match(rows.over, {
-        List: ({ list }) => key(list),
-        Related: ({ of, relation }) => `${key(of)}${JSON.stringify(relatedSegment(relation))}`,
-      })};${Option.match(rows.where, { onNone: () => '', onSome: key })};${Option.match(
+    Rows: rows => {
+      const inner = [...scope, rows.binder]
+      const body = (part: Node): string => keyWithin(part, inner)
+      return `rows.${rows.fold}(${RowsOver.$match(rows.over, {
+        List: ({ list }) => at(list),
+        Related: ({ of, relation }) => `${at(of)}${JSON.stringify(relatedSegment(relation))}`,
+      })};${Option.match(rows.where, { onNone: () => '', onSome: body })};${Option.match(
         rows.value,
-        { onNone: () => '', onSome: key },
-      )};${rows.set.map(([field, value]) => `${JSON.stringify(field)}:${key(value)}`).join(',')}${rows.op === undefined ? '' : `;${foreignName(rows.op)}`}${rows.each === undefined ? '' : `;@${rows.each}`})`,
+        { onNone: () => '', onSome: body },
+      )};${rows.set.map(([field, value]) => `${JSON.stringify(field)}:${body(value)}`).join(',')}${rows.op === undefined ? '' : `;${foreignName(rows.op)}`})`
+    },
   })
+}
 
-/** Prefix every unbound `Path` (and `Opaque` read/env) inside `node` with `segments`. */
-export const prefix = (node: Node, segments: ReadonlyArray<string>): Node => {
-  if (segments.length === 0) return node
-  const visit = (current: Node, bound: ReadonlySet<string>): Node =>
+/** `node` with `free` applied to every read of the environment; a bound read is left as it is. */
+const mapFree = (
+  node: Node,
+  free: (path: PathNode) => Node,
+  opaque: (node: Opaque) => Node,
+): Node => {
+  const visit = (current: Node): Node =>
     $match(current, {
       Lit: lit => lit,
-      Rows: rows => {
-        const innerBound = new Set(bound)
-        innerBound.add(rowsEach(rows))
-        return mapRows(
-          rows,
-          source => visit(source, bound),
-          body => visit(body, innerBound),
-        )
-      },
-      Path: path =>
-        path.segments.length > 0 && bound.has(path.segments[0]!)
-          ? path
-          : Path({ segments: [...segments, ...path.segments], ast: path.ast }),
-      Call: ({ op, args }) => Call({ op, args: args.map(a => visit(a, bound)) }),
+      Path: path => (path.bound === undefined ? free(path) : path),
+      Call: ({ op, args }) => Call({ op, args: args.map(visit) }),
       If: ({ cond, then, otherwise }) =>
-        If({
-          cond: visit(cond, bound),
-          then: visit(then, bound),
-          otherwise: visit(otherwise, bound),
-        }),
+        If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
       Match: ({ on, cases, otherwise }) =>
         Match({
-          on: visit(on, bound),
-          cases: cases.map(([v, b]) => [v, visit(b, bound)] as const),
-          otherwise: Option.map(otherwise, b => visit(b, bound)),
+          on: visit(on),
+          cases: cases.map(([v, b]) => [v, visit(b)] as const),
+          otherwise: Option.map(otherwise, visit),
         }),
-      Opaque: ({ name, reads, run }) =>
-        Opaque({
-          name,
-          reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
-          run: (env, foreign) => {
-            let sub: unknown = env
-            for (const seg of segments) {
-              if (
-                sub === null ||
-                sub === undefined ||
-                typeof sub !== 'object' ||
-                !Object.hasOwn(sub, seg)
-              ) {
-                return undefined
+      Opaque: opaque,
+      Rows: rows => mapRows(rows, visit, visit),
+    })
+  return visit(node)
+}
+
+/** Prefix every read of the environment (and `Opaque` read/env) inside `node` with `segments`. */
+export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
+  segments.length === 0
+    ? node
+    : mapFree(
+        node,
+        path => Path({ segments: [...segments, ...path.segments], ast: path.ast }),
+        ({ name, reads, run }) =>
+          Opaque({
+            name,
+            reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
+            run: (env, foreign) => {
+              let sub: unknown = env
+              for (const seg of segments) {
+                if (
+                  sub === null ||
+                  sub === undefined ||
+                  typeof sub !== 'object' ||
+                  !Object.hasOwn(sub, seg)
+                ) {
+                  return undefined
+                }
+                sub = (sub as Record<string, unknown>)[seg]
               }
-              sub = (sub as Record<string, unknown>)[seg]
-            }
-            return run(sub, foreign)
-          },
-        }),
-    })
-  return visit(node, new Set())
+              return run(keepSlots(env, sub), foreign)
+            },
+          }),
+      )
+
+/** `sub` holding the elements `env` holds under binders' slots, which a prefix must not drop. */
+const keepSlots = (env: unknown, sub: unknown): unknown => {
+  if (env === null || typeof env !== 'object') return sub
+  const slots = Object.getOwnPropertySymbols(env)
+  if (slots.length === 0 || sub === null || typeof sub !== 'object' || !isPlain(sub)) return sub
+  const kept: Record<PropertyKey, unknown> = { ...sub }
+  for (const slot of slots) kept[slot] = (env as Record<symbol, unknown>)[slot]
+  return kept
 }
 
-/**
- * Every `Path` node in `node` passed through `path`. Inside a `Rows` body a
- * path that reads a bound element slice is left as it is.
- */
-export const mapPaths = (node: Node, path: (node: PathNode) => Node): Node => {
-  const visit = (current: Node, bound: ReadonlySet<string>): Node =>
-    $match(current, {
-      Lit: lit => lit,
-      Path: p => (p.segments.length > 0 && bound.has(p.segments[0]!) ? p : path(p)),
-      Call: ({ op, args }) => Call({ op, args: args.map(a => visit(a, bound)) }),
-      If: ({ cond, then, otherwise }) =>
-        If({
-          cond: visit(cond, bound),
-          then: visit(then, bound),
-          otherwise: visit(otherwise, bound),
-        }),
-      Match: ({ on, cases, otherwise }) =>
-        Match({
-          on: visit(on, bound),
-          cases: cases.map(([v, b]) => [v, visit(b, bound)] as const),
-          otherwise: Option.map(otherwise, b => visit(b, bound)),
-        }),
-      Opaque: o => o,
-      Rows: rows => {
-        const innerBound = new Set(bound)
-        innerBound.add(rowsEach(rows))
-        return mapRows(
-          rows,
-          source => visit(source, bound),
-          body => visit(body, innerBound),
-        )
-      },
-    })
-  return visit(node, new Set())
-}
+/** Every read of the environment in `node` passed through `path`; a bound read is left as it is. */
+export const mapPaths = (node: Node, path: (node: PathNode) => Node): Node =>
+  mapFree(node, path, o => o)
 
 /** Substitute matching `Path` nodes using `replace`. */
 export const substitutePaths = (

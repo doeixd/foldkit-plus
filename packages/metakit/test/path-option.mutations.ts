@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  const logical = Option.isSome(path.ast)\n  let current: unknown = env\n',
-        replace: '  const logical = false\n  let current: unknown = env\n',
+        find: '  const logical = Option.isSome(path.ast)\n  const bound = path.node.bound\n',
+        replace: '  const logical = false\n  const bound = path.node.bound\n',
       },
     ],
     tests,

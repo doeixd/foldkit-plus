@@ -27,7 +27,7 @@ import {
   type ForeignRewritePolicy,
   type View,
 } from './laws.js'
-import { lookupPartial } from './partial.js'
+import { lookupPartial, lookupRead } from './partial.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
   Node.$is('Path')(node)
@@ -90,7 +90,7 @@ export const residualizeNode = (
     Node.$match(current, {
       Lit: lit => lit,
       Path: path =>
-        Option.match(lookupPartial(env, path.segments, path.ast), {
+        Option.match(lookupRead(env, path), {
           onNone: () => path,
           onSome: value => Node.Lit({ value }),
         }),

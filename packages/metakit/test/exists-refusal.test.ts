@@ -26,8 +26,9 @@ const Row = Schema.Struct({ n: Schema.Int, list: Schema.Array(Item) })
 const State = Schema.Struct({ row: Row })
 const $ = Path.from(State)
 
+const element = Node.binder()
 const each = (key: keyof typeof Item.fields): Node.Node =>
-  Node.Path({ segments: [Node.EACH, key], ast: Option.some(Item.fields[key].ast) })
+  Node.Path({ segments: [key], ast: Option.some(Item.fields[key].ast), bound: element })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 const call = (op: Node.AnyOp, ...args: ReadonlyArray<Node.Node>): Node.Node =>
   Node.Call({ op, args })
@@ -38,7 +39,14 @@ const related = Node.RowsOver.Related({
   relation: 'rel',
 })
 const rows = (fold: Node.RowsFold, over: Node.RowsOver, where?: Node.Node): Node.Node =>
-  rowsNode({ fold, over, where: Option.fromUndefinedOr(where), value: Option.none(), set: [] })
+  rowsNode({
+    fold,
+    over,
+    where: Option.fromUndefinedOr(where),
+    value: Option.none(),
+    set: [],
+    binder: element,
+  })
 
 describe('an exists', () => {
   const unrefused = call(

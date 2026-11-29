@@ -7,9 +7,9 @@
  *
  * You write a fold's test as an arrow, called once while the expression is
  * built with a path for the element: `Arr.any(state.todos, todo =>
- * todo.completed)`. What is kept is the expression it returns, read under the
- * slice `each`, so every reader sees the test as nodes. A null list gives
- * null; a test that gives null does not pass.
+ * todo.completed)`. What is kept is the expression it returns, its reads of
+ * the element bound to the fold, so every reader sees the test as nodes. A
+ * null list gives null; a test that gives null does not pass.
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
@@ -300,16 +300,8 @@ export type ElementOf<L> =
       : never
     : never
 
-/** The slice a body reads its element under. */
-export interface EachEnv<E> {
-  readonly each: E
-}
-
 /** What a body's arrow is given: a path for the element, typed by the list's element. */
-export type Each<E> = PathAccessor<EachEnv<E>, E>
-
-/** An environment a body reads, without the element it binds. */
-export type Outside<Env> = unknown extends Env ? unknown : Omit<Env, 'each'>
+export type Each<E> = PathAccessor<unknown, E>
 
 /** The Schema of a list's elements, where the list's Schema says it. */
 export const elementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
@@ -324,28 +316,38 @@ export const elementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
     : Option.none()
 }
 
-let bodyDepth = 0
-
-/** The slice name for a `Rows` body at the current nesting depth (`each`, `each#1`, …). */
-export const currentEach = (): string => (bodyDepth === 0 ? Node.EACH : `${Node.EACH}#${bodyDepth}`)
-
 /**
  * A body built from `build`, called once with a path for an element whose
- * Schema is `element`. A body holds no opaque term, so every reader sees all
- * it asks. Nested list folds bind their elements under distinct slices
- * (`each`, `each#1`, …) so outer and inner elements do not collide.
+ * Schema is `element`, bound to `binder`. The path refuses to be used once
+ * `build` has returned, so no read of the element escapes its body. A body
+ * holds no opaque term, so every reader sees all it asks.
  */
 export const bodyOf = (
   element: Option.Option<SchemaAST.AST>,
   build: (each: Each<unknown>) => unknown,
   name: string,
-  each: string = Node.EACH,
-): Node.Node => {
-  bodyDepth += 1
+  binder: Node.Binder,
+): Node.Node =>
+  checkBody(
+    within(binder, element, name, each => toNode(build(each))),
+    name,
+  )
+
+/**
+ * What `run` gives, handed the accessor of `binder`'s element, typed by
+ * `element`, which refuses to be used once `run` has returned.
+ */
+export const within = <A>(
+  binder: Node.Binder,
+  element: Option.Option<SchemaAST.AST>,
+  name: string,
+  run: (each: Each<unknown>) => A,
+): A => {
+  let open = true
   try {
-    return checkBody(toNode(build(Path.accessor([each], element))), name)
+    return run(Path.accessor([], element, { binder, open: () => open, name }))
   } finally {
-    bodyDepth -= 1
+    open = false
   }
 }
 
@@ -382,7 +384,7 @@ export const rowsOver = (
     readonly value?: Node.Node
     readonly set?: ReadonlyArray<readonly [string, Node.Node]>
     readonly op?: Node.ForeignOp
-    readonly each?: string
+    readonly binder: Node.Binder
   },
 ): Node.Node =>
   rows({
@@ -392,7 +394,7 @@ export const rowsOver = (
     value: Option.fromUndefinedOr(body.value),
     set: body.set ?? [],
     ...(body.op === undefined ? {} : { op: body.op }),
-    ...(body.each === undefined || body.each === Node.EACH ? {} : { each: body.each }),
+    binder: body.binder,
   })
 
 const fold =
@@ -407,11 +409,11 @@ const fold =
     const source = toNode(list)
     const element = elementAst(source)
     const name = `Arr.${kind}`
-    const each = currentEach()
+    const binder = Node.binder()
     return rowsOver(kind, source, {
-      each,
-      ...(parts.test === undefined ? {} : { where: bodyOf(element, parts.test, name, each) }),
-      ...(parts.value === undefined ? {} : { value: bodyOf(element, parts.value, name, each) }),
+      binder,
+      ...(parts.test === undefined ? {} : { where: bodyOf(element, parts.test, name, binder) }),
+      ...(parts.value === undefined ? {} : { value: bodyOf(element, parts.value, name, binder) }),
     })
   }
 
@@ -419,14 +421,14 @@ const fold =
 export const any = <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
   list: L,
   test: (each: Each<ElementOf<L>>) => R,
-): Expr<EnvOfInput<L> & Outside<EnvOfInput<R>>, boolean | NullOf<L>> =>
+): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>> =>
   wrap(fold('any')(list, { test: test as (each: Each<unknown>) => R }))
 
 /** Whether every element passes `test`: true over none. */
 export const every = <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
   list: L,
   test: (each: Each<ElementOf<L>>) => R,
-): Expr<EnvOfInput<L> & Outside<EnvOfInput<R>>, boolean | NullOf<L>> =>
+): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>> =>
   wrap(fold('every')(list, { test: test as (each: Each<unknown>) => R }))
 
 /** The number of elements (always `>= 0`), or, with `test`, of the elements that pass it. */
@@ -434,7 +436,7 @@ export function count<A extends NullableItems>(items: A): Expr<EnvOfInput<A>, nu
 export function count<L extends NullableItems, R extends ExprInput<never, boolean | null>>(
   list: L,
   test: (each: Each<ElementOf<L>>) => R,
-): Expr<EnvOfInput<L> & Outside<EnvOfInput<R>>, number | NullOf<L>>
+): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L>>
 export function count(
   list: NullableItems,
   test?: (each: Each<unknown>) => unknown,
@@ -454,7 +456,7 @@ type NumericFold<Result> = <
   value: (each: Each<ElementOf<L>>) => V,
   test?: (each: Each<ElementOf<L>>) => R,
 ) => Expr<
-  EnvOfInput<L> & Outside<EnvOfInput<V>> & Outside<EnvOfInput<R>>,
+  EnvOfInput<L> & EnvOfInput<V> & EnvOfInput<R>,
   Result | (Result extends null ? never : NullOf<L>)
 >
 
@@ -519,19 +521,19 @@ export const reduce = <
   value: (each: Each<ElementOf<L>>) => V,
   test?: (each: Each<ElementOf<L>>) => T,
 ): Expr<
-  EnvOfInput<L> & Outside<EnvOfInput<V>> & Outside<EnvOfInput<T>>,
+  EnvOfInput<L> & EnvOfInput<V> & EnvOfInput<T>,
   Schema.Schema.Type<O['descriptor']['result']> | NullOf<L>
 > => {
   assertCommutativeMonoid(op.descriptor, 'Arr.reduce')
   const source = toNode(list)
   const element = elementAst(source)
-  const each = currentEach()
+  const binder = Node.binder()
   return wrap(
     rowsOver('reduce', source, {
       op: op.descriptor,
-      each,
-      value: bodyOf(element, value as Body, 'Arr.reduce', each),
-      ...(test === undefined ? {} : { where: bodyOf(element, test as Body, 'Arr.reduce', each) }),
+      binder,
+      value: bodyOf(element, value as Body, 'Arr.reduce', binder),
+      ...(test === undefined ? {} : { where: bodyOf(element, test as Body, 'Arr.reduce', binder) }),
     }),
   )
 }
@@ -545,7 +547,7 @@ export const max: NumericFold<number | null> = /* @__PURE__ */ numeric('max') as
 export function find<L extends NullableItems, R extends ExprInput<never, boolean | null>>(
   list: L,
   test: (each: Each<ElementOf<L>>) => R,
-): Expr<EnvOfInput<L> & Outside<EnvOfInput<R>>, ElementOf<L> | null>
+): Expr<EnvOfInput<L> & EnvOfInput<R>, ElementOf<L> | null>
 export function find<
   L extends NullableItems,
   R extends ExprInput<never, boolean | null>,
@@ -555,7 +557,7 @@ export function find<
   test: (each: Each<ElementOf<L>>) => R,
   value: (each: Each<ElementOf<L>>) => V,
 ): Expr<
-  EnvOfInput<L> & Outside<EnvOfInput<R>> & Outside<EnvOfInput<V>>,
+  EnvOfInput<L> & EnvOfInput<R> & EnvOfInput<V>,
   Exclude<V extends ExprInput<never, infer A> ? A : never, null> | null
 >
 export function find(
@@ -570,7 +572,7 @@ export function find(
 export const keep = <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
   list: L,
   test: (each: Each<ElementOf<L>>) => R,
-): Expr<EnvOfInput<L> & Outside<EnvOfInput<R>>, ReadonlyArray<ElementOf<L>> | NullOf<L>> =>
+): Expr<EnvOfInput<L> & EnvOfInput<R>, ReadonlyArray<ElementOf<L>> | NullOf<L>> =>
   wrap(fold('keep')(list, { test: test as (each: Each<unknown>) => R }))
 
 /** True when `items` has zero elements. */

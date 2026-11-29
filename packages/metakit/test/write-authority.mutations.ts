@@ -4,7 +4,7 @@ export default [
     edits: [
       {
         file: '../src/transition.ts',
-        find: "if (target.segments[0] !== 'state') {",
+        find: "if (target.node.bound !== undefined || target.segments[0] !== 'state') {",
         replace: 'if (false) {',
       },
     ],

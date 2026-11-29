@@ -39,4 +39,10 @@ export default [
     'entry.implementation === boundImpl &&',
     'true &&',
   ),
+  edit(
+    'the checker bounds a monotone call with no policy (K29)',
+    rowOf,
+    "    RewritePolicy.applies(reader.rewritePolicy, op, 'monotone', foreign) &&\n",
+    '',
+  ),
 ]

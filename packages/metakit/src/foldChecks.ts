@@ -57,21 +57,24 @@ const lists: ReadonlyArray<ReadonlyArray<Element>> = (() => {
 const within = (domain: Domain, list: ReadonlyArray<Element>): boolean =>
   domain === 'all' || list.every(({ v }) => typeof v !== 'number' || Number.isSafeInteger(v))
 
-const each = (field: keyof Element): Node.Node =>
-  Node.Path({ segments: [Node.EACH, field], ast: Option.none() })
+const each = (binder: Node.Binder, field: keyof Element): Node.Node =>
+  Node.Path({ segments: [field], ast: Option.none(), bound: binder })
 
 /** The fold asked of a list: a test for `any`, `every` and `count`, a value for the numeric folds. */
-const asked = (fold: Node.RowsFold): Node.Rows =>
-  rows({
+const asked = (fold: Node.RowsFold): Node.Rows => {
+  const binder = Node.binder()
+  return rows({
     fold,
     over: Node.RowsOver.List({ list: Node.Path({ segments: ['list'], ast: Option.none() }) }),
     where:
       fold === 'any' || fold === 'every' || fold === 'count'
-        ? Option.some(each('t'))
+        ? Option.some(each(binder, 't'))
         : Option.none(),
-    value: Option.some(each('v')),
+    value: Option.some(each(binder, 'v')),
     set: [],
+    binder,
   })
+}
 
 const label = (list: ReadonlyArray<Element>): ReadonlyArray<string> =>
   list.map(

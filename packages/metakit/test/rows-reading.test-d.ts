@@ -19,6 +19,7 @@ const built = rows({
   where: Option.none(),
   value: Option.none(),
   set: [],
+  binder: Node.binder(),
 })
 holds<Equals<typeof built, Node.Rows>>()
 holds<Equals<typeof built.reading, Node.RowsReading>>()
@@ -34,6 +35,7 @@ const manual = Node.Rows({
   where: Option.none(),
   value: Option.none(),
   set: [],
+  binder: Node.binder(),
   reading: customReading,
 })
 holds<Equals<typeof manual, Node.Rows>>()
@@ -45,6 +47,7 @@ Node.Rows({
   where: Option.none(),
   value: Option.none(),
   set: [],
+  binder: Node.binder(),
 })
 
 rows({
@@ -54,6 +57,7 @@ rows({
   where: Option.none(),
   value: Option.none(),
   set: [],
+  binder: Node.binder(),
 })
 
 rows({
@@ -62,6 +66,16 @@ rows({
   where: Option.none(),
   value: Option.none(),
   set: [],
+  binder: Node.binder(),
   // @ts-expect-error rows attaches reading itself and does not accept it in parts
   reading: customReading,
+})
+
+// @ts-expect-error a fold names the binder its body's element reads are bound to
+rows({
+  fold: 'any',
+  over,
+  where: Option.none(),
+  value: Option.none(),
+  set: [],
 })

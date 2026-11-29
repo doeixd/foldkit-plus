@@ -158,14 +158,17 @@ const unary: ReadonlySet<Node.CoreOpId> = new Set([
 const ops = Object.values(coreOps)
 const opaqueRun = (env: unknown): unknown => (typeof env === 'object' && env !== null ? 1 : 0)
 
+const element = Node.binder()
+
 const read = (r: Random, scope: 'row' | 'each'): Node.Node => {
   if (scope === 'row' && r.chance(0.12)) {
     return Node.Path({ segments: ['input', r.pick(['v', 'w'])], ast: Option.none() })
   }
   const [key, schema] = r.pick(scope === 'row' ? fields : itemFields)
   return Node.Path({
-    segments: [scope, key],
+    segments: scope === 'row' ? [scope, key] : [key],
     ast: r.chance(0.9) ? Option.some(schema.ast) : Option.none(),
+    ...(scope === 'row' ? {} : { bound: element }),
   })
 }
 
@@ -236,6 +239,7 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
       where: r.chance(0.8) ? Option.some(body()) : Option.none(),
       value: r.chance(0.5) ? Option.some(body()) : Option.none(),
       set: r.chance(0.3) ? [['x', body()]] : [],
+      binder: element,
     })
   }
   return sub()

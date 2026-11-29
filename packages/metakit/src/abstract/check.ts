@@ -14,7 +14,6 @@ import { Option, Schema } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { notOp } from '../ops/bool.js'
-import type { ForeignImplementations } from '../ops/eval.js'
 import { isNullOp } from '../ops/null.js'
 import * as Path from '../path.js'
 import type { Transition, TransitionEnv } from '../transition.js'
@@ -90,13 +89,13 @@ const unlessDropped = (state: AbstractState, verdict: Verdict.Verdict<never>) =>
 export const checkInvariant = <S extends Schema.Top>(
   schema: S,
   goal: Expr.Expr<S['Type'], boolean | null>,
-  options?: { readonly foreign?: ForeignImplementations },
+  options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
   const fields = new Map<string, FieldInfo>()
   collectFields(schema.ast, [], fields)
   const invariants = rulesUnder(schema, []).map(normalize)
   const target = normalize(goal.node)
-  const state = new AbstractState([...invariants, target], fields, undefined, options?.foreign)
+  const state = new AbstractState([...invariants, target], fields, undefined, options)
   for (const inv of invariants) state.assume(inv)
   return unlessDropped(state, state.entails(target))
 }
@@ -116,7 +115,7 @@ const stepState = <S extends Schema.Top, I, Emit, Sup>(
     writes: ReadonlyArray<Write>,
     preInvariants: ReadonlyArray<Node.Node>,
   ) => ReadonlyArray<Node.Node>,
-  foreign?: ForeignImplementations,
+  reader?: Expr.ReaderOptions,
 ) => {
   const fields = new Map<string, FieldInfo>()
   collectFields(stateSchema.ast, ['state'], fields)
@@ -166,7 +165,7 @@ const stepState = <S extends Schema.Top, I, Emit, Sup>(
     [...hypotheses, ...postGoals, ...writes.map(write => write.value)],
     fields,
     undefined,
-    foreign,
+    reader,
   )
   for (const hypothesis of hypotheses) state.assume(hypothesis)
   // A write whose value is refused refuses the transition, so no state follows it.
@@ -189,10 +188,9 @@ export interface GoalEnv<State, Input, Supplied> extends TransitionEnv<State, In
 export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
   transition: Transition<S['Type'], I, Emit, Sup>,
-  options: {
+  options: Expr.ReaderOptions & {
     readonly assume?: ReadonlyArray<Expr.Expr<TransitionEnv<S['Type'], I, Sup>, boolean | null>>
     readonly goal: Expr.Expr<GoalEnv<S['Type'], I, Sup>, boolean | null>
-    readonly foreign?: ForeignImplementations
   },
 ): Verdict.Verdict<never> => {
   const { state, postGoals, reachable } = stepState(
@@ -211,7 +209,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
           : Option.none(),
       ),
     ],
-    options.foreign,
+    options,
   )
   return reachable ? unlessDropped(state, state.entails(postGoals[0]!)) : proved('zone')
 }
@@ -225,14 +223,14 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
 export const checkTransition = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
   transition: Transition<S['Type'], I, Emit, Sup>,
-  options?: { readonly foreign?: ForeignImplementations },
+  options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
   const { state, fields, writes, postGoals, reachable } = stepState(
     stateSchema,
     transition,
     [],
     (writes, preInvariants) => preInvariants.map(inv => afterWrites(inv, writes)),
-    options?.foreign,
+    options,
   )
   if (!reachable) return proved('zone')
 

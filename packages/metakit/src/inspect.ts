@@ -102,6 +102,7 @@ const boundsAt = (
 ): Bounds => {
   const isAt = (node: Node.Node) =>
     Node.$is('Path')(node) &&
+    node.bound === undefined &&
     node.segments.length === at.length &&
     node.segments.every((segment, i) => segment === at[i])
   const numberOf = (node: Node.Node): Option.Option<number> =>

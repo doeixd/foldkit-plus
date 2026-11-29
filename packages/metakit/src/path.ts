@@ -59,13 +59,14 @@ const pathProto = /*#__PURE__*/ (() => ({
   },
 }))()
 
-/** Construct a `Path` from raw segments and an optional Schema AST. */
+/** Construct a `Path` from raw segments and an optional Schema AST; with `bound`, a read of that binder's element. */
 export const make = <Env, A>(
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST> = Option.none(),
+  bound?: Node.Binder,
 ): Path<Env, A> => {
   const frozen = Object.freeze([...segments])
-  const node = Node.Path({ segments: frozen, ast })
+  const node = Node.Path({ segments: frozen, ast, ...(bound === undefined ? {} : { bound }) })
   return Object.assign(Object.create(pathProto) as Path<Env, A>, {
     [ExprTypeId]: undefined as never,
     [PathTypeId]: undefined as never,
@@ -98,7 +99,7 @@ export function compose<Outer, Mid, Inner>(
   outer: Path<Outer, Mid>,
   inner: Path<Mid, Inner>,
 ): Path<Outer, Inner> {
-  return make<Outer, Inner>([...outer.segments, ...inner.segments], inner.ast)
+  return make<Outer, Inner>([...outer.segments, ...inner.segments], inner.ast, outer.node.bound)
 }
 
 /** True for a path whose Schema declares it an `Option` (`Schema.Option`, `Schema.OptionFromNullOr`). */
@@ -113,7 +114,13 @@ const optionPath = <Env, A>(path: Path<Env, A>): boolean =>
  */
 export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
   const logical = Option.isSome(path.ast)
+  const bound = path.node.bound
   let current: unknown = env
+  if (bound !== undefined) {
+    const element = Node.held(env, bound)
+    if (Option.isNone(element)) return Option.none()
+    current = element.value
+  }
   for (const segment of path.segments) {
     if (logical && Option.isOption(current)) {
       if (Option.isNone(current)) return Option.some(null as A)
@@ -135,6 +142,11 @@ const ARRAY_INDEX = /^(0|[1-9]\d*)$/
  * equal to the existing one.
  */
 export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
+  if (path.node.bound !== undefined) {
+    throw new Error(
+      `[metakit] Path: "${format(path.segments)}" reads a fold's element, which is not a place to write`,
+    )
+  }
   if (path.segments.length === 0) {
     return Object.is(env, value) ? env : (value as unknown as Env)
   }
@@ -281,24 +293,65 @@ const propertyAsts = (ast: Option.Option<SchemaAST.AST>): ReadonlyMap<string, Sc
 export const readable = (value: unknown): unknown =>
   Option.isOption(value) ? Option.getOrNull(value) : value
 
+/** The element a body's accessor reads: its binder, whether the body is still being built, and who builds it. */
+export interface Element {
+  readonly binder: Node.Binder
+  readonly open: () => boolean
+  readonly name: string
+}
+
+const ElementKey: unique symbol = Symbol('metakit/Path.element')
+
+/**
+ * An accessor over `ast` at `path`'s place, which reads the same element
+ * where `path` reads one, and refuses to be used when `path` would.
+ */
+export const reroot = <Env, A>(
+  path: Path<Env, unknown>,
+  ast: Option.Option<SchemaAST.AST>,
+): PathAccessor<Env, A> => {
+  const bound = path.node.bound
+  const held = (path as unknown as { readonly [ElementKey]?: Element })[ElementKey]
+  return accessor<Env, A>(
+    path.segments,
+    ast,
+    bound === undefined ? undefined : (held ?? { binder: bound, open: () => true, name: 'Path' }),
+  )
+}
+
 /**
  * Build a `PathAccessor<Env, A>` rooted at `segments` from an Effect `Schema`
  * AST so `({ row, principal }) => Num.lte(row.reserved, row.balance)` yields
- * typed `Path` values with their field ASTs attached.
+ * typed `Path` values with their field ASTs attached. With `element`, every
+ * path reads that binder's element, and refuses to be used once its body
+ * has returned.
  */
 export const accessor = <Env, A>(
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST>,
+  element?: Element,
 ): PathAccessor<Env, A> => {
-  const base = make<Env, A>(segments, ast)
+  const base = make<Env, A>(segments, ast, element?.binder)
   const props = propertyAsts(ast)
   const children = new Map<string, PathAccessor<Env, unknown>>()
   const target: Record<PropertyKey, unknown> = Object.assign(Object.create(pathProto), {
     [ExprTypeId]: base[ExprTypeId],
     [PathTypeId]: base[PathTypeId],
-    node: base.node,
+    [ElementKey]: element,
     segments: base.segments,
     ast: base.ast,
+  })
+  Object.defineProperty(target, 'node', {
+    enumerable: true,
+    get: () => {
+      if (element !== undefined && !element.open()) {
+        const read = ['element', ...segments].join('.')
+        throw new Error(
+          `[metakit] ${element.name}: "${read}" reads the element of a body that has returned; build what reads it inside that body`,
+        )
+      }
+      return base.node
+    },
   })
   return new Proxy(target, {
     get(obj, prop, receiver) {
@@ -318,7 +371,7 @@ export const accessor = <Env, A>(
             `[metakit] Path: "${prop}" is an Option of a value that may be null, which a path cannot tell from none`,
           )
         }
-        child = accessor<Env, unknown>([...segments, prop], childAst)
+        child = accessor<Env, unknown>([...segments, prop], childAst, element)
         children.set(prop, child)
       }
       return child

@@ -80,6 +80,8 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
 | `readsOfNode` | base | Identifies the paths a node reads. |
+| `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |
+| `reduceProperties` | base | A `reduce` fold's properties from its operation's claims, under the rewrite policy (decision 46); in `ops/` so a page maintaining a reduce reaches the claim gate without the property table. |
 | `residualizeNode` | base | Simplifies a node using known inputs and preserves what remains to evaluate. |
 | `rows` | base | Builds a `Rows` node carrying the reference evaluation and judgement reading. |
 | `settleNode` | base | Reports whether partial evaluation settled a node's value. |
@@ -93,7 +95,7 @@ Entry source [src/index.ts](../src/index.ts).
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
 | `Abstract` | Kernel | interval and zone analysis of expressions and transitions | 3 · [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | Yes, from Nodes, Paths and Verdict with the abstract domains |
-| `Arr` | Kernel | array predicates and operations as expression nodes | 9 · [examples/foldkit/domains-plus/src/client/binder.ts](../../../examples/foldkit/domains-plus/src/client/binder.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [examples/metakit/src/techtree/catalog.ts](../../../examples/metakit/src/techtree/catalog.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts) | Yes, fold-body nesting depth | Yes, from core operators, Rows nodes and typed element paths |
+| `Arr` | Kernel | array predicates and operations as expression nodes | 9 · [examples/foldkit/domains-plus/src/client/binder.ts](../../../examples/foldkit/domains-plus/src/client/binder.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [examples/metakit/src/techtree/catalog.ts](../../../examples/metakit/src/techtree/catalog.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts) | No | Yes, from core operators, Rows nodes and typed element paths |
 | `Bool` | Kernel | boolean expression combinators with evaluator null rules | 15 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/entity/src/expr/logic.ts](../../../packages/entity/src/expr/logic.ts), [packages/entity/src/pins.ts](../../../packages/entity/src/pins.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | Yes, from core operator descriptors and build.call |
 | `CommuteCondition` | Kernel | names conditions for two writes to commute | 0 | No | Yes, from the declared write-law table |
 | `Direction` | Kernel | names the two monotonic directions | 0 | No | No, property vocabulary |
@@ -130,7 +132,7 @@ Entry source [src/index.ts](../src/index.ts).
 | `foldProperties` | Kernel | collects the declared laws of built-in folds | 0 | No | Yes, partly from the underlying operation laws plus fold-specific facts |
 | `foldPropertiesOf` | Kernel | looks up built-in laws or reads custom reduce claims | 0 | No | Yes, from foldProperties and reduceProperties |
 | `opProperties` | Kernel | joins rewrite laws and algebraic claims by core operator | 0 | No | Yes, from the kernel law and algebra tables |
-| `reduceProperties` | Kernel | projects reduce-fold laws out of a foreign operation's claims | 0 | No | Yes, from the operation claims |
+| `reduceProperties` | Kernel | projects reduce-fold laws out of a foreign operation's claims the rewrite policy applies | 2 · [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/maintained/classify.ts](../../../packages/remote/src/maintained/classify.ts) | No | Yes, from the operation claims and RewritePolicy.applies |
 | `setWrites` | Kernel | exposes the same-literal commutation row on its own | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from the set row of writeProperties |
 | `writeProperties` | Kernel | collects conditional laws by write shape | 0 | No | No, authored write laws |
 
@@ -195,7 +197,7 @@ Entry source [src/artifact.ts](../src/artifact.ts).
 | `UnknownOperationError` | Adapters and tooling | distinguishes unknown, unregistered and disallowed operators | 0 | No | No, typed codec diagnostic |
 | `UnsupportedNodeError` | Adapters and tooling | identifies a node or literal the wire format cannot carry | 0 | No | No, typed codec diagnostic |
 | `canonicalJson` | Adapters and tooling | writes deterministic JSON with canonical nodes and operator refs | 0 | No | Yes, from canonicalizeNode, reference ordering and stable JSON serialization |
-| `canonicalizeNode` | Adapters and tooling | normalizes local binders and literal key order | 0 | No | Yes, from a walk of PortableNode with a binder renaming map |
+| `canonicalizeNode` | Adapters and tooling | normalizes literal key order | 0 | No | Yes, from a walk of PortableNode |
 | `decodeExpr` | Adapters and tooling | validates a wire expression against named Schema slices | 0 | No | Yes, from decodeForSchema with the slices assembled as a struct |
 | `decodeForSchema` | Adapters and tooling | rebuilds a validated portable expression against input and output Schemas | 0 | No | Yes, from the wire Schemas, registry, node builders and boundary checks |
 | `emptyRegistry` | Adapters and tooling | provides a lookup with zero foreign operations | 0 | No | Yes, from registry with no definitions |
@@ -544,8 +546,9 @@ Entry source [src/pairs.ts](../src/pairs.ts).
 
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
+| `DeclareOptions` | Standard library | configures an evidence scope and the claim policy pairs are read under | 0 | No | Yes, from Temporal scope and Expr.ReaderOptions |
 | `Pair` | Standard library | records the verdict for two overlapping transitions | 0 | No | Yes, from transition tags and a commute Verdict |
-| `SettleOptions` | Standard library | configures an evidence scope and sampling | 0 | No | Yes, from Temporal scope and walk options |
+| `SettleOptions` | Standard library | configures an evidence scope, the claim policy and sampling | 0 | No | Yes, from DeclareOptions and walk options |
 | `declare` | Standard library | gives overlapping pairs as evidence of decisions and open obligations | 0 | No | Yes, from pairs, owed and Temporal.evidence |
 | `owed` | Standard library | turns undecided overlapping pairs into walk obligations | 0 | No | Yes, filters pairs and constructs obligations |
 | `pairs` | Standard library | finds overlapping transition pairs and their commutation verdicts | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from footprints and Transition.commutes |

@@ -16,15 +16,15 @@ import * as Node from '../node.js'
 import { readable } from '../path.js'
 import { applyForeign, type ForeignImplementations } from './eval.js'
 
-/** The environment a body reads for one element: `env` with the element under `each`. */
+/** The environment a body reads for one element: `env` with the element under `binder`'s slot. */
 export const withEach = (
   env: unknown,
   element: unknown,
-  each: string = Node.EACH,
-): Readonly<Record<string, unknown>> =>
+  binder: Node.Binder,
+): Readonly<Record<PropertyKey, unknown>> =>
   env !== null && typeof env === 'object' && !Array.isArray(env)
-    ? { ...(env as Record<string, unknown>), [each]: element }
-    : { [each]: element }
+    ? { ...(env as Record<PropertyKey, unknown>), [binder.slot]: element }
+    : { [binder.slot]: element }
 
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */
 export type Elements = Data.TaggedEnum<{
@@ -264,19 +264,18 @@ export const foldAnswers = (
   }
 }
 
-/** The answers of `rows`'s body for each element, by evaluating it with the element under `each`. */
+/** The answers of `rows`'s body for each element, by evaluating it with the element under its binder. */
 export const answersBy = (
   rows: Node.Rows,
   elements: ReadonlyArray<unknown>,
   env: unknown,
   run: (node: Node.Node, env: unknown) => unknown,
 ): Answers => {
-  const each = Node.rowsEach(rows)
   const envs = new Map<number, unknown>()
   const envOf = (index: number): unknown => {
     let known = envs.get(index)
     if (known === undefined) {
-      known = withEach(env, elements[index], each)
+      known = withEach(env, elements[index], rows.binder)
       envs.set(index, known)
     }
     return known

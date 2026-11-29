@@ -1,6 +1,7 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Arr, Eq, Expr, Ord, Path, Verdict } from '@doeixd/metakit'
+import { Abstract, Arr, Eq, Expr, Node, Ord, Path, Verdict } from '@doeixd/metakit'
+import * as Relation from '@doeixd/metakit/relation'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -250,4 +251,68 @@ describe('nested list folds: Prover (metakit/prove)', () => {
       expectedUnknown,
     )
   }, 30_000)
+})
+
+describe('nested list folds: the readers agree (decision 41)', () => {
+  const catalogs = [
+    {
+      research: [
+        { id: 'r1', era: 1 },
+        { id: 'r2', era: 2 },
+      ],
+      eras: [
+        { id: 'e1', ordinal: 1 },
+        { id: 'e2', ordinal: 2 },
+      ],
+    },
+    { research: [{ id: 'r1', era: 99 }], eras: [{ id: 'e1', ordinal: 1 }] },
+    {
+      research: [
+        { id: 'r1', era: 1 },
+        { id: 'r1', era: 2 },
+      ],
+      eras: [{ id: 'e1', ordinal: 1 }],
+    },
+    { research: [], eras: [] },
+  ]
+
+  it.each([
+    ['cross-list', crossListExpr],
+    ['uniqueness, an inner fold over the same list', uniqueIdExpr],
+  ])('%s: evaluation, judgement and partial evaluation give one answer', (_, expr) => {
+    for (const catalog of catalogs) {
+      const value = Expr.eval(expr, catalog)
+      expect(Expr.judge(expr, catalog)).toEqual(
+        value === true ? Verdict.True(Option.some(Verdict.Proved('concrete'))) : Verdict.False(),
+      )
+      expect(Expr.residualize(expr, catalog).node).toEqual(Node.Lit({ value }))
+      // Known in part, then the rest: the residual's body keeps reading its own elements.
+      const residual = Expr.residualize(expr, { eras: catalog.eras })
+      expect(Expr.eval(residual, catalog)).toBe(value)
+    }
+  })
+
+  const Owner = Schema.Struct({ id: Schema.String, tags: Schema.Array(Schema.String) })
+  const Line = Schema.Struct({ owner: Schema.String, open: Schema.NullOr(Schema.Boolean) })
+  const Lines = Relation.make('Line.owner', Line)
+  const { row } = Path.forEnv({ row: Owner })
+
+  it('SQL lowers a related fold built inside another fold as it lowers one built alone, in both dialects', () => {
+    const alone = Relation.any(row, Lines, line => line.open)
+    let inside: typeof alone | undefined
+    Arr.any(row.tags, () => {
+      inside = Relation.any(row, Lines, line => line.open)
+      return true
+    })
+    for (const dialect of ['postgres', 'sqlite'] as const) {
+      const options = {
+        dialect,
+        table: 'owners',
+        relations: { 'Line.owner': { table: 'lines', foreignKey: 'owner' } },
+      }
+      const fromAlone = Result.getOrThrow(Sql.toWhere(alone, options))
+      expect(Result.getOrThrow(Sql.toWhere(inside!, options))).toEqual(fromAlone)
+      expect(fromAlone.text).toContain('"lines"')
+    }
+  })
 })

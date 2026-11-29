@@ -45,6 +45,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       where: Option.none(),
       value: Option.none(),
       set: [],
+      binder: Node.binder(),
     })
 
     const mapped = Node.mapRows(
@@ -69,6 +70,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       where: Option.none(),
       value: Option.none(),
       set: [],
+      binder: Node.binder(),
     })
     const mappedOptional = Node.mapRows(
       optionalRelated,
@@ -115,7 +117,8 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
     expect(findRelatedCardinality(lifted.when.node)).toBe('one')
   })
 
-  it('Transition.lift does not rewrite paths bound by a Rows binder named "state"', () => {
+  it('Transition.lift does not rewrite a read of the element a Rows node binds', () => {
+    const binder = Node.binder()
     const anyActiveWithStateBinder = Expr.fromNode<
       Transition.TransitionEnv<Child, Record<string, never>>,
       boolean | null
@@ -125,10 +128,10 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
         over: Node.RowsOver.List({
           list: Node.Path({ segments: ['state', 'items'], ast: Option.none() }),
         }),
-        where: Option.some(Node.Path({ segments: ['state', 'active'], ast: Option.none() })),
+        where: Option.some(Node.Path({ segments: ['active'], ast: Option.none(), bound: binder })),
         value: Option.none(),
         set: [],
-        each: 'state',
+        binder,
       }),
     )
 
@@ -141,6 +144,30 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
 
     const Outer = Schema.Struct({ child: Child })
     const lifted = Transition.lift(Path.from(Outer).child, GuardedByStateBinder)
+
+    // An element field named as the transition's slice is the element's, and stays so.
+    const elementState = Node.Path({ segments: ['state'], ast: Option.none(), bound: binder })
+    const ReadsElementState = Transition.make({
+      state: Child,
+      input: Schema.Struct({}),
+      when: () =>
+        Expr.fromNode<Transition.TransitionEnv<Child, Record<string, never>>, boolean | null>(
+          rows({
+            fold: 'any',
+            over: Node.RowsOver.List({
+              list: Node.Path({ segments: ['state', 'items'], ast: Option.none() }),
+            }),
+            where: Option.some(elementState),
+            value: Option.none(),
+            set: [],
+            binder,
+          }),
+        ),
+      apply: () => [],
+    })
+    expect(
+      Node.key(Transition.lift(Path.from(Outer).child, ReadsElementState).when.node),
+    ).toContain('$["state","child","items"];^0["state"]')
 
     const next = Transition.run(
       lifted,
@@ -159,7 +186,8 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
     expect(Result.isFailure(refused)).toBe(true)
   })
 
-  it('Transition.lift still rewrites free "state" reads inside a Rows body with another binder', () => {
+  it('Transition.lift still rewrites free "state" reads inside a Rows body', () => {
+    const binder = Node.binder()
     const anyHeavy = Expr.fromNode<
       Transition.TransitionEnv<Child, Record<string, never>>,
       boolean | null
@@ -172,7 +200,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
         where: Option.some(
           Ord.gte(
             Expr.fromNode<unknown, number>(
-              Node.Path({ segments: [Node.EACH, 'weight'], ast: Option.none() }),
+              Node.Path({ segments: ['weight'], ast: Option.none(), bound: binder }),
             ),
             Expr.fromNode<unknown, number>(
               Node.Path({ segments: ['state', 'minWeight'], ast: Option.none() }),
@@ -181,6 +209,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
         ),
         value: Option.none(),
         set: [],
+        binder,
       }),
     )
 

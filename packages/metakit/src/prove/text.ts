@@ -9,7 +9,6 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import * as Str from '../ops/str.js'
-import * as Path from '../path.js'
 import type { Kind, Lowerer, Term, Z3, ZArith, ZBool, ZExpr } from './lower.js'
 import type { Shape } from './shape.js'
 
@@ -27,13 +26,15 @@ export interface TextKit {
   readonly assert: (fact: ZBool) => void
   readonly lower: (node: Node.Node) => Term
   readonly codeOf: (value: string) => number
+  /** The solver's name for a read of the environment; refuses a read of a fold's element. */
+  readonly readName: (path: Node.PathNode) => string
 }
 
 const knownText = (node: Node.Node): Option.Option<string> =>
   Node.$is('Lit')(node) && typeof node.value === 'string' ? Option.some(node.value) : Option.none()
 
 export const textReading = (kit: TextKit) => {
-  const { z3, shape, flagVar, opaque, present, literal, strict, length } = kit
+  const { z3, shape, flagVar, opaque, present, literal, strict, length, readName } = kit
   const never = z3.Bool.val(false)
 
   const free = (key: string, make: () => ZExpr): ZExpr => {
@@ -48,8 +49,8 @@ export const textReading = (kit: TextKit) => {
   const nulOf = (node: Node.Node): ZBool =>
     Node.$match(node, {
       Lit: ({ value }) => z3.Bool.val(Node.holdsNul([value])),
-      Path: ({ segments }) => {
-        const name = Path.format(segments)
+      Path: path => {
+        const name = readName(path)
         const info = shape.paths.get(name)
         const textless =
           info !== undefined &&
@@ -129,7 +130,7 @@ export const textReading = (kit: TextKit) => {
   const choicesOf = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
     if (Node.$is('Lit')(node)) return Option.map(knownText(node), each => [each])
     if (!Node.$is('Path')(node)) return Option.none()
-    const info = shape.paths.get(Path.format(node.segments))
+    const info = shape.paths.get(readName(node))
     const texts = (info?.literals ?? []).filter(each => typeof each === 'string')
     return info !== undefined && texts.length > 0 && texts.length === info.literals.length
       ? Option.some(texts)

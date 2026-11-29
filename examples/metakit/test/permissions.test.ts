@@ -151,21 +151,33 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
       ),
     ).toBe(true)
 
-    // Abstract checker: monotone clamp is Unknown without implementations, True with them.
+    // Every claim the four operations showed for these implementations.
+    const verified = {
+      foreign: pageImplementations,
+      rewritePolicy: Expr.RewritePolicy.verified(
+        [flagsOr, flagsXor, flagsAndNot, flagsClamp].flatMap(
+          op => Conformance.checkOperation(op, pageImplementations).evidence,
+        ),
+      ),
+    }
+
+    // Abstract checker: monotone clamp is Unknown without its claim's evidence, True with it.
     const clamped = Ord.lte(flagsClamp($.granted, 0, 10), 10)
     expect(Verdict.isUnknown(Abstract.checkInvariant(PermissionState, clamped))).toBe(true)
     expect(
-      Verdict.isTrue(
+      Verdict.isUnknown(
         Abstract.checkInvariant(PermissionState, clamped, { foreign: pageImplementations }),
       ),
     ).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkInvariant(PermissionState, clamped, verified))).toBe(true)
 
-    // Transition.combine commutes / idempotent verdicts.
-    expect(Verdict.isTrue(Transition.commutes(Grant, Grant))).toBe(true)
-    expect(Verdict.isTrue(Transition.idempotent(Grant))).toBe(true)
-    expect(Verdict.isTrue(Transition.commutes(Toggle, Toggle))).toBe(true)
-    expect(Verdict.isUnknown(Transition.idempotent(Toggle))).toBe(true)
-    expect(Verdict.isUnknown(Transition.commutes(Revoke, Revoke))).toBe(true)
+    // Transition.combine commutes / idempotent verdicts, under the evidence.
+    expect(Verdict.isTrue(Transition.commutes(Grant, Grant, verified))).toBe(true)
+    expect(Verdict.isTrue(Transition.idempotent(Grant, verified))).toBe(true)
+    expect(Verdict.isTrue(Transition.commutes(Toggle, Toggle, verified))).toBe(true)
+    expect(Verdict.isUnknown(Transition.idempotent(Toggle, verified))).toBe(true)
+    expect(Verdict.isUnknown(Transition.commutes(Revoke, Revoke, verified))).toBe(true)
+    expect(Verdict.isUnknown(Transition.commutes(Grant, Grant))).toBe(true)
 
     // Arr.reduce in memory matches Postgres bit_or.
     expect(

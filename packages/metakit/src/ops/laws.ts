@@ -337,7 +337,15 @@ const astWithin = (
 export type EvidenceAssurance = 'claim' | 'tested' | 'proven' | 'builtin'
 
 /** Foreign algebraic claim kinds gated by `ForeignRewritePolicy`. */
-export type ForeignClaimKind = 'identity' | 'absorbing' | 'idempotent' | 'total'
+export type ForeignClaimKind =
+  | 'identity'
+  | 'absorbing'
+  | 'idempotent'
+  | 'total'
+  | 'commutative'
+  | 'associative'
+  | 'invertible'
+  | 'monotone'
 
 const ASSURANCE_RANK: Readonly<Record<EvidenceAssurance, number>> = {
   claim: 0,
@@ -526,12 +534,14 @@ const dependenciesMatch = (
 }
 
 /**
- * Trust policy controlling whether `rewriteForeign` applies algebraic rewrites
- * from a foreign operation's declared `claims`.
+ * Trust policy controlling whether a reader answers from a foreign
+ * operation's declared `claims`: the rewrites of `residualize` and `judge`,
+ * `Transition.can`, `Transition.commutes` and `Transition.idempotent`, the
+ * checker's bounds from a `monotone` claim, and what reorders or inverts a
+ * `reduce` fold.
  *
- * - Absent (`undefined`): applies no claim rewrites.
- * - `Expr.RewritePolicy.trusted`: applies declared `op.claims` when an
- *   implementation is bound.
+ * - Absent (`undefined`): applies no claim.
+ * - `Expr.RewritePolicy.trusted`: applies declared `op.claims`.
  * - `Expr.RewritePolicy.verified(evidence, { minAssurance? })`: applies a claim
  *   rewrite only when `evidence` holds a genuine `ForeignRewriteEvidence`
  *   instance matching the exact operation descriptor, bound implementation,
@@ -563,6 +573,18 @@ export const RewritePolicy = {
       evidence,
       minAssurance: options?.minAssurance ?? 'tested',
     }),
+  /**
+   * Whether `op` declares `claim` and `policy` lets a reader answer from it,
+   * for the implementation `foreign` binds to `op`: the gate every reader of
+   * a claim passes. With no policy, never; `trusted`, always; `verified`,
+   * where its evidence was issued for that implementation and claim.
+   */
+  applies: (
+    policy: ForeignRewritePolicy | undefined,
+    op: Node.ForeignOp,
+    claim: ForeignClaimKind,
+    foreign?: ForeignImplementations,
+  ): boolean => appliesClaim(policy, op, claim, foreign),
   $match: ForeignRewritePolicyEnum.$match,
   $is: ForeignRewritePolicyEnum.$is,
 } as const
@@ -597,6 +619,19 @@ export const permitsForeignRewrite = (
       })
     },
   })
+}
+
+/** `RewritePolicy.applies`. */
+const appliesClaim = (
+  policy: ForeignRewritePolicy | undefined,
+  op: Node.ForeignOp,
+  claim: ForeignClaimKind,
+  foreign?: ForeignImplementations,
+): boolean => {
+  if (op.claims?.[claim] === undefined) return false
+  const key = Node.foreignName(op)
+  const bound = foreign !== undefined && Object.hasOwn(foreign, key) ? foreign[key] : undefined
+  return permitsForeignRewrite(policy, op, bound, claim, foreign)
 }
 
 const operandWithinSchema = <T>(

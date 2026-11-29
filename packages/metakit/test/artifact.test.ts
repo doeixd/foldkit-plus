@@ -447,47 +447,11 @@ describe('metakit/artifact & language (#645 P1)', () => {
     expect(fp1).not.toBe(fp2)
     expect(fp3).not.toBe(fp4)
 
-    // Alpha-equivalent Rows binder names produce the same fingerprint.
-    const a1: Artifact.PortableArtifactV1 = {
-      codecVersion: 1,
-      node: {
-        _tag: 'Rows',
-        fold: 'every',
-        over: { _tag: 'List', list: { _tag: 'Path', segments: ['row', 'items'] } },
-        where: {
-          _tag: 'Call',
-          op: { _tag: 'Core', id: 'ord.gt' },
-          args: [
-            { _tag: 'Path', segments: ['x', 'qty'] },
-            { _tag: 'Lit', value: 0 },
-          ],
-        },
-        set: [],
-        each: 'x',
-      },
-      requiredOps: [{ _tag: 'Core', id: 'ord.gt' }],
-    }
-    const a2: Artifact.PortableArtifactV1 = {
-      codecVersion: 1,
-      node: {
-        _tag: 'Rows',
-        fold: 'every',
-        over: { _tag: 'List', list: { _tag: 'Path', segments: ['row', 'items'] } },
-        where: {
-          _tag: 'Call',
-          op: { _tag: 'Core', id: 'ord.gt' },
-          args: [
-            { _tag: 'Path', segments: ['y', 'qty'] },
-            { _tag: 'Lit', value: 0 },
-          ],
-        },
-        set: [],
-        each: 'y',
-      },
-      requiredOps: [{ _tag: 'Core', id: 'ord.gt' }],
-    }
+    // Two equal folds built apart, each with its own binder, have one fingerprint.
+    const folded = () =>
+      Expr.in({ row: Row }, ({ row }) => Arr.every(row.items, x => Ord.gt(x.qty, 0)))
     const [fpA1, fpA2] = await Effect.runPromise(
-      Effect.all([Artifact.fingerprint(a1), Artifact.fingerprint(a2)]),
+      Effect.all([Artifact.fingerprint(folded()), Artifact.fingerprint(folded())]),
     )
     expect(fpA1).toBe(fpA2)
   })

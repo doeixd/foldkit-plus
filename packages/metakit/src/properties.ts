@@ -27,8 +27,10 @@
  */
 import { Record } from 'effect'
 import type * as Node from './node.js'
+import type { ReaderOptions } from './expr.js'
 import { opLaws } from './ops/laws.js'
 import { foldLaws } from './ops/partialRows.js'
+import { reduceProperties } from './ops/reduceProperties.js'
 import { added as addAlgebra } from './ops/ways.js'
 
 export {
@@ -169,30 +171,16 @@ export const foldProperties: { readonly [Fold in Node.RowsFold]: FoldProperties 
   patch: {},
 }
 
-/** Derive a `reduce` fold's properties from its custom operation's claims. */
-export const reduceProperties = (op: Node.ForeignOp): FoldProperties => {
-  const claims = op.claims
-  if (claims === undefined) return { from: op }
-  return {
-    from: op,
-    ...(claims.identity !== undefined && claims.identity.side === 'both'
-      ? { identity: { value: claims.identity.value } }
-      : {}),
-    ...(claims.commutative === true && claims.associative !== undefined
-      ? {
-          commutative: { over: 'all' as const },
-          associative: {
-            over: 'all' as const,
-            unlessRefused: claims.associative !== true,
-          },
-        }
-      : {}),
-    ...(claims.invertible === undefined ? {} : { invertible: { over: 'all' as const } }),
-  }
-}
+export { reduceProperties }
 
-/** The properties of a `Rows` fold, deriving a `reduce` fold's row from its operation. */
-export const foldPropertiesOf = (rows: Pick<Node.Rows, 'fold' | 'op'>): FoldProperties =>
+/**
+ * The properties of a `Rows` fold, deriving a `reduce` fold's row from its
+ * operation under `options` (`reduceProperties`).
+ */
+export const foldPropertiesOf = (
+  rows: Pick<Node.Rows, 'fold' | 'op'>,
+  options?: ReaderOptions,
+): FoldProperties =>
   rows.fold === 'reduce' && rows.op !== undefined
-    ? reduceProperties(rows.op)
+    ? reduceProperties(rows.op, options)
     : foldProperties[rows.fold]

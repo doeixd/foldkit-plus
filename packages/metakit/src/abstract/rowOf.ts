@@ -1,11 +1,13 @@
 /**
  * The checker's row for any operator: a core one's from `abstractOps`, and
  * for a foreign one a row that decides nothing unless an implementation is in
- * view and a `monotone` claim lets the checker bound it from its corners.
+ * view and a `monotone` claim, applied under the rewrite policy, lets the
+ * checker bound it from its corners.
  */
 import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { applyForeign, type ForeignImplementations } from '../ops/eval.js'
+import { RewritePolicy, type ForeignRewritePolicy } from '../ops/laws.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
 import { abstractOps, type AbstractOp, type PredicateOp, type TermOp, type ValueOp } from './ops.js'
@@ -157,14 +159,26 @@ const monotoneForeignTerm = (
   }
 }
 
-export const abstractOf = (op: Node.AnyOp, foreign?: ForeignImplementations): AbstractOp => {
+/**
+ * The row of `op`. A foreign operation's `monotone` claim bounds it only
+ * where `reader.rewritePolicy` applies the claim to the implementation
+ * `reader.foreign` binds; otherwise it is any custom term.
+ */
+export const abstractOf = (
+  op: Node.AnyOp,
+  reader: {
+    readonly foreign: ForeignImplementations
+    readonly rewritePolicy?: ForeignRewritePolicy | undefined
+  },
+): AbstractOp => {
   if (!Node.isForeign(op)) return abstractOps[op.id]
+  const { foreign } = reader
   if (
     op.nulls === 'strict' &&
     op.returns === 'number' &&
-    foreign !== undefined &&
     Object.hasOwn(foreign, Node.foreignName(op)) &&
     op.claims?.monotone !== undefined &&
+    RewritePolicy.applies(reader.rewritePolicy, op, 'monotone', foreign) &&
     op.checkArgs !== undefined &&
     op.args !== undefined
   ) {

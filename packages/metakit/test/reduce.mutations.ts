@@ -34,4 +34,22 @@ export default [
     'idSql => `COALESCE(${agg}, ${idSql})`',
     '_idSql => agg',
   ),
+  edit(
+    'invertible evidence outlives a rebound inverse',
+    '../src/operationChecks.ts',
+    "  if (inverse !== undefined && inverse !== 'self') enqueueKey(Node.foreignName(inverse))\n",
+    '',
+  ),
+  edit(
+    'reduceProperties reads the claims with no policy (K29)',
+    '../src/ops/reduceProperties.ts',
+    '    RewritePolicy.applies(options?.rewritePolicy, op, claim, options?.foreign)',
+    '    claims[claim] !== undefined',
+  ),
+  edit(
+    'reduceProperties reads invertible with no policy (K29)',
+    '../src/ops/reduceProperties.ts',
+    "    ...(applies('invertible') ? { invertible: { over: 'all' as const } } : {}),",
+    "    ...(claims.invertible !== undefined ? { invertible: { over: 'all' as const } } : {}),",
+  ),
 ]

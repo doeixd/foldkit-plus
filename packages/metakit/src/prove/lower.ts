@@ -39,6 +39,12 @@ export type Lowerer = (args: ReadonlyArray<Term>, nodes: ReadonlyArray<Node.Node
 /** Thrown where the lowering cannot say what evaluation would; the proof is then undecided. */
 export class Unsupported extends Error {}
 
+/** The solver's name for a read of the environment; a read of a fold's element is not lowered. */
+export const readName = (path: Node.PathNode): string => {
+  if (path.bound !== undefined) throw new Unsupported("a read of a fold's element")
+  return Path.format(path.segments)
+}
+
 /** The solver reads no list a write makes: what it says of one is `unsupported`, by name. */
 const listWrite = (id: Node.CoreOpId): never => {
   throw new Unsupported(id)
@@ -389,7 +395,7 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
     }
     const m = measure('strLen', node)
     if (Node.$is('Path')(node)) {
-      const info = shape.paths.get(Path.format(node.segments))
+      const info = shape.paths.get(readName(node))
       if (info !== undefined && info.sort === 'text') {
         const guard = (constraint: ZBool): void => {
           solver.add(info.flags.length === 0 ? constraint : z3.Or(anyOf(info.flags), constraint))
@@ -414,6 +420,7 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
     assert: fact => solver.add(fact),
     lower: node => lower(node),
     codeOf,
+    readName,
   })
   const { nulOf } = text
 
@@ -471,7 +478,7 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
       return Option.none()
     }
     if (Node.$is('Path')(node)) {
-      const name = Path.format(node.segments)
+      const name = readName(node)
       const info = shape.paths.get(name)
       if (info?.setElement !== undefined) {
         let set = sets.get(name)
@@ -942,8 +949,8 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
         Array.isArray(value)
           ? present(z3.Real.const(`array:${Node.key(node)}`), 'other')
           : literal(value),
-      Path: ({ segments }): Term => {
-        const name = Path.format(segments)
+      Path: (path): Term => {
+        const name = readName(path)
         const info = shape.paths.get(name)
         if (info === undefined) {
           // No Schema speaks for it: any value, or none.
@@ -1038,7 +1045,7 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
           const matching = Option.match(rows.where, {
             onNone: () => total,
             onSome: whereNode => {
-              const matchKey = `relMatch:${Node.key(over.of)}:${over.relation}:${Node.key(whereNode)}`
+              const matchKey = `relMatch:${Node.key(over.of)}:${over.relation}:${Node.keyWithin(whereNode, [rows.binder])}`
               let m = lengths.get(matchKey)
               if (m === undefined) {
                 m = z3.Int.const(matchKey)

@@ -265,14 +265,14 @@ export const checkOperation = (
 
   const failures: Array<string> = []
   const discharges: Array<Temporal.Discharge> = []
-  const heldRewriteClaims: Array<ForeignClaimKind> = []
+  const heldClaims: Array<ForeignClaimKind> = []
   const boundImpl = Object.hasOwn(table, name) ? table[name] : undefined
   const returnedValues = (args: ReadonlyArray<unknown>, left: unknown, right: unknown): boolean =>
     (desc.nulls === 'own' || !args.includes(null)) &&
     !Node.isRefusal(left) &&
     !Node.isRefusal(right)
   const recordClaim = (
-    claimName: string,
+    claimName: ForeignClaimKind,
     runs: number,
     failure: string | undefined,
     witnessed = true,
@@ -299,14 +299,7 @@ export const checkOperation = (
         obligation,
         result: Temporal.WalkResult.Held({ seed, runs }),
       })
-      if (
-        claimName === 'identity' ||
-        claimName === 'absorbing' ||
-        claimName === 'idempotent' ||
-        claimName === 'total'
-      ) {
-        heldRewriteClaims.push(claimName)
-      }
+      heldClaims.push(claimName)
     }
   }
 
@@ -728,12 +721,12 @@ export const checkOperation = (
   }
 
   const evidence: ReadonlyArray<ForeignRewriteEvidence> =
-    boundImpl !== undefined && heldRewriteClaims.length > 0
+    boundImpl !== undefined && heldClaims.length > 0
       ? [
           issueForeignEvidence({
             descriptor: desc,
             implementation: boundImpl,
-            claims: heldRewriteClaims,
+            claims: heldClaims,
             assurance: 'tested',
             dependencies: collectDependencies(op, name, boundImpl, table),
           }),
@@ -804,6 +797,9 @@ const collectDependencies = (
   }
 
   enqueueFrom(op, boundImpl, entries.get(name))
+  // An `invertible` claim was checked through its inverse's implementation too.
+  const inverse = op.descriptor.claims.invertible?.inverse
+  if (inverse !== undefined && inverse !== 'self') enqueueKey(Node.foreignName(inverse))
   while (queue.length > 0) {
     const depKey = queue.shift()!
     const depRecord = entries.get(depKey)

@@ -566,7 +566,10 @@ const compileNode = (
         const resolved = value === undefined ? null : value
         return () => resolved
       },
-      Path: ({ segments }): CompiledFn => compilePath(segments),
+      Path: ({ segments, bound }): CompiledFn => {
+        const read = compilePath(segments)
+        return bound === undefined ? read : env => read(Node.element(env, bound))
+      },
       Call: ({ op, args }): CompiledFn => {
         const argFns = args.map(visit)
         if (Node.isForeign(op)) {

@@ -50,47 +50,49 @@ const rewriteStatePrefix = (
   outerSegments: ReadonlyArray<string>,
   projected: WeakMap<object, unknown>,
   roots: ReadonlySet<string> = STATE_ROOTS,
-  bound: ReadonlySet<string> = new Set(),
 ): Node.Node => {
   if (outerSegments.length === 0) return node
   return Node.$match(node, {
     Lit: lit => lit,
-    Path: ({ segments, ast }) => {
-      const head = segments[0]
-      return head !== undefined && roots.has(head) && !bound.has(head)
-        ? Node.Path({ segments: [head, ...outerSegments, ...segments.slice(1)], ast })
-        : Node.Path({ segments, ast })
+    Path: path => {
+      const head = path.segments[0]
+      return path.bound === undefined && head !== undefined && roots.has(head)
+        ? Node.Path({
+            segments: [head, ...outerSegments, ...path.segments.slice(1)],
+            ast: path.ast,
+          })
+        : path
     },
     Call: ({ op, args }) =>
       Node.Call({
         op,
-        args: args.map(arg => rewriteStatePrefix(arg, outerSegments, projected, roots, bound)),
+        args: args.map(arg => rewriteStatePrefix(arg, outerSegments, projected, roots)),
       }),
     If: ({ cond, then, otherwise }) =>
       Node.If({
-        cond: rewriteStatePrefix(cond, outerSegments, projected, roots, bound),
-        then: rewriteStatePrefix(then, outerSegments, projected, roots, bound),
-        otherwise: rewriteStatePrefix(otherwise, outerSegments, projected, roots, bound),
+        cond: rewriteStatePrefix(cond, outerSegments, projected, roots),
+        then: rewriteStatePrefix(then, outerSegments, projected, roots),
+        otherwise: rewriteStatePrefix(otherwise, outerSegments, projected, roots),
       }),
     Match: ({ on, cases, otherwise }) =>
       Node.Match({
-        on: rewriteStatePrefix(on, outerSegments, projected, roots, bound),
+        on: rewriteStatePrefix(on, outerSegments, projected, roots),
         cases: cases.map(
-          ([v, b]) => [v, rewriteStatePrefix(b, outerSegments, projected, roots, bound)] as const,
+          ([v, b]) => [v, rewriteStatePrefix(b, outerSegments, projected, roots)] as const,
         ),
         otherwise: Option.map(otherwise, b =>
-          rewriteStatePrefix(b, outerSegments, projected, roots, bound),
+          rewriteStatePrefix(b, outerSegments, projected, roots),
         ),
       }),
     Opaque: ({ name, reads, run: fn }) => {
-      const projectState = roots.has('state') && !bound.has('state')
-      const projectNext = roots.has('next') && !bound.has('next')
+      const projectState = roots.has('state')
+      const projectNext = roots.has('next')
       if (!projectState && !projectNext) return Node.Opaque({ name, reads, run: fn })
       return Node.Opaque({
         name,
         reads: Option.map(reads, list =>
           list.map(segs =>
-            segs[0] !== undefined && roots.has(segs[0]) && !bound.has(segs[0])
+            segs[0] !== undefined && roots.has(segs[0])
               ? [segs[0], ...outerSegments, ...segs.slice(1)]
               : segs,
           ),
@@ -133,15 +135,12 @@ const rewriteStatePrefix = (
         },
       })
     },
-    Rows: rows => {
-      const innerBound = new Set(bound)
-      innerBound.add(Node.rowsEach(rows))
-      return Node.mapRows(
+    Rows: rows =>
+      Node.mapRows(
         rows,
-        source => rewriteStatePrefix(source, outerSegments, projected, roots, bound),
-        body => rewriteStatePrefix(body, outerSegments, projected, roots, innerBound),
-      )
-    },
+        source => rewriteStatePrefix(source, outerSegments, projected, roots),
+        body => rewriteStatePrefix(body, outerSegments, projected, roots),
+      ),
   })
 }
 
@@ -156,9 +155,11 @@ const moveWay = (way: Way, move: (node: Node.Node) => Node.Node): Way => {
     append: ({ element }) => Way.append({ element: element.map(move) }),
     insert: ({ element, key }) => Way.insert({ element: element.map(move), key }),
     remove: ({ key, value }) => Way.remove({ key, value: move(value) }),
-    removeWhere: ({ test }) => Way.removeWhere({ test: move(test) }),
-    patch: ({ key, value, set }) => Way.patch({ key, value: move(value), set: fields(set) }),
-    patchWhere: ({ test, set }) => Way.patchWhere({ test: move(test), set: fields(set) }),
+    removeWhere: ({ test, binder }) => Way.removeWhere({ test: move(test), binder }),
+    patch: ({ key, value, set, binder }) =>
+      Way.patch({ key, value: move(value), set: fields(set), binder }),
+    patchWhere: ({ test, set, binder }) =>
+      Way.patchWhere({ test: move(test), set: fields(set), binder }),
     include: ({ value }) => Way.include({ value: move(value) }),
     exclude: ({ value }) => Way.exclude({ value: move(value) }),
     move: ({ key, value, toIndex }) =>

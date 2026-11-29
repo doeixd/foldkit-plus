@@ -120,6 +120,9 @@ const FiniteNumber = Schema.Number.check(
 
 const PositiveVersion = Schema.Int.check(Schema.isGreaterThan(0))
 
+/** The folds between a bound read and the one that binds it: 0 for the nearest. */
+const Distance = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
 export const PortableLiteral: Schema.Codec<PortableLiteral> = Schema.suspend(() =>
   Schema.Union([
     Schema.Null,
@@ -163,7 +166,12 @@ export type PortableRowsOver =
 
 export type PortableNode =
   | { readonly _tag: 'Lit'; readonly value: PortableLiteral }
-  | { readonly _tag: 'Path'; readonly segments: ReadonlyArray<string> }
+  | {
+      readonly _tag: 'Path'
+      readonly segments: ReadonlyArray<string>
+      /** For a read of a fold's element: the folds between this read and that fold. */
+      readonly bound?: number
+    }
   | {
       readonly _tag: 'Call'
       readonly op: PortableOpRef
@@ -189,7 +197,6 @@ export type PortableNode =
       readonly value?: PortableNode
       readonly set: ReadonlyArray<readonly [string, PortableNode]>
       readonly op?: { readonly id: string; readonly version: number }
-      readonly each?: string
     }
 
 const portableRowsOverSchema = <N extends Schema.Top>(node: N) =>
@@ -205,7 +212,10 @@ const portableRowsOverSchema = <N extends Schema.Top>(node: N) =>
 const portableNodeSchema = <N extends Schema.Top, L extends Schema.Top>(node: N, literal: L) =>
   Schema.Union([
     Schema.TaggedStruct('Lit', { value: literal }),
-    Schema.TaggedStruct('Path', { segments: Schema.Array(Schema.String) }),
+    Schema.TaggedStruct('Path', {
+      segments: Schema.Array(Schema.String),
+      bound: Schema.optionalKey(Distance),
+    }),
     Schema.TaggedStruct('Call', { op: PortableOpRef, args: Schema.Array(node) }),
     Schema.TaggedStruct('If', {
       cond: node,
@@ -224,7 +234,6 @@ const portableNodeSchema = <N extends Schema.Top, L extends Schema.Top>(node: N,
       value: Schema.optionalKey(node),
       set: Schema.Array(Schema.Tuple([Schema.String, node])),
       op: Schema.optionalKey(Schema.Struct({ id: Schema.String, version: PositiveVersion })),
-      each: Schema.optionalKey(Schema.String),
     }),
   ])
 
@@ -473,18 +482,39 @@ export const encodeExpr = (
       ops.set(opRefKey(ref), ref)
     }
 
-    const visit = (node: Node.Node, depth: number): Effect.Effect<PortableNode, EncodeError> =>
+    // `scope` is the binders of the folds around the node, innermost last.
+    const visit = (
+      node: Node.Node,
+      depth: number,
+      scope: ReadonlyArray<Node.Binder>,
+    ): Effect.Effect<PortableNode, EncodeError> =>
       Effect.gen(function* () {
         yield* budget.node(depth)
+        const inner = (child: Node.Node) => visit(child, depth + 1, scope)
         return yield* Node.$match(node, {
           Lit: ({ value }) =>
             copyLiteral(value, depth, budget).pipe(
               Effect.map(v => ({ _tag: 'Lit' as const, value: v })),
             ),
-          Path: ({ segments }) =>
-            budget
-              .path(segments)
-              .pipe(Effect.map(() => ({ _tag: 'Path' as const, segments: [...segments] }))),
+          Path: ({ segments, bound }) =>
+            Effect.gen(function* () {
+              yield* budget.path(segments)
+              if (bound === undefined) return { _tag: 'Path' as const, segments: [...segments] }
+              const index = scope.lastIndexOf(bound)
+              if (index === -1) {
+                return yield* Effect.fail(
+                  new UnsupportedNodeError({
+                    nodeTag: 'Path',
+                    detail: `path "${formatPath(segments)}" reads the element of a fold it is not inside`,
+                  }),
+                )
+              }
+              return {
+                _tag: 'Path' as const,
+                segments: [...segments],
+                bound: scope.length - 1 - index,
+              }
+            }),
           Call: ({ op, args }) =>
             Effect.gen(function* () {
               yield* checkArity(op, args.length)
@@ -492,15 +522,11 @@ export const encodeExpr = (
                 ? { _tag: 'Foreign', id: op.id, version: op.version }
                 : { _tag: 'Core', id: op.id }
               recordOp(ref)
-              const encodedArgs = yield* Effect.forEach(args, arg => visit(arg, depth + 1))
+              const encodedArgs = yield* Effect.forEach(args, arg => inner(arg))
               return { _tag: 'Call' as const, op: ref, args: encodedArgs }
             }),
           If: ({ cond, then: t, otherwise }) =>
-            Effect.all([
-              visit(cond, depth + 1),
-              visit(t, depth + 1),
-              visit(otherwise, depth + 1),
-            ]).pipe(
+            Effect.all([inner(cond), inner(t), inner(otherwise)]).pipe(
               Effect.map(([c, th, el]) => ({
                 _tag: 'If' as const,
                 cond: c,
@@ -510,15 +536,15 @@ export const encodeExpr = (
             ),
           Match: ({ on, cases, otherwise }) =>
             Effect.gen(function* () {
-              const encodedOn = yield* visit(on, depth + 1)
+              const encodedOn = yield* inner(on)
               const encodedCases = yield* Effect.forEach(cases, ([label, branch]) =>
                 Effect.gen(function* () {
                   yield* budget.string(label)
-                  return [label, yield* visit(branch, depth + 1)] as const
+                  return [label, yield* inner(branch)] as const
                 }),
               )
               const encodedOtherwise = Option.isSome(otherwise)
-                ? yield* visit(otherwise.value, depth + 1)
+                ? yield* inner(otherwise.value)
                 : undefined
               return {
                 _tag: 'Match' as const,
@@ -536,30 +562,25 @@ export const encodeExpr = (
             ),
           Rows: rows =>
             Effect.gen(function* () {
+              const body = (part: Node.Node) => visit(part, depth + 1, [...scope, rows.binder])
               const over: PortableRowsOver = yield* Node.RowsOver.$match(rows.over, {
                 List: ({ list }) =>
-                  visit(list, depth + 1).pipe(
-                    Effect.map(l => ({ _tag: 'List' as const, list: l })),
-                  ),
+                  inner(list).pipe(Effect.map(l => ({ _tag: 'List' as const, list: l }))),
                 Related: ({ of, relation, cardinality }) =>
                   Effect.gen(function* () {
                     yield* budget.string(relation)
                     return {
                       _tag: 'Related' as const,
-                      of: yield* visit(of, depth + 1),
+                      of: yield* inner(of),
                       relation,
                       ...(cardinality === undefined ? {} : { cardinality }),
                     }
                   }),
               })
-              const where = Option.isSome(rows.where)
-                ? yield* visit(rows.where.value, depth + 1)
-                : undefined
-              const value = Option.isSome(rows.value)
-                ? yield* visit(rows.value.value, depth + 1)
-                : undefined
+              const where = Option.isSome(rows.where) ? yield* body(rows.where.value) : undefined
+              const value = Option.isSome(rows.value) ? yield* body(rows.value.value) : undefined
               const set = yield* Effect.forEach(rows.set, ([field, v]) =>
-                visit(v, depth + 1).pipe(Effect.map(ev => [field, ev] as const)),
+                body(v).pipe(Effect.map(ev => [field, ev] as const)),
               )
               if (rows.op !== undefined) {
                 recordOp({ _tag: 'Foreign', id: rows.op.id, version: rows.op.version })
@@ -574,13 +595,12 @@ export const encodeExpr = (
                 ...(rows.op === undefined
                   ? {}
                   : { op: { id: rows.op.id, version: rows.op.version } }),
-                ...(rows.each === undefined ? {} : { each: rows.each }),
               }
             }),
         })
       })
 
-    return visit(expr.node, 0).pipe(
+    return visit(expr.node, 0, []).pipe(
       Effect.map(node => ({
         codecVersion: CODEC_VERSION,
         node,
@@ -870,10 +890,14 @@ const decodeAgainstRoot = <Env, A>(
       })
     }
 
+    // `bound` is the folds around the node, innermost last: each one's binder and element Schema.
     const rebuild = (
       wireNode: unknown,
       depth: number,
-      bound: ReadonlyMap<string, Option.Option<SchemaAST.AST>>,
+      bound: ReadonlyArray<{
+        readonly binder: Node.Binder
+        readonly element: Option.Option<SchemaAST.AST>
+      }>,
     ): Effect.Effect<Node.Node, ArtifactError> =>
       Effect.gen(function* () {
         yield* budget.node(depth)
@@ -889,32 +913,36 @@ const decodeAgainstRoot = <Env, A>(
                 ),
                 Effect.map(literal => Node.Lit({ value: literal })),
               ),
-            Path: ({ segments }) =>
+            Path: ({ segments, bound: distance }) =>
               Effect.gen(function* () {
                 yield* budget.path(segments)
-                if (segments.length === 0) {
-                  return Node.Path({ segments: [], ast: Option.some(rootAst) })
-                }
-                const head = segments[0]!
-                const binderAst = bound.get(head)
-                if (binderAst !== undefined) {
-                  if (segments.length === 1) {
-                    return Node.Path({ segments: [...segments], ast: binderAst })
+                if (distance !== undefined) {
+                  const fold = bound[bound.length - 1 - distance]
+                  if (fold === undefined) {
+                    return yield* Effect.fail(
+                      new ArtifactDecodeError({
+                        phase: 'scope',
+                        path: formatPath(segments),
+                        detail: `path "${formatPath(segments)}" reads the element of the fold ${distance} out, past the ${bound.length} it is inside`,
+                      }),
+                    )
                   }
-                  if (Option.isNone(binderAst)) {
-                    return Node.Path({ segments: [...segments], ast: Option.none() })
-                  }
-                  const resolved = resolveAstSegments(binderAst.value, segments.slice(1))
+                  const read = { segments: [...segments], bound: fold.binder }
+                  if (Option.isNone(fold.element)) return Node.Path({ ...read, ast: Option.none() })
+                  const resolved = resolveAstSegments(fold.element.value, segments)
                   if (Option.isNone(resolved)) {
                     return yield* Effect.fail(
                       new ArtifactDecodeError({
                         phase: 'scope',
                         path: formatPath(segments),
-                        detail: `path "${formatPath(segments)}" is not in scope of binder "${head}"`,
+                        detail: `path "${formatPath(segments)}" is not a field of the element of the fold ${distance} out`,
                       }),
                     )
                   }
-                  return Node.Path({ segments: [...segments], ast: resolved })
+                  return Node.Path({ ...read, ast: resolved })
+                }
+                if (segments.length === 0) {
+                  return Node.Path({ segments: [], ast: Option.some(rootAst) })
                 }
                 const resolved = resolveRootSegment(segments)
                 if (Option.isNone(resolved)) {
@@ -1083,9 +1111,8 @@ const decodeAgainstRoot = <Env, A>(
                   )
                 }
 
-                const binderName = rows.each ?? Node.EACH
-                const innerBound = new Map(bound)
-                innerBound.set(binderName, elementAst)
+                const binder = Node.binder()
+                const innerBound = [...bound, { binder, element: elementAst }]
 
                 const where =
                   rows.where === undefined
@@ -1106,7 +1133,7 @@ const decodeAgainstRoot = <Env, A>(
                   value,
                   set,
                   ...(foreignOp === undefined ? {} : { op: foreignOp }),
-                  ...(rows.each === undefined ? {} : { each: rows.each }),
+                  binder,
                 })
               }),
           }),
@@ -1114,7 +1141,7 @@ const decodeAgainstRoot = <Env, A>(
         )
       })
 
-    const decodedNode = yield* rebuild(artifact.node, 0, new Map())
+    const decodedNode = yield* rebuild(artifact.node, 0, [])
     const declaredOps = new Set(artifact.requiredOps.map(opRefKey))
     if (declaredOps.size !== actualOps.size || [...actualOps].some(k => !declaredOps.has(k))) {
       return yield* Effect.fail(
@@ -1207,80 +1234,56 @@ const canonicalizeLiteral = (value: PortableLiteral): PortableLiteral => {
 }
 
 /**
- * Deterministic canonical form of a `PortableNode`.
- *
- * Alpha-normalizes `Rows` binder names (`$r0`, `$r1`, …) in traversal order
- * and sorts literal object keys, while strictly preserving evaluation order,
- * `If`/`Match` branch order, and operator argument order (never reassociates
- * numeric operations).
- * Free path heads starting with `$` gain a second leading `$` to distinguish them from binders.
+ * Deterministic canonical form of a `PortableNode`: literal object keys
+ * sorted, while strictly preserving evaluation order, `If`/`Match` branch
+ * order, and operator argument order (never reassociates numeric
+ * operations). A bound read is already canonical: it names its fold by
+ * distance, so a closed subterm has one form wherever it sits.
  */
-export const canonicalizeNode = (root: PortableNode): PortableNode => {
-  let nextBinder = 0
-
-  const visit = (node: PortableNode, renames: ReadonlyMap<string, string>): PortableNode =>
-    Match.value(node).pipe(
-      Match.tags({
-        Lit: ({ value }) => ({ _tag: 'Lit' as const, value: canonicalizeLiteral(value) }),
-        Path: ({ segments: [head, ...tail] }) => {
-          if (head === undefined) return { _tag: 'Path' as const, segments: [] }
-          const canonicalHead = renames.get(head) ?? (head.startsWith('$') ? `$${head}` : head)
-          return {
-            _tag: 'Path' as const,
-            segments: [canonicalHead, ...tail],
-          }
-        },
-        Call: ({ op, args }) => ({
-          _tag: 'Call' as const,
-          op,
-          args: args.map(arg => visit(arg, renames)),
-        }),
-        If: ({ cond, then: t, otherwise }) => ({
-          _tag: 'If' as const,
-          cond: visit(cond, renames),
-          then: visit(t, renames),
-          otherwise: visit(otherwise, renames),
-        }),
-        Match: ({ on, cases, otherwise }) => ({
-          _tag: 'Match' as const,
-          on: visit(on, renames),
-          cases: cases.map(([label, branch]) => [label, visit(branch, renames)] as const),
-          ...(otherwise === undefined ? {} : { otherwise: visit(otherwise, renames) }),
-        }),
-        Rows: rows => {
-          const over: PortableRowsOver = Match.value(rows.over).pipe(
-            Match.tags({
-              List: ({ list }) => ({ _tag: 'List' as const, list: visit(list, renames) }),
-              Related: ({ of, relation, cardinality }) => ({
-                _tag: 'Related' as const,
-                of: visit(of, renames),
-                relation,
-                ...(cardinality === undefined ? {} : { cardinality }),
-              }),
-            }),
-            Match.exhaustive,
-          )
-          const originalBinder = rows.each ?? Node.EACH
-          const canonicalBinder = `$r${nextBinder++}`
-          const innerRenames = new Map(renames)
-          innerRenames.set(originalBinder, canonicalBinder)
-          return {
-            _tag: 'Rows' as const,
-            fold: rows.fold,
-            over,
-            ...(rows.where === undefined ? {} : { where: visit(rows.where, innerRenames) }),
-            ...(rows.value === undefined ? {} : { value: visit(rows.value, innerRenames) }),
-            set: rows.set.map(([field, v]) => [field, visit(v, innerRenames)] as const),
-            ...(rows.op === undefined ? {} : { op: rows.op }),
-            each: canonicalBinder,
-          }
-        },
+export const canonicalizeNode = (root: PortableNode): PortableNode =>
+  Match.value(root).pipe(
+    Match.tags({
+      Lit: ({ value }) => ({ _tag: 'Lit' as const, value: canonicalizeLiteral(value) }),
+      Path: path => path,
+      Call: ({ op, args }) => ({ _tag: 'Call' as const, op, args: args.map(canonicalizeNode) }),
+      If: ({ cond, then: t, otherwise }) => ({
+        _tag: 'If' as const,
+        cond: canonicalizeNode(cond),
+        then: canonicalizeNode(t),
+        otherwise: canonicalizeNode(otherwise),
       }),
-      Match.exhaustive,
-    )
-
-  return visit(root, new Map())
-}
+      Match: ({ on, cases, otherwise }) => ({
+        _tag: 'Match' as const,
+        on: canonicalizeNode(on),
+        cases: cases.map(([label, branch]) => [label, canonicalizeNode(branch)] as const),
+        ...(otherwise === undefined ? {} : { otherwise: canonicalizeNode(otherwise) }),
+      }),
+      Rows: rows => ({
+        _tag: 'Rows' as const,
+        fold: rows.fold,
+        over: Match.value(rows.over).pipe(
+          Match.tags({
+            List: ({ list }): PortableRowsOver => ({
+              _tag: 'List' as const,
+              list: canonicalizeNode(list),
+            }),
+            Related: ({ of, relation, cardinality }): PortableRowsOver => ({
+              _tag: 'Related' as const,
+              of: canonicalizeNode(of),
+              relation,
+              ...(cardinality === undefined ? {} : { cardinality }),
+            }),
+          }),
+          Match.exhaustive,
+        ),
+        ...(rows.where === undefined ? {} : { where: canonicalizeNode(rows.where) }),
+        ...(rows.value === undefined ? {} : { value: canonicalizeNode(rows.value) }),
+        set: rows.set.map(([field, v]) => [field, canonicalizeNode(v)] as const),
+        ...(rows.op === undefined ? {} : { op: rows.op }),
+      }),
+    }),
+    Match.exhaustive,
+  )
 
 const stableStringify = (value: unknown): string => {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)

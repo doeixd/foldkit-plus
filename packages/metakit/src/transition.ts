@@ -101,7 +101,8 @@ export class Refused extends Data.TaggedError('Refused')<{
 /**
  * How a write changes its path, with the parts of its value that are its own
  * (an amount, an element, a key, a test, the fields a `patch` sets): what
- * `Transition.commutes` decides from, through `writeProperties`.
+ * `Transition.commutes` decides from, through `writeProperties`. A test and
+ * the fields set read each element through paths bound to `binder`.
  */
 export type Way = Data.TaggedEnum<{
   set: {}
@@ -110,15 +111,17 @@ export type Way = Data.TaggedEnum<{
   append: { readonly element: ReadonlyArray<Node.Node> }
   insert: { readonly element: ReadonlyArray<Node.Node>; readonly key: string }
   remove: { readonly key: string; readonly value: Node.Node }
-  removeWhere: { readonly test: Node.Node }
+  removeWhere: { readonly test: Node.Node; readonly binder: Node.Binder }
   patch: {
     readonly key: string
     readonly value: Node.Node
     readonly set: ReadonlyArray<readonly [string, Node.Node]>
+    readonly binder: Node.Binder
   }
   patchWhere: {
     readonly test: Node.Node
     readonly set: ReadonlyArray<readonly [string, Node.Node]>
+    readonly binder: Node.Binder
   }
   include: { readonly value: Node.Node }
   exclude: { readonly value: Node.Node }
@@ -259,7 +262,7 @@ export const targetOf = (target: unknown, name: string): ReadonlyArray<string> =
   if (!Path.isPath(target)) {
     throw new Error(`[metakit] Transition.${name} target must be a path under "state"`)
   }
-  if (target.segments[0] !== 'state') {
+  if (target.node.bound !== undefined || target.segments[0] !== 'state') {
     throw new Error(
       `[metakit] Transition.${name} target must be a path under "state", got "${Path.format(target.segments)}"`,
     )
@@ -362,6 +365,16 @@ export const emit = <
   }
 }
 
+/** `node`, refused where it reads the element of a fold or list write it is not inside. */
+const closed = (node: Node.Node, what: string): Node.Node => {
+  if (Option.isSome(Node.unbound(node))) {
+    throw new Error(
+      `[metakit] Transition.make: ${what} reads the element of a body it is not inside; build what reads the element inside that body`,
+    )
+  }
+  return node
+}
+
 /** The writes of one transition, checked: no target twice, and none under another. */
 const checkedWrites = <W extends { readonly target: ReadonlyArray<string> }>(
   writes: ReadonlyArray<W>,
@@ -419,26 +432,34 @@ export const make = <
   type PostEnv = TransitionPostEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   const env = pathsOf(config.state, config.input, config.supplied ?? ({} as Sup))
   const whenExpr: ExprType<Env, boolean | null> = wrap(
-    config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(env)),
+    config.when === undefined
+      ? Node.Lit({ value: true })
+      : closed(toNode(config.when(env)), 'its guard'),
   )
   const ensuresExpr: Option.Option<ExprType<PostEnv, boolean | null>> =
     config.ensures === undefined
       ? Option.none()
       : Option.some(
           wrap(
-            toNode(
-              config.ensures({
-                state: Path.accessor(['state'], Option.some(config.state.ast)),
-                input: Path.accessor(['input'], Option.some(config.input.ast)),
-                supplied: Path.accessor(
-                  ['supplied'],
-                  Option.some(Schema.Struct(config.supplied ?? {}).ast),
-                ),
-                next: Path.accessor(['next'], Option.some(config.state.ast)),
-              }),
+            closed(
+              toNode(
+                config.ensures({
+                  state: Path.accessor(['state'], Option.some(config.state.ast)),
+                  input: Path.accessor(['input'], Option.some(config.input.ast)),
+                  supplied: Path.accessor(
+                    ['supplied'],
+                    Option.some(Schema.Struct(config.supplied ?? {}).ast),
+                  ),
+                  next: Path.accessor(['next'], Option.some(config.state.ast)),
+                }),
+              ),
+              'its postcondition',
             ),
           ),
         )
+  const writes = checkedWrites(config.apply(env))
+  for (const write of writes)
+    closed(write.value.node, `its write to "${Path.format(write.target)}"`)
   return Object.assign(Object.create(transitionProto), {
     _tag: 'Transition' as const,
     stateSchema: Option.some(config.state as unknown as Schema.Codec<S['Type']>),
@@ -447,9 +468,13 @@ export const make = <
       Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<Path.EnvOf<Sup>>,
     ),
     when: whenExpr,
-    writes: checkedWrites(config.apply(env)),
+    writes,
     emits: (config.emits?.(env) ?? []).map(({ tag, fields, when }) => {
-      for (const [name] of fields) rejectReservedField(name)
+      for (const [name, value] of fields) {
+        rejectReservedField(name)
+        closed(value, `its emit of "${tag}"`)
+      }
+      if (Option.isSome(when)) closed(when.value, `its emit of "${tag}"`)
       return { tag, fields, when }
     }),
     ensures: ensuresExpr,

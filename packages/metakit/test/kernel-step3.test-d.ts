@@ -34,7 +34,7 @@ const ById = Schema.Struct({ id: Schema.String, title: Schema.String })
 // A fold's arrow is given a path for the list's element.
 Expr.in({ state: Model }, ({ state }) =>
   Arr.any(state.todos, todo => {
-    holds<Equals<typeof todo.done, Path.PathAccessor<{ readonly each: Todo }, boolean>>>()
+    holds<Equals<typeof todo.done, Path.PathAccessor<unknown, boolean>>>()
     // @ts-expect-error a todo has no field `nope`
     void todo.nope
     return todo.done
@@ -143,9 +143,7 @@ const Line = Schema.Struct({ amount: Schema.Int, open: Schema.Boolean })
 const Lines = Relation.make('Line.owner', Line)
 Expr.in({ row: Schema.Struct({ id: Schema.String }) }, ({ row }) =>
   Relation.sum(row, Lines, line => {
-    holds<
-      Equals<typeof line.amount, Path.PathAccessor<{ readonly each: typeof Line.Type }, number>>
-    >()
+    holds<Equals<typeof line.amount, Path.PathAccessor<unknown, number>>>()
     return line.amount
   }),
 )

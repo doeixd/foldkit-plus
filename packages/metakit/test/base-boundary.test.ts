@@ -383,7 +383,6 @@ const allowlist = [
   'operationChecks.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
   'operationChecks.ts → ops/kind.ts: present', // B4 · term facts
   'operationChecks.ts → ops/laws.ts: issueForeignEvidence', // B4 · foreign evidence
-  'ops/arr.ts → <module state>: bodyDepth', // B3(b) · fold binders
   'ops/divRem.ts → <module state>: ROUNDING_MODES', // B3 · document the fixed lookup set
   'ops/integerTerm.ts → <module state>: INT', // B3 · document the fixed lookup set
   'ops/integerTerm.ts → <module state>: integerOps', // B3 · document the fixed lookup set

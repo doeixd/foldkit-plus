@@ -55,16 +55,18 @@ export type { ForeignImplementation } from './ops/eval.js'
 export { isExpr, wrap as fromNode, RewritePolicy }
 
 /**
- * What evaluation, `residualize` and `judge` take besides the expression: the
+ * What evaluation, `residualize`, `judge` and every reader that answers from
+ * a custom operation's claims (`Transition.commutes`, `Transition.idempotent`,
+ * the `Abstract` checks, `reduceProperties`) take besides what they read: the
  * implementations of the foreign operations it calls, by id, and an optional
- * `rewritePolicy` controlling algebraic claim rewrites (`Expr.RewritePolicy.trusted`
- * or `Expr.RewritePolicy.verified(evidence)`). When `rewritePolicy` is omitted,
- * no foreign claim rewrites are applied. A call with no implementation is
- * refused by evaluation and `Unknown` to `judge`.
+ * `rewritePolicy` (`Expr.RewritePolicy.trusted` or
+ * `Expr.RewritePolicy.verified(evidence)`). When `rewritePolicy` is omitted,
+ * no claim is applied. A call with no implementation is refused by evaluation
+ * and `Unknown` to `judge`.
  */
 export interface ReaderOptions {
-  readonly foreign?: ForeignImplementations
-  readonly rewritePolicy?: ForeignRewritePolicy
+  readonly foreign?: ForeignImplementations | undefined
+  readonly rewritePolicy?: ForeignRewritePolicy | undefined
 }
 
 /** Annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
@@ -345,16 +347,16 @@ const buildTagMatch = <Env>(
     entries.map(([tag]) => tag),
     exhaustive,
   )
-  const tagNode = Node.Path({ segments: [...on.segments, '_tag'], ast: tagAst })
+  const tagNode = Node.Path({
+    segments: [...on.segments, '_tag'],
+    ast: tagAst,
+    ...(on.node.bound === undefined ? {} : { bound: on.node.bound }),
+  })
   return Node.Match({
     on: tagNode,
     cases: entries.map(([tag, handler]) => [
       tag,
-      toNode(
-        handler(
-          Path.accessor<Env, unknown>(on.segments, Option.fromUndefinedOr(variants.get(tag))),
-        ),
-      ),
+      toNode(handler(Path.reroot<Env, unknown>(on, Option.fromUndefinedOr(variants.get(tag))))),
     ]),
     otherwise: Option.map(otherwise, toNode),
   })
@@ -633,6 +635,7 @@ const isGuardedAt = (node: Node.Node, at: ReadonlyArray<string>): boolean => {
   const target = left.args[0]!
   return (
     Node.$is('Path')(target) &&
+    target.bound === undefined &&
     target.segments.length === at.length &&
     target.segments.every((seg, i) => seg === at[i])
   )
@@ -812,7 +815,8 @@ const infixSymbols: Readonly<Partial<Record<string, string>>> = {
 const showNode = (node: Node.Node): string =>
   Node.$match(node, {
     Lit: ({ value }) => (typeof value === 'bigint' ? `${value}n` : JSON.stringify(value)),
-    Path: ({ segments }) => Path.format(segments),
+    Path: ({ segments, bound }) =>
+      bound === undefined ? Path.format(segments) : ['element', ...segments].join('.'),
     Call: ({ op, args }) => {
       if (op.id === 'bool.not' && args.length === 1) return `!${showNode(args[0]!)}`
       if (op.id === 'num.neg' && args.length === 1) return `-${showNode(args[0]!)}`

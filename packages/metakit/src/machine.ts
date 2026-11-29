@@ -240,43 +240,50 @@ export interface EachLifted<
   }
 }
 
+/**
+ * A child's node read on one element of the list at `listSegments`: a read
+ * of the child's state becomes a read of the element `binder` holds. An
+ * opaque term states what it reads as the reads of every element
+ * (`state.<list>.*.<field>`), what a fold's reads would give, since a
+ * declared read is a path of the environment and cannot name a binder.
+ */
 const rewriteStateToEach = (
   node: Node.Node,
   projected: WeakMap<object, WeakMap<object, unknown>>,
-): Node.Node =>
-  Node.$match(node, {
+  binder: Node.Binder,
+  listSegments: ReadonlyArray<string>,
+): Node.Node => {
+  const again = (part: Node.Node): Node.Node =>
+    rewriteStateToEach(part, projected, binder, listSegments)
+  return Node.$match(node, {
     Lit: lit => lit,
-    Path: ({ segments, ast }) =>
-      segments[0] === 'state'
-        ? Node.Path({ segments: [Node.EACH, ...segments.slice(1)], ast })
-        : Node.Path({ segments, ast }),
-    Call: ({ op, args }) =>
-      Node.Call({ op, args: args.map(arg => rewriteStateToEach(arg, projected)) }),
+    Path: path =>
+      path.bound === undefined && path.segments[0] === 'state'
+        ? Node.Path({ segments: path.segments.slice(1), ast: path.ast, bound: binder })
+        : path,
+    Call: ({ op, args }) => Node.Call({ op, args: args.map(again) }),
     If: ({ cond, then, otherwise }) =>
-      Node.If({
-        cond: rewriteStateToEach(cond, projected),
-        then: rewriteStateToEach(then, projected),
-        otherwise: rewriteStateToEach(otherwise, projected),
-      }),
+      Node.If({ cond: again(cond), then: again(then), otherwise: again(otherwise) }),
     Match: ({ on, cases, otherwise }) =>
       Node.Match({
-        on: rewriteStateToEach(on, projected),
-        cases: cases.map(([v, b]) => [v, rewriteStateToEach(b, projected)] as const),
-        otherwise: Option.map(otherwise, b => rewriteStateToEach(b, projected)),
+        on: again(on),
+        cases: cases.map(([v, b]) => [v, again(b)] as const),
+        otherwise: Option.map(otherwise, again),
       }),
     Opaque: ({ name, reads, run }) =>
       Node.Opaque({
         name,
         reads: Option.map(reads, list =>
-          list.map(segs => (segs[0] === 'state' ? [Node.EACH, ...segs.slice(1)] : segs)),
+          list.map(segs =>
+            segs[0] === 'state' ? ['state', ...listSegments, Path.EVERY, ...segs.slice(1)] : segs,
+          ),
         ),
         run: (env, foreign) => {
           const e = env as {
-            readonly [Node.EACH]?: unknown
             readonly input: unknown
             readonly supplied: unknown
           }
-          const elem = e[Node.EACH]
+          const elem = Option.getOrUndefined(Node.held(env, binder))
           if (
             env !== null &&
             typeof env === 'object' &&
@@ -297,13 +304,9 @@ const rewriteStateToEach = (
           return run({ state: elem, input: e.input, supplied: e.supplied }, foreign)
         },
       }),
-    Rows: rows =>
-      Node.mapRows(
-        rows,
-        source => rewriteStateToEach(source, projected),
-        body => rewriteStateToEach(body, projected),
-      ),
+    Rows: rows => Node.mapRows(rows, again, again),
   })
+}
 
 const hasRows = (node: Node.Node): boolean =>
   Node.$match(node, {
@@ -364,7 +367,8 @@ const liftEachTransition = <Outer, Child, K extends string>(
   transition: Transition.Transition<Child, unknown, unknown, unknown>,
 ): Transition.Transition<Outer, unknown, unknown, unknown> => {
   const listNode = Node.Path({ segments: ['state', ...list.segments], ast: list.ast })
-  const keyFieldNode = Node.Path({ segments: [Node.EACH, key], ast: Option.none() })
+  const binder = Node.binder()
+  const keyFieldNode = Node.Path({ segments: [key], ast: Option.none(), bound: binder })
   const inputKeyNode = Node.Path({ segments: ['input', key], ast: Option.none() })
   const matchesKey = Node.Call({ op: isOp, args: [keyFieldNode, inputKeyNode] })
   const projected = new WeakMap<object, WeakMap<object, unknown>>()
@@ -434,7 +438,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
 
   const elementCond = Node.Call({
     op: andOp,
-    args: [matchesKey, rewriteStateToEach(transition.when.node, projected)],
+    args: [matchesKey, rewriteStateToEach(transition.when.node, projected, binder, list.segments)],
   })
 
   const when: Expr.Expr<
@@ -454,7 +458,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
           },
         }),
       )
-    : wrap(rowsOver('any', listNode, { where: elementCond }))
+    : wrap(rowsOver('any', listNode, { where: elementCond, binder }))
 
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
     transition.writes.length === 0
@@ -462,14 +466,20 @@ const liftEachTransition = <Outer, Child, K extends string>(
       : !nestedRowsOrPaths
         ? (() => {
             const fields = transition.writes.map(
-              w => [w.target[0]!, rewriteStateToEach(w.value.node, projected)] as const,
+              w =>
+                [
+                  w.target[0]!,
+                  rewriteStateToEach(w.value.node, projected, binder, list.segments),
+                ] as const,
             )
             return [
               {
                 _tag: 'WriteEquation' as const,
                 target: list.segments,
-                value: wrap(rowsOver('patch', listNode, { where: elementCond, set: fields })),
-                way: Transition.Way.patch({ key, value: inputKeyNode, set: fields }),
+                value: wrap(
+                  rowsOver('patch', listNode, { where: elementCond, set: fields, binder }),
+                ),
+                way: Transition.Way.patch({ key, value: inputKeyNode, set: fields, binder }),
               },
             ]
           })()

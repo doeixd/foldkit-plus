@@ -36,9 +36,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     const ns = Path.from(NumState)
     const badBool = Ord.lte(
       Arr.count(
-        Arr.keep(ns.items, each =>
-          Bool.not(each as unknown as Expr.Expr<{ readonly each: number }, boolean>),
-        ),
+        Arr.keep(ns.items, each => Bool.not(each as unknown as Expr.Expr<unknown, boolean>)),
       ),
       Arr.count(ns.items),
     )

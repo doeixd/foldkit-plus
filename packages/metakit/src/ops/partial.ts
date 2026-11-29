@@ -4,6 +4,7 @@
  * environment holds it whole.
  */
 import { Option, SchemaAST } from 'effect'
+import * as Node from '../node.js'
 import * as Path from '../path.js'
 import { normalizeRead } from './eval.js'
 import { present } from './kind.js'
@@ -95,3 +96,11 @@ export const lookupPartial = (
   if (current === undefined) return Option.none()
   return raw || isWhole(current, ast) ? Option.some(normalizeRead(current)) : Option.none()
 }
+
+/** The value `partial` holds whole where `path` reads: of the element its binder holds, for a bound read. */
+export const lookupRead = (partial: unknown, path: Node.PathNode): Option.Option<unknown> =>
+  path.bound === undefined
+    ? lookupPartial(partial, path.segments, path.ast)
+    : Option.flatMap(Node.held(partial, path.bound), element =>
+        lookupPartial(element, path.segments, path.ast),
+      )

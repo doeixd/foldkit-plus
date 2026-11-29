@@ -831,7 +831,11 @@ writes is idempotent (`Transition.idempotent`: a `set` from the input, an
 `insert`, a `remove`), and `removed by id` otherwise (an `append` would list
 twice, so the operation's id removes the copy); a copy arriving later after another
 write still relies on id deduplication unless the Message also commutes with every
-durable Message. The answers say what the
+durable Message. A `Transition.combine` of a custom operation is read from its
+claims only when you pass a rewrite policy as the third argument:
+`{ foreign: table, rewritePolicy: Expr.RewritePolicy.verified(evidence) }`, with the
+evidence `checkOperation(op, table)` returned; without one such a pair is `possible`
+and its copy `removed by id`. The answers say what the
 declaration lets a rebase do; they run nothing. `await settleConvergence(machine,
 tags, { owner, walkPair, walkRedelivery })` makes each `possible` pair and each
 copy an obligation, discharges them with the two-replica walks you give it, and

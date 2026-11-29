@@ -28,10 +28,10 @@ export const foldLaws: { readonly any: FoldLaws; readonly every: FoldLaws } = {
   every: { absorbing: { value: false, result: false }, monotone: 'down' },
 }
 
-/** `env` without a value under `each`, which inside a body is the body's element. */
-const withoutEach = (env: unknown, each: string): unknown => {
-  if (env === null || typeof env !== 'object' || !Object.hasOwn(env, each)) return env
-  const { [each]: _, ...rest } = env as Record<string, unknown>
+/** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
+const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
+  if (env === null || typeof env !== 'object' || !Object.hasOwn(env, binder.slot)) return env
+  const { [binder.slot]: _, ...rest } = env as Record<PropertyKey, unknown>
   return rest
 }
 
@@ -75,9 +75,8 @@ export const partialRows = <T>(
   lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
   foreign?: Node.ForeignImplementations,
 ): T => {
-  const each = Node.rowsEach(rows)
   const source = reader.judge(Node.rowsSource(rows.over), partialEnv)
-  const outer = withoutEach(partialEnv, each)
+  const outer = withoutEach(partialEnv, rows.binder)
   const kept = (): T => reader.kept(rows, source, outer)
   const sourceValue = reader.known(source)
   const held: Option.Option<Elements> = Option.isSome(sourceValue)
@@ -85,8 +84,9 @@ export const partialRows = <T>(
     : Node.RowsOver.$match(rows.over, {
         List: () => Option.none(),
         // The row may be known only in part: its related rows can be held all the same.
+        // `lookup` reads the environment, so a row that is a fold's element is left to `source`.
         Related: ({ of, relation }) =>
-          Node.$is('Path')(of)
+          Node.$is('Path')(of) && of.bound === undefined
             ? Option.map(lookup([...of.segments, Node.relatedSegment(relation)]), slot =>
                 elementsOf(rows, { [Node.relatedSegment(relation)]: slot }),
               )
@@ -98,7 +98,7 @@ export const partialRows = <T>(
   if (Elements.$is('Absent')(held.value)) return kept()
   const { elements, whole } = held.value
   const answer = (node: Node.Node, index: number): T =>
-    reader.judge(node, withEach(outer, elements[index], each))
+    reader.judge(node, withEach(outer, elements[index], rows.binder))
   const tests = Option.match(rows.where, {
     onNone: () => elements.map(() => reader.value(true)),
     onSome: where => elements.map((_, index) => answer(where, index)),

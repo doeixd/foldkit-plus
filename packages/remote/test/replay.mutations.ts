@@ -78,7 +78,18 @@ export default [
   edit(
     'an answer that is the replay is read again',
     replay,
-    'Option.exists(replayed(layer, key, field, newer, foreign), value =>',
+    'Option.exists(replayed(layer, key, field, newer, replay), value =>',
     'Option.exists(Option.none(), value =>',
   ),
+  {
+    name: 'a combine replays from its claims with no policy (K29)',
+    edits: [
+      {
+        file: replay,
+        find: "        !Expr.RewritePolicy.applies(rewritePolicy, op, 'commutative', foreign) ||\n        !Expr.RewritePolicy.applies(rewritePolicy, op, 'associative', foreign)",
+        replace: '        op.claims.commutative !== true',
+      },
+    ],
+    tests: ['packages/remote/test/combineReplay.test.ts'],
+  },
 ]

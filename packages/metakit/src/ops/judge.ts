@@ -42,10 +42,13 @@ import {
   type ForeignRewritePolicy,
   type View,
 } from './laws.js'
-import { lookupPartial } from './partial.js'
-import { readsOfRows } from './reads.js'
+import { lookupPartial, lookupRead } from './partial.js'
+import { readsOfRows, type Read } from './reads.js'
 
 type Reads = Option.Option<ReadonlyArray<ReadonlyArray<string>>>
+
+/** What a part left over reads, an element a fold around it holds among them. */
+type Found = Option.Option<ReadonlyArray<Read>>
 
 /**
  * What partial evaluation would leave of a node, as far as a rule reads it.
@@ -60,7 +63,7 @@ class Leftover {
     /** What is left is a call of this core operation on one argument, itself open. */
     readonly unary: { readonly id: string; readonly arg: Leftover } | undefined,
     /** What is left reads: none where an opaque term reads everything. */
-    readonly reads: Reads,
+    readonly reads: Found,
     readonly opaque: boolean,
     /** The first foreign call left, depth first, that no implementation was given for. */
     readonly unsupported: Node.ForeignOp | undefined,
@@ -71,10 +74,10 @@ class Leftover {
 
 const isLeftover = (judged: unknown): judged is Leftover => judged instanceof Leftover
 
-const readsOf = (judged: unknown): Reads => (isLeftover(judged) ? judged.reads : Option.some([]))
+const readsOf = (judged: unknown): Found => (isLeftover(judged) ? judged.reads : Option.some([]))
 
 /** What the parts left over read, together: none where one reads everything. */
-const readsTogether = (parts: ReadonlyArray<unknown>): Reads =>
+const readsTogether = (parts: ReadonlyArray<unknown>): Found =>
   Option.map(Option.all(parts.map(readsOf)), reads => reads.flat())
 
 const opaqueIn = (parts: ReadonlyArray<unknown>): boolean =>
@@ -191,14 +194,14 @@ const judge = (
     Lit: ({ value }) => (value === undefined ? null : value),
     Path: path =>
       Option.getOrElse(
-        lookupPartial(env, path.segments, path.ast),
+        lookupRead(env, path),
         () =>
           new Leftover(
             kindOf(path),
             cannotRefuse(path),
             path,
             undefined,
-            Option.some([path.segments]),
+            Option.some([path]),
             false,
             undefined,
             path.ast,
@@ -270,7 +273,15 @@ const judge = (
         const value = opaque.run(env, foreign)
         return value === undefined ? null : value
       }
-      return new Leftover(Option.none(), false, undefined, undefined, opaque.reads, true, undefined)
+      return new Leftover(
+        Option.none(),
+        false,
+        undefined,
+        undefined,
+        Option.map(opaque.reads, list => list.map(segments => ({ segments }))),
+        true,
+        undefined,
+      )
     },
     Rows: rows =>
       rows.reading.judge(
@@ -295,7 +306,7 @@ const judge = (
               undefined,
               undefined,
               Option.map(Option.all([readsOf(source), readsTogether(body)]), ([from, read]) =>
-                readsOfRows(kept.over, from, read, Node.rowsEach(kept)),
+                readsOfRows(kept, from, read),
               ),
               opaqueIn([source, ...body]),
               kept.op !== undefined && !Object.hasOwn(foreign, Node.foreignName(kept.op))
@@ -326,10 +337,15 @@ export type Settled = Data.TaggedEnum<{
 
 export const Settled = Data.taggedEnum<Settled>()
 
-const once = (reads: Reads): Reads =>
-  Option.map(reads, paths => [
-    ...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values(),
-  ])
+/** Each read of the environment once; a read of an element no fold around holds is a malformed term. */
+const once = (reads: Found): Reads =>
+  Option.map(reads, found => {
+    const paths = found.map(({ segments, bound }) => {
+      if (bound !== undefined) throw Node.escaped()
+      return segments
+    })
+    return [...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values()]
+  })
 
 /**
  * Settle `node` against `partialEnv`. A foreign call over known arguments

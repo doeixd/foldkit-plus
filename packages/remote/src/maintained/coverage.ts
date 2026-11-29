@@ -64,6 +64,8 @@ export interface CoverageOptions {
   readonly heldInput?: Readonly<Record<string, unknown>> | undefined
   readonly askedInput?: Readonly<Record<string, unknown>> | undefined
   readonly foreign?: Expr.ReaderOptions['foreign'] | undefined
+  /** What lets the checker bound a custom operation from its `monotone` claim (`Expr.RewritePolicy`). */
+  readonly rewritePolicy?: Expr.ReaderOptions['rewritePolicy'] | undefined
 }
 
 /**
@@ -104,5 +106,6 @@ export const covers = (
   return Abstract.checkGoal(stateSchema, noop, {
     goal: heldExpr,
     ...(options?.foreign === undefined ? {} : { foreign: options.foreign }),
+    ...(options?.rewritePolicy === undefined ? {} : { rewritePolicy: options.rewritePolicy }),
   })
 }

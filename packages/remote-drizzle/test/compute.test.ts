@@ -15,7 +15,7 @@ import { integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-co
 import { SQLiteDialect, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Schema } from 'effect'
 import { Collation, Entity, Expr, Operators, Write } from 'foldkit-entity'
-import { Node } from '@doeixd/metakit'
+import { Expr as MetakitExpr, Node } from '@doeixd/metakit'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -34,6 +34,8 @@ const concat = Expr.operator('acme.concat', {
   input: [Schema.String, Schema.String],
   output: Schema.String,
 })
+/** The operators' claims applied as declared: these tests are about what they allow. */
+const trusted = MetakitExpr.RewritePolicy.trusted
 /** Integer addition: commutes and associates. */
 const add = Expr.operator('acme.add', {
   input: [Schema.Int, Schema.Int],
@@ -301,11 +303,17 @@ describe('A computed assignment without a revision, under a ledger', () => {
   const schema = `${create}; ${seed}; create table write_ledger (
     scope text not null, operation text not null, target text not null, answer text not null, at integer not null, request text,
     primary key (scope, operation, target))`
-  const served = (operators: { readonly memory: typeof memory; readonly sql: typeof sqlTable }) =>
+  const served = (
+    operators: { readonly memory: typeof memory; readonly sql: typeof sqlTable },
+    claims: { readonly rewritePolicy?: MetakitExpr.ForeignRewritePolicy } = {
+      rewritePolicy: trusted,
+    },
+  ) =>
     RemoteServer.write(
       Score,
       writer<string>(bind({ Part }, { Part: { table: sqliteParts } }, { operators }).Part, {
         ledger: { table: ledgerTable, scope: principal => principal },
+        ...claims,
       }),
     )
   const commuting = { memory, sql: sqlTable }
@@ -317,10 +325,17 @@ describe('A computed assignment without a revision, under a ledger', () => {
     expect(() => served(commuting)).not.toThrow()
   })
 
+  it('applies no claim without a rewrite policy, so the write is ordered like any other', () => {
+    expect(() => served(commuting, {})).toThrow(
+      'write "Score" computes "score" and expects no revision',
+    )
+  })
+
   it('requires the assigned field first and an amount independent of the row', () => {
     const Db = bind({ Part }, { Part: { table: sqliteParts } }, { operators: commuting })
     const ledgered = writer<string>(Db.Part, {
       ledger: { table: ledgerTable, scope: principal => principal },
+      rewritePolicy: trusted,
     })
     const input = Entity.input(Part, Schema.Struct({ id: Schema.String, by: Schema.Int }), {
       by: Entity.unmapped,
@@ -427,7 +442,10 @@ describe('Claims for a computed assignment without a revision', () => {
     expect(() =>
       RemoteServer.write(
         ScoreSome,
-        writer<string>(Db.Part, { ledger: { table: ledgerTable, scope: principal => principal } }),
+        writer<string>(Db.Part, {
+          ledger: { table: ledgerTable, scope: principal => principal },
+          rewritePolicy: trusted,
+        }),
       ),
     ).toThrow('write "ScoreSome" computes "score" and expects no revision')
   })

@@ -6,30 +6,33 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 
+/** A place a term reads: of the environment, or, where `bound` is set, of the element that binder holds. */
+export type Read = Pick<Node.PathNode, 'segments' | 'bound'>
+
 /**
- * Collect the static read footprint of `node`: `Option.none()` means
- * unbounded (an opaque term with no declared reads).
+ * Every place `node` reads, the reads of an element whose binder is outside
+ * `node` among them: `Option.none()` means unbounded (an opaque term with no
+ * declared reads).
  *
  * A `Rows` body's read of its element is a read of every element: under a
- * list at `todos`, `each.title` reads `todos.*.title`, and under related rows
- * `<relation>.*.title` below the row they point at. A body that reads nothing
- * of its element still reads which elements there are: the list itself.
+ * list at `todos`, a read of the element's `title` reads `todos.*.title`,
+ * and under related rows `<relation>.*.title` below the row they point at. A
+ * body that reads nothing of its element still reads which elements there
+ * are: the list itself.
  */
-export const readsOfNode = (
-  node: Node.Node,
-): Option.Option<ReadonlyArray<ReadonlyArray<string>>> => {
-  const seen = new Map<string, ReadonlyArray<string>>()
+export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>> => {
+  const seen = new Map<string, Read>()
   let unbounded = false
-  const add = (segments: ReadonlyArray<string>): void => {
-    const k = JSON.stringify(segments)
-    if (!seen.has(k)) seen.set(k, segments)
+  const add = (read: Read): void => {
+    const k = Node.key(Node.Path({ ...read, ast: Option.none() }))
+    if (!seen.has(k)) seen.set(k, read)
   }
 
-  const visit = (current: Node.Node, read: (segments: ReadonlyArray<string>) => void): void => {
+  const visit = (current: Node.Node, read: (read: Read) => void): void => {
     if (unbounded) return
     Node.$match(current, {
       Lit: () => {},
-      Path: ({ segments }) => read(segments),
+      Path: ({ segments, bound }) => read(bound === undefined ? { segments } : { segments, bound }),
       Call: ({ args }) => {
         for (const arg of args) visit(arg, read)
       },
@@ -48,16 +51,14 @@ export const readsOfNode = (
           unbounded = true
           return
         }
-        for (const segments of reads.value) read(segments)
+        for (const segments of reads.value) read({ segments })
       },
       Rows: rows => {
-        const source: Array<ReadonlyArray<string>> = []
-        visit(Node.rowsSource(rows.over), segments => source.push(segments))
-        const body: Array<ReadonlyArray<string>> = []
-        for (const each of Node.rowsBody(rows)) visit(each, segments => body.push(segments))
-        for (const segments of readsOfRows(rows.over, source, body, Node.rowsEach(rows))) {
-          read(segments)
-        }
+        const source: Array<Read> = []
+        visit(Node.rowsSource(rows.over), each => source.push(each))
+        const body: Array<Read> = []
+        for (const part of Node.rowsBody(rows)) visit(part, each => body.push(each))
+        for (const each of readsOfRows(rows, source, body)) read(each)
       },
     })
   }
@@ -67,27 +68,42 @@ export const readsOfNode = (
 }
 
 /**
- * What a `Rows` node reads, from what its source and its body read: a body's
- * read of its element is a read of every element, under each place the
- * elements are (the list's own reads, or the slot under the row they point
- * at); a body that reads nothing of its element still reads those places.
+ * Collect the static read footprint of `node` in the environment:
+ * `Option.none()` means unbounded (an opaque term with no declared reads). A
+ * read of an element whose fold is outside `node` is not a read of the
+ * environment and is not among them (`readsOfTerm` keeps it).
+ */
+export const readsOfNode = (node: Node.Node): Option.Option<ReadonlyArray<ReadonlyArray<string>>> =>
+  Option.map(readsOfTerm(node), reads =>
+    reads.flatMap(({ segments, bound }) => (bound === undefined ? [segments] : [])),
+  )
+
+/**
+ * What `rows` reads, from what its source and its body read: a body's read
+ * of its element is a read of every element, under each place the elements
+ * are (the list's own reads, or the slot under the row they point at); a
+ * body that reads nothing of its element still reads those places.
  */
 export const readsOfRows = (
-  over: Node.RowsOver,
-  source: ReadonlyArray<ReadonlyArray<string>>,
-  body: ReadonlyArray<ReadonlyArray<string>>,
-  each: string = Node.EACH,
-): ReadonlyArray<ReadonlyArray<string>> => {
-  const bases = source.map(segments =>
-    Node.RowsOver.$match(over, {
-      List: () => segments,
-      Related: ({ relation }) => [...segments, Node.relatedSegment(relation)],
+  rows: Pick<Node.Rows, 'over' | 'binder'>,
+  source: ReadonlyArray<Read>,
+  body: ReadonlyArray<Read>,
+): ReadonlyArray<Read> => {
+  const bases = source.map(read =>
+    Node.RowsOver.$match(rows.over, {
+      List: () => read,
+      Related: ({ relation }) => ({
+        ...read,
+        segments: [...read.segments, Node.relatedSegment(relation)],
+      }),
     }),
   )
-  const isOwn = (segments: ReadonlyArray<string>): boolean => Node.readsEach(segments, each)
+  const isOwn = (read: Read): boolean => read.bound === rows.binder
   return [
-    ...body.flatMap(segments =>
-      isOwn(segments) ? bases.map(base => [...base, '*', ...segments.slice(1)]) : [segments],
+    ...body.flatMap(read =>
+      isOwn(read)
+        ? bases.map(base => ({ ...base, segments: [...base.segments, '*', ...read.segments] }))
+        : [read],
     ),
     ...(body.some(isOwn) ? [] : bases),
   ]

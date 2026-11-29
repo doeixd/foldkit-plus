@@ -168,7 +168,8 @@ export const evalNode = (
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => (value === undefined ? null : value),
-    Path: ({ segments }) => readSegments(env, segments),
+    Path: ({ segments, bound }) =>
+      readSegments(bound === undefined ? env : Node.element(env, bound), segments),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalNode(arg, env, foreign))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : Node.apply(op, values)

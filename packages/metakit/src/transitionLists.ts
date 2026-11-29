@@ -19,8 +19,8 @@ import {
   includeOp,
   moveOp,
   rowsOver,
+  within,
   type Each,
-  type EachEnv,
 } from './ops/arr.js'
 import { andOp } from './ops/bool.js'
 import { isExpr, toNode, wrap, type ExprInput } from './ops/core.js'
@@ -41,12 +41,9 @@ type List<State, Input, Supplied, E> = StatePath<
   ReadonlyArray<E>
 >
 
-/** What a body over the list's elements may read: the transition's slices and the element. */
-type BodyEnv<State, Input, Supplied, E> = TransitionEnv<State, Input, Supplied> & EachEnv<E>
-
 type Test<State, Input, Supplied, E> = (
   each: Each<E>,
-) => ExprInput<BodyEnv<State, Input, Supplied, E>, boolean | null>
+) => ExprInput<TransitionEnv<State, Input, Supplied>, boolean | null>
 
 /** An element given to a list write: an expression for the whole element, or one per field. */
 export type ElementInput<Env, E> =
@@ -84,9 +81,9 @@ const write = <State, Input, E, Supplied, W extends Way['_tag']>(
   way,
 })
 
-/** The path of the key field under the element a body reads. */
-const keyOf = (key: string): Node.Node =>
-  Node.Path({ segments: [Node.EACH, key], ast: Option.none() })
+/** The path of the key field of the element `binder` holds. */
+const keyOf = (binder: Node.Binder, key: string): Node.Node =>
+  Node.Path({ segments: [key], ast: Option.none(), bound: binder })
 
 /** The fields of a list's element its Schema holds as an Effect `Option`. */
 const optionFields = (list: Node.Node): ReadonlySet<string> =>
@@ -117,7 +114,11 @@ const appended = (list: Node.Node, element: unknown, name: string) => {
             `[metakit] Transition.${name}: the key of an element is read from a record or a path`,
           )
         }
-        return Node.Path({ segments: [...given.whole.segments, key], ast: Option.none() })
+        return Node.Path({
+          segments: [...given.whole.segments, key],
+          ast: Option.none(),
+          ...(given.whole.bound === undefined ? {} : { bound: given.whole.bound }),
+        })
       },
     }
   }
@@ -170,8 +171,10 @@ export const insert = <
   const key = options?.key ?? 'id'
   const made = appended(list.node, element, 'insert')
   const keyValue = made.field(key)
+  const binder = Node.binder()
   const present = rowsOver('any', list.node, {
-    where: Node.Call({ op: isOp, args: [keyOf(key), keyValue] }),
+    where: Node.Call({ op: isOp, args: [keyOf(binder, key), keyValue] }),
+    binder,
   })
   // Validate the inserted key even when the list is empty (`any` runs 0 iterations),
   // so an uncomparable key (e.g. holding a NUL) refuses on the first run as on the second.
@@ -201,10 +204,14 @@ export const remove = <
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'remove'> => {
   const key = options?.key ?? 'id'
   const by = toNode(value)
+  const binder = Node.binder()
   return write(
     list,
     'remove',
-    rowsOver('keep', list.node, { where: Node.Call({ op: isNotOp, args: [keyOf(key), by] }) }),
+    rowsOver('keep', list.node, {
+      where: Node.Call({ op: isNotOp, args: [keyOf(binder, key), by] }),
+      binder,
+    }),
     Way.remove({ key, value: by }),
   )
 }
@@ -214,30 +221,36 @@ export const removeWhere = <State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   test: Test<State, Input, Supplied, NoInfer<E>>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'removeWhere'> => {
+  const binder = Node.binder()
   const passes = bodyOf(
     elementAst(list.node),
     test as (each: Each<unknown>) => unknown,
     'Transition.removeWhere',
+    binder,
   )
   return write(
     list,
     'removeWhere',
     rowsOver('keep', list.node, {
       where: Node.Call({ op: isNotOp, args: [passes, Node.Lit({ value: true })] }),
+      binder,
     }),
-    Way.removeWhere({ test: passes }),
+    Way.removeWhere({ test: passes, binder }),
   )
 }
 
-/** The entries `set` gives for an element: a field per key, each a body over the element. */
+/** The entries `set` gives for the element `binder` holds: a field per key, each a body over the element. */
 const setOf = (
   list: Node.Node,
   set: (each: Each<unknown>) => Readonly<Record<string, unknown>>,
   name: string,
+  binder: Node.Binder,
 ): ReadonlyArray<readonly [string, Node.Node]> => {
-  const entries = Object.entries(set(Path.accessor([Node.EACH], elementAst(list))))
-    .filter(([, value]) => value !== undefined)
-    .map(([field, value]) => [field, checkBody(toNode(value), name)] as const)
+  const entries = within(binder, elementAst(list), name, each =>
+    Object.entries(set(each))
+      .filter(([, value]) => value !== undefined)
+      .map(([field, value]) => [field, checkBody(toNode(value), name)] as const),
+  )
   if (entries.length === 0) throw new Error(`[metakit] ${name}: a patch sets at least one field`)
   return entries
 }
@@ -252,24 +265,27 @@ export const patch = <
 >(
   list: List<State, Input, Supplied, E>,
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E[K]>>,
-  set: (each: Each<NoInfer<E>>) => Patch<BodyEnv<State, Input, Supplied, NoInfer<E>>, NoInfer<E>>,
+  set: (each: Each<NoInfer<E>>) => Patch<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
   options?: { readonly key?: K },
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'patch'> => {
   const key = options?.key ?? 'id'
   const by = toNode(value)
+  const binder = Node.binder()
   const fields = setOf(
     list.node,
     set as (each: Each<unknown>) => Readonly<Record<string, unknown>>,
     'Transition.patch',
+    binder,
   )
   return write(
     list,
     'patch',
     rowsOver('patch', list.node, {
-      where: Node.Call({ op: isOp, args: [keyOf(key), by] }),
+      where: Node.Call({ op: isOp, args: [keyOf(binder, key), by] }),
       set: fields,
+      binder,
     }),
-    Way.patch({ key, value: by, set: fields }),
+    Way.patch({ key, value: by, set: fields, binder }),
   )
 }
 
@@ -277,23 +293,26 @@ export const patch = <
 export const patchWhere = <State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   test: Test<State, Input, Supplied, NoInfer<E>>,
-  set: (each: Each<NoInfer<E>>) => Patch<BodyEnv<State, Input, Supplied, NoInfer<E>>, NoInfer<E>>,
+  set: (each: Each<NoInfer<E>>) => Patch<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied, 'patchWhere'> => {
+  const binder = Node.binder()
   const passes = bodyOf(
     elementAst(list.node),
     test as (each: Each<unknown>) => unknown,
     'Transition.patchWhere',
+    binder,
   )
   const fields = setOf(
     list.node,
     set as (each: Each<unknown>) => Readonly<Record<string, unknown>>,
     'Transition.patchWhere',
+    binder,
   )
   return write(
     list,
     'patchWhere',
-    rowsOver('patch', list.node, { where: passes, set: fields }),
-    Way.patchWhere({ test: passes, set: fields }),
+    rowsOver('patch', list.node, { where: passes, set: fields, binder }),
+    Way.patchWhere({ test: passes, set: fields, binder }),
   )
 }
 

@@ -3,16 +3,15 @@
  */
 export default [
   {
-    name: 'fn: skip hygienic Rows alpha-renaming when called inside outer Arr fold or colliding user field',
+    name: 'fn: keep a body that reads the element of a fold it is not inside',
     edits: [
       {
         file: '../src/fn.ts',
-        find: '  const avoided = new Set(collectRootSegments(argNodes.values()))\n  if (outerEach !== Node.EACH) avoided.add(outerEach)\n  const hygienic = hasCollidingRowsBinder(node, avoided)\n    ? freshenRows(node, nextSafeDepth(avoided, node))\n    : node',
-        replace:
-          '  const avoided = new Set(collectRootSegments(argNodes.values()))\n  if (outerEach !== Node.EACH) avoided.add(outerEach)\n  const hygienic = node',
+        find: '    if (Option.isSome(Node.unbound(part.node))) {',
+        replace: '    if (false && Option.isSome(Node.unbound(part.node))) {',
       },
     ],
-    tests: ['packages/metakit/test/fn.test.ts'],
+    tests: ['packages/metakit/test/binders.test.ts'],
   },
   {
     name: 'fn: skip returnSchema check in runChecked',

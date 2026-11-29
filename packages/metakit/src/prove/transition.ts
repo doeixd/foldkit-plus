@@ -14,7 +14,7 @@ import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import * as Transition from '../transition.js'
 import * as Verdict from '../verdict.js'
-import { Unsupported } from './lower.js'
+import { readName, Unsupported } from './lower.js'
 import { shapeOf, type PathInfo, type Shape } from './shape.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, holdsOf, type Replay } from './witness.js'
@@ -22,7 +22,12 @@ import { at, holdsOf, type Replay } from './witness.js'
 /** The value `written` puts at the path `rest` under its target, where that can be followed. */
 export const project = (written: Node.Node, rest: ReadonlyArray<string>): Node.Node =>
   Node.$match(written, {
-    Path: ({ segments }) => Node.Path({ segments: [...segments, ...rest], ast: Option.none() }),
+    Path: ({ segments, bound }) =>
+      Node.Path({
+        segments: [...segments, ...rest],
+        ast: Option.none(),
+        ...(bound === undefined ? {} : { bound }),
+      }),
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
     If: ({ cond, then, otherwise }) =>
@@ -77,12 +82,12 @@ const afterWrites = (
   rule: Node.Node,
   writes: ReadonlyArray<Transition.WriteEquation<never, never, unknown, never>>,
 ): Node.Node => {
-  const visit = (current: Node.Node, bound: ReadonlySet<string>): Node.Node =>
+  const visit = (current: Node.Node): Node.Node =>
     Node.$match(current, {
       Lit: node => node,
       Opaque: node => node,
       Path: node =>
-        node.segments.length > 0 && bound.has(node.segments[0]!)
+        node.bound !== undefined
           ? node
           : Option.getOrElse(resolvePathAfterWrites(node.segments, writes, false), () => node),
       Call: ({ op, args }) => {
@@ -93,7 +98,7 @@ const afterWrites = (
           Node.$is('Path')(args[0]!)
         ) {
           const arg = args[0]!
-          if (arg.segments.length > 0 && bound.has(arg.segments[0]!)) {
+          if (arg.bound !== undefined) {
             return Node.Call({ op, args: [arg] })
           }
           const replaced = Option.getOrElse(
@@ -102,31 +107,23 @@ const afterWrites = (
           )
           return Node.Call({ op, args: [replaced] })
         }
-        return Node.Call({ op, args: args.map(arg => visit(arg, bound)) })
+        return Node.Call({ op, args: args.map(visit) })
       },
       If: ({ cond, then: thenNode, otherwise }) =>
         Node.If({
-          cond: visit(cond, bound),
-          then: visit(thenNode, bound),
-          otherwise: visit(otherwise, bound),
+          cond: visit(cond),
+          then: visit(thenNode),
+          otherwise: visit(otherwise),
         }),
       Match: ({ on, cases, otherwise }) =>
         Node.Match({
-          on: visit(on, bound),
-          cases: cases.map(([v, arm]) => [v, visit(arm, bound)] as const),
-          otherwise: Option.map(otherwise, arm => visit(arm, bound)),
+          on: visit(on),
+          cases: cases.map(([v, arm]) => [v, visit(arm)] as const),
+          otherwise: Option.map(otherwise, arm => visit(arm)),
         }),
-      Rows: rows => {
-        const innerBound = new Set(bound)
-        innerBound.add(Node.rowsEach(rows))
-        return Node.mapRows(
-          rows,
-          source => visit(source, bound),
-          body => visit(body, innerBound),
-        )
-      },
+      Rows: rows => Node.mapRows(rows, visit, visit),
     })
-  return visit(rule, new Set())
+  return visit(rule)
 }
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
@@ -185,8 +182,8 @@ export const writtenFits = (
 const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => value === null || value === undefined,
-    Path: ({ segments }) =>
-      Option.match(Option.fromUndefinedOr(shape.paths.get(Path.format(segments))), {
+    Path: path =>
+      Option.match(Option.fromUndefinedOr(shape.paths.get(readName(path))), {
         onNone: () => true,
         onSome: info => info.flags.length > 0,
       }),

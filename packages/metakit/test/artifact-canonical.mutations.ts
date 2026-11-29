@@ -1,11 +1,22 @@
 export default [
   {
-    name: 'canonicalization leaves free dollar-prefixed path heads unescaped',
+    name: 'the codec writes a bound read as its level, not its distance',
     edits: [
       {
         file: '../src/artifact.ts',
-        find: "const canonicalHead = renames.get(head) ?? (head.startsWith('$') ? `$${head}` : head)",
-        replace: 'const canonicalHead = renames.get(head) ?? head',
+        find: '                bound: scope.length - 1 - index,',
+        replace: '                bound: index,',
+      },
+    ],
+    tests: ['packages/metakit/test/artifact-canonical.test.ts'],
+  },
+  {
+    name: 'decode resolves a distance from the outermost fold',
+    edits: [
+      {
+        file: '../src/artifact.ts',
+        find: '                  const fold = bound[bound.length - 1 - distance]',
+        replace: '                  const fold = bound[distance]',
       },
     ],
     tests: ['packages/metakit/test/artifact-canonical.test.ts'],

@@ -1,4 +1,6 @@
 import { Schema } from 'effect'
+import { Expr } from '@doeixd/metakit'
+import { checkOperation } from '@doeixd/metakit/conformance'
 import * as Operation from '@doeixd/metakit/operation'
 import { describe, expect, it } from 'vitest'
 import { filtered } from '../src/filter.js'
@@ -60,6 +62,14 @@ const impls = Operation.implementations(
   Operation.implement(flagsAndNot, (a, b) => a & ~b),
 )
 
+/** The claims of `or` and `xor`, shown for these implementations. */
+const verified = {
+  rewritePolicy: Expr.RewritePolicy.verified([
+    ...checkOperation(flagsOr, impls).evidence,
+    ...checkOperation(flagsXor, impls).evidence,
+  ]),
+}
+
 // Seeded PRNG (mulberry32) for deterministic differential walks
 const makeRng = (seed: number) => {
   let state = seed >>> 0
@@ -79,8 +89,8 @@ describe('Maintained reduce folds, ReverseIndex joins, and differentials (Phase 
   })
 
   it('maintains reduce(flagsOr), reduce(flagsXor), and join(status) matching full recomputation across a seeded differential walk', () => {
-    const orDef = Maintained.reduce<Row, number>(flagsOr, row => row.cents, impls)
-    const xorDef = Maintained.reduce<Row, number>(flagsXor, row => row.cents, impls)
+    const orDef = Maintained.reduce<Row, number>(flagsOr, row => row.cents, impls, verified)
+    const xorDef = Maintained.reduce<Row, number>(flagsXor, row => row.cents, impls, verified)
     const joinDef = Maintained.join<Row>(row => row.status)
 
     let model: Model = loadedWith(6)
@@ -158,8 +168,8 @@ describe('Maintained reduce folds, ReverseIndex joins, and differentials (Phase 
   })
 
   it('classifies reduce and join definitions and reports every rescanning proof value', () => {
-    const orDef = Maintained.reduce<Row, number>(flagsOr, row => row.cents, impls)
-    const xorDef = Maintained.reduce<Row, number>(flagsXor, row => row.cents, impls)
+    const orDef = Maintained.reduce<Row, number>(flagsOr, row => row.cents, impls, verified)
+    const xorDef = Maintained.reduce<Row, number>(flagsXor, row => row.cents, impls, verified)
     const joinDef = Maintained.join<Row>(row => row.status)
 
     expect(classify(xorDef, { on: 'delete' })).toEqual(
@@ -192,37 +202,83 @@ describe('Maintained reduce folds, ReverseIndex joins, and differentials (Phase 
     ])
   })
 
-  it('updates invertible reduce(flagsXor) in O(1) without rescanning all rows on replace', () => {
-    let xorPicks = 0
-    let orPicks = 0
-    const xorDef = Maintained.reduce<Row, number>(
-      flagsXor,
+  /** How many rows a fold over `op` reads to answer after one row of 20 changes. */
+  const picksOnReplace = (
+    op: typeof flagsXor | typeof flagsOr,
+    options?: Parameters<typeof Maintained.reduce>[3],
+  ) => {
+    let picks = 0
+    const definition = Maintained.reduce<Row, number>(
+      op,
       row => {
-        xorPicks++
+        picks++
         return row.cents
       },
       impls,
-    )
-    const orDef = Maintained.reduce<Row, number>(
-      flagsOr,
-      row => {
-        orPicks++
-        return row.cents
-      },
-      impls,
+      options,
     )
     const initial = loadedWith(20)
-    Maintained.value(Data, initial, list, xorDef)
-    Maintained.value(Data, initial, list, orDef)
-    xorPicks = 0
-    orPicks = 0
-
+    Maintained.value(Data, initial, list, definition)
+    picks = 0
     const next = Data.reduce(initial, answered({ i0: { cents: 99 } }, 1))
-    Maintained.value(Data, next, list, xorDef)
-    Maintained.value(Data, next, list, orDef)
+    Maintained.value(Data, next, list, definition)
+    return picks
+  }
 
+  it('updates invertible reduce(flagsXor) in O(1) without rescanning all rows on replace', () => {
     // Invertible xor reads only the changed row (before + after = 2); non-invertible or rescans all 20
-    expect(xorPicks).toBe(2)
-    expect(orPicks).toBeGreaterThanOrEqual(20)
+    expect(picksOnReplace(flagsXor, verified)).toBe(2)
+    expect(picksOnReplace(flagsOr, verified)).toBeGreaterThanOrEqual(20)
+  })
+
+  it('rescans a fold whose claims no policy applies, or whose evidence does not show them', () => {
+    expect(picksOnReplace(flagsXor)).toBeGreaterThanOrEqual(20)
+    expect(
+      picksOnReplace(flagsXor, {
+        rewritePolicy: Expr.RewritePolicy.verified(checkOperation(flagsOr, impls).evidence),
+      }),
+    ).toBeGreaterThanOrEqual(20)
+    expect(classify(Maintained.reduce<Row, number>(flagsXor, row => row.cents, impls))).toEqual(
+      Classification.Rescan({ reason: 'claims-not-applied' }),
+    )
+  })
+
+  it('folds rows in their order where an operation claims falsely, unless trusted by name', () => {
+    const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
+    // Claims commutative and associative; max(0, 2a - b) is neither.
+    const lying = Operation.define({
+      id: 'acc.lying',
+      version: 1,
+      args: [Small, Small] as const,
+      returns: Schema.Int,
+      nulls: 'strict',
+      claims: { commutative: true, associative: true, identity: { value: 0, side: 'both' } },
+    })
+    const lyingImpls = Operation.implementations(
+      'test-lying',
+      Operation.implement(lying, (a, b) => Math.max(0, 2 * a - b)),
+    )
+    const report = checkOperation(lying, lyingImpls)
+    expect(report.ok).toBe(false)
+    for (const options of [
+      undefined,
+      { rewritePolicy: Expr.RewritePolicy.verified(report.evidence) },
+    ]) {
+      const definition = Maintained.reduce<Row, number>(
+        lying,
+        row => row.cents,
+        lyingImpls,
+        options,
+      )
+      expect(classify(definition, { on: 'insert' })).toEqual(
+        Classification.Rescan({ reason: 'claims-not-applied' }),
+      )
+    }
+    const trusted = Maintained.reduce<Row, number>(lying, row => row.cents, lyingImpls, {
+      rewritePolicy: Expr.RewritePolicy.trusted,
+    })
+    expect(classify(trusted, { on: 'insert' })).toEqual(
+      Classification.Update({ by: 'fold-insert-only' }),
+    )
   })
 })

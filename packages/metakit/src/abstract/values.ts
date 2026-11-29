@@ -34,7 +34,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
       const inserted = Option.filter(countBounds(call), bounds => bounds.kind === 'inserted')
       if (Option.isSome(inserted)) return this.hasValue(inserted.value.base)
       const settled = (arg: Node.Node): boolean => isRead(arg) || this.hasValue(arg)
-      const row = abstractOf(call.op, this.foreign)
+      const row = abstractOf(call.op, this)
       if (row.unportable && !call.args.every(arg => this.portable(arg))) return false
       if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg)))
         return false
@@ -124,7 +124,7 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
 export function notRefused(this: AbstractState, node: Node.Node): boolean {
   if (isRead(node) || this.hasValue(node) || this.unrefused.has(Node.key(node))) return true
   if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return false
-  const row = abstractOf(node.op, this.foreign)
+  const row = abstractOf(node.op, this)
   return (
     row._tag === 'Predicate' &&
     node.args.every(arg => this.notRefused(arg)) &&

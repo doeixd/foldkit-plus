@@ -10,7 +10,6 @@
 import { Data, Option, Pipeable, Result, Schema, SchemaAST } from 'effect'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
-import { currentEach } from './ops/arr.js'
 import * as Bool from './ops/bool.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput } from './ops/core.js'
 import {
@@ -300,8 +299,12 @@ const fieldAstOf = (
 /** Project nested segments `rest` off a substituted argument `Node`. */
 const projectArg = (arg: Node.Node, rest: ReadonlyArray<string>, paramName: string): Node.Node =>
   Node.$match(arg, {
-    Path: ({ segments, ast }) =>
-      Node.Path({ segments: [...segments, ...rest], ast: fieldAstOf(ast, rest) }),
+    Path: ({ segments, ast, bound }) =>
+      Node.Path({
+        segments: [...segments, ...rest],
+        ast: fieldAstOf(ast, rest),
+        ...(bound === undefined ? {} : { bound }),
+      }),
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
     If: ({ cond, then, otherwise }) =>
@@ -332,76 +335,6 @@ const projectArg = (arg: Node.Node, rest: ReadonlyArray<string>, paramName: stri
       )
     },
   })
-
-/** Alpha-rename `Rows` binders when a `Fn` is called inside an outer `Rows` fold. */
-const freshenRows = (node: Node.Node, startDepth: number): Node.Node => {
-  const renameBinder = (target: Node.Node, from: string, to: string): Node.Node =>
-    Node.$match(target, {
-      Lit: l => l,
-      Path: p =>
-        p.segments[0] === from
-          ? Node.Path({ segments: [to, ...p.segments.slice(1)], ast: p.ast })
-          : p,
-      Call: ({ op, args }) => Node.Call({ op, args: args.map(a => renameBinder(a, from, to)) }),
-      If: ({ cond, then, otherwise }) =>
-        Node.If({
-          cond: renameBinder(cond, from, to),
-          then: renameBinder(then, from, to),
-          otherwise: renameBinder(otherwise, from, to),
-        }),
-      Match: ({ on, cases, otherwise }) =>
-        Node.Match({
-          on: renameBinder(on, from, to),
-          cases: cases.map(([v, b]) => [v, renameBinder(b, from, to)] as const),
-          otherwise: Option.map(otherwise, b => renameBinder(b, from, to)),
-        }),
-      Opaque: o => o,
-      Rows: rows =>
-        Node.rowsEach(rows) === from
-          ? Node.mapRows(
-              rows,
-              source => renameBinder(source, from, to),
-              body => body,
-            )
-          : Node.mapRows(
-              rows,
-              source => renameBinder(source, from, to),
-              body => renameBinder(body, from, to),
-            ),
-    })
-
-  const visit = (current: Node.Node, depth: number): Node.Node =>
-    Node.$match(current, {
-      Lit: l => l,
-      Path: p => p,
-      Call: ({ op, args }) => Node.Call({ op, args: args.map(a => visit(a, depth)) }),
-      If: ({ cond, then, otherwise }) =>
-        Node.If({
-          cond: visit(cond, depth),
-          then: visit(then, depth),
-          otherwise: visit(otherwise, depth),
-        }),
-      Match: ({ on, cases, otherwise }) =>
-        Node.Match({
-          on: visit(on, depth),
-          cases: cases.map(([v, b]) => [v, visit(b, depth)] as const),
-          otherwise: Option.map(otherwise, b => visit(b, depth)),
-        }),
-      Opaque: o => o,
-      Rows: rows => {
-        const oldBinder = Node.rowsEach(rows)
-        const nextBinder = `${Node.EACH}#${depth}`
-        const renamed = Node.mapRows(
-          rows,
-          source => visit(source, depth),
-          body => visit(renameBinder(body, oldBinder, nextBinder), depth + 1),
-        )
-        return Node.Rows({ ...renamed, each: nextBinder })
-      },
-    })
-
-  return visit(node, startDepth)
-}
 
 /** Default AST node occurrence budget for `Fn.iterate` unrolling. */
 export const DEFAULT_MAX_EXPANSION_NODES = 10_000
@@ -438,112 +371,6 @@ const assertNoOpaque = (root: Node.Node): void => {
       },
     })
   }
-}
-
-const collectRootSegments = (nodes: Iterable<Node.Node>): ReadonlySet<string> => {
-  const roots = new Set<string>()
-  const stack: Array<Node.Node> = [...nodes]
-  while (stack.length > 0) {
-    const current = stack.pop()!
-    Node.$match(current, {
-      Lit: () => undefined,
-      Path: ({ segments }) => {
-        if (segments[0] !== undefined) roots.add(segments[0])
-      },
-      Call: ({ args }) => {
-        for (const a of args) stack.push(a)
-      },
-      If: ({ cond, then, otherwise }) => {
-        stack.push(cond, then, otherwise)
-      },
-      Match: ({ on, cases, otherwise }) => {
-        stack.push(on)
-        for (const [, b] of cases) stack.push(b)
-        if (Option.isSome(otherwise)) stack.push(otherwise.value)
-      },
-      Opaque: () => undefined,
-      Rows: rows => {
-        roots.add(Node.rowsEach(rows))
-        for (const child of rowsChildren(rows)) stack.push(child)
-      },
-    })
-  }
-  return roots
-}
-
-const hasCollidingRowsBinder = (root: Node.Node, avoided: ReadonlySet<string>): boolean => {
-  if (avoided.size === 0) return false
-  const stack: Array<Node.Node> = [root]
-  while (stack.length > 0) {
-    const current = stack.pop()!
-    let hit = false
-    Node.$match(current, {
-      Lit: () => undefined,
-      Path: () => undefined,
-      Call: ({ args }) => {
-        for (const a of args) stack.push(a)
-      },
-      If: ({ cond, then, otherwise }) => {
-        stack.push(cond, then, otherwise)
-      },
-      Match: ({ on, cases, otherwise }) => {
-        stack.push(on)
-        for (const [, b] of cases) stack.push(b)
-        if (Option.isSome(otherwise)) stack.push(otherwise.value)
-      },
-      Opaque: () => undefined,
-      Rows: rows => {
-        if (avoided.has(Node.rowsEach(rows))) hit = true
-        for (const child of rowsChildren(rows)) stack.push(child)
-      },
-    })
-    if (hit) return true
-  }
-  return false
-}
-
-const collectRowsBinders = (root: Node.Node): ReadonlySet<string> => {
-  const binders = new Set<string>()
-  const stack: Array<Node.Node> = [root]
-  while (stack.length > 0) {
-    const current = stack.pop()!
-    Node.$match(current, {
-      Lit: () => undefined,
-      Path: () => undefined,
-      Call: ({ args }) => {
-        for (const a of args) stack.push(a)
-      },
-      If: ({ cond, then, otherwise }) => {
-        stack.push(cond, then, otherwise)
-      },
-      Match: ({ on, cases, otherwise }) => {
-        stack.push(on)
-        for (const [, b] of cases) stack.push(b)
-        if (Option.isSome(otherwise)) stack.push(otherwise.value)
-      },
-      Opaque: () => undefined,
-      Rows: rows => {
-        binders.add(Node.rowsEach(rows))
-        for (const child of rowsChildren(rows)) stack.push(child)
-      },
-    })
-  }
-  return binders
-}
-
-const nextSafeDepth = (avoided: ReadonlySet<string>, node?: Node.Node): number => {
-  let depth = 1
-  const bump = (name: string): void => {
-    if (name.startsWith(`${Node.EACH}#`)) {
-      const parsed = Number(name.slice(Node.EACH.length + 1))
-      if (Number.isInteger(parsed) && parsed >= depth) depth = parsed + 1
-    }
-  }
-  for (const name of avoided) bump(name)
-  if (node !== undefined) {
-    for (const name of collectRowsBinders(node)) bump(name)
-  }
-  return depth
 }
 
 const countNodesCapped = (root: Node.Node, limit: number): number => {
@@ -602,13 +429,7 @@ const substituteArgNodes = (
   argNodes: ReadonlyMap<string, Node.Node>,
 ): Node.Node => {
   assertNoOpaque(node)
-  const outerEach = currentEach()
-  const avoided = new Set(collectRootSegments(argNodes.values()))
-  if (outerEach !== Node.EACH) avoided.add(outerEach)
-  const hygienic = hasCollidingRowsBinder(node, avoided)
-    ? freshenRows(node, nextSafeDepth(avoided, node))
-    : node
-  return Node.substitutePaths(hygienic, segments => {
+  return Node.substitutePaths(node, segments => {
     const head = segments[0]
     if (head === undefined || !argNodes.has(head)) return Option.none()
     const replacement = argNodes.get(head)!
@@ -625,13 +446,7 @@ const assertReturnSchemaUnset = (returnSchema: Option.Option<Schema.Top>): void 
 }
 
 const substituteSelf = (ruleNode: Node.Node, target: Node.Node, name: string): Node.Node => {
-  const outerEach = currentEach()
-  const avoided = new Set(collectRootSegments([target]))
-  if (outerEach !== Node.EACH) avoided.add(outerEach)
-  const hygienic = hasCollidingRowsBinder(ruleNode, avoided)
-    ? freshenRows(ruleNode, nextSafeDepth(avoided, ruleNode))
-    : ruleNode
-  return Node.substitutePaths(hygienic, segments =>
+  return Node.substitutePaths(ruleNode, segments =>
     Option.some(segments.length === 0 ? target : projectArg(target, segments, name)),
   )
 }
@@ -643,13 +458,7 @@ const substituteEnsuresCall = (
   omittedParams: ReadonlySet<string>,
 ): Node.Node => {
   assertNoOpaque(node)
-  const outerEach = currentEach()
-  const avoided = new Set(collectRootSegments([...argNodes.values(), resultNode]))
-  if (outerEach !== Node.EACH) avoided.add(outerEach)
-  const hygienic = hasCollidingRowsBinder(node, avoided)
-    ? freshenRows(node, nextSafeDepth(avoided, node))
-    : node
-  return Node.substitutePaths(hygienic, segments => {
+  return Node.substitutePaths(node, segments => {
     if (segments[0] === 'result') {
       return Option.some(
         segments.length === 1 ? resultNode : projectArg(resultNode, segments.slice(1), 'result'),
@@ -740,6 +549,13 @@ const buildFn = <P extends ParamSchemas, R>(parts: {
   readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
   readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>
 }): Fn<P, R> => {
+  for (const part of [parts.body, ...parts.whereClauses, ...parts.ensuresClauses]) {
+    if (Option.isSome(Node.unbound(part.node))) {
+      throw new Error(
+        '[metakit/fn] a function reads the element of a fold body it is not inside; build what reads the element inside that body',
+      )
+    }
+  }
   const paramEntries = Object.entries(parts.params)
   const paramNames = new Set(Object.keys(parts.params))
   const optionalNames = new Set(
@@ -1165,11 +981,7 @@ const substituteEnsuresParams = (
   argNodes: ReadonlyMap<string, Node.Node>,
 ): Node.Node => {
   if (argNodes.size > 0) assertNoOpaque(node)
-  const avoided = collectRootSegments(argNodes.values())
-  const hygienic = hasCollidingRowsBinder(node, avoided)
-    ? freshenRows(node, nextSafeDepth(avoided, node))
-    : node
-  return Node.substitutePaths(hygienic, segments => {
+  return Node.substitutePaths(node, segments => {
     if (segments[0] !== 'params') return Option.none()
     const head = segments[1]
     if (head === undefined || !argNodes.has(head)) return Option.none()

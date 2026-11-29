@@ -1,5 +1,7 @@
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { Expr } from '@doeixd/metakit'
+import { checkOperation } from '@doeixd/metakit/conformance'
 import * as Operation from '@doeixd/metakit/operation'
 import { noKept } from '../src/kept.js'
 import { beginMutation, emptyMutationState } from '../src/ledger.js'
@@ -26,6 +28,8 @@ const impls = Operation.implementations(
   'page',
   Operation.implement(flagsOr, (a, b) => a | b),
 )
+/** The claims applied as declared: these tests are about what replays once they apply. */
+const trusting = { foreign: impls, rewritePolicy: Expr.RewritePolicy.trusted }
 
 describe('PendingPatch.combines in optimistic store and replay', () => {
   it('resolves pending combines in visibleStore when the page holds the implementation, and skips when absent', () => {
@@ -97,7 +101,7 @@ describe('PendingPatch.combines in optimistic store and replay', () => {
       300,
       undefined,
       undefined,
-      impls,
+      trusting,
     )
     expect(settled.again).toEqual([])
 
@@ -124,7 +128,7 @@ describe('PendingPatch.combines in optimistic store and replay', () => {
       300,
       undefined,
       undefined,
-      impls,
+      trusting,
     )
     expect(disagreed.again).toEqual([{ entity: 'Role', id: 'r1', fields: ['granted'] }])
     expect(Option.isNone(Option.none())).toBe(true)
@@ -216,7 +220,7 @@ describe('PendingPatch.combines in optimistic store and replay', () => {
       300,
       undefined,
       undefined,
-      allImpls,
+      { foreign: allImpls, rewritePolicy: Expr.RewritePolicy.trusted },
     )
     expect(settledNc.again).toEqual([{ entity: 'Role', id: 'r1', fields: ['granted'] }])
 
@@ -253,9 +257,80 @@ describe('PendingPatch.combines in optimistic store and replay', () => {
       300,
       undefined,
       undefined,
-      allImpls,
+      { foreign: allImpls, rewritePolicy: Expr.RewritePolicy.trusted },
     )
     expect(settledMm.again).toEqual([{ entity: 'Role', id: 'r1', fields: ['granted'] }])
+  })
+
+  it('replays a combine only where the policy applies its claims: none, or false ones, read again', () => {
+    const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
+    // Claims commutative and associative; max(0, 2a - b) is neither.
+    const lying = Operation.define({
+      id: 'acc.lying',
+      version: 1,
+      args: [Small, Small],
+      returns: Schema.Int,
+      nulls: 'strict',
+      claims: { commutative: true, associative: true },
+    })
+    const lyingImpls = Operation.implementations(
+      'page-lying',
+      Operation.implement(lying, (a, b) => Math.max(0, 2 * a - b)),
+    )
+    const key = entityKey('Role', 'r1')
+    const base = writeEntities({}, [
+      { key, values: { id: 'r1', granted: 1 }, updatedAt: 100, oldestAt: 100, revision: 1 },
+    ])
+    const afterPatch = writeEntities(base, [
+      { key, values: { granted: 3 }, updatedAt: 200, oldestAt: 200, revision: 2 },
+    ])
+    /** A combine of 4 with `op` pending while a patch moves 1 to 3, answered with `answer` right after it. */
+    const settle = (op: string, answer: number, replay: Parameters<typeof settleReplayed>[9]) => {
+      const opt = beginOptimistic(emptyOptimistic, 'req-1', [
+        { entity: 'Role', id: 'r1', values: {}, combines: { granted: { op, value: 4 } } },
+      ])
+      const kept = replayOver(
+        noKept,
+        base,
+        [{ entity: 'Role', id: 'r1', values: { granted: 3 }, revision: 2 }],
+        'patch',
+        new Set(['req-1']),
+        200,
+      )
+      return settleReplayed(
+        kept,
+        afterPatch,
+        opt.layers[0],
+        'req-1',
+        [{ entity: 'Role', id: 'r1', values: { granted: answer }, revision: 3 }],
+        new Set(),
+        300,
+        undefined,
+        undefined,
+        replay,
+      ).again
+    }
+    const reread = [{ entity: 'Role', id: 'r1', fields: ['granted'] }]
+    // 3 then 4 is max(0, 6 - 4) = 2, which the answer agrees with.
+    expect(settle('acc.lying@1', 2, { foreign: lyingImpls })).toEqual(reread)
+    expect(
+      settle('acc.lying@1', 2, { foreign: lyingImpls, rewritePolicy: Expr.RewritePolicy.trusted }),
+    ).toEqual([])
+    const lyingReport = checkOperation(lying, lyingImpls)
+    expect(lyingReport.ok).toBe(false)
+    expect(
+      settle('acc.lying@1', 2, {
+        foreign: lyingImpls,
+        rewritePolicy: Expr.RewritePolicy.verified(lyingReport.evidence),
+      }),
+    ).toEqual(reread)
+    // Claims that hold, shown for this implementation, replay.
+    expect(
+      settle('flags.or@1', 7, {
+        foreign: impls,
+        rewritePolicy: Expr.RewritePolicy.verified(checkOperation(flagsOr, impls).evidence),
+      }),
+    ).toEqual([])
   })
 
   it('H1: superseded preserves unrelated pending combines and strips settled combines', () => {

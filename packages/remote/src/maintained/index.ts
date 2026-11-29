@@ -39,6 +39,7 @@ export type {
   ListDefinition,
   MaintainedValue,
   ReduceDefinition,
+  ReduceOptions,
   ValueOf,
 } from './definition.js'
 export type { MaintainedWhere } from './deltas.js'

@@ -70,6 +70,7 @@ export const countOfWritten = (list: Node.Node): Node.Node => {
         where: list.where,
         value: Option.none(),
         set: [],
+        binder: list.binder,
         reading: list.reading,
       })
     }

@@ -19,7 +19,7 @@
  * replica and journal, which this module does not know. Development and test
  * only; no page imports it.
  */
-import { Transition, Verdict } from '@doeixd/metakit'
+import { Transition, Verdict, type Expr } from '@doeixd/metakit'
 import type { Machine } from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Temporal from '@doeixd/metakit/temporal'
@@ -53,6 +53,9 @@ export interface Convergence<Tag extends string = string> {
 /**
  * Read `machine`'s durable `tags`: for each overlapping pair whether a rebase
  * can change what a replica showed, and for each Message what its copy needs.
+ * `options` are what `Transition.commutes` and `Transition.idempotent` take: a
+ * `combine` is read from its operation's claims only under a rewrite policy
+ * (`Expr.RewritePolicy.verified` with what `checkOperation` returned).
  */
 export const convergence = <
   State,
@@ -61,6 +64,7 @@ export const convergence = <
 >(
   machine: Machine<State, Transitions>,
   tags: ReadonlyArray<Tag>,
+  options?: Expr.ReaderOptions,
 ): Convergence<Tag> => {
   const unique = [...new Set(tags)]
   for (const tag of unique) {
@@ -70,7 +74,7 @@ export const convergence = <
   }
   const durable = new Set<string>(unique)
   return {
-    pairs: Pairs.pairs(machine)
+    pairs: Pairs.pairs(machine, options)
       .filter(({ over }) => over.every(tag => durable.has(tag)))
       .map(({ name, over, verdict, why }) => ({
         name: name as `${Tag}/${Tag}`,
@@ -80,7 +84,7 @@ export const convergence = <
       })),
     redelivery: unique.map((tag): Redelivery<Tag> => {
       const transition = machine.transitions[tag] as AnyTransition
-      const verdict = Transition.idempotent(transition)
+      const verdict = Transition.idempotent(transition, options)
       return Verdict.match<never, Redelivery<Tag>>(verdict, {
         True: () => ({
           tag,
@@ -100,7 +104,7 @@ export interface PairWalk {
   readonly orderMatters: boolean
 }
 
-export interface SettleOptions<Tag extends string> extends Temporal.Scope {
+export interface SettleOptions<Tag extends string> extends Temporal.Scope, Expr.ReaderOptions {
   /**
    * The two-replica walk of one pair, both orders. `rebase` says what the
    * declaration claims: for `never` the walk must find one document whichever
@@ -129,7 +133,7 @@ export const settleConvergence = async <
   tags: ReadonlyArray<Tag>,
   options: SettleOptions<Tag>,
 ): Promise<Temporal.Evidence> => {
-  const read = convergence(machine, tags)
+  const read = convergence(machine, tags, options)
   const rebasing = (pair: RebasePair<Tag>) => `rebase ${pair.name}`
   const owed = [
     ...read.pairs

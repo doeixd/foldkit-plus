@@ -315,8 +315,15 @@ export const fieldOrigin = (
 })
 
 /** A field read on `slice`. */
-export const fieldNode = (field: FieldOrigin, slice: Slice): Node.Node =>
+export const fieldNode = (field: FieldOrigin, slice: Exclude<Slice, 'each'>): Node.Node =>
   made(readStored([slice, field.key], field.schema), { _tag: 'Field', slice, field })
+
+/** A field read on the related row `binder` holds, which a fold's body is asked of. */
+export const elementFieldNode = (field: FieldOrigin, binder: Node.Binder): Node.Node =>
+  made(
+    Node.Path({ segments: [field.key], ast: Option.some(storedAst(field.schema)), bound: binder }),
+    { _tag: 'Field', slice: 'each', field },
+  )
 
 const OptionalLink = Schema.NullOr(Schema.String)
 

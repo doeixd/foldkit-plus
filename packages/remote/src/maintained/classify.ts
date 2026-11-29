@@ -8,6 +8,8 @@
  */
 import { Data, Match } from 'effect'
 import { Query as Relational, type AnyQuery } from 'foldkit-entity'
+import type { Expr } from '@doeixd/metakit'
+import { reduceProperties } from '@doeixd/metakit/build'
 import type { AnyOperation, OperationImplementations } from '@doeixd/metakit/operation'
 import type { Definition } from './definition.js'
 
@@ -24,6 +26,7 @@ export type Classification = Data.TaggedEnum<{
   Rescan: {
     readonly reason:
       | 'fold-not-invertible-on-delete'
+      | 'claims-not-applied'
       | 'body-reads-changed-path'
       | 'second-hop'
       | 'nested-rows'
@@ -65,24 +68,38 @@ export const classify = <Row>(
       }
       return Classification.Update({ by: 'sorted-placement' })
     },
-    Reduce: ({ op, implementations }) => classifyOperation(op, { on, implementations }),
+    Reduce: ({ op, implementations, rewritePolicy }) =>
+      classifyOperation(op, { on, implementations, rewritePolicy }),
     Join: () => Classification.Update({ by: 'reverse-index' }),
   })
 }
 
-/** Classify a custom `reduce` fold over a `@doeixd/metakit/operation` `Operation`. */
+/**
+ * Classify a custom `reduce` fold over a `@doeixd/metakit/operation`
+ * `Operation`, as its keeper runs it: a change is folded in where it arrives
+ * only where `rewritePolicy` applies the operation's `commutative` and
+ * `associative` claims, and a delete is taken back out only where it also
+ * applies `invertible` and the inverse is implemented.
+ */
 export const classifyOperation = (
   op: AnyOperation,
   options?: {
     readonly on?: 'insert' | 'delete' | undefined
     readonly implementations?: OperationImplementations | undefined
+    readonly rewritePolicy?: Expr.ForeignRewritePolicy | undefined
   },
 ): Classification => {
   const on = options?.on ?? 'delete'
-  const { claims } = op.descriptor
-  if (claims.invertible !== undefined) {
-    const inv = claims.invertible.inverse
-    const impls = options?.implementations
+  const impls = options?.implementations
+  const properties = reduceProperties(op.descriptor, {
+    foreign: impls,
+    rewritePolicy: options?.rewritePolicy,
+  })
+  if (properties.commutative === undefined || properties.associative === undefined) {
+    return Classification.Rescan({ reason: 'claims-not-applied' })
+  }
+  const inv = op.descriptor.claims.invertible?.inverse
+  if (properties.invertible !== undefined && inv !== undefined) {
     const hasInverse =
       inv === 'self' ||
       impls === undefined ||
@@ -90,9 +107,7 @@ export const classifyOperation = (
         impls[`${inv.id}@${inv.version}`] !== undefined)
     if (hasInverse) return Classification.Update({ by: 'fold-invertible' })
   }
-  if (on === 'insert' && claims.commutative === true && claims.associative === true) {
-    return Classification.Update({ by: 'fold-insert-only' })
-  }
+  if (on === 'insert') return Classification.Update({ by: 'fold-insert-only' })
   return Classification.Rescan({ reason: 'fold-not-invertible-on-delete' })
 }
 
@@ -100,6 +115,7 @@ const reasonText: Readonly<
   Record<Extract<Classification, { readonly _tag: 'Rescan' }>['reason'], string>
 > = {
   'fold-not-invertible-on-delete': 'fold has no inverse',
+  'claims-not-applied': "no rewrite policy applies its operation's claims",
   'body-reads-changed-path': 'body reads a changed path',
   'second-hop': 'body reads through another row',
   'nested-rows': 'body contains nested row folds',

@@ -164,7 +164,13 @@ interface LoweringContext extends SqlContext {
   /** The enclosing CASE already tests this term's refusal. */
   readonly covered?: boolean
   readonly lowerCovered?: SqlContext['lower']
-  readonly lowerEach?: (node: Node.Node, observe: SqlObserve, covered?: boolean) => Lowered
+  /** Lower a body of the fold that binds `binder`, its reads of that element as columns of the related row. */
+  readonly lowerEach?: (
+    binder: Node.Binder,
+    node: Node.Node,
+    observe: SqlObserve,
+    covered?: boolean,
+  ) => Lowered
   readonly rowPrefix?: ReadonlyArray<string>
 }
 type InternalLowerer = (args: ReadonlyArray<Node.Node>, ctx: LoweringContext) => Lowered
@@ -1449,13 +1455,12 @@ export const lowerNode = (
     readonly rowPrefix: ReadonlyArray<string>
     readonly observe?: SqlObserve
   },
-  inBody = false,
-): Lowered => lowerExpression(node, options, inBody)
+): Lowered => lowerExpression(node, options, Option.none())
 
 const lowerExpression = (
   node: Node.Node,
   options: Parameters<typeof lowerNode>[1],
-  inBody: boolean,
+  body: Option.Option<Node.Binder>,
   coveredBody?: boolean,
 ): Lowered => {
   const lowerAt = (current: Node.Node, observe: SqlObserve, covered?: boolean): Lowered => {
@@ -1466,18 +1471,26 @@ const lowerExpression = (
       rowPrefix: options.rowPrefix,
       lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
       lowerCovered: (child, childObserve = 'value') => lowerAt(child, childObserve, true),
-      lowerEach: (child, childObserve, childCovered) =>
-        lowerExpression(child, { ...options, observe: childObserve }, true, childCovered),
+      lowerEach: (binder, child, childObserve, childCovered) =>
+        lowerExpression(
+          child,
+          { ...options, observe: childObserve },
+          Option.some(binder),
+          childCovered,
+        ),
     }
     return Node.$match(current, {
       Lit: ({ value }) => literal(value),
-      Path: ({ segments }) => {
-        if (inBody && Node.readsEach(segments)) {
-          return segments.length === 1
+      Path: ({ segments, bound }) => {
+        if (bound !== undefined) {
+          if (!Option.exists(body, binder => binder === bound)) {
+            return unsupported('a read of an element bound outside the body being lowered')
+          }
+          return segments.length === 0
             ? unsupported('cannot lower a whole related row to a single SQL column')
-            : Result.succeed([SqlPiece.Each({ segments: segments.slice(1) })])
+            : Result.succeed([SqlPiece.Each({ segments })])
         }
-        if (inBody && Path.isPrefix(options.rowPrefix, segments)) {
+        if (Option.isSome(body) && Path.isPrefix(options.rowPrefix, segments)) {
           return unsupported(
             `a body over related rows reads the row it is asked of ("${Path.format(segments)}")`,
           )
@@ -1588,7 +1601,9 @@ const lowerExpression = (
       },
       Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`),
       Rows: rows =>
-        inBody ? unsupported('nested rows are not lowered to SQL') : lowerRows(rows, ctx),
+        Option.isSome(body)
+          ? unsupported('nested rows are not lowered to SQL')
+          : lowerRows(rows, ctx),
     })
   }
   return lowerAt(node, options.observe ?? 'truth', coveredBody)
@@ -1628,11 +1643,12 @@ type RelatedRows = Result.Result.Success<ReturnType<typeof relatedRows>>
 const eachContext = (
   ctx: LoweringContext,
   lowerEach: NonNullable<LoweringContext['lowerEach']>,
+  binder: Node.Binder,
 ): LoweringContext => ({
   dialect: ctx.dialect,
   observe: 'value',
-  lower: (node, observe = 'value') => lowerEach(node, observe),
-  lowerCovered: (node, observe = 'value') => lowerEach(node, observe, true),
+  lower: (node, observe = 'value') => lowerEach(binder, node, observe),
+  lowerCovered: (node, observe = 'value') => lowerEach(binder, node, observe, true),
 })
 
 const numericFold = (fold: Node.RowsFold): boolean =>
@@ -1691,7 +1707,7 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
   }
   const related = relatedRows(rows, ctx.rowPrefix)
   if (Result.isFailure(related)) return Option.none()
-  const each = eachContext(ctx, ctx.lowerEach)
+  const each = eachContext(ctx, ctx.lowerEach, rows.binder)
   const where = Option.isNone(rows.where)
     ? Option.some([])
     : eachRefusal(rows.where.value, each, false)
@@ -1720,7 +1736,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   if (Result.isFailure(result)) return Result.fail(result.failure)
   const related = result.success
   const quantified = related.fold === 'any' || related.fold === 'every'
-  const each = eachContext(ctx, lowerEach)
+  const each = eachContext(ctx, lowerEach, rows.binder)
   const bodyCheck = (part: Option.Option<Node.Node>, numeric = false): Lowered => {
     if (Option.isNone(part)) return Result.succeed([])
     const check = eachRefusal(part.value, each, numeric)
@@ -1740,7 +1756,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     Option.match(part, {
       onNone: () => Result.succeed(Option.none<Sql>()),
       onSome: each =>
-        Result.map(lowerEach(each, observe, ctx.covered || check.length > 0), sql =>
+        Result.map(lowerEach(rows.binder, each, observe, ctx.covered || check.length > 0), sql =>
           Option.some(observe === 'truth' ? typedArm(ctx.dialect, each, sql) : sql),
         ),
     })

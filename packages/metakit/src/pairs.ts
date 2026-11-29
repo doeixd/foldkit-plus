@@ -17,6 +17,7 @@
  * graph adds only the bridges between rows and Model paths that none has.
  */
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
+import type { ReaderOptions } from './expr.js'
 import type { Machine } from './machine.js'
 import * as Path from './path.js'
 import { writeProperties, type CommuteCondition } from './properties.js'
@@ -72,10 +73,12 @@ const ruleOf = (first: AnyTransition, second: AnyTransition): string => {
  * transition that writes pairs with itself), each with `Transition.commutes`'
  * answer. A pair on disjoint state is left out: it commutes by construction.
  * An opaque transition is `Unknown` against every pair that overlaps its
- * declared reads and writes.
+ * declared reads and writes. `options` are what `Transition.commutes` takes:
+ * without a rewrite policy no operation's claims decide a pair.
  */
 export const pairs = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
+  options?: ReaderOptions,
 ): ReadonlyArray<Pair<keyof Transitions & string>> =>
   Temporal.obligations(machine).map(({ over }) => {
     const [first, second] = over as readonly [
@@ -84,7 +87,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
     ]
     const a = machine.transitions[first] as AnyTransition
     const b = machine.transitions[second] as AnyTransition
-    const verdict = commutes(a, b)
+    const verdict = commutes(a, b, options)
     return {
       name: `${first}/${second}` as const,
       over: [first, second] as const,
@@ -100,13 +103,18 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
 /** The pairs `Transition.commutes` left to a walk, as obligations. */
 export const owed = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
+  options?: ReaderOptions,
 ): ReadonlyArray<
   Temporal.WalkObligation<
     `${keyof Transitions & string}/${keyof Transitions & string}`,
     keyof Transitions & string
   >
-> =>
-  pairs(machine).flatMap(pair =>
+> => owedOf(pairs(machine, options))
+
+const owedOf = <Tag extends string>(
+  all: ReadonlyArray<Pair<Tag>>,
+): ReadonlyArray<Temporal.WalkObligation<`${Tag}/${Tag}`, Tag>> =>
+  all.flatMap(pair =>
     Verdict.isTrue(pair.verdict)
       ? []
       : [
@@ -318,8 +326,11 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
 /** Why a walk that drew no state is `Broken`: it ran no case, so it answers nothing about the order. */
 const unsampled = 'no state was sampled for this pair'
 
-/** Whose pairs they are, and how hard to walk them. */
-export interface SettleOptions extends Temporal.Scope {
+/** Whose pairs they are, and what `Transition.commutes` reads claims under (`ReaderOptions`). */
+export interface DeclareOptions extends Temporal.Scope, ReaderOptions {}
+
+/** Whose pairs they are, what claims are read under, and how hard to walk them. */
+export interface SettleOptions extends DeclareOptions {
   /** The first seed of every walk. `1` unless given. */
   readonly seed?: number
   /** How many cases a walk of an undecided pair tries. `100` unless given. */
@@ -335,14 +346,16 @@ export interface SettleOptions extends Temporal.Scope {
  */
 export const declare = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
-  scope: Temporal.Scope,
-): Temporal.Evidence =>
-  Temporal.evidence(scope, {
-    owed: owed(machine),
-    decided: pairs(machine)
+  options: DeclareOptions,
+): Temporal.Evidence => {
+  const all = pairs(machine, options)
+  return Temporal.evidence(options, {
+    owed: owedOf(all),
+    decided: all
       .filter(({ verdict }) => Verdict.isTrue(verdict))
       .map(({ name, why }) => ({ name, reason: why })),
   })
+}
 
 /**
  * `machine`'s pairs as evidence, every pair walked. An `Unknown` pair is
@@ -357,9 +370,9 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
   options: SettleOptions,
 ): Temporal.Evidence => {
   const walking = { seed: options.seed ?? 1 }
-  const all = pairs(machine)
+  const all = pairs(machine, options)
   return Temporal.evidence(options, {
-    owed: owed(machine),
+    owed: owedOf(all),
     discharges: all
       .filter(({ verdict }) => !Verdict.isTrue(verdict))
       .map(({ name, over }) => {

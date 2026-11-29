@@ -16,7 +16,12 @@ const $ = Path.from(Env)
 describe('Rows carries its reading (decision 30)', () => {
   it('evaluates, judges, settles, and residualizes a hand-built Rows node with no prior call', () => {
     const listPath = Node.Path({ segments: ['items'], ast: Option.some(Env.fields.items.ast) })
-    const eachOk = Node.Path({ segments: [Node.EACH, 'ok'], ast: Option.some(Item.fields.ok.ast) })
+    const binder = Node.binder()
+    const eachOk = Node.Path({
+      segments: ['ok'],
+      ast: Option.some(Item.fields.ok.ast),
+      bound: binder,
+    })
 
     const countNode = rows({
       fold: 'count',
@@ -24,6 +29,7 @@ describe('Rows carries its reading (decision 30)', () => {
       where: Option.some(eachOk),
       value: Option.none(),
       set: [],
+      binder,
     })
     const anyNode = rows({
       fold: 'any',
@@ -31,6 +37,7 @@ describe('Rows carries its reading (decision 30)', () => {
       where: Option.some(eachOk),
       value: Option.none(),
       set: [],
+      binder,
     })
 
     const env = { items: [{ ok: true }, { ok: false }, { ok: true }] }
@@ -63,6 +70,7 @@ describe('Rows carries its reading (decision 30)', () => {
       where: Option.some(Node.Lit({ value: false })),
       value: Option.none(),
       set: [],
+      binder: Node.binder(),
       reading: customReading,
     })
 
@@ -86,6 +94,7 @@ describe('Rows carries its reading (decision 30)', () => {
       where: Option.some(Node.Lit({ value: true })),
       value: Option.none(),
       set: [],
+      binder: Node.binder(),
       reading: customReading,
     })
     const derived = countOfWritten(keep)
@@ -95,14 +104,15 @@ describe('Rows carries its reading (decision 30)', () => {
     }
   })
 
-  it('omits reading from wire artifacts, keeps fold fingerprints unchanged, and rebuilds reading on decode', async () => {
+  it('omits reading from wire artifacts and rebuilds reading on decode', async () => {
+    const binder = Node.binder()
     const live = rows({
       fold: 'any',
       over: Node.RowsOver.List({ list: Node.Path({ segments: ['rows'], ast: Option.none() }) }),
-      where: Option.some(Node.Path({ segments: ['item', 'selected'], ast: Option.none() })),
+      where: Option.some(Node.Path({ segments: ['selected'], ast: Option.none(), bound: binder })),
       value: Option.none(),
       set: [],
-      each: 'item',
+      binder,
     })
     const expr = wrap<{ readonly rows: ReadonlyArray<{ readonly selected: boolean }> }, boolean>(
       live,
@@ -111,9 +121,9 @@ describe('Rows carries its reading (decision 30)', () => {
     const encoded = await Effect.runPromise(Artifact.encodeExpr(expr))
     expect('reading' in encoded.node).toBe(false)
 
-    // Exact golden SHA-256 of the same rule from `artifact-canonical.test.ts` before decision 30.
+    // The golden SHA-256 of the same rule in `artifact-canonical.test.ts`: the reading is not in it.
     const fp = await Effect.runPromise(Artifact.fingerprint(expr))
-    expect(fp).toBe('sha256:f8c93baff4e8929ead96ea620a42ad4533262399ce6f63b78fcf5363d1f87820')
+    expect(fp).toBe('sha256:9e6005edc8b2cc1c4cd1a7570b426f46b33ed8633885b2b9af033c6aa2099444')
 
     const decoded = await Effect.runPromise(
       Artifact.decodeExpr(encoded, {

@@ -34,12 +34,12 @@ const grow = (tree: Need, segments: ReadonlyArray<string>): Need => {
   return at
 }
 
-/** Every segment list `node` reads into `resolve`; inside a `Rows` body, the element's under its slot. */
-const visit = (node: Node.Node, resolve: (segments: ReadonlyArray<string>) => Need): void =>
+/** Every read of `node` into `resolve`; inside a `Rows` body, a read of the element under its slot. */
+const visit = (node: Node.Node, resolve: (path: Node.PathNode) => Need): void =>
   Node.$match(node, {
     Lit: () => undefined,
-    Path: ({ segments }) => {
-      resolve(segments)
+    Path: path => {
+      resolve(path)
     },
     Call: ({ args }) => args.forEach(arg => visit(arg, resolve)),
     If: ({ cond, then, otherwise }) =>
@@ -59,10 +59,10 @@ const visit = (node: Node.Node, resolve: (segments: ReadonlyArray<string>) => Ne
           if (!Node.$is('Path')(of)) {
             throw new Error('[foldkit-entity] envOf: related rows are asked of a path')
           }
-          const element = grow(resolve(of.segments), [Node.relatedSegment(relation)])
+          const element = grow(resolve(of), [Node.relatedSegment(relation)])
           Node.rowsBody(rows).forEach(body =>
-            visit(body, segments =>
-              Node.readsEach(segments) ? grow(element, segments.slice(1)) : resolve(segments),
+            visit(body, path =>
+              path.bound === rows.binder ? grow(element, path.segments) : resolve(path),
             ),
           )
         },
@@ -103,7 +103,7 @@ const oneRelation = (owner: EntityIdentity<string>, key: string): OneRelation =>
 export const envOf = (reading: Reading, source: EnvSource): Readonly<Record<string, unknown>> => {
   const need: Need = new Map()
   for (const node of [...reading.nodes, ...reading.keys]) {
-    visit(node, segments => grow(need, segments))
+    visit(node, path => grow(need, path.segments))
   }
   const input = source.input ?? {}
   const pinsOf = ({ filters }: RelatedSlot): Pinned => {

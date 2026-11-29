@@ -29,8 +29,11 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: 'export const currentEach = (): string => (bodyDepth === 0 ? Node.EACH : `${Node.EACH}#${bodyDepth}`)',
-        replace: 'export const currentEach = (): string => Node.EACH',
+        find: `    const binder = Node.binder()
+    return rowsOver(kind, source, {`,
+        replace: `    const shared = globalThis as { metakitBinder?: Node.Binder }
+    const binder = (shared.metakitBinder ??= Node.binder())
+    return rowsOver(kind, source, {`,
       },
     ],
     tests: ['packages/metakit/test/rows.test.ts'],

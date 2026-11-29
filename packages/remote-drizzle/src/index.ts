@@ -49,8 +49,9 @@ import {
   type Invariant,
   type WriteAssignment,
 } from 'foldkit-entity'
-import { Node } from '@doeixd/metakit'
+import { Expr as MetakitExpr, Node } from '@doeixd/metakit'
 import { wrap } from '@doeixd/metakit/build'
+import { foreignOpOf } from 'foldkit-entity/lowering'
 import type { ConnectionSpec, NormalizedPatch, QueryDescriptor } from 'foldkit-remote'
 import { Diagnostics, Entity } from 'foldkit-remote'
 import {
@@ -1418,6 +1419,15 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
      * trigger leaves an update that moved the revision itself.
      */
     readonly revision?: (keyof B['fields'] & string) | undefined
+    /**
+     * What lets the writer answer from an operator's `commutative` and
+     * `associative` claims, to let `field := op(field, amount)` land in any
+     * order (`EntityWriter.commutes`). With none it applies no claim, and such
+     * a write is ordered like any other. `MetakitExpr.RewritePolicy.trusted`
+     * applies them as declared; no evidence names this binding's memory
+     * implementation of an operator yet, so `verified` applies none.
+     */
+    readonly rewritePolicy?: MetakitExpr.ForeignRewritePolicy | undefined
   } = {},
 ): EntityWriter<P, DrizzleDatabase> => {
   const ledger = options.ledger
@@ -1578,10 +1588,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
   /**
    * Whether `assignment` lands as one result in any order: `field := op(field,
-   * amount)`, the amount reading no field, with `op`'s commutativity and
-   * associativity tested for both of this binding's implementations of it,
-   * over every value (a law narrowed by `Law.within` holds of less than a
-   * column may store).
+   * amount)`, the amount reading no field, `op` implemented by both of this
+   * binding's tables, and its `commutative` and `associative` claims, over
+   * every value (a law narrowed by `Law.within` holds of less than a column
+   * may store), applied under `options.rewritePolicy`.
    */
   const commutes = (assignment: WriteAssignment): boolean => {
     const { expr, field } = assignment
@@ -1597,11 +1607,16 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       each => !amountReads.operators.includes(each),
     )
     if (operator === undefined || others.length > 0) return false
+    if (
+      !binding.operators.memory.has(operator) ||
+      !binding.operators.sql.has(operator) ||
+      operator.claims.associative !== true
+    )
+      return false
+    const op = foreignOpOf(operator)
     return (
-      binding.operators.memory.has(operator) &&
-      binding.operators.sql.has(operator) &&
-      operator.claims.commutative === true &&
-      operator.claims.associative === true
+      MetakitExpr.RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&
+      MetakitExpr.RewritePolicy.applies(options.rewritePolicy, op, 'associative')
     )
   }
 

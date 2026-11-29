@@ -13,20 +13,13 @@
  * (`Sql.toWhere`'s `relations`, `Drizzle.toWhere`'s); the checker and the
  * solver answer `Unknown`.
  *
- * A body reads the pointing row under `each`, and may read any slice but the
+ * A body reads the pointing row through the path it is handed, and may read any slice but the
  * one the row asked about is in: SQL carries no second row into a subquery.
  */
 import { Option, Pipeable } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
-import {
-  assertCommutativeMonoid,
-  bodyOf,
-  currentEach,
-  type CommutativeMonoid,
-  type Each,
-  type Outside,
-} from './ops/arr.js'
+import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './ops/core.js'
 import { readsOfNode } from './ops/reads.js'
 import { rows } from './ops/rowsReading.js'
@@ -154,13 +147,13 @@ const bodyOver = <Row>(
   relation: Relation<Row>,
   build: (each: Each<Row>) => unknown,
   name: string,
-  each: string,
+  binder: Node.Binder,
 ): Node.Node => {
   const body = bodyOf(
     Option.some(relation.row.ast),
     build as (each: Each<unknown>) => unknown,
     name,
-    each,
+    binder,
   )
   const slice = Node.$is('Path')(of) ? of.segments[0] : undefined
   const reads = Option.getOrElse(readsOfNode(body), () => [])
@@ -185,7 +178,7 @@ const related = <Row>(
 ): Node.Node => {
   const row = toNode(of)
   const name = `Relation.${fold}`
-  const each = currentEach()
+  const binder = Node.binder()
   return rows({
     fold,
     over: Node.RowsOver.Related({
@@ -194,14 +187,14 @@ const related = <Row>(
       ...(relation.cardinality === undefined ? {} : { cardinality: relation.cardinality }),
     }),
     where: Option.map(Option.fromUndefinedOr(parts.test), test =>
-      bodyOver(row, relation, test, name, each),
+      bodyOver(row, relation, test, name, binder),
     ),
     value: Option.map(Option.fromUndefinedOr(parts.value), value =>
-      bodyOver(row, relation, value, name, each),
+      bodyOver(row, relation, value, name, binder),
     ),
     set: [],
     ...(parts.op === undefined ? {} : { op: parts.op }),
-    ...(each === Node.EACH ? {} : { each }),
+    binder,
   })
 }
 
@@ -213,7 +206,7 @@ export const any = <O extends RowInput, Row, R extends Test>(
   of: O,
   relation: Relation<Row>,
   test: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & Outside<EnvOfInput<R>>, boolean | NullOf<O>> =>
+): Expr<EnvOfInput<O> & EnvOfInput<R>, boolean | NullOf<O>> =>
   wrap(related('any', of, relation, { test }))
 
 /** Whether every row pointing at `of` passes `test`: true over none, and a null test fails. */
@@ -221,7 +214,7 @@ export const every = <O extends RowInput, Row, R extends Test>(
   of: O,
   relation: Relation<Row>,
   test: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & Outside<EnvOfInput<R>>, boolean | NullOf<O>> =>
+): Expr<EnvOfInput<O> & EnvOfInput<R>, boolean | NullOf<O>> =>
   wrap(related('every', of, relation, { test }))
 
 /** How many rows point at `of`, or how many of them pass `test`. */
@@ -229,7 +222,7 @@ export const count = <O extends RowInput, Row, R extends Test = true>(
   of: O,
   relation: Relation<Row>,
   test?: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & Outside<EnvOfInput<R>>, number | NullOf<O>> =>
+): Expr<EnvOfInput<O> & EnvOfInput<R>, number | NullOf<O>> =>
   wrap(related('count', of, relation, { test }))
 
 /** A fold of `value` over the rows pointing at `of` that pass `test`. */
@@ -238,7 +231,7 @@ type Numeric<Result> = <O extends RowInput, Row, V extends Value, R extends Test
   relation: Relation<Row>,
   value: (each: Each<Row>) => V,
   test?: (each: Each<Row>) => R,
-) => Expr<EnvOfInput<O> & Outside<EnvOfInput<V>> & Outside<EnvOfInput<R>>, Result | NullOf<O>>
+) => Expr<EnvOfInput<O> & EnvOfInput<V> & EnvOfInput<R>, Result | NullOf<O>>
 
 const numeric =
   (fold: Node.RowsFold) =>
@@ -277,7 +270,7 @@ export const reduce = <
   value: (each: Each<Row>) => V,
   test?: (each: Each<Row>) => R,
 ): Expr<
-  EnvOfInput<O> & Outside<EnvOfInput<V>> & Outside<EnvOfInput<R>>,
+  EnvOfInput<O> & EnvOfInput<V> & EnvOfInput<R>,
   Schema.Schema.Type<Op['descriptor']['result']> | NullOf<O>
 > => {
   assertCommutativeMonoid(op.descriptor, 'Relation.reduce')

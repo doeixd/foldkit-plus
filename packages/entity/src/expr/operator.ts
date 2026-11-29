@@ -256,21 +256,22 @@ const callCollation = (
 const fresh = (node: Node.Node): Node.Node =>
   Node.$match(node, {
     Lit: ({ value }) => Node.Lit({ value }),
-    Path: ({ segments, ast }) => Node.Path({ segments, ast }),
+    Path: ({ segments, ast, bound }) =>
+      Node.Path({ segments, ast, ...(bound === undefined ? {} : { bound }) }),
     Call: ({ op, args }) => Node.Call({ op, args }),
     If: ({ cond, then, otherwise }) => Node.If({ cond, then, otherwise }),
     Match: ({ on, cases, otherwise }) => Node.Match({ on, cases, otherwise }),
     Opaque: ({ name, reads, run }) => Node.Opaque({ name, reads, run }),
-    Rows: ({ fold, over, where, value, set, op, each, reading }) =>
+    Rows: ({ fold, over, where, value, set, op, binder, reading }) =>
       Node.Rows({
         fold,
         over,
         where,
         value,
         set,
+        binder,
         reading,
         ...(op === undefined ? {} : { op }),
-        ...(each === undefined ? {} : { each }),
       }),
   })
 

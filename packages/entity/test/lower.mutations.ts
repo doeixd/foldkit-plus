@@ -112,8 +112,8 @@ export default [
   edit(
     "an exists' filter reads the row asked of, not the pointing row",
     relation,
-    "slice === 'row' ? fieldNode(field, 'each') : made(rebuilt(), origin)",
-    "slice === 'row' ? fieldNode(field, 'row') : made(rebuilt(), origin)",
+    "slice === 'row' ? elementFieldNode(field, binder) : made(rebuilt(), origin)",
+    "slice === 'row' ? made(rebuilt(), origin) : made(rebuilt(), origin)",
   ),
   // ---- the environment -------------------------------------------------------------
   edit(

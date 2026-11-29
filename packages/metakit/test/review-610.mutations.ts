@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: '../src/transition.ts',
-        find: '      for (const [name] of fields) rejectReservedField(name)\n',
-        replace: '',
+        find: '        rejectReservedField(name)\n        closed(value',
+        replace: '        closed(value',
       },
     ],
     tests,

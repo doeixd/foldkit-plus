@@ -8,7 +8,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { rulesOfExact, type UnreadCheck } from '../expr.js'
 import * as Node from '../node.js'
 import { optionInner } from '../path.js'
-import { bodyOf, currentEach, rowsOver } from './arr.js'
+import { bodyOf, rowsOver } from './arr.js'
 import { andOp, notOp } from './bool.js'
 import { toNode, wrap } from './core.js'
 import { remOp } from './divRem.js'
@@ -359,7 +359,7 @@ const shapeConditions = (
     if (ast.elements.length !== 0 || ast.rest.length !== 1) return unsupported('tuple shape')
     const member = planAst(ast.rest[0]!)
     return (target, terms, at) => {
-      const each = currentEach()
+      const binder = Node.binder()
       const where = bodyOf(
         elementAstOf(target),
         element => {
@@ -368,9 +368,9 @@ const shapeConditions = (
           return wrap(conjoin(member.nullable ? rules : [isNotNullNode(value), ...rules]))
         },
         'Schema array guard',
-        each,
+        binder,
       )
-      return [rowsOver('every', target, { each, where })]
+      return [rowsOver('every', target, { binder, where })]
     }
   }
   const inner = optionInner(ast)

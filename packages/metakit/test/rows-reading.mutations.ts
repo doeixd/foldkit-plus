@@ -77,9 +77,9 @@ export default [
     edits: [
       {
         file: '../src/artifact.ts',
-        find: `                ...(rows.each === undefined ? {} : { each: rows.each }),
+        find: `                  : { op: { id: rows.op.id, version: rows.op.version } }),
               }`,
-        replace: `                ...(rows.each === undefined ? {} : { each: rows.each }),
+        replace: `                  : { op: { id: rows.op.id, version: rows.op.version } }),
                 reading: rows.reading,
               }`,
       },

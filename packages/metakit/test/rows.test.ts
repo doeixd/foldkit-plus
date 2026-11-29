@@ -291,7 +291,7 @@ describe('a fold over a list, read statically', () => {
           each => each.done,
         ),
       ),
-    ).toBe('sum(state.items where each.done of each.n)')
+    ).toBe('sum(state.items where element.done of element.n)')
   })
 
   it('judge is Unknown while the list is not held, and folds it once it is', () => {

@@ -122,6 +122,7 @@ const stringFixtures: ReadonlyArray<{
       where: Option.none(),
       value: Option.none(),
       set: [],
+      binder: Node.binder(),
     }),
     portable: {
       _tag: 'Rows',

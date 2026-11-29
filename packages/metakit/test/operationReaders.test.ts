@@ -167,12 +167,70 @@ describe('custom operation readers (abstract checker)', () => {
   it('bounds monotone custom calls when implementations are provided, and is Unknown without them', () => {
     const goal = Ord.lte(flagsClamp($.x, 0, 10), 10)
     expect(Verdict.isUnknown(Abstract.checkInvariant(State, goal))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkInvariant(State, goal, { foreign: impls }))).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkInvariant(State, goal, trusted))).toBe(true)
+    expect(
+      Verdict.isTrue(Abstract.checkInvariant(State, Ord.gte(flagsClamp($.x, 0, 10), 0), trusted)),
+    ).toBe(true)
+  })
+
+  it('K29: reads a monotone call as any custom term unless a policy applies the claim', () => {
+    const Ten = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 })))
+    // Claims monotone up; it is, except for a spike at 5 its corners never see.
+    const spiky = Operation.define({
+      id: 'flags.spiky',
+      version: 1,
+      args: [Ten],
+      returns: Flags,
+      nulls: 'strict',
+      claims: { monotone: ['up'] },
+    })
+    const spikyImpls = Operation.implementations(
+      'spiky',
+      Operation.implement(spiky, x => (x === 5 ? 100 : x)),
+    )
+    const Small = Schema.Struct({ x: Ten })
+    const s = Path.forSchema(Small)
+    // spiky(5) is 100: read from the claim, the corners 0 and 10 would prove it at most 10.
+    const goal = Ord.lte(spiky(s.x), 10)
     expect(
       Verdict.isTrue(
-        Abstract.checkInvariant(State, Ord.gte(flagsClamp($.x, 0, 10), 0), { foreign: impls }),
+        Abstract.checkInvariant(Small, goal, {
+          foreign: spikyImpls,
+          rewritePolicy: Expr.RewritePolicy.trusted,
+        }),
       ),
     ).toBe(true)
+    const report = Conformance.checkOperation(spiky, spikyImpls)
+    expect(report.ok).toBe(false)
+    for (const reading of [
+      { foreign: spikyImpls },
+      { foreign: spikyImpls, rewritePolicy: Expr.RewritePolicy.verified(report.evidence) },
+    ]) {
+      expect(Verdict.isUnknown(Abstract.checkInvariant(Small, goal, reading))).toBe(true)
+    }
+    // An honest claim narrows with its own evidence, and with no other.
+    const halved = Operation.define({
+      id: 'flags.halved',
+      version: 1,
+      args: [Ten],
+      returns: Flags,
+      nulls: 'strict',
+      claims: { monotone: ['up'] },
+    })
+    const halvedImpls = Operation.implementations(
+      'halved',
+      Operation.implement(halved, x => Math.floor(x / 2)),
+    )
+    const honest = Ord.lte(halved(s.x), 5)
+    const honestReport = Conformance.checkOperation(halved, halvedImpls)
+    expect(honestReport.ok).toBe(true)
+    const under = (evidence: typeof report.evidence) =>
+      Abstract.checkInvariant(Small, honest, {
+        foreign: halvedImpls,
+        rewritePolicy: Expr.RewritePolicy.verified(evidence),
+      })
+    expect(Verdict.isTrue(under(honestReport.evidence))).toBe(true)
+    expect(Verdict.isUnknown(under(report.evidence))).toBe(true)
   })
 
   it('stays Unknown when an interval end is unbounded or non-integer for an integer argument Schema', () => {
@@ -180,7 +238,7 @@ describe('custom operation readers (abstract checker)', () => {
     const u = Path.forSchema(Unbounded)
     expect(
       Verdict.isUnknown(
-        Abstract.checkInvariant(Unbounded, Ord.lte(flagsClamp(u.x, 0, 10), 10), { foreign: impls }),
+        Abstract.checkInvariant(Unbounded, Ord.lte(flagsClamp(u.x, 0, 10), 10), trusted),
       ),
     ).toBe(true)
 
@@ -190,7 +248,7 @@ describe('custom operation readers (abstract checker)', () => {
     const r = Path.forSchema(Real)
     expect(
       Verdict.isUnknown(
-        Abstract.checkInvariant(Real, Ord.lte(flagsClamp(r.x, 0, 10), 10), { foreign: impls }),
+        Abstract.checkInvariant(Real, Ord.lte(flagsClamp(r.x, 0, 10), 10), trusted),
       ),
     ).toBe(true)
   })
@@ -209,26 +267,18 @@ describe('custom operation readers (abstract checker)', () => {
     const s = Path.forSchema(Small)
     // flagsSub(100, x) with x in [0, 10] is in [90, 100].
     expect(
-      Verdict.isTrue(
-        Abstract.checkInvariant(Small, Ord.gte(flagsSub(100, s.x), 90), { foreign: impls }),
-      ),
+      Verdict.isTrue(Abstract.checkInvariant(Small, Ord.gte(flagsSub(100, s.x), 90), trusted)),
     ).toBe(true)
     expect(
-      Verdict.isFalse(
-        Abstract.checkInvariant(Small, Ord.lt(flagsSub(100, s.x), 90), { foreign: impls }),
-      ),
+      Verdict.isFalse(Abstract.checkInvariant(Small, Ord.lt(flagsSub(100, s.x), 90), trusted)),
     ).toBe(true)
 
     // 'none' position works on singleton literal, stays Unknown on non-singleton interval.
     expect(
-      Verdict.isTrue(
-        Abstract.checkInvariant(Small, Ord.lte(flagsMixed(s.x, 5), 5), { foreign: impls }),
-      ),
+      Verdict.isTrue(Abstract.checkInvariant(Small, Ord.lte(flagsMixed(s.x, 5), 5), trusted)),
     ).toBe(true)
     expect(
-      Verdict.isUnknown(
-        Abstract.checkInvariant(Small, Ord.lte(flagsMixed(s.x, s.y), 10), { foreign: impls }),
-      ),
+      Verdict.isUnknown(Abstract.checkInvariant(Small, Ord.lte(flagsMixed(s.x, s.y), 10), trusted)),
     ).toBe(true)
   })
 
@@ -241,7 +291,7 @@ describe('custom operation readers (abstract checker)', () => {
       apply: ({ state, input }) => [Transition.set(state.x, flagsClamp(input.next, 0, 10))],
     })
     expect(Verdict.isUnknown(Abstract.checkTransition(Capped, step))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkTransition(Capped, step, { foreign: impls }))).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkTransition(Capped, step, trusted))).toBe(true)
   })
 
   it('gates foreign claim rewrites on bound evidence in verified mode and invalidates on rebind (#648 P0 #3)', () => {
