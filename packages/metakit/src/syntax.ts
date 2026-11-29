@@ -265,6 +265,7 @@ export interface Grammar<
   /**
    * Apply a transition allowed from `current.state`, transforming the typed
    * context and advancing the compile-time state to `Spec[State][K]`.
+   * Throws if the transition is invalid for the current state.
    */
   readonly step: <State extends States, K extends keyof Spec[State] & string, Ctx, NextCtx>(
     current: Staged<State, Ctx>,
@@ -273,12 +274,12 @@ export interface Grammar<
   ) => Staged<Spec[State][K], NextCtx>
   /**
    * Runtime validator for externally decoded or dynamic step sequences.
-   * Returns the terminal state or fails with `GrammarViolationError`.
+   * Returns the terminal state or a `GrammarViolationError` as a `Result`.
    */
   readonly validate: (
     steps: ReadonlyArray<string>,
     requiredTerminal?: ReadonlyArray<States>,
-  ) => Effect.Effect<States, GrammarViolationError>
+  ) => Result.Result<States, GrammarViolationError>
 }
 
 /**
@@ -335,36 +336,35 @@ export const grammar = <
         steps: [...current.steps, transition],
       }
     },
-    validate: (steps, requiredTerminal) =>
-      Effect.suspend(() => {
-        let current: States = initial
-        for (let i = 0; i < steps.length; i++) {
-          const transition = steps[i]!
-          const allowed = Object.hasOwn(spec, current) ? spec[current] : undefined
-          if (allowed === undefined || !Object.hasOwn(allowed, transition)) {
-            return Effect.fail(
-              new GrammarViolationError({
-                stepIndex: i,
-                state: current,
-                transition,
-                allowed: allowed === undefined ? [] : Object.keys(allowed).sort(),
-              }),
-            )
-          }
-          current = allowed[transition]!
-        }
-        if (requiredTerminal !== undefined && !requiredTerminal.includes(current)) {
-          return Effect.fail(
+    validate: (steps, requiredTerminal) => {
+      let current: States = initial
+      for (let i = 0; i < steps.length; i++) {
+        const transition = steps[i]!
+        const allowed = Object.hasOwn(spec, current) ? spec[current] : undefined
+        if (allowed === undefined || !Object.hasOwn(allowed, transition)) {
+          return Result.fail(
             new GrammarViolationError({
-              stepIndex: steps.length,
+              stepIndex: i,
               state: current,
-              transition: '<end>',
-              allowed: [...requiredTerminal],
+              transition,
+              allowed: allowed === undefined ? [] : Object.keys(allowed).sort(),
             }),
           )
         }
-        return Effect.succeed(current)
-      }),
+        current = allowed[transition]!
+      }
+      if (requiredTerminal !== undefined && !requiredTerminal.includes(current)) {
+        return Result.fail(
+          new GrammarViolationError({
+            stepIndex: steps.length,
+            state: current,
+            transition: '<end>',
+            allowed: [...requiredTerminal],
+          }),
+        )
+      }
+      return Result.succeed(current)
+    },
   }
 }
 

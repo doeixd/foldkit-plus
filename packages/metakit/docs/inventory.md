@@ -770,7 +770,7 @@ Entry source [src/syntax.ts](../src/syntax.ts).
 | `Staged` | Adapters and tooling | carries a grammar state, context and action history in a token | 0 | No | Yes, immutable record of state, context and steps |
 | `dual` | Adapters and tooling | wraps an operation for data-first and data-last calls | 0 | No | Yes, from Operation and explicit receiver positioning |
 | `dualLanguage` | Adapters and tooling | dualizes every operation and guards reserved property names | 0 | No | Yes, maps dual over language families with key validation |
-| `grammar` | Adapters and tooling | derives typed staged construction and runtime validation from an action table | 0 | No | Yes, from the transition table, immutable tokens and a sequence walk |
+| `grammar` | Adapters and tooling | derives typed steps and synchronous sequence validation from an action table | 0 | No | Yes, from the transition table, immutable tokens and a sequence walk |
 | `testCase` | Adapters and tooling | preserves case inference at construction before erasing it | 0 | No | Yes, identity of the checked case with a widened return type |
 | `testLanguage` | Adapters and tooling | combines portable codec, sample parity and target readiness checks | 0 | No | Yes, from Artifact, evaluation and Language.readiness |
 

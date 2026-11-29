@@ -35,8 +35,9 @@ export default [
     edits: [
       {
         file: '../src/syntax.ts',
-        find: `        if (requiredTerminal !== undefined && !requiredTerminal.includes(current)) {`,
-        replace: `        if (false && requiredTerminal !== undefined && !requiredTerminal.includes(current)) {`,
+        find: 'if (requiredTerminal !== undefined && !requiredTerminal.includes(current)) {',
+        replace:
+          'if (false && requiredTerminal !== undefined && !requiredTerminal.includes(current)) {',
       },
     ],
     tests,
@@ -46,10 +47,21 @@ export default [
     edits: [
       {
         file: '../src/syntax.ts',
-        find: `          if (allowed === undefined || !Object.hasOwn(allowed, transition)) {
-            return Effect.fail(`,
-        replace: `          if (false && (allowed === undefined || !Object.hasOwn(allowed, transition))) {
-            return Effect.fail(`,
+        find: `        if (allowed === undefined || !Object.hasOwn(allowed, transition)) {
+          return Result.fail(`,
+        replace: `        if (false && (allowed === undefined || !Object.hasOwn(allowed, transition))) {
+          return Result.fail(`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'grammar.validate wraps a successful result in an Effect',
+    edits: [
+      {
+        file: '../src/syntax.ts',
+        find: 'return Result.succeed(current)',
+        replace: 'return Effect.succeed(Result.succeed(current))',
       },
     ],
     tests,

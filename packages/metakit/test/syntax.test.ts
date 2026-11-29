@@ -1,4 +1,4 @@
-import { Effect, pipe, Schema } from 'effect'
+import { Effect, pipe, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Expr, Num, Ord } from '../src/index.js'
 import * as Language from '../src/language.js'
@@ -109,7 +109,7 @@ describe('metakit/syntax (#647 P0/P1)', () => {
     expect(() => Syntax.dualLanguage(BadLang)).toThrow(/reserved operation name/)
   })
 
-  it('grammar enforces staged transitions at compile time and validates dynamic sequences at runtime', async () => {
+  it('grammar applies typed steps and validates dynamic sequences synchronously', () => {
     const s0 = QueryGrammar.start({ table: '' as string, filters: 0, limit: 0 })
     const s1 = QueryGrammar.step(s0, 'from', ctx => ({ ...ctx, table: 'products' }))
     const s2 = QueryGrammar.step(s1, 'where', ctx => ({ ...ctx, filters: ctx.filters + 1 }))
@@ -121,23 +121,34 @@ describe('metakit/syntax (#647 P0/P1)', () => {
     expect(done.context).toEqual({ table: 'products', filters: 1, limit: 10 })
     expect(done.steps).toEqual(['from', 'where', 'select', 'limit', 'build'])
 
-    // Runtime validation accepts valid sequence and rejects illegal order or incomplete terminal
-    const valid = await Effect.runPromise(QueryGrammar.validate(done.steps, ['Complete']))
-    expect(valid).toBe('Complete')
+    expect(QueryGrammar.validate(done.steps, ['Complete'])).toEqual(Result.succeed('Complete'))
+    expect(QueryGrammar.validate([])).toEqual(Result.succeed('Initial'))
+    expect(QueryGrammar.validate(['from', 'limit'])).toMatchObject({
+      failure: {
+        _tag: 'GrammarViolationError',
+        stepIndex: 1,
+        state: 'Source',
+        transition: 'limit',
+        allowed: ['select', 'where'],
+      },
+    })
+    expect(QueryGrammar.validate(['from', 'select'], ['Complete'])).toMatchObject({
+      failure: {
+        _tag: 'GrammarViolationError',
+        stepIndex: 2,
+        state: 'Selected',
+        transition: '<end>',
+        allowed: ['Complete'],
+      },
+    })
+  })
 
-    const badOrder = await Effect.runPromise(
-      Effect.flip(QueryGrammar.validate(['from', 'limit', 'select'])),
-    )
-    expect(badOrder._tag).toBe('GrammarViolationError')
-    expect(badOrder.stepIndex).toBe(1)
-    expect(badOrder.transition).toBe('limit')
-    expect(badOrder.allowed).toEqual(['select', 'where'])
-
-    const incomplete = await Effect.runPromise(
-      Effect.flip(QueryGrammar.validate(['from', 'select'], ['Complete'])),
-    )
-    expect(incomplete._tag).toBe('GrammarViolationError')
-    expect(incomplete.transition).toBe('<end>')
+  it('grammar.step throws for a disallowed transition in an unchecked call', () => {
+    const initial = QueryGrammar.start(0)
+    expect(() => {
+      // @ts-expect-error limit cannot be used in the initial state
+      QueryGrammar.step(initial, 'limit', context => context + 1)
+    }).toThrow('transition "limit" is not allowed in state "Initial"')
   })
 
   it('testLanguage runs shared artifact round-trip, fingerprint, differential JS, and readiness checks', async () => {

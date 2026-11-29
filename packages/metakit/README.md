@@ -137,7 +137,7 @@ REFUTED Withdraw [PIN BROKEN]
 | `@doeixd/metakit/operation/sql` | Server | Dialect-specific SQL & aggregate lowerings (`lowering`, `lowerings`, `piece`) for custom operations. |
 | `@doeixd/metakit/language` | Browser / server | Groups custom operations. `Language.compose(a, b)` merges two vocabularies and throws on a conflict. `Language.complete` checks that a JavaScript table implements every operation. `Language.readiness(expr, target)` returns a report of what the target supports. |
 | `@doeixd/metakit/language/sql` | Server | Checks that every operation in a language has a lowering for the chosen SQL dialect. |
-| `@doeixd/metakit/syntax` | Browser / server | Pipeable calls (`dual`, `dualLanguage`), staged builders (`grammar`), and checks (`testLanguage`). |
+| `@doeixd/metakit/syntax` | Browser / server | Pipeable calls (`dual`, `dualLanguage`), staged builders with `grammar.validate(steps)` for synchronous sequence validation, and checks (`testLanguage`). |
 | `@doeixd/metakit/artifact` | Browser / server | `encodeExpr` and `decodeExpr` round-trip portable expressions. `fingerprint` hashes them. |
 | `@doeixd/metakit/tooling` | Dev / build | Index named definitions (`SemanticIndex`). `semanticDiff` shows changes and what they affect. |
 | `@doeixd/metakit/domain` | Browser / server | Currency-safe `Money`, fixed-scale `Decimal` (`Decimal.mul` and `Money.mul` round half-even in integers; evaluation, SQL on SQLite and Postgres, the checkers and `Rows.sum` read them, and a product past the safe range is refused), timezone-free `CalendarDay`, `OrderedEnum`, `Text` (text holding no NUL, which the checkers can prove rules over), and `Domain.domainOf`. |
