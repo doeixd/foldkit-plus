@@ -11,6 +11,7 @@ import { Option, Pipeable, Result, Schema, SchemaAST } from 'effect'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
+import { anyFold, patchFold } from './ops/folds.js'
 import { andOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
@@ -507,7 +508,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
           },
         }),
       )
-    : wrap(rowsOver('any', listNode, { where: elementCond, binder }))
+    : wrap(rowsOver(anyFold, listNode, { where: elementCond, binder }))
 
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
     transition.writes.length === 0
@@ -526,7 +527,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
                 _tag: 'WriteEquation' as const,
                 target: list.segments,
                 value: wrap(
-                  rowsOver('patch', listNode, { where: elementCond, set: fields, binder }),
+                  rowsOver(patchFold, listNode, { where: elementCond, set: fields, binder }),
                 ),
               },
             ]

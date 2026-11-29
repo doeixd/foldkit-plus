@@ -74,12 +74,22 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `WayOfWriting` | type | domain contract: transition |
 | `WriteProperties` | interface | domain contract: transition |
 | `addWrites` | const | domain contract: transition |
+| `anyFold` | const | formation rule: bind |
 | `combineWrites` | const | domain contract: transition |
+| `countFold` | const | formation rule: bind |
+| `everyFold` | const | formation rule: bind |
+| `findFold` | const | formation rule: bind |
 | `foldProperties` | const | boundary: laws a reader may rewrite by |
 | `foldPropertiesOf` | const | boundary: laws a reader may rewrite by |
+| `keepFold` | const | formation rule: bind |
+| `maxFold` | const | formation rule: bind |
+| `minFold` | const | formation rule: bind |
 | `opProperties` | const | boundary: laws a reader may rewrite by |
+| `patchFold` | const | formation rule: bind |
+| `reduceFold` | const | formation rule: bind |
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |
 | `setWrites` | const | domain contract: transition |
+| `sumFold` | const | formation rule: bind |
 | `writeProperties` | const | domain contract: transition |
 
 ## `@doeixd/metakit/abstract`
@@ -185,7 +195,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `readsOfTerm` | const | boundary: reader |
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |
 | `residualizeNode` | const | boundary: reader |
-| `rows` | const | formation rule: bind |
 | `sameAnswer` | const | boundary: reader |
 | `settleNode` | const | boundary: reader |
 | `toNode` | const | formation rule: the judgement |

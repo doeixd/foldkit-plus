@@ -159,7 +159,7 @@ const showStructure = (node: Node.Node): string =>
       `if ${showNode(cond)} then ${showNode(then)} else ${showNode(otherwise)}`,
     Match: ({ on }) => `match ${showNode(on)}`,
     Opaque: ({ name }) => name,
-    Rows: ({ fold }) => `rows.${fold}`,
+    Rows: ({ fold: { id: fold } }) => `rows.${fold}`,
   })
 
 const showNode = (node: Node.Node): string =>

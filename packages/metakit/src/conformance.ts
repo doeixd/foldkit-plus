@@ -18,6 +18,7 @@ import * as Node from './node.js'
 import { coreOps, evalNode, residualizeNode } from './build.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import { checkFoldProperties } from './foldChecks.js'
+import { folds } from './ops/folds.js'
 import { foldProperties, opProperties, writeProperties } from './properties.js'
 import { checkProperties, type PropertyReport } from './propertyChecks.js'
 import { checkWriteProperties, type WriteReport } from './writeChecks.js'
@@ -30,7 +31,7 @@ export { residualSettled, residualVerdict } from './residualJudge.js'
 
 /** `checkFoldProperties` of every fold, against what `foldProperties` declares of it. */
 export const checkAllFoldProperties = (): ReadonlyArray<PropertyReport> =>
-  Struct.keys(foldProperties).map(fold => checkFoldProperties(fold, foldProperties[fold]))
+  Struct.keys(foldProperties).map(fold => checkFoldProperties(folds[fold], foldProperties[fold]))
 
 /** `checkWriteProperties` of every way of writing, against what `writeProperties` lists of it. */
 export const checkAllWriteProperties = (): ReadonlyArray<WriteReport> =>

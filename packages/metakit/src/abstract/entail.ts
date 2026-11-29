@@ -213,7 +213,7 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
     },
     Opaque: ({ name }) =>
       Verdict.Unknown(`opaque term "${name}"`, Option.some({ kind: 'opaque', detail: name })),
-    Rows: ({ fold }) =>
+    Rows: ({ fold: { id: fold } }) =>
       Verdict.Unknown(
         `rows.${fold} undecided in Tier 3`,
         Option.some({ kind: 'unsupported', detail: `rows.${fold}` }),

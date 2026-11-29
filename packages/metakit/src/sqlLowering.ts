@@ -246,8 +246,8 @@ const matchAllowNull = (
 const isSafeNumericFold = (node: Node.Node): boolean =>
   Node.$is('Rows')(node) &&
   Node.RowsOver.$is('Related')(node.over) &&
-  ((node.fold === 'count' && !Option.exists(node.where, mayRefuse)) ||
-    ((node.fold === 'min' || node.fold === 'max') &&
+  ((node.fold.id === 'count' && !Option.exists(node.where, mayRefuse)) ||
+    ((node.fold.id === 'min' || node.fold.id === 'max') &&
       !Option.exists(node.where, mayRefuse) &&
       Option.exists(
         node.value,
@@ -381,10 +381,10 @@ const mayRefuse = (node: Node.Node): boolean => {
     Opaque: () => true,
     Rows: rows => {
       if (!Node.RowsOver.$is('Related')(rows.over)) return true
-      if (rows.fold === 'any' || rows.fold === 'every' || rows.fold === 'count') {
+      if (rows.fold.id === 'any' || rows.fold.id === 'every' || rows.fold.id === 'count') {
         return Option.exists(rows.where, mayRefuse)
       }
-      if (rows.fold === 'min' || rows.fold === 'max') {
+      if (rows.fold.id === 'min' || rows.fold.id === 'max') {
         return (
           Option.exists(rows.where, mayRefuse) ||
           !Option.exists(
@@ -408,7 +408,7 @@ const describeOperand = (node: Node.Node): string => {
     If: () => 'if',
     Match: () => 'match',
     Opaque: ({ name }) => `opaque(${name})`,
-    Rows: ({ fold }) => `rows.${fold}`,
+    Rows: ({ fold: { id: fold } }) => `rows.${fold}`,
   })
 }
 
@@ -572,7 +572,7 @@ const mayHoldNul = (node: Node.Node): boolean =>
     Match: ({ cases, otherwise }) =>
       cases.some(([, branch]) => mayHoldNul(branch)) || Option.exists(otherwise, mayHoldNul),
     Opaque: () => false,
-    Rows: ({ fold, value }) =>
+    Rows: ({ fold: { id: fold }, value }) =>
       (fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul),
   })
 
@@ -589,7 +589,7 @@ const mayBeNaN = (node: Node.Node): boolean =>
     Match: ({ cases, otherwise }) =>
       cases.some(([, branch]) => mayBeNaN(branch)) || Option.exists(otherwise, mayBeNaN),
     Opaque: () => false,
-    Rows: ({ fold, value }) =>
+    Rows: ({ fold: { id: fold }, value }) =>
       (fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN),
   })
 
@@ -982,7 +982,7 @@ const needleKind = (node: Node.Node): NeedleKind =>
     If: ({ then }): NeedleKind => needleKind(then),
     Match: ({ cases }): NeedleKind => (cases.length > 0 ? needleKind(cases[0]![1]) : 'unknown'),
     Opaque: (): NeedleKind => 'unknown',
-    Rows: ({ fold }): NeedleKind =>
+    Rows: ({ fold: { id: fold } }): NeedleKind =>
       fold === 'any' || fold === 'every'
         ? 'boolean'
         : fold === 'count' || fold === 'sum' || fold === 'min' || fold === 'max'
@@ -1614,9 +1614,11 @@ const relatedRows = (
 > =>
   Node.RowsOver.$match(rows.over, {
     List: () =>
-      unsupported(`rows.${rows.fold} over a list: a list held in a column is not lowered to SQL`),
+      unsupported(
+        `rows.${rows.fold.id} over a list: a list held in a column is not lowered to SQL`,
+      ),
     Related: ({ of, relation }) => {
-      const fold = rows.fold
+      const fold = rows.fold.id
       if (!isRelatedFold(fold)) {
         return unsupported(
           `rows.${fold} over related rows: SQL has no order or list for its answer`,
@@ -1696,8 +1698,8 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
   if (
     ctx.lowerEach === undefined ||
     ctx.rowPrefix === undefined ||
-    rows.fold === 'reduce' ||
-    rows.fold === 'sum'
+    rows.fold.id === 'reduce' ||
+    rows.fold.id === 'sum'
   ) {
     return Option.none()
   }
@@ -1709,11 +1711,11 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
     : eachRefusal(rows.where.value, each, false)
   const value = Option.isNone(rows.value)
     ? Option.some([])
-    : eachRefusal(rows.value.value, each, numericFold(rows.fold))
+    : eachRefusal(rows.value.value, each, numericFold(rows.fold.id))
   if (Option.isNone(where) || Option.isNone(value)) return Option.none()
   const test = Option.isNone(rows.where) ? Result.succeed([]) : bare(each, rows.where.value)
   if (Result.isFailure(test)) return Option.none()
-  if (rows.fold === 'any' || rows.fold === 'every') {
+  if (rows.fold.id === 'any' || rows.fold.id === 'every') {
     return Option.some(
       where.value.length === 0
         ? []
@@ -1738,7 +1740,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     const check = eachRefusal(part.value, each, numeric)
     return Option.isSome(check)
       ? Result.succeed(check.value)
-      : refuseAbsorbed(`rows.${rows.fold}`, part.value)
+      : refuseAbsorbed(`rows.${rows.fold.id}`, part.value)
   }
   const whereCheck =
     ctx.covered || (quantified && ctx.observe === 'truth')
@@ -1746,7 +1748,9 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       : bodyCheck(rows.where)
   if (Result.isFailure(whereCheck)) return whereCheck
   const valueCheck =
-    ctx.covered || quantified ? Result.succeed([]) : bodyCheck(rows.value, numericFold(rows.fold))
+    ctx.covered || quantified
+      ? Result.succeed([])
+      : bodyCheck(rows.value, numericFold(rows.fold.id))
   if (Result.isFailure(valueCheck)) return valueCheck
   const lowerPart = (part: Option.Option<Node.Node>, observe: SqlObserve, check: Sql) =>
     Option.match(part, {
@@ -1754,7 +1758,9 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       onSome: each =>
         Result.map(lowerEach(rows.binder, each, observe, ctx.covered || check.length > 0), sql =>
           Option.some(
-            observe === 'truth' || numericFold(rows.fold) ? typedArm(ctx.dialect, each, sql) : sql,
+            observe === 'truth' || numericFold(rows.fold.id)
+              ? typedArm(ctx.dialect, each, sql)
+              : sql,
           ),
         ),
     })

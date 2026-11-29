@@ -1,18 +1,18 @@
 /**
- * Decision 30 / B3(a) mutations: readers reading `rows.reading`, `mapRows`
- * and `countOfWritten` copying it, and the codec keeping it off the wire
- * while rebuilding it on decode.
+ * Decision 30 / B5 mutations: readers reading `rows.fold`, `mapRows` keeping
+ * it, `countOfWritten` choosing the count fold, the table filing each fold
+ * under its id, and the codec writing the id and rebuilding the descriptor.
  */
 const tests = ['packages/metakit/test/rows-reading.test.ts']
 
 export default [
   {
-    name: 'evalNode ignores rows.reading',
+    name: 'evalNode ignores rows.fold',
     edits: [
       {
         file: '../src/ops/eval.ts',
         find: `    Rows: rows =>
-      rows.reading.evaluate(
+      rows.fold.evaluate(
         rows,
         evalNode(Node.rowsSource(rows.over), env, foreign),
         env,
@@ -25,77 +25,80 @@ export default [
     tests,
   },
   {
-    name: 'judgeNode ignores rows.reading',
+    name: 'judgeNode ignores rows.fold',
     edits: [
       {
         file: '../src/ops/judge.ts',
         find: `    Rows: rows =>
-      rows.reading.judge(`,
+      rows.fold.judge(`,
         replace: `    Rows: rows => ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => null)(`,
       },
     ],
     tests,
   },
   {
-    name: 'residualizeNode ignores rows.reading',
+    name: 'residualizeNode ignores rows.fold',
     edits: [
       {
         file: '../src/ops/residualize.ts',
         find: `      Rows: rows =>
-        rows.reading.judge(`,
+        rows.fold.judge(`,
         replace: `      Rows: rows => ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => rows)(`,
       },
     ],
     tests,
   },
   {
-    name: 'Node.mapRows drops rows.reading',
+    name: 'Node.mapRows swaps the fold',
     edits: [
       {
         file: '../src/node.ts',
-        find: '    reading: rows.reading,',
-        replace:
-          '    reading: { evaluate: () => null, judge: (_r, _e, reader) => reader.value(null) },',
+        find: '    fold: rows.fold,\n    over: RowsOver.$match(rows.over, {',
+        replace: '    fold: { ...rows.fold },\n    over: RowsOver.$match(rows.over, {',
       },
     ],
     tests,
   },
   {
-    name: 'countOfWritten drops list.reading',
+    name: 'countOfWritten keeps the keep fold',
     edits: [
       {
         file: '../src/abstract/lists.ts',
-        find: '        reading: list.reading,',
-        replace:
-          '        reading: { evaluate: () => null, judge: (_r, _e, reader) => reader.value(null) },',
+        find: '        fold: countFold,',
+        replace: '        fold: list.fold,',
       },
     ],
     tests,
   },
   {
-    name: 'artifact encodeExpr leaks reading into the wire node',
+    name: 'the fold table files a fold under another id',
+    edits: [
+      {
+        file: '../src/ops/folds.ts',
+        find: '  min: minFold,\n  max: maxFold,',
+        replace: '  min: maxFold,\n  max: minFold,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'artifact encodeExpr writes the descriptor in place of its id',
     edits: [
       {
         file: '../src/artifactEncode.ts',
-        find: `                  : { op: { id: rows.op.id, version: rows.op.version } }),
-              }`,
-        replace: `                  : { op: { id: rows.op.id, version: rows.op.version } }),
-                reading: rows.reading,
-              }`,
+        find: '                fold: rows.fold.id,',
+        replace: '                fold: rows.fold as never,',
       },
     ],
     tests,
   },
   {
-    name: 'artifact decode does not attach rowsReading',
+    name: 'artifact decode rebuilds another fold',
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: `                return rowsNode({
-                  fold: rows.fold,`,
-        replace: `                return Node.Rows({
-                  reading: { evaluate: () => null, judge: (_r, _e, reader) => reader.value(null) },
-                  fold: rows.fold,`,
+        find: '                  fold: folds[rows.fold],',
+        replace: '                  fold: folds.every,',
       },
     ],
     tests,

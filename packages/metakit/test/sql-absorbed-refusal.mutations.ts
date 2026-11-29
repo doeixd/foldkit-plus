@@ -97,7 +97,7 @@ export default [
   ),
   lowerMut(
     'drop rows fold value absorbed-refusal check',
-    '  const valueCheck =\n    ctx.covered || quantified ? Result.succeed([]) : bodyCheck(rows.value, numericFold(rows.fold))',
+    '  const valueCheck =\n    ctx.covered || quantified\n      ? Result.succeed([])\n      : bodyCheck(rows.value, numericFold(rows.fold.id))',
     '  const valueCheck = Result.succeed([])',
   ),
   lowerMut(

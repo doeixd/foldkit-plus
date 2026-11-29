@@ -27,7 +27,7 @@ export const patchedFields = ({
   value: { node },
 }: Write): ReadonlyArray<readonly [string, Node.Node]> | undefined =>
   Node.$is('Rows')(node) &&
-  node.fold === 'patch' &&
+  node.fold.id === 'patch' &&
   Option.isSome(node.where) &&
   readsList(node, readsTargetOf(target))
     ? node.set

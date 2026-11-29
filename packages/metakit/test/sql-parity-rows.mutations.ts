@@ -9,8 +9,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: "observe === 'truth' || numericFold(rows.fold) ? typedArm(ctx.dialect, each, sql) : sql,",
-        replace: "observe === 'truth' ? typedArm(ctx.dialect, each, sql) : sql,",
+        find: "observe === 'truth' || numericFold(rows.fold.id)\n              ? typedArm",
+        replace: "observe === 'truth'\n              ? typedArm",
       },
     ],
     tests: ['packages/metakit/test/sql-parity-rows.test.ts'],

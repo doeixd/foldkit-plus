@@ -1010,7 +1010,7 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
         const over = rows.over
         if (
           Node.RowsOver.$is('Related')(over) &&
-          (rows.fold === 'count' || rows.fold === 'any' || rows.fold === 'every')
+          (rows.fold.id === 'count' || rows.fold.id === 'any' || rows.fold.id === 'every')
         ) {
           const ofTerm = lower(over.of)
           const baseKey = `relCount:${Node.key(over.of)}:${over.relation}`
@@ -1038,11 +1038,11 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
               return m
             },
           })
-          if (rows.fold === 'count') return strict('num', [ofTerm], matching)
-          if (rows.fold === 'any') return strict('bool', [ofTerm], matching.ge(1))
+          if (rows.fold.id === 'count') return strict('num', [ofTerm], matching)
+          if (rows.fold.id === 'any') return strict('bool', [ofTerm], matching.ge(1))
           return strict('bool', [ofTerm], matching.eq(total))
         }
-        throw new Unsupported(`the fold rows.${rows.fold}`)
+        throw new Unsupported(`the fold rows.${rows.fold.id}`)
       },
     })
 

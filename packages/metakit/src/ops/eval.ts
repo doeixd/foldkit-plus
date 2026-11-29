@@ -187,7 +187,7 @@ export const evalNode = (
       return value === undefined ? null : value
     },
     Rows: rows =>
-      rows.reading.evaluate(
+      rows.fold.evaluate(
         rows,
         evalNode(Node.rowsSource(rows.over), env, foreign),
         env,

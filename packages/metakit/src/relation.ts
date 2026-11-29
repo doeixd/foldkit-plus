@@ -22,7 +22,15 @@ import * as Node from './node.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './build.js'
 import { readsOfNode } from './ops/reads.js'
-import { rows } from './ops/rowsReading.js'
+import {
+  anyFold,
+  countFold,
+  everyFold,
+  maxFold,
+  minFold,
+  reduceFold,
+  sumFold,
+} from './ops/folds.js'
 import type { Expr } from './path.js'
 
 /** Cardinality of a relation from parent to child rows. */
@@ -167,7 +175,7 @@ const bodyOver = <Row>(
 }
 
 const related = <Row>(
-  fold: Node.RowsFold,
+  fold: Node.Fold,
   of: RowInput,
   relation: Relation<Row>,
   parts: {
@@ -177,9 +185,9 @@ const related = <Row>(
   },
 ): Node.Node => {
   const row = toNode(of)
-  const name = `Relation.${fold}`
+  const name = `Relation.${fold.id}`
   const binder = Node.binder()
-  return rows({
+  return Node.Rows({
     fold,
     over: Node.RowsOver.Related({
       of: row,
@@ -207,7 +215,7 @@ export const any = <O extends RowInput, Row, R extends Test>(
   relation: Relation<Row>,
   test: (each: Each<Row>) => R,
 ): Expr<EnvOfInput<O> & EnvOfInput<R>, boolean | NullOf<O>> =>
-  wrap(related('any', of, relation, { test }))
+  wrap(related(anyFold, of, relation, { test }))
 
 /** Whether every row pointing at `of` passes `test`: true over none, and a null test fails. */
 export const every = <O extends RowInput, Row, R extends Test>(
@@ -215,7 +223,7 @@ export const every = <O extends RowInput, Row, R extends Test>(
   relation: Relation<Row>,
   test: (each: Each<Row>) => R,
 ): Expr<EnvOfInput<O> & EnvOfInput<R>, boolean | NullOf<O>> =>
-  wrap(related('every', of, relation, { test }))
+  wrap(related(everyFold, of, relation, { test }))
 
 /** How many rows point at `of`, or how many of them pass `test`. */
 export const count = <O extends RowInput, Row, R extends Test = true>(
@@ -223,7 +231,7 @@ export const count = <O extends RowInput, Row, R extends Test = true>(
   relation: Relation<Row>,
   test?: (each: Each<Row>) => R,
 ): Expr<EnvOfInput<O> & EnvOfInput<R>, number | NullOf<O>> =>
-  wrap(related('count', of, relation, { test }))
+  wrap(related(countFold, of, relation, { test }))
 
 /** A fold of `value` over the rows pointing at `of` that pass `test`. */
 type Numeric<Result> = <O extends RowInput, Row, V extends Value, R extends Test = true>(
@@ -234,7 +242,7 @@ type Numeric<Result> = <O extends RowInput, Row, V extends Value, R extends Test
 ) => Expr<EnvOfInput<O> & EnvOfInput<V> & EnvOfInput<R>, Result | NullOf<O>>
 
 const numeric =
-  (fold: Node.RowsFold) =>
+  (fold: Node.Fold) =>
   (
     of: RowInput,
     relation: Relation<unknown>,
@@ -244,13 +252,13 @@ const numeric =
     wrap(related(fold, of, relation, { value, test }))
 
 /** The total of `value` over the rows pointing at `of` that pass `test`: 0 over none. */
-export const sum: Numeric<number> = numeric('sum') as Numeric<number>
+export const sum: Numeric<number> = numeric(sumFold) as Numeric<number>
 
 /** The least `value` of the rows pointing at `of` that pass `test`: null over none. */
-export const min: Numeric<number | null> = numeric('min') as Numeric<number | null>
+export const min: Numeric<number | null> = numeric(minFold) as Numeric<number | null>
 
 /** The greatest `value` of the rows pointing at `of` that pass `test`: null over none. */
-export const max: Numeric<number | null> = numeric('max') as Numeric<number | null>
+export const max: Numeric<number | null> = numeric(maxFold) as Numeric<number | null>
 
 /**
  * Fold `value` over the rows pointing at `of` that pass `test` using a
@@ -274,5 +282,5 @@ export const reduce = <
   Schema.Schema.Type<Op['descriptor']['result']> | NullOf<O>
 > => {
   assertCommutativeMonoid(op.descriptor, 'Relation.reduce')
-  return wrap(related('reduce', of, relation, { op: op.descriptor, value, test }))
+  return wrap(related(reduceFold, of, relation, { op: op.descriptor, value, test }))
 }

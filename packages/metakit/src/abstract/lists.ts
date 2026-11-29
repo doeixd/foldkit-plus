@@ -9,6 +9,7 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { countOp } from '../ops/arr.js'
+import { countFold } from '../ops/folds.js'
 import { isFiniteNumber, present } from '../ops/kind.js'
 import { addOp } from '../ops/num.js'
 
@@ -34,7 +35,7 @@ export interface CountBounds {
 
 /** The bounds `node` keeps against another count, where it is a count the checker relates. */
 export const countBounds = (node: Node.Node): Option.Option<CountBounds> => {
-  if (Node.$is('Rows')(node) && node.fold === 'count') {
+  if (Node.$is('Rows')(node) && node.fold.id === 'count') {
     return Node.RowsOver.$match(node.over, {
       List: ({ list }) =>
         Option.some({ base: countOf(list), below: -Infinity, above: 0, kind: 'passing' as const }),
@@ -62,16 +63,15 @@ export const countOfWritten = (list: Node.Node): Node.Node => {
   // An insert's count keeps its `If`, which `countBounds` relates to the list's count.
   if (Node.$is('Rows')(list) && Node.RowsOver.$is('List')(list.over)) {
     // A patch is written only where it is not refused, and changes no element's place.
-    if (list.fold === 'patch') return countOf(list.over.list)
-    if (list.fold === 'keep') {
+    if (list.fold.id === 'patch') return countOf(list.over.list)
+    if (list.fold.id === 'keep') {
       return Node.Rows({
-        fold: 'count',
+        fold: countFold,
         over: list.over,
         where: list.where,
         value: Option.none(),
         set: [],
         binder: list.binder,
-        reading: list.reading,
       })
     }
   }

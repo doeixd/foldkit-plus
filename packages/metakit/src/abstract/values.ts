@@ -65,7 +65,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
     Opaque: () => false,
     // A count of a list that has one, whose test can refuse for no element, is a number.
     Rows: rows =>
-      rows.fold === 'count' &&
+      rows.fold.id === 'count' &&
       this.hasValue(Node.rowsSource(rows.over)) &&
       Option.match(rows.where, { onNone: () => true, onSome: refusesNothing }),
   })
@@ -158,6 +158,6 @@ export function portable(this: AbstractState, node: Node.Node): boolean {
       cases.every(([, arm]) => this.portable(arm)) &&
       Option.match(otherwise, { onNone: () => true, onSome: arm => this.portable(arm) }),
     Opaque: () => false,
-    Rows: ({ fold }) => fold !== 'find' && fold !== 'keep' && fold !== 'patch',
+    Rows: ({ fold: { id: fold } }) => fold !== 'find' && fold !== 'keep' && fold !== 'patch',
   })
 }

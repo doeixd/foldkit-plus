@@ -6,7 +6,7 @@ import * as Machine from '../src/machine.js'
 import * as Node from '../src/node.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
-import { rows } from '../src/ops/rowsReading.js'
+import { anyFold, countFold } from '../src/ops/folds.js'
 import * as Path from '../src/path.js'
 import * as Relation from '../src/relation.js'
 import * as Transition from '../src/transition.js'
@@ -35,8 +35,8 @@ const ChildMachine = Machine.make({
 
 describe('K14: tree rewrites preserve metadata, respect binders, and refuse Option lifts', () => {
   it('Node.mapRows preserves Related.cardinality across rewrites and Transition.lift', () => {
-    const related = rows({
-      fold: 'count',
+    const related = Node.Rows({
+      fold: countFold,
       over: Node.RowsOver.Related({
         of: Node.Path({ segments: ['state'], ast: Option.none() }),
         relation: 'Profile.user',
@@ -60,8 +60,8 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       }),
     ).toBe('one')
 
-    const optionalRelated = rows({
-      fold: 'any',
+    const optionalRelated = Node.Rows({
+      fold: anyFold,
       over: Node.RowsOver.Related({
         of: Node.Path({ segments: ['state'], ast: Option.none() }),
         relation: 'Profile.user',
@@ -123,8 +123,8 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       Transition.TransitionEnv<Child, Record<string, never>>,
       boolean | null
     >(
-      rows({
-        fold: 'any',
+      Node.Rows({
+        fold: anyFold,
         over: Node.RowsOver.List({
           list: Node.Path({ segments: ['state', 'items'], ast: Option.none() }),
         }),
@@ -152,8 +152,8 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       input: Schema.Struct({}),
       when: () =>
         Expr.fromNode<Transition.TransitionEnv<Child, Record<string, never>>, boolean | null>(
-          rows({
-            fold: 'any',
+          Node.Rows({
+            fold: anyFold,
             over: Node.RowsOver.List({
               list: Node.Path({ segments: ['state', 'items'], ast: Option.none() }),
             }),
@@ -192,8 +192,8 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       Transition.TransitionEnv<Child, Record<string, never>>,
       boolean | null
     >(
-      rows({
-        fold: 'any',
+      Node.Rows({
+        fold: anyFold,
         over: Node.RowsOver.List({
           list: Node.Path({ segments: ['state', 'items'], ast: Option.none() }),
         }),

@@ -236,7 +236,7 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  * which builds the expression left over, `ops/lawEquations`, which attests
  * custom claims, nor `ops/textChecks`, which the
  * checker and the prover read); the reading of related rows (`ops/rows`,
- * `ops/partialRows`, `ops/rowsReading`) comes only with an `Expr.exists`, which a
+ * `ops/partialRows`, `ops/folds`) comes only with an `Expr.exists`, which a
  * test below holds. Of the graph, only the path matcher (`graph/match`); of
  * the domains, those a page names. `foldkit-*`'s own `metakit` adapter
  * entries are also off a page. Broken by hand: a module-level read of
@@ -334,8 +334,8 @@ test('a page reaching the main entry of foldkit-entity keeps no writeTransition 
 /**
  * `Expr` is a namespace and the reading of a `Rows` node arrives with its
  * constructor: a page that judges an `eq` keeps no related-rows constructor
- * (`expr/relation`) and none of metakit's folds (`ops/rows`, `ops/partialRows`);
- * a page that builds an `Expr.exists` keeps all three.
+ * (`expr/relation`) and none of metakit's folds (`ops/rows`, `ops/partialRows`,
+ * `ops/folds`); a page that builds an `Expr.exists` keeps them all.
  */
 test.each([
   ['judges an eq', 'Expr.eq(Item.fields.name, "a")', false],
@@ -359,7 +359,7 @@ test.each([
       ...(await kept(join(packages, 'entity', 'src', 'index.ts'))),
     ]
     const reading = ids.filter(id =>
-      /\/(entity\/(src|dist)\/expr\/relation|metakit\/(src|dist)\/ops\/(rows|partialRows))\.(m?js|ts)$/.test(
+      /\/(entity\/(src|dist)\/expr\/relation|metakit\/(src|dist)\/ops\/(rows|partialRows|folds))\.(m?js|ts)$/.test(
         id,
       ),
     )

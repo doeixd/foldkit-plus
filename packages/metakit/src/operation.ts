@@ -891,7 +891,7 @@ const isGuaranteedFinite = (node: Node.Node): boolean =>
       cases.every(([, arm]) => isGuaranteedFinite(arm)) &&
       Option.match(otherwise, { onNone: () => true, onSome: isGuaranteedFinite }),
     Opaque: () => false,
-    Rows: ({ fold, op }) =>
+    Rows: ({ fold: { id: fold }, op }) =>
       fold === 'count' ||
       fold === 'sum' ||
       fold === 'min' ||

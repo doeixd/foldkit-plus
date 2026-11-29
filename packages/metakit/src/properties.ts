@@ -181,6 +181,6 @@ export const foldPropertiesOf = (
   rows: Pick<Node.Rows, 'fold' | 'op'>,
   options?: ReaderOptions,
 ): FoldProperties =>
-  rows.fold === 'reduce' && rows.op !== undefined
+  rows.fold.id === 'reduce' && rows.op !== undefined
     ? reduceProperties(rows.op, options)
-    : foldProperties[rows.fold]
+    : foldProperties[rows.fold.id]

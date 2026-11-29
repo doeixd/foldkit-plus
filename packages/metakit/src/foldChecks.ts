@@ -9,7 +9,6 @@ import * as Node from './node.js'
 import { andOp, orOp } from './ops/bool.js'
 import { evalNode } from './ops/eval.js'
 import { addOp, subOp } from './ops/num.js'
-import { rows } from './ops/rowsReading.js'
 import { opProperties, type Domain, type FoldProperties } from './properties.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import type { PropertyFailure, PropertyReport } from './propertyChecks.js'
@@ -62,13 +61,13 @@ const each = (binder: Node.Binder, field: keyof Element): Node.Node =>
   Node.Path({ segments: [field], ast: Option.none(), bound: binder })
 
 /** The fold asked of a list: a test for `any`, `every` and `count`, a value for the numeric folds. */
-const asked = (fold: Node.RowsFold): Node.Rows => {
+const asked = (fold: Node.Fold): Node.Rows => {
   const binder = Node.binder()
-  return rows({
+  return Node.Rows({
     fold,
     over: Node.RowsOver.List({ list: Node.Path({ segments: ['list'], ast: Option.none() }) }),
     where:
-      fold === 'any' || fold === 'every' || fold === 'count'
+      fold.id === 'any' || fold.id === 'every' || fold.id === 'count'
         ? Option.some(each(binder, 't'))
         : Option.none(),
     value: Option.some(each(binder, 'v')),
@@ -98,7 +97,7 @@ const order = (a: unknown, b: unknown): Option.Option<number> => {
  * to show that a false one is caught.
  */
 export const checkFoldProperties = (
-  fold: Node.RowsFold,
+  fold: Node.Fold,
   properties: FoldProperties,
 ): PropertyReport => {
   const node = asked(fold)
@@ -182,5 +181,5 @@ export const checkFoldProperties = (
       }
     }
   }
-  return { op: `rows.${fold}`, ok: failures.length === 0, checked, failures }
+  return { op: `rows.${fold.id}`, ok: failures.length === 0, checked, failures }
 }

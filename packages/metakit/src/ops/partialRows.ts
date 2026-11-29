@@ -8,7 +8,7 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import type { Direction } from '../properties.js'
-import { Elements, elementsOf, foldAnswers, passing, withEach } from './rows.js'
+import { type Combine, Elements, elementsOf, passing, withEach } from './rows.js'
 
 /** What partial evaluation reads of `any` and `every`: the answer that decides each. */
 export interface FoldLaws {
@@ -48,8 +48,8 @@ const decidedBy = <T>(
   tests: ReadonlyArray<T>,
   known: Node.RowsReader<T>['known'],
 ): Option.Option<unknown> => {
-  const laws =
-    rows.fold === 'any' || rows.fold === 'every' ? Option.some(foldLaws[rows.fold]) : Option.none()
+  const id = rows.fold.id
+  const laws = id === 'any' || id === 'every' ? Option.some(foldLaws[id]) : Option.none()
   const decisive = Option.flatMap(laws, ({ absorbing, monotone }) =>
     whole
       ? Option.fromUndefinedOr(absorbing)
@@ -64,11 +64,13 @@ const decidedBy = <T>(
 }
 
 /**
- * `rows` over `partialEnv` as `reader` judges it. `lookup` reads a value the
- * environment holds at a path, which is how related rows are found under a
- * row only part of which is known.
+ * `rows` over `partialEnv` as `reader` judges it, its fold combining known
+ * answers with `combine`. `lookup` reads a value the environment holds at a
+ * path, which is how related rows are found under a row only part of which
+ * is known.
  */
 export const partialRows = <T>(
+  combine: Combine,
   rows: Node.Rows,
   partialEnv: unknown,
   reader: Node.RowsReader<T>,
@@ -118,7 +120,7 @@ export const partialRows = <T>(
     const valueOf = (judged: T | undefined): unknown =>
       judged === undefined ? null : Option.getOrNull(reader.known(judged))
     return reader.value(
-      foldAnswers(
+      combine(
         rows,
         elements,
         {
@@ -126,7 +128,7 @@ export const partialRows = <T>(
           value: index => valueOf(values[index]),
           set: (index, field) => valueOf(sets[index]!.find(([name]) => name === field)?.[1]),
         },
-        foreign,
+        foreign ?? {},
       ),
     )
   }

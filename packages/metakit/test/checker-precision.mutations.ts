@@ -182,7 +182,7 @@ export default [
     exists,
     'every fold is taken to absorb a refused element',
     kind,
-    "(rows.fold === 'any' || rows.fold === 'every') && sourceHolds && testCannotRefuse",
+    "(rows.fold.id === 'any' || rows.fold.id === 'every') && sourceHolds && testCannotRefuse",
     'sourceHolds && testCannotRefuse',
   ),
   mutation(

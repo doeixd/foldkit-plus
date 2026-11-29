@@ -96,7 +96,7 @@ const insertOf = (node: Node.If, readsTarget: (node: Node.Node) => boolean): Way
     valid.op !== isOp ||
     valid.args.length !== 2 ||
     !Node.$is('Rows')(present) ||
-    present.fold !== 'any' ||
+    present.fold.id !== 'any' ||
     !readsList(present, readsTarget) ||
     Option.isNone(present.where)
   )
@@ -166,7 +166,7 @@ const recognise = ({ target, value }: Write): Way => {
     const left = comparison?.args[0]
     const right = comparison?.args[1]
     const key = left === undefined ? undefined : keyOf(left, binder)
-    if (node.fold === 'patch') {
+    if (node.fold.id === 'patch') {
       if (
         !negated &&
         key !== undefined &&
@@ -179,7 +179,7 @@ const recognise = ({ target, value }: Write): Way => {
     }
     // `Transition.remove` builds this term too: a removal by key is a `removeWhere`.
     if (
-      node.fold === 'keep' &&
+      node.fold.id === 'keep' &&
       negated &&
       left !== undefined &&
       right !== undefined &&

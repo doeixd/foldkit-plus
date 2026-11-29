@@ -146,7 +146,7 @@ const isIntegerValued = (node: Node.Node): boolean =>
       cases.every(([, branch]) => isIntegerValued(branch)) &&
       Option.match(otherwise, { onNone: () => true, onSome: isIntegerValued }),
     Opaque: () => false,
-    Rows: ({ fold, value }) =>
+    Rows: ({ fold: { id: fold }, value }) =>
       fold === 'count' ||
       ((fold === 'sum' || fold === 'min' || fold === 'max') &&
         Option.exists(value, isIntegerValued)),

@@ -51,7 +51,7 @@ export const kindOf = (node: Node.Node): Kind =>
           return first ?? 'null'
         },
       }),
-    Rows: ({ fold }): Kind =>
+    Rows: ({ fold: { id: fold } }): Kind =>
       fold === 'any' || fold === 'every'
         ? 'boolean'
         : fold === 'count' || fold === 'sum'

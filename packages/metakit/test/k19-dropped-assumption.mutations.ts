@@ -20,7 +20,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/state.ts',
-        find: "      Rows: ({ fold }) => this.drop('unsupported', `rows.${fold}`),\n    })\n  }\n\n  /** Leave out",
+        find: "      Rows: ({ fold: { id: fold } }) => this.drop('unsupported', `rows.${fold}`),\n    })\n  }\n\n  /** Leave out",
         replace: '      Rows: () => {},\n    })\n  }\n\n  /** Leave out',
       },
     ],

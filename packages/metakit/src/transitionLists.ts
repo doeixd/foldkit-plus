@@ -21,6 +21,7 @@ import {
   within,
   type Each,
 } from './ops/arr.js'
+import { anyFold, keepFold, patchFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isExpr, toNode, wrap, type ExprInput } from './ops/core.js'
 import { isOp } from './ops/eq.js'
@@ -157,7 +158,7 @@ export const insert = <
   const made = appended(list.node, element, 'insert')
   const keyValue = made.field(key)
   const binder = Node.binder()
-  const present = rowsOver('any', list.node, {
+  const present = rowsOver(anyFold, list.node, {
     where: Node.Call({ op: isOp, args: [keyOf(binder, key), keyValue] }),
     binder,
   })
@@ -185,7 +186,7 @@ const removal = <State, Input, E, Supplied>(
   return write(
     list,
     name,
-    rowsOver('keep', list.node, {
+    rowsOver(keepFold, list.node, {
       where: unequal(passes, Node.Lit({ value: true })),
       binder,
     }),
@@ -269,7 +270,7 @@ export const patch = <
   return write(
     list,
     'patch',
-    rowsOver('patch', list.node, {
+    rowsOver(patchFold, list.node, {
       where: Node.Call({ op: isOp, args: [keyOf(binder, key), by] }),
       set: fields,
       binder,
@@ -299,7 +300,7 @@ export const patchWhere = <State, Input, E, Supplied = NoSupplied>(
   return write(
     list,
     'patchWhere',
-    rowsOver('patch', list.node, { where: passes, set: fields, binder }),
+    rowsOver(patchFold, list.node, { where: passes, set: fields, binder }),
   )
 }
 

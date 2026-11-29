@@ -1,10 +1,9 @@
 /**
- * Type tests for `Node.Rows.reading`, `Node.RowsReading`, `Node.RowsReader`,
- * and `rows` from `@doeixd/metakit/build`.
+ * Type tests for `Node.Rows.fold`, `Node.Fold`, `Node.RowsReader` and the
+ * folds `@doeixd/metakit` exports.
  */
 import { Option } from 'effect'
-import { Node } from '@doeixd/metakit'
-import { rows } from '@doeixd/metakit/build'
+import { anyFold, countFold, Node } from '@doeixd/metakit'
 
 type Equals<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -12,9 +11,8 @@ const holds = <T extends true>(): T => true as T
 
 const over = Node.RowsOver.List({ list: Node.Lit({ value: [] }) })
 
-// `rows` builds a `Node.Rows` carrying `Node.RowsReading`.
-const built = rows({
-  fold: 'any',
+const built = Node.Rows({
+  fold: anyFold,
   over,
   where: Option.none(),
   value: Option.none(),
@@ -22,26 +20,20 @@ const built = rows({
   binder: Node.binder(),
 })
 holds<Equals<typeof built, Node.Rows>>()
-holds<Equals<typeof built.reading, Node.RowsReading>>()
+holds<Equals<typeof built.fold, Node.Fold>>()
+holds<Equals<typeof built.fold.id, Node.RowsFold>>()
+holds<Equals<typeof countFold, Node.Fold>>()
 
-// `Node.Rows` accepts an explicit `reading` of type `Node.RowsReading`.
-const customReading: Node.RowsReading = {
+// A fold of one's own is a `Node.Fold`: its id and both halves of its reading.
+const custom: Node.Fold = {
+  id: 'count',
   evaluate: (_rows, _source, _env, _at) => null,
   judge: <T>(_rows: Node.Rows, _env: unknown, reader: Node.RowsReader<T>) => reader.value(null),
 }
-const manual = Node.Rows({
-  fold: 'count',
-  over,
-  where: Option.none(),
-  value: Option.none(),
-  set: [],
-  binder: Node.binder(),
-  reading: customReading,
-})
-holds<Equals<typeof manual, Node.Rows>>()
+Node.Rows({ ...built, fold: custom })
 
-// @ts-expect-error Node.Rows requires `reading`
 Node.Rows({
+  // @ts-expect-error a fold is a descriptor, not its id
   fold: 'any',
   over,
   where: Option.none(),
@@ -50,32 +42,22 @@ Node.Rows({
   binder: Node.binder(),
 })
 
-rows({
-  // @ts-expect-error rows rejects an unknown fold kind
-  fold: 'bogus',
-  over,
-  where: Option.none(),
-  value: Option.none(),
-  set: [],
-  binder: Node.binder(),
-})
+// @ts-expect-error a descriptor's id is one of the folds
+const bogus: Node.Fold = { ...custom, id: 'bogus' }
 
-rows({
-  fold: 'any',
-  over,
-  where: Option.none(),
-  value: Option.none(),
-  set: [],
-  binder: Node.binder(),
-  // @ts-expect-error rows attaches reading itself and does not accept it in parts
-  reading: customReading,
+Node.Rows({
+  ...built,
+  // @ts-expect-error the reading is the fold's, not a field of the node
+  reading: custom,
 })
 
 // @ts-expect-error a fold names the binder its body's element reads are bound to
-rows({
-  fold: 'any',
+Node.Rows({
+  fold: anyFold,
   over,
   where: Option.none(),
   value: Option.none(),
   set: [],
 })
+
+export { bogus }

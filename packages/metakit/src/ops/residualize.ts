@@ -183,7 +183,7 @@ export const residualizeNode = (
         return opaque
       },
       Rows: rows =>
-        rows.reading.judge(
+        rows.fold.judge(
           rows,
           env,
           {

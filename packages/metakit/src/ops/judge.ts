@@ -284,7 +284,7 @@ const judge = (
       )
     },
     Rows: rows =>
-      rows.reading.judge(
+      rows.fold.judge(
         rows,
         env,
         {

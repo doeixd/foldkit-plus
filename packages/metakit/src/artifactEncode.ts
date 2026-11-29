@@ -143,7 +143,7 @@ export const encodeExpr = (
               }
               return {
                 _tag: 'Rows' as const,
-                fold: rows.fold,
+                fold: rows.fold.id,
                 over,
                 ...(where === undefined ? {} : { where }),
                 ...(value === undefined ? {} : { value }),

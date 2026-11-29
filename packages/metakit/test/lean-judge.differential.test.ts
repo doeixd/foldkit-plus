@@ -15,7 +15,7 @@ import * as Node from '../src/node.js'
 import { judgeNode, Settled, settleNode } from '../src/ops/judge.js'
 import type { ForeignImplementations } from '../src/ops/eval.js'
 import { residualSettled, residualVerdict } from '../src/residualJudge.js'
-import { rows } from '../src/ops/rowsReading.js'
+import { folds } from '../src/ops/folds.js'
 
 /** A small seeded generator (mulberry32), so a failing case is found again. */
 const random = (seed: number) => {
@@ -214,18 +214,10 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
   }
   if (scope === 'row') {
     const body = (): Node.Node => expression(r, depth - 1, 'each')
-    return rows({
-      fold: r.pick([
-        'any',
-        'every',
-        'count',
-        'sum',
-        'min',
-        'max',
-        'find',
-        'keep',
-        'patch',
-      ] as const),
+    return Node.Rows({
+      fold: folds[
+        r.pick(['any', 'every', 'count', 'sum', 'min', 'max', 'find', 'keep', 'patch'] as const)
+      ],
       over: r.chance(0.5)
         ? Node.RowsOver.List({
             list: r.chance(0.8)

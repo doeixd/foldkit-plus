@@ -13,8 +13,7 @@
  * `Match` takes), `applyForeign` (a foreign call's refusals and Schema checks)
  * and `formatValue` (a value in a refusal's detail). `coreOps` holds the
  * descriptor of every core operator by id, `coreArity` its argument count and
- * `isCoreOpId` says whether a string names one of them. `rows` builds a `Rows`
- * node carrying the reference reading for evaluation and partial judgement.
+ * `isCoreOpId` says whether a string names one of them.
  * `Facts` exposes what a reader can establish about a term, Schema or value.
  */
 import { isForeign, type AnyOp } from './node.js'
@@ -47,7 +46,6 @@ export { readsOfNode, readsOfTerm } from './ops/reads.js'
 export { coreArity } from './ops/arity.js'
 export { coreOps, isCoreOpId } from './ops/table.js'
 export { reduceProperties } from './ops/reduceProperties.js'
-export { rows } from './ops/rowsReading.js'
 export { residualizeNode } from './ops/residualize.js'
 export { sameAnswer } from './ops/sameAnswer.js'
 

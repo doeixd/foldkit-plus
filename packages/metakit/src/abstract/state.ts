@@ -192,7 +192,7 @@ export class AbstractState {
         cases.every(([, arm]) => this.isIntNode(arm)) &&
         Option.match(otherwise, { onNone: () => true, onSome: arm => this.isIntNode(arm) }),
       Opaque: () => false,
-      Rows: ({ fold }) => fold === 'count',
+      Rows: ({ fold: { id: fold } }) => fold === 'count',
     })
   }
 
@@ -464,7 +464,7 @@ export class AbstractState {
       If: () => this.drop('unsupported', 'if'),
       Match: () => this.drop('unsupported', 'match'),
       Opaque: ({ name }) => this.drop('opaque', name),
-      Rows: ({ fold }) => this.drop('unsupported', `rows.${fold}`),
+      Rows: ({ fold: { id: fold } }) => this.drop('unsupported', `rows.${fold}`),
     })
   }
 
@@ -489,7 +489,7 @@ export class AbstractState {
       If: () => this.drop('unsupported', 'if'),
       Match: () => this.drop('unsupported', 'match'),
       Opaque: ({ name }) => this.drop('opaque', name),
-      Rows: ({ fold }) => this.drop('unsupported', `rows.${fold}`),
+      Rows: ({ fold: { id: fold } }) => this.drop('unsupported', `rows.${fold}`),
     })
   }
 

@@ -7,8 +7,8 @@
  * reads the pointing row under `each`. `Expr.is` asks a row's case.
  */
 import { Match, Option, type Schema } from 'effect'
-import { Node } from '@doeixd/metakit'
-import { isExpr, rows } from '@doeixd/metakit/build'
+import { anyFold, Node } from '@doeixd/metakit'
+import { isExpr } from '@doeixd/metakit/build'
 import type { ViewerExpr, ViewerPathExpr } from '../context.js'
 import type { AnyEntity, AnyVariantEntity, EntityField, EntityRelation } from '../index.js'
 import { put } from '../record.js'
@@ -99,8 +99,8 @@ const pointing = (
   binder: Node.Binder,
 ): Node.Node =>
   // The readers' folds arrive on a page with the first exists it builds.
-  rows({
-    fold: 'any',
+  Node.Rows({
+    fold: anyFold,
     over: Node.RowsOver.Related({
       of: Node.Path({ segments: hops(['row'], via), ast: Option.none() }),
       relation: relationName(relation),

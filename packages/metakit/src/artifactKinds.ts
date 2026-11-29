@@ -126,7 +126,7 @@ export const inferNodeKind = (node: Node.Node): InferredKind =>
     },
     Opaque: (): InferredKind => 'unknown',
     Rows: (rows): InferredKind => {
-      switch (rows.fold) {
+      switch (rows.fold.id) {
         case 'any':
         case 'every':
           return 'boolean'

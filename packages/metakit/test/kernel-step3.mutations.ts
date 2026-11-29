@@ -5,7 +5,7 @@
  *   `pnpm mutate packages/metakit/test/kernel-step3.mutations.ts`
  */
 const commutes = '../src/transitionCommutes.ts'
-const rows = '../src/ops/rows.ts'
+const folds = '../src/ops/folds.ts'
 const residual = '../src/ops/partialRows.ts'
 const reads = '../src/ops/reads.ts'
 const lowering = '../src/sqlLowering.ts'
@@ -115,37 +115,37 @@ export default [
   mutation(
     rowsTests,
     'any is refused where another element refused, though one passes',
-    rows,
+    folds,
     'else if (passed === decisive) return decisive',
     'else if (passed === decisive && refused === undefined) return decisive',
   ),
   mutation(
     rowsTests,
     'keep gives a new list where every element passes',
-    rows,
-    'return kept.length === elements.length ? elements : kept',
-    'return kept',
+    folds,
+    '(kept.length === elements.length ? elements : kept)',
+    'kept',
   ),
   mutation(
     transitionTests,
     'patch gives a new list where no element has the key',
-    rows,
+    folds,
     'return changed ? out : elements',
     'return out',
   ),
   mutation(
     rowsTests,
     'an integer total is summed as doubles, refused on the way',
-    rows,
+    folds,
     'if (values.every(Number.isSafeInteger)) {',
     'if (values.every(Number.isSafeInteger) && values.length > 99) {',
   ),
   mutation(
     rowsTests,
     'evaluation folds related rows held only in part',
-    '../src/ops/rowsReading.ts',
-    '      whole\n        ? foldAnswers(',
-    '      true\n        ? foldAnswers(',
+    folds,
+    '        whole\n          ? combine(',
+    '        true\n          ? combine(',
   ),
 
   // Partial evaluation.
@@ -185,7 +185,7 @@ export default [
     rowsTests,
     'a list in a column is not refused by name',
     lowering,
-    'rows.${rows.fold} over a list: a list held in a column is not lowered to SQL',
+    'rows.${rows.fold.id} over a list: a list held in a column is not lowered to SQL',
     'unsupported',
   ),
   mutation(

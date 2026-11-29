@@ -472,8 +472,14 @@ export interface RowsReader<T> {
   readonly kept: (rows: Rows, source: T, outer: unknown) => T
 }
 
-/** How concrete evaluation and partial judgement read a `Rows` node. */
-export interface RowsReading {
+/**
+ * The question a `Rows` node asks, as a `Call` holds its `Op`: its name, by
+ * which every static reader's table is keyed, and the reference reading of
+ * it, concrete evaluation and partial judgement. A page carries only the
+ * folds it builds.
+ */
+export interface Fold {
+  readonly id: RowsFold
   readonly evaluate: (
     rows: Rows,
     source: unknown,
@@ -500,7 +506,7 @@ export interface RowsReading {
  */
 export interface Rows {
   readonly _tag: 'Rows'
-  readonly fold: RowsFold
+  readonly fold: Fold
   readonly over: RowsOver
   readonly where: Option.Option<Node>
   readonly value: Option.Option<Node>
@@ -509,8 +515,6 @@ export interface Rows {
   readonly op?: ForeignOp | undefined
   /** The binder the body's reads of the element name. */
   readonly binder: Binder
-  /** How concrete evaluation and partial judgement read this node. */
-  readonly reading: RowsReading
 }
 
 export type Node = Lit | PathNode | Call | If | Match | Opaque | Rows
@@ -543,7 +547,6 @@ export const mapRows = (
     set: rows.set.map(([field, value]) => [field, body(value)] as const),
     ...(rows.op === undefined ? {} : { op: rows.op }),
     binder: rows.binder,
-    reading: rows.reading,
   })
 
 /** The nodes of a `Rows` body: its test, its value and what `set` writes. */
@@ -682,7 +685,7 @@ export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
     Rows: rows => {
       const inner = [...scope, rows.binder]
       const body = (part: Node): string => keyWithin(part, inner)
-      return `rows.${rows.fold}(${RowsOver.$match(rows.over, {
+      return `rows.${rows.fold.id}(${RowsOver.$match(rows.over, {
         List: ({ list }) => at(list),
         Related: ({ of, relation }) => `${at(of)}${JSON.stringify(relatedSegment(relation))}`,
       })};${Option.match(rows.where, { onNone: () => '', onSome: body })};${Option.match(

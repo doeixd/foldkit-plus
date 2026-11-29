@@ -1,19 +1,21 @@
 /**
- * Decision 30 / W3 step B3(a): every `Rows` node carries its own `reading`
- * (`evaluate` and `judge`) with no module-level installer.
+ * Decision 30 / W3 steps B3(a) and B5: a `Rows` node holds its fold as a
+ * descriptor (`Node.Fold`), its id and its reading, as a `Call` holds its
+ * `Op`, with no module-level installer.
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Node, Path, Verdict } from '@doeixd/metakit'
+import { anyFold, Arr, countFold, keepFold, Node, Path, Verdict } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
-import { evalNode, judgeNode, residualizeNode, rows, settleNode, wrap } from '@doeixd/metakit/build'
+import { evalNode, judgeNode, residualizeNode, settleNode, wrap } from '@doeixd/metakit/build'
 import { countOfWritten } from '../src/abstract/lists.js'
+import { folds } from '../src/ops/folds.js'
 
 const Item = Schema.Struct({ ok: Schema.Boolean })
 const Env = Schema.Struct({ items: Schema.Array(Item) })
 const $ = Path.from(Env)
 
-describe('Rows carries its reading (decision 30)', () => {
+describe('Rows holds its fold (decision 30)', () => {
   it('evaluates, judges, settles, and residualizes a hand-built Rows node with no prior call', () => {
     const listPath = Node.Path({ segments: ['items'], ast: Option.some(Env.fields.items.ast) })
     const binder = Node.binder()
@@ -22,23 +24,16 @@ describe('Rows carries its reading (decision 30)', () => {
       ast: Option.some(Item.fields.ok.ast),
       bound: binder,
     })
-
-    const countNode = rows({
-      fold: 'count',
-      over: Node.RowsOver.List({ list: listPath }),
+    const over = Node.RowsOver.List({ list: listPath })
+    const countNode = Node.Rows({
+      fold: countFold,
+      over,
       where: Option.some(eachOk),
       value: Option.none(),
       set: [],
       binder,
     })
-    const anyNode = rows({
-      fold: 'any',
-      over: Node.RowsOver.List({ list: listPath }),
-      where: Option.some(eachOk),
-      value: Option.none(),
-      set: [],
-      binder,
-    })
+    const anyNode = Node.Rows({ ...countNode, fold: anyFold })
 
     const env = { items: [{ ok: true }, { ok: false }, { ok: true }] }
     expect(evalNode(countNode, env)).toBe(2)
@@ -59,55 +54,57 @@ describe('Rows carries its reading (decision 30)', () => {
     expect(Verdict.isUnknown(judgeNode(anyOk.node, {}))).toBe(true)
   })
 
-  it('dispatches evalNode, judgeNode, and residualizeNode through rows.reading and preserves it across derived nodes', () => {
-    const customReading: Node.RowsReading = {
+  it('every fold in the table is filed under its own id', () => {
+    for (const [id, fold] of Object.entries(folds)) expect(fold.id).toBe(id)
+  })
+
+  it('dispatches evalNode, judgeNode, and residualizeNode through rows.fold and keeps it across mapRows', () => {
+    const custom: Node.Fold = {
+      id: 'any',
       evaluate: () => 'custom-eval',
       judge: (_rows, _env, reader) => reader.value(true),
     }
-    const custom = Node.Rows({
-      fold: 'any',
+    const node = Node.Rows({
+      fold: custom,
       over: Node.RowsOver.List({ list: Node.Lit({ value: [] }) }),
       where: Option.some(Node.Lit({ value: false })),
       value: Option.none(),
       set: [],
       binder: Node.binder(),
-      reading: customReading,
     })
 
-    expect(evalNode(custom, {})).toBe('custom-eval')
-    expect(Verdict.isTrue(judgeNode(custom, {}))).toBe(true)
-    expect(residualizeNode(custom, {})).toEqual(Node.Lit({ value: true }))
+    expect(evalNode(node, {})).toBe('custom-eval')
+    expect(Verdict.isTrue(judgeNode(node, {}))).toBe(true)
+    expect(residualizeNode(node, {})).toEqual(Node.Lit({ value: true }))
 
     const mapped = Node.mapRows(
-      custom,
-      node => node,
-      node => node,
+      node,
+      each => each,
+      each => each,
     )
-    expect(mapped.reading).toBe(customReading)
+    expect(mapped.fold).toBe(custom)
     expect(evalNode(mapped, {})).toBe('custom-eval')
-    expect(Verdict.isTrue(judgeNode(mapped, {}))).toBe(true)
-    expect(residualizeNode(mapped, {})).toEqual(Node.Lit({ value: true }))
-
-    const keep = Node.Rows({
-      fold: 'keep',
-      over: Node.RowsOver.List({ list: Node.Lit({ value: [] }) }),
-      where: Option.some(Node.Lit({ value: true })),
-      value: Option.none(),
-      set: [],
-      binder: Node.binder(),
-      reading: customReading,
-    })
-    const derived = countOfWritten(keep)
-    expect(Node.$is('Rows')(derived)).toBe(true)
-    if (Node.$is('Rows')(derived)) {
-      expect(derived.reading).toBe(customReading)
-    }
   })
 
-  it('omits reading from wire artifacts and rebuilds reading on decode', async () => {
+  it('reads the count of a kept list as a count fold over its test', () => {
     const binder = Node.binder()
-    const live = rows({
-      fold: 'any',
+    const keep = Node.Rows({
+      fold: keepFold,
+      over: Node.RowsOver.List({ list: Node.Path({ segments: ['items'], ast: Option.none() }) }),
+      where: Option.some(Node.Path({ segments: ['ok'], ast: Option.none(), bound: binder })),
+      value: Option.none(),
+      set: [],
+      binder,
+    })
+    const derived = countOfWritten(keep)
+    expect(Node.$is('Rows')(derived) && derived.fold).toBe(countFold)
+    expect(evalNode(derived, { items: [{ ok: true }, { ok: false }, { ok: true }] })).toBe(2)
+  })
+
+  it('writes the fold as its id, with key and hash unchanged, and decodes it to the same descriptor', async () => {
+    const binder = Node.binder()
+    const live = Node.Rows({
+      fold: anyFold,
       over: Node.RowsOver.List({ list: Node.Path({ segments: ['rows'], ast: Option.none() }) }),
       where: Option.some(Node.Path({ segments: ['selected'], ast: Option.none(), bound: binder })),
       value: Option.none(),
@@ -119,9 +116,9 @@ describe('Rows carries its reading (decision 30)', () => {
     )
 
     const encoded = await Effect.runPromise(Artifact.encodeExpr(expr))
-    expect('reading' in encoded.node).toBe(false)
+    expect(encoded.node).toMatchObject({ _tag: 'Rows', fold: 'any' })
 
-    // The golden SHA-256 of the same rule in `artifact-canonical.test.ts`: the reading is not in it.
+    // The golden SHA-256 of the same rule in `artifact-canonical.test.ts`.
     const fp = await Effect.runPromise(Artifact.fingerprint(expr))
     expect(fp).toBe('sha256:9e6005edc8b2cc1c4cd1a7570b426f46b33ed8633885b2b9af033c6aa2099444')
 
@@ -131,6 +128,9 @@ describe('Rows carries its reading (decision 30)', () => {
         result: Schema.Boolean,
       }),
     )
+    expect(Node.$is('Rows')(decoded.node) && decoded.node.fold).toBe(anyFold)
+    expect(Node.key(decoded.node)).toBe(Node.key(live))
+    expect(Node.key(live)).toMatch(/^rows\.any\(/)
     expect(evalNode(decoded.node, { rows: [{ selected: false }, { selected: true }] })).toBe(true)
     expect(evalNode(decoded.node, { rows: [{ selected: false }] })).toBe(false)
     expect(Verdict.isTrue(judgeNode(decoded.node, { rows: [{ selected: true }] }))).toBe(true)

@@ -43,7 +43,7 @@ export const project = (written: Node.Node, rest: ReadonlyArray<string>): Node.N
     Opaque: () => {
       throw new Unsupported('a rule reads a field of a value an opaque term computes')
     },
-    Rows: ({ fold }) => {
+    Rows: ({ fold: { id: fold } }) => {
       throw new Unsupported(`a rule reads a field of a value rows.${fold} computes`)
     },
   })

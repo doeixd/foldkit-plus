@@ -862,7 +862,7 @@ const showNode = (node: Node.Node): string =>
               `set { ${rows.set.map(([field, value]) => `${field}: ${showNode(value)}`).join(', ')} }`,
             ]),
       ]
-      return `${rows.fold}(${parts.join(' ')})`
+      return `${rows.fold.id}(${parts.join(' ')})`
     },
   })
 

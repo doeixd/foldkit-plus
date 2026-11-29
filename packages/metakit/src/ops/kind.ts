@@ -301,14 +301,15 @@ const matchCannotRefuse = (
  * `cannotRefuse` of a `Rows` node, from whether its source is what it folds
  * (`holdsValue`, `holdsRead`) and whether its test cannot be refused. `any`
  * and `every` refuse only for a source that is not, or for a test refused
- * where no other element settles them (`foldAnswers`); every other fold
+ * where no other element settles them (`ops/folds.ts`); every other fold
  * refuses for an answer it needs or a total past a range.
  */
 export const foldCannotRefuse = (
   rows: Node.Rows,
   sourceHolds: boolean,
   testCannotRefuse: boolean,
-): boolean => (rows.fold === 'any' || rows.fold === 'every') && sourceHolds && testCannotRefuse
+): boolean =>
+  (rows.fold.id === 'any' || rows.fold.id === 'every') && sourceHolds && testCannotRefuse
 
 /** Whether a known source is what `over` folds, or null: a list of values `admitted` takes, or a row. */
 export const holdsValue = (over: Node.RowsOver, value: unknown): boolean =>
@@ -449,7 +450,7 @@ const kindOfFrom = (
         ...Option.toArray(Option.map(otherwise, read)),
       ]),
     Opaque: () => Option.none(),
-    Rows: ({ fold, op }) => {
+    Rows: ({ fold: { id: fold }, op }) => {
       if (fold === 'any' || fold === 'every') return Option.some('boolean' as const)
       if (fold === 'reduce') return op === undefined ? Option.none() : Option.some(op.returns)
       // `min` and `max` of no element are null, which a kind does not rule out.

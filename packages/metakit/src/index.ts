@@ -24,6 +24,19 @@ export * as Time from './ops/time.js'
 export * as Str from './ops/str.js'
 export * as Arr from './ops/arr.js'
 export * as Sets from './ops/set.js'
+// The folds a `Rows` node holds (`Node.Fold`), each with its own reading.
+export {
+  anyFold,
+  countFold,
+  everyFold,
+  findFold,
+  keepFold,
+  maxFold,
+  minFold,
+  patchFold,
+  reduceFold,
+  sumFold,
+} from './ops/folds.js'
 export {
   foldProperties,
   foldPropertiesOf,

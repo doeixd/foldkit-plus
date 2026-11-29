@@ -69,7 +69,7 @@ export default [
   ),
   edit(
     'any and every stop at the first refused element',
-    'ops/rows.ts',
+    'ops/folds.ts',
     'if (Node.isRefusal(passed)) refused ??= passed',
     'if (Node.isRefusal(passed)) return passed',
   ),
@@ -137,8 +137,8 @@ export default [
   edit(
     'a fold reads its elements in reverse order',
     'ops/rows.ts',
-    'const indices = elements.map((_, index) => index)',
-    'const indices = elements.map((_, index) => index).reverse()',
+    'elements.map((_, index) => index)',
+    'elements.map((_, index) => index).reverse()',
   ),
   edit(
     'an element passes where its test is null',

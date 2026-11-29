@@ -19,8 +19,8 @@ export default [
   edit(
     'reduceFold does not skip null contributions',
     folds,
-    'if (value === null || value === undefined) continue',
-    'if (false && (value === null || value === undefined)) continue',
+    'if (value === null || value === undefined) return undefined',
+    'if (false && (value === null || value === undefined)) return undefined',
   ),
   edit(
     'reduceFold skips unsupported check on empty list',

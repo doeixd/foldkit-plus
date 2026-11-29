@@ -17,7 +17,17 @@ import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
 import { call, toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
-import { rows } from './rowsReading.js'
+import {
+  anyFold,
+  countFold,
+  everyFold,
+  findFold,
+  keepFold,
+  maxFold,
+  minFold,
+  reduceFold,
+  sumFold,
+} from './folds.js'
 import { byCodePoint, wellFormed } from './str.js'
 
 /** An array operand; where it may be null, so may the result. */
@@ -377,7 +387,7 @@ export const checkBody = (node: Node.Node, name: string): Node.Node => {
 
 /** A `Rows` node over `list`. */
 export const rowsOver = (
-  fold: Node.RowsFold,
+  fold: Node.Fold,
   list: Node.Node,
   body: {
     readonly where?: Node.Node
@@ -387,7 +397,7 @@ export const rowsOver = (
     readonly binder: Node.Binder
   },
 ): Node.Node =>
-  rows({
+  Node.Rows({
     fold,
     over: Node.RowsOver.List({ list }),
     where: Option.fromUndefinedOr(body.where),
@@ -398,7 +408,7 @@ export const rowsOver = (
   })
 
 const fold =
-  (kind: Node.RowsFold) =>
+  (kind: Node.Fold) =>
   (
     list: NullableItems,
     parts: {
@@ -408,7 +418,7 @@ const fold =
   ): Node.Node => {
     const source = toNode(list)
     const element = elementAst(source)
-    const name = `Arr.${kind}`
+    const name = `Arr.${kind.id}`
     const binder = Node.binder()
     return rowsOver(kind, source, {
       binder,
@@ -422,14 +432,14 @@ export const any = <L extends NullableItems, R extends ExprInput<never, boolean 
   list: L,
   test: (each: Each<ElementOf<L>>) => R,
 ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>> =>
-  wrap(fold('any')(list, { test: test as (each: Each<unknown>) => R }))
+  wrap(fold(anyFold)(list, { test: test as (each: Each<unknown>) => R }))
 
 /** Whether every element passes `test`: true over none. */
 export const every = <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
   list: L,
   test: (each: Each<ElementOf<L>>) => R,
 ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>> =>
-  wrap(fold('every')(list, { test: test as (each: Each<unknown>) => R }))
+  wrap(fold(everyFold)(list, { test: test as (each: Each<unknown>) => R }))
 
 /** The number of elements (always `>= 0`), or, with `test`, of the elements that pass it. */
 export function count<A extends NullableItems>(items: A): Expr<EnvOfInput<A>, number | NullOf<A>>
@@ -441,7 +451,7 @@ export function count(
   list: NullableItems,
   test?: (each: Each<unknown>) => unknown,
 ): Expr<unknown, unknown> {
-  return test === undefined ? call(countOp, [list]) : wrap(fold('count')(list, { test }))
+  return test === undefined ? call(countOp, [list]) : wrap(fold(countFold)(list, { test }))
 }
 
 type Body = (each: Each<unknown>) => unknown
@@ -461,7 +471,7 @@ type NumericFold<Result> = <
 >
 
 const numeric =
-  (kind: Node.RowsFold) =>
+  (kind: Node.Fold) =>
   (list: NullableItems, value: Body, test?: Body): Expr<unknown, unknown> =>
     wrap(fold(kind)(list, { value, test }))
 
@@ -470,10 +480,10 @@ const numeric =
  * without it): 0 over none; a null value adds nothing; an integer total
  * past ±(2^53−1) is refused.
  */
-export const sum: NumericFold<number> = /* @__PURE__ */ numeric('sum') as NumericFold<number>
+export const sum: NumericFold<number> = /* @__PURE__ */ numeric(sumFold) as NumericFold<number>
 
 /** The least `value` of the elements that pass `test`: null over none, skipping a null value. */
-export const min: NumericFold<number | null> = /* @__PURE__ */ numeric('min') as NumericFold<
+export const min: NumericFold<number | null> = /* @__PURE__ */ numeric(minFold) as NumericFold<
   number | null
 >
 
@@ -529,7 +539,7 @@ export const reduce = <
   const element = elementAst(source)
   const binder = Node.binder()
   return wrap(
-    rowsOver('reduce', source, {
+    rowsOver(reduceFold, source, {
       op: op.descriptor,
       binder,
       value: bodyOf(element, value as Body, 'Arr.reduce', binder),
@@ -539,7 +549,7 @@ export const reduce = <
 }
 
 /** The greatest `value` of the elements that pass `test`: null over none, skipping a null value. */
-export const max: NumericFold<number | null> = /* @__PURE__ */ numeric('max') as NumericFold<
+export const max: NumericFold<number | null> = /* @__PURE__ */ numeric(maxFold) as NumericFold<
   number | null
 >
 
@@ -565,7 +575,7 @@ export function find(
   test: (each: Each<unknown>) => unknown,
   value?: (each: Each<unknown>) => unknown,
 ): Expr<unknown, unknown> {
-  return wrap(fold('find')(list, { test, value }))
+  return wrap(fold(findFold)(list, { test, value }))
 }
 
 /** The elements that pass `test`, in order; the list itself where every one does. */
@@ -573,7 +583,7 @@ export const keep = <L extends NullableItems, R extends ExprInput<never, boolean
   list: L,
   test: (each: Each<ElementOf<L>>) => R,
 ): Expr<EnvOfInput<L> & EnvOfInput<R>, ReadonlyArray<ElementOf<L>> | NullOf<L>> =>
-  wrap(fold('keep')(list, { test: test as (each: Each<unknown>) => R }))
+  wrap(fold(keepFold)(list, { test: test as (each: Each<unknown>) => R }))
 
 /** True when `items` has zero elements. */
 export const isEmpty = <A extends NullableItems>(

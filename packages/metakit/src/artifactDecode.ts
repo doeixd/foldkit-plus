@@ -4,7 +4,7 @@ import { coreOps, isCoreOpId } from './build.js'
 import * as Node from './node.js'
 import type { AnyOperation } from './operation.js'
 import { wrap } from './ops/core.js'
-import { rows as rowsNode } from './ops/rowsReading.js'
+import { folds } from './ops/folds.js'
 import { format as formatPath, type EnvOf, type Expr } from './path.js'
 import {
   ArtifactDecodeError,
@@ -375,8 +375,8 @@ const decodeAgainstRoot = <Env, A>(
                   rebuild(v, depth + 1, innerBound).pipe(Effect.map(rv => [field, rv] as const)),
                 )
 
-                return rowsNode({
-                  fold: rows.fold,
+                return Node.Rows({
+                  fold: folds[rows.fold],
                   over: rebuiltOver,
                   where,
                   value,

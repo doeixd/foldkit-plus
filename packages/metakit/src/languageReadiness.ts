@@ -234,7 +234,7 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
               unsupported.push({
                 path: at,
                 kind: 'unsupported-node',
-                detail: `Rows over List (fold "${rows.fold}") is not supported by ${target._tag}`,
+                detail: `Rows over List (fold "${rows.fold.id}") is not supported by ${target._tag}`,
               })
             }
             visit(list, `${at}.over.list`, rowsDepth)
@@ -250,20 +250,20 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
                     kind: 'unsupported-node',
                     detail: 'nested Rows folds are not supported by SQL lowering',
                   })
-                } else if (SQL_UNSUPPORTED_RELATED_FOLDS.has(rows.fold)) {
+                } else if (SQL_UNSUPPORTED_RELATED_FOLDS.has(rows.fold.id)) {
                   unsupported.push({
                     path: at,
                     kind: 'unsupported-node',
-                    detail: `Rows fold "${rows.fold}" over Related is not supported by SQL lowering`,
+                    detail: `Rows fold "${rows.fold.id}" over Related is not supported by SQL lowering`,
                   })
                 }
               },
               z3: () => {
-                if (!Z3_SUPPORTED_RELATED_FOLDS.has(rows.fold)) {
+                if (!Z3_SUPPORTED_RELATED_FOLDS.has(rows.fold.id)) {
                   unsupported.push({
                     path: at,
                     kind: 'unsupported-node',
-                    detail: `Rows fold "${rows.fold}" over Related is not supported by Z3 lowering`,
+                    detail: `Rows fold "${rows.fold.id}" over Related is not supported by Z3 lowering`,
                   })
                 }
               },

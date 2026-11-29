@@ -26,6 +26,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/divRem.ts` | kernel |
 | `ops/eq.ts` | kernel |
 | `ops/eval.ts` | kernel |
+| `ops/folds.ts` | kernel |
 | `ops/format.ts` | kernel |
 | `ops/integerTerm.ts` | kernel |
 | `ops/judge.ts` | kernel |
@@ -41,7 +42,6 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/reads.ts` | kernel |
 | `ops/residualize.ts` | kernel |
 | `ops/rows.ts` | kernel |
-| `ops/rowsReading.ts` | kernel |
 | `ops/sameAnswer.ts` | kernel |
 | `ops/set.ts` | kernel |
 | `ops/str.ts` | kernel |
@@ -69,6 +69,7 @@ Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor 
 - Namespaces `Arr`, `Bool`, `Eq`, `Expr`, `Node`, `Null`, `Num`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
 - Types `CommuteCondition`, `Direction`, `Domain`, `EnvOf`, `Expression`, `FoldProperties`, `IdempotentCondition`, `NoSupplied`, `OpProperties`, `PathAccessor`, `SchemaOf`, `Side`, `TransitionDef`, `WayOfWriting`, `WriteProperties`.
 - Values `addWrites`, `combineWrites`, `foldProperties`, `foldPropertiesOf`, `opProperties`, `reduceProperties`, `setWrites`, `writeProperties`.
+- The ten folds a `Rows` node holds (`Node.Fold`, row 30): `anyFold`, `everyFold`, `countFold`, `sumFold`, `minFold`, `maxFold`, `reduceFold`, `findFold`, `keepFold`, `patchFold`. Each holds its id and its own reading, so a page carries the folds it builds; they are exported here and not from `/build`, because `.` already carries every fold's code through `Arr`.
 
 The generated list shows the export kinds for both entries. A namespace export makes the names exported by its module available under that namespace. [Root exports](./inventory.generated.md#doeixdmetakit) · [Build exports](./inventory.generated.md#doeixdmetakitbuild)
 
@@ -102,7 +103,6 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |
 | `reduceProperties` | base | A `reduce` fold's properties from its operation's claims, under the rewrite policy (decision 46); in `ops/` so a page maintaining a reduce reaches the claim gate without the property table. |
 | `residualizeNode` | base | Simplifies a node using known inputs and preserves what remains to evaluate. |
-| `rows` | base | Builds a `Rows` node carrying the reference evaluation and judgement reading. |
 | `sameAnswer` | base | Compares two reference answers, including refusals by reason. |
 | `settleNode` | base | Reports whether partial evaluation settled a node's value. |
 | `toNode` | base | Extracts an expression's node or constructs a literal node. |
@@ -178,6 +178,7 @@ Entry source [src/index.ts](../src/index.ts).
 | `WayOfWriting` | Kernel | names the supported write shapes | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from the supported Transition write variants |
 | `WriteProperties` | Kernel | describes commute and idempotence claims for a write shape | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, declared write-law vocabulary |
 | `addWrites` | Kernel | publishes the guarded commutation law for add | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from numeric addition laws and the integer range condition |
+| `anyFold`, `everyFold`, `countFold`, `sumFold`, `minFold`, `maxFold`, `reduceFold`, `findFold`, `keepFold`, `patchFold` | Kernel | the folds a `Rows` node holds, each its id with its reference evaluation and partial judgement | 1 · [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts) | No | No, the reference reading of each fold |
 | `combineWrites` | Kernel | publishes laws conditional on the combining operation | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, write-law declaration |
 | `foldProperties` | Kernel | collects the declared laws of built-in folds | 0 | No | Yes, partly from the underlying operation laws plus fold-specific facts |
 | `foldPropertiesOf` | Kernel | looks up built-in laws or reads custom reduce claims | 0 | No | Yes, from foldProperties and reduceProperties |
@@ -294,7 +295,6 @@ Entry source [src/build.ts](../src/build.ts).
 | `normalizeRead` | Kernel | reads `-0` as `0` as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
 | `residualizeNode` | Kernel | substitutes known inputs and applies permitted rewrites | 1 · [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts) | No | Yes, from the node evaluator, operator laws and substitutions |
-| `rows` | Kernel | builds a `Rows` node carrying the reference evaluation and judgement reading | 1 · [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts) | No | Yes, from Node.Rows and the reference RowsReading |
 | `settleNode` | Kernel | evaluates known parts and reports what leaves the rest open | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from partial evaluation and remaining node reads |
 | `toNode` | Kernel | converts a literal or expression to a raw node | 0 | No | Yes, from isExpr and the literal node constructor |
 | `wrap` | Kernel | gives a raw node the typed expression wrapper | 7 · [packages/entity/src/context.ts](../../../packages/entity/src/context.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/value.ts](../../../packages/entity/src/expr/value.ts), [packages/guard/src/check.ts](../../../packages/guard/src/check.ts), [packages/remote-drizzle/src/compile.ts](../../../packages/remote-drizzle/src/compile.ts), [packages/remote-drizzle/src/index.ts](../../../packages/remote-drizzle/src/index.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts) | No | Yes, from Path.ExprTypeId and the expression shape |

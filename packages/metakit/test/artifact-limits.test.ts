@@ -5,7 +5,7 @@ import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import { wrap } from '../src/ops/core.js'
 import { addOp } from '../src/ops/num.js'
-import { rows } from '../src/ops/rowsReading.js'
+import { countFold } from '../src/ops/folds.js'
 
 const wire = (
   node: Artifact.PortableNode,
@@ -116,8 +116,8 @@ const stringFixtures: ReadonlyArray<{
   },
   {
     name: 'relation name',
-    node: rows({
-      fold: 'count',
+    node: Node.Rows({
+      fold: countFold,
       over: Node.RowsOver.Related({ of: zero, relation: long }),
       where: Option.none(),
       value: Option.none(),

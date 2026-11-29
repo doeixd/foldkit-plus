@@ -47,7 +47,7 @@ export const isIntegerTerm = (node: Node.Node): boolean =>
       cases.every(([, branch]) => isIntegerTerm(branch)) &&
       Option.match(otherwise, { onNone: () => true, onSome: isIntegerTerm }),
     Opaque: () => false,
-    Rows: ({ fold, value }) =>
+    Rows: ({ fold: { id: fold }, value }) =>
       fold === 'count' ||
       ((fold === 'sum' || fold === 'min' || fold === 'max') &&
         Option.exists(value, each => isIntegerTerm(each) || isIntegerLiteral(each))),
@@ -76,7 +76,7 @@ export const isAlwaysInteger = (node: Node.Node): boolean =>
       cases.every(([, branch]) => isAlwaysInteger(branch)) &&
       Option.match(otherwise, { onNone: () => true, onSome: isAlwaysInteger }),
     Opaque: () => false,
-    Rows: ({ fold, value }) =>
+    Rows: ({ fold: { id: fold }, value }) =>
       fold === 'count' ||
       ((fold === 'sum' || fold === 'min' || fold === 'max') &&
         Option.exists(value, isAlwaysInteger)),

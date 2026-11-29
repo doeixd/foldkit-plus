@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import * as Text from '../src/domain/text.js'
 import { evalNode } from '../src/ops/eval.js'
 import { cannotRefuse } from '../src/ops/kind.js'
-import { rows as rowsNode } from '../src/ops/rowsReading.js'
+import { folds } from '../src/ops/folds.js'
 
 const Item = Schema.Struct({
   x: Schema.Int,
@@ -39,8 +39,8 @@ const related = Node.RowsOver.Related({
   relation: 'rel',
 })
 const rows = (fold: Node.RowsFold, over: Node.RowsOver, where?: Node.Node): Node.Node =>
-  rowsNode({
-    fold,
+  Node.Rows({
+    fold: folds[fold],
     over,
     where: Option.fromUndefinedOr(where),
     value: Option.none(),

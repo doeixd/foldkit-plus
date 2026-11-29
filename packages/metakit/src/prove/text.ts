@@ -94,12 +94,12 @@ export const textReading = (kit: TextKit) => {
       },
       Opaque: opaqueNode => flagVar(`nul:${Node.key(opaqueNode)}`),
       Rows: rows =>
-        rows.fold === 'count' ||
-        rows.fold === 'any' ||
-        rows.fold === 'every' ||
-        rows.fold === 'sum' ||
-        rows.fold === 'min' ||
-        rows.fold === 'max'
+        rows.fold.id === 'count' ||
+        rows.fold.id === 'any' ||
+        rows.fold.id === 'every' ||
+        rows.fold.id === 'sum' ||
+        rows.fold.id === 'min' ||
+        rows.fold.id === 'max'
           ? never
           : flagVar(`nul:${Node.key(rows)}`),
     })

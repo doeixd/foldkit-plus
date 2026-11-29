@@ -38,7 +38,7 @@ export default [
     name: 'Rows.sum drops safe-integer range check on integer totals',
     edits: [
       {
-        file: '../src/ops/rows.ts',
+        file: '../src/ops/folds.ts',
         find: 'return exact <= BigInt(Number.MAX_SAFE_INTEGER) && exact >= BigInt(-Number.MAX_SAFE_INTEGER)',
         replace: 'return true',
       },

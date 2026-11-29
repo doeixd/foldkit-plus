@@ -2,6 +2,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { rulesOfExact, type UnreadCheck } from './expr.js'
 import * as Node from './node.js'
 import { bodyOf, rowsOver } from './ops/arr.js'
+import { everyFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
 import { toNode, wrap } from './ops/core.js'
 import { remOp } from './ops/divRem.js'
@@ -141,7 +142,7 @@ const nodeFitsType = (node: Node.Node, kind: ValueType): boolean =>
       cases.every(([, arm]) => nodeFitsType(arm, kind)) &&
       Option.match(otherwise, { onNone: () => true, onSome: arm => nodeFitsType(arm, kind) }),
     Opaque: () => false,
-    Rows: ({ fold, op }) => {
+    Rows: ({ fold: { id: fold }, op }) => {
       switch (kind) {
         case 'string':
           return fold === 'reduce' && op?.returns === 'text'
@@ -298,7 +299,7 @@ const shapeConditions = (
         'Schema array guard',
         binder,
       )
-      return [rowsOver('every', target, { binder, where })]
+      return [rowsOver(everyFold, target, { binder, where })]
     }
   }
   const inner = optionInner(ast)
