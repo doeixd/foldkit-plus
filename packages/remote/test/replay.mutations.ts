@@ -104,4 +104,26 @@ export default [
     ],
     tests: ['packages/remote/test/combineReplayModel.test.ts'],
   },
+  {
+    name: 'the store reads see shows a pending combine without the domain implementations',
+    edits: [
+      {
+        file: '../src/capability.ts',
+        find: 'Option.getOrUndefined(capabilities.replay)?.foreign',
+        replace: 'undefined',
+      },
+    ],
+    tests: ['packages/remote/test/combineReplayModel.test.ts'],
+  },
+  {
+    name: 'Remote.at binds a domain without its replay',
+    edits: [
+      {
+        file: '../src/remote.ts',
+        find: 'Option.fromUndefinedOr(options.operators), options.replay)',
+        replace: 'Option.fromUndefinedOr(options.operators))',
+      },
+    ],
+    tests: ['packages/remote/test/combineReplayModel.test.ts'],
+  },
 ]

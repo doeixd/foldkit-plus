@@ -434,7 +434,8 @@ export const define = defineRemote
  * registered entity names are carried on the returned value, so `Remote.select`
  * rejects a selection for an entity this domain never declared. `operators`
  * is the client's table, which a pending computed assignment is predicted by
- * (`Operators.kernel` when not given), as `Remote.make`'s is.
+ * (`Operators.kernel` when not given), and `replay` what replays a pending
+ * `combine`, as `Remote.make`'s are.
  */
 export const at = <
   AppModel,
@@ -445,9 +446,12 @@ export const at = <
 >(
   definition: RemoteDescriptor<Entities, Queries, Mutations>,
   store: ModelRef<AppModel, Store>,
-  options: { readonly operators?: MemoryOperators | undefined } = {},
+  options: {
+    readonly operators?: MemoryOperators | undefined
+    readonly replay?: ReplayOptions | undefined
+  } = {},
 ): BoundRemote<AppModel, Store, EntityName<Entities[number]>> =>
-  bindRemote(definition, store, Option.fromUndefinedOr(options.operators))
+  bindRemote(definition, store, Option.fromUndefinedOr(options.operators), options.replay)
 
 /**
  * The resume part for this domain, for `foldkit-ssr`'s `SSR.plan({ parts })`:
@@ -1289,7 +1293,7 @@ const bindDomain = <
     const filtered = (over === undefined ? undefined : definition.registry.filtered.get(over)) ?? []
     return Option.some({ descriptor, encoded, filtered })
   }
-  const lists: Lists = { queryOf, operators }
+  const lists: Lists = { queryOf, operators, foreign: options.replay?.foreign }
   /** The edges a loaded list shows, its pending edits and inserts placed. */
   const shownEdges = (
     remote: RemoteModel,

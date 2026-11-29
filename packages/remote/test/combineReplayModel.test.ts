@@ -42,8 +42,11 @@ const make = (options: { readonly replay?: ReplayOptions }) =>
     ...options,
   })
 
-/** r1 held at 1; a write ORs 4 into it; another writer's 3 lands; the server answers the write with `answer`. */
-const settled = (data: ReturnType<typeof make>, answer: number): Model => {
+/**
+ * r1 held at 1; a write ORs 4 into it; another writer's 3 lands; the server
+ * answers the write with `answer`, unless `answer` is none (it is pending).
+ */
+const run = (data: ReturnType<typeof make>, answer?: number, newer = true): Model => {
   type Step = Parameters<typeof data.reduce>[1]
   const read = (granted: number, revision: number): Step => ({
     _tag: 'ReadReceived',
@@ -68,18 +71,27 @@ const settled = (data: ReturnType<typeof make>, answer: number): Model => {
         },
       ],
     },
-    read(3, 2),
-    {
-      _tag: 'MutationSucceeded',
-      requestId: 'req-1',
-      entities: [{ entity: 'Role', id: 'r1', values: { granted: answer }, revision: 3 }],
-      now: 2,
-    },
+    ...(newer ? [read(3, 2)] : []),
+    ...(answer === undefined
+      ? []
+      : [
+          {
+            _tag: 'MutationSucceeded' as const,
+            requestId: 'req-1',
+            entities: [{ entity: 'Role', id: 'r1', values: { granted: answer }, revision: 3 }],
+            now: 2,
+          },
+        ]),
   ]
   return steps.reduce<Model>((model, step) => data.reduce(model, step), { remote: Remote.initial })
 }
 
+const settled = (data: ReturnType<typeof make>, answer: number): Model => run(data, answer)
+
 const staleFields = (model: Model) => [...(model.remote.entities['Role:r1']?.stale ?? [])]
+
+const shown = (data: ReturnType<typeof make>) =>
+  Remote.storeOf(data, run(data, undefined, false))['Role:r1']?.values['granted']
 
 describe('A pending combine settled by the Model', () => {
   it('is replayed over the newer value, so an answer equal to it is not read again', () => {
@@ -94,5 +106,26 @@ describe('A pending combine settled by the Model', () => {
 
   it('is read again when the domain was given no implementations', () => {
     expect(staleFields(settled(make({}), 7))).toEqual(['granted'])
+  })
+})
+
+describe('A pending combine shown by the Model', () => {
+  it('reads as the operation applied to the newer value, when the domain holds its implementation', () => {
+    expect(shown(make({ replay }))).toBe(5)
+  })
+
+  it('reads as the held value when it does not', () => {
+    expect(shown(make({}))).toBe(1)
+  })
+
+  it('is shown through Remote.at as well', () => {
+    const data = Remote.at(
+      Remote.define({ entities: [Role], mutations: [Grant] }),
+      App.model.remote,
+      { replay },
+    )
+    expect(
+      Remote.storeOf(data, run(make({ replay }), undefined, false))['Role:r1']?.values['granted'],
+    ).toBe(5)
   })
 })

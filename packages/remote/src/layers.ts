@@ -9,7 +9,7 @@ import type { ExprContext, MemoryOperators } from 'foldkit-entity'
 import type { Capabilities, Install, LayerCapability, Lists } from './capability.js'
 import { items, type Connection, type Edge } from './connection.js'
 import type { Kept } from './kept.js'
-import { replayOver, settleReplayed } from './replay.js'
+import { replayOver, settleReplayed, type ReplayForeign } from './replay.js'
 import { changesOf, readsThrough, rejudged } from './impact.js'
 import { memoRead } from './memo.js'
 import {
@@ -39,9 +39,10 @@ import { wholeListsOf } from './whole.js'
 // every overlay (a live insert, a page pruning one) that no layer is part of.
 // By the client's table, then the layers, then the kept values, then the store: a
 // prediction depends on all four.
+const noForeign = {}
 const visibleStores = new WeakMap<
   MemoryOperators,
-  WeakMap<object, WeakMap<Kept, WeakMap<EntityStore, EntityStore>>>
+  WeakMap<object, WeakMap<object, WeakMap<Kept, WeakMap<EntityStore, EntityStore>>>>
 >()
 
 const visibleStoreOf = (
@@ -49,11 +50,17 @@ const visibleStoreOf = (
   optimistic: OptimisticState,
   kept: Kept,
   operators: MemoryOperators,
+  foreign?: ReplayForeign,
 ): EntityStore => {
-  let byLayers = visibleStores.get(operators)
+  let byForeign = visibleStores.get(operators)
+  if (byForeign === undefined) {
+    byForeign = new WeakMap()
+    visibleStores.set(operators, byForeign)
+  }
+  let byLayers = byForeign.get(foreign ?? noForeign)
   if (byLayers === undefined) {
     byLayers = new WeakMap()
-    visibleStores.set(operators, byLayers)
+    byForeign.set(foreign ?? noForeign, byLayers)
   }
   let byKept = byLayers.get(optimistic.layers)
   if (byKept === undefined) {
@@ -67,7 +74,7 @@ const visibleStoreOf = (
   }
   let visible = byStore.get(entities)
   if (visible === undefined) {
-    visible = visibleStore(entities, optimistic, kept, operators)
+    visible = visibleStore(entities, optimistic, kept, operators, foreign)
     byStore.set(entities, visible)
   }
   return visible
@@ -121,17 +128,17 @@ const pendingPlaced = (
   const operators = tableOf(lists.operators)
   // Two domains may read one Model with different tables, so the table is a scope too.
   return memoRead(
-    [pages, layers, kept, entities, connections, operators],
+    [pages, layers, kept, entities, connections, operators, lists.foreign ?? noForeign],
     `placed:${identity}`,
     () => {
       const changes = changesOf(
         {
-          entities: resolvedPatches(entities, optimistic, kept, operators),
+          entities: resolvedPatches(entities, optimistic, kept, operators, lists.foreign),
           deleted: layers.flatMap(layer => layer.deletes),
         },
         entities,
       )
-      const store = visibleStoreOf(entities, optimistic, kept, operators)
+      const store = visibleStoreOf(entities, optimistic, kept, operators, lists.foreign)
       const context = layersContext(layers)
       const placed = placedHeld(lists, identity, pages, changes, store, context)
       // A layer writing what the body reads through other rows may move any row of the list.
@@ -178,7 +185,7 @@ const insertsPlaced = (
 ): { readonly pages: Connection; readonly overlays: ReadonlyArray<ConnectionOverlay> } => {
   const { overlays } = optimistic
   const operators = tableOf(lists.operators)
-  const store = visibleStoreOf(entities, optimistic, kept, operators)
+  const store = visibleStoreOf(entities, optimistic, kept, operators, lists.foreign)
   return memoRead([pages, overlays, store], `inserted:${identity}`, () => {
     const query = lists.queryOf(identity)
     const body = Option.isSome(query) ? query.value.descriptor.body : undefined
@@ -259,8 +266,8 @@ const shown = (
 }
 
 export const layers: LayerCapability = {
-  visible: (entities, optimistic, kept, operators) =>
-    visibleStoreOf(entities, optimistic, kept, tableOf(operators)),
+  visible: (entities, optimistic, kept, operators, foreign) =>
+    visibleStoreOf(entities, optimistic, kept, tableOf(operators), foreign),
   planned: plannedStoreOf,
   requestOnly: heldOnlyByRequests,
   gone: goneIn,

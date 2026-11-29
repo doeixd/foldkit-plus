@@ -24,7 +24,7 @@ import type {
 } from './index.js'
 import type { applyConnectionEvent, applyEntityEvent, awaitEchoes } from './liveEvents.js'
 import type { Kept } from './kept.js'
-import type { ReplayOptions, settleReplayed } from './replay.js'
+import type { ReplayForeign, ReplayOptions, settleReplayed } from './replay.js'
 import type { LiveEvent } from './liveState.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { MutationAnswer, MutationState, NormalizedPatch } from './ledger.js'
@@ -99,6 +99,8 @@ export interface Lists {
   readonly queryOf: (identity: string) => Option.Option<ListQuery>
   /** The table the domain was given, which what judges a body resolves (`tableOf`). */
   readonly operators: Option.Option<MemoryOperators>
+  /** The page's implementations a pending `combine` is shown through (`Remote.make`'s `replay`). */
+  readonly foreign?: ReplayForeign | undefined
 }
 
 /** The layer capability: what shows pending layers and overlays, and keeps them. */
@@ -109,6 +111,7 @@ export interface LayerCapability {
     optimistic: OptimisticState,
     kept: Kept,
     operators: Option.Option<MemoryOperators>,
+    foreign?: ReplayForeign | undefined,
   ) => EntityStore
   /** The store a read plans over (`plannedStore`). */
   readonly planned: (
@@ -380,7 +383,13 @@ export const visibleOf = (
 ): EntityStore =>
   optimistic.layers.length === 0
     ? entities
-    : layersIn(capabilities).visible(entities, optimistic, kept, operators)
+    : layersIn(capabilities).visible(
+        entities,
+        optimistic,
+        kept,
+        operators,
+        Option.getOrUndefined(capabilities.replay)?.foreign,
+      )
 
 /** The store a read plans over, from the one it sees. */
 export const plannedOf = (
