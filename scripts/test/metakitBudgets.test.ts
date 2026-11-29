@@ -1,0 +1,170 @@
+// @vitest-environment node
+/**
+ * Byte budgets for `@doeixd/metakit` (plan W3 step 8), set from measurements of 2026-11-29.
+ * A page is built the way `publishedBuild.test.ts` builds one: the package with its own
+ * `tsdown.config.ts`, then a minified `vite` build of a page against that `dist`, so the bytes
+ * include the `effect` code the entry keeps. Each figure is the brotli size of every chunk the
+ * page writes. `z3-solver` and `drizzle-orm` stay external (peers a page never ships), so the
+ * `prove`, `drizzle` and `sql` rows are what metakit adds on top of them.
+ */
+import { rmSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { brotliCompressSync } from 'node:zlib'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { build as buildPage } from 'vite'
+import { buildPublished, packages, scratchIn } from './pageBuild.js'
+
+type Manifest = { readonly exports: Record<string, { readonly import: string }> }
+
+const manifest: Manifest = JSON.parse(
+  readFileSync(join(packages, 'metakit', 'package.json'), 'utf8'),
+)
+
+/** Brotli bytes of what a page loads, and each kept module's minified length. */
+const measure = async (root: string, page: string, entry: string) => {
+  writeFileSync(join(root, 'page.ts'), page)
+  const result = await buildPage({
+    configFile: false,
+    logLevel: 'silent',
+    root,
+    resolve: { alias: [{ find: 'pkg', replacement: entry }] },
+    build: {
+      write: false,
+      minify: true,
+      lib: { entry: join(root, 'page.ts'), formats: ['es'], fileName: 'page' },
+      rollupOptions: { external: [/^z3-solver/, /^drizzle-orm/, /^@electric-sql/] },
+    },
+  })
+  const chunks = [result]
+    .flat()
+    .flatMap(built => ('output' in built ? built.output : []))
+    .flatMap(output => (output.type === 'chunk' ? [output] : []))
+  const brotli = chunks.reduce(
+    (sum, chunk) => sum + brotliCompressSync(Buffer.from(chunk.code)).length,
+    0,
+  )
+  const modules = chunks
+    .flatMap(chunk => Object.entries(chunk.modules))
+    .map(([id, module]) => ({ id: id.replaceAll('\\', '/'), length: module.renderedLength }))
+    .sort((a, b) => b.length - a.length)
+  return { brotli, modules }
+}
+
+let root = ''
+let index = ''
+beforeAll(async () => {
+  root = scratchIn('metakit', 'budget-')
+  index = await buildPublished('metakit', root)
+}, 240_000)
+afterAll(() => {
+  if (root !== '') rmSync(root, { recursive: true, force: true })
+})
+
+/**
+ * Brotli bytes a page pays for `export * from '@doeixd/metakit/<entry>'`: every export of the
+ * entry kept, with its `effect` code. Raise one only after saying what the growth bought.
+ * Each ceiling is the measurement plus 3%, rounded up to the next 100 bytes; the measurements
+ * moved by up to 50 bytes between two runs while sources changed, so no margin is smaller.
+ */
+const ceilings: Record<string, number> = {
+  // 51,330 bytes measured on 2026-11-29.
+  '.': 52900,
+  // 44,030 bytes measured on 2026-11-29.
+  './abstract': 45400,
+  // 31,229 bytes measured on 2026-11-29.
+  './domain': 32200,
+  // 16,133 bytes measured on 2026-11-29.
+  './aggregates': 16700,
+  // 41,701 bytes measured on 2026-11-29.
+  './aggregates/sql': 43000,
+  // 40,295 bytes measured on 2026-11-29.
+  './artifact': 41600,
+  // 43,231 bytes measured on 2026-11-29.
+  './drizzle': 44600,
+  // 39,765 bytes measured on 2026-11-29.
+  './fn': 41000,
+  // 41,146 bytes measured on 2026-11-29.
+  './machine': 42400,
+  // 28,039 bytes measured on 2026-11-29.
+  './inspect': 28900,
+  // 48,302 bytes measured on 2026-11-29.
+  './interpreter': 49800,
+  // 33,711 bytes measured on 2026-11-29.
+  './graph': 34800,
+  // 3,365 bytes measured on 2026-11-29.
+  './graph/match': 3500,
+  // 32,048 bytes measured on 2026-11-29.
+  './graph/prune': 33100,
+  // 40,404 bytes measured on 2026-11-29.
+  './graph/readiness': 41700,
+  // 48,001 bytes measured on 2026-11-29.
+  './policy': 49500,
+  // 30,347 bytes measured on 2026-11-29.
+  './operation': 31300,
+  // 17,126 bytes measured on 2026-11-29.
+  './operation/sql': 17700,
+  // 27,804 bytes measured on 2026-11-29.
+  './language': 28700,
+  // 17,104 bytes measured on 2026-11-29.
+  './language/sql': 17700,
+  // 5,804 bytes measured on 2026-11-29.
+  './store': 6000,
+  // 17,959 bytes measured on 2026-11-29.
+  './store/check': 18500,
+  // 42,707 bytes measured on 2026-11-29.
+  './syntax': 44000,
+  // 54,005 bytes measured on 2026-11-29.
+  './pairs': 55700,
+  // 28,539 bytes measured on 2026-11-29.
+  './temporal': 29400,
+  // 37,910 bytes measured on 2026-11-29.
+  './tooling': 39100,
+  // 43,291 bytes measured on 2026-11-29.
+  './sql': 44600,
+  // 63,996 bytes measured on 2026-11-29.
+  './prove': 66000,
+  // 83,463 bytes measured on 2026-11-29.
+  './conformance': 86000,
+  // 40,171 bytes measured on 2026-11-29.
+  './build': 41400,
+  // 14,965 bytes measured on 2026-11-29.
+  './relation': 15500,
+}
+
+test('every entry in the package manifest has a ceiling, and no ceiling names a missing entry', () => {
+  expect(Object.keys(ceilings).sort()).toEqual(Object.keys(manifest.exports).sort())
+})
+
+test.each(Object.keys(manifest.exports))(
+  'a page reading every export of metakit entry %s stays under its byte ceiling',
+  async subpath => {
+    const file = join(dirname(index), manifest.exports[subpath]!.import.replace('./dist/', ''))
+    const { brotli } = await measure(root, `export * from 'pkg'`, file)
+    expect(brotli).toBeLessThanOrEqual(ceilings[subpath]!)
+  },
+  120_000,
+)
+
+/**
+ * The cold-step floor: what a page loads to decode one stored state with `effect/Schema` and
+ * run one transition with one operator (`Transition.add`). The resume bar is 20 kB
+ * (`metakit-unification-LEDGER.md:481`); 32,133 bytes measured on 2026-11-29 is above it, of
+ * which `effect` (Schema, SchemaAST, the Effect runtime internals) is most and the metakit
+ * kernel the rest. The ceiling holds the floor where it is, not at the bar: row 37 of the plan
+ * decides what follows. The ceiling is the measurement plus 3%, rounded up to the next 100.
+ */
+const coldStepCeiling = 33_100
+
+test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
+  const page = [
+    `import { Schema } from 'effect'`,
+    `import { Transition } from 'pkg'`,
+    `const State = Schema.Struct({ n: Schema.Int })`,
+    `const Add = Transition.make({ state: State, input: Schema.Struct({ by: Schema.Int }), apply: ({ state, input }) => [Transition.add(state.n, input.by)] })`,
+    `export const step = (stored: unknown) => Transition.run(Add, Schema.decodeUnknownSync(State)(stored), { by: 1 })`,
+  ].join('\n')
+  const { brotli, modules } = await measure(root, page, index)
+  expect(modules.some(({ id }) => id.includes('/dist/transition.js'))).toBe(true)
+  expect(modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
+  expect(brotli).toBeLessThanOrEqual(coldStepCeiling)
+}, 120_000)
