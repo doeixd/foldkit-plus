@@ -8,6 +8,101 @@ Each count covers distinct non-test files under `packages/` or `examples/` that 
 
 The run-time state column identifies state such as caches, registries and context bindings. Read-only definitions, indexes constructed once from inputs and work local to one call count as data. The derivation column names building blocks that can reproduce an export's behavior, including internal building blocks.
 
+## The base
+
+The kernel defines typed paths into Effect Schemas, inspectable expressions, guarded transitions, and verdicts for readers that reason about those expressions and transitions. The table lists the source modules that implement them today. [MetaKit plan §5.0](../../../docs/design/metakit-PLAN.md#50-the-base-four-primitives)
+
+| Module under `src` | Membership |
+| --- | --- |
+| `abstract/check.ts` | kernel pending row 33 |
+| `abstract/entail.ts` | kernel pending row 33 |
+| `abstract/fields.ts` | kernel pending row 33 |
+| `abstract/fits.ts` | kernel pending row 33 |
+| `abstract/interval.ts` | kernel pending row 33 |
+| `abstract/lists.ts` | kernel pending row 33 |
+| `abstract/matches.ts` | kernel pending row 33 |
+| `abstract/mulScaled.ts` | kernel pending row 33 |
+| `abstract/normalize.ts` | kernel pending row 33 |
+| `abstract/ops.ts` | kernel pending row 33 |
+| `abstract/rowOf.ts` | kernel pending row 33 |
+| `abstract/state.ts` | kernel pending row 33 |
+| `abstract/support.ts` | kernel pending row 33 |
+| `abstract/unordered.ts` | kernel pending row 33 |
+| `abstract/values.ts` | kernel pending row 33 |
+| `abstract/zone.ts` | kernel pending row 33 |
+| `build.ts` | kernel |
+| `expr.ts` | kernel |
+| `index.ts` | kernel |
+| `node.ts` | kernel |
+| `ops/arr.ts` | kernel |
+| `ops/bool.ts` | kernel |
+| `ops/core.ts` | kernel |
+| `ops/divRem.ts` | kernel |
+| `ops/eq.ts` | kernel |
+| `ops/eval.ts` | kernel |
+| `ops/format.ts` | kernel |
+| `ops/guard.ts` | kernel |
+| `ops/integerTerm.ts` | kernel |
+| `ops/judge.ts` | kernel |
+| `ops/kind.ts` | kernel |
+| `ops/laws.ts` | kernel |
+| `ops/mulScaled.ts` | kernel |
+| `ops/null.ts` | kernel |
+| `ops/num.ts` | kernel |
+| `ops/ord.ts` | kernel |
+| `ops/partial.ts` | kernel |
+| `ops/partialRows.ts` | kernel |
+| `ops/reads.ts` | kernel |
+| `ops/residualize.ts` | kernel |
+| `ops/rows.ts` | kernel |
+| `ops/rowsLoad.ts` | kernel |
+| `ops/rowsReading.ts` | kernel |
+| `ops/set.ts` | kernel |
+| `ops/str.ts` | kernel |
+| `ops/table.ts` | kernel |
+| `ops/textChecks.ts` | kernel |
+| `ops/time.ts` | kernel |
+| `ops/ways.ts` | kernel |
+| `path.ts` | kernel |
+| `properties.ts` | kernel |
+| `transition.ts` | kernel |
+| `transitionLift.ts` | kernel |
+| `transitionLists.ts` | kernel |
+| `transitionOpaque.ts` | kernel pending row 32 |
+| `verdict.ts` | kernel |
+
+Row 32 concerns the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts`. `node.ts` also defines the other expression nodes and stays in the kernel under either outcome. Row 33 covers the interval and zone checker under `abstract/`. [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
+
+`ops/guard.ts` is listed where it lives today. B4 moves these function contract guards into the standard library.
+
+### Names exported by `.`
+
+- Namespaces `Abstract`, `Arr`, `Bool`, `Eq`, `Expr`, `Interval`, `Node`, `Null`, `Num`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
+- Types `CommuteCondition`, `Direction`, `Domain`, `EnvOf`, `Expression`, `FoldProperties`, `IdempotentCondition`, `NoSupplied`, `OpProperties`, `PathAccessor`, `SchemaOf`, `Side`, `TransitionDef`, `WayOfWriting`, `WriteProperties`.
+- Values `ZERO`, `Zone`, `addWrites`, `combineWrites`, `foldProperties`, `foldPropertiesOf`, `opProperties`, `reduceProperties`, `setWrites`, `writeProperties`.
+
+The generated list shows the export kinds for both entries. A namespace export makes the names exported by its module available under that namespace. [Root exports](./inventory.generated.md#doeixdmetakit) · [Build exports](./inventory.generated.md#doeixdmetakitbuild)
+
+### Names exported by `/build`
+
+| Export | Status | Reason |
+| --- | --- | --- |
+| `ExprInput` | base | Types arguments that can become expressions. |
+| `ForeignImplementation` | base | Types a supplied implementation for one foreign operation. |
+| `ForeignImplementations` | base | Types the table a reader receives for foreign calls. |
+| `Settled` | base | Represents the result of partial evaluation, including an unknown result. |
+| `call` | base | Builds a call node and checks the arity of core operations. |
+| `evalNode` | base | Runs the reference expression evaluator. |
+| `fractionBesideInteger` | hook to remove | Exposes a SQL refusal rule for one caller. B4 replaces it with shared term facts. |
+| `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
+| `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
+| `loadRows` | hook to remove | Installs the evaluation and judgement readers in module-level slots. B3 removes the installer. |
+| `readsOfNode` | base | Identifies the paths a node reads. |
+| `residualizeNode` | base | Simplifies a node using known inputs and preserves what remains to evaluate. |
+| `settleNode` | base | Reports whether partial evaluation settled a node's value. |
+| `toNode` | base | Extracts an expression's node or constructs a literal node. |
+| `wrap` | base | Exposes a node as a typed expression. |
+
 ## `@doeixd/metakit`
 
 Entry source [src/index.ts](../src/index.ts).
