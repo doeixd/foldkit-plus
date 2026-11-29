@@ -399,6 +399,10 @@ Issues: every High and Medium entry that is Read or Reported has its issue besid
 | K22 (#676) | Medium | Probed | The prepared interpreter missed two W1 fixes: it returns `-0` where evaluation reads `0` (K11), and its `Match` throws on a BigInt subject where evaluation answers `unmatched` (K13). | Share `normalizeRead` and the safe formatter with the prepared plan; add both to the agreement generator. W2. |
 | K23 (#677) | Medium | Probed | `judge` counts a partial `Schema.Record` read as whole (K9 reads declared keys; a Record declares none): `Eq.is(a, b)` over two Records is `True` from `{ a: { x: 1 }, b: { x: 1 } }`, `false` once `a.y = 2`. | A plain object read against an index-signature Schema is never whole from a partial environment. W2. |
 | K24 (#678) | Medium | Probed | SQL answers where evaluation refuses: an operand past the safe range (`clampSafe` guards results only), NUL text in a SQLite column, NaN in a Postgres column (literals are screened, column values are not). | Guard operands; guard or refuse a comparison over a column whose Schema admits NUL or NaN. W2 or W6. |
+| K25 (#671) | Low | Reported | W1's independent review (comment on #671, 2026-11-28): `Expr.lit` overflows the stack on a cyclic array (the domain check recurses with no seen-set) and misses a bigint inside a plain object. | A seen-set; walk object values. W1 follow-up pass. |
+| K26 (#671) | Low | Reported | The artifact codec does not count object keys against `maxStringLength` (a sibling of K7). | Count keys with the string bound in both directions. W4 step A3. |
+| K27 (#671) | Low | Reported | The artifact codec decodes a `Match` case label holding a NUL, which `Expr.match` refuses at build (decision 19); a decoded tree can then reach a reader the builder would have stopped. | Decode applies the build's label checks. W4 step A3. |
+| K28 (#671) | Low | Reported | A lift through an ancestor `Option` is still refused only at run time: `Path` keeps no record that an ancestor is optional (left over from K14). | Record optionality on the path; refuse at definition time. W3 or W1 follow-up. |
 
 ### 6.2 Toolkit
 
@@ -421,6 +425,8 @@ Issues: every High and Medium entry that is Read or Reported has its issue besid
 | T15 | Low | Probe | `tooling` indexes expressions and transitions only (not a function, an operation or a language); `dependsOn` is hand-written strings; a transition's writes are formatted `state.x` while an expression's reads are probably `x`, so `writes-read-field` may never match. Probe: index a rule over `balance` and a transition that writes it, and ask for the rule's references. | W6. |
 | T16 | Low | Read | `semanticDiff` matches definitions by name (`tooling.ts:661`), so a rename is reported as one removed and one added, and everything downstream is invalidated. Its transitive dependencies are the hand-written `dependsOn` strings of T15. | Match by hash first, then by name; derive references from the definitions (W4 step C5). |
 | T17 | Low | Read | Public API refers to defined things by string (rule 22). `Machine.intent(machine, tag)` takes a tag (`can.ts:72`); `Prove.machine`'s `pin` and `allowUnknown` take tags (`prove/machine.ts:80`); `Language.implement(name, …)` names a table by string (`language.ts:70`); `tooling`'s `dependsOn` is a list of ids. Most are typed by `keyof`, which catches a typo but gives no payload inference and no single place to rename. | W3 step 9: each takes the value (the transition, the definition) or is derived. |
+| T18 (#671) | Low | Reported | `Operation.derived` with an inline `Fn.make(...)` definition and a claim fails to infer its parameters (TS2322: the claim reads "identity needs two arguments"); defining the `Fn` in a `const` first works (W2 composition table, comment on #671). Row 2 of §9.3 changes `derived`'s signature, so recheck after it. | An inference type test with the inline form; fix where the signature allows it. W3. |
+| T19 (#671) | Low | Reported | Verified rewrite evidence applies only where the argument path carries its Schema AST (same comment on #671); an argument built another way gets no rewrite, silently. | Say so in the result of `residualize` (a "not rewritten: no Schema" note), or carry the Schema on the node. W3 or W2 follow-up. |
 | T-ceremony | — | Not compiled | The smallest three-operation integer language with one function and one evaluation is five imports and nine statements, no casts. Lines that exist only because the API demands them: `version: 1` and `nulls: 'strict'` three times each; the family level in both `make` and `implement`; the table name `'js'`; `{ foreign: js }` on every evaluation; `Language.make` itself, since `Operation.implementations` would do. | W3 and W5 measure this and set a budget. |
 
 ### 6.3 Package and documents
@@ -454,6 +460,8 @@ W0 truth ──► W1 kernel ──► W4 contract ──► W6 targets (SQL rep
                                    W9 tooling (needs W3)
 
 W1–W9 ──► W11 build common things ──► W10 full audit ──► release (W8 step 4)
+
+W12 (asks no workstream held; needs W1, W2, W4; item 1 gates stage 2) ──► W10
 ```
 
 - **W11 comes before W10.** Building ordinary software with MetaKit finds what reading it does not: missing features, defects, awkward design. W10 then audits the package as W11 left it. (W11 is numbered after W10 because it was added later; the order is as drawn.)
@@ -600,6 +608,9 @@ Both were checked to exist on this machine (`agy` 1.5.18, `codex-cli` 0.160.0) a
 8. **Set budgets from measurements**: bytes per entry, type instantiations on a representative file, and the ceremony count of the smallest language.
 9. **References, not strings** (rule 22, T17). Sweep every public signature for a parameter or option that names a previously defined thing by string, and for each: take the value instead, or derive it. `machine.transitions.Withdraw` (or the transition value itself) replaces `'Withdraw'` in `intent`, `pin` and `allowUnknown`; an implementations table is a value, not a name; a definition's dependencies come from what it refers to. Add the count of remaining string-named members to the inventory, with the reason for each that stays. Each change gets a type test showing the payload inferred from the reference and the misspelling rejected at its line.
 
+10. **Declaration emit for composed languages** (`#645` acceptance 4, the `#640` class): a consumer project that imports a composed and a restricted `Language`, a derived operation and a `Fn` from another module under `emitDeclarationOnly`, with positive and negative type tests, kept beside `examples/metakit/test/exportExprRules.ts`. Includes T18's inline `Fn.make` case.
+11. **An acyclic import graph as a checked gate** (`#598`, 2026-11-20: extraction last, after the import graph is acyclic and the two bundle guardrails hold). A test that fails on a cycle among `packages/metakit/src` modules or entries; the two guardrails are rules 14 and 15 and step 4.
+
 Breaking changes are acceptable here (the package is 0.x and unpublished), each with a changelog line and a migration note. Deprecate nothing; remove.
 
 *Done when:* the inventory is committed and its generated half is checked in CI; every overlap has a decision and the code matches it; no entry's closure contradicts its comment; no source file exceeds 20,000 characters; Jev has reviewed every public file.
@@ -654,6 +665,8 @@ This is Phase A of [`598-612-metakit-reffect-adapter-PLAN.md`](./598-612-metakit
 
    *Tier:* judgement for the API shape and for `replace`; ordinary for the diagram and tables. *Done when:* the §5.2 dialog compiles with no annotations and no casts; the impossible state is a type error to construct; `Prove.machine` proves the phase-scoped invariant; the diagram and table are generated in a test; every reader either reads `replace` or refuses it by name.
 
+6. **Two languages sharing one derived operation** (`#597`, 2026-11-27: a pricing language and a UI or TEA language over one derived operation, each with its own interpreter), and, in the third-party fixture of step 4, **a signature-compatible but non-commutative implementation** whose counterexample blocks a law-driven rewrite (`#597`, 2026-11-23), so evidence tied to an implementation is shown to matter.
+
 Every place one of these needs a cast, a private import or a repeated signature is a defect in the toolkit, filed and fixed, not worked around in the example.
 
 *Done when:* all four exist under `examples/metakit`, compile without casts, and run in CI; the list of what each exposed is written into the inventory.
@@ -686,7 +699,7 @@ This workstream is the bridge from stage 1 to stage 2: a plan and one measured s
 
 *Needs:* W3 and W5. *Tier:* Sonnet, with a cold-reader pass by an agent with no context.
 
-1. **Standalone documentation** (`#645`, `#649`): the minimal language, adding a second interpreter, composition, supported targets and their limits, progressive adoption from plain Effect Schema. Each to `docs/agents/writing-docs.md`: one page, one job; the first 150 words name the reader's problem; every snippet compiled.
+1. **Standalone documentation** (`#645`, `#649`): the minimal language, adding a second interpreter, composition, supported targets and their limits, progressive adoption from plain Effect Schema, and a lightweight runnable demo or playground of the smallest language (`#649` acceptance 11). Each to `docs/agents/writing-docs.md`: one page, one job; the first 150 words name the reader's problem; every snippet compiled.
 2. **A profile and conformance matrix and a divergence register** (`#649` §5), modelled on Reffect's `native-divergences.md`: per reader, what is equal, what is refused at compile time, what is not yet tested.
 3. **The skill**: row and reference updated, version bumped.
 4. **Release** under the final name, **after W10**. Extraction to its own repository stays last (`#598`, 2026-11-20), after the import graph is acyclic and the bundle guardrails hold.
@@ -698,6 +711,7 @@ This workstream is the bridge from stage 1 to stage 2: a plan and one measured s
 1. **T15**: index functions, operations and languages; derive `dependsOn` from the definitions instead of hand-written strings; settle the path-format probe.
 2. **A CLI** over the index (`#646` P0 lists one; nothing claims it).
 3. **Vite, editor, DevTools, MCP** only after a consumer inside the repository asks for one. `#646`'s own order is diagnostics-only first.
+4. **The rest of `#646`'s P0 and P1, which no step held**: incremental invalidation of the index (a clean rebuild equals an incremental one; a stale snapshot is detected); extraction of definitions from TypeScript source without executing project modules (§3.2 settles "no source transform" for evaluation, not for tooling, so record which reading holds in §9.3); SARIF output and a verification exit policy for the CLI; a tooling extension registry for custom languages; the DevTools protocol; provenance (origin of a reference) kept out of fingerprints, which §5.1 already says for names and positions. Each waits on step 3's rule: a named in-repository consumer.
 
 ### W11. Build common things, and fix what building them shows
 
@@ -716,7 +730,7 @@ W5 builds two small languages to test W3's design. W11 builds the software peopl
 
 ### W10. The full audit
 
-*Needs:* W1–W9 and W11. *Tier:* judgement. This is the last workstream and gates the release.
+*Needs:* W1–W9, W11 and W12. *Tier:* judgement. This is the last workstream and gates the release.
 
 Everything before this fixes what was known. W10 looks for what was not, across the whole package as it then stands, in six dimensions. Each has a method that produces evidence, not an opinion.
 
@@ -752,6 +766,25 @@ Everything before this fixes what was known. W10 looks for what was not, across 
 5. **Record** in `docs/design/metakit-AUDIT.md`: the seed and counts of every generated run, every finding with its fate, every survivor's reason, the before and after of each count, and what was not examined.
 
 *Done when:* the last round finds no High or Medium; the audit document is committed; CI is green. Then, and only then, W8 step 4 (release).
+
+### W12. Asks the issues make that no workstream held
+
+*Needs:* W1, W2 and W4 (§7: no new surface before them). *Tier:* judgement. Added 2026-11-28 by the issue audit (`docs/design/metakit-ISSUES.md`), which found these live asks in `#612`, `#635`, `#598`, `#647`, `#648`, `#649` and `docs/direction.md` with no step. Every item starts as a **design note and an admission under §4.3** (every reader's answer, two consumers, cost, what would remove it), never as code. An item may end as *declined, with the evidence that would reopen it*; that is a result. W12 sits beside W5 and W7 in §7 and is audited by W10 for whatever it builds.
+
+1. **Incremental maintenance of derived values, with stated laws.** `docs/direction.md` names it as the fourth thing the successor needs from MetaKit, and the plan held only three. `packages/remote/src/maintained/` and the deltas in `/aggregates` exist and are not general. Design: per-operator delta rules and the algebra each needs (group, monoid, semilattice: `#598` 2026-11-20), the law `maintain(D(M), delta) = D(apply(M, delta))` (`#635`, 2026-11-26), a fallback to recomputing where no law holds, a cost model, and a differential test of every maintained result against a full recompute on the W1 generator. Evidence kinds stay separate (rule 4). Two consumers: Remote's `maintained/` rebuilt on it, and W7's derived subtotal.
+2. **Footprints.** A transition's reads and writes as *exact*, *must-read*, *may-read* and *unknown*, usable by `/graph` for dependency indexing without running the transition (`#612` body and 2026-11-28). Check what `can.ts`, `graph.ts` and `machine.ts` already compute, then write what is missing.
+3. **Semantic impact of a write on a derived value** (`#612`, 2026-11-28 19:29): classify a write against a derivation as disjoint, preserved, constant, delta, residual, conditional, recompute or unknown, with `preserves`, `delta`, `specialize` and `simplify` as the questions. Also net-zero writes and sequence fusion, which must keep observable commit semantics. It builds on item 1 and on `residualize`.
+4. **A transition algebra.** Independent composition (two steps against one pre-state merge disjoint writes, and reject overlapping writes unless an explicit order is given; disjoint writes alone do not prove commutativity, so read and write interference counts), sequential composition, and choice (§5.2's `choose`). Construction-time failure for overlapping writes inside one arm (`#612` body §3). A type test that rejects an overlapping write at its line. Relates to K3, K14 and `Transition.commutes`.
+5. **Typestate on `Transition`.** A transition indexed by the phase it leaves and the phase it enters, and a per-phase vocabulary of available intents (`#612`, 2026-11-28 15:05, its stages A and C). It extends W5 step 5 and waits for its stage 2.
+6. **Lawful focus.** Whether a writable path needs lens and traversal laws, with absence semantics for optional and keyed focus, and what `Transition.lift` through an `Option` must say (K3, K14, K28). Decide in §9.3 whether a law table is worth it.
+7. **Hygienic sharing.** `Expr.let` or equivalent and scope fixtures (`#648` #4 landed binders for `Rows` and `Fn` only; `#647` §4). Decide whether `Fn` inlining already gives sharing.
+8. **The authoring list of `#647` after P1**: `Syntax.fromSchema`, generator-driven authoring, interpreter visitors and folds, shrinking and generated programs in `testLanguage`, an embed-and-adapt relationship between languages, more example languages (query, workflow). Each is built only if W5's languages need it, else declined with its reason.
+9. **A composed lowering pipeline with provenance, and support reports** (`#649` acceptance 5 and 6, its §6): one composed lowering that says which stage refused and where a term came from, and a `supports` report per reader (unsupported, unknown, evidence). W4 A2 is the profile half.
+10. **Traces and read traces** (`#648` #9, P2): which branch an evaluation took and which paths it read, for explanation. Budgets landed for `Fn.iterate` only.
+11. **Migration as a transition** (`#598`, 2026-11-20): a stored-data migration written as a transition and checked by the prover from the old invariant to the new, and the pre-flight SQL. Needs Entity's upcasters; a design note decides whether it is MetaKit's.
+12. **The abstract-interpretation proposals of `#598`'s 2026-11-20 comments**, each built, declined or already present (`abstract/zone.ts` exists): Galois soundness conformance, a bounded fixed-point loop, blame on `Top`, witness shrinking, vacuity cores. §9.3 row 27.
+
+*Done when:* each item has a design note, an admission decision in §9.3 and either its code with the usual tests and mutations or a recorded decline. Item 1 is the only one `docs/direction.md` makes a gate for stage 2.
 
 ---
 
@@ -815,6 +848,11 @@ Decisions the plan already knows it will need. Each is decided by §9.1 when its
 | 23 | T4: how the caller's implementations reach child evaluation in `Machine.each` | W2 | **decided 2026-11-28 (Fable): `Opaque.run(env, foreign)`.** Every reader that runs an opaque passes the table it holds (six call sites); `Machine.each` hands it to the child guard, emits and step. The rewrite policy needs no route: evaluation rewrites nothing. A refused child guard is returned, not read as no match. Rejected: an `Each` node kind (§4.3; every reader); closing over options at dispatch (`Transition.step` and `can` on a lifted transition never pass through dispatch). Would change it: a second thing an opaque needs, which makes the parameter a record. |
 | 24 | How SQL keeps rule 1 where an operator reads NULL as a value (W2 review finding 1) | W2 | **decided 2026-11-28 (Fable): refuse by name, by polarity.** Lowering carries how a result is observed (`truth`, `falsity`, `value`); an operand that may refuse (`!cannotRefuse`) under a position that reads its NULL is `SqlUnsupportedError`: `null.coalesce`, `null.isNull`, `eq.is`, `eq.isNot`, `eq.in`; `bool.or` outside `falsity`, `bool.and` outside `truth`; the subject of a `Match` with a fallback; an `any`/`every` test outside `truth`; the test and value of every other fold. A contract guard lowers as `CASE WHEN cond THEN body END`, its condition in `truth`. Probe (`node:sqlite`, `n*n` refused at 1e8): `or(big, n>0)`, `not and(big, n<0)`, `coalesce(big, true)` and a fallback `Match` select the row; `and(big, n<0)`, `not or`, `when(big, …)` do not. Rejected: documenting the exceptions (a reader answering where the reference refuses); a (value, refused) pair for every term (every operator, both dialects, both renderers). Would change it: a real filter blocked, which justifies a refusal predicate at absorbing positions only. The `SET` position is K21 (#675). |
 | 24a | Decision 24 blocked real filters | W2 | **amended 2026-11-28 (coordinator, by row 24's own "would change it").** Building row 24 refused `or(tag == 'x', rank == 2)` over a plain `Schema.String` and `Schema.Number` (decision 19: NUL text on SQLite, NaN on Postgres may refuse), which is the commonest filter there is (`packages/entity/src/conformance` and four `remote-drizzle` test files). So: where SQL can state when an operand is refused, lowering computes that condition (`refusedSql(node)`: a NUL text column on SQLite, a NaN number column on Postgres, an operand or result past ±(2^53−1), a contract guard's failed condition, propagated through strict operators) and wraps the absorbing operator as `CASE WHEN <refused> THEN NULL ELSE <expr> END`, so the NULL above it is a refusal again; only where no such condition exists (a custom operation, an opaque term) does row 24's refusal by name stand. The polarity exemptions stay (no wrap needed under `and` in `truth`, `or` in `falsity`). |
+| 25 | Does an expression ever read a clock (`time.today`, `time.now`, which `#601` lists)? §1 says no clock inside an operation, and calendar arithmetic exists on dates; so the question is whether "today" is an operator, or always a value the caller supplies as a field. Blocks closing `#601` | `#601` audit, W12 | open |
+| 26 | Is incremental maintenance a kernel concern (delta rules beside the operators' reader tables) or a standard-library one (`/aggregates` extended, with laws declared per operation); and does Remote's `maintained/` move onto it | W12 step 1 | open |
+| 27 | Which of `#598`'s 2026-11-20 abstract-interpretation proposals are built, declined or already present (Galois soundness conformance, a bounded fixed-point loop, group and semilattice tags on aggregates, blame on `Top`, witness shrinking, vacuity cores) | W12 step 12 | open |
+| 28 | Do overlapping writes inside one transition fail at construction (`#612` body §3), or only where a guard cannot separate them; and what is the sequencing form (`#612`, 2026-11-28) | W12 step 4 | open |
+| 29 | Do the tooling items of `#646` that read TypeScript source (extraction without executing modules) conflict with §3.2's "no source transform", which concerns evaluation only | W9 step 4 | open |
 
 ---
 
@@ -832,6 +870,18 @@ Decisions the plan already knows it will need. Each is decided by §9.1 when its
 | `#598` | It is the umbrella; close it last, when the others have |
 | `#612`, `#635`, `#637`, `#643` | Stage 2 (`docs/direction.md`). W7 writes their plan and one measured slice; they are not closed by this plan |
 | `#644` | No longer the path. Close it, or narrow it to an optional interoperability adapter (§9.3 row 14). The maintainer's to post |
+| `#673` | The tracking issue of this plan and of W0. Closes when W0's "done when" holds (CI green, one operator count held by a test, every old plan marked, every High and Medium defect filed) and W0 step 7 (the rename) is in; the plan itself stays open work in W1 onward |
+| `#650`–`#657`, `#661`–`#670`, `#672`, `#674`, `#676`–`#678` | Each is one ledger entry (K1–K8, T1–T12, K19, K20, K22–K24). Per §8's status tables the fix landed with a test and a killed mutation: close each after reading its commit (the Id beside each issue in §6 names its row) |
+| `#658`, `#659`, `#660` | K16, K17, K18: W4 steps C1–C3, with their golden-hash test (C7) |
+| `#675` | K21: W6 (writes must not store a value evaluation refuses) |
+| `#671` | The Low entries: K10–K15 are fixed (`a22d54725`); K25–K28, T14–T19 stay. Closes when each is fixed, struck or moved to a W3/W4/W12 step |
+| `#645` (addition) | Its acceptance 4 (declaration emit of composed languages) is W3 step 10 |
+| `#612`, `#635`, `#636`, `#637`, `#643` | As above; the stage-1 asks they make are W12 (items 1–6, 9, 10) and W5 step 5; their runtime asks are stage 2 |
+| `#598` | Its live stage-1 asks are W3 step 11, W12 items 11–12, W8 step 4; close last |
+| `#597` | Adds W5 step 6 (two languages sharing a derived operation; a non-commutative implementation blocks a rewrite) |
+| `#601` | The operations it lists exist; closes when §9.3 row 25 (the clock) is decided |
+| `#646`, `#647`, `#648`, `#649` | Their remainders beyond the rows above are W9 step 4, W12 items 7–10, and W8 step 1 (a demo) |
+| `#600`, `#580`, `#581`, `#606`, `#607`, `#679`, `#480`, `#634`, `#376`, `#148`, `#149` | Not MetaKit's: Entity, Remote, Surface, mixins or the successor runtime (stage 2). `#600` has MetaKit items already landed (its prover pass); the rest is Entity and Remote. The plan does not close them |
 
 ---
 
@@ -840,4 +890,5 @@ Decisions the plan already knows it will need. Each is decided by §9.1 when its
 - **Design notes read whole** (by research agents, each reporting line ranges): `metakit-unification-PLAN.md`, `-LEDGER.md`, `-HANDOFF.md`, `metakit-phases-2-6-PLAN.md`, `metakit-kernel-convergence-DESIGN.md`, `metakit-phase-6-DESIGN.md`, `478-479-483-185-64-expr-contracts-DESIGN.md`, `601-expression-standard-library-DESIGN.md`, `metakit-checked-operations-DESIGN.md`, `metakit-declared-update-DESIGN.md`, `metakit-fn-PLAN.md`, `effect-integration-PLAN.md`, the five `*-REVIEW.md` files, `metakit-next-slice-PLAN.md`, and `packages/metakit/README.md` and `docs/`.
 - **Issues read whole, body and comments:** open `#597`, `#598`, `#612`, `#635`, `#637`, `#643`–`#649`; closed `#611`, `#613`–`#633`, `#638`–`#642`; referenced `#479`, `#480`, `#579`, `#580`, `#600`, `#601`, `#607`, `#629`, `#634`, `#636`; PR `#610`.
 - **Code:** a package inventory (entries, exports, closures, consumers, tests, mutation specs) by reading and grep; two independent reviews, one of the kernel and one of the toolkit layer, each tracing its findings in the source. The entries marked **Read** in §6 were re-read for this plan.
-- **Not done:** no test, build, typecheck or probe was run. The inventory's closure sizes include type-only imports and overstate what a bundle keeps. Reffect was read at `origin/master` `c3be420`; Effect UI's documentation was read in part for `docs/direction.md`; its source was not read (W7 step 1).
+- **Issue audit (2026-11-28, after the work of W1 and W2):** every issue about MetaKit, open and closed, and every comment on one, read against this plan; the table is `docs/design/metakit-ISSUES.md`. It added K25–K28, T18, T19, W3 steps 10–11, W5 step 6, W9 step 4, W12, §9.3 rows 25–29 and the §10 rows after `#644`.
+- **Not done (of the first writing):** no test, build, typecheck or probe was run. The inventory's closure sizes include type-only imports and overstate what a bundle keeps. Reffect was read at `origin/master` `c3be420`; Effect UI's documentation was read in part for `docs/direction.md`; its source was not read (W7 step 1).
