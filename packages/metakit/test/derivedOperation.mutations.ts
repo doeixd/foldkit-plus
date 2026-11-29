@@ -136,9 +136,9 @@ export default [
     edits: [
       {
         file: '../src/fn.ts',
-        find: '    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error\n    throw new UnstatedGuard(',
+        find: '    if (!(error instanceof UnstatedCheck)) throw error\n    throw new UnstatedGuard(',
         replace:
-          "    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error\n    if (integer === deferredInteger && error.message !== 'effect/schema/isInt') return []\n    throw new UnstatedGuard(",
+          "    if (!(error instanceof UnstatedCheck)) throw error\n    if (integer === deferredInteger && error.message !== 'effect/schema/isInt') return []\n    throw new UnstatedGuard(",
       },
     ],
     tests,

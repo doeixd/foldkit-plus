@@ -25,6 +25,30 @@ export default [
     tests: ['packages/metakit/test/fn-deferred.test.ts'],
   },
   {
+    name: 'fn: SQL lowering does not recognise a guard',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: '        const guard = guardOf(matchNode)\n        if (Option.isSome(guard)) {',
+        replace:
+          '        const guard = guardOf(matchNode)\n        if (false && Option.isSome(guard)) {',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: a projection failure is wrapped again as an unstated check',
+    edits: [
+      {
+        file: '../src/fn.ts',
+        find: '    if (!(error instanceof UnstatedCheck)) throw error\n    throw new UnstatedGuard({ contract, check: error.message })',
+        replace:
+          '    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error\n    throw new UnstatedGuard({ contract, check: error.message })',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
     name: 'fn: deferred throws the unstated guard',
     edits: [
       {

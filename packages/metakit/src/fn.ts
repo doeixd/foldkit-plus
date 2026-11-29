@@ -172,14 +172,19 @@ export class FnContractError extends Data.TaggedError('FnContractError')<{
 export class UnstatedGuard extends Data.TaggedError('UnstatedGuard')<{
   readonly contract: string
   readonly check: string
+  /** The whole sentence when the default one does not fit (a projection off a computed argument). */
+  readonly detail?: string
 }> {
   override get message(): string {
-    return `[metakit/fn] ${this.contract}: the guarded call cannot state the check ${this.check}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`
+    return (
+      this.detail ??
+      `[metakit/fn] ${this.contract}: the guarded call cannot state the check ${this.check}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`
+    )
   }
 }
 
-const guardError = (contract: string, check: string, message: string): UnstatedGuard =>
-  Object.defineProperty(new UnstatedGuard({ contract, check }), 'message', { value: message })
+const guardError = (contract: string, check: string, detail: string): UnstatedGuard =>
+  new UnstatedGuard({ contract, check, detail })
 
 /** Signature-first specification built with `Fn.params(...)` before attaching `.body(...)`. */
 export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pipeable {
@@ -559,7 +564,7 @@ const planConditions = (
       [],
     )
   } catch (error) {
-    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error
+    if (!(error instanceof UnstatedCheck)) throw error
     throw new UnstatedGuard({ contract, check: error.message })
   }
 }

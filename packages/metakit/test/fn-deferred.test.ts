@@ -1,4 +1,4 @@
-import { Expr, Node, Ord, Path } from '@doeixd/metakit'
+import { Expr, Node, Null, Ord, Path } from '@doeixd/metakit'
 import { coreOps, evalNode } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
 import { lowerNode, SqlPiece } from '@doeixd/metakit/sql'
@@ -54,9 +54,14 @@ test('guardOf recognizes a hand-built guard and SQL lowers it as a CASE', () => 
   expect(evalNode(generated, { n: 1 })).toBe(2)
   expect(evalNode(generated, { n: 5 })).toMatchObject({ reason: 'unmatched' })
   const lowered = Result.getOrThrow(lowerNode(manual, { dialect: 'sqlite', rowPrefix: [] }))
-  expect(
-    lowered.some(piece => SqlPiece.$is('Text')(piece) && piece.text.includes('CASE WHEN')),
-  ).toBe(true)
+  // A recognised guard lowers to one CASE with no ELSE and never binds its contract label; the
+  // unrecognised Match lowers to a CASE over the label values instead.
+  const text = lowered.map(piece => (SqlPiece.$is('Text')(piece) ? piece.text : '?')).join('')
+  expect(text).toBe('(CASE WHEN (? < ?) THEN ? END)')
+  expect(lowered).toEqual(
+    Result.getOrThrow(lowerNode(generated, { dialect: 'sqlite', rowPrefix: [] })),
+  )
+  expect(lowered).not.toContainEqual(SqlPiece.Value({ value: contract }))
 })
 
 test('a guard can name a contract ok and still refuse', () => {
@@ -69,4 +74,20 @@ test('a guard can name a contract ok and still refuse', () => {
     reason: 'unmatched',
     detail: expect.stringContaining('"ok"'),
   })
+})
+
+test('a projection off a computed argument states its message once, with the projection as the check', () => {
+  const Positive = Schema.Int.check(Schema.isGreaterThan(0))
+  const f = Fn.make({ p: Schema.Struct({ x: Positive }) }, ({ p }) => p.x)
+  const row = Path.from(Schema.Struct({ q: Schema.NullOr(Schema.Struct({ x: Schema.Int })) }))
+  const computed = Null.coalesce(row.q, Expr.lit({ x: 1 }))
+  const result = f.deferred({ p: computed })
+  if (!Result.isFailure(result)) throw new Error('Expected an unstated guard')
+  expect(result.failure).toMatchObject({
+    _tag: 'UnstatedGuard',
+    check: 'projection .x',
+  })
+  const message = result.failure.message
+  expect(message.split('cannot project').length - 1).toBe(1)
+  expect(message).not.toContain('cannot state the check [metakit/fn]')
 })
