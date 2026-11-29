@@ -71,7 +71,7 @@ const flagsMixed = Operation.define({
 const impls = Operation.implementations(
   'readers',
   Operation.implement(flagsOr, (a, b) => a | b),
-  Operation.implement(flagsClamp, (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x)),
+  Operation.implement(flagsClamp, (x, lo, hi) => Math.min(Math.max(x, lo), Math.max(lo, hi))),
   Operation.implement(flagsNorm, x => x & 0xff),
   Operation.implement(flagsSub, (a, b) => Math.max(0, a - b)),
   Operation.implement(flagsMixed, (a, b) => Math.min(a, b)),
