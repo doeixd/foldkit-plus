@@ -50,7 +50,7 @@ describe('lawsReport', () => {
     expect(result.text).toContain('open (0)')
     expect(result.text).toContain('todo-app ToggledTodo/ClearedCompleted: the order matters')
     expect(result.text).toContain(
-      'todo-app ClearedCompleted/ClearedCompleted: a removeWhere and a removeWhere of "todos"',
+      'todo-app ClearedCompleted/ClearedCompleted: a remove and a remove of "todos"',
     )
   }, 60_000)
 
