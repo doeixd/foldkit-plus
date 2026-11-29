@@ -33,6 +33,7 @@
     "test:watch": "vitest",
     "paths": "node scripts/workspace-paths.mjs",
     "paths:check": "node scripts/workspace-paths.mjs --check",
+    "inventory:check": "node scripts/metakit-inventory.mjs --check",
     "icons": "tsx scripts/icons.mjs",
     "icons:check": "tsx scripts/icons.mjs --check",
     "tags:check": "node scripts/tags-check.mjs",

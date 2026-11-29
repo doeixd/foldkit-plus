@@ -1,0 +1,813 @@
+# MetaKit public API inventory
+
+Before changing an export, check what it contributes, which files use it and what state it carries. The [generated export list](./inventory.generated.md) records names and declaration kinds. See the [overlap evidence](#overlap-evidence) for the APIs under review and the [string-reference audit](#string-references-in-public-inputs) for inputs that name a definition.
+
+The **Kernel** defines expressions, transitions and their reference evaluators. The **Standard library** builds on that API. **Adapters and tooling** connect MetaKit to targets such as SQL or provide optional authoring and analysis tools. These are the layers in [the MetaKit plan, §5](../../../docs/design/metakit-PLAN.md#5-architecture-three-layers).
+
+Each count covers distinct non-test files under `packages/` or `examples/` that name the export through `@doeixd/metakit` or the corresponding `foldkit-plus/metakit` entry. The scan used `rg` to find candidates and TypeScript syntax to identify import bindings, namespace member accesses, type imports and explicit re-exports. A wrapper that explicitly re-exports a name counts as one file. Whole-entry forwarding by [Foldkit Plus](../../plus/src/metakit) and consumers reached only through a relative import are outside these counts.
+
+The run-time state column identifies state such as caches, registries and context bindings. Read-only definitions, indexes constructed once from inputs and work local to one call count as data. The derivation column names building blocks that can reproduce an export's behavior, including internal building blocks.
+
+## `@doeixd/metakit`
+
+Entry source [src/index.ts](../src/index.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Abstract` | Kernel | interval and zone analysis of expressions and transitions | 3 · [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | Yes, from Nodes, Paths and Verdict with the abstract domains |
+| `Arr` | Kernel | array predicates and operations as expression nodes | 9 · [examples/foldkit/domains-plus/src/client/binder.ts](../../../examples/foldkit/domains-plus/src/client/binder.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [examples/metakit/src/techtree/catalog.ts](../../../examples/metakit/src/techtree/catalog.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts) | Yes, fold-body nesting depth and Rows evaluator installation | Yes, from core operators, Rows nodes and typed element paths |
+| `Bool` | Kernel | boolean expression combinators with evaluator null rules | 15 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/entity/src/expr/logic.ts](../../../packages/entity/src/expr/logic.ts), [packages/entity/src/pins.ts](../../../packages/entity/src/pins.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | Yes, from core operator descriptors and build.call |
+| `CommuteCondition` | Kernel | names conditions for two writes to commute | 0 | No | Yes, from the declared write-law table |
+| `Direction` | Kernel | names the two monotonic directions | 0 | No | No, property vocabulary |
+| `Domain` | Kernel | distinguishes laws valid over all values from integer-only laws | 0 | No | No, property vocabulary |
+| `EnvOf` | Kernel | extracts an environment record from its Schemas | 0 | No | Yes, mapped Schema Type members |
+| `Eq` | Kernel | equality constructors with MetaKit value semantics | 14 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/metakit/src/treasury/index.ts](../../../examples/metakit/src/treasury/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/entity/src/expr/logic.ts](../../../packages/entity/src/expr/logic.ts), [packages/entity/src/pins.ts](../../../packages/entity/src/pins.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts) | No | Yes, from core operator descriptors and build.call |
+| `Expr` | Kernel | constructs, evaluates and analyzes typed expressions | 24 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/techtree/catalog.ts](../../../examples/metakit/src/techtree/catalog.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/metakit/src/treasury/index.ts](../../../examples/metakit/src/treasury/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts), [packages/guard/src/check.ts](../../../packages/guard/src/check.ts), [packages/remote/src/dependent.ts](../../../packages/remote/src/dependent.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/ssr/src/binder.ts](../../../packages/ssr/src/binder.ts), [packages/ssr/src/binding.ts](../../../packages/ssr/src/binding.ts), [packages/ssr/src/static.ts](../../../packages/ssr/src/static.ts), [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/declared.ts](../../../packages/surface/src/declared.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | Yes, judge installs the module-level Rows judge and evaluator | Yes, from Nodes, Paths and the readers in /build |
+| `Expression` | Kernel | ties an inspectable node to its input and result types | 0 | No | No, typed expression contract |
+| `FoldProperties` | Kernel | describes laws of a row fold | 0 | No | No, declared fold-law vocabulary |
+| `IdempotentCondition` | Kernel | names conditions for an idempotent write | 0 | No | Yes, from the declared write-law table |
+| `Interval` | Kernel | numeric bounds and their abstract arithmetic | 0 | No | No, abstract-domain rules |
+| `NoSupplied` | Kernel | spells the empty supplied-values type | 0 | No | Yes, empty mapped record |
+| `Node` | Kernel | inspectable expression variants and node comparison | 36 · [packages/entity/src/environment.ts](../../../packages/entity/src/environment.ts), [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/expr/arithmetic.ts](../../../packages/entity/src/expr/arithmetic.ts), [packages/entity/src/expr/compare.ts](../../../packages/entity/src/expr/compare.ts), [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/kind.ts](../../../packages/entity/src/expr/kind.ts), [packages/entity/src/expr/logic.ts](../../../packages/entity/src/expr/logic.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/operator.ts](../../../packages/entity/src/expr/operator.ts), [packages/entity/src/expr/order.ts](../../../packages/entity/src/expr/order.ts), [packages/entity/src/expr/primitive.ts](../../../packages/entity/src/expr/primitive.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/expr/text.ts](../../../packages/entity/src/expr/text.ts), [packages/entity/src/expr/value.ts](../../../packages/entity/src/expr/value.ts), [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/pins.ts](../../../packages/entity/src/pins.ts), [packages/entity/src/queryErrors.ts](../../../packages/entity/src/queryErrors.ts), [packages/entity/src/reading.ts](../../../packages/entity/src/reading.ts), [packages/entity/src/text.ts](../../../packages/entity/src/text.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/guard/src/check.ts](../../../packages/guard/src/check.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts), [packages/remote-drizzle/src/compile.ts](../../../packages/remote-drizzle/src/compile.ts), [packages/remote-drizzle/src/index.ts](../../../packages/remote-drizzle/src/index.ts), [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts), [packages/remote-drizzle/src/nodes.ts](../../../packages/remote-drizzle/src/nodes.ts), [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts), [packages/remote-drizzle/src/rewrites.ts](../../../packages/remote-drizzle/src/rewrites.ts), [packages/remote/src/maintained/aggregate.ts](../../../packages/remote/src/maintained/aggregate.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/optimistic.ts](../../../packages/remote/src/optimistic.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | Yes, identity counter and maps used by node comparison | No, kernel representation |
+| `Null` | Kernel | null-aware expression constructors | 5 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/entity/src/expr/logic.ts](../../../packages/entity/src/expr/logic.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts) | No | Yes, from core operator descriptors and build.call |
+| `Num` | Kernel | numeric expression constructors with refusal rules | 13 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/techtree/catalog.ts](../../../examples/metakit/src/techtree/catalog.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/techtree/rules.ts](../../../examples/metakit/src/techtree/rules.ts), [examples/metakit/src/treasury/index.ts](../../../examples/metakit/src/treasury/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [packages/entity/src/expr/arithmetic.ts](../../../packages/entity/src/expr/arithmetic.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts) | No | Yes, from core operator descriptors and build.call |
+| `OpProperties` | Kernel | describes operator laws and rewrite claims | 0 | No | No, declared operator-law vocabulary |
+| `Ord` | Kernel | ordered comparisons as expressions | 3 · [packages/entity/src/expr/compare.ts](../../../packages/entity/src/expr/compare.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts), [packages/remote-drizzle/src/rewrites.ts](../../../packages/remote-drizzle/src/rewrites.ts) | No | Yes, from core operator descriptors and build.call |
+| `Path` | Kernel | typed Schema path accessors and segment operations | 11 · [examples/foldkit/domains-plus/src/client/binder.ts](../../../examples/foldkit/domains-plus/src/client/binder.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/remote/src/storePath.ts](../../../packages/remote/src/storePath.ts), [packages/ssr/src/binding.ts](../../../packages/ssr/src/binding.ts), [packages/ssr/src/static.ts](../../../packages/ssr/src/static.ts), [packages/successor/src/block.ts](../../../packages/successor/src/block.ts), [packages/sync/src/machine.ts](../../../packages/sync/src/machine.ts) | Yes, child accessor cache per path and process-wide brand symbols | Yes, from Schema ASTs and Node path constructors |
+| `PathAccessor` | Kernel | projects a nested typed accessor over a value type | 0 | No | Yes, from Path, StatePath and a mapped type |
+| `SchemaOf` | Kernel | combines structural Schema and synchronous decoder constraints | 1 · [examples/metakit/src/techtree/catalog.ts](../../../examples/metakit/src/techtree/catalog.ts) | No | Yes, intersection of Effect Schema constraints |
+| `Sets` | Kernel | set-like operations over array expressions | 0 | No | Yes, from array and boolean operators with core set descriptors |
+| `Side` | Kernel | identifies the operand position a law applies to | 0 | No | No, property vocabulary |
+| `Str` | Kernel | text expression constructors | 10 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/techtree/catalog.ts](../../../examples/metakit/src/techtree/catalog.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/entity/src/expr/compare.ts](../../../packages/entity/src/expr/compare.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/text.ts](../../../packages/entity/src/expr/text.ts), [packages/entity/src/text.ts](../../../packages/entity/src/text.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts), [packages/remote-drizzle/src/compile.ts](../../../packages/remote-drizzle/src/compile.ts) | No | Yes, from core operator descriptors and build.call |
+| `Time` | Kernel | epoch and calendar-time expression constructors | 1 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts) | No | Yes, from core operator descriptors and build.call |
+| `Transition` | Kernel | constructs and runs guarded single steps with writes and emits | 23 · [examples/foldkit/domains-plus/src/client/binder.ts](../../../examples/foldkit/domains-plus/src/client/binder.ts), [examples/foldkit/domains-plus/src/client/chunks/addDomain.ts](../../../examples/foldkit/domains-plus/src/client/chunks/addDomain.ts), [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/treasury/index.ts](../../../examples/metakit/src/treasury/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/entity/src/writeTransition.ts](../../../packages/entity/src/writeTransition.ts), [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts), [packages/metakit/bench/observed-writes.bench.ts](../../../packages/metakit/bench/observed-writes.bench.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts), [packages/mixins-ui/src/windowList.ts](../../../packages/mixins-ui/src/windowList.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/ssr/src/binder.ts](../../../packages/ssr/src/binder.ts), [packages/successor/src/block.ts](../../../packages/successor/src/block.ts), [packages/surface/src/declared.ts](../../../packages/surface/src/declared.ts), [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts), [packages/sync/src/machine.ts](../../../packages/sync/src/machine.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | Yes, module-level WeakMap of Schema value acceptors and Rows reader installation for judgment | No, reference step semantics |
+| `TransitionDef` | Kernel | types the state, input, supplied values and emits of a transition | 0 | No | No, transition definition contract |
+| `Verdict` | Kernel | records true, false or unknown and the evidence behind it | 23 · [examples/entity/src/language.ts](../../../examples/entity/src/language.ts), [examples/entity/src/languageApp.ts](../../../examples/entity/src/languageApp.ts), [examples/entity/src/questions.ts](../../../examples/entity/src/questions.ts), [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts), [packages/entity/src/enumerate.ts](../../../packages/entity/src/enumerate.ts), [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/entity/src/laws.ts](../../../packages/entity/src/laws.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/refine.ts](../../../packages/entity/src/refine.ts), [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts), [packages/guard/src/agent.ts](../../../packages/guard/src/agent.ts), [packages/guard/src/check.ts](../../../packages/guard/src/check.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts), [packages/guard/src/may.ts](../../../packages/guard/src/may.ts), [packages/remote/src/can.ts](../../../packages/remote/src/can.ts), [packages/remote/src/canOf.ts](../../../packages/remote/src/canOf.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts), [packages/remote/src/matching.ts](../../../packages/remote/src/matching.ts), [packages/remote/src/mutation.ts](../../../packages/remote/src/mutation.ts), [packages/remote/src/whyReasons.ts](../../../packages/remote/src/whyReasons.ts), [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts), [packages/sync/src/metakit.ts](../../../packages/sync/src/metakit.ts) | No | No, kernel verdict vocabulary |
+| `WayOfWriting` | Kernel | names the supported write shapes | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from the supported Transition write variants |
+| `WriteProperties` | Kernel | describes commute and idempotence claims for a write shape | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, declared write-law vocabulary |
+| `ZERO` | Kernel | names the distinguished zero variable of a Zone | 0 | No | No, zone representation convention |
+| `Zone` | Kernel | tracks difference constraints and detects empty zones | 0 | Yes, matrix, closure flag and emptiness flag per zone | No, mutable difference-bound domain implementation |
+| `addWrites` | Kernel | publishes the guarded commutation law for add | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from numeric addition laws and the integer range condition |
+| `combineWrites` | Kernel | publishes laws conditional on the combining operation | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, write-law declaration |
+| `foldProperties` | Kernel | collects the declared laws of built-in folds | 0 | No | Yes, partly from the underlying operation laws plus fold-specific facts |
+| `foldPropertiesOf` | Kernel | looks up built-in laws or reads custom reduce claims | 0 | No | Yes, from foldProperties and reduceProperties |
+| `opProperties` | Kernel | joins rewrite laws and algebraic claims by core operator | 0 | No | Yes, from the kernel law and algebra tables |
+| `reduceProperties` | Kernel | projects reduce-fold laws out of a foreign operation's claims | 0 | No | Yes, from the operation claims |
+| `setWrites` | Kernel | exposes the same-literal commutation row on its own | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, from the set row of writeProperties |
+| `writeProperties` | Kernel | collects conditional laws by write shape | 0 | No | No, authored write laws |
+
+## `@doeixd/metakit/aggregates`
+
+Entry source [src/aggregates.ts](../src/aggregates.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Aggregate` | Standard library | unites the supported aggregate shapes | 0 | No | Yes, union of the six aggregate interfaces |
+| `Any` | Standard library | types a predicate aggregate with a join operation | 1 · [packages/remote/src/maintained/aggregate.ts](../../../packages/remote/src/maintained/aggregate.ts) | No | Yes, from the semilattice interface and any tag |
+| `Count` | Standard library | types count with an optional filter and inverse deltas | 1 · [packages/remote/src/maintained/aggregate.ts](../../../packages/remote/src/maintained/aggregate.ts) | No | Yes, from the group interface and count predicate |
+| `Every` | Standard library | types a universal predicate aggregate with a meet operation | 1 · [packages/remote/src/maintained/aggregate.ts](../../../packages/remote/src/maintained/aggregate.ts) | No | Yes, from the semilattice interface and every tag |
+| `Max` | Standard library | types a nullable maximum with a semilattice join | 1 · [packages/remote/src/maintained/aggregate.ts](../../../packages/remote/src/maintained/aggregate.ts) | No | Yes, from the semilattice interface and max tag |
+| `Min` | Standard library | types a nullable minimum with a semilattice meet | 1 · [packages/remote/src/maintained/aggregate.ts](../../../packages/remote/src/maintained/aggregate.ts) | No | Yes, from the semilattice interface and min tag |
+| `Sum` | Standard library | types integer sum with inverse deltas | 1 · [packages/remote/src/maintained/aggregate.ts](../../../packages/remote/src/maintained/aggregate.ts) | No | Yes, from the group interface and sum tag |
+| `any` | Standard library | pairs existential evaluation with a merge law | 0 | No | Yes, from a row predicate and boolean disjunction |
+| `count` | Standard library | pairs row counting with additive deltas | 1 · [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts) | No | Yes, from a predicate or unit contribution and integer addition |
+| `every` | Standard library | pairs universal evaluation with a merge law | 0 | No | Yes, from a row predicate and boolean conjunction |
+| `max` | Standard library | pairs maximum evaluation with a merge law | 0 | No | Yes, from a numeric term and nullable maximum |
+| `min` | Standard library | pairs minimum evaluation with a merge law | 0 | No | Yes, from a numeric term and nullable minimum |
+| `sum` | Standard library | checks integer contributions and builds additive deltas | 2 · [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from integer expressions and addition/subtraction |
+
+## `@doeixd/metakit/aggregates/sql`
+
+Entry source [src/aggregatesSql.ts](../src/aggregatesSql.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `AggregateSqlOptions` | Adapters and tooling | configures dialect, column names and SQLite integer bounds for an aggregate | 0 | No | Yes, from the aggregate lowerer's subset of SQL options |
+| `toSql` | Adapters and tooling | lowers an aggregate contribution and fold to SQL | 0 | No | Yes, from expression lowering plus fold-specific SQL and bounds checks |
+
+## `@doeixd/metakit/artifact`
+
+Entry source [src/artifact.ts](../src/artifact.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `AllowlistPolicy` | Adapters and tooling | sets admitted core and foreign wire operators | 0 | No | Yes, from operator references and registry keys |
+| `ArtifactDecodeError` | Adapters and tooling | identifies the phase and detail of a wire decode failure | 0 | No | No, typed codec diagnostic |
+| `ArtifactError` | Adapters and tooling | unites codec and registry failures | 0 | No | Yes, union of the exported error classes |
+| `ArtifactFingerprint` | Adapters and tooling | brands a canonical portable-artifact digest | 0 | No | Yes, from the fingerprint return type |
+| `ArtifactLimitError` | Adapters and tooling | identifies the wire budget that was exceeded | 0 | No | No, typed codec diagnostic |
+| `ArtifactLimits` | Adapters and tooling | bounds depth, node count and string length | 0 | No | No, wire resource policy |
+| `CODEC_VERSION` | Adapters and tooling | identifies the current artifact wire version | 0 | No | No, wire format choice |
+| `DEFAULT_LIMITS` | Adapters and tooling | supplies the codec's default budgets | 0 | No | No, authored resource limits |
+| `DecodeBaseOptions` | Adapters and tooling | declares result Schema, registry, allowlist and limits | 0 | No | Yes, from exported codec config types and result Schema |
+| `DecodeEnvOptions` | Adapters and tooling | binds a decoded expression to named Schema slices | 0 | No | Yes, codec base options plus a Schema record |
+| `DecodeSchemaOptions` | Adapters and tooling | binds a decoded expression to one Schema | 0 | No | Yes, codec base options plus an environment Schema |
+| `DuplicateOperationError` | Adapters and tooling | reports conflicting declarations for one operation identity | 0 | No | No, typed registry diagnostic |
+| `EncodeOptions` | Adapters and tooling | configures encoder budget overrides | 0 | No | Yes, partial ArtifactLimits in an options record |
+| `EvidenceKey` | Adapters and tooling | brands the digest that identifies cached reader evidence | 0 | No | Yes, from the inner evidenceKey result type |
+| `EvidenceKeyInput` | Adapters and tooling | declares the artifact, reader and assumptions that affect the evidence digest | 0 | No | No, evidence identity contract |
+| `OperationRegistry` | Adapters and tooling | exposes read-only operation lookup by id and version | 0 | No | Yes, from operation definitions indexed by identity |
+| `PortableArtifactV1` | Adapters and tooling | validates and types the version-one envelope | 0 | No | Yes, from the wire node Schema, operator references and version choice |
+| `PortableLiteral` | Adapters and tooling | validates and types recursive wire literal values | 0 | No | Yes, from Effect Schema's literal, list and record combinators |
+| `PortableNode` | Adapters and tooling | types the wire-safe projection of expression nodes | 0 | No | No, portable wire representation |
+| `PortableNodeSchema` | Adapters and tooling | validates recursive portable nodes at the wire boundary | 0 | No | Yes, from the portable node shape using Effect Schema |
+| `PortableOpRef` | Adapters and tooling | validates and types core and versioned foreign references | 0 | No | Yes, from tagged Effect Schemas for the two wire references |
+| `PortableRowsOver` | Adapters and tooling | types list and relation sources on the wire | 0 | No | Yes, from the portable forms of the two Rows sources |
+| `RegistrySource` | Adapters and tooling | accepts an operation or a collection exposed by a language | 0 | No | Yes, from AnyOperation and the operations field of Language |
+| `UnknownOperationError` | Adapters and tooling | distinguishes unknown, unregistered and disallowed operators | 0 | No | No, typed codec diagnostic |
+| `UnsupportedNodeError` | Adapters and tooling | identifies a node or literal the wire format cannot carry | 0 | No | No, typed codec diagnostic |
+| `canonicalJson` | Adapters and tooling | writes deterministic JSON with canonical nodes and operator refs | 0 | No | Yes, from canonicalizeNode, reference ordering and stable JSON serialization |
+| `canonicalizeNode` | Adapters and tooling | normalizes local binders and literal key order | 0 | No | Yes, from a walk of PortableNode with a binder renaming map |
+| `decodeExpr` | Adapters and tooling | validates a wire expression against named Schema slices | 0 | No | Yes, from decodeForSchema with the slices assembled as a struct |
+| `decodeForSchema` | Adapters and tooling | rebuilds a validated portable expression against input and output Schemas | 0 | No | Yes, from the wire Schemas, registry, node builders and boundary checks |
+| `emptyRegistry` | Adapters and tooling | provides a lookup with zero foreign operations | 0 | No | Yes, from registry with no definitions |
+| `encodeExpr` | Adapters and tooling | validates and serializes inspectable expressions as portable data | 0 | No | Yes, from a Node walk, wire constructors and budget checks |
+| `evidenceKey` | Adapters and tooling | hashes reader context and stable implementation identities | 0 | No | Yes, from evidence inputs and deterministic serialization and hashing |
+| `fingerprint` | Adapters and tooling | hashes the canonical wire form | 0 | No | Yes, from encodeExpr, canonicalJson and SHA-256 |
+| `isCoreOpId` | Adapters and tooling | checks membership of the closed operator set | 0 | No | Yes, from the core operator table |
+| `registry` | Adapters and tooling | indexes operations and rejects incompatible duplicate identities | 0 | No | Yes, from Operation identities and signature comparison |
+
+## `@doeixd/metakit/build`
+
+Entry source [src/build.ts](../src/build.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `ExprInput` | Kernel | lets builders accept a literal or an expression | 0 | No | Yes, union of the result type and Expression |
+| `ForeignImplementation` | Kernel | types the evaluator hook for a foreign operation | 0 | No | No, reader implementation contract |
+| `ForeignImplementations` | Kernel | types reader lookup by foreign operation identity | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/entity/src/reading.ts](../../../packages/entity/src/reading.ts) | No | Yes, record of ForeignImplementation |
+| `Settled` | Kernel | represents known outcomes or open terms with read paths | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | No, partial evaluator outcome vocabulary |
+| `call` | Kernel | builds an expression from an operator descriptor and checks core arity | 0 | No | Yes, from toNode, Node call constructors, arity and wrap |
+| `evalNode` | Kernel | runs any raw node against a concrete environment | 3 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | Yes, uses the Rows evaluator installed by loadRows | No, reference expression evaluator |
+| `fractionBesideInteger` | Kernel | detects mixed integer and fractional terms unsafe for lowering | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from a Node walk and numeric kind information |
+| `isExpr` | Kernel | recognizes the expression brand | 5 · [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/sets.ts](../../../packages/entity/src/sets.ts) | No | Yes, from Path.ExprTypeId |
+| `judgeNode` | Kernel | converts partial boolean evaluation to a Verdict | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | Yes, uses the Rows judgment handler installed by loadRows | Yes, from settleNode and Verdict |
+| `loadRows` | Kernel | installs the evaluator and judge for Rows nodes | 1 · [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts) | Yes, sets module-level reader hooks | No, access to private reader installation hooks |
+| `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
+| `residualizeNode` | Kernel | substitutes known inputs and applies permitted rewrites | 1 · [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts) | No | Yes, from the node evaluator, operator laws and substitutions |
+| `settleNode` | Kernel | evaluates known parts and reports what leaves the rest open | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | Yes, uses the Rows judgment handler installed by loadRows | Yes, from partial evaluation and remaining node reads |
+| `toNode` | Kernel | converts a literal or expression to a raw node | 0 | No | Yes, from isExpr and the literal node constructor |
+| `wrap` | Kernel | gives a raw node the typed expression wrapper | 7 · [packages/entity/src/context.ts](../../../packages/entity/src/context.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/value.ts](../../../packages/entity/src/expr/value.ts), [packages/guard/src/check.ts](../../../packages/guard/src/check.ts), [packages/remote-drizzle/src/compile.ts](../../../packages/remote-drizzle/src/compile.ts), [packages/remote-drizzle/src/index.ts](../../../packages/remote-drizzle/src/index.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts) | No | Yes, from Path.ExprTypeId and the expression shape |
+
+## `@doeixd/metakit/conformance`
+
+Entry source [src/conformance.ts](../src/conformance.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `OpFailure` | Adapters and tooling | records an operator counterexample and its operands | 0 | No | No, conformance report contract |
+| `OpReport` | Adapters and tooling | summarizes sampled operator parity | 0 | No | Yes, from OpFailure plus id, count and status |
+| `OperationReport` | Adapters and tooling | collects sampled claim failures and discharges | 0 | No | Yes, from the operation check and Temporal discharges |
+| `Outcome` | Adapters and tooling | puts value, null and refusal into one comparison input | 0 | No | Yes, Effect Result over nullable values and Node.Refusal |
+| `ParityRunner` | Adapters and tooling | specifies batched evaluation for a SQL dialect | 0 | No | No, target runner contract |
+| `PropertyFailure` | Adapters and tooling | records operands that violate a named law | 0 | No | Yes, from OpProperties keys and sample labels |
+| `PropertyReport` | Adapters and tooling | summarizes a law check and its failures | 0 | No | Yes, from PropertyFailure plus subject, count and status |
+| `WriteReport` | Adapters and tooling | summarizes sampled write-law checks | 0 | No | Yes, from write shapes, law conditions and counterexamples |
+| `checkAllFoldProperties` | Adapters and tooling | checks every built-in fold-law row | 0 | No | Yes, maps checkFoldProperties over foldProperties |
+| `checkAllOps` | Adapters and tooling | checks every primitive operator | 0 | No | Yes, maps checkOpSoundness over coreOps |
+| `checkAllProperties` | Adapters and tooling | checks all primitive algebraic claims | 0 | No | Yes, maps checkProperties over core descriptors and laws |
+| `checkAllWriteProperties` | Adapters and tooling | checks every built-in write-law row | 0 | No | Yes, maps checkWriteProperties over writeProperties |
+| `checkFoldProperties` | Adapters and tooling | checks declared fold laws over evaluator samples | 0 | No | Yes, from sample folds, the evaluator and fold claims |
+| `checkOpSoundness` | Adapters and tooling | runs operator parity checks on an edge-case corpus | 0 | No | Yes, from the evaluator, readers and the operand corpus |
+| `checkOperation` | Adapters and tooling | checks custom claims and optional SQL parity and attests sampled laws | 1 · [packages/entity/src/conformance/index.ts](../../../packages/entity/src/conformance/index.ts) | No | Yes, from operation calls, samples, claim equations and temporal evidence |
+| `checkProperties` | Adapters and tooling | checks an operator's declared laws against samples | 0 | No | Yes, from the core evaluator and sampled property equations |
+| `checkResidualizeSoundness` | Adapters and tooling | checks residual evaluation and definite judgments against evaluation | 0 | No | Yes, from generated environments, a mask, and the evaluator and partial readers |
+| `checkWriteProperties` | Adapters and tooling | checks write-law claims against actual steps | 0 | No | Yes, from sampled states and Transition.step |
+| `coreOps` | Adapters and tooling | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
+| `lawObligations` | Adapters and tooling | collects required law evidence for reachable custom operations | 1 · [packages/entity/src/conformance/index.ts](../../../packages/entity/src/conformance/index.ts) | No | Yes, from operation reachability, claims and table or dialect identity |
+| `residualSettled` | Adapters and tooling | reports what remains open after residualizing | 0 | No | Yes, from residualizeNode and inspection of the residual |
+| `residualVerdict` | Adapters and tooling | classifies the residual of a boolean expression | 0 | No | Yes, from residualSettled and Verdict |
+| `sameOutcome` | Adapters and tooling | compares evaluator answers with refusal semantics | 0 | No | Yes, from value equality and refusal comparison |
+
+## `@doeixd/metakit/domain`
+
+Entry source [src/domain.ts](../src/domain.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `CalendarDay` | Standard library | adds UTC calendar-day codecs, conversions and typed date arithmetic | 3 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts) | Yes, process-wide CalendarDayBrand symbol | Yes, from integer Schema, time operators and ISO conversion |
+| `CalendarDayValue` | Standard library | brands an integer epoch day | 0 | No | Yes, from the CalendarDay Schema type |
+| `Decimal` | Standard library | adds scaled integer Schemas, formatting and fixed-point arithmetic | 2 · [examples/metakit/src/treasury/index.ts](../../../examples/metakit/src/treasury/index.ts), [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts) | Yes, process-wide DecimalScaleBrand symbol | Yes, from integer Schema, fixed-point math and numeric expressions |
+| `DecimalValue` | Standard library | brands an integer with a decimal scale | 0 | No | Yes, from Decimal.make's Schema type |
+| `Domain` | Standard library | reads shared domain metadata from Schemas | 1 · [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts) | No | Yes, from Schema AST annotations |
+| `Id` | Standard library | builds and validates entity-branded string identifiers | 0 | No | Yes, from string Schema constraints and a brand |
+| `IdOptions` | Standard library | selects prefix and length constraints for an identifier | 0 | No | No, identifier constructor options |
+| `IdValue` | Standard library | brands a string with an entity name | 0 | No | Yes, from Id.make's Schema type |
+| `Money` | Standard library | adds currency- and scale-aware integer Schemas and arithmetic | 4 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [examples/metakit/src/treasury/index.ts](../../../examples/metakit/src/treasury/index.ts) | Yes, process-wide MoneyBrand symbol | Yes, from fixed-point units, Schema annotations and numeric expressions |
+| `MoneyValue` | Standard library | brands an integer with currency and scale | 0 | No | Yes, from Money.make's Schema type |
+| `OrderedEnum` | Standard library | uses declaration order for comparisons over literal strings | 2 · [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from Schema.Literals and a rank map with numeric comparisons |
+| `OrderedEnumDef` | Standard library | types a literal enum with ordered expression comparisons | 0 | No | Yes, from OrderedEnum.make's return type |
+| `Ordinal` | Standard library | creates fractional ordering keys and compares them in expressions | 0 | No | Yes, from branded string Schema, base-62 key math and text comparison |
+| `OrdinalValue` | Standard library | brands a nonempty base-62 ordering key | 0 | No | Yes, from Ordinal.schema's type |
+| `Text` | Standard library | supplies a string Schema excluding NUL | 3 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts) | No | Yes, from Schema.String with a check and annotation |
+
+## `@doeixd/metakit/drizzle`
+
+Entry source [src/drizzle.ts](../src/drizzle.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `DrizzleOptions` | Adapters and tooling | selects Drizzle column and foreign/relation lowering context | 0 | No | Yes, from shared SQL options specialized to Drizzle |
+| `DrizzleRelation` | Adapters and tooling | maps a named relation to a Drizzle table and join keys | 0 | No | No, caller-supplied database mapping |
+| `DrizzleRelations` | Adapters and tooling | indexes Drizzle relation mappings by relation id | 0 | No | Yes, record of DrizzleRelation |
+| `ForeignDrizzle` | Adapters and tooling | maps versioned operations to Drizzle SQL renderers | 0 | No | Yes, record of ForeignSql specialized to Drizzle SQL |
+| `toCheck` | Adapters and tooling | renders Schema rules as Drizzle CHECK expressions | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from Schema rules and the SQL lowerer with Drizzle rendering |
+| `toUpdate` | Adapters and tooling | renders declared writes and a guard as a Drizzle update | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from Transition writes, input Schema checks and the shared SQL lowerer |
+| `toWhere` | Adapters and tooling | renders a predicate as a Drizzle WHERE expression | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from the shared SQL lowerer and Drizzle's SQL constructors |
+
+## `@doeixd/metakit/fn`
+
+Entry source [src/fn.ts](../src/fn.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `ArgInputs` | Standard library | types literal and symbolic named arguments including optional keys | 0 | No | Yes, from parameter Schemas and ExprInput |
+| `DEFAULT_MAX_EXPANSION_NODES` | Standard library | sets the default bound on iterate unrolling | 0 | No | No, chosen expansion budget |
+| `EnsuresEnv` | Standard library | structures postcondition inputs as parameters and result | 0 | No | Yes, record of ParamValues and result |
+| `EnsuresPaths` | Standard library | exposes typed accessors to postcondition inputs | 0 | No | Yes, PathAccessor over EnsuresEnv fields |
+| `Fn` | Standard library | combines callable expression substitution with contract-aware execution | 0 | No | No, callable contract and composition protocol |
+| `FnContractError` | Standard library | reports which function contract phase failed | 0 | No | No, typed contract diagnostic |
+| `FnObligation` | Standard library | describes guarded intermediate checks kept by composition | 0 | No | No, obligation contract between function builders and readers |
+| `FnSpec` | Standard library | supports building the signature and contracts before the body | 0 | No | Yes, from function parts and a staged builder |
+| `MergedArgEnv` | Standard library | intersects environments from symbolic arguments | 0 | No | Yes, from the argument expressions' environment parameters |
+| `ParamPaths` | Standard library | maps parameter names to typed accessors | 0 | No | Yes, from ParamValues and PathAccessor |
+| `ParamSchemas` | Standard library | constrains named parameter Schemas | 0 | No | Yes, record of SchemaOf |
+| `ParamValues` | Standard library | extracts parameter values and optional keys from their Schemas | 0 | No | Yes, mapped types over Schema Type and optionality |
+| `ReturnCarrier` | Standard library | admits an underlying primitive at a branded Schema boundary | 0 | No | Yes, from TypeScript conditional types over the declared result |
+| `and` | Standard library | combines two predicates and retains contract obligations | 0 | No | Yes, from Bool.and, merged parameters and obligation transport |
+| `compose` | Standard library | substitutes one function into another and carries intermediate checks | 0 | No | Yes, from expression substitution and Fn contract parts |
+| `constant` | Standard library | builds a function returning one literal | 0 | No | Yes, from make and a literal body |
+| `contramap` | Standard library | adapts named argument expressions to a new parameter Schema | 0 | No | Yes, from substitution, make and transported contracts |
+| `identity` | Standard library | builds a one-argument function returning its input | 0 | No | Yes, from make, its parameter path and returns |
+| `ifElse` | Standard library | selects a function branch and guards its contract checks | 0 | No | Yes, from expression branching with conditional contract transport |
+| `implies` | Standard library | combines predicates as logical implication | 0 | No | Yes, from not and or |
+| `iterate` | Standard library | unrolls repeated endomorphism composition under a size budget | 0 | No | Yes, from compose, identity and node counting |
+| `make` | Standard library | builds an inspectable function directly from named Schemas and a body | 0 | No | Yes, from params followed by body |
+| `map` | Standard library | transforms a function result and preserves intermediate obligations | 0 | No | Yes, from expression substitution and Fn contract parts |
+| `not` | Standard library | negates a predicate while retaining intermediate checks | 0 | No | Yes, from Bool.not and Fn contract parts |
+| `or` | Standard library | combines predicates and retains contract obligations | 0 | No | Yes, from Bool.or, merged parameters and obligation transport |
+| `params` | Standard library | starts a signature-first function from named parameter Schemas | 0 | No | Yes, from Schema.Struct, path accessors and the Fn contract builder |
+| `partial` | Standard library | specializes a function and its contracts with validated fixed literals | 0 | No | Yes, from Schema validation and substitution in Fn parts |
+
+## `@doeixd/metakit/graph`
+
+Entry source [src/graph.ts](../src/graph.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `DependencyGraph` | Standard library | exposes indexed queries over readers, writers and links | 2 · [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from graph nodes and bridge links |
+| `EdgeKnowledge` | Standard library | distinguishes derived, declared and unknown edges | 0 | No | No, graph evidence vocabulary |
+| `GraphAnalysis` | Standard library | returns a graph with machine-to-binding projections | 0 | No | Yes, from DependencyGraph and the typed transition and binding records |
+| `OverlapReason` | Standard library | records the direct, bridged or unknown reason for overlap | 0 | No | No, graph explanation vocabulary |
+| `PathAddress` | Standard library | distinguishes model paths from entity row paths | 1 · [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from a segment path and its address namespace |
+| `PathEdge` | Standard library | adds provenance and an unbounded case to a path | 2 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from Option of PathAddress and EdgeKnowledge |
+| `PrunedBindings` | Standard library | types the static and live bindings and required resume paths | 0 | No | Yes, same interface from /graph/prune |
+| `QueryReadiness` | Standard library | types a residual query's missing parameters or preparation failure | 0 | No | Yes, same type from /graph/readiness |
+| `ReaderKind` | Standard library | labels why a graph node reads data | 0 | No | No, graph vocabulary |
+| `ReaderNode` | Standard library | records a reader id, kind and footprint | 1 · [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from ReaderKind and PathEdge |
+| `RowToModelLink` | Standard library | connects a row-field write to readers of a model path | 1 · [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from two PathAddresses and optional edge provenance |
+| `WriterKind` | Standard library | labels the source of a graph write | 0 | No | No, graph vocabulary |
+| `WriterNode` | Standard library | records a writer id, kind, writes and optional reads | 1 · [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from WriterKind and PathEdge |
+| `addressesOverlap` | Standard library | checks segment overlap inside one address namespace | 0 | No | Yes, from namespace/entity equality and pathsOverlap |
+| `affectedTags` | Standard library | finds transitions that may affect a reader | 0 | No | Yes, re-export of /graph/match |
+| `analyze` | Standard library | derives a graph and affected bindings from a machine and expressions | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, from build and Transition/Expr footprints |
+| `build` | Standard library | indexes graph edges and answers direct and bridged dependency queries | 3 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from declared edges, prefix matching and indexes |
+| `formatAddress` | Standard library | renders a path with its model or row namespace | 0 | No | Yes, from Path.format and address fields |
+| `knownEdge` | Standard library | constructs a bounded edge with provenance | 3 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress wrapped in Option.some and EdgeKnowledge |
+| `minimizePaths` | Standard library | reduces paths to a minimal covering list | 0 | No | Yes, re-export of /graph/match |
+| `modelPath` | Standard library | constructs a model-namespaced path address | 2 · [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress record over segments |
+| `pathsOverlap` | Standard library | checks symmetric path-prefix overlap | 0 | No | Yes, re-export of /graph/match |
+| `pruneStatic` | Standard library | separates static and live bindings and collects resume paths | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, re-export of /graph/prune |
+| `queryReadiness` | Standard library | binds residual query parameters and checks preparation | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, re-export of /graph/readiness |
+| `rowPath` | Standard library | constructs a row-namespaced path address | 2 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress record over entity and segments |
+| `unknownEdge` | Standard library | constructs an unbounded edge | 2 · [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, Option.none and unknown EdgeKnowledge |
+| `writesOverlapReads` | Standard library | tests whether a write footprint can affect a read footprint | 0 | No | Yes, re-export of /graph/match |
+
+## `@doeixd/metakit/graph/match`
+
+Entry source [src/graph/match.ts](../src/graph/match.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `affectedTags` | Standard library | lists transitions with overlapping writes in declaration order | 1 · [packages/surface/src/writes.ts](../../../packages/surface/src/writes.ts) | No | Yes, filters footprints using writesOverlapReads |
+| `covers` | Standard library | checks whether one prefix or wildcard path subsumes another | 7 · [packages/ssr/src/binder.ts](../../../packages/ssr/src/binder.ts), [packages/ssr/src/index.ts](../../../packages/ssr/src/index.ts), [packages/ssr/src/liveSet.ts](../../../packages/ssr/src/liveSet.ts), [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts), [packages/surface/src/writes.ts](../../../packages/surface/src/writes.ts), [packages/surface/src/writesCheck.ts](../../../packages/surface/src/writesCheck.ts) | No | Yes, compares the segments under wildcard rules |
+| `minimizePaths` | Standard library | deduplicates paths and removes subsumed paths | 3 · [packages/ssr/src/binding.ts](../../../packages/ssr/src/binding.ts), [packages/ssr/src/index.ts](../../../packages/ssr/src/index.ts), [packages/ssr/src/liveSet.ts](../../../packages/ssr/src/liveSet.ts) | No | Yes, from covers and path ordering |
+| `pathsOverlap` | Standard library | checks symmetric path-prefix overlap | 5 · [packages/remote/src/impact.ts](../../../packages/remote/src/impact.ts), [packages/ssr/src/liveSet.ts](../../../packages/ssr/src/liveSet.ts), [packages/ssr/src/static.ts](../../../packages/ssr/src/static.ts), [packages/surface/src/writes.ts](../../../packages/surface/src/writes.ts), [packages/surface/src/writesCheck.ts](../../../packages/surface/src/writesCheck.ts) | No | Yes, Path.isPrefix in either direction |
+| `writesOverlapReads` | Standard library | tests read/write overlap and accounts for unbounded reads | 0 | No | Yes, from pathsOverlap and Option of read footprints |
+
+## `@doeixd/metakit/graph/prune`
+
+Entry source [src/graph/prune.ts](../src/graph/prune.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `PrunedBindings` | Standard library | types the static values, live bindings and required resume paths | 0 | No | Yes, from binding result types, residual expressions and paths |
+| `pruneStatic` | Standard library | folds static bindings and computes paths needed by live residuals | 1 · [packages/ssr/src/static.ts](../../../packages/ssr/src/static.ts) | No | Yes, from residual evaluation, static reads and minimizePaths |
+
+## `@doeixd/metakit/graph/readiness`
+
+Entry source [src/graph/readiness.ts](../src/graph/readiness.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `QueryReadiness` | Standard library | records a residual query with success, missing reads or a preparation reason | 1 · [packages/remote/src/dependent.ts](../../../packages/remote/src/dependent.ts) | No | Yes, from the query residual and preparation result |
+| `queryReadiness` | Standard library | binds parameters and checks residual query lowering | 1 · [packages/remote/src/dependent.ts](../../../packages/remote/src/dependent.ts) | No | Yes, from Expr.residualize, static reads and a lowering/preparation check |
+
+## `@doeixd/metakit/inspect`
+
+Entry source [src/inspect.ts](../src/inspect.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `FieldSpec` | Standard library | summarizes a Schema field for form or documentation readers | 1 · [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts) | No | Yes, from Schema field AST, annotations and constraints |
+| `FnSpecInfo` | Standard library | summarizes a function signature and its contracts | 0 | No | Yes, from Fn/FnSpec data and Schema field inspection |
+| `fieldSpecs` | Standard library | extracts field types, optionality, bounds and domain annotations | 2 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [packages/form/src/metakit.ts](../../../packages/form/src/metakit.ts) | No | Yes, by inspecting Schema AST and expression refinements |
+| `fn` | Standard library | extracts function signature metadata and contract counts | 0 | No | Yes, from Fn/FnSpec data, fieldSpecs and toJsonSchema |
+| `toJsonSchema` | Standard library | renders Schema as JSON Schema enriched with domain and expression bounds | 2 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts) | No | Yes, from Schema AST, annotations and inspectable rules |
+
+## `@doeixd/metakit/interpreter`
+
+Entry source [src/interpreter.ts](../src/interpreter.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Interpreter` | Adapters and tooling | defines an ambient Effect reference with a default evaluator | 0 | Yes, Effect context binding for the active backend | Yes, from Context.Reference and memoryBackend |
+| `InterpreterBackend` | Adapters and tooling | specifies services for expression, step and function readers | 0 | No | No, backend substitution contract |
+| `InterpreterEvent` | Adapters and tooling | structures observable reader calls and timings | 0 | No | No, middleware event contract |
+| `InterpreterObserver` | Adapters and tooling | types an Effect callback for interpreter events | 0 | No | Yes, a function from InterpreterEvent to Effect |
+| `MemoryBackendOptions` | Adapters and tooling | sets backend identity, foreign bindings and allowlist | 0 | No | Yes, from the in-memory backend's configurable inputs |
+| `PrepareOptions` | Adapters and tooling | supplies stable implementation identities for plan evidence | 0 | No | Yes, from the relevant Artifact evidence inputs |
+| `PreparedPlan` | Adapters and tooling | returns a callable prepared expression with optional content and evidence keys | 0 | No | Yes, from expression compilation and Artifact identities |
+| `StepOutput` | Adapters and tooling | carries the new state and emitted records | 0 | No | Yes, from Transition.step's success payload |
+| `allow` | Adapters and tooling | evaluates a policy rule through the active backend | 0 | No | Yes, from policy rule selection and backend evaluation |
+| `evalExpr` | Adapters and tooling | evaluates through the active backend's expression reader | 0 | No | Yes, from Effect.service and InterpreterBackend.eval |
+| `foreign` | Adapters and tooling | reads the active backend's foreign bindings | 0 | No | Yes, from Effect.service and InterpreterBackend.foreign |
+| `judge` | Adapters and tooling | runs partial judgment through the active backend | 0 | No | Yes, from Effect.service and InterpreterBackend.judge |
+| `layer` | Adapters and tooling | provides a configured memory backend in Effect context | 0 | No | Yes, Layer.succeed with Interpreter and makeMemoryBackend |
+| `makeMemoryBackend` | Adapters and tooling | packages the in-memory readers with scoped foreign bindings | 0 | No | Yes, from Expr, Transition and Fn readers plus allowlist filtering |
+| `memoryBackend` | Adapters and tooling | provides the default in-memory reader set | 0 | No | Yes, makeMemoryBackend with defaults |
+| `prepare` | Adapters and tooling | preplans a CSP-safe expression closure with optional evidence keys | 0 | No | Yes, from node compilation, readiness, artifact keys and the active backend |
+| `residualize` | Adapters and tooling | simplifies an expression through the active backend | 0 | No | Yes, from Effect.service and InterpreterBackend.residualize |
+| `run` | Adapters and tooling | runs a transition and returns the next state | 0 | No | Yes, from step and its state projection |
+| `runFn` | Adapters and tooling | runs a function with checked contracts through the active backend | 0 | No | Yes, from Effect.service and InterpreterBackend.runFn |
+| `step` | Adapters and tooling | runs a transition and returns state and emits through the active backend | 0 | No | Yes, from Effect.service and InterpreterBackend.step |
+| `withAllowlist` | Adapters and tooling | layers intersecting allowlists over interpreter foreign calls | 0 | No | Yes, from backend rebinding and set intersection |
+| `withForeign` | Adapters and tooling | layers more foreign implementations over the active backend | 0 | No | Yes, from backend rebinding and implementation table merge |
+| `withObserver` | Adapters and tooling | wraps reader operations with timed observation | 0 | No | Yes, from backend wrapping, Effect Clock and callback |
+| `withTracing` | Adapters and tooling | wraps reader operations with named spans | 0 | No | Yes, from backend wrapping and Effect.withSpan |
+
+## `@doeixd/metakit/language`
+
+Entry source [src/language.ts](../src/language.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `ComposedFamilies` | Standard library | merges family and operation keys at the type level | 0 | No | Yes, mapped types over both family maps |
+| `FamilySelection` | Standard library | types retaining a family or selecting its operation names | 0 | No | Yes, from family and operation key types |
+| `ImplementationFn` | Standard library | infers a JS binding's signature from an operation | 0 | No | Yes, from Operation's argument/result Schemas and null rule |
+| `ImplementationsFor` | Standard library | requires every non-derived binding and omits derived ones | 0 | No | Yes, mapped from language families and operation types |
+| `Language` | Standard library | groups operation constructors and exposes exhaustive binding, SQL and obligations | 0 | No | Yes, from operation families, implementation/lowering tables and obligations |
+| `LanguageConflictError` | Standard library | reports a collision when composing languages | 0 | No | No, typed composition diagnostic |
+| `LanguageOptions` | Standard library | provides default SQL lowerings to a language definition | 0 | No | Yes, wraps ForeignLowerings as an optional setting |
+| `PartialImplementationsFor` | Standard library | permits a subset of non-derived bindings | 0 | No | Yes, partial mapped records over non-derived operations |
+| `ReadinessReport` | Standard library | summarizes portability, requirements and unsupported paths | 0 | No | Yes, from a node visit and target capability checks |
+| `ReadinessTarget` | Standard library | types the supported capability-check targets and their inputs | 0 | No | No, declared target vocabulary |
+| `RestrictedFamilies` | Standard library | projects selected operations into smaller family types | 0 | No | Yes, mapped by FamilySelection |
+| `UnsupportedReason` | Standard library | gives the path and kind of a target gap | 0 | No | No, readiness diagnostic vocabulary |
+| `compose` | Standard library | joins languages and rejects conflicting operations or lowerings | 0 | No | Yes, from merging family and lowering tables and rebuilding via make |
+| `make` | Standard library | builds a typed vocabulary with checked binding and SQL conveniences | 1 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts) | No | Yes, from Operation definitions and implementation/lowering tables |
+| `readiness` | Standard library | reports required operations, portability and target gaps inside Effect.sync | 0 | No | Yes, from a pure node walk and target capability checks |
+| `restrict` | Standard library | selects operations and keeps their default SQL lowerings | 0 | No | Yes, from filtering family and lowering tables and rebuilding via make |
+
+## `@doeixd/metakit/machine`
+
+Entry source [src/machine.ts](../src/machine.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Composed` | Standard library | prefixes child transition tags in a type-level map | 0 | No | Yes, mapped types over own and child transition records |
+| `EachLifted` | Standard library | types child transitions scoped to one keyed list element | 0 | No | Yes, from child transitions, outer state and key input |
+| `EmitOf` | Standard library | extracts emitted values across all transitions | 2 · [examples/todo-app/src/app.ts](../../../examples/todo-app/src/app.ts), [packages/surface/src/declared.ts](../../../packages/surface/src/declared.ts) | No | Yes, from the transition map's emit types |
+| `InputOf` | Standard library | extracts the input type of a transition | 1 · [packages/sync/src/machine.ts](../../../packages/sync/src/machine.ts) | No | Yes, from its guard environment type |
+| `Intent` | Standard library | types the guard check and message builder for a registered arm | 0 | No | Yes, from its registered transition and MessageOf |
+| `LazyChild` | Standard library | specifies lookup and asynchronous resolution of one child | 0 | No | No, lazy child contract |
+| `LazyMachineLike` | Standard library | admits any child with a suitably typed transition map | 0 | No | Yes, projection of Machine.transitions |
+| `Lifted` | Standard library | types child transitions lifted into outer state | 1 · [packages/bundle/src/placed.ts](../../../packages/bundle/src/placed.ts) | No | Yes, mapped child transitions with new state type |
+| `Machine` | Standard library | collects Schema, transitions, messages and guarded dispatch | 8 · [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts), [packages/bundle/src/bundle.ts](../../../packages/bundle/src/bundle.ts), [packages/bundle/src/placed.ts](../../../packages/bundle/src/placed.ts), [packages/successor/src/block.ts](../../../packages/successor/src/block.ts), [packages/surface/src/declared.ts](../../../packages/surface/src/declared.ts), [packages/surface/src/writes.ts](../../../packages/surface/src/writes.ts), [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts), [packages/sync/src/machine.ts](../../../packages/sync/src/machine.ts) | No | Yes, from the state Schema, typed map and Transition readers |
+| `MessageOf` | Standard library | derives tagged messages with their input and supplied values | 3 · [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts), [packages/mixins-ui/src/windowList.ts](../../../packages/mixins-ui/src/windowList.ts), [packages/surface/src/declared.ts](../../../packages/surface/src/declared.ts) | No | Yes, mapped from transition tags and payload types |
+| `SharedTags` | Standard library | finds transition tag collisions between parts | 0 | No | Yes, intersections of own and composed child keys |
+| `SuppliedOf` | Standard library | extracts the host-supplied input type | 0 | No | Yes, from a transition's _supplied type |
+| `affordances` | Standard library | classifies all arm guards as available, disabled or pending | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, maps each transition through admission judgment |
+| `attach` | Standard library | builds a machine that includes a resolved child under a prefix | 0 | No | Yes, from machine composition with the supplied child |
+| `canDispatch` | Standard library | applies partial guard judgment to a named arm | 1 · [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts) | No | Yes, transition lookup plus the partial guard reader |
+| `compose` | Standard library | combines own, lifted and lazy child transitions | 2 · [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts) | Yes, retains reference to any supplied lazy children and their load state | Yes, from machine construction and prefixing of child transition records |
+| `each` | Standard library | lifts child transitions to selected keyed rows and rewrites inputs | 0 | No | Yes, from row selection, child Transition evaluation and lifted reads/writes |
+| `intent` | Standard library | selects a named arm and exposes admission and message construction | 0 | No | Yes, from transition lookup, canDispatch and a typed message constructor |
+| `lazyChild` | Standard library | defers child loading and shares concurrent loads | 0 | Yes, loaded child and in-flight promise per lazy child | Yes, from the loader with cached promise and result |
+| `lift` | Standard library | lifts every child transition along a state path | 2 · [examples/metakit/src/cart/index.ts](../../../examples/metakit/src/cart/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts) | No | Yes, maps child transitions through Transition.lift |
+| `make` | Standard library | derives a machine's message Schema and dispatch from a transition map | 10 · [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/cart/checkout.ts](../../../examples/metakit/src/cart/checkout.ts), [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [examples/metakit/src/techtree/index.ts](../../../examples/metakit/src/techtree/index.ts), [examples/metakit/src/treasury/index.ts](../../../examples/metakit/src/treasury/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts), [examples/todo-app/src/machine.ts](../../../examples/todo-app/src/machine.ts), [packages/mixins-ui/src/sheet.ts](../../../packages/mixins-ui/src/sheet.ts), [packages/mixins-ui/src/windowList.ts](../../../packages/mixins-ui/src/windowList.ts) | No | Yes, from state/transition Schemas and Transition.step |
+
+## `@doeixd/metakit/operation`
+
+Entry source [src/operation.ts](../src/operation.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `AnyDerivedOperation` | Standard library | erases concrete signatures while retaining body and implementation | 0 | No | Yes, from the shared descriptor and derived operation members |
+| `AnyOperation` | Standard library | exposes the descriptor across all concrete operation signatures | 2 · [packages/remote/src/maintained/classify.ts](../../../packages/remote/src/maintained/classify.ts), [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts) | No | Yes, structural projection of Operation |
+| `Claims` | Standard library | restricts algebraic claims to compatible argument and result Schemas | 0 | No | Yes, conditional types over operation Schemas and the law vocabulary |
+| `DerivedOperation` | Standard library | ties a named/versioned callable to a Fn body and JS binding | 0 | No | Yes, from Operation, Fn and Implementation contracts |
+| `EnvOfAll` | Standard library | intersects symbolic argument environments in a tuple | 0 | No | Yes, from expression environments and tuple recursion |
+| `IMPLEMENTATIONS_META` | Standard library | keys an implementation table's metadata outside string lookups | 0 | Yes, process-wide symbol registry entry | No, runtime identity choice |
+| `Implementation` | Standard library | ties an operation reference to one JS evaluator entry | 0 | No | Yes, from Operation and ForeignImplementation |
+| `ImplementationsMeta` | Standard library | exposes the table's display name and entries | 0 | No | Yes, from the constructed table's indexed bindings and label |
+| `NotCore` | Standard library | reserves core prefixes when declaring a custom id | 0 | No | Yes, TypeScript template matching against core prefixes |
+| `NullOfAll` | Standard library | extracts nullability from the argument tuple | 0 | No | Yes, from per-argument nullability and tuple recursion |
+| `Operation` | Standard library | types an inspectable foreign call and its Schema descriptor | 0 | No | Yes, from a callable expression builder and a typed foreign descriptor |
+| `OperationDescription` | Standard library | gives a serializable operation signature for comparison | 1 · [packages/agent/src/metakit.ts](../../../packages/agent/src/metakit.ts) | No | Yes, from the projection of a descriptor used by describe |
+| `OperationImplementations` | Standard library | adds named table metadata to reader lookup | 3 · [packages/remote/src/maintained/classify.ts](../../../packages/remote/src/maintained/classify.ts), [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, intersection of ForeignImplementations and symbol-keyed metadata |
+| `OrderedParamSchemas` | Standard library | turns a named parameter Schema record into an ordered tuple | 0 | No | Yes, maps the order tuple into the Schema record |
+| `RunArgs` | Standard library | adds nullable implementation arguments only for own-null operations | 0 | No | Yes, mapped argument Schema types and the null rule |
+| `applyForeign` | Standard library | performs the reference foreign lookup and call with refusal rules | 2 · [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, reference foreign-call semantics |
+| `compare` | Standard library | finds the first difference between operation descriptions | 0 | No | Yes, from comparison of normalized signature fields |
+| `define` | Standard library | defines a callable custom operation from declared Schemas and laws | 6 · [examples/foldkit/domains-plus/src/client/binderShared.ts](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts), [packages/entity/src/expr/operator.ts](../../../packages/entity/src/expr/operator.ts), [packages/remote-drizzle/src/rewrites.ts](../../../packages/remote-drizzle/src/rewrites.ts) | No | Yes, from a foreign descriptor and the expression node builder |
+| `derived` | Standard library | gives a Fn body foreign identity, positional calling and a canonical JS binding | 0 | No | Yes, from define, parameter reordering, the Fn body and an implementation binding |
+| `describe` | Standard library | projects a descriptor into portable comparison data | 0 | No | Yes, from operation metadata and normalized Schema kinds and claims |
+| `expandDerived` | Standard library | substitutes guarded canonical bodies where readers can preserve refusals | 0 | No | Yes, from typed argument substitution, Schema checks and guarded node construction |
+| `implement` | Standard library | binds a JS callback to a specific operation with typed args | 3 · [examples/foldkit/domains-plus/src/client/binderShared.ts](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from an Operation descriptor and a ForeignImplementation record |
+| `implementations` | Standard library | indexes explicit bindings and derived dependencies with duplicate checks | 3 · [examples/foldkit/domains-plus/src/client/binderShared.ts](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from Implementation entries keyed by foreign identity |
+| `implementationsMeta` | Standard library | reads the implementation table label and indexed bindings | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, reads the IMPLEMENTATIONS_META property |
+
+## `@doeixd/metakit/operation/sql`
+
+Entry source [src/operationSql.ts](../src/operationSql.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `ForeignLowerings` | Adapters and tooling | specifies indexed per-operation target lowering lookup | 0 | No | Yes, from SqlLowering entries, identity lookup and dialect |
+| `PieceArgs` | Adapters and tooling | mirrors operation arity as a tuple of SQL pieces | 0 | No | Yes, mapped tuple of SqlPiece over the argument Schemas |
+| `SqlDialect` | Adapters and tooling | names the two supported SQL dialects | 0 | No | No, target vocabulary |
+| `SqlLowering` | Adapters and tooling | binds per-dialect SQL functions to an operation reference | 0 | No | Yes, from an operation and callbacks over PieceArgs |
+| `SqlPiece` | Adapters and tooling | types a checked SQL template tree and its holes | 0 | No | No, SQL fragment representation and brand |
+| `isForeignLowerings` | Adapters and tooling | recognizes the lowering-table brand | 0 | No | Yes, tests the private symbol added by lowerings |
+| `lowering` | Adapters and tooling | type-checks lowering callbacks against operation arity | 2 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from Operation and the positional SqlPiece tuple |
+| `lowerings` | Adapters and tooling | builds dialect lookup and rejects duplicate operation identities | 2 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from SqlLowering bindings indexed by operation identity |
+| `piece` | Adapters and tooling | builds a branded template fragment with checked piece holes | 2 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from template strings, fragment branding and runtime checks |
+| `renderPiece` | Adapters and tooling | renders a piece tree through a caller's SQL combiner | 0 | No | Yes, recursively walks pieces and applies the target combiner |
+
+## `@doeixd/metakit/pairs`
+
+Entry source [src/pairs.ts](../src/pairs.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Pair` | Standard library | records the verdict for two overlapping transitions | 0 | No | Yes, from transition tags and a commute Verdict |
+| `SettleOptions` | Standard library | configures a registry scope, sampling and foreign bindings | 0 | No | Yes, from Temporal scope, registry and walk options |
+| `declare` | Standard library | registers overlapping pairs as decisions or open obligations | 0 | Yes, writes to the supplied or shared Temporal registry | Yes, from pairs, owed and Temporal registration |
+| `owed` | Standard library | turns undecided overlapping pairs into walk obligations | 0 | No | Yes, filters pairs and constructs obligations |
+| `pairs` | Standard library | finds overlapping transition pairs and their commutation verdicts | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from footprints and Transition.commutes |
+| `settle` | Standard library | registers and walks pairs and records the resulting evidence | 0 | Yes, records obligations, decisions and discharges in a Temporal registry | Yes, from declare, walkPair and Temporal.discharge |
+| `walkPair` | Standard library | compares both transition orders on deterministic sampled states | 0 | No | Yes, from generation, Transition.step and outcome comparison |
+
+## `@doeixd/metakit/policy`
+
+Entry source [src/policy.ts](../src/policy.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Definition` | Standard library | gives readers row/principal Schemas and named rules | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, structural subset of Policy |
+| `Policy` | Standard library | adds row/principal evaluation and partial judgment to named rules | 0 | No | Yes, from policy definitions and Expr readers |
+| `PolicyEnv` | Standard library | types the row and principal available to a rule | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, record of row and principal types |
+| `checkConsistent` | Standard library | checks a rule for contradictions under Schema constraints | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from rule lookup and the kernel abstract checker |
+| `checkImplication` | Standard library | checks whether one rule entails another under Schema constraints | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from rule lookup and the kernel abstract checker |
+| `make` | Standard library | constructs typed policy rules and fail-closed readers | 2 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/workflow/index.ts](../../../examples/metakit/src/workflow/index.ts) | No | Yes, from Schema path accessors, named expressions and evaluation |
+
+## `@doeixd/metakit/prove`
+
+Entry source [src/prove.ts](../src/prove.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `MachineProofEntry` | Adapters and tooling | reports proof status and pin handling for a transition | 0 | No | Yes, from a transition id, proof verdict and pin policy |
+| `MachineProofReport` | Adapters and tooling | summarizes machine transition proofs and failure reasons | 0 | No | Yes, aggregates MachineProofEntry records |
+| `PolicyConsistencyReport` | Adapters and tooling | reports verdicts and unreachable rules across a policy | 0 | No | Yes, from per-rule consistency verdicts |
+| `ProveOptions` | Adapters and tooling | sets a per-goal solver budget | 0 | No | No, proof execution option |
+| `Solver` | Adapters and tooling | provides an overridable Effect solver reference | 0 | Yes, Effect context binding; default backend shares Z3 loader and semaphore | Yes, from Context.Reference and the backend contract |
+| `SolverAnswer` | Adapters and tooling | constructs solver answers with a model or undecided reason | 0 | No | No, backend outcome contract |
+| `SolverBackend` | Adapters and tooling | specifies a scoped solver service for proof problems | 0 | No | No, backend substitution contract |
+| `SolverProblem` | Adapters and tooling | packages Schema slices, assumptions, goals and budget | 0 | No | Yes, from Schema slices, raw nodes and ProveOptions |
+| `SolverUnavailableError` | Adapters and tooling | reports that the optional solver failed to load or run | 0 | No | No, solver diagnostic |
+| `WitnessReport` | Adapters and tooling | renders a transition counterexample with broken rules and before/after values | 0 | No | Yes, from solver assignment replay and failed rules |
+| `fn` | Adapters and tooling | proves definedness and declared function contracts | 0 | Yes, may use the default backend's shared Z3 loader and semaphore | Yes, from Fn body/obligations, abstract checks and solver goals |
+| `invariant` | Adapters and tooling | proves a goal for every Schema-admitted value | 0 | Yes, may use the default backend's shared Z3 loader and semaphore | Yes, from abstract checking with solver escalation |
+| `machine` | Adapters and tooling | checks every transition with strict and pinned proof policy | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | Yes, may use the default backend's shared Z3 loader and semaphore | Yes, aggregates transition proofs and applies CI policy |
+| `policy` | Adapters and tooling | proves a goal under Schema constraints and supplied hypotheses | 0 | Yes, may use the default backend's shared Z3 loader and semaphore | Yes, from abstract checking and solver escalation |
+| `policyAllConsistent` | Adapters and tooling | checks reachability of every named policy rule | 0 | Yes, may use the default backend's shared Z3 loader and semaphore | Yes, maps policyConsistent across declared rules |
+| `policyConsistent` | Adapters and tooling | checks whether a named rule is reachable with solver escalation | 0 | Yes, may use the default backend's shared Z3 loader and semaphore | Yes, from Policy.checkConsistent, rule lookup and solver goals |
+| `policyImplies` | Adapters and tooling | checks entailment between named rules with solver escalation | 0 | Yes, may use the default backend's shared Z3 loader and semaphore | Yes, from Policy.checkImplication, rule lookup and solver goals |
+| `transition` | Adapters and tooling | proves preservation of state rules and transition postconditions | 0 | Yes, may use the default backend's shared Z3 loader and semaphore | Yes, from transition invariants, abstract checks and solver goals |
+| `z3SolverLayer` | Adapters and tooling | installs the built-in lazy Z3 backend in Effect | 0 | Yes, shared Z3 initialization promise and solver semaphore | Yes, Layer.succeed with the Z3 backend |
+
+## `@doeixd/metakit/relation`
+
+Entry source [src/relation.ts](../src/relation.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Cardinality` | Standard library | names allowed parent-to-child relationship cardinalities | 0 | No | No, relation metadata vocabulary |
+| `KeySpec` | Standard library | types single or composite field keys against a row type | 0 | No | Yes, string keys of the row and their nonempty tuple |
+| `OnDelete` | Standard library | names permitted referential actions | 0 | No | No, relation metadata vocabulary |
+| `Relation` | Standard library | describes the named link from one kind of row to another | 0 | No | Yes, kind name, row Schema and link metadata |
+| `RelationOptions` | Standard library | stores metadata for cardinality, joins and parent deletion | 0 | No | No, caller-supplied link configuration |
+| `any` | Standard library | builds a related-row existential test | 1 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts) | No | Yes, from a related Rows source and the any fold |
+| `count` | Standard library | builds a count over a related row set and optional filter | 1 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts) | No | Yes, from a related Rows source and the count fold |
+| `define` | Standard library | checks single or composite link keys against declared Schemas | 0 | No | Yes, from Relation.make plus typed keys and Schema key checks |
+| `every` | Standard library | builds a related-row universal test | 0 | No | Yes, from a related Rows source and the every fold |
+| `make` | Standard library | builds a relation from a name, row Schema and metadata | 3 · [examples/metakit/src/booking/index.ts](../../../examples/metakit/src/booking/index.ts), [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from the Relation data shape |
+| `max` | Standard library | builds a nullable maximum over matching related rows | 0 | No | Yes, from a related Rows source and the max fold |
+| `min` | Standard library | builds a nullable minimum over matching related rows | 0 | No | Yes, from a related Rows source and the min fold |
+| `reduce` | Standard library | builds a related-row fold backed by a commutative monoid operation | 2 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from a related Rows source, operation claims and the reduce fold |
+| `sum` | Standard library | builds a zero-default sum over matching related rows | 0 | No | Yes, from a related Rows source and the sum fold |
+| `withRows` | Standard library | attaches known related rows to the evaluator's input | 0 | No | Yes, from the node relation readers' row-environment representation |
+
+## `@doeixd/metakit/sql`
+
+Entry source [src/sql.ts](../src/sql.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `ColumnName` | Adapters and tooling | customizes path-to-column rendering | 0 | No | Yes, callback from path segments to SQL text |
+| `ForeignSql` | Adapters and tooling | specifies a dialect-aware foreign SQL renderer | 0 | No | No, renderer binding contract |
+| `ForeignSqlTable` | Adapters and tooling | maps operation identities to SQL renderer callbacks | 0 | No | Yes, record of ForeignSql over lowered Sql |
+| `RelatedFold` | Adapters and tooling | names row folds that the SQL reader supports for relations | 0 | No | Yes, subset of Node.RowsFold |
+| `RelationTable` | Adapters and tooling | maps a relation to an SQL table and join columns | 0 | No | No, caller-supplied database mapping |
+| `RelationTables` | Adapters and tooling | indexes SQL relation mappings by relation id | 0 | No | Yes, record of RelationTable |
+| `Sql` | Adapters and tooling | represents lowered SQL as an ordered sequence of pieces | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | Yes, readonly array of SqlPiece |
+| `SqlContext` | Adapters and tooling | passes dialect, observation context and recursion to SQL lowerers | 0 | No | No, lowerer context contract |
+| `SqlDialect` | Adapters and tooling | names the available dialects | 0 | No | No, dialect vocabulary |
+| `SqlFragment` | Adapters and tooling | packages parameterized SQL text and ordered bindings | 0 | No | Yes, structural rendering output |
+| `SqlLowerer` | Adapters and tooling | types a SQL reader for one operator | 0 | No | Yes, function over node arguments and SqlContext |
+| `SqlOptions` | Adapters and tooling | sets SQL dialect, row scope, mapping and foreign rendering | 0 | No | No, SQL reader configuration contract |
+| `SqlPiece` | Adapters and tooling | constructs tagged intermediate SQL for text, values and unresolved references | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | No, SQL lowering representation |
+| `SqlUnsupportedError` | Adapters and tooling | reports the reason SQL lowering refused | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | No, lowering diagnostic |
+| `lowerNode` | Adapters and tooling | converts a raw node to SQL pieces with named refusals | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | No, per-node target semantics and refusal checks |
+| `relatedSubquery` | Adapters and tooling | builds correlated subqueries with fold-specific null/empty semantics | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | Yes, from SQL fold rules and target rendering combinators |
+| `sqlOps` | Adapters and tooling | indexes target lowering functions for all core operators | 0 | No | Yes, from the per-operator SQL lowerers |
+| `toCheck` | Adapters and tooling | renders Schema rules as a DDL CHECK that requires true | 0 | No | Yes, from Schema rules, lowerNode and inline rendering |
+| `toUpdate` | Adapters and tooling | builds a guarded and parameterized table update | 0 | No | Yes, from Transition writes, input validation and SQL rendering |
+| `toWhere` | Adapters and tooling | renders an expression as a predicate that retains rows when true | 0 | No | Yes, from lowerNode and parameterized rendering |
+
+## `@doeixd/metakit/store`
+
+Entry source [src/store.ts](../src/store.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `Capability` | Standard library | names the store guarantees a rule can require | 0 | No | No, capability vocabulary |
+| `Isolates` | Standard library | names whether isolation spans a statement or transaction | 0 | No | No, isolation-scope vocabulary |
+| `Isolation` | Standard library | names supported concurrent-write guarantees | 0 | No | No, isolation-level vocabulary |
+| `Judged` | Standard library | describes where the writer checks a rule | 1 · [packages/remote-server/src/index.ts](../../../packages/remote-server/src/index.ts) | No | No, rule evaluation vocabulary |
+| `Requirement` | Standard library | pairs a rule with the capability it requires | 3 · [packages/remote-server/src/index.ts](../../../packages/remote-server/src/index.ts), [packages/successor/src/eventSourced.ts](../../../packages/successor/src/eventSourced.ts), [packages/sync/src/journal.ts](../../../packages/sync/src/journal.ts) | No | Yes, from rule identity, capability, reason and judgment location |
+| `StoreCapabilities` | Standard library | describes the guarantees a backend declares | 5 · [packages/remote-server/src/index.ts](../../../packages/remote-server/src/index.ts), [packages/successor/src/eventSourced.ts](../../../packages/successor/src/eventSourced.ts), [packages/successor/src/journal.ts](../../../packages/successor/src/journal.ts), [packages/sync/src/indexedDb.ts](../../../packages/sync/src/indexedDb.ts), [packages/sync/src/journal.ts](../../../packages/sync/src/journal.ts) | No | No, store capability contract |
+| `StoreRefused` | Standard library | reports a store and the rules whose requirements it cannot meet | 1 · [packages/successor/src/eventSourced.ts](../../../packages/successor/src/eventSourced.ts) | No | No, typed mount diagnostic |
+| `check` | Standard library | returns a result for unmet store requirements | 0 | No | Yes, from refused and StoreRefused |
+| `gives` | Standard library | tests one capability under the rule's judgment strategy | 1 · [packages/remote-server/src/index.ts](../../../packages/remote-server/src/index.ts) | No | Yes, from declared store guarantees and capability rules |
+| `mount` | Standard library | throws when store requirements are unmet | 2 · [packages/remote-server/src/index.ts](../../../packages/remote-server/src/index.ts), [packages/sync/src/journal.ts](../../../packages/sync/src/journal.ts) | No | Yes, unwraps check or throws |
+| `mountEffect` | Standard library | returns the store capability check as an Effect | 0 | No | Yes, Effect.fromResult over check |
+| `refused` | Standard library | filters requirements the store cannot support | 1 · [packages/successor/src/eventSourced.ts](../../../packages/successor/src/eventSourced.ts) | No | Yes, filters requirements using gives |
+
+## `@doeixd/metakit/store/check`
+
+Entry source [src/storeCheck.ts](../src/storeCheck.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `EffectStoreAdapter` | Adapters and tooling | specifies scoped connections and seeding for Effect probes | 0 | No | No, probe backend contract |
+| `EffectStoreConnection` | Adapters and tooling | specifies Effect transactions and direct reads | 0 | No | No, probe connection contract |
+| `EffectStoreTx` | Adapters and tooling | specifies Effect read, write and parent locking in a transaction | 0 | No | No, probe transaction contract |
+| `StoreAdapter` | Adapters and tooling | specifies promise-based connections and seeding | 0 | No | Yes, Promise version of EffectStoreAdapter with explicit close on connections |
+| `StoreConnection` | Adapters and tooling | specifies promise transactions, direct reads and close | 0 | No | Yes, Promise version of EffectStoreConnection plus close |
+| `StoreProbeFailure` | Adapters and tooling | identifies an isolation or parent lock failure | 0 | No | No, probe diagnostic |
+| `StoreReport` | Adapters and tooling | summarizes a backend's probe runs and failures | 0 | No | Yes, collects StoreProbeFailure with run count and status |
+| `StoreRow` | Adapters and tooling | defines the minimum row shape used by capability probes | 0 | No | No, probe data contract |
+| `StoreTx` | Adapters and tooling | specifies promise read, write and parent locking in a transaction | 0 | No | Yes, Promise version of EffectStoreTx |
+| `checkStore` | Adapters and tooling | runs capability probes through a Promise adapter | 0 | No, delegates to the probe using the supplied store | Yes, adapts the backend to checkStoreEffect |
+| `checkStoreEffect` | Adapters and tooling | runs concurrent writer probes against declared store guarantees | 0 | No, opens scoped connections and changes rows in the supplied store | Yes, from adapter transactions, Effect scopes and the probe scenarios |
+
+## `@doeixd/metakit/syntax`
+
+Entry source [src/syntax.ts](../src/syntax.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `AnyLanguageTestCase` | Adapters and tooling | erases specific Schemas for heterogeneous conformance cases | 0 | No | Yes, structural widening of LanguageTestCase |
+| `DualBinary0` | Adapters and tooling | types data-first and data-last binary calls with receiver at zero | 0 | No | Yes, from Operation's signature and two call forms |
+| `DualBinary1` | Adapters and tooling | types data-first and data-last binary calls with receiver at one | 0 | No | Yes, from Operation's signature and two call forms |
+| `DualFamilies` | Adapters and tooling | lifts the dual callable type over each operation in a language | 0 | No | Yes, mapped types over the language's families |
+| `DualTernary0` | Adapters and tooling | types data-first and data-last ternary calls with receiver at zero | 0 | No | Yes, from Operation's signature and two call forms |
+| `Grammar` | Adapters and tooling | types staged tokens, valid actions and sequence validation | 0 | No | Yes, from a state/action table and staged tokens |
+| `GrammarSpec` | Adapters and tooling | types an authored state-to-action transition table | 0 | No | No, grammar definition format |
+| `GrammarViolationError` | Adapters and tooling | reports the step and state where sequence validation failed | 0 | No | No, typed grammar diagnostic |
+| `LanguageCaseReport` | Adapters and tooling | reports sampled evaluation and portability checks for one case | 0 | No | Yes, from samples, codec round-trip and readiness results |
+| `LanguageTestCase` | Adapters and tooling | types the expression, Schemas and samples of a conformance case | 0 | No | Yes, from Expr, environment and result Schemas and typed samples |
+| `LanguageTestReport` | Adapters and tooling | summarizes bounded language conformance cases | 0 | No | Yes, aggregates LanguageCaseReport with failures and status |
+| `Staged` | Adapters and tooling | carries a grammar state, context and action history in a token | 0 | No | Yes, immutable record of state, context and steps |
+| `dual` | Adapters and tooling | wraps an operation for data-first and data-last calls | 0 | No | Yes, from Operation and explicit receiver positioning |
+| `dualLanguage` | Adapters and tooling | dualizes every operation and guards reserved property names | 0 | No | Yes, maps dual over language families with key validation |
+| `grammar` | Adapters and tooling | derives typed staged construction and runtime validation from an action table | 0 | No | Yes, from the transition table, immutable tokens and a sequence walk |
+| `testCase` | Adapters and tooling | preserves case inference at construction before erasing it | 0 | No | Yes, identity of the checked case with a widened return type |
+| `testLanguage` | Adapters and tooling | combines portable codec, sample parity and target readiness checks | 0 | No | Yes, from Artifact, evaluation and Language.readiness |
+
+## `@doeixd/metakit/temporal`
+
+Entry source [src/temporal.ts](../src/temporal.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `AsyncScenario` | Standard library | declares an isolated world and awaited steps for each walk | 0 | No | Yes, from AsyncStep and Promise-based lifecycle and checks |
+| `AsyncStep` | Standard library | declares a named awaited step and prerequisites | 0 | No | Yes, from step name, dependencies and a Promise callback |
+| `DecidedPair` | Standard library | records a static decision and any corroborating walk | 0 | No | Yes, from a pair's reason and optional WalkResult |
+| `Discharge` | Standard library | records evidence from walking one obligation | 0 | No | Yes, from obligation name, walk result and pair coverage |
+| `DischargedObligation` | Standard library | joins a scoped obligation to its discharge | 0 | No | Yes, record of Scope, WalkObligation and Discharge |
+| `EffectScenario` | Standard library | declares an Effect-scoped world and steps for each walk | 0 | No | Yes, from EffectStep and scoped Effect lifecycle and checks |
+| `EffectStep` | Standard library | declares a named Effect step and prerequisites | 0 | No | Yes, from step name, dependencies and an Effect callback |
+| `ObligationReport` | Standard library | summarizes scoped open, discharged and decided items | 0 | No | Yes, from a Registry's obligation, evidence and decision records |
+| `OpenObligation` | Standard library | records why an obligation remains open | 0 | No | Yes, record of Scope, WalkObligation and reason |
+| `OrderCoverage` | Standard library | labels whether an ordering was observed, forbidden or missed | 0 | No | No, evidence vocabulary |
+| `PairCoverage` | Standard library | records matched step occurrences and evidence for both orders | 0 | No | Yes, from matched steps and OrderCoverage |
+| `Protocol` | Standard library | types factories for obligations and discharges within declared names | 0 | No | Yes, from declared names and the generic obligation/discharge functions |
+| `Registry` | Standard library | specifies mutable collection and reporting of temporal evidence | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | No, temporal evidence registry contract |
+| `Scenario` | Standard library | declares initial state, steps and the invariant checked after each | 0 | No | Yes, from Step definitions and state init/check callbacks |
+| `Scope` | Standard library | identifies the owner and source location of a registration | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | No, authored or inferred evidence provenance |
+| `Step` | Standard library | declares a named state transformation and its ordering constraints | 0 | No | Yes, from step name, dependencies and a state function |
+| `WalkObligation` | Standard library | describes an evidence requirement over event or transition order | 0 | No | Yes, from a Verdict obligation plus named order conditions |
+| `WalkOptions` | Standard library | configures the seed and number of walk runs | 0 | No | No, sampling options |
+| `WalkResult` | Standard library | constructs a successful walk report or a replayable failure | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | No, temporal evidence outcome contract |
+| `discharge` | Standard library | walks an obligation and explicitly exercises feasible pair directions | 0 | No | Yes, from Scenario, pair matching, seeded walk and coverage |
+| `generator` | Standard library | turns a seed into a repeatable sequence of random values | 0 | Yes, updates the PRNG state in the returned closure | Yes, from mulberry32 and a closure over its internal seed |
+| `makeRegistry` | Standard library | creates an isolated mutable evidence registry | 0 | Yes, per-registry obligation, discharge and decision maps | Yes, from maps over obligations, evidence and decisions |
+| `obligation` | Standard library | constructs a named walk obligation with order conditions | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from the WalkObligation data shape |
+| `obligations` | Standard library | derives walk obligations for overlapping transition footprints | 0 | No | Yes, from machine transitions, names and static read/write overlap |
+| `protocol` | Standard library | binds obligation and discharge helpers to an allowed name set | 0 | No | Yes, from obligation/discharge plus membership validation |
+| `registry` | Standard library | exposes the process-wide evidence registry | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | Yes, globalThis slot and registry maps | Yes, from makeRegistry and shared global storage |
+| `requirements` | Standard library | collects the store capability each declared rule needs | 0 | No | Yes, from declared invariants, transitions and aggregate rules |
+| `undischarged` | Standard library | finds obligations without sufficient evidence | 0 | No | Yes, filters obligations by the discharge results and coverage |
+| `walk` | Standard library | samples valid step orders and shrinks the first failing order | 0 | No | Yes, from seeded ordering, the invariant and repeated execution |
+| `walkAsync` | Standard library | adapts promise scenarios to the Effect walker | 0 | No | Yes, wraps a Promise scenario for walkEffect |
+| `walkEffect` | Standard library | walks effectful scenarios and scopes each world and shrink attempt | 0 | No | Yes, Effect-scoped execution of seeded ordering and replay |
+
+## `@doeixd/metakit/tooling`
+
+Entry source [src/tooling.ts](../src/tooling.ts).
+
+| Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
+| --- | --- | --- | --- | --- | --- |
+| `ChangedDefinition` | Adapters and tooling | reports old/new fingerprints and reasons for a changed declaration | 0 | No | Yes, from the two DefinitionInfo records and diff results |
+| `DeclarationId` | Adapters and tooling | gives semantic index declarations a logical name type | 0 | No | Yes, a string alias |
+| `Definition` | Adapters and tooling | constructs named expression and transition index inputs | 0 | No | Yes, from expression or transition values and index metadata |
+| `DefinitionEntry` | Adapters and tooling | types expression and transition inputs to the semantic index | 0 | No | Yes, tagged union of the two definition forms |
+| `DefinitionInfo` | Adapters and tooling | reports one analyzed declaration's metadata and footprint | 0 | No | Yes, from DefinitionEntry, fingerprint and static reads/writes |
+| `DefinitionOptions` | Adapters and tooling | provides dependency ids, provenance and description | 0 | No | No, declaration metadata input |
+| `DependencyReport` | Adapters and tooling | reports direct and transitive dependencies, cycles and footprints | 0 | No | Yes, from the index's declared dependency graph |
+| `DuplicateDeclarationError` | Adapters and tooling | reports a duplicate logical id during indexing | 0 | No | No, typed index diagnostic |
+| `ExplainReport` | Adapters and tooling | summarizes one definition for a person or tool | 0 | No | Yes, from computed definition facts, dependencies and readiness |
+| `ImpactReport` | Adapters and tooling | reports downstream declarations affected by changes | 0 | No | Yes, from a transitive dependency query on changed declarations |
+| `Reference` | Adapters and tooling | links a declaration to a dependency or a shared field | 0 | No | Yes, from declared dependencies and matching footprints |
+| `SemanticDiffReport` | Adapters and tooling | lists additions, removals, changes and invalidation | 0 | No | Yes, from two index snapshots and dependency closure |
+| `SemanticIndex` | Adapters and tooling | declares the Effect service for semantic queries | 0 | Yes, Effect context binding for the active index | Yes, from Context.Service and SemanticIndexService |
+| `SemanticIndexService` | Adapters and tooling | specifies the semantic index query interface | 0 | No | No, tooling service contract |
+| `SourceOrigin` | Adapters and tooling | captures a declaration's source URI and range | 0 | No | No, supplied source provenance |
+| `ToolingDiagnostic` | Adapters and tooling | identifies index diagnostics by code, severity and declaration | 0 | No | No, diagnostic vocabulary |
+| `UnknownDeclarationError` | Adapters and tooling | reports an index lookup for a missing id | 0 | No | No, typed index diagnostic |
+| `layer` | Adapters and tooling | provides a semantic index built from declarations | 0 | No | Yes, Layer.effect over makeIndex |
+| `makeIndex` | Adapters and tooling | indexes definitions and exposes dependency, explanation and impact queries | 0 | No | Yes, from definitions, read/write analysis, fingerprints and graph traversal |
+| `semanticDiff` | Adapters and tooling | compares indexed definitions and propagates invalidation | 0 | No | Yes, from comparing ids/fingerprints and querying both dependency graphs |
+
+## Overlap evidence
+
+Counts here use the public import paths defined above.
+
+| Overlap | Observed use | What the source adds |
+| --- | --- | --- |
+| `Fn` and `Operation.derived` | `/fn` has **0** public-path importers across all 27 exports, and `derived` has **0**. Four MetaKit source files take `Fn` or its related types by relative import: [inspect](../src/inspect.ts), [interpreter](../src/interpreter.ts), [operation](../src/operation.ts) and [function prover](../src/prove/fn.ts). | [`Fn`](../src/fn.ts#L208) builds callable expressions from named Schemas and carries preconditions, postconditions and intermediate obligations. [`derived`](../src/operation.ts#L707) gives a body a versioned foreign identity, a positional interface and a canonical JS implementation. It rejects a definition with `where`, `ensures` or intermediate obligations. |
+| `Language.implement` and `Operation.implementations` | **1** file imports `Language.make` and calls `.implement` on the result, the [flags example](../../../examples/metakit/src/flags/index.ts#L86). **3** files import and call `Operation.implementations`, [the domains-plus binder setup](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [the domains-plus machine](../../../examples/foldkit/domains-plus/src/client/machine.ts) and [the permissions example](../../../examples/metakit/src/permissions.ts). | [`Language.implement`](../src/language.ts#L119) checks at compile time that each family, a named group of operations, supplies a JS function for every non-derived operation. It uses the JS functions supplied by derived operations and [delegates to `implementations`](../src/language.ts#L225). [`Operation.implementations`](../src/operation.ts#L606) collects explicit bindings, rejects duplicate operation identities and adds bindings needed by derived bodies. |
+| `syntax.grammar` | **0** public-path importers of `grammar` or any other `/syntax` export. | [`grammar`](../src/syntax.ts#L289) yields typed state advancement and a runtime sequence validator from the same state/action table. |
+| `Language.readiness` | **0** public-path importers. **3** MetaKit source files call it by relative import: [interpreter](../src/interpreter.ts#L666), [syntax](../src/syntax.ts#L472) and [tooling](../src/tooling.ts#L257). | [`readiness`](../src/language.ts#L539) walks an expression to report portability, required operators and target gaps for portable, JS, SQL and Z3 targets. Its `Effect.sync` wraps the walk. [`queryReadiness`](../src/graph/readiness.ts#L32) substitutes known query parameters and checks whether the remaining filter can be translated to SQL or prepared by the supplied backend. |
+
+## String references in public inputs
+
+**107 string-named input slots.** Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
+
+The count includes selectors used to decode external data and refer to database objects. It also includes `Language.implement` and `implementSome`'s new table labels because the plan calls for reviewing that API with the other string references. Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data and ordinary payload fields are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
+
+It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.ts#L65) refers to an existing definition under rule 22. It can repeat the entity label given to `Id.make`, and the implementation does not look up a declaration. That label is outside the count.
+
+| API | Parameter or option | Source | What it names |
+| --- | --- | --- | --- |
+| `AllowlistPolicy` | `core` | [artifact.ts:764](../src/artifact.ts#L764) | admitted core operator ids |
+| `AllowlistPolicy` | `foreign` | [artifact.ts:766](../src/artifact.ts#L766) | admitted foreign operation identities |
+| `Artifact.isCoreOpId` | `id` | [ops/table.ts:129](../src/ops/table.ts#L129) | core descriptor membership by id |
+| `Conformance.checkFoldProperties` | `fold` | [foldChecks.ts:99](../src/foldChecks.ts#L99) | declared row fold for the sampled check |
+| `Conformance.checkOpSoundness` | `id` | [conformance.ts:245](../src/conformance.ts#L245) | core operator selected from the descriptor table |
+| `Conformance.checkProperties` | `context.resolve parameter id` | [propertyChecks.ts:120](../src/propertyChecks.ts#L120) | core inverse operation the resolver looks up |
+| `Conformance.checkWriteProperties` | `way` | [writeChecks.ts:192](../src/writeChecks.ts#L192) | declared write form for the sampled check |
+| `DependencyGraph.affectedBy` | `writerId` | [graph/structure.ts:196](../src/graph/structure.ts#L196) | indexed writer |
+| `DependencyGraph.explain` | `readerId` | [graph/structure.ts:202](../src/graph/structure.ts#L202) | indexed reader |
+| `DependencyGraph.explain` | `writerId` | [graph/structure.ts:202](../src/graph/structure.ts#L202) | indexed writer |
+| `DependencyGraph.overlaps` | `writerA` | [graph/structure.ts:211](../src/graph/structure.ts#L211) | first indexed writer |
+| `DependencyGraph.overlaps` | `writerB` | [graph/structure.ts:211](../src/graph/structure.ts#L211) | second indexed writer |
+| `Drizzle.DrizzleRelation` | `foreignKey` | [drizzle.ts:36](../src/drizzle.ts#L36) | related table join column key or keys |
+| `Drizzle.DrizzleRelation` | `key` | [drizzle.ts:37](../src/drizzle.ts#L37) | parent table join column key or keys |
+| `Drizzle.DrizzleRelations` | `record keys` | [drizzle.ts:41](../src/drizzle.ts#L41) | relation definitions whose Drizzle mapping is supplied |
+| `Drizzle.ForeignDrizzle` | `record keys` | [drizzle.ts:48](../src/drizzle.ts#L48) | operation identities whose Drizzle lowering is supplied |
+| `DrizzleOptions` | `rowPrefix` | [drizzle.ts:53](../src/drizzle.ts#L53) | environment field path reserved for the target row |
+| `EvidenceKeyInput` | `foreignIdentities keys` | [artifact.ts:1358](../src/artifact.ts#L1358) | operations with supplied stable implementation identities |
+| `EvidenceKeyInput` | `requiredForeignOps` | [artifact.ts:1352](../src/artifact.ts#L1352) | foreign operations required by the expression |
+| `Expr.match` | `cases keys` | [expr.ts:194](../src/expr.ts#L194) | members of the expression’s literal union |
+| `Expr.matchOrElse` | `cases keys` | [expr.ts:226](../src/expr.ts#L226) | selected members of the expression’s literal union |
+| `Expr.matchTags` | `cases keys` | [expr.ts:401](../src/expr.ts#L401) | selected tagged Schema variants |
+| `Expr.matchTagsExhaustive` | `cases keys` | [expr.ts:380](../src/expr.ts#L380) | tagged Schema variants |
+| `Fn.partial (export)` | `fixed keys` | [fn.ts:1347](../src/fn.ts#L1347) | parameters whose values are fixed |
+| `Fn.partial (method)` | `fixed keys` | [fn.ts:254](../src/fn.ts#L254) | parameters whose values are fixed |
+| `FoldProperties` | `from` | [properties.ts:118](../src/properties.ts#L118) | combining core operation id, or a foreign operation reference |
+| `Grammar.step` | `transition` | [syntax.ts:272](../src/syntax.ts#L272) | action declared for the current grammar state |
+| `Grammar.validate` | `requiredTerminal` | [syntax.ts:281](../src/syntax.ts#L281) | acceptable declared terminal states |
+| `Grammar.validate` | `steps` | [syntax.ts:280](../src/syntax.ts#L280) | grammar actions in an externally decoded or dynamic sequence |
+| `Graph.modelPath` | `segments` | [graph/structure.ts:35](../src/graph/structure.ts#L35) | model field path |
+| `Graph.rowPath` | `entity` | [graph/structure.ts:41](../src/graph/structure.ts#L41) | entity namespace that owns the row fields |
+| `Graph.rowPath` | `segments` | [graph/structure.ts:41](../src/graph/structure.ts#L41) | row field path |
+| `Interpreter.allow` | `rule` | [interpreter.ts:473](../src/interpreter.ts#L473) | declared policy rule |
+| `Interpreter.makeMemoryBackend` | `options.allowlist` | [interpreter.ts:130](../src/interpreter.ts#L130) | allowed foreign identities |
+| `Interpreter.prepare` | `options.foreignIdentities keys` | [interpreter.ts:484](../src/interpreter.ts#L484) | operation identities whose implementation evidence is keyed |
+| `Interpreter.withAllowlist` | `allowedForeignOps` | [interpreter.ts:247](../src/interpreter.ts#L247) | allowed foreign identities |
+| `InterpreterBackend.allow` | `rule` | [interpreter.ts:112](../src/interpreter.ts#L112) | declared policy rule |
+| `InterpreterBackend.rebind` | `options.allowlist` | [interpreter.ts:123](../src/interpreter.ts#L123) | allowed foreign identities |
+| `Language.implement` | `impls keys` | [language.ts:119](../src/language.ts#L119) | declared family and operation names in the exhaustive binding record |
+| `Language.implement` | `name` | [language.ts:119](../src/language.ts#L119) | new table label used in reports and obligation names |
+| `Language.implementSome` | `impls keys` | [language.ts:123](../src/language.ts#L123) | declared family and operation names in the partial binding record |
+| `Language.implementSome` | `name` | [language.ts:122](../src/language.ts#L122) | new partial table label used in reports and obligation names |
+| `Language.restrict` | `selection keys and member names` | [language.ts:385](../src/language.ts#L385) | retained families and retained operations in each family |
+| `lowerNode` | `options.rowPrefix` | [sqlLowering.ts:1448](../src/sqlLowering.ts#L1448) | environment field path reserved for the target row |
+| `Machine.canDispatch` | `tag` | [can.ts:55](../src/can.ts#L55) | registered transition |
+| `Machine.each` | `key` | [machine.ts:565](../src/machine.ts#L565) | field of the child row Schema |
+| `Machine.intent` | `tag` | [can.ts:81](../src/can.ts#L81) | registered transition |
+| `Node.ForeignImplementations` | `record keys` | [node.ts:373](../src/node.ts#L373) | foreign identities in the raw reader binding map |
+| `Node.isForeignAllowed` | `allowlist` | [node.ts:278](../src/node.ts#L278) | list of allowed foreign identities |
+| `Node.isForeignAllowed` | `name` | [node.ts:277](../src/node.ts#L277) | foreign identity tested for membership |
+| `Node.relatedSegment` | `relation` | [node.ts:419](../src/node.ts#L419) | relation name encoded into a read address |
+| `Node.RowsOver.Related` | `relation` | [node.ts:411](../src/node.ts#L411) | relation named by a raw related-rows node |
+| `Operation.derived` | `spec.paramOrder` | [operation.ts:721](../src/operation.ts#L721) | ordering of declared Fn parameter names |
+| `OperationRegistry.resolve` | `id` | [artifact.ts:260](../src/artifact.ts#L260) | declared operation resolved by id and version |
+| `OpProperties` | `invertible.inverse` | [properties.ts:85](../src/properties.ts#L85) | core inverse operation named by a law |
+| `Pairs.walkPair` | `over` | [pairs.ts:229](../src/pairs.ts#L229) | pair of registered transition tags |
+| `Path.accessor` | `segments` | [path.ts:290](../src/path.ts#L290) | initial field path for the accessor |
+| `Path.field` | `key` | [path.ts:84](../src/path.ts#L84) | direct field of the environment type |
+| `Path.make` | `segments` | [path.ts:64](../src/path.ts#L64) | schema field path given as raw segments |
+| `Policy.allow` | `rule` | [policy.ts:60](../src/policy.ts#L60) | declared policy rule |
+| `Policy.can` | `rule` | [policy.ts:65](../src/policy.ts#L65) | declared policy rule |
+| `Policy.checkConsistent` | `rule` | [policy.ts:187](../src/policy.ts#L187) | declared policy rule |
+| `Policy.checkImplication` | `from` | [policy.ts:137](../src/policy.ts#L137) | declared premise rule |
+| `Policy.checkImplication` | `to` | [policy.ts:138](../src/policy.ts#L138) | declared conclusion rule |
+| `Prove.machine` | `allowUnknown keys` | [prove/machine.ts:81](../src/prove/machine.ts#L81) | transitions allowed to remain undecided |
+| `Prove.machine` | `pin` | [prove/machine.ts:80](../src/prove/machine.ts#L80) | transitions required to stay proved |
+| `Prove.policyConsistent` | `rule` | [prove/policy.ts:71](../src/prove/policy.ts#L71) | declared policy rule |
+| `Prove.policyImplies` | `from` | [prove/policy.ts:51](../src/prove/policy.ts#L51) | declared premise rule |
+| `Prove.policyImplies` | `to` | [prove/policy.ts:52](../src/prove/policy.ts#L52) | declared conclusion rule |
+| `queryReadiness` | `options.rowPrefix` | [graph/readiness.ts:36](../src/graph/readiness.ts#L36) | environment field path reserved for the target row |
+| `Relation.define` | `foreignKey` | [relation.ts:108](../src/relation.ts#L108) | declared child field or fields |
+| `Relation.define` | `parentKey` | [relation.ts:109](../src/relation.ts#L109) | declared parent field or fields |
+| `Relation.make` | `options.foreignKey` | [relation.ts:49](../src/relation.ts#L49) | declared child field or fields |
+| `Relation.make` | `options.parentKey` | [relation.ts:50](../src/relation.ts#L50) | declared parent field or fields |
+| `SemanticIndexService.definition` | `id` | [tooling.ts:175](../src/tooling.ts#L175) | indexed declaration |
+| `SemanticIndexService.dependencies` | `id` | [tooling.ts:180](../src/tooling.ts#L180) | indexed declaration whose dependencies are requested |
+| `SemanticIndexService.explain` | `id` | [tooling.ts:187](../src/tooling.ts#L187) | indexed declaration to explain |
+| `SemanticIndexService.impact` | `changedIds` | [tooling.ts:182](../src/tooling.ts#L182) | ids of changed declarations |
+| `SemanticIndexService.references` | `id` | [tooling.ts:177](../src/tooling.ts#L177) | indexed declaration whose references are requested |
+| `Sql.ForeignSqlTable` | `record keys` | [sql.ts:59](../src/sql.ts#L59) | operation identities whose lowering is supplied |
+| `Sql.RelationTable` | `foreignKey` | [sql.ts:47](../src/sql.ts#L47) | related table join column or columns |
+| `Sql.RelationTable` | `key` | [sql.ts:48](../src/sql.ts#L48) | parent table join column or columns |
+| `Sql.RelationTable` | `table` | [sql.ts:46](../src/sql.ts#L46) | database table for the relation |
+| `Sql.RelationTables` | `record keys` | [sql.ts:52](../src/sql.ts#L52) | relation definitions whose SQL mapping is supplied |
+| `Sql.toUpdate` | `options.whereId.column` | [sql.ts:307](../src/sql.ts#L307) | declared state key rendered as a column |
+| `Sql.toUpdate` | `table` | [sql.ts:300](../src/sql.ts#L300) | target database table by name |
+| `SqlOptions` | `rowPrefix` | [sql.ts:76](../src/sql.ts#L76) | environment field path reserved for the target row |
+| `SqlOptions` | `table` | [sql.ts:81](../src/sql.ts#L81) | table owning the predicate row in a related subquery |
+| `Syntax.grammar` | `initial` | [syntax.ts:294](../src/syntax.ts#L294) | state selected from the supplied grammar table |
+| `Temporal.AsyncStep` | `after` | [temporal.ts:492](../src/temporal.ts#L492) | named prerequisite steps |
+| `Temporal.Discharge` | `obligation` | [temporal.ts:548](../src/temporal.ts#L548) | obligation looked up when evidence is recorded |
+| `Temporal.EffectStep` | `after` | [temporal.ts:337](../src/temporal.ts#L337) | named prerequisite steps |
+| `Temporal.obligation / WalkObligation` | `over` | [temporal.ts:90](../src/temporal.ts#L90) | event or transition names whose order is in question |
+| `Temporal.Protocol.obligation` | `declared.name` | [temporal.ts:920](../src/temporal.ts#L920) | name already declared by protocol |
+| `Temporal.Protocol.obligation` | `declared.over` | [temporal.ts:921](../src/temporal.ts#L921) | event or transition names whose order is in question |
+| `Temporal.Scope` | `owner` | [temporal.ts:682](../src/temporal.ts#L682) | machine or protocol namespace used to match registrations and evidence |
+| `Temporal.Step` | `after` | [temporal.ts:180](../src/temporal.ts#L180) | named prerequisite steps |
+| `Temporal.Step` | `of` | [temporal.ts:178](../src/temporal.ts#L178) | transition or event instantiated by the step |
+| `Tooling.DefinitionEntry` | `dependsOn` | [tooling.ts:48](../src/tooling.ts#L48), [tooling.ts:56](../src/tooling.ts#L56) | previously named dependencies on a raw index entry |
+| `Tooling.DefinitionOptions` | `dependsOn` | [tooling.ts:38](../src/tooling.ts#L38) | previously named dependencies passed to Definition helpers |
+| `Transition.insert` | `key` | [transitionLists.ts:168](../src/transitionLists.ts#L168) | element Schema field used for identity |
+| `Transition.move` | `options.key` | [transitionLists.ts:343](../src/transitionLists.ts#L343) | element Schema field used for identity |
+| `Transition.patch` | `fields of the patch value` | [transitionLists.ts:254](../src/transitionLists.ts#L254) | element Schema fields to change |
+| `Transition.patch` | `key` | [transitionLists.ts:256](../src/transitionLists.ts#L256) | element Schema field used for identity |
+| `Transition.patchWhere` | `fields of the patch value` | [transitionLists.ts:280](../src/transitionLists.ts#L280) | element Schema fields to change |
+| `Transition.remove` | `key` | [transitionLists.ts:200](../src/transitionLists.ts#L200) | element Schema field used for identity |
+| `WriteProperties` | `commutes keys` | [ops/ways.ts:81](../src/ops/ways.ts#L81) | declared write forms named in the commutation table |
