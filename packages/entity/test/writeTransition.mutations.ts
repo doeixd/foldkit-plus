@@ -36,8 +36,8 @@ export default [
   ),
   inTransition(
     'a write lands at a revision it did not expect',
-    'op: Eq.equalsOp,',
-    'op: Eq.isNotOp,',
+    'op: Eq.equalsOp,\n            args: [rowOf(write.expect.field), inputOf(write.expect.key)],',
+    'op: Bool.notOp,\n            args: [Node.Call({ op: Eq.equalsOp, args: [rowOf(write.expect.field), inputOf(write.expect.key)] })],',
   ),
   inTransition(
     'a decrement adds its amount',

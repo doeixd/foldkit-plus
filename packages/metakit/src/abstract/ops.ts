@@ -262,9 +262,9 @@ const assumeEqual = (args: ReadonlyArray<Node.Node>, state: AbstractState): void
 const assumeUnequal = (args: ReadonlyArray<Node.Node>, state: AbstractState): void => {
   const compared = termAndLiteral(args)
   if (Option.isNone(compared)) {
-    // A term is never unequal to itself, null included (`eq.isNot` is null-safe).
+    // A term is never unequal to itself, null included (`eq.is` is null-safe).
     if (Node.key(args[0]!) === Node.key(args[1]!)) state.markBottom()
-    else state.drop('unsupported', 'eq.isNot')
+    else state.drop('unsupported', 'eq.is')
     return
   }
   const [term, literal] = compared.value
@@ -273,7 +273,7 @@ const assumeUnequal = (args: ReadonlyArray<Node.Node>, state: AbstractState): vo
     return
   }
   // What is kept of "not this literal" is used by decisions but is not in the Zone.
-  state.drop('unsupported', 'eq.isNot')
+  state.drop('unsupported', 'eq.is')
   if (!Node.$is('Path')(term)) return
   const pk = Node.key(term)
   if (state.eqFacts.has(pk) && Node.apply(Eq.isOp, [state.eqFacts.get(pk), literal]) === true) {
@@ -410,15 +410,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     decide: decideEqual,
     assume: assumeEqual,
     refute: assumeUnequal,
-  },
-  'eq.isNot': {
-    _tag: 'Predicate',
-    unportable: true,
-    neverNull: true,
-    measures: none,
-    decide: (args, state) => negated(decideEqual(args, state)),
-    assume: assumeUnequal,
-    refute: assumeEqual,
   },
   'eq.in': {
     _tag: 'Predicate',
@@ -817,24 +808,4 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'set.union': text,
   'set.intersect': text,
   'set.difference': text,
-  'set.subset': {
-    _tag: 'Predicate',
-    unportable: true,
-    neverNull: false,
-    measures: () => [],
-    valued: () => false,
-    decide: () => Verdict.Unknown('set subset undecided in Tier 3'),
-    assume: (_, state) => state.drop('unsupported', 'set.subset'),
-    refute: (_, state) => state.drop('unsupported', 'set.subset'),
-  },
-  'set.disjoint': {
-    _tag: 'Predicate',
-    unportable: true,
-    neverNull: false,
-    measures: () => [],
-    valued: () => false,
-    decide: () => Verdict.Unknown('set disjointness undecided in Tier 3'),
-    assume: (_, state) => state.drop('unsupported', 'set.disjoint'),
-    refute: (_, state) => state.drop('unsupported', 'set.disjoint'),
-  },
 }

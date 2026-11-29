@@ -67,8 +67,6 @@ const SQL_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([
   'set.union',
   'set.intersect',
   'set.difference',
-  'set.subset',
-  'set.disjoint',
 ])
 
 const Z3_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([

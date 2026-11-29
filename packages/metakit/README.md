@@ -129,7 +129,7 @@ REFUTED Withdraw [PIN BROKEN]
 
 | Import | Runs in | Purpose |
 | --- | --- | --- |
-| `@doeixd/metakit` | Browser / server | `Path`, `Expr`, `Transition`, `Verdict`, the 50-op core (`Bool`, `Eq`, `Null`, `Ord`, `Num`, `Str`, `Arr` + derived helpers), the folds over a list (`Arr.any`, `Arr.sum`, …), what each op, fold and way of writing keeps (`opProperties`, `foldProperties`, `writeProperties`). A path to an `Option` field reads as its value or null. |
+| `@doeixd/metakit` | Browser / server | `Path`, `Expr`, `Transition`, `Verdict`, the 47-op core (`Bool`, `Eq`, `Null`, `Ord`, `Num`, `Str`, `Arr` + derived helpers), the folds over a list (`Arr.any`, `Arr.sum`, …), what each op, fold and way of writing keeps (`opProperties`, `foldProperties`, `writeProperties`). A path to an `Option` field reads as its value or null. |
 | `@doeixd/metakit/abstract` | Browser / server | The synchronous interval and zone checker (`Abstract`, with its `Interval` and `Zone` domains): it answers `True`, `False` or `Unknown` from the bounds of each field, with no Z3 boot. |
 | `@doeixd/metakit/relation` | Browser / server | Questions asked of the rows of another kind pointing at a row (`Relation.any`, `every`, `count`, `sum`, `min`, `max`, `reduce`), with `Relation.withRows` for typed in-memory evaluation; SQL writes each as a correlated subquery. |
 | `@doeixd/metakit/fn` | Browser / server | `Fn.make` and `Fn.params` define callable expression functions with optional input and output rules. |
@@ -158,7 +158,7 @@ REFUTED Withdraw [PIN BROKEN]
 | `@doeixd/metakit/sql` | Server | `Sql.toCheck`, `Sql.toWhere`, `Sql.toUpdate` as text for Postgres and SQLite. A predicate selects the rows `Expr.eval` holds true, null included; rows related to a row are read from the tables you give as `relations`, and a list in a column is refused by name. |
 | `@doeixd/metakit/drizzle` | Server (optional `drizzle-orm`) | `Drizzle.toCheck`, `Drizzle.toWhere`, `Drizzle.toUpdate`: the same lowering as Drizzle `SQL` over a Drizzle table. |
 | `@doeixd/metakit/prove` | Dev / CI only (optional `z3-solver`) | `Prove.invariant`, `Prove.transition`, `Prove.policy`, `Prove.machine` (pinning, `allowUnknown`, replayed counterexamples). |
-| `@doeixd/metakit/conformance` | Dev / CI only | `checkOpSoundness` holds each of the 50 operators to one answer from evaluation, partial evaluation and the Tier 3 checker over null, absent keys, NaN, the ends of the safe integer range and text holding a NUL; `checkAllProperties`, `checkAllFoldProperties` and `checkAllWriteProperties` check what the property tables declare against the evaluator; `checkResidualizeSoundness` does the same for an expression of yours over values sampled from its Schema. |
+| `@doeixd/metakit/conformance` | Dev / CI only | `checkOpSoundness` holds each of the 47 operators to one answer from evaluation, partial evaluation and the Tier 3 checker over null, absent keys, NaN, the ends of the safe integer range and text holding a NUL; `checkAllProperties`, `checkAllFoldProperties` and `checkAllWriteProperties` check what the property tables declare against the evaluator; `checkResidualizeSoundness` does the same for an expression of yours over values sampled from its Schema. |
 | `@doeixd/metakit/build` | Browser / server | The functions over nodes (`wrap`, `toNode`, `call`, `evalNode`, `residualizeNode`, `judgeNode`, `readsOfNode`), for a language that builds its own constructors on metakit. |
 
 ## When to use something else

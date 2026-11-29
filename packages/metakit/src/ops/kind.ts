@@ -151,7 +151,6 @@ const operandKinds: Partial<Record<Node.CoreOpId, Node.ValueKind>> = {
 const REFUSES_OPERANDS_ONLY: ReadonlyArray<Node.CoreOpId> = [
   ...(Object.keys(operandKinds) as ReadonlyArray<Node.CoreOpId>),
   'eq.is',
-  'eq.isNot',
   'eq.equals',
   'null.isNull',
   'null.coalesce',

@@ -1,5 +1,5 @@
 import { Option, Schema } from 'effect'
-import { Eq, Expr, Node, Num, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Num, Path, Transition, Verdict } from '@doeixd/metakit'
 import { wrap } from '@doeixd/metakit/build'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
@@ -271,11 +271,14 @@ it('does not recognise a removal whose compared value reads the element, nor let
   const removal = Transition.remove(state.items, state.label)
   const { node } = removal.value
   if (!Node.$is('Rows')(node) || Option.isNone(node.where)) throw new Error('Expected a removal')
-  const test = node.where.value
-  if (!Node.$is('Call')(test)) throw new Error('Expected a comparison')
+  const negation = node.where.value
+  if (!Node.$is('Call')(negation)) throw new Error('Expected a negated comparison')
+  const test = negation.args[0]
+  if (test === undefined || !Node.$is('Call')(test)) throw new Error('Expected a comparison')
+  const compared = Node.Call({ ...test, args: [test.args[0]!, reads('title', node.binder)] })
   const rows = Node.Rows({
     ...node,
-    where: Option.some(Node.Call({ ...test, args: [test.args[0]!, reads('title', node.binder)] })),
+    where: Option.some(Node.Call({ ...negation, args: [compared] })),
   })
   const odd = { ...removal, value: wrap(rows) }
   expect(Transition.wayOf(odd)._tag).not.toBe('remove')
@@ -283,6 +286,17 @@ it('does not recognise a removal whose compared value reads the element, nor let
   const make = (write: Transition.WriteEquation<typeof State.Type, typeof Input.Type>) =>
     Transition.make({ state: State, input: Input, apply: () => [write] })
   expect(Verdict.isTrue(Pairs.commutes(make(patched), make(odd)))).toBe(false)
+})
+
+it('does not recognise a patch of the elements whose key is not the value as a keyed patch', () => {
+  const patched = Transition.patch(state.items, input.id, () => ({ title: input.title }))
+  const { node } = patched.value
+  if (!Node.$is('Rows')(node) || Option.isNone(node.where)) throw new Error('Expected a patch')
+  const others = Node.Rows({
+    ...node,
+    where: Option.some(Node.Call({ op: Bool.notOp, args: [node.where.value] })),
+  })
+  expect(Transition.wayOf({ ...patched, value: wrap(others) })._tag).toBe('patchWhere')
 })
 
 it('does not recognise an insert whose key is read from the element it searches', () => {

@@ -55,7 +55,7 @@ describe('opProperties', () => {
     ],
     ['idempotent num.add', Num.addOp, { idempotent: true }],
     ['involution of num.mul', Num.mulOp, { involution: true }],
-    ['reflexive true of eq.isNot', Eq.isNotOp, { reflexive: { value: true } }],
+    ['reflexive false of eq.is', Eq.isOp, { reflexive: { value: false } }],
   ] as const)('a false declaration is caught: %s', (_, op, properties) => {
     const report = Conformance.checkProperties(op, properties, {
       ...binary,

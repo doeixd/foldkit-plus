@@ -1,8 +1,8 @@
 /**
- * Equality and set-membership primitive operators: `eq.is`, `eq.isNot` and
- * `eq.in`, and SQL's `=` and `in` (`eq.equals`, `eq.among`).
+ * Equality and set-membership primitive operators: `eq.is` and `eq.in`, and
+ * SQL's `=` and `in` (`eq.equals`, `eq.among`); `isNot` is `not(is(…))`.
  *
- * `eq.is`, `eq.isNot` and `eq.in` are null-safe: null equals null and nothing
+ * `eq.is` and `eq.in` are null-safe: null equals null and nothing
  * else, so these never give null; `eq.equals` and `eq.among` give null as SQL
  * does. Every equality refuses text holding a NUL (`unportable`) and NaN
  * (`non-finite`) in any operand or candidate before null decides, as the orders
@@ -13,6 +13,7 @@
 import { Equal } from 'effect'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
+import { notOp } from './bool.js'
 import { call, type EnvOfInput, type ExprInput, type NullOf, type ValueOfInput } from './core.js'
 
 const sameValue = (a: unknown, b: unknown): boolean => {
@@ -21,23 +22,14 @@ const sameValue = (a: unknown, b: unknown): boolean => {
   return Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)
 }
 
-const nullSafe =
-  (id: 'eq.is' | 'eq.isNot', decide: (a: unknown, b: unknown) => boolean) =>
-  (args: ReadonlyArray<unknown>): unknown =>
-    args.find(Node.isRefusal) ?? Node.refusedForEquality(id, args) ?? decide(args[0], args[1])
-
 export const isOp: Node.Op<'eq.is'> = {
   id: 'eq.is',
   returns: 'boolean',
   nulls: 'own',
-  evaluate: nullSafe('eq.is', sameValue),
-}
-
-export const isNotOp: Node.Op<'eq.isNot'> = {
-  id: 'eq.isNot',
-  returns: 'boolean',
-  nulls: 'own',
-  evaluate: nullSafe('eq.isNot', (a, b) => !sameValue(a, b)),
+  evaluate: args =>
+    args.find(Node.isRefusal) ??
+    Node.refusedForEquality('eq.is', args) ??
+    sameValue(args[0], args[1]),
 }
 
 export const inOp: Node.Op<'eq.in'> = {
@@ -110,14 +102,14 @@ export const is = <
   right: R,
 ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean> => call(isOp, [left, right])
 
-/** Inequality between two values of the same type. */
+/** Inequality between two values of the same type: `Bool.not(Eq.is(left, right))`, so null-safe too. */
 export const isNot = <
   L extends ExprInput<never, unknown>,
   R extends ExprInput<never, NoInfer<ValueOfInput<L>> | null>,
 >(
   left: L,
   right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean> => call(isNotOp, [left, right])
+): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean> => call(notOp, [call(isOp, [left, right])])
 
 /**
  * Equality as SQL's `=` answers it: null where either side is null, so a rule

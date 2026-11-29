@@ -1,6 +1,6 @@
 /**
  * The seven kinds of node every MetaKit expression is made of, and the closed
- * set of 50 primitive operators (`CoreOpId`).
+ * set of 47 primitive operators (`CoreOpId`).
  *
  * Every reader's table (`sqlOps`, `abstractOps`, `smtOps`, `opProperties`) is
  * typed by `CoreOpId`, and `coreOps` (from `@doeixd/metakit/build`) holds the operator
@@ -12,13 +12,12 @@
 import { Data, Option, type Schema, type SchemaAST } from 'effect'
 import type { OpProperties } from './properties.js'
 
-/** The closed set of 50 primitive operators. */
+/** The closed set of 47 primitive operators. */
 export type CoreOpId =
   | 'bool.and'
   | 'bool.or'
   | 'bool.not'
   | 'eq.is'
-  | 'eq.isNot'
   | 'eq.in'
   | 'eq.equals'
   | 'eq.among'
@@ -62,8 +61,6 @@ export type CoreOpId =
   | 'set.union'
   | 'set.intersect'
   | 'set.difference'
-  | 'set.subset'
-  | 'set.disjoint'
 
 export type OpId = CoreOpId
 

@@ -1,7 +1,7 @@
 /**
  * Set operations over scalar sets (held as arrays of finite numbers or
- * NUL-free strings): `union`, `intersect`, `difference`, `subset`, `disjoint`
- * (core primitives) plus derived helpers (`has`, `include`, `exclude`, `count`,
+ * NUL-free strings): `union`, `intersect`, `difference` (core primitives) plus
+ * derived helpers (`subset`, `disjoint`, `has`, `include`, `exclude`, `count`,
  * `isEmpty`, `nonEmpty`, `superset`, `equal`, `properSubset`, `overlaps`,
  * `symDiff`).
  *
@@ -134,36 +134,6 @@ export const differenceOp: Node.Op<'set.difference'> = {
   },
 }
 
-export const subsetOp: Node.Op<'set.subset'> = {
-  id: 'set.subset',
-  returns: 'boolean',
-  nulls: 'strict',
-  refuses: nulRefusal('set.subset'),
-  evaluate: ([rawA, rawB]) => {
-    const pair = readPair('set.subset', rawA, rawB)
-    if (Node.isRefusal(pair)) return pair
-    const [a, b] = pair
-    const inB = new Set(b)
-    for (const x of a) if (!inB.has(x)) return false
-    return true
-  },
-}
-
-export const disjointOp: Node.Op<'set.disjoint'> = {
-  id: 'set.disjoint',
-  returns: 'boolean',
-  nulls: 'strict',
-  refuses: nulRefusal('set.disjoint'),
-  evaluate: ([rawA, rawB]) => {
-    const pair = readPair('set.disjoint', rawA, rawB)
-    if (Node.isRefusal(pair)) return pair
-    const [a, b] = pair
-    const inB = new Set(b)
-    for (const x of a) if (inB.has(x)) return false
-    return true
-  },
-}
-
 /** Companion set operand: allows empty `[]` alongside any scalar set while catching mixed scalar kinds. */
 type MatchingSet<A extends NullableSet> = [SetElementOf<A>] extends [never]
   ? NullableSet
@@ -198,17 +168,21 @@ export const difference = <A extends NullableSet, B extends MatchingSet<A>>(
   ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
 > => call(differenceOp, [a, b])
 
-/** True when every element of `a` is in `b` (`A ⊆ B`). */
+const contained = <Env, A>(a: NullableSet, b: NullableSet): Expr<Env, A> =>
+  call(Arr.isEmptyOp, [call(differenceOp, [a, b])])
+
+/** True when every element of `a` is in `b` (`A ⊆ B`): `Arr.isEmpty(Sets.difference(a, b))`. */
 export const subset = <A extends NullableSet, B extends MatchingSet<A>>(
   a: A,
   b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => call(subsetOp, [a, b])
+): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => contained(a, b)
 
-/** True when `a` and `b` share no elements (`A ∩ B = ∅`). */
+/** True when `a` and `b` share no elements (`A ∩ B = ∅`): `Arr.isEmpty(Sets.intersect(a, b))`. */
 export const disjoint = <A extends NullableSet, B extends MatchingSet<A>>(
   a: A,
   b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => call(disjointOp, [a, b])
+): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
+  call(Arr.isEmptyOp, [call(intersectOp, [a, b])])
 
 /** Insert `value` into set `s` (`S ∪ {x}`), canonical ascending unique order. */
 export const include = <
@@ -255,28 +229,28 @@ export const nonEmpty = Arr.nonEmpty
 export const superset = <A extends NullableSet, B extends MatchingSet<A>>(
   a: A,
   b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => call(subsetOp, [b, a])
+): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => contained(b, a)
 
 /** Derived helper: extensional set equality `A = B` (`A ⊆ B ∧ B ⊆ A`). */
 export const equal = <A extends NullableSet, B extends MatchingSet<A>>(
   a: A,
   b: B,
 ): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Bool.andOp, [call(subsetOp, [a, b]), call(subsetOp, [b, a])])
+  call(Bool.andOp, [contained(a, b), contained(b, a)])
 
 /** Derived helper: strict subset `A ⊂ B` (`A ⊆ B ∧ ¬(B ⊆ A)`). */
 export const properSubset = <A extends NullableSet, B extends MatchingSet<A>>(
   a: A,
   b: B,
 ): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Bool.andOp, [call(subsetOp, [a, b]), call(Bool.notOp, [call(subsetOp, [b, a])])])
+  call(Bool.andOp, [contained(a, b), call(Bool.notOp, [contained(b, a)])])
 
 /** Derived helper: `A` and `b` share at least one element (`A ∩ B ≠ ∅`). */
 export const overlaps = <A extends NullableSet, B extends MatchingSet<A>>(
   a: A,
   b: B,
 ): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Bool.notOp, [call(disjointOp, [a, b])])
+  call(Bool.notOp, [disjoint(a, b)])
 
 /** Derived helper: symmetric difference `A △ B = (A \ B) ∪ (B \ A)`. */
 export const symDiff = <A extends NullableSet, B extends MatchingSet<A>>(

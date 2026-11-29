@@ -23,7 +23,6 @@ export const coreOps: { readonly [Id in Node.CoreOpId]: Node.Op<Id> } = {
   'bool.or': Bool.orOp,
   'bool.not': Bool.notOp,
   'eq.is': Eq.isOp,
-  'eq.isNot': Eq.isNotOp,
   'eq.in': Eq.inOp,
   'eq.equals': Eq.equalsOp,
   'eq.among': Eq.amongOp,
@@ -67,8 +66,6 @@ export const coreOps: { readonly [Id in Node.CoreOpId]: Node.Op<Id> } = {
   'set.union': Sets.unionOp,
   'set.intersect': Sets.intersectOp,
   'set.difference': Sets.differenceOp,
-  'set.subset': Sets.subsetOp,
-  'set.disjoint': Sets.disjointOp,
 }
 
 /** True when `id` names a closed-set core operator. */

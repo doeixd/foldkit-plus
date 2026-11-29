@@ -6,9 +6,9 @@ export default [
     edits: [
       {
         file: '../src/ops/eq.ts',
-        find: 'args.find(Node.isRefusal) ?? Node.refusedForEquality(id, args) ?? decide(args[0], args[1])',
+        find: "    Node.refusedForEquality('eq.is', args) ??\n    sameValue(args[0], args[1]),",
         replace:
-          'args.find(Node.isRefusal) ?? (Node.holdsNul(args) ? Node.unportable(id) : decide(args[0], args[1]))',
+          "    (Node.holdsNul(args) ? Node.unportable('eq.is') : sameValue(args[0], args[1])),",
       },
     ],
     tests,

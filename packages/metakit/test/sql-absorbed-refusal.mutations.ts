@@ -66,11 +66,6 @@ export default [
     "    absorb('eq.is', [], ctx, inner =>",
   ),
   lowerMut(
-    'drop eq.isNot absorbed-refusal check',
-    "    absorb('eq.isNot', args, ctx, inner =>",
-    "    absorb('eq.isNot', [], ctx, inner =>",
-  ),
-  lowerMut(
     'drop eq.in absorbed-refusal check',
     "    return absorb('eq.in', [args[0]!], ctx, inner =>",
     "    return absorb('eq.in', [], ctx, inner =>",

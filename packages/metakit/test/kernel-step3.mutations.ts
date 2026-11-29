@@ -241,14 +241,14 @@ export default [
     transitionTests,
     'remove keeps the elements with the key',
     lists,
-    'where: Node.Call({ op: isNotOp, args: [keyOf(binder, key), by] })',
-    'where: Node.Call({ op: isOp, args: [keyOf(binder, key), by] })',
+    'where: unequal(keyOf(binder, key), by),',
+    'where: Node.Call({ op: isOp, args: [keyOf(binder, key), by] }),',
   ),
   mutation(
     transitionTests,
     'removeWhere removes an element whose test is null',
     lists,
-    'where: Node.Call({ op: isNotOp, args: [passes, Node.Lit({ value: true })] }),',
+    'where: unequal(passes, Node.Lit({ value: true })),',
     'where: Node.Call({ op: isOp, args: [passes, Node.Lit({ value: false })] }),',
   ),
   mutation(

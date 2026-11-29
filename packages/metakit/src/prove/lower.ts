@@ -527,7 +527,6 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
     'bool.or': kleene(true),
     'bool.not': ([a]) => strict('bool', [a!], z3.Not(bool(a!))),
     'eq.is': ([a, b]) => nullSafe([a!, b!], is(a!, b!)),
-    'eq.isNot': ([a, b]) => nullSafe([a!, b!], z3.Not(is(a!, b!))),
     'eq.in': ([needle], [, list]) => {
       const candidates = candidatesOf('eq.in', list!)
       return nullSafe(
@@ -919,23 +918,6 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
         'set',
         [a!, b!],
         tagSet(z3.SetDifference(sa.set, sb.set), sort),
-        z3.Or(sa.bad, sb.bad),
-      )
-    },
-    'set.subset': ([a, b], [na, nb]) => {
-      const sa = requireSet('set.subset', a!, na!)
-      const sb = requireSet('set.subset', b!, nb!)
-      compatibleSetSort('set.subset', sa, sb)
-      return strict('bool', [a!, b!], z3.isSubset(sa.set, sb.set), z3.Or(sa.bad, sb.bad))
-    },
-    'set.disjoint': ([a, b], [na, nb]) => {
-      const sa = requireSet('set.disjoint', a!, na!)
-      const sb = requireSet('set.disjoint', b!, nb!)
-      compatibleSetSort('set.disjoint', sa, sb)
-      return strict(
-        'bool',
-        [a!, b!],
-        z3.SetIntersect(sa.set, sb.set).eq(emptySet),
         z3.Or(sa.bad, sb.bad),
       )
     },

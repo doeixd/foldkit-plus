@@ -39,7 +39,6 @@ export const opLaws: { readonly [Id in Node.CoreOpId]: OpLaws } = {
   },
   'bool.not': { involution: true },
   'eq.is': { reflexive: { value: true } },
-  'eq.isNot': { reflexive: { value: false } },
   'eq.in': {},
   'eq.equals': {},
   'eq.among': {},
@@ -85,8 +84,6 @@ export const opLaws: { readonly [Id in Node.CoreOpId]: OpLaws } = {
   'set.union': {},
   'set.intersect': {},
   'set.difference': {},
-  'set.subset': {},
-  'set.disjoint': {},
 }
 
 /**

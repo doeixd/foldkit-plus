@@ -366,9 +366,9 @@ describe('Predicates', () => {
 })
 
 const equalities = [
-  { operator: 'eq.is', expr: Eq.is(left, right), normalized: true },
-  { operator: 'eq.isNot', expr: Eq.isNot(left, right), normalized: false },
-  { operator: 'eq.equals', expr: Eq.equals(left, right), normalized: true },
+  { operator: 'eq.is', at: 'eq.is', expr: Eq.is(left, right), normalized: true },
+  { operator: 'Eq.isNot', at: 'eq.is', expr: Eq.isNot(left, right), normalized: false },
+  { operator: 'eq.equals', at: 'eq.equals', expr: Eq.equals(left, right), normalized: true },
 ]
 
 describe('Text normalization', () => {
@@ -393,13 +393,13 @@ describe('Text normalization', () => {
 
   it.each(equalities)(
     '$operator refuses a NUL in any operand before null decides',
-    ({ operator, expr }) => {
+    ({ at, expr }) => {
       for (const env of [
         { left: nulText, right: null },
         { left: null, right: nulText },
       ]) {
         expect(Expr.evalResult(expr, env)).toMatchObject({
-          failure: { reason: 'unportable', at: operator },
+          failure: { reason: 'unportable', at },
         })
       }
     },
@@ -483,7 +483,7 @@ describe('Numbers', () => {
 
   it.each(equalities)(
     '$operator refuses NaN in either operand before null decides',
-    ({ operator, expr }) => {
+    ({ at, expr }) => {
       for (const env of [
         { left: NaN, right: NaN },
         { left: NaN, right: null },
@@ -492,7 +492,7 @@ describe('Numbers', () => {
         { left: 1, right: NaN },
       ]) {
         expect(Expr.evalResult(expr, env)).toMatchObject({
-          failure: { reason: 'non-finite', at: operator },
+          failure: { reason: 'non-finite', at },
         })
       }
     },
@@ -818,6 +818,13 @@ describe('§4 each node kind', () => {
       ['a symbol', Symbol('s')],
       ['a function', () => 1],
       ['an object holding a function', { run: () => 1 }],
+      ['a Date', new Date(0)],
+      ['a Map', new Map()],
+      ['a Set', new Set([1])],
+      ['an Option', Option.some(1)],
+      ['a class instance', new (class Point {})()],
+      ['a list holding a Date', [1, new Date(0)]],
+      ['an object holding a Set', { ids: new Set([1]) }],
     ])('a literal holding %s, at any depth, throws where it is built', (_, value) => {
       expect(() => Expr.lit(value)).toThrow('[metakit] a literal must be')
     })

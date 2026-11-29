@@ -305,7 +305,7 @@ const mayRefuse = (node: Node.Node): boolean => {
           args.some(arg => !cannotYieldRefusalOrNonFinite(arg) || !isNullOrKind(arg, 'number'))
         )
       }
-      if (op.id === 'eq.is' || op.id === 'eq.isNot' || op.id === 'eq.equals') {
+      if (op.id === 'eq.is' || op.id === 'eq.equals') {
         return args.length !== 2 || args.some(arg => !cannotYieldRefusalOrNonFinite(arg))
       }
       if (op.id === 'time.overlaps') {
@@ -755,7 +755,6 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
       }
       const screened =
         op.id === 'eq.is' ||
-        op.id === 'eq.isNot' ||
         op.id === 'eq.equals' ||
         op.id === 'eq.in' ||
         op.id === 'eq.among' ||
@@ -1031,10 +1030,6 @@ const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'eq.is': (args, ctx) =>
     absorb('eq.is', args, ctx, inner =>
       textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),
-    ),
-  'eq.isNot': (args, ctx) =>
-    absorb('eq.isNot', args, ctx, inner =>
-      textEqual(byDialect('IS DISTINCT FROM', 'IS NOT'))(args, inner),
     ),
   'eq.in': (args, ctx) => {
     const list = args[1]!
@@ -1398,8 +1393,6 @@ const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'set.union': () => listWrite('set.union'),
   'set.intersect': () => listWrite('set.intersect'),
   'set.difference': () => listWrite('set.difference'),
-  'set.subset': () => listWrite('set.subset'),
-  'set.disjoint': () => listWrite('set.disjoint'),
 }
 
 export const sqlOps: Readonly<Record<Node.CoreOpId, SqlLowerer>> = internalOps

@@ -55,7 +55,6 @@ const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> = {
   'bool.or': ['boolean', 'boolean'],
   'bool.not': ['boolean'],
   'eq.is': ['value', 'value'],
-  'eq.isNot': ['value', 'value'],
   'eq.in': ['number', 'candidates'],
   'eq.equals': ['value', 'value'],
   'eq.among': ['number', 'candidates'],
@@ -99,8 +98,6 @@ const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> = {
   'set.union': ['items', 'items'],
   'set.intersect': ['items', 'items'],
   'set.difference': ['items', 'items'],
-  'set.subset': ['items', 'items'],
-  'set.disjoint': ['items', 'items'],
 }
 
 /** One operand: what the environment holds, and a Schema that admits it (none: a literal). */

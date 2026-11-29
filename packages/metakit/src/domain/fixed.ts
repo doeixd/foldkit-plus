@@ -218,7 +218,7 @@ const untyped = {
   gt: (left: AnyNum, right: AnyNum) => Ord.gt(left, right),
   gte: (left: AnyNum, right: AnyNum) => Ord.gte(left, right),
   is: (left: AnyNum, right: AnyNum) => call(Eq.isOp, [left, right]),
-  isNot: (left: AnyNum, right: AnyNum) => call(Eq.isNotOp, [left, right]),
+  isNot: (left: AnyNum, right: AnyNum) => Eq.isNot(left, right),
   between: (value: AnyNum, lo: AnyNum, hi: AnyNum) =>
     Bool.and(Ord.gte(value, lo), Ord.lte(value, hi)),
 }

@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/ops.ts',
-        find: "    if (Node.key(args[0]!) === Node.key(args[1]!)) state.markBottom()\n    else state.drop('unsupported', 'eq.isNot')",
-        replace: "    state.drop('unsupported', 'eq.isNot')",
+        find: "    if (Node.key(args[0]!) === Node.key(args[1]!)) state.markBottom()\n    else state.drop('unsupported', 'eq.is')",
+        replace: "    state.drop('unsupported', 'eq.is')",
       },
     ],
     tests,

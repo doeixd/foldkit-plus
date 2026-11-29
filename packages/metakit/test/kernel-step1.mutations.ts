@@ -119,8 +119,8 @@ const text = [
     unportableTests,
     'equality takes text holding a NUL',
     '../src/ops/eq.ts',
-    'Node.refusedForEquality(id, args) ?? decide(args[0], args[1])',
-    'decide(args[0], args[1])',
+    "Node.refusedForEquality('eq.is', args) ??\n    sameValue(args[0], args[1]),",
+    'sameValue(args[0], args[1]),',
   ),
   mutation(
     unportableTests,

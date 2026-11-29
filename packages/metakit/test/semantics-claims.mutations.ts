@@ -22,8 +22,8 @@ export default [
   edit(
     'eq.is compares NaN as an ordinary value',
     'ops/eq.ts',
-    'args.find(Node.isRefusal) ?? Node.refusedForEquality(id, args) ?? decide(args[0], args[1])',
-    "args.find(Node.isRefusal) ?? Node.refusedForEquality(id, id === 'eq.is' ? args.filter(value => !Number.isNaN(value)) : args) ?? decide(args[0], args[1])",
+    "    Node.refusedForEquality('eq.is', args) ??",
+    "    Node.refusedForEquality('eq.is', args.filter(value => !Number.isNaN(value))) ??",
   ),
   edit(
     'Match takes its fallback for a subject containing a NUL',

@@ -117,7 +117,6 @@ export const refusesNothing = (node: Node.Node): boolean => {
     case 'bool.not':
       return node.args.every(isBool)
     case 'eq.is':
-    case 'eq.isNot':
     case 'eq.equals':
       return node.args.every(isFiniteOrBool)
     default:

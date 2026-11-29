@@ -10,7 +10,6 @@ export const coreArity: Readonly<Record<Node.CoreOpId, number>> = {
   'bool.or': 2,
   'bool.not': 1,
   'eq.is': 2,
-  'eq.isNot': 2,
   'eq.in': 2,
   'eq.equals': 2,
   'eq.among': 2,
@@ -54,6 +53,4 @@ export const coreArity: Readonly<Record<Node.CoreOpId, number>> = {
   'set.union': 2,
   'set.intersect': 2,
   'set.difference': 2,
-  'set.subset': 2,
-  'set.disjoint': 2,
 }

@@ -21,9 +21,9 @@ import {
   within,
   type Each,
 } from './ops/arr.js'
-import { andOp } from './ops/bool.js'
+import { andOp, notOp } from './ops/bool.js'
 import { isExpr, toNode, wrap, type ExprInput } from './ops/core.js'
-import { isNotOp, isOp } from './ops/eq.js'
+import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
 import { targetOf, type NoSupplied, type TransitionEnv, type WriteEquation } from './transition.js'
@@ -170,6 +170,10 @@ export const insert = <
   return write(list, 'insert', Node.If({ cond, then: list.node, otherwise: made.node }))
 }
 
+/** `not(is(left, right))`, the test a removal keeps an element by: `Transition.wayOf` reads it back. */
+const unequal = (left: Node.Node, right: Node.Node): Node.Node =>
+  Node.Call({ op: notOp, args: [Node.Call({ op: isOp, args: [left, right] })] })
+
 /** The list without the elements whose key is `value`; every one with it, where two share it. */
 export const remove = <
   State,
@@ -189,7 +193,7 @@ export const remove = <
     list,
     'remove',
     rowsOver('keep', list.node, {
-      where: Node.Call({ op: isNotOp, args: [keyOf(binder, key), by] }),
+      where: unequal(keyOf(binder, key), by),
       binder,
     }),
   )
@@ -211,7 +215,7 @@ export const removeWhere = <State, Input, E, Supplied = NoSupplied>(
     list,
     'removeWhere',
     rowsOver('keep', list.node, {
-      where: Node.Call({ op: isNotOp, args: [passes, Node.Lit({ value: true })] }),
+      where: unequal(passes, Node.Lit({ value: true })),
       binder,
     }),
   )

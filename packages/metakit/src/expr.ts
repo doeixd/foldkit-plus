@@ -802,7 +802,6 @@ const infixSymbols: Readonly<Partial<Record<string, string>>> = {
   'bool.and': '&&',
   'bool.or': '||',
   'eq.is': '==',
-  'eq.isNot': '!=',
   'ord.lt': '<',
   'ord.lte': '<=',
   'ord.gt': '>',

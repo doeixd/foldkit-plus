@@ -1,8 +1,8 @@
 import { Data, Option } from 'effect'
 import * as Node from './node.js'
 import { appendOp, excludeOp, includeOp, moveOp } from './ops/arr.js'
-import { andOp } from './ops/bool.js'
-import { isNotOp, isOp } from './ops/eq.js'
+import { andOp, notOp } from './ops/bool.js'
+import { isOp } from './ops/eq.js'
 import { addOp } from './ops/num.js'
 import type { WayOfWriting } from './ops/ways.js'
 import type { WriteEquation } from './transition.js'
@@ -154,13 +154,22 @@ const recognise = ({ target, value }: Write): Way => {
   if (Node.$is('Rows')(node) && readsList(node, readsTarget) && Option.isSome(node.where)) {
     const { binder, set } = node
     const test = node.where.value
-    const comparison = Node.$is('Call')(test) && test.args.length === 2 ? test : undefined
+    // A removal keeps an element by `not(is(…))`; a patch picks one by `is(…)`.
+    const negated = Node.$is('Call')(test) && test.op === notOp
+    const compared = negated ? test.args[0] : test
+    const comparison =
+      compared !== undefined &&
+      Node.$is('Call')(compared) &&
+      compared.op === isOp &&
+      compared.args.length === 2
+        ? compared
+        : undefined
     const left = comparison?.args[0]
     const right = comparison?.args[1]
     const key = left === undefined ? undefined : keyOf(left, binder)
     if (node.fold === 'patch') {
       if (
-        comparison?.op === isOp &&
+        !negated &&
         key !== undefined &&
         right !== undefined &&
         Option.isNone(Node.unbound(right))
@@ -169,12 +178,7 @@ const recognise = ({ target, value }: Write): Way => {
       }
       return Way.patchWhere({ test, set, binder })
     }
-    if (
-      node.fold === 'keep' &&
-      comparison?.op === isNotOp &&
-      left !== undefined &&
-      right !== undefined
-    ) {
+    if (node.fold === 'keep' && negated && left !== undefined && right !== undefined) {
       if (key !== undefined && Option.isNone(Node.unbound(right)))
         return Way.remove({ key, value: right })
       if (Node.$is('Lit')(right) && right.value === true)

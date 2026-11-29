@@ -191,8 +191,8 @@ export default [
   mutation(
     'SQL equality is unknown of a null',
     lowering,
-    "textEqual(byDialect('IS DISTINCT FROM', 'IS NOT'))(args, inner),",
-    "textEqual(() => '<>')(args, inner),",
+    "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),",
+    "textEqual(() => '=')(args, inner),",
     parityTests,
   ),
   mutation(

@@ -101,8 +101,8 @@ export default [
   mutation(
     'isNot is equality',
     fixed,
-    'call(Eq.isNotOp, [left, right])',
-    'call(Eq.isOp, [left, right])',
+    'isNot: (left: AnyNum, right: AnyNum) => Eq.isNot(left, right),',
+    'isNot: (left: AnyNum, right: AnyNum) => Eq.is(left, right),',
     domainTests,
   ),
   mutation('min is max', fixed, 'Num.min(left, right)', 'Num.max(left, right)', domainTests),

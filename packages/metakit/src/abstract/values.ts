@@ -78,7 +78,6 @@ export const refusesNaN: ReadonlySet<string> = new Set([
   'ord.gt',
   'ord.gte',
   'eq.is',
-  'eq.isNot',
   'eq.in',
   'eq.equals',
   'eq.among',
