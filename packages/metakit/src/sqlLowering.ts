@@ -1760,7 +1760,9 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       onNone: () => Result.succeed(Option.none<Sql>()),
       onSome: each =>
         Result.map(lowerEach(rows.binder, each, observe, ctx.covered || check.length > 0), sql =>
-          Option.some(observe === 'truth' ? typedArm(ctx.dialect, each, sql) : sql),
+          Option.some(
+            observe === 'truth' || numericFold(rows.fold) ? typedArm(ctx.dialect, each, sql) : sql,
+          ),
         ),
     })
   const where = lowerPart(rows.where, 'truth', whereCheck.success)

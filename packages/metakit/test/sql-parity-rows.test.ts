@@ -99,6 +99,32 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
     ),
     7,
   ),
+  'sum of a literal over the open is 2': Eq.equals(
+    Relation.sum(
+      row,
+      Lines,
+      () => 1,
+      each => each.open,
+    ),
+    2,
+  ),
+  'sum of a fraction literal over the open is above 1': Ord.gt(
+    Relation.sum(
+      row,
+      Lines,
+      () => 0.5,
+      each => each.open,
+    ),
+    1,
+  ),
+  'min of a literal is 4': Eq.is(
+    Relation.min(row, Lines, () => 4),
+    4,
+  ),
+  'max of a fraction literal is above 1': Ord.gt(
+    Relation.max(row, Lines, () => 1.5),
+    1,
+  ),
   'any and count': Bool.and(
     Relation.any(row, Lines, each => each.open),
     Ord.lte(Relation.count(row, Lines), 4),

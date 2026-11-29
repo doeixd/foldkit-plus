@@ -172,6 +172,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/sql`: `rows.sum`, `rows.min` and `rows.max` over related rows whose term is a number literal type the literal's parameter on Postgres, which refused `SUM($1)` (#689).
 - `@doeixd/metakit`: `Expr.residualize` and `Expr.judge` settle `null.coalesce(a, b)` to `a` when `a` is a known non-null value, whatever `b` is.
 - `@doeixd/metakit`: `Transition.wayOf` answers `set` for a hand-built `arr.append` that names a field twice, so `Pairs.idempotent` no longer calls such an insert idempotent (the last copy of a repeated field is the one kept). `Transition.append` and `Transition.insert` take a record, which cannot repeat a field, so no builder call changes.
 - `@doeixd/metakit/operation`: `Operation.derived` infers parameter types from an inline `Fn.make(...).returns(...)`, including when the operation declares claims (#686).
