@@ -29,7 +29,7 @@ import {
 } from './ops/arr.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './ops/core.js'
 import { readsOfNode } from './ops/reads.js'
-import { loadRows } from './ops/rowsLoad.js'
+import { rows } from './ops/rowsReading.js'
 import type { Expr } from './path.js'
 
 /** Cardinality of a relation from parent to child rows. */
@@ -186,8 +186,7 @@ const related = <Row>(
   const row = toNode(of)
   const name = `Relation.${fold}`
   const each = currentEach()
-  loadRows()
-  return Node.Rows({
+  return rows({
     fold,
     over: Node.RowsOver.Related({
       of: row,

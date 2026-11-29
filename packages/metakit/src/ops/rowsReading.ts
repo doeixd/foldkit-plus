@@ -1,51 +1,35 @@
 /**
- * Where evaluation (`evalNode`) and judgement (`judgeNode`, `settleNode`) find
- * how to read a `Rows` node. A page that never builds one (no `Expr.exists`,
- * no list fold, no related-rows constructor) then never carries the folds of
- * `rows.ts` and `partialRows.ts`: every constructor of a `Rows` node loads the
- * reading (`rowsLoad.ts`) before it returns one, so any `Rows` node a reader
- * meets was built after it was loaded. A list fold loads evaluation alone, as
- * a transition runs it; whatever judges one (`Expr.judge`, `Transition.can`)
- * loads judgement too.
+ * The reading of `Rows` nodes: concrete evaluation (`rows.ts`) and partial
+ * judgement (`partialRows.ts`), carried on each `Rows` node as `Call` carries
+ * its `Op`. A page that builds no fold never imports this module and carries
+ * neither half.
  */
-import type * as Node from '../node.js'
-import type { ForeignImplementations } from './eval.js'
-import type { partialRows } from './partialRows.js'
+import * as Node from '../node.js'
+import { partialRows } from './partialRows.js'
+import { answersBy, Elements, elementsOf, foldAnswers } from './rows.js'
 
 /** A `Rows` node over a whole environment, its source's value already read. */
-export type RowsEvaluation = (
-  rows: Node.Rows,
-  source: unknown,
-  env: unknown,
-  at: (node: Node.Node, env: unknown) => unknown,
-  foreign?: ForeignImplementations,
-) => unknown
+const evaluate: Node.RowsReading['evaluate'] = (rows, source, env, at, foreign) =>
+  Elements.$match(elementsOf(rows, source), {
+    Value: ({ value }) => value,
+    // An absent key reads as null, and so do related rows a row does not hold.
+    Absent: () => null,
+    Held: ({ elements, whole }) =>
+      whole
+        ? foldAnswers(rows, elements, answersBy(rows, elements, env, at), foreign)
+        : new Node.Refusal({
+            reason: 'unsupported',
+            at: `rows.${rows.fold}`,
+            detail: 'the environment holds some of the related rows, and evaluation needs all',
+          }),
+  })
 
-let evaluation: RowsEvaluation | undefined
-let judgement: typeof partialRows | undefined
-
-/** Installs the evaluation of `Rows`; the first one installed stays. */
-export const provideEvaluation = (given: RowsEvaluation): void => {
-  evaluation ??= given
+/** The reference reading carried by every `Rows` node built with `rows`. */
+export const rowsReading: Node.RowsReading = {
+  evaluate,
+  judge: partialRows,
 }
 
-/** Installs the judgement of `Rows` over part of an environment; the first one installed stays. */
-export const provideJudgement = (given: typeof partialRows): void => {
-  judgement ??= given
-}
-
-/**
- * Refuses loudly where nothing loaded the reading, which only a node built by
- * hand (`Node.Rows`, not a constructor) can reach.
- */
-const unloaded = (): never => {
-  throw new Error(
-    '[metakit] a Rows node was read before its reading was loaded: build Rows with metakit/relation, a list fold or Expr.exists, or call loadRows from metakit/build first',
-  )
-}
-
-/** The evaluation of `Rows`. */
-export const rowsEvaluation = (): RowsEvaluation => evaluation ?? unloaded()
-
-/** The judgement of `Rows` over part of an environment. */
-export const rowsJudgement = (): typeof partialRows => judgement ?? unloaded()
+/** Build a `Rows` node carrying the reference reading (`rowsReading`). */
+export const rows = (parts: Omit<Node.Rows, '_tag' | 'reading'>): Node.Rows =>
+  Node.Rows({ ...parts, reading: rowsReading })

@@ -261,8 +261,17 @@ const fresh = (node: Node.Node): Node.Node =>
     If: ({ cond, then, otherwise }) => Node.If({ cond, then, otherwise }),
     Match: ({ on, cases, otherwise }) => Node.Match({ on, cases, otherwise }),
     Opaque: ({ name, reads, run }) => Node.Opaque({ name, reads, run }),
-    Rows: ({ fold, over, where, value, set, op }) =>
-      Node.Rows({ fold, over, where, value, set, ...(op === undefined ? {} : { op }) }),
+    Rows: ({ fold, over, where, value, set, op, each, reading }) =>
+      Node.Rows({
+        fold,
+        over,
+        where,
+        value,
+        set,
+        reading,
+        ...(op === undefined ? {} : { op }),
+        ...(each === undefined ? {} : { each }),
+      }),
   })
 
 /** What `makeOperator` takes: `Expr.operator`'s options, and how the kernel builds its own. */

@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/build`, `@doeixd/metakit`: `Node.Rows` requires `reading: Node.RowsReading` (concrete evaluation and partial judgement, carried on each node instead of installed in module state), and `Node.RowsReader` is exported from `Node`. `@doeixd/metakit/build` exports `rows(parts)` instead of `loadRows`, and `loadRows` is removed. Replace `loadRows(); Node.Rows({ ... })` with `rows({ ... })` from `@doeixd/metakit/build`, and copy `reading` when deriving a `Rows` node from an existing one.
 - `@doeixd/metakit/domain`: `CalendarDayBrand`, `DecimalScaleBrand`, and `MoneyBrand` compare unequal across module copies. Import the symbol from the same copy as the code that compares it. To exchange domain values, pass the integer and decode it with `Schema.decodeUnknownSync` using the receiving copy's domain Schema.
 - `foldkit-agent/metakit`: `machineTools` takes `operations` (the descriptions to list in `x-metakit-operations`) instead of `language`. Pass `operations: Language.describe(language)`.
 - `@doeixd/metakit/graph`: `queryReadiness` and `QueryReadiness` are no longer re-exported, so `/graph` does not reach SQL lowering. Import them from `@doeixd/metakit/graph/readiness`.

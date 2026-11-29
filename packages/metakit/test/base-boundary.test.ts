@@ -17,18 +17,11 @@ const entries = new Map(
 )
 const entryFiles = new Set(entries.values())
 
-// Keep the current membership while the two decisions are open.
-const pendingKernelRows = new Set(['32', '33'])
 const base = read('docs/inventory.md').replaceAll('\r\n', '\n').split('\n## The base\n')[1]!
 const baseSections = base.split('\n## ')[0]!
-const membership = [
-  ...baseSections.matchAll(/^\| `([^`]+\.ts)` \| kernel(?: pending row (\d+))? \|$/gm),
-]
-const kernel = new Set(
-  membership.flatMap(([, file, row]) =>
-    row === undefined || pendingKernelRows.has(row) ? [file!] : [],
-  ),
-)
+const membership = [...baseSections.matchAll(/^\| `([^`]+\.ts)` \| kernel \|$/gm)]
+const kernel = new Set(membership.map(([, file]) => file!))
+const isAbstract = (file: string): boolean => file.startsWith('abstract/')
 const documentedBuild = new Map(
   [...baseSections.matchAll(/^\| `([^`]+)` \| (base|hook to remove) \|/gm)].map(
     ([, name, status]) => [name!, status!],
@@ -248,12 +241,21 @@ const inspect = (source: ts.SourceFile, report: (target: string, name: string) =
     const target = resolve(file, specifier)
     if (!target || target === file) return
     const crossesKernel = !kernel.has(file) && kernel.has(target)
-    if (!crossesKernel && !entryFiles.has(target)) return
+    // Row 33 moved `abstract/` outside the kernel. Until `@doeixd/metakit/abstract` exists as an
+    // entry, treat what `index.ts` re-exports from `abstract/` (`Abstract`, `Interval`, `Zone`,
+    // `ZERO`) as its public surface so other modules cannot reach private `abstract/` internals.
+    const crossesAbstract = !isAbstract(file) && isAbstract(target)
+    if (!crossesKernel && !crossesAbstract && !entryFiles.has(target)) return
     const exported = exportNames(target)
     for (const requested of names) {
       const names = requested === '*' ? exported : [requested]
       for (const name of names) {
-        if (!exported.has(name) || (crossesKernel && !isPublic(target, name))) report(target, name)
+        if (
+          !exported.has(name) ||
+          ((crossesKernel || crossesAbstract) && !isPublic(target, name))
+        ) {
+          report(target, name)
+        }
       }
     }
   }
@@ -325,13 +327,20 @@ const inspect = (source: ts.SourceFile, report: (target: string, name: string) =
 
 // Remove each exception as its source changes in W3.
 const allowlist = [
-  'abstract/rowOf.ts → <module state>: CONVEX_NUMERIC_CHECKS', // B3 · document the fixed lookup set
-  'abstract/values.ts → <module state>: refusesNaN', // B3 · document the fixed lookup set
-  'artifact.ts → ops/rowsLoad.ts: loadRows', // B3(a) · Rows installer
+  'abstract/fields.ts → ops/kind.ts: isFiniteNumber', // B4 · term facts
+  'abstract/fields.ts → ops/kind.ts: isText', // B4 · term facts
+  'abstract/fields.ts → ops/kind.ts: present', // B4 · term facts
+  'abstract/fields.ts → ops/textChecks.ts: isInteger', // B4 · term facts
+  'abstract/fits.ts → ops/kind.ts: present', // B4 · term facts
+  'abstract/fits.ts → ops/textChecks.ts: textChecksOf', // B4 · term facts
+  'abstract/lists.ts → ops/kind.ts: isFiniteNumber', // B4 · term facts
+  'abstract/lists.ts → ops/kind.ts: present', // B4 · term facts
+  'abstract/mulScaled.ts → ops/mulScaled.ts: isShift', // B4 · operator helpers
+  'abstract/mulScaled.ts → ops/mulScaled.ts: roundHalfEvenBig', // B4 · operator helpers
+  'abstract/rowOf.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
   'artifact.ts → ops/table.ts: coreArity', // B4 · core operator descriptors
   'artifact.ts → ops/table.ts: coreOps', // B4 · core operator descriptors
   'artifact.ts → ops/table.ts: isCoreOpId', // B4 · core operator descriptors
-  'can.ts → ops/rowsLoad.ts: loadRows', // B3(a) · Rows installer
   'conformance.ts → ops/table.ts: coreOps', // B4 · core operator descriptors
   'domain/calendarDay.ts → ops/core.ts: call', // B4 · constructor inputs
   'domain/decimal.ts → ops/core.ts: ValueOfInput', // B4 · constructor inputs
@@ -356,7 +365,6 @@ const allowlist = [
   'fn.ts → ops/integerTerm.ts: isIntegerTerm', // B4 · term facts
   'fn.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
   'fn.ts → ops/kind.ts: present', // B4 · term facts
-  'foldChecks.ts → ops/rowsLoad.ts: loadRows', // B3(a) · Rows installer
   'interpreter.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
   'interpreter.ts → ops/eval.ts: matchArm', // B4 · shared reader rules
   'interpreter.ts → ops/eval.ts: normalizeRead', // B4 · shared reader rules
@@ -384,8 +392,6 @@ const allowlist = [
   'ops/kind.ts → <module state>: refusesOperandsOnly', // B3 · document the fixed lookup set
   'ops/laws.ts → <module state>: constructEvidence', // B3(d) · evidence readers
   'ops/laws.ts → <module state>: inspectEvidence', // B3(d) · evidence readers
-  'ops/rowsReading.ts → <module state>: evaluation', // B3(a) · Rows installer
-  'ops/rowsReading.ts → <module state>: judgement', // B3(a) · Rows installer
   'policy.ts → abstract/unordered.ts: Slice', // B4 · row 33
   'policy.ts → abstract/unordered.ts: ordered', // B4 · row 33
   'propertyChecks.ts → ops/kind.ts: isPortableValue', // B4 · term facts
@@ -406,7 +412,6 @@ const allowlist = [
   'prove/transition.ts → ops/textChecks.ts: TextChecks', // B4 · term facts
   'prove/witness.ts → abstract/unordered.ts: Slice', // B4 · row 33
   'relation.ts → ops/core.ts: NullOf', // B4 · constructor inputs
-  'relation.ts → ops/rowsLoad.ts: loadRows', // B3(a) · Rows installer
   'sqlLowering.ts → ops/divRem.ts: isOnZero', // B4 · operator helpers
   'sqlLowering.ts → ops/divRem.ts: isRoundingMode', // B4 · operator helpers
   'sqlLowering.ts → ops/guard.ts: matchGuard', // B4 · move contract guards
@@ -431,6 +436,7 @@ const allowlist = [
 ] as const
 
 test('MetaKit source modules use the public kernel and entry exports without hidden state', () => {
+  expect([...baseSections.matchAll(/kernel pending row \d+/g)]).toEqual([])
   for (const [, file] of membership)
     expect(sources.has(file!), `Inventory module ${file}`).toBe(true)
   const rootNames = baseSections.split('### Names exported by `.`\n\n')[1]!.split('\n\n')[0]!

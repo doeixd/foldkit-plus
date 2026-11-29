@@ -41,7 +41,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // CI's reading plus ~500, rounded up.
 // +25 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
 // +185 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
-const CEILING = 176_900
+// +136 bytes over the last ceiling: decision 30 (2026-11-28): each Rows node carries its reading, so a page that folds a list carries the judge half.
+const CEILING = 177_100
 
 clientBudget({
   name: 'todo-app',

@@ -8,8 +8,8 @@
  * `evalNode`, `residualizeNode`, `judgeNode` and `readsOfNode` are the
  * readers `Expr.evaluate`, `Expr.residualize`, `Expr.judge` and `Expr.reads`
  * run, over a node; `settleNode` is the value `judgeNode` decides from, for a
- * node that is not a predicate. `loadRows` loads the reading of a `Rows`
- * node, which a language that builds its own calls before it returns one.
+ * node that is not a predicate. `rows` builds a `Rows` node carrying the
+ * reference reading for evaluation and partial judgement.
  * `fractionBesideInteger` says whether SQL lowering refuses a node for a
  * fraction beside an integer term, for a reader that must refuse as SQL does.
  */
@@ -23,7 +23,7 @@ export { evalNode, type ForeignImplementation, type ForeignImplementations } fro
 export { fractionBesideInteger } from './ops/integerTerm.js'
 export { judgeNode, settleNode, Settled } from './ops/judge.js'
 export { readsOfNode } from './ops/reads.js'
-export { loadRows } from './ops/rowsLoad.js'
+export { rows } from './ops/rowsReading.js'
 export { residualizeNode } from './ops/residualize.js'
 
 /** Build a core or foreign call. Throws if a core operator gets the wrong number of arguments. */

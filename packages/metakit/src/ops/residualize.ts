@@ -28,7 +28,6 @@ import {
   type View,
 } from './laws.js'
 import { lookupPartial } from './partial.js'
-import { partialRows } from './partialRows.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
   Node.$is('Path')(node)
@@ -184,7 +183,7 @@ export const residualizeNode = (
         return opaque
       },
       Rows: rows =>
-        partialRows(
+        rows.reading.judge(
           rows,
           env,
           {

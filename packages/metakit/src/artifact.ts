@@ -14,7 +14,7 @@ import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import type { AnyOperation } from './operation.js'
 import { wrap } from './ops/core.js'
-import { loadRows } from './ops/rowsLoad.js'
+import { rows as rowsNode } from './ops/rowsReading.js'
 import { coreArity, coreOps, isCoreOpId } from './ops/table.js'
 import { format as formatPath, optionInner, type EnvOf, type Expr } from './path.js'
 
@@ -990,7 +990,6 @@ const decodeAgainstRoot = <Env, A>(
               }),
             Rows: rows =>
               Effect.gen(function* () {
-                loadRows()
                 if (rows.set.length > 0 && rows.fold !== 'patch') {
                   return yield* Effect.fail(
                     new ArtifactDecodeError({
@@ -1100,7 +1099,7 @@ const decodeAgainstRoot = <Env, A>(
                   rebuild(v, depth + 1, innerBound).pipe(Effect.map(rv => [field, rv] as const)),
                 )
 
-                return Node.Rows({
+                return rowsNode({
                   fold: rows.fold,
                   over: rebuiltOver,
                   where,

@@ -27,7 +27,8 @@
  */
 import { Record } from 'effect'
 import type * as Node from './node.js'
-import { foldLaws, opLaws } from './ops/laws.js'
+import { opLaws } from './ops/laws.js'
+import { foldLaws } from './ops/partialRows.js'
 import { added as addAlgebra } from './ops/ways.js'
 
 export {

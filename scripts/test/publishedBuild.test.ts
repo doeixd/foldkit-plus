@@ -235,7 +235,7 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  * judge of a partly known environment (`ops/*`; never `ops/residualize`,
  * which builds the expression left over, nor `ops/textChecks`, which the
  * checker and the prover read); the reading of related rows (`ops/rows`,
- * `ops/partialRows`, `ops/rowsLoad`) comes only with an `Expr.exists`, which a
+ * `ops/partialRows`, `ops/rowsReading`) comes only with an `Expr.exists`, which a
  * test below holds. Of the graph, only the path matcher (`graph/match`); of
  * the domains, those a page names. `foldkit-*`'s own `metakit` adapter
  * entries are also off a page. Broken by hand: a module-level read of

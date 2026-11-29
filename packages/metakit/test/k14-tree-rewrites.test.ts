@@ -6,12 +6,10 @@ import * as Machine from '../src/machine.js'
 import * as Node from '../src/node.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
-import { loadRows } from '../src/ops/rowsLoad.js'
+import { rows } from '../src/ops/rowsReading.js'
 import * as Path from '../src/path.js'
 import * as Relation from '../src/relation.js'
 import * as Transition from '../src/transition.js'
-
-loadRows()
 
 const Item = Schema.Struct({ active: Schema.Boolean, weight: Schema.Int })
 const Child = Schema.Struct({
@@ -37,7 +35,7 @@ const ChildMachine = Machine.make({
 
 describe('K14: tree rewrites preserve metadata, respect binders, and refuse Option lifts', () => {
   it('Node.mapRows preserves Related.cardinality across rewrites and Transition.lift', () => {
-    const related = Node.Rows({
+    const related = rows({
       fold: 'count',
       over: Node.RowsOver.Related({
         of: Node.Path({ segments: ['state'], ast: Option.none() }),
@@ -61,7 +59,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       }),
     ).toBe('one')
 
-    const optionalRelated = Node.Rows({
+    const optionalRelated = rows({
       fold: 'any',
       over: Node.RowsOver.Related({
         of: Node.Path({ segments: ['state'], ast: Option.none() }),
@@ -122,7 +120,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       Transition.TransitionEnv<Child, Record<string, never>>,
       boolean | null
     >(
-      Node.Rows({
+      rows({
         fold: 'any',
         over: Node.RowsOver.List({
           list: Node.Path({ segments: ['state', 'items'], ast: Option.none() }),
@@ -166,7 +164,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       Transition.TransitionEnv<Child, Record<string, never>>,
       boolean | null
     >(
-      Node.Rows({
+      rows({
         fold: 'any',
         over: Node.RowsOver.List({
           list: Node.Path({ segments: ['state', 'items'], ast: Option.none() }),

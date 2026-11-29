@@ -421,6 +421,32 @@ export const relatedSegment = (relation: string): string => `<${relation}`
 /** The slice a `Rows` body reads its element under. */
 export const EACH = 'each'
 
+/** How a reader evaluates a body, shows a value, and keeps a `Rows` node it cannot decide. */
+export interface RowsReader<T> {
+  readonly judge: (node: Node, env: unknown) => T
+  readonly known: (judged: T) => Option.Option<unknown>
+  readonly value: (value: unknown) => T
+  readonly kept: (rows: Rows, source: T, outer: unknown) => T
+}
+
+/** How concrete evaluation and partial judgement read a `Rows` node. */
+export interface RowsReading {
+  readonly evaluate: (
+    rows: Rows,
+    source: unknown,
+    env: unknown,
+    at: (node: Node, env: unknown) => unknown,
+    foreign?: ForeignImplementations,
+  ) => unknown
+  readonly judge: <T>(
+    rows: Rows,
+    partialEnv: unknown,
+    reader: RowsReader<T>,
+    lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
+    foreign?: ForeignImplementations,
+  ) => T
+}
+
 /**
  * One question asked of each element of a list, or each related row: whether
  * any or every one passes `where`, how many do, the sum, least or greatest of
@@ -440,6 +466,8 @@ export interface Rows {
   readonly op?: ForeignOp | undefined
   /** The slice this fold binds its element under (defaults to `EACH`). */
   readonly each?: string | undefined
+  /** How concrete evaluation and partial judgement read this node. */
+  readonly reading: RowsReading
 }
 
 export type Node = Lit | PathNode | Call | If | Match | Opaque | Rows
@@ -472,6 +500,7 @@ export const mapRows = (
     set: rows.set.map(([field, value]) => [field, body(value)] as const),
     ...(rows.op === undefined ? {} : { op: rows.op }),
     ...(rows.each === undefined ? {} : { each: rows.each }),
+    reading: rows.reading,
   })
 
 /** The nodes of a `Rows` body: its test, its value and what `set` writes. */

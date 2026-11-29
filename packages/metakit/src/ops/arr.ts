@@ -17,7 +17,7 @@ import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
 import { call, toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
-import { loadRowsEvaluation } from './rowsLoad.js'
+import { rows } from './rowsReading.js'
 import { byCodePoint, wellFormed } from './str.js'
 
 /** An array operand; where it may be null, so may the result. */
@@ -384,9 +384,8 @@ export const rowsOver = (
     readonly op?: Node.ForeignOp
     readonly each?: string
   },
-): Node.Node => {
-  loadRowsEvaluation()
-  return Node.Rows({
+): Node.Node =>
+  rows({
     fold,
     over: Node.RowsOver.List({ list }),
     where: Option.fromUndefinedOr(body.where),
@@ -395,7 +394,6 @@ export const rowsOver = (
     ...(body.op === undefined ? {} : { op: body.op }),
     ...(body.each === undefined || body.each === Node.EACH ? {} : { each: body.each }),
   })
-}
 
 const fold =
   (kind: Node.RowsFold) =>

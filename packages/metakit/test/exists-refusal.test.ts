@@ -12,10 +12,7 @@ import { describe, expect, it } from 'vitest'
 import * as Text from '../src/domain/text.js'
 import { evalNode } from '../src/ops/eval.js'
 import { cannotRefuse } from '../src/ops/kind.js'
-import { loadRows } from '../src/ops/rowsLoad.js'
-
-// The tests build `Rows` nodes by hand, with no constructor to load their reading.
-loadRows()
+import { rows as rowsNode } from '../src/ops/rowsReading.js'
 
 const Item = Schema.Struct({
   x: Schema.Int,
@@ -41,7 +38,7 @@ const related = Node.RowsOver.Related({
   relation: 'rel',
 })
 const rows = (fold: Node.RowsFold, over: Node.RowsOver, where?: Node.Node): Node.Node =>
-  Node.Rows({ fold, over, where: Option.fromUndefinedOr(where), value: Option.none(), set: [] })
+  rowsNode({ fold, over, where: Option.fromUndefinedOr(where), value: Option.none(), set: [] })
 
 describe('an exists', () => {
   const unrefused = call(

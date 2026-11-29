@@ -36,7 +36,6 @@ import {
   type ForeignRewriteEvidence,
   type ForeignRewritePolicy,
 } from './ops/laws.js'
-import { loadRows } from './ops/rowsLoad.js'
 import { residualizeNode } from './ops/residualize.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'
@@ -786,11 +785,7 @@ export const judge = <Env>(
   expr: ExprType<Env, boolean | null>,
   partialEnv: PartialEnv<Env>,
   options?: ReaderOptions,
-): Verdict<never> => {
-  // A list fold loads only its evaluation; judging one in part needs its judgement too.
-  loadRows()
-  return judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy)
-}
+): Verdict<never> => judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy)
 
 /**
  * Static read footprint of `expr`. Returns `Option.some(paths)` when every

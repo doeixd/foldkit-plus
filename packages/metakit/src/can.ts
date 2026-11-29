@@ -9,7 +9,6 @@ import { Option, Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type { InputOf, Machine, SuppliedOf } from './machine.js'
 import { judgeNode } from './ops/judge.js'
-import { loadRows } from './ops/rowsLoad.js'
 import type { Transition, TransitionEnv } from './transition.js'
 import * as Verdict from './verdict.js'
 
@@ -21,11 +20,8 @@ export const can = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<never> => {
-  // A list fold loads only its evaluation; a guard judged in part needs its judgement too.
-  loadRows()
-  return judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy)
-}
+): Verdict.Verdict<never> =>
+  judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy)
 
 // A tag may come from outside the types (an agent's tool call): `constructor`
 // names a member of `Object.prototype`, not a transition.

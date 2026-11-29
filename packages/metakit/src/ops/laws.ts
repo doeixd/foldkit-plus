@@ -13,7 +13,7 @@
 import { Data, Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { optionInner } from '../path.js'
-import type { Direction, OpProperties } from '../properties.js'
+import type { OpProperties } from '../properties.js'
 import { equalsOp, isOp } from './eq.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
 import { present } from './kind.js'
@@ -87,35 +87,6 @@ export const opLaws: { readonly [Id in Node.CoreOpId]: OpLaws } = {
   'set.difference': {},
   'set.subset': {},
   'set.disjoint': {},
-}
-
-/** What partial evaluation reads of `any` and `every`: the answer that decides each. */
-export interface FoldLaws {
-  /** One element whose test gives `value` decides the answer, `result`, whatever the others give. */
-  readonly absorbing?: { readonly value: boolean; readonly result: unknown }
-  /** More elements never give a smaller answer (`up`), or never a larger one (`down`), where neither is refused. */
-  readonly monotone: Direction
-}
-
-/**
- * `any` and `every` take the value that decides them from `bool.or` and
- * `bool.and`. A fold decides over an element whose test was refused
- * (`rows.ts`), so it absorbs over every value, where the operation absorbs
- * only over values that are not refused.
- */
-const decided = (from: 'bool.or' | 'bool.and', monotone: Direction): FoldLaws => {
-  const absorbing = opLaws[from].absorbing
-  return {
-    ...(absorbing === undefined
-      ? {}
-      : { absorbing: { value: absorbing.value === true, result: absorbing.result } }),
-    monotone,
-  }
-}
-
-export const foldLaws: { readonly any: FoldLaws; readonly every: FoldLaws } = {
-  any: decided('bool.or', 'up'),
-  every: decided('bool.and', 'down'),
 }
 
 /**

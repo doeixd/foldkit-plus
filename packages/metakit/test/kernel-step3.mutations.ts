@@ -143,7 +143,7 @@ export default [
   mutation(
     rowsTests,
     'evaluation folds related rows held only in part',
-    '../src/ops/rowsLoad.ts',
+    '../src/ops/rowsReading.ts',
     '      whole\n        ? foldAnswers(',
     '      true\n        ? foldAnswers(',
   ),

@@ -7,16 +7,25 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
-import type { ForeignImplementations } from './eval.js'
-import { foldLaws } from './laws.js'
+import type { Direction } from '../properties.js'
 import { Elements, elementsOf, foldAnswers, passing, withEach } from './rows.js'
 
-/** How a reader evaluates a body, shows a value, and keeps a `Rows` node it cannot decide. */
-export interface RowsReader<T> {
-  readonly judge: (node: Node.Node, env: unknown) => T
-  readonly known: (judged: T) => Option.Option<unknown>
-  readonly value: (value: unknown) => T
-  readonly kept: (rows: Node.Rows, source: T, outer: unknown) => T
+/** What partial evaluation reads of `any` and `every`: the answer that decides each. */
+export interface FoldLaws {
+  /** One element whose test gives `value` decides the answer, `result`, whatever the others give. */
+  readonly absorbing?: { readonly value: boolean; readonly result: unknown }
+  /** More elements never give a smaller answer (`up`), or never a larger one (`down`), where neither is refused. */
+  readonly monotone: Direction
+}
+
+/**
+ * `any` and `every` absorb on true and false respectively, stated directly so
+ * `partialRows` does not pull `opLaws` (`ops/laws.ts`) onto a page that runs a
+ * list fold without judging.
+ */
+export const foldLaws: { readonly any: FoldLaws; readonly every: FoldLaws } = {
+  any: { absorbing: { value: true, result: true }, monotone: 'up' },
+  every: { absorbing: { value: false, result: false }, monotone: 'down' },
 }
 
 /** `env` without a value under `each`, which inside a body is the body's element. */
@@ -37,7 +46,7 @@ const decidedBy = <T>(
   rows: Node.Rows,
   whole: boolean,
   tests: ReadonlyArray<T>,
-  known: RowsReader<T>['known'],
+  known: Node.RowsReader<T>['known'],
 ): Option.Option<unknown> => {
   const laws =
     rows.fold === 'any' || rows.fold === 'every' ? Option.some(foldLaws[rows.fold]) : Option.none()
@@ -62,9 +71,9 @@ const decidedBy = <T>(
 export const partialRows = <T>(
   rows: Node.Rows,
   partialEnv: unknown,
-  reader: RowsReader<T>,
+  reader: Node.RowsReader<T>,
   lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
-  foreign?: ForeignImplementations,
+  foreign?: Node.ForeignImplementations,
 ): T => {
   const each = Node.rowsEach(rows)
   const source = reader.judge(Node.rowsSource(rows.over), partialEnv)

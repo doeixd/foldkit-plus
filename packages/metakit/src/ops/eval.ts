@@ -11,7 +11,6 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
 import { formatValue } from './format.js'
-import { rowsEvaluation } from './rowsReading.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
 
@@ -186,9 +185,8 @@ export const evalNode = (
       const value = run(env, foreign)
       return value === undefined ? null : value
     },
-    // Read by `rowsLoad.ts`, which whatever built the node loaded.
     Rows: rows =>
-      rowsEvaluation()(
+      rows.reading.evaluate(
         rows,
         evalNode(Node.rowsSource(rows.over), env, foreign),
         env,
