@@ -34,7 +34,7 @@ export default [
     name: 'evidence forgets the operations it could call but did not have bound',
     edits: [
       {
-        file: '../src/ops/laws.ts',
+        file: '../src/ops/lawsForeign.ts',
         find: 'for (const key of mayCall) dependencies.set(key, undefined)',
         replace: '',
       },

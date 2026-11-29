@@ -1,4 +1,4 @@
-const laws = '../src/ops/laws.ts'
+const laws = '../src/ops/lawsForeign.ts'
 const rowOf = '../src/abstract/rowOf.ts'
 const tests = ['packages/metakit/test/operationReaders.test.ts']
 

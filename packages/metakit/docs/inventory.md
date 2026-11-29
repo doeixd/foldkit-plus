@@ -37,6 +37,8 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/kind.ts` | kernel |
 | `ops/lawEquations.ts` | kernel |
 | `ops/laws.ts` | kernel |
+| `ops/lawsForeign.ts` | kernel |
+| `ops/lawsSchema.ts` | kernel |
 | `ops/mulScaled.ts` | kernel |
 | `ops/null.ts` | kernel |
 | `ops/num.ts` | kernel |

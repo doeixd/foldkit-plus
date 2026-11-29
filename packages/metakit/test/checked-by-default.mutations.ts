@@ -15,7 +15,7 @@ export default [
     name: 'permitsForeignRewrite returns true for an absent policy',
     edits: [
       {
-        file: '../src/ops/laws.ts',
+        file: '../src/ops/lawsForeign.ts',
         find: '  if (policy === undefined) return false',
         replace: '  if (policy === undefined) return true',
       },
@@ -26,7 +26,7 @@ export default [
     name: 'permitsForeignRewrite ignores descriptor identity',
     edits: [
       {
-        file: '../src/ops/laws.ts',
+        file: '../src/ops/lawsForeign.ts',
         find: '          entry.descriptor === op &&',
         replace: '          Node.foreignName(entry.descriptor) === Node.foreignName(op) &&',
       },

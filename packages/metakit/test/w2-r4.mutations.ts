@@ -97,7 +97,7 @@ export default [
     name: 'F: ForeignRewriteEvidence constructor accepts calls without the private token',
     edits: [
       {
-        file: '../src/ops/laws.ts',
+        file: '../src/ops/lawsForeign.ts',
         find: '    if (token !== EVIDENCE_TOKEN) {',
         replace: '    if (false && token !== EVIDENCE_TOKEN) {',
       },

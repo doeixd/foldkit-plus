@@ -15,7 +15,7 @@ export default [
     name: 'evidence accepted without the brand check',
     edits: [
       {
-        file: '../src/ops/laws.ts',
+        file: '../src/ops/lawsForeign.ts',
         find: '        if (entry === undefined) return false',
         replace:
           '        if (entry === undefined) return raw.descriptor === op && raw.implementation === boundImpl && raw.claims.has(claim) && ASSURANCE_RANK[raw.assurance] >= minRank',
@@ -27,7 +27,7 @@ export default [
     name: 'evidence accepted without the claim-snapshot comparison',
     edits: [
       {
-        file: '../src/ops/laws.ts',
+        file: '../src/ops/lawsForeign.ts',
         find: '          sameClaimValue(currentClaim, entry.claimSnapshots.get(claim)) &&',
         replace: '          true &&',
       },
@@ -38,7 +38,7 @@ export default [
     name: 'evidence accepted without the dependency check',
     edits: [
       {
-        file: '../src/ops/laws.ts',
+        file: '../src/ops/lawsForeign.ts',
         find: '          dependenciesMatch(entry.dependencies, foreign)',
         replace: '          true',
       },
