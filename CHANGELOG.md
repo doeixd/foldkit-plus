@@ -156,6 +156,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Changed
 
+- `@doeixd/metakit/operation`: `Operation.derived` keeps a call to an own-null operation as a call, rather than inlining it, when an optional nullable parameter receives a literal `null`. `UnstatedGuard` carries an optional `detail` with the reason a check could not be stated.
 - `foldkit-remote`: `Data.get`, `Data.query`, live reads and `Data.confirmed` declare their store's field as `dependencies`, so `Projection.derive` and `SlotView.region` skip them while that field is unchanged. A domain on a raw optic still declares none. A read entry for a bare Surface or `Remote.observe` reuses its plan without building the Surface's projection while the store is unchanged.
 
 ### Fixed
