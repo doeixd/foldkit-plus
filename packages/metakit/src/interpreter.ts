@@ -119,14 +119,14 @@ export interface InterpreterBackend {
   readonly rebind?: (options: {
     readonly name?: string | undefined
     readonly foreign: Expr.ForeignImplementations
-    readonly allowlist?: ReadonlySet<string> | undefined
+    readonly allowlist?: ReadonlyArray<Node.ForeignOp> | undefined
   }) => InterpreterBackend
 }
 
 export interface MemoryBackendOptions {
   readonly name?: string | undefined
   readonly foreign?: Expr.ForeignImplementations | undefined
-  readonly allowlist?: ReadonlySet<string> | undefined
+  readonly allowlist?: ReadonlyArray<Node.ForeignOp> | undefined
 }
 
 const filterForeign = (
@@ -150,6 +150,10 @@ const mergeForeign = (
 ): Expr.ForeignImplementations =>
   filterForeign(override === undefined ? base : { ...base, ...override }, allowlist)
 
+const allowedNames = (
+  ops: ReadonlyArray<Node.ForeignOp> | undefined,
+): ReadonlySet<string> | undefined => (ops === undefined ? undefined : Node.foreignAllowlist(ops))
+
 const intersectAllowlists = (
   current: ReadonlySet<string> | undefined,
   next: ReadonlySet<string> | undefined,
@@ -160,10 +164,15 @@ const intersectAllowlists = (
 }
 
 /** Construct an in-memory `InterpreterBackend` with optional ambient `foreign` implementations. */
-export const makeMemoryBackend = (options?: MemoryBackendOptions): InterpreterBackend => {
-  const name = options?.name ?? 'memory'
-  const allowlist = options?.allowlist
-  const foreign: Expr.ForeignImplementations = filterForeign(options?.foreign ?? {}, allowlist)
+export const makeMemoryBackend = (options?: MemoryBackendOptions): InterpreterBackend =>
+  memoryBackendOf(options?.name ?? 'memory', options?.foreign, allowedNames(options?.allowlist))
+
+const memoryBackendOf = (
+  name: string,
+  ambient: Expr.ForeignImplementations | undefined,
+  allowlist: ReadonlySet<string> | undefined,
+): InterpreterBackend => {
+  const foreign: Expr.ForeignImplementations = filterForeign(ambient ?? {}, allowlist)
   const readerOptions: Expr.ReaderOptions = { foreign }
 
   return {
@@ -201,11 +210,11 @@ export const makeMemoryBackend = (options?: MemoryBackendOptions): InterpreterBa
         })
       }),
     rebind: next =>
-      makeMemoryBackend({
-        name: next.name ?? name,
-        foreign: next.foreign,
-        allowlist: intersectAllowlists(allowlist, next.allowlist),
-      }),
+      memoryBackendOf(
+        next.name ?? name,
+        next.foreign,
+        intersectAllowlists(allowlist, allowedNames(next.allowlist)),
+      ),
   }
 }
 
@@ -243,11 +252,13 @@ export const withForeign = (foreign: Expr.ForeignImplementations): Layer.Layer<n
  * `id@version` names appear in every layered allowlist. Any disallowed foreign op
  * is omitted so evaluation refuses it cleanly with `Node.Refusal`.
  */
-export const withAllowlist = (allowedForeignOps: ReadonlySet<string>): Layer.Layer<never> =>
+export const withAllowlist = (
+  allowedForeignOps: ReadonlyArray<Node.ForeignOp>,
+): Layer.Layer<never> =>
   Layer.effect(
     Interpreter,
     Effect.map(Effect.service(Interpreter), current => {
-      const filtered = filterForeign(current.foreign, allowedForeignOps)
+      const filtered = filterForeign(current.foreign, Node.foreignAllowlist(allowedForeignOps))
       const nextName = `${current.name}:sandbox`
       return current.rebind !== undefined
         ? current.rebind({ name: nextName, foreign: filtered, allowlist: allowedForeignOps })

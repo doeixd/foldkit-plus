@@ -1,6 +1,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, Str, Time } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Time } from '../src/index.js'
 import { Abstract } from '../src/abstract.js'
 import * as Artifact from '../src/artifact.js'
 import * as Inspect from '../src/inspect.js'
@@ -400,7 +400,7 @@ describe('metakit/artifact (#645 P0)', () => {
     )
     const loweredFee = Sql.toWhere(decodedFee, {
       dialect: 'postgres',
-      rowPrefix: ['state'],
+      rowPrefix: Path.of<{ readonly state: object }>().state,
       foreign: billingSql,
     })
     expect(Result.isSuccess(loweredFee)).toBe(true)

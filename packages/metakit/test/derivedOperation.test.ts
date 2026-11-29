@@ -88,7 +88,7 @@ it('names a transfer and preserves its precondition in evaluation and SQLite', (
   expect(Expr.evalResult(call, good, { foreign })).toEqual(Result.succeed(70))
   expect(Expr.evalResult(expanded, good)).toEqual(Result.succeed(70))
   const sql = Result.getOrThrow(
-    Sql.toWhere(Ord.gt(expanded, 0), { dialect: 'sqlite', rowPrefix: [] }),
+    Sql.toWhere(Ord.gt(expanded, 0), { dialect: 'sqlite', rowPrefix: Path.root() }),
   )
   expect(sql.text).toMatch(/CASE WHEN .+ THEN \(CASE WHEN/)
   expect(sql.text).not.toContain(' ELSE ')
@@ -148,8 +148,12 @@ it('lowers expanded result and argument guards to SQL in both dialects', async (
       },
     ]) {
       const expanded = expand(expr)
-      const sq = Result.getOrThrow(Sql.toWhere(expanded, { dialect: 'sqlite', rowPrefix: [] }))
-      const ps = Result.getOrThrow(Sql.toWhere(expanded, { dialect: 'postgres', rowPrefix: [] }))
+      const sq = Result.getOrThrow(
+        Sql.toWhere(expanded, { dialect: 'sqlite', rowPrefix: Path.root() }),
+      )
+      const ps = Result.getOrThrow(
+        Sql.toWhere(expanded, { dialect: 'postgres', rowPrefix: Path.root() }),
+      )
       expect(sq.text).not.toContain(' ELSE ')
       expect(ps.text).not.toContain(' ELSE ')
       const params = sq.params.map(value => {
@@ -280,7 +284,7 @@ describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
       Ord.lte(Discount(row.price, row.coupon), row.price),
     )
     const expanded = Operation.expandDerived(rule, [Discount])
-    const sqlWhere = Sql.toWhere(expanded, { dialect: 'postgres', rowPrefix: ['row'] })
+    const sqlWhere = Sql.toWhere(expanded, { dialect: 'postgres' })
     expect(Result.isSuccess(sqlWhere)).toBe(true)
 
     const proofFn = Fn.params({ price: Bounded, off: Bounded })

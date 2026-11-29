@@ -164,7 +164,7 @@ describe('Postgres answers as Expr.eval does over related rows', () => {
   it.each(cases)('%s, through Drizzle', async (_, predicate) => {
     const where = Result.getOrThrow(
       Drizzle.toWhere(predicate, pgOwners, {
-        relations: { 'Line.owner': { table: pgLines, foreignKey: 'owner' } },
+        relations: { 'Line.owner': { table: pgLines, foreignKey: pgLines.owner } },
       }),
     )
     const found = await drizzlePg({ client: pg })
@@ -203,7 +203,7 @@ describe('SQLite answers as Expr.eval does over related rows', () => {
     const where = Result.getOrThrow(
       Drizzle.toWhere(predicate, sqliteOwners, {
         dialect: 'sqlite',
-        relations: { 'Line.owner': { table: sqliteLines, foreignKey: 'owner' } },
+        relations: { 'Line.owner': { table: sqliteLines, foreignKey: sqliteLines.owner } },
       }),
     )
     const found = await drizzleSqlite({ client: db })
@@ -219,6 +219,19 @@ describe('what SQL refuses of rows, by name', () => {
   it('a relation no table is given for', () => {
     const refused = Sql.toWhere(Eq.is(Relation.count(row, Lines), 1), { table: 'owners' })
     expect(Result.isFailure(refused) && refused.failure.reason).toContain('Line.owner')
+  })
+
+  it.each([
+    ['foreignKey', { foreignKey: sqliteOwners.id }],
+    ['key', { foreignKey: sqliteLines.owner, key: sqliteLines.id }],
+  ] as const)('a Drizzle relation %s that is a column of the wrong table', (name, columns) => {
+    const refused = Drizzle.toWhere(Eq.is(Relation.count(row, Lines), 1), sqliteOwners, {
+      dialect: 'sqlite',
+      relations: { 'Line.owner': { table: sqliteLines, ...columns } },
+    })
+    expect(Result.isFailure(refused) && refused.failure.reason).toContain(
+      `${name} "id" is not a column of its table`,
+    )
   })
 
   const Tagged = Schema.Struct({ tags: Schema.Array(Schema.String) })

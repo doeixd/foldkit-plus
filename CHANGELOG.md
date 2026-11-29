@@ -109,6 +109,10 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit`: a refusal decides before null and is not absorbed, as a database refuses a whole statement given text holding NUL: a strict operation refuses NUL text or NaN beside a null operand, and `Bool.and(false, x)` and `Bool.or(true, x)` are refused where `x` is. `opProperties` gains `absorbing.unlessRefused`.
 - `@doeixd/metakit`: `Eq.among` over no candidates is false whatever the value, null included (SQL writes `FALSE`); a null candidate list gives null. `Eq.equals` and `Eq.among` refuse NaN (`non-finite`).
 - `@doeixd/metakit`: foreign implementation tables and both SQL tables are keyed by `id@version` (`Node.foreignName`), and their entries lose `version`. An implementation that throws is refused as `failed`.
+- `@doeixd/metakit/sql` (including `lowerNode`), `@doeixd/metakit/drizzle`, `@doeixd/metakit/graph/readiness`, `foldkit-remote` (`dependentQuery`): `rowPrefix` takes the `Path` of the row, not a list of segments. Pass `Path.root()` where you passed `[]` and `Path.of<{ readonly row: object }>().row` or a path of your own Schema (`$.row`) where you passed `['row']`; a misspelt field no longer compiles. The default is still `row`.
+- `@doeixd/metakit/interpreter`: `withAllowlist`, `makeMemoryBackend`'s `allowlist` and `rebind`'s `allowlist` take the operations (`[double.descriptor]`) in place of a set of `id@version` strings. A string that names no operation, such as a bare id, can no longer be passed. The wire policy `AllowlistPolicy` keeps its strings.
+- `@doeixd/metakit/conformance`: `checkOpSoundness` takes the operator (`coreOps['num.add']`) in place of its id.
+- `@doeixd/metakit/drizzle`: a `DrizzleRelation`'s `foreignKey` and `key` are Drizzle columns (`lines.owner`, `owners.id`) in place of column keys. Lowering refuses a column that is not of the relation's table.
 
 ### Added
 

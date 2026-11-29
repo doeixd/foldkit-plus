@@ -39,28 +39,11 @@ describe('K12: operation ids and interpreter allowlist matching', () => {
     ).toThrow(/@/)
   })
 
-  it('does not admit pay@1 or pay@2 when allowlist only names bare "pay"', async () => {
-    const baseLayer = Interpreter.layer({
-      foreign: Operation.implementations('pay', payV1Impl, payV2Impl),
-    })
-    const sandboxLayer = Interpreter.withAllowlist(new Set(['pay'])).pipe(Layer.provide(baseLayer))
-
-    const exitV1 = await Effect.runPromiseExit(
-      Interpreter.evalExpr(payV1($row.amount), { amount: 10 }).pipe(Effect.provide(sandboxLayer)),
-    )
-    expect(Exit.isFailure(exitV1)).toBe(true)
-
-    const exitV2 = await Effect.runPromiseExit(
-      Interpreter.evalExpr(payV2($row.amount), { amount: 10 }).pipe(Effect.provide(sandboxLayer)),
-    )
-    expect(Exit.isFailure(exitV2)).toBe(true)
-  })
-
   it('admits an exact id@version allowlist entry and refuses other versions', async () => {
     const baseLayer = Interpreter.layer({
       foreign: Operation.implementations('pay', payV1Impl, payV2Impl),
     })
-    const sandboxLayer = Interpreter.withAllowlist(new Set(['pay@1'])).pipe(
+    const sandboxLayer = Interpreter.withAllowlist([payV1.descriptor]).pipe(
       Layer.provide(baseLayer),
     )
 

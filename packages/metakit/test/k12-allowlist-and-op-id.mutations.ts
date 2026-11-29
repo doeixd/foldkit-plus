@@ -13,18 +13,6 @@ export default [
     tests,
   },
   {
-    name: 'interpreter allowlist matches bare operation id prefix before "@"',
-    edits: [
-      {
-        file: '../src/interpreter.ts',
-        find: '    if (Node.isForeignAllowed(key, allowlist)) {',
-        replace:
-          "    if (Node.isForeignAllowed(key, allowlist) || allowlist.has(key.split('@')[0] ?? key)) {",
-      },
-    ],
-    tests,
-  },
-  {
     name: 'isForeignAllowed permits every operation even when allowlist is given',
     edits: [
       {

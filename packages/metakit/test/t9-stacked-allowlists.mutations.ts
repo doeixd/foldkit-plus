@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/interpreter.ts',
-        find: 'allowlist: intersectAllowlists(allowlist, next.allowlist),',
-        replace: 'allowlist: next.allowlist ?? allowlist,',
+        find: 'intersectAllowlists(allowlist, allowedNames(next.allowlist)),',
+        replace: 'allowedNames(next.allowlist) ?? allowlist,',
       },
     ],
     tests,

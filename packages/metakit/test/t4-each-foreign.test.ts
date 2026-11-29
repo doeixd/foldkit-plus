@@ -258,9 +258,10 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     expect(allowed.emitted).toEqual([{ _tag: 'Advanced', tag: 'n:2' }])
 
     // Exclude the guard op: refused as unsupported.
-    const noGuard = Interpreter.withAllowlist(new Set([bumpImpl.key, labelImpl.key])).pipe(
-      Layer.provide(full),
-    )
+    const noGuard = Interpreter.withAllowlist([
+      bumpImpl.op.descriptor,
+      labelImpl.op.descriptor,
+    ]).pipe(Layer.provide(full))
     const guardFail = await Effect.runPromise(
       Effect.result(
         Interpreter.step(ParentMachine.transitions.Advance, startState, { id: 'a', delta: 3 }).pipe(
@@ -276,9 +277,10 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     }
 
     // Exclude the emit op: refused as unsupported.
-    const noEmit = Interpreter.withAllowlist(new Set([eligibleImpl.key, bumpImpl.key])).pipe(
-      Layer.provide(full),
-    )
+    const noEmit = Interpreter.withAllowlist([
+      eligibleImpl.op.descriptor,
+      bumpImpl.op.descriptor,
+    ]).pipe(Layer.provide(full))
     const emitFail = await Effect.runPromise(
       Effect.result(
         Interpreter.step(ParentMachine.transitions.Advance, startState, { id: 'a', delta: 3 }).pipe(
@@ -294,9 +296,10 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     }
 
     // Exclude the write op: refused as unsupported.
-    const noWrite = Interpreter.withAllowlist(new Set([eligibleImpl.key, labelImpl.key])).pipe(
-      Layer.provide(full),
-    )
+    const noWrite = Interpreter.withAllowlist([
+      eligibleImpl.op.descriptor,
+      labelImpl.op.descriptor,
+    ]).pipe(Layer.provide(full))
     const writeFail = await Effect.runPromise(
       Effect.result(
         Interpreter.step(ParentMachine.transitions.Advance, startState, { id: 'a', delta: 3 }).pipe(

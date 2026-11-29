@@ -10,8 +10,16 @@ import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
+import * as Path from './path.js'
 import { isForeignLowerings, type ForeignLowerings } from './operationSql.js'
-import { literal, SqlPiece, SqlUnsupportedError, type Sql, type SqlDialect } from './sqlLowering.js'
+import {
+  defaultRowPrefix,
+  literal,
+  SqlPiece,
+  SqlUnsupportedError,
+  type Sql,
+  type SqlDialect,
+} from './sqlLowering.js'
 import { lowerCheck, lowerUpdate, lowerWhere } from './sqlStatements.js'
 import {
   bound,
@@ -70,10 +78,10 @@ export interface SqlOptions {
   readonly dialect?: SqlDialect
   /**
    * The slice of the environment that is the row: a path under it is a
-   * column, any other must be given in `env`. Default `['row']`; `[]` reads
-   * every path as a column.
+   * column, any other must be given in `env`. Default `row`; `Path.root()`
+   * reads every path as a column.
    */
-  readonly rowPrefix?: ReadonlyArray<string>
+  readonly rowPrefix?: Path.AnyPath
   readonly column?: ColumnName
   readonly env?: Readonly<Record<string, unknown>>
   readonly foreign?: ForeignSqlTable | ForeignLowerings
@@ -281,7 +289,7 @@ export const toWhere = <Env>(
   })
   const lowered = lowerWhere(expr, {
     dialect,
-    rowPrefix: options?.rowPrefix ?? ['row'],
+    rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
     env: options?.env,
   })
   return Result.map(

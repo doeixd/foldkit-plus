@@ -12,6 +12,17 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
     expect(report.checked).toBeGreaterThan(20)
   })
 
+  it('checks the operator it is given and reports that operator', () => {
+    const report = Conformance.checkOpSoundness(coreOps['str.concat'])
+    expect(report.op).toBe('str.concat')
+    expect(report.ok).toBe(true)
+  })
+
+  it('holds the operator it is given, not the one its id names', () => {
+    const swapped = { ...coreOps['num.add'], evaluate: coreOps['num.sub'].evaluate }
+    expect(Conformance.checkOpSoundness(swapped).ok).toBe(false)
+  })
+
   it('covers every primitive', () => {
     expect(reports.map(report => report.op)).toEqual(Object.keys(coreOps))
     expect(reports).toHaveLength(50)

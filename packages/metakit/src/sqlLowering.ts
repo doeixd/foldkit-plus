@@ -1443,15 +1443,18 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
   )
 }
 
+/** The row of an environment `{ row }`, where the lowerings read columns unless given another. */
+export const defaultRowPrefix = Path.of<{ readonly row: object }>().row
+
 /**
- * Lower `node`, reading a path under `rowPrefix` as a column. An empty prefix
- * reads every path as a column.
+ * Lower `node`, reading a path under `rowPrefix` as a column. The root path
+ * (`Path.root()`) reads every path as a column.
  */
 export const lowerNode = (
   node: Node.Node,
   options: {
     readonly dialect: SqlDialect
-    readonly rowPrefix: ReadonlyArray<string>
+    readonly rowPrefix: Path.AnyPath
     readonly observe?: SqlObserve
   },
 ): Lowered => lowerExpression(node, options, Option.none())
@@ -1467,7 +1470,7 @@ const lowerExpression = (
       dialect: options.dialect,
       observe,
       ...(covered ? { covered } : {}),
-      rowPrefix: options.rowPrefix,
+      rowPrefix: options.rowPrefix.segments,
       lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
       lowerCovered: (child, childObserve = 'value') => lowerAt(child, childObserve, true),
       lowerEach: (binder, child, childObserve, childCovered) =>
@@ -1489,17 +1492,18 @@ const lowerExpression = (
             ? unsupported('cannot lower a whole related row to a single SQL column')
             : Result.succeed([SqlPiece.Each({ segments })])
         }
-        if (Option.isSome(body) && Path.isPrefix(options.rowPrefix, segments)) {
+        const rowPrefix = options.rowPrefix.segments
+        if (Option.isSome(body) && Path.isPrefix(rowPrefix, segments)) {
           return unsupported(
             `a body over related rows reads the row it is asked of ("${Path.format(segments)}")`,
           )
         }
-        if (!Path.isPrefix(options.rowPrefix, segments)) {
+        if (!Path.isPrefix(rowPrefix, segments)) {
           return unsupported(
-            `unbound path "${Path.format(segments)}" outside row prefix "${Path.format(options.rowPrefix)}"`,
+            `unbound path "${Path.format(segments)}" outside row prefix "${Path.format(rowPrefix)}"`,
           )
         }
-        const rel = segments.slice(options.rowPrefix.length)
+        const rel = segments.slice(rowPrefix.length)
         return rel.length === 0
           ? unsupported('cannot lower the whole row to a single SQL column')
           : Result.succeed([SqlPiece.Column({ segments: rel })])

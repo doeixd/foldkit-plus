@@ -122,7 +122,7 @@ describe('nested list folds: SQL (metakit/sql)', () => {
         expect(check.failure.reason).toBe(expectedReason)
       }
 
-      const where = Sql.toWhere(crossListExpr, { dialect, rowPrefix: [] })
+      const where = Sql.toWhere(crossListExpr, { dialect, rowPrefix: Path.root() })
       expect(Result.isFailure(where)).toBe(true)
       if (Result.isFailure(where)) {
         expect(where.failure).toBeInstanceOf(Sql.SqlUnsupportedError)
@@ -140,7 +140,7 @@ describe('nested list folds: SQL (metakit/sql)', () => {
         expect(check.failure.reason).toBe(expectedReason)
       }
 
-      const where = Sql.toWhere(uniqueIdExpr, { dialect, rowPrefix: [] })
+      const where = Sql.toWhere(uniqueIdExpr, { dialect, rowPrefix: Path.root() })
       expect(Result.isFailure(where)).toBe(true)
       if (Result.isFailure(where)) {
         expect(where.failure).toBeInstanceOf(Sql.SqlUnsupportedError)

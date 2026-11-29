@@ -13,11 +13,11 @@ const b = Operation.implement(B, x => x * 2)
 const foreign = Operation.implementations('a-and-b', a, b)
 
 it.each([
-  { direction: 'wider', first: [a.key], second: [a.key, b.key] },
-  { direction: 'narrower', first: [a.key, b.key], second: [a.key] },
+  { direction: 'wider', first: [A.descriptor], second: [A.descriptor, B.descriptor] },
+  { direction: 'narrower', first: [A.descriptor, B.descriptor], second: [A.descriptor] },
 ])('keeps both restrictions when a $direction allowlist is layered', async ({ first, second }) => {
-  const layered = Interpreter.withAllowlist(new Set(second)).pipe(
-    Layer.provide(Interpreter.withAllowlist(new Set(first))),
+  const layered = Interpreter.withAllowlist(second).pipe(
+    Layer.provide(Interpreter.withAllowlist(first)),
   )
   const backend = Interpreter.withForeign(foreign).pipe(Layer.provide(layered))
 

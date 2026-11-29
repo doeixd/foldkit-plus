@@ -103,7 +103,9 @@ describe('eq.among of no candidate is false, whatever the value', () => {
   })
 
   it.each(['postgres', 'sqlite'] as const)('as the false literal in %s', dialect => {
-    const where = Result.getOrThrow(Sql.toWhere(Eq.among($.n, []), { dialect, rowPrefix: [] }))
+    const where = Result.getOrThrow(
+      Sql.toWhere(Eq.among($.n, []), { dialect, rowPrefix: Path.root() }),
+    )
     expect(where.text).toBe('FALSE')
   })
 })
@@ -126,7 +128,7 @@ describe('eq.equals and eq.among refuse NaN', () => {
 
   it.each(['postgres', 'sqlite'] as const)('and %s refuses to bind NaN', dialect => {
     for (const predicate of [Eq.equals($.x, NaN), Eq.among($.x, [NaN])]) {
-      const where = Sql.toWhere(predicate, { dialect, rowPrefix: [] })
+      const where = Sql.toWhere(predicate, { dialect, rowPrefix: Path.root() })
       expect(Result.isFailure(where) && where.failure.reason).toContain('non-finite')
     }
   })

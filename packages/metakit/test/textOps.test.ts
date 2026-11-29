@@ -23,7 +23,7 @@ const evalSqlTerm = (
   dialect: 'sqlite' | 'postgres',
   expr: Expr.Expr<{ readonly row: Schema.Schema.Type<typeof Row> }, string | boolean | null>,
 ): { readonly sql: string; readonly params: ReadonlyArray<unknown> } => {
-  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: ['row'] })
+  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
   if (Result.isFailure(lowered)) throw new Error(lowered.failure.reason)
   const params: Array<unknown> = []
   const text = lowered.success

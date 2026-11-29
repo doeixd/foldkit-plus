@@ -206,7 +206,6 @@ describe('metakit/graph', () => {
     // Residual is ready to lower straight to SQL WHERE
     const sqlWhere = Sql.toWhere(r2.residual, {
       dialect: 'postgres',
-      rowPrefix: ['row'],
     })
     expect(Result.isSuccess(sqlWhere)).toBe(true)
     if (Result.isSuccess(sqlWhere)) {
@@ -268,8 +267,10 @@ describe('metakit/graph', () => {
 
     it('reads every path as a column under an empty row prefix, as the SQL lowering does', () => {
       const bare = Ord.gt(Path.from(Row).rank, 1)
-      expect(queryReadiness(bare, {}, { rowPrefix: [] }).ready).toBe(true)
-      expect(Result.getOrThrow(Sql.toWhere(bare, { rowPrefix: [] })).text).toBe('("rank" > $1)')
+      expect(queryReadiness(bare, {}, { rowPrefix: Path.root() }).ready).toBe(true)
+      expect(Result.getOrThrow(Sql.toWhere(bare, { rowPrefix: Path.root() })).text).toBe(
+        '("rank" > $1)',
+      )
     })
 
     it('checks foreign operations against the selected renderer after binding parameters', () => {

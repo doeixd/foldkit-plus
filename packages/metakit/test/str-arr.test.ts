@@ -82,9 +82,7 @@ describe('Str and Arr core ops across eval, residualize, SQL/PGlite, Zone, and Z
     ]
 
     for (const pred of predicates) {
-      const where = Result.getOrThrow(
-        Sql.toWhere(pred, { dialect: 'postgres', rowPrefix: ['row'] }),
-      )
+      const where = Result.getOrThrow(Sql.toWhere(pred, { dialect: 'postgres' }))
       const pgIds = (
         await db.query<{ id: string }>(
           `SELECT "id" FROM "items" WHERE ${where.text} ORDER BY "id"`,
@@ -99,7 +97,7 @@ describe('Str and Arr core ops across eval, residualize, SQL/PGlite, Zone, and Z
     const sqliteStarts = Result.getOrThrow(
       Sql.toWhere(
         Expr.in({ row: Item }, ({ row }) => Str.startsWith(row.name, 'pre')),
-        { dialect: 'sqlite', rowPrefix: ['row'] },
+        { dialect: 'sqlite' },
       ),
     )
     expect(sqliteStarts.text).toContain('substr("name", 1, length(?)) COLLATE BINARY = ?')

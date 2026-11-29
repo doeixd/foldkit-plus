@@ -16,6 +16,7 @@
  */
 import { Match, Option, Result } from 'effect'
 import type { Aggregate } from './aggregates.js'
+import * as Path from './path.js'
 import type { Expr } from './path.js'
 import * as Sql from './sql.js'
 
@@ -41,7 +42,7 @@ export const toSql = <Row>(
   const lower = (expr: Expr<Row, unknown>) =>
     // `toWhere` lowers any expression; its name reflects its usual caller.
     Sql.toWhere(expr as Expr<Row, boolean>, {
-      rowPrefix: [],
+      rowPrefix: Path.root(),
       ...(options?.dialect !== undefined ? { dialect: options.dialect } : {}),
       ...(options?.column !== undefined ? { column: options.column } : {}),
     })

@@ -16,7 +16,7 @@ import {
   type OperatorDescriptor,
 } from 'foldkit-entity'
 import { type Reading, type RelatedSlot } from 'foldkit-entity/lowering'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import {
   lowerNode,
   relatedSubquery,
@@ -374,7 +374,10 @@ const unparenthesized = (pieces: Sql): Sql => {
  * database (a collated column, a typed parameter) come after.
  */
 export const toSql = (node: Node.Node, frame: Frame): SQL => {
-  const options = { dialect: dialectOf(frame.target), rowPrefix: ['row'] }
+  const options = {
+    dialect: dialectOf(frame.target),
+    rowPrefix: Path.of<{ readonly row: object }>().row,
+  }
   const read = rewrite(rewrite(pastRow(node), columnFirst), collated)
   let wrote = read
   if (options.dialect === 'postgres') {

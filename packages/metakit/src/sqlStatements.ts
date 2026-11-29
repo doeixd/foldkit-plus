@@ -7,6 +7,7 @@ import { Option, Result, Schema } from 'effect'
 import * as Expr from './expr.js'
 import type * as Node from './node.js'
 import { residualizeNode } from './ops/residualize.js'
+import * as Path from './path.js'
 import {
   lowerNode,
   SqlPiece,
@@ -18,6 +19,9 @@ import { Refused, Why, type Transition } from './transition.js'
 
 type Lowered = Result.Result<Sql, SqlUnsupportedError>
 
+const wholeEnv = Path.root()
+const stateRow = Path.of<{ readonly state: object }>().state
+
 const text = (sql: string): SqlPiece => SqlPiece.Text({ text: sql })
 
 /**
@@ -28,7 +32,7 @@ const text = (sql: string): SqlPiece => SqlPiece.Text({ text: sql })
 export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered => {
   const rules: Array<Sql> = []
   for (const rule of Expr.rulesOf(schema)) {
-    const lowered = lowerNode(rule.expr.node, { dialect, rowPrefix: [], observe: 'truth' })
+    const lowered = lowerNode(rule.expr.node, { dialect, rowPrefix: wholeEnv, observe: 'truth' })
     if (Result.isFailure(lowered)) return lowered
     rules.push(lowered.success)
   }
@@ -41,7 +45,7 @@ export const lowerWhere = <Env>(
   expr: Expr.Expr<Env, unknown>,
   options: {
     readonly dialect: SqlDialect
-    readonly rowPrefix: ReadonlyArray<string>
+    readonly rowPrefix: Path.AnyPath
     readonly env?: Readonly<Record<string, unknown>> | undefined
   },
 ): Lowered =>
@@ -78,7 +82,7 @@ export const lowerUpdate = <State, Input, Emit>(
     return Result.fail(new Refused({ why: Why.Input() }))
   }
   const lower = (node: Node.Node, observe: 'truth' | 'value') =>
-    lowerNode(residualizeNode(node, { input }), { dialect, rowPrefix: ['state'], observe })
+    lowerNode(residualizeNode(node, { input }), { dialect, rowPrefix: stateRow, observe })
   const sets: Array<readonly [ReadonlyArray<string>, Sql]> = []
   for (const write of transition.writes) {
     const value = lower(write.value.node, 'value')

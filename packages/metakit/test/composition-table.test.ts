@@ -44,6 +44,15 @@ import * as Verdict from '../src/verdict.js'
 const NonNeg = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const Flags = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
 
+/** An operation no table holds, to name in an allowlist that excludes the others. */
+const other = Operation.define({
+  id: 'table.other',
+  version: 1,
+  args: [Flags],
+  returns: Flags,
+  nulls: 'strict',
+})
+
 /** An operation with an identity claim, an honest implementation and SQL lowerings. */
 const add = Operation.define({
   id: 'table.add',
@@ -297,21 +306,19 @@ const foreignCells: ReadonlyArray<{ readonly name: string; readonly probe: Probe
 
 /** Run `effect` on an interpreter holding `foreign`, sandboxed to `allowed`. */
 const sandboxed = <A, E>(
-  allowed: ReadonlyArray<string>,
+  allowed: ReadonlyArray<Node.ForeignOp>,
   foreign: Expr.ForeignImplementations,
   effect: Effect.Effect<A, E>,
 ) =>
   Effect.runPromiseExit(
     effect.pipe(
       Effect.provide(
-        Interpreter.withAllowlist(new Set(allowed)).pipe(
-          Layer.provide(Interpreter.layer({ foreign })),
-        ),
+        Interpreter.withAllowlist(allowed).pipe(Layer.provide(Interpreter.layer({ foreign }))),
       ),
     ),
   )
 
-const runFnUnder = (allowed: ReadonlyArray<string>, probe: Probe) =>
+const runFnUnder = (allowed: ReadonlyArray<Node.ForeignOp>, probe: Probe) =>
   sandboxed(allowed, honest, probe.runFive)
 
 const evidence = Conformance.checkOperation(add, honest).evidence
@@ -337,8 +344,8 @@ describe('composition table: Fn combinators', () => {
   })
 
   it.each(foreignCells)('$name keeps allowlist', async ({ probe }) => {
-    expect(Exit.isFailure(await runFnUnder(['table.other@1'], probe))).toBe(true)
-    expect(Exit.isSuccess(await runFnUnder(['table.add@1'], probe))).toBe(true)
+    expect(Exit.isFailure(await runFnUnder([other.descriptor], probe))).toBe(true)
+    expect(Exit.isSuccess(await runFnUnder([add.descriptor], probe))).toBe(true)
   })
 
   it.each(foreignCells)('$name keeps rewrite policy', ({ probe }) => {
@@ -362,7 +369,7 @@ describe('composition table: Fn combinators', () => {
 
   it.each(foreignCells)('$name keeps SQL lowerings', ({ probe }) => {
     const lower = (foreign: OperationSql.ForeignLowerings) =>
-      Sql.toWhere(probe.predicate, { dialect: 'sqlite', rowPrefix: [], foreign })
+      Sql.toWhere(probe.predicate, { dialect: 'sqlite', rowPrefix: Path.root(), foreign })
     expect(Result.isFailure(lower(OperationSql.lowerings()))).toBe(true)
     expect(Result.isSuccess(lower(addLowerings))).toBe(true)
   })
@@ -488,10 +495,10 @@ describe('composition table: Operation.derived', () => {
   })
 
   it('Operation.derived keeps allowlist', async () => {
-    const run = (allowed: ReadonlyArray<string>) =>
+    const run = (allowed: ReadonlyArray<Node.ForeignOp>) =>
       sandboxed(allowed, viaAddWithAdd, Interpreter.evalExpr(viaAdd(xFlags), { x: 5 }))
-    expect(Exit.isFailure(await run(['table.viaAdd@1']))).toBe(true)
-    expect(Exit.isSuccess(await run(['table.viaAdd@1', 'table.add@1']))).toBe(true)
+    expect(Exit.isFailure(await run([viaAdd.descriptor]))).toBe(true)
+    expect(Exit.isSuccess(await run([viaAdd.descriptor, add.descriptor]))).toBe(true)
   })
 
   // The body runs only from the evaluating table; `Operation.implementations`
@@ -503,10 +510,10 @@ describe('composition table: Operation.derived', () => {
   ])(
     'Operation.derived keeps allowlist when its definition bundles an implementation ($table)',
     async ({ foreign }) => {
-      const run = (allowed: ReadonlyArray<string>) =>
+      const run = (allowed: ReadonlyArray<Node.ForeignOp>) =>
         sandboxed(allowed, foreign, Interpreter.evalExpr(viaAddBundled(xFlags), { x: 5 }))
-      expect(Exit.isFailure(await run(['table.viaAddBundled@1']))).toBe(true)
-      expect(Exit.isSuccess(await run(['table.viaAddBundled@1', 'table.add@1']))).toBe(true)
+      expect(Exit.isFailure(await run([viaAddBundled.descriptor]))).toBe(true)
+      expect(Exit.isSuccess(await run([viaAddBundled.descriptor, add.descriptor]))).toBe(true)
     },
   )
 })
@@ -563,7 +570,7 @@ describe('composition table: Operation.expandDerived', () => {
 
   it('Operation.expandDerived keeps SQL lowerings', () => {
     const lower = (expr: Expr.Expr<Open, boolean | null>, foreign: OperationSql.ForeignLowerings) =>
-      Sql.toWhere(expr, { dialect: 'sqlite', rowPrefix: [], foreign })
+      Sql.toWhere(expr, { dialect: 'sqlite', rowPrefix: Path.root(), foreign })
     expect(Result.isFailure(lower(Ord.gte(sumAt, 0), OperationSql.lowerings()))).toBe(true)
     expect(Result.isSuccess(lower(Ord.gte(sumExpanded, 0), OperationSql.lowerings()))).toBe(true)
     expect(Result.isFailure(lower(Ord.gte(viaAddExpanded, 0), OperationSql.lowerings()))).toBe(true)
@@ -571,10 +578,10 @@ describe('composition table: Operation.expandDerived', () => {
   })
 
   it('Operation.expandDerived keeps allowlist', async () => {
-    const run = (allowed: ReadonlyArray<string>) =>
+    const run = (allowed: ReadonlyArray<Node.ForeignOp>) =>
       sandboxed(allowed, honest, Interpreter.evalExpr(viaAddExpanded, { x: 5 }))
-    expect(Exit.isFailure(await run(['table.other@1']))).toBe(true)
-    expect(Exit.isSuccess(await run(['table.add@1']))).toBe(true)
+    expect(Exit.isFailure(await run([other.descriptor]))).toBe(true)
+    expect(Exit.isSuccess(await run([add.descriptor]))).toBe(true)
   })
 })
 
@@ -660,7 +667,11 @@ describe('composition table: Language.compose', () => {
     const lowered = LanguageSql.sql(Both, 'sqlite')
     expect(
       Result.isSuccess(
-        Sql.toWhere(Ord.gte(dbl(incAt), 0), { dialect: 'sqlite', rowPrefix: [], foreign: lowered }),
+        Sql.toWhere(Ord.gte(dbl(incAt), 0), {
+          dialect: 'sqlite',
+          rowPrefix: Path.root(),
+          foreign: lowered,
+        }),
       ),
     ).toBe(true)
     const partlyLowered = Language.compose(Counting, DoublingUnlowered)
@@ -670,10 +681,10 @@ describe('composition table: Language.compose', () => {
   })
 
   it('Language.compose keeps allowlist', async () => {
-    const run = (allowed: ReadonlyArray<string>) =>
+    const run = (allowed: ReadonlyArray<Node.ForeignOp>) =>
       sandboxed(allowed, bothImpl, Interpreter.evalExpr(dbl(incAt), { x: 5 }))
-    expect(Exit.isFailure(await run(['table.inc@1']))).toBe(true)
-    expect(Exit.isSuccess(await run(['table.inc@1', 'table.dbl@1']))).toBe(true)
+    expect(Exit.isFailure(await run([inc.descriptor]))).toBe(true)
+    expect(Exit.isSuccess(await run([inc.descriptor, dbl.descriptor]))).toBe(true)
   })
 })
 
@@ -705,16 +716,16 @@ describe('composition table: Language.restrict', () => {
   it('Language.restrict keeps SQL lowerings', () => {
     const lowered = LanguageSql.sql(CountingOnly, 'sqlite')
     const lower = (expr: Expr.Expr<Open, boolean | null>) =>
-      Sql.toWhere(expr, { dialect: 'sqlite', rowPrefix: [], foreign: lowered })
+      Sql.toWhere(expr, { dialect: 'sqlite', rowPrefix: Path.root(), foreign: lowered })
     expect(Result.isSuccess(lower(Ord.gte(incAt, 0)))).toBe(true)
     expect(Result.isFailure(lower(Ord.gte(dblAt, 0)))).toBe(true)
   })
 
   it('Language.restrict keeps allowlist', async () => {
-    const run = (allowed: ReadonlyArray<string>) =>
+    const run = (allowed: ReadonlyArray<Node.ForeignOp>) =>
       sandboxed(allowed, countingImpl, Interpreter.evalExpr(incAt, { x: 5 }))
-    expect(Exit.isFailure(await run(['table.dbl@1']))).toBe(true)
-    expect(Exit.isSuccess(await run(['table.inc@1']))).toBe(true)
+    expect(Exit.isFailure(await run([dbl.descriptor]))).toBe(true)
+    expect(Exit.isSuccess(await run([inc.descriptor]))).toBe(true)
   })
 })
 
@@ -772,7 +783,7 @@ interface Lift {
   ) => Result.Result<number, Transition.Refused>
   readonly sandboxStep: (
     tr: ChildStep,
-    allowed: ReadonlyArray<string>,
+    allowed: ReadonlyArray<Node.ForeignOp>,
   ) => Promise<Exit.Exit<unknown, Transition.Refused>>
   readonly prove: (tr: ChildStep) => Promise<Verdict.Verdict>
 }
@@ -889,10 +900,10 @@ describe('composition table: Machine.lift, Machine.each, Transition.lift', () =>
   })
 
   it('Machine.each (nested write) keeps allowlist', async () => {
-    const sandboxStep = (allowed: ReadonlyArray<string>) =>
+    const sandboxStep = (allowed: ReadonlyArray<Node.ForeignOp>) =>
       sandboxed(allowed, honest, Interpreter.step(hit, tallies, { by: 5, id: 'a' }))
-    expect(Exit.isFailure(await sandboxStep(['table.other@1']))).toBe(true)
-    expect(Exit.isSuccess(await sandboxStep(['table.add@1']))).toBe(true)
+    expect(Exit.isFailure(await sandboxStep([other.descriptor]))).toBe(true)
+    expect(Exit.isSuccess(await sandboxStep([add.descriptor]))).toBe(true)
   })
 
   it.each(lifts)('$name keeps implementations table', ({ step }) => {
@@ -901,8 +912,8 @@ describe('composition table: Machine.lift, Machine.each, Transition.lift', () =>
   })
 
   it.each(lifts)('$name keeps allowlist', async ({ sandboxStep }) => {
-    expect(Exit.isFailure(await sandboxStep(BumpForeign, ['table.other@1']))).toBe(true)
-    expect(Exit.isSuccess(await sandboxStep(BumpForeign, ['table.add@1']))).toBe(true)
+    expect(Exit.isFailure(await sandboxStep(BumpForeign, [other.descriptor]))).toBe(true)
+    expect(Exit.isSuccess(await sandboxStep(BumpForeign, [add.descriptor]))).toBe(true)
   })
 
   it.each([

@@ -147,9 +147,7 @@ export const runDemo = async () => {
     { id: 'acct_2', balance: 5_000, reserved: 0, status: 'frozen' },
   ])
 
-  const openHighWhere = Result.getOrThrow(
-    Drizzle.toWhere(ready.residual, accountsTable, { rowPrefix: ['row'] }),
-  )
+  const openHighWhere = Result.getOrThrow(Drizzle.toWhere(ready.residual, accountsTable))
   const matchingRows = await db.select().from(accountsTable).where(openHighWhere)
 
   const updateSet = Result.getOrThrow(

@@ -4,7 +4,7 @@
  * (`@doeixd/metakit/graph/readiness`) confirms every parameter is bound.
  */
 import { Option } from 'effect'
-import type { Expr } from '@doeixd/metakit'
+import type { Expr, Path } from '@doeixd/metakit'
 import { queryReadiness, type QueryReadiness } from '@doeixd/metakit/graph/readiness'
 
 export interface DependentQueryOptions<Model, Env, Out> {
@@ -14,8 +14,8 @@ export interface DependentQueryOptions<Model, Env, Out> {
   readonly params: (model: Model) => Expr.PartialEnv<NoInfer<Env>>
   /** Build the query projection or request once `queryReadiness` reports `ready: true`. */
   readonly query: (model: Model, residual: Expr.Expr<Env, boolean | null>) => Out
-  /** Row prefix inside `Env` (defaults to `['row']`). */
-  readonly rowPrefix?: ReadonlyArray<string> | undefined
+  /** Row prefix inside `Env` (defaults to `row`). */
+  readonly rowPrefix?: Path.AnyPath | undefined
 }
 
 export interface DependentQuery<Model, Env, Out> {

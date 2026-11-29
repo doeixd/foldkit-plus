@@ -240,8 +240,8 @@ const choices = (kinds: ReadonlyArray<Operand>): ReadonlyArray<ReadonlyArray<Sam
  * and an astral character, the empty array, each under Schemas that pin it,
  * bound it loosely or say only its type.
  */
-export const checkOpSoundness = (id: Node.CoreOpId): OpReport => {
-  const op: Node.Op = coreOps[id]
+export const checkOpSoundness = (op: Node.Op): OpReport => {
+  const id = op.id
   const failures: Array<OpFailure> = []
   let checked = 0
   for (const chosen of choices(operands[id])) {
@@ -343,7 +343,8 @@ export const checkOpSoundness = (id: Node.CoreOpId): OpReport => {
 }
 
 /** `checkOpSoundness` of every primitive. */
-export const checkAllOps = (): ReadonlyArray<OpReport> => Struct.keys(coreOps).map(checkOpSoundness)
+export const checkAllOps = (): ReadonlyArray<OpReport> =>
+  Object.values(coreOps).map(checkOpSoundness)
 
 /** `checkProperties` of every primitive, against what `opProperties` declares of it. */
 export const checkAllProperties = (): ReadonlyArray<PropertyReport> =>

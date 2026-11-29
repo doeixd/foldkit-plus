@@ -102,7 +102,11 @@ describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integratio
         dialect: 'postgres',
         foreign: rolloutPgSql,
         relations: {
-          [FlagRules.name]: { table: flagRulesTable, foreignKey: 'flagKey', key: 'key' },
+          [FlagRules.name]: {
+            table: flagRulesTable,
+            foreignKey: flagRulesTable.flagKey,
+            key: flagsTable.key,
+          },
         },
       }),
     )

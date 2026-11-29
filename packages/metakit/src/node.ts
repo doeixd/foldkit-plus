@@ -269,6 +269,11 @@ export const RESERVED_PREFIXES = [
 export const foreignName = (op: Pick<ForeignOp, 'id' | 'version'>): string =>
   `${op.id}@${op.version}`
 
+/** The names of `ops`, as `isForeignAllowed` tests them. */
+export const foreignAllowlist = (
+  ops: ReadonlyArray<Pick<ForeignOp, 'id' | 'version'>>,
+): ReadonlySet<string> => new Set(ops.map(foreignName))
+
 /**
  * Whether a foreign operation's `id@version` name is permitted by `allowlist`.
  * Matches exact `id@version` names; `undefined` permits every operation.

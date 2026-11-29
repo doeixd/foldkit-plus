@@ -317,7 +317,7 @@ describe('a fold over a list, read statically', () => {
   it('SQL refuses a list in a column, naming the fold', () => {
     const refused = Sql.toWhere(
       Arr.any(state.items, each => each.done),
-      { rowPrefix: ['state'] },
+      { rowPrefix: Path.of<{ readonly state: object }>().state },
     )
     expect(Result.isFailure(refused) && refused.failure.reason).toContain('rows.any over a list')
   })
