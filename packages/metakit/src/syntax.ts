@@ -468,7 +468,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
         }
       }
 
-      const jsReadiness = yield* readiness(tc.expr, {
+      const jsReadiness = readiness(tc.expr, {
         _tag: 'js',
         foreign: options.foreign,
       })
@@ -480,7 +480,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
 
       const sqlReady: Partial<Record<SqlDialect, boolean>> = {}
       for (const dialect of options.dialects ?? []) {
-        const r = yield* readiness(tc.expr, {
+        const r = readiness(tc.expr, {
           _tag: 'sql',
           dialect,
           ...(options.lowerings === undefined ? {} : { lowerings: options.lowerings }),

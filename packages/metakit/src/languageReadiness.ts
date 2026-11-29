@@ -1,4 +1,4 @@
-import { Effect, Match, Option } from 'effect'
+import { Match, Option } from 'effect'
 import * as Node from './node.js'
 import type { OperationImplementations } from './operation.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
@@ -98,201 +98,196 @@ const checkSqlLiteral = (value: unknown): string | undefined => {
 }
 
 /**
- * Inspect `expr` against `target` and report portability, required core/foreign
- * operations, and every unsupported node/path rather than a bare boolean.
+ * Report expression portability, required operations, and unsupported paths for `target`.
  */
-export const readiness = (
-  expr: Expr<never, unknown>,
-  target: ReadinessTarget,
-): Effect.Effect<ReadinessReport> =>
-  Effect.sync(() => {
-    const coreOps = new Set<Node.CoreOpId>()
-    const foreignOps = new Set<string>()
-    const unsupported: Array<UnsupportedReason> = []
-    let portable = true
+export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): ReadinessReport => {
+  const coreOps = new Set<Node.CoreOpId>()
+  const foreignOps = new Set<string>()
+  const unsupported: Array<UnsupportedReason> = []
+  let portable = true
 
-    const checkForeign = (op: Node.ForeignOp, at: string): void => {
-      const key = Node.foreignName(op)
-      foreignOps.add(key)
-      Match.value(target).pipe(
-        Match.tags({
-          portable: () => undefined,
-          js: ({ foreign }) => {
-            if (foreign === undefined || !Object.hasOwn(foreign, key)) {
-              unsupported.push({
-                path: at,
-                kind: 'missing-foreign',
-                detail: `missing JS implementation for "${key}"`,
-              })
-            }
-          },
-          sql: ({ dialect, lowerings }) => {
-            const entry = lowerings?.entries.get(key)
-            const has =
-              entry !== undefined &&
-              (dialect === 'sqlite' ? entry.sqlite !== undefined : entry.postgres !== undefined)
-            if (!has) {
-              unsupported.push({
-                path: at,
-                kind: 'missing-foreign',
-                detail: `missing ${dialect} SQL lowering for "${key}"`,
-              })
-            }
-          },
-          z3: () => {
+  const checkForeign = (op: Node.ForeignOp, at: string): void => {
+    const key = Node.foreignName(op)
+    foreignOps.add(key)
+    Match.value(target).pipe(
+      Match.tags({
+        portable: () => undefined,
+        js: ({ foreign }) => {
+          if (foreign === undefined || !Object.hasOwn(foreign, key)) {
             unsupported.push({
               path: at,
               kind: 'missing-foreign',
-              detail: `foreign operation "${key}" is uninterpreted in Z3`,
+              detail: `missing JS implementation for "${key}"`,
             })
-          },
-        }),
-        Match.exhaustive,
-      )
-    }
-
-    const visit = (node: Node.Node, at: string, rowsDepth: number): void => {
-      Node.$match(node, {
-        Lit: ({ value }) => {
-          const bad = checkPortableLiteral(value)
-          if (bad !== undefined) {
-            portable = false
-            Match.valueTags(target, {
-              js: () => undefined,
-              portable: () => {
-                unsupported.push({ path: at, kind: 'non-portable-literal', detail: bad })
-              },
-              sql: () => {
-                unsupported.push({ path: at, kind: 'non-portable-literal', detail: bad })
-              },
-              z3: () => {
-                unsupported.push({ path: at, kind: 'non-portable-literal', detail: bad })
-              },
-            })
-            return
           }
+        },
+        sql: ({ dialect, lowerings }) => {
+          const entry = lowerings?.entries.get(key)
+          const has =
+            entry !== undefined &&
+            (dialect === 'sqlite' ? entry.sqlite !== undefined : entry.postgres !== undefined)
+          if (!has) {
+            unsupported.push({
+              path: at,
+              kind: 'missing-foreign',
+              detail: `missing ${dialect} SQL lowering for "${key}"`,
+            })
+          }
+        },
+        z3: () => {
+          unsupported.push({
+            path: at,
+            kind: 'missing-foreign',
+            detail: `foreign operation "${key}" is uninterpreted in Z3`,
+          })
+        },
+      }),
+      Match.exhaustive,
+    )
+  }
+
+  const visit = (node: Node.Node, at: string, rowsDepth: number): void => {
+    Node.$match(node, {
+      Lit: ({ value }) => {
+        const bad = checkPortableLiteral(value)
+        if (bad !== undefined) {
+          portable = false
+          Match.valueTags(target, {
+            js: () => undefined,
+            portable: () => {
+              unsupported.push({ path: at, kind: 'non-portable-literal', detail: bad })
+            },
+            sql: () => {
+              unsupported.push({ path: at, kind: 'non-portable-literal', detail: bad })
+            },
+            z3: () => {
+              unsupported.push({ path: at, kind: 'non-portable-literal', detail: bad })
+            },
+          })
+          return
+        }
+        Match.valueTags(target, {
+          js: () => undefined,
+          portable: () => undefined,
+          z3: () => undefined,
+          sql: () => {
+            const sqlBad = checkSqlLiteral(value)
+            if (sqlBad !== undefined) {
+              unsupported.push({ path: at, kind: 'unsupported-node', detail: sqlBad })
+            }
+          },
+        })
+      },
+      Path: () => undefined,
+      Call: ({ op, args }) => {
+        if (Node.isForeign(op)) {
+          checkForeign(op, at)
+        } else {
+          coreOps.add(op.id)
           Match.valueTags(target, {
             js: () => undefined,
             portable: () => undefined,
-            z3: () => undefined,
             sql: () => {
-              const sqlBad = checkSqlLiteral(value)
-              if (sqlBad !== undefined) {
-                unsupported.push({ path: at, kind: 'unsupported-node', detail: sqlBad })
+              if (SQL_UNSUPPORTED_OPS.has(op.id)) {
+                unsupported.push({
+                  path: at,
+                  kind: 'unsupported-node',
+                  detail: `core operator "${op.id}" is not supported by SQL lowering`,
+                })
+              }
+            },
+            z3: () => {
+              if (Z3_UNSUPPORTED_OPS.has(op.id)) {
+                unsupported.push({
+                  path: at,
+                  kind: 'unsupported-node',
+                  detail: `core operator "${op.id}" is not supported by Z3 lowering`,
+                })
               }
             },
           })
-        },
-        Path: () => undefined,
-        Call: ({ op, args }) => {
-          if (Node.isForeign(op)) {
-            checkForeign(op, at)
-          } else {
-            coreOps.add(op.id)
+        }
+        args.forEach((arg, i) => visit(arg, `${at}.args[${i}]`, rowsDepth))
+      },
+      If: ({ cond, then: t, otherwise }) => {
+        visit(cond, `${at}.cond`, rowsDepth)
+        visit(t, `${at}.then`, rowsDepth)
+        visit(otherwise, `${at}.otherwise`, rowsDepth)
+      },
+      Match: ({ on, cases, otherwise }) => {
+        visit(on, `${at}.on`, rowsDepth)
+        cases.forEach(([, branch], i) => visit(branch, `${at}.cases[${i}]`, rowsDepth))
+        if (Option.isSome(otherwise)) visit(otherwise.value, `${at}.otherwise`, rowsDepth)
+      },
+      Opaque: ({ name }) => {
+        portable = false
+        if (target._tag !== 'js') {
+          unsupported.push({
+            path: at,
+            kind: 'opaque',
+            detail: `opaque node "${name}" is not supported by target "${target._tag}"`,
+          })
+        }
+      },
+      Rows: rows => {
+        Node.RowsOver.$match(rows.over, {
+          List: ({ list }) => {
+            if (target._tag === 'sql' || target._tag === 'z3') {
+              unsupported.push({
+                path: at,
+                kind: 'unsupported-node',
+                detail: `Rows over List (fold "${rows.fold}") is not supported by ${target._tag}`,
+              })
+            }
+            visit(list, `${at}.over.list`, rowsDepth)
+          },
+          Related: ({ of }) => {
             Match.valueTags(target, {
               js: () => undefined,
               portable: () => undefined,
               sql: () => {
-                if (SQL_UNSUPPORTED_OPS.has(op.id)) {
+                if (rowsDepth > 0) {
                   unsupported.push({
                     path: at,
                     kind: 'unsupported-node',
-                    detail: `core operator "${op.id}" is not supported by SQL lowering`,
+                    detail: 'nested Rows folds are not supported by SQL lowering',
+                  })
+                } else if (SQL_UNSUPPORTED_RELATED_FOLDS.has(rows.fold)) {
+                  unsupported.push({
+                    path: at,
+                    kind: 'unsupported-node',
+                    detail: `Rows fold "${rows.fold}" over Related is not supported by SQL lowering`,
                   })
                 }
               },
               z3: () => {
-                if (Z3_UNSUPPORTED_OPS.has(op.id)) {
+                if (!Z3_SUPPORTED_RELATED_FOLDS.has(rows.fold)) {
                   unsupported.push({
                     path: at,
                     kind: 'unsupported-node',
-                    detail: `core operator "${op.id}" is not supported by Z3 lowering`,
+                    detail: `Rows fold "${rows.fold}" over Related is not supported by Z3 lowering`,
                   })
                 }
               },
             })
-          }
-          args.forEach((arg, i) => visit(arg, `${at}.args[${i}]`, rowsDepth))
-        },
-        If: ({ cond, then: t, otherwise }) => {
-          visit(cond, `${at}.cond`, rowsDepth)
-          visit(t, `${at}.then`, rowsDepth)
-          visit(otherwise, `${at}.otherwise`, rowsDepth)
-        },
-        Match: ({ on, cases, otherwise }) => {
-          visit(on, `${at}.on`, rowsDepth)
-          cases.forEach(([, branch], i) => visit(branch, `${at}.cases[${i}]`, rowsDepth))
-          if (Option.isSome(otherwise)) visit(otherwise.value, `${at}.otherwise`, rowsDepth)
-        },
-        Opaque: ({ name }) => {
-          portable = false
-          if (target._tag !== 'js') {
-            unsupported.push({
-              path: at,
-              kind: 'opaque',
-              detail: `opaque node "${name}" is not supported by target "${target._tag}"`,
-            })
-          }
-        },
-        Rows: rows => {
-          Node.RowsOver.$match(rows.over, {
-            List: ({ list }) => {
-              if (target._tag === 'sql' || target._tag === 'z3') {
-                unsupported.push({
-                  path: at,
-                  kind: 'unsupported-node',
-                  detail: `Rows over List (fold "${rows.fold}") is not supported by ${target._tag}`,
-                })
-              }
-              visit(list, `${at}.over.list`, rowsDepth)
-            },
-            Related: ({ of }) => {
-              Match.valueTags(target, {
-                js: () => undefined,
-                portable: () => undefined,
-                sql: () => {
-                  if (rowsDepth > 0) {
-                    unsupported.push({
-                      path: at,
-                      kind: 'unsupported-node',
-                      detail: 'nested Rows folds are not supported by SQL lowering',
-                    })
-                  } else if (SQL_UNSUPPORTED_RELATED_FOLDS.has(rows.fold)) {
-                    unsupported.push({
-                      path: at,
-                      kind: 'unsupported-node',
-                      detail: `Rows fold "${rows.fold}" over Related is not supported by SQL lowering`,
-                    })
-                  }
-                },
-                z3: () => {
-                  if (!Z3_SUPPORTED_RELATED_FOLDS.has(rows.fold)) {
-                    unsupported.push({
-                      path: at,
-                      kind: 'unsupported-node',
-                      detail: `Rows fold "${rows.fold}" over Related is not supported by Z3 lowering`,
-                    })
-                  }
-                },
-              })
-              visit(of, `${at}.over.of`, rowsDepth)
-            },
-          })
-          if (rows.op !== undefined) checkForeign(rows.op, `${at}.op`)
-          if (Option.isSome(rows.where)) visit(rows.where.value, `${at}.where`, rowsDepth + 1)
-          if (Option.isSome(rows.value)) visit(rows.value.value, `${at}.value`, rowsDepth + 1)
-          rows.set.forEach(([field, v]) => visit(v, `${at}.set.${field}`, rowsDepth + 1))
-        },
-      })
-    }
+            visit(of, `${at}.over.of`, rowsDepth)
+          },
+        })
+        if (rows.op !== undefined) checkForeign(rows.op, `${at}.op`)
+        if (Option.isSome(rows.where)) visit(rows.where.value, `${at}.where`, rowsDepth + 1)
+        if (Option.isSome(rows.value)) visit(rows.value.value, `${at}.value`, rowsDepth + 1)
+        rows.set.forEach(([field, v]) => visit(v, `${at}.set.${field}`, rowsDepth + 1))
+      },
+    })
+  }
 
-    visit(expr.node, '$', 0)
+  visit(expr.node, '$', 0)
 
-    return {
-      portable,
-      supported: unsupported.length === 0,
-      requiredCoreOps: [...coreOps].sort(),
-      requiredForeignOps: [...foreignOps].sort(),
-      unsupportedNodes: unsupported,
-    }
-  })
+  return {
+    portable,
+    supported: unsupported.length === 0,
+    requiredCoreOps: [...coreOps].sort(),
+    requiredForeignOps: [...foreignOps].sort(),
+    unsupportedNodes: unsupported,
+  }
+}

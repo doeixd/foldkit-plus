@@ -115,12 +115,33 @@ export default [
     edits: [
       {
         file: '../src/languageReadiness.ts',
-        find: `        Opaque: ({ name }) => {
-          portable = false
-          if (target._tag !== 'js') {`,
-        replace: `        Opaque: ({ name }) => {
-          portable = false
-          if (false && target._tag !== 'js') {`,
+        find: `      Opaque: ({ name }) => {
+        portable = false
+        if (target._tag !== 'js') {`,
+        replace: `      Opaque: ({ name }) => {
+        portable = false
+        if (false && target._tag !== 'js') {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Language.readiness returns a suspended report',
+    edits: [
+      {
+        file: '../src/languageReadiness.ts',
+        find: "import { Match, Option } from 'effect'",
+        replace: "import { Effect, Match, Option } from 'effect'",
+      },
+      {
+        file: '../src/languageReadiness.ts',
+        find: '): ReadinessReport => {',
+        replace: '): Effect.Effect<ReadinessReport> => Effect.sync(() => {',
+      },
+      {
+        file: '../src/languageReadiness.ts',
+        find: '    unsupportedNodes: unsupported,\n  }\n}',
+        replace: '    unsupportedNodes: unsupported,\n  }\n})',
       },
     ],
     tests,

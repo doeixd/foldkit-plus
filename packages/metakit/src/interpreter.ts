@@ -665,7 +665,7 @@ export const prepare = <Env, A>(
 ): Effect.Effect<PreparedPlan<Env, A>> =>
   Effect.gen(function* () {
     const backend = yield* Effect.service(Interpreter)
-    const ready = yield* readiness(expr, { _tag: 'portable' })
+    const ready = readiness(expr, { _tag: 'portable' })
     const fp: Option.Option<Artifact.ArtifactFingerprint> = ready.portable
       ? yield* Artifact.fingerprint(expr).pipe(
           Effect.map(Option.some),

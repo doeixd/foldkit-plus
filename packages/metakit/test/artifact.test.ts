@@ -491,7 +491,7 @@ describe('metakit/artifact & language (#645 P1)', () => {
     expect(Option.isNone(kUnidentified)).toBe(true)
   })
 
-  it('composes and restricts Languages with conflict checks and reports target readiness', async () => {
+  it('composes and restricts Languages with conflict checks and reports target readiness', () => {
     const Discount = Operation.define({
       id: 'billing.discount',
       version: 1,
@@ -532,33 +532,31 @@ describe('metakit/artifact & language (#645 P1)', () => {
 
     // Readiness checks distinguish portable vs target support.
     const feeExpr = Expr.in({ order: Order }, ({ order }) => Ord.gt(ApplyFee(order.total, 100), 0))
-    const rJsMissing = await Effect.runPromise(Language.readiness(feeExpr, { _tag: 'js' }))
+    const rJsMissing = Language.readiness(feeExpr, { _tag: 'js' })
     expect(rJsMissing.portable).toBe(true)
     expect(rJsMissing.supported).toBe(false)
     expect(rJsMissing.requiredForeignOps).toEqual(['billing.applyFee@1'])
     expect(rJsMissing.unsupportedNodes[0]?.kind).toBe('missing-foreign')
 
-    const rJsReady = await Effect.runPromise(
-      Language.readiness(feeExpr, { _tag: 'js', foreign: billingImpls }),
-    )
+    const rJsReady = Language.readiness(feeExpr, { _tag: 'js', foreign: billingImpls })
     expect(rJsReady.supported).toBe(true)
 
-    const rSqlReady = await Effect.runPromise(
-      Language.readiness(feeExpr, { _tag: 'sql', dialect: 'postgres', lowerings: billingSql }),
-    )
+    const rSqlReady = Language.readiness(feeExpr, {
+      _tag: 'sql',
+      dialect: 'postgres',
+      lowerings: billingSql,
+    })
     expect(rSqlReady.supported).toBe(true)
 
-    const rZ3 = await Effect.runPromise(Language.readiness(feeExpr, { _tag: 'z3' }))
+    const rZ3 = Language.readiness(feeExpr, { _tag: 'z3' })
     expect(rZ3.portable).toBe(true)
     expect(rZ3.supported).toBe(false)
 
     const opaqueExpr = Expr.opaque({ name: 'hostClock' }, () => true)
-    const rOpaqueJs = await Effect.runPromise(Language.readiness(opaqueExpr, { _tag: 'js' }))
+    const rOpaqueJs = Language.readiness(opaqueExpr, { _tag: 'js' })
     expect(rOpaqueJs.portable).toBe(false)
     expect(rOpaqueJs.supported).toBe(true)
-    const rOpaqueSql = await Effect.runPromise(
-      Language.readiness(opaqueExpr, { _tag: 'sql', dialect: 'postgres' }),
-    )
+    const rOpaqueSql = Language.readiness(opaqueExpr, { _tag: 'sql', dialect: 'postgres' })
     expect(rOpaqueSql.portable).toBe(false)
     expect(rOpaqueSql.supported).toBe(false)
     expect(rOpaqueSql.unsupportedNodes[0]?.kind).toBe('opaque')
@@ -659,23 +657,19 @@ describe('metakit/artifact & language (#645 P1)', () => {
     const setUnionExpr = Expr.in({ tags: Schema.Array(Schema.String) }, ({ tags }) =>
       Sets.union(tags, ['c']),
     )
-    const rSqlSet = await Effect.runPromise(
-      Language.readiness(setUnionExpr, { _tag: 'sql', dialect: 'postgres' }),
-    )
+    const rSqlSet = Language.readiness(setUnionExpr, { _tag: 'sql', dialect: 'postgres' })
     expect(rSqlSet.supported).toBe(false)
     expect(rSqlSet.unsupportedNodes.some(u => u.kind === 'unsupported-node')).toBe(true)
 
     const listRowsExpr = Expr.in({ order: Order }, ({ order }) =>
       Arr.any(order.items, item => Ord.gt(item.qty, 0)),
     )
-    const rSqlRows = await Effect.runPromise(
-      Language.readiness(listRowsExpr, { _tag: 'sql', dialect: 'postgres' }),
-    )
+    const rSqlRows = Language.readiness(listRowsExpr, { _tag: 'sql', dialect: 'postgres' })
     expect(rSqlRows.supported).toBe(false)
     expect(rSqlRows.unsupportedNodes.some(u => u.kind === 'unsupported-node')).toBe(true)
 
     const timeExpr = Expr.in({ d: Schema.Int }, ({ d }) => Time.addMonths(d, 1))
-    const rZ3Time = await Effect.runPromise(Language.readiness(timeExpr, { _tag: 'z3' }))
+    const rZ3Time = Language.readiness(timeExpr, { _tag: 'z3' })
     expect(rZ3Time.supported).toBe(false)
     expect(rZ3Time.unsupportedNodes.some(u => u.kind === 'unsupported-node')).toBe(true)
   })

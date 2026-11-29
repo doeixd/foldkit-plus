@@ -249,36 +249,32 @@ const entrySubExprs = (
     Match.exhaustive,
   )
 
-const readinessForEntry = (
-  entry: DefinitionEntry,
-  target: ReadinessTarget,
-): Effect.Effect<ReadinessReport> =>
-  Effect.gen(function* () {
-    const subs = entrySubExprs(entry)
-    let portable = true
-    const coreOps = new Set<Node.CoreOpId>()
-    const foreignOps = new Set<string>()
-    const unsupported: Array<UnsupportedReason> = []
-    for (const { label, expr } of subs) {
-      const r = yield* readiness(expr, target)
-      if (!r.portable) portable = false
-      for (const op of r.requiredCoreOps) coreOps.add(op)
-      for (const op of r.requiredForeignOps) foreignOps.add(op)
-      for (const u of r.unsupportedNodes) {
-        unsupported.push({
-          ...u,
-          path: subs.length === 1 ? u.path : `${label}:${u.path}`,
-        })
-      }
+const readinessForEntry = (entry: DefinitionEntry, target: ReadinessTarget): ReadinessReport => {
+  const subs = entrySubExprs(entry)
+  let portable = true
+  const coreOps = new Set<Node.CoreOpId>()
+  const foreignOps = new Set<string>()
+  const unsupported: Array<UnsupportedReason> = []
+  for (const { label, expr } of subs) {
+    const r = readiness(expr, target)
+    if (!r.portable) portable = false
+    for (const op of r.requiredCoreOps) coreOps.add(op)
+    for (const op of r.requiredForeignOps) foreignOps.add(op)
+    for (const u of r.unsupportedNodes) {
+      unsupported.push({
+        ...u,
+        path: subs.length === 1 ? u.path : `${label}:${u.path}`,
+      })
     }
-    return {
-      portable,
-      supported: unsupported.length === 0,
-      requiredCoreOps: [...coreOps].sort(),
-      requiredForeignOps: [...foreignOps].sort(),
-      unsupportedNodes: unsupported,
-    }
-  })
+  }
+  return {
+    portable,
+    supported: unsupported.length === 0,
+    requiredCoreOps: [...coreOps].sort(),
+    requiredForeignOps: [...foreignOps].sort(),
+    unsupportedNodes: unsupported,
+  }
+}
 
 const fingerprintTransition = (
   transition: Transition.Transition<never, never, unknown, unknown>,
@@ -325,7 +321,7 @@ const fingerprintTransition = (
 
 const analyzeEntry = (entry: DefinitionEntry): Effect.Effect<DefinitionInfo> =>
   Effect.gen(function* () {
-    const ready = yield* readinessForEntry(entry, { _tag: 'portable' })
+    const ready = readinessForEntry(entry, { _tag: 'portable' })
     const reads = uniqueSorted(entrySubExprs(entry).flatMap(s => readsOfExpr(s.expr)))
     return yield* Match.value(entry).pipe(
       Match.tags({
@@ -562,7 +558,7 @@ export const makeIndex = (
             }
             if (target !== undefined) {
               const raw = rawById.get(info.id)!
-              const ready = yield* readinessForEntry(raw, target)
+              const ready = readinessForEntry(raw, target)
               for (const u of ready.unsupportedNodes) {
                 diags.push({
                   code: 'MK004',
@@ -578,23 +574,22 @@ export const makeIndex = (
         }),
       explain: (id, target) =>
         requireInfo(id).pipe(
-          Effect.flatMap(info => {
+          Effect.map(info => {
             const raw = rawById.get(id)!
-            return readinessForEntry(raw, target).pipe(
-              Effect.map(ready => ({
-                id: info.id,
-                kind: info.kind,
-                fingerprint: info.fingerprint,
-                portable: ready.portable,
-                supported: ready.supported,
-                reads: info.reads,
-                writes: info.writes,
-                requiredCoreOps: ready.requiredCoreOps,
-                requiredForeignOps: ready.requiredForeignOps,
-                unsupportedNodes: ready.unsupportedNodes,
-                origin: info.origin,
-              })),
-            )
+            const ready = readinessForEntry(raw, target)
+            return {
+              id: info.id,
+              kind: info.kind,
+              fingerprint: info.fingerprint,
+              portable: ready.portable,
+              supported: ready.supported,
+              reads: info.reads,
+              writes: info.writes,
+              requiredCoreOps: ready.requiredCoreOps,
+              requiredForeignOps: ready.requiredForeignOps,
+              unsupportedNodes: ready.unsupportedNodes,
+              origin: info.origin,
+            }
           }),
         ),
       toMermaid: () =>

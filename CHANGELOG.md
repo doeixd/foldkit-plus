@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/language`: `Language.readiness(expr, target)` returns the report synchronously. Use its return value directly in place of yielding or running it as an Effect.
 - `@doeixd/metakit/language`: call `Language.compose(a, b)` directly in place of running it as an Effect. Catch `LanguageConflictError` at construction if you need to handle a conflict.
 - `@doeixd/metakit/operation`: calling a primitive or derived operation with the wrong number of arguments throws when building the expression. Pass one argument for every slot in `args`.
 - `@doeixd/metakit`: import `commutes` and `idempotent` from `@doeixd/metakit/pairs` in place of `Transition.commutes` and `Transition.idempotent`.

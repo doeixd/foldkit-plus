@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect'
 import { expectTypeOf } from 'vitest'
 import * as Language from '../src/language.js'
+import { lit } from '../src/expr.js'
 import * as Num from '../src/ops/num.js'
 import * as Operation from '../src/operation.js'
 import * as Transition from '../src/transition.js'
@@ -38,6 +39,11 @@ expectTypeOf(combined.families.flags.or).toEqualTypeOf<typeof flagsOr>()
 expectTypeOf(combined.families.flags.xor).toEqualTypeOf<typeof flagsXor>()
 // @ts-expect-error composing languages returns the language synchronously
 Effect.runSync(combined)
+
+const ready = Language.readiness(lit(true), { _tag: 'portable' })
+expectTypeOf(ready).toEqualTypeOf<Language.ReadinessReport>()
+// @ts-expect-error readiness returns the report directly
+Effect.runSync(ready)
 
 const orBinding = Operation.implement(flagsOr, (a, b) => a | b)
 const xorBinding = Operation.implement(flagsXor, (a, b) => a ^ b)
