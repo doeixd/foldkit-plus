@@ -214,17 +214,32 @@ describe('the derivation catalog', () => {
     const foreign = Operation.implementations('add', Add.implementation)
     const written = Num.add($.a, $.b)
 
-    // Not derived on refusals: the implementation reports its body's refusal as `failed`.
-    it('its call, run by its implementation, is its body on values and null, and a refusal in the body comes back as failed', () => {
+    it('its call, run by its implementation, is its body, reasons included', () => {
       const { parted, outcomes } = compare(Add($.a, $.b), written, foreign)
       expect(outcomes).toEqual(['null', 'refusal', 'value'])
-      expect(parted.length).toBeGreaterThan(0)
-      for (const { derived, written: expected } of parted) {
-        if (!Node.isRefusal(derived) || !Node.isRefusal(expected))
-          throw new Error('parted on a value')
-        expect([derived.reason, expected.reason]).toEqual(['failed', 'unsafe-integer'])
-        expect(derived.detail).toContain(expected.detail)
-      }
+      expect(parted).toEqual([])
+    })
+
+    it('a body refusal comes back with its own reason, not failed', () => {
+      const out = evalNode(Add($.a, $.b).node, { a: Number.MAX_SAFE_INTEGER, b: 1 }, foreign)
+      expect(out).toMatchObject({ reason: 'unsafe-integer' })
+    })
+
+    it('a refusal inside where comes back with its own reason, on both paths', () => {
+      const Guarded = Operation.derived({
+        id: 'derivations.guarded',
+        version: 1,
+        definition: Fn.make({ x: Schema.Int, y: Schema.Int }, ({ x }) => x)
+          .where(({ x, y }) => Ord.gt(Num.add(x, y), 0))
+          .returns(Schema.Int),
+        args: p => [p.x, p.y],
+      })
+      const guardedForeign = Operation.implementations('guarded', Guarded.implementation)
+      const env = { a: Number.MAX_SAFE_INTEGER, b: 1 }
+      const call = evalNode(Guarded($.a, $.b).node, env, guardedForeign)
+      const expansion = evalNode(Operation.expandDerived(Guarded($.a, $.b), [Guarded]).node, env)
+      expect(call).toMatchObject({ reason: 'unsafe-integer' })
+      expect(sameAnswer(call, expansion)).toBe(true)
     })
 
     it('its expansion is its body', () => {

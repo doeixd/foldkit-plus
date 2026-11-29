@@ -824,10 +824,9 @@ export const derived = <
         const env = Object.fromEntries(order.map((name, index) => [name, values[index]]))
         const result = definition.runChecked(env, { foreign })
         if (Result.isSuccess(result)) return result.success
-        // Preserve the original refusal text when the body calls another operation.
-        if (result.failure.phase === 'body' && Node.isRefusal(result.failure.cause)) {
-          throw result.failure.cause
-        }
+        // A refusal a term gave comes back unchanged, as the expansion's does; thrown, it
+        // would become `failed`. A contract that did not hold keeps its own reason.
+        if (Node.isRefusal(result.failure.cause)) return result.failure.cause
         throw result.failure
       },
     },

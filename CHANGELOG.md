@@ -1,5 +1,6 @@
 # Changelog
 
+- `@doeixd/metakit/operation`: a derived operation's call, run through its implementation, reports the reason its body refused with (`unsafe-integer`) where it reported `failed`, as its expansion does. A refusal in `where`, an obligation or `ensures` does the same; a contract that did not hold keeps its own reason.
 All notable changes to this project are recorded here. The project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html) per package and is
 released from a version tag (`vX.Y.Z`). A release only republishes packages whose
