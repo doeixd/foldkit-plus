@@ -2,7 +2,7 @@
 
 Audited 2026-11-28 against `docs/design/metakit-PLAN.md` at `617b4144a`. The question: does the plan hold what the project says it is ultimately for? An aim is a statement of where the project ends up, found in `docs/direction.md`, the posts in `docs/blog/`, `packages/metakit/docs/`, and the vision issues. Each aim below has its thread: where it is stated, how it changed (a later statement wins), what MetaKit (stage 1) must provide for it, and where the plan holds that.
 
-Two things are left to others and not repeated here: the kernel of four primitives and the layers built on its public API (plan §5.0, rule 23, W3 steps B1–B5), and the issue-by-issue audit (`metakit-ISSUES.md`, plan W12 items 1–12).
+Two things are left to others and not repeated here: the kernel (one primitive, the expression, with the transition built from it and the verdict given back) and the layers built on its public API (plan §5.0, rule 23, W3 steps B1–B5), and the issue-by-issue audit (`metakit-ISSUES.md`, plan W12 items 1–12).
 
 **Verdicts.** *Held*: a step with a measurable "done when" carries it. *Held weakly*: a step names it, but with no measure, in the wrong order, or allowed to end as a decline where a later statement makes it central. *Missing*: no step. *Contradicted*: a plan sentence says the opposite.
 
