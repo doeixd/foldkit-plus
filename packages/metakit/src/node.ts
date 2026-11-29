@@ -575,9 +575,8 @@ const first = <A>(
   return Option.none()
 }
 
-const identities = new WeakMap<object, number>()
-const symbols = new Map<symbol, number>()
-let nextIdentity = 0
+const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process (rule 9), and two copies number apart and never compare keys
+let nextIdentity = 0 // state: the next number of `identities`; nothing a caller writes or names, and a number is read only through a key of the copy that gave it
 
 const identityOf = (value: object): number => {
   let id = identities.get(value)
@@ -603,13 +602,9 @@ const litKey = (value: unknown): string => {
     return `${typeof value}:${JSON.stringify(value)}`
   }
   if (typeof value === 'symbol') {
-    let id = symbols.get(value)
-    if (id === undefined) {
-      nextIdentity += 1
-      id = nextIdentity
-      symbols.set(value, id)
-    }
-    return `symbol#${id}`
+    throw new Error(
+      '[metakit] a literal cannot hold a symbol; a Lit node built by hand with one has no key',
+    )
   }
   if (Array.isArray(value)) return `[${value.map(litKey).join(',')}]`
   if (typeof value === 'object' && isPlain(value)) {

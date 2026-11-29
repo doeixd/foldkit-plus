@@ -8,7 +8,7 @@ import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { declares } from './kind.js'
 
-const INT: ReadonlySet<string> = new Set(['effect/schema/isInt'])
+const INT: ReadonlySet<string> = new Set(['effect/schema/isInt']) // state: a fixed set read once, never written; a second copy builds the same one
 
 const isIntAst = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isUnion(ast)
@@ -16,7 +16,7 @@ const isIntAst = (ast: SchemaAST.AST): boolean =>
       ast.types.every(t => isIntAst(t) || SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
     : SchemaAST.isNumber(ast) && declares(ast.checks, INT)
 
-const integerOps: ReadonlySet<string> = new Set<Node.CoreOpId>([
+const INTEGER_OP_IDS: ReadonlyArray<Node.CoreOpId> = [
   'num.add',
   'num.sub',
   'num.mul',
@@ -27,7 +27,8 @@ const integerOps: ReadonlySet<string> = new Set<Node.CoreOpId>([
   'time.daysBetween',
   'time.startOfMonth',
   'null.coalesce',
-])
+]
+const integerOps: ReadonlySet<string> = new Set(INTEGER_OP_IDS) // state: a fixed set read once, never written; a second copy builds the same one
 
 /** Whether `node` reads the row and yields a safe integer, null, or a refusal under its path Schemas. */
 export const isIntegerTerm = (node: Node.Node): boolean =>

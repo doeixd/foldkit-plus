@@ -19,13 +19,14 @@ export type RoundingMode = 'half-even' | 'half-away-from-zero' | 'floor' | 'ceil
 /** Behaviour when the divisor is 0. */
 export type OnZero = 'null' | 'refuse'
 
-const ROUNDING_MODES: ReadonlySet<string> = new Set<RoundingMode>([
+const ROUNDING_NAMES: ReadonlyArray<RoundingMode> = [
   'half-even',
   'half-away-from-zero',
   'floor',
   'ceiling',
   'toward-zero',
-])
+]
+const ROUNDING_MODES: ReadonlySet<string> = new Set(ROUNDING_NAMES) // state: a fixed set read once, never written; a second copy builds the same one
 
 export const isRoundingMode = (value: unknown): value is RoundingMode =>
   typeof value === 'string' && ROUNDING_MODES.has(value)

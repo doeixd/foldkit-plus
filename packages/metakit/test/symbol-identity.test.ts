@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import { expect, it, vi } from 'vitest'
 
 it('creates fresh domain brand symbols on each module load', async () => {
@@ -50,4 +50,36 @@ it('reads implementation metadata across module copies and rejects duplicate bin
       second.implement(op, x => x + 1),
     ),
   ).toThrow('"fixture.identity@1" is implemented twice')
+})
+
+it('refuses a symbol in a literal where the literal is built, and has no key for one built by hand', async () => {
+  const { Expr, Node } = await import('../src/index.js')
+  expect(() => Expr.lit(Symbol('s'))).toThrow('[metakit] a literal must be')
+  expect(() => Expr.lit({ inside: Symbol('s') })).toThrow('[metakit] a literal must be')
+  expect(() => Expr.lit({ deep: [{ inside: Symbol('s') }] })).toThrow('[metakit] a literal must be')
+  expect(() => Node.key(Node.Lit({ value: Symbol('s') }))).toThrow('cannot hold a symbol')
+})
+
+it('numbers an object by identity in each copy of the module on its own', async () => {
+  const run = () => 1
+  const make = (node: typeof import('../src/node.js')) => {
+    const one = node.Opaque({ name: 'f', reads: Option.none(), run })
+    const other = node.Opaque({ name: 'f', reads: Option.none(), run: () => 1 })
+    return { one, other }
+  }
+  const first = await import('../src/node.js')
+  const a = make(first)
+  vi.resetModules()
+  const second = await import('../src/node.js')
+  expect(second.key).not.toBe(first.key)
+  const b = make(second)
+
+  expect(first.key(a.one)).toBe(first.key(a.one))
+  expect(first.key(a.one)).not.toBe(first.key(a.other))
+  expect(second.key(b.one)).toBe(second.key(b.one))
+  expect(second.key(b.one)).not.toBe(second.key(b.other))
+  // each copy numbered `run` on its own: asking the other copy's key of the same term still
+  // names a consistent identity there, so a key is read only by the copy that wrote it
+  expect(second.key(a.one)).toBe(second.key(a.one))
+  expect(second.key(a.one)).not.toBe(second.key(a.other))
 })

@@ -56,13 +56,17 @@ const outsideDomain = (value: unknown): boolean =>
   typeof value === 'bigint' ||
   typeof value === 'symbol' ||
   typeof value === 'function' ||
-  (Array.isArray(value) && value.some(outsideDomain))
+  (Array.isArray(value) && value.some(outsideDomain)) ||
+  (typeof value === 'object' &&
+    value !== null &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null) &&
+    Object.values(value).some(outsideDomain))
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
 export const literal = (value: unknown): Node.Node => {
   if (outsideDomain(value)) {
     throw new Error(
-      `[metakit] a literal must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'an array holding one that is not' : typeof value}`,
+      `[metakit] a literal must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'a value holding one that is not' : typeof value}`,
     )
   }
   return Node.Lit({ value })

@@ -33,4 +33,37 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a symbol nested in a plain object is accepted as a literal',
+    edits: [
+      {
+        file: '../src/ops/core.ts',
+        find: '    Object.values(value).some(outsideDomain))',
+        replace: '    false)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a hand-built literal holding a symbol gets a key',
+    edits: [
+      {
+        file: '../src/node.ts',
+        find: "  if (typeof value === 'symbol') {",
+        replace: '  if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'every object gets the same identity number',
+    edits: [
+      {
+        file: '../src/node.ts',
+        find: '    id = nextIdentity',
+        replace: '    id = 1',
+      },
+    ],
+    tests,
+  },
 ]

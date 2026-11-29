@@ -486,7 +486,7 @@ export type SuppliedArgs<Supplied> = [keyof Supplied] extends [never]
   ? [supplied?: NoInfer<Supplied> | undefined, options?: ReaderOptions]
   : [supplied: NoInfer<Supplied>, options?: ReaderOptions]
 
-const acceptors = new WeakMap<Schema.Top, (value: unknown) => boolean>()
+const acceptors = new WeakMap<Schema.Top, (value: unknown) => boolean>() // state: memoises one pure function per Schema, weakly held; the same Schema gives the same answer whoever asks, so a second copy only builds its own
 
 /** Whether a value is one of `schema`'s type, with the check built once per Schema. */
 const accepts = (schema: Schema.Top): ((value: unknown) => boolean) => {

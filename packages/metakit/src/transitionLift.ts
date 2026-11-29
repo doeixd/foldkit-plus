@@ -42,8 +42,8 @@ export const assertLiftablePath = (
   }
 }
 
-const STATE_ROOTS: ReadonlySet<string> = new Set(['state'])
-const POST_ROOTS: ReadonlySet<string> = new Set(['state', 'next'])
+const STATE_ROOTS: ReadonlySet<string> = new Set(['state']) // state: a fixed set read once, never written; a second copy builds the same one
+const POST_ROOTS: ReadonlySet<string> = new Set(['state', 'next']) // state: a fixed set read once, never written; a second copy builds the same one
 
 const rewriteStatePrefix = (
   node: Node.Node,

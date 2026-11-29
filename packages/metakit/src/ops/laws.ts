@@ -395,18 +395,15 @@ interface EvidenceRecord {
   readonly dependencies: ReadonlyMap<string, ForeignImplementation | undefined>
 }
 
-let constructEvidence!: (
-  descriptor: Node.ForeignOp,
-  implementation: ForeignImplementation,
-  claims: ReadonlySet<ForeignClaimKind>,
-  assurance: EvidenceAssurance,
-  claimSnapshots: ReadonlyMap<ForeignClaimKind, unknown>,
-  dependencies: ReadonlyMap<string, ForeignImplementation | undefined>,
-) => ForeignRewriteEvidence
-
-let inspectEvidence!: (value: unknown) => EvidenceRecord | undefined
-
 const EVIDENCE_TOKEN: unique symbol = Symbol('metakit/ForeignRewriteEvidence')
+
+/** Where an instance keeps its record; only an instance this copy's constructor made has it. */
+const EVIDENCE_RECORD: unique symbol = Symbol('metakit/ForeignRewriteEvidence.record')
+
+const inspectEvidence = (value: unknown): EvidenceRecord | undefined =>
+  value instanceof ForeignRewriteEvidence && Object.hasOwn(value, EVIDENCE_RECORD)
+    ? (Reflect.get(value, EVIDENCE_RECORD) as EvidenceRecord)
+    : undefined
 
 /**
  * Opaque evidence authorizing algebraic rewrites for a specific foreign
@@ -416,78 +413,29 @@ const EVIDENCE_TOKEN: unique symbol = Symbol('metakit/ForeignRewriteEvidence')
  * evidence.
  */
 export class ForeignRewriteEvidence {
-  readonly #descriptor: Node.ForeignOp
-  readonly #implementation: ForeignImplementation
-  readonly #assurance: EvidenceAssurance
-  readonly #claimSnapshots: ReadonlyMap<ForeignClaimKind, unknown>
-  readonly #dependencies: ReadonlyMap<string, ForeignImplementation | undefined>
-
+  /** Makes the type nominal: a structural object with these fields is not evidence. */
+  declare private readonly nominal: never
   readonly descriptor: Node.ForeignOp
   readonly implementation: ForeignImplementation
   readonly claims: ReadonlySet<ForeignClaimKind>
   readonly assurance: EvidenceAssurance
 
-  private constructor(
+  constructor(
     token: typeof EVIDENCE_TOKEN,
-    descriptor: Node.ForeignOp,
-    implementation: ForeignImplementation,
+    record: EvidenceRecord,
     claims: ReadonlySet<ForeignClaimKind>,
-    assurance: EvidenceAssurance,
-    claimSnapshots: ReadonlyMap<ForeignClaimKind, unknown>,
-    dependencies: ReadonlyMap<string, ForeignImplementation | undefined>,
   ) {
     if (token !== EVIDENCE_TOKEN) {
       throw new Error(
         '[metakit] ForeignRewriteEvidence cannot be constructed directly; obtain evidence from Conformance.checkOperation.',
       )
     }
-    this.#descriptor = descriptor
-    this.#implementation = implementation
-    this.#assurance = assurance
-    this.#claimSnapshots = claimSnapshots
-    this.#dependencies = dependencies
-    this.descriptor = descriptor
-    this.implementation = implementation
+    Object.defineProperty(this, EVIDENCE_RECORD, { value: record })
+    this.descriptor = record.descriptor
+    this.implementation = record.implementation
     this.claims = claims
-    this.assurance = assurance
+    this.assurance = record.assurance
     Object.freeze(this)
-  }
-
-  static {
-    constructEvidence = (
-      descriptor,
-      implementation,
-      claims,
-      assurance,
-      claimSnapshots,
-      dependencies,
-    ) =>
-      new ForeignRewriteEvidence(
-        EVIDENCE_TOKEN,
-        descriptor,
-        implementation,
-        claims,
-        assurance,
-        claimSnapshots,
-        dependencies,
-      )
-    inspectEvidence = value => {
-      if (
-        typeof value !== 'object' ||
-        value === null ||
-        !(value instanceof ForeignRewriteEvidence) ||
-        !(#claimSnapshots in value)
-      ) {
-        return undefined
-      }
-      return {
-        descriptor: value.#descriptor,
-        implementation: value.#implementation,
-        assurance: value.#assurance,
-        claimSnapshots: value.#claimSnapshots,
-        dependencies: value.#dependencies,
-      }
-    }
   }
 }
 
@@ -510,13 +458,16 @@ export const issueForeignEvidence = (params: {
     }
   }
   const dependencies = new Map<string, ForeignImplementation | undefined>(params.dependencies ?? [])
-  return constructEvidence(
-    params.descriptor,
-    params.implementation,
+  return new ForeignRewriteEvidence(
+    EVIDENCE_TOKEN,
+    {
+      descriptor: params.descriptor,
+      implementation: params.implementation,
+      assurance: params.assurance,
+      claimSnapshots: snapshots,
+      dependencies,
+    },
     new Set(snapshots.keys()),
-    params.assurance,
-    snapshots,
-    dependencies,
   )
 }
 

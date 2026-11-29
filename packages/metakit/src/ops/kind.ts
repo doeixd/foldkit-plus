@@ -8,7 +8,7 @@ import * as Node from '../node.js'
 import { DOMAIN_ANNOTATION_KEY } from '../domain/annotation.js'
 import { optionInner } from '../path.js'
 
-const FINITE: ReadonlySet<string> = new Set(['effect/schema/isInt', 'effect/schema/isFinite'])
+const FINITE: ReadonlySet<string> = new Set(['effect/schema/isInt', 'effect/schema/isFinite']) // state: a fixed set read once, never written; a second copy builds the same one
 
 /** Whether one of `checks`, or a check grouped in one, is one of `ids`. */
 export const declares = (
@@ -87,7 +87,7 @@ export const isPortableRead = (node: Node.Node): boolean => {
   return Node.$is('Path')(node) && Option.isSome(node.ast) && holdsNoNulText(node.ast.value)
 }
 
-const INT: ReadonlySet<string> = new Set(['effect/schema/isInt'])
+const INT: ReadonlySet<string> = new Set(['effect/schema/isInt']) // state: a fixed set read once, never written; a second copy builds the same one
 
 /** A number within ±(2^53−1), past which arithmetic refuses an operand. */
 export const isSafeNumber = (value: unknown): boolean =>
@@ -148,14 +148,15 @@ const operandKinds: Partial<Record<Node.CoreOpId, Node.ValueKind>> = {
 }
 
 /** The core operations whose only refusals are of their operands' values (no result past a range). */
-const refusesOperandsOnly: ReadonlySet<Node.CoreOpId> = new Set<Node.CoreOpId>([
+const REFUSES_OPERANDS_ONLY: ReadonlyArray<Node.CoreOpId> = [
   ...(Object.keys(operandKinds) as ReadonlyArray<Node.CoreOpId>),
   'eq.is',
   'eq.isNot',
   'eq.equals',
   'null.isNull',
   'null.coalesce',
-])
+]
+const refusesOperandsOnly: ReadonlySet<Node.CoreOpId> = new Set(REFUSES_OPERANDS_ONLY) // state: a fixed set read once, never written; a second copy builds the same one
 
 /**
  * Whether evaluation can never refuse `node`, nor give a value an operation

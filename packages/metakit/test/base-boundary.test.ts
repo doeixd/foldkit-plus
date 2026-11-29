@@ -370,9 +370,6 @@ const allowlist = [
   'interpreter.ts → ops/eval.ts: normalizeRead', // B4 · shared reader rules
   'interpreter.ts → ops/format.ts: formatValue', // B4 · shared reader rules
   'machine.ts → transitionLift.ts: assertLiftablePath', // B4 · lift contract
-  'node.ts → <module state>: identities', // B3(c) · node identities
-  'node.ts → <module state>: nextIdentity', // B3(c) · node identities
-  'node.ts → <module state>: symbols', // B3(c) · node identities
   'operation.ts → ops/core.ts: NullOf', // B4 · constructor inputs
   'operation.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
   'operation.ts → ops/guard.ts: UnstatedGuard', // B4 · move contract guards
@@ -383,14 +380,6 @@ const allowlist = [
   'operationChecks.ts → ops/eval.ts: applyForeign', // B4 · shared reader rules
   'operationChecks.ts → ops/kind.ts: present', // B4 · term facts
   'operationChecks.ts → ops/laws.ts: issueForeignEvidence', // B4 · foreign evidence
-  'ops/divRem.ts → <module state>: ROUNDING_MODES', // B3 · document the fixed lookup set
-  'ops/integerTerm.ts → <module state>: INT', // B3 · document the fixed lookup set
-  'ops/integerTerm.ts → <module state>: integerOps', // B3 · document the fixed lookup set
-  'ops/kind.ts → <module state>: FINITE', // B3 · document the fixed lookup set
-  'ops/kind.ts → <module state>: INT', // B3 · document the fixed lookup set
-  'ops/kind.ts → <module state>: refusesOperandsOnly', // B3 · document the fixed lookup set
-  'ops/laws.ts → <module state>: constructEvidence', // B3(d) · evidence readers
-  'ops/laws.ts → <module state>: inspectEvidence', // B3(d) · evidence readers
   'policy.ts → abstract/unordered.ts: Slice', // B4 · row 33
   'policy.ts → abstract/unordered.ts: ordered', // B4 · row 33
   'propertyChecks.ts → ops/kind.ts: isPortableValue', // B4 · term facts
@@ -425,12 +414,9 @@ const allowlist = [
   'sqlLowering.ts → ops/kind.ts: maxAbsOfAst', // B4 · term facts
   'sqlLowering.ts → ops/kind.ts: present', // B4 · term facts
   'sqlLowering.ts → ops/mulScaled.ts: isShift', // B4 · operator helpers
-  'transition.ts → <module state>: acceptors', // B3(e) · Schema acceptor cache
   'transitionCommutes.ts → abstract/fields.ts: SAFE', // B4 · row 33
   'transitionCommutes.ts → ops/kind.ts: cannotRefuse', // B4 · term facts
   'transitionCommutes.ts → ops/kind.ts: kindOf', // B4 · term facts
-  'transitionLift.ts → <module state>: POST_ROOTS', // B3 · document the fixed lookup set
-  'transitionLift.ts → <module state>: STATE_ROOTS', // B3 · document the fixed lookup set
 ] as const
 
 test('MetaKit source modules use the public kernel and entry exports without hidden state', () => {

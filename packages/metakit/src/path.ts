@@ -333,7 +333,7 @@ export const accessor = <Env, A>(
 ): PathAccessor<Env, A> => {
   const base = make<Env, A>(segments, ast, element?.binder)
   const props = propertyAsts(ast)
-  const children = new Map<string, PathAccessor<Env, unknown>>()
+  const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
   const target: Record<PropertyKey, unknown> = Object.assign(Object.create(pathProto), {
     [ExprTypeId]: base[ExprTypeId],
     [PathTypeId]: base[PathTypeId],
