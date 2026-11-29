@@ -148,23 +148,33 @@ test.each(Object.keys(manifest.exports))(
 /**
  * The cold-step floor: what a page loads to decode one stored state with `effect/Schema` and
  * run one transition with one operator (`Transition.add`). The resume bar is 20 kB
- * (`metakit-unification-LEDGER.md:481`); 32,133 bytes measured on 2026-11-29 is above it, of
- * which `effect` (Schema, SchemaAST, the Effect runtime internals) is most and the metakit
- * kernel the rest. The ceiling holds the floor where it is, not at the bar: row 37 of the plan
- * decides what follows. The ceiling is the measurement plus 3%, rounded up to the next 100.
+ * (`metakit-unification-LEDGER.md:481`). The absolute ceiling records the cold-step cost.
+ * Row 37 gates MetaKit's share by subtracting the cost of decoding the same state.
  */
 const coldStepCeiling = 33_100
+// Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
+// gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
+const coldStepShareCeiling = 8_095
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
+  const state = `const State = Schema.Struct({ n: Schema.Int })`
+  const schemaOnly = [
+    `import { Schema } from 'effect'`,
+    state,
+    `export const decode = (stored: unknown) => Schema.decodeUnknownSync(State)(stored)`,
+  ].join('\n')
   const page = [
     `import { Schema } from 'effect'`,
     `import { Transition } from 'pkg'`,
-    `const State = Schema.Struct({ n: Schema.Int })`,
+    state,
     `const Add = Transition.make({ state: State, input: Schema.Struct({ by: Schema.Int }), apply: ({ state, input }) => [Transition.add(state.n, input.by)] })`,
     `export const step = (stored: unknown) => Transition.run(Add, Schema.decodeUnknownSync(State)(stored), { by: 1 })`,
   ].join('\n')
   const { brotli, modules } = await measure(root, page, index)
+  const schema = await measure(root, schemaOnly, index)
   expect(modules.some(({ id }) => id.includes('/dist/transition.js'))).toBe(true)
   expect(modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
+  expect(schema.modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
   expect(brotli).toBeLessThanOrEqual(coldStepCeiling)
+  expect(brotli - schema.brotli).toBeLessThanOrEqual(coldStepShareCeiling)
 }, 120_000)
