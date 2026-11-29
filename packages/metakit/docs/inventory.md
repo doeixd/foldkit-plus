@@ -975,7 +975,7 @@ Every reader of an expression (the evaluator, partial evaluation, SQL, the inter
 
 A row is **primitive** when no expression over the other primitives gives the same answer on every input, or when the one that does costs a reader something measured: an operand written twice, a fact the checker or the solver loses, a law that leaves `opProperties`, an index SQL can no longer use. "The same answer" means the same value, the same null, or a refusal with the same `reason`, as `sameAnswer` compares them. A refusal's `at` field is not compared, since the helpers MetaKit already has name their inner operator (`Num.min` refuses at `ord.lte`). Otherwise the row is **derived**, and the evidence column gives its definition and its class from plan §4.3. A *helper* is a TypeScript function that builds existing terms, as `Num.min` and `Null.isNotNull` are; a *derived operation* is one declared with `Operation.derived`, whose body readers see. A **contested** row has two readings with evidence for each, for a decision.
 
-**Result: 79 rows. 71 primitive, 4 derived (all helpers), 4 contested.**
+**Result: 79 rows. 75 primitive, 4 derived (all helpers).**
 
 **How each candidate was probed** (2026-11-29, at `cc08f3b84`). Temporary tests compared the operator with its candidate definition in every reader:
 
@@ -1017,12 +1017,12 @@ A row is **primitive** when no expression over the other primitives gives the sa
 | `str.concat` | primitive | The only operator that builds text from text. |
 | `str.lt` | primitive | The base text order. |
 | `str.lte` | primitive | `not(str.lt(t, s))` gives the same answers, but writes the `NOT (…)` form that loses SQLite's index for `ord.lte` (below). As `or(lt, equals)` it writes each operand twice. |
-| `str.gt` | **contested** | See [the contested question](#the-contested-question-swapped-operands). |
-| `str.gte` | **contested** | See [the contested question](#the-contested-question-swapped-operands). |
+| `str.gt` | primitive | Decided 2026-11-29: see [swapped operands](#the-contested-question-swapped-operands). |
+| `str.gte` | primitive | Decided 2026-11-29: see [swapped operands](#the-contested-question-swapped-operands). |
 | `ord.lt` | primitive | The base number order. |
 | `ord.lte` | primitive | `not(lt(b, a))` gives the same answers in every reader, but SQLite plans `("n" <= ?)` as `SEARCH rows USING INDEX` and `(NOT (? < "n"))` as `SCAN rows`. `or(lt, equals)` writes each operand twice. |
-| `ord.gt` | **contested** | See [the contested question](#the-contested-question-swapped-operands). |
-| `ord.gte` | **contested** | See [the contested question](#the-contested-question-swapped-operands). |
+| `ord.gt` | primitive | Decided 2026-11-29: see [swapped operands](#the-contested-question-swapped-operands). |
+| `ord.gte` | primitive | Decided 2026-11-29: see [swapped operands](#the-contested-question-swapped-operands). |
 | `num.add` | primitive | The base sum. |
 | `num.sub` | primitive | `add(a, neg(b))` loses partial evaluation: with `a` known null, `sub` folds to null and the derived form stays `(null + -row.m)`, and `judge` answers Unknown where `sub` answers True or False. `num.add`'s `invertible` law names `num.sub`, and the zone checker reads it (`abstract/entail.ts:60-75`). |
 | `num.mul` | primitive | No repeated addition: the calculus has no recursion. |
@@ -1058,6 +1058,8 @@ A row is **primitive** when no expression over the other primitives gives the sa
 
 - **Derived** (helpers: `gt(a, b)` is `lt(b, a)`, `gte(a, b)` is `lte(b, a)`). They agree in every reader on value, null and the refusal of one operand: same SQL length and plan (SQLite uses the index for `(? < "n")` as for `("n" > ?)`), same `residualize`, `judge`, checker and solver verdicts. When both operands are refused they report the other operand's refusal: `gt(add(n, 1), add(m, 1))` with `n = 2^53` and `m = Infinity` is `unsafe-integer`, and `lt(add(m, 1), add(n, 1))` is `non-finite`. Text is the same: `unportable` against `ill-typed`.
 - **Primitive.** §4.3 counts the refusal with its reason. The only form that keeps the order, `not(lte(a, b))`, keeps every answer but loses SQLite's index, as `ord.lte` shows.
+
+**Decided 2026-11-29: primitive.** A call's answer includes which refusal it reports: a strict `Call` reports the first refused argument in order (rule 3), and a reader that tells `unsafe-integer` from `non-finite` (a message, a retry rule, a test) would see the swap. Of the two forms that would derive them, one changes that answer and the other loses the index, so all four stay.
 
 ### Folds
 
