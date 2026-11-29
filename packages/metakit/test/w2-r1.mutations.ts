@@ -40,7 +40,7 @@ export default [
     edits: [
       {
         file: '../src/fnGuardPlan.ts',
-        find: "      return [rowsOver(everyFold, target, { binder, where })]",
+        find: '      return [rowsOver(everyFold, target, { binder, where })]',
         replace: '      return []',
       },
     ],

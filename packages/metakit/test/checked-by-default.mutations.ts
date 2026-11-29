@@ -96,8 +96,7 @@ export default [
       {
         file: '../src/fnGuardedCall.ts',
         find: '  for (const e of parts.ensuresClauses) {\n    conditions.push({',
-        replace:
-          '  for (const e of [] as typeof parts.ensuresClauses) {\n    conditions.push({',
+        replace: '  for (const e of [] as typeof parts.ensuresClauses) {\n    conditions.push({',
       },
     ],
     tests,

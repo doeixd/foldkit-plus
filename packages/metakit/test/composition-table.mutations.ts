@@ -45,7 +45,13 @@ export default [
   },
   {
     name: 'Fn.iterate of two returns the bare identity',
-    edits: [{ file: '../src/fnCombinators.ts', find: 'if (n === 0) {', replace: 'if (n === 0 || n === 2) {' }],
+    edits: [
+      {
+        file: '../src/fnCombinators.ts',
+        find: 'if (n === 0) {',
+        replace: 'if (n === 0 || n === 2) {',
+      },
+    ],
     tests,
   },
   {
