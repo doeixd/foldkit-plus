@@ -93,7 +93,7 @@ const order = (a: unknown, b: unknown): Option.Option<number> => {
 
 /**
  * Check each property `properties` declares of `fold` against the evaluator.
- * `foldProperties[fold]` is the table's declaration; a test passes another
+ * `foldProperties[fold.id]` is the table's declaration; a test passes another
  * to show that a false one is caught.
  */
 export const checkFoldProperties = (
