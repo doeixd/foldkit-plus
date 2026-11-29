@@ -36,6 +36,8 @@ const report = checkOperation(flagsOr, impls)
 
 Use `Operation.derived` when you already have an inspectable function built with `Fn`. Declare the result Schema on the function with `.returns(schema)`. Use `args` to choose the positional order of its named parameters.
 
+Pass one argument per declared slot when calling a primitive or derived operation.
+
 ```ts
 import { Schema } from 'effect'
 import { Expr, Num, Ord } from '@doeixd/metakit'

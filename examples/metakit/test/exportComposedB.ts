@@ -24,6 +24,8 @@ export const keptNegate: typeof negateOp = restrictedLanguage.families.sign.nega
 
 // @ts-expect-error add takes two arguments, not three
 addOp(1, 2, 3)
+// @ts-expect-error add takes two arguments, not one
+addOp(1)
 // @ts-expect-error the restriction kept only math.add, not math.negate
 restrictedLanguage.families.math.negate
 // @ts-expect-error the composed language has no family "other"

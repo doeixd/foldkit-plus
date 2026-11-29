@@ -12,18 +12,26 @@ import * as Prove from '../src/prove.js'
 import * as Sql from '../src/sql.js'
 
 const Bounded = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }))
-const boundedAddDefinition = Fn.make({ a: Bounded, b: Bounded }, ({ a, b }) =>
-  Num.add(a, b),
-).returns(Bounded)
-
 const BoundedAdd = Operation.derived({
   id: 'test.boundedAdd',
   version: 1,
-  definition: boundedAddDefinition,
+  definition: Fn.make({ a: Bounded, b: Bounded }, ({ a, b }) => Num.add(a, b)).returns(Bounded),
   args: p => [p.a, p.b],
 })
 const foreign = Operation.implementations('bounded', BoundedAdd.implementation)
 const expand = <E, A>(expr: Expr.Expr<E, A>) => Operation.expandDerived(expr, [BoundedAdd])
+
+it('checks the exact arity of a derived call before building an expression', () => {
+  expect(Expr.evaluate(BoundedAdd(1, 2), {}, { foreign })).toBe(3)
+  expect(() => {
+    // @ts-expect-error simulate an unchecked call with a missing argument
+    BoundedAdd(1)
+  }).toThrow('test.boundedAdd@1 expects 2 arguments, got 1')
+  expect(() => {
+    // @ts-expect-error simulate an unchecked call with an extra argument
+    BoundedAdd(1, 2, 3)
+  }).toThrow('test.boundedAdd@1 expects 2 arguments, got 3')
+})
 
 it('preserves argument and result refusals under expansion and coalesce', () => {
   const badResult = BoundedAdd(9000, 9000)

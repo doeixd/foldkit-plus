@@ -253,9 +253,10 @@ export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
     buildWhere: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, boolean | null>,
   ) => Fn<P, R>
   /** Declare a return Schema compatible with `R` for `Prove.fn` and `runChecked`. A second declaration throws. */
+  // The receiving call must infer this Fn from its declaration, including when it is inline.
   readonly returns: <S extends SchemaOf>(
     schema: [R] extends [ReturnCarrier<S['Type']>] ? S : never,
-  ) => Fn<P, S['Type']>
+  ) => NoInfer<Fn<P, S['Type']>>
   /** Add a postcondition (`ensures` clause over `{ params, result }`). Stackable. */
   readonly ensures: (
     buildEnsures: (env: EnsuresPaths<P, R>) => ExprInput<EnsuresEnv<P, R>, boolean | null>,

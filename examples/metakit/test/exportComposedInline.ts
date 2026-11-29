@@ -1,11 +1,6 @@
-/**
- * T18 (#671): an inline `Fn.make(...)` as `definition` does not infer its
- * parameters, with or without a claim; a `const` Fn does (`exportComposedA.ts`).
- * The directives pin today's refusal: when the signature is fixed they turn
- * unused and this file becomes the positive test.
- */
+/** Declaration-emit fixture for an inline derived definition (#686). */
 import { Schema } from 'effect'
-import { Num } from '@doeixd/metakit'
+import { Num, type Expression } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Operation from '@doeixd/metakit/operation'
 
@@ -14,8 +9,18 @@ const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 })
 export const inlineNoClaim = Operation.derived({
   id: 'composed.inlineNoClaim',
   version: 1,
-  // @ts-expect-error T18: the inline Fn is checked against Fn<ParamSchemas, R>
   definition: Fn.make({ a: Count, b: Count }, ({ a, b }) => Num.add(a, b)).returns(Count),
-  // @ts-expect-error T18: p.a and p.b are then possibly undefined
   args: p => [p.a, p.b],
 })
+
+export const sum = inlineNoClaim(1, 2)
+
+export const inlineWithClaim = Operation.derived({
+  id: 'composed.inlineWithClaim',
+  version: 1,
+  definition: Fn.make({ a: Count, b: Count }, ({ a, b }) => Num.add(a, b)).returns(Count),
+  args: p => [p.a, p.b],
+  claims: { commutative: true },
+})
+
+export const claimedSum: Expression<unknown, number> = inlineWithClaim(1, 2)

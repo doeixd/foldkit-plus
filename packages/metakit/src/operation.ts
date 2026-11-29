@@ -120,7 +120,7 @@ export interface Operation<
         : never
     },
   >(
-    ...args: A
+    ...args: [...A]
   ): Expr<
     EnvOfAll<A>,
     N extends 'strict' ? Schema.Schema.Type<R> | NullOfAll<A> : Schema.Schema.Type<R> | null
@@ -435,8 +435,14 @@ export const define = <
     claims: claims as Node.ForeignClaims & C,
   })
 
-  const build = ((...args: ReadonlyArray<ExprInput<never, unknown>>) =>
-    wrap(Node.Call({ op: descriptor, args: args.map(toNode) }))) as Operation<Id, V, Args, R, N, C>
+  const build = ((...args: ReadonlyArray<ExprInput<never, unknown>>) => {
+    if (args.length !== descriptor.args.length) {
+      throw new Error(
+        `[metakit] ${Node.foreignName(descriptor)} expects ${descriptor.args.length} arguments, got ${args.length}`,
+      )
+    }
+    return wrap(Node.Call({ op: descriptor, args: args.map(toNode) }))
+  }) as Operation<Id, V, Args, R, N, C>
   Object.defineProperty(build, 'descriptor', {
     value: descriptor,
     enumerable: true,

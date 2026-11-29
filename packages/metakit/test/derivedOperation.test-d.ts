@@ -16,6 +16,9 @@ const transfer = Operation.derived({
   args: p => [p.balance, p.amount],
 })
 expectTypeOf(transfer.descriptor.args).toExtend<readonly [typeof Bounded, typeof Schema.Int]>()
+transfer(100, 30)
+// @ts-expect-error transfer takes exactly two arguments
+transfer(100)
 // @ts-expect-error transfer takes exactly two arguments
 transfer(100, 30, 1)
 Operation.derived({
@@ -67,3 +70,5 @@ const primitive = Operation.define({
   returns: Bounded,
 })
 expectTypeOf(primitive.descriptor.nulls).toEqualTypeOf<'strict'>()
+// @ts-expect-error primitive operations also require their full argument list
+primitive(100)

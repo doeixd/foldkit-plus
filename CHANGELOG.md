@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/operation`: calling a primitive or derived operation with the wrong number of arguments throws when building the expression. Pass one argument for every slot in `args`.
 - `@doeixd/metakit`: import `commutes` and `idempotent` from `@doeixd/metakit/pairs` in place of `Transition.commutes` and `Transition.idempotent`.
 - `@doeixd/metakit`: a `WriteEquation` holds its target and value. Replace `write.way` with `Transition.wayOf(write)`, drop the fifth `WriteEquation` type argument, and pass the target and expression value to `Transition.writtenPaths`.
 - `@doeixd/metakit/fn`: a guarded symbolic call now throws the exported `UnstatedGuard` with `contract` and `check` fields when it cannot express a check. Use `f.deferred(args)` to pass an expression for every parameter and handle that error as a `Result` failure. Pass `Expr.lit(null)` for an absent optional parameter. `Fn.guard` builds the guard node and `Fn.guardOf` recognizes its shape.
@@ -161,6 +162,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/operation`: `Operation.derived` infers parameter types from an inline `Fn.make(...).returns(...)`, including when the operation declares claims (#686).
 - `@doeixd/metakit/fn`: when a projection check cannot be stated, `UnstatedGuard.contract` names the function parameter and `check` names the field (#687).
 - `@doeixd/metakit`: a guarded `Fn` call accepts an omitted optional argument, refuses a null where the Schema admits only absence, states or refuses at build a parameter type its argument is not known to fit, and keeps an unused argument's refusal; an expansion refuses a non-finite argument as the call does; SQL refuses an empty-list `among` whose needle refuses; rewrite evidence cannot be constructed outside `checkOperation`.
 - `@doeixd/metakit/conformance`: the `total` check samples every combination of null arguments; `@doeixd/metakit/language`: a copied language keeps its SQL defaults through `restrict` and `compose`.

@@ -5,6 +5,17 @@ const tests = ['packages/metakit/test/derivedOperation.test.ts']
 
 export default [
   {
+    name: 'Operation.derived builds calls with the wrong arity',
+    edits: [
+      {
+        file: '../src/operation.ts',
+        find: 'if (args.length !== descriptor.args.length) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'Operation.expandDerived treats an own-null argument as absence',
     edits: [
       {
