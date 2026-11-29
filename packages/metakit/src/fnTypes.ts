@@ -1,0 +1,281 @@
+/**
+ * The types and errors of `@doeixd/metakit/fn`: parameter Schemas and their value records,
+ * `FnSpec`, `Fn`, obligations, and the two errors a function raises.
+ */
+import { Data } from 'effect'
+import type { Option, Pipeable, Result, Schema } from 'effect'
+import type * as Expr from './expr.js'
+import type { EnvOfInput, ExprInput } from './ops/core.js'
+import type * as Path from './path.js'
+import type { Expr as ExprType, PathAccessor, SchemaOf } from './path.js'
+
+/** A record mapping parameter names to Effect Schemas. */
+export type ParamSchemas = Readonly<Record<string, SchemaOf>>
+
+type OptionalTypeKeys<P extends ParamSchemas> = {
+  [K in keyof P]: P[K] extends { readonly '~type.optionality': 'optional' } ? K : never
+}[keyof P]
+
+type OptionalEncodedKeys<P extends ParamSchemas> = {
+  [K in keyof P]: P[K] extends { readonly '~encoded.optionality': 'optional' } ? K : never
+}[keyof P]
+
+/** Runtime value record for parameter schemas `P`. */
+export type ParamValues<P extends ParamSchemas> = [OptionalTypeKeys<P>] extends [never]
+  ? { readonly [K in keyof P]: P[K]['Type'] }
+  : { readonly [K in Exclude<keyof P, OptionalTypeKeys<P>>]: P[K]['Type'] } & {
+      readonly [K in OptionalTypeKeys<P>]?: P[K]['Type']
+    }
+
+/** Path accessors passed to `body` and `where` builders. */
+export type ParamPaths<P extends ParamSchemas> = {
+  readonly [K in keyof P]: PathAccessor<ParamValues<P>, P[K]['Type']>
+}
+
+/** Argument inputs accepted when calling a `Fn` symbolically inside an expression. */
+export type ArgInputs<P extends ParamSchemas> = [OptionalTypeKeys<P>] extends [never]
+  ? {
+      readonly [K in keyof P]: ExprInput<never, Path.Read<P[K]['Type']>>
+    }
+  : {
+      readonly [K in Exclude<keyof P, OptionalTypeKeys<P>>]: ExprInput<
+        never,
+        Path.Read<P[K]['Type']>
+      >
+    } & {
+      readonly [K in OptionalTypeKeys<P>]?: ExprInput<never, Path.Read<P[K]['Type']>>
+    }
+
+export type GuardedArgInputs<P extends ParamSchemas> = [OptionalEncodedKeys<P>] extends [never]
+  ? {
+      readonly [K in keyof P]: ExprType<never, Path.Read<P[K]['Type']>> | P[K]['Encoded']
+    }
+  : {
+      readonly [K in Exclude<keyof P, OptionalEncodedKeys<P>>]:
+        | ExprType<never, Path.Read<P[K]['Type']>>
+        | P[K]['Encoded']
+    } & {
+      readonly [K in OptionalEncodedKeys<P>]?:
+        | ExprType<never, Path.Read<P[K]['Type']>>
+        | P[K]['Encoded']
+    }
+
+/** Expressions for every parameter. Pass `Expr.lit(null)` for an absent optional parameter. */
+export type DeferredArgs<P extends ParamSchemas> = Readonly<
+  Record<keyof P & string, ExprType<never, unknown>>
+>
+
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
+  x: infer I,
+) => void
+  ? I
+  : never
+
+/** Merged environment of all symbolic argument expressions passed to a `Fn` call. */
+export type MergedArgEnv<Args extends Readonly<Record<string, unknown>>> = [keyof Args] extends [
+  never,
+]
+  ? unknown
+  : UnionToIntersection<{ [K in keyof Args]: EnvOfInput<Args[K]> }[keyof Args]>
+
+/** Environment available inside `Fn.ensures`: `{ params, result }`. */
+export interface EnsuresEnv<P extends ParamSchemas, R> {
+  readonly params: ParamValues<P>
+  readonly result: R
+}
+
+/** Path accessors passed to `Fn.ensures`. */
+export interface EnsuresPaths<P extends ParamSchemas, R> {
+  readonly params: PathAccessor<EnsuresEnv<P, R>, ParamValues<P>>
+  readonly result: PathAccessor<EnsuresEnv<P, R>, R>
+}
+
+/**
+ * Underlying carrier type accepted when a body or argument feeds a declared
+ * Schema type `R`:
+ * - Rejects disjoint types (`number` vs `string`) and silent `null` stripping
+ *   (`number | null` cannot satisfy `number`).
+ * - Rejects widening arbitrary `string`/`number` into literal unions (`'a' | 'b'`).
+ * - Allows branded primitives (e.g. `Money<'USD'>` = `number & Brand<...>`) to
+ *   accept their underlying primitive carrier (`number`), which `runChecked` and
+ *   `Prove.fn` then validate against the Schema.
+ */
+export type ReturnCarrier<R> = R extends number
+  ? [Exclude<keyof R, keyof number>] extends [never]
+    ? R
+    : number
+  : R extends string
+    ? [Exclude<keyof R, keyof string>] extends [never]
+      ? R
+      : string
+    : R extends boolean
+      ? [Exclude<keyof R, keyof boolean>] extends [never]
+        ? R
+        : boolean
+      : R
+
+/**
+ * Scoped intermediate contract obligation preserved across `Fn` composition
+ * (`compose`, `map`, `not`, `and`, `or`, `ifElse`, `partial`, `contramap`).
+ *
+ * Checked by `fn.runChecked` (evaluating `expr` once when active) and proved
+ * by `Prove.fn` under the path guard `when` (if present).
+ */
+export interface FnObligation<Env> {
+  readonly kind: 'param' | 'return'
+  readonly label: string
+  /** Optional path guard: obligation applies only when `when` evaluates to `true`. */
+  readonly when: Option.Option<ExprType<Env, boolean | null>>
+  /** Intermediate expression whose value is validated. */
+  readonly expr: ExprType<Env, unknown>
+  /** Optional Schema that `expr`'s value must satisfy. */
+  readonly schema: Option.Option<Schema.Codec<unknown>>
+  /** Postconditions over `{ params: Env, result: unknown }` that must hold for `expr`. */
+  readonly ensures: ReadonlyArray<
+    ExprType<{ readonly params: Env; readonly result: unknown }, boolean | null>
+  >
+}
+
+/** Error returned by `fn.runChecked` when a contract boundary fails at runtime. */
+export class FnContractError extends Data.TaggedError('FnContractError')<{
+  readonly phase: 'params' | 'where' | 'body' | 'returns' | 'ensures'
+  readonly detail: string
+  readonly cause?: unknown
+}> {
+  override get message(): string {
+    return `[metakit/fn] ${this.phase} contract failed: ${this.detail}`
+  }
+}
+
+/** A function contract check that could not be expressed as a guard. */
+export class UnstatedGuard extends Data.TaggedError('UnstatedGuard')<{
+  readonly contract: string
+  readonly check: string
+  /** The whole sentence when the default one does not fit (a projection off a computed argument). */
+  readonly detail?: string
+}> {
+  override get message(): string {
+    return (
+      this.detail ??
+      `[metakit/fn] ${this.contract}: the guarded call cannot state the check ${this.check}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`
+    )
+  }
+}
+
+/** What a `Fn` is built from. */
+export interface FnParts<P extends ParamSchemas, R> {
+  readonly params: P
+  readonly paramsSchema: Schema.Struct<P>
+  readonly body: ExprType<ParamValues<P>, R>
+  readonly whereClauses: ReadonlyArray<ExprType<ParamValues<P>, boolean | null>>
+  readonly returnSchema: Option.Option<Schema.Codec<R>>
+  readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
+  readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>
+}
+
+export const guardError = (contract: string, check: string, detail: string): UnstatedGuard =>
+  new UnstatedGuard({ contract, check, detail })
+
+/** Signature-first specification built with `Fn.params(...)` before attaching `.body(...)`. */
+export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pipeable {
+  readonly _tag: 'FnSpec'
+  readonly params: P
+  readonly paramsSchema: Schema.Struct<P>
+  readonly whereClauses: ReadonlyArray<ExprType<ParamValues<P>, boolean | null>>
+  readonly returnSchema: Option.Option<Schema.Codec<R>>
+  readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
+  /** Add a precondition (`where` clause). Stackable. */
+  readonly where: (
+    buildWhere: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, boolean | null>,
+  ) => FnSpec<P, R>
+  /** Declare the return Schema for `Prove.fn` and `runChecked`. A second declaration throws. */
+  readonly returns: <S extends SchemaOf>(schema: S) => FnSpec<P, S['Type']>
+  /** Add a postcondition (`ensures` clause over `{ params, result }`). Stackable. */
+  readonly ensures: (
+    buildEnsures: (env: EnsuresPaths<P, R>) => ExprInput<EnsuresEnv<P, R>, boolean | null>,
+  ) => FnSpec<P, R>
+  /** Attach the body expression, producing a callable `Fn`. */
+  readonly body: <Out extends (unknown extends R ? unknown : ReturnCarrier<R>)>(
+    buildBody: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, Out>,
+  ) => Fn<P, unknown extends R ? Out : R>
+}
+
+/**
+ * A callable, inspectable, verifiable MetaKit function.
+ *
+ * - **Symbolic call (`fn(args)`)**: substitutes `args` into `body` under a
+ *   refusing guard for the parameter Schemas, `where`, `returns`, and `ensures`.
+ *   Pass literal arguments in their encoded form. The call decodes them at
+ *   build time and substitutes the decoded values. A missing optional key
+ *   reads as null. Building the call throws for a check it cannot express,
+ *   including a symbolic argument that needs decoding or a read of all
+ *   `params` in `ensures` with any symbolic argument. Use `fn.bare(args)`
+ *   for the unguarded substituted body.
+ * - **Direct runtime (`fn.run(args)`)**: runs `fn.runChecked(args)` and throws
+ *   `FnContractError` on contract violation.
+ * - **Checked runtime (`fn.runChecked(args)`)**: validates `params`, `where`,
+ *   all scoped intermediate `obligations`, `body`, `returns`, and `ensures`.
+ * - **Formal verification (`Prove.fn(fn)`)**: proves well-definedness, all
+ *   scoped `obligations`, `returns`, and `ensures` in Z3.
+ */
+export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
+  readonly _tag: 'Fn'
+  readonly params: P
+  readonly paramsSchema: Schema.Struct<P>
+  readonly body: ExprType<ParamValues<P>, R>
+  readonly whereClauses: ReadonlyArray<ExprType<ParamValues<P>, boolean | null>>
+  readonly returnSchema: Option.Option<Schema.Codec<R>>
+  readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
+  /** Scoped intermediate contract obligations preserved across composition. */
+  readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>
+  /** Accepts encoded literals and symbolic arguments. Builds the guarded body or throws when it cannot express a check. */
+  <Args extends GuardedArgInputs<P>>(args: Args): ExprType<MergedArgEnv<Args>, R>
+  /** Builds a guarded call over expressions without decoding literals at build time. */
+  readonly deferred: <Args extends DeferredArgs<P>>(
+    args: Args,
+  ) => Result.Result<ExprType<MergedArgEnv<Args>, R>, UnstatedGuard>
+  /** Unguarded symbolic call: substitutes argument expressions directly into `body` without contract guards. */
+  readonly bare: <Args extends ArgInputs<P>>(
+    args: Args,
+  ) => ExprType<MergedArgEnv<Args>, ReturnCarrier<R>>
+  /** Add a precondition (`where` clause). Stackable. */
+  readonly where: (
+    buildWhere: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, boolean | null>,
+  ) => Fn<P, R>
+  /** Declare a return Schema compatible with `R` for `Prove.fn` and `runChecked`. A second declaration throws. */
+  // The receiving call must infer this Fn from its declaration, including when it is inline.
+  readonly returns: <S extends SchemaOf>(
+    schema: [R] extends [ReturnCarrier<S['Type']>] ? S : never,
+  ) => NoInfer<Fn<P, S['Type']>>
+  /** Add a postcondition (`ensures` clause over `{ params, result }`). Stackable. */
+  readonly ensures: (
+    buildEnsures: (env: EnsuresPaths<P, R>) => ExprInput<EnsuresEnv<P, R>, boolean | null>,
+  ) => Fn<P, R>
+  /** Substituted precondition expression (`true` when no `where` clauses exist). */
+  readonly precondition: <Args extends ArgInputs<P>>(
+    args: Args,
+  ) => ExprType<MergedArgEnv<Args>, boolean | null>
+  /** Checked direct runtime evaluation over concrete parameter values; throws `FnContractError` on failure. */
+  readonly run: (args: ParamValues<P>, options?: Expr.ReaderOptions) => R
+  /** Checked runtime evaluation verifying params Schema, `where`, intermediate `obligations`, `body`, `returns`, and `ensures`. */
+  readonly runChecked: (
+    args: unknown,
+    options?: Expr.ReaderOptions,
+  ) => Result.Result<R, FnContractError>
+  /** Sequential composition with a single-parameter `Fn`: feeds this function's output into `next`. */
+  readonly andThen: <K extends string, S extends SchemaOf, R2>(
+    next: Fn<Readonly<Record<K, S>>, R2> &
+      ([R] extends [ReturnCarrier<S['Type']>] ? unknown : never),
+  ) => Fn<P, R2>
+  /** Partial application: fix a subset of parameters to concrete literals, returning a `Fn` over the rest. */
+  readonly partial: <const Fixed extends Partial<ParamValues<P>>>(
+    fixed: Fixed,
+  ) => Fn<Omit<P, keyof Fixed & keyof P>, R>
+  /** Transform this function's output expression while preserving `params` and `where` clauses. */
+  readonly map: <R2>(
+    transform: (
+      result: ExprType<ParamValues<P>, R>,
+      params: ParamPaths<P>,
+    ) => ExprInput<ParamValues<P>, R2>,
+  ) => Fn<P, R2>
+}

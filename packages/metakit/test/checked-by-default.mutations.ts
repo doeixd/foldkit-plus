@@ -49,7 +49,7 @@ export default [
     name: 'fn symbolic call drops literal argument decoding',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: 'Node.Lit({ value: decode(node.value) })',
         replace: 'node',
       },
@@ -60,9 +60,9 @@ export default [
     name: 'fn symbolic call drops parameter guard',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '      if (!needsGuard) continue\n',
-        replace: '      continue\n',
+        file: '../src/fnGuardedCall.ts',
+        find: '    if (!needsGuard) continue\n',
+        replace: '    continue\n',
       },
     ],
     tests,
@@ -71,9 +71,9 @@ export default [
     name: 'fn symbolic call drops where guard',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '    for (const w of parts.whereClauses) {\n      conditions.push({',
-        replace: '    for (const w of [] as typeof parts.whereClauses) {\n      conditions.push({',
+        file: '../src/fnGuardedCall.ts',
+        find: '  for (const w of parts.whereClauses) {\n    conditions.push({',
+        replace: '  for (const w of [] as typeof parts.whereClauses) {\n    conditions.push({',
       },
     ],
     tests,
@@ -82,10 +82,10 @@ export default [
     name: 'fn symbolic call drops returns guard',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: "    if (Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
+        file: '../src/fnGuardedCall.ts',
+        find: "  if (Option.isSome(returnPlan)) {\n    for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
         replace:
-          "    if (false && Option.isSome(returnPlan)) {\n      for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
+          "  if (false && Option.isSome(returnPlan)) {\n    for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
       },
     ],
     tests,
@@ -94,10 +94,10 @@ export default [
     name: 'fn symbolic call drops ensures guard',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '    for (const e of parts.ensuresClauses) {\n      conditions.push({',
+        file: '../src/fnGuardedCall.ts',
+        find: '  for (const e of parts.ensuresClauses) {\n    conditions.push({',
         replace:
-          '    for (const e of [] as typeof parts.ensuresClauses) {\n      conditions.push({',
+          '  for (const e of [] as typeof parts.ensuresClauses) {\n    conditions.push({',
       },
     ],
     tests,
@@ -106,7 +106,7 @@ export default [
     name: 'fn.run skips contract checking',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: '  const run = (args: ParamValues<P>, options?: Expr.ReaderOptions): R =>\n    Result.getOrThrow(runChecked(args, options))',
         replace:
           '  const run = (args: ParamValues<P>, options?: Expr.ReaderOptions): R =>\n    Expr.evaluate(parts.body, args, options)',

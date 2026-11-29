@@ -6,7 +6,7 @@ export default [
     name: 'fn: projection failure names the field as the contract',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: 'projectArg(value, segments, name, contract)',
         replace: 'projectArg(value, segments, name)',
       },
@@ -51,7 +51,7 @@ export default [
     name: 'fn: a projection failure is wrapped again as an unstated check',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: '    if (!(error instanceof UnstatedCheck)) throw error\n    throw new UnstatedGuard({ contract, check: error.message })',
         replace:
           '    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error\n    throw new UnstatedGuard({ contract, check: error.message })',
@@ -63,7 +63,7 @@ export default [
     name: 'fn: deferred throws the unstated guard',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: '      if (error instanceof UnstatedGuard) return Result.fail(error)',
         replace: '',
       },
@@ -74,7 +74,7 @@ export default [
     name: 'fn: deferred forgets that null names an absent optional argument',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: "optional && Node.$is('Lit')(node) && node.value === null",
         replace: 'false',
       },
@@ -85,7 +85,7 @@ export default [
     name: 'fn: keep a body that reads the element of a fold it is not inside',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: '    if (Option.isSome(Node.unbound(part.node))) {',
         replace: '    if (false && Option.isSome(Node.unbound(part.node))) {',
       },
@@ -96,7 +96,7 @@ export default [
     name: 'fn: skip returnSchema check in runChecked',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnRun.ts',
         find: '    if (Option.isSome(checkReturn) && !checkReturn.value(result)) {',
         replace: '    if (false && Option.isSome(checkReturn) && !checkReturn.value(result)) {',
       },
@@ -107,7 +107,7 @@ export default [
     name: 'fn: skip ensures check in runChecked',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnRun.ts',
         find: '    for (const e of parts.ensuresClauses) {\n      try {',
         replace: '    for (const e of [] as typeof parts.ensuresClauses) {\n      try {',
       },
@@ -129,7 +129,7 @@ export default [
     name: 'fn: skip Opaque check in substituteArgs',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnSubstitute.ts',
         find: 'const substituteArgNodes = (\n  node: Node.Node,\n  argNodes: ReadonlyMap<string, Node.Node>,\n): Node.Node => {\n  assertNoOpaque(node)',
         replace:
           'const substituteArgNodes = (\n  node: Node.Node,\n  argNodes: ReadonlyMap<string, Node.Node>,\n): Node.Node => {',
@@ -141,7 +141,7 @@ export default [
     name: 'fn: skip expansion budget check in Fn.iterate',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnCombinators.ts',
         find: '    if (countNodesCapped(acc.body.node, maxNodes) > maxNodes) {',
         replace: '    if (false && countNodesCapped(acc.body.node, maxNodes) > maxNodes) {',
       },

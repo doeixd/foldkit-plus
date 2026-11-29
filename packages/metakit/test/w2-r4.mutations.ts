@@ -29,9 +29,9 @@ export default [
     name: 'B: guarded Fn call rejects an omitted optional-key parameter',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '        if (optional) {\n          omittedParams.add(name)',
-        replace: '        if (false && optional) {\n          omittedParams.add(name)',
+        file: '../src/fnGuardedCall.ts',
+        find: '      if (optional) {\n        omittedParams.add(name)',
+        replace: '      if (false && optional) {\n        omittedParams.add(name)',
       },
     ],
     tests: guardTests,
@@ -40,7 +40,7 @@ export default [
     name: 'B2: whole-params ensures includes omitted optional keys as null',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnSubstitute.ts',
         find: '          if (omittedParams.has(name)) continue',
         replace: '          if (false && omittedParams.has(name)) continue',
       },
@@ -51,9 +51,9 @@ export default [
     name: 'C: guarded Fn call allows a symbolic argument for a non-nullable optional parameter',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '      if (optional && !plan.admitsExplicitNull) {',
-        replace: '      if (false && optional && !plan.admitsExplicitNull) {',
+        file: '../src/fnGuardedCall.ts',
+        find: '    if (optional && !plan.admitsExplicitNull) {',
+        replace: '    if (false && optional && !plan.admitsExplicitNull) {',
       },
     ],
     tests: guardTests,
@@ -108,10 +108,10 @@ export default [
     name: 'G: guarded Fn call drops unused refusing argument',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: "      if (conditions.length === before && !Node.$is('Path')(argNode) && !cannotRefuse(argNode)) {",
+        file: '../src/fnGuardedCall.ts',
+        find: "    if (conditions.length === before && !Node.$is('Path')(argNode) && !cannotRefuse(argNode)) {",
         replace:
-          "      if (false && conditions.length === before && !Node.$is('Path')(argNode) && !cannotRefuse(argNode)) {",
+          "    if (false && conditions.length === before && !Node.$is('Path')(argNode) && !cannotRefuse(argNode)) {",
       },
     ],
     tests: guardTests,

@@ -9,7 +9,7 @@ export default [
     name: 'Fn.compose drops the first function where clauses',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: 'whereClauses: [...f.whereClauses, ...gWheres],',
         replace: 'whereClauses: [...gWheres],',
       },
@@ -20,7 +20,7 @@ export default [
     name: 'Fn.map drops the input return and ensures obligation',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: "obligations: [...f.obligations, ...selfReturnObligation(f, 'map.input')],",
         replace: 'obligations: [...f.obligations],',
       },
@@ -29,14 +29,14 @@ export default [
   },
   {
     name: 'Fn.contramap drops the parameter Schema obligations',
-    edits: [{ file: '../src/fn.ts', find: '      ...paramObligations,\n', replace: '' }],
+    edits: [{ file: '../src/fnCombinators.ts', find: '      ...paramObligations,\n', replace: '' }],
     tests,
   },
   {
     name: 'Fn.partial drops ensures',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: 'wrap<EnsuresEnv<Remaining, R>, boolean | null>(substituteEnsuresParams(e.node, fixedNodes)),',
         replace: 'wrap<EnsuresEnv<Remaining, R>, boolean | null>(Node.Lit({ value: true })),',
       },
@@ -45,19 +45,19 @@ export default [
   },
   {
     name: 'Fn.iterate of two returns the bare identity',
-    edits: [{ file: '../src/fn.ts', find: 'if (n === 0) {', replace: 'if (n === 0 || n === 2) {' }],
+    edits: [{ file: '../src/fnCombinators.ts', find: 'if (n === 0) {', replace: 'if (n === 0 || n === 2) {' }],
     tests,
   },
   {
     name: 'Fn.ifElse drops the then-branch where clauses',
-    edits: [{ file: '../src/fn.ts', find: '      ...guardedTrue,\n', replace: '' }],
+    edits: [{ file: '../src/fnCombinators.ts', find: '      ...guardedTrue,\n', replace: '' }],
     tests,
   },
   {
     name: 'Fn.or drops the left return and ensures obligation',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnCombinators.ts',
         find: "      ...(selfReturnObligation(f, 'or.left') as ReadonlyArray<FnObligation<ParamValues<P1 & P2>>>),\n",
         replace: '',
       },
@@ -68,7 +68,7 @@ export default [
     name: 'Fn.not drops the input return and ensures obligation',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnCombinators.ts',
         find: "obligations: [...f.obligations, ...selfReturnObligation(f, 'not.input')],",
         replace: 'obligations: [...f.obligations],',
       },
@@ -101,7 +101,7 @@ export default [
     name: 'Operation.expandDerived drops the result guard',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: "for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
         replace:
           "for (const cond of integer === deferredInteger ? [] : planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",

@@ -76,7 +76,7 @@ export default [
     name: 'the guarded call discharges isInt on a term that is not an integer',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: '  integerValued(value) ? [] : integerConditions(value)',
         replace: '  []',
       },
@@ -87,7 +87,7 @@ export default [
     name: 'the guarded call stops discharging isInt on an operation with an integer result',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: "  (Node.$is('Call')(node) &&\n",
         replace: '  (false &&\n',
       },

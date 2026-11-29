@@ -41,9 +41,9 @@ export default [
     name: 'Operation.expandDerived drops the function guard',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '    return guard(conditions, subBody)',
-        replace: '    return integer === deferredInteger ? subBody : guard(conditions, subBody)',
+        file: '../src/fnGuardedCall.ts',
+        find: '  return guard(conditions, subBody)',
+        replace: '  return integer === deferredInteger ? subBody : guard(conditions, subBody)',
       },
     ],
     tests,
@@ -98,10 +98,10 @@ export default [
     name: 'Operation.expandDerived skips intermediate obligations',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '    for (const [index, ob] of parts.obligations.entries()) {',
+        file: '../src/fnGuardedCall.ts',
+        find: '  for (const [index, ob] of parts.obligations.entries()) {',
         replace:
-          '    for (const [index, ob] of (integer === deferredInteger ? [] : parts.obligations).entries()) {',
+          '  for (const [index, ob] of (integer === deferredInteger ? [] : parts.obligations).entries()) {',
       },
     ],
     tests,
@@ -121,7 +121,7 @@ export default [
     name: 'Operation.expandDerived drops the result guard',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: "for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
         replace:
           "for (const cond of integer === deferredInteger ? [] : planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
@@ -133,7 +133,7 @@ export default [
     name: 'Operation.expandDerived drops the argument guard',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: 'conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })',
         replace:
           'if (integer !== deferredInteger) conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })',
@@ -145,7 +145,7 @@ export default [
     name: 'Operation.expandDerived skips the unread-check test',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: '    if (!(error instanceof UnstatedCheck)) throw error\n    throw new UnstatedGuard(',
         replace:
           "    if (!(error instanceof UnstatedCheck)) throw error\n    if (integer === deferredInteger && error.message !== 'effect/schema/isInt') return []\n    throw new UnstatedGuard(",

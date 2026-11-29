@@ -61,7 +61,7 @@ export default [
     name: 'expansion omits literal parameter guards',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnGuardedCall.ts',
         find: 'for (const cond of planConditions(plan, argNode, contract, integer)) {',
         replace:
           'for (const cond of integer === deferredInteger ? [] : planConditions(plan, argNode, contract, integer)) {',
@@ -84,7 +84,7 @@ export default [
     name: 'ensures leaves a whole params read in the caller environment',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnSubstitute.ts',
         find: '      if (head === undefined) {\n        const entries: Array<readonly [string, unknown]> = []',
         replace:
           '      if (head === undefined) return Option.none()\n      {\n        const entries: Array<readonly [string, unknown]> = []',
@@ -96,9 +96,9 @@ export default [
     name: 'the guard requires a non-null optional parameter',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '      if (!optional && !plan.nullable) {',
-        replace: '      if (!plan.nullable) {',
+        file: '../src/fnGuardedCall.ts',
+        find: '    if (!optional && !plan.nullable) {',
+        replace: '    if (!plan.nullable) {',
       },
     ],
     tests: guard,
@@ -107,7 +107,7 @@ export default [
     name: 'the guard substitutes the encoded literal',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: 'Node.Lit({ value: decode(node.value) })',
         replace: '(decode(node.value), node)',
       },
@@ -118,9 +118,9 @@ export default [
     name: 'the guard silently accepts a transformed symbolic argument',
     edits: [
       {
-        file: '../src/fn.ts',
-        find: '      if (needsDecoding) {',
-        replace: '      if (false && needsDecoding) {',
+        file: '../src/fnGuardedCall.ts',
+        find: '    if (needsDecoding) {',
+        replace: '    if (false && needsDecoding) {',
       },
     ],
     tests: guard,
