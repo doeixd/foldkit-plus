@@ -64,8 +64,16 @@ export default [
   {
     name: 'a custom operation argument must be of one scalar kind',
     edits: [
-      { file: operationSchema, find: 'const scalarKindOf = ', replace: 'export const scalarKindOf = ' },
-      { file: operationDefine, find: '  scalarArgument,\n', replace: '  scalarArgument,\n  scalarKindOf,\n' },
+      {
+        file: operationSchema,
+        find: 'const scalarKindOf = ',
+        replace: 'export const scalarKindOf = ',
+      },
+      {
+        file: operationDefine,
+        find: '  scalarArgument,\n',
+        replace: '  scalarArgument,\n  scalarKindOf,\n',
+      },
       {
         file: operationDefine,
         find: 'if (!scalarArgument(storedSchema(argument, id, label))) unsupportedSchema(argument, id, label)',
