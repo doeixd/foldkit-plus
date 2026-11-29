@@ -12,7 +12,12 @@
 import { Context, Effect, Layer, Match, Option, Schema } from 'effect'
 import * as Artifact from './artifact.js'
 import * as Expr from './expr.js'
-import * as Language from './language.js'
+import {
+  readiness,
+  type ReadinessReport,
+  type ReadinessTarget,
+  type UnsupportedReason,
+} from './languageReadiness.js'
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, type Expr as ExprType } from './path.js'
@@ -162,7 +167,7 @@ export interface ExplainReport {
   readonly writes: ReadonlyArray<string>
   readonly requiredCoreOps: ReadonlyArray<Node.CoreOpId>
   readonly requiredForeignOps: ReadonlyArray<string>
-  readonly unsupportedNodes: ReadonlyArray<Language.UnsupportedReason>
+  readonly unsupportedNodes: ReadonlyArray<UnsupportedReason>
   readonly origin: Option.Option<SourceOrigin>
 }
 
@@ -181,11 +186,11 @@ export interface SemanticIndexService {
   ) => Effect.Effect<DependencyReport, UnknownDeclarationError>
   readonly impact: (changedIds: ReadonlyArray<DeclarationId>) => Effect.Effect<ImpactReport>
   readonly diagnostics: (
-    target?: Language.ReadinessTarget,
+    target?: ReadinessTarget,
   ) => Effect.Effect<ReadonlyArray<ToolingDiagnostic>>
   readonly explain: (
     id: DeclarationId,
-    target: Language.ReadinessTarget,
+    target: ReadinessTarget,
   ) => Effect.Effect<ExplainReport, UnknownDeclarationError>
   readonly toMermaid: () => Effect.Effect<string>
 }
@@ -245,16 +250,16 @@ const entrySubExprs = (
 
 const readinessForEntry = (
   entry: DefinitionEntry,
-  target: Language.ReadinessTarget,
-): Effect.Effect<Language.ReadinessReport> =>
+  target: ReadinessTarget,
+): Effect.Effect<ReadinessReport> =>
   Effect.gen(function* () {
     const subs = entrySubExprs(entry)
     let portable = true
     const coreOps = new Set<Node.CoreOpId>()
     const foreignOps = new Set<string>()
-    const unsupported: Array<Language.UnsupportedReason> = []
+    const unsupported: Array<UnsupportedReason> = []
     for (const { label, expr } of subs) {
-      const r = yield* Language.readiness(expr, target)
+      const r = yield* readiness(expr, target)
       if (!r.portable) portable = false
       for (const op of r.requiredCoreOps) coreOps.add(op)
       for (const op of r.requiredForeignOps) foreignOps.add(op)

@@ -262,7 +262,6 @@ Entry source [src/graph.ts](../src/graph.ts).
 | `PathAddress` | Standard library | distinguishes model paths from entity row paths | 1 · [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from a segment path and its address namespace |
 | `PathEdge` | Standard library | adds provenance and an unbounded case to a path | 2 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from Option of PathAddress and EdgeKnowledge |
 | `PrunedBindings` | Standard library | types the static and live bindings and required resume paths | 0 | No | Yes, same interface from /graph/prune |
-| `QueryReadiness` | Standard library | types a residual query's missing parameters or preparation failure | 0 | No | Yes, same type from /graph/readiness |
 | `ReaderKind` | Standard library | labels why a graph node reads data | 0 | No | No, graph vocabulary |
 | `ReaderNode` | Standard library | records a reader id, kind and footprint | 1 · [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from ReaderKind and PathEdge |
 | `RowToModelLink` | Standard library | connects a row-field write to readers of a model path | 1 · [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, from two PathAddresses and optional edge provenance |
@@ -278,7 +277,6 @@ Entry source [src/graph.ts](../src/graph.ts).
 | `modelPath` | Standard library | constructs a model-namespaced path address | 2 · [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress record over segments |
 | `pathsOverlap` | Standard library | checks symmetric path-prefix overlap | 0 | No | Yes, re-export of /graph/match |
 | `pruneStatic` | Standard library | separates static and live bindings and collects resume paths | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, re-export of /graph/prune |
-| `queryReadiness` | Standard library | binds residual query parameters and checks preparation | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, re-export of /graph/readiness |
 | `rowPath` | Standard library | constructs a row-namespaced path address | 2 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress record over entity and segments |
 | `unknownEdge` | Standard library | constructs an unbounded edge | 2 · [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, Option.none and unknown EdgeKnowledge |
 | `writesOverlapReads` | Standard library | tests whether a write footprint can affect a read footprint | 0 | No | Yes, re-export of /graph/match |
@@ -311,7 +309,7 @@ Entry source [src/graph/readiness.ts](../src/graph/readiness.ts).
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
 | `QueryReadiness` | Standard library | records a residual query with success, missing reads or a preparation reason | 1 · [packages/remote/src/dependent.ts](../../../packages/remote/src/dependent.ts) | No | Yes, from the query residual and preparation result |
-| `queryReadiness` | Standard library | binds parameters and checks residual query lowering | 1 · [packages/remote/src/dependent.ts](../../../packages/remote/src/dependent.ts) | No | Yes, from Expr.residualize, static reads and a lowering/preparation check |
+| `queryReadiness` | Standard library | binds parameters and checks residual query lowering | 2 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts), [packages/remote/src/dependent.ts](../../../packages/remote/src/dependent.ts) | No | Yes, from Expr.residualize, static reads and a lowering/preparation check |
 
 ## `@doeixd/metakit/inspect`
 

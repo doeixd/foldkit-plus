@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/graph`: `queryReadiness` and `QueryReadiness` are no longer re-exported, so `/graph` does not reach SQL lowering. Import them from `@doeixd/metakit/graph/readiness`.
 - `@doeixd/metakit`: rewrite evidence is opaque and made only by `checkOperation`; it no longer applies once the operation's claim or a derived operation's dependency binding changes, and an operation's claims are frozen.
 - `@doeixd/metakit/sql`: SQL gives `NULL` where evaluation refuses, including inside `or`, negated `and`, `coalesce`, `isNull`, equality, a fallback `Match` and folds. For refusal at those positions, lowering names the operand in `SqlUnsupportedError` only when SQL cannot express its refusal, such as for a custom operation or opaque term.
 - `@doeixd/metakit/operation`: a derived operation runs its inner operations only from the table it is evaluated with; `Operation.implementations` brings along the implementations a derived operation was defined with, so an interpreter allowlist governs them. `Machine.each` refuses a child transition with `ensures`. A symbolic `Fn` call refuses at build a Schema check it cannot state (use `f.bare` for the unguarded body).

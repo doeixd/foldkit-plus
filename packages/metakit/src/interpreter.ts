@@ -12,7 +12,7 @@ import { Clock, Context, Effect, Exit, Layer, Option, Result } from 'effect'
 import * as Artifact from './artifact.js'
 import * as Expr from './expr.js'
 import type * as Fn from './fn.js'
-import * as Language from './language.js'
+import { readiness } from './languageReadiness.js'
 import * as Node from './node.js'
 import { applyForeign, evalNode, matchArm, normalizeRead } from './ops/eval.js'
 import { formatValue } from './ops/format.js'
@@ -663,7 +663,7 @@ export const prepare = <Env, A>(
 ): Effect.Effect<PreparedPlan<Env, A>> =>
   Effect.gen(function* () {
     const backend = yield* Effect.service(Interpreter)
-    const ready = yield* Language.readiness(expr, { _tag: 'portable' })
+    const ready = yield* readiness(expr, { _tag: 'portable' })
     const fp: Option.Option<Artifact.ArtifactFingerprint> = ready.portable
       ? yield* Artifact.fingerprint(expr).pipe(
           Effect.map(Option.some),

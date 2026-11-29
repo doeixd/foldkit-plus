@@ -1,12 +1,11 @@
 /**
  * Minimal path-matching helpers (`@doeixd/metakit/graph/match`).
  *
- * Imports ONLY `../path.js` and `effect/Option` — zero `Expr`, zero
- * `ops/residualize`, and zero `sqlLowering` — so browser code (such as
- * `foldkit-surface/writes`) can match written paths against read paths at
- * view-definition time without pulling partial evaluation or SQL into a page.
+ * Browser code such as `foldkit-surface/writes` can match written paths
+ * against read paths at view-definition time. The MetaKit dependencies are
+ * `path.ts` and its node representation, with no partial evaluation or SQL.
  */
-import { Option } from 'effect'
+import * as Option from 'effect/Option'
 import * as Path from '../path.js'
 
 /** True when `a` and `b` overlap in either direction (`a` is a prefix of `b` or `b` of `a`). */

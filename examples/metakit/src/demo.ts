@@ -14,6 +14,7 @@ import * as Rows from '@doeixd/metakit/aggregates'
 import { CalendarDay, Money, OrderedEnum } from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Graph from '@doeixd/metakit/graph'
+import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Inspect from '@doeixd/metakit/inspect'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
@@ -131,8 +132,8 @@ export const runDemo = async () => {
     ({ row, params }) =>
       Expr.all(Eq.is(row.status, 'open'), Num.gte(row.balance, params.minBalance)),
   )
-  const notReady = Graph.queryReadiness(query, {})
-  const ready = Graph.queryReadiness(query, { params: { minBalance: 20_000 } })
+  const notReady = queryReadiness(query, {})
+  const ready = queryReadiness(query, { params: { minBalance: 20_000 } })
 
   // 3. Live PGlite + Drizzle CHECK / WHERE / UPDATE from the same rules
   const pg = new PGlite()

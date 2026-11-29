@@ -41,7 +41,6 @@ export {
   type WriterNode,
 } from './graph/structure.js'
 export { pruneStatic, type PrunedBindings } from './graph/prune.js'
-export { queryReadiness, type QueryReadiness } from './graph/readiness.js'
 
 export interface GraphAnalysis<
   Transitions extends Readonly<Record<string, unknown>>,

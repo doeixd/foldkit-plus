@@ -116,7 +116,7 @@ export default [
     name: 'Language.readiness marks Opaque nodes as supported in SQL',
     edits: [
       {
-        file: '../src/language.ts',
+        file: '../src/languageReadiness.ts',
         find: `        Opaque: ({ name }) => {
           portable = false
           if (target._tag !== 'js') {`,

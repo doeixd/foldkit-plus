@@ -6,7 +6,7 @@
  * - `Schema.optional` & `Schema.NullOr` guarded SQL `CHECK` constraints (#641)
  * - `Relation.make` + `Relation.any` / `Relation.count` -> Postgres correlated subqueries in PGlite
  * - `Policy.make` + `Prove.policyImplies` / `Prove.policyConsistent`
- * - `Graph.queryReadiness`
+ * - `queryReadiness` (`@doeixd/metakit/graph/readiness`)
  */
 import { Schema } from 'effect'
 import { Bool, Eq, Expr, Null, Num, Str, Time } from '@doeixd/metakit'

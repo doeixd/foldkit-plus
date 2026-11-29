@@ -16,7 +16,8 @@
 import { Effect, Result, Schema } from 'effect'
 import * as Artifact from './artifact.js'
 import * as Expr from './expr.js'
-import * as Language from './language.js'
+import type { Language } from './language.js'
+import { readiness } from './languageReadiness.js'
 import type { AnyOperation, EnvOfAll, NullOfAll, Operation } from './operation.js'
 import type { OperationImplementations } from './operation.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
@@ -203,9 +204,7 @@ export type DualFamilies<F extends FamilyMap> = {
  * Derive a dual/pipeable namespace (`self: 0`) for every operation in `language`.
  * Rejects reserved JS property names (`then`, `pipe`, `constructor`, …) loudly.
  */
-export const dualLanguage = <F extends FamilyMap>(
-  language: Language.Language<F>,
-): DualFamilies<F> => {
+export const dualLanguage = <F extends FamilyMap>(language: Language<F>): DualFamilies<F> => {
   const out: Record<string, Record<string, unknown>> = {}
   for (const familyName of Object.keys(language.families)) {
     if (RESERVED_PROPS.has(familyName)) {
@@ -424,7 +423,7 @@ export interface LanguageTestReport {
  * across `samples`, and `Language.readiness` for JS and optional SQL dialects.
  */
 export const testLanguage = <F extends FamilyMap>(options: {
-  readonly language: Language.Language<F>
+  readonly language: Language<F>
   readonly foreign: OperationImplementations
   readonly lowerings?: ForeignLowerings
   readonly dialects?: ReadonlyArray<SqlDialect>
@@ -469,7 +468,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
         }
       }
 
-      const jsReadiness = yield* Language.readiness(tc.expr, {
+      const jsReadiness = yield* readiness(tc.expr, {
         _tag: 'js',
         foreign: options.foreign,
       })
@@ -481,7 +480,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
 
       const sqlReady: Partial<Record<SqlDialect, boolean>> = {}
       for (const dialect of options.dialects ?? []) {
-        const r = yield* Language.readiness(tc.expr, {
+        const r = yield* readiness(tc.expr, {
           _tag: 'sql',
           dialect,
           ...(options.lowerings === undefined ? {} : { lowerings: options.lowerings }),

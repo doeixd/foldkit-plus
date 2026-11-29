@@ -2,6 +2,7 @@ import { Option, Result, Schema } from 'effect'
 import { Eq, Expr, Null, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
+import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
@@ -169,7 +170,7 @@ describe('metakit/graph', () => {
     }
   })
 
-  it('Graph.queryReadiness gates cascading queries and short-circuits satisfied branches', () => {
+  it('queryReadiness gates cascading queries and short-circuits satisfied branches', () => {
     // Ids holding no NUL, so a branch comparing them is never refused and `all` may decide.
     const CityRow = Schema.Struct({
       id: Text.schema,
@@ -186,19 +187,19 @@ describe('metakit/graph', () => {
       Expr.all(Eq.is(row.countryId, params.countryId), Eq.is(row.regionId, params.regionId)),
     )
 
-    const r0 = Graph.queryReadiness(cascading, {})
+    const r0 = queryReadiness(cascading, {})
     expect(r0.ready).toBe(false)
     if (!r0.ready && Option.isSome(r0.missing)) {
       expect(r0.missing.value.map(Path.format)).toEqual(['params.countryId', 'params.regionId'])
     }
 
-    const r1 = Graph.queryReadiness(cascading, { params: { countryId: 'US' } })
+    const r1 = queryReadiness(cascading, { params: { countryId: 'US' } })
     expect(r1.ready).toBe(false)
     if (!r1.ready && Option.isSome(r1.missing)) {
       expect(r1.missing.value.map(Path.format)).toEqual(['params.regionId'])
     }
 
-    const r2 = Graph.queryReadiness(cascading, {
+    const r2 = queryReadiness(cascading, {
       params: { countryId: 'US', regionId: 'CA' },
     })
     expect(r2.ready).toBe(true)
@@ -217,7 +218,7 @@ describe('metakit/graph', () => {
     const shortCircuit = Expr.in({ row: CityRow, params: QueryParams }, ({ row, params }) =>
       Expr.any(Eq.is(params.all, true), Eq.is(row.countryId, params.countryId)),
     )
-    const rShort = Graph.queryReadiness(shortCircuit, { params: { all: true } })
+    const rShort = queryReadiness(shortCircuit, { params: { all: true } })
     expect(rShort.ready).toBe(true)
 
     // Unbounded Opaque is never ready
@@ -225,14 +226,14 @@ describe('metakit/graph', () => {
       { name: 'dyn' },
       () => true,
     )
-    const rOpaque = Graph.queryReadiness(opaqueQuery, {})
+    const rOpaque = queryReadiness(opaqueQuery, {})
     expect(rOpaque.ready).toBe(false)
     if (!rOpaque.ready) {
       expect(Option.isNone(rOpaque.missing)).toBe(true)
     }
   })
 
-  describe('Graph.queryReadiness and what SQL can lower', () => {
+  describe('queryReadiness and what SQL can lower', () => {
     const Row = Schema.Struct({ id: Schema.String, rank: Schema.Int })
     const Params = Schema.Struct({ floor: Schema.Finite })
 
@@ -240,7 +241,7 @@ describe('metakit/graph', () => {
       const custom = Expr.in({ row: Row }, ({ row }) =>
         Expr.opaque({ name: 'custom', reads: [row.id] }, () => true),
       )
-      const readiness = Graph.queryReadiness(custom, {})
+      const readiness = queryReadiness(custom, {})
       expect(readiness).toEqual({
         ready: false,
         missing: Option.some([]),
@@ -254,9 +255,9 @@ describe('metakit/graph', () => {
       const above = Expr.in({ row: Row, params: Params }, ({ row, params }) =>
         Ord.gt(row.rank, params.floor),
       )
-      const whole = Graph.queryReadiness(above, { params: { floor: 2 } })
+      const whole = queryReadiness(above, { params: { floor: 2 } })
       expect(whole.ready).toBe(true)
-      const fraction = Graph.queryReadiness(above, { params: { floor: 2.5 } })
+      const fraction = queryReadiness(above, { params: { floor: 2.5 } })
       expect(!fraction.ready && fraction.unsupported).toEqual(
         Option.some(
           'a fraction beside an integer column: declare the column a non-integer number, or scale the constant to an integer',
@@ -267,7 +268,7 @@ describe('metakit/graph', () => {
 
     it('reads every path as a column under an empty row prefix, as the SQL lowering does', () => {
       const bare = Ord.gt(Path.from(Row).rank, 1)
-      expect(Graph.queryReadiness(bare, {}, { rowPrefix: [] }).ready).toBe(true)
+      expect(queryReadiness(bare, {}, { rowPrefix: [] }).ready).toBe(true)
       expect(Result.getOrThrow(Sql.toWhere(bare, { rowPrefix: [] })).text).toBe('("rank" > $1)')
     })
 
@@ -283,21 +284,21 @@ describe('metakit/graph', () => {
         ahead(row.rank, params.floor),
       )
       const bound = { params: { floor: 1 } }
-      expect(Graph.queryReadiness(filter, bound).ready).toBe(true)
-      const missing = Graph.queryReadiness(filter, {}, { prepare: Sql.toWhere })
+      expect(queryReadiness(filter, bound).ready).toBe(true)
+      const missing = queryReadiness(filter, {}, { prepare: Sql.toWhere })
       expect(missing).toMatchObject({
         ready: false,
         missing: Option.some([['params', 'floor']]),
         unsupported: Option.none(),
       })
-      const unsupported = Graph.queryReadiness(filter, bound, { prepare: Sql.toWhere })
+      const unsupported = queryReadiness(filter, bound, { prepare: Sql.toWhere })
       expect(unsupported).toMatchObject({
         ready: false,
         missing: Option.some([]),
         unsupported: Option.some(expect.stringContaining('test.ahead@1')),
       })
       expect(
-        Graph.queryReadiness(filter, bound, {
+        queryReadiness(filter, bound, {
           prepare: residual =>
             Sql.toWhere(residual, {
               dialect: 'sqlite',
@@ -316,7 +317,7 @@ describe('metakit/graph', () => {
       const filter = Expr.in({ row: Row }, ({ row }) =>
         Relation.any(row, children, child => Num.gt(child.rank, 0)),
       )
-      const noMapping = Graph.queryReadiness(
+      const noMapping = queryReadiness(
         filter,
         {},
         {
@@ -329,7 +330,7 @@ describe('metakit/graph', () => {
         unsupported: Option.some(expect.stringContaining('Child.parentId')),
       })
       expect(
-        Graph.queryReadiness(
+        queryReadiness(
           filter,
           {},
           {
@@ -347,7 +348,7 @@ describe('metakit/graph', () => {
       const above = Expr.in({ row: Row, params: Params }, ({ row, params }) =>
         Ord.gt(row.rank, params.floor),
       )
-      const readiness = Graph.queryReadiness(above, {})
+      const readiness = queryReadiness(above, {})
       expect(readiness).toEqual({
         ready: false,
         missing: Option.some([['params', 'floor']]),
