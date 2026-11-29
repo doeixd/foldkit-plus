@@ -80,5 +80,7 @@ expectTypeOf(kept.families.flags.or).toEqualTypeOf<typeof flagsOr>()
 kept.families.flags.xor
 // @ts-expect-error a family the language lacks
 Language.restrict(Permissions, { flag: { or: flagsOr } })
+// @ts-expect-error the member is filed under its own key
+Language.restrict(Permissions, { flags: { xor: Permissions.families.flags.or } })
 // @ts-expect-error a member of another signature is not a member of the family
 Language.restrict(Permissions, { flags: { or: Num.add } })

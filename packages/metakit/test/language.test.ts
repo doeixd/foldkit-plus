@@ -150,7 +150,7 @@ describe('metakit/language (Phase 9 Bout 9.1)', () => {
   })
 })
 
-describe('Language.restrict takes the language\'s own members', () => {
+describe("Language.restrict takes the language's own members", () => {
   const other = Language.make({ flags: { or: flagsOr } })
 
   it('keeps the named members under the names given', () => {
@@ -161,7 +161,7 @@ describe('Language.restrict takes the language\'s own members', () => {
     expect(only.families.flags.or).toBe(flagsOr)
   })
 
-  it('refuses a member of another language that is not this one\'s', () => {
+  it("refuses a member of another language that is not this one's", () => {
     const stranger = Operation.define({
       id: 'flags.and',
       version: 1,
@@ -173,6 +173,18 @@ describe('Language.restrict takes the language\'s own members', () => {
       // @ts-expect-error a foreign operation is not a member of the family
       Language.restrict(Permissions, { flags: { and: stranger } }),
     ).toThrow(/"flags.and" is not an operation of the language's family "flags"/)
+  })
+
+  it('refuses a member filed under a key other than its own', () => {
+    const two = Language.make({ a: { or: flagsOr, xor: flagsXor } })
+    expect(() =>
+      // @ts-expect-error the member is `or`, not `fee`
+      Language.restrict(two, { a: { fee: two.families.a.or } }),
+    ).toThrow(/"a.fee" is not an operation/)
+    expect(() =>
+      // @ts-expect-error one member under two keys is not a selection
+      Language.restrict(two, { a: { or: two.families.a.or, xor: two.families.a.or } }),
+    ).toThrow(/"a.xor" is not an operation/)
   })
 
   it('refuses a member of a different family of the same language', () => {

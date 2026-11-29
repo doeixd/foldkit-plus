@@ -1,7 +1,7 @@
 import { Eq, Expr, Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
-import { Schema } from 'effect'
+import { Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 
 const add = Operation.define({
@@ -78,4 +78,19 @@ it('Machine.affordances uses reader options to classify its guard', () => {
     disabled: [],
     pending: [],
   })
+})
+
+it('Machine.intent builds from the arm it is given: a child arm is refused by the attached machine', () => {
+  const Add = Transition.make({ state: State, input: Schema.Struct({}), apply: () => [] })
+  const child = Machine.make({ state: State, transitions: { Add } })
+  const attached = Machine.attach(machine, 'cart/', child)
+  const own = Machine.intent(attached.transitions['cart/Add'])
+  const stale = Machine.intent(child.transitions.Add)
+
+  expect(own.message({})).toEqual({ _tag: 'cart/Add', input: {} })
+  expect(Result.isSuccess(attached.dispatch(state, own.message({})))).toBe(true)
+
+  const refused = attached.dispatch(state, stale.message({}))
+  expect(Result.isFailure(refused)).toBe(true)
+  expect(refused).toMatchObject({ failure: { why: { _tag: 'UnknownMessage', tag: 'Add' } } })
 })

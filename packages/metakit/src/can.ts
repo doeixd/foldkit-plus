@@ -50,7 +50,10 @@ export interface Intent<State, Tag extends string, Arm> {
  * The intent of `arm`, taken from a machine's `transitions`: its message is
  * tagged with the arm's `name`, and its `can` checks the guard against the
  * values you give it, using `options` for custom operation implementations
- * and the rewrite policy.
+ * and the rewrite policy. It checks no membership: for a machine built with
+ * `attach` or `compose`, take the arm from that machine (`attached.transitions['cart/Add']`),
+ * since a message built from the child's arm carries the child's tag and
+ * `dispatch` refuses it as an unknown message.
  */
 export const intent = <
   Arm extends {

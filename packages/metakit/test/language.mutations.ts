@@ -28,8 +28,19 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'if (!own.includes(op)) {',
+        find: 'if (!Object.hasOwn(own, opName) || own[opName] !== op) {',
         replace: 'if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Language.restrict accepts a member under any key of its family',
+    edits: [
+      {
+        file: '../src/language.ts',
+        find: 'if (!Object.hasOwn(own, opName) || own[opName] !== op) {',
+        replace: 'if (!Object.values(own).includes(op)) {',
       },
     ],
     tests,
@@ -39,8 +50,9 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'const own = Object.values(language.families[familyName]!)',
-        replace: 'const own = language.operations',
+        find: 'const own = language.families[familyName] as Record<string, AnyOperation>',
+        replace:
+          'const own = Object.assign({}, ...Object.values(language.families)) as Record<string, AnyOperation>',
       },
     ],
     tests,

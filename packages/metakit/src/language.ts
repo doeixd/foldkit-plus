@@ -206,11 +206,13 @@ export const compose = <A extends FamilyMap, B extends FamilyMap>(
 
 /** The members `Language.restrict` keeps: per family, a record of that family's own operations. */
 export type FamilySelection<F extends FamilyMap> = {
-  readonly [K in keyof F]?: Readonly<Record<string, F[K][keyof F[K]]>>
+  readonly [K in keyof F]?: { readonly [O in keyof F[K]]?: F[K][O] }
 }
 
 type RestrictedFamilies<F extends FamilyMap, S extends FamilySelection<F>> = {
-  readonly [K in keyof S & keyof F]: Exclude<S[K], undefined>
+  readonly [K in keyof S & keyof F]: {
+    readonly [O in keyof NonNullable<S[K]> & keyof F[K]]: F[K][O]
+  }
 }
 
 /** A selection that names a family `F` does not have is an error at that key. */
@@ -238,11 +240,11 @@ export const restrict = <F extends FamilyMap, const S extends FamilySelection<F>
     if (!Object.hasOwn(language.families, familyName)) {
       throw new Error(`[metakit/language] restrict: unknown family "${familyName}"`)
     }
-    const own = Object.values(language.families[familyName]!)
+    const own = language.families[familyName] as Record<string, AnyOperation>
     const subset: Record<string, AnyOperation> = {}
     for (const opName of Object.keys(picked)) {
       const op = picked[opName]!
-      if (!own.includes(op)) {
+      if (!Object.hasOwn(own, opName) || own[opName] !== op) {
         throw new Error(
           `[metakit/language] restrict: "${familyName}.${opName}" is not an operation of the language's family "${familyName}"`,
         )

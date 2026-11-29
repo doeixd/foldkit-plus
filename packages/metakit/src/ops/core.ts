@@ -52,15 +52,29 @@ export const isExpr = (value: unknown): value is Expr<never, unknown> =>
   typeof value === 'object' && value !== null && ExprTypeId in value
 
 /** A value outside MetaKit's value domain, which no reader can hold: a bigint, a symbol, a function or an object that is neither an array nor plain (a `Date`, a `Map`, a class instance), at any depth. */
-const outsideDomain = (value: unknown): boolean => {
+const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set()): boolean => {
   if (typeof value === 'bigint' || typeof value === 'symbol' || typeof value === 'function') {
     return true
   }
   if (typeof value !== 'object' || value === null) return false
-  if (Array.isArray(value)) return value.some(outsideDomain)
-  const prototype = Object.getPrototypeOf(value)
-  if (prototype !== Object.prototype && prototype !== null) return true
-  return Object.values(value).some(outsideDomain)
+  if (ancestors.has(value)) {
+    throw new Error(
+      '[metakit] a literal must not contain itself: a cyclic object has no finite value',
+    )
+  }
+  const isArray = Array.isArray(value)
+  if (!isArray) {
+    const prototype = Object.getPrototypeOf(value)
+    if (prototype !== Object.prototype && prototype !== null) return true
+  }
+  const inside = new Set(ancestors).add(value)
+  // Descriptors, not reads: an accessor is outside the domain and is never run; a symbol key holds no value a reader reaches.
+  return Reflect.ownKeys(value).some(key => {
+    if (isArray && key === 'length') return false
+    if (typeof key === 'symbol') return true
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)!
+    return !('value' in descriptor) || outsideDomain(descriptor.value, inside)
+  })
 }
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
