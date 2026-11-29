@@ -426,7 +426,6 @@ const allowlist = [
   'sqlLowering.ts → ops/kind.ts: maxAbsOfAst', // B4 · term facts
   'sqlLowering.ts → ops/kind.ts: present', // B4 · term facts
   'sqlLowering.ts → ops/mulScaled.ts: isShift', // B4 · operator helpers
-  'temporal.ts → globalThis: sharedKey', // W3 step 6 · temporal registry
   'transition.ts → <module state>: acceptors', // B3(e) · Schema acceptor cache
   'transitionCommutes.ts → abstract/fields.ts: SAFE', // B4 · row 33
   'transitionCommutes.ts → ops/kind.ts: cannotRefuse', // B4 · term facts

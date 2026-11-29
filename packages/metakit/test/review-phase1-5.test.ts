@@ -61,27 +61,30 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     expect(Number.isFinite(z.diffBound(1, 2))).toBe(true)
   })
 
-  it('M1: Temporal.registry.report keeps an obligation open if a later walk is Broken', () => {
-    const reg = Temporal.makeRegistry()
+  it('M1: Temporal.report keeps an obligation open if a later walk is Broken', () => {
     const scope = { owner: 'Test', where: 'test:1' }
-    reg.declare(scope, [Temporal.obligation({ name: 'op', over: ['s'], shows: 'check' })])
-    reg.record(scope, { obligation: 'op', result: Temporal.WalkResult.Held({ seed: 1, runs: 5 }) })
-    reg.record(scope, {
-      obligation: 'op',
-      result: Temporal.WalkResult.Broken({
-        seed: 2,
-        interleaving: ['a'],
-        minimal: ['a'],
-        reason: 'failed',
-      }),
+    const evidence = Temporal.evidence(scope, {
+      owed: [Temporal.obligation({ name: 'op', over: ['s'], shows: 'check' })],
+      discharges: [
+        { obligation: 'op', result: Temporal.WalkResult.Held({ seed: 1, runs: 5 }) },
+        {
+          obligation: 'op',
+          result: Temporal.WalkResult.Broken({
+            seed: 2,
+            interleaving: ['a'],
+            minimal: ['a'],
+            reason: 'failed',
+          }),
+        },
+      ],
     })
-    const report = reg.report()
+    const report = Temporal.report(evidence)
     expect(report.ok).toBe(false)
     expect(report.discharged).toHaveLength(0)
     expect(report.open).toHaveLength(1)
   })
 
-  it('M2: walk and walkPair reject runs <= 0, and registry.decide does not overwrite a refuted decision', () => {
+  it('M2: walk and walkPair reject runs <= 0, and a refuted decision cannot be decided again', () => {
     expect(() =>
       Temporal.walk(
         {
@@ -105,26 +108,39 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     })
     expect(() => Pairs.walkPair(M, ['Inc', 'Inc'], { runs: 0 })).toThrow(/positive integer/)
 
-    const reg = Temporal.makeRegistry()
     const scope = { owner: 'M', where: 'test:2' }
-    reg.decide(scope, {
-      name: 'a / b',
-      reason: 'claimed',
-      checked: Temporal.WalkResult.Broken({
-        seed: 1,
-        interleaving: ['a', 'b'],
-        minimal: ['a', 'b'],
-        reason: 'differed',
-      }),
+    const refuted = Temporal.evidence(scope, {
+      owed: [],
+      decided: [
+        {
+          name: 'a / b',
+          reason: 'claimed',
+          checked: Temporal.WalkResult.Broken({
+            seed: 1,
+            interleaving: ['a', 'b'],
+            minimal: ['a', 'b'],
+            reason: 'differed',
+          }),
+        },
+      ],
     })
-    reg.decide(scope, {
-      name: 'a / b',
-      reason: 'claimed',
-      checked: Temporal.WalkResult.Held({ seed: 2, runs: 10 }),
-    })
-    const report = reg.report()
+    const heldAgain = Temporal.evidence(
+      { owner: 'M', where: 'test:3' },
+      {
+        owed: [],
+        decided: [
+          {
+            name: 'a / b',
+            reason: 'claimed',
+            checked: Temporal.WalkResult.Held({ seed: 2, runs: 10 }),
+          },
+        ],
+      },
+    )
+    const report = Temporal.report(refuted)
     expect(report.ok).toBe(false)
     expect(report.refuted).toHaveLength(1)
+    expect(() => Temporal.report(refuted, heldAgain)).toThrow('M declares "a / b"')
   })
 
   it('L1: eq.in / eq.among with a non-array second arg is not marked cannotRefuse', () => {

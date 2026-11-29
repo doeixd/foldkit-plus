@@ -1,8 +1,7 @@
 /**
  * What the register that breaks ties between two sets of one field owes
- * (`lww.ts`), declared in the shared registry (`@doeixd/metakit/temporal`) and
- * discharged by a seeded walk of two replicas (`convergence.walks.ts`). The
- * repository's obligations test imports this file and fails while it is open.
+ * (`lww.ts`), as evidence (`@doeixd/metakit/temporal`), discharged by a
+ * seeded walk of two replicas (`convergence.walks.ts`). The repository's obligations test imports this file and fails while it is open.
  * What each application's durable Messages owe, read from its declaration, is
  * in that application's own `test/sync.obligations.ts`.
  */
@@ -18,10 +17,11 @@ export const owed = Temporal.obligation({
   over: ['set', 'set'],
 })
 
-Temporal.registry.declare(scope, [owed])
-
 export const result = await tieBreak()
 
-Temporal.registry.record(scope, { obligation: owed.name, result })
+export const evidence = Temporal.evidence(scope, {
+  owed: [owed],
+  discharges: [{ obligation: owed.name, result }],
+})
 
-export const report = Temporal.registry.report()
+export const report = Temporal.report(evidence)

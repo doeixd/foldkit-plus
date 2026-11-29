@@ -545,11 +545,11 @@ Entry source [src/pairs.ts](../src/pairs.ts).
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
 | `Pair` | Standard library | records the verdict for two overlapping transitions | 0 | No | Yes, from transition tags and a commute Verdict |
-| `SettleOptions` | Standard library | configures a registry scope, sampling and foreign bindings | 0 | No | Yes, from Temporal scope, registry and walk options |
-| `declare` | Standard library | registers overlapping pairs as decisions or open obligations | 0 | Yes, writes to the supplied or shared Temporal registry | Yes, from pairs, owed and Temporal registration |
+| `SettleOptions` | Standard library | configures an evidence scope and sampling | 0 | No | Yes, from Temporal scope and walk options |
+| `declare` | Standard library | gives overlapping pairs as evidence of decisions and open obligations | 0 | No | Yes, from pairs, owed and Temporal.evidence |
 | `owed` | Standard library | turns undecided overlapping pairs into walk obligations | 0 | No | Yes, filters pairs and constructs obligations |
 | `pairs` | Standard library | finds overlapping transition pairs and their commutation verdicts | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from footprints and Transition.commutes |
-| `settle` | Standard library | registers and walks pairs and records the resulting evidence | 0 | Yes, records obligations, decisions and discharges in a Temporal registry | Yes, from declare, walkPair and Temporal.discharge |
+| `settle` | Standard library | walks every overlapping pair and gives the walks as evidence | 0 | No | Yes, from pairs, walkPair and Temporal.evidence |
 | `walkPair` | Standard library | compares both transition orders on deterministic sampled states | 0 | No | Yes, from generation, Transition.step and outcome comparison |
 
 ## `@doeixd/metakit/policy`
@@ -714,12 +714,12 @@ Entry source [src/temporal.ts](../src/temporal.ts).
 | `DischargedObligation` | Standard library | joins a scoped obligation to its discharge | 0 | No | Yes, record of Scope, WalkObligation and Discharge |
 | `EffectScenario` | Standard library | declares an Effect-scoped world and steps for each walk | 0 | No | Yes, from EffectStep and scoped Effect lifecycle and checks |
 | `EffectStep` | Standard library | declares a named Effect step and prerequisites | 0 | No | Yes, from step name, dependencies and an Effect callback |
-| `ObligationReport` | Standard library | summarizes scoped open, discharged and decided items | 0 | No | Yes, from a Registry's obligation, evidence and decision records |
+| `Evidence` | Standard library | holds one owner's obligations, walks and decisions as plain data | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, record of Scope, WalkObligation, Discharge and decisions |
+| `ObligationReport` | Standard library | summarizes scoped open, discharged and decided items | 0 | No | Yes, from the obligations, discharges and decisions of Evidence |
 | `OpenObligation` | Standard library | records why an obligation remains open | 0 | No | Yes, record of Scope, WalkObligation and reason |
 | `OrderCoverage` | Standard library | labels whether an ordering was observed, forbidden or missed | 0 | No | No, evidence vocabulary |
 | `PairCoverage` | Standard library | records matched step occurrences and evidence for both orders | 0 | No | Yes, from matched steps and OrderCoverage |
 | `Protocol` | Standard library | types factories for obligations and discharges within declared names | 0 | No | Yes, from declared names and the generic obligation/discharge functions |
-| `Registry` | Standard library | specifies mutable collection and reporting of temporal evidence | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | No, temporal evidence registry contract |
 | `Scenario` | Standard library | declares initial state, steps and the invariant checked after each | 0 | No | Yes, from Step definitions and state init/check callbacks |
 | `Scope` | Standard library | identifies the owner and source location of a registration | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | No, authored or inferred evidence provenance |
 | `Step` | Standard library | declares a named state transformation and its ordering constraints | 0 | No | Yes, from step name, dependencies and a state function |
@@ -727,12 +727,12 @@ Entry source [src/temporal.ts](../src/temporal.ts).
 | `WalkOptions` | Standard library | configures the seed and number of walk runs | 0 | No | No, sampling options |
 | `WalkResult` | Standard library | constructs a successful walk report or a replayable failure | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | No, temporal evidence outcome contract |
 | `discharge` | Standard library | walks an obligation and explicitly exercises feasible pair directions | 0 | No | Yes, from Scenario, pair matching, seeded walk and coverage |
+| `evidence` | Standard library | makes one owner's Evidence and refuses a name listed twice or a discharge of a name not owed | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from Scope, the call stack and the account's lists |
 | `generator` | Standard library | turns a seed into a repeatable sequence of random values | 0 | Yes, updates the PRNG state in the returned closure | Yes, from mulberry32 and a closure over its internal seed |
-| `makeRegistry` | Standard library | creates an isolated mutable evidence registry | 0 | Yes, per-registry obligation, discharge and decision maps | Yes, from maps over obligations, evidence and decisions |
 | `obligation` | Standard library | constructs a named walk obligation with order conditions | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | Yes, from the WalkObligation data shape |
 | `obligations` | Standard library | derives walk obligations for overlapping transition footprints | 0 | No | Yes, from machine transitions, names and static read/write overlap |
 | `protocol` | Standard library | binds obligation and discharge helpers to an allowed name set | 0 | No | Yes, from obligation/discharge plus membership validation |
-| `registry` | Standard library | exposes the process-wide evidence registry | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | Yes, globalThis slot and registry maps | Yes, from makeRegistry and shared global storage |
+| `report` | Standard library | reads any number of Evidence values into one report and refuses an owner and name given twice | 0 | No | Yes, from undischarged's walk rules over the given Evidence |
 | `requirements` | Standard library | collects the store capability each declared rule needs | 0 | No | Yes, from declared invariants, transitions and aggregate rules |
 | `undischarged` | Standard library | finds obligations without sufficient evidence | 0 | No | Yes, filters obligations by the discharge results and coverage |
 | `walk` | Standard library | samples valid step orders and shrinks the first failing order | 0 | No | Yes, from seeded ordering, the invariant and repeated execution |

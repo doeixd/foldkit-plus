@@ -207,11 +207,9 @@ describe('walking both orders of a pair', () => {
   })
 })
 
-describe('settling a machine in a registry', () => {
+describe('settling a machine', () => {
   it('discharges each undecided pair by its walk and checks each decided one', () => {
-    const registry = Temporal.makeRegistry()
-    Pairs.settle(Notebook, { owner: 'notebook', registry })
-    const report = registry.report()
+    const report = Temporal.report(Pairs.settle(Notebook, { owner: 'notebook' }))
     expect(report.ok).toBe(true)
     expect(report.open).toEqual([])
     expect(report.discharged.map(({ obligation }) => obligation.name)).toEqual([
@@ -233,9 +231,7 @@ describe('settling a machine in a registry', () => {
   })
 
   it('leaves each undecided pair open until it is walked, naming where it was declared', () => {
-    const registry = Temporal.makeRegistry()
-    Pairs.declare(Notebook, { owner: 'notebook', registry })
-    const report = registry.report()
+    const report = Temporal.report(Pairs.declare(Notebook, { owner: 'notebook' }))
     expect(report.ok).toBe(false)
     expect(report.open.map(({ obligation }) => obligation.name)).toEqual([
       'Bump/Reset',
@@ -248,62 +244,59 @@ describe('settling a machine in a registry', () => {
   })
 
   it('has no pair of a machine decided wrongly', () => {
-    const registry = Temporal.makeRegistry()
-    Pairs.settle(Notebook, { owner: 'notebook', registry })
-    expect(registry.report().refuted).toEqual([])
+    expect(Temporal.report(Pairs.settle(Notebook, { owner: 'notebook' })).refuted).toEqual([])
     expect(['Bump/Bump', 'Reset/Reset'].map(verdictOf)).toEqual([true, true])
   })
 })
 
-describe('the registry', () => {
+describe('the report of evidence', () => {
   const broken = Temporal.WalkResult.Broken({
     seed: 3,
     interleaving: ['A', 'B'],
     minimal: ['A', 'B'],
     reason: 'x',
   })
+  const held = Temporal.WalkResult.Held({ seed: 1, runs: 5 })
   const owed = [Temporal.obligation({ name: 'A/B', shows: 'order', over: ['A', 'B'] })]
+  const at = { owner: 'p', where: 'p.ts:1' }
 
-  it('keeps an obligation open while any ordinary walk broke, whatever a later walk held', () => {
-    const registry = Temporal.makeRegistry()
-    registry.declare({ owner: 'p', where: 'p.ts:1' }, owed)
-    registry.record({ owner: 'p' }, { obligation: 'A/B', result: broken })
-    expect(registry.report().open[0]?.why).toBe('broke at seed 3 in the order A, B: x')
-    registry.record(
-      { owner: 'p' },
-      { obligation: 'A/B', result: Temporal.WalkResult.Held({ seed: 1, runs: 5 }) },
-    )
-    expect(registry.report().ok).toBe(false)
-    expect(registry.report().open[0]?.why).toBe('broke at seed 3 in the order A, B: x')
+  it('keeps an obligation open while any ordinary walk broke, whatever another walk held', () => {
+    for (const discharges of [
+      [{ obligation: 'A/B' as const, result: broken }],
+      [
+        { obligation: 'A/B' as const, result: broken },
+        { obligation: 'A/B' as const, result: held },
+      ],
+    ]) {
+      const report = Temporal.report(Temporal.evidence(at, { owed, discharges }))
+      expect(report.ok).toBe(false)
+      expect(report.open[0]?.why).toBe('broke at seed 3 in the order A, B: x')
+    }
   })
 
   it('closes a pair whose walk answered that the order matters', () => {
-    const registry = Temporal.makeRegistry()
-    registry.declare({ owner: 'p', where: 'p.ts:1' }, owed)
-    registry.record({ owner: 'p' }, { obligation: 'A/B', result: broken, answer: 'order-matters' })
-    expect(registry.report().ok).toBe(true)
+    const answered = Temporal.evidence(at, {
+      owed,
+      discharges: [{ obligation: 'A/B', result: broken, answer: 'order-matters' }],
+    })
+    expect(Temporal.report(answered).ok).toBe(true)
   })
 
-  it('refuses a discharge of an obligation nobody declared, and a name declared twice from two places', () => {
-    const registry = Temporal.makeRegistry()
-    registry.declare({ owner: 'p', where: 'p.ts:1' }, owed)
-    expect(() => registry.record({ owner: 'q' }, { obligation: 'A/B', result: broken })).toThrow(
-      'q declared no obligation "A/B"',
+  it('refuses a discharge of an obligation not owed, and a name listed twice', () => {
+    const stray = { owed, discharges: [{ obligation: 'B/A', result: held }] }
+    // @ts-expect-error: a discharge names an obligation the account owes
+    expect(() => Temporal.evidence({ owner: 'q' }, stray)).toThrow('q owes no obligation "B/A"')
+    expect(() => Temporal.evidence(at, { owed: [...owed, ...owed] })).toThrow('p lists "A/B" twice')
+    expect(() => Temporal.evidence(at, { owed, decided: [{ name: 'A/B', reason: 'r' }] })).toThrow(
+      'p lists "A/B" twice',
     )
-    expect(() => registry.declare({ owner: 'p', where: 'p.ts:9' }, owed)).toThrow(
-      'p declares "A/B" at p.ts:1 and again at p.ts:9',
-    )
-    expect(() => registry.declare({ owner: 'p', where: 'p.ts:1' }, owed)).not.toThrow()
   })
 
   it('fails the report for a decided pair a walk refutes', () => {
-    const registry = Temporal.makeRegistry()
-    registry.decide({ owner: 'p', where: 'p.ts:1' }, { name: 'A/B', reason: 'r', checked: broken })
-    expect(registry.report().ok).toBe(false)
-    expect(registry.report().format()).toContain('decided wrongly')
-  })
-
-  it('is one registry for every copy of the module', () => {
-    expect(Temporal.registry).toBe(Reflect.get(globalThis, Symbol.for('metakit/temporal/registry')))
+    const report = Temporal.report(
+      Temporal.evidence(at, { owed: [], decided: [{ name: 'A/B', reason: 'r', checked: broken }] }),
+    )
+    expect(report.ok).toBe(false)
+    expect(report.format()).toContain('decided wrongly')
   })
 })

@@ -162,8 +162,8 @@ Entity's invariants and answers a report; `laws` prints that report as
 `Laws.show` writes it, so a person or an agent can read it without a test
 run. The export is a `LawReport` (what `Laws.check` returns), or the
 `{ writes }` that `Laws.check` takes; `examples/writes/src/laws.ts` exports
-the first. It can also be the report of obligations that `@doeixd/metakit/temporal`
-keeps (`Temporal.registry.report()`): `laws` then prints the obligations still
+the first. It can also be a report of obligations that `@doeixd/metakit/temporal`
+makes from evidence (`Temporal.report(evidence)`): `laws` then prints the obligations still
 open with where each was declared, those a walk discharged, and the pairs of
 transitions decided without a test with the rule that decided each.
 Findings and open obligations are the report's content: a report that holds

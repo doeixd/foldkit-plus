@@ -14,8 +14,8 @@
  * (the replica drops an operation it holds committed, and the journal commits
  * an id once) unless the Message also commutes with every durable Message.
  *
- * `settleConvergence` declares what is owed in the registry of `@doeixd/metakit/temporal` and
- * runs the walks the caller supplies: the walks need the application's
+ * `settleConvergence` runs the walks the caller supplies and returns what is
+ * owed and shown as `@doeixd/metakit/temporal` evidence: the walks need the application's
  * replica and journal, which this module does not know. Development and test
  * only; no page imports it.
  */
@@ -101,8 +101,6 @@ export interface PairWalk {
 }
 
 export interface SettleOptions<Tag extends string> extends Temporal.Scope {
-  /** The registry the obligations go into: the shared one unless given. */
-  readonly registry?: Temporal.Registry
   /**
    * The two-replica walk of one pair, both orders. `rebase` says what the
    * declaration claims: for `never` the walk must find one document whichever
@@ -114,8 +112,8 @@ export interface SettleOptions<Tag extends string> extends Temporal.Scope {
 }
 
 /**
- * Declare what `convergence` owes and discharge it with the walks given. A
- * pair that `never` rebases is a decision checked by its walk, refuted if the
+ * What `convergence` owes, discharged with the walks given, as evidence for
+ * `Temporal.report`. A pair that `never` rebases is a decision checked by its walk, refuted if the
  * order changed the document. A pair that `possible` rebases is an obligation
  * a walk that converged discharges, answering `order-matters` where the two
  * orders left different documents on replicas that still agreed. A walk that
@@ -130,11 +128,10 @@ export const settleConvergence = async <
   machine: Machine<State, Transitions>,
   tags: ReadonlyArray<Tag>,
   options: SettleOptions<Tag>,
-): Promise<Convergence<Tag>> => {
-  const registry = options.registry ?? Temporal.registry
+): Promise<Temporal.Evidence> => {
   const read = convergence(machine, tags)
   const rebasing = (pair: RebasePair<Tag>) => `rebase ${pair.name}`
-  registry.declare(options, [
+  const owed = [
     ...read.pairs
       .filter(({ rebase }) => rebase === 'possible')
       .map(pair =>
@@ -151,11 +148,13 @@ export const settleConvergence = async <
         over: [tag],
       }),
     ),
-  ])
+  ]
+  const discharges: Array<Temporal.Discharge> = []
+  const decided: Array<{ name: string; reason: string; checked: Temporal.WalkResult }> = []
   for (const pair of read.pairs) {
     const { result, orderMatters } = await options.walkPair(pair.over, pair.rebase)
     if (pair.rebase === 'possible') {
-      registry.record(options, {
+      discharges.push({
         obligation: rebasing(pair),
         result,
         // Only a walk whose replicas converged answers; `Broken` is a divergence and stays open.
@@ -164,7 +163,7 @@ export const settleConvergence = async <
           : {}),
       })
     } else {
-      registry.decide(options, {
+      decided.push({
         name: rebasing(pair),
         reason: pair.why,
         // A decided pair whose two orders differ is a wrong decision, whatever the walk's own verdict.
@@ -181,10 +180,10 @@ export const settleConvergence = async <
     }
   }
   for (const { tag, copy } of read.redelivery) {
-    registry.record(options, {
+    discharges.push({
       obligation: `redelivery ${tag}`,
       result: await options.walkRedelivery(tag, copy),
     })
   }
-  return read
+  return Temporal.evidence(options, { owed, discharges, decided })
 }

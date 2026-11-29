@@ -4,7 +4,31 @@ const mutation = (name: string, find: string, replace: string) => ({
   tests: ['packages/metakit/test/solver-backend.test.ts'],
 })
 
+const copies = ['packages/metakit/test/prove-copies.test.ts']
+
 export default [
+  {
+    name: 'another copy’s backend is trusted as tier z3 by the name it gives itself',
+    edits: [
+      {
+        file: '../src/prove/solve.ts',
+        find: "backend === z3Backend ? 'z3' : 'solver'",
+        replace: "backend.name === 'z3' ? 'z3' : 'solver'",
+      },
+    ],
+    tests: copies,
+  },
+  {
+    name: 'Z3 is loaded and initialized again for every solve',
+    edits: [
+      {
+        file: '../src/prove/solve.ts',
+        find: 'if (Option.isSome(loadedZ3)) return loadedZ3.value',
+        replace: '',
+      },
+    ],
+    tests: copies,
+  },
   mutation(
     'the prover ignores the injected solver backend',
     'const backend = yield* Solver',

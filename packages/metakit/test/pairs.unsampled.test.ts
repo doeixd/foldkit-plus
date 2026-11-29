@@ -24,9 +24,7 @@ const Titled = Machine.make({ state: State, transitions: { Retitle } })
 
 describe('settling a pair whose walk sampled no state', () => {
   it('leaves the pair open instead of recording that the order matters', () => {
-    const registry = Temporal.makeRegistry()
-    Pairs.settle(Titled, { owner: 'titled', registry })
-    const report = registry.report()
+    const report = Temporal.report(Pairs.settle(Titled, { owner: 'titled' }))
     expect(report.open.map(({ obligation }) => obligation.name)).toEqual(['Retitle/Retitle'])
     expect(report.discharged).toEqual([])
     expect(report.ok).toBe(false)

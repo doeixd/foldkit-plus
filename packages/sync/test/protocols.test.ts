@@ -1,4 +1,3 @@
-import * as Temporal from '@doeixd/metakit/temporal'
 import { describe, expect, it } from 'vitest'
 import { report, results } from './protocols.obligations.js'
 
@@ -16,6 +15,6 @@ describe('the walks that discharge Sync’s obligations', () => {
         .map(({ obligation }) => obligation.name)
         .sort(),
     ).toEqual(['reconnect', 'server-reset', 'tab-writers-cas', 'two-tabs-settle'])
-    expect(Temporal.registry.report().ok).toBe(true)
+    expect(report.ok).toBe(true)
   })
 })

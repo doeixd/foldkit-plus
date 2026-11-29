@@ -412,12 +412,14 @@ describe('discharging obligations', () => {
       reverse: 'causally-forbidden',
     })
     expect(Temporal.undischarged([pair], [evidence])).toEqual([pair])
-    const registry = Temporal.makeRegistry()
-    const scope = { owner: 'Bank', where: 'fixture' }
-    registry.declare(scope, [pair])
-    registry.record(scope, evidence)
-    expect(registry.report().ok).toBe(false)
-    expect(registry.report().format()).toContain('B before A: causally-forbidden')
+    const report = Temporal.report(
+      Temporal.evidence(
+        { owner: 'Bank', where: 'fixture' },
+        { owed: [pair], discharges: [evidence] },
+      ),
+    )
+    expect(report.ok).toBe(false)
+    expect(report.format()).toContain('B before A: causally-forbidden')
   })
 
   it('finds and replays a counterexample in the reverse direction before random sampling', () => {

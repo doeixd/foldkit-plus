@@ -832,10 +832,11 @@ writes is idempotent (`Transition.idempotent`: a `set` from the input, an
 twice, so the operation's id removes the copy); a copy arriving later after another
 write still relies on id deduplication unless the Message also commutes with every
 durable Message. The answers say what the
-declaration lets a rebase do; they run nothing. `settleConvergence(machine,
-tags, { owner, walkPair, walkRedelivery })` files each `possible` pair and each
-copy as an obligation of `@doeixd/metakit/temporal`, and discharges them with the
-two-replica walks you give it. `examples/todo-app/test/sync.convergence.ts` is
+declaration lets a rebase do; they run nothing. `await settleConvergence(machine,
+tags, { owner, walkPair, walkRedelivery })` makes each `possible` pair and each
+copy an obligation, discharges them with the two-replica walks you give it, and
+returns the result as evidence: `Temporal.report(evidence)` from
+`@doeixd/metakit/temporal` lists what is still open. `examples/todo-app/test/sync.convergence.ts` is
 one, over the real replica and journal.
 
 ### Stamp what only the commit decides

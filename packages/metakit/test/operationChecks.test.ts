@@ -303,21 +303,19 @@ describe('checkOperation and lawObligations (Phase 4 bout 4.6)', () => {
     })
     const machine = Machine.make({ state: State, transitions: { Grant, Toggle } })
 
-    const reg = Temporal.makeRegistry()
     const scope = { owner: 'permissions', where: 'operationChecks.test.ts:1' }
     const owed = Conformance.lawObligations(machine, [impls])
     expect(owed.map(o => o.name)).toContain('law:flags.or@1/commutative/page')
     expect(owed.map(o => o.name)).toContain('law:flags.xor@1/invertible/page')
-    reg.declare(scope, owed)
     // Open until checked.
-    expect(reg.report().ok).toBe(false)
+    expect(Temporal.report(Temporal.evidence(scope, { owed })).ok).toBe(false)
 
-    for (const op of [flagsOr, flagsXor]) {
-      const report = Conformance.checkOperation(op, impls)
-      for (const d of report.discharges) reg.record(scope, d)
-    }
-    expect(reg.report().ok).toBe(true)
-    expect(reg.report().open).toEqual([])
+    const discharges = [flagsOr, flagsXor].flatMap(
+      op => Conformance.checkOperation(op, impls).discharges,
+    )
+    const report = Temporal.report(Temporal.evidence(scope, { owed, discharges }))
+    expect(report.ok).toBe(true)
+    expect(report.open).toEqual([])
   })
 
   it('runs SQL parity runners over recorded calls and reports mismatches', () => {

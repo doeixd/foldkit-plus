@@ -48,15 +48,4 @@ export default [
     ],
     tests,
   },
-  {
-    name: 'declaring an obligation does not clear the evidence',
-    edits: [
-      {
-        file: '../src/temporal.ts',
-        find: '        shown.delete(key)\n',
-        replace: '',
-      },
-    ],
-    tests,
-  },
 ]

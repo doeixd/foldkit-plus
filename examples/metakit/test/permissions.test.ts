@@ -26,21 +26,20 @@ import {
 
 describe('examples/metakit permissions (checked custom algebras)', () => {
   it('checks all 4 operations in memory and discharges every reachable obligation', () => {
-    const reg = Temporal.makeRegistry()
     const scope = { owner: 'permissions', where: 'examples/metakit/test/permissions.test.ts:1' }
     const owed = Conformance.lawObligations(PermissionsMachine, [pageImplementations])
-    reg.declare(scope, owed)
-    expect(reg.report().ok).toBe(false)
+    expect(Temporal.report(Temporal.evidence(scope, { owed })).ok).toBe(false)
 
-    for (const op of [flagsOr, flagsXor, flagsAndNot, flagsClamp]) {
+    const discharges = [flagsOr, flagsXor, flagsAndNot, flagsClamp].flatMap(op => {
       const report = Conformance.checkOperation(op, pageImplementations)
       expect(report.failures).toEqual([])
       expect(report.ok).toBe(true)
-      for (const discharge of report.discharges) reg.record(scope, discharge)
-    }
+      return report.discharges
+    })
 
-    expect(reg.report().ok).toBe(true)
-    expect(reg.report().open).toEqual([])
+    const report = Temporal.report(Temporal.evidence(scope, { owed, discharges }))
+    expect(report.ok).toBe(true)
+    expect(report.open).toEqual([])
   })
 
   it('proves SQLite and PGlite parity against memory for flagsOr, flagsXor, flagsAndNot, and flagsClamp', async () => {

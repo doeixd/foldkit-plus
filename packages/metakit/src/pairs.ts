@@ -6,9 +6,9 @@
  * `pairs` says which rule decided it; `Unknown` is an obligation of the kind
  * `walk`. `walkPair` runs both orders from states and inputs generated from
  * the machine's Schemas and compares what they leave: the state, the records
- * emitted, and which of the two steps were refused. `settle` declares a
- * machine's pairs in a registry and walks them all: the pairs `commutes`
- * decided too, so a rule that decides wrongly turns a walk red.
+ * emitted, and which of the two steps were refused. `settle` walks all of a
+ * machine's pairs and returns them as `Temporal.Evidence`: the pairs
+ * `commutes` decided too, so a rule that decides wrongly turns a walk red.
  *
  * It is a development and test tool: it carries the checker and the
  * generators, and no page imports it. The pairs come from the machine's own
@@ -318,10 +318,8 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
 /** Why a walk that drew no state is `Broken`: it ran no case, so it answers nothing about the order. */
 const unsampled = 'no state was sampled for this pair'
 
-/** What a machine's pairs ask of the registry that holds them. */
+/** Whose pairs they are, and how hard to walk them. */
 export interface SettleOptions extends Temporal.Scope {
-  /** The registry the pairs go into: the shared one unless given. */
-  readonly registry?: Temporal.Registry
   /** The first seed of every walk. `1` unless given. */
   readonly seed?: number
   /** How many cases a walk of an undecided pair tries. `100` unless given. */
@@ -331,51 +329,55 @@ export interface SettleOptions extends Temporal.Scope {
 }
 
 /**
- * Declare `machine`'s pairs in a registry without walking any: each `Unknown`
- * pair is an obligation, open until a walk covers it, and each `True` pair is
- * recorded with the rule that decided it.
+ * `machine`'s pairs as evidence with no walk: each `Unknown` pair is an
+ * obligation, open until a walk covers it, and each `True` pair is decided by
+ * the rule that decided it.
  */
 export const declare = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
-  options: SettleOptions,
-): void => {
-  const target = options.registry ?? Temporal.registry
-  target.declare(options, owed(machine))
-  for (const pair of pairs(machine)) {
-    if (Verdict.isTrue(pair.verdict)) target.decide(options, { name: pair.name, reason: pair.why })
-  }
-}
+  scope: Temporal.Scope,
+): Temporal.Evidence =>
+  Temporal.evidence(scope, {
+    owed: owed(machine),
+    decided: pairs(machine)
+      .filter(({ verdict }) => Verdict.isTrue(verdict))
+      .map(({ name, why }) => ({ name, reason: why })),
+  })
 
 /**
- * `declare`, then walk every pair. An `Unknown` pair is discharged by its walk
- * when it sampled a state: held, the pair commutes over the cases tried;
- * broken, the order matters and the discharge carries a seed and the case. A
- * walk that sampled no state discharges nothing and the pair stays open. A `True` pair
- * is walked too, and a walk that breaks is a decision the report refutes.
+ * `machine`'s pairs as evidence, every pair walked. An `Unknown` pair is
+ * discharged by its walk when it sampled a state: held, the pair commutes over
+ * the cases tried; broken, the order matters and the discharge carries a seed
+ * and the case. A walk that sampled no state discharges nothing and the pair
+ * stays open. A `True` pair is walked too, and a walk that breaks is a
+ * decision the report refutes.
  */
 export const settle = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options: SettleOptions,
-): void => {
-  const target = options.registry ?? Temporal.registry
-  declare(machine, options)
+): Temporal.Evidence => {
   const walking = { seed: options.seed ?? 1 }
-  for (const pair of pairs(machine)) {
-    if (Verdict.isTrue(pair.verdict)) {
-      target.decide(options, {
-        name: pair.name,
-        reason: pair.why,
-        checked: walkPair(machine, pair.over, { ...walking, runs: options.checks ?? 40 }),
-      })
-    } else {
-      const result = walkPair(machine, pair.over, { ...walking, runs: options.runs ?? 100 })
-      // A walk that sampled nothing answers nothing: it stays open.
-      const answers = Temporal.WalkResult.$is('Broken')(result) && result.reason !== unsampled
-      target.record(options, {
-        obligation: pair.name,
-        result,
-        ...(answers ? { answer: 'order-matters' as const } : {}),
-      })
-    }
-  }
+  const all = pairs(machine)
+  return Temporal.evidence(options, {
+    owed: owed(machine),
+    discharges: all
+      .filter(({ verdict }) => !Verdict.isTrue(verdict))
+      .map(({ name, over }) => {
+        const result = walkPair(machine, over, { ...walking, runs: options.runs ?? 100 })
+        // A walk that sampled nothing answers nothing: it stays open.
+        const answers = Temporal.WalkResult.$is('Broken')(result) && result.reason !== unsampled
+        return {
+          obligation: name,
+          result,
+          ...(answers ? { answer: 'order-matters' as const } : {}),
+        }
+      }),
+    decided: all
+      .filter(({ verdict }) => Verdict.isTrue(verdict))
+      .map(({ name, why, over }) => ({
+        name,
+        reason: why,
+        checked: walkPair(machine, over, { ...walking, runs: options.checks ?? 40 }),
+      })),
+  })
 }

@@ -709,7 +709,7 @@ export interface DecidedPair {
   readonly checked: Option.Option<WalkResult>
 }
 
-/** What a registry holds: open and discharged obligations, and the pairs decided without one. */
+/** What some evidence shows: open and discharged obligations, and the pairs decided without a test. */
 export interface ObligationReport {
   readonly open: ReadonlyArray<OpenObligation>
   readonly discharged: ReadonlyArray<DischargedObligation>
@@ -723,21 +723,22 @@ export interface ObligationReport {
 }
 
 /**
- * Everything declared and shown for obligations. A package adds its own:
- * `declare` what it owes, `record` a walk that covers it, `decide` a pair that
- * needs no test. `report` reads them all, whichever package added them.
+ * One owner's account of its obligations, as plain data: what it owes, the
+ * walks that ran for them, and the pairs it decided without a test. Made by
+ * `evidence`; `report` reads any number of them.
  */
-export interface Registry {
-  /** Obligations `scope` owes. Declaring a name again from the same place replaces it; from another place throws. */
-  readonly declare: (scope: Scope, owed: ReadonlyArray<WalkObligation>) => void
-  /** A walk's result for an obligation `scope` declared: throws for a name it did not. */
-  readonly record: (scope: Scope, discharge: Discharge) => void
-  /** A pair of `scope` that needs no test, with the rule that decided it and the walk that checked it. */
-  readonly decide: (
-    scope: Scope,
-    decided: { readonly name: string; readonly reason: string; readonly checked?: WalkResult },
-  ) => void
-  readonly report: () => ObligationReport
+export interface Evidence {
+  readonly owner: string
+  /** `file:line` of the code that made it. */
+  readonly where: string
+  readonly owed: ReadonlyArray<WalkObligation>
+  readonly discharges: ReadonlyArray<Discharge>
+  /** The pairs decided without a test: the rule that decided each, and the walk that checked it if one ran. */
+  readonly decided: ReadonlyArray<{
+    readonly name: string
+    readonly reason: string
+    readonly checked: Option.Option<WalkResult>
+  }>
 }
 
 /** The first frame of the call stack outside metakit itself, as `file:line`. */
@@ -771,22 +772,98 @@ const describeAnswer = (result: WalkResult): string =>
     Broken: ({ seed, reason }) => `seed ${seed}: ${reason}`,
   })
 
-/** An empty registry. Most code wants `registry`, the one every package shares. */
-export const makeRegistry = (): Registry => {
-  const owed = new Map<string, { scope: Required<Scope>; obligation: WalkObligation }>()
-  const shown = new Map<string, Array<Discharge>>()
-  const decided = new Map<string, DecidedPair>()
-  const keyOf = (owner: string, name: string) => `${owner}\u0000${name}`
-  const placed = (scope: Scope): Required<Scope> => ({
+/**
+ * The walks of `account` by the obligation each names. Throws, naming `by`, for
+ * a name the account lists twice (owed or decided) and for a walk of a name it
+ * does not owe.
+ */
+const walksOf = (account: Evidence, by: string): ReadonlyMap<string, ReadonlyArray<Discharge>> => {
+  const listed = new Set<string>()
+  for (const { name } of [...account.owed, ...account.decided]) {
+    if (listed.has(name)) {
+      throw new Error(`[metakit] Temporal.${by}: ${account.owner} lists "${name}" twice`)
+    }
+    listed.add(name)
+  }
+  const walks = new Map<string, Array<Discharge>>(account.owed.map(({ name }) => [name, []]))
+  for (const discharge of account.discharges) {
+    const found = walks.get(discharge.obligation)
+    if (found === undefined) {
+      throw new Error(
+        `[metakit] Temporal.${by}: ${account.owner} owes no obligation "${discharge.obligation}"`,
+      )
+    }
+    found.push(discharge)
+  }
+  return walks
+}
+
+/**
+ * One owner's account of its obligations, as a value: what it `owed`, the
+ * walks that ran for them (`discharges`, any number per obligation) and the
+ * pairs it `decided` without a test. Throws for a name listed twice and for a
+ * discharge of a name `owed` does not list. `where` is read from the call
+ * stack when `scope` leaves it out.
+ */
+export const evidence = <Name extends string, Over extends string>(
+  scope: Scope,
+  account: {
+    readonly owed: ReadonlyArray<WalkObligation<Name, Over>>
+    readonly discharges?: ReadonlyArray<Discharge<NoInfer<Name>>>
+    readonly decided?: ReadonlyArray<{
+      readonly name: string
+      readonly reason: string
+      readonly checked?: WalkResult
+    }>
+  },
+): Evidence => {
+  const made: Evidence = {
     owner: scope.owner,
     where: scope.where ?? callerOf(),
-  })
+    owed: account.owed,
+    discharges: account.discharges ?? [],
+    decided: (account.decided ?? []).map(({ name, reason, checked }) => ({
+      name,
+      reason,
+      checked: Option.fromUndefinedOr(checked),
+    })),
+  }
+  walksOf(made, 'evidence')
+  return made
+}
 
-  const report = (): ObligationReport => {
-    const open: Array<OpenObligation> = []
-    const discharged: Array<DischargedObligation> = []
-    for (const [key, { scope, obligation }] of owed) {
-      const walks = shown.get(key) ?? []
+/**
+ * What `evidence` shows, together: each obligation is open while a walk of it
+ * broke or none closes it, whatever order the walks ran in, and a decided pair
+ * whose check broke is refuted. Throws when two values share an owner and a
+ * name, naming both places. The report reads only what it is given.
+ */
+export const report = (...evidence: ReadonlyArray<Evidence>): ObligationReport => {
+  const placed = new Map<string, string>()
+  const open: Array<OpenObligation> = []
+  const discharged: Array<DischargedObligation> = []
+  const all: Array<DecidedPair> = []
+  for (const account of evidence) {
+    const { owner, where } = account
+    const scope = { owner, where }
+    const claim = (name: string): void => {
+      const key = `${owner}\u0000${name}`
+      const before = placed.get(key)
+      if (before !== undefined) {
+        throw new Error(
+          `[metakit] Temporal.report: ${owner} declares "${name}" at ${before} and again at ${where}`,
+        )
+      }
+      placed.set(key, where)
+    }
+    const shown = walksOf(account, 'report')
+    for (const { name, reason, checked } of account.decided) {
+      claim(name)
+      all.push({ ...scope, name, reason, checked })
+    }
+    for (const obligation of account.owed) {
+      claim(obligation.name)
+      const walks = shown.get(obligation.name) ?? []
       const failure = broke(walks)
       if (failure !== undefined) {
         open.push({ ...scope, obligation, why: describeDischarge(failure) })
@@ -807,112 +884,57 @@ export const makeRegistry = (): Registry => {
         why: last === undefined ? 'no walk has covered it' : describeDischarge(last),
       })
     }
-    const all = [...decided.values()]
-    const refuted = all.filter(
-      ({ checked }) => Option.isSome(checked) && WalkResult.$is('Broken')(checked.value),
-    )
-    const lines = (title: string, rows: ReadonlyArray<string>) =>
-      [`${title} (${rows.length})`, ...rows.map(row => `  ${row}`)].join('\n')
-    return {
-      open,
-      discharged,
-      decided: all,
-      refuted,
-      ok: open.length === 0 && refuted.length === 0,
-      format: () =>
-        [
-          lines(
-            'open',
-            open.map(
-              ({ owner, obligation, where, why }) =>
-                `${owner} ${obligation.name} (declared at ${where}): ${why}`,
-            ),
-          ),
-          lines(
-            'discharged',
-            discharged.map(({ owner, obligation, discharge }) =>
-              discharge.answer === undefined
-                ? `${owner} ${obligation.name}: ${describeDischarge(discharge)}`
-                : `${owner} ${obligation.name}: the order matters (${describeAnswer(discharge.result)})`,
-            ),
-          ),
-          lines(
-            'decided without a test',
-            all.map(({ owner, name, reason, checked }) =>
-              Option.match(checked, {
-                onNone: () => `${owner} ${name}: ${reason}`,
-                onSome: result =>
-                  `${owner} ${name}: ${reason}; checked by a walk that ${describeResult(result)}`,
-              }),
-            ),
-          ),
-          ...(refuted.length === 0
-            ? []
-            : [
-                lines(
-                  'decided wrongly (a walk gave another state in one order)',
-                  refuted.map(({ owner, name, reason }) => `${owner} ${name}: ${reason}`),
-                ),
-              ]),
-        ].join('\n'),
-    }
   }
-
+  const refuted = all.filter(
+    ({ checked }) => Option.isSome(checked) && WalkResult.$is('Broken')(checked.value),
+  )
+  const lines = (title: string, rows: ReadonlyArray<string>) =>
+    [`${title} (${rows.length})`, ...rows.map(row => `  ${row}`)].join('\n')
   return {
-    declare: (scope, obligations) => {
-      const at = placed(scope)
-      for (const obligation of obligations) {
-        const key = keyOf(at.owner, obligation.name)
-        const before = owed.get(key)
-        if (before !== undefined && before.scope.where !== at.where) {
-          throw new Error(
-            `[metakit] Temporal.declare: ${at.owner} declares "${obligation.name}" at ${before.scope.where} and again at ${at.where}`,
-          )
-        }
-        owed.set(key, { scope: at, obligation })
-        shown.delete(key)
-      }
-    },
-    record: (scope, discharge) => {
-      const key = keyOf(scope.owner, discharge.obligation)
-      if (!owed.has(key)) {
-        throw new Error(
-          `[metakit] Temporal.record: ${scope.owner} declared no obligation "${discharge.obligation}"`,
-        )
-      }
-      shown.set(key, [...(shown.get(key) ?? []), discharge])
-    },
-    decide: (scope, { name, reason, checked }) => {
-      const at = placed(scope)
-      const key = keyOf(at.owner, name)
-      const prev = decided.get(key)
-      const nextChecked = Option.fromUndefinedOr(checked)
-      if (
-        prev !== undefined &&
-        Option.isSome(prev.checked) &&
-        WalkResult.$is('Broken')(prev.checked.value) &&
-        !(Option.isSome(nextChecked) && WalkResult.$is('Broken')(nextChecked.value))
-      ) {
-        return
-      }
-      decided.set(key, {
-        ...at,
-        name,
-        reason,
-        checked: nextChecked,
-      })
-    },
-    report,
+    open,
+    discharged,
+    decided: all,
+    refuted,
+    ok: open.length === 0 && refuted.length === 0,
+    format: () =>
+      [
+        lines(
+          'open',
+          open.map(
+            ({ owner, obligation, where, why }) =>
+              `${owner} ${obligation.name} (declared at ${where}): ${why}`,
+          ),
+        ),
+        lines(
+          'discharged',
+          discharged.map(({ owner, obligation, discharge }) =>
+            discharge.answer === undefined
+              ? `${owner} ${obligation.name}: ${describeDischarge(discharge)}`
+              : `${owner} ${obligation.name}: the order matters (${describeAnswer(discharge.result)})`,
+          ),
+        ),
+        lines(
+          'decided without a test',
+          all.map(({ owner, name, reason, checked }) =>
+            Option.match(checked, {
+              onNone: () => `${owner} ${name}: ${reason}`,
+              onSome: result =>
+                `${owner} ${name}: ${reason}; checked by a walk that ${describeResult(result)}`,
+            }),
+          ),
+        ),
+        ...(refuted.length === 0
+          ? []
+          : [
+              lines(
+                'decided wrongly (a walk gave another state in one order)',
+                refuted.map(({ owner, name, reason }) => `${owner} ${name}: ${reason}`),
+              ),
+            ]),
+      ].join('\n'),
   }
 }
 
-const sharedKey = Symbol.for('metakit/temporal/registry')
-
-/**
- * The registry every package shares: one per process, kept on `globalThis` so
- * a second copy of this module (a workspace and a published build side by
- * side) reads and adds to the same one.
- */
 /** Typed obligation/discharge factory for an application-defined protocol. */
 export interface Protocol<Names extends string> {
   readonly names: ReadonlyArray<Names>
@@ -956,11 +978,3 @@ export const protocol = <const Names extends string>(
     },
   }
 }
-
-export const registry: Registry = (() => {
-  const held: Registry | undefined = Reflect.get(globalThis, sharedKey)
-  if (held !== undefined) return held
-  const made = makeRegistry()
-  Reflect.set(globalThis, sharedKey, made)
-  return made
-})()

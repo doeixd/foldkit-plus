@@ -14,10 +14,10 @@ import { durableTags, walkPair, walkRedelivery } from './sync.convergence.js'
 
 export const read = convergence(todoMachine, durableTags)
 
-await settleConvergence(todoMachine, durableTags, {
+export const evidence = await settleConvergence(todoMachine, durableTags, {
   owner: 'todo-app/sync',
   walkPair: over => walkPair(over),
   walkRedelivery,
 })
 
-export const report = Temporal.registry.report()
+export const report = Temporal.report(evidence)

@@ -108,15 +108,13 @@ describe('settleConvergence', () => {
     readonly orderMatters: (over: readonly string[]) => boolean
     readonly redelivery: (tag: string) => Temporal.WalkResult
   }) => {
-    const registry = Temporal.makeRegistry()
-    await settleConvergence(machine, durable, {
+    const evidence = await settleConvergence(machine, durable, {
       owner: 'fixture',
       where: 'convergenceRead.test.ts',
-      registry,
       walkPair: async over => ({ result: held, orderMatters: walks.orderMatters(over) }),
       walkRedelivery: async tag => walks.redelivery(tag),
     })
-    return registry.report()
+    return Temporal.report(evidence)
   }
 
   it('discharges each pair that may rebase and each copy, answering where the order showed', async () => {
@@ -159,18 +157,16 @@ describe('settleConvergence', () => {
       minimal: ['Titled', 'Titled'],
       reason: 'the replicas ended on different documents',
     })
-    const registry = Temporal.makeRegistry()
-    await settleConvergence(machine, durable, {
+    const evidence = await settleConvergence(machine, durable, {
       owner: 'fixture',
       where: 'convergenceRead.test.ts',
-      registry,
       walkPair: async over => ({
         result: over[0] === 'Titled' ? diverged : held,
         orderMatters: true,
       }),
       walkRedelivery: async () => held,
     })
-    const report = registry.report()
+    const report = Temporal.report(evidence)
     expect(report.open.map(({ obligation }) => obligation.name)).toEqual(['rebase Titled/Titled'])
     expect(report.ok).toBe(false)
   })

@@ -24,7 +24,7 @@ const FP_TIMEOUT_MS = 2_000
 export type Proof = Verdict.Verdict<Readonly<Record<string, unknown>>>
 
 type OpenZ3 = () => Z3
-let loadedZ3: Option.Option<Promise<OpenZ3>> = Option.none()
+let loadedZ3: Option.Option<Promise<OpenZ3>> = Option.none() // state: the memo of one import() and one init(); nothing a caller writes or names, so nothing collides (rule 9); another copy of the package loads an instance of its own
 
 /** Load the backend once. Each solve opens its own context so interrupt targets only that solve. */
 const loadZ3: Effect.Effect<OpenZ3, SolverUnavailableError> = Effect.tryPromise({
@@ -148,7 +148,7 @@ export interface SolverBackend {
 
 // z3-solver serializes WASM checks internally. Keep calls out of that queue so
 // an interrupted caller either cancels its own active context or never starts.
-const z3Gate = Semaphore.makeUnsafe(1)
+const z3Gate = Semaphore.makeUnsafe(1) // state: the gate of the instance this copy's init() made; nothing a caller writes or names, so nothing collides (rule 9); another copy gates its own instance and the two never meet
 const z3Backend: SolverBackend = {
   name: 'z3',
   encoding: 'metakit-smt-v1',
