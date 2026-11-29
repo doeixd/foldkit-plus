@@ -56,13 +56,9 @@ it('runs the body only from the evaluating table: one built by hand without the 
   })
   const foreign = { [Outer.implementation.key]: Outer.implementation.entry }
 
-  // The inner call's refusal arrives inside the outer implementation's failure.
+  // The inner call's own refusal comes back, as the expansion's does.
   expect(Expr.evalResult(Outer(3), {}, { foreign })).toMatchObject({
-    failure: {
-      reason: 'failed',
-      at: 'outer',
-      detail: 'outer@1: inner: inner@1: no implementation was given',
-    },
+    failure: { reason: 'unsupported', at: 'inner', detail: 'inner@1: no implementation was given' },
   })
 })
 

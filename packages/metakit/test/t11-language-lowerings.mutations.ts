@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'return make(families, { lowerings: { entries } })\n}\n\n/** Selection map',
-        replace: 'return make(families)\n}\n\n/** Selection map',
+        find: 'return make(families, { lowerings: { entries } })\n}\n\n/** The members',
+        replace: 'return make(families)\n}\n\n/** The members',
       },
     ],
     tests,

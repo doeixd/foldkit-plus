@@ -38,8 +38,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '    Object.values(value).some(outsideDomain))',
-        replace: '    false)',
+        find: '  return Object.values(value).some(outsideDomain)',
+        replace: '  return false',
       },
     ],
     tests,
