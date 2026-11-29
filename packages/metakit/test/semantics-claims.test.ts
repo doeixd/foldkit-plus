@@ -1,7 +1,22 @@
-import { Option, Result, Schema } from 'effect'
-import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Path, Str, Verdict } from '@doeixd/metakit'
-import { call } from '@doeixd/metakit/build'
+import { Effect, Exit, Option, Result, Schema } from 'effect'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Null,
+  Num,
+  Ord,
+  Path,
+  Str,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
+import { encodeExpr } from '@doeixd/metakit/artifact'
+import { call, evalNode, isExpr } from '@doeixd/metakit/build'
+import * as Fn from '@doeixd/metakit/fn'
 import * as Operation from '@doeixd/metakit/operation'
 
 const nulText = 'x\u0000'
@@ -515,5 +530,749 @@ describe('Numbers', () => {
     expect(Expr.evaluate(a, { a: -0, b: null })).toBe(0)
     expect(Expr.evaluate(Num.neg(0), {})).toBe(0)
     expect(Expr.evaluate(Num.mul(-1, 0), {})).toBe(0)
+  })
+})
+
+// §4, the calculus on one page.
+
+type ValueOf<E> = E extends Expr.Expr<never, infer A> ? A : never
+
+const Item = Schema.Struct({ q: Schema.Int })
+const Calc = Schema.Struct({
+  n: Schema.Int,
+  maybe: Schema.NullOr(Schema.Int),
+  flag: Schema.NullOr(Schema.Boolean),
+  word: Schema.Literals(['yes', 'no']),
+  each: Schema.Int,
+  xs: Schema.Array(Item),
+  ys: Schema.Array(Item),
+  list: Schema.NullOr(Schema.Array(Schema.Int)),
+  flags: Schema.Array(Schema.NullOr(Schema.Boolean)),
+})
+type Calc = typeof Calc.Type
+const $c = Path.from(Calc)
+const calc: Calc = {
+  n: 2,
+  maybe: null,
+  flag: true,
+  word: 'yes',
+  each: 1,
+  xs: [{ q: 2 }, { q: 6 }],
+  ys: [{ q: 3 }],
+  list: [1, 2, 3],
+  flags: [true, false, null, true],
+}
+
+/** Opaque terms that record, in order, which of them evaluation ran. */
+const recorder = () => {
+  const reads: Array<string> = []
+  const read = <A>(name: string, value: A) =>
+    Expr.opaque({ name }, () => {
+      reads.push(name)
+      return value
+    })
+  return { reads, read }
+}
+
+/** A custom operation a fold's body may call (a body holds no opaque term), recording each argument. */
+const seen: Array<unknown> = []
+const Seen = Operation.define({
+  id: 'claims.seen',
+  version: 1,
+  args: [Schema.Number],
+  returns: Schema.Boolean,
+})
+const seenFor = Operation.implementations(
+  'seen',
+  Operation.implement(Seen, value => {
+    seen.push(value)
+    return false
+  }),
+)
+
+const asNumber = (term: Expr.Expr<never, number>) => term
+const asText = (term: Expr.Expr<never, string>) => term
+
+describe('§4 introduction', () => {
+  it('a term is a tree of nodes that evaluation, partial evaluation and the reads of a term each read', () => {
+    const term = Num.add($c.n, 1)
+    expect(term.node._tag).toBe('Call')
+    expect(Expr.evaluate(term, calc)).toBe(3)
+    expect(Expr.residualize(term, { n: 2 }).node).toEqual(Node.Lit({ value: 3 }))
+    expect(Expr.reads(term)).toEqual(Option.some([['n']]))
+  })
+})
+
+describe('§4 the judgement', () => {
+  it('under an environment of type Env, an Expr<Env, A> has a value in A', () => {
+    const term = Num.add($c.n, 1)
+    expectTypeOf<ValueOf<typeof term>>().toEqualTypeOf<number>()
+    expectTypeOf(Expr.evaluate(term, calc)).toEqualTypeOf<number>()
+    expect(Expr.evaluate(term, calc)).toBe(3)
+  })
+
+  it('the environment is the record a term reads, typed by a Schema.Struct', () => {
+    const { n } = Path.forEnv({ n: Schema.Int })
+    expect(Expr.evaluate(n, { n: 4 })).toBe(4)
+    // @ts-expect-error a record whose `n` is text is not this environment
+    expect(Expr.evalResult(n, { n: 'four' })).toEqual(Result.succeed('four'))
+  })
+
+  it('evaluating against such a record gives a value in A, null, or a refusal', () => {
+    const term = Num.add($c.maybe, 1)
+    expect(Expr.evalResult(term, { ...calc, maybe: 1 })).toEqual(Result.succeed(2))
+    expect(Expr.evalResult(term, calc)).toEqual(Result.succeed(null))
+    expect(Expr.evalResult(term, { ...calc, maybe: Number.MAX_SAFE_INTEGER })).toMatchObject({
+      failure: { reason: 'unsafe-integer' },
+    })
+  })
+
+  it('a term over Env is also a term over any record with more fields', () => {
+    const { n } = Path.forEnv({ n: Schema.Int })
+    const wider: Expr.Expr<{ readonly n: number; readonly extra: string }, number> = n
+    expect(Expr.evaluate(wider, { n: 1, extra: 'x' })).toBe(1)
+    // @ts-expect-error a term that reads `n` is not a term over a record without it
+    const narrower: Expr.Expr<{ readonly other: number }, number> = n
+    expect(narrower).toBe(n)
+  })
+
+  it('a term with a value in A is also one with a value in any wider type', () => {
+    const one = Expr.lit(1)
+    const wider: Expr.Expr<unknown, number | string> = one
+    expect(Expr.evaluate(wider, {})).toBe(1)
+    // @ts-expect-error a term with a value in `1` is not one with a value in text
+    const other: Expr.Expr<unknown, string> = one
+    expect(other).toBe(one)
+  })
+})
+
+describe('§4 one primitive and two shapes', () => {
+  const kinds = new Set(['Lit', 'Path', 'Call', 'If', 'Match', 'Rows', 'Opaque'])
+
+  it('the expression is the one primitive, and a Path is itself an expression', () => {
+    expect(isExpr($c.n)).toBe(true)
+    const term: Expr.Expr<Calc, number> = $c.n
+    expect(Expr.evaluate(Num.add(term, $c.n), calc)).toBe(4)
+  })
+
+  it('a transition is a guard expression, writes pairing a target path with an expression, and records of expressions', () => {
+    const bump = Transition.make({
+      state: Schema.Struct({ n: Schema.Int }),
+      input: Schema.Struct({ by: Schema.Int }),
+      when: ({ state }) => Ord.lt(state.n, 10),
+      apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
+      emits: ({ input }) => [Transition.emit('Bumped', { by: input.by })],
+    })
+    expect(isExpr(bump.when)).toBe(true)
+    expect(bump.writes.map(write => write.target)).toEqual([['n']])
+    expect(bump.writes.every(write => isExpr(write.value))).toBe(true)
+    const nodes = [
+      bump.when.node,
+      ...bump.writes.map(write => write.value.node),
+      ...bump.emits.flatMap(emit => emit.fields.map(([, node]) => node)),
+    ]
+    expect(nodes.every(node => kinds.has(node._tag))).toBe(true)
+    expect(Transition.run(bump, { n: 1 }, { by: 2 })).toEqual(Result.succeed({ n: 3 }))
+  })
+
+  it('a verdict is true, false with an optional witness, or unknown with a reason', () => {
+    const rule = Ord.gt($c.n, 1)
+    expect(Verdict.isTrue(Expr.judge(rule, { n: 2 }))).toBe(true)
+    const no = Expr.judge(rule, { n: 0 })
+    expect(Verdict.isFalse(no) && Option.isOption(no.witness)).toBe(true)
+    const unknown = Expr.judge(rule, {})
+    expect(Verdict.isUnknown(unknown) && unknown.reason.length > 0).toBe(true)
+  })
+})
+
+describe('§4 four formation rules', () => {
+  const One = Operation.define({
+    id: 'claims.one',
+    version: 1,
+    args: [Schema.Number],
+    returns: Schema.Number,
+  })
+
+  it('seven node kinds, each built by the constructors the table names', () => {
+    let element: Node.Node | undefined
+    const fold = Arr.any($c.xs, x => {
+      element = x.q.node
+      return Ord.gt(x.q, 0)
+    })
+    const built: Record<string, ReadonlyArray<Node.Node>> = {
+      Lit: [Expr.lit(1).node],
+      Path: [Path.forEnv({ n: Schema.Int }).n.node, $c.n.node, element!],
+      Call: [Num.add(1, 2).node, One(1).node],
+      If: [Expr.when(true, { then: 1, else: 2 }).node],
+      Match: [
+        Expr.match($c.word, { yes: 1, no: 2 }).node,
+        Expr.matchOrElse($c.word, { yes: 1 }, 0).node,
+      ],
+      Rows: [fold.node],
+      Opaque: [Expr.opaque({}, () => 1).node],
+    }
+    expect(Object.keys(built)).toHaveLength(7)
+    for (const [tag, nodes] of Object.entries(built)) {
+      expect(nodes.map(node => node._tag)).toEqual(nodes.map(() => tag))
+    }
+    expect(Node.$is('Path')(element!) && element.bound !== undefined).toBe(true)
+    const foreign = One(1).node
+    expect(Node.$is('Call')(foreign) && Node.isForeign(foreign.op)).toBe(true)
+  })
+
+  it("the fourth rule evaluates at most one branch of a choice, and a fold's body once per element", () => {
+    const { reads, read } = recorder()
+    expect(
+      Expr.evaluate(Expr.when(true, { then: read('then', 1), else: read('else', 2) }), {}),
+    ).toBe(1)
+    expect(
+      Expr.evalResult(Expr.when(null, { then: read('then', 1), else: read('else', 2) }), {}),
+    ).toEqual(Result.succeed(null))
+    expect(reads).toEqual(['then'])
+    seen.length = 0
+    expect(
+      Expr.evaluate(
+        Arr.any($c.list, x => Seen(x)),
+        calc,
+        { foreign: seenFor },
+      ),
+    ).toBe(false)
+    expect(seen).toEqual([1, 2, 3])
+  })
+
+  describe('choice has two forms', () => {
+    it('in both, the subject is evaluated once', () => {
+      const { reads, read } = recorder()
+      Expr.evaluate(Expr.when(read('cond', true), { then: 1, else: 2 }), {})
+      Expr.evaluate(Expr.matchOrElse(read<'yes' | 'no'>('on', 'no'), { yes: 1 }, 0), {})
+      expect(reads).toEqual(['cond', 'on'])
+    })
+
+    it('in both, a refused subject passes its refusal on, past a fallback', () => {
+      const { reads, read } = recorder()
+      expect(
+        Expr.evalResult(
+          Expr.when(refusedBoolean, { then: read('then', 1), else: read('else', 2) }),
+          {},
+        ),
+      ).toMatchObject({ failure: { reason: 'non-finite' } })
+      expect(
+        Expr.evalResult(
+          Expr.matchOrElse(refusedText, { x: read('x', 1) }, read('fallback', 0)),
+          {},
+        ),
+      ).toMatchObject({ failure: { reason: 'unportable', at: 'str.concat' } })
+      expect(reads).toEqual([])
+    })
+
+    it('If gives null for a null condition', () => {
+      expect(
+        Expr.evalResult(Expr.when($c.flag, { then: 1, else: 2 }), { ...calc, flag: null }),
+      ).toEqual(Result.succeed(null))
+    })
+
+    it('Match takes the fallback for a null subject where there is one, and gives null where there is none', () => {
+      const { maybeWord } = Path.forEnv({
+        maybeWord: Schema.NullOr(Schema.Literals(['yes', 'no'])),
+      })
+      expect(Expr.evaluate(Expr.matchOrElse(maybeWord, { yes: 1 }, 0), { maybeWord: null })).toBe(0)
+      const bare = Node.Match({
+        on: Node.Lit({ value: null }),
+        cases: [['yes', Node.Lit({ value: 1 })]],
+        otherwise: Option.none(),
+      })
+      expect(evalNode(bare, {})).toBe(null)
+    })
+  })
+})
+
+describe('§4 each node kind', () => {
+  it('evalResult returns a refusal as a failure, and evaluate throws it', () => {
+    expect(Result.isFailure(Expr.evalResult(refusedNumber, {}))).toBe(true)
+    let thrown: unknown
+    try {
+      Expr.evaluate(refusedNumber, {})
+    } catch (error) {
+      thrown = error
+    }
+    expect(Node.isRefusal(thrown)).toBe(true)
+  })
+
+  describe('Lit', () => {
+    it('Expr.lit reads nothing, its environment type is unknown, and evaluation gives the value', () => {
+      const three = Expr.lit(3)
+      expectTypeOf(three).toEqualTypeOf<Expr.Expr<unknown, 3>>()
+      expect(Expr.reads(three)).toEqual(Option.some([]))
+      expect(Expr.evaluate(three, {})).toBe(3)
+    })
+
+    it.each([1, true, 'text', null, [1, [null, 'a']], { a: { b: [true] } }])(
+      'a literal is a number, a boolean, a string, null, or an array or plain object of these: %j',
+      value => {
+        expect(Expr.evalResult(Expr.lit(value), {})).toEqual(Result.succeed(value))
+      },
+    )
+
+    it.each([
+      ['a bigint', 1n],
+      ['a symbol', Symbol('s')],
+      ['a function', () => 1],
+      ['an object holding a function', { run: () => 1 }],
+    ])('a literal holding %s, at any depth, throws where it is built', (_, value) => {
+      expect(() => Expr.lit(value)).toThrow('[metakit] a literal must be')
+    })
+  })
+
+  describe('Path', () => {
+    it('a path to a field whose Schema type is T is an Expr<Env, T>, and evaluation reads the field', () => {
+      expectTypeOf<ValueOf<typeof $c.n>>().toEqualTypeOf<number>()
+      expectTypeOf<ValueOf<typeof $c.maybe>>().toEqualTypeOf<number | null>()
+      expect(Expr.evaluate($c.n, calc)).toBe(2)
+    })
+
+    it('a step that is missing, undefined or Option.none() reads as null', () => {
+      const { inner } = Path.forEnv({
+        inner: Schema.Struct({ value: Schema.optional(Schema.Int) }),
+      })
+      const { option } = Path.forEnv({ option: Schema.Option(Schema.Int) })
+      expect(Expr.evalResult(inner.value, { inner: {} }, {})).toEqual(Result.succeed(null))
+      expect(Expr.evalResult(inner.value, { inner: { value: undefined } })).toEqual(
+        Result.succeed(null),
+      )
+      expect(Expr.evalResult(option, { option: Option.none() })).toEqual(Result.succeed(null))
+    })
+  })
+
+  describe('Call', () => {
+    const illTyped = call<unknown, number>(Str.lenOp, [42])
+
+    it("the operator's signature types the arguments, and the result gains null where an argument may be null", () => {
+      const sure = Num.add($c.n, 1)
+      const maybe = Num.add($c.maybe, 1)
+      expectTypeOf<ValueOf<typeof sure>>().toEqualTypeOf<number>()
+      expectTypeOf<ValueOf<typeof maybe>>().toEqualTypeOf<number | null>()
+      // @ts-expect-error `num.add` takes numbers
+      expect(() => Num.add($c.n, $c.word)).not.toThrow()
+    })
+
+    it('every argument is evaluated, left to right, whatever an earlier one gave, and then the operator runs', () => {
+      const { reads, read } = recorder()
+      expect(Expr.evaluate(Num.add(read('first', 1), read('second', 2)), {})).toBe(3)
+      expect(Expr.evalResult(Num.add(refusedNumber, read('after a refusal', 1)), {})).toMatchObject(
+        { failure: { reason: 'unsafe-integer' } },
+      )
+      expect(
+        Expr.evalResult(Num.add(Expr.lit<number | null>(null), read('after null', 1)), {}),
+      ).toEqual(Result.succeed(null))
+      expect(Expr.evaluate(Bool.and(false, read('after false', true)), {})).toBe(false)
+      expect(reads).toEqual(['first', 'second', 'after a refusal', 'after null', 'after false'])
+    })
+
+    it('the first refused argument decides the result', () => {
+      expect(Expr.evalResult(Num.add(illTyped, refusedNumber), {})).toMatchObject({
+        failure: { reason: 'ill-typed' },
+      })
+      expect(Expr.evalResult(Num.add(refusedNumber, illTyped), {})).toMatchObject({
+        failure: { reason: 'unsafe-integer' },
+      })
+    })
+
+    it('with no refusal, a strict operator gives null for any null argument, and an own-null operator handles null itself', () => {
+      expect(Expr.evalResult(Num.add(null, 1), {})).toEqual(Result.succeed(null))
+      expect(Expr.evaluate(Eq.is(null, null), {})).toBe(true)
+      expect(Expr.evaluate(Null.coalesce(Expr.lit<number | null>(null), 1), {})).toBe(1)
+    })
+
+    const ownCalls: Array<unknown> = []
+    const Own = Operation.define({
+      id: 'claims.own',
+      version: 1,
+      args: [Schema.NullOr(Schema.Number)],
+      returns: Schema.Number,
+      nulls: 'own',
+    })
+    const ownFor = Operation.implementations(
+      'own',
+      Operation.implement(Own, value => {
+        ownCalls.push(value)
+        return value === null ? 0 : value * 2
+      }),
+    )
+
+    it('a custom operation runs the implementation the caller passes', () => {
+      expect(Expr.evaluate(Own(3), {}, { foreign: ownFor })).toBe(6)
+    })
+
+    it('a refused argument decides before the implementation runs, even where the operation handles null itself', () => {
+      ownCalls.length = 0
+      expect(Expr.evaluate(Own(null), {}, { foreign: ownFor })).toBe(0)
+      expect(Expr.evalResult(Own(refusedNumber), {}, { foreign: ownFor })).toMatchObject({
+        failure: { reason: 'unsafe-integer', at: 'num.add' },
+      })
+      expect(ownCalls).toEqual([null])
+    })
+  })
+
+  describe('If', () => {
+    it("the condition is boolean | null, and the result has either branch's type, plus null where the condition may be null", () => {
+      const sure = Expr.when(Ord.gt($c.n, 0), { then: 1, else: 'a' })
+      const maybe = Expr.when($c.flag, { then: 1, else: 'a' })
+      expectTypeOf<ValueOf<typeof sure>>().toEqualTypeOf<1 | 'a'>()
+      expectTypeOf<ValueOf<typeof maybe>>().toEqualTypeOf<1 | 'a' | null>()
+      // @ts-expect-error the condition is a boolean
+      expect(() => Expr.when($c.n, { then: 1, else: 2 })).not.toThrow()
+    })
+
+    it.each([
+      { condition: true, taken: 'then' },
+      { condition: false, taken: 'otherwise' },
+    ])('evaluates the condition, then only $taken for $condition', ({ condition, taken }) => {
+      const { reads, read } = recorder()
+      const term = Expr.when(read('cond', condition), {
+        then: read('then', 'then'),
+        else: read('otherwise', 'otherwise'),
+      })
+      expect(Expr.evaluate(term, {})).toBe(taken)
+      expect(reads).toEqual(['cond', taken])
+    })
+
+    it('a null condition gives null, a refused one passes its refusal on, and any other value is refused as ill-typed', () => {
+      expect(Expr.evalResult(Expr.when(null, { then: 1, else: 2 }), {})).toEqual(
+        Result.succeed(null),
+      )
+      expect(Expr.evalResult(Expr.when(refusedBoolean, { then: 1, else: 2 }), {})).toMatchObject({
+        failure: { reason: 'non-finite' },
+      })
+      const text = Node.If({
+        cond: Node.Lit({ value: 'yes' }),
+        then: Node.Lit({ value: 1 }),
+        otherwise: Node.Lit({ value: 2 }),
+      })
+      expect(evalNode(text, {})).toMatchObject({ reason: 'ill-typed', at: 'if' })
+    })
+  })
+
+  describe('Match', () => {
+    it('the subject is text', () => {
+      // @ts-expect-error a number is not a subject
+      expect(() => Expr.matchOrElse($c.n, {}, 0)).not.toThrow()
+    })
+
+    it('Expr.match takes one case for each value of a string-literal union and no other, checked by the types and again where it is built', () => {
+      expect(() =>
+        // @ts-expect-error no case for "no"
+        Expr.match($c.word, { yes: 1 }),
+      ).toThrow(/no case for "no"/)
+      expect(() =>
+        // @ts-expect-error "maybe" is not a value of `word`
+        Expr.match($c.word, { yes: 1, no: 2, maybe: 3 }),
+      ).toThrow(/"maybe" is not a value/)
+      const wide: Expr.Expr<Calc, string> = $c.word
+      expect(() => Expr.match(wide, { yes: 1 })).toThrow(/no case for "no"/)
+    })
+
+    it('Expr.matchOrElse takes some of the cases and a fallback', () => {
+      const term = Expr.matchOrElse($c.word, { yes: 1 }, 0)
+      expect(Expr.evaluate(term, calc)).toBe(1)
+      expect(Expr.evaluate(term, { ...calc, word: 'no' })).toBe(0)
+    })
+
+    it.each([
+      { subject: 'yes' as const, taken: 'yes' },
+      { subject: 'no' as const, taken: 'fallback' },
+    ])(
+      'evaluates the subject once, then only the case whose label equals it, or else the fallback ($subject)',
+      ({ subject, taken }) => {
+        const { reads, read } = recorder()
+        const term = Expr.matchOrElse(
+          read<'yes' | 'no'>('on', subject),
+          { yes: read('yes', 'yes') },
+          read('fallback', 'fallback'),
+        )
+        expect(Expr.evaluate(term, {})).toBe(taken)
+        expect(reads).toEqual(['on', taken])
+      },
+    )
+
+    it('a value that no case names, with no fallback, is refused as unmatched', () => {
+      const wide: Expr.Expr<unknown, string> = Expr.lit('maybe')
+      expect(Expr.evalResult(Expr.match(wide, { yes: 1 }), {})).toMatchObject({
+        failure: { reason: 'unmatched', at: 'match' },
+      })
+    })
+  })
+
+  describe('Rows', () => {
+    const empty = { ...calc, list: [] }
+
+    it("a fold hands its body a path to the element, typed by the list's element Schema", () => {
+      const term = Arr.any($c.xs, x => {
+        asNumber(x.q)
+        // @ts-expect-error the element's `q` is a number
+        asText(x.q)
+        return Ord.gt(x.q, 2)
+      })
+      expect(Expr.evaluate(term, calc)).toBe(true)
+    })
+
+    it('Arr.any, every, count, sum, min, max, keep and reduce are folds', () => {
+      const Plus = Operation.define({
+        id: 'claims.plus',
+        version: 1,
+        args: [Schema.Int, Schema.Int],
+        returns: Schema.Int,
+        claims: { commutative: true, associative: true, identity: { value: 0, side: 'both' } },
+      })
+      const folds = [
+        Arr.any($c.list, x => Ord.gt(x, 0)),
+        Arr.every($c.list, x => Ord.gt(x, 0)),
+        Arr.count($c.list, x => Ord.gt(x, 0)),
+        Arr.sum($c.list, x => x),
+        Arr.min($c.list, x => x),
+        Arr.max($c.list, x => x),
+        Arr.keep($c.list, x => Ord.gt(x, 0)),
+        Arr.reduce($c.list, Plus, x => x),
+      ]
+      expect(folds.map(fold => fold.node._tag)).toEqual(folds.map(() => 'Rows'))
+    })
+
+    it('evaluates the list first: a null list gives null, and a refused one passes its refusal on', () => {
+      const positive = Arr.any($c.list, x => Ord.gt(x, 0))
+      expect(Expr.evalResult(positive, { ...calc, list: null })).toEqual(Result.succeed(null))
+      const refusedList = Expr.when(refusedBoolean, { then: $c.list, else: $c.list })
+      expect(
+        Expr.evalResult(
+          Arr.any(refusedList, x => Ord.gt(x, 0)),
+          calc,
+        ),
+      ).toMatchObject({
+        failure: { reason: 'non-finite' },
+      })
+    })
+
+    it('then evaluates the body for each element in list order, with that element bound', () => {
+      seen.length = 0
+      Expr.evaluate(
+        Arr.every($c.list, x => Bool.not(Seen(x))),
+        { ...calc, list: [3, 1, 2] },
+        { foreign: seenFor },
+      )
+      expect(seen).toEqual([3, 1, 2])
+    })
+
+    it('an element passes only where its test is true', () => {
+      expect(
+        Expr.evaluate(
+          Arr.count($c.flags, flag => flag),
+          calc,
+        ),
+      ).toBe(2)
+      expect(
+        Expr.evaluate(
+          Arr.every($c.flags, flag => flag),
+          { ...calc, flags: [true, null] },
+        ),
+      ).toBe(false)
+    })
+
+    it('over an empty list, any is false, every true, count and sum 0, and min and max null', () => {
+      expect(
+        Expr.evaluate(
+          Arr.any($c.list, x => Ord.gt(x, 0)),
+          empty,
+        ),
+      ).toBe(false)
+      expect(
+        Expr.evaluate(
+          Arr.every($c.list, x => Ord.gt(x, 0)),
+          empty,
+        ),
+      ).toBe(true)
+      expect(
+        Expr.evaluate(
+          Arr.count($c.list, x => Ord.gt(x, 0)),
+          empty,
+        ),
+      ).toBe(0)
+      expect(
+        Expr.evaluate(
+          Arr.sum($c.list, x => x),
+          empty,
+        ),
+      ).toBe(0)
+      expect(
+        Expr.evalResult(
+          Arr.min($c.list, x => x),
+          empty,
+        ),
+      ).toEqual(Result.succeed(null))
+      expect(
+        Expr.evalResult(
+          Arr.max($c.list, x => x),
+          empty,
+        ),
+      ).toEqual(Result.succeed(null))
+    })
+
+    it('a refused answer refuses every fold that needs it, except that any and every settle past it', () => {
+      const past = (x: Path.PathAccessor<unknown, number>) => Num.add(x, Number.MAX_SAFE_INTEGER)
+      const terms: ReadonlyArray<Expr.Expr<Calc, unknown>> = [
+        Arr.count($c.list, x => Ord.gt(past(x), 0)),
+        Arr.sum($c.list, past),
+        Arr.max($c.list, past),
+        Arr.any($c.list, x => Ord.lt(past(x), 0)),
+      ]
+      for (const term of terms) {
+        expect(Expr.evalResult(term, calc)).toMatchObject({ failure: { reason: 'unsafe-integer' } })
+      }
+      const passing = { ...calc, list: [1, -5] }
+      expect(
+        Expr.evaluate(
+          Arr.any($c.list, x => Ord.gt(past(x), 0)),
+          passing,
+        ),
+      ).toBe(true)
+      expect(
+        Expr.evaluate(
+          Arr.every($c.list, x => Ord.lt(past(x), 0)),
+          passing,
+        ),
+      ).toBe(false)
+    })
+  })
+})
+
+describe('§4 scope', () => {
+  const xs = [{ q: 1 }, { q: 2 }, { q: 3 }]
+
+  it('a list write that takes a body binds each element in turn', () => {
+    const Items = Schema.Struct({ xs: Schema.Array(Item) })
+    const None = Schema.Struct({})
+    const removed = Transition.make({
+      state: Items,
+      input: None,
+      apply: ({ state }) => [Transition.removeWhere(state.xs, x => Ord.gt(x.q, 2))],
+    })
+    const patched = Transition.make({
+      state: Items,
+      input: None,
+      apply: ({ state }) => [
+        Transition.patchWhere(
+          state.xs,
+          x => Ord.gt(x.q, 2),
+          x => ({ q: Num.add(x.q, 10) }),
+        ),
+      ],
+    })
+    expect(Transition.run(removed, { xs }, {})).toEqual(
+      Result.succeed({ xs: [{ q: 1 }, { q: 2 }] }),
+    )
+    expect(Transition.run(patched, { xs }, {})).toEqual(
+      Result.succeed({ xs: [{ q: 1 }, { q: 2 }, { q: 13 }] }),
+    )
+  })
+
+  it('a function binds nothing: calling it substitutes the arguments into its body where the call is built', () => {
+    const inc = Fn.make({ k: Schema.Int }, ({ k }) => Num.add(k, 1))
+    expect(Node.key(inc.bare({ k: $c.n }).node)).toBe(Node.key(Num.add($c.n, 1).node))
+  })
+
+  it('a reference to the element names its fold, so a field named each reads as that field inside a fold', () => {
+    const above = Arr.any($c.xs, x => Ord.gt(x.q, $c.each))
+    expect(Expr.evaluate(above, calc)).toBe(true)
+    expect(Expr.evaluate(above, { ...calc, each: 9 })).toBe(false)
+  })
+
+  it('a reference belongs to the nearest enclosing fold that binds it: a finished fold placed inside another keeps its own element', () => {
+    const prebuilt = Arr.count($c.xs, y => Ord.gt(y.q, 1))
+    const outer = Arr.count($c.xs, x => Ord.gt(x.q, prebuilt))
+    expect(Expr.evaluate(outer, { ...calc, xs })).toBe(1)
+    const counting = Fn.make({ list: Schema.Array(Item), t: Schema.Int }, ({ list, t }) =>
+      Arr.count(list, y => Ord.gt(y.q, t)),
+    )
+    // One fold object inside itself: the inner count is 1 ({ q: 4 }), so the outer is 1; were
+    // the inner's element the outer one, the inner would be 0 or 2 by element, and the outer 2.
+    const twice = counting.bare({ list: $c.xs, t: counting.bare({ list: $c.xs, t: 2 }) })
+    expect(Expr.evaluate(twice, { ...calc, xs: [{ q: 1 }, { q: 4 }] })).toBe(1)
+  })
+
+  it('an inner body may read an outer element', () => {
+    const crossing = Arr.every($c.xs, x => Arr.any($c.ys, y => Ord.gt(y.q, x.q)))
+    expect(Expr.evaluate(crossing, calc)).toBe(false)
+    expect(Expr.evaluate(crossing, { ...calc, ys: [{ q: 7 }] })).toBe(true)
+  })
+
+  it('a path to the element used after its body is built throws where it is used', () => {
+    let leaked: Path.PathAccessor<unknown, { readonly q: number }> | undefined
+    Arr.any($c.xs, x => {
+      leaked = x
+      return true
+    })
+    expect(() => Ord.gt(leaked!.q, 1)).toThrow(/Arr\.any: "element\.q" reads the element/)
+  })
+
+  it('a definition that keeps a term reading an element outside its fold throws', () => {
+    let term: Expr.Expr<unknown, boolean | null> | undefined
+    Arr.any($c.xs, x => {
+      term = Ord.gt(x.q, 1)
+      return true
+    })
+    expect(() => Fn.make({ n: Schema.Int }, () => term!)).toThrow(/fold body it is not inside/)
+    expect(() =>
+      Transition.make({
+        state: Calc,
+        input: Schema.Struct({}),
+        when: () => term!,
+        apply: () => [],
+      }),
+    ).toThrow(/its guard reads the element of a body it is not inside/)
+  })
+
+  it('two folds built apart over the same list with the same body have one key, though each holds a binder of its own', () => {
+    const first = Arr.any($c.ys, y => Ord.gt(y.q, 0))
+    const second = Arr.any($c.ys, y => Ord.gt(y.q, 0))
+    const binders = [first.node, second.node].map(node => Node.$is('Rows')(node) && node.binder)
+    expect(binders[0]).not.toBe(binders[1])
+    expect(Node.key(first.node)).toBe(Node.key(second.node))
+    expect(Node.key(first.node)).not.toBe(Node.key(Arr.any($c.ys, y => Ord.gt(y.q, 1)).node))
+  })
+
+  it('a body holds no Opaque term: building one throws', () => {
+    expect(() => Arr.any($c.xs, () => Expr.opaque({}, () => true))).toThrow(
+      /a body holds no opaque term/,
+    )
+  })
+})
+
+describe('§4 where the calculus stops', () => {
+  it('evaluation runs an opaque function with the environment', () => {
+    const doubled = Expr.opaque({}, (env: { readonly n: number }) => env.n * 2)
+    expect(Expr.evaluate(doubled, { n: 3 })).toBe(6)
+  })
+
+  it('Expr.judge runs it only where every path it declares in reads is known, and is unknown otherwise', () => {
+    const big = Expr.opaque({ reads: [$c.n] }, (env: Calc) => env.n > 1)
+    expect(Verdict.isTrue(Expr.judge(big, { n: 2 }))).toBe(true)
+    expect(Verdict.isUnknown(Expr.judge(big, {}))).toBe(true)
+    const undeclared = Expr.opaque({}, (env: Calc) => env.n > 1)
+    expect(Verdict.isUnknown(Expr.judge(undeclared, calc))).toBe(true)
+  })
+
+  it('the portable codec refuses to encode it', () => {
+    const exit = Effect.runSyncExit(encodeExpr(Expr.opaque({}, () => 1)))
+    expect(Exit.isFailure(exit)).toBe(true)
+    expect(JSON.stringify(exit)).toContain('UnsupportedNodeError')
+    expect(Exit.isSuccess(Effect.runSyncExit(encodeExpr(Expr.lit(1))))).toBe(true)
+  })
+
+  it('a custom operation with no implementation passed is refused as unsupported by evaluation, and is unknown to Expr.judge', () => {
+    const Lone = Operation.define({
+      id: 'claims.lone',
+      version: 1,
+      args: [Schema.Number],
+      returns: Schema.Number,
+    })
+    expect(Expr.evalResult(Lone(1), {})).toMatchObject({ failure: { reason: 'unsupported' } })
+    expect(Verdict.isUnknown(Expr.judge(Ord.gt(Lone(1), 0), {}))).toBe(true)
   })
 })

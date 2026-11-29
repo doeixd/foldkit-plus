@@ -42,3 +42,78 @@ Evaluation of a node against an environment produces one of four outcomes:
 - **Core operators (`Node.CoreOpId`):** Closed set of 50 operators. Existing core operator semantics do not change incompatibly; new behavior gets a new operator ID.
 - **Foreign operations (`id@version`):** Identified by `(id, version)` where `version` is a positive integer. Breaking signature or behavioral changes must increment `version`. Registries reject conflicting registrations for the same `id@version` (`DuplicateOperationError`).
 - **Untrusted wire inputs:** Always decode with `limits` (default `maxDepth: 64`, `maxNodes: 2048`) and an explicit `allowlist` (e.g. `{ foreign: [] }` for core-only untrusted inputs). `Opaque` nodes and non-JSON-safe literals (`NaN`, `Infinity`, `-0`, functions, symbols, class instances) are always rejected.
+
+## 4. The calculus on one page
+
+This section says what a term is, how one is built, and what evaluating each part of it does. A term is a tree of nodes (`Node.Node`) that several readers read: among them evaluation, partial evaluation (evaluating with part of the environment known) and the list of paths a term reads. The outcomes it names (a value, null, a refusal) are those of §1.
+
+### The judgement
+
+`Expr<Env, A>` states a judgement: under an environment of type `Env`, this term has a value in `A`. The environment is the record a term reads, typed by a `Schema.Struct`. Evaluating the term against such a record gives a value in `A`, null, or a refusal.
+
+A term over `Env` is also a term over any record with more fields, and a term with a value in `A` is also one with a value in any wider type.
+
+### One primitive and two shapes
+
+The expression is the one primitive. A `Path`, a typed reference to a field of the environment, is itself an expression. Two shapes are built around it, and neither adds another kind of term:
+
+- A **transition** (`Transition.make`) is one guarded step: a guard expression, writes that each pair a target path with the expression for its next value, and emitted records whose fields are expressions.
+- A **verdict** (`Verdict`) is what a reader that does not run a term gives back: true, false (with a witness, its evidence, where the reader has one), or unknown with a reason.
+
+### Four formation rules
+
+A term is built from seven node kinds, and six of them follow four rules:
+
+| Rule | Node kinds | Built by |
+| --- | --- | --- |
+| Introduce a value | `Lit` | `Expr.lit` |
+| Refer | `Path` | `Path.forEnv`, `Path.from`, a fold's element |
+| Apply | `Call` | a core operator (`Num.add`), a custom operation (`Operation.define`) |
+| Choose or bind | `If`, `Match`; `Rows` | `Expr.when`, `Expr.match`, `Expr.matchOrElse`; `Arr.any` and the other folds |
+
+The fourth rule decides which part of a term is evaluated, and in what scope: a choice evaluates at most one branch, and a fold evaluates its body once per element. The seventh kind, `Opaque`, follows no rule: it is where the calculus stops (below).
+
+**Choice has two forms.** Each chooses on a subject: `If` on its condition, `Match` on its `on`. In both, the subject is evaluated once, a refused subject passes its refusal on, and at most one branch is evaluated. `If` chooses on a boolean between two branches, and a null condition gives null. `Match` chooses on a text among one branch per value: a null subject takes the fallback (the branch for every value no case names) where there is one, and gives null where there is none.
+
+### Each node kind: its type and its evaluation
+
+Evaluation here is the reference evaluator: `Expr.evalResult` returns a refusal as a failure, and `Expr.evaluate` throws it.
+
+**`Lit`.** `Expr.lit(value)` reads nothing, so its environment type is `unknown`, and evaluation gives the value. A literal is a number, a boolean, a string, null, or an array or plain object of these. A literal holding a bigint, a symbol or a function, at any depth, throws where it is built.
+
+**`Path`.** A path to a field whose Schema type is `T` is an `Expr<Env, T>`. Evaluation reads the field. A step that is missing, `undefined` or `Option.none()` reads as null.
+
+**`Call`.** The operator's signature types the arguments, and the result type gains null where an argument may be null.
+
+- Evaluation is strict: every argument is evaluated, left to right, whatever an earlier one gave, and then the operator runs.
+- The first refused argument decides the result.
+- With no refusal, the operator's null rule applies: a strict operator gives null for any null argument, and an own-null operator (§1) handles null itself.
+- A custom operation, one you define with `Operation.define`, runs the implementation the caller passes (`foreign`), and a refused argument decides before it runs, even where the operation handles null itself.
+
+**`If`.** The condition is `boolean | null`, and the result has either branch's type, plus null where the condition may be null. Evaluation evaluates the condition, then only the branch it chooses: `then` for true, `otherwise` for false. A null condition gives null, a refused one passes its refusal on, and any other value is refused as `ill-typed`.
+
+**`Match`.** The subject is text. `Expr.match` takes one case for each value of a string-literal union and no other, checked by the types and again where it is built. `Expr.matchOrElse` takes some of the cases and a fallback. Evaluation evaluates the subject once, then only the case whose label equals it, or else the fallback. A value that no case names, with no fallback, is refused as `unmatched`.
+
+**`Rows`.** A fold (`Arr.any`, `every`, `count`, `sum`, `min`, `max`, `keep`, `reduce`) asks a question of each element of a list. Its body, the term that asks it, is given a path to the element, typed by the list's element Schema.
+
+- Evaluation evaluates the list first: a null list gives null, and a refused one passes its refusal on.
+- Then it evaluates the body for each element in list order, with that element bound.
+- An element passes only where its test is `true`.
+- Over an empty list, `any` is false, `every` true, `count` and `sum` 0, and `min` and `max` null.
+- A refused answer refuses every fold that needs it, except that `any` and `every` settle past it (§1).
+
+### Scope: what a reference refers to
+
+A binder gives a value a name inside part of a term. The calculus has one: a fold binds each element in turn for its body, and so does a list write that takes a body (`Transition.removeWhere`, `Transition.patchWhere`). A function (`Fn.make`) binds nothing when a term is read: calling it substitutes the arguments into its body where the call is built.
+
+- A reference to the element names its fold, not a field, so a field of any name, `each` included, reads as that field inside a fold.
+- A reference belongs to the nearest enclosing fold that binds it: a finished fold placed inside another keeps its own element, and an inner body may read an outer element.
+- A path to the element used after its body is built throws where it is used.
+- A definition (`Fn.make`, `Transition.make`) that keeps a term reading an element outside its fold throws.
+- Two folds built apart over the same list with the same body have one key (`Node.key`, the text that identifies a term), though each holds a binder of its own.
+- A body holds no `Opaque` term: building one throws.
+
+### Where the calculus stops
+
+- `Expr.opaque(options, run)` holds a JavaScript function. Evaluation runs it with the environment. `Expr.judge` runs it only where every path it declares in `reads` is known, and is unknown otherwise. The portable codec (`encodeExpr`, which writes a term as data) refuses to encode it.
+- A custom operation with no implementation passed is refused as `unsupported` by evaluation, and is unknown to `Expr.judge`.

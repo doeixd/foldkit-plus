@@ -25,6 +25,139 @@ const config = ts.getParsedCommandLineOfConfigFile(
 )
 if (config.errors.length > 0) throw new Error(ts.formatDiagnostics(config.errors, ts.sys))
 
+/**
+ * What each entry, and each export of the two kernel entries, is in the
+ * calculus of `docs/semantics.md` §4. Written by hand, since a class is a
+ * judgement and not a declaration's kind; the check fails on a name without
+ * one and on one that names nothing, so no row is blank.
+ */
+const formation = 'formation rule'
+const derived = 'derived abstraction'
+const contract = 'domain contract'
+const boundary = 'boundary'
+const kernel = ['@doeixd/metakit', '@doeixd/metakit/build']
+const entryClasses = {
+  '@doeixd/metakit': [formation, 'the node kinds, their constructors and the transition'],
+  '@doeixd/metakit/abstract': [boundary, 'a reader: the interval and zone checker'],
+  '@doeixd/metakit/aggregates': [derived, 'folds paired with the laws that maintain them'],
+  '@doeixd/metakit/aggregates/sql': [boundary, 'a reader: SQL for aggregates'],
+  '@doeixd/metakit/artifact': [boundary, 'the wire: the portable codec'],
+  '@doeixd/metakit/build': [
+    formation,
+    'the unchecked call, the fold node and the reference readers',
+  ],
+  '@doeixd/metakit/conformance': [boundary, 'readers compared with the reference'],
+  '@doeixd/metakit/domain': [derived, 'domain Schemas and their operators, built from the kernel'],
+  '@doeixd/metakit/drizzle': [boundary, 'a reader: Drizzle columns and checks'],
+  '@doeixd/metakit/fn': [derived, 'functions: terms with parameters, substituted where called'],
+  '@doeixd/metakit/graph': [derived, 'the dependency graph of reads and writes'],
+  '@doeixd/metakit/graph/match': [derived, 'path overlap over reads and writes'],
+  '@doeixd/metakit/graph/prune': [derived, 'partial evaluation of static bindings'],
+  '@doeixd/metakit/graph/readiness': [boundary, 'a reader: whether a residual query lowers'],
+  '@doeixd/metakit/inspect': [boundary, 'summaries of Schemas and functions for people'],
+  '@doeixd/metakit/interpreter': [boundary, 'a reader: the prepared interpreter service'],
+  '@doeixd/metakit/language': [derived, 'vocabularies of operations, composed and restricted'],
+  '@doeixd/metakit/language/sql': [boundary, 'a reader: SQL for a language'],
+  '@doeixd/metakit/machine': [contract, 'machine'],
+  '@doeixd/metakit/operation': [derived, 'custom and derived operations on the kernel descriptor'],
+  '@doeixd/metakit/operation/sql': [boundary, 'a reader: SQL for custom operations'],
+  '@doeixd/metakit/pairs': [boundary, 'a reader: whether two transitions commute'],
+  '@doeixd/metakit/policy': [contract, 'policy'],
+  '@doeixd/metakit/prove': [boundary, 'a reader: the solver'],
+  '@doeixd/metakit/relation': [derived, 'folds over related rows'],
+  '@doeixd/metakit/sql': [boundary, 'a reader: SQL checks and filters'],
+  '@doeixd/metakit/store': [contract, 'store: the guarantees a writer keeps'],
+  '@doeixd/metakit/store/check': [boundary, 'probes of a store adapter'],
+  '@doeixd/metakit/syntax': [derived, 'authoring helpers over languages'],
+  '@doeixd/metakit/temporal': [contract, 'transition: steps walked in several orders'],
+  '@doeixd/metakit/tooling': [boundary, 'the semantic index of definitions'],
+}
+const apply = `${formation}: apply`
+const transition = `${contract}: transition`
+const laws = `${boundary}: laws a reader may rewrite by`
+const reader = `${boundary}: reader`
+const kernelClasses = {
+  '@doeixd/metakit': {
+    Arr: `${formation}: apply, bind`,
+    Bool: apply,
+    CommuteCondition: transition,
+    Direction: laws,
+    Domain: laws,
+    EnvOf: `${derived}: an environment from its Schemas`,
+    Eq: apply,
+    Expr: `${formation}: introduce, choose; and the readers`,
+    Expression: `${formation}: the judgement`,
+    FoldProperties: laws,
+    IdempotentCondition: transition,
+    NoSupplied: transition,
+    Node: `${formation}: the node kinds`,
+    Null: apply,
+    Num: apply,
+    OpProperties: laws,
+    Ord: apply,
+    Path: `${formation}: refer`,
+    PathAccessor: `${formation}: refer`,
+    SchemaOf: `${derived}: the Schemas a term is typed by`,
+    Sets: apply,
+    Side: laws,
+    Str: apply,
+    Time: apply,
+    Transition: transition,
+    TransitionDef: transition,
+    Verdict: `${boundary}: what a reader gives back`,
+    WayOfWriting: transition,
+    WriteProperties: transition,
+    addWrites: transition,
+    combineWrites: transition,
+    foldProperties: laws,
+    foldPropertiesOf: laws,
+    opProperties: laws,
+    reduceProperties: laws,
+    setWrites: transition,
+    writeProperties: transition,
+  },
+  '@doeixd/metakit/build': {
+    ClaimResult: `${boundary}: evidence`,
+    ClaimSamples: `${boundary}: evidence`,
+    EnvOfInput: apply,
+    ExprInput: apply,
+    Facts: `${derived}: facts read off a term`,
+    ForeignImplementation: `${boundary}: a custom operation's implementation`,
+    ForeignImplementations: `${boundary}: a custom operation's implementation`,
+    NullOf: apply,
+    Settled: reader,
+    ValueOfInput: apply,
+    applyForeign: `${boundary}: a custom operation's implementation`,
+    attestClaims: `${boundary}: evidence`,
+    call: apply,
+    coreArity: apply,
+    coreOps: apply,
+    evalNode: reader,
+    formatValue: reader,
+    isCoreOpId: apply,
+    isExpr: `${formation}: the judgement`,
+    judgeNode: reader,
+    matchArm: reader,
+    normalizeRead: reader,
+    readsOfNode: reader,
+    readsOfTerm: reader,
+    reduceProperties: laws,
+    residualizeNode: reader,
+    rows: `${formation}: bind`,
+    sameAnswer: reader,
+    settleNode: reader,
+    toNode: `${formation}: the judgement`,
+    wrap: `${formation}: the judgement`,
+  },
+}
+
+const unclassified = [
+  ...entries.map(entry => entry.specifier).filter(specifier => !(specifier in entryClasses)),
+  ...Object.keys(entryClasses).filter(specifier => !entries.some(e => e.specifier === specifier)),
+]
+if (unclassified.length > 0)
+  throw new Error(`Entries without a class, or classes of no entry: ${unclassified.join(', ')}`)
+
 const program = ts.createProgram({
   rootNames: entries.map(entry => entry.file),
   options: config.options,
@@ -61,6 +194,17 @@ const lines = [
   '# MetaKit exports',
   '',
   'Generated by `node scripts/metakit-inventory.mjs`. See [the inventory](./inventory.md) for usage and judgments.',
+  '',
+  '## What each entry is in the calculus',
+  '',
+  "The class says where an entry, or an export of the kernel, sits in [the calculus](./semantics.md#4-the-calculus-on-one-page). A **formation rule** builds a term: it introduces a value, refers, applies, chooses or binds. A **derived abstraction** is built from formation rules and adds no node kind. A **domain contract** (transition, policy, machine) adds meaning a term cannot state, such as a write. A **boundary** is where a term meets what is not a term: a reader, a custom operation's implementation, evidence or the wire.",
+  '',
+  '| Entry | Class | What it holds |',
+  '| --- | --- | --- |',
+  ...entries.map(({ specifier }) => {
+    const [kind, what] = entryClasses[specifier]
+    return `| \`${specifier}\` | ${kind} | ${what} |`
+  }),
 ]
 
 for (const { specifier, file } of entries) {
@@ -69,9 +213,30 @@ for (const { specifier, file } of entries) {
   if (!module) throw new Error(`No source module for ${specifier}: ${file}`)
   const symbols = checker.getExportsOfModule(module)
   const names = new Map(symbols.map(symbol => [symbol.name, symbol]))
-  lines.push('', `## \`${specifier}\``, '', '| Export | Kind |', '| --- | --- |')
+  const classes = kernel.includes(specifier) ? kernelClasses[specifier] : undefined
+  if (classes) {
+    const missing = [
+      ...[...names.keys()].filter(name => !(name in classes)),
+      ...Object.keys(classes).filter(name => !names.has(name)),
+    ]
+    if (missing.length > 0) {
+      throw new Error(
+        `Kernel exports of ${specifier} without a class, or classes of no export: ${missing.join(', ')}`,
+      )
+    }
+  }
+  lines.push(
+    '',
+    `## \`${specifier}\``,
+    '',
+    classes ? '| Export | Kind | Class |' : '| Export | Kind |',
+    classes ? '| --- | --- | --- |' : '| --- | --- |',
+  )
   for (const name of [...names.keys()].sort()) {
-    lines.push(`| \`${name}\` | ${exportKind(names.get(name), specifier)} |`)
+    const kind = exportKind(names.get(name), specifier)
+    lines.push(
+      classes ? `| \`${name}\` | ${kind} | ${classes[name]} |` : `| \`${name}\` | ${kind} |`,
+    )
   }
 }
 

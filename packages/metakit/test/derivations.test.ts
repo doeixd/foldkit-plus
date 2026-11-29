@@ -1,0 +1,237 @@
+/**
+ * The derivation catalog (§4 of `docs/semantics.md`; W3 step B6): each
+ * abstraction built from public constructors only, and each equal to the term
+ * written by hand with the formation rules, on generated inputs: the same
+ * value, null, or refusal with the same reason.
+ */
+import { Option, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr, Bool, Expr, Node, Null, Num, Ord, Path } from '@doeixd/metakit'
+import { evalNode, type ForeignImplementations, sameAnswer, wrap } from '@doeixd/metakit/build'
+import * as Fn from '@doeixd/metakit/fn'
+import * as Operation from '@doeixd/metakit/operation'
+
+const Env = Schema.Struct({
+  a: Schema.NullOr(Schema.Int),
+  b: Schema.NullOr(Schema.Int),
+  items: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Int))),
+})
+type Env = typeof Env.Type
+const $ = Path.from(Env)
+
+const MAX = Number.MAX_SAFE_INTEGER
+const pool = [0, 1, -1, 2, 7, -12, 99, 100, MAX, -MAX, null]
+
+// A seeded generator, so a failure names an input that reproduces.
+let seed = 680
+const next = (): number => {
+  seed = (seed * 1103515245 + 12345) % 2 ** 31
+  return seed
+}
+const pick = <A>(items: ReadonlyArray<A>): A => items[next() % items.length]!
+const envs: ReadonlyArray<Env> = Array.from({ length: 400 }, () => ({
+  a: pick(pool),
+  b: pick(pool),
+  items: next() % 6 === 0 ? null : Array.from({ length: next() % 5 }, () => pick(pool)),
+}))
+
+type Outcome = 'value' | 'null' | 'refusal'
+const outcome = (answer: unknown): Outcome =>
+  Node.isRefusal(answer) ? 'refusal' : answer === null ? 'null' : 'value'
+
+/**
+ * Each generated input on which `derived` and `written` part, and the
+ * outcomes `written` gave, so a case shows its inputs reached each one.
+ */
+const compare = (
+  derived: Expr.Expr<Env, unknown>,
+  written: Expr.Expr<Env, unknown>,
+  foreign?: ForeignImplementations,
+) => {
+  const parted: Array<{ env: Env; derived: unknown; written: unknown }> = []
+  const outcomes = new Set<Outcome>()
+  for (const env of envs) {
+    const left = evalNode(derived.node, env, foreign)
+    const right = evalNode(written.node, env, foreign)
+    outcomes.add(outcome(right))
+    if (!sameAnswer(left, right)) parted.push({ env, derived: left, written: right })
+  }
+  return { parted, outcomes: [...outcomes].sort() }
+}
+
+const Count = Schema.NullOr(Schema.Int)
+const inc = Fn.make({ k: Count }, ({ k }) => Num.add(k, 1))
+const dbl = Fn.make({ k: Count }, ({ k }) => Num.mul(k, 2))
+const positive = Fn.make({ k: Count }, ({ k }) => Ord.gt(k, 0))
+const small = Fn.make({ k: Count }, ({ k }) => Ord.lt(k, 100))
+const past = <E>(term: Expr.Expr<E, number | null>) => Num.add(term, MAX)
+
+describe('the derivation catalog', () => {
+  it('identity: Fn.identity called on a path is the path', () => {
+    const id = Fn.identity(Count)
+    expect(compare(id({ value: $.a }), $.a)).toEqual({
+      parted: [],
+      outcomes: ['null', 'value'],
+    })
+  })
+
+  it('composition: Fn.compose(inc, dbl) is dbl written around inc', () => {
+    const derived = Fn.compose(inc, dbl)({ k: $.a })
+    const written = Num.mul(Num.add($.a, 1), 2)
+    expect(compare(derived, written)).toEqual({
+      parted: [],
+      outcomes: ['null', 'refusal', 'value'],
+    })
+  })
+
+  it('a predicate: Fn.and of two predicates is their conjunction', () => {
+    const derived = Fn.and(positive, small)({ k: $.a })
+    const written = Bool.and(Ord.gt($.a, 0), Ord.lt($.a, 100))
+    expect(compare(derived, written)).toEqual({ parted: [], outcomes: ['null', 'value'] })
+  })
+
+  it('a conditional: Fn.ifElse is an If over the bodies', () => {
+    const derived = Fn.ifElse(positive, dbl, inc)({ k: $.a })
+    const written = Expr.when(Ord.gt($.a, 0), { then: Num.mul($.a, 2), else: Num.add($.a, 1) })
+    expect(compare(derived, written)).toEqual({
+      parted: [],
+      outcomes: ['null', 'refusal', 'value'],
+    })
+  })
+
+  describe('a short circuit', () => {
+    // JavaScript's `&&` with null for a null left side: an If, where `bool.and` evaluates both.
+    const andThen = Fn.make(
+      { p: Schema.NullOr(Schema.Boolean), q: Schema.NullOr(Schema.Boolean) },
+      ({ p, q }) => Expr.when(p, { then: q, else: false }),
+    )
+    const left = Ord.gt($.a, 0)
+    const right = Ord.lt(past($.b), 0)
+
+    it('is an If whose untaken branch is false', () => {
+      const written = Expr.when(left, { then: right, else: false })
+      expect(compare(andThen.bare({ p: left, q: right }), written)).toEqual({
+        parted: [],
+        outcomes: ['null', 'refusal', 'value'],
+      })
+    })
+
+    const env = { a: -1, b: 1, items: null }
+
+    it('does not refuse for a refused operand in the branch it does not take, as bool.and does', () => {
+      expect(Expr.evaluate(andThen.bare({ p: left, q: right }), env)).toBe(false)
+      expect(Expr.evalResult(Bool.and(left, right), env)).toMatchObject({
+        failure: { reason: 'unsafe-integer' },
+      })
+    })
+
+    // Not derivable as a guarded call: its guard evaluates every argument that can refuse
+    // (`if(null.isNull(q), true, true)`), so the guarded call is strict where its body is not.
+    it('is the unguarded call: the guarded call evaluates the untaken operand in its guard', () => {
+      expect(Expr.evalResult(andThen({ p: left, q: right }), env)).toMatchObject({
+        failure: { reason: 'unsafe-integer' },
+      })
+    })
+  })
+
+  it('a finite fold: count is a sum of 1 for each element that passes and 0 otherwise', () => {
+    const test = <E>(x: Expr.Expr<E, number | null>) => Ord.gt(past(x), 0)
+    const derived = Arr.sum($.items, x => Expr.when(test(x), { then: 1, else: 0 }))
+    const written = Arr.count($.items, test)
+    expect(compare(derived, written)).toEqual({
+      parted: [],
+      outcomes: ['null', 'refusal', 'value'],
+    })
+  })
+
+  describe('a guard', () => {
+    const cond = Ord.gt($.a, 0)
+    const body = Num.add($.a, 1)
+    const check: Expr.Expr<Env, string> = Expr.when(Null.coalesce(cond, false), {
+      then: 'ok',
+      else: 'positive',
+    })
+    const written = Expr.match(check, { ok: body })
+
+    it('Fn.guard is a Match with no fallback on an If that names the contract', () => {
+      const derived = wrap<Env, number | null>(
+        Fn.guard([{ cond: cond.node, contract: 'positive' }], body.node),
+      )
+      expect(Node.key(derived.node)).toBe(Node.key(written.node))
+      expect(compare(derived, written)).toEqual({
+        parted: [],
+        outcomes: ['refusal', 'value'],
+      })
+      expect(Option.map(Fn.guardOf(written.node), guard => guard.contract)).toEqual(
+        Option.some('positive'),
+      )
+    })
+
+    it("a function's where clause is that guard", () => {
+      const guarded = inc.where(({ k }) => Ord.gt(k, 0))
+      expect(compare(guarded({ k: $.a }), written)).toEqual({
+        parted: [],
+        outcomes: ['refusal', 'value'],
+      })
+    })
+  })
+
+  describe('a Schema refinement', () => {
+    const N = Schema.Struct({ n: Schema.Int })
+    const { n } = Path.from(N)
+    const values = envs.flatMap(env => (env.a === null ? [] : [{ n: env.a }]))
+
+    it.each([
+      ['an Effect check', Schema.Struct({ n: Schema.Int.check(Schema.isGreaterThan(0)) })],
+      ['Expr.refine', N.pipe(Expr.refine(row => Ord.gt(row.n, 0)))],
+    ])(
+      '%s reads back as the rule written by hand, and the Schema accepts what it holds of',
+      (_, schema) => {
+        const rules = Expr.rulesOf(schema)
+        expect(rules).toHaveLength(1)
+        const written = Ord.gt(n, 0)
+        const is = Schema.is(schema)
+        for (const value of values) {
+          expect(Expr.evaluate(rules[0]!.expr, value)).toBe(Expr.evaluate(written, value))
+          expect(is(value)).toBe(Expr.holds(written, value))
+        }
+        expect(new Set(values.map(value => Expr.holds(written, value)))).toEqual(
+          new Set([true, false]),
+        )
+      },
+    )
+  })
+
+  describe('a named derived operation', () => {
+    const Add = Operation.derived({
+      id: 'derivations.add',
+      version: 1,
+      definition: Fn.make({ x: Schema.Int, y: Schema.Int }, ({ x, y }) => Num.add(x, y)).returns(
+        Schema.Int,
+      ),
+      args: p => [p.x, p.y],
+    })
+    const foreign = Operation.implementations('add', Add.implementation)
+    const written = Num.add($.a, $.b)
+
+    // Not derived on refusals: the implementation reports its body's refusal as `failed`.
+    it('its call, run by its implementation, is its body on values and null, and a refusal in the body comes back as failed', () => {
+      const { parted, outcomes } = compare(Add($.a, $.b), written, foreign)
+      expect(outcomes).toEqual(['null', 'refusal', 'value'])
+      expect(parted.length).toBeGreaterThan(0)
+      for (const { derived, written: expected } of parted) {
+        if (!Node.isRefusal(derived) || !Node.isRefusal(expected))
+          throw new Error('parted on a value')
+        expect([derived.reason, expected.reason]).toEqual(['failed', 'unsafe-integer'])
+        expect(derived.detail).toContain(expected.detail)
+      }
+    })
+
+    it('its expansion is its body', () => {
+      expect(compare(Operation.expandDerived(Add($.a, $.b), [Add]), written)).toEqual({
+        parted: [],
+        outcomes: ['null', 'refusal', 'value'],
+      })
+    })
+  })
+})
