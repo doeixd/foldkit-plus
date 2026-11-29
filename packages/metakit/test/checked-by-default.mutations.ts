@@ -118,7 +118,7 @@ export default [
     name: 'Interpreter.runFn skips contract checking',
     edits: [
       {
-        file: '../src/interpreter.ts',
+        file: '../src/interpreterBackend.ts',
         find: '    runFn: (fn, args) => Effect.fromResult(fn.runChecked(args, readerOptions)),',
         replace:
           '    runFn: (fn, args) => Effect.fromResult(Expr.evalResult(fn.body, args, readerOptions)) as never,',

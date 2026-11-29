@@ -5,7 +5,7 @@ export default [
     name: 'a prepared path read keeps -0',
     edits: [
       {
-        file: '../src/interpreter.ts',
+        file: '../src/interpreterPrepare.ts',
         find: 'return out === undefined ? null : normalizeRead(out)',
         replace: 'return out === undefined ? null : out',
       },
@@ -16,7 +16,7 @@ export default [
     name: 'a prepared Match formats its subject as JSON',
     edits: [
       {
-        file: '../src/interpreter.ts',
+        file: '../src/interpreterPrepare.ts',
         find: 'detail: `no case names ${formatValue(target)}`,',
         replace: 'detail: `no case names ${JSON.stringify(target)}`,',
       },

@@ -32,7 +32,7 @@ export default [
     name: 'prepared If drops a refusal from its condition',
     edits: [
       {
-        file: '../src/interpreter.ts',
+        file: '../src/interpreterPrepare.ts',
         find: '          if (c === null || Node.isRefusal(c)) return c',
         replace: '          if (c === null) return c',
       },
@@ -43,7 +43,7 @@ export default [
     name: 'prepared Match skips the NUL screen',
     edits: [
       {
-        file: '../src/interpreter.ts',
+        file: '../src/interpreterPrepare.ts',
         find: `          if (Array.isArray(target) || (typeof target === 'string' && target.includes('\\u0000'))) {
             const taken = matchArm(match, target)
             if ('value' in taken) return taken.value

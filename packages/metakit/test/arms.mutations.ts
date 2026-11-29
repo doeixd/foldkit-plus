@@ -87,14 +87,14 @@ export default [
   ),
   edit(
     'Interpreter.allow evaluates a rule of another policy',
-    '../src/interpreter.ts',
+    '../src/interpreterBackend.ts',
     "memberName(policy.rules, rule, 'Interpreter.allow', 'rule')\n",
     '\n',
     interpreter,
   ),
   edit(
     'an allow event names no rule',
-    '../src/interpreter.ts',
+    '../src/interpreterLayers.ts',
     '        rule: rule.name,\n        durationMs: end - start,',
     "        rule: '',\n        durationMs: end - start,",
     interpreter,

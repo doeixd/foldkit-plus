@@ -22,11 +22,11 @@ const entries = [
   { entry: './domain', excludes: inMemory },
   { entry: './aggregates', excludes: inMemory },
   { entry: './aggregates/sql', excludes: [drizzle, solver, storeCheck] },
-  { entry: './artifact', excludes: [...inMemory, /^interpreter\.ts$/] },
+  { entry: './artifact', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
   { entry: './drizzle', excludes: [solver, storeCheck] },
   { entry: './fn', excludes: inMemory },
   { entry: './machine', excludes: inMemory },
-  { entry: './inspect', excludes: [...inMemory, /^interpreter\.ts$/] },
+  { entry: './inspect', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
   { entry: './interpreter', excludes: [...inMemory, lawChecks] },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
