@@ -23,4 +23,26 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'Language.restrict keeps a member it was not given by identity',
+    edits: [
+      {
+        file: '../src/language.ts',
+        find: 'if (!own.includes(op)) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Language.restrict checks the member against every family, not its own',
+    edits: [
+      {
+        file: '../src/language.ts',
+        find: 'const own = Object.values(language.families[familyName]!)',
+        replace: 'const own = language.operations',
+      },
+    ],
+    tests,
+  },
 ]

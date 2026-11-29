@@ -72,3 +72,13 @@ export const Grant = Transition.make({
     Transition.set(state.mask, Permissions.families.flags.or(state.mask, Num.add(input.bit, 0))),
   ],
 })
+
+// Restrict: the kept members are inferred from the record; a foreign member or a misspelled family is an error at its line.
+const kept = Language.restrict(Permissions, { flags: { or: Permissions.families.flags.or } })
+expectTypeOf(kept.families.flags.or).toEqualTypeOf<typeof flagsOr>()
+// @ts-expect-error xor was not kept
+kept.families.flags.xor
+// @ts-expect-error a family the language lacks
+Language.restrict(Permissions, { flag: { or: flagsOr } })
+// @ts-expect-error a member of another signature is not a member of the family
+Language.restrict(Permissions, { flags: { or: Num.add } })

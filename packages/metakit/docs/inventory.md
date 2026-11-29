@@ -901,7 +901,7 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Interpreter.makeMemoryBackend` | `options.allowlist` | [interpreter.ts:130](../src/interpreter.ts#L130) | allowed foreign identities |
 | `Interpreter.withAllowlist` | `allowedForeignOps` | [interpreter.ts:247](../src/interpreter.ts#L247) | allowed foreign identities |
 | `InterpreterBackend.rebind` | `options.allowlist` | [interpreter.ts:123](../src/interpreter.ts#L123) | allowed foreign identities |
-| `Language.restrict` | `selection keys and member names` | [language.ts:385](../src/language.ts#L385) | retained families and retained operations in each family |
+| `Language.restrict` | `the selection record (family, then member)` | [language.ts:385](../src/language.ts#L385) | the families and members the record names, each a member of the language's own family |
 | `lowerNode` | `options.rowPrefix` | [sqlLowering.ts:1448](../src/sqlLowering.ts#L1448) | environment field path reserved for the target row |
 | `Machine.each` | `key` | [machine.ts:565](../src/machine.ts#L565) | field of the child row Schema |
 | `Node.ForeignImplementations` | `record keys` | [node.ts:373](../src/node.ts#L373) | foreign identities in the raw reader binding map |

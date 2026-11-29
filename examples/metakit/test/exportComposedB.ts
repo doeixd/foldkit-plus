@@ -30,5 +30,7 @@ addOp(1)
 restrictedLanguage.families.math.subtract
 // @ts-expect-error the composed language has no family "other"
 composedLanguage.families.other
-// @ts-expect-error restrict names only operations the family has
-Language.restrict(composedLanguage, { math: ['missing'] })
+// @ts-expect-error restrict takes only members of the named family
+Language.restrict(composedLanguage, { math: { negate: composedLanguage.families.sign.negate } })
+// @ts-expect-error restrict names only families the language has
+Language.restrict(composedLanguage, { other: {} })

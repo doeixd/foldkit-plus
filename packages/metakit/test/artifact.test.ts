@@ -533,7 +533,9 @@ describe('metakit/artifact & language (#645 P1)', () => {
     )
 
     // Restrict derives a smaller host vocabulary.
-    const BrowserLang = Language.restrict(Combined, { billing: ['applyFee'] })
+    const BrowserLang = Language.restrict(Combined, {
+      billing: { applyFee: Combined.families.billing.applyFee },
+    })
     expect(BrowserLang.operations).toHaveLength(1)
     expect(BrowserLang.families.billing.applyFee).toBe(ApplyFee)
 

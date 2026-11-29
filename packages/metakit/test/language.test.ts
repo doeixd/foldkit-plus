@@ -149,3 +149,44 @@ describe('metakit/language (Phase 9 Bout 9.1)', () => {
     expect(names).toContain('law:flags.or@1/parity/sqlite')
   })
 })
+
+describe('Language.restrict takes the language\'s own members', () => {
+  const other = Language.make({ flags: { or: flagsOr } })
+
+  it('keeps the named members under the names given', () => {
+    const only = Language.restrict(Permissions, {
+      flags: { or: Permissions.families.flags.or },
+    })
+    expect(only.operations).toEqual([flagsOr])
+    expect(only.families.flags.or).toBe(flagsOr)
+  })
+
+  it('refuses a member of another language that is not this one\'s', () => {
+    const stranger = Operation.define({
+      id: 'flags.and',
+      version: 1,
+      args: [Mask, Mask] as const,
+      returns: Mask,
+      nulls: 'strict',
+    })
+    expect(() =>
+      // @ts-expect-error a foreign operation is not a member of the family
+      Language.restrict(Permissions, { flags: { and: stranger } }),
+    ).toThrow(/"flags.and" is not an operation of the language's family "flags"/)
+  })
+
+  it('refuses a member of a different family of the same language', () => {
+    const two = Language.make({ a: { or: flagsOr }, b: { xor: flagsXor } })
+    expect(() =>
+      // @ts-expect-error a member of family b is not a member of family a
+      Language.restrict(two, { a: { xor: two.families.b.xor } }),
+    ).toThrow(/"a.xor" is not an operation/)
+  })
+
+  it('refuses a family the language lacks', () => {
+    expect(() =>
+      // @ts-expect-error no family "nope"
+      Language.restrict(other, { nope: {} }),
+    ).toThrow(/unknown family "nope"/)
+  })
+})

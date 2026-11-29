@@ -621,7 +621,7 @@ const Doubling = Language.make(
 )
 const DoublingUnlowered = Language.make({ scale: { dbl } })
 const Both = Language.compose(Counting, Doubling)
-const CountingOnly = Language.restrict(Both, { count: true })
+const CountingOnly = Language.restrict(Both, { count: Both.families.count })
 
 const countBinding = Operation.implement(inc, a => a + 1)
 const countingImpl = Language.complete(

@@ -22,7 +22,7 @@ it('restricts default lowerings to the retained operations', () => {
     { lowerings: Sql.lowerings(sqlite, triple) },
   )
 
-  const restricted = Language.restrict(full, { math: ['double'] })
+  const restricted = Language.restrict(full, { math: { double: full.families.math.double } })
 
   expect([...LanguageSql.sql(restricted, 'sqlite').entries]).toEqual([[sqlite.key, sqlite]])
 })

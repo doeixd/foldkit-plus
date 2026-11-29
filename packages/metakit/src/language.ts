@@ -204,50 +204,52 @@ export const compose = <A extends FamilyMap, B extends FamilyMap>(
   return make(families, { lowerings: { entries } })
 }
 
-/** Selection map accepted by `Language.restrict`: `true` keeps a whole family, or pick op names. */
+/** The members `Language.restrict` keeps: per family, a record of that family's own operations. */
 export type FamilySelection<F extends FamilyMap> = {
-  readonly [K in keyof F]?: true | ReadonlyArray<keyof F[K] & string>
+  readonly [K in keyof F]?: Readonly<Record<string, F[K][keyof F[K]]>>
 }
 
-export type RestrictedFamilies<F extends FamilyMap, S extends FamilySelection<F>> = {
-  readonly [K in keyof S & keyof F]: S[K] extends true
-    ? F[K]
-    : S[K] extends ReadonlyArray<infer Ops extends keyof F[K] & string>
-      ? Pick<F[K], Ops>
-      : never
+type RestrictedFamilies<F extends FamilyMap, S extends FamilySelection<F>> = {
+  readonly [K in keyof S & keyof F]: Exclude<S[K], undefined>
+}
+
+/** A selection that names a family `F` does not have is an error at that key. */
+type NoUnknownFamilies<F extends FamilyMap, S> = {
+  readonly [K in Exclude<keyof S, keyof F>]: never
 }
 
 /**
  * Derive a smaller host-specific vocabulary (e.g. a browser-safe subset) from
- * `language`, preserving exact operation types and default SQL lowerings for
- * the retained operations.
+ * `language`. Each kept operation is passed as the member itself, e.g.
+ * `restrict(lang, { billing: { applyFee: lang.families.billing.applyFee } })`;
+ * a member that is not one of the named family's own throws. Default SQL
+ * lowerings are kept for the retained operations.
  */
 export const restrict = <F extends FamilyMap, const S extends FamilySelection<F>>(
   language: Language<F>,
-  selection: S,
+  selection: S & NoUnknownFamilies<F, S>,
 ): Language<RestrictedFamilies<F, S>> => {
   const out: Record<string, Record<string, AnyOperation>> = {}
   for (const familyName of Object.keys(selection)) {
-    const pick = selection[familyName]
-    if (pick === undefined) continue
+    const picked = (selection as Record<string, Record<string, AnyOperation> | undefined>)[
+      familyName
+    ]
+    if (picked === undefined) continue
     if (!Object.hasOwn(language.families, familyName)) {
       throw new Error(`[metakit/language] restrict: unknown family "${familyName}"`)
     }
-    const family = language.families[familyName]!
-    if (pick === true) {
-      out[familyName] = { ...family }
-    } else {
-      const subset: Record<string, AnyOperation> = {}
-      for (const opName of pick) {
-        if (!Object.hasOwn(family, opName)) {
-          throw new Error(
-            `[metakit/language] restrict: unknown operation "${familyName}.${opName}"`,
-          )
-        }
-        subset[opName] = family[opName]!
+    const own = Object.values(language.families[familyName]!)
+    const subset: Record<string, AnyOperation> = {}
+    for (const opName of Object.keys(picked)) {
+      const op = picked[opName]!
+      if (!own.includes(op)) {
+        throw new Error(
+          `[metakit/language] restrict: "${familyName}.${opName}" is not an operation of the language's family "${familyName}"`,
+        )
       }
-      out[familyName] = subset
+      subset[opName] = op
     }
+    out[familyName] = subset
   }
   const families = out as RestrictedFamilies<F, S>
   const defaults = language.lowerings

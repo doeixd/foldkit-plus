@@ -391,7 +391,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `LanguageOptions` | interface |
 | `ReadinessReport` | interface |
 | `ReadinessTarget` | type |
-| `RestrictedFamilies` | type |
 | `UnsupportedReason` | interface |
 | `complete` | const |
 | `compose` | const |

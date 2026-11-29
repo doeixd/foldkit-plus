@@ -40,6 +40,6 @@ export const mathLanguage = Language.make({ math: { add: addOp, subtract: subtra
 export const signLanguage = Language.make({ sign: { negate: negateOp } })
 export const composedLanguage = Language.compose(mathLanguage, signLanguage)
 export const restrictedLanguage = Language.restrict(composedLanguage, {
-  math: ['add'],
-  sign: true,
+  math: { add: composedLanguage.families.math.add },
+  sign: composedLanguage.families.sign,
 })

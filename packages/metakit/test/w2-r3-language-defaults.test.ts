@@ -28,7 +28,7 @@ describe('W2 review finding 11: structural copy of a language keeps its SQL defa
       doubleSqlite.sqlite,
     )
 
-    const restricted = Language.restrict(copy, { math: ['double'] })
+    const restricted = Language.restrict(copy, { math: { double: copy.families.math.double } })
     expect([...LanguageSql.sql(restricted, 'sqlite').entries]).toEqual([
       [doubleSqlite.key, doubleSqlite],
     ])
