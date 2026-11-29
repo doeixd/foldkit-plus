@@ -67,7 +67,7 @@ Use `Operation.expandDerived(debitOp(100, 30), [debitOp])` to inline the body an
 ## Use it in folds and transitions
 
 - **Row folds:** `Arr.reduce($.roles, flagsOr, each => each.bits)` requires `commutative`, `associative`, and a two-sided `identity` at compile time.
-- **Commutative writes:** `Transition.combine(state.flags, flagsOr, input.grant)` lets `Transition.commutes`, `Transition.idempotent`, and `foldkit-sync` reason about concurrent updates.
+- **Commutative writes:** `Transition.combine(state.flags, flagsOr, input.grant)` lets `commutes` and `idempotent` from `@doeixd/metakit/pairs`, and `foldkit-sync` reason about concurrent updates.
 
 ## Lower to SQL
 

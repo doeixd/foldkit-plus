@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import { Eq, Expr, Node, Num, Path, Transition, Verdict } from '@doeixd/metakit'
 import { wrap } from '@doeixd/metakit/build'
 import * as Machine from '@doeixd/metakit/machine'
@@ -113,6 +113,12 @@ it.each(cases)('recognises $name before and after lifting', ({ name, write, part
     if (Transition.Way.$is('patch')(moved)) {
       expect(moved.set[0]?.[1]).toMatchObject({ bound: way.binder })
     }
+    if (Transition.Way.$is('removeWhere')(moved) && Node.$is('Call')(moved.test)) {
+      expect(moved.test.args[0]).toMatchObject({ bound: way.binder })
+    }
+    if (Transition.Way.$is('patchWhere')(moved)) {
+      expect(moved.test).toMatchObject({ bound: way.binder })
+    }
   }
 })
 
@@ -196,4 +202,109 @@ it('reads the conditional patch from Machine.each as patchWhere', () => {
     _tag: 'patchWhere',
     set: [['title', path('input', 'title')]],
   })
+})
+
+const reads = (field: string, binder: Node.Binder) =>
+  Node.Path({ segments: [field], ast: Option.none(), bound: binder })
+
+/** An insert by `input.id`, rebuilt by hand so a test can change one node of it. */
+const insertParts = () => {
+  const write = Transition.insert(state.items, { id: input.id, title: input.title, done: false })
+  const { node } = write.value
+  if (!Node.$is('If')(node)) throw new Error('Expected an insertion condition')
+  const { cond, otherwise } = node
+  if (!Node.$is('Call')(cond) || !Node.$is('Call')(otherwise)) throw new Error('Expected calls')
+  const present = cond.args[1]
+  if (present === undefined || !Node.$is('Rows')(present) || Option.isNone(present.where))
+    throw new Error('Expected a presence test')
+  const test = present.where.value
+  if (!Node.$is('Call')(test)) throw new Error('Expected a comparison')
+  return { write, node, cond, otherwise, present, test }
+}
+
+it('does not recognise an insert that appends a field twice, for the last copy is the one kept', () => {
+  const { write, node, cond, otherwise } = insertParts()
+  const [list, , id, title] = otherwise.args
+  const appended = Node.Call({
+    ...otherwise,
+    args: [
+      list!,
+      Node.Lit({
+        value: [
+          ['id', false],
+          ['id', false],
+        ],
+      }),
+      id!,
+      title!,
+    ],
+  })
+  const twice = { ...write, value: wrap(Node.If({ ...node, cond, otherwise: appended })) }
+  expect(Transition.wayOf(twice)).toEqual(Transition.Way.set())
+  const step = Transition.make({ state: State, input: Input, apply: () => [twice] })
+  expect(Verdict.isTrue(Pairs.idempotent(step))).toBe(false)
+})
+
+it('does not recognise an append of a field twice', () => {
+  const { write, otherwise } = insertParts()
+  const [list, , id] = otherwise.args
+  const value = wrap(
+    Node.Call({
+      ...otherwise,
+      args: [
+        list!,
+        Node.Lit({
+          value: [
+            ['id', false],
+            ['id', false],
+          ],
+        }),
+        id!,
+        id!,
+      ],
+    }),
+  )
+  expect(Transition.wayOf({ ...write, value })).toEqual(Transition.Way.set())
+})
+
+it('does not recognise a removal whose compared value reads the element, nor let a patch commute with it', () => {
+  const removal = Transition.remove(state.items, state.label)
+  const { node } = removal.value
+  if (!Node.$is('Rows')(node) || Option.isNone(node.where)) throw new Error('Expected a removal')
+  const test = node.where.value
+  if (!Node.$is('Call')(test)) throw new Error('Expected a comparison')
+  const rows = Node.Rows({
+    ...node,
+    where: Option.some(Node.Call({ ...test, args: [test.args[0]!, reads('title', node.binder)] })),
+  })
+  const odd = { ...removal, value: wrap(rows) }
+  expect(Transition.wayOf(odd)._tag).not.toBe('remove')
+  const patched = Transition.patch(state.items, input.id, () => ({ title: input.title }))
+  const make = (write: Transition.WriteEquation<typeof State.Type, typeof Input.Type>) =>
+    Transition.make({ state: State, input: Input, apply: () => [write] })
+  expect(Verdict.isTrue(Pairs.commutes(make(patched), make(odd)))).toBe(false)
+})
+
+it('does not recognise an insert whose key is read from the element it searches', () => {
+  const { write, node, cond, otherwise, present, test } = insertParts()
+  const by = reads('title', present.binder)
+  const searched = Node.Rows({
+    ...present,
+    where: Option.some(Node.Call({ ...test, args: [test.args[0]!, by] })),
+  })
+  const appended = Node.Call({
+    ...otherwise,
+    args: [otherwise.args[0]!, otherwise.args[1]!, by, ...otherwise.args.slice(3)],
+  })
+  const check = cond.args[0]
+  if (check === undefined || !Node.$is('Call')(check)) throw new Error('Expected a validity check')
+  const valid = Node.Call({ ...check, args: [by, by] })
+  const value = wrap(
+    Node.If({
+      ...node,
+      cond: Node.Call({ ...cond, args: [valid, searched] }),
+      otherwise: appended,
+    }),
+  )
+  expect(Transition.wayOf({ ...write, value })._tag).toBe('set')
 })

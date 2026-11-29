@@ -50,6 +50,19 @@ const readsList = (rows: Node.Rows, readsTarget: (node: Node.Node) => boolean): 
 const appendParts = ([, first, ...fields]: ReadonlyArray<Node.Node>): ReadonlyArray<Node.Node> =>
   fields.length === 0 && first !== undefined ? [first] : fields
 
+/** An appended record that names a field twice: `arr.append` keeps the last copy, so no first-copy reading is sound. */
+const namesFieldTwice = ([, first, ...fields]: ReadonlyArray<Node.Node>): boolean => {
+  if (
+    fields.length === 0 ||
+    first === undefined ||
+    !Node.$is('Lit')(first) ||
+    !Array.isArray(first.value)
+  )
+    return false
+  const names = first.value.map(field => (Array.isArray(field) ? field[0] : undefined))
+  return new Set(names).size !== names.length
+}
+
 const appendedKey = (
   [, first, ...fields]: ReadonlyArray<Node.Node>,
   key: string,
@@ -71,6 +84,7 @@ const insertOf = (node: Node.If, readsTarget: (node: Node.Node) => boolean): Way
     !Node.$is('Call')(otherwise) ||
     otherwise.op !== appendOp ||
     otherwise.args.length < 2 ||
+    namesFieldTwice(otherwise.args) ||
     !readsTarget(otherwise.args[0]!) ||
     !Node.$is('Call')(cond) ||
     cond.op !== andOp ||
@@ -106,8 +120,18 @@ const insertOf = (node: Node.If, readsTarget: (node: Node.Node) => boolean): Way
   return Way.insert({ element: appendParts(otherwise.args), key })
 }
 
+const ways = new WeakMap<object, Way>() // state: per-value memoisation of a frozen write's recognised way
+
 /** Recognise how a write changes its target. Unrecognised values are `set`. */
-export const wayOf = ({ target, value }: Write): Way => {
+export const wayOf = (write: Write): Way => {
+  const known = ways.get(write)
+  if (known !== undefined) return known
+  const way = recognise(write)
+  ways.set(write, way)
+  return way
+}
+
+const recognise = ({ target, value }: Write): Way => {
   const readsTarget = (node: Node.Node): boolean =>
     Node.$is('Path')(node) &&
     node.bound === undefined &&
@@ -119,7 +143,9 @@ export const wayOf = ({ target, value }: Write): Way => {
   if (Node.$is('Call')(node)) {
     const { op, args } = node
     if (args.length < 2 || !readsTarget(args[0]!)) return Way.set()
-    if (op === appendOp) return Way.append({ element: appendParts(args) })
+    if (op === appendOp) {
+      return namesFieldTwice(args) ? Way.set() : Way.append({ element: appendParts(args) })
+    }
     if (op === moveOp && args.length === 4) {
       const key = args[1]!
       if (Node.$is('Lit')(key) && typeof key.value === 'string')

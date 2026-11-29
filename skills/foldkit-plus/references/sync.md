@@ -370,9 +370,9 @@ refuses.
 
 To see what the server's order can change, `convergence(machine, tags)` from
 `foldkit-sync/metakit` reads the declared transitions: per pair of durable
-Messages where one writes a path the other reads or writes, `rebase: 'never'` (`Transition.commutes` true) or
+Messages where one writes a path the other reads or writes, `rebase: 'never'` (`commutes` from `@doeixd/metakit/pairs` true) or
 `'possible'`; per Message, `copy: 'harmless'` (an immediate back-to-back copy is
-idempotent, by `Transition.idempotent`; interleaved copies still rely on id deduplication) or `'removed by id'`.
+idempotent, by `idempotent` from the same entry; interleaved copies still rely on id deduplication) or `'removed by id'`.
 A `combine` is read from its operation's claims only under `convergence(machine, tags, { foreign, rewritePolicy })` (`Expr.RewritePolicy.verified(checkOperation(op, table).evidence)`, or `trusted`); `SettleOptions` takes the same two fields.
 `await settleConvergence(machine, tags, { owner, walkPair, walkRedelivery })` returns
 `Temporal.Evidence` (`@doeixd/metakit/temporal`): each `possible` pair and each copy

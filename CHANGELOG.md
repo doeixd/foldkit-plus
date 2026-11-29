@@ -165,6 +165,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit`: `Transition.wayOf` answers `set` for a hand-built `arr.append` that names a field twice, so `Pairs.idempotent` no longer calls such an insert idempotent (the last copy of a repeated field is the one kept). `Transition.append` and `Transition.insert` take a record, which cannot repeat a field, so no builder call changes.
 - `@doeixd/metakit/operation`: `Operation.derived` infers parameter types from an inline `Fn.make(...).returns(...)`, including when the operation declares claims (#686).
 - `@doeixd/metakit/fn`: when a projection check cannot be stated, `UnstatedGuard.contract` names the function parameter and `check` names the field (#687).
 - `@doeixd/metakit`: a guarded `Fn` call accepts an omitted optional argument, refuses a null where the Schema admits only absence, states or refuses at build a parameter type its argument is not known to fit, and keeps an unused argument's refusal; an expansion refuses a non-finite argument as the call does; SQL refuses an empty-list `among` whose needle refuses; rewrite evidence cannot be constructed outside `checkOperation`.
