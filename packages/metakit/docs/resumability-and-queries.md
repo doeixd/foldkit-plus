@@ -116,14 +116,15 @@ const pruned = Graph.pruneStatic(bindings, { promoEnabled: false })
 //   -> Some(['balance', 'reserved', 'status', 'id'])
 ```
 
-## Gate dependent queries (`Graph.queryReadiness`)
+## Gate dependent queries (`queryReadiness`)
 
-For a cascading filter over `{ row, params }`, `Graph.queryReadiness(expr, partialEnv)` fills in the choices you have. The `residual` is the filter simplified by those choices. It is ready by default once its remaining reads are row fields and its expression can be lowered to SQL pieces.
+For a cascading filter over `{ row, params }`, `queryReadiness(expr, partialEnv)` (from `@doeixd/metakit/graph/readiness`) fills in the choices you have. The `residual` is the filter simplified by those choices. It is ready by default once its remaining reads are row fields and its expression can be lowered to SQL pieces.
 
 To check a specific renderer, pass a `prepare` function that sends the residual to `Sql.toWhere` or `Drizzle.toWhere` with your configuration. Readiness then includes the renderer's checks for foreign operations, columns and relation mappings. `missing` lists any unbound parameters. Once they are bound, `unsupported` gives the reason preparation refused the filter.
 
 ```ts
 import { Result } from 'effect'
+import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Sql from '@doeixd/metakit/sql'
 
 const City = Schema.Struct({ id: Schema.String, countryId: Schema.String, regionId: Schema.String })
@@ -140,15 +141,15 @@ const filter = Expr.in({ row: City, params: Params }, ({ row, params }) =>
   ),
 )
 
-const step1 = Graph.queryReadiness(filter, { params: { countryId: 'US' } })
+const step1 = queryReadiness(filter, { params: { countryId: 'US' } })
 // step1 -> { ready: false, missing: Some([['params', 'all'], ['params', 'regionId']]),
 //            unsupported: None, residual }
 
-const step2 = Graph.queryReadiness(filter, { params: { all: true } })
+const step2 = queryReadiness(filter, { params: { all: true } })
 // step2 -> { ready: true, residual } (`all` is true, so countryId and regionId are not required)
 
 const prepare = (residual: typeof filter) => Sql.toWhere(residual, { dialect: 'postgres' })
-const step3 = Graph.queryReadiness(
+const step3 = queryReadiness(
   filter,
   { params: { all: false, countryId: 'US', regionId: 'CA' } },
   { prepare },
