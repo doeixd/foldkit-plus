@@ -1,6 +1,6 @@
 /** Rewriting the reads of a node's environment: `prefix`, `mapPaths`, `substitutePaths`. */
 import { Option } from 'effect'
-import { isPlain } from './nodeKey.js'
+import { isPlainObject } from './plain.js'
 import {
   Call,
   If,
@@ -71,7 +71,7 @@ export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
 const keepSlots = (env: unknown, sub: unknown): unknown => {
   if (env === null || typeof env !== 'object') return sub
   const slots = Object.getOwnPropertySymbols(env)
-  if (slots.length === 0 || sub === null || typeof sub !== 'object' || !isPlain(sub)) return sub
+  if (slots.length === 0 || sub === null || typeof sub !== 'object' || !isPlainObject(sub)) return sub
   const kept: Record<PropertyKey, unknown> = { ...sub }
   for (const slot of slots) kept[slot] = (env as Record<symbol, unknown>)[slot]
   return kept

@@ -9,6 +9,7 @@ import { Option, Schema } from 'effect'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
+import { isPlainObject } from './plain.js'
 import type { Path as PathType, StatePath } from './path.js'
 import {
   pathsOf,
@@ -23,11 +24,6 @@ import {
   type TransitionPaths,
 } from './transition.js'
 
-const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  [Object.prototype, null].includes(Object.getPrototypeOf(value))
 
 /** A path `after` changed from `before` that is neither a declared write nor under one. */
 const strayWrite = (

@@ -6,14 +6,10 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
+import { isPlainObject } from '../plain.js'
 import { normalizeRead } from './eval.js'
 import { present } from './kind.js'
 
-const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
 
 const structWhole = (
   value: Readonly<Record<string, unknown>>,

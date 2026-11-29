@@ -1,6 +1,7 @@
 /** A node's key: the string equal for two nodes exactly when they are the same term. */
 import { Option } from 'effect'
 import { foreignName, isForeign, type AnyOp } from './nodeOps.js'
+import { isPlainObject } from './plain.js'
 import { $match, RowsOver, relatedSegment, type Binder, type Node } from './nodeTree.js'
 
 const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process (rule 9), and two copies number apart and never compare keys
@@ -14,11 +15,6 @@ const identityOf = (value: object): number => {
     identities.set(value, id)
   }
   return id
-}
-
-export const isPlain = (value: object): boolean => {
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
 }
 
 /** A literal's key: by content for JSON-shaped values, by identity for everything else. */
@@ -35,10 +31,10 @@ const litKey = (value: unknown): string => {
     )
   }
   if (Array.isArray(value)) return `[${value.map(litKey).join(',')}]`
-  if (typeof value === 'object' && isPlain(value)) {
+  if (typeof value === 'object' && isPlainObject(value)) {
     return `{${Object.keys(value)
       .sort()
-      .map(k => `${JSON.stringify(k)}:${litKey((value as Record<string, unknown>)[k])}`)
+      .map(k => `${JSON.stringify(k)}:${litKey(value[k])}`)
       .join(',')}}`
   }
   return `ref#${identityOf(value)}`

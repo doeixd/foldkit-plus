@@ -10,6 +10,7 @@
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
+import { notFinite } from './nonFinite.js'
 import { mulOp } from './num.js'
 import type { NullableNumber } from './ord.js'
 
@@ -34,13 +35,6 @@ export const isRoundingMode = (value: unknown): value is RoundingMode =>
 export const isOnZero = (value: unknown): value is OnZero => value === 'null' || value === 'refuse'
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
-
-const notFinite =
-  (id: Node.CoreOpId) =>
-  (value: unknown): Node.Refusal | undefined =>
-    typeof value === 'number' && !Number.isFinite(value)
-      ? new Node.Refusal({ reason: 'non-finite', at: id, detail: `an operand is ${value}` })
-      : undefined
 
 /** Exact `bigint` division of `n / d` (`d !== 0n`) under `mode`. */
 export const divBig = (n: bigint, d: bigint, mode: RoundingMode): bigint => {

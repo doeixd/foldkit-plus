@@ -10,6 +10,7 @@
  * holds it: a lone surrogate, which UTF-8 cannot encode, reads as U+FFFD.
  */
 import * as Node from '../node.js'
+import { wellFormed } from '../node.js'
 import type { Expr } from '../path.js'
 import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
 import * as Eq from './eq.js'
@@ -24,12 +25,8 @@ export const codePointLength = (s: string): number => {
   return count
 }
 
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
-
-/** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD. */
-const REPLACEMENT = String.fromCharCode(0xfffd)
-
-export const wellFormed = (text: string): string => text.replace(LONE_SURROGATE, REPLACEMENT)
+/** `Node.wellFormed`, the one definition, as a member of `Str`. */
+export { wellFormed }
 
 /**
  * A text operation over its operands, each a string without a NUL (`refuses`

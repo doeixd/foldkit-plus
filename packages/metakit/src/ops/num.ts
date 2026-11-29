@@ -12,6 +12,7 @@
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
+import { notFinite } from './nonFinite.js'
 import * as Ord from './ord.js'
 
 export { gt, gte, gtOp, gteOp, lt, lte, ltOp, lteOp } from './ord.js'
@@ -58,14 +59,6 @@ const arithmetic =
     // -0 is a double's accident, not an integer SQL can hold.
     return result === 0 ? 0 : result
   }
-
-/** NaN or an infinity, whose every result is not finite: refused before null. */
-const notFinite =
-  (id: Node.CoreOpId) =>
-  (value: unknown): Node.Refusal | undefined =>
-    typeof value === 'number' && !Number.isFinite(value)
-      ? new Node.Refusal({ reason: 'non-finite', at: id, detail: `an operand is ${value}` })
-      : undefined
 
 export const addOp: Node.Op<'num.add'> = {
   id: 'num.add',

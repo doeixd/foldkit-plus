@@ -32,7 +32,7 @@ const entries = [
   {
     entry: './graph/match',
     excludes: [
-      /^(?!(?:graph\/match\.ts|path\.ts|node(?:Ops|Tree|Key|Paths)?\.ts|effect(?:\/Option)?)$)/,
+      /^(?!(?:graph\/match\.ts|path\.ts|node(?:Ops|Tree|Key|Paths)?\.ts|plain\.ts|effect(?:\/Option)?)$)/,
     ],
   },
   { entry: './graph/prune', excludes: [...inMemory, /^graph\/readiness\.ts$/] },

@@ -40,6 +40,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/lawsForeign.ts` | kernel |
 | `ops/lawsSchema.ts` | kernel |
 | `ops/mulScaled.ts` | kernel |
+| `ops/nonFinite.ts` | kernel |
 | `ops/null.ts` | kernel |
 | `ops/num.ts` | kernel |
 | `ops/ord.ts` | kernel |
@@ -56,6 +57,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/time.ts` | kernel |
 | `ops/ways.ts` | kernel |
 | `path.ts` | kernel |
+| `plain.ts` | kernel |
 | `properties.ts` | kernel |
 | `transition.ts` | kernel |
 | `transitionLift.ts` | kernel |

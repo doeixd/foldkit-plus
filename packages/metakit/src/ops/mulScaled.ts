@@ -12,6 +12,7 @@
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { call, type EnvOfInput, type NullOf } from './core.js'
+import { notFinite } from './nonFinite.js'
 import type { NullableNumber } from './ord.js'
 
 /** The most places a product moves: two scales of 12 digits down to none. */
@@ -38,16 +39,6 @@ export const isShift = (shift: unknown): shift is number =>
 
 const refused = (detail: string): Node.Refusal =>
   new Node.Refusal({ reason: 'unsafe-integer', at: 'num.mulScaled', detail })
-
-/** NaN or an infinity, refused before null as every numeric operand of that kind is. */
-const notFinite = (value: unknown): Node.Refusal | undefined =>
-  typeof value === 'number' && !Number.isFinite(value)
-    ? new Node.Refusal({
-        reason: 'non-finite',
-        at: 'num.mulScaled',
-        detail: `an operand is ${value}`,
-      })
-    : undefined
 
 /** `a * b` (safe integers) in units moved `shift` places, or the refusal where it leaves the safe range. */
 export const mulScaledUnits = (a: number, b: number, shift: number): number | Node.Refusal => {
@@ -82,7 +73,7 @@ export const mulScaledOp: Node.Op<'num.mulScaled'> = {
   id: 'num.mulScaled',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite,
+  refuses: notFinite('num.mulScaled'),
   evaluate,
 }
 
