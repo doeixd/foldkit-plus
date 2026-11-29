@@ -80,7 +80,7 @@ Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor 
 - Namespaces `Arr`, `Bool`, `Eq`, `Expr`, `Node`, `Null`, `Num`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
 - Types `CommuteCondition`, `Direction`, `Domain`, `EnvOf`, `Expression`, `FoldProperties`, `IdempotentCondition`, `NoSupplied`, `OpProperties`, `PathAccessor`, `SchemaOf`, `Side`, `TransitionDef`, `WayOfWriting`, `WriteProperties`.
 - Values `addWrites`, `combineWrites`, `foldProperties`, `foldPropertiesOf`, `opProperties`, `reduceProperties`, `setWrites`, `writeProperties`.
-- The ten folds a `Rows` node holds (`Node.Fold`, row 30): `anyFold`, `everyFold`, `countFold`, `sumFold`, `minFold`, `maxFold`, `reduceFold`, `findFold`, `keepFold`, `patchFold`. Each holds its id and its own reading, so a page carries the folds it builds; they are exported here and not from `/build`, because `.` already carries every fold's code through `Arr`.
+- The ten folds a Rows node holds (the Node.Fold descriptor, row 30): `anyFold`, `everyFold`, `countFold`, `sumFold`, `minFold`, `maxFold`, `reduceFold`, `findFold`, `keepFold`, `patchFold`. Each holds its id and its own reading, so a page carries the folds it builds; they are exported here and not from the build entry, because the root entry already carries every fold's code through the Arr namespace.
 
 The generated list shows the export kinds for both entries. A namespace export makes the names exported by its module available under that namespace. [Root exports](./inventory.generated.md#doeixdmetakit) · [Build exports](./inventory.generated.md#doeixdmetakitbuild)
 
