@@ -32,7 +32,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +467 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
 // 153,217 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
 // 153,955 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
-const CEILING = 154_000
+// 154,038 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
+const CEILING = 154_100
 
 clientBudget({
   name: 'design-system',

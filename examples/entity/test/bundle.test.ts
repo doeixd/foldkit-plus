@@ -62,7 +62,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // fixes and Effect Clock integration. Ceiling: CI's reading plus ~400, rounded up.
 // +177 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
 // +370 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
-const CEILING = 231_100
+// 231,135 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
+const CEILING = 231_200
 
 clientBudget({
   name: 'entity',

@@ -57,7 +57,7 @@ const CEILINGS: ReadonlyArray<readonly [port: string, ceiling: number]> = [
   ['domains', 191_000], // 187,092 bytes
   // form +65 over 148,000 on 2026-11-19 (148,065, down from 153,234 once `expr.ts` stopped
   // pulling `jsonSchema.ts` via `Law`): `Expr.add`/`sub`/`implies`, `in:` and `Entity.transition` (#600).
-  ['form', 154_300], // 154,281 bytes after MetaKit W3 B3(b) and K29 (2026-11-28)
+  ['form', 154_400], // 154,320 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29)
   ['job-application', 193_600], // 193,590 bytes after MetaKit W3 B3(b) and K29 (2026-11-28)
   // kanban +350 on 2026-11-22: CI on Linux read 137,650 after Phase 1 (its Surface module and the
   // evaluator modules the gate fixes touched). Ceiling: CI's reading plus 300.
