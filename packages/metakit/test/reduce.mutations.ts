@@ -1,5 +1,5 @@
 const arr = '../src/ops/arr.ts'
-const rows = '../src/ops/rows.ts'
+const folds = '../src/ops/folds.ts'
 const sql = '../src/sql.ts'
 const tests = ['packages/metakit/test/reduce.test.ts']
 
@@ -17,14 +17,14 @@ export default [
     '// skipped',
   ),
   edit(
-    'foldAnswers reduce does not skip null contributions',
-    rows,
+    'reduceFold does not skip null contributions',
+    folds,
     'if (value === null || value === undefined) continue',
     'if (false && (value === null || value === undefined)) continue',
   ),
   edit(
-    'foldAnswers reduce skips unsupported check on empty list',
-    rows,
+    'reduceFold skips unsupported check on empty list',
+    folds,
     'if (!Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
     'if (false && !Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
   ),
@@ -36,7 +36,7 @@ export default [
   ),
   edit(
     'invertible evidence outlives a rebound inverse',
-    '../src/operationChecks.ts',
+    '../src/operationChecksDependencies.ts',
     "  if (inverse !== undefined && inverse !== 'self') enqueueKey(Node.foreignName(inverse))\n",
     '',
   ),

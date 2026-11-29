@@ -39,7 +39,7 @@ export default [
     name: 'lawObligations omits total claim',
     edits: [
       {
-        file: '../src/operationChecks.ts',
+        file: '../src/operationChecksObligations.ts',
         find: "  if (claims.total === true) names.push('total')",
         replace: '',
       },
