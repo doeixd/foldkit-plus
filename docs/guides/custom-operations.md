@@ -62,7 +62,7 @@ const balance = Expr.eval(debitOp(100, 30), {}, { foreign })
 
 `balance` is `70`. Evaluating `debitOp(10, 30)` refuses because the function's precondition fails. Both operation constructors propagate null arguments by default. To handle nulls in a derived function, use `nulls: 'own'` and give its parameters Schemas that accept null.
 
-Use `Operation.expandDerived(expr, [debitOp])` to inline the body and its contract checks before translating the expression to SQL. Expansion keeps the named call if it cannot express a check or if the body ignores an argument that may refuse. To translate a retained call, supply a SQL lowering that implements the operation and its contracts.
+Use `Operation.expandDerived(debitOp(100, 30), [debitOp])` to inline the body and its contract checks before translating the expression to SQL. Expansion keeps the named call if it cannot express a check or if the body ignores an argument that may refuse. To translate a retained call, supply a SQL lowering that implements the operation and its contracts.
 
 ## Use it in folds and transitions
 

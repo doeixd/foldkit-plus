@@ -120,7 +120,7 @@ export interface Operation<
         : never
     },
   >(
-    ...args: [...A]
+    ...args: A
   ): Expr<
     EnvOfAll<A>,
     N extends 'strict' ? Schema.Schema.Type<R> | NullOfAll<A> : Schema.Schema.Type<R> | null

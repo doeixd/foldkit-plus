@@ -24,3 +24,6 @@ export const inlineWithClaim = Operation.derived({
 })
 
 export const claimedSum: Expression<unknown, number> = inlineWithClaim(1, 2)
+
+// @ts-expect-error the inline definition also gives the operation exactly two arguments
+inlineWithClaim(1)
