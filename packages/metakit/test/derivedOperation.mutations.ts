@@ -8,7 +8,7 @@ export default [
     name: 'Operation.derived builds calls with the wrong arity',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDefine.ts',
         find: 'if (args.length !== descriptor.args.length) {',
         replace: 'if (false) {',
       },
@@ -19,7 +19,7 @@ export default [
     name: 'Operation.expandDerived treats an own-null argument as absence',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: "          derivedOp.descriptor.nulls === 'own' &&",
         replace: '          false &&',
       },
@@ -30,7 +30,7 @@ export default [
     name: 'Operation.derived skips missing args check',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: '  if (seen.size !== references.length) {',
         replace: '  if (false && seen.size !== references.length) {',
       },
@@ -52,7 +52,7 @@ export default [
     name: 'Operation.derived runs definition.run instead of runChecked',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: `        const result = definition.runChecked(env, { foreign })
         if (Result.isSuccess(result)) return result.success
         // A refusal a term gave comes back unchanged, as the expansion's does; thrown, it
@@ -69,7 +69,7 @@ export default [
     name: 'Operation.derived ignores args order',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: '  const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args',
         replace:
           '  order.splice(0, order.length, ...Object.keys(definition.params))\n  const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args',
@@ -81,7 +81,7 @@ export default [
     name: 'Operation.derived skips the missing returns throw',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: `  const returns = Option.getOrThrowWith(
     definition.returnSchema,
     () =>
@@ -110,7 +110,7 @@ export default [
     name: 'Operation.expandDerived skips maxNodes budget check',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: '    if (budget > maxNodes) {',
         replace: '    if (false && budget > maxNodes) {',
       },

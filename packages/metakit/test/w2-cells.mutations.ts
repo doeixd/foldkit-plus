@@ -15,7 +15,7 @@ export default [
     name: 'a derived body merges its definition-time table again',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: 'const result = definition.runChecked(env, { foreign })',
         replace:
           'const result = definition.runChecked(env, { foreign: { ...spec.foreign, ...foreign } })',
@@ -27,7 +27,7 @@ export default [
     name: 'implementations skips a derived operation’s requirements',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationImplementations.ts',
         find: '    if (item.requires === undefined) continue\n',
         replace: '    continue\n',
       },
@@ -38,7 +38,7 @@ export default [
     name: 'implementations lets a second brought implementation of one key win silently',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationImplementations.ts',
         find: 'if (brought !== undefined && brought !== entry) {',
         replace: 'if (false) {',
       },

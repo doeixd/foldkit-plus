@@ -73,7 +73,7 @@ export default [
     name: 'expansion drops an unused argument that may refuse',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: '          } else {\n            return Node.Call({ op, args: expandedArgs })\n          }',
         replace: '          }',
       },

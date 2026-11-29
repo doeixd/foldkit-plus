@@ -15,7 +15,7 @@ export default [
     name: 'implementation tables lose their metadata across module copies',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationImplementations.ts',
         find: "Symbol.for('metakit/operation/implementations')",
         replace: "Symbol('metakit/operation/implementations')",
       },

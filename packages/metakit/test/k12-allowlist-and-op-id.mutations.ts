@@ -5,7 +5,7 @@ export default [
     name: 'Operation.define accepts "@" in an operation id',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDefine.ts',
         find: "  if (id.includes('@')) {",
         replace: "  if (false && id.includes('@')) {",
       },

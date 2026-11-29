@@ -85,7 +85,7 @@ export default [
     name: 'E: expandDerived expands numeric body that may yield non-finite value',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: "        if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {",
         replace:
           "        if (false && derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {",

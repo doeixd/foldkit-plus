@@ -16,7 +16,7 @@ export default [
     name: 'a derived body prefers its definition-time table',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationImplementations.ts',
         find: '      if (given.has(key)) continue\n',
         replace: '',
       },
@@ -27,7 +27,7 @@ export default [
     name: 'a derived body ignores its definition-time table',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: '    ...(spec.foreign === undefined ? {} : { requires: spec.foreign }),\n',
         replace: '',
       },

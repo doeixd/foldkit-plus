@@ -283,7 +283,7 @@ const foreign = [
   mutation(
     foreignTests,
     'a foreign id may take a core prefix',
-    '../src/operation.ts',
+    '../src/operationDefine.ts',
     'if (reserved !== undefined) {',
     'if (false) {',
   ),

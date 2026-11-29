@@ -16,7 +16,7 @@ export default [
     name: 'Operation.implement accepts a derived operation',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationImplementations.ts',
         find: "if ('implementation' in op)",
         replace: "if (false && 'implementation' in op)",
       },

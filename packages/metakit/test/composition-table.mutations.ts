@@ -79,7 +79,7 @@ export default [
     name: 'Operation.derived drops its argument Schemas',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: '    args: orderedSchemas,',
         replace: '    args: orderedSchemas.map(() => Schema.Number),',
       },
@@ -90,7 +90,7 @@ export default [
     name: 'Operation.derived ignores the table it is evaluated with',
     edits: [
       {
-        file: '../src/operation.ts',
+        file: '../src/operationDerived.ts',
         find: 'const result = definition.runChecked(env, { foreign })',
         replace: 'const result = definition.runChecked(env, { foreign: spec.foreign ?? {} })',
       },
