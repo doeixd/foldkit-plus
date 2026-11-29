@@ -1,13 +1,14 @@
 const tests = ['packages/metakit/test/t7-total-claim.test.ts']
+const equations = '../src/ops/lawEquations.ts'
 
 export default [
   {
     name: 'checkOperation skips total claim check',
     edits: [
       {
-        file: '../src/operationChecks.ts',
-        find: '  if (claims.total === true) {',
-        replace: '  if (false && claims.total === true) {',
+        file: equations,
+        find: '  if (total === true) {',
+        replace: '  if (false && total === true) {',
       },
     ],
     tests,
@@ -16,9 +17,9 @@ export default [
     name: 'checkOperation allows null return for non-null strict arguments under total',
     edits: [
       {
-        file: '../src/operationChecks.ts',
-        find: "      if (desc.nulls === 'strict' && !args.includes(null) && res === null) {",
-        replace: '      if (false) {',
+        file: equations,
+        find: 'actual !== null ||',
+        replace: 'true ||',
       },
     ],
     tests,
@@ -27,9 +28,9 @@ export default [
     name: 'checkOperation omits total from rewrite evidence',
     edits: [
       {
-        file: '../src/operationChecks.ts',
-        find: '      heldClaims.push(claimName)',
-        replace: "      if (claimName !== 'total') heldClaims.push(claimName)",
+        file: equations,
+        find: '      held.push(claim)',
+        replace: "      if (claim !== 'total') held.push(claim)",
       },
     ],
     tests,

@@ -233,7 +233,8 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  * fails: one renamed or added is off a page until it is named here. A page
  * that reaches entity keeps `node`, `verdict`, `path` and the evaluator and
  * judge of a partly known environment (`ops/*`; never `ops/residualize`,
- * which builds the expression left over, nor `ops/textChecks`, which the
+ * which builds the expression left over, `ops/lawEquations`, which attests
+ * custom claims, nor `ops/textChecks`, which the
  * checker and the prover read); the reading of related rows (`ops/rows`,
  * `ops/partialRows`, `ops/rowsReading`) comes only with an `Expr.exists`, which a
  * test below holds. Of the graph, only the path matcher (`graph/match`); of
@@ -244,7 +245,7 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  */
 const ON_A_PAGE: ReadonlyArray<RegExp> = [
   /^(node|verdict|path)$/,
-  /^ops\/(?!(residualize|textChecks)$)[^/]+$/,
+  /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,
 ]
@@ -694,4 +695,16 @@ test('a server reading metakit/store keeps no other metakit module, built or sou
     ids.filter(id => /\/(src|dist)\//.test(id) && !id.includes('node_modules'))
   expect(metakit(built).map(id => id.slice(id.lastIndexOf('/') + 1))).toEqual(['store.js'])
   expect(metakit(source).map(id => id.slice(id.lastIndexOf('/') + 1))).toEqual(['store.ts'])
+}, 120_000)
+
+test('a page residualizing a node keeps the rewrite rules without the claim equations', async () => {
+  const root = scratchIn('metakit', 'published-')
+  made.push(root)
+  const index = await buildPublished('metakit', root)
+  const page = `export { residualizeNode } from 'pkg'`
+  const kept = (
+    await pageModules(root, page, [{ find: 'pkg', replacement: join(dirname(index), 'build.js') }])
+  ).map(({ id }) => id)
+  expect(kept).toContainEqual(expect.stringMatching(/\/dist\/ops\/laws\.js$/))
+  expect(kept).not.toContainEqual(expect.stringMatching(/\/dist\/ops\/lawEquations\.js$/))
 }, 120_000)

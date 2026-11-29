@@ -408,9 +408,9 @@ const inspectEvidence = (value: unknown): EvidenceRecord | undefined =>
 /**
  * Opaque evidence authorizing algebraic rewrites for a specific foreign
  * operation descriptor bound to a specific JS implementation function.
- * Instances are created only by `Conformance.checkOperation`; rebinding the
- * operation or any derived dependency, or changing a claim, invalidates this
- * evidence.
+ * Only `attestClaims` creates it, for a claim whose equation held; rebinding
+ * the operation or any binding it was checked through, or changing the
+ * claim, invalidates it.
  */
 export class ForeignRewriteEvidence {
   /** Makes the type nominal: a structural object with these fields is not evidence. */
@@ -427,7 +427,7 @@ export class ForeignRewriteEvidence {
   ) {
     if (token !== EVIDENCE_TOKEN) {
       throw new Error(
-        '[metakit] ForeignRewriteEvidence cannot be constructed directly; obtain evidence from Conformance.checkOperation.',
+        '[metakit] ForeignRewriteEvidence cannot be constructed directly; obtain evidence from attestClaims or Conformance.checkOperation.',
       )
     }
     Object.defineProperty(this, EVIDENCE_RECORD, { value: record })
@@ -440,32 +440,26 @@ export class ForeignRewriteEvidence {
 }
 
 /**
- * Internal factory used only by `Conformance.checkOperation` to mint opaque
- * `ForeignRewriteEvidence` with frozen claim snapshots and dependency bindings.
+ * Seal the claim values an equation was checked against and every binding it
+ * ran through. Only `attestClaims` (`ops/lawEquations.ts`) calls it.
  */
-export const issueForeignEvidence = (params: {
-  readonly descriptor: Node.ForeignOp
-  readonly implementation: ForeignImplementation
-  readonly claims: ReadonlyArray<ForeignClaimKind>
-  readonly assurance: EvidenceAssurance
-  readonly dependencies?: ReadonlyMap<string, ForeignImplementation | undefined>
-}): ForeignRewriteEvidence => {
+export const issueForeignEvidence = (
+  descriptor: Node.ForeignOp,
+  implementation: ForeignImplementation,
+  checked: Readonly<Record<ForeignClaimKind, unknown>>,
+  held: ReadonlyArray<ForeignClaimKind>,
+  foreign: ForeignImplementations,
+): ForeignRewriteEvidence => {
   const snapshots = new Map<ForeignClaimKind, unknown>()
-  for (const claim of params.claims) {
-    const value = params.descriptor.claims?.[claim]
-    if (value !== undefined) {
-      snapshots.set(claim, freezeClaimSnapshot(value))
-    }
-  }
-  const dependencies = new Map<string, ForeignImplementation | undefined>(params.dependencies ?? [])
+  for (const claim of held) snapshots.set(claim, freezeClaimSnapshot(checked[claim]))
   return new ForeignRewriteEvidence(
     EVIDENCE_TOKEN,
     {
-      descriptor: params.descriptor,
-      implementation: params.implementation,
-      assurance: params.assurance,
+      descriptor,
+      implementation,
+      assurance: 'tested',
       claimSnapshots: snapshots,
-      dependencies,
+      dependencies: new Map(Object.entries(foreign)),
     },
     new Set(snapshots.keys()),
   )

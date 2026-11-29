@@ -7,6 +7,9 @@ const edit = (name: string, module: string, find: string, replace: string, test:
 const operation = (name: string, find: string, replace: string) =>
   edit(name, 'operationChecks', find, replace, 'operationChecks')
 
+const equation = (name: string, find: string, replace: string) =>
+  edit(name, 'ops/lawEquations', find, replace, 'operationChecks')
+
 const residual = (name: string, find: string, replace: string) =>
   edit(name, 'conformance', find, replace, 'conformance')
 
@@ -23,43 +26,43 @@ export default [
   ),
   operation(
     'commutativity checks boundary pairs but skips seeded pairs',
-    'if (!checkPair(pick(pool), pick(pool))) break',
-    'break',
-  ),
-  operation(
-    'a matching equation without a value witness discharges the claim',
-    '(witnessed\n        ? undefined',
-    '(true\n        ? undefined',
-  ),
-  operation(
-    'right identity checks the left identity equation',
-    'const res = run(desc, [x, idVal])',
-    'const res = run(desc, [idVal, x])',
-  ),
-  operation(
-    'commutativity compares the original argument order twice',
-    'const ba = run(desc, [b, a])',
-    'const ba = run(desc, [a, b])',
-  ),
-  operation(
-    'associativity swaps the operands of the right grouping',
-    'const rhs = run(desc, [a, bc])',
-    'const rhs = run(desc, [bc, a])',
-  ),
-  operation(
-    'conditional associativity counts a skipped refusal as evidence',
-    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return true',
-    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) {\n        witnessed = true\n        return true\n      }',
-  ),
-  operation(
-    'conditional associativity demands agreement even when a grouping refuses',
-    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return true',
+    'for (let i = 0; i < 1000; i++) yield [pick(firstPool), pick(poolB)]',
     '',
   ),
-  operation(
+  equation(
+    'a matching equation without a value witness discharges the claim',
+    'else if (witnessed) {',
+    'else if (true) {',
+  ),
+  equation(
+    'right identity checks the left identity equation',
+    'const args = [a, value]',
+    'const args = [value, a]',
+  ),
+  equation(
+    'commutativity compares the original argument order twice',
+    'run(args), run([b, a])',
+    'run(args), run([a, b])',
+  ),
+  equation(
+    'associativity swaps the operands of the right grouping',
+    'const rhs = run([a, run([b, c])])',
+    'const rhs = run([run([b, c]), a])',
+  ),
+  equation(
+    'conditional associativity counts a skipped refusal as evidence',
+    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return false',
+    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return true',
+  ),
+  equation(
+    'conditional associativity demands agreement even when a grouping refuses',
+    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return false',
+    '',
+  ),
+  equation(
     'strict null propagation witnesses an equation when both sides return null',
-    "(desc.nulls === 'own' || !args.includes(null)) &&",
-    "(desc.nulls === 'own' || (left === null && right === null) || !args.includes(null)) &&",
+    "(op.nulls === 'own' || !args.includes(null)) &&",
+    "(op.nulls === 'own' || (left === null && right === null) || !args.includes(null)) &&",
   ),
   operation(
     'SQL parity passes when no valid calls were available',

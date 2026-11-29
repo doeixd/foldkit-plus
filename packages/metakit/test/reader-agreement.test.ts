@@ -3,7 +3,7 @@ import { Expr, Path } from '@doeixd/metakit'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import { Effect, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { sameAnswer } from '../src/propertyChecks.js'
+import { sameAnswer } from '@doeixd/metakit/build'
 import { generate } from './support/generate.js'
 
 const seed = 20261128

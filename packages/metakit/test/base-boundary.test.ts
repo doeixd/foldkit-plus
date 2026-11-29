@@ -325,11 +325,7 @@ const inspect = (source: ts.SourceFile, report: (target: string, name: string) =
   visit(source)
 }
 
-// Remove each exception as its source changes in W3.
-const allowlist = [
-  // Conformance mints opaque evidence for kernel rewrite policy. Rows 34 and 52 do not assign this boundary.
-  'operationChecks.ts → ops/laws.ts: issueForeignEvidence',
-] as const
+const allowlist: ReadonlyArray<string> = []
 
 test('MetaKit source modules use the public kernel and entry exports without hidden state', () => {
   expect([...baseSections.matchAll(/kernel pending row \d+/g)]).toEqual([])

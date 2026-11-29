@@ -11,7 +11,8 @@ import { evalNode } from './ops/eval.js'
 import { addOp, subOp } from './ops/num.js'
 import { rows } from './ops/rowsReading.js'
 import { opProperties, type Domain, type FoldProperties } from './properties.js'
-import { sameAnswer, type PropertyFailure, type PropertyReport } from './propertyChecks.js'
+import { sameAnswer } from './ops/sameAnswer.js'
+import type { PropertyFailure, PropertyReport } from './propertyChecks.js'
 
 /** The descriptors of the operations a fold takes its properties from, and their inverses. */
 const operations: Partial<Record<Node.CoreOpId, Node.Op>> = {

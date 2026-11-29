@@ -3,7 +3,7 @@
  * (exported from `@doeixd/metakit/conformance`).
  *
  * Samples each argument Schema with awkward values, range ends and seeded
- * `Arbitrary.schema` draws, runs every declared claim through `applyForeign`,
+ * `Arbitrary.schema` draws, checks claims with `attestClaims`,
  * records the evaluated calls for optional SQL parity runners, and emits
  * `Temporal.Discharge`s for the obligations registry.
  */
@@ -18,15 +18,16 @@ import {
   type OperationImplementations,
 } from './operation.js'
 import type { SqlDialect } from './operationSql.js'
-import { applyForeign, type ForeignImplementation } from './build.js'
-import { present } from './ops/kind.js'
 import {
-  issueForeignEvidence,
-  type ForeignClaimKind,
-  type ForeignRewriteEvidence,
-} from './ops/laws.js'
+  applyForeign,
+  attestClaims,
+  ClaimResult,
+  sameAnswer,
+  type ForeignImplementation,
+} from './build.js'
+import type { ForeignClaimKind, ForeignRewriteEvidence } from './expr.js'
+import { present } from './ops/kind.js'
 import type { Expr } from './path.js'
-import { sameAnswer } from './propertyChecks.js'
 import * as Temporal from './temporal.js'
 
 const AWKWARD_NUMBERS: ReadonlyArray<number> = [
@@ -241,11 +242,14 @@ export const checkOperation = (
   const recordedAnswers: Array<unknown> = []
   let callCount = 0
 
-  const run = (target: Node.ForeignOp, args: ReadonlyArray<unknown>, record = true): unknown => {
+  const recordCall = (
+    target: Node.ForeignOp,
+    args: ReadonlyArray<unknown>,
+    answer: unknown,
+  ): void => {
     callCount += 1
-    const answer = applyForeign(target, args, table)
     if (
-      record &&
+      options?.sql?.length &&
       target === desc &&
       !args.some(Node.isRefusal) &&
       !Node.isRefusal(answer) &&
@@ -258,6 +262,12 @@ export const checkOperation = (
         recordedAnswers.push(answer)
       }
     }
+  }
+
+  const run = (target: Node.ForeignOp, args: ReadonlyArray<unknown>, record = true): unknown => {
+    const answer = applyForeign(target, args, table)
+    if (record) recordCall(target, args, answer)
+    else callCount += 1
     return answer
   }
 
@@ -265,42 +275,20 @@ export const checkOperation = (
 
   const failures: Array<string> = []
   const discharges: Array<Temporal.Discharge> = []
-  const heldClaims: Array<ForeignClaimKind> = []
   const boundImpl = Object.hasOwn(table, name) ? table[name] : undefined
-  const returnedValues = (args: ReadonlyArray<unknown>, left: unknown, right: unknown): boolean =>
-    (desc.nulls === 'own' || !args.includes(null)) &&
-    !Node.isRefusal(left) &&
-    !Node.isRefusal(right)
-  const recordClaim = (
-    claimName: ForeignClaimKind,
-    runs: number,
-    failure: string | undefined,
-    witnessed = true,
-  ): void => {
-    const obligation = `law:${name}/${claimName}/${tableName}`
-    const reason =
-      failure ??
-      (witnessed
-        ? undefined
-        : `[metakit] ${name} claims ${claimName}, but no sampled equation returned values. Check that the table registers the operation and that it returns values for the declared inputs.`)
-    if (reason !== undefined) {
-      failures.push(reason)
-      discharges.push({
-        obligation,
-        result: Temporal.WalkResult.Broken({
-          seed,
-          interleaving: [],
-          minimal: [],
-          reason,
-        }),
-      })
-    } else {
-      discharges.push({
-        obligation,
-        result: Temporal.WalkResult.Held({ seed, runs }),
-      })
-      heldClaims.push(claimName)
+  const tried = new Set<ForeignClaimKind>()
+  function* track<Sample>(claim: ForeignClaimKind, samples: Iterable<Sample>) {
+    for (const sample of samples) {
+      tried.add(claim)
+      yield sample
     }
+  }
+  const recordClaim = (claim: ForeignClaimKind, result: Temporal.WalkResult): void => {
+    discharges.push({ obligation: `law:${name}/${claim}/${tableName}`, result })
+  }
+  const brokenClaim = (claim: ForeignClaimKind, reason: string): void => {
+    failures.push(reason)
+    recordClaim(claim, Temporal.WalkResult.Broken({ seed, interleaving: [], minimal: [], reason }))
   }
 
   // Verify out-of-domain values are refused by the Schema guard.
@@ -339,341 +327,136 @@ export const checkOperation = (
     }
   }
 
-  const allOf = (i: number): ReadonlyArray<unknown> => [
-    ...argSamples[i]!.hand,
-    ...argSamples[i]!.seeded,
-  ]
-  const emptyPoolMsg = (claim: string): string =>
-    `[metakit] ${name} claims ${claim}, but no valid in-Schema samples could be generated.`
-
+  const pools = argSamples.map(sample => [...sample.hand, ...sample.seeded])
   const claims = desc.claims
+  const firstPool = pools[0] ?? []
+  const firstHand = argSamples[0]?.hand ?? []
 
-  if (claims.identity !== undefined) {
-    const { value: idVal, side } = claims.identity
-    const pool = allOf(0)
-    let bad: string | undefined = pool.length === 0 ? emptyPoolMsg('identity') : undefined
-    for (const x of pool) {
-      if (bad !== undefined) break
-      if (side === 'left' || side === 'both') {
-        const res = run(desc, [idVal, x])
-        if (!sameAnswer(res, x)) {
-          bad = failMsg(desc, 'identity', [idVal, x], res, x)
-          break
-        }
-      }
-      if (side === 'right' || side === 'both') {
-        const res = run(desc, [x, idVal])
-        if (!sameAnswer(res, x)) {
-          bad = failMsg(desc, 'identity', [x, idVal], res, x)
-          break
-        }
-      }
-    }
-    recordClaim('identity', pool.length, bad)
+  function* unarySamples(): Iterable<ReadonlyArray<unknown>> {
+    for (const x of firstPool) yield desc.args.length === 1 ? [x] : [x, x]
   }
 
-  if (claims.absorbing !== undefined) {
-    const { value: absVal, result: absRes, side } = claims.absorbing
-    const pool = allOf(0)
-    let bad: string | undefined = pool.length === 0 ? emptyPoolMsg('absorbing') : undefined
-    for (const x of pool) {
-      if (bad !== undefined) break
-      if (side === 'left' || side === 'both') {
-        const res = run(desc, [absVal, x])
-        if (!sameAnswer(res, absRes)) {
-          bad = failMsg(desc, 'absorbing', [absVal, x], res, absRes)
-          break
-        }
-      }
-      if (side === 'right' || side === 'both') {
-        const res = run(desc, [x, absVal])
-        if (!sameAnswer(res, absRes)) {
-          bad = failMsg(desc, 'absorbing', [x, absVal], res, absRes)
-          break
-        }
-      }
+  function* pairs(
+    handB: ReadonlyArray<unknown>,
+    poolB: ReadonlyArray<unknown>,
+  ): Iterable<ReadonlyArray<unknown>> {
+    if (firstPool.length === 0 || poolB.length === 0) return
+    for (const a of firstHand) {
+      for (const b of handB) yield [a, b]
     }
-    recordClaim('absorbing', pool.length, bad)
+    for (let i = 0; i < 1000; i++) yield [pick(firstPool), pick(poolB)]
   }
 
-  if (claims.idempotent === true) {
-    const pool = allOf(0)
-    let bad: string | undefined = pool.length === 0 ? emptyPoolMsg('idempotent') : undefined
-    let witnessed = false
-    if (bad === undefined) {
-      if (desc.args.length === 1) {
-        for (const x of pool) {
-          const once = run(desc, [x])
-          const twice = run(desc, [once])
-          if (!sameAnswer(twice, once)) {
-            bad = failMsg(desc, 'idempotent', [once], twice, once)
-            break
-          }
-          witnessed ||= returnedValues([x], twice, once)
-        }
-      } else {
-        for (const x of pool) {
-          const res = run(desc, [x, x])
-          if (!sameAnswer(res, x)) {
-            bad = failMsg(desc, 'idempotent', [x, x], res, x)
-            break
-          }
-          witnessed ||= returnedValues([x, x], res, x)
-        }
+  function* triples(): Iterable<readonly [ReadonlyArray<unknown>, unknown]> {
+    if (firstPool.length === 0) return
+    const hand =
+      firstHand.length <= 8 ? firstHand : [...firstHand.slice(0, 4), ...firstHand.slice(-4)]
+    for (const a of hand) {
+      for (const b of hand) {
+        for (const c of hand) yield [[a, b], c]
       }
     }
-    recordClaim('idempotent', pool.length, bad, witnessed)
+    for (let i = 0; i < 1000; i++) yield [[pick(firstPool), pick(firstPool)], pick(firstPool)]
   }
 
-  if (claims.commutative === true) {
-    const hand = argSamples[0]!.hand
-    const pool = allOf(0)
-    let bad: string | undefined = pool.length === 0 ? emptyPoolMsg('commutative') : undefined
-    let runs = 0
-    let witnessed = false
-    const checkPair = (a: unknown, b: unknown): boolean => {
-      runs += 1
-      const ab = run(desc, [a, b])
-      const ba = run(desc, [b, a])
-      if (!sameAnswer(ab, ba)) {
-        bad = failMsg(desc, 'commutative', [a, b], ab, ba)
-        return false
-      }
-      witnessed ||= returnedValues([a, b], ab, ba)
-      return true
-    }
-    if (bad === undefined) {
-      outer: for (const a of hand) {
-        for (const b of hand) {
-          if (!checkPair(a, b)) break outer
-        }
-      }
-    }
-    if (bad === undefined && pool.length > 0) {
-      for (let i = 0; i < 1000; i++) {
-        if (!checkPair(pick(pool), pick(pool))) break
-      }
-    }
-    recordClaim('commutative', runs, bad, witnessed)
-  }
-
-  if (claims.associative !== undefined) {
-    const unlessRefused = typeof claims.associative === 'object' && claims.associative.unlessRefused
-    const fullHand = argSamples[0]!.hand
-    const hand = fullHand.length <= 8 ? fullHand : [...fullHand.slice(0, 4), ...fullHand.slice(-4)]
-    const pool = allOf(0)
-    let bad: string | undefined = pool.length === 0 ? emptyPoolMsg('associative') : undefined
-    let runs = 0
-    let witnessed = false
-    const checkTriple = (a: unknown, b: unknown, c: unknown): boolean => {
-      runs += 1
-      const ab = run(desc, [a, b])
-      const lhs = run(desc, [ab, c])
-      const bc = run(desc, [b, c])
-      const rhs = run(desc, [a, bc])
-      if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return true
-      if (!sameAnswer(lhs, rhs)) {
-        bad = failMsg(desc, 'associative', [a, b, c], lhs, rhs)
-        return false
-      }
-      witnessed ||= returnedValues([a, b, c], lhs, rhs)
-      return true
-    }
-    if (bad === undefined) {
-      outer: for (const a of hand) {
-        for (const b of hand) {
-          for (const c of hand) {
-            if (!checkTriple(a, b, c)) break outer
-          }
-        }
-      }
-    }
-    if (bad === undefined && pool.length > 0) {
-      for (let i = 0; i < 1000; i++) {
-        if (!checkTriple(pick(pool), pick(pool), pick(pool))) break
-      }
-    }
-    recordClaim('associative', runs, bad, witnessed)
-  }
-
-  if (claims.invertible !== undefined) {
-    const invOp = claims.invertible.inverse === 'self' ? desc : claims.invertible.inverse
-    const handA = argSamples[0]!.hand
-    const handB = argSamples[1]!.hand
-    const poolA = allOf(0)
-    const poolB = allOf(1)
-    let bad: string | undefined =
-      poolA.length === 0 || poolB.length === 0 ? emptyPoolMsg('invertible') : undefined
-    let runs = 0
-    let checked = 0
-    const checkInv = (a: unknown, b: unknown): boolean => {
-      runs += 1
-      const forward = run(desc, [a, b])
-      if (Node.isRefusal(forward)) return true
-      checked += 1
-      const back = run(invOp, [forward, b], false)
-      if (!sameAnswer(back, a)) {
-        bad = failMsg(invOp, 'invertible', [forward, b], back, a)
-        return false
-      }
-      return true
-    }
-    if (bad === undefined) {
-      outer: for (const a of handA) {
-        for (const b of handB) {
-          if (!checkInv(a, b)) break outer
-        }
-      }
-    }
-    if (bad === undefined && poolA.length > 0 && poolB.length > 0) {
-      for (let i = 0; i < 1000; i++) {
-        if (!checkInv(pick(poolA), pick(poolB))) break
-      }
-    }
-    if (bad === undefined && checked === 0) {
-      bad = `[metakit] ${name} claims invertible, but every forward sample was refused.`
-    }
-    recordClaim('invertible', runs, bad)
-  }
-
-  if (claims.monotone !== undefined) {
-    const dirs = claims.monotone
-    const pools = argSamples.map((_, i) =>
-      allOf(i).filter(v => (desc.nulls === 'strict' ? v !== null : true)),
+  function* monotoneSamples(
+    dirs: ReadonlyArray<Node.MonotoneDirection>,
+  ): Iterable<readonly [ReadonlyArray<unknown>, number, number]> {
+    const values = pools.map(pool =>
+      desc.nulls === 'strict' ? pool.filter(v => v !== null) : pool,
     )
-    const handNums = argSamples.map(s => s.hand.filter((v): v is number => typeof v === 'number'))
-    let bad: string | undefined
-    let runs = 0
-    const checkMonoPair = (
-      pos: number,
-      dir: 'up' | 'down',
-      base: ReadonlyArray<unknown>,
-      x: number,
-      y: number,
-    ): boolean => {
-      if (x === y) return true
-      const [lo, hi] = x < y ? [x, y] : [y, x]
-      const argsLo = base.map((v, idx) => (idx === pos ? lo : v))
-      const argsHi = base.map((v, idx) => (idx === pos ? hi : v))
-      runs += 1
-      const rLo = run(desc, argsLo)
-      const rHi = run(desc, argsHi)
-      if (typeof rLo !== 'number' || typeof rHi !== 'number') {
-        bad = failMsg(
-          desc,
-          'monotone',
-          typeof rLo !== 'number' ? argsLo : argsHi,
-          typeof rLo !== 'number' ? rLo : rHi,
-          'a non-null number (monotone operations must be total on their argument Schemas)',
-        )
-        return false
-      }
-      const ok = dir === 'up' ? rLo <= rHi : rLo >= rHi
-      if (!ok) {
-        bad = failMsg(desc, 'monotone', argsHi, rHi, `${dir === 'up' ? '>=' : '<='} ${rLo}`)
-        return false
-      }
-      return true
-    }
-    for (let pos = 0; pos < dirs.length && bad === undefined; pos++) {
-      const dir = dirs[pos]!
-      if (dir === 'none') continue
-      const pool = pools[pos]!
-      if (pools.some(p => p.length === 0) || pool.length < 2) continue
-      const handBase = pools.map(p => p[0]!)
-      const hNums = handNums[pos]!
-      handLoop: for (let a = 0; a < hNums.length; a++) {
-        for (let b = a + 1; b < hNums.length; b++) {
-          if (!checkMonoPair(pos, dir, handBase, hNums[a]!, hNums[b]!)) break handLoop
+    if (values.some(pool => pool.length === 0)) return
+    const handBase = values.map(pool => pool[0]!)
+    for (let pos = 0; pos < dirs.length; pos++) {
+      if (dirs[pos] === 'none') continue
+      const pool = values[pos]!
+      if (pool.length < 2) continue
+      const hand = argSamples[pos]!.hand.filter((v): v is number => typeof v === 'number')
+      for (let a = 0; a < hand.length; a++) {
+        for (let b = a + 1; b < hand.length; b++) {
+          if (hand[a] !== hand[b]) {
+            yield [handBase.map((v, idx) => (idx === pos ? hand[a] : v)), pos, hand[b]!]
+          }
         }
       }
-      for (let i = 0; i < 300 && bad === undefined; i++) {
-        const base = pools.map(p => pick(p))
+      for (let i = 0; i < 300; i++) {
+        const base = values.map(pick)
         const x = pick(pool)
         const y = pick(pool)
-        if (typeof x !== 'number' || typeof y !== 'number' || x === y) continue
-        if (!checkMonoPair(pos, dir, base, x, y)) break
+        if (typeof x === 'number' && typeof y === 'number' && x !== y) {
+          base[pos] = x
+          yield [base, pos, y]
+        }
       }
     }
-    if (bad === undefined && dirs.some(d => d !== 'none') && runs === 0) {
-      bad = `[metakit] ${name} claims monotone, but no numeric pairs could be sampled from its argument Schemas.`
-    }
-    recordClaim('monotone', runs, bad)
   }
 
-  if (claims.total === true) {
-    const pools = argSamples.map((_, i) => allOf(i))
-    let bad: string | undefined = pools.some(p => p.length === 0)
-      ? emptyPoolMsg('total')
-      : undefined
-    let runs = 0
-    const checkTotal = (args: ReadonlyArray<unknown>): boolean => {
-      runs += 1
-      const res = run(desc, args)
-      if (Node.isRefusal(res)) {
-        bad = failMsg(desc, 'total', args, res, 'a non-refused value')
-        return false
+  function* totalSamples(): Iterable<ReadonlyArray<unknown>> {
+    if (pools.some(pool => pool.length === 0)) return
+    const base = argSamples.map(
+      (s, idx) => s.hand.find(v => v !== null) ?? s.seeded.find(v => v !== null) ?? pools[idx]![0]!,
+    )
+    if (desc.nulls === 'own') yield* ownNullCombinations(base)
+    const arity = desc.args.length
+    if (arity === 0) yield []
+    else if (arity === 1) yield* unarySamples()
+    else if (arity === 2) yield* pairs(argSamples[1]!.hand, pools[1]!)
+    else {
+      for (let pos = 0; pos < arity; pos++) {
+        for (const val of argSamples[pos]!.hand) {
+          yield base.map((v, idx) => (idx === pos ? val : v))
+        }
       }
-      if (desc.nulls === 'strict' && !args.includes(null) && res === null) {
-        bad = failMsg(desc, 'total', args, res, 'a non-null value')
-        return false
-      }
-      return true
+      for (let i = 0; i < 1000; i++) yield pools.map(pick)
     }
-    if (bad === undefined) {
-      if (desc.nulls === 'own' && desc.args.length > 0) {
-        const nullBase = argSamples.map(
-          (s, idx) =>
-            s.hand.find(v => v !== null) ?? s.seeded.find(v => v !== null) ?? pools[idx]![0]!,
-        )
-        for (const combo of ownNullCombinations(nullBase)) {
-          if (!checkTotal(combo)) break
+  }
+
+  const dependencies = collectDependencies(op, name, boundImpl, table)
+  if (boundImpl !== undefined) dependencies.set(name, boundImpl)
+  const foreign = Object.fromEntries(dependencies)
+  const { results, evidence } = attestClaims(desc, foreign, {
+    identity: track('identity', unarySamples()),
+    absorbing: track('absorbing', unarySamples()),
+    idempotent: track('idempotent', unarySamples()),
+    commutative: track('commutative', pairs(firstHand, firstPool)),
+    associative: track('associative', triples()),
+    invertible: track('invertible', pairs(argSamples[1]?.hand ?? [], pools[1] ?? [])),
+    monotone: track('monotone', monotoneSamples(claims.monotone ?? [])),
+    total: track('total', totalSamples()),
+    onCall: recordCall,
+  })
+  const inverse = claims.invertible?.inverse
+  for (const result of results) {
+    ClaimResult.$match(result, {
+      Held: ({ claim, runs }) => recordClaim(claim, Temporal.WalkResult.Held({ seed, runs })),
+      Broken: ({ claim, args, actual, expected }) => {
+        const target =
+          claim === 'invertible' && inverse !== undefined && inverse !== 'self' ? inverse : desc
+        brokenClaim(claim, failMsg(target, claim, args, actual, expected))
+      },
+      Unwitnessed: ({ claim }) => {
+        const prefix = `[metakit] ${name} claims ${claim}, but`
+        if (claim === 'monotone') {
+          brokenClaim(
+            claim,
+            `${prefix} no numeric pairs could be sampled from its argument Schemas.`,
+          )
+        } else if (!tried.has(claim)) {
+          brokenClaim(claim, `${prefix} no valid in-Schema samples could be generated.`)
+        } else if (claim === 'invertible') {
+          brokenClaim(claim, `${prefix} every forward sample was refused.`)
+        } else {
+          brokenClaim(
+            claim,
+            `${prefix} no sampled equation returned values. Check that the table registers the operation and that it returns values for the declared inputs.`,
+          )
         }
-      }
-      if (bad !== undefined) {
-        // Already failed on a null combination.
-      } else if (desc.args.length === 0) {
-        checkTotal([])
-      } else if (desc.args.length === 1) {
-        for (const x of pools[0]!) {
-          if (!checkTotal([x])) break
-        }
-      } else if (desc.args.length === 2) {
-        const handA = argSamples[0]!.hand
-        const handB = argSamples[1]!.hand
-        outer: for (const a of handA) {
-          for (const b of handB) {
-            if (!checkTotal([a, b])) break outer
-          }
-        }
-        if (bad === undefined) {
-          for (let i = 0; i < 1000; i++) {
-            if (!checkTotal([pick(pools[0]!), pick(pools[1]!)])) break
-          }
-        }
-      } else {
-        const base = argSamples.map(
-          (s, idx) =>
-            s.hand.find(v => v !== null) ?? s.seeded.find(v => v !== null) ?? pools[idx]![0]!,
-        )
-        outer: for (let pos = 0; pos < argSamples.length; pos++) {
-          for (const val of argSamples[pos]!.hand) {
-            if (!checkTotal(base.map((v, idx) => (idx === pos ? val : v)))) break outer
-          }
-        }
-        if (bad === undefined) {
-          for (let i = 0; i < 1000; i++) {
-            if (!checkTotal(pools.map(p => pick(p)))) break
-          }
-        }
-      }
-    }
-    recordClaim('total', runs, bad)
+      },
+    })
   }
 
   // Baseline sample so SQL parity runs even when an operation declares no algebraic claims.
   if ((options?.sql?.length ?? 0) > 0 && desc.args.length > 0) {
-    const pools = argSamples.map((_, i) => allOf(i))
     if (pools.every(p => p.length > 0)) {
       const handMax = Math.max(...argSamples.map(s => s.hand.length), 1)
       for (let i = 0; i < Math.min(handMax, 32); i++) {
@@ -720,20 +503,14 @@ export const checkOperation = (
     }
   }
 
-  const evidence: ReadonlyArray<ForeignRewriteEvidence> =
-    boundImpl !== undefined && heldClaims.length > 0
-      ? [
-          issueForeignEvidence({
-            descriptor: desc,
-            implementation: boundImpl,
-            claims: heldClaims,
-            assurance: 'tested',
-            dependencies: collectDependencies(op, name, boundImpl, table),
-          }),
-        ]
-      : []
-
-  return { ok: failures.length === 0, seed, calls: callCount, failures, discharges, evidence }
+  return {
+    ok: failures.length === 0,
+    seed,
+    calls: callCount,
+    failures,
+    discharges,
+    evidence: Option.toArray(evidence),
+  }
 }
 
 const bodyNodeOf = (op: AnyOperation): Node.Node | undefined => {
@@ -758,11 +535,11 @@ const derivedImplementationOf = (op: AnyOperation): Implementation | undefined =
 const collectDependencies = (
   op: AnyOperation,
   name: string,
-  boundImpl: ForeignImplementation,
+  boundImpl: ForeignImplementation | undefined,
   table: OperationImplementations,
-): ReadonlyMap<string, ForeignImplementation | undefined> => {
+): Map<string, ForeignImplementation> => {
   const { entries } = implementationsMeta(table)
-  const dependencies = new Map<string, ForeignImplementation | undefined>()
+  const dependencies = new Map<string, ForeignImplementation>()
   const visited = new Set<string>([name])
   const queue: Array<string> = []
 
@@ -770,7 +547,7 @@ const collectDependencies = (
     if (visited.has(depKey)) return
     visited.add(depKey)
     const impl = Object.hasOwn(table, depKey) ? table[depKey] : undefined
-    dependencies.set(depKey, impl)
+    if (impl !== undefined) dependencies.set(depKey, impl)
     queue.push(depKey)
   }
 

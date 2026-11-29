@@ -30,6 +30,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/integerTerm.ts` | kernel |
 | `ops/judge.ts` | kernel |
 | `ops/kind.ts` | kernel |
+| `ops/lawEquations.ts` | kernel |
 | `ops/laws.ts` | kernel |
 | `ops/mulScaled.ts` | kernel |
 | `ops/null.ts` | kernel |
@@ -41,6 +42,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/residualize.ts` | kernel |
 | `ops/rows.ts` | kernel |
 | `ops/rowsReading.ts` | kernel |
+| `ops/sameAnswer.ts` | kernel |
 | `ops/set.ts` | kernel |
 | `ops/str.ts` | kernel |
 | `ops/table.ts` | kernel |
@@ -74,6 +76,8 @@ The generated list shows the export kinds for both entries. A namespace export m
 
 | Export | Status | Reason |
 | --- | --- | --- |
+| `ClaimResult` | base | Gives the outcome of checking a declared claim. |
+| `ClaimSamples` | base | Supplies the argument tuples on which to check each declared claim. |
 | `EnvOfInput` | base | The environment an argument needs: the expression's own, or none for a literal. |
 | `ExprInput` | base | Types arguments that can become expressions. |
 | `Facts` | base | Shared static facts about terms, Schemas and values. |
@@ -83,6 +87,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `Settled` | base | Represents the result of partial evaluation, including an unknown result. |
 | `ValueOfInput` | base | The value type of an argument: the expression's result, or the literal's own. |
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
+| `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
 | `coreArity` | base | Gives the argument count of each core operator by id. |
 | `coreOps` | base | Gives the descriptor of each core operator by id, the table every reader's table is typed against. |
@@ -98,6 +103,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `reduceProperties` | base | A `reduce` fold's properties from its operation's claims, under the rewrite policy (decision 46); in `ops/` so a page maintaining a reduce reaches the claim gate without the property table. |
 | `residualizeNode` | base | Simplifies a node using known inputs and preserves what remains to evaluate. |
 | `rows` | base | Builds a `Rows` node carrying the reference evaluation and judgement reading. |
+| `sameAnswer` | base | Compares two reference answers, including refusals by reason. |
 | `settleNode` | base | Reports whether partial evaluation settled a node's value. |
 | `toNode` | base | Extracts an expression's node or constructs a literal node. |
 | `wrap` | base | Exposes a node as a typed expression. |

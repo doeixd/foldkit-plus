@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file: '../src/operationChecks.ts',
-        find: "      if (desc.nulls === 'own' && desc.args.length > 0) {",
-        replace: "      if (false && desc.nulls === 'own' && desc.args.length > 0) {",
+        find: "if (desc.nulls === 'own') yield* ownNullCombinations(base)",
+        replace: '',
       },
     ],
     tests: totalNullTests,

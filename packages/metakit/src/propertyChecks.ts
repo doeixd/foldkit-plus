@@ -5,7 +5,7 @@
  * fraction, the empty text, an astral character, a lone surrogate and a NUL.
  * A property whose check fails must not be declared.
  */
-import { Equal } from 'effect'
+import { sameAnswer } from './ops/sameAnswer.js'
 import * as Node from './node.js'
 import { isPortableValue, isSafeNumber } from './ops/kind.js'
 import { wellFormed } from './ops/str.js'
@@ -69,12 +69,6 @@ const within = (
         : values.filter(value => typeof value !== 'number' || Number.isSafeInteger(value))
 
 const holdsNul = (value: unknown): boolean => typeof value === 'string' && value.includes('\u0000')
-
-/** Two answers that are one: equal values, or refusals for one reason. */
-export const sameAnswer = (left: unknown, right: unknown): boolean =>
-  Node.isRefusal(left) || Node.isRefusal(right)
-    ? Node.isRefusal(left) && Node.isRefusal(right) && left.reason === right.reason
-    : Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)
 
 const label = (value: unknown): string => {
   if (Node.isRefusal(value)) return 'a refusal'

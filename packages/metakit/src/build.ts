@@ -42,12 +42,14 @@ export {
 export { formatValue } from './ops/format.js'
 export * as Facts from './facts.js'
 export { judgeNode, settleNode, Settled } from './ops/judge.js'
+export { attestClaims, ClaimResult, type ClaimSamples } from './ops/lawEquations.js'
 export { readsOfNode, readsOfTerm } from './ops/reads.js'
 export { coreArity } from './ops/arity.js'
 export { coreOps, isCoreOpId } from './ops/table.js'
 export { reduceProperties } from './ops/reduceProperties.js'
 export { rows } from './ops/rowsReading.js'
 export { residualizeNode } from './ops/residualize.js'
+export { sameAnswer } from './ops/sameAnswer.js'
 
 /** Build a core or foreign call. Throws if a core operator gets the wrong number of arguments. */
 export const call = <Env, A>(

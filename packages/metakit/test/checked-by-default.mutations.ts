@@ -31,7 +31,8 @@ export default [
         replace: '          Node.foreignName(entry.descriptor) === Node.foreignName(op) &&',
       },
     ],
-    tests,
+    // The imposter in checked-by-default.test.ts declares other claims, so only attestClaims.test.ts kills this.
+    tests: [...tests, 'packages/metakit/test/attestClaims.test.ts'],
   },
   {
     name: 'guard drops coalesce(cond, false)',
