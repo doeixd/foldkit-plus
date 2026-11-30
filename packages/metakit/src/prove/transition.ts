@@ -10,7 +10,7 @@ import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { notOp, orOp } from '../ops/bool.js'
 import { inOp } from '../ops/eq.js'
-import { isNullOp } from '../ops/null.js'
+import { coalesceOp, isNullOp } from '../ops/null.js'
 import { isPortableRead } from '../ops/kind.js'
 import type { TextChecks } from '../ops/textChecks.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
@@ -132,7 +132,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
   // What Tier 3 could not show of the state Schema the solver reads no better: its `True` would prove past it.
   const [gap] = tier3.gaps
   if (gap !== undefined && !Verdict.isFalse(tier3.verdict)) return synchronous(gap)
-  const solved = solveTransition(stateSchema, tr, slices, options)
+  const solved = solveTransition(stateSchema, tr, slices, tier3.refused, options)
   if (!Verdict.isFalse(tier3.verdict)) return solved
   // A decided `False` stands; the solver is asked only for a witness of it.
   return solved.pipe(
@@ -143,11 +143,24 @@ export const proveTransition = <State, Input, Emit, Supplied>(
   )
 }
 
-/** The solver's verdict on `tr`, Tier 3 aside: every rule and written field, and `ensures`, after the writes. */
+/**
+ * The goal that `refused`, a term true where a value takes a case Tier 3
+ * refutes (`AbstractState.refusedCases`), never holds. A null condition takes
+ * no case, so null counts as not taken.
+ */
+export const neverTaken = (refused: Node.Node): Node.Node =>
+  call(notOp, call(coalesceOp, refused, lit(false)))
+
+/**
+ * The solver's verdict on `tr`, Tier 3 aside: every rule and written field,
+ * and `ensures`, after the writes, and that no write takes a case of
+ * `refused` (the solver would prove the refused value fits).
+ */
 const solveTransition = <State, Input, Emit, Supplied>(
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
   tr: Transition.Transition<State, Input, Emit, Supplied>,
   slices: ReadonlyArray<Slice>,
+  refused: ReadonlyArray<Node.Node>,
   options: ProveOptions | undefined,
 ): Effect.Effect<
   { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
@@ -185,6 +198,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
     goals = [
       ...rules.map(rule => afterWrites(rule, writes, refuseUnfollowable)),
       ...fits(),
+      ...refused.map(neverTaken),
       ...(Option.isSome(ensuresOpt) ? [substituteNext(ensuresOpt.value.node)] : []),
     ]
   } catch (error) {

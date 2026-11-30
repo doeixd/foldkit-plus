@@ -79,6 +79,79 @@ const membersWithin = (source: SchemaAST.AST, target: SchemaAST.AST): boolean =>
   return present(source).every(member => targets.includes(member))
 }
 
+/**
+ * `agree` over the cases of `value`, a conditional. Where some are refused
+ * and the rest fit, the answer is `Unknown` naming it: whether a refused case
+ * is taken is not this state's to say (`refusedCases` hands it to the prover).
+ */
+const agreeCases = (
+  value: Node.Node,
+  verdicts: ReadonlyArray<Verdict.Verdict<never>>,
+): Verdict.Verdict<never> => {
+  const all = agree(verdicts)
+  return Verdict.isUnknown(all) && !verdicts.some(Verdict.isUnknown)
+    ? Verdict.Unknown(`a case of "${show(value)}" writes a value the field refuses`)
+    : all
+}
+
+const TAKEN = Node.Lit({ value: true })
+const NOT_TAKEN = Node.Lit({ value: false })
+
+/**
+ * Where `value` takes a case `fits` refutes: `value` with its conditions
+ * kept and each case replaced by whether it is refused, so the term is true
+ * exactly where evaluation takes a refused case. None where no case is.
+ *
+ * A refused case decides nothing about the whole until it is known to be
+ * taken, and the solver, which reads no check `fits` cannot read (a filter, an
+ * integer), would prove it fits. Asked instead to show this term is never
+ * true, it proves only where no refused case is taken, and otherwise finds a
+ * witness the replay confirms.
+ */
+export function refusedCases(
+  this: AbstractState,
+  value: Node.Node,
+  info: FieldInfo,
+): Option.Option<Node.Node> {
+  const leaf = (): Option.Option<Node.Node> =>
+    Verdict.isFalse(this.fits(value, info)) ? Option.some(TAKEN) : Option.none()
+  const rebuilt = (cases: ReadonlyArray<Option.Option<Node.Node>>, build: () => Node.Node) =>
+    cases.some(Option.isSome) ? Option.some(build()) : Option.none()
+  const or = (mask: Option.Option<Node.Node>) => Option.getOrElse(mask, () => NOT_TAKEN)
+  return Node.$match(value, {
+    Lit: leaf,
+    Path: leaf,
+    Call: leaf,
+    Opaque: leaf,
+    Rows: leaf,
+    If: branch => {
+      const taken = this.clone()
+      taken.assume(branch.cond)
+      const skipped = this.clone()
+      skipped.refute(branch.cond)
+      // A case the state shows is never taken is not refused.
+      const then = taken.propagate() ? taken.refusedCases(branch.then, info) : Option.none()
+      const otherwise = skipped.propagate()
+        ? skipped.refusedCases(branch.otherwise, info)
+        : Option.none()
+      return rebuilt([then, otherwise], () =>
+        Node.If({ cond: branch.cond, then: or(then), otherwise: or(otherwise) }),
+      )
+    },
+    Match: match => {
+      const arms = match.cases.map(([, arm]) => this.refusedCases(arm, info))
+      const otherwise = Option.map(match.otherwise, arm => this.refusedCases(arm, info))
+      return rebuilt([...arms, Option.flatten(otherwise)], () =>
+        Node.Match({
+          on: match.on,
+          cases: match.cases.map(([label], n) => [label, or(arms[n]!)] as const),
+          otherwise: Option.map(otherwise, or),
+        }),
+      )
+    },
+  })
+}
+
 export function fits(
   this: AbstractState,
   value: Node.Node,
@@ -101,7 +174,7 @@ export function fits(
       taken.assume(branch.cond)
       const skipped = this.clone()
       skipped.refute(branch.cond)
-      const branches = agree([
+      const branches = agreeCases(value, [
         ...(taken.propagate() ? [taken.fits(branch.then, info)] : []),
         ...(skipped.propagate() ? [skipped.fits(branch.otherwise, info)] : []),
       ])
@@ -111,7 +184,8 @@ export function fits(
       if (!acceptsNull && Option.isNone(match.otherwise) && !this.hasValue(match.on)) {
         return this.unvalued(match.on)
       }
-      return agree(
+      return agreeCases(
+        value,
         [...match.cases.map(([, arm]) => arm), ...Option.toArray(match.otherwise)].map(arm =>
           this.fits(arm, info),
         ),

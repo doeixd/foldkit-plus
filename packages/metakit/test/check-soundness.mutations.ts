@@ -105,7 +105,7 @@ export default [
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: '    if (Option.isSome(gap)) return Effect.succeed(gap.value)\n',
+        find: '  if (refutation === undefined && gap !== undefined) return Effect.succeed(gap)\n',
         replace: '',
       },
     ],
@@ -127,8 +127,9 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: 'False: () => Option.none(), Unknown: firstGap',
-        replace: 'False: firstGap, Unknown: firstGap',
+        find: '        False: () => {\n          const kept',
+        replace:
+          '        False: () => {\n          if (state.gaps.length > 0) return solve()\n          const kept',
       },
     ],
     tests,
@@ -151,6 +152,52 @@ export default [
         file: '../src/prove/transition.ts',
         find: "    Effect.catchTag('SolverUnavailableError', () => synchronous(tier3.verdict)),\n",
         replace: '',
+      },
+    ],
+    tests,
+  },
+  // A precision hole, not a soundness one: a Match refuses a subject holding a NUL, so the goal fails
+  // there and the solver answers Unknown, never True. The sweeps see no wrong answer; the hand case's False does.
+  {
+    name: 'no arm of a Match is refused',
+    edits: [
+      {
+        file: '../src/abstract/fits.ts',
+        find: '[label, or(arms[n]!)] as const',
+        replace: '[label, NOT_TAKEN] as const',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a write Tier 3 refutes past a dropped guard leaves the solver nothing to show',
+    edits: [
+      {
+        file: '../src/abstract/stepCheck.ts',
+        find: '    if (!Verdict.isTrue(fit.success)) {',
+        replace: '    if (Verdict.isUnknown(fit.success)) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Prove.fn fails without a solver though Tier 3 refuted the result',
+    edits: [
+      {
+        file: '../src/prove/fn.ts',
+        find: "    Effect.catchTag('SolverUnavailableError', () => Effect.succeed<Proof>(refutation)),\n",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a refuted result reaches the solver with nothing to find a witness of',
+    edits: [
+      {
+        file: '../src/prove/fn.ts',
+        find: '        refutations.push(verdict)\n        ask(refused)\n',
+        replace: '        refutations.push(verdict)\n',
       },
     ],
     tests,

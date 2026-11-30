@@ -3,7 +3,7 @@
  * apart from `check.ts` (whose every export is public) so the prover can read
  * which facts of the state or result Schema it could not show.
  */
-import { Option, Result, Schema } from 'effect'
+import { Data, Option, Result, Schema } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { notOp } from '../ops/bool.js'
@@ -184,20 +184,40 @@ const fitsAt = (
   return Result.succeed(verdict)
 }
 
+/** Where the value written at `written` takes a case its field refuses (`AbstractState.refusedCases`). */
+const refusedAt = (
+  state: AbstractState,
+  fields: ReadonlyMap<string, FieldInfo>,
+  written: ReadonlyArray<string>,
+  value: Node.Node,
+): Option.Option<Node.Node> =>
+  Option.flatMap(Option.fromUndefinedOr(fields.get(pathKey(written))), whole =>
+    state.refusedCases(value, whole),
+  )
+
+/** What Tier 3 decided of a result against its Schema, and so what is left to the solver. */
+export type ResultFit = Data.TaggedEnum<{
+  /** A fact of the Schema it cannot show (a check it cannot read, a union member, a finite number, an integer). */
+  Gap: { readonly verdict: Verdict.Verdict<never> }
+  /** Every result is refused: the solver is asked only for a witness, one that takes a case of `refused`. */
+  Refuted: { readonly verdict: Verdict.Verdict<never>; readonly refused: Option.Option<Node.Node> }
+  /** The solver decides, and must show `refused` (where the result takes a refused case) never holds. */
+  Solve: { readonly refused: Option.Option<Node.Node> }
+}>
+export const ResultFit = Data.taggedEnum<ResultFit>()
+
 /**
- * The first fact of `schema` that Tier 3 cannot show of `value` (a check it
- * cannot read, a union member, a finite number, an integer), where the
- * parameters `paramsSchema` admits and each of `given` hold: none where it
- * shows the value fits, refutes it, or no parameters reach it. `value` reads
- * the parameters under `params`. The solver reads a Schema no further, so
- * `Prove.fn` does not prove past one.
+ * Tier 3's fit of `value` to `schema`, where the parameters `paramsSchema`
+ * admits and each of `given` hold. `value` reads the parameters under
+ * `params`. The solver reads a Schema no further, so `Prove.fn` does not
+ * prove past a gap, and it keeps a refutation.
  */
-export const resultGap = (
+export const resultFit = (
   paramsSchema: Schema.Top,
   given: ReadonlyArray<Node.Node>,
   value: Node.Node,
   schema: Schema.Top,
-): Option.Option<Verdict.Verdict<never>> => {
+): ResultFit => {
   const fields = new Map<string, FieldInfo>()
   collectFields(paramsSchema.ast, ['params'], fields)
   collectFields(schema.ast, ['result'], fields)
@@ -207,14 +227,29 @@ export const resultGap = (
   for (const hypothesis of hypotheses) state.assume(hypothesis)
   // A refused result is the definedness goal's to find, so the fit is asked of one that is not.
   state.assumeEvaluated(result)
-  if (!state.propagate()) return Option.none()
+  if (!state.propagate()) return ResultFit.Solve({ refused: Option.none() })
   const { unread } = Expr.rulesOfExact(schema)
-  const firstGap = () => Option.fromUndefinedOr(state.gaps[0])
+  const solve = () =>
+    Option.match(Option.fromUndefinedOr(state.gaps[0]), {
+      onSome: verdict => ResultFit.Gap({ verdict }),
+      onNone: () => ResultFit.Solve({ refused: refusedAt(state, fields, ['result'], result) }),
+    })
   return Result.match(fitsAt(state, fields, unread, ['result'], ['result'], result), {
-    onFailure: Option.some,
-    // A refutation is the solver's to find a witness of.
+    onFailure: verdict => ResultFit.Gap({ verdict }),
     onSuccess: verdict =>
-      Verdict.match(verdict, { True: firstGap, False: () => Option.none(), Unknown: firstGap }),
+      Verdict.match(verdict, {
+        True: solve,
+        Unknown: solve,
+        False: () => {
+          const kept = unlessDropped(state, verdict)
+          return Verdict.isFalse(kept)
+            ? ResultFit.Refuted({
+                verdict: kept,
+                refused: refusedAt(state, fields, ['result'], result),
+              })
+            : solve()
+        },
+      }),
   })
 }
 
@@ -223,7 +258,9 @@ export const resultGap = (
  * could not show (a check it cannot read on what a write changes, a union
  * member, a finite number): none where it is `True`. The prover reads a
  * Schema no further, so it does not prove past one. An `Unknown` names the
- * first of them where there is one.
+ * first of them where there is one. `refused` are the terms, over the state
+ * before the step, true where a write takes a case its field refuses
+ * (`AbstractState.refusedCases`): the prover must show each never holds.
  */
 export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
@@ -232,6 +269,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
 ): {
   readonly verdict: Verdict.Verdict<never>
   readonly gaps: ReadonlyArray<Verdict.Verdict<never>>
+  readonly refused: ReadonlyArray<Node.Node>
 } => {
   const { state, fields, writes, postGoals, reachable } = stepState(
     stateSchema,
@@ -240,11 +278,13 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     (writes, preInvariants) => preInvariants.map(inv => afterWritesRead(inv, writes)),
     options,
   )
+  const refused: Array<Node.Node> = []
   const done = (verdict: Verdict.Verdict<never>) => {
     const [gap] = state.gaps
     return {
       verdict: gap !== undefined && Verdict.isUnknown(verdict) ? gap : verdict,
       gaps: state.gaps,
+      refused,
     }
   }
   if (!reachable) return done(proved('zone'))
@@ -258,8 +298,13 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
         overall = kleeneAnd(overall, unreadGap(state, check, ['state']))
       }
     }
-    const fit = fitsAt(state, fields, unread, ['state'], ['state', ...target], value)
+    const written = ['state', ...target]
+    const fit = fitsAt(state, fields, unread, ['state'], written, value)
     if (Result.isFailure(fit)) return done(fit.failure)
+    // A refutation too: one `unlessDropped` turns into `Unknown` leaves the solver to decide.
+    if (!Verdict.isTrue(fit.success)) {
+      refused.push(...Option.toArray(refusedAt(state, fields, written, value)))
+    }
     overall = kleeneAnd(overall, fit.success)
     if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
   }

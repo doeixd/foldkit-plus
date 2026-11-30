@@ -11,9 +11,20 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: '      const branches = agree([',
+        find: '      const branches = agreeCases(value, [',
         replace:
-          '      const branches = !acceptsNull && !this.hasValue(branch.cond) ? this.unvalued(branch.cond) : agree([',
+          '      const branches = !acceptsNull && !this.hasValue(branch.cond) ? this.unvalued(branch.cond) : agreeCases(value, [',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an arm is proved past a case Tier 3 refutes (#692)',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '      ...refused.map(neverTaken),\n',
+        replace: '',
       },
     ],
     tests,

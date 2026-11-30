@@ -9,6 +9,6 @@ export { afterWrites, project, type Unfollowable, type Write } from './afterWrit
 export { abstractOps } from './ops.js'
 export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
 export { AbstractState } from './state.js'
-export { checkTransitionGaps, resultGap } from './stepCheck.js'
+export { checkTransitionGaps, ResultFit, resultFit } from './stepCheck.js'
 export { noCandidate } from './support.js'
 export { ordered } from './unordered.js'

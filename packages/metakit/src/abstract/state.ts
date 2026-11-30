@@ -7,7 +7,7 @@ import * as Verdict from '../verdict.js'
 import { assumeLeq, decide, entails, entailsLeq, propagate } from './entail.js'
 import type { FieldInfo } from './fields.js'
 import { assume, assumeEvaluated, markNotNull, markValued, refute } from './facts.js'
-import { fits } from './fits.js'
+import { fits, refusedCases } from './fits.js'
 import * as Interval from './interval.js'
 import { SAFE } from './interval.js'
 import { evalMatchInterval, matchCandidates } from './matches.js'
@@ -449,5 +449,16 @@ export class AbstractState {
    */
   fits(value: Node.Node, info: FieldInfo): Verdict.Verdict<never> {
     return fits.call(this, value, info)
+  }
+
+  /** Where `value` takes a case `fits` refutes, as a term true exactly there; none where no case is. */
+  refusedCases(value: Node.Node, info: FieldInfo): Option.Option<Node.Node> {
+    // It asks `fits` again of each case: what that finds is `fits`' to record, not this question's.
+    const recorded = this.gaps.length
+    try {
+      return refusedCases.call(this, value, info)
+    } finally {
+      this.gaps.splice(recorded)
+    }
   }
 }

@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest'
 import { Expr, Ord, Transition } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import {
+  constantWriteOf,
   generateMachines,
   randomOf,
   sameValue,
@@ -33,8 +34,8 @@ const options: Prove.ProveOptions = { timeoutMs: 2_000 }
 
 const show = (value: unknown): string => inspect(value, { depth: 4 })
 
-const report = (failures: ReadonlyArray<string>): string =>
-  `seed ${seed}: ${failures.length} disagreements of Prove.machine\n\n${failures.slice(0, 5).join('\n\n')}`
+const report = (drawn: number, failures: ReadonlyArray<string>): string =>
+  `seed ${drawn}: ${failures.length} disagreements of Prove.machine\n\n${failures.slice(0, 5).join('\n\n')}`
 
 /** Where a run of `proved` arms from an admitted state leaves a state the Schema refuses, or none. */
 const escape = (g: GeneratedMachine, proved: ReadonlyArray<GeneratedArm>) => {
@@ -76,44 +77,63 @@ const unreplayed = (g: GeneratedMachine, arm: GeneratedArm, witness: Prove.Witne
   return Option.none()
 }
 
+/** Each disagreement of `Prove.machine` with runs of the machines of `sweep`, with the counts. */
+const sweepMachines = async (sweep: ReadonlyArray<GeneratedMachine>) => {
+  const failures: Array<string> = []
+  const counts = { proved: 0, replayed: 0, sequenced: 0, started: 0, allProved: 0 }
+  for (const g of sweep) {
+    const proof = await Effect.runPromise(Prove.machine(g.machine, options))
+    const armOf = (tag: string) => g.arms.find(arm => arm.tag === tag)!
+    if (proof.startChecked !== Option.isSome(g.machine.start)) {
+      failures.push(`${g.label}\nstartChecked is ${proof.startChecked}`)
+    }
+    const allProved = proof.entries.every(entry => entry.status === 'proved')
+    if (proof.ok !== allProved) failures.push(`${g.label}\nok is ${proof.ok}\n${proof.format()}`)
+    if (allProved) counts.allProved++
+    const proved = proof.entries.filter(entry => entry.status === 'proved').map(e => armOf(e.tag))
+    counts.proved += proved.length
+    if (proved.length > 0) {
+      counts.sequenced++
+      if (Option.isSome(g.machine.start)) counts.started++
+      Option.match(escape(g, proved), {
+        onNone: () => {},
+        onSome: why => failures.push(`${g.label}\n${proof.format()}\nproved, yet ${why}`),
+      })
+    }
+    for (const entry of proof.entries) {
+      if (entry.status !== 'refuted' || Option.isNone(entry.witness)) continue
+      counts.replayed++
+      Option.match(unreplayed(g, armOf(entry.tag), entry.witness.value), {
+        onNone: () => {},
+        onSome: why => failures.push(`${g.label}\n${entry.tag} refuted, yet ${why}`),
+      })
+    }
+  }
+  return { failures, counts }
+}
+
+/** Machines whose arms write constants, or an `If` or a `Match` of them, drawn apart so the sweep above keeps its draws. */
+const constantSeed = 20261214
+const constantCount = 60
+
 describe('machine conformance', () => {
   it(`holds each proved and refuted arm of Prove.machine to runs of the machine (seed ${seed}, ${count} machines)`, async () => {
-    const failures: Array<string> = []
-    const counts = { proved: 0, replayed: 0, sequenced: 0, started: 0, allProved: 0 }
-    for (const g of generateMachines(seed, count)) {
-      const proof = await Effect.runPromise(Prove.machine(g.machine, options))
-      const armOf = (tag: string) => g.arms.find(arm => arm.tag === tag)!
-      if (proof.startChecked !== Option.isSome(g.machine.start)) {
-        failures.push(`${g.label}\nstartChecked is ${proof.startChecked}`)
-      }
-      const allProved = proof.entries.every(entry => entry.status === 'proved')
-      if (proof.ok !== allProved) failures.push(`${g.label}\nok is ${proof.ok}\n${proof.format()}`)
-      if (allProved) counts.allProved++
-      const proved = proof.entries.filter(entry => entry.status === 'proved').map(e => armOf(e.tag))
-      counts.proved += proved.length
-      if (proved.length > 0) {
-        counts.sequenced++
-        if (Option.isSome(g.machine.start)) counts.started++
-        Option.match(escape(g, proved), {
-          onNone: () => {},
-          onSome: why => failures.push(`${g.label}\n${proof.format()}\nproved, yet ${why}`),
-        })
-      }
-      for (const entry of proof.entries) {
-        if (entry.status !== 'refuted' || Option.isNone(entry.witness)) continue
-        counts.replayed++
-        Option.match(unreplayed(g, armOf(entry.tag), entry.witness.value), {
-          onNone: () => {},
-          onSome: why => failures.push(`${g.label}\n${entry.tag} refuted, yet ${why}`),
-        })
-      }
-    }
-    expect(failures, report(failures)).toEqual([])
+    const { failures, counts } = await sweepMachines(generateMachines(seed, count))
+    expect(failures, report(seed, failures)).toEqual([])
     expect(counts.proved, show(counts)).toBeGreaterThan(count / 2)
     expect(counts.replayed, show(counts)).toBeGreaterThan(0)
     expect(counts.started, show(counts)).toBeGreaterThan(0)
     expect(counts.sequenced - counts.started, show(counts)).toBeGreaterThan(0)
     expect(counts.allProved, show(counts)).toBeGreaterThan(0)
+  }, 120_000)
+
+  it(`holds Prove.machine to runs where arms write constants, or cases of them (seed ${constantSeed}, ${constantCount} machines)`, async () => {
+    const { failures, counts } = await sweepMachines(
+      generateMachines(constantSeed, constantCount, constantWriteOf),
+    )
+    expect(failures, report(constantSeed, failures)).toEqual([])
+    expect(counts.proved, show(counts)).toBeGreaterThan(constantCount / 2)
+    expect(counts.replayed, show(counts)).toBeGreaterThan(constantCount / 10)
   }, 120_000)
 })
 

@@ -236,12 +236,7 @@ type Target = 'n0' | 'n1' | 'x' | 't' | 's' | 'mix' | 'nn' | 'r.lo' | 'r' | 'o'
 const targets: ReadonlyArray<Target> = ['n0', 'n1', 'x', 't', 's', 'mix', 'nn', 'r.lo', 'r', 'o']
 
 /** One write to `target`; a plain copy of another field is drawn as often as an expression. */
-const writeOf = (
-  random: Random,
-  $: Paths,
-  target: Target,
-  depth: number,
-): Transition.WriteEquation<State, Input, unknown, NoSupplied> => {
+const writeOf: WriteOf = (random, $, target, depth) => {
   const { pick } = random
   const { numeric, textual } = numericOf(random, $)
   const number = (): Numeric =>
@@ -269,6 +264,85 @@ const writeOf = (
       return Transition.set(
         $.state.mix,
         pick<() => Expr.Expr<Env, number | string>>([number, text, () => $.state.mix])(),
+      )
+    case 'r':
+      return Transition.set($.state.r, pick([$.state.r2, $.state.r]))
+  }
+}
+
+/** How a write to a target is drawn. */
+type WriteOf = (
+  random: Random,
+  $: Paths,
+  target: Target,
+  depth: number,
+) => Transition.WriteEquation<State, Input, unknown, NoSupplied>
+
+/** Constants of each type: each Schema of the pools above admits some of them and most refuse some. */
+const numberConstants = [0, 1, 2, 3, 5, 6, 7, 11, -1, 0.5, 1.5]
+const textConstants = ['', 'ab', 'abc', 'abcd']
+
+/**
+ * A write of a constant, or of an `If` or a `Match` whose cases are
+ * constants (and now and then an expression): the field's Schema admits some
+ * of them and refuses others, so a refused case may be taken or not.
+ */
+export const constantWriteOf: WriteOf = (random, $, target, depth) => {
+  const { pick } = random
+  const { numeric, textual, predicate } = numericOf(random, $)
+  const choose = <A>(constant: () => Expr.Expr<Env, A>, other: () => Expr.Expr<Env, A>) => {
+    const leaf = () => (random.random() < 0.75 ? constant() : other())
+    return pick<() => Expr.Expr<Env, A>>([
+      constant,
+      () => Expr.when(predicate(1), { then: leaf(), else: leaf() }),
+      () =>
+        Expr.when(predicate(1), {
+          then: leaf(),
+          else: Expr.when(predicate(1), { then: leaf(), else: leaf() }),
+        }),
+      () => Expr.matchOrElse($.state.t, { ab: leaf(), abcd: leaf() }, leaf()),
+    ])()
+  }
+  const number = () =>
+    choose(
+      () => Expr.lit(pick(numberConstants)),
+      () => numeric(depth),
+    )
+  const text = () =>
+    choose(
+      () => Expr.lit(pick(textConstants)),
+      () => textual(depth),
+    )
+  switch (target) {
+    case 'n0':
+      return Transition.set($.state.n0, number())
+    case 'n1':
+      return Transition.set($.state.n1, number())
+    case 'x':
+      return Transition.set($.state.x, number())
+    case 'r.lo':
+      return Transition.set($.state.r.lo, number())
+    case 'o':
+      return Transition.set($.state.o, number())
+    case 'nn':
+      return Transition.set(
+        $.state.nn,
+        choose<number | null>(
+          () => Expr.lit(pick([null, ...numberConstants])),
+          () => numeric(depth),
+        ),
+      )
+    case 't':
+      return Transition.set($.state.t, text())
+    case 's':
+      return Transition.set($.state.s, text())
+    case 'mix':
+      return Transition.set(
+        $.state.mix,
+        choose<number | string>(
+          () => Expr.lit(pick<number | string>([...numberConstants, ...textConstants])),
+          () => $.state.mix,
+        ),
       )
     case 'r':
       return Transition.set($.state.r, pick([$.state.r2, $.state.r]))
@@ -373,10 +447,11 @@ const statesOf = (
   return states.filter(Schema.is(stateSchema))
 }
 
-/** `count` transitions drawn by `seed`, each with one or two writes and, mostly, a guard. */
+/** `count` transitions drawn by `seed`, each with one or two writes (drawn by `writes`) and, mostly, a guard. */
 export const generateTransitions = (
   seed: number,
   count: number,
+  writes: WriteOf = writeOf,
 ): ReadonlyArray<GeneratedTransition> => {
   const random = randomOf(seed)
   const { pick } = random
@@ -395,7 +470,7 @@ export const generateTransitions = (
       state: stateSchema,
       input: inputSchema,
       when: $ => (guarded ? numericOf(random, $).predicate(1) : Expr.lit(true)),
-      apply: $ => written.map(target => writeOf(random, $, target, depth)),
+      apply: $ => written.map(target => writes(random, $, target, depth)),
     })
     const label = [
       `#${index}`,
@@ -422,12 +497,7 @@ type NumberTarget = 'n0' | 'n1' | 'x'
  * number field (by the input, a field or a literal, some near the ends of
  * the safe range) or a literal set.
  */
-const armWriteOf = (
-  random: Random,
-  $: Paths,
-  target: Target,
-  depth: number,
-): Transition.WriteEquation<State, Input, unknown, NoSupplied> => {
+const armWriteOf: WriteOf = (random, $, target, depth) => {
   const { pick } = random
   const numberPath = { n0: $.state.n0, n1: $.state.n1, x: $.state.x }
   const draw = random.random()
@@ -501,10 +571,15 @@ export interface GeneratedMachine {
 }
 
 /**
- * `count` machines drawn by `seed`, each of two to four arms over one state
- * Schema; half are given a start, the first admitted state.
+ * `count` machines drawn by `seed`, each of two to four arms (their writes
+ * drawn by `writes`) over one state Schema; half are given a start, the
+ * first admitted state.
  */
-export const generateMachines = (seed: number, count: number): ReadonlyArray<GeneratedMachine> => {
+export const generateMachines = (
+  seed: number,
+  count: number,
+  writes: WriteOf = armWriteOf,
+): ReadonlyArray<GeneratedMachine> => {
   const random = randomOf(seed)
   const { pick } = random
   return Array.from({ length: count }, (_, index) => {
@@ -524,7 +599,7 @@ export const generateMachines = (seed: number, count: number): ReadonlyArray<Gen
         state: stateSchema,
         input: inputSchema,
         when: $ => (guarded ? numericOf(random, $).predicate(1) : Expr.lit(true)),
-        apply: $ => written.map(target => armWriteOf(random, $, target, depth)),
+        apply: $ => written.map(target => writes(random, $, target, depth)),
       })
       return { tag: `a${n}`, transition, inputSchema, inputs: inputsOf(inputSchema) }
     })
@@ -558,8 +633,55 @@ export interface GeneratedFn {
   readonly runs: ReadonlyArray<{ readonly a: number; readonly b: number }>
 }
 
-/** `count` functions of two numbers drawn by `seed`, each with a result Schema and, often, a where. */
-export const generateFns = (seed: number, count: number): ReadonlyArray<GeneratedFn> => {
+type FnBody = (p: Fn.ParamPaths<FnParams>) => Expr.Expr<Fn.ParamValues<FnParams>, number>
+
+/** The bodies a function is drawn from: copies and arithmetic of its parameters. */
+export const expressionBodies = ({ pick }: Random): ReadonlyArray<readonly [string, FnBody]> => {
+  const constant = pick([0, 1, 2, 0.5])
+  return [
+    ['a', p => p.a],
+    ['b', p => p.b],
+    [`a + ${constant}`, p => Num.add(p.a, constant)],
+    ['a - b', p => Num.sub(p.a, p.b)],
+    ['-a', p => Num.neg(p.a)],
+    ['a * 2', p => Num.mul(p.a, 2)],
+  ]
+}
+
+/**
+ * Bodies that give a constant, or an `If` whose cases are constants (one now
+ * and then a parameter): the result Schema admits some and refuses others.
+ */
+export const constantBodies = ({ pick }: Random): ReadonlyArray<readonly [string, FnBody]> => {
+  const [c, d, e] = [pick(numberConstants), pick(numberConstants), pick(numberConstants)]
+  const bound = pick([0, 1, 5])
+  return [
+    [`${c}`, () => Expr.lit(c)],
+    [
+      `if a > ${bound} then ${c} else ${d}`,
+      p => Expr.when(Ord.gt(p.a, bound), { then: c, else: d }),
+    ],
+    [
+      `if a < b then ${c} else a`,
+      p => Expr.when(Ord.lt(p.a, p.b), { then: Expr.lit(c), else: p.a }),
+    ],
+    [
+      `if a > ${bound} then ${c} else if b > ${bound} then ${d} else ${e}`,
+      p =>
+        Expr.when(Ord.gt(p.a, bound), {
+          then: c,
+          else: Expr.when(Ord.gt(p.b, bound), { then: d, else: e }),
+        }),
+    ],
+  ]
+}
+
+/** `count` functions of two numbers drawn by `seed`, each with a body drawn from `bodiesOf`, a result Schema and, often, a where. */
+export const generateFns = (
+  seed: number,
+  count: number,
+  bodiesOf: (random: Random) => ReadonlyArray<readonly [string, FnBody]> = expressionBodies,
+): ReadonlyArray<GeneratedFn> => {
   const random = randomOf(seed)
   const { pick } = random
   return Array.from({ length: count }, (_, index) => {
@@ -567,16 +689,7 @@ export const generateFns = (seed: number, count: number): ReadonlyArray<Generate
     const b = pick(numberSchemas)
     const result = pick(numberSchemas)
     const shape = random.random()
-    const constant = pick([0, 1, 2, 0.5])
-    const bodies = [
-      { label: 'a', body: (p: Fn.ParamPaths<FnParams>) => p.a },
-      { label: 'b', body: (p: Fn.ParamPaths<FnParams>) => p.b },
-      { label: `a + ${constant}`, body: (p: Fn.ParamPaths<FnParams>) => Num.add(p.a, constant) },
-      { label: 'a - b', body: (p: Fn.ParamPaths<FnParams>) => Num.sub(p.a, p.b) },
-      { label: '-a', body: (p: Fn.ParamPaths<FnParams>) => Num.neg(p.a) },
-      { label: 'a * 2', body: (p: Fn.ParamPaths<FnParams>) => Num.mul(p.a, 2) },
-    ]
-    const { label: bodyLabel, body } = pick(bodies)
+    const [bodyLabel, body] = pick(bodiesOf(random))
     const bound = pick([0, 5, 100])
     const where = shape < 0.4
     const made = Fn.make({ a: a.schema, b: b.schema }, body)

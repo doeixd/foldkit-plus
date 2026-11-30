@@ -7,12 +7,14 @@
  * not proved of a field that admits it. A decided `False` stays decided when
  * the solver is missing.
  */
-import { Effect, Layer, Schema } from 'effect'
+import { Effect, Layer, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Fn from '@doeixd/metakit/fn'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
+import { under } from './support/witness.js'
 
 const Even = Schema.makeFilter((n: number) => n % 2 === 0, { expected: 'an even number' })
 
@@ -114,6 +116,44 @@ const SumUnbounded = Transition.make({
   apply: ({ state }) => [Transition.set(state.y, Num.add(state.x, 1))],
 })
 
+// A constant the field refuses in one branch of a conditional: the solver reads neither the filter nor
+// that 1.5 is no integer, so it proves the branch the checker refutes.
+const NotFive = Schema.makeFilter((n: number) => n !== 5, { expected: 'not five' })
+const Percent = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
+const BranchState = Schema.Struct({
+  k: Percent,
+  x: Schema.Number.check(NotFive),
+  i: Schema.Int,
+  t: Schema.String,
+})
+const WriteFiveAbove = Transition.make({
+  state: BranchState,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [
+    Transition.set(state.x, Expr.when(Ord.gt(state.k, 50), { then: 5, else: 7 })),
+  ],
+})
+const WriteFractionAbove = Transition.make({
+  state: BranchState,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [
+    Transition.set(state.i, Expr.when(Ord.gt(state.k, 50), { then: 1.5, else: 7 })),
+  ],
+})
+const WriteFiveOnArm = Transition.make({
+  state: BranchState,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.x, Expr.matchOrElse(state.t, { go: 5, stay: 7 }, 8))],
+})
+
+// A guard no reader reads turns the checker's refutation into Unknown; the solver must still not prove the write.
+const FiveUnderOpaque = Transition.make({
+  state: BranchState,
+  input: Schema.Struct({}),
+  when: () => Expr.opaque({ name: 'pass' }, () => true),
+  apply: ({ state }) => [Transition.set(state.x, 5)],
+})
+
 interface Case {
   readonly check: () => Verdict.Verdict<never>
   readonly prove: () => Effect.Effect<Verdict.Verdict<unknown>, Prove.SolverUnavailableError>
@@ -144,6 +184,18 @@ const unsound: ReadonlyArray<readonly [string, Case, string]> = [
   ['a text union whose first member is the target', both(TextUnionState, CopyTextUnion), 'state.a'],
   ['a union whose first member is the target', both(OtherUnionState, CopyOtherUnion), 'state.a'],
   ['a number that may be infinite into Finite', both(FiniteState, CopyUnbounded), 'state.x'],
+  [
+    'a branch writing a constant an unread filter refuses',
+    both(BranchState, WriteFiveAbove),
+    'state.k',
+  ],
+  ['a branch writing a fraction into Int', both(BranchState, WriteFractionAbove), 'state.k'],
+  [
+    'a Match arm writing a constant an unread filter refuses',
+    both(BranchState, WriteFiveOnArm),
+    'state.t',
+  ],
+  ['a refused constant under a guard no reader reads', both(BranchState, FiveUnderOpaque), 'pass'],
 ]
 
 describe('Abstract.checkTransition', () => {
@@ -260,6 +312,100 @@ describe('Prove.fn', () => {
   }, 30_000)
 })
 
+// A constant the checker refutes, alone or in a branch: the solver reads neither an unread filter nor
+// that 1.5 is no integer, so the refutation stands, and the solver is asked only whether the branch is taken.
+const NotFiveEither = Schema.makeFilter((u: string | number) => u !== 5, { expected: 'not five' })
+/** `value`, which `schema` must admit: a witness is a value of the Schemas it is drawn from. */
+const admitted = <S extends Schema.Top>(schema: S, value: unknown): S['Type'] => {
+  if (!Schema.is(schema)(value)) throw new Error(`the witness ${JSON.stringify(value)} is refused`)
+  return value
+}
+/** That `Prove.fn` refutes `fn` with a witness whose call `runChecked` refuses. */
+const refutedWithWitness =
+  <P extends Fn.ParamSchemas, R>(fn: Fn.Fn<P, R>) =>
+  async () => {
+    const verdict = await Effect.runPromise(Prove.fn(fn))
+    expect(verdict._tag).toBe('False')
+    const witness = Verdict.isFalse(verdict) ? Option.getOrUndefined(verdict.witness) : undefined
+    expect(witness).toBeDefined()
+    const params = admitted(fn.paramsSchema, under(witness ?? {}, 'params'))
+    expect(Result.isFailure(fn.runChecked(params))).toBe(true)
+  }
+const OddFive = Fn.make({ n: Small }, () => 5)
+const refusedResults: ReadonlyArray<readonly [string, () => Promise<void>]> = [
+  ['an unread filter', refutedWithWitness(OddFive.returns(Schema.Number.check(NotFive)))],
+  ['isMultipleOf', refutedWithWitness(OddFive.returns(Schema.Int.check(Schema.isMultipleOf(2))))],
+  ['a fraction into Int', refutedWithWitness(Fn.make({ n: Small }, () => 1.5).returns(Schema.Int))],
+  [
+    'an unread filter on a union',
+    refutedWithWitness(
+      OddFive.returns(Schema.Union([Schema.Int, Schema.String]).check(NotFiveEither)),
+    ),
+  ],
+  [
+    'an unread filter in one branch',
+    refutedWithWitness(
+      Fn.make({ n: Small }, ({ n }) => Expr.when(Ord.gt(n, 50), { then: 5, else: 7 })).returns(
+        Schema.Number.check(NotFive),
+      ),
+    ),
+  ],
+]
+
+describe('a constant the result or the field refuses', () => {
+  it.each(refusedResults)(
+    'Prove.fn refutes a result refused by %s, with a witness that replays',
+    (_, refutes) => refutes(),
+    30_000,
+  )
+
+  it.each([
+    ['an If', WriteFiveAbove],
+    ['an If writing a fraction', WriteFractionAbove],
+    ['a Match arm', WriteFiveOnArm],
+  ] as const)(
+    'Prove.transition refutes %s whose taken branch the Schema refuses, with a witness that replays',
+    async (_, transition) => {
+      const verdict = await Effect.runPromise(Prove.transition(BranchState, transition))
+      expect(verdict._tag).toBe('False')
+      const witness = Verdict.isFalse(verdict) ? Option.getOrUndefined(verdict.witness) : undefined
+      const before = admitted(BranchState, under(witness ?? {}, 'state'))
+      const stepped = Transition.run(transition, before, {})
+      expect(Result.isSuccess(stepped) && !Schema.is(BranchState)(stepped.success)).toBe(true)
+    },
+    30_000,
+  )
+
+  it('Prove.machine refutes each such arm', async () => {
+    const machine = Machine.make({
+      state: BranchState,
+      transitions: { above: WriteFiveAbove, arm: WriteFiveOnArm },
+    })
+    const proof = await Effect.runPromise(Prove.machine(machine))
+    expect(proof.entries.map(entry => [entry.tag, entry.status])).toEqual([
+      ['above', 'refuted'],
+      ['arm', 'refuted'],
+    ])
+  }, 30_000)
+
+  it('Prove.transition and Prove.fn prove a refused branch the solver shows is never taken', async () => {
+    // `2k = 7` has no integer solution, which the intervals do not see.
+    const never = Transition.make({
+      state: BranchState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.x, Expr.when(Eq.equals(Num.mul(state.k, 2), 7), { then: 5, else: 7 })),
+      ],
+    })
+    expect(Abstract.checkTransition(BranchState, never)._tag).toBe('Unknown')
+    expect((await Effect.runPromise(Prove.transition(BranchState, never)))._tag).toBe('True')
+    const neverFn = Fn.make({ n: Small }, ({ n }) =>
+      Expr.when(Eq.equals(Num.mul(n, 2), 7), { then: 5, else: 7 }),
+    ).returns(Schema.Number.check(NotFive))
+    expect((await Effect.runPromise(Prove.fn(neverFn)))._tag).toBe('True')
+  }, 30_000)
+})
+
 // The solver reads a number as a real. A goal that holds of every real but is refused for NaN (an
 // order over it) is not proved of a field that admits NaN.
 const MayBeNaN = Schema.Struct({ x: Schema.Number, done: Schema.Boolean })
@@ -300,6 +446,13 @@ describe('without a solver', () => {
     expect(Verdict.isFalse(Abstract.checkTransition(Capped, Overflow))).toBe(true)
     const verdict = await Effect.runPromise(
       Prove.transition(Capped, Overflow).pipe(Effect.provide(missing)),
+    )
+    expect(verdict._tag).toBe('False')
+  })
+
+  it('Prove.fn keeps the False the synchronous check decided', async () => {
+    const verdict = await Effect.runPromise(
+      Prove.fn(OddFive.returns(Schema.Number.check(NotFive))).pipe(Effect.provide(missing)),
     )
     expect(verdict._tag).toBe('False')
   })

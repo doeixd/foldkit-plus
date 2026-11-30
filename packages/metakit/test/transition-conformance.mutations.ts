@@ -80,4 +80,60 @@ export default [
     ],
     tests,
   },
+  // The two holes of the constant sweeps, each put back: only the generated sweeps are run on them.
+  {
+    name: 'Prove.fn drops the False Tier 3 decided of a result and asks the solver, which proves it (#692)',
+    edits: [
+      {
+        file: '../src/prove/fn.ts',
+        find: '      Refuted: ({ verdict, refused }) => {\n        refutations.push(verdict)\n        ask(refused)\n      },',
+        replace: '      Refuted: () => {},',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Prove.transition proves past a case Tier 3 refutes (#692)',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '      ...refused.map(neverTaken),\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Prove.fn proves past a case Tier 3 refutes (#692)',
+    edits: [
+      {
+        file: '../src/prove/fn.ts',
+        find: '      Solve: ({ refused }) => ask(refused),',
+        replace: '      Solve: () => {},',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'no case of a conditional is refused (#692)',
+    edits: [
+      {
+        file: '../src/abstract/fits.ts',
+        find: '    Verdict.isFalse(this.fits(value, info)) ? Option.some(TAKEN) : Option.none()',
+        replace: '    Option.none()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "the refused cases of an If are asked of each other's condition (#692)",
+    edits: [
+      {
+        file: '../src/abstract/fits.ts',
+        find: 'Node.If({ cond: branch.cond, then: or(then), otherwise: or(otherwise) })',
+        replace: 'Node.If({ cond: branch.cond, then: or(otherwise), otherwise: or(then) })',
+      },
+    ],
+    tests,
+  },
 ]

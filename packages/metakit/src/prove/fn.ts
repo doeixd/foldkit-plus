@@ -5,7 +5,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { project, resultGap } from '../abstract/readers.js'
+import { project, ResultFit, resultFit } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
 import * as Node from '../node.js'
@@ -17,7 +17,7 @@ import * as Verdict from '../verdict.js'
 import { Unsupported } from './lower.js'
 import { shapeOf } from './shape.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
-import { refuseUnfollowable, writtenFits } from './transition.js'
+import { neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
 const substituteResult = (node: Node.Node, resultNode: Node.Node): Node.Node =>
@@ -57,28 +57,64 @@ export const proveFn = <P extends ParamSchemas, R>(
     args: [isNullBody, Node.Call({ op: notOp, args: [isNullBody] })],
   })
 
-  // What Tier 3 could not show of a result Schema the solver reads no better: its `True` would prove past it.
+  // An obligation's goal holds where its `when` does not.
+  const guarded = (when: Option.Option<Node.Node>, goal: Node.Node): Node.Node =>
+    Option.match(when, {
+      onNone: () => goal,
+      onSome: w =>
+        Node.If({
+          cond: Node.Call({ op: coalesceOp, args: [w, Node.Lit({ value: false })] }),
+          then: goal,
+          otherwise: Node.Lit({ value: true }),
+        }),
+    })
+
+  // Tier 3 fits each result to its Schema. What it could not show the solver reads no better, so its
+  // `True` would prove past it; what it refuted stands; a case it refuted the solver must show is never taken.
   const fitted = [
     ...fn.obligations.flatMap(ob =>
       Option.match(ob.schema, {
         onNone: () => [],
-        onSome: schema => [
-          {
-            given: [...given, ...Option.toArray(ob.when).map(w => Node.prefix(w.node, ['params']))],
-            value: Node.prefix(ob.expr.node, ['params']),
-            schema,
-          },
-        ],
+        onSome: schema => {
+          const when = Option.map(ob.when, w => Node.prefix(w.node, ['params']))
+          return [
+            {
+              given: [...given, ...Option.toArray(when)],
+              when,
+              value: Node.prefix(ob.expr.node, ['params']),
+              schema,
+            },
+          ]
+        },
       }),
     ),
-    ...Option.toArray(fn.returnSchema).map(schema => ({ given, value: bodyNode, schema })),
+    ...Option.toArray(fn.returnSchema).map(schema => ({
+      given,
+      when: Option.none<Node.Node>(),
+      value: bodyNode,
+      schema,
+    })),
   ]
-  for (const { given: holding, value, schema } of fitted) {
-    const gap = resultGap(fn.paramsSchema, holding, value, schema)
-    if (Option.isSome(gap)) return Effect.succeed(gap.value)
+  const gaps: Array<Verdict.Verdict<never>> = []
+  const refutations: Array<Verdict.Verdict<never>> = []
+  const neverRefused: Array<Node.Node> = []
+  for (const { given: holding, when, value, schema } of fitted) {
+    const ask = (refused: Option.Option<Node.Node>) =>
+      neverRefused.push(...Option.toArray(refused).map(r => guarded(when, neverTaken(r))))
+    ResultFit.$match(resultFit(fn.paramsSchema, holding, value, schema), {
+      Gap: ({ verdict }) => gaps.push(verdict),
+      Refuted: ({ verdict, refused }) => {
+        refutations.push(verdict)
+        ask(refused)
+      },
+      Solve: ({ refused }) => ask(refused),
+    })
   }
+  const [refutation] = refutations
+  const [gap] = gaps
+  if (refutation === undefined && gap !== undefined) return Effect.succeed(gap)
 
-  const goals: Array<Node.Node> = [definedGoal]
+  const goals: Array<Node.Node> = [definedGoal, ...neverRefused]
   try {
     for (const ob of fn.obligations) {
       const obExpr = Node.prefix(ob.expr.node, ['params'])
@@ -104,24 +140,8 @@ export const proveFn = <P extends ParamSchemas, R>(
       for (const e of ob.ensures) {
         obGoals.push(substituteResult(e.node, obExpr))
       }
-      if (Option.isSome(ob.when)) {
-        const rawGuard = Node.prefix(ob.when.value.node, ['params'])
-        const guardNode = Node.Call({
-          op: coalesceOp,
-          args: [rawGuard, Node.Lit({ value: false })],
-        })
-        for (const g of obGoals) {
-          goals.push(
-            Node.If({
-              cond: guardNode,
-              then: g,
-              otherwise: Node.Lit({ value: true }),
-            }),
-          )
-        }
-      } else {
-        goals.push(...obGoals)
-      }
+      const when = Option.map(ob.when, w => Node.prefix(w.node, ['params']))
+      goals.push(...obGoals.map(g => guarded(when, g)))
     }
     if (Option.isSome(fn.returnSchema)) {
       const retSchema = fn.returnSchema.value
@@ -139,12 +159,13 @@ export const proveFn = <P extends ParamSchemas, R>(
     }
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error
-    return Effect.succeed(
-      Verdict.Unknown(error.message, Option.some({ kind: 'unsupported', detail: error.message })),
+    return Effect.succeed<Proof>(
+      refutation ??
+        Verdict.Unknown(error.message, Option.some({ kind: 'unsupported', detail: error.message })),
     )
   }
 
-  return Effect.map(
+  const solved = Effect.map(
     refute(slices, given, goals, options, env => {
       const paramsVal = at(env, ['params']) as { readonly [K in keyof P]: P[K]['Type'] }
       for (const w of fn.whereClauses) {
@@ -154,5 +175,11 @@ export const proveFn = <P extends ParamSchemas, R>(
       return Result.isFailure(checked)
     }),
     ({ verdict }) => verdict,
+  )
+  if (refutation === undefined) return solved
+  // A decided `False` stands, as in `Prove.transition`; the solver is asked only for a witness of it.
+  return solved.pipe(
+    Effect.map(found => (Verdict.isFalse(found) ? found : refutation)),
+    Effect.catchTag('SolverUnavailableError', () => Effect.succeed<Proof>(refutation)),
   )
 }

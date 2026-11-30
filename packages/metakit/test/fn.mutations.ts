@@ -230,8 +230,8 @@ export default [
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: '  const goals: Array<Node.Node> = [definedGoal]',
-        replace: '  const goals: Array<Node.Node> = []',
+        find: '  const goals: Array<Node.Node> = [definedGoal, ...neverRefused]',
+        replace: '  const goals: Array<Node.Node> = [...neverRefused]',
       },
     ],
     tests: ['packages/metakit/test/fn.test.ts'],

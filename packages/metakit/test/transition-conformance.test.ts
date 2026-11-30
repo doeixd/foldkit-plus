@@ -16,6 +16,8 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Prove from '@doeixd/metakit/prove'
 import {
+  constantBodies,
+  constantWriteOf,
   generateFns,
   generateTransitions,
   type GeneratedFn,
@@ -57,53 +59,87 @@ const unreplayed = (g: GeneratedTransition, witness: Readonly<Record<string, unk
   return Option.none()
 }
 
-const report = (reader: string, failures: ReadonlyArray<string>): string =>
-  `seed ${seed}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
+const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
+  `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
 
 const transitions = generateTransitions(seed, count)
+/**
+ * Transitions whose writes are constants, or an `If` or a `Match` of
+ * constants, some the field refuses: drawn apart, by `constantSeed`, so the
+ * sweeps above keep their draws.
+ */
+const constantSeed = 20261214
+const constantCount = 400
+const constantProved = 150
+const constantTransitions = generateTransitions(constantSeed, constantCount, constantWriteOf)
 
-describe('transition conformance', () => {
-  it(`holds each True of Abstract.checkTransition to the step (seed ${seed}, ${count} transitions)`, () => {
-    const failures: Array<string> = []
-    let trues = 0
-    let runs = 0
-    for (const g of transitions) {
-      if (!Verdict.isTrue(Abstract.checkTransition(g.stateSchema, g.transition))) continue
+/** Each `True` of the checker about `sweep` whose step breaks the Schema, with the counts. */
+const checkSweep = (sweep: ReadonlyArray<GeneratedTransition>) => {
+  const failures: Array<string> = []
+  let trues = 0
+  let runs = 0
+  for (const g of sweep) {
+    if (!Verdict.isTrue(Abstract.checkTransition(g.stateSchema, g.transition))) continue
+    trues++
+    runs += g.runs.length
+    const broken = brokenRuns(g)
+    if (broken.length > 0) failures.push(`${g.label}\nTrue, yet ${broken[0]}`)
+  }
+  return { failures, trues, runs }
+}
+
+/** Each `True` of the prover about `sweep` whose step breaks the Schema, and each witness that does not replay. */
+const proveSweep = async (sweep: ReadonlyArray<GeneratedTransition>) => {
+  const failures: Array<string> = []
+  let trues = 0
+  let replayed = 0
+  for (const g of sweep) {
+    const verdict = await Effect.runPromise(Prove.transition(g.stateSchema, g.transition, options))
+    if (Verdict.isTrue(verdict)) {
       trues++
-      runs += g.runs.length
       const broken = brokenRuns(g)
       if (broken.length > 0) failures.push(`${g.label}\nTrue, yet ${broken[0]}`)
     }
-    expect(failures, report('Abstract.checkTransition', failures)).toEqual([])
+    if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
+      replayed++
+      Option.match(unreplayed(g, verdict.witness.value), {
+        onNone: () => {},
+        onSome: why => failures.push(`${g.label}\nFalse, yet ${why}`),
+      })
+    }
+  }
+  return { failures, trues, replayed }
+}
+
+describe('transition conformance', () => {
+  it(`holds each True of Abstract.checkTransition to the step (seed ${seed}, ${count} transitions)`, () => {
+    const { failures, trues, runs } = checkSweep(transitions)
+    expect(failures, report(seed, 'Abstract.checkTransition', failures)).toEqual([])
     // The sweep shows something only where the checker answered.
     expect(trues).toBeGreaterThan(count / 10)
     expect(runs).toBeGreaterThan(trues * 20)
   })
 
   it(`holds each True and witnessed False of Prove.transition to the step (seed ${seed}, ${proved} transitions)`, async () => {
-    const failures: Array<string> = []
-    let trues = 0
-    let replayed = 0
-    for (const g of transitions.slice(0, proved)) {
-      const verdict = await Effect.runPromise(
-        Prove.transition(g.stateSchema, g.transition, options),
-      )
-      if (Verdict.isTrue(verdict)) {
-        trues++
-        const broken = brokenRuns(g)
-        if (broken.length > 0) failures.push(`${g.label}\nTrue, yet ${broken[0]}`)
-      }
-      if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
-        replayed++
-        Option.match(unreplayed(g, verdict.witness.value), {
-          onNone: () => {},
-          onSome: why => failures.push(`${g.label}\nFalse, yet ${why}`),
-        })
-      }
-    }
-    expect(failures, report('Prove.transition', failures)).toEqual([])
+    const { failures, trues, replayed } = await proveSweep(transitions.slice(0, proved))
+    expect(failures, report(seed, 'Prove.transition', failures)).toEqual([])
     expect(trues).toBeGreaterThan(proved / 10)
     expect(replayed).toBeGreaterThan(0)
+  }, 120_000)
+
+  it(`holds the checker and the prover to the step where writes are constants, or cases of them (seed ${constantSeed}, ${constantCount} transitions)`, async () => {
+    const checked = checkSweep(constantTransitions)
+    expect(
+      checked.failures,
+      report(constantSeed, 'Abstract.checkTransition', checked.failures),
+    ).toEqual([])
+    expect(checked.trues).toBeGreaterThan(constantCount / 10)
+    const { failures, trues, replayed } = await proveSweep(
+      constantTransitions.slice(0, constantProved),
+    )
+    expect(failures, report(constantSeed, 'Prove.transition', failures)).toEqual([])
+    expect(trues).toBeGreaterThan(constantProved / 10)
+    expect(replayed).toBeGreaterThan(constantProved / 10)
   }, 120_000)
 })
 
@@ -139,29 +175,44 @@ const unreplayedCall = (g: GeneratedFn, witness: Readonly<Record<string, unknown
   return broken.length > 0 ? Option.none() : Option.some(`${show(params)} gives a fitting result`)
 }
 
+/** Each `True` of `Prove.fn` about `sweep` whose call breaks the result Schema, and each witness that does not replay. */
+const proveFnSweep = async (sweep: ReadonlyArray<GeneratedFn>) => {
+  const failures: Array<string> = []
+  let trues = 0
+  let replayed = 0
+  for (const g of sweep) {
+    const verdict = await Effect.runPromise(Prove.fn(g.fn, options))
+    if (Verdict.isTrue(verdict)) {
+      trues++
+      const broken = brokenCalls(g)
+      if (broken.length > 0) failures.push(`${g.label}\nTrue, yet ${broken[0]}`)
+    }
+    if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
+      replayed++
+      Option.match(unreplayedCall(g, verdict.witness.value), {
+        onNone: () => {},
+        onSome: why => failures.push(`${g.label}\nFalse, yet ${why}`),
+      })
+    }
+  }
+  return { failures, trues, replayed }
+}
+
 describe('function conformance', () => {
   it(`holds each True and witnessed False of Prove.fn to the call (seed ${seed}, ${fns} functions)`, async () => {
-    const failures: Array<string> = []
-    let trues = 0
-    let replayed = 0
-    for (const g of generateFns(seed, fns)) {
-      const verdict = await Effect.runPromise(Prove.fn(g.fn, options))
-      if (Verdict.isTrue(verdict)) {
-        trues++
-        const broken = brokenCalls(g)
-        if (broken.length > 0) failures.push(`${g.label}\nTrue, yet ${broken[0]}`)
-      }
-      if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
-        replayed++
-        Option.match(unreplayedCall(g, verdict.witness.value), {
-          onNone: () => {},
-          onSome: why => failures.push(`${g.label}\nFalse, yet ${why}`),
-        })
-      }
-    }
-    expect(failures, report('Prove.fn', failures)).toEqual([])
+    const { failures, trues, replayed } = await proveFnSweep(generateFns(seed, fns))
+    expect(failures, report(seed, 'Prove.fn', failures)).toEqual([])
     expect(trues).toBeGreaterThan(fns / 10)
     expect(replayed).toBeGreaterThan(0)
+  }, 120_000)
+
+  it(`holds Prove.fn to the call where the result is a constant, or a case of them (seed ${constantSeed}, ${fns} functions)`, async () => {
+    const { failures, trues, replayed } = await proveFnSweep(
+      generateFns(constantSeed, fns, constantBodies),
+    )
+    expect(failures, report(constantSeed, 'Prove.fn', failures)).toEqual([])
+    expect(trues).toBeGreaterThan(fns / 10)
+    expect(replayed).toBeGreaterThan(fns / 10)
   }, 120_000)
 })
 
