@@ -133,8 +133,10 @@ const ceilings: Record<string, number> = {
   './sql': 44900,
   // 63,996 bytes measured on 2026-11-29.
   './prove': 66000,
-  // 83,463 bytes measured on 2026-11-29.
-  './conformance': 86000,
+  // 109,112 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
+  // the solver to evaluation, so the entry carries both. It is a test-time entry,
+  // never on a page.
+  './conformance': 110000,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.
