@@ -15,8 +15,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'refused.length === 0 ? when :',
-        replace: 'true ? when :',
+        find: 'refused.length === 0\n    ? when\n',
+        replace: 'true\n    ? when\n',
       },
       {
         file: '../src/sqlLowering.ts',
@@ -97,8 +97,8 @@ export default [
     edits: [
       {
         file: '../src/sqlRender.ts',
-        find: 'text(`(SELECT CASE WHEN ${finite[parts.dialect]} THEN',
-        replace: 'text(`(SELECT CASE WHEN TRUE THEN',
+        find: '`(SELECT CASE WHEN ${finite[parts.dialect]} THEN',
+        replace: '`(SELECT CASE WHEN TRUE THEN',
       },
     ],
     tests: [review],

@@ -259,7 +259,9 @@ export const relatedSubquery = <S>(
     case 'max':
       return ofValue(value =>
         join([
-          text(`(SELECT CASE WHEN ${finite[parts.dialect]} THEN ${fold.toUpperCase()}("v") END FROM `),
+          text(
+            `(SELECT CASE WHEN ${finite[parts.dialect]} THEN ${fold.toUpperCase()}("v") END FROM `,
+          ),
           select('', [value], ' AS "v"'),
           text(` AS "__${fold}")`),
         ]),

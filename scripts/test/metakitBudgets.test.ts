@@ -85,12 +85,12 @@ const ceilings: Record<string, number> = {
   './domain': 32600,
   // 16,133 bytes measured on 2026-11-29.
   './aggregates': 16700,
-  // 44,334 bytes measured on 2026-11-30 (was 43,439: 2ebe45646, related sums held to the safe range, NaN extremes, list literals).
-  './aggregates/sql': 44700,
+  // 44,702 bytes measured on 2026-11-30 (was 44,334: a9583a7ae, the value beside the test of refusal, plan row 72).
+  './aggregates/sql': 45000,
   // 40,295 bytes measured on 2026-11-29.
   './artifact': 41600,
-  // 45,920 bytes measured on 2026-11-30 (was 45,149: 2ebe45646, the SQL review fixes).
-  './drizzle': 46300,
+  // 46,379 bytes measured on 2026-11-30 (was 45,920: a9583a7ae, updates and own-null calls test refusal, plan row 72).
+  './drizzle': 46700,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
   // 42,742 bytes measured on 2026-11-30 (was 41,146: 082875b00, Machine.make takes a checked start and Machine.startsOf).

@@ -80,7 +80,11 @@ type LoweringOptions = Omit<Parameters<typeof lowerNode>[1], 'observe'>
  * handles null itself): empty where it cannot refuse, and `SqlUnsupportedError`
  * naming it under `operator` where the lowering cannot tell.
  */
-export const lowerRefusal = (node: Node.Node, options: LoweringOptions, operator: string): Lowered =>
+export const lowerRefusal = (
+  node: Node.Node,
+  options: LoweringOptions,
+  operator: string,
+): Lowered =>
   Result.map(
     knownRefusal(operator, node, lowering(options, Option.none()).contextAt('value')),
     combineChecks,

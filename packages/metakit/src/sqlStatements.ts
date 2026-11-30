@@ -72,7 +72,9 @@ export interface LoweredUpdate {
 
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
-  refused.length === 0 ? when : [...when, text(' AND NOT COALESCE(('), ...refused, text('), FALSE)')]
+  refused.length === 0
+    ? when
+    : [...when, text(' AND NOT COALESCE(('), ...refused, text('), FALSE)')]
 
 /**
  * Lower `transition` for `input`. The input is checked against the
@@ -118,7 +120,10 @@ export const lowerUpdate = <State, Input, Emit>(
       if (Result.isFailure(refused)) return Result.fail(refused.failure)
       fields.push(refused.success)
     }
-    const fieldsRefused = joined(fields.filter(each => each.length > 0), ' OR ')
+    const fieldsRefused = joined(
+      fields.filter(each => each.length > 0),
+      ' OR ',
+    )
     if (Option.isNone(entry.when)) {
       refusals.push(fieldsRefused)
       continue
@@ -134,6 +139,13 @@ export const lowerUpdate = <State, Input, Emit>(
   }
   return Result.map(
     lowerNode(residual(transition.when.node), { ...options, observe: 'truth' }),
-    when => ({ sets, when, refused: joined(refusals.filter(each => each.length > 0), ' OR ') }),
+    when => ({
+      sets,
+      when,
+      refused: joined(
+        refusals.filter(each => each.length > 0),
+        ' OR ',
+      ),
+    }),
   )
 }

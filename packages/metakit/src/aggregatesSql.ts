@@ -177,8 +177,16 @@ export const toSql = <Row>(
           }),
         onSome: p => kept(p, around(counted)),
       }),
-    Min: ({ expr }) => kept(expr, around(x => (postgres ? nanWins('MIN', x) : `MIN(${x})`))),
-    Max: ({ expr }) => kept(expr, around(x => (postgres ? nanWins('MAX', x) : `MAX(${x})`))),
+    Min: ({ expr }) =>
+      kept(
+        expr,
+        around(x => (postgres ? nanWins('MIN', x) : `MIN(${x})`)),
+      ),
+    Max: ({ expr }) =>
+      kept(
+        expr,
+        around(x => (postgres ? nanWins('MAX', x) : `MAX(${x})`)),
+      ),
     Every: ({ expr }) =>
       kept(
         expr,
