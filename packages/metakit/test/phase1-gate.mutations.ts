@@ -5,6 +5,7 @@
  */
 const commutes = '../src/transitionCommutes.ts'
 const arr = '../src/ops/arr.ts'
+const arrOps = '../src/ops/arrOps.ts'
 
 const gateTests = ['packages/metakit/test/phase1-gate.test.ts']
 
@@ -62,11 +63,11 @@ const commuting = [
   mutation(
     gateTests,
     'an include stores the text as it was given',
-    arr,
+    arrOps,
     '[...list.slice(0, at), value, ...list.slice(at)]',
     '[...list.slice(0, at), raw, ...list.slice(at)]',
   ),
-  mutation(gateTests, 'a set holds -0 as given', arr, '    ? value + 0\n', '    ? value\n'),
+  mutation(gateTests, 'a set holds -0 as given', arrOps, '    ? value + 0\n', '    ? value\n'),
 ]
 
 const nullStrict = 'packages/metakit/test/null-strict.test.ts'

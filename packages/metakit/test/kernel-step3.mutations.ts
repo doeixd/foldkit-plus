@@ -12,6 +12,7 @@ const lowering = '../src/sqlLowering.ts'
 const render = '../src/sqlRender.ts'
 const relation = '../src/relation.ts'
 const arr = '../src/ops/arr.ts'
+const arrOps = '../src/ops/arrOps.ts'
 const lists = '../src/transitionLists.ts'
 const transition = '../src/transition.ts'
 const abstractLists = '../src/abstract/lists.ts'
@@ -217,14 +218,14 @@ export default [
   mutation(
     rowsTests,
     'include adds a value at the end, not at its place',
-    arr,
+    arrOps,
     '} else if (sign > 0 && at === list.length) {',
     '} else if (false) {',
   ),
   mutation(
     [...rowsTests, ...transitionTests],
     'append stores null into an Option field',
-    arr,
+    arrOps,
     'return [name, option ? Option.fromNullOr(value) : value] as const',
     'return [name, value] as const',
   ),

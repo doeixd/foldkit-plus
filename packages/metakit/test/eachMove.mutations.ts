@@ -16,7 +16,7 @@ export default [
     name: 'arr.move allocates a new array when element is already at target index',
     edits: [
       {
-        file: '../src/ops/arr.ts',
+        file: '../src/ops/arrOps.ts',
         find: 'if (next.length === list.length && next.every((item, i) => item === list[i])) {',
         replace: 'if (false) {',
       },
