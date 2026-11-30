@@ -171,6 +171,15 @@ describe('what the lowering refuses', () => {
     expect(reasonOf(drizzled)).toBe('paths "a_b" and "a.b" both name the column a_b')
   })
 
+  it('refuses the field "a.b" and the field b of a, which a naming by dots gives one column', () => {
+    const Dotted = Schema.Struct({ 'a.b': Schema.Int, a: Schema.Struct({ b: Schema.Int }) })
+    const where = Sql.toWhere(
+      Expr.in({ row: Dotted }, ({ row }) => Ord.lt(row['a.b'], row.a.b)),
+      { column: segments => `"${segments.join('.')}"` },
+    )
+    expect(reasonOf(where)).toBe('paths "a\\.b" and "a.b" both name the column "a.b"')
+  })
+
   it.each([
     ['added', Expr.in({ row: Row }, ({ row }) => Ord.gt(Num.add(row.n, 0.5), 1))],
     ['compared', Expr.in({ row: Row }, ({ row }) => Ord.gt(row.n, 0.5))],

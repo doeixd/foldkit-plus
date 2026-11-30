@@ -234,9 +234,19 @@ export const isPrefix = (prefix: ReadonlyArray<string>, target: ReadonlyArray<st
 export const meets = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
   isPrefix(a, b) || isPrefix(b, a)
 
-/** Dot-joined display form of a path (e.g. `"row.balance"`, or `"$"` for root). */
+/**
+ * Dot-joined form of a path (e.g. `"row.balance"`, or `"$"` for root), one
+ * text per path: a `.` or `\` inside a segment is written `\.` or `\\`, and a
+ * segment that is `$` alone is written `\$`, so the field `"a.b"` is `a\.b`
+ * and never the nested `a.b`. Readers that name a field by it (the solver's
+ * variables, a witness's keys) rely on that.
+ */
 export const format = (segments: ReadonlyArray<string>): string =>
-  segments.length === 0 ? '$' : segments.join('.')
+  segments.length === 0
+    ? '$'
+    : segments
+        .map(segment => (segment === '$' ? '\\$' : segment.replace(/[\\.]/g, '\\$&')))
+        .join('.')
 
 /** What a path reads: an `Option` reads as its value or null, and an absent/undefined field reads as null. */
 export type Read<A> = [Exclude<A, undefined>] extends [Option.Option<infer T>]

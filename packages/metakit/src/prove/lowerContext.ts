@@ -160,22 +160,29 @@ export const declareVariables = ({
       const made = info.sort === 'int' ? z3.Int.const(name) : z3.Real.const(name)
       // An integer above 0.5 is at least 1: a fraction is no integer constant.
       const whole = info.sort === 'int'
-      // `Schema.Int` accepts only a safe integer.
-      if (whole) guard(z3.Not(unsafe(made)))
+      // z3 takes an integer past the safe range only as a bigint: a number there fails its assertion.
+      const val = (value: number): ZArith =>
+        Number.isInteger(value)
+          ? whole
+            ? z3.Int.val(BigInt(value))
+            : z3.Real.val(BigInt(value).toString())
+          : z3.Real.val(value)
+      // `Schema.Int` accepts only a safe integer; a literal Schema accepts its literals, whatever they are.
+      if (whole && info.literals.length === 0) guard(z3.Not(unsafe(made)))
       if (Option.isSome(info.min))
-        guard(made.ge(whole ? Math.ceil(info.min.value) : info.min.value))
+        guard(made.ge(val(whole ? Math.ceil(info.min.value) : info.min.value)))
       if (Option.isSome(info.max))
-        guard(made.le(whole ? Math.floor(info.max.value) : info.max.value))
+        guard(made.le(val(whole ? Math.floor(info.max.value) : info.max.value)))
       if (Option.isSome(info.exclusiveMin)) {
         const bound = info.exclusiveMin.value
-        guard(whole ? made.ge(Math.floor(bound) + 1) : made.gt(bound))
+        guard(whole ? made.ge(val(Math.floor(bound) + 1)) : made.gt(val(bound)))
       }
       if (Option.isSome(info.exclusiveMax)) {
         const bound = info.exclusiveMax.value
-        guard(whole ? made.le(Math.ceil(bound) - 1) : made.lt(bound))
+        guard(whole ? made.le(val(Math.ceil(bound) - 1)) : made.lt(val(bound)))
       }
       if (info.literals.length > 0) {
-        guard(z3.Or(...info.literals.map(literal => made.eq(Number(literal)))))
+        guard(z3.Or(...info.literals.map(literal => made.eq(val(Number(literal))))))
       }
       return made
     }

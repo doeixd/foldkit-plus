@@ -6,6 +6,7 @@ import {
   readName,
   rows,
   Unsupported,
+  type Lowerer,
   type Term,
   type ZArith,
   type ZBool,
@@ -110,6 +111,29 @@ export const setReading = (ctx: LowerCtx) => {
     return { elem: val, bad: sort === 'int' ? unsafe(val) : never, sort }
   }
 
+  /**
+   * `arr.include` and `arr.exclude` as evaluation runs them (`setOp` in `ops/arrOps.ts`): a refused
+   * operand first, the list's or the element's, even where the list is null; then a null list;
+   * then a null element, which changes nothing; then a bad element of either.
+   */
+  const setWrite =
+    (id: 'arr.include' | 'arr.exclude', apply: (set: ZSet, elem: ZArith) => ZSet): Lowerer =>
+    ([a, b], [listNode]) => {
+      const s = requireSet(id, a!, listNode!)
+      const e = setElemOf(id, b!, s.elemSort)
+      const written = apply(s.set, e.elem)
+      const value = tagSet(
+        b!.isNull === never ? written : (z3.If(b!.isNull, s.set, written) as ZSet),
+        e.sort,
+      )
+      const refused = z3.Or(
+        a!.refused,
+        b!.refused,
+        z3.And(z3.Not(a!.isNull), z3.Not(b!.isNull), z3.Or(s.bad, e.bad)),
+      )
+      return { value, isNull: z3.And(z3.Not(refused), a!.isNull), refused, kind: 'set' }
+    }
+
   const table = rows({
     'str.len': ([a], [node]) => strict('num', [a!], length(node!)),
     'arr.count': ([a], [node]) =>
@@ -179,50 +203,8 @@ export const setReading = (ctx: LowerCtx) => {
       return strict('bool', [list!, needle!], sym)
     },
     'arr.append': () => listWrite('arr.append'),
-    'arr.include': ([a, b], [listNode]) => {
-      const s = requireSet('arr.include', a!, listNode!)
-      const e = setElemOf('arr.include', b!, s.elemSort)
-      const withElem = z3.SetAdd(s.set, e.elem)
-      const added = tagSet(
-        b!.isNull === never ? withElem : (z3.If(b!.isNull, s.set, withElem) as ZSet),
-        e.sort,
-      )
-      const refused = z3.Or(
-        a!.refused,
-        z3.And(
-          z3.Not(a!.isNull),
-          z3.Or(b!.refused, z3.And(z3.Not(b!.isNull), z3.Or(s.bad, e.bad))),
-        ),
-      )
-      return {
-        value: added,
-        isNull: z3.And(z3.Not(refused), a!.isNull),
-        refused,
-        kind: 'set',
-      }
-    },
-    'arr.exclude': ([a, b], [listNode]) => {
-      const s = requireSet('arr.exclude', a!, listNode!)
-      const e = setElemOf('arr.exclude', b!, s.elemSort)
-      const withoutElem = z3.SetDel(s.set, e.elem)
-      const removed = tagSet(
-        b!.isNull === never ? withoutElem : (z3.If(b!.isNull, s.set, withoutElem) as ZSet),
-        e.sort,
-      )
-      const refused = z3.Or(
-        a!.refused,
-        z3.And(
-          z3.Not(a!.isNull),
-          z3.Or(b!.refused, z3.And(z3.Not(b!.isNull), z3.Or(s.bad, e.bad))),
-        ),
-      )
-      return {
-        value: removed,
-        isNull: z3.And(z3.Not(refused), a!.isNull),
-        refused,
-        kind: 'set',
-      }
-    },
+    'arr.include': setWrite('arr.include', (set, elem) => z3.SetAdd(set, elem)),
+    'arr.exclude': setWrite('arr.exclude', (set, elem) => z3.SetDel(set, elem)),
     'arr.move': () => listWrite('arr.move'),
     'set.union': ([a, b], [na, nb]) => {
       const sa = requireSet('set.union', a!, na!)

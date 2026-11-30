@@ -106,8 +106,8 @@ export default [
   mutation(
     'an integer bound that is a fraction is handed to the solver as an integer',
     '../src/prove/lowerContext.ts',
-    'guard(whole ? made.ge(Math.floor(bound) + 1) : made.gt(bound))',
-    'guard(made.gt(whole ? z3.Int.val(bound) : bound))',
+    'guard(whole ? made.ge(val(Math.floor(bound) + 1)) : made.gt(val(bound)))',
+    'guard(made.gt(whole ? z3.Int.val(bound) : val(bound)))',
     proveTests,
   ),
   mutation(

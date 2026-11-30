@@ -5,7 +5,19 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Null, Num, Ord, Path, Str, Transition, Verdict } from '@doeixd/metakit'
+import {
+  Arr,
+  Eq,
+  Expr,
+  Null,
+  Num,
+  Ord,
+  Path,
+  Sets,
+  Str,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 
@@ -270,4 +282,108 @@ describe('a transition and the paths it writes', () => {
     },
     30_000,
   )
+})
+
+/** A witness replayed: `goal` does not hold in `env`, being false, null or refused there (row 63). */
+const replayed = <Env>(goal: Expr.Expr<Env, boolean | null>, env: Env) =>
+  expect(Result.getOrElse(Expr.evalResult(goal, env), () => false)).not.toBe(true)
+
+describe('a hypothesis the prover may not drop', () => {
+  const Lists = { xs: Schema.NullOr(Schema.Array(Schema.Int)), d: Schema.Int }
+  const lists = Path.forEnv(Lists)
+  const Texts = { xs: Schema.NullOr(Schema.Array(Schema.String)) }
+  const texts = Path.forEnv(Texts)
+
+  it.each([
+    ['include', Sets.include],
+    ['exclude', Sets.exclude],
+  ] as const)(
+    'is that %s over a null list is null where its element refuses: evaluation refuses first',
+    async (_, write) => {
+      const goal = Null.isNull(write(lists.xs, Num.div(1, lists.d, { rounding: 'floor' })))
+      expect(Result.isFailure(Expr.evalResult(goal, { xs: null, d: 0 }))).toBe(true)
+      const verdict = await run(
+        Prove.policy(Lists, goal, { hypotheses: [Null.isNull(lists.xs), Eq.is(lists.d, 0)] }),
+      )
+      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ xs: null, d: 0 })
+    },
+    30_000,
+  )
+
+  it.each([
+    ['include', Sets.include],
+    ['exclude', Sets.exclude],
+  ] as const)(
+    'is that %s of text holding a NUL over a null list is null, which evaluation answers before the text',
+    async (_, write) => {
+      const isNull = Null.isNull(write(texts.xs, '\u0000'))
+      expect(Expr.evalResult(isNull, { xs: null })).toEqual(Result.succeed(true))
+      const verdict = await run(
+        Prove.policy(Texts, Expr.lit(false), { hypotheses: [isNull, Null.isNull(texts.xs)] }),
+      )
+      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ xs: null })
+    },
+    30_000,
+  )
+
+  it.each([
+    ['a NUL', '\u0000x', '\u0000y'],
+    ['a control character', '\u0001x', '\u007fy'],
+  ])(
+    'is that a conditional on a null boolean is null, whatever text holding %s its branches hold',
+    async (_, then, otherwise) => {
+      const Flags = { b: Schema.NullOr(Schema.Boolean) }
+      const { b } = Path.forEnv(Flags)
+      const isNull = Eq.is(Expr.when(b, { then, else: otherwise }), null)
+      expect(Expr.evalResult(isNull, { b: null })).toEqual(Result.succeed(true))
+      const verdict = await run(Prove.policy(Flags, Expr.lit(false), { hypotheses: [isNull] }))
+      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ b: null })
+    },
+    30_000,
+  )
+})
+
+describe('two paths whose segments join to one text', () => {
+  const Dotted = Schema.Struct({ 'a.b': Schema.Int, a: Schema.Struct({ b: Schema.Int }) })
+  const $ = Path.forSchema(Dotted)
+
+  it('are two fields to the solver, and two keys of its witness', async () => {
+    const goal = Eq.is($['a.b'], $.a.b)
+    const verdict = await run(Prove.invariant(Dotted, goal))
+    const witness = Option.getOrThrow(witnessOf(verdict))
+    expect(Object.keys(witness).sort()).toEqual(['a.b', 'a\\.b'])
+    replayed(goal, { 'a.b': Number(witness['a\\.b']), a: { b: Number(witness['a.b']) } })
+  }, 30_000)
+
+  it.each([
+    [['a.b'], 'a\\.b'],
+    [['a', 'b'], 'a.b'],
+    [['a\\', 'b'], 'a\\\\.b'],
+    [['a\\.b'], 'a\\\\\\.b'],
+    [['$'], '\\$'],
+    [[], '$'],
+  ])('are formatted apart: %j is %s', (segments, text) => {
+    expect(Path.format(segments)).toBe(text)
+  })
+})
+
+describe('a literal or a bound past the safe range', () => {
+  it.each([Number.MAX_SAFE_INTEGER + 1, -(2 ** 60), 2 ** 80, 1e300])(
+    'is a value the Schema admits, and the solver answers for Literal(%d) without failing',
+    async value => {
+      const Big = { x: Schema.Literal(value) }
+      const goal = Eq.isNot(Path.forEnv(Big).x, value)
+      const verdict = await run(Prove.policy(Big, goal))
+      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ x: value })
+      replayed(goal, { x: value })
+    },
+    30_000,
+  )
+
+  it('bounds an integer, which admits nothing past the safe range', async () => {
+    const Past = { x: Schema.Int.check(Schema.isGreaterThanOrEqualTo(2 ** 60)) }
+    expect(Verdict.isTrue(await run(Prove.policy(Past, Expr.lit(false))))).toBe(true)
+    const Below = { x: Schema.Int.check(Schema.isLessThanOrEqualTo(-(2 ** 60))) }
+    expect(Verdict.isTrue(await run(Prove.policy(Below, Expr.lit(false))))).toBe(true)
+  }, 30_000)
 })
