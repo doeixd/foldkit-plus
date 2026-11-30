@@ -24,14 +24,35 @@ export default [
     edits: [
       {
         file: '../src/sql.ts',
-        find: `      // Value before filter: the subquery writes SELECT's value ahead of WHERE's filter,
-      // and SQLite's \`?\` takes parameters in the order the text names them.
-      return Result.flatMap(body(piece.value), value =>
-        Result.flatMap(body(piece.where), where =>`,
-        replace: `      return Result.flatMap(body(piece.where), where =>
-        Result.flatMap(body(piece.value), value =>`,
+        find: `        reduced ? Result.succeed(Option.none<string>()) : body(piece.value),
+        value =>
+          Result.flatMap(aggregate(), agg =>
+            Result.flatMap(body(piece.where), where =>`,
+        replace: `        Result.succeed(Option.none<string>()),
+        _none =>
+          Result.flatMap(aggregate(), agg =>
+            Result.flatMap(body(piece.where), where =>
+            Result.flatMap(reduced ? Result.succeed(Option.none<string>()) : body(piece.value), value =>`,
+      },
+      {
+        file: '../src/sql.ts',
+        find: "                chunks => chunks.join(''),\n",
+        replace: "                chunks => chunks.join('')),\n",
       },
     ],
     tests,
+  },
+  {
+    name: 'a related reduce binds its filter before its aggregate',
+    edits: [
+      {
+        file: '../src/sql.ts',
+        find: `          Result.flatMap(aggregate(), agg =>
+            Result.flatMap(body(piece.where), where =>`,
+        replace: `          Result.flatMap(body(piece.where), where =>
+            Result.flatMap(aggregate(), agg =>`,
+      },
+    ],
+    tests: ['packages/metakit/test/foreign.test.ts'],
   },
 ]

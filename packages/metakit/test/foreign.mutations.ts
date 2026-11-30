@@ -24,4 +24,16 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'an aggregate renders its argument before the lowering places it (#691)',
+    edits: [
+      {
+        file: '../src/operationSql.ts',
+        find: 'renderPieceWith(fn(rawPiece(arg)), raw => render(raw as A), combine),',
+        replace:
+          'Result.flatMap(render(arg), rendered => renderPieceWith(fn(rawPiece(rendered)), raw => Result.succeed(raw as S), combine)),',
+      },
+    ],
+    tests,
+  },
 ]

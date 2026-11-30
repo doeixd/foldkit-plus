@@ -31,8 +31,8 @@ export default [
   edit(
     'sql reduce omits COALESCE identity wrapper',
     sql,
-    'idSql => `COALESCE(${agg}, ${idSql})`',
-    '_idSql => agg',
+    'Option.some(`COALESCE(${agg}, ${idSql})`)',
+    'Option.some(agg + idSql.slice(0, 0))',
   ),
   edit(
     'invertible evidence outlives a rebound inverse',

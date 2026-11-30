@@ -28,6 +28,7 @@ import {
   type Sql,
   type SqlDialect,
 } from './sqlLowering.js'
+import { unsupported } from './sqlPieces.js'
 import { lowerCheck, lowerUpdate, lowerWhere } from './sqlStatements.js'
 import {
   bound,
@@ -193,6 +194,32 @@ const renderer = (
           onNone: () => Result.succeed(Option.none<SQL>()),
           onSome: each => Result.map(render(each, relCtx), Option.some),
         })
+      const reduced = piece.fold === 'reduce'
+      const aggregateOf = (): Result.Result<Option.Option<SQL>, SqlUnsupportedError> => {
+        const op = piece.op
+        if (!reduced || op === undefined) return Result.succeed(Option.none())
+        const rowValue = piece.value
+        if (Option.isNone(rowValue)) {
+          return unsupported('rows.reduce over related rows has no value to fold')
+        }
+        const identity = op.claims?.identity?.value
+        return Result.flatMap(literal(identity), idPieces =>
+          Result.flatMap(
+            foreign.renderAggregate(
+              options.dialect,
+              op,
+              rowValue.value,
+              each => render(each, relCtx),
+              parts =>
+                sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
+            ),
+            agg =>
+              Result.map(render(idPieces, relCtx), idSql =>
+                Option.some(sql`COALESCE(${agg}, ${idSql})`),
+              ),
+          ),
+        )
+      }
       const own =
         pkColumns === undefined
           ? [columnOf(columns, 'id')]
@@ -201,50 +228,32 @@ const renderer = (
         Result.all(fkColumns.map(fk => belongsTo(relCols, fk, piece.relation, 'foreignKey'))),
         foreignCols =>
           Result.flatMap(Result.all(own), ownCols =>
-            Result.flatMap(body(piece.where), where =>
-              Result.flatMap(body(piece.value), value =>
-                relatedSubquery<SQL>(
-                  piece.fold,
-                  {
-                    from:
-                      alias === undefined
-                        ? sql`${related.table}`
-                        : sql`${related.table} AS ${sql.raw(quoteIdent(alias))}`,
-                    matches: sql.join(
-                      foreignCols.map((fc, i) => {
-                        const left = alias === undefined ? fc : aliasedCol(fc, alias)
-                        return sql`${left} = ${ownCols[i]!}`
-                      }),
-                      sql.raw(' AND '),
+            Result.flatMap(aggregateOf(), aggregate =>
+              Result.flatMap(body(piece.where), where =>
+                Result.flatMap(
+                  reduced ? Result.succeed(Option.none<SQL>()) : body(piece.value),
+                  value =>
+                    relatedSubquery<SQL>(
+                      piece.fold,
+                      {
+                        from:
+                          alias === undefined
+                            ? sql`${related.table}`
+                            : sql`${related.table} AS ${sql.raw(quoteIdent(alias))}`,
+                        matches: sql.join(
+                          foreignCols.map((fc, i) => {
+                            const left = alias === undefined ? fc : aliasedCol(fc, alias)
+                            return sql`${left} = ${ownCols[i]!}`
+                          }),
+                          sql.raw(' AND '),
+                        ),
+                        where,
+                        value,
+                        aggregate: Option.getOrUndefined(aggregate),
+                      },
+                      text => sql.raw(text),
+                      parts => sql.join([...parts]),
                     ),
-                    where,
-                    value,
-                    aggregate:
-                      piece.fold === 'reduce' && piece.op !== undefined
-                        ? val => {
-                            const op = piece.op!
-                            const identity = op.claims?.identity?.value
-                            return Result.flatMap(literal(identity), idPieces =>
-                              Result.flatMap(
-                                foreign.renderAggregate(options.dialect, op, val, parts =>
-                                  sql.join(
-                                    parts.map(part =>
-                                      typeof part === 'string' ? sql.raw(part) : part,
-                                    ),
-                                  ),
-                                ),
-                                agg =>
-                                  Result.map(
-                                    render(idPieces, relCtx),
-                                    idSql => sql`COALESCE(${agg}, ${idSql})`,
-                                  ),
-                              ),
-                            )
-                          }
-                        : undefined,
-                  },
-                  text => sql.raw(text),
-                  parts => sql.join([...parts]),
                 ),
               ),
             ),

@@ -20,6 +20,7 @@ import {
   type Sql,
   type SqlDialect,
 } from './sqlLowering.js'
+import { unsupported } from './sqlPieces.js'
 import { lowerCheck, lowerUpdate, lowerWhere } from './sqlStatements.js'
 import {
   bound,
@@ -196,43 +197,55 @@ const renderer = (options: {
           onNone: () => Result.succeed(Option.none<string>()),
           onSome: each => Result.map(render(each, relCtx), Option.some),
         })
-      // Value before filter: the subquery writes SELECT's value ahead of WHERE's filter,
-      // and SQLite's `?` takes parameters in the order the text names them.
-      return Result.flatMap(body(piece.value), value =>
-        Result.flatMap(body(piece.where), where =>
-          relatedSubquery(
-            piece.fold,
-            {
-              from: selfRef
-                ? `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`
-                : quoteIdent(related.table),
-              matches,
-              where,
-              value,
-              aggregate:
-                piece.fold === 'reduce' && piece.op !== undefined
-                  ? val => {
-                      const op = piece.op!
-                      const identity = op.claims?.identity?.value
-                      return Result.flatMap(literal(identity), idPieces =>
-                        Result.flatMap(
-                          foreign.renderAggregate(options.dialect, op, val, parts =>
-                            parts.join(''),
-                          ),
-                          agg =>
-                            Result.map(
-                              render(idPieces, relCtx),
-                              idSql => `COALESCE(${agg}, ${idSql})`,
-                            ),
-                        ),
-                      )
-                    }
-                  : undefined,
-            },
-            text => text,
-            chunks => chunks.join(''),
+      // The value, or a reduce's aggregate, before the filter: the subquery writes SELECT's
+      // value ahead of WHERE's filter, and SQLite's `?` takes parameters in the order the text
+      // names them. A reduce renders its value inside the aggregate, where the lowering writes it.
+      const reduced = piece.fold === 'reduce'
+      const aggregate = (): Result.Result<Option.Option<string>, SqlUnsupportedError> => {
+        const op = piece.op
+        if (!reduced || op === undefined) return Result.succeed(Option.none())
+        const rowValue = piece.value
+        if (Option.isNone(rowValue)) {
+          return unsupported('rows.reduce over related rows has no value to fold')
+        }
+        const identity = op.claims?.identity?.value
+        return Result.flatMap(literal(identity), idPieces =>
+          Result.flatMap(
+            foreign.renderAggregate(
+              options.dialect,
+              op,
+              rowValue.value,
+              each => render(each, relCtx),
+              parts => parts.join(''),
+            ),
+            agg =>
+              Result.map(render(idPieces, relCtx), idSql =>
+                Option.some(`COALESCE(${agg}, ${idSql})`),
+              ),
           ),
-        ),
+        )
+      }
+      return Result.flatMap(
+        reduced ? Result.succeed(Option.none<string>()) : body(piece.value),
+        value =>
+          Result.flatMap(aggregate(), agg =>
+            Result.flatMap(body(piece.where), where =>
+              relatedSubquery(
+                piece.fold,
+                {
+                  from: selfRef
+                    ? `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`
+                    : quoteIdent(related.table),
+                  matches,
+                  where,
+                  value,
+                  aggregate: Option.getOrUndefined(agg),
+                },
+                text => text,
+                chunks => chunks.join(''),
+              ),
+            ),
+          ),
       )
     })
   }

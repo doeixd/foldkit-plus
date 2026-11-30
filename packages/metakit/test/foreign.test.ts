@@ -9,6 +9,7 @@ import { drizzle } from 'drizzle-orm/node-sqlite'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Node, Num, Ord, Path, Verdict } from '@doeixd/metakit'
+import * as Relation from '../src/relation.js'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { call } from '@doeixd/metakit/build'
 import * as Drizzle from '@doeixd/metakit/drizzle'
@@ -223,6 +224,63 @@ describe('SQL', () => {
       .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
       .all(...(where.params as Array<SQLInputValue>))
     expect(found.map(each => each['id'])).toEqual(['b'])
+  })
+
+  it('binds an aggregate lowering the way it writes its value, once for each time (#691)', () => {
+    const Total = Operation.define({
+      id: 'app.total',
+      version: 1,
+      args: [Schema.Number, Schema.Number],
+      returns: Schema.Number,
+      nulls: 'strict',
+      claims: {
+        commutative: true,
+        associative: true,
+        identity: { value: 0, side: 'both' },
+      },
+    })
+    const Part = Schema.Struct({ id: Schema.String, ownerId: Schema.String, n: Schema.Int })
+    const Owner = Schema.Struct({ id: Schema.String, parts: Schema.Array(Part) })
+    const Parts = Relation.make('Part.ownerId', Part)
+    const owner = Path.forSchema(Schema.Struct({ row: Owner })).row
+    // The sum of each part's n plus 10, taken for parts with a positive n; the lowering writes it twice.
+    const twiceSum = Relation.reduce(
+      owner,
+      Parts,
+      Total,
+      each => Num.add(each.n, 10),
+      each => Ord.gt(each.n, 0),
+    )
+    const foreign = lowerings(
+      lowering(Total, {
+        sqlite: (a, b) => piece`(${a} + ${b})`,
+        aggregate: { sqlite: x => piece`(SUM(${x}) + SUM(${x}))` },
+      }),
+    )
+    const where = Result.getOrThrow(
+      Sql.toWhere(Ord.gt(twiceSum, 40), {
+        dialect: 'sqlite',
+        table: 'owners',
+        relations: [[Parts, { table: 'parts', foreignKey: 'owner_id' }]],
+        foreign,
+      }),
+    )
+    const owners = new DatabaseSync(':memory:')
+    owners.exec('CREATE TABLE "owners" ("id" TEXT PRIMARY KEY)')
+    owners.exec('CREATE TABLE "parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER)')
+    for (const id of ['a', 'b']) owners.prepare('INSERT INTO "owners" VALUES (?)').run(id)
+    for (const [id, ownerId, n] of [
+      ['p1', 'a', 1],
+      ['p2', 'a', 2],
+      ['p3', 'a', -5],
+      ['p4', 'b', 3],
+    ] as const) {
+      owners.prepare('INSERT INTO "parts" VALUES (?, ?, ?)').run(id, ownerId, n)
+    }
+    const found = owners
+      .prepare(`SELECT "id" FROM "owners" WHERE ${where.text}`)
+      .all(...(where.params as Array<SQLInputValue>))
+    expect(found.map(each => each['id'])).toEqual(['a'])
   })
 
   it('refuses a call with no lowering of that version and dialect, naming it', () => {

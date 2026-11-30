@@ -183,11 +183,16 @@ export interface ForeignLowerings {
     render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
   ) => Result.Result<S, SqlUnsupportedError>
-  /** Render an aggregate lowering into `S` for `dialect`, or fail with an actionable message. */
-  readonly renderAggregate: <S>(
+  /**
+   * Render an aggregate lowering into `S` for `dialect`, or fail with an
+   * actionable message. The argument is rendered by `render` where the
+   * lowering writes it, once per time it is written, as `renderCall` does.
+   */
+  readonly renderAggregate: <A, S>(
     dialect: SqlDialect,
     op: Node.ForeignOp,
-    arg: S,
+    arg: A,
+    render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
   ) => Result.Result<S, SqlUnsupportedError>
 }
@@ -247,13 +252,16 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
       renderPieceWith(fn(...args.map(rawPiece)), raw => render(raw as A), combine),
     )
 
-  const renderAggregate = <S>(
+  const renderAggregate = <A, S>(
     dialect: SqlDialect,
     op: Node.ForeignOp,
-    arg: S,
+    arg: A,
+    render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
   ): Result.Result<S, SqlUnsupportedError> =>
-    Result.map(aggregateForDialect(dialect, op), fn => renderPiece(fn(rawPiece(arg)), combine))
+    Result.flatMap(aggregateForDialect(dialect, op), fn =>
+      renderPieceWith(fn(rawPiece(arg)), raw => render(raw as A), combine),
+    )
 
   return { entries, forDialect, aggregateForDialect, renderCall, renderAggregate }
 }
