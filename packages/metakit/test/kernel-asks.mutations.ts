@@ -66,14 +66,15 @@ export default [
   ),
   mutation(
     'aggregate: evaluate over rows does not check its total',
-    aggregates,
-    '      withinSafe(\n        fold,\n        rows.reduce((acc, row) => acc + BigInt(valueOf(row)), BigInt(zero)),\n      ) as A,',
-    '      Number(rows.reduce((acc, row) => acc + BigInt(valueOf(row)), BigInt(zero))) as A,',
+    // `evaluate` is the kernel's `sum` (#706), whose total this is.
+    '../src/ops/folds.ts',
+    'exact <= BigInt(Number.MAX_SAFE_INTEGER) && exact >= BigInt(-Number.MAX_SAFE_INTEGER)',
+    'true',
   ),
   mutation(
     'aggregate: a delta takes the total past the range unchecked',
     aggregates,
-    'apply: (total, delta) => withinSafe(fold, BigInt(total) + BigInt(delta)) as A,',
+    'apply: (total, delta) => exactTotal(fold, [total, delta]) as A,',
     'apply: (total, delta) => (total + delta) as A,',
   ),
 ]

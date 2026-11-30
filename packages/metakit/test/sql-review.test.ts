@@ -256,32 +256,41 @@ describe('arithmetic over two literals is folded, and refused past the safe rang
   })
 })
 
-describe('an aggregate extremum lets NaN win, as evaluate does', () => {
+describe('an aggregate extremum is refused over NaN, as evaluate is', () => {
   const Sample = Schema.Struct({ x: Schema.NullOr(Schema.Number) })
-  const min = Rows.min(Sample, $ => $.x)
-  const max = Rows.max(Sample, $ => $.x)
+  const extremes = { min: Rows.min(Sample, $ => $.x), max: Rows.max(Sample, $ => $.x) }
+  /** `evaluate`'s answer as the database spells it, `refused` where it throws. */
+  const reference = (rows: ReadonlyArray<typeof Sample.Type>) =>
+    Object.fromEntries(
+      Object.entries(extremes).map(([name, each]) => {
+        try {
+          return [name, { value: Option.getOrNull(each.evaluate(rows)), refused: false }]
+        } catch {
+          return [name, { value: null, refused: true }]
+        }
+      }),
+    )
   const answers = async (dialect: Sql.SqlDialect) => {
-    const fragments = [min, max].map(
-      each => Result.getOrThrow(RowsSql.toSql(each, { dialect })).value,
-    )
-    const [found] = await selectAll(
-      dialect,
-      `SELECT ${fragments[0]!.text} AS "min", ${fragments[1]!.text} AS "max" FROM "samples"`,
-      [...fragments[0]!.params, ...fragments[1]!.params],
-    )
-    return found!
+    const answered: Record<string, { value: unknown; refused: boolean }> = {}
+    for (const [name, each] of Object.entries(extremes)) {
+      const { value, refused } = Result.getOrThrow(RowsSql.toSql(each, { dialect }))
+      const flag = Option.getOrThrow(refused)
+      const [found] = await selectAll(
+        dialect,
+        `SELECT ${value.text} AS "v", ${flag.text} AS "r" FROM "samples"`,
+        [...value.params, ...flag.params],
+      )
+      answered[name] = { value: found!['v'], refused: found!['r'] === true || found!['r'] === 1 }
+    }
+    return answered
   }
 
-  it.each([[[1, Number.NaN]], [[Number.NaN, 1]], [[null, 2, -3]]] as const)(
+  it.each([[[1, Number.NaN]], [[Number.NaN, 1]], [[null, 2, -3]], [[1, Infinity]]] as const)(
     'Postgres over %j',
     async values => {
       await pg.exec(`DELETE FROM "samples"`)
       for (const x of values) await pg.query(`INSERT INTO "samples" VALUES ($1)`, [x])
-      const rows = values.map(x => ({ x }))
-      expect(await answers('postgres')).toEqual({
-        min: Option.getOrNull(min.evaluate(rows)),
-        max: Option.getOrNull(max.evaluate(rows)),
-      })
+      expect(await answers('postgres')).toEqual(reference(values.map(x => ({ x }))))
     },
   )
 
@@ -293,10 +302,7 @@ describe('an aggregate extremum lets NaN win, as evaluate does', () => {
       .all()
       .map(each => ({ x: typeof each['x'] === 'number' ? each['x'] : null }))
     expect(held.map(each => each.x)).toEqual([1, null, -3])
-    expect(await answers('sqlite')).toEqual({
-      min: Option.getOrNull(min.evaluate(held)),
-      max: Option.getOrNull(max.evaluate(held)),
-    })
+    expect(await answers('sqlite')).toEqual(reference(held))
   })
 })
 

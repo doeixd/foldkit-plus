@@ -53,8 +53,8 @@ export default [
     edits: [
       {
         file: '../src/aggregatesSql.ts',
-        find: 'if (check.success.length === 0) {',
-        replace: 'if (true) {',
+        find: '[check.success, nonFinite].filter',
+        replace: '[nonFinite].filter',
       },
     ],
     tests: [kept, sweep],
@@ -64,8 +64,8 @@ export default [
     edits: [
       {
         file: '../src/aggregatesSql.ts',
-        find: 'text: `(CASE WHEN ${any} = 1 THEN NULL ELSE ${value.text} END)`,',
-        replace: 'text: `(CASE WHEN ${any} = 2 THEN NULL ELSE ${value.text} END)`,',
+        find: 'text: `(CASE WHEN ${status} = 1 THEN NULL ELSE ${value.text} END)`,',
+        replace: 'text: `(CASE WHEN ${status} = 3 THEN NULL ELSE ${value.text} END)`,',
       },
     ],
     tests: [kept, sweep],

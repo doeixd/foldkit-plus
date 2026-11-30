@@ -193,25 +193,20 @@ export default [
     'return value',
     aggregateTests,
   ),
+  // `evaluate` is the kernel's fold (#706): its null skip is `numbers` in `ops/folds.ts`,
+  // and a NaN is refused there (`aggregates-kernel-conformance.mutations.ts`).
   mutation(
     'min and max do not skip a null',
     aggregates,
-    'if (isMissing(value)) return current',
-    '',
-    aggregateTests,
-  ),
-  mutation(
-    'a NaN wins only when it comes last',
-    aggregates,
-    'Number.isNaN(value) || better(value, prev)',
-    'better(value, prev)',
+    'onNone: () => current,',
+    'onNone: () => Option.none(),',
     aggregateTests,
   ),
   mutation(
     'an unknown predicate holds',
-    aggregates,
-    'Expr.eval(expr, row) === true',
-    'Expr.eval(expr, row) !== false',
+    '../src/ops/rows.ts',
+    '  return test === true\n}',
+    '  return test !== false\n}',
     aggregateTests,
   ),
   mutation(
@@ -232,8 +227,8 @@ export default [
     ...mutation(
       "Postgres's min stays a bigint",
       aggregatesSql,
-      'ELSE ${fold}(${x})::DOUBLE PRECISION END',
-      'ELSE ${fold}(${x}) END',
+      'postgres ? `${fold}(${x})::DOUBLE PRECISION` : `${fold}(${x})`',
+      '`${fold}(${x})`',
       aggregateTests,
     ),
     survives:

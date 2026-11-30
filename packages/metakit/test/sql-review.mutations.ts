@@ -68,12 +68,12 @@ export default [
     tests: [review],
   },
   {
-    name: 'a Postgres extremum skips NaN',
+    name: 'a Postgres extremum is not refused over NaN or an infinity',
     edits: [
       {
         file: '../src/aggregatesSql.ts',
-        find: "BOOL_OR((${x})::DOUBLE PRECISION = 'NaN'::DOUBLE PRECISION)",
-        replace: 'FALSE',
+        find: '? combineChecks(nonFiniteScreens(dialect, [[expr.node, lowered.success]]))',
+        replace: '? []',
       },
     ],
     tests: [review],

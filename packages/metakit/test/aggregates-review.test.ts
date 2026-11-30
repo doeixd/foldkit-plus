@@ -164,15 +164,21 @@ describe('min and max follow SQL', () => {
     expect(lowest.insertStep(Option.some(3), { x: null })).toEqual(Option.some(3))
   })
 
-  it('give one answer whatever the order of a NaN', () => {
+  it('refuse a NaN or an infinity whatever the order, as the kernel fold does (#706)', () => {
     for (const agg of [lowest, highest]) {
-      const a = agg.evaluate([{ x: Number.NaN }, { x: 1 }])
-      const b = agg.evaluate([{ x: 1 }, { x: Number.NaN }])
-      expect(a).toEqual(b)
-      expect(Option.map(a, Number.isNaN)).toEqual(Option.some(true))
-      expect(Option.map(agg.insertStep(Option.some(Number.NaN), { x: 1 }), Number.isNaN)).toEqual(
-        Option.some(true),
-      )
+      for (const odd of [Number.NaN, Infinity, -Infinity]) {
+        for (const rows of [
+          [{ x: odd }, { x: 1 }],
+          [{ x: 1 }, { x: odd }],
+        ]) {
+          expect(() => agg.evaluate(rows)).toThrow(
+            expect.objectContaining({ reason: 'non-finite' }),
+          )
+        }
+        expect(() => agg.insertStep(Option.some(1), { x: odd })).toThrow(
+          expect.objectContaining({ reason: 'non-finite' }),
+        )
+      }
     }
   })
 })

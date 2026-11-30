@@ -36,7 +36,11 @@ export default [
       {
         file: '../src/aggregates.ts',
         find: `    updateDelta: (before, after) => {
-      const delta = BigInt(valueOf(after)) - BigInt(valueOf(before))
+      const [was, now] = [valueOf(before), valueOf(after)]
+      if (!Number.isSafeInteger(was) || !Number.isSafeInteger(now)) {
+        return exactTotal(fold, [now, -was]) as A
+      }
+      const delta = BigInt(now) - BigInt(was)
       if (delta > SAFE_TOTAL || delta < -SAFE_TOTAL) {
         throw new Node.Refusal({
           reason: 'unsafe-integer',
@@ -57,7 +61,7 @@ export default [
       {
         file: '../src/aggregates.ts',
         find: `    replaceTotal: (total, before, after) =>
-      withinSafe(fold, BigInt(total) - BigInt(valueOf(before)) + BigInt(valueOf(after))) as A,`,
+      exactTotal(fold, [total, -valueOf(before), valueOf(after)]) as A,`,
         replace: `    replaceTotal: (total, before, after) =>
       Number(BigInt(total) - BigInt(valueOf(before)) + BigInt(valueOf(after))) as A,`,
       },

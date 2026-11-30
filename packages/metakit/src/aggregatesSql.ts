@@ -7,9 +7,9 @@
  * - `sum` accumulates integers exactly and is refused when the final total is
  *   outside JavaScript's safe integer range. SQLite needs bounds that keep
  *   every intermediate sum within its integer accumulator.
- * - `min` and `max` skip nulls. Postgres casts each to `DOUBLE PRECISION`
- *   and answers NaN where any value is NaN, as `evaluate` does. SQLite holds
- *   no NaN: it stores and computes one as NULL, which both skip as a null.
+ * - `min` and `max` skip nulls; Postgres casts each to `DOUBLE PRECISION`.
+ *   `sum`, `min` and `max` are refused where a value is NaN or an infinity, as
+ *   `evaluate` is. SQLite holds no NaN: it stores one as NULL, which they skip.
  * - `count` is `COUNT(*)`, or a sum of `CASE WHEN p THEN 1 ELSE 0 END`; Postgres
  *   casts it to `INTEGER`.
  * - `every` counts an unknown predicate as failing on both dialects
@@ -19,6 +19,8 @@
  * SQL has no refusal: a row whose contribution refuses lowers to NULL, which an
  * aggregate would skip where `evaluate` throws. So beside the value the
  * lowering writes the test of refusal, and the value is NULL where it holds.
+ * A row whose predicate refuses refuses `any` only where no row holds, and
+ * `every` only where no row fails, as `evaluate` settles them.
  * A contribution whose refusal it cannot test (a custom operation's own) is
  * `SqlUnsupportedError`.
  */
@@ -26,8 +28,10 @@ import { Match, Option, Result } from 'effect'
 import type { Aggregate } from './aggregates.js'
 import * as Path from './path.js'
 import type { Expr } from './path.js'
+import { combineChecks, nonFiniteScreens } from './sqlBuilders.js'
 import type { Sql as Pieces } from './sqlLowering.js'
 import { lowerRefusal, SqlUnsupportedError, type SqlDialect } from './sqlLowering.js'
+import { joined } from './sqlPieces.js'
 import { lowerWhere } from './sqlStatements.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 
@@ -61,14 +65,6 @@ export interface AggregateSql {
 const SQLITE_MAX_INTEGER = (1n << 63n) - 1n
 const MAX_SAFE = Number.MAX_SAFE_INTEGER
 
-/**
- * A Postgres extremum that answers NaN where any value is NaN, as `evaluate`
- * does: Postgres orders NaN above every number, so `MAX` already gives it and
- * `MIN` skips it. `x` is written twice; Postgres reuses its numbered placeholders.
- */
-const nanWins = (fold: 'MIN' | 'MAX', x: string): string =>
-  `(CASE WHEN BOOL_OR((${x})::DOUBLE PRECISION = 'NaN'::DOUBLE PRECISION) THEN 'NaN'::DOUBLE PRECISION ELSE ${fold}(${x})::DOUBLE PRECISION END)`
-
 /** Compile `aggregate` to SQL aggregate expressions over the rows' columns. */
 export const toSql = <Row>(
   aggregate: Aggregate<Row>,
@@ -89,7 +85,9 @@ export const toSql = <Row>(
   const fold = aggregate._tag.toLowerCase()
   /**
    * `shape` of `expr`'s SQL (and, for a sum, the test that its total leaves
-   * the safe range), held to `evaluate` where a row's `expr` refuses.
+   * the safe range), held to `evaluate` where a row's `expr` refuses. A
+   * numeric fold also refuses a value that is not finite. `settles` is the
+   * test of a row that decides `any` or `every` whatever another refused.
    */
   const kept = (
     expr: Expr<Row, unknown>,
@@ -97,28 +95,46 @@ export const toSql = <Row>(
       readonly value: SqlFragment
       readonly outside?: SqlFragment
     },
+    reading: { readonly numeric?: true; readonly settles?: (x: string) => string } = {},
   ): Result.Result<AggregateSql, SqlUnsupportedError> => {
     const at = { dialect, rowPrefix: Path.root() }
-    const x = Result.flatMap(lowerWhere(expr, { ...at, observe: 'truth' }), rendered)
+    const lowered = lowerWhere(expr, { ...at, observe: 'truth' })
+    if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
+    const x = rendered(lowered.success)
     if (Result.isFailure(x)) return Result.fail(x.failure)
     const { value, outside } = shape(x.success)
     const check = lowerRefusal(expr.node, at, `Rows.${fold}`)
     if (Result.isFailure(check)) return Result.fail(check.failure)
-    if (check.success.length === 0) {
+    // `numberOf` in `ops/folds.ts`: NaN (Postgres; SQLite stores it as NULL) and an infinity.
+    const nonFinite = reading.numeric
+      ? combineChecks(nonFiniteScreens(dialect, [[expr.node, lowered.success]]))
+      : []
+    const refusal = joined(
+      [check.success, nonFinite].filter(part => part.length > 0),
+      ' OR ',
+    )
+    if (refusal.length === 0) {
       return Result.succeed({ value, refused: Option.fromUndefinedOr(outside) })
     }
-    return Result.map(rendered(check.success), r => {
-      const any = `MAX(CASE WHEN ${r.text} THEN 1 ELSE 0 END)`
-      const refusedText = `COALESCE(${any}, 0) = 1`
+    return Result.map(rendered(refusal), r => {
+      const { settles } = reading
+      // 1 where some row refuses, and, for `any` and `every`, 2 where a row decides
+      // the fold, which a refused row then does not change (`quantifiedStatus`).
+      const status =
+        settles === undefined
+          ? `MAX(CASE WHEN ${r.text} THEN 1 ELSE 0 END)`
+          : `MAX(CASE WHEN ${r.text} THEN 1 WHEN ${settles(x.success.text)} THEN 2 ELSE 0 END)`
+      const statusParams = settles === undefined ? r.params : [...r.params, ...x.success.params]
+      const refusedText = `COALESCE(${status}, 0) = 1`
       return {
         value: {
-          text: `(CASE WHEN ${any} = 1 THEN NULL ELSE ${value.text} END)`,
-          params: postgres ? [...value.params, ...r.params] : [...r.params, ...value.params],
+          text: `(CASE WHEN ${status} = 1 THEN NULL ELSE ${value.text} END)`,
+          params: postgres ? [...value.params, ...r.params] : [...statusParams, ...value.params],
         },
         refused: Option.some({
           text: outside === undefined ? refusedText : `(${refusedText} OR ${outside.text})`,
           // Postgres: `value` binds every number the text names.
-          params: postgres ? [] : [...r.params, ...(outside?.params ?? [])],
+          params: postgres ? [] : [...statusParams, ...(outside?.params ?? [])],
         }),
       }
     })
@@ -128,6 +144,12 @@ export const toSql = <Row>(
     (x: SqlFragment): { readonly value: SqlFragment } => ({
       value: { text: text(x.text), params: x.params },
     })
+  const numeric = { numeric: true } as const
+  // Postgres casts, so an integer column's extreme reads as a number, as a sum's does.
+  const extremum =
+    (fold: 'MIN' | 'MAX') =>
+    (x: string): string =>
+      postgres ? `${fold}(${x})::DOUBLE PRECISION` : `${fold}(${x})`
   const counted = (inner: string): string => {
     const total = `COALESCE(SUM(CASE WHEN ${inner} THEN 1 ELSE 0 END), 0)`
     return postgres ? `${total}::INTEGER` : total
@@ -152,21 +174,25 @@ export const toSql = <Row>(
           )
         }
       }
-      return kept(contribution, ({ text, params }) => {
-        const total = `COALESCE(SUM(CAST(${text} AS ${postgres ? 'NUMERIC' : 'INTEGER'})), 0)`
-        const value = postgres ? `${total}::DOUBLE PRECISION` : total
-        return {
-          value: {
-            text: `(CASE WHEN ${total} BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN ${value} END)`,
-            // PostgreSQL reuses its numbered placeholders. SQLite binds each occurrence.
-            params: postgres ? params : [...params, ...params],
-          },
-          outside: {
-            text: `${total} NOT BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE}`,
-            params: postgres ? [] : params,
-          },
-        }
-      })
+      return kept(
+        contribution,
+        ({ text, params }) => {
+          const total = `COALESCE(SUM(CAST(${text} AS ${postgres ? 'NUMERIC' : 'INTEGER'})), 0)`
+          const value = postgres ? `${total}::DOUBLE PRECISION` : total
+          return {
+            value: {
+              text: `(CASE WHEN ${total} BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN ${value} END)`,
+              // PostgreSQL reuses its numbered placeholders. SQLite binds each occurrence.
+              params: postgres ? params : [...params, ...params],
+            },
+            outside: {
+              text: `${total} NOT BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE}`,
+              params: postgres ? [] : params,
+            },
+          }
+        },
+        numeric,
+      )
     },
     Count: ({ predicate }) =>
       Option.match(predicate, {
@@ -177,16 +203,8 @@ export const toSql = <Row>(
           }),
         onSome: p => kept(p, around(counted)),
       }),
-    Min: ({ expr }) =>
-      kept(
-        expr,
-        around(x => (postgres ? nanWins('MIN', x) : `MIN(${x})`)),
-      ),
-    Max: ({ expr }) =>
-      kept(
-        expr,
-        around(x => (postgres ? nanWins('MAX', x) : `MAX(${x})`)),
-      ),
+    Min: ({ expr }) => kept(expr, around(extremum('MIN')), numeric),
+    Max: ({ expr }) => kept(expr, around(extremum('MAX')), numeric),
     Every: ({ expr }) =>
       kept(
         expr,
@@ -195,6 +213,7 @@ export const toSql = <Row>(
             ? `COALESCE(BOOL_AND(COALESCE(${x}, FALSE)), TRUE)`
             : `COALESCE(MIN(CASE WHEN ${x} THEN 1 ELSE 0 END), 1)`,
         ),
+        { settles: x => `(${x}) IS NOT TRUE` },
       ),
     Any: ({ expr }) =>
       kept(
@@ -204,6 +223,7 @@ export const toSql = <Row>(
             ? `COALESCE(BOOL_OR(${x}), FALSE)`
             : `COALESCE(MAX(CASE WHEN ${x} THEN 1 ELSE 0 END), 0)`,
         ),
+        { settles: x => `(${x}) IS TRUE` },
       ),
   })
 }

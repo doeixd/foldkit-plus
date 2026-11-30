@@ -22,6 +22,12 @@
  * Missing values follow SQL: `sum`, `min` and `max` skip a `null`
  * contribution, `count` with a predicate and `any` count an unknown predicate
  * as false, and `every` counts it as failing (`coalesce(p, false)`).
+ *
+ * `evaluate` is the kernel's fold of the same body over the rows (`Arr.sum`,
+ * `Arr.any` and the rest), so an aggregate and that fold in an expression
+ * give one answer: `any` and `every` settle past a row whose predicate
+ * refuses, `sum`, `min` and `max` refuse `non-finite` where a value is NaN or
+ * an infinity, and a value its Schema rejects gets the fold's answer.
  */
 import { Option, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
@@ -29,6 +35,8 @@ import * as Expr from './expr.js'
 import { isIntCheck } from './intCheck.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { evalNode } from './ops/eval.js'
+import { anyFold, countFold, everyFold, maxFold, minFold, sumFold } from './ops/folds.js'
 import * as Num from './ops/num.js'
 import * as Null from './ops/null.js'
 import * as Path from './path.js'
@@ -155,18 +163,64 @@ const isIntegerValued = (node: Node.Node): boolean =>
 const isMissing = (value: unknown): value is null | undefined =>
   value === null || value === undefined
 
+/**
+ * The kernel's `fold` over the rows, asking each row `parts` (plan §9.3 row
+ * 92: an aggregate and the same fold in an expression have one reference).
+ * A refused row settles as the fold settles it: `any` past it where another
+ * row holds, `every` where another fails. A refusal of the whole is thrown.
+ */
+const kernelFold = (
+  fold: Node.Fold,
+  parts: { readonly where?: Node.Node; readonly value?: Node.Node },
+): ((rows: ReadonlyArray<unknown>) => unknown) => {
+  const binder = Node.binder()
+  const asked = Node.Rows({
+    fold,
+    over: Node.RowsOver.List({ list: Node.Path({ segments: [], ast: Option.none() }) }),
+    where: Option.fromUndefinedOr(parts.where),
+    value: Option.fromUndefinedOr(parts.value),
+    set: [],
+    binder,
+  })
+  // An aggregate's body reads the row as its root, so it runs over the row the
+  // fold binds, as `Expr.eval` of it over that row would.
+  const each = (body: Node.Node, env: unknown): unknown => evalNode(body, Node.element(env, binder))
+  return rows => {
+    const answer = fold.evaluate(asked, rows, undefined, each)
+    if (Node.isRefusal(answer)) throw answer
+    return answer
+  }
+}
+
 const SAFE_TOTAL = BigInt(Number.MAX_SAFE_INTEGER)
 
-/** `total` as a number, or thrown as the refusal `unsafe-integer` where it is past ±(2^53−1). */
-const withinSafe = (fold: string, total: bigint): number => {
-  if (total > SAFE_TOTAL || total < -SAFE_TOTAL) {
+/**
+ * The total of `values` as the kernel's `sum` gives it: exact by integers
+ * where each is a safe integer, refused `unsafe-integer` past ±(2^53−1);
+ * otherwise (a value its Schema rejects, such as a fraction in an `Int`
+ * field) the sum of the doubles, refused `non-finite` where it is not finite.
+ */
+const exactTotal = (fold: string, values: ReadonlyArray<number>): number => {
+  if (values.every(Number.isSafeInteger)) {
+    const total = values.reduce((acc, value) => acc + BigInt(value), 0n)
+    if (total > SAFE_TOTAL || total < -SAFE_TOTAL) {
+      throw new Node.Refusal({
+        reason: 'unsafe-integer',
+        at: `Rows.${fold}`,
+        detail: 'the total is past ±(2^53−1)',
+      })
+    }
+    return Number(total)
+  }
+  const total = values.reduce((acc, value) => acc + value, 0)
+  if (!Number.isFinite(total)) {
     throw new Node.Refusal({
-      reason: 'unsafe-integer',
+      reason: 'non-finite',
       at: `Rows.${fold}`,
-      detail: 'the total is past ±(2^53−1)',
+      detail: 'the total is not finite',
     })
   }
-  return Number(total)
+  return total === 0 ? 0 : total
 }
 
 /**
@@ -178,6 +232,7 @@ const groupAggregate = <Row, A extends number>(
   fold: 'sum' | 'count',
   rowSchema: Schema.Top,
   contribution: Expr.Expr<Row, A>,
+  evaluate: (rows: ReadonlyArray<unknown>) => unknown,
 ): GroupAggregate<Row, A> => {
   const { identity, commutative, associative, invertible } = foldProperties[fold]
   const domains = [commutative?.over, associative?.over, invertible?.over]
@@ -209,17 +264,16 @@ const groupAggregate = <Row, A extends number>(
     // cast: Schema.Top has Type unknown; Row is the Type the caller's expression promises.
     rowSchema: rowSchema as Schema.Codec<Row, unknown, unknown, unknown>,
     contribution,
-    // Exact by integers, so only the final total decides, as `Rows.sum` over a list does.
-    evaluate: rows =>
-      withinSafe(
-        fold,
-        rows.reduce((acc, row) => acc + BigInt(valueOf(row)), BigInt(zero)),
-      ) as A,
-    apply: (total, delta) => withinSafe(fold, BigInt(total) + BigInt(delta)) as A,
+    evaluate: evaluate as (rows: ReadonlyArray<Row>) => A,
+    apply: (total, delta) => exactTotal(fold, [total, delta]) as A,
     insertDelta: valueOf,
     deleteDelta: row => (0 - valueOf(row)) as A,
     updateDelta: (before, after) => {
-      const delta = BigInt(valueOf(after)) - BigInt(valueOf(before))
+      const [was, now] = [valueOf(before), valueOf(after)]
+      if (!Number.isSafeInteger(was) || !Number.isSafeInteger(now)) {
+        return exactTotal(fold, [now, -was]) as A
+      }
+      const delta = BigInt(now) - BigInt(was)
       if (delta > SAFE_TOTAL || delta < -SAFE_TOTAL) {
         throw new Node.Refusal({
           reason: 'unsafe-integer',
@@ -230,7 +284,7 @@ const groupAggregate = <Row, A extends number>(
       return Number(delta) as A
     },
     replaceTotal: (total, before, after) =>
-      withinSafe(fold, BigInt(total) - BigInt(valueOf(before)) + BigInt(valueOf(after))) as A,
+      exactTotal(fold, [total, -valueOf(before), valueOf(after)]) as A,
     symbolicInsertDelta: Null.coalesce(liftNumber('row'), missing),
     symbolicUpdateDelta: Num.sub(
       Null.coalesce(liftNumber('after'), missing),
@@ -249,10 +303,18 @@ const groupAggregate = <Row, A extends number>(
 export const sum = <S extends Schema.Top, A extends number>(
   rowSchema: S,
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], A | null>,
-): Sum<S['Type'], A> => ({
-  _tag: 'Sum',
-  ...groupAggregate('sum', rowSchema, wrap<S['Type'], A>(toNode(build(Path.forSchema(rowSchema))))),
-})
+): Sum<S['Type'], A> => {
+  const contribution = wrap<S['Type'], A>(toNode(build(Path.forSchema(rowSchema))))
+  return {
+    _tag: 'Sum',
+    ...groupAggregate(
+      'sum',
+      rowSchema,
+      contribution,
+      kernelFold(sumFold, { value: contribution.node }),
+    ),
+  }
+}
 
 /** The number of rows, or of rows whose predicate is true. */
 export const count = <S extends Schema.Top>(
@@ -268,79 +330,89 @@ export const count = <S extends Schema.Top>(
     onNone: () => Expr.lit(1),
     onSome: p => Expr.when(p, { then: 1, else: 0 }),
   })
-  return { _tag: 'Count', predicate: pred, ...groupAggregate('count', rowSchema, contribution) }
+  const evaluate = kernelFold(
+    countFold,
+    Option.match(pred, { onNone: () => ({}), onSome: p => ({ where: p.node }) }),
+  )
+  return {
+    _tag: 'Count',
+    predicate: pred,
+    ...groupAggregate('count', rowSchema, contribution, evaluate),
+  }
 }
 
-/**
- * Fold one value into an extremum: a `null` is skipped (as SQL `MIN`/`MAX`
- * skip it) and a `NaN` wins whatever the order, so the answer does not depend
- * on the order of the rows.
- */
-const extremumStep =
-  (better: (a: number, b: number) => boolean) =>
-  (current: Option.Option<number>, value: number | null | undefined): Option.Option<number> => {
-    if (isMissing(value)) return current
-    return Option.match(current, {
-      onNone: () => Option.some(value),
-      // Nothing is better than a NaN, so once in it stays.
-      onSome: prev => (Number.isNaN(value) || better(value, prev) ? Option.some(value) : current),
-    })
-  }
-
 const extremum = <Row>(
+  fold: Node.Fold,
   rowSchema: Schema.Top,
   expr: Expr.Expr<Row, number>,
   better: (a: number, b: number) => boolean,
 ): SemilatticeAggregate<Row, Option.Option<number>, number> => {
-  const step = extremumStep(better)
+  const of = kernelFold(fold, { value: expr.node })
+  const evaluate = (rows: ReadonlyArray<Row>) => Option.fromNullOr(of(rows) as number | null)
   return {
     // cast: Schema.Top has Type unknown; Row is the Type the caller's expression promises.
     rowSchema: rowSchema as Schema.Codec<Row, unknown, unknown, unknown>,
     expr,
-    evaluate: rows =>
-      rows.reduce((acc, row) => step(acc, Expr.eval(expr, row)), Option.none<number>()),
-    insertStep: (current, row) => step(current, Expr.eval(expr, row)),
+    evaluate,
+    insertStep: (current, row) =>
+      Option.match(evaluate([row]), {
+        onNone: () => current,
+        onSome: value =>
+          Option.isSome(current) && !better(value, current.value) ? current : Option.some(value),
+      }),
   }
 }
 
-/** Semilattice aggregate: the smallest non-null value (`Option.none()` when there is none). */
+/**
+ * Semilattice aggregate: the smallest non-null value (`Option.none()` when
+ * there is none), refused `non-finite` where a value is NaN or an infinity.
+ */
 export const min = <S extends Schema.Top>(
   rowSchema: S,
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], number | null>,
 ): Min<S['Type']> => ({
   _tag: 'Min',
-  ...extremum(rowSchema, wrap(toNode(build(Path.forSchema(rowSchema)))), (a, b) => a < b),
+  ...extremum(minFold, rowSchema, wrap(toNode(build(Path.forSchema(rowSchema)))), (a, b) => a < b),
 })
 
-/** Semilattice aggregate: the largest non-null value (`Option.none()` when there is none). */
+/**
+ * Semilattice aggregate: the largest non-null value (`Option.none()` when
+ * there is none), refused `non-finite` where a value is NaN or an infinity.
+ */
 export const max = <S extends Schema.Top>(
   rowSchema: S,
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], number | null>,
 ): Max<S['Type']> => ({
   _tag: 'Max',
-  ...extremum(rowSchema, wrap(toNode(build(Path.forSchema(rowSchema)))), (a, b) => a > b),
+  ...extremum(maxFold, rowSchema, wrap(toNode(build(Path.forSchema(rowSchema)))), (a, b) => a > b),
 })
 
+/**
+ * `decisive` is the answer one row settles: `true` for `any`, `false` for
+ * `every`. A value already settled stays, whatever the next row gives, so a
+ * row whose predicate refuses is not asked; otherwise the row is folded as
+ * the kernel folds it, and its refusal is thrown.
+ */
 const predicateAggregate = <Row>(
+  fold: Node.Fold,
   rowSchema: Schema.Top,
   expr: Expr.Expr<Row, boolean>,
-  fold: (current: boolean, holds: boolean) => boolean,
-  empty: boolean,
+  decisive: boolean,
 ): SemilatticeAggregate<Row, boolean, boolean> => {
-  // Only `true` holds: an unknown predicate counts as false.
-  const holds = (row: Row): boolean => Expr.eval(expr, row) === true
+  const evaluate = kernelFold(fold, { where: expr.node }) as (rows: ReadonlyArray<Row>) => boolean
   return {
     // cast: Schema.Top has Type unknown; Row is the Type the caller's expression promises.
     rowSchema: rowSchema as Schema.Codec<Row, unknown, unknown, unknown>,
     expr,
-    evaluate: rows => rows.reduce((acc, row) => fold(acc, holds(row)), empty),
-    insertStep: (current, row) => fold(current, holds(row)),
+    evaluate,
+    insertStep: (current, row) => (current === decisive ? current : evaluate([row])),
   }
 }
 
 /**
  * Semilattice aggregate: true when every row's predicate is true (true when
- * empty). A row whose predicate is unknown counts as failing.
+ * empty). A row whose predicate is unknown counts as failing. A row whose
+ * predicate refuses refuses the whole only where no row fails.
  */
 export const every = <S extends Schema.Top>(
   rowSchema: S,
@@ -348,23 +420,22 @@ export const every = <S extends Schema.Top>(
 ): Every<S['Type']> => ({
   _tag: 'Every',
   ...predicateAggregate(
+    everyFold,
     rowSchema,
     wrap(toNode(build(Path.forSchema(rowSchema)))),
-    (acc, h) => acc && h,
-    true,
+    false,
   ),
 })
 
-/** Semilattice aggregate: true when some row's predicate is true (false when empty). */
+/**
+ * Semilattice aggregate: true when some row's predicate is true (false when
+ * empty). A row whose predicate refuses refuses the whole only where no row
+ * holds.
+ */
 export const any = <S extends Schema.Top>(
   rowSchema: S,
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
 ): Any<S['Type']> => ({
   _tag: 'Any',
-  ...predicateAggregate(
-    rowSchema,
-    wrap(toNode(build(Path.forSchema(rowSchema)))),
-    (acc, h) => acc || h,
-    false,
-  ),
+  ...predicateAggregate(anyFold, rowSchema, wrap(toNode(build(Path.forSchema(rowSchema)))), true),
 })

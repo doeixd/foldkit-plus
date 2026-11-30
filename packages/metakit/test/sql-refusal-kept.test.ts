@@ -238,7 +238,8 @@ describe('an aggregate says refused where evaluate refuses', () => {
         name,
         values.map(a => ({ a })),
       )
-      expect(expected.refused).toBe(true)
+      // `any` settles past the refused row, as the kernel's fold does: 3 + 1 holds (#706).
+      expect(expected.refused).toBe(name !== 'any')
       expect(await answer(dialect, name)).toEqual(expected)
     },
   )
@@ -257,25 +258,25 @@ describe('an aggregate says refused where evaluate refuses', () => {
     },
   )
 
-  it.each(dialects)('%s writes an aggregate that cannot refuse as it always did', dialect => {
-    expect(
-      Result.getOrThrow(
-        RowsSql.toSql(
-          Rows.max(Entry, $ => $.a),
-          { dialect },
+  it.each(dialects)(
+    '%s writes an aggregate that cannot refuse with no test of refusal',
+    dialect => {
+      expect(
+        Result.getOrThrow(
+          RowsSql.toSql(
+            Rows.max(Entry, $ => $.a),
+            { dialect },
+          ),
         ),
-      ),
-    ).toEqual({
-      value: {
-        text:
-          dialect === 'postgres'
-            ? `(CASE WHEN BOOL_OR(("a")::DOUBLE PRECISION = 'NaN'::DOUBLE PRECISION) THEN 'NaN'::DOUBLE PRECISION ELSE MAX("a")::DOUBLE PRECISION END)`
-            : 'MAX("a")',
-        params: [],
-      },
-      refused: Option.none(),
-    })
-  })
+      ).toEqual({
+        value: {
+          text: dialect === 'postgres' ? 'MAX("a")::DOUBLE PRECISION' : 'MAX("a")',
+          params: [],
+        },
+        refused: Option.none(),
+      })
+    },
+  )
 })
 
 describe('an operation that handles null itself is NULL over a refused argument', () => {
