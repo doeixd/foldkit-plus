@@ -470,12 +470,12 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'arr.count': (args, ctx) =>
     Option.match(literalLength(args[0]!), {
       onSome: length => literal(length),
-      onNone: () => one(args, ctx, a => q`${arrayLength(ctx.dialect)}(${a})`),
+      onNone: () => one(args, ctx, a => arrayLength(ctx.dialect, a)),
     }),
   'arr.isEmpty': (args, ctx) =>
     Option.match(literalLength(args[0]!), {
       onSome: length => literal(length === 0),
-      onNone: () => one(args, ctx, a => q`(${arrayLength(ctx.dialect)}(${a}) = 0)`),
+      onNone: () => one(args, ctx, a => q`(${arrayLength(ctx.dialect, a)} = 0)`),
     }),
   'arr.has': oneKind('arr.has', (args, ctx) =>
     both(args, ctx, (list, value) => {

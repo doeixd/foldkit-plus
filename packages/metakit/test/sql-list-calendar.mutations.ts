@@ -22,4 +22,26 @@ export default [
     ],
     tests,
   },
+  {
+    name: "Postgres's list length counts every cell of a list of lists",
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: 'COALESCE(array_length(${list}, 1), 0)',
+        replace: 'cardinality(${list})',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "Postgres's list length reads a null list as empty",
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: 'q`(CASE WHEN (${list}) IS NULL THEN NULL ELSE COALESCE(array_length(${list}, 1), 0) END)`',
+        replace: 'q`COALESCE(array_length(${list}, 1), 0)`',
+      },
+    ],
+    tests,
+  },
 ]

@@ -292,5 +292,12 @@ export const textEqual =
 export const listWrite = (id: Node.CoreOpId): Lowered =>
   unsupported(`${id}: a list held in a column is not written by SQL`)
 
-/** An array is a Postgres array or SQLite JSON text; both give null for a null one. */
-export const arrayLength = byDialect('cardinality', 'json_array_length')
+/**
+ * The length of a list, null for a null one. A Postgres list is an array, whose
+ * first dimension is the list (`cardinality` counts every cell of a nested one,
+ * and `array_length` gives null for an empty one); a SQLite list is JSON text.
+ */
+export const arrayLength = (dialect: SqlDialect, list: Sql): Sql =>
+  dialect === 'postgres'
+    ? q`(CASE WHEN (${list}) IS NULL THEN NULL ELSE COALESCE(array_length(${list}, 1), 0) END)`
+    : q`json_array_length(${list})`
