@@ -31,16 +31,20 @@ const budgetReason = (ms: number, capped: boolean): string =>
 
 export type Proof = Verdict.Verdict<Readonly<Record<string, unknown>>>
 
-type OpenZ3 = () => Z3
-let loadedZ3: Option.Option<Promise<OpenZ3>> = Option.none() // state: the memo of one import() and one init(); nothing a caller writes or names, so nothing collides (rule 9); another copy of the package loads an instance of its own
+let loadedZ3: Option.Option<Promise<Z3>> = Option.none() // state: the memo of one import() and one init(); nothing a caller writes or names, so nothing collides (rule 9); another copy of the package loads an instance of its own
 
-/** Load the backend once. Each solve opens its own context so interrupt targets only that solve. */
-const loadZ3: Effect.Effect<OpenZ3, SolverUnavailableError> = Effect.tryPromise({
+/**
+ * Load the backend once, with the one context every solve shares. z3-solver cannot free a context
+ * on demand (only a garbage collection that does not come in time does), and about 200 of them
+ * exhausted Z3's memory (#695), so a solve takes a fresh Solver and releases it. The gate below
+ * runs one solve at a time, so an interrupt reaches only the solve that holds it.
+ */
+const loadZ3: Effect.Effect<Z3, SolverUnavailableError> = Effect.tryPromise({
   try: () => {
     if (Option.isSome(loadedZ3)) return loadedZ3.value
     const loading = import('z3-solver').then(async ({ init }) => {
       const { Context } = await init()
-      return () => new Context('metakit')
+      return new Context('metakit')
     })
     loadedZ3 = Option.some(loading)
     loading.catch(() => {
@@ -168,11 +172,10 @@ const z3Backend: SolverBackend = {
   solve: problem =>
     z3Gate.withPermit(
       Effect.gen(function* () {
-        const open = yield* loadZ3
+        const z3 = yield* loadZ3
         let running: Promise<SolverAnswer> | undefined
         return yield* Effect.tryPromise({
           try: signal => {
-            const z3 = open()
             const solver = new z3.Solver()
             let retry: ReturnType<typeof setInterval> | undefined
             const interrupt = () => {
