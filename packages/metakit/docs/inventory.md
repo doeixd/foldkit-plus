@@ -1118,3 +1118,74 @@ Since row 51, a way is the shape `Transition.wayOf` recognises in a write's valu
 | `include` | primitive | As `set`, two `include`s no longer commute (`one-kind`), nor an `include` and an `exclude` of different literals. |
 | `exclude` | primitive | As `include`. |
 | `move` | primitive | As `set`, its value reads the list, so it is no longer idempotent, and `stepObserved` reports the whole path. |
+
+## Jev record (W3)
+
+Each public file (a `foldkit-plus:source` entry of `package.json` `exports`, and every module an entry re-exports whole with `export * from` or `export * as X from`, followed to the end) was fed to `npx jev-pref review --hunks --max-hunks 40 --diff -` as a new file (`git diff --no-index /dev/null <file>`), one call at a time, on 2026-11-30 at `3c3ff72eb`. 58 files; none needed splitting (the largest is 18 KB), and no call exited 2. A file's own hunk is judged first; the `[change]` line is Jev's whole-diff question.
+
+Two findings repeat and are marked here once:
+
+- **`foldkit_skill_sync` on `[change]` (false positive).** On `graph/match.ts`, `ops/ord.ts`, `ops/set.ts` and `ops/str.ts` the whole-diff question "does this change reshape a public API without updating `skills/foldkit-plus`" answered `fix_now` (P 0.71 to 0.73). Feeding an existing file as an added file reads as an API being added; no API changed, and `packages/metakit` has no page in the skill. The same question approved the other 54 files.
+- **`forwarding_abstraction` (advisory).** `abstract.ts` (P 0.72) and `facts.ts` (P 0.81) are entry files that only re-export, which is what an entry is: the subpath is the published name of the module behind it.
+
+| File | Verdict | Date |
+| --- | --- | --- |
+| `src/abstract.ts` | advisory: forwarding abstraction, entry file by design | 2026-11-30 |
+| `src/abstract/check.ts` | approve | 2026-11-30 |
+| `src/abstract/interval.ts` | approve | 2026-11-30 |
+| `src/aggregates.ts` | approve | 2026-11-30 |
+| `src/aggregatesSql.ts` | approve | 2026-11-30 |
+| `src/artifact.ts` | approve | 2026-11-30 |
+| `src/build.ts` | approve | 2026-11-30 |
+| `src/conformance.ts` | approve | 2026-11-30 |
+| `src/domain.ts` | approve | 2026-11-30 |
+| `src/domain/annotation.ts` | approve | 2026-11-30 |
+| `src/domain/calendarDay.ts` | approve | 2026-11-30 |
+| `src/domain/decimal.ts` | approve | 2026-11-30 |
+| `src/domain/id.ts` | approve | 2026-11-30 |
+| `src/domain/money.ts` | approve | 2026-11-30 |
+| `src/domain/orderedEnum.ts` | approve | 2026-11-30 |
+| `src/domain/ordinal.ts` | approve | 2026-11-30 |
+| `src/domain/text.ts` | approve | 2026-11-30 |
+| `src/drizzle.ts` | approve | 2026-11-30 |
+| `src/expr.ts` | approve | 2026-11-30 |
+| `src/facts.ts` | advisory: forwarding abstraction, entry file by design | 2026-11-30 |
+| `src/fn.ts` | approve | 2026-11-30 |
+| `src/graph.ts` | approve | 2026-11-30 |
+| `src/graph/match.ts` | approve (file hunk); whole-diff `foldkit_skill_sync` fix_now, false positive (above) | 2026-11-30 |
+| `src/graph/prune.ts` | approve | 2026-11-30 |
+| `src/graph/readiness.ts` | approve | 2026-11-30 |
+| `src/index.ts` | approve | 2026-11-30 |
+| `src/inspect.ts` | approve | 2026-11-30 |
+| `src/interpreter.ts` | approve | 2026-11-30 |
+| `src/language.ts` | approve | 2026-11-30 |
+| `src/language/sql.ts` | approve | 2026-11-30 |
+| `src/machine.ts` | approve | 2026-11-30 |
+| `src/node.ts` | approve | 2026-11-30 |
+| `src/operation.ts` | approve | 2026-11-30 |
+| `src/operationSql.ts` | approve | 2026-11-30 |
+| `src/ops/arr.ts` | approve | 2026-11-30 |
+| `src/ops/bool.ts` | approve | 2026-11-30 |
+| `src/ops/eq.ts` | approve | 2026-11-30 |
+| `src/ops/null.ts` | approve | 2026-11-30 |
+| `src/ops/num.ts` | approve | 2026-11-30 |
+| `src/ops/ord.ts` | approve (file hunk); whole-diff `foldkit_skill_sync` fix_now, false positive (above) | 2026-11-30 |
+| `src/ops/set.ts` | approve (file hunk); whole-diff `foldkit_skill_sync` fix_now, false positive (above) | 2026-11-30 |
+| `src/ops/str.ts` | approve (file hunk); whole-diff `foldkit_skill_sync` fix_now, false positive (above) | 2026-11-30 |
+| `src/ops/time.ts` | approve | 2026-11-30 |
+| `src/pairs.ts` | approve | 2026-11-30 |
+| `src/path.ts` | approve | 2026-11-30 |
+| `src/policy.ts` | approve | 2026-11-30 |
+| `src/prove.ts` | approve | 2026-11-30 |
+| `src/relation.ts` | approve | 2026-11-30 |
+| `src/sql.ts` | approve | 2026-11-30 |
+| `src/store.ts` | approve | 2026-11-30 |
+| `src/storeCheck.ts` | approve | 2026-11-30 |
+| `src/syntax.ts` | approve | 2026-11-30 |
+| `src/temporal.ts` | approve | 2026-11-30 |
+| `src/tooling.ts` | approve | 2026-11-30 |
+| `src/toolingDefinitions.ts` | approve | 2026-11-30 |
+| `src/transition.ts` | approve | 2026-11-30 |
+| `src/transitionRun.ts` | approve | 2026-11-30 |
+| `src/transitionShape.ts` | approve | 2026-11-30 |
+| `src/verdict.ts` | approve | 2026-11-30 |
