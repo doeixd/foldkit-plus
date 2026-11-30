@@ -205,6 +205,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `LoweringOptions` | interface |
+| `LoweringReport` | interface |
 | `OpFailure` | interface |
 | `OpReport` | interface |
 | `OperationReport` | interface |
@@ -212,12 +214,16 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ParityRunner` | interface |
 | `PropertyFailure` | interface |
 | `PropertyReport` | interface |
+| `Reader` | type |
+| `SqlRunner` | interface |
 | `WriteReport` | interface |
 | `checkAllFoldProperties` | const |
+| `checkAllLowerings` | const |
 | `checkAllOps` | const |
 | `checkAllProperties` | const |
 | `checkAllWriteProperties` | const |
 | `checkFoldProperties` | const |
+| `checkOpLowerings` | const |
 | `checkOpSoundness` | const |
 | `checkOperation` | const |
 | `checkProperties` | const |
@@ -582,6 +588,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `sqlOps` | const |
 | `toCheck` | const |
 | `toUpdate` | const |
+| `toValue` | const |
 | `toWhere` | const |
 
 ## `@doeixd/metakit/store`

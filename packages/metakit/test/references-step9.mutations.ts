@@ -26,8 +26,8 @@ export default [
     edits: [
       {
         file: '../src/conformance.ts',
-        find: '    const call = Node.Call({ op, args })',
-        replace: '    const call = Node.Call({ op: coreOps[id], args })',
+        find: 'of cases(op)) {',
+        replace: 'of cases(coreOps[id])) {',
       },
     ],
     tests: ['packages/metakit/test/conformance.test.ts'],
