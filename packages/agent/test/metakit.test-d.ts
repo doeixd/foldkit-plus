@@ -4,7 +4,7 @@
  * whose Message does not fit the transition's input does not compile.
  */
 import { Context, Effect, Schema, SchemaGetter } from 'effect'
-import { Transition } from '@doeixd/metakit'
+import { Path, Transition } from '@doeixd/metakit'
 import type { Money } from '@doeixd/metakit/domain'
 import * as Machine from '@doeixd/metakit/machine'
 import { expectTypeOf, test } from 'vitest'
@@ -98,4 +98,30 @@ test('a Message that does not fit the input does not compile', () => {
     // @ts-expect-error `toMessage` must make a `Paid` payload.
     Paid: Tools.Withdraw({ description: 'Pay', toMessage: ({ amount }) => ({ amount }) }),
   })
+})
+
+test('a machine built with Machine.each makes tools', () => {
+  const Item = Schema.Struct({ id: Schema.String, title: Schema.String })
+  const Cart = Schema.Struct({ items: Schema.Array(Item) })
+  const ItemMachine = Machine.make({
+    state: Item,
+    transitions: {
+      Rename: Transition.make({
+        state: Item,
+        input: Schema.Struct({ title: Schema.String }),
+        apply: ({ state, input }) => [Transition.set(state.title, input.title)],
+      }),
+    },
+  })
+  const CartMachine = Machine.compose({
+    state: Cart,
+    transitions: {},
+    children: { '': Machine.each(Path.from(Cart).items, each => each.id, ItemMachine) },
+  })
+  const CartTools = machineTools({
+    agent: Agent.forModel<typeof Cart.Type, Caller>(),
+    machine: CartMachine,
+    state: model => model,
+  })
+  expectTypeOf(CartTools).toHaveProperty('Rename')
 })

@@ -139,6 +139,31 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
     )
   })
 
+  it('refuses a key field that is transformed, naming the field', () => {
+    const Row = Schema.Struct({ id: Schema.NumberFromString, title: Schema.String })
+    const Rows = Schema.Struct({ rows: Schema.Array(Row) })
+    const RowMachine = Machine.make({
+      state: Row,
+      transitions: {
+        Renamed: Transition.make({
+          state: Row,
+          input: Schema.Struct({ title: Schema.String }),
+          apply: ({ state, input }) => [Transition.set(state.title, input.title)],
+        }),
+      },
+    })
+    expect(() => Machine.each(Path.from(Rows).rows, each => each.id, RowMachine)).toThrow(
+      /the key field "id" of "rows" must be a plain string/,
+    )
+  })
+
+  it('accepts a union of literals as the key', () => {
+    const Row = Schema.Struct({ id: Schema.Literals(['a', 'b']), title: Schema.String })
+    const Rows = Schema.Struct({ rows: Schema.Array(Row) })
+    const RowMachine = Machine.make({ state: Row, transitions: {} })
+    expect(() => Machine.each(Path.from(Rows).rows, each => each.id, RowMachine)).not.toThrow()
+  })
+
   it('refuses a selector that returns anything but one field of the element', () => {
     const todos = Path.from(AppModel).todos
     const message =

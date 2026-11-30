@@ -7,6 +7,7 @@ import { fieldOf } from './fieldSelector.js'
 import {
   armOf,
   type InputOf,
+  type InputServicesOf,
   type Machine,
   type SuppliedOf,
   type TransitionEmit,
@@ -34,7 +35,8 @@ export interface EachLifted<
       Outer,
       InputOf<Transitions[K]> & { readonly [P in KeyField]: KeyValue },
       TransitionEmit<Transitions[K]>,
-      SuppliedOf<Transitions[K]>
+      SuppliedOf<Transitions[K]>,
+      InputServicesOf<Transitions[K]>
     > & { readonly name: K }
   }
 }
@@ -127,6 +129,25 @@ const keyPropertyOf = (
   if (!SchemaAST.isObjects(unwrapped)) return Option.none()
   const found = unwrapped.propertySignatures.find(property => property.name === key)
   return found === undefined ? Option.none() : Option.some(found)
+}
+
+/**
+ * Whether `ast` is a plain scalar with no transformation. A check's `run` is
+ * synchronous and takes no context, so only an `encoding` (a transformation's
+ * getters) or a `Declaration` can need a service: a key of this shape needs none.
+ */
+const isServiceFreeScalar = (ast: SchemaAST.AST): boolean => {
+  const unwrapped = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (unwrapped.encoding !== undefined) return false
+  if (SchemaAST.isUnion(unwrapped)) return unwrapped.types.every(isServiceFreeScalar)
+  return (
+    SchemaAST.isString(unwrapped) ||
+    SchemaAST.isNumber(unwrapped) ||
+    SchemaAST.isBigInt(unwrapped) ||
+    SchemaAST.isLiteral(unwrapped) ||
+    SchemaAST.isEnum(unwrapped) ||
+    SchemaAST.isTemplateLiteral(unwrapped)
+  )
 }
 
 const extendInputSchema = (
@@ -378,6 +399,11 @@ export const each = <
   if (Option.isNone(keyProp)) {
     throw new Error(
       `[metakit] Machine.each: the element of "${Path.format(list.segments)}" has no key field "${key}"; give the field each element is identified by.`,
+    )
+  }
+  if (!isServiceFreeScalar(keyProp.value.type)) {
+    throw new Error(
+      `[metakit] Machine.each: the key field "${key}" of "${Path.format(list.segments)}" must be a plain string, number, bigint, literal, enum or template literal Schema, or a union of those, with no transformation, because the lifted input decodes it and a transformation could need a service; key the list by a plain string or number field.`,
     )
   }
   for (const [tag, transition] of Object.entries(child.transitions)) {

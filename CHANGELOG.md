@@ -203,6 +203,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/machine`: `Machine.each`'s transitions record their child input's services, so `foldkit-agent`'s `machineTools` accepts a machine that uses `each` (#696). `each` now refuses at definition a key field that is not a plain string, number, bigint, literal, enum or template literal Schema (or a union of those) with no transformation, since a transformed key could need a service; key the list by a plain field.
 - `@doeixd/metakit/prove`: the Z3 solver no longer dies after about 200 solves in one process (#695). Each solve opened a context that z3-solver frees only when the heap is collected; every solve now shares one context and takes a fresh solver that it releases, and solves still run one at a time so an interrupt reaches only its own.
 - `@doeixd/metakit/sql`: `Time.addMonths` on Postgres answers null for a null month count beside a day past the `integer` range, where it raised "integer out of range".
 - `@doeixd/metakit/sql`: `Time.addDays`, `daysBetween`, `startOfMonth`, `addMonths` and `overlaps` over a day or count that may hold a fraction (a `Schema.Number` column) are refused by name, where they computed one (`addDays(0.5, 1)` gave 1.5) and evaluation refuses it. Declare the column `Schema.Int`.
