@@ -1,6 +1,6 @@
 # MetaKit public API inventory
 
-Before changing an export, check what it contributes, which files use it and what state it carries. The [generated export list](./inventory.generated.md) records names and declaration kinds. See the [overlap evidence](#overlap-evidence) for the APIs under review and the [string-reference audit](#string-references-in-public-inputs) for inputs that name a definition. The [primitive review](#primitive-review-b5) says which operators, folds and ways of writing every reader must implement.
+Before changing an export, check what it contributes, which files use it and what state it carries. The [generated export list](./inventory.generated.md) records names and declaration kinds. See the [overlap evidence](#overlap-evidence) for the APIs under review and the [string-reference audit](#string-references-in-public-inputs) for inputs that name a definition. The [primitive review](#primitive-review-b5) says which operators, folds and ways of writing every reader must implement, and [answering readers](#answering-readers) which test holds each reader to the reference.
 
 The **Kernel** defines expressions, transitions and their reference evaluators. The **Standard library** builds on that API. **Adapters and tooling** connect MetaKit to targets such as SQL or provide optional authoring and analysis tools. These are the layers in [the MetaKit plan, §5](../../../docs/design/metakit-PLAN.md#5-architecture-three-layers).
 
@@ -223,7 +223,7 @@ The checker has two doors (row 64). `Abstract` is what a caller asks: the three 
 
 `checkInvariant`, `checkGoal`, `checkTransition`, `fieldsOf`, `FieldInfo`, `FieldKind`, `GoalEnv`, `Slice`
 
-MetaKit's own readers (`policy.ts`, `prove/`, `conformance.ts`, `conformanceSamples.ts`) take the rest from `src/abstract/readers.ts`, which no `package.json` entry exports and no entry may re-export: `AbstractState`, `abstractOps` with `AbstractOp`, `PredicateOp` and `TermOp`, `ordered`, `noCandidate`, `afterWrites`, `project`, `Write`, `Unfollowable`, `checkTransitionGaps`, `resultGap`, and for now `collectFields`, until `conformanceSamples.ts` calls `fieldsOf`. `transitionWrites.ts` needs only the published face. `prove/` is guarded the same way: `prove.ts` is its published door, and `src/prove/readers.ts` gives conformance `refute` and `holdsOf`.
+MetaKit's own readers (`policy.ts`, `prove/`, `conformance.ts`, `conformanceSamples.ts`) take the rest from `src/abstract/readers.ts`, which no `package.json` entry exports and no entry may re-export: `AbstractState`, `abstractOps` with `AbstractOp`, `PredicateOp` and `TermOp`, `ordered`, `noCandidate`, `afterWrites`, `project`, `Write`, `Unfollowable`, `checkTransitionGaps` and `resultGap`. `transitionWrites.ts` needs only the published face. `prove/` is guarded the same way: `prove.ts` is its published door, and `src/prove/readers.ts` gives conformance `refute` and `holdsOf`.
 
 ## `@doeixd/metakit/aggregates`
 
@@ -873,6 +873,41 @@ Entry source [src/tooling.ts](../src/tooling.ts).
 | `layer` | Adapters and tooling | provides a semantic index built from declarations | 0 | No | Yes, Layer.effect over makeIndex |
 | `makeIndex` | Adapters and tooling | indexes definitions and exposes dependency, explanation and impact queries | 0 | No | Yes, from definitions, read/write analysis, fingerprints and graph traversal |
 | `semanticDiff` | Adapters and tooling | compares indexed definitions and propagates invalidation | 0 | No | Yes, from comparing ids/fingerprints and querying both dependency graphs |
+
+## Answering readers
+
+A reader answers when it returns `True`, a `False` with a witness, SQL, or a value it did not get by running the reference evaluator. Each one needs a test that generates inputs, compares its answer with the reference (`Expr.evalResult` for a term, `Transition.run` for a step), and can fail ([MetaKit plan, rule 24](../../../docs/design/metakit-PLAN.md#45-process)). The table lists every such export beside the test that holds it. **Held** means a generated or seeded test compares the answer with the reference over awkward inputs, and a mutation of the reader turns it red. **Partly** means a test of that kind exists but covers only part of what the reader answers: single operators rather than compound terms, or inputs a person chose. **By hand** means only hand-written cases hold it; such a cell is a defect until it is filled.
+
+The reference itself is not in the table: `Expr.evaluate`, `Expr.evalResult`, `Expr.holds`, `Transition.run` and `Transition.step` (`evaluateStep`), `Fn.run` and `Fn.runChecked`, and what only runs them (`Interpreter.evalExpr`, `Interpreter.run`, `Interpreter.step`, `Interpreter.runFn`, `Temporal.walk`, `Pairs.walkPair`, `Pairs.settle`).
+
+| Entry | Reader | Answers | Held by | Status |
+| --- | --- | --- | --- | --- |
+| `.` | `Expr.residualize`, `Interpreter.residualize` | a residual term | `reader-agreement.test.ts` (seed 20261128, 2,000 generated terms over partial environments); `conformance.test.ts` (`checkAllOps`, every operator over awkward operands; `checkResidualizeSoundness`) | Held |
+| `.` | `Expr.judge`, `Interpreter.judge` | `True`, `False` with a refusal | `conformance.test.ts` (`checkAllOps`, `checkResidualizeSoundness`); `lean-judge.differential.test.ts` (random terms against the residual) | Held |
+| `/interpreter` | `Interpreter.prepare` | a value from the prepared program | `reader-agreement.test.ts` | Held |
+| `.` | `Transition.can`, `Machine.affordances`, `Machine.intent` | `True`, `False` of a guard | the judge's tests above, which `can` calls on the guard; `can-options.test.ts` by hand | Partly |
+| `/abstract` | `Abstract.checkInvariant`, `Abstract.checkGoal` | `True`, `False` | `conformance.test.ts` (`checkAllOps`, Tier 3 on one operator call at a time) | Partly: no generated compound goal |
+| `/abstract` | `Abstract.checkTransition` | `True` that every step fits the state Schema | `transition-conformance.test.ts` (seed 20261130, 2,000 transitions over generated state Schemas, each `True` run on every admitted value of each field) | Held |
+| `/prove` | `Prove.transition` | `True`, `False` with a witness | `transition-conformance.test.ts` (seed 20261130, the first 200 of those transitions; each `True` run, each witness replayed) | Held |
+| `/prove` | `Prove.fn` | `True`, `False` with a witness | `transition-conformance.test.ts` (seed 20261130, 120 generated functions; each `True` run over admitted parameters, each witness replayed) | Held |
+| `/prove` | `Prove.machine` | a verdict per arm | the `Prove.transition` sweep: each arm's verdict is `proveTransition`'s | Partly: no generated machine |
+| `/prove` | `Prove.invariant` | `True`, `False` with a witness | `conformance.test.ts` (`checkAllLowerings` with the solver: it never proves what evaluation refutes, per operator) | Partly: no generated compound goal |
+| `/prove` | `Prove.policy`, `Prove.policyImplies`, `Prove.policyConsistent`, `Prove.policyAllConsistent` | `True`, `False` with a witness | `policy.test.ts` | By hand |
+| `/policy` | `Policy.checkImplication`, `Policy.checkConsistent` | `True`, `False` | `policy.test.ts` | By hand |
+| `/pairs` | `Pairs.commutes`, and `Pairs.pairs`, `Pairs.owed`, `Pairs.declare` built on it | `True` that two steps commute | `transition-lists.test.ts` (a seeded run of each pair it calls commuting, over hand-written transitions) | Partly: no generated transition |
+| `/pairs` | `Pairs.idempotent` | `True` that a step run twice is run once | `transition-idempotent.test.ts` (every transition it calls idempotent run twice, over hand-picked states) | Partly: no generated transition |
+| `/sql` | `Sql.toWhere`, `Sql.toValue`, `Sql.lowerNode` | SQL | `conformance.test.ts` (`checkAllLowerings` on SQLite and PGlite, all 47 operators); `sql-parity.test.ts`, `sql-parity-rows.test.ts` (seeded rows) | Held |
+| `/sql` | `Sql.toCheck` | a SQL `CHECK` | lowered by `lowerNode` as `toWhere` is; its wrapper by `k24-sql-screens.test.ts`, `sql-lowering.test.ts` | Partly |
+| `/sql` | `Sql.toUpdate` | SQL writes | `sql-sum-parity.test.ts`, `decimal-mul-parity.test.ts` (boundary rows and a seeded spread) | Partly: arithmetic writes only |
+| `/sql` | `Sql.toWhere` over a custom aggregate (`renderAggregate`, `relatedSubquery`) | SQL | `drizzle-aggregate.test.ts` (seed 20261130, 60 cases on SQLite) | Held |
+| `/drizzle` | `Drizzle.toWhere` | Drizzle SQL | `sql-parity.test.ts`, `sql-parity-rows.test.ts` (seeded rows, SQLite and PGlite) | Held |
+| `/drizzle` | `Drizzle.toWhere` over a custom aggregate (`renderAggregate`) | Drizzle SQL | `drizzle-aggregate.test.ts` (seed 20261130, 60 cases on SQLite, argument written twice, a parameter in the argument and the filter) | Held |
+| `/drizzle` | `Drizzle.toUpdate` | Drizzle SQL writes | `sql-sum-parity.test.ts`, `decimal-mul-parity.test.ts` | Partly: arithmetic writes only |
+| `/drizzle` | `Drizzle.toCheck` | a Drizzle `CHECK` | `sql-lowering.test.ts`, `integrations.test.ts` | By hand |
+| `/aggregates/sql` | `toSql` | SQL for a fold | `aggregates-review.test.ts` (hand-chosen row sets on SQLite and PGlite, compared with `evaluate`) | Partly: no generated rows |
+| `/operation/sql` | `renderPiece`, a lowering's call | SQL for a custom operation | `foreign.test.ts`; `Conformance.checkOperation` is the tool, run by an application on its own operations | Partly |
+| `/language/sql` | `sql` | the lowerings of a language | `t11-language-lowerings.test.ts`, `language.test.ts` | By hand |
+| `/graph/readiness` | `queryReadiness` | whether a residual query lowers | `graph.test.ts` | By hand |
 
 ## Overlap evidence
 

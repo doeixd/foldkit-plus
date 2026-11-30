@@ -4,8 +4,7 @@
  * Schemas that pin, bound or only type them, and the calls they make.
  */
 import { Option, Schema } from 'effect'
-import type { FieldInfo } from './abstract/check.js'
-import { collectFields } from './abstract/readers.js'
+import { fieldsOf, type FieldInfo } from './abstract/check.js'
 import * as Node from './node.js'
 
 /** What an operand is drawn from: a field of a kind, or a literal the call is written with. */
@@ -301,8 +300,7 @@ export const cases = (op: Node.Op): ReadonlyArray<Case> =>
         if (!sample.absent) env[fieldKey(index)] = sample.value
       })
       const schema = Schema.Struct(shape)
-      const fields = new Map<string, FieldInfo>()
-      collectFields(schema.ast, [], fields)
+      const fields = fieldsOf([[[], schema]])
       const args = chosen.map((sample, index) =>
         Option.match(sample.schema, {
           onNone: () => Node.Lit({ value: sample.value }),

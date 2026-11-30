@@ -207,6 +207,9 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/prove`: `Prove.transition` and `Prove.fn` answer `Unknown` for a value that may be NaN, infinite or a fraction written to a `Schema.Int` or `Schema.Finite` field or result, such as a `Schema.Number` input copied into an `Int`, where they answered `True` from the solver, which reads neither fact. The Tier 3 check now records that fact before it asks whether the value is present.
+- `@doeixd/metakit/prove`: a `False`'s witness replays. It names a field the solver does not model (a union) with the value the replay ran on, where it left the field out, and it leaves out an optional key the model leaves absent, where it gave `null`, which the Schema refuses.
+- `@doeixd/metakit/abstract`: `Abstract.checkTransition`, `Abstract.checkInvariant` and the prover no longer overflow the stack on a term that holds an `If` inside arithmetic, such as `-(if a == b then a else 0)` written to a field. Bounding each branch bounded every term again, the `If` among them.
 - `@doeixd/metakit/prove`: the Z3 solver no longer dies after about 200 solves in one process (#695). Each solve opened a context that z3-solver frees only when the heap is collected; every solve now shares one context and takes a fresh solver that it releases, and solves still run one at a time so an interrupt reaches only its own.
 - `@doeixd/metakit/sql`: `Time.addMonths` on Postgres answers null for a null month count beside a day past the `integer` range, where it raised "integer out of range".
 - `@doeixd/metakit/sql`: `Time.addDays`, `daysBetween`, `startOfMonth`, `addMonths` and `overlaps` over a day or count that may hold a fraction (a `Schema.Number` column) are refused by name, where they computed one (`addDays(0.5, 1)` gave 1.5) and evaluation refuses it. Declare the column `Schema.Int`.

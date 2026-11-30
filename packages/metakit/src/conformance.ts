@@ -136,9 +136,17 @@ export const checkOpSoundness = (op: Node.Op): OpReport => {
         const arg = args[index]!
         const value = sample.value
         if (!Node.$is('Path')(arg)) return
-        const known = state.nullFacts.get(Node.key(arg))
-        expect('tier3', known !== true || value === null, `${when}, x${index} is null`)
-        expect('tier3', known !== false || value !== null, `${when}, x${index} is not null`)
+        const known = state.nullness(arg)
+        expect(
+          'tier3',
+          !Option.contains(known, true) || value === null,
+          `${when}, x${index} is null`,
+        )
+        expect(
+          'tier3',
+          !Option.contains(known, false) || value !== null,
+          `${when}, x${index} is not null`,
+        )
         expect(
           'tier3',
           !state.hasValue(arg) || (value !== null && !Number.isNaN(value)),
