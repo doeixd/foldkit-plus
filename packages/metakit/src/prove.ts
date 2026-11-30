@@ -70,8 +70,4 @@ export const transition = <S extends Schema.Top, I, Emit, Supplied>(
   tr: Transition.Transition<S['Type'], I, Emit, Supplied>,
   options?: ProveOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> =>
-  Effect.map(
-    // cast: Schema.Top does not carry Encoded or services; the Codec view is the one a caller of S['Type'] promises.
-    proveTransition(stateSchema as unknown as Schema.Codec<S['Type']>, tr, options),
-    ({ verdict }) => verdict,
-  )
+  Effect.map(proveTransition(stateSchema, tr, options), ({ verdict }) => verdict)

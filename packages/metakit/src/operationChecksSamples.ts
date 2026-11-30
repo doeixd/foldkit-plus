@@ -135,7 +135,7 @@ export const sampleArg = (
 
   let seeded: ReadonlyArray<unknown> = []
   try {
-    const arb = Arbitrary.schema(schema as Schema.Codec<unknown>)
+    const arb = Arbitrary.schema(schema)
     seeded = Effect.runSync(Arbitrary.sampleEffect(arb, { count: 200, seed, size: 12 })).filter(
       val => (admitNull && val === null) || is(val),
     )

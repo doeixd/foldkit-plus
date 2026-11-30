@@ -87,7 +87,7 @@ export const contramap = <P extends ParamSchemas, R, P2 extends ParamSchemas>(
     label: `contramap.param:${key}`,
     when: Option.none(),
     expr: wrap<ParamValues<P2>, unknown>(argNodes.get(key)!),
-    schema: Option.some(f.params[key]! as Schema.Codec<unknown>),
+    schema: Option.some(f.params[key]!),
     ensures: [],
   }))
   return buildFn({
@@ -316,8 +316,7 @@ export const iterate = <K extends string, S extends SchemaOf>(
         Node.Path({ segments: [soleKey], ast: Option.some(f.params[soleKey].ast) }),
       ),
       whereClauses: [],
-      // cast: Schema.Top does not carry Encoded or services; S['Type'] is the Type channel only.
-      returnSchema: Option.some(f.params[soleKey] as unknown as Schema.Codec<S['Type']>),
+      returnSchema: Option.some(f.params[soleKey]),
       ensuresClauses: [],
       obligations: [],
     })

@@ -38,7 +38,7 @@ import { foldProperties } from './properties.js'
 interface GroupAggregate<Row, A extends number> {
   /** The total over no row: the fold's identity. */
   readonly identity: A
-  readonly rowSchema: Schema.Codec<Row>
+  readonly rowSchema: Schema.Codec<Row, unknown, unknown, unknown>
   /** Per-row contribution expression (for `count`, `1` or `if pred then 1 else 0`). */
   readonly contribution: Expr.Expr<Row, A>
   /** Evaluate the aggregate over a concrete array of rows. */
@@ -79,7 +79,7 @@ export interface Count<Row> extends GroupAggregate<Row, number> {
 }
 
 interface SemilatticeAggregate<Row, A, E> {
-  readonly rowSchema: Schema.Codec<Row>
+  readonly rowSchema: Schema.Codec<Row, unknown, unknown, unknown>
   readonly expr: Expr.Expr<Row, E>
   /** Evaluate over a concrete array of rows. */
   readonly evaluate: (rows: ReadonlyArray<Row>) => A
@@ -206,7 +206,8 @@ const groupAggregate = <Row, A extends number>(
     liftTo(key) as Expr.Expr<{ readonly [K in Key]: Row }, number>
   return {
     identity: zero,
-    rowSchema: rowSchema as Schema.Codec<Row>,
+    // cast: Schema.Top has Type unknown; Row is the Type the caller's expression promises.
+    rowSchema: rowSchema as Schema.Codec<Row, unknown, unknown, unknown>,
     contribution,
     // Exact by integers, so only the final total decides, as `Rows.sum` over a list does.
     evaluate: rows =>
@@ -293,7 +294,8 @@ const extremum = <Row>(
 ): SemilatticeAggregate<Row, Option.Option<number>, number> => {
   const step = extremumStep(better)
   return {
-    rowSchema: rowSchema as Schema.Codec<Row>,
+    // cast: Schema.Top has Type unknown; Row is the Type the caller's expression promises.
+    rowSchema: rowSchema as Schema.Codec<Row, unknown, unknown, unknown>,
     expr,
     evaluate: rows =>
       rows.reduce((acc, row) => step(acc, Expr.eval(expr, row)), Option.none<number>()),
@@ -328,7 +330,8 @@ const predicateAggregate = <Row>(
   // Only `true` holds: an unknown predicate counts as false.
   const holds = (row: Row): boolean => Expr.eval(expr, row) === true
   return {
-    rowSchema: rowSchema as Schema.Codec<Row>,
+    // cast: Schema.Top has Type unknown; Row is the Type the caller's expression promises.
+    rowSchema: rowSchema as Schema.Codec<Row, unknown, unknown, unknown>,
     expr,
     evaluate: rows => rows.reduce((acc, row) => fold(acc, holds(row)), empty),
     insertStep: (current, row) => fold(current, holds(row)),

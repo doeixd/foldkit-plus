@@ -166,7 +166,7 @@ export interface WitnessReport {
 
 export const witnessReport = <State>(
   tag: string,
-  stateSchema: Schema.Codec<State>,
+  stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
   { before, input, after }: Replay,
 ): WitnessReport => {
   const broken = Expr.refinementsOf(stateSchema)

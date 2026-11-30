@@ -136,8 +136,7 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
         paramsSchema: parts.paramsSchema,
         body: parts.body as ExprType<ParamValues<P>, S['Type']>,
         whereClauses: parts.whereClauses,
-        // cast: Schema.Top does not carry Encoded or services; S['Type'] is the Type channel only.
-        returnSchema: Option.some(schema as unknown as Schema.Codec<S['Type']>),
+        returnSchema: Option.some(schema),
         ensuresClauses: parts.ensuresClauses as ReadonlyArray<
           ExprType<EnsuresEnv<P, S['Type']>, boolean | null>
         >,
@@ -248,7 +247,7 @@ export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2>(
     label: `compose.param:${key}`,
     when: Option.none(),
     expr: wrap<ParamValues<P>, unknown>(gArgNodes.get(key)!),
-    schema: Option.some(g.params[key]! as Schema.Codec<unknown>),
+    schema: Option.some(g.params[key]!),
     ensures: [],
   }))
   const gObligations = g.obligations.map(ob =>
@@ -291,7 +290,7 @@ export const partial = <P extends ParamSchemas, R, const Fixed extends Partial<P
       throw new Error(`[metakit/fn] Fn.partial received unknown parameter "${key}"`)
     }
     const val = (fixed as Readonly<Record<string, unknown>>)[key]
-    const paramSchema = f.params[key]! as Schema.Codec<unknown>
+    const paramSchema = f.params[key]!
     if (!Schema.is(paramSchema)(val)) {
       throw new Error(
         `[metakit/fn] Fn.partial value for "${key}" does not satisfy its parameter Schema`,

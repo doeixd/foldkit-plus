@@ -129,7 +129,7 @@ export interface FnObligation<Env> {
   /** Intermediate expression whose value is validated. */
   readonly expr: ExprType<Env, unknown>
   /** Optional Schema that `expr`'s value must satisfy. */
-  readonly schema: Option.Option<Schema.Codec<unknown>>
+  readonly schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
   /** Postconditions over `{ params: Env, result: unknown }` that must hold for `expr`. */
   readonly ensures: ReadonlyArray<
     ExprType<{ readonly params: Env; readonly result: unknown }, boolean | null>
@@ -240,7 +240,7 @@ export interface FnParts<P extends ParamSchemas, R> {
   readonly paramsSchema: Schema.Struct<P>
   readonly body: ExprType<ParamValues<P>, R>
   readonly whereClauses: ReadonlyArray<ExprType<ParamValues<P>, boolean | null>>
-  readonly returnSchema: Option.Option<Schema.Codec<R>>
+  readonly returnSchema: Option.Option<Schema.Codec<R, unknown, unknown, unknown>>
   readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
   readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>
 }
@@ -251,7 +251,7 @@ export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pi
   readonly params: P
   readonly paramsSchema: Schema.Struct<P>
   readonly whereClauses: ReadonlyArray<ExprType<ParamValues<P>, boolean | null>>
-  readonly returnSchema: Option.Option<Schema.Codec<R>>
+  readonly returnSchema: Option.Option<Schema.Codec<R, unknown, unknown, unknown>>
   readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
   /** Add a precondition (`where` clause). Stackable. */
   readonly where: (
@@ -293,7 +293,7 @@ export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
   readonly paramsSchema: Schema.Struct<P>
   readonly body: ExprType<ParamValues<P>, R>
   readonly whereClauses: ReadonlyArray<ExprType<ParamValues<P>, boolean | null>>
-  readonly returnSchema: Option.Option<Schema.Codec<R>>
+  readonly returnSchema: Option.Option<Schema.Codec<R, unknown, unknown, unknown>>
   readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
   /** Scoped intermediate contract obligations preserved across composition. */
   readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>

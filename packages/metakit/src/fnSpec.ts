@@ -21,7 +21,7 @@ const buildSpec = <P extends ParamSchemas, R>(parts: {
   readonly params: P
   readonly paramsSchema: Schema.Struct<P>
   readonly whereClauses: ReadonlyArray<ExprType<ParamValues<P>, boolean | null>>
-  readonly returnSchema: Option.Option<Schema.Codec<R>>
+  readonly returnSchema: Option.Option<Schema.Codec<R, unknown, unknown, unknown>>
   readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
 }): FnSpec<P, R> => ({
   _tag: 'FnSpec',
@@ -44,8 +44,7 @@ const buildSpec = <P extends ParamSchemas, R>(parts: {
       params: parts.params,
       paramsSchema: parts.paramsSchema,
       whereClauses: parts.whereClauses,
-      // cast: Schema.Top does not carry Encoded or services; S['Type'] is the Type channel only.
-      returnSchema: Option.some(schema as unknown as Schema.Codec<S['Type']>),
+      returnSchema: Option.some(schema),
       ensuresClauses: parts.ensuresClauses as ReadonlyArray<
         ExprType<EnsuresEnv<P, S['Type']>, boolean | null>
       >,
@@ -71,7 +70,9 @@ const buildSpec = <P extends ParamSchemas, R>(parts: {
         toNode(buildBody(paramPathsOf(parts.params))),
       ),
       whereClauses: parts.whereClauses,
-      returnSchema: parts.returnSchema as Option.Option<Schema.Codec<unknown extends R ? Out : R>>,
+      returnSchema: parts.returnSchema as Option.Option<
+        Schema.Codec<unknown extends R ? Out : R, unknown, unknown, unknown>
+      >,
       ensuresClauses: parts.ensuresClauses as ReadonlyArray<
         ExprType<EnsuresEnv<P, unknown extends R ? Out : R>, boolean | null>
       >,

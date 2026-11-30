@@ -35,7 +35,7 @@ export const paramPathsOf = <P extends ParamSchemas>(params: P): ParamPaths<P> =
 
 export const ensuresPathsOf = <P extends ParamSchemas, R>(
   paramsSchema: Schema.Struct<P>,
-  returns: Option.Option<Schema.Codec<R>>,
+  returns: Option.Option<Schema.Codec<R, unknown, unknown, unknown>>,
 ): EnsuresPaths<P, R> => ({
   params: Path.accessor(['params'], Option.some(paramsSchema.ast)),
   result: Path.accessor(
@@ -279,7 +279,7 @@ export const selfReturnObligation = <P extends ParamSchemas, R>(
       label,
       when: Option.none(),
       expr: f.body,
-      schema: f.returnSchema as Option.Option<Schema.Codec<unknown>>,
+      schema: f.returnSchema,
       ensures: f.ensuresClauses as ReadonlyArray<
         ExprType<{ readonly params: ParamValues<P>; readonly result: unknown }, boolean | null>
       >,

@@ -98,7 +98,7 @@ export const derived = <
   readonly args: (
     parameters: ParameterReferences<P>,
   ) => PositionalReferences<Args> &
-    (NoInfer<C> extends Claims<Args, Schema.Codec<R>>
+    (NoInfer<C> extends Claims<Args, Schema.Codec<R, unknown, unknown, unknown>>
       ? unknown
       : 'claims must match the operation signature')
   readonly nulls?: N
@@ -109,7 +109,7 @@ export const derived = <
    * adds these to a table holding this operation's `implementation`.
    */
   readonly foreign?: ForeignImplementations
-}): DerivedOperation<Id, V, Args, Schema.Codec<R>, N, C, P, R> => {
+}): DerivedOperation<Id, V, Args, Schema.Codec<R, unknown, unknown, unknown>, N, C, P, R> => {
   const { definition } = spec
   const returns = Option.getOrThrowWith(
     definition.returnSchema,
@@ -150,7 +150,7 @@ export const derived = <
 
   // cast: order.map yields an array; the tuple type Args is only known by the spec's args, whose length order checks above.
   const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args
-  const op: Operation<Id, V, Args, Schema.Codec<R>, N, C> = define({
+  const op: Operation<Id, V, Args, Schema.Codec<R, unknown, unknown, unknown>, N, C> = define({
     id: spec.id,
     version: spec.version,
     args: orderedSchemas,
@@ -158,7 +158,7 @@ export const derived = <
     ...(spec.nulls === undefined ? {} : { nulls: spec.nulls }),
     ...(spec.claims === undefined
       ? {}
-      : { claims: spec.claims as C & Claims<Args, Schema.Codec<R>> }),
+      : { claims: spec.claims as C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>> }),
   })
 
   // The body runs its inner operations only from the table it is evaluated

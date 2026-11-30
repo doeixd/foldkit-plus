@@ -373,8 +373,7 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
     readonly residual: Outcome<A>
   }
 } => {
-  // cast: Schema.Top does not carry Encoded or services; S['Type'] is the Type channel only.
-  const arb = Arbitrary.schema(schema as unknown as Schema.Codec<S['Type']>)
+  const arb = Arbitrary.schema(schema)
   const envs = Effect.runSync(Arbitrary.sampleEffect(arb, { count: options?.samples ?? 60 }))
   let checked = 0
   for (const env of envs) {

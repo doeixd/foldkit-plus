@@ -210,7 +210,7 @@ const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
   })
 
 export const proveTransition = <State, Input, Emit, Supplied>(
-  stateSchema: Schema.Codec<State>,
+  stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
   tr: Transition.Transition<State, Input, Emit, Supplied>,
   options: ProveOptions | undefined,
 ): Effect.Effect<
