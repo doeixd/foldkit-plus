@@ -47,12 +47,14 @@ export const lowerWhere = <Env>(
     readonly dialect: SqlDialect
     readonly rowPrefix: Path.AnyPath
     readonly env?: Readonly<Record<string, unknown>> | undefined
+    /** `value` keeps null apart from false, for a `SELECT` list; default `truth`, for a `WHERE`. */
+    readonly observe?: 'truth' | 'value'
   },
 ): Lowered =>
   lowerNode(options.env === undefined ? expr.node : residualizeNode(expr.node, options.env), {
     dialect: options.dialect,
     rowPrefix: options.rowPrefix,
-    observe: 'truth',
+    observe: options.observe ?? 'truth',
   })
 
 /** A transition for one input: what each written column becomes, and the guard. */

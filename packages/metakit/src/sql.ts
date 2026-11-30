@@ -281,6 +281,22 @@ export const toCheck = <S extends Schema.Top>(
 export const toWhere = <Env>(
   expr: Expr.Expr<Env, boolean | null>,
   options?: SqlOptions,
+): Result.Result<SqlFragment, SqlUnsupportedError> => fragment(expr, options, 'truth')
+
+/**
+ * An `Expr` as a parameterized SQL value, for a `SELECT` list: null is
+ * `NULL`, a boolean stays apart from null, and a refusal is `NULL` or an
+ * error the database raises.
+ */
+export const toValue = <Env>(
+  expr: Expr.Expr<Env, unknown>,
+  options?: SqlOptions,
+): Result.Result<SqlFragment, SqlUnsupportedError> => fragment(expr, options, 'value')
+
+const fragment = <Env>(
+  expr: Expr.Expr<Env, unknown>,
+  options: SqlOptions | undefined,
+  observe: 'truth' | 'value',
 ): Result.Result<SqlFragment, SqlUnsupportedError> => {
   const dialect = options?.dialect ?? 'postgres'
   const { params, render } = renderer({
@@ -295,6 +311,7 @@ export const toWhere = <Env>(
     dialect,
     rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
     env: options?.env,
+    observe,
   })
   return Result.map(
     Result.flatMap(lowered, sql => render(sql)),

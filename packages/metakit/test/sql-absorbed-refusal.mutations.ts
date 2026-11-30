@@ -4,7 +4,6 @@
  */
 import { loweringHolding } from './sqlModules.js'
 
-const statements = '../src/sqlStatements.ts'
 const d24Tests = ['packages/metakit/test/sql-absorbed-refusal.test.ts']
 const findingsTests = ['packages/metakit/test/w2-r2-sql.test.ts']
 
@@ -128,9 +127,9 @@ export default [
     name: 'pass value context at lowerWhere (toWhere)',
     edits: [
       {
-        file: statements,
-        find: "    rowPrefix: options.rowPrefix,\n    observe: 'truth',\n",
-        replace: "    rowPrefix: options.rowPrefix,\n    observe: 'value',\n",
+        file: '../src/sql.ts',
+        find: "=> fragment(expr, options, 'truth')",
+        replace: "=> fragment(expr, options, 'value')",
       },
     ],
     tests: d24Tests,
