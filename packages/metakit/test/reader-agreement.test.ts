@@ -1,7 +1,7 @@
 import { inspect } from 'node:util'
-import { Expr, Path } from '@doeixd/metakit'
+import { Expr, Path, Verdict } from '@doeixd/metakit'
 import * as Interpreter from '@doeixd/metakit/interpreter'
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { sameAnswer } from '@doeixd/metakit/build'
 import { generate } from './support/generate.js'
@@ -34,10 +34,7 @@ it('agrees across reference, prepared and residual evaluation on generated expre
   for (const { shapes: held } of pairs) drawn.drew(...held)
   expect(drawn.missing(), inspect(drawn.report())).toEqual([])
   for (const [index, { expr, env }] of pairs.entries()) {
-    const mask = Math.imul(seed + index, 0x9e3779b1) >>> 16
-    const partial = Object.fromEntries(
-      Object.entries(env).filter((_, field) => (mask & (1 << field)) !== 0),
-    )
+    const partial = partialOf(index, env)
     const reference = Result.merge(Expr.evalResult(expr, env))
     const prepared = (await Effect.runPromise(Interpreter.prepare(expr))).evaluateSync(env)
     const residual = Result.merge(Expr.evalResult(Expr.residualize(expr, partial), env))
@@ -52,4 +49,68 @@ it('agrees across reference, prepared and residual evaluation on generated expre
         ].join('\n')
     expect(agrees, diagnostic).toBe(true)
   }
+}, 30_000)
+
+/** The partial environment of pair `index`: each field kept or left out by a mask the seed fixes. */
+const partialOf = (index: number, env: Readonly<Record<string, unknown>>) => {
+  const mask = Math.imul(seed + index, 0x9e3779b1) >>> 16
+  return Object.fromEntries(Object.entries(env).filter((_, field) => (mask & (1 << field)) !== 0))
+}
+
+it('holds each True and False of Expr.judge over generated predicates to evaluation', () => {
+  const pairs = generate(seed, 2_000)
+  // Row 78, over the predicates alone: no SQL and no Schema, as above.
+  const drawn = shapeCounts([
+    shapes.delimiterKey,
+    shapes.controlText,
+    shapes.pastSafeRange,
+    shapes.listOfLists,
+    shapes.calendarEnds,
+    shapes.nullContainer,
+    shapes.untakenBranch,
+  ])
+  const failures: Array<string> = []
+  const counts = { true: 0, false: 0, refused: 0 }
+  for (const [index, { judged, env, shapes: held }] of pairs.entries()) {
+    if (Option.isNone(judged)) continue
+    drawn.drew(...held)
+    const full = Expr.evalResult(judged.value, env)
+    const holds = Result.isSuccess(full) && full.success === true
+    // Asked over the whole environment and over the part the mask keeps.
+    for (const known of [env, partialOf(index, env)]) {
+      const verdict = Expr.judge(judged.value, known)
+      const agrees = Verdict.match(verdict, {
+        True: () => {
+          counts.true++
+          return holds
+        },
+        False: ({ witness }) =>
+          Option.match(witness, {
+            onNone: () => {
+              counts.false++
+              return Result.isSuccess(full) && !holds
+            },
+            onSome: refusal => {
+              counts.refused++
+              return Result.isFailure(full) && sameAnswer(refusal, full.failure)
+            },
+          }),
+        Unknown: () => true,
+      })
+      if (!agrees) {
+        failures.push(
+          [
+            `seed ${seed}, index ${index}`,
+            Expr.show(judged.value),
+            inspect({ env, known, verdict, full }),
+          ].join('\n'),
+        )
+      }
+    }
+  }
+  expect(failures.slice(0, 3), `${failures.length} disagreements of Expr.judge`).toEqual([])
+  expect(drawn.missing(), inspect(drawn.report())).toEqual([])
+  expect(counts.true, inspect(counts)).toBeGreaterThan(100)
+  expect(counts.false, inspect(counts)).toBeGreaterThan(100)
+  expect(counts.refused, inspect(counts)).toBeGreaterThan(10)
 }, 30_000)

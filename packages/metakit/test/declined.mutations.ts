@@ -30,4 +30,15 @@ export default [
     ],
     tests: [test('transition-conformance')],
   },
+  {
+    name: 'Prove.fn gives up on a function a Schema check refutes, where another result has a gap',
+    edits: [
+      {
+        file: '../src/prove/fn.ts',
+        find: 'if (refutation === undefined && gap !== undefined) return Effect.succeed(gap)',
+        replace: 'if (gap !== undefined) return Effect.succeed(gap)',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
 ]

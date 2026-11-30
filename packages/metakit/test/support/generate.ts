@@ -1,6 +1,6 @@
 import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Time } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import { shapes, type Shape } from './shapes.js'
 
 const Status = Schema.Literals(['open', 'closed'])
@@ -35,6 +35,8 @@ type Textual = Expr.Expr<Env, string | null>
 type BooleanExpression = Expr.Expr<Env, boolean | null>
 type Generated = {
   readonly expr: Expr.Expr<Env, unknown>
+  /** The expression again where it is a predicate, which `Expr.judge` is asked about. */
+  readonly judged: Option.Option<BooleanExpression>
   readonly env: Env
   /** The shapes of row 78 the expression reads in this environment. */
   readonly shapes: ReadonlySet<Shape>
@@ -225,13 +227,18 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
     env = environment()
     drawn = new Set()
     const depth = pick([1, 2, 3, 4, 5])
-    const expr = pick<() => Generated['expr']>([
-      () => numeric(depth),
-      () => predicate(depth),
-      () => textual(depth),
-      () => $.items,
-      () => $,
+    const [expr, judged] = pick<
+      () => readonly [Generated['expr'], Option.Option<BooleanExpression>]
+    >([
+      () => [numeric(depth), Option.none()],
+      () => {
+        const asked = predicate(depth)
+        return [asked, Option.some(asked)]
+      },
+      () => [textual(depth), Option.none()],
+      () => [$.items, Option.none()],
+      () => [$, Option.none()],
     ])()
-    return { expr, env, shapes: drawn }
+    return { expr, judged, env, shapes: drawn }
   })
 }

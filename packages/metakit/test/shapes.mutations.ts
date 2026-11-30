@@ -156,6 +156,29 @@ export default [
     ],
     tests: [test('drizzle-aggregate')],
   },
+  {
+    name: 'the judge sweep counts no branch untaken under a null condition',
+    edits: [
+      {
+        file: './reader-agreement.test.ts',
+        find: '    drawn.drew(...held)\n    const full',
+        replace:
+          '    drawn.drew(...[...held].filter(shape => shape !== shapes.untakenBranch))\n    const full',
+      },
+    ],
+    tests: [test('reader-agreement')],
+  },
+  {
+    name: 'the functions count no list of lists',
+    edits: [
+      {
+        file: './support/generateTransitions.ts',
+        find: "      ['count(grid)', shapes.listOfLists, p => Arr.count(p.grid)],\n",
+        replace: '',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
   // The review of Pairs found it (cc0bd1e92 fixed it); the pair sweep now draws its shape.
   {
     name: 'steady trusts a literal set evaluation refuses to read back (the pair sweep)',

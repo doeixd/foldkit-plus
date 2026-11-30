@@ -13,7 +13,20 @@
  * constants in both branches. Each generated transition and machine names
  * the shapes it drew.
  */
-import { Bool, Eq, Expr, Node, Null, Num, Ord, Str, Transition } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Null,
+  Num,
+  Ord,
+  Sets,
+  Str,
+  Time,
+  Transition,
+} from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Machine from '@doeixd/metakit/machine'
@@ -895,3 +908,130 @@ export const generateFns = (
 }
 
 type FnParams = { readonly a: Schema.Codec<number>; readonly b: Schema.Codec<number> }
+
+type Grid = ReadonlyArray<ReadonlyArray<number>>
+type ShapeFnParams = {
+  readonly a: Schema.Codec<number>
+  readonly n: Schema.Codec<number | null>
+  readonly t: Schema.Codec<string>
+  readonly grid: Schema.Codec<Grid>
+  readonly xs: Schema.Codec<ReadonlyArray<string> | null>
+  readonly [dotted]: Schema.Codec<number>
+}
+type ShapeFnValues = Fn.ParamValues<ShapeFnParams>
+
+export interface GeneratedShapeFn {
+  readonly index: number
+  readonly fn: Fn.Fn<ShapeFnParams, number>
+  readonly label: string
+  /** Parameters the parameter Schemas admit: every admitted value of each, the others drawn. */
+  readonly runs: ReadonlyArray<ShapeFnValues>
+  /** The shapes of row 78 it drew. */
+  readonly shapes: ReadonlySet<Shape>
+}
+
+const days: ReadonlyArray<number> = shapes.calendarEnds.days
+const monthCounts: ReadonlyArray<number> = shapes.calendarEnds.months
+const grids: ReadonlyArray<Grid> = shapes.listOfLists.values
+const nulElements: ReadonlyArray<string> = shapes.nullContainer.elements
+const Grid = Schema.Array(Schema.Array(Schema.Int))
+const Texts = Schema.NullOr(Schema.Array(Schema.String))
+
+/**
+ * `count` functions drawn by `seed` over a number `a`, a nullable `n`, a text
+ * `t`, a list of lists, a nullable list of texts and the key `"p.q"`, each
+ * body built round one of row 78's shapes: the delimiter key, a control
+ * character, a branch past the safe range under a null condition, a constant
+ * the result Schema may refuse, a month step from a day at the calendar's
+ * ends, a count of a list of lists, and an element holding a NUL put into a
+ * list that may be null. One `a` in ten has a Schema past the safe range.
+ */
+export const generateShapeFns = (seed: number, count: number): ReadonlyArray<GeneratedShapeFn> => {
+  const random = randomOf(seed)
+  const { pick } = random
+  return Array.from({ length: count }, (_, index) => {
+    const { taken } = counting()
+    const past = random.random() < 0.1
+    const a = pick(past ? pastSafeSchemas : numberSchemas)
+    mark(shapes.pastSafeRange, past)
+    const n = pick(nullableSchemas)
+    const t = pick(textSchemas)
+    const keyed = pick(numberSchemas.slice(0, 5))
+    const result = pick(numberSchemas)
+    const c = pick(numberConstants)
+    const bodies: ReadonlyArray<
+      readonly [
+        string,
+        Shape,
+        (p: Fn.ParamPaths<ShapeFnParams>) => Expr.Expr<ShapeFnValues, number>,
+      ]
+    > = [
+      [`a + "${dotted}"`, shapes.delimiterKey, p => Num.add(p.a, p[dotted])],
+      [
+        'if t is a control character',
+        shapes.controlText,
+        p => Expr.when(Eq.is(p.t, pick(controls)), { then: c, else: 0 }),
+      ],
+      [
+        'a branch past the safe range under n > 0',
+        shapes.untakenBranch,
+        p =>
+          Null.coalesce(
+            Expr.when(Ord.gt(p.n, 0), { then: pick(pastSafe), else: pick(pastSafe) }),
+            pick([0, 1]),
+          ),
+      ],
+      [`${c}`, shapes.schemaRule, () => Expr.lit(c)],
+      [
+        'addMonths(a, n ?? 0)',
+        shapes.calendarEnds,
+        p => Null.coalesce(Time.addMonths(p.a, Null.coalesce(p.n, 0)), 0),
+      ],
+      ['count(grid)', shapes.listOfLists, p => Arr.count(p.grid)],
+      [
+        'count(include(xs, a NUL))',
+        shapes.nullContainer,
+        p => Null.coalesce(Arr.count(Sets.include(p.xs, pick(nulElements))), -1),
+      ],
+    ]
+    const [bodyLabel, shape, body] = pick(bodies)
+    // A constant the result Schema admits draws no rule broken.
+    mark(shape, shape !== shapes.schemaRule || !Schema.is(result.schema)(c))
+    if (shape === shapes.untakenBranch) mark(shapes.pastSafeRange)
+    const bound = pick([0, 5, 100])
+    const where = random.random() < 0.3
+    const made = Fn.make(
+      { a: a.schema, n: n.schema, t: t.schema, grid: Grid, xs: Texts, [dotted]: keyed.schema },
+      body,
+    )
+    const fn = (where ? made.where(p => Ord.lt(p.a, bound)) : made).returns(result.schema)
+    const label = [
+      `#${index}`,
+      `a: ${a.label}, n: ${n.label}, t: ${t.label}, "${dotted}": ${keyed.label}`,
+      `body ${bodyLabel}`,
+      ...(where ? [`where a < ${bound}`] : []),
+      `returns ${result.label}`,
+    ].join('\n')
+    const pools = {
+      a: admitted(a.schema, [...stateNumbers, ...days, ...monthCounts]),
+      n: admitted(n.schema, [null, ...awkwardNumbers, ...monthCounts]),
+      t: admitted(t.schema, stateTexts),
+      grid: [...grids, [[1, 2, 3]]],
+      xs: [null, [], ['a'], ['ab', 'a\u0000b']],
+      [dotted]: admitted(keyed.schema, awkwardNumbers),
+    }
+    const draw = (): ShapeFnValues => ({
+      a: pick(pools.a),
+      n: pick(pools.n),
+      t: pick(pools.t),
+      grid: pick(pools.grid),
+      xs: pick(pools.xs),
+      [dotted]: pick(pools[dotted]),
+    })
+    const keys = ['a', 'n', 't', 'grid', 'xs', dotted] as const
+    const runs = keys.flatMap(key =>
+      pools[key].map((value): ShapeFnValues => ({ ...draw(), [key]: value })),
+    )
+    return { index, fn, label, runs, shapes: taken() }
+  })
+}

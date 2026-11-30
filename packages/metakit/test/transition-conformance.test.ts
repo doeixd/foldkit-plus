@@ -19,9 +19,9 @@ import {
   constantBodies,
   constantWriteOf,
   generateFns,
+  generateShapeFns,
   generateTransitions,
   sameValue,
-  type GeneratedFn,
   type GeneratedTransition,
   type State,
 } from './support/generateTransitions.js'
@@ -295,8 +295,23 @@ const opaqueBodies: ReadonlyArray<readonly [string, (state: State) => State]> = 
   ['keep o', state => state],
 ]
 
+/** A generated function and the admitted parameters to call it with. */
+interface FnCase<P extends Fn.ParamSchemas> {
+  readonly fn: Fn.Fn<P, number>
+  readonly label: string
+  readonly runs: ReadonlyArray<Fn.ParamValues<P>>
+  /** The parameter Schema's guard, which only a known `P` types as `ParamValues<P>`. */
+  readonly admits: (params: unknown) => params is Fn.ParamValues<P>
+}
+
+/** `sweep` with each function's parameter guard, `admitsOf` called where `P` is known. */
+const fnCases = <P extends Fn.ParamSchemas>(
+  sweep: ReadonlyArray<Omit<FnCase<P>, 'admits'>>,
+  admitsOf: (fn: Fn.Fn<P, number>) => (params: unknown) => params is Fn.ParamValues<P>,
+): ReadonlyArray<FnCase<P>> => sweep.map(g => ({ ...g, admits: admitsOf(g.fn) }))
+
 /** Each admitted run of `g` the `where` takes whose result is refused or breaks the result Schema. */
-const brokenCalls = (g: GeneratedFn): ReadonlyArray<string> => {
+const brokenCalls = <P extends Fn.ParamSchemas>(g: FnCase<P>): ReadonlyArray<string> => {
   const accepts = Option.match(g.fn.returnSchema, {
     onNone: () => () => true,
     onSome: schema => Schema.is(schema),
@@ -318,9 +333,12 @@ const brokenCalls = (g: GeneratedFn): ReadonlyArray<string> => {
 }
 
 /** Why a witness of a `False` about `g` does not replay, or none where it does. */
-const unreplayedCall = (g: GeneratedFn, witness: Readonly<Record<string, unknown>>) => {
+const unreplayedCall = <P extends Fn.ParamSchemas>(
+  g: FnCase<P>,
+  witness: Readonly<Record<string, unknown>>,
+) => {
   const params = under(witness, 'params')
-  if (!Schema.is(g.fn.paramsSchema)(params)) {
+  if (!g.admits(params)) {
     return Option.some(`its parameters ${show(params)} are refused`)
   }
   const broken = brokenCalls({ ...g, runs: [params] })
@@ -328,7 +346,7 @@ const unreplayedCall = (g: GeneratedFn, witness: Readonly<Record<string, unknown
 }
 
 /** Each `True` of `Prove.fn` about `sweep` whose call breaks the result Schema, and each witness that does not replay. */
-const proveFnSweep = async (sweep: ReadonlyArray<GeneratedFn>) => {
+const proveFnSweep = async <P extends Fn.ParamSchemas>(sweep: ReadonlyArray<FnCase<P>>) => {
   const failures: Array<string> = []
   const declines = declined()
   let trues = 0
@@ -352,9 +370,35 @@ const proveFnSweep = async (sweep: ReadonlyArray<GeneratedFn>) => {
   return { failures, trues, replayed, declines }
 }
 
+/**
+ * Functions over row 78's shapes, drawn apart by `shapeFnSeed` so the sweeps
+ * above keep their draws. A function writes nothing and no SQL, so a literal
+ * read back and the target's column names do not apply.
+ */
+const shapeFnSeed = 20261301
+const fnShapes = [
+  shapes.delimiterKey,
+  shapes.controlText,
+  shapes.pastSafeRange,
+  shapes.listOfLists,
+  shapes.calendarEnds,
+  shapes.nullContainer,
+  shapes.untakenBranch,
+  shapes.schemaRule,
+]
+/**
+ * Row 80's ceiling for them, measured on 2026-11-30, the same on Node 22 and
+ * 26. The kinds are those of `fnDeclines`, and `refused`: the body may refuse
+ * (a month step past the calendar, a NUL put into a list) and the solver does
+ * not say where.
+ */
+const shapeFnDeclines = { ...notTime, refused: 3, unsupported: 52, unnamed: 2 }
+
 describe('function conformance', () => {
   it(`holds each True and witnessed False of Prove.fn to the call (seed ${seed}, ${fns} functions)`, async () => {
-    const { failures, trues, replayed, declines } = await proveFnSweep(generateFns(seed, fns))
+    const { failures, trues, replayed, declines } = await proveFnSweep(
+      fnCases(generateFns(seed, fns), fn => Schema.is(fn.paramsSchema)),
+    )
     expect(failures, report(seed, 'Prove.fn', failures)).toEqual([])
     expect(declines.over(fnDeclines), show(declines.counts())).toEqual([])
     expect(trues).toBeGreaterThan(fns / 10)
@@ -363,12 +407,26 @@ describe('function conformance', () => {
 
   it(`holds Prove.fn to the call where the result is a constant, or a case of them (seed ${constantSeed}, ${fns} functions)`, async () => {
     const { failures, trues, replayed, declines } = await proveFnSweep(
-      generateFns(constantSeed, fns, constantBodies),
+      fnCases(generateFns(constantSeed, fns, constantBodies), fn => Schema.is(fn.paramsSchema)),
     )
     expect(failures, report(constantSeed, 'Prove.fn', failures)).toEqual([])
     expect(declines.over(constantFnDeclines), show(declines.counts())).toEqual([])
     expect(trues).toBeGreaterThan(fns / 10)
     expect(replayed).toBeGreaterThan(fns / 10)
+  }, 120_000)
+
+  it(`holds Prove.fn to the call over row 78's shapes (seed ${shapeFnSeed}, ${fns} functions)`, async () => {
+    const sweep = generateShapeFns(shapeFnSeed, fns)
+    const drawn = shapeCounts(fnShapes)
+    for (const g of sweep) drawn.drew(...g.shapes)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    const { failures, trues, replayed, declines } = await proveFnSweep(
+      fnCases(sweep, fn => Schema.is(fn.paramsSchema)),
+    )
+    expect(failures, report(shapeFnSeed, 'Prove.fn', failures)).toEqual([])
+    expect(declines.over(shapeFnDeclines), show(declines.counts())).toEqual([])
+    expect(trues).toBeGreaterThan(fns / 10)
+    expect(replayed).toBeGreaterThan(0)
   }, 120_000)
 })
 
