@@ -11,11 +11,20 @@
  * the transitions and state Schemas `generateTransitions` draws.
  */
 import { inspect } from 'node:util'
-import { Option, Result } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Null, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
-import { generateTransitions, randomOf, type Random } from './support/generateTransitions.js'
+import {
+  dotted,
+  generateTransitions,
+  randomOf,
+  type GeneratedTransition,
+  type Random,
+  type State,
+} from './support/generateTransitions.js'
+import { declined } from './support/declined.js'
+import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 
 const seed = 20261206
 /** Goals asked of each reader. */
@@ -57,6 +66,85 @@ const goalOf = <Env>(
   ])()
 }
 
+/**
+ * Row 78's shapes the goals draw, each an atom over a state's paths. The state
+ * holds no list or day and the checker writes no SQL, so a list of lists, the
+ * calendar's ends, a null container and the target's column names wait on a
+ * state with lists and days (the checker's lists and days are held per operator
+ * by `conformance.test.ts`).
+ */
+const goalShapes = [
+  shapes.delimiterKey,
+  shapes.controlText,
+  shapes.pastSafeRange,
+  shapes.untakenBranch,
+  shapes.schemaRule,
+]
+const controls: ReadonlyArray<string> = shapes.controlText.values
+const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
+const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
+const breaking: ReadonlyArray<string> = shapes.schemaRule.rules.flatMap(({ breaks }) =>
+  typeof breaks === 'string' ? [breaks] : [],
+)
+
+/** An atom holding one of `goalShapes`, over the paths of a state `g`'s Schema admits. */
+const shapeAtom = <Env>(
+  { pick }: Random,
+  $: Path.PathAccessor<Env, State>,
+  g: GeneratedTransition,
+): readonly [Goal<Env>, Shape | undefined] => {
+  const shape = pick(goalShapes)
+  switch (shape) {
+    case shapes.delimiterKey:
+      return [Ord.lte($[dotted], $.p.q), shape]
+    case shapes.controlText:
+      return [Eq.is($.t, pick(controls)), shape]
+    case shapes.pastSafeRange:
+      return [Ord.lt($.x, pick(pastSafe)), shape]
+    case shapes.untakenBranch:
+      return [
+        Eq.is(
+          Null.coalesce(
+            Expr.when(Ord.gt($.nn, 0), { then: pick(branches), else: pick(branches) }),
+            'ab',
+          ),
+          $.t,
+        ),
+        shape,
+      ]
+    default: {
+      // Drawn only where the state Schema refuses the value in `t`.
+      const breaks = pick(breaking)
+      const [state] = g.runs[0] ?? []
+      const refused = state !== undefined && !Schema.is(g.stateSchema)({ ...state, t: breaks })
+      return [Eq.is($.t, breaks), refused ? shape : undefined]
+    }
+  }
+}
+
+/**
+ * Row 80's ceilings: goals false, null or refused on a sampled state (for
+ * `checkGoal`, after a sampled step the assumption admits) that the checker
+ * left `Unknown`, by kind, on this seed. The checker is exact only on false
+ * (row 63), so most goals that some state breaks and others keep are left to
+ * the prover. `unnamed`: its intervals cannot tell, or an operand may be null,
+ * NaN or past the safe range. `unsupported`: a Schema check it does not read.
+ */
+const invariantDeclines = { unnamed: 3536, unsupported: 3 }
+const goalDeclines = { unnamed: 2994, unsupported: 7 }
+
+/** `base`, or a fifth of the time `base` joined with an atom of one of `goalShapes`, and the shape it drew. */
+const withShape = <Env>(
+  random: Random,
+  $: Path.PathAccessor<Env, State>,
+  g: GeneratedTransition,
+  base: Goal<Env>,
+): readonly [Goal<Env>, Shape | undefined] => {
+  if (random.random() >= 1 / 5) return [base, undefined]
+  const [atom, shape] = shapeAtom(random, $, g)
+  return [random.random() < 0.5 ? Bool.and(base, atom) : Bool.or(base, atom), shape]
+}
+
 /** What `verdict` says each environment's goal evaluates to, or none for `Unknown`. */
 const everywhere = (verdict: Verdict.Verdict<never>): Option.Option<boolean> =>
   Verdict.match(verdict, {
@@ -82,14 +170,30 @@ describe('goal conformance', { timeout: 60_000 }, () => {
   it(`holds each True and False of Abstract.checkInvariant to evaluation (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
     const counts = { trues: 0, falses: 0, compound: 0 }
+    const drawn = shapeCounts(goalShapes)
+    const declines = declined()
     const random = randomOf(seed)
     for (const g of asked) {
       const $ = Path.from(g.stateSchema)
       const numbers = [$.n0, $.n1, $.x, $.r.lo, Null.coalesce($.o, 1)]
-      const goal = goalOf(random, numbers, $.nn, random.pick([1, 2, 3]))
+      const [goal, shape] = withShape(
+        random,
+        $,
+        g,
+        goalOf(random, numbers, $.nn, random.pick([1, 2, 3])),
+      )
+      if (shape !== undefined) drawn.drew(shape)
       const verdict = Abstract.checkInvariant(g.stateSchema, goal)
       Option.match(everywhere(verdict), {
-        onNone: () => {},
+        onNone: () => {
+          if (g.runs.some(([state]) => !evaluatesTo(goal, state, true))) {
+            declines.saw(
+              verdict,
+              `${g.label}
+goal ${Expr.show(goal)}`,
+            )
+          }
+        },
         onSome: expected => {
           counts[expected ? 'trues' : 'falses']++
           if (goal.node._tag === 'Call' && goal.node.op.id.startsWith('bool.')) counts.compound++
@@ -103,6 +207,8 @@ describe('goal conformance', { timeout: 60_000 }, () => {
       })
     }
     expect(failures, report('Abstract.checkInvariant', failures)).toEqual([])
+    expect(declines.over(invariantDeclines), show(declines.counts())).toEqual([])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
     expect(counts.trues, show(counts)).toBeGreaterThan(count / 25)
     expect(counts.falses, show(counts)).toBeGreaterThan(count / 100)
     expect(counts.compound, show(counts)).toBeGreaterThan(count / 25)
@@ -111,6 +217,8 @@ describe('goal conformance', { timeout: 60_000 }, () => {
   it(`holds each True and False of Abstract.checkGoal to the step (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
     const counts = { trues: 0, falses: 0, assumed: 0, steps: 0 }
+    const drawn = shapeCounts(goalShapes)
+    const declines = declined()
     const random = randomOf(seed + 1)
     for (const g of asked) {
       const $ = Path.forEnv({ state: g.stateSchema, input: g.inputSchema, next: g.stateSchema })
@@ -124,7 +232,13 @@ describe('goal conformance', { timeout: 60_000 }, () => {
         $.next.r.lo,
         Null.coalesce($.next.o, 1),
       ]
-      const goal = goalOf(random, numbers, $.next.nn, random.pick([1, 2, 3]))
+      const [goal, shape] = withShape(
+        random,
+        $.next,
+        g,
+        goalOf(random, numbers, $.next.nn, random.pick([1, 2, 3])),
+      )
+      if (shape !== undefined) drawn.drew(shape)
       const before = Path.forEnv({ state: g.stateSchema, input: g.inputSchema })
       const assume =
         random.random() < 0.3
@@ -132,7 +246,20 @@ describe('goal conformance', { timeout: 60_000 }, () => {
           : []
       const verdict = Abstract.checkGoal(g.stateSchema, g.transition, { goal, assume })
       Option.match(everywhere(verdict), {
-        onNone: () => {},
+        onNone: () => {
+          const broken = g.runs.some(([state, input]) => {
+            const stepped = Transition.run(g.transition, state, input)
+            if (Result.isFailure(stepped)) return false
+            const env = { state, input, next: stepped.success }
+            return assume.every(each => Expr.holds(each, env)) && !evaluatesTo(goal, env, true)
+          })
+          if (broken)
+            declines.saw(
+              verdict,
+              `${g.label}
+goal ${Expr.show(goal)}`,
+            )
+        },
         onSome: expected => {
           counts[expected ? 'trues' : 'falses']++
           if (assume.length > 0) counts.assumed++
@@ -152,6 +279,8 @@ describe('goal conformance', { timeout: 60_000 }, () => {
       })
     }
     expect(failures, report('Abstract.checkGoal', failures)).toEqual([])
+    expect(declines.over(goalDeclines), show(declines.counts())).toEqual([])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
     expect(counts.trues, show(counts)).toBeGreaterThan(count / 25)
     expect(counts.falses, show(counts)).toBeGreaterThan(count / 100)
     expect(counts.assumed, show(counts)).toBeGreaterThan(0)

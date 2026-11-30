@@ -1,4 +1,4 @@
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
 import {
   afterWrites,
@@ -79,6 +79,30 @@ export const writtenFits = (
   ]
   if (info.flags.length > 0) return fits.map(fit => call(orOp, isNull, fit))
   return mayBeNull(value, shape) ? [call(notOp, isNull), ...fits] : fits
+}
+
+/**
+ * Refuses a write into a union field the solver cannot show fits: it models
+ * a union as a token, so no goal says which member a written value is (a
+ * number written into `Union(Int, String)` may be a fraction). A literal the
+ * union admits, or a copy of a field of the same Schema, fits.
+ */
+const unionWrite = (info: PathInfo, value: Node.Node, shape: Shape): void => {
+  if (!SchemaAST.isUnion(info.ast)) return
+  const fits = Node.$match(value, {
+    Lit: ({ value: written }) => Schema.is(Schema.make(info.ast))(written),
+    Path: path => shape.paths.get(readName(path))?.ast === info.ast,
+    Call: () => false,
+    If: () => false,
+    Match: () => false,
+    Opaque: () => false,
+    Rows: () => false,
+  })
+  if (!fits) {
+    throw new Unsupported(
+      `a write into the union "${Path.format(info.segments)}", whose members the solver does not tell apart`,
+    )
+  }
 }
 
 /** Whether `node` can be null, read off its form: an operator is null only of a null operand. */
@@ -177,7 +201,13 @@ const solveTransition = <State, Input, Emit, Supplied>(
     writes.flatMap(write =>
       Option.match(
         Option.fromUndefinedOr(shape.paths.get(Path.format(['state', ...write.target]))),
-        { onNone: () => [], onSome: info => writtenFits(info, write.value, shape) },
+        {
+          onNone: () => [],
+          onSome: info => {
+            unionWrite(info, write.value, shape)
+            return writtenFits(info, write.value, shape)
+          },
+        },
       ),
     )
 

@@ -25,6 +25,8 @@ import {
   type GeneratedTransition,
   type State,
 } from './support/generateTransitions.js'
+import { declined } from './support/declined.js'
+import { shapeCounts, shapes } from './support/shapes.js'
 import { under } from './support/witness.js'
 
 const seed = 20261130
@@ -61,6 +63,37 @@ const unreplayed = (g: GeneratedTransition, witness: Readonly<Record<string, unk
   return Option.none()
 }
 
+/**
+ * Row 80's ceilings: transitions with a step that breaks the state Schema
+ * (functions with a call that breaks the result Schema) that a reader left
+ * `Unknown`, by the kind of its obligation, on each seed; and transitions the
+ * checker proves that the prover left `Unknown` (none). Measured on
+ * 2026-11-30 on two runs, the same but where said. The kinds:
+ * - `unsupported`: a Schema check no reader reads (a filter, `isMultipleOf`,
+ *   a check on a struct or the whole state) bears on what is written, or the
+ *   checker's intervals cannot show a written value fits its field (a value
+ *   that may be infinite into `Finite`; an operation the solver does not lower).
+ * - `unnamed`: the checker's intervals overlap the field's bounds, or an
+ *   operand may be null, absent, NaN or past the safe range.
+ *   For the prover, `unnamed` is a field that may hold NaN, or a
+ *   counterexample that does not replay on an admitted environment (most break
+ *   a filter the solver does not read). Which counterexample Z3 gives can
+ *   change between asks: on an earlier draw of seed 20261214 one transition
+ *   went from replayed to not and back; on this one both runs gave 7.
+ * - `budget`: the solver's time ran out. It is not counted (row 80): it moves
+ *   with the machine. On seed 20261130 `Prove.fn` gave 1, and one run one
+ *   fewer `unnamed`, a goal near its time budget.
+ */
+const notTime = { budget: Number.POSITIVE_INFINITY }
+const checkerDeclines = { unsupported: 718, unnamed: 126 }
+const proverDeclines = { ...notTime, unsupported: 75, unnamed: 7 }
+const proverBehindChecker = { ...notTime }
+const constantCheckerDeclines = { unsupported: 80, unnamed: 38 }
+const constantProverDeclines = { ...notTime, unsupported: 36, unnamed: 7 }
+const constantProverBehindChecker = { ...notTime }
+const fnDeclines = { ...notTime, unsupported: 53, unnamed: 3 }
+const constantFnDeclines = { ...notTime, unsupported: 14, unnamed: 7 }
+
 const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
   `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
 
@@ -75,28 +108,67 @@ const constantCount = 400
 const constantProved = 150
 const constantTransitions = generateTransitions(constantSeed, constantCount, constantWriteOf)
 
-/** Each `True` of the checker about `sweep` whose step breaks the Schema, with the counts. */
+/**
+ * Row 78's shapes the transitions draw. The generated state holds no list or
+ * day and these readers write no SQL, so a list of lists, the calendar's ends,
+ * a null container and the target's column names wait on a state with lists
+ * and days (the solver's lists are drawn by `prove-invariant-conformance.test.ts`).
+ */
+const transitionShapes = [
+  shapes.delimiterKey,
+  shapes.controlText,
+  shapes.pastSafeRange,
+  shapes.untakenBranch,
+  shapes.schemaRule,
+]
+
+/** What `sweep` drew of `transitionShapes`. */
+const shapesOf = (sweep: ReadonlyArray<GeneratedTransition>) => {
+  const drawn = shapeCounts(transitionShapes)
+  for (const g of sweep) drawn.drew(...g.shapes)
+  return drawn
+}
+
+/**
+ * Each `True` of the checker about `sweep` whose step breaks the Schema, with
+ * the counts, and each transition with such a step it left `Unknown` (row 80).
+ */
 const checkSweep = (sweep: ReadonlyArray<GeneratedTransition>) => {
   const failures: Array<string> = []
+  const declines = declined()
   let trues = 0
   let runs = 0
   for (const g of sweep) {
-    if (!Verdict.isTrue(Abstract.checkTransition(g.stateSchema, g.transition))) continue
+    const verdict = Abstract.checkTransition(g.stateSchema, g.transition)
+    if (Verdict.isUnknown(verdict) && brokenRuns(g).length > 0) declines.saw(verdict, g.label)
+    if (!Verdict.isTrue(verdict)) continue
     trues++
     runs += g.runs.length
     const broken = brokenRuns(g)
     if (broken.length > 0) failures.push(`${g.label}\nTrue, yet ${broken[0]}`)
   }
-  return { failures, trues, runs }
+  return { failures, trues, runs, declines }
 }
 
-/** Each `True` of the prover about `sweep` whose step breaks the Schema, and each witness that does not replay. */
+/**
+ * Each `True` of the prover about `sweep` whose step breaks the Schema, and
+ * each witness that does not replay; each transition with such a step it left
+ * `Unknown`, and each the checker proves and it left `Unknown` (row 80).
+ */
 const proveSweep = async (sweep: ReadonlyArray<GeneratedTransition>) => {
   const failures: Array<string> = []
+  const declines = declined()
+  const behindChecker = declined()
   let trues = 0
   let replayed = 0
   for (const g of sweep) {
     const verdict = await Effect.runPromise(Prove.transition(g.stateSchema, g.transition, options))
+    if (Verdict.isUnknown(verdict)) {
+      if (brokenRuns(g).length > 0) declines.saw(verdict, g.label)
+      if (Verdict.isTrue(Abstract.checkTransition(g.stateSchema, g.transition))) {
+        behindChecker.saw(verdict, g.label)
+      }
+    }
     if (Verdict.isTrue(verdict)) {
       trues++
       const broken = brokenRuns(g)
@@ -110,21 +182,29 @@ const proveSweep = async (sweep: ReadonlyArray<GeneratedTransition>) => {
       })
     }
   }
-  return { failures, trues, replayed }
+  return { failures, trues, replayed, declines, behindChecker }
 }
 
 describe('transition conformance', () => {
   it(`holds each True of Abstract.checkTransition to the step (seed ${seed}, ${count} transitions)`, () => {
-    const { failures, trues, runs } = checkSweep(transitions)
+    const { failures, trues, runs, declines } = checkSweep(transitions)
     expect(failures, report(seed, 'Abstract.checkTransition', failures)).toEqual([])
+    const drawn = shapesOf(transitions)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    expect(declines.over(checkerDeclines), show(declines.counts())).toEqual([])
     // The sweep shows something only where the checker answered.
     expect(trues).toBeGreaterThan(count / 10)
     expect(runs).toBeGreaterThan(trues * 20)
-  })
+  }, 60_000)
 
   it(`holds each True and witnessed False of Prove.transition to the step (seed ${seed}, ${proved} transitions)`, async () => {
-    const { failures, trues, replayed } = await proveSweep(transitions.slice(0, proved))
+    const sweep = transitions.slice(0, proved)
+    const { failures, trues, replayed, declines, behindChecker } = await proveSweep(sweep)
     expect(failures, report(seed, 'Prove.transition', failures)).toEqual([])
+    const drawn = shapesOf(sweep)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    expect(declines.over(proverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.over(proverBehindChecker), show(behindChecker.counts())).toEqual([])
     expect(trues).toBeGreaterThan(proved / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
@@ -135,13 +215,25 @@ describe('transition conformance', () => {
       checked.failures,
       report(constantSeed, 'Abstract.checkTransition', checked.failures),
     ).toEqual([])
+    const drawn = shapesOf(constantTransitions)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    expect(checked.declines.over(constantCheckerDeclines), show(checked.declines.counts())).toEqual(
+      [],
+    )
     expect(checked.trues).toBeGreaterThan(constantCount / 10)
-    const { failures, trues, replayed } = await proveSweep(
+    const { failures, trues, replayed, declines, behindChecker } = await proveSweep(
       constantTransitions.slice(0, constantProved),
     )
     expect(failures, report(constantSeed, 'Prove.transition', failures)).toEqual([])
+    expect(declines.over(constantProverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.over(constantProverBehindChecker), show(behindChecker.counts())).toEqual(
+      [],
+    )
     expect(trues).toBeGreaterThan(constantProved / 10)
-    expect(replayed).toBeGreaterThan(constantProved / 10)
+    // Row 78's shapes (text compared with a control character, a write past the safe range)
+    // leave more of these steps Unknown, so fewer are refuted (14 of 150, from more than 15);
+    // the ceiling above holds the steps that moved, which a floor here did not.
+    expect(replayed).toBeGreaterThan(constantProved / 15)
   }, 120_000)
 
   it(`holds an opaque step to its body where the body keeps, sets or deletes the optional key (seed ${opaqueSeed}, ${opaqueCount} transitions)`, () => {
@@ -235,10 +327,12 @@ const unreplayedCall = (g: GeneratedFn, witness: Readonly<Record<string, unknown
 /** Each `True` of `Prove.fn` about `sweep` whose call breaks the result Schema, and each witness that does not replay. */
 const proveFnSweep = async (sweep: ReadonlyArray<GeneratedFn>) => {
   const failures: Array<string> = []
+  const declines = declined()
   let trues = 0
   let replayed = 0
   for (const g of sweep) {
     const verdict = await Effect.runPromise(Prove.fn(g.fn, options))
+    if (Verdict.isUnknown(verdict) && brokenCalls(g).length > 0) declines.saw(verdict, g.label)
     if (Verdict.isTrue(verdict)) {
       trues++
       const broken = brokenCalls(g)
@@ -252,22 +346,24 @@ const proveFnSweep = async (sweep: ReadonlyArray<GeneratedFn>) => {
       })
     }
   }
-  return { failures, trues, replayed }
+  return { failures, trues, replayed, declines }
 }
 
 describe('function conformance', () => {
   it(`holds each True and witnessed False of Prove.fn to the call (seed ${seed}, ${fns} functions)`, async () => {
-    const { failures, trues, replayed } = await proveFnSweep(generateFns(seed, fns))
+    const { failures, trues, replayed, declines } = await proveFnSweep(generateFns(seed, fns))
     expect(failures, report(seed, 'Prove.fn', failures)).toEqual([])
+    expect(declines.over(fnDeclines), show(declines.counts())).toEqual([])
     expect(trues).toBeGreaterThan(fns / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
 
   it(`holds Prove.fn to the call where the result is a constant, or a case of them (seed ${constantSeed}, ${fns} functions)`, async () => {
-    const { failures, trues, replayed } = await proveFnSweep(
+    const { failures, trues, replayed, declines } = await proveFnSweep(
       generateFns(constantSeed, fns, constantBodies),
     )
     expect(failures, report(constantSeed, 'Prove.fn', failures)).toEqual([])
+    expect(declines.over(constantFnDeclines), show(declines.counts())).toEqual([])
     expect(trues).toBeGreaterThan(fns / 10)
     expect(replayed).toBeGreaterThan(fns / 10)
   }, 120_000)

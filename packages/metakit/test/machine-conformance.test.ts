@@ -23,6 +23,31 @@ import {
   type GeneratedMachine,
   type State,
 } from './support/generateTransitions.js'
+import { declined } from './support/declined.js'
+import { shapeCounts, shapes } from './support/shapes.js'
+
+/**
+ * Row 78's shapes the machines draw. The generated state holds no list or day
+ * and the prover writes no SQL, so a list of lists, the calendar's ends, a
+ * null container and the target's column names wait on a state with lists and
+ * days (the solver's lists are drawn by `prove-invariant-conformance.test.ts`).
+ */
+const machineShapes = [
+  shapes.delimiterKey,
+  shapes.controlText,
+  shapes.pastSafeRange,
+  shapes.untakenBranch,
+  shapes.schemaRule,
+]
+
+/** Whether `arm` leaves a state the Schema refuses from some sampled state with some sampled input. */
+const breaks = (g: GeneratedMachine, arm: GeneratedArm): boolean =>
+  g.states.some(state =>
+    arm.inputs.some(input => {
+      const stepped = Transition.run(arm.transition, state, input)
+      return Result.isSuccess(stepped) && !Schema.is(g.stateSchema)(stepped.success)
+    }),
+  )
 
 const seed = 20261207
 /** Machines asked about: each arm asks the solver. */
@@ -81,9 +106,22 @@ const unreplayed = (g: GeneratedMachine, arm: GeneratedArm, witness: Prove.Witne
 const sweepMachines = async (sweep: ReadonlyArray<GeneratedMachine>) => {
   const failures: Array<string> = []
   const counts = { proved: 0, replayed: 0, sequenced: 0, started: 0, allProved: 0 }
+  const drawn = shapeCounts(machineShapes)
+  // Row 80: arms a sampled step shows break the Schema that the prover left undecided.
+  const declines = declined()
   for (const g of sweep) {
+    drawn.drew(...g.shapes)
     const proof = await Effect.runPromise(Prove.machine(g.machine, options))
     const armOf = (tag: string) => g.arms.find(arm => arm.tag === tag)!
+    for (const entry of proof.entries) {
+      if (entry.status === 'undecided' && breaks(g, armOf(entry.tag))) {
+        declines.saw(
+          entry.verdict,
+          `${g.label}
+${entry.tag}`,
+        )
+      }
+    }
     if (proof.startChecked !== Option.isSome(g.machine.start)) {
       failures.push(`${g.label}\nstartChecked is ${proof.startChecked}`)
     }
@@ -109,17 +147,32 @@ const sweepMachines = async (sweep: ReadonlyArray<GeneratedMachine>) => {
       })
     }
   }
-  return { failures, counts }
+  return { failures, counts, drawn, declines }
 }
 
 /** Machines whose arms write constants, or an `If` or a `Match` of them, drawn apart so the sweep above keeps its draws. */
 const constantSeed = 20261214
 const constantCount = 60
 
+/**
+ * Row 80's ceilings: arms that break the Schema on a sampled step and that
+ * `Prove.machine` left undecided, by kind, measured on 2026-11-30 (the same on
+ * two runs). `unsupported`: a Schema check no reader reads bears on the write,
+ * a write into a union, or an operation the solver does not lower. `unnamed`: a
+ * field that may hold NaN, or a counterexample that does not replay (most
+ * break a filter the solver does not read). `budget`, the solver's time, is
+ * not counted (row 80): it moves with the machine.
+ */
+const notTime = { budget: Number.POSITIVE_INFINITY }
+const machineDeclines = { ...notTime, unsupported: 134, unnamed: 10 }
+const constantMachineDeclines = { ...notTime, unsupported: 52, unnamed: 9 }
+
 describe('machine conformance', () => {
   it(`holds each proved and refuted arm of Prove.machine to runs of the machine (seed ${seed}, ${count} machines)`, async () => {
-    const { failures, counts } = await sweepMachines(generateMachines(seed, count))
+    const { failures, counts, drawn, declines } = await sweepMachines(generateMachines(seed, count))
     expect(failures, report(seed, failures)).toEqual([])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    expect(declines.over(machineDeclines), show(declines.counts())).toEqual([])
     expect(counts.proved, show(counts)).toBeGreaterThan(count / 2)
     expect(counts.replayed, show(counts)).toBeGreaterThan(0)
     expect(counts.started, show(counts)).toBeGreaterThan(0)
@@ -128,10 +181,12 @@ describe('machine conformance', () => {
   }, 120_000)
 
   it(`holds Prove.machine to runs where arms write constants, or cases of them (seed ${constantSeed}, ${constantCount} machines)`, async () => {
-    const { failures, counts } = await sweepMachines(
+    const { failures, counts, drawn, declines } = await sweepMachines(
       generateMachines(constantSeed, constantCount, constantWriteOf),
     )
     expect(failures, report(constantSeed, failures)).toEqual([])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    expect(declines.over(constantMachineDeclines), show(declines.counts())).toEqual([])
     expect(counts.proved, show(counts)).toBeGreaterThan(constantCount / 2)
     expect(counts.replayed, show(counts)).toBeGreaterThan(constantCount / 10)
   }, 120_000)
@@ -158,5 +213,29 @@ describe('the sweep found', () => {
       Result.succeed({ x: 0, lo: 0, o: Infinity }),
     )
     expect((await Effect.runPromise(Prove.transition(State, Pick, options)))._tag).toBe('Unknown')
+  }, 30_000)
+
+  it('Prove.transition does not prove a number written into a union of an integer and text fits', async () => {
+    // Found on seed 20261207 once row 78's shapes moved its draws: the solver holds a union
+    // as a token, so nothing said 0.5 is neither an integer nor text.
+    const Mixed = Schema.Struct({
+      n: Schema.Number,
+      mix: Schema.Union([Schema.Int, Schema.String]),
+    })
+    const Copy = Transition.make({
+      state: Mixed,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.mix, state.n)],
+    })
+    const Same = Transition.make({
+      state: Mixed,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.mix, Expr.lit('ab'))],
+    })
+    expect(Transition.run(Copy, { n: 0.5, mix: 1 }, {})).toEqual(
+      Result.succeed({ n: 0.5, mix: 0.5 }),
+    )
+    expect((await Effect.runPromise(Prove.transition(Mixed, Copy, options)))._tag).not.toBe('True')
+    expect((await Effect.runPromise(Prove.transition(Mixed, Same, options)))._tag).toBe('True')
   }, 30_000)
 })

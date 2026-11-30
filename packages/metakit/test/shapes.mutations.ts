@@ -53,6 +53,57 @@ export default [
     ],
     tests: [test('reader-agreement')],
   },
+  {
+    name: 'the guards draw no branch untaken under a null condition',
+    edits: [
+      {
+        file: './support/generateTransitions.ts',
+        find: '        mark(shapes.untakenBranch)\n        mark(shapes.pastSafeRange)\n        return Null.coalesce(\n          Expr.when(Ord.gt($.state.nn, 0), { then: pick(pastSafe), else: pick(pastSafe) }),\n          pick([0, 1]),\n        )',
+        replace: '        return Expr.lit(pick([0, 1]))',
+      },
+    ],
+    tests: [test('guard-conformance')],
+  },
+  {
+    name: 'the goals hold no key holding a delimiter',
+    edits: [
+      {
+        file: './goal-conformance.test.ts',
+        find: 'return [Ord.lte($[dotted], $.p.q), shape]',
+        replace: 'return [Ord.lte($.x, $.x), undefined]',
+      },
+    ],
+    tests: [test('goal-conformance')],
+  },
+  {
+    name: 'the machines read and write no key holding a delimiter',
+    edits: [
+      {
+        file: './support/generateTransitions.ts',
+        find: '        mark(shapes.delimiterKey)\n        return pick([$.state[dotted], $.state.p.q])',
+        replace: '        return $.state.n0',
+      },
+      {
+        file: './support/generateTransitions.ts',
+        find: "  'o',\n  dotted,\n]",
+        replace: "  'o',\n]",
+      },
+    ],
+    tests: [test('machine-conformance')],
+  },
+  // Found by the machine sweep once these shapes moved its draws: a number written into
+  // Union(Int, String) was proved to fit.
+  {
+    name: 'the solver proves any write into a union fits',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '            unionWrite(info, write.value, shape)\n',
+        replace: '',
+      },
+    ],
+    tests: [test('machine-conformance')],
+  },
   // Found by drawing the past-range shape: num.mulScaled(0, -(2^60), 0) is refused by evaluation.
   {
     name: 'the solver reads num.mulScaled of an operand past the safe range as answering',

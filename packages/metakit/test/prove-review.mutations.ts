@@ -68,9 +68,15 @@ export default [
       tests,
     })),
   ),
-  // A completeness fix, not a wrong True: the sweeps do not hold it.
-  {
-    name: 'the solver keeps a counterexample whose goal is refused though one is false',
+  // A completeness fix, not a wrong True: the soundness sweeps do not hold it, and the
+  // ceilings on what the prover declines (plan row 80) do.
+  ...(
+    [
+      ['', 'packages/metakit/test/prove-review.test.ts'],
+      [' (the ceilings)', 'packages/metakit/test/transition-conformance.test.ts'],
+    ] as const
+  ).map(([suffix, holder]) => ({
+    name: 'the solver keeps a counterexample whose goal is refused though one is false' + suffix,
     edits: [
       {
         file: '../src/prove/solve.ts',
@@ -78,6 +84,6 @@ export default [
         replace: 'return any',
       },
     ],
-    tests: ['packages/metakit/test/prove-review.test.ts'],
-  },
+    tests: [holder],
+  })),
 ]

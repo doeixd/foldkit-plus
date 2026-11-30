@@ -182,6 +182,14 @@ export const shapes = {
     condition: null,
     branches: ['\u0000x', 'a\u0000', '\u0001'],
   },
+  /**
+   * A literal write evaluation would refuse to read back (text holding a
+   * NUL), into a field the step itself reads: its key, or its test.
+   */
+  refusedReadBack: {
+    label: 'a literal write evaluation refuses to read back, into a field the step reads',
+    values: ['a\u0000b', '\u0000'],
+  },
   /** A value that breaks each kind of rule a Schema states, beside the Schema. */
   schemaRule: {
     label: 'a value breaking each kind of rule a Schema states',

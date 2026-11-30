@@ -7,12 +7,21 @@
  * `Number` (NaN and the infinities), filters no reader reads (`makeFilter`,
  * `isMultipleOf`), unions whose first member differs from the rest, a check
  * on a union, on a struct and on the whole state, `NullOr` and an optional key.
+ * Beside them, row 78's shapes: a key holding a dot beside the field `q` of
+ * `p`, Schemas past the safe range, text holding a control character,
+ * constants a field's rule refuses, and conditions that are null with such
+ * constants in both branches. Each generated transition and machine names
+ * the shapes it drew.
  */
-import { Bool, Eq, Expr, Null, Num, Ord, Str, Transition } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Null, Num, Ord, Str, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Machine from '@doeixd/metakit/machine'
 import { Option, Schema } from 'effect'
+import { shapes, type Shape } from './shapes.js'
+
+/** The key holding a dot, beside the field `q` of `p`. */
+export const dotted = shapes.delimiterKey.keys[0]
 
 interface Range {
   readonly lo: number
@@ -30,6 +39,8 @@ export interface State {
   readonly r: Range
   readonly r2: Range
   readonly o?: number
+  readonly [dotted]: number
+  readonly p: { readonly q: number }
 }
 
 export interface Input {
@@ -49,7 +60,6 @@ export interface Choice<A> {
 }
 
 export const choice = <A>(label: string, schema: Schema.Codec<A>): Choice<A> => ({ label, schema })
-
 const MAX = Number.MAX_SAFE_INTEGER
 const Even = Schema.makeFilter((n: number) => n % 2 === 0, { expected: 'an even number' })
 const NotZero = Schema.makeFilter((u: string | number) => u !== 0, { expected: 'not zero' })
@@ -71,11 +81,23 @@ export const numberSchemas: ReadonlyArray<Choice<number>> = [
   choice('Union(Int 0..10, Finite)', Schema.Union([Small, Schema.Finite])),
 ]
 
+/** Schemas that admit or bound only integers past the safe range, one in ten of `x`'s. */
+const pastSafeSchemas: ReadonlyArray<Choice<number>> = shapes.pastSafeRange.schemas.map(
+  ({ schema, admits }) => choice(`a Schema past the safe range admitting ${admits}`, schema),
+)
+
 export const textSchemas: ReadonlyArray<Choice<string>> = [
   choice('String', Schema.String),
   choice('String minLength 3', Long),
   choice('Union(minLength 3, String)', Schema.Union([Long, Schema.String])),
   choice('Union(minLength 3, maxLength 2)', Schema.Union([Long, Short])),
+  choice('String maxLength 2', shapes.schemaRule.rules[2].schema),
+]
+
+/** `s`'s Schemas: a literal set beside `textSchemas` (`t` is matched on by its texts, which a literal set refuses). */
+const sSchemas: ReadonlyArray<Choice<string>> = [
+  ...textSchemas,
+  choice<string>('Literals(a, b)', shapes.schemaRule.rules[0].schema),
 ]
 
 const mixSchemas: ReadonlyArray<Choice<number | string>> = [
@@ -113,6 +135,11 @@ const inputSchemas: ReadonlyArray<Choice<number>> = [
 const numbers = [0, -0, 1, -1, 2, 3, 6, 7, 10, 11, -7, 0.5, -2.25, 1e200, MAX, -MAX]
 export const awkwardNumbers = [...numbers, NaN, Infinity, -Infinity]
 export const texts = ['', 'a', 'ab', 'abc', 'abcd', ' ab ', 'a\u0000b', '🚀🚀']
+const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
+const controls: ReadonlyArray<string> = shapes.controlText.values
+/** What a state's fields are drawn from: the pools above and row 78's values. */
+const stateNumbers = [...awkwardNumbers, ...pastSafe]
+const stateTexts = [...texts, ...controls]
 const ranges: ReadonlyArray<Range> = [
   { lo: 0, hi: 0 },
   { lo: 1, hi: 5 },
@@ -138,6 +165,25 @@ export const randomOf = (seed: number) => {
 
 export type Random = ReturnType<typeof randomOf>
 
+/** The shapes of row 78 the transition or machine being drawn holds; drawing is synchronous. */
+let drawn = new Set<Shape>()
+const mark = (shape: Shape, when = true): void => {
+  if (when) drawn.add(shape)
+}
+/** The shapes the guards of the transition or machine being drawn hold. */
+let guardDrawn = new Set<Shape>()
+/** Start counting the shapes of a new transition or machine; `taken` gives what it drew. */
+const counting = () => {
+  drawn = new Set()
+  guardDrawn = new Set()
+  const [all, guards] = [drawn, guardDrawn]
+  return {
+    taken: (): ReadonlySet<Shape> => all,
+    /** What its guards drew, the part `Transition.can` reads. */
+    guards: (): ReadonlySet<Shape> => guards,
+  }
+}
+
 /** The Schema each field of the state was given. */
 export interface StateSchemas {
   readonly n0: Choice<number>
@@ -150,11 +196,16 @@ export interface StateSchemas {
   readonly r: Choice<Range>
   readonly r2: Choice<Range>
   readonly o: Choice<number>
+  /** The key `"p.q"`, and the field `q` of `p`. */
+  readonly dotted: Choice<number>
+  readonly q: Choice<number>
   readonly whole: boolean
 }
 
 const stateSchemaOf = (chosen: StateSchemas): Schema.Codec<State> => {
   const struct = Schema.Struct({
+    [dotted]: chosen.dotted.schema,
+    p: Schema.Struct({ q: chosen.q.schema }),
     n0: chosen.n0.schema,
     n1: chosen.n1.schema,
     x: chosen.x.schema,
@@ -174,6 +225,8 @@ const describeSchemas = (chosen: StateSchemas): string =>
     ...(['n0', 'n1', 'x', 't', 's', 'mix', 'nn', 'r', 'r2', 'o'] as const).map(
       key => `${key}: ${chosen[key].label}`,
     ),
+    `"${dotted}": ${chosen.dotted.label}`,
+    `p.q: ${chosen.q.label}`,
     ...(chosen.whole ? ['the whole state: n0 is not 3'] : []),
   ].join(', ')
 
@@ -185,9 +238,22 @@ const numericOf = ({ pick }: Random, $: Paths) => {
       () => $.state.x,
       () => $.input.i,
       () => $.state.r.lo,
+      () => {
+        mark(shapes.delimiterKey)
+        return pick([$.state[dotted], $.state.p.q])
+      },
       () => Null.coalesce($.state.nn, 0),
       () => Null.coalesce($.state.o, 1),
       () => Expr.lit(pick([0, 1, 2, -1, 3, 0.5])),
+      () => {
+        // Null where nn is null, so neither branch past the safe range is taken.
+        mark(shapes.untakenBranch)
+        mark(shapes.pastSafeRange)
+        return Null.coalesce(
+          Expr.when(Ord.gt($.state.nn, 0), { then: pick(pastSafe), else: pick(pastSafe) }),
+          pick([0, 1]),
+        )
+      },
     ])()
   const predicate = (depth: number): Predicate => {
     const number = () => numeric(depth - 1)
@@ -197,6 +263,10 @@ const numericOf = ({ pick }: Random, $: Paths) => {
       () => Ord.gte(number(), 0),
       () => Eq.equals(number(), number()),
       () => Null.isNull($.state.nn),
+      () => {
+        mark(shapes.controlText)
+        return Eq.is($.state.t, pick(controls))
+      },
       () => Bool.not(Ord.lt(number(), 0)),
       () => Bool.and(Ord.gt(number(), 0), Ord.lt(number(), 10)),
     ])()
@@ -219,6 +289,18 @@ const numericOf = ({ pick }: Random, $: Paths) => {
         () => $.state.t,
         () => $.state.s,
         () => Expr.lit(pick(['', 'ab', 'abcd'])),
+        () => {
+          mark(shapes.controlText)
+          return Expr.lit(pick(controls))
+        },
+        () => {
+          mark(shapes.untakenBranch)
+          const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
+          return Null.coalesce(
+            Expr.when(Ord.gt($.state.nn, 0), { then: pick(branches), else: pick(branches) }),
+            'ab',
+          )
+        },
       ])()
     if (depth <= 0) return textLeaf()
     const child = () => textual(depth - 1)
@@ -232,8 +314,32 @@ const numericOf = ({ pick }: Random, $: Paths) => {
   return { numeric, textual, predicate }
 }
 
-type Target = 'n0' | 'n1' | 'x' | 't' | 's' | 'mix' | 'nn' | 'r.lo' | 'r' | 'o'
-const targets: ReadonlyArray<Target> = ['n0', 'n1', 'x', 't', 's', 'mix', 'nn', 'r.lo', 'r', 'o']
+/** A guard: `numericOf`'s predicate, whose shapes are counted as the guard's as well. */
+const guardOf = (random: Random, $: Paths): Predicate => {
+  const outer = drawn
+  drawn = guardDrawn
+  try {
+    return numericOf(random, $).predicate(1)
+  } finally {
+    drawn = outer
+    for (const shape of guardDrawn) outer.add(shape)
+  }
+}
+
+type Target = 'n0' | 'n1' | 'x' | 't' | 's' | 'mix' | 'nn' | 'r.lo' | 'r' | 'o' | typeof dotted
+const targets: ReadonlyArray<Target> = [
+  'n0',
+  'n1',
+  'x',
+  't',
+  's',
+  'mix',
+  'nn',
+  'r.lo',
+  'r',
+  'o',
+  dotted,
+]
 
 /** One write to `target`; a plain copy of another field is drawn as often as an expression. */
 const writeOf: WriteOf = (random, $, target, depth) => {
@@ -254,6 +360,9 @@ const writeOf: WriteOf = (random, $, target, depth) => {
       return Transition.set($.state.r.lo, number())
     case 'o':
       return Transition.set($.state.o, number())
+    case dotted:
+      mark(shapes.delimiterKey)
+      return Transition.set($.state[dotted], number())
     case 'nn':
       return Transition.set($.state.nn, random.random() < 0.2 ? Expr.lit(null) : number())
     case 't':
@@ -279,8 +388,9 @@ type WriteOf = (
 ) => Transition.WriteEquation<State, Input, unknown, NoSupplied>
 
 /** Constants of each type: each Schema of the pools above admits some of them and most refuse some. */
-const numberConstants = [0, 1, 2, 3, 5, 6, 7, 11, -1, 0.5, 1.5]
-const textConstants = ['', 'ab', 'abc', 'abcd']
+const [literalSet, , textLength, numberRange] = shapes.schemaRule.rules
+const numberConstants = [0, 1, 2, 3, 5, 6, 7, numberRange.breaks, -1, 0.5, 1.5]
+const textConstants = ['', 'ab', 'abc', 'abcd', literalSet.breaks, textLength.breaks]
 
 /**
  * A write of a constant, or of an `If` or a `Match` whose cases are
@@ -324,6 +434,9 @@ export const constantWriteOf: WriteOf = (random, $, target, depth) => {
       return Transition.set($.state.r.lo, number())
     case 'o':
       return Transition.set($.state.o, number())
+    case dotted:
+      mark(shapes.delimiterKey)
+      return Transition.set($.state[dotted], number())
     case 'nn':
       return Transition.set(
         $.state.nn,
@@ -358,21 +471,73 @@ export interface GeneratedTransition {
   readonly label: string
   /** Admitted states and inputs: every admitted value of each field, the rest drawn. */
   readonly runs: ReadonlyArray<readonly [State, Input]>
+  /** The shapes of row 78 it drew. */
+  readonly shapes: ReadonlySet<Shape>
+  /** The shapes its guard drew, the part `Transition.can` reads. */
+  readonly guardShapes: ReadonlySet<Shape>
 }
 
-const drawSchemas = ({ random, pick }: Random): StateSchemas => ({
-  n0: pick(numberSchemas),
-  n1: pick(numberSchemas),
-  x: pick(numberSchemas),
-  t: pick(textSchemas),
-  s: pick(textSchemas),
-  mix: pick(mixSchemas),
-  nn: pick(nullableSchemas),
-  r: pick(rangeSchemas),
-  r2: pick(rangeSchemas),
-  o: pick(optionalSchemas),
-  whole: random() < 0.25,
-})
+/** The constants a write may leave: a literal, and each literal arm of a conditional or a match. */
+const constantsOf = (node: Node.Node): ReadonlyArray<unknown> =>
+  Node.$match(node, {
+    Lit: ({ value }) => [value],
+    If: ({ then, otherwise }) => [...constantsOf(then), ...constantsOf(otherwise)],
+    Match: ({ cases, otherwise }) => [
+      ...cases.flatMap(([, arm]) => constantsOf(arm)),
+      ...Option.toArray(otherwise).flatMap(constantsOf),
+    ],
+    Path: () => [],
+    Call: () => [],
+    Opaque: () => [],
+    Rows: () => [],
+  })
+
+/** Marks the rule shape where a write may leave a constant its field's Schema refuses. */
+const markBrokenRules = (
+  chosen: StateSchemas,
+  transition: Transition.Transition<State, Input, never, NoSupplied>,
+): void => {
+  const fields = {
+    n0: chosen.n0,
+    n1: chosen.n1,
+    x: chosen.x,
+    t: chosen.t,
+    s: chosen.s,
+    o: chosen.o,
+  }
+  for (const write of transition.writes) {
+    const [key, ...rest] = write.target
+    const field = Object.entries(fields).find(([name]) => name === key)
+    if (field === undefined || rest.length > 0) continue
+    const admits = Schema.is(field[1].schema)
+    mark(
+      shapes.schemaRule,
+      constantsOf(write.value.node).some(value => !admits(value)),
+    )
+  }
+}
+
+const drawSchemas = ({ random, pick }: Random): StateSchemas => {
+  const past = random() < 0.1
+  const x = pick(past ? pastSafeSchemas : numberSchemas)
+  mark(shapes.pastSafeRange, past)
+  return {
+    n0: pick(numberSchemas),
+    n1: pick(numberSchemas),
+    x,
+    t: pick(textSchemas),
+    s: pick(sSchemas),
+    mix: pick(mixSchemas),
+    nn: pick(nullableSchemas),
+    r: pick(rangeSchemas),
+    r2: pick(rangeSchemas),
+    o: pick(optionalSchemas),
+    // Bounds the solver reads: a filter here would leave more of its answers unreplayed.
+    dotted: pick(numberSchemas.slice(0, 5)),
+    q: pick(numberSchemas.slice(0, 5)),
+    whole: random() < 0.25,
+  }
+}
 
 /** The values of a pool `schema` admits. */
 export const admitted = <A>(
@@ -415,14 +580,16 @@ const statesOf = (
   const pools = {
     n0: admitted(chosen.n0.schema, awkwardNumbers),
     n1: admitted(chosen.n1.schema, awkwardNumbers),
-    x: admitted(chosen.x.schema, awkwardNumbers),
-    t: admitted(chosen.t.schema, texts),
-    s: admitted(chosen.s.schema, texts),
+    x: admitted(chosen.x.schema, stateNumbers),
+    t: admitted(chosen.t.schema, stateTexts),
+    s: admitted(chosen.s.schema, stateTexts),
     mix: admitted(chosen.mix.schema, [...awkwardNumbers, ...texts]),
     nn: admitted(chosen.nn.schema, [null, ...awkwardNumbers]),
     r: admitted(chosen.r.schema, ranges),
     r2: admitted(chosen.r2.schema, ranges),
     o: admitted(chosen.o.schema, awkwardNumbers),
+    [dotted]: admitted(chosen.dotted.schema, awkwardNumbers),
+    p: admitted(chosen.q.schema, awkwardNumbers).map(q => ({ q })),
   }
   const draw = (): State => {
     const { o, ...rest } = {
@@ -436,15 +603,23 @@ const statesOf = (
       r: pick(pools.r),
       r2: pick(pools.r2),
       o: pick(pools.o),
+      [dotted]: pick(pools[dotted]),
+      p: pick(pools.p),
     }
     return random() < 0.3 ? rest : { ...rest, o }
   }
   const states: Array<State> = []
-  for (const key of ['n0', 'n1', 'x', 't', 's', 'mix', 'nn', 'r', 'r2', 'o'] as const) {
+  const keys = ['n0', 'n1', 'x', 't', 's', 'mix', 'nn', 'r', 'r2', 'o', dotted, 'p'] as const
+  for (const key of keys) {
     for (const value of pools[key]) states.push({ ...draw(), [key]: value })
   }
   for (let n = 0; n < extra; n++) states.push(draw())
-  return states.filter(Schema.is(stateSchema))
+  const kept = states.filter(Schema.is(stateSchema))
+  mark(
+    shapes.controlText,
+    kept.some(state => controls.includes(state.t) || controls.includes(state.s)),
+  )
+  return kept
 }
 
 /** `count` transitions drawn by `seed`, each with one or two writes (drawn by `writes`) and, mostly, a guard. */
@@ -456,6 +631,7 @@ export const generateTransitions = (
   const random = randomOf(seed)
   const { pick } = random
   return Array.from({ length: count }, (_, index) => {
+    const { taken, guards } = counting()
     const chosen = drawSchemas(random)
     const stateSchema = stateSchemaOf(chosen)
     const inputChoice = pick(inputSchemas)
@@ -469,9 +645,10 @@ export const generateTransitions = (
     const transition = Transition.make({
       state: stateSchema,
       input: inputSchema,
-      when: $ => (guarded ? numericOf(random, $).predicate(1) : Expr.lit(true)),
+      when: $ => (guarded ? guardOf(random, $) : Expr.lit(true)),
       apply: $ => written.map(target => writes(random, $, target, depth)),
     })
+    markBrokenRules(chosen, transition)
     const label = [
       `#${index}`,
       `state { ${describeSchemas(chosen)} }`,
@@ -486,6 +663,8 @@ export const generateTransitions = (
       transition,
       label,
       runs: runsOf(random, chosen, stateSchema, inputSchema, 20),
+      shapes: taken(),
+      guardShapes: guards(),
     }
   })
 }
@@ -568,6 +747,8 @@ export interface GeneratedMachine {
   readonly label: string
   /** States the state Schema admits: every admitted value of each field, the rest drawn. */
   readonly states: ReadonlyArray<State>
+  /** The shapes of row 78 it drew. */
+  readonly shapes: ReadonlySet<Shape>
 }
 
 /**
@@ -583,6 +764,7 @@ export const generateMachines = (
   const random = randomOf(seed)
   const { pick } = random
   return Array.from({ length: count }, (_, index) => {
+    const { taken } = counting()
     const chosen = drawSchemas(random)
     const stateSchema = stateSchemaOf(chosen)
     const arms = Array.from({ length: pick([2, 3, 4]) }, (_, n): GeneratedArm => {
@@ -598,9 +780,10 @@ export const generateMachines = (
       const transition = Transition.make({
         state: stateSchema,
         input: inputSchema,
-        when: $ => (guarded ? numericOf(random, $).predicate(1) : Expr.lit(true)),
+        when: $ => (guarded ? guardOf(random, $) : Expr.lit(true)),
         apply: $ => written.map(target => writes(random, $, target, depth)),
       })
+      markBrokenRules(chosen, transition)
       return { tag: `a${n}`, transition, inputSchema, inputs: inputsOf(inputSchema) }
     })
     const states = statesOf(random, chosen, stateSchema, 20)
@@ -621,7 +804,7 @@ export const generateMachines = (
         ),
       ]),
     ].join('\n')
-    return { index, stateSchema, machine, arms, label, states }
+    return { index, stateSchema, machine, arms, label, states, shapes: taken() }
   })
 }
 
