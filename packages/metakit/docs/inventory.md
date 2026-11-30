@@ -907,7 +907,7 @@ The reference itself is not in the table: `Expr.evaluate`, `Expr.evalResult`, `E
 | `/aggregates/sql` | `toSql` | SQL for a fold | `aggregates-review.test.ts` (hand-chosen row sets on SQLite and PGlite, compared with `evaluate`) | Partly: no generated rows |
 | `/operation/sql` | `renderPiece`, a lowering's call | SQL for a custom operation | `foreign.test.ts`; `Conformance.checkOperation` is the tool, run by an application on its own operations | Partly |
 | `/language/sql` | `sql` | the lowerings of a language | `t11-language-lowerings.test.ts`, `language.test.ts` | By hand |
-| `/graph/readiness` | `queryReadiness` | whether a residual query lowers | `graph.test.ts` | By hand |
+| `/graph/readiness` | `queryReadiness` | whether a residual query lowers | `readiness-conformance.test.ts` (seed 20261203, 2,000 generated queries over a row and parameters, some given: a ready residual reads only the row, lowers through `Sql.toWhere` and evaluates as the query on 30 rows; an unsupported one is refused by `Sql.toWhere`; each missing parameter is read and was not given, and every parameter read is named) | Held |
 
 ## Overlap evidence
 
