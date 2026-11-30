@@ -50,4 +50,15 @@ export default [
     ],
     tests: ['packages/remote/test/maintainedReduceJoin.test.ts'],
   },
+  {
+    name: 'joinKeeper keeps a bucket in arrival order (#707)',
+    edits: [
+      {
+        file: '../src/maintained/join.ts',
+        find: '      .sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity))\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/remote/test/maintainedReduceJoin.test.ts'],
+  },
 ]

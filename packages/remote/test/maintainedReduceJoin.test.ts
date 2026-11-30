@@ -109,12 +109,9 @@ describe('Maintained reduce folds, ReverseIndex joins, and differentials (Phase 
       const joined = Maintained.value(Data, m, list, joinDef).value
       expect(joined.forTarget('paid').length).toBe(expectedPaid.length)
       expect(joined.forTarget('unpaid').length).toBe(expectedUnpaid.length)
-      expect(
-        joined
-          .forTarget('paid')
-          .map(r => r.cents)
-          .sort((a, b) => a - b),
-      ).toEqual(expectedPaid.map(r => r.cents).sort((a, b) => a - b))
+      // A bucket lists its rows in the list's order, as grouping the list afresh does.
+      expect(joined.forTarget('paid')).toEqual(expectedPaid)
+      expect(joined.forTarget('unpaid')).toEqual(expectedUnpaid)
     }
 
     checkAll(model)
@@ -224,6 +221,25 @@ describe('Maintained reduce folds, ReverseIndex joins, and differentials (Phase 
     Maintained.value(Data, next, list, definition)
     return picks
   }
+
+  it('keeps a bucket in the list order after a row leaves and returns (#707)', () => {
+    const joinDef = Maintained.join<Row>(row => row.status)
+    const read = (m: Model) =>
+      Maintained.value(Data, m, list, joinDef)
+        .value.forTarget('paid')
+        .map(r => r.cents)
+    let model = loadedWith(3)
+    model = Data.reduce(
+      model,
+      answered({ i0: { status: 'paid' }, i1: { status: 'paid' }, i2: { status: 'unpaid' } }, 1),
+    )
+    const before = read(model)
+    expect(before).toHaveLength(2)
+    model = Data.reduce(model, answered({ i0: { status: 'unpaid' } }, 2))
+    expect(read(model)).toHaveLength(1)
+    model = Data.reduce(model, answered({ i0: { status: 'paid' } }, 3))
+    expect(read(model)).toEqual(before)
+  })
 
   it('updates invertible reduce(flagsXor) in O(1) without rescanning all rows on replace', () => {
     // Invertible xor reads only the changed row (before + after = 2); non-invertible or rescans all 20
