@@ -11,9 +11,11 @@ import { Bool, Eq, Expr, Num, Ord, Path, Str, Transition } from '@doeixd/metakit
 import type { NoSupplied, PathAccessor } from '@doeixd/metakit'
 import { checkOperation } from '@doeixd/metakit/conformance'
 import * as Machine from '@doeixd/metakit/machine'
+import { Text } from '@doeixd/metakit/domain'
 import * as Operation from '@doeixd/metakit/operation'
 import { Option, Schema } from 'effect'
 import { randomOf, Small, type Random } from './generateTransitions.js'
+import { shapes as row78, type Shape as Row78Shape } from './shapes.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const Flags = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0x7fff_ffff }))
@@ -167,11 +169,20 @@ export interface ListMachine {
   readonly label: string
   readonly states: ReadonlyArray<ListState>
   readonly inputs: ReadonlyArray<ListInput>
+  /** Row 78's shapes its arms drew. */
+  readonly row78: ReadonlySet<Row78Shape>
 }
 
 const ids = ['a', 'b', 'c']
-/** Texts an element's `w` is set to: one holds a NUL, which a later comparison of `w` refuses. */
-const wConstants = ['', 'ab', 'abc', 'a\u0000b']
+/**
+ * Texts an element's `w` is set to: one holds a NUL, which a later comparison
+ * of `w` refuses (row 78's shape `refusedReadBack`).
+ */
+const refusedReadBack: ReadonlyArray<string> = row78.refusedReadBack.values
+const wConstants = ['', 'ab', 'abc', refusedReadBack[0]!]
+
+/** Row 78's shapes the list machine being drawn holds; drawing is synchronous. */
+let drawn78 = new Set<Row78Shape>()
 const texts = ['', 'a', 'ab', 'b', 'abc', 'a\u0000b', '🚀']
 const numbers = [0, -0, 1, 2, 3, 7, -1, 0.5, MAX, -MAX]
 const integers = [0, 1, 2, 3, 7, -1, 0x7fff_ffff, MAX]
@@ -393,9 +404,26 @@ const steadyRowWriteOf = ({ random, pick }: Random, $: Paths, noted: Set<Shape>)
     'removeWhere',
     'removeByNumber',
     'removeByOption',
+    'readBack',
   ] as const)
   noted.add('constant')
   switch (way) {
+    case 'readBack': {
+      // A literal evaluation refuses to read back, set into the field the write selects by:
+      // its test, or its key. A second run reads it there.
+      drawn78.add(row78.refusedReadBack)
+      const written = Expr.lit(pick(refusedReadBack))
+      if (random() < 0.5) {
+        noted.add('patchWhere')
+        return Transition.patchWhere(
+          rows,
+          each => Eq.is(each.w, $.input.s),
+          () => ({ w: written }),
+        )
+      }
+      noted.add('patch')
+      return Transition.patch(rows, $.input.s, () => ({ w: written }), { key: each => each.w })
+    }
     case 'patchWhere':
       noted.add('patchWhere')
       // A negated `v` still below the bound is negated back; a `w` set to text with a NUL refuses the next comparison.
@@ -407,12 +435,16 @@ const steadyRowWriteOf = ({ random, pick }: Random, $: Paths, noted: Set<Shape>)
             each => Ord.lt(each.v, pick([5, 8])),
             each => ({ b: Bool.not(each.b) }),
           ),
-        () =>
-          Transition.patchWhere(
+        () => {
+          // The test reads `w`, which the write may set to text evaluation refuses to read back.
+          const written = pick(wConstants)
+          if (refusedReadBack.includes(written)) drawn78.add(row78.refusedReadBack)
+          return Transition.patchWhere(
             rows,
             each => Eq.equals(each.w, pick(['ab', 'abc'])),
-            () => ({ w: Expr.lit(pick(wConstants)) }),
-          ),
+            () => ({ w: Expr.lit(written) }),
+          )
+        },
       ])()
     case 'patchByText':
       noted.add('patch')
@@ -534,7 +566,8 @@ export const generateListMachines = (seed: number, count: number): ReadonlyArray
   return Array.from({ length: count }, (_, index) => {
     const { Row, State } = schemasOf(
       pick([Schema.Int, Small]),
-      pick([Schema.String, Long]),
+      // Text refuses a NUL, so a write's selection over it cannot refuse until a write puts one there.
+      pick<Schema.Codec<string>>([Schema.String, Long, Text.schema]),
       pick([Schema.Int, Schema.Finite]),
     )
     // Most arms of a machine write one or two fields, so the write rules meet often.
@@ -544,6 +577,8 @@ export const generateListMachines = (seed: number, count: number): ReadonlyArray
     // Of every three machines, one is unguarded combines of one total and one unguarded list
     // writes of the shapes whose rules turn on refusal, so their rules meet often.
     const kind = index % 3
+    drawn78 = new Set()
+    const held78: ReadonlySet<Row78Shape> = drawn78
     const own = Array.from({ length: pick([2, 3, 4]) }, (_, n): ListArm => {
       const noted = new Set<Shape>()
       if (kind === 1) {
@@ -610,6 +645,7 @@ export const generateListMachines = (seed: number, count: number): ReadonlyArray
       label,
       states: statesOf(random, State, 24),
       inputs: inputsOf(random, 12),
+      row78: held78,
     }
   })
 }

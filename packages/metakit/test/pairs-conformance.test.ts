@@ -34,6 +34,7 @@ import {
   type ListState,
   type Shape,
 } from './support/generatePairMachines.js'
+import { shapeCounts, shapes as row78 } from './support/shapes.js'
 
 const seed = 20261204
 const count = 400
@@ -370,6 +371,10 @@ describe('pair conformance over list writes, combine and Machine.each', { timeou
       }
     }
     expect(failures, report('Pairs.idempotent over list writes', failures)).toEqual([])
+    // Row 78's shapes the list machines draw; the others wait on a pair sweep that draws them.
+    const drawn = shapeCounts([row78.refusedReadBack])
+    for (const g of listMachines) drawn.drew(...g.row78)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
     // Every shape but `append` (which lists twice) is called idempotent somewhere; the commute sweep shows each called not.
     expect(
       shapes.filter(shape => shape !== 'append' && counts.get(shape)!.called === 0),

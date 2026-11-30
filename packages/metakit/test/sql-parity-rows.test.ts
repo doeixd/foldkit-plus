@@ -36,6 +36,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
+import { fieldsRead, shapeCounts, shapes } from './support/shapes.js'
 
 const Owner = Schema.Struct({ id: Schema.String })
 const Line = Schema.Struct({
@@ -1459,8 +1460,7 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
  * PGlite, and held to evaluation.
  */
 describe('generated terms over lists named like json_each, lists of lists and calendar days', () => {
-  const FIRST = -719_162
-  const LAST = 2_932_896
+  const [, FIRST, LAST] = shapes.calendarEnds.days
   const Sweep = Schema.Struct({
     id: Schema.String,
     grp: Schema.String,
@@ -1519,7 +1519,17 @@ describe('generated terms over lists named like json_each, lists of lists and ca
       LAST + 1,
       MAX,
     ]),
-    months: pick([null, 0, 1, -1, 12, -12, 119_987, -119_987, 119_988, 2 ** 31, -MAX]),
+    months: pick([
+      null,
+      0,
+      1,
+      -1,
+      12,
+      -12,
+      ...shapes.calendarEnds.months.slice(0, 3),
+      2 ** 31,
+      -MAX,
+    ]),
     r: 7,
   }))
   const groups = [...new Set(sweepRows.map(each => each.grp))].sort()
@@ -1856,6 +1866,35 @@ describe('generated terms over lists named like json_each, lists of lists and ca
         }),
       )
     }
+  })
+
+  /**
+   * Row 78's shapes this sweep draws: columns named as json_each names its
+   * own, a list of lists (rectangular, as Postgres stores one; the ragged and
+   * empty inner lists of the table it cannot hold), and days and months at the
+   * calendar's ends. The other shapes wait on a sweep of their own over SQL.
+   */
+  it("draws row 78's shapes into the terms and the rows they read", () => {
+    const drawn = shapeCounts([shapes.targetColumn, shapes.listOfLists, shapes.calendarEnds])
+    const names: ReadonlyArray<string> = shapes.targetColumn.names
+    const days: ReadonlyArray<number> = shapes.calendarEnds.days
+    const months: ReadonlyArray<number> = shapes.calendarEnds.months
+    for (const expr of selectedTerms) {
+      const read = fieldsRead(expr.node)
+      for (const row of sweepRows) {
+        if (read.some(field => names.includes(field))) drawn.drew(shapes.targetColumn)
+        if (read.includes('grid') && row.grid !== null && row.grid.length > 0) {
+          drawn.drew(shapes.listOfLists)
+        }
+        if (
+          (read.includes('day') && row.day !== null && days.includes(row.day)) ||
+          (read.includes('months') && row.months !== null && months.includes(row.months))
+        ) {
+          drawn.drew(shapes.calendarEnds)
+        }
+      }
+    }
+    expect(drawn.missing(), JSON.stringify(drawn.report())).toEqual([])
   })
 
   it('lowers most terms, and generates refused, null and answered ones of each kind', () => {

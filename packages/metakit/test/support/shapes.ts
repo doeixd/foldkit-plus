@@ -3,9 +3,27 @@
  * (`shapes` in `conformanceSamples.ts`), so the test fails when a shape
  * that applies to its reader was drawn zero times on its seed.
  */
+import { Option } from 'effect'
+import { Node } from '@doeixd/metakit'
 import { shapes, type Shape } from '../../src/conformanceSamples.js'
 
 export { shapes, type Shape }
+
+/** The last segment of each path `node` reads, outside a fold: the fields a term reads. */
+export const fieldsRead = (node: Node.Node): ReadonlyArray<string> =>
+  Node.$match(node, {
+    Lit: () => [],
+    Path: ({ segments }) => segments.slice(-1),
+    Call: ({ args }) => args.flatMap(fieldsRead),
+    If: ({ cond, then, otherwise }) => [cond, then, otherwise].flatMap(fieldsRead),
+    Match: ({ on, cases, otherwise }) => [
+      ...fieldsRead(on),
+      ...cases.flatMap(([, arm]) => fieldsRead(arm)),
+      ...Option.toArray(otherwise).flatMap(fieldsRead),
+    ],
+    Opaque: () => [],
+    Rows: () => [],
+  })
 
 export const shapeCounts = (applies: ReadonlyArray<Shape>) => {
   const counts = new Map<Shape, number>()
