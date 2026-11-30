@@ -170,30 +170,31 @@ const kindOf = (label: string): ReadonlyArray<string> => {
 }
 
 /**
- * Disagreements the sweep found and that stand, each with what tells its
- * failures apart. Each has an `it.fails` below, which passes once it is fixed.
+ * Disagreements the sweep found and the lowerings now settle (#694), each with
+ * what tells its failures apart, so a return names its cause.
  */
-const disagreements: ReadonlyArray<
+const settled: ReadonlyArray<
   readonly [name: string, test: (failure: Conformance.OpFailure) => boolean]
 > = [
   [
     // `eq.is(1, true)`: evaluation says false; SQLite holds true as 1 and says true, and
-    // Postgres raises "operator does not exist: bigint = boolean". The lowering does not
-    // refuse operands of different kinds.
+    // Postgres raises "operator does not exist: bigint = boolean". The lowering refuses
+    // operands of different kinds.
     'operands of different kinds compared in SQL',
     failure =>
       (failure.reader === 'postgres' || failure.reader === 'sqlite') &&
       new Set(failure.operands.flatMap(kindOf)).size > 1,
   ],
   [
-    // `null.isNull(1)` with every operand a literal: Postgres cannot type a lone `$1`.
+    // `null.isNull(1)` with every operand a literal: Postgres cannot type a lone `$1`, so
+    // the lowering casts each literal by its kind.
     'a call over literals alone in Postgres',
     failure =>
       failure.reader === 'postgres' && failure.claim.includes('could not determine data type'),
   ],
   [
     // `time.addMonths(-(2^53-1), null)`: evaluation gives null; Postgres casts the day to
-    // `integer` first and raises "integer out of range".
+    // `integer` and raises "integer out of range" unless null decides first.
     'a day past int4 beside a null month count in Postgres',
     failure =>
       failure.op === 'time.addMonths' &&
@@ -201,9 +202,6 @@ const disagreements: ReadonlyArray<
       failure.claim.includes('integer out of range'),
   ],
 ]
-
-const known = (failure: Conformance.OpFailure): boolean =>
-  disagreements.some(([, test]) => test(failure))
 
 describe('metakit/conformance: the SQL lowerings and the solver answer as evaluation does', () => {
   let pg: PGlite
@@ -239,11 +237,11 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
   it.each(Object.keys(coreOps))('%s', id => {
     const report = byOp.get(id)
     if (report === undefined) throw new Error(`no report for ${id}`)
-    expect(report.failures.filter(failure => !known(failure)).slice(0, 5)).toEqual([])
+    expect(report.failures.slice(0, 5)).toEqual([])
     expect(report.seed).toBe(1)
   })
 
-  it.fails.each(disagreements)('no longer finds %s', (_, test) => {
+  it.each(settled)('finds no %s', (_, test) => {
     expect(failures.filter(test)).toEqual([])
   })
 
