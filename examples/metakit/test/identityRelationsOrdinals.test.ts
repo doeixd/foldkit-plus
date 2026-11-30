@@ -24,17 +24,22 @@ describe('Domain.Id: branded, NUL-free entity identifiers', () => {
     expect(() => Schema.decodeUnknownSync(UserId)('org_alice')).toThrow()
     expect(() => Schema.decodeUnknownSync(UserId)('usr_')).toThrow()
     expect(() => Schema.decodeUnknownSync(UserId)('usr_a\u0000b')).toThrow()
-    expect(() => Id.value('User', '')).toThrow()
+    expect(() => Id.value(UserId, '')).toThrow()
+    // the prefix and the lengths are the identifier's definition, not only emptiness
+    expect(() => Id.value(UserId, 'org_alice')).toThrow(/must start with "usr_"/)
+    expect(() => Id.value(UserId, 'usr_')).toThrow()
+    expect(() => Id.value(UserId, `usr_${'x'.repeat(40)}`)).toThrow(/length of at most 32/)
+    expect(() => Id.value(UserId, 'usr_a\u0000b')).toThrow()
 
     const Doc = Schema.Struct({ authorId: UserId, orgId: OrgId })
     const $ = Path.from(Doc)
 
     // Type safety: UserId and OrgId are distinct branded types
-    const sameUser = Eq.is($.authorId, Id.value('User', 'usr_alice'))
+    const sameUser = Eq.is($.authorId, Id.value(UserId, 'usr_alice'))
     expect(
       Expr.evaluate(sameUser, {
-        authorId: Id.value('User', 'usr_alice'),
-        orgId: Id.value('Org', 'org_1'),
+        authorId: Id.value(UserId, 'usr_alice'),
+        orgId: Id.value(OrgId, 'org_1'),
       }),
     ).toBe(true)
 

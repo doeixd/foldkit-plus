@@ -16,6 +16,7 @@ import {
   type Caller,
   Message,
   type Model,
+  Usd,
   auditWindow,
   update,
 } from './bankApp.js'
@@ -41,7 +42,7 @@ const definition = BankAgent.make({
   }),
 })
 
-const usd = (cents: number) => Money.minor('USD', cents)
+const usd = (cents: number) => Money.minor(Usd, cents)
 
 const bank = (account: Account, caller: Caller = { canPay: true }) => {
   let model: Model = { account }

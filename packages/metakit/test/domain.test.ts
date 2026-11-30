@@ -17,8 +17,8 @@ const Wallet = Schema.Struct({
 }).pipe(
   Expr.refine($ =>
     Expr.all(
-      Money.gte($.balance, Money.minor('USD', 0)),
-      Money.gte($.reserved, Money.minor('USD', 0)),
+      Money.gte($.balance, Money.minor(Usd, 0)),
+      Money.gte($.reserved, Money.minor(Usd, 0)),
       Money.lte($.reserved, $.balance),
     ),
   ),
@@ -27,7 +27,7 @@ const Wallet = Schema.Struct({
 const DebitWallet = Transition.make({
   state: Wallet,
   input: Schema.Struct({
-    amount: Usd.pipe(Expr.refine($ => Money.gt($, Money.minor('USD', 0)))),
+    amount: Usd.pipe(Expr.refine($ => Money.gt($, Money.minor(Usd, 0)))),
   }),
   when: ({ state, input }) => Money.lte(input.amount, Money.sub(state.balance, state.reserved)),
   apply: ({ state, input }) => [
@@ -66,12 +66,12 @@ afterAll(async () => {
 describe('metakit/domain', () => {
   it('Money: proves Wallet debit in Tier 3 Zone without Z3 and exposes domain metadata', () => {
     expect(Domain.domainOf(Usd)).toEqual(Option.some({ kind: 'money', currency: 'USD', scale: 2 }))
-    const PositiveUsd = Usd.pipe(Expr.refine($ => Money.gt($, Money.minor('USD', 0))))
+    const PositiveUsd = Usd.pipe(Expr.refine($ => Money.gt($, Money.minor(Usd, 0))))
     expect(Domain.domainOf(PositiveUsd)).toEqual(
       Option.some({ kind: 'money', currency: 'USD', scale: 2 }),
     )
-    expect(Money.format(Money.minor('USD', 1250), 'USD', { scale: 2 })).toBe('12.50 USD')
-    expect(() => Money.minor('USD', 12.5)).toThrow(/integer/)
+    expect(Money.format(Usd, Money.minor(Usd, 1250))).toBe('12.50 USD')
+    expect(() => Money.minor(Usd, 12.5)).toThrow(/integer/)
     expect(() => Money.make('USD', { scale: -1 })).toThrow(/scale/)
     expect(() => Money.make('')).toThrow(/currency/)
 

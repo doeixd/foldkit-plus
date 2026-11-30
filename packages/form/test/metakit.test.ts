@@ -12,7 +12,7 @@ import { Form } from '../src/index.js'
 import { Declared } from '../src/metakit.js'
 
 const Usd = Money.make('USD')
-const PositiveUsd = Usd.pipe(Expr.refine($ => Money.gt($, Money.minor('USD', 0))))
+const PositiveUsd = Usd.pipe(Expr.refine($ => Money.gt($, Money.minor(Usd, 0))))
 
 const Booking = Schema.Struct({
   amount: PositiveUsd,
@@ -115,7 +115,7 @@ describe('Controls for domain types', () => {
 
   it('shows a filled value as the control writes it', () => {
     const filled = BookingForm.fill(BookingForm.initial, {
-      amount: Money.minor('USD', 1250),
+      amount: Money.minor(Usd, 1250),
       arrives: CalendarDay.parseIsoUnsafe('2026-03-01'),
     }).model
     expect(filled.fields.amount.value).toBe('12.50')
@@ -139,7 +139,7 @@ describe('Whether a transition would go through now', () => {
     inputs: Declared.inputs(WithdrawInput),
   })
   const withdraw = () => Declared.of(WithdrawForm)
-  const open = { balance: Money.minor('USD', 10000), frozen: false }
+  const open = { balance: Money.minor(Usd, 10000), frozen: false }
   const typed = (amount: string) =>
     WithdrawForm.bundle.update(
       WithdrawForm.initial,

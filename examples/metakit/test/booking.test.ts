@@ -11,6 +11,7 @@ import {
   CancellationPolicy,
   Reservation,
   RoomReservations,
+  Usd,
   popularRoom,
   roomAvailableFor,
 } from '../src/booking/index.js'
@@ -166,7 +167,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
 
     // In-memory evaluation of Relation.any via typed Relation.withRows agrees with SQL
     const roomWithBooking = Relation.withRows(
-      { id: 'r1', roomNumber: 101, nightlyRate: Money.minor('USD', 20000), active: true },
+      { id: 'r1', roomNumber: 101, nightlyRate: Money.minor(Usd, 20000), active: true },
       RoomReservations,
       [
         {

@@ -1,8 +1,10 @@
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr } from '@doeixd/metakit'
-import { CalendarDay, Decimal, Money } from '@doeixd/metakit/domain'
+import { CalendarDay, Decimal, Id, Money } from '@doeixd/metakit/domain'
 import * as Sql from '@doeixd/metakit/sql'
+
+const Usd = Money.make('USD')
 
 /** A small seeded generator (mulberry32), so a failing case reproduces. */
 const seeded = (seed: number) => {
@@ -76,8 +78,10 @@ describe('Decimal and Money: scale, range and one formatter', () => {
   it('formats at the scale the value carries', () => {
     expect(Decimal.format(Decimal.units(12345, 4), { scale: 4 })).toBe('1.2345')
     expect(Decimal.format(Decimal.units(-5, 3), { scale: 3 })).toBe('-0.005')
-    expect(Money.format(Money.minor('USD', 12345, 3), 'USD', { scale: 3 })).toBe('12.345 USD')
-    expect(Money.format(Money.minor('JPY', -500, 0), 'JPY', { scale: 0 })).toBe('-500 JPY')
+    const Usd3 = Money.make('USD', { scale: 3 })
+    const Jpy = Money.make('JPY', { scale: 0 })
+    expect(Money.format(Usd3, Money.minor(Usd3, 12345))).toBe('12.345 USD')
+    expect(Money.format(Jpy, Money.minor(Jpy, -500))).toBe('-500 JPY')
   })
 
   it('refuses to format a value that is not a safe integer', () => {
@@ -89,7 +93,7 @@ describe('Decimal and Money: scale, range and one formatter', () => {
 
   it('refuses unsafe integers where a value is made or rounded', () => {
     expect(() => Decimal.units(1e20)).toThrow(/safe integer/)
-    expect(() => Money.minor('USD', 1e20)).toThrow(/safe integer/)
+    expect(() => Money.minor(Usd, 1e20)).toThrow(/safe integer/)
     expect(() => Decimal.roundHalfEven(1e20, 3)).toThrow(/safe integer/)
     expect(() => Decimal.roundHalfEven(10, 1e20)).toThrow(/safe integer/)
     expect(Decimal.roundHalfEven(Number.MAX_SAFE_INTEGER, 2)).toBe(4_503_599_627_370_496)
@@ -98,22 +102,20 @@ describe('Decimal and Money: scale, range and one formatter', () => {
 
   it('formats money in integers, as Decimal does, where float division drifts', () => {
     const amount = 6_033_887_241_795_942
-    expect(Money.format(Money.minor('USD', amount, 1), 'USD', { scale: 1 })).toBe(
-      '603388724179594.2 USD',
-    )
+    const Usd1 = Money.make('USD', { scale: 1 })
+    expect(Money.format(Usd1, Money.minor(Usd1, amount))).toBe('603388724179594.2 USD')
     expect(Decimal.format(Decimal.units(amount, 1), { scale: 1 })).toBe('603388724179594.2')
-    expect(Money.parse('USD', '603388724179594.2', { scale: 1 })).toEqual(
-      Result.succeed(Money.minor('USD', amount, 1)),
+    expect(Money.parse(Usd1, '603388724179594.2')).toEqual(
+      Result.succeed(Money.minor(Usd1, amount)),
     )
   })
 
   it('gives Money and Decimal the same operation set', () => {
-    const Usd = Money.make('USD')
     const Dec = Decimal.make({ scale: 2 })
     const Pair = Schema.Struct({ a: Usd, b: Usd, x: Dec, y: Dec })
     const row = {
-      a: Money.minor('USD', 500),
-      b: Money.minor('USD', 700),
+      a: Money.minor(Usd, 500),
+      b: Money.minor(Usd, 700),
       x: Decimal.units(-3, 2),
       y: Decimal.units(4, 2),
     }
@@ -125,6 +127,54 @@ describe('Decimal and Money: scale, range and one formatter', () => {
     expect(run(Expr.in({ row: Pair }, ({ row: r }) => Money.max(r.a, r.b)))).toBe(700)
     expect(run(Expr.in({ row: Pair }, ({ row: r }) => Decimal.min(r.x, r.y)))).toBe(-3)
     expect(run(Expr.in({ row: Pair }, ({ row: r }) => Decimal.max(r.x, r.y)))).toBe(4)
+  })
+})
+
+describe('Money.minor, parse and format read the Schema', () => {
+  it('takes the scale and the currency from the annotation, repeating nothing', () => {
+    const Eur3 = Money.make('EUR', { scale: 3 })
+    expect(Money.format(Eur3, Money.minor(Eur3, 1500))).toBe('1.500 EUR')
+    expect(Money.parse(Eur3, '1.5')).toEqual(Result.succeed(1500))
+    expect(Result.isFailure(Money.parse(Usd, '1.234'))).toBe(true)
+    expect(Money.format(Usd, Money.parse(Usd, '12.50').pipe(Result.getOrThrow))).toBe('12.50 USD')
+  })
+
+  it('keeps the annotation through a refinement', () => {
+    const Positive = Usd.pipe(Expr.refine($ => Money.gt($, Money.minor(Usd, 0))))
+    expect(Money.format(Positive, Money.minor(Positive, 1250))).toBe('12.50 USD')
+    // the amount is not checked against the refinement
+    expect(Money.minor(Positive, -5)).toBe(-5)
+  })
+
+  it('throws for a Schema that is not a Money Schema', () => {
+    // @ts-expect-error an Int Schema carries no MoneyValue
+    expect(() => Money.minor(Schema.Int, 1)).toThrow(/Money.make Schema/)
+    // @ts-expect-error an Int Schema carries no MoneyValue
+    expect(() => Money.parse(Schema.Int, '1.00')).toThrow(/Money.make Schema/)
+    // @ts-expect-error an Int Schema carries no MoneyValue
+    expect(() => Money.format(Schema.Int, 1)).toThrow(/Money.make Schema/)
+  })
+})
+
+describe('Id.value checks against the whole Schema', () => {
+  const UserId = Id.make('User', { prefix: 'usr_', maxLength: 8 })
+
+  it('refuses what Id.make refuses: the prefix, the lengths and a NUL', () => {
+    expect(Id.value(UserId, 'usr_1')).toBe('usr_1')
+    expect(() => Id.value(UserId, 'org_1')).toThrow(/must start with "usr_"/)
+    expect(() => Id.value(UserId, 'usr_')).toThrow(/length of at least 5/)
+    expect(() => Id.value(UserId, 'usr_12345')).toThrow(/length of at most 8/)
+    expect(() => Id.value(UserId, 'usr_\u0000')).toThrow(/NUL/)
+    expect(() => Id.value(UserId, '')).toThrow()
+  })
+
+  it('agrees with decoding the Schema for any raw string', () => {
+    for (const raw of ['', 'usr_', 'usr_a', 'usr_abcd', 'usr_abcde', 'x', 'usr_a\u0000']) {
+      const decoded = Result.try(() => Schema.decodeUnknownSync(UserId)(raw))
+      expect(Result.isSuccess(Result.try(() => Id.value(UserId, raw)))).toBe(
+        Result.isSuccess(decoded),
+      )
+    }
   })
 })
 
@@ -224,20 +274,19 @@ describe('Decimal.mul and Money.mul: exact half-even products', () => {
   })
 
   it('multiplies money by a decimal rate into the same currency and scale', () => {
-    const Usd = Money.make('USD')
     const Bill = Schema.Struct({ net: Usd, vat: Decimal.make({ scale: 3 }) })
     const Vat = Expr.in({ row: Bill }, ({ row }) => Money.mul(row.net, row.vat, { rateScale: 3 }))
     // 12.35 USD * 0.200 = 2.470; 0.25 USD * 0.050 = 0.0125 -> 0.01 (half-even)
     expect(
-      Expr.eval(Vat, { row: { net: Money.minor('USD', 1235), vat: Decimal.units(200, 3) } }),
+      Expr.eval(Vat, { row: { net: Money.minor(Usd, 1235), vat: Decimal.units(200, 3) } }),
     ).toBe(247)
-    expect(
-      Expr.eval(Vat, { row: { net: Money.minor('USD', 25), vat: Decimal.units(50, 3) } }),
-    ).toBe(1)
+    expect(Expr.eval(Vat, { row: { net: Money.minor(Usd, 25), vat: Decimal.units(50, 3) } })).toBe(
+      1,
+    )
     expect(
       Result.isFailure(
         Expr.evalResult(Vat, {
-          row: { net: Money.minor('USD', Number.MAX_SAFE_INTEGER), vat: Decimal.units(2000, 3) },
+          row: { net: Money.minor(Usd, Number.MAX_SAFE_INTEGER), vat: Decimal.units(2000, 3) },
         }),
       ),
     ).toBe(true)

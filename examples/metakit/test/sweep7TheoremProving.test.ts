@@ -80,7 +80,7 @@ describe('Bug-Hunting Sweep 7: Theorem Proving & Formal Verification', () => {
         ),
       apply: ({ state, input }) => [
         Transition.set(state.a, Money.sub(state.a, input.amount)),
-        Transition.set(state.b, Money.add(state.b, Money.sub(input.amount, Money.minor('USD', 1)))),
+        Transition.set(state.b, Money.add(state.b, Money.sub(input.amount, Money.minor(Usd, 1)))),
       ],
     })
     const leakyProof = await Effect.runPromise(Prove.transition(Ledger, LeakyTransfer))

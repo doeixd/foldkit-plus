@@ -23,18 +23,18 @@ const Invoice = Schema.Struct({
 
 const totalExpr = Expr.in({ row: Invoice }, ({ row }) => Money.sub(row.subtotal, row.discount))
 const total = Expr.eval(totalExpr, {
-  row: { subtotal: Money.minor('USD', 25_00), discount: Money.minor('USD', 5_00) },
+  row: { subtotal: Money.minor(Usd, 25_00), discount: Money.minor(Usd, 5_00) },
 })
-const text = Money.format(total, 'USD', { scale: 2 })
+const text = Money.format(Usd, total)
 // total -> 2000 (typed as MoneyValue<'USD', 2>), text -> '20.00 USD'
 
 const tax = Decimal.roundHalfEven(150, 100) // 2 (banker's rounding)
 void tax
 ```
 
-What happened: `Money.minor('USD', 25_00)` builds 25.00 USD as the integer 2500, `Money.sub` took one amount from the other as integers, and `Money.format` wrote 2000 back as `'20.00 USD'`. `Decimal.roundHalfEven(150, 100)` rounds 150 / 100 = 1.5 to the even neighbour, 2.
+What happened: `Money.minor(Usd, 25_00)` builds 25.00 USD as the integer 2500, `Money.sub` took one amount from the other as integers, and `Money.format` wrote 2000 back as `'20.00 USD'`. `Decimal.roundHalfEven(150, 100)` rounds 150 / 100 = 1.5 to the even neighbour, 2.
 
-Passing a `Money.make('EUR')` field to `Money.sub` alongside a `USD` field is a TypeScript error, and so is formatting an amount at a scale other than its own: `Decimal.format(value, { scale })` and `Money.format(amount, code, { scale })` take the scale the value's type carries. `Money.minor`, `Decimal.units`, `parse` and `roundHalfEven` refuse anything that is not a safe integer (beyond ±(2^53 - 1) units a JavaScript number is no longer exact), and `format` throws on one.
+Passing a `Money.make('EUR')` field to `Money.sub` alongside a `USD` field is a TypeScript error, and so is formatting an amount under the Schema of another currency or scale. `Money.minor(money, amount)`, `Money.parse(money, text)` and `Money.format(money, amount)` take the `Money.make` Schema first and read the currency and the scale from it, so you state neither again (a currency code string is a type error, and a Schema that is not a `Money.make` one throws); `Decimal.format(value, { scale })` takes the scale the value's type carries. `Money.minor`, `Decimal.units`, `parse` and `roundHalfEven` refuse anything that is not a safe integer (beyond ±(2^53 - 1) units a JavaScript number is no longer exact), and `format` throws on one.
 
 ### Multiplying two amounts
 
@@ -44,7 +44,7 @@ Passing a `Money.make('EUR')` field to `Money.sub` alongside a `USD` field is a 
 const Line = Schema.Struct({ net: Usd, vat: Decimal.make({ scale: 3 }) })
 const vatExpr = Expr.in({ row: Line }, ({ row }) => Money.mul(row.net, row.vat, { rateScale: 3 }))
 const vat = Expr.eval(vatExpr, {
-  row: { net: Money.minor('USD', 12_35), vat: Decimal.units(200, 3) },
+  row: { net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) },
 })
 // vat -> 247 (2.47 USD: 12.35 x 0.200)
 ```
@@ -53,7 +53,7 @@ Both build one core operation, `num.mulScaled` (`Num.mulScaled(left, right, { sh
 
 | Reader | What it does with a decimal product |
 | --- | --- |
-| `Expr.eval`, `Expr.judge` and partial evaluation | Exact, as above. `Expr.judge` answers `Unknown` for a product it refuses. |
+| `Expr.eval`, `Expr.judge` and partial evaluation | Exact, as above. `Expr.judge` answers `False` for a product it refuses, the refusal as its witness. |
 | `@doeixd/metakit/sql` and `@doeixd/metakit/drizzle` (SQLite and Postgres) | Integer arithmetic only: an exact half goes to the even neighbour on both, and the answer is `NULL` where evaluation refuses. Postgres forms the product as `numeric`, which cannot overflow, and SQLite carries an overflowing product on as a float that lands past the bound, so neither raises nor returns a wrong number. A column that is not known to be an integer (a `Schema.Finite` field, say) is refused by name; use a `Schema.Int`, `Decimal` or `Money` field. |
 | The interval and zone checker (`Abstract`) | Bounds the result from the operands' intervals, rounding each end half-even. It says a product has a value only where the operands are integers and the product stays in range, so a rule over unbounded operands is not proved. |
 | The Z3 prover (`@doeixd/metakit/prove`) | Exact over integers, with the solver's `div` and `mod`. A product of two unbounded fields is non-linear, so the solver may give up and answer `Unknown`; an operand that is not an integer sort is `Unknown`. |
@@ -63,7 +63,7 @@ Both build one core operation, `num.mulScaled` (`Num.mulScaled(left, right, { sh
 import * as Rows from '@doeixd/metakit/aggregates'
 
 const totalVat = Rows.sum(Line, $ => Money.mul($.net, $.vat, { rateScale: 3 }))
-totalVat.evaluate([{ net: Money.minor('USD', 12_35), vat: Decimal.units(200, 3) }])
+totalVat.evaluate([{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }])
 // 247
 ```
 

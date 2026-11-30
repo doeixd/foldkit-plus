@@ -204,9 +204,10 @@ describe('sum keeps exact deltas by reading only integers', () => {
   })
 
   it('accepts Int, Money and Decimal fields and integer arithmetic over them', () => {
+    const Usd = Money.make('USD')
     const Line = Schema.Struct({
       qty: Schema.Int,
-      net: Money.make('USD'),
+      net: Usd,
       weight: Decimal.make({ scale: 3 }),
       flag: Schema.Boolean,
       size: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
@@ -214,7 +215,7 @@ describe('sum keeps exact deltas by reading only integers', () => {
     const totalNet = Rows.sum(Line, $ => Money.mulInt($.net, $.qty))
     const row = {
       qty: 3,
-      net: Money.minor('USD', 250),
+      net: Money.minor(Usd, 250),
       weight: Decimal.units(1500, 3),
       flag: true,
       size: null,

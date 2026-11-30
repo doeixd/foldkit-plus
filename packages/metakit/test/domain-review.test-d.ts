@@ -10,13 +10,22 @@ Decimal.format(Decimal.units(12345, 4), { scale: 2 })
 // @ts-expect-error the scale is required
 Decimal.format(Decimal.units(12345, 4))
 
-Money.format(Money.minor('USD', 12345, 3), 'USD', { scale: 3 })
-// @ts-expect-error a scale-3 amount cannot be formatted at scale 2
-Money.format(Money.minor('USD', 12345, 3), 'USD', { scale: 2 })
-// @ts-expect-error the scale is required
-Money.format(Money.minor('USD', 12345, 3), 'USD')
-// @ts-expect-error a USD amount cannot be formatted as EUR
-Money.format(Money.minor('USD', 12345), 'EUR', { scale: 2 })
+// The currency and the scale come from the Schema; nothing is repeated.
+const Usd = Money.make('USD')
+const Eur = Money.make('EUR')
+const Usd3 = Money.make('USD', { scale: 3 })
+const usd3: Money.MoneyValue<'USD', 3> = Money.minor(Usd3, 12345)
+Money.format(Usd3, usd3)
+// @ts-expect-error a scale-3 amount cannot be formatted under a scale-2 Schema
+Money.format(Usd, usd3)
+// @ts-expect-error a EUR amount cannot be formatted under USD
+Money.format(Usd, Money.minor(Eur, 1))
+// @ts-expect-error a currency code is not the Schema
+Money.format('USD', Money.minor(Usd, 1))
+// @ts-expect-error a currency code is not the Schema
+Money.minor('USD', 1)
+// @ts-expect-error a currency code is not the Schema
+Money.parse('USD', '1.00')
 
 const Line = Schema.Struct({
   price: Decimal.make({ scale: 2 }),
@@ -62,11 +71,11 @@ Expr.in({ row: Line }, ({ row }) =>
 )
 
 // A sum keeps the contribution's type: a sum of USD is USD, and so are its deltas.
-const Ledger = Schema.Struct({ net: Money.make('USD'), note: Schema.String })
+const Ledger = Schema.Struct({ net: Usd, note: Schema.String })
 const total = Rows.sum(Ledger, $ => $.net)
 const identity: Money.MoneyValue<'USD', 2> = total.identity
 const delta: Money.MoneyValue<'USD', 2> = total.insertDelta({
-  net: Money.minor('USD', 1),
+  net: Money.minor(Usd, 1),
   note: '',
 })
 void identity

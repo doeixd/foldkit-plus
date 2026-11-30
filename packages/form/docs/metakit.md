@@ -31,7 +31,7 @@ const Usd = Money.make('USD')
 const WithdrawInput = Schema.Struct({
   amount: Usd.pipe(
     Expr.refine($ =>
-      Expr.all(Money.gt($, Money.minor('USD', 0)), Money.lte($, Money.minor('USD', 1_000_000))),
+      Expr.all(Money.gt($, Money.minor(Usd, 0)), Money.lte($, Money.minor(Usd, 1_000_000))),
     ),
   ),
 })
@@ -138,7 +138,7 @@ const Withdraw = Transition.make({
 })
 const { can } = Declared.of(WithdrawForm)
 
-const verdict = can(WithdrawForm.initial, Withdraw, { balance: Money.minor('USD', 10_000), frozen: false })
+const verdict = can(WithdrawForm.initial, Withdraw, { balance: Money.minor(Usd, 10_000), frozen: false })
 Verdict.isFalse(verdict) // false: no amount is typed yet, so the verdict is Unknown, not False
 ```
 

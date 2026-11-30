@@ -40,6 +40,7 @@ const answer: Decimal.DecimalValue<2> = total.evaluate([])
 void answer
 
 // The same, for an amount and a rate, as `domain-types.md` writes it.
-const Bill = Schema.Struct({ net: Money.make('USD'), vat: Decimal.make({ scale: 3 }) })
+const Usd = Money.make('USD')
+const Bill = Schema.Struct({ net: Usd, vat: Decimal.make({ scale: 3 }) })
 const totalVat = Rows.sum(Bill, $ => Money.mul($.net, $.vat, { rateScale: 3 }))
-totalVat.evaluate([{ net: Money.minor('USD', 12_35), vat: Decimal.units(200, 3) }])
+totalVat.evaluate([{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }])

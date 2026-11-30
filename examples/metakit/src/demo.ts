@@ -95,8 +95,8 @@ export const runDemo = async () => {
   // 1. Runtime state machine + affordances + incremental aggregate
   const initial: Account = {
     id: 'acct_1',
-    balance: Money.minor('USD', 50_000),
-    reserved: Money.minor('USD', 10_000),
+    balance: Money.minor(Usd, 50_000),
+    reserved: Money.minor(Usd, 10_000),
     status: 'open',
     tier: 'pro',
     openedOn: CalendarDay.parseIsoUnsafe('2026-01-15'),
@@ -105,7 +105,7 @@ export const runDemo = async () => {
 
   const [afterWithdraw, emitted] = AccountMachine.update(initial, {
     _tag: 'Withdraw',
-    input: { amount: Money.minor('USD', 15_000) },
+    input: { amount: Money.minor(Usd, 15_000) },
   })
   const openAffordances = Machine.affordances(AccountMachine, afterWithdraw)
   const [afterFreeze] = AccountMachine.update(afterWithdraw, { _tag: 'Freeze', input: {} })
@@ -151,7 +151,7 @@ export const runDemo = async () => {
   const matchingRows = await db.select().from(accountsTable).where(openHighWhere)
 
   const updateSet = Result.getOrThrow(
-    Drizzle.toUpdate(Withdraw, { amount: Money.minor('USD', 15_000) }, accountsTable),
+    Drizzle.toUpdate(Withdraw, { amount: Money.minor(Usd, 15_000) }, accountsTable),
   )
   await db
     .update(accountsTable)

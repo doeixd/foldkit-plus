@@ -433,7 +433,7 @@ import { Eq, Expr, Transition, Verdict } from '@doeixd/metakit'
 import { Money } from '@doeixd/metakit/domain'
 
 const Usd = Money.make('USD')
-const Input = Schema.Struct({ amount: Usd.pipe(Expr.refine($ => Money.gt($, Money.minor('USD', 0)))) })
+const Input = Schema.Struct({ amount: Usd.pipe(Expr.refine($ => Money.gt($, Money.minor(Usd, 0)))) })
 const Withdraw = Transition.make({
   state: Schema.Struct({ balance: Usd, frozen: Schema.Boolean }),
   input: Input,
@@ -444,7 +444,7 @@ const WithdrawForm = Form.make('Withdraw', Form.input(Input), { inputs: Declared
 const { constraints, can } = Declared.of(WithdrawForm)
 
 constraints.amount.attributes // min Some('0.01'), step Some('0.01'), type Some('number'): Options
-const refused = Verdict.isFalse(can(WithdrawForm.initial, Withdraw, { balance: Money.minor('USD', 5000), frozen: false }))
+const refused = Verdict.isFalse(can(WithdrawForm.initial, Withdraw, { balance: Money.minor(Usd, 5000), frozen: false }))
 ```
 
 - `constraints[key]` is `Inspect.fieldSpecs`' reading (bounds, `literals`,

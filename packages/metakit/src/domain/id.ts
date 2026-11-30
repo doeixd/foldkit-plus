@@ -61,13 +61,8 @@ export const make = <const Entity extends string>(
   return base.check(filter) as Schema.Codec<IdValue<Entity>, string>
 }
 
-/** Construct a branded `IdValue<Entity>`, throwing if empty or holding a NUL character. */
-export const value = <const Entity extends string>(
-  entity: Entity,
+/** Construct a branded `IdValue<Entity>`, throwing the Schema's message if `raw` breaks its prefix, lengths or NUL rule. */
+export const value = <Entity extends string>(
+  id: Schema.Codec<IdValue<Entity>, string>,
   raw: string,
-): IdValue<Entity> => {
-  if (raw.length === 0 || raw.includes('\u0000')) {
-    throw new Error(`[metakit] Id.value(${entity}): id must be non-empty and NUL-free`)
-  }
-  return raw as IdValue<Entity>
-}
+): IdValue<Entity> => Schema.decodeUnknownSync(id)(raw)

@@ -29,7 +29,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     .ensures(({ params, result }) => Expr.all(Num.lte(result, params.price), Num.gte(result, 0)))
 
   it('evaluates directly via run(), validates contracts via runChecked(), and composes symbolically', () => {
-    expect(applyDiscount.run({ price: Money.minor('USD', 2500), pct: 10 })).toBe(2250)
+    expect(applyDiscount.run({ price: Money.minor(Usd, 2500), pct: 10 })).toBe(2250)
     expect(applyDiscount.runChecked({ price: 2500, pct: 10 })).toEqual(Result.succeed(2250))
 
     // Schema failure -> phase: 'params'
@@ -56,7 +56,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     const expr = lineTotal({ line: $cart.item, pct: $cart.discount })
     expect(
       Expr.evaluate(expr, {
-        item: { qty: 3, unitPrice: Money.minor('USD', 1000) },
+        item: { qty: 3, unitPrice: Money.minor(Usd, 1000) },
         discount: 20,
       }),
     ).toBe(2400)
@@ -65,7 +65,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     const pre = applyDiscount.precondition({ price: $cart.item.unitPrice, pct: $cart.discount })
     expect(
       Expr.evaluate(pre, {
-        item: { qty: 1, unitPrice: Money.minor('USD', 500) },
+        item: { qty: 1, unitPrice: Money.minor(Usd, 500) },
         discount: 10,
       }),
     ).toBe(true)
@@ -91,7 +91,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     const where = Result.getOrThrow(
       Sql.toWhere(isAffordable, {
         dialect: 'postgres',
-        env: { budget: { max: Money.minor('USD', 1000) } },
+        env: { budget: { max: Money.minor(Usd, 1000) } },
       }),
     )
     const rows = await db.query<{ id: string }>(

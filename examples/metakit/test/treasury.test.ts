@@ -20,9 +20,10 @@ import {
   ReleaseHold,
   TreasuryAccount,
   TreasuryMachine,
+  Usd,
 } from '../src/treasury/index.js'
 
-const usd = (cents: number) => Money.minor('USD', cents)
+const usd = (cents: number) => Money.minor(Usd, cents)
 const rate4 = (units: number) => Decimal.units(units, 4)
 
 describe('Example 1: Treasury & FX Settlement Ledger', () => {

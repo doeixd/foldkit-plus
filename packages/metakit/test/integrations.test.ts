@@ -231,12 +231,13 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
 describe('Phase 4: metakit/inspect (Forms & Agent JSON Schema)', () => {
   it('extracts field specs, Expr.refine bounds, domain metadata, and JSON Schema', () => {
     const OrderStatus = OrderedEnum.make(['draft', 'paid'] as const)
+    const Usd = Money.make('USD')
     const Invoice = Schema.Struct({
-      amount: Money.make('USD'),
+      amount: Usd,
       dueDate: CalendarDay.schema,
       status: OrderStatus.schema,
       memo: Schema.NullOr(Schema.String),
-    }).pipe(Expr.refine($ => Money.gte($.amount, Money.minor('USD', 0))))
+    }).pipe(Expr.refine($ => Money.gte($.amount, Money.minor(Usd, 0))))
 
     const specs = Inspect.fieldSpecs(Invoice)
     const amountSpec = specs.find(s => s.name === 'amount')!

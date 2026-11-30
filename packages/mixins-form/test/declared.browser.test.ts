@@ -12,7 +12,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { DeclaredView } from '../src/declared.js'
 import { FormView } from '../src/index.js'
-import { declared, stay, Stay, type StayMessage, type StayModel } from './declaredFixture.js'
+import { declared, stay, Stay, type StayMessage, type StayModel, Usd } from './declaredFixture.js'
 
 let model: StayModel = Stay.initial
 
@@ -75,7 +75,7 @@ it('reads an amount typed as 12.50 as 1250 whole cents, and refuses one with a c
     expect([deposit.min, deposit.max, deposit.step]).toEqual(['0.01', '10000.00', '0.01'])
 
     await userEvent.fill(deposit, '12.50')
-    await vi.waitFor(() => expect(Stay.partial(model).deposit).toBe(Money.minor('USD', 1250)))
+    await vi.waitFor(() => expect(Stay.partial(model).deposit).toBe(Money.minor(Usd, 1250)))
 
     await userEvent.fill(deposit, '12.345')
     await vi.waitFor(() => expect(model.fields.deposit.value).toBe('12.345'))

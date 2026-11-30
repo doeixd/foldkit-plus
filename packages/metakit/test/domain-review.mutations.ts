@@ -7,6 +7,7 @@ const calendarDay = '../src/domain/calendarDay.ts'
 const fixed = '../src/domain/fixed.ts'
 const decimal = '../src/domain/decimal.ts'
 const money = '../src/domain/money.ts'
+const id = '../src/domain/id.ts'
 const mulScaled = '../src/ops/mulScaled.ts'
 const aggregates = '../src/aggregates.ts'
 const aggregatesSql = '../src/aggregatesSql.ts'
@@ -93,8 +94,8 @@ export default [
   mutation(
     'Money.format divides in floating point',
     money,
-    "`${Fixed.formatUnits(amount, options.scale, 'Money.format')} ${code}`",
-    '`${(amount / 10 ** options.scale).toFixed(options.scale)} ${code}`',
+    "`${Fixed.formatUnits(amount, scale, 'Money.format')} ${code}`",
+    '`${(amount / 10 ** scale).toFixed(scale)} ${code}`',
     domainTests,
   ),
   // 5. One operation set
@@ -250,4 +251,40 @@ export default [
     survives:
       'pnpm mutate edits the module in memory, and the test walks the imports of the source on disk; checked by hand by adding the import to the file',
   },
+  // 9. Money and Id read their Schema
+  mutation(
+    'Id.value checks emptiness only, not the prefix or the lengths',
+    id,
+    'Schema.decodeUnknownSync(id)(raw)',
+    '(raw.length === 0 ? Schema.decodeUnknownSync(id)(raw) : (raw as IdValue<Entity>))',
+    domainTests,
+  ),
+  mutation(
+    'Money.parse reads a fixed scale of 2 and not the Schema',
+    money,
+    "Fixed.parseUnits(text, moneyOf(money, 'Money.parse').scale)",
+    "Fixed.parseUnits(text, (moneyOf(money, 'Money.parse'), 2))",
+    domainTests,
+  ),
+  mutation(
+    'Money.format uses a fixed scale of 2 and not the Schema',
+    money,
+    "const { currency: code, scale } = moneyOf(money, 'Money.format')",
+    "const { currency: code } = moneyOf(money, 'Money.format'); const scale = 2",
+    domainTests,
+  ),
+  mutation(
+    'Money.format prints USD whatever the Schema says',
+    money,
+    "const { currency: code, scale } = moneyOf(money, 'Money.format')",
+    "const { scale } = moneyOf(money, 'Money.format'); const code = 'USD'",
+    domainTests,
+  ),
+  mutation(
+    'Money.minor accepts a Schema that carries no money annotation',
+    money,
+    "  moneyOf(money, 'Money.minor')\n",
+    '',
+    domainTests,
+  ),
 ]

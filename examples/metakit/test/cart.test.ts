@@ -13,11 +13,12 @@ import {
   RemoveItem,
   SetQuantity,
   UpgradeTier,
+  Usd,
   qualifiesForFreeShipping,
   type CartState,
 } from '../src/cart/index.js'
 
-const usd = (cents: number) => Money.minor('USD', cents)
+const usd = (cents: number) => Money.minor(Usd, cents)
 
 describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
   it('runs list transitions with stepObserved and OrderedEnum tier upgrades', () => {
