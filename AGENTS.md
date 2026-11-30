@@ -54,7 +54,7 @@ Usage costs the maintainer money. Pick the cheapest model that can do the job we
 - **Sonnet** for ordinary implementation and investigation: a feature inside one package with a clear design; a test or a budget; a bug hunt with a reproduction; a bundle or layout investigation; a refresh of a skill reference.
 - **The default (most capable) model** for: deciding a published API's shape; security-sensitive code (authorization, identity, the wire, CSRF, caching across principals); changes spanning several packages' contracts; design notes; independent reviews.
 
-A low-stakes subagent still follows every rule here. Its brief carries the git rules (shared worktree, explicit-path commits, the temp-index recipe, the never list), the checks to run, and what it must not touch. Subagents push and report; they do not wait for or run CI. The coordinating session checks CI and closes issues.
+A low-stakes subagent still follows every rule here. Its brief carries the git rules (shared worktree, explicit-path commits, the temp-index recipe, the never list), the checks to run, and what it must not touch. Subagents push and report; they do not wait for or run CI. The coordinating session checks CI and closes issues. A subagent that commits runs its gating check in the commit's own command (`pnpm exec tsc -b <project> && … && git commit …`) and quotes the check's last lines in its report; a report without them is an unchecked commit, and the coordinator runs the check.
 
 Run subagents in parallel only on disjoint files, and say in each brief what the others are editing. Never let two of them run Wrangler (or anything that refreshes the Cloudflare login) at once.
 
@@ -71,6 +71,7 @@ On 2026-11-18 the agents of one long effort spent most of their time waiting on 
 - **One agent looks, the builders build.** Screenshots at four sizes and the Jev review, done by every builder for every widget, were most of the waiting. Builders write the browser test of what they claim; one review agent at the end of a batch takes the screenshots and runs Jev over the batch's diff. Ask a builder for screenshots only when the task is the look.
 - **Size the checks to the risk.** A docs or example change needs its snippet compiled and nothing else. A published API change needs the type tests and Jev. Do not paste one maximal check list into every brief.
 - **Let it work while a command runs.** Where memory allows, run a long command in the background and write the next piece; say so in the brief, and say when the machine is too full for it (then: one heavy command at a time, in the foreground).
+- **Wait on a command that returns, never on a notification.** On 2026-11-30 background agents sat for hours on a monitor event that never came. Check a background task with a command that returns (its exit, the file it writes, `gh run view`) at a time you set, and say in the brief what to do when the check finds nothing: report and stop. The coordinator treats its agents the same way: one silent past its expected time gets a status check, not more waiting.
 - **No worktrees and no branches** (see "Git in the shared tree"): never a default in a brief.
 
 ## Reviewing a bout of work

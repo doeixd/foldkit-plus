@@ -12,6 +12,8 @@ Read before changing a dependency or lockfile, a publish or release step, a CI j
   Fixing the 30s install failure revealed a `tags:check` failure the red main had masked for days. After a CI repair watch a full run to green.
 - **A runner a job starves loses its log, not only its job.**
   PR #564's fourth test shard ran the Foldkit ports' 19-page bundle build beside the browser and workerd tests; the runner "lost communication with the server", the job hung 48 minutes and GitHub kept no log (only the check run's annotations, `gh api …/check-runs/<id>/annotations`, said why). Production builds run in their own `builds` job (`buildTests`) and every job has a `timeout-minutes`.
+- **A push cancels the pull request's running CI, so a stream of pushes gets no verdict.**
+  `ci.yml` cancels a pull request's run in progress when a newer push arrives: on `ui-polish` 155 of 200 runs were cancelled and 6 passed, and a day of commits after `8ad49af47` (2026-11-29) had no green run while typecheck, a unit shard and the builds were red (`fbf780a58`). When you need a verdict, hold every push (agents keep committing) until the head commit's run finishes, read it with `gh run view <id>`, and fix red before pushing anything else. A cancelled run and a green run of an older commit are not a verdict.
 
 ## Dependencies and lockfile
 
