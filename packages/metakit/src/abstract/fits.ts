@@ -93,16 +93,19 @@ export function fits(
     // The prover bounds a fold's value but not its type, so neither shows it fits.
     Rows: ({ fold: { id: fold } }) =>
       this.gap(`the value of rows.${fold} is not bounded in Tier 3`, `rows.${fold}`),
+    // Each branch is asked even where the condition may have no value, so a fact of the Schema
+    // a branch does not show is recorded in `gaps`: the solver reads it no better, and would
+    // prove past it (an input that may be infinite, written to a finite field in one branch).
     If: branch => {
-      if (!acceptsNull && !this.hasValue(branch.cond)) return this.unvalued(branch.cond)
       const taken = this.clone()
       taken.assume(branch.cond)
       const skipped = this.clone()
       skipped.refute(branch.cond)
-      return agree([
+      const branches = agree([
         ...(taken.propagate() ? [taken.fits(branch.then, info)] : []),
         ...(skipped.propagate() ? [skipped.fits(branch.otherwise, info)] : []),
       ])
+      return !acceptsNull && !this.hasValue(branch.cond) ? this.unvalued(branch.cond) : branches
     },
     Match: match => {
       if (!acceptsNull && Option.isNone(match.otherwise) && !this.hasValue(match.on)) {

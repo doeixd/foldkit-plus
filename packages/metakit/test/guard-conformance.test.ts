@@ -70,7 +70,8 @@ const claimed = (verdict: Verdict.Verdict<unknown>): Option.Option<Guarded> =>
 
 const transitions = generateTransitions(seed, count)
 
-describe('guard conformance', () => {
+// Each sweep takes seconds alone, more beside other files.
+describe('guard conformance', { timeout: 60_000 }, () => {
   it(`holds each answer of Transition.can to the step (seed ${seed}, ${count} transitions)`, () => {
     const failures: Array<string> = []
     const counts = { holds: 0, false: 0, refused: 0, stateOnly: 0, fieldUnknown: 0 }

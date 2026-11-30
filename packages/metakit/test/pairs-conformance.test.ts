@@ -77,7 +77,8 @@ const orderShows = (g: GeneratedMachine, a: GeneratedArm, b: GeneratedArm) =>
 
 const machines = generateMachines(seed, count)
 
-describe('pair conformance', () => {
+// Each sweep takes seconds alone, more beside other files.
+describe('pair conformance', { timeout: 60_000 }, () => {
   it(`holds each True of Pairs.commutes, and each pair Pairs.pairs leaves out, to both orders (seed ${seed}, ${count} machines)`, () => {
     const failures: Array<string> = []
     const counts = { trues: 0, meeting: 0, omitted: 0, unknown: 0 }

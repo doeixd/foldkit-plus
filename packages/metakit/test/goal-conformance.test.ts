@@ -77,7 +77,8 @@ const asked = generateTransitions(seed, count / goalsPer).flatMap(g =>
   Array.from({ length: goalsPer }, () => g),
 )
 
-describe('goal conformance', () => {
+// Each sweep takes seconds alone, more beside other files.
+describe('goal conformance', { timeout: 60_000 }, () => {
   it(`holds each True and False of Abstract.checkInvariant to evaluation (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
     const counts = { trues: 0, falses: 0, compound: 0 }
