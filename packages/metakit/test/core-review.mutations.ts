@@ -12,7 +12,7 @@ const laws = '../src/ops/laws.ts'
 const partial = '../src/ops/partial.ts'
 const judge = '../src/ops/judge.ts'
 const bool = '../src/ops/bool.ts'
-const num = '../src/ops/num.ts'
+const num = '../src/ops/arith.ts'
 const ord = '../src/ops/ord.ts'
 
 const check = '../src/abstract/check.ts'

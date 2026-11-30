@@ -12,9 +12,10 @@
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
-import { notFinite } from './nonFinite.js'
+import { addOp, mulOp, negOp, subOp } from './arith.js'
 import * as Ord from './ord.js'
 
+export { addOp, mulOp, negOp, subOp }
 export { gt, gte, gtOp, gteOp, lt, lte, ltOp, lteOp } from './ord.js'
 export { isShift, mulScaled, mulScaledOp, roundHalfEvenBig } from './mulScaled.js'
 export {
@@ -30,67 +31,6 @@ export {
   type OnZero,
   type RoundingMode,
 } from './divRem.js'
-
-const MAX = Number.MAX_SAFE_INTEGER
-
-const arithmetic =
-  (id: Node.CoreOpId, compute: (a: number, b: number) => number) =>
-  (args: ReadonlyArray<unknown>): unknown => {
-    const other = args.find(arg => typeof arg !== 'number')
-    if (other !== undefined) return Node.illTyped(id, 'a number', other)
-    // Every double past ±(2^53−1) is an integer a double may already have rounded.
-    const unsafe = (args as ReadonlyArray<number>).find(arg => Math.abs(arg) > MAX)
-    if (unsafe !== undefined) {
-      return new Node.Refusal({
-        reason: 'unsafe-integer',
-        at: id,
-        detail: `the operand ${unsafe} is past ±(2^53−1)`,
-      })
-    }
-    // Operands within ±(2^53−1) give a finite result: the largest product is about 8e31.
-    const result = compute(args[0] as number, args[1] as number)
-    if (Number.isInteger(result) && !Number.isSafeInteger(result)) {
-      return new Node.Refusal({
-        reason: 'unsafe-integer',
-        at: id,
-        detail: `the result of ${args.join(', ')} is past ±(2^53−1)`,
-      })
-    }
-    // -0 is a double's accident, not an integer SQL can hold.
-    return result === 0 ? 0 : result
-  }
-
-export const addOp: Node.Op<'num.add'> = {
-  id: 'num.add',
-  returns: 'number',
-  nulls: 'strict',
-  refuses: notFinite('num.add'),
-  evaluate: arithmetic('num.add', (a, b) => a + b),
-}
-
-export const subOp: Node.Op<'num.sub'> = {
-  id: 'num.sub',
-  returns: 'number',
-  nulls: 'strict',
-  refuses: notFinite('num.sub'),
-  evaluate: arithmetic('num.sub', (a, b) => a - b),
-}
-
-export const mulOp: Node.Op<'num.mul'> = {
-  id: 'num.mul',
-  returns: 'number',
-  nulls: 'strict',
-  refuses: notFinite('num.mul'),
-  evaluate: arithmetic('num.mul', (a, b) => a * b),
-}
-
-export const negOp: Node.Op<'num.neg'> = {
-  id: 'num.neg',
-  returns: 'number',
-  nulls: 'strict',
-  refuses: notFinite('num.neg'),
-  evaluate: arithmetic('num.neg', a => -a),
-}
 
 export const add = <L extends Ord.NullableNumber, R extends Ord.NullableNumber>(
   left: L,

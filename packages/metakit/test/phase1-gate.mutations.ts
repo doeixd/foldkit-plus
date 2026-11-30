@@ -76,7 +76,7 @@ const unsafeOperands = [
   mutation(
     [...gateTests, 'packages/entity/test/phase1Gate.test.ts'],
     'arithmetic takes an operand past the safe range',
-    '../src/ops/num.ts',
+    '../src/ops/arith.ts',
     'if (unsafe !== undefined) {',
     'if (false) {',
   ),

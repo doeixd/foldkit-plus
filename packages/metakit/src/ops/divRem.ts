@@ -11,7 +11,7 @@ import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
 import { notFinite } from './nonFinite.js'
-import { mulOp } from './num.js'
+import { mulOp } from './arith.js'
 import type { NullableNumber } from './ord.js'
 
 /** Explicit rounding mode for integer/decimal division and conversions. */

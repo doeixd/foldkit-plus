@@ -27,7 +27,7 @@ export default [
     name: 'only integer operands trigger the safe result check',
     edits: [
       {
-        file: '../src/ops/num.ts',
+        file: '../src/ops/arith.ts',
         find: 'Number.isInteger(result) && !Number.isSafeInteger(result)',
         replace: 'args.every(Number.isSafeInteger) && !Number.isSafeInteger(result)',
       },
