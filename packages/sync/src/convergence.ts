@@ -51,7 +51,7 @@ export interface Convergence<Tag extends string = string> {
 }
 
 /** The tag of `arm`, checked by identity to be one of `machine.transitions`. */
-const tagOf = <Tag extends string>(
+const armTag = <Tag extends string>(
   machine: { readonly transitions: Readonly<Record<string, unknown>> },
   arm: { readonly name: Tag },
 ): Tag => {
@@ -82,7 +82,7 @@ export const convergence = <
   options?: Expr.ReaderOptions,
 ): Convergence<Arm['name']> => {
   type Tag = Arm['name']
-  const unique = [...new Set(durableArms.map(arm => tagOf(machine, arm)))]
+  const unique = [...new Set(durableArms.map(arm => armTag(machine, arm)))]
   const durable = new Set<string>(unique)
   return {
     pairs: Pairs.pairs(machine, options)

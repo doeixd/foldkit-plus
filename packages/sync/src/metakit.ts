@@ -7,7 +7,8 @@ import { Option, Result, Schema } from 'effect'
 import { Bool, Expr, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { fromMachine } from './machine.js'
-import { messageTag, tagOf, type DeclaredTransition, type Law } from './make.js'
+import { type DeclaredTransition, type Law } from './make.js'
+import { messageTag, tagOf } from './messageTags.js'
 
 export { fromMachine }
 // Named, not on `SyncDeclared`: a page that reads `SyncDeclared` keeps none of the walk tooling.

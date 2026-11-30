@@ -7,7 +7,8 @@
 import { Option, Predicate, Result } from 'effect'
 import { Path, Transition } from '@doeixd/metakit'
 import type { InputOf, Machine } from '@doeixd/metakit/machine'
-import { messageTag, tagOf, type DeclaredTransition } from './make.js'
+import { type DeclaredTransition } from './make.js'
+import { messageTag, tagOf } from './messageTags.js'
 
 type AnyTransition<Root> = Transition.Transition<Root, unknown, unknown, unknown>
 
