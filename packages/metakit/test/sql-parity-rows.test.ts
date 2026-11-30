@@ -1492,10 +1492,11 @@ describe('generated terms over lists named like json_each, lists of lists and ca
     parent: pick([null, [], [2, 2], [null], [1, 3]]),
     path: pick([null, [], ['a', null], ['text'], ['b', '$[0]']]),
     type: pick([null, [], [true], [false, null], [true, false]]),
-    // Rectangular, as Postgres holds them, and no empty inner list, which it keeps as `{}`.
+    // Two empty lists, which Postgres keeps as `{}`: it refuses to count them, SQLite counts 2.
     grid: pick([
       null,
       [],
+      [[], []],
       [[1, null]],
       [
         [1, null],
@@ -1863,7 +1864,8 @@ describe('generated terms over lists named like json_each, lists of lists and ca
       const lowered = selectedTerms.filter(expr =>
         Result.isSuccess(Sql.toValue(expr, { dialect, rowPrefix: s })),
       )
-      expect(lowered.length, dialect).toBeGreaterThanOrEqual(45)
+      // Postgres refuses the terms that count a list of lists.
+      expect(lowered.length, dialect).toBeGreaterThanOrEqual(dialect === 'postgres' ? 40 : 45)
       const steps = transitions.filter(transition =>
         Result.isSuccess(Sql.toUpdate('sweep', transition, {}, { dialect })),
       )
@@ -1898,6 +1900,22 @@ describe('generated terms over lists named like json_each, lists of lists and ca
     expect(refusedAt(Time.startOfMonth(s.day), [LAST + 1, MAX])).toBe(true)
     expect(refusedAt(Time.addMonths(s.day, s.months), [FIRST, FIRST + 1])).toBe(true)
     expect(refusedAt(Time.addMonths(s.day, s.months), [LAST, LAST - 1, LAST - 31])).toBe(true)
+    // A list of lists is counted on SQLite and refused on Postgres, which drops its empty lists.
+    for (const expr of [Arr.count(s.grid), Arr.isEmpty(s.grid)]) {
+      expect(
+        Result.isSuccess(Sql.toValue(expr, { dialect: 'sqlite', rowPrefix: s })),
+        'sqlite',
+      ).toBe(true)
+      expect(
+        Result.isFailure(Sql.toValue(expr, { dialect: 'postgres', rowPrefix: s })),
+        'postgres',
+      ).toBe(true)
+    }
+    expect(
+      sweepRows.some(
+        row => row.grid !== null && row.grid.length === 2 && row.grid[0]!.length === 0,
+      ),
+    ).toBe(true)
     // Lists whose cells outnumber them, and needles json_each's columns answer otherwise.
     expect(sweepRows.some(row => row.grid !== null && row.grid.length === 2)).toBe(true)
     expect(

@@ -64,7 +64,8 @@ const cells: ReadonlyArray<Cell> = [
   // A month past the calendar's last.
   { id: 'c', value: 0, key: 'a', json: [0], type: ['text'], grid: [], day: LAST, months: 1, r: 7 },
   { id: 'd', ...lists, day: 0, months: null, r: 7 },
-  { id: 'e', ...lists, day: LAST + 1, months: 0, r: 7 },
+  // Two empty lists: Postgres stores them as `{}`, which counts none.
+  { id: 'e', ...lists, grid: [[], []], day: LAST + 1, months: 0, r: 7 },
   // A count past Postgres's `integer`.
   { id: 'f', ...lists, day: 15, months: 2 ** 31, r: 7 },
   // 0001-02-01 back to the first day, and 9999-11-30 on to 9999-12-30: both answer.
@@ -194,23 +195,41 @@ describe('list membership reads the row, not the columns of json_each', () => {
 })
 
 describe('a list of lists counts its lists, not their cells', () => {
-  it.each(dialects)('%s', async dialect => {
+  it('SQLite, which holds a list as JSON', async () => {
     const exprs: ReadonlyArray<Term> = [
       Arr.count(row.grid),
       Arr.isEmpty(row.grid),
       Arr.count(row.json),
     ]
     for (const expr of exprs) {
-      const { found, expected } = await selected(dialect, expr)
+      const { found, expected } = await selected('sqlite', expr)
       expect(found, Expr.show(expr)).toEqual(expected)
     }
   })
 
-  it('holds lists whose cells outnumber them', () => {
-    expect(listed.map(cell => Expr.eval(Arr.count(row.grid), { row: cell }))).toEqual([
+  it('Postgres counts a list of cells, and refuses a list of lists, which it stores without its empty lists', async () => {
+    const { found, expected } = await selected('postgres', Arr.count(row.json))
+    expect(found).toEqual(expected)
+    const refused: ReadonlyArray<Term> = [Arr.count(row.grid), Arr.isEmpty(row.grid)]
+    for (const expr of refused) {
+      const lowered = Sql.toValue(expr, { dialect: 'postgres' })
+      expect(Result.isFailure(lowered), Expr.show(expr)).toBe(true)
+      if (Result.isFailure(lowered)) {
+        expect(lowered.failure.reason).toContain('Postgres arrays drop empty inner lists')
+      }
+    }
+  })
+
+  it('holds lists whose cells outnumber them, and two empty lists', () => {
+    expect(cells.map(cell => Expr.eval(Arr.count(row.grid), { row: cell }))).toEqual([
       2,
       1,
       0,
+      null,
+      2,
+      null,
+      null,
+      null,
       null,
     ])
   })

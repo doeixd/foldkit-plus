@@ -23,17 +23,6 @@ export default [
     tests,
   },
   {
-    name: "Postgres's list length counts every cell of a list of lists",
-    edits: [
-      {
-        file: '../src/sqlBuilders.ts',
-        find: 'COALESCE(array_length(${list}, 1), 0)',
-        replace: 'cardinality(${list})',
-      },
-    ],
-    tests,
-  },
-  {
     name: "Postgres's list length reads a null list as empty",
     edits: [
       {
@@ -129,6 +118,17 @@ export default [
         file: '../src/sqlRefusal.ts',
         find: "...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),\n  ]\n  const outside",
         replace: ']\n  const outside',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Postgres counts a list of lists instead of refusing it',
+    edits: [
+      {
+        file: '../src/sqlOperators.ts',
+        find: "ctx.dialect === 'postgres' && holdsLists(list)",
+        replace: 'false',
       },
     ],
     tests,

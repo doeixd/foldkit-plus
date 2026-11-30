@@ -14,8 +14,10 @@ import {
   noFractionBesideInteger,
   flipObserve,
   type InternalLowerer,
+  type LoweringContext,
+  type SqlUnsupportedError,
 } from './sqlPieces.js'
-import { isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
+import { holdsLists, isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
 import { absorb, kindsOf, sameKind } from './sqlRefusal.js'
 import {
   both,
@@ -57,6 +59,18 @@ const literalLength = (node: Node.Node): Option.Option<number> =>
   Node.$is('Lit')(node) && Array.isArray(node.value)
     ? Option.some(node.value.length)
     : Option.none()
+
+/** A list a length is asked of: on Postgres not a list of lists, which it stores without its empty lists. */
+const listOfCells = (
+  id: Node.CoreOpId,
+  list: Node.Node,
+  ctx: LoweringContext,
+): Result.Result<void, SqlUnsupportedError> =>
+  ctx.dialect === 'postgres' && holdsLists(list)
+    ? unsupported(
+        `${id}: Postgres arrays drop empty inner lists (a list of empty lists is stored as {}), so the length of a list of lists is not what evaluation gives; use SQLite or a list of cells`,
+      )
+    : Result.succeed(undefined)
 
 /** A comparison of operands that must be of one kind, as `sameKind` holds them. */
 const oneKind =
@@ -459,12 +473,18 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'arr.count': (args, ctx) =>
     Option.match(literalLength(args[0]!), {
       onSome: length => literal(length),
-      onNone: () => one(args, ctx, a => arrayLength(ctx.dialect, a)),
+      onNone: () =>
+        Result.flatMap(listOfCells('arr.count', args[0]!, ctx), () =>
+          one(args, ctx, a => arrayLength(ctx.dialect, a)),
+        ),
     }),
   'arr.isEmpty': (args, ctx) =>
     Option.match(literalLength(args[0]!), {
       onSome: length => literal(length === 0),
-      onNone: () => one(args, ctx, a => q`(${arrayLength(ctx.dialect, a)} = 0)`),
+      onNone: () =>
+        Result.flatMap(listOfCells('arr.isEmpty', args[0]!, ctx), () =>
+          one(args, ctx, a => q`(${arrayLength(ctx.dialect, a)} = 0)`),
+        ),
     }),
   'arr.has': oneKind('arr.has', (args, ctx) =>
     both(args, ctx, (list, value) => {

@@ -173,17 +173,6 @@ export default [
     tests,
   },
   {
-    name: "Postgres's list length counts every cell of a list of lists",
-    edits: [
-      {
-        file: '../src/sqlBuilders.ts',
-        find: 'COALESCE(array_length(${list}, 1), 0)',
-        replace: 'cardinality(${list})',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'startOfMonth answers a day outside the calendar',
     edits: [
       {

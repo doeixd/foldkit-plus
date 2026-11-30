@@ -383,6 +383,19 @@ export const elementKind = (node: Node.Node): OperandKind => {
   )
 }
 
+/** Whether `node` is a column whose Schema is a list whose elements are lists. */
+export const holdsLists = (node: Node.Node): boolean =>
+  Node.$is('Path')(node) &&
+  Option.exists(node.ast, ast =>
+    present(ast)
+      .filter(SchemaAST.isArrays)
+      .some(member =>
+        [...member.elements, ...member.rest].some(element =>
+          present(element).some(SchemaAST.isArrays),
+        ),
+      ),
+  )
+
 type NeedleKind = 'boolean' | 'number' | 'text' | 'unknown'
 
 export const needleKind = (node: Node.Node): NeedleKind =>
