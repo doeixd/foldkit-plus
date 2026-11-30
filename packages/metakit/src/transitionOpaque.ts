@@ -77,7 +77,13 @@ export const opaque = <
   readonly emits?: (
     env: TransitionPaths<S['Type'], I['Type'], Path.EnvOf<Sup>>,
   ) => ReadonlyArray<Emitted<TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>, E>>
-}): Transition<S['Type'], I['Type'], E, Path.EnvOf<Sup>> => {
+}): Transition<
+  S['Type'],
+  I['Type'],
+  E,
+  Path.EnvOf<Sup>,
+  I['DecodingServices'] | I['EncodingServices']
+> => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   const env = pathsOf(config.state, config.input, config.supplied ?? ({} as Sup))
   const writePaths = config.writes(env).map(path => ({
@@ -123,11 +129,24 @@ export const opaque = <
     return after
   }
   return Object.assign(
-    Object.create(transitionProto) as Transition<S['Type'], I['Type'], never, Path.EnvOf<Sup>>,
+    Object.create(transitionProto) as Transition<
+      S['Type'],
+      I['Type'],
+      never,
+      Path.EnvOf<Sup>,
+      I['DecodingServices'] | I['EncodingServices']
+    >,
     {
       _tag: 'Transition' as const,
       stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
-      inputSchema: Option.some(config.input as Schema.Codec<I['Type'], unknown, unknown, unknown>),
+      inputSchema: Option.some(
+        config.input as Schema.Codec<
+          I['Type'],
+          unknown,
+          I['DecodingServices'] | I['EncodingServices'],
+          I['DecodingServices'] | I['EncodingServices']
+        >,
+      ),
       suppliedSchema: Option.some(
         // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
         Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<

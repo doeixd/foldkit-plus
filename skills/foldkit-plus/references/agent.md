@@ -253,6 +253,7 @@ const Bank = BankAgent.make({
 - False means hidden from MCP `tools/list` and unregistered from WebMCP; Agent Native and the A2A card keep listing it and refuse the call.
 - A tool given `authorize` has no `available`: it is always listed and its whole guard runs after `authorize`, so a caller `authorize` refuses sees the same list and the same `AgentAuthorizationError` whatever the state.
 - `update` must apply the same transition for that Message (`machine.update(model.account, { _tag, input })`), or the tool checks a rule `update` does not run.
+- Every transition's input Schema must decode with no services, since `expose` provides none: a machine with one whose input needs a service does not compile at `machineTools` (`Type 'MyService' is not assignable to type 'never'`). `Transition.make`, `Transition.opaque`, `Transition.lift` and `Machine.lift` record what the input needs; a transition from `Machine.each`, or typed `Transition<S, I, E, Sup>` by hand, records `unknown` and is refused too (write `never` as the fifth type argument when its input needs nothing).
 - Guide: https://github.com/doeixd/foldkit-plus/blob/main/packages/agent/docs/machine-tools.md
 
 ## 5. Adapters (all serve one bound runtime)

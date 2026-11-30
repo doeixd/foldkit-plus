@@ -87,6 +87,8 @@ const BankContract = BankAgent.make({
 
 The contract now has two tools, `withdraw` and `freeze`. Their names are the transition keys in snake_case; a misspelled key such as `Tools.Withdrw` does not compile. A tool placed under a Message whose fields differ from the transition's input does not compile either, unless you say how to make that Message ([below](#send-a-different-message-or-limit-who-may-call)).
 
+An agent's call is decoded with no services, so every transition's input Schema must need none. If one decodes through a service (a transformation that yields one), `machineTools` does not compile, and the error ends with that service "is not assignable to type 'never'". A transition from `Machine.each`, or one you typed by hand without the fifth type argument, does not say what its input needs and is refused the same way.
+
 ## What the assistant is shown
 
 Every protocol adapter hands the assistant the same parameter schema. For `withdraw` it is:

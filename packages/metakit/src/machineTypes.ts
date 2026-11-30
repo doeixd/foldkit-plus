@@ -20,6 +20,13 @@ export type InputOf<T> = T extends {
   ? I
   : never
 
+/** The services a transition's input Schema needs (`Transition`'s `InputServices`); `unknown` where none is recorded. */
+export type InputServicesOf<T> = T extends {
+  readonly inputSchema: Option.Option<Schema.Codec<any, any, infer R, any>>
+}
+  ? R
+  : unknown
+
 export type TransitionEmit<T> = T extends { readonly _emit?: () => infer E } ? E : never
 /** Values the host supplies to a transition. */
 export type SuppliedOf<T> = T extends { readonly _supplied?: () => infer S } ? S : never

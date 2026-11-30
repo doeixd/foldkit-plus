@@ -151,14 +151,15 @@ const stateRewriter = (
  * never invents the struct it writes into. Throws at definition time when
  * `path` targets an `Option` field (lift along a nullable field instead).
  */
-export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied>(
+export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServices = unknown>(
   path: PathType<Outer, Inner>,
-  transition: Transition<Inner, Input, Emit, Supplied>,
-): Transition<Outer, Input, Emit, Supplied> => {
+  transition: Transition<Inner, Input, Emit, Supplied, InputServices>,
+): Transition<Outer, Input, Emit, Supplied, InputServices> => {
+  type Lifted = Transition<Outer, Input, Emit, Supplied, InputServices>
   assertLiftablePath(path)
   const projected = new WeakMap<object, unknown>()
   const move = stateRewriter(path.segments, projected)
-  return Object.assign(Object.create(transitionProto) as Transition<Outer, Input, Emit, Supplied>, {
+  return Object.assign(Object.create(transitionProto) as Lifted, {
     _tag: 'Transition' as const,
     stateSchema: Option.none(),
     inputSchema: transition.inputSchema,

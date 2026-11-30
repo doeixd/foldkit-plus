@@ -208,7 +208,13 @@ export const make = <
   readonly ensures?: (
     env: TransitionPostPaths<S['Type'], I['Type'], Path.EnvOf<Sup>>,
   ) => ExprInput<TransitionPostEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>, boolean | null>
-}): Transition<S['Type'], I['Type'], EmitOfEntries<Entries>, Path.EnvOf<Sup>> => {
+}): Transition<
+  S['Type'],
+  I['Type'],
+  EmitOfEntries<Entries>,
+  Path.EnvOf<Sup>,
+  I['DecodingServices'] | I['EncodingServices']
+> => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   type PostEnv = TransitionPostEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   const env = pathsOf(config.state, config.input, config.supplied ?? ({} as Sup))
@@ -244,7 +250,14 @@ export const make = <
   return Object.assign(Object.create(transitionProto), {
     _tag: 'Transition' as const,
     stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
-    inputSchema: Option.some(config.input as Schema.Codec<I['Type'], unknown, unknown, unknown>),
+    inputSchema: Option.some(
+      config.input as Schema.Codec<
+        I['Type'],
+        unknown,
+        I['DecodingServices'] | I['EncodingServices'],
+        I['DecodingServices'] | I['EncodingServices']
+      >,
+    ),
     suppliedSchema: Option.some(
       // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
       Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<

@@ -433,6 +433,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EachLifted` | interface |
 | `EmitOf` | type |
 | `InputOf` | type |
+| `InputServicesOf` | type |
 | `Intent` | interface |
 | `LazyChild` | interface |
 | `LazyMachineLike` | interface |

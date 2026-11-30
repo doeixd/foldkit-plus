@@ -55,7 +55,8 @@ holds<
       typeof Stamped.Type,
       {},
       never,
-      { readonly now: number; readonly who: string }
+      { readonly now: number; readonly who: string },
+      never
     >,
     typeof Stamp
   >

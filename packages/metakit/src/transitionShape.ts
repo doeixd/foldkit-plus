@@ -94,12 +94,23 @@ export const transitionProto = /*#__PURE__*/ (() => ({
   },
 }))()
 
-/** A guarded, single-step transition over `State`, `Input` and the `Supplied` values. */
-export interface Transition<State, Input, Emit = never, Supplied = NoSupplied>
+/**
+ * A guarded, single-step transition over `State`, `Input` and the `Supplied`
+ * values. `InputServices` bounds the services decoding or encoding its input
+ * Schema needs: `never` for one that needs none, `unknown` where nothing
+ * recorded it.
+ */
+export interface Transition<
+  State,
+  Input,
+  Emit = never,
+  Supplied = NoSupplied,
+  InputServices = unknown,
+>
   extends Pipeable.Pipeable {
   readonly _tag: 'Transition'
   readonly stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>
-  readonly inputSchema: Option.Option<Schema.Codec<Input, unknown, unknown, unknown>>
+  readonly inputSchema: Option.Option<Schema.Codec<Input, unknown, InputServices, InputServices>>
   readonly suppliedSchema: Option.Option<Schema.Codec<Supplied, unknown, unknown, unknown>>
   readonly when: ExprType<TransitionEnv<State, Input, Supplied>, boolean | null>
   readonly writes: ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>

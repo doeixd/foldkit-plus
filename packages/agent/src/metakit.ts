@@ -30,6 +30,15 @@ export interface BoundAgentTypes<Model, Principal> {
   }) => unknown
 }
 
+/**
+ * A transition `machineTools` can make a tool of: `expose` decodes its input
+ * with no services, so its input Schema must need none. A transition from
+ * `Transition.make` records that in its type.
+ */
+export interface ServiceFreeTransition {
+  readonly inputSchema: Option.Option<Schema.Codec<unknown, unknown, never, never>>
+}
+
 /** The decoded input a transition's `input` Schema produces. */
 type InputOf<T> = T extends {
   readonly inputSchema: Option.Option<Schema.Codec<infer Input, any, any, any>>
@@ -170,7 +179,7 @@ const addDeclaredConstraints =
  */
 export const machineTools = <
   State,
-  Transitions extends Readonly<Record<string, unknown>>,
+  Transitions extends Readonly<Record<string, ServiceFreeTransition>>,
   Model,
   Principal,
 >(
@@ -194,21 +203,12 @@ export const machineTools = <
   // A transition may be named `__proto__`, which a plain object would take as its prototype.
   const tools: Record<string, unknown> = Object.create(null)
 
-  for (const key of Object.keys(machine.transitions)) {
-    const transition = machine.transitions[key] as unknown as Transition.Transition<
-      State,
-      unknown,
-      unknown,
-      unknown
-    >
-    // cast: `Agent.expose` decodes a tool's input with no services, but a
-    // transition's input Schema is typed `Codec<I, unknown, unknown, unknown>`:
-    // MetaKit does not record its decoding services. One that needs a service
-    // fails when a call is decoded, not here.
+  for (const [key, arm] of Object.entries(machine.transitions)) {
+    const transition = arm as unknown as Transition.Transition<State, unknown, unknown, unknown>
     const input = Option.getOrThrowWith(
-      transition.inputSchema,
+      arm.inputSchema,
       () => new Error(`Cannot make a tool of "${key}": the transition declares no input Schema`),
-    ) as Schema.Codec<unknown, unknown, never, never>
+    )
     const refine = addDeclaredConstraints(Inspect.toJsonSchema(input), operations)
     const tag = key as keyof Transitions & string
 

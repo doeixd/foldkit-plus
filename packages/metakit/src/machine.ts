@@ -15,6 +15,7 @@ import {
   type Arms,
   type EmitOf,
   type InputOf,
+  type InputServicesOf,
   type Machine,
   type SuppliedOf,
   type TransitionEmit,
@@ -29,6 +30,7 @@ export type {
   Arms,
   EmitOf,
   InputOf,
+  InputServicesOf,
   Machine,
   MessageOf,
   SuppliedOf,
@@ -147,7 +149,8 @@ export interface Lifted<Outer, Transitions extends Readonly<Record<string, unkno
       Outer,
       InputOf<Transitions[K]>,
       TransitionEmit<Transitions[K]>,
-      SuppliedOf<Transitions[K]>
+      SuppliedOf<Transitions[K]>,
+      InputServicesOf<Transitions[K]>
     > & { readonly name: K }
   }
 }

@@ -3,11 +3,14 @@
  * named by the machine, take the agent's Model and Principal, and a variant
  * whose Message does not fit the transition's input does not compile.
  */
+import { Context, Effect, Schema, SchemaGetter } from 'effect'
+import { Transition } from '@doeixd/metakit'
 import type { Money } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
 import { expectTypeOf, test } from 'vitest'
 import { Agent } from '../src/index.js'
 import { machineTools } from '../src/metakit.js'
-import { AccountMachine, type Caller, Message, type Model } from './bankApp.js'
+import { Account, AccountMachine, type Caller, Message, type Model } from './bankApp.js'
 
 const BankAgent = Agent.forModel<Model, Caller>()
 const Tools = machineTools({
@@ -55,6 +58,35 @@ test('authorize sees the agent principal', () => {
       return principal.canPay
     },
   })
+})
+
+test('a transition whose input Schema needs a service makes no tool', () => {
+  class Rates extends Context.Service<Rates, { readonly cents: (text: string) => number }>()(
+    'test/Rates',
+  ) {}
+  const Priced = Schema.String.pipe(
+    Schema.decodeTo(Schema.Number, {
+      decode: SchemaGetter.transformEffect((text: string) =>
+        Effect.gen(function* () {
+          const rates = yield* Rates
+          return rates.cents(text)
+        }),
+      ),
+      encode: SchemaGetter.transform((cents: number) => String(cents)),
+    }),
+  )
+  const Pricing = Machine.make({
+    state: Account,
+    transitions: {
+      Price: Transition.make({
+        state: Account,
+        input: Schema.Struct({ price: Priced }),
+        apply: ({ state }) => [Transition.set(state.status, 'open')],
+      }),
+    },
+  })
+  // @ts-expect-error `Price`'s input needs `Rates` to decode, and `expose` provides none.
+  machineTools({ agent: BankAgent, machine: Pricing, state: model => model.account })
 })
 
 test('a Message that does not fit the input does not compile', () => {
