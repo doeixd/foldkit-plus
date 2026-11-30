@@ -24,7 +24,6 @@ import {
   type TransitionPaths,
 } from './transition.js'
 
-
 /** A path `after` changed from `before` that is neither a declared write nor under one. */
 const strayWrite = (
   before: unknown,
