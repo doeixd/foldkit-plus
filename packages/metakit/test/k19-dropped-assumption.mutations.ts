@@ -19,9 +19,9 @@ export default [
     name: 'a list fold assumed is dropped without a record',
     edits: [
       {
-        file: '../src/abstract/state.ts',
-        find: "      Rows: ({ fold: { id: fold } }) => this.drop('unsupported', `rows.${fold}`),\n    })\n  }\n\n  /** Leave out",
-        replace: '      Rows: () => {},\n    })\n  }\n\n  /** Leave out',
+        file: '../src/abstract/facts.ts',
+        find: "    Rows: ({ fold: { id: fold } }) => this.drop('unsupported', `rows.${fold}`),\n  })\n}\n\n/** Record that `node` evaluates to false",
+        replace: '    Rows: () => {},\n  })\n}\n\n/** Record that `node` evaluates to false',
       },
     ],
     tests,

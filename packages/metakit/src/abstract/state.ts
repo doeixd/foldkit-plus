@@ -6,13 +6,14 @@ import type { ForeignRewritePolicy } from '../ops/laws.js'
 import * as Verdict from '../verdict.js'
 import { assumeLeq, decide, entails, entailsLeq, propagate } from './entail.js'
 import { SAFE, type FieldInfo } from './fields.js'
+import { assume, assumeEvaluated, markNotNull, markValued, refute } from './facts.js'
 import { fits } from './fits.js'
 import * as Interval from './interval.js'
-import { evalMatchInterval, matchCandidates, resolveMatchArm } from './matches.js'
+import { evalMatchInterval, matchCandidates } from './matches.js'
 import { foldProperties } from '../properties.js'
 import { countBounds, type CountBounds } from './lists.js'
 import { abstractOf } from './rowOf.js'
-import { MAX_SPLITS, noCandidate, show } from './support.js'
+import { MAX_SPLITS, show } from './support.js'
 import { hasValue, notRefused, portable } from './values.js'
 import { Zone, ZERO } from './zone.js'
 
@@ -23,8 +24,10 @@ import { Zone, ZERO } from './zone.js'
  *
  * The methods that answer and narrow (`assumeLeq`, `propagate`, `entails`,
  * `decide`, `entailsLeq`, `fits`) have their bodies in `entail.ts` and
- * `fits.ts`, which keeps each file reviewable; they are functions with `this`
- * typed as the state, so their text reads as it did in the class.
+ * `fits.ts`, and the ones that record a fact (`assume`, `refute`, `markValued`,
+ * `markNotNull`, `assumeEvaluated`) in `facts.ts`, which keeps each file
+ * reviewable; they are functions with `this` typed as the state, so their
+ * text reads as it did in the class.
  */
 export class AbstractState {
   readonly fields: ReadonlyMap<string, FieldInfo>
@@ -152,7 +155,7 @@ export class AbstractState {
     this.zone.constrainDiff(ZERO, ZERO, -1)
   }
 
-  private bound(id: number, interval: Interval.Interval): void {
+  bound(id: number, interval: Interval.Interval): void {
     if (Interval.isBottom(interval)) {
       this.markBottom()
       return
@@ -287,29 +290,6 @@ export class AbstractState {
     return notRefused.call(this, node)
   }
 
-  /**
-   * Record what a strict call that was not null says of its operands: each
-   * has a value (a core operation refuses NaN where it takes a number), or,
-   * of a foreign one, which may take NaN, each is not null.
-   */
-  private markOperands(call: Node.Call): void {
-    for (const arg of call.args) {
-      if (Node.isForeign(call.op)) this.markNotNull(arg)
-      else this.markValued(arg)
-    }
-  }
-
-  /**
-   * Record that an operation refusing text with a NUL took `args` without
-   * refusing; it refuses one before null. `eq.among` of no candidate reads
-   * no operand, so it says nothing.
-   */
-  private markPortable(call: Node.Call): void {
-    if (!abstractOf(call.op, this).unportable) return
-    if (call.op.id === 'eq.among' && noCandidate(call.args[1])) return
-    for (const arg of call.args) this.portableKeys.add(Node.key(arg))
-  }
-
   /** The values a match's scrutinee may hold, where they are known to be few. */
   scrutinized(on: Node.Node): Option.Option<ReadonlyArray<unknown>> {
     if (Node.$is('Lit')(on)) return Option.some([on.value ?? null])
@@ -318,82 +298,6 @@ export class AbstractState {
     if (this.nullFacts.get(pk) === true) return Option.some([null])
     if (this.eqFacts.has(pk)) return Option.some([this.eqFacts.get(pk)])
     return matchCandidates(this, pk)
-  }
-
-  /** Record that `node` evaluates to a value, and so does every operand a strict operator passed through. */
-  markValued(node: Node.Node): void {
-    const key = Node.key(node)
-    if (this.valued.has(key)) return
-    this.valued.add(key)
-    Node.$match(node, {
-      Lit: ({ value }) => {
-        if (value === null || value === undefined || Node.isRefusal(value)) this.markBottom()
-      },
-      Path: () => {
-        if (this.nullFacts.get(key) === true) this.markBottom()
-        else this.nullFacts.set(key, false)
-      },
-      Call: call => {
-        this.markPortable(call)
-        if (call.op.nulls !== 'strict') return
-        this.markOperands(call)
-        this.keepInRange(call)
-      },
-      If: ({ cond }) => this.markValued(cond),
-      Match: () => {},
-      Opaque: () => {},
-      Rows: () => {},
-    })
-  }
-
-  /**
-   * Record that `node` is not null. For a path that is all it says: the
-   * number there may still be NaN, which only a comparison rules out. An
-   * operator's result that is not null is a value.
-   */
-  markNotNull(node: Node.Node): void {
-    Node.$match(node, {
-      Lit: ({ value }) => {
-        if (value === null || value === undefined) this.markBottom()
-      },
-      Path: path => {
-        const pk = Node.key(path)
-        if (this.nullFacts.get(pk) === true) this.markBottom()
-        else this.nullFacts.set(pk, false)
-      },
-      Call: call => this.markValued(call),
-      If: () => {},
-      Match: () => {},
-      Opaque: () => {},
-      Rows: () => {},
-    })
-  }
-
-  /** An integer arithmetic term that was not refused, over operands with values, is a safe integer. */
-  private keepInRange(call: Node.Call): void {
-    const id = this.varOf(call)
-    if (Option.isNone(id) || !this.intVars.has(id.value)) return
-    Match.valueTags(abstractOf(call.op, this), {
-      Predicate: () => {},
-      Value: () => {},
-      Term: ({ refuses }) => {
-        if (refuses) this.bound(id.value, SAFE)
-      },
-    })
-  }
-
-  /**
-   * Record that `node` was evaluated without a refusal, as a written value
-   * is: a strict operator was refused if an operand was. The value may still
-   * be null.
-   */
-  assumeEvaluated(node: Node.Node): void {
-    if (!Node.$is('Call')(node)) return
-    this.markPortable(node)
-    if (node.op.nulls !== 'strict') return
-    for (const arg of node.args) this.assumeEvaluated(arg)
-    this.unrefused.add(Node.key(node))
-    if (node.args.every(arg => this.hasValue(arg))) this.keepInRange(node)
   }
 
   /** Interval of a numeric node where it has a value (including `If` branches such as `min`/`max`/`abs`/`clamp`). */
@@ -450,62 +354,32 @@ export class AbstractState {
 
   /** Record that `node` evaluates to true. */
   assume(node: Node.Node): void {
-    Node.$match(node, {
-      Lit: ({ value }) => {
-        if (value !== true) this.markBottom()
-      },
-      Path: path => {
-        const pk = Node.key(path)
-        if (this.eqFacts.get(pk) === false) this.markBottom()
-        else this.eqFacts.set(pk, true)
-        this.markValued(path)
-      },
-      Call: call => this.settle(call, true),
-      If: () => this.drop('unsupported', 'if'),
-      Match: () => this.drop('unsupported', 'match'),
-      Opaque: ({ name }) => this.drop('opaque', name),
-      Rows: ({ fold: { id: fold } }) => this.drop('unsupported', `rows.${fold}`),
-    })
+    assume.call(this, node)
+  }
+
+  /** Record that `node` evaluates to false. */
+  refute(node: Node.Node): void {
+    refute.call(this, node)
+  }
+
+  /** Record that `node` evaluates to a value, and so does every operand a strict operator passed through. */
+  markValued(node: Node.Node): void {
+    markValued.call(this, node)
+  }
+
+  /** Record that `node` is not null (a path may still be NaN). */
+  markNotNull(node: Node.Node): void {
+    markNotNull.call(this, node)
+  }
+
+  /** Record that `node` was evaluated without a refusal, as a written value is. */
+  assumeEvaluated(node: Node.Node): void {
+    assumeEvaluated.call(this, node)
   }
 
   /** Leave out an assumption this state cannot read, and say so (see `dropped`). */
   drop(kind: 'unsupported' | 'opaque', detail: string): void {
     this.dropped.push({ kind, detail })
-  }
-
-  /** Record that `node` evaluates to false. */
-  refute(node: Node.Node): void {
-    Node.$match(node, {
-      Lit: ({ value }) => {
-        if (value !== false) this.markBottom()
-      },
-      Path: path => {
-        const pk = Node.key(path)
-        if (this.eqFacts.get(pk) === true) this.markBottom()
-        else this.eqFacts.set(pk, false)
-        this.markValued(path)
-      },
-      Call: call => this.settle(call, false),
-      If: () => this.drop('unsupported', 'if'),
-      Match: () => this.drop('unsupported', 'match'),
-      Opaque: ({ name }) => this.drop('opaque', name),
-      Rows: ({ fold: { id: fold } }) => this.drop('unsupported', `rows.${fold}`),
-    })
-  }
-
-  /** A call with a truth value was evaluated: a strict one over operands that all have values. */
-  private settle(call: Node.Call, truth: boolean): void {
-    Match.valueTags(abstractOf(call.op, this), {
-      Term: () => {},
-      // A value of `null.coalesce` that is true says nothing this state holds.
-      Value: () => this.drop('unsupported', call.op.id),
-      Predicate: row => {
-        this.markPortable(call)
-        if (call.op.nulls === 'strict') this.markOperands(call)
-        if (truth) row.assume(call.args, this)
-        else row.refute(call.args, this)
-      },
-    })
   }
 
   /** Bounded fixed-point propagation. */
