@@ -85,12 +85,12 @@ const ceilings: Record<string, number> = {
   './domain': 32600,
   // 16,133 bytes measured on 2026-11-29.
   './aggregates': 16700,
-  // 44,702 bytes measured on 2026-11-30 (was 44,334: a9583a7ae, the value beside the test of refusal, plan row 72).
-  './aggregates/sql': 45000,
+  // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
+  './aggregates/sql': 46500,
   // 40,295 bytes measured on 2026-11-29.
   './artifact': 41600,
-  // 46,379 bytes measured on 2026-11-30 (was 45,920: a9583a7ae, updates and own-null calls test refusal, plan row 72).
-  './drizzle': 46700,
+  // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
+  './drizzle': 48300,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
@@ -105,8 +105,8 @@ const ceilings: Record<string, number> = {
   './graph/match': 3500,
   // 32,048 bytes measured on 2026-11-29.
   './graph/prune': 33100,
-  // 42,020 bytes measured on 2026-11-30 (was 40,404: 2ebe45646, the SQL review fixes it lowers through).
-  './graph/readiness': 42400,
+  // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
+  './graph/readiness': 43800,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   './policy': 50000,
   // 30,347 bytes measured on 2026-11-29.
