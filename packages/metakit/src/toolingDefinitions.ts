@@ -70,6 +70,7 @@ export const Definition = {
   ): DefinitionEntry => ({
     _tag: 'Transition',
     id,
+    // cast: the entry table stores every transition erased; State, Input and Supplied are invariant in a Transition
     transition: transition as unknown as Transition.Transition<never, never, unknown, unknown>,
     dependsOn: idsOf(options),
     origin: Option.fromUndefinedOr(options?.origin),

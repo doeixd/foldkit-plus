@@ -98,9 +98,9 @@ export const transitionProto = /*#__PURE__*/ (() => ({
 export interface Transition<State, Input, Emit = never, Supplied = NoSupplied>
   extends Pipeable.Pipeable {
   readonly _tag: 'Transition'
-  readonly stateSchema: Option.Option<Schema.Codec<State>>
-  readonly inputSchema: Option.Option<Schema.Codec<Input>>
-  readonly suppliedSchema: Option.Option<Schema.Codec<Supplied>>
+  readonly stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>
+  readonly inputSchema: Option.Option<Schema.Codec<Input, unknown, unknown, unknown>>
+  readonly suppliedSchema: Option.Option<Schema.Codec<Supplied, unknown, unknown, unknown>>
   readonly when: ExprType<TransitionEnv<State, Input, Supplied>, boolean | null>
   readonly writes: ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
   readonly emits: ReadonlyArray<EmitSpec>

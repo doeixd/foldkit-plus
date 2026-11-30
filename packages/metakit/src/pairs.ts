@@ -176,7 +176,7 @@ const withLeaf = (value: unknown, at: number, next: string | number): unknown =>
 const meeting = (
   input: unknown,
   state: unknown,
-  schema: Option.Option<Schema.Codec<unknown>>,
+  schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
   next: () => number,
 ): unknown => {
   const pool = leavesOf(state)
@@ -246,7 +246,7 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
   ) as [keyof Transitions & string, keyof Transitions & string]
   const a = machine.transitions[first] as AnyTransition
   const b = machine.transitions[second] as AnyTransition
-  const slice = (schema: Option.Option<Schema.Codec<unknown>>) =>
+  const slice = (schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>) =>
     Option.match(schema, {
       onNone: () => Arbitrary.Constant<unknown>({}),
       onSome: codec => Arbitrary.schema(codec) as Arbitrary.Arbitrary<unknown>,

@@ -101,6 +101,9 @@ type KeyValue<State, Input, Supplied, E, K extends keyof E> = ExprInput<
 >
 
 /** The name of the key field `options` selects of the list's element: `id` where it selects none. */
+// Each is a Proxy over the element, so a field of it is read by name at run time.
+const eachField = (each: Each<unknown>, key: string): Each<unknown> => Reflect.get(each, key)
+
 const keyName = (list: Node.Node, options: AnyKeyOption | undefined, name: string): string =>
   options?.key === undefined ? 'id' : fieldOf(elementAst(list), options.key, `Transition.${name}`)
 
@@ -242,10 +245,7 @@ export function remove<State, Input, E, Supplied>(
     wrap(
       Node.Call({
         op: isOp,
-        args: [
-          (each as unknown as Readonly<Record<string, Each<unknown>>>)[key]!.node,
-          toNode(value as ExprInput<never, unknown>),
-        ],
+        args: [eachField(each, key).node, toNode(value as ExprInput<never, unknown>)],
       }),
     ),
   )

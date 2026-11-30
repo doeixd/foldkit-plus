@@ -73,7 +73,13 @@ export default [
   ),
   {
     name: 'remove: the removal reads another field than the key',
-    edits: [{ file: '../src/transitionLists.ts', find: '[key]!.node', replace: "['title']!.node" }],
+    edits: [
+      {
+        file: '../src/transitionLists.ts',
+        find: 'eachField(each, key).node',
+        replace: "eachField(each, 'title').node",
+      },
+    ],
     tests,
   },
   {

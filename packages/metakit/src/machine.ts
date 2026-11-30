@@ -132,7 +132,7 @@ export const make = <
   }
 
   return Object.assign(Object.create(machineProto) as Machine<State, Transitions>, {
-    stateSchema: config.state as unknown as Schema.Codec<State>,
+    stateSchema: config.state as Schema.Codec<State, unknown, unknown, unknown>,
     transitions: arms,
     dispatch,
     update,
@@ -384,6 +384,7 @@ export const attach = <
     merged[full] = transition
   }
   // Each of `Own` is already named by its key, so `Arms` of it is `Own` again.
+  // cast: make infers its Arms from the merged record, which is keyed by string; the prefixed key map is what the caller typed
   return make({ state: machine.stateSchema, transitions: merged }) as unknown as Machine<
     State,
     Own &

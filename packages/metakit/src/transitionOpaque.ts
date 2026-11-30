@@ -126,10 +126,16 @@ export const opaque = <
     Object.create(transitionProto) as Transition<S['Type'], I['Type'], never, Path.EnvOf<Sup>>,
     {
       _tag: 'Transition' as const,
-      stateSchema: Option.some(config.state as unknown as Schema.Codec<S['Type']>),
-      inputSchema: Option.some(config.input as unknown as Schema.Codec<I['Type']>),
+      stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
+      inputSchema: Option.some(config.input as Schema.Codec<I['Type'], unknown, unknown, unknown>),
       suppliedSchema: Option.some(
-        Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<Path.EnvOf<Sup>>,
+        // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
+        Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<
+          Path.EnvOf<Sup>,
+          unknown,
+          unknown,
+          unknown
+        >,
       ),
       when: wrap<Env, boolean>(
         config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(env)),

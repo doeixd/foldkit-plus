@@ -103,7 +103,7 @@ const build = <Row>(
     _tag: 'Relation' as const,
     name,
     // cast: a Schema.Top holds no decoded type; Row is carried by the caller's Relation<Row> annotation
-    row: row as unknown as Schema.Codec<Row>,
+    row: row as Schema.Codec<Row, unknown, unknown, unknown>,
     ...(parts.cardinality === undefined ? {} : { cardinality: parts.cardinality }),
     ...(parts.foreignKey === undefined ? {} : { foreignKey: parts.foreignKey }),
     ...(parts.parentKey === undefined ? {} : { parentKey: parts.parentKey }),

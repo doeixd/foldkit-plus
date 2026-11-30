@@ -59,6 +59,7 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
   b: Transition<State, InputB, EmitB, SuppliedB>,
   options?: ReaderOptions,
 ): Verdict.Verdict<never> => {
+  // cast: the readers take the erased AnyTransition; State, Input and Supplied are invariant in a Transition (schemas and env), so no overlap is found
   const [x, y] = [a as unknown as AnyTransition, b as unknown as AnyTransition]
   for (const transition of [x, y]) {
     if (readingNodes(transition).some(node => Option.isNone(readsOfNode(node)))) {
@@ -126,6 +127,7 @@ export const idempotent = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   options?: ReaderOptions,
 ): Verdict.Verdict<never> => {
+  // cast: same erasure as in commutes above
   const x = transition as unknown as AnyTransition
   if (readingNodes(x).some(node => Option.isNone(readsOfNode(node)) || opaqueIn(node))) {
     return walk('an opaque term may do anything')

@@ -82,7 +82,7 @@ export const armsOf = <Transitions extends Readonly<Record<string, object>>>(
 
 export interface Machine<State, Transitions extends Readonly<Record<string, unknown>>>
   extends Pipeable.Pipeable {
-  readonly stateSchema: Schema.Codec<State>
+  readonly stateSchema: Schema.Codec<State, unknown, unknown, unknown>
   /**
    * The arms: each transition the machine was given, copied and carrying
    * its tag as `name`. Hand one to `intent`, `Pairs.walkPair` or

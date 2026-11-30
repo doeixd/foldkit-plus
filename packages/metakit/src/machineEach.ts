@@ -130,10 +130,10 @@ const keyPropertyOf = (
 }
 
 const extendInputSchema = (
-  inputSchema: Option.Option<Schema.Codec<unknown, unknown, never, never>>,
+  inputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
   key: string,
   keyAst: SchemaAST.AST,
-): Option.Option<Schema.Codec<unknown, unknown, never, never>> =>
+): Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>> =>
   Option.map(inputSchema, schema => {
     const existing = (schema as { readonly fields?: Schema.Struct.Fields }).fields
     const keyField = Schema.make(keyAst)
@@ -141,7 +141,7 @@ const extendInputSchema = (
       return Schema.Struct({
         ...existing,
         [key]: keyField,
-      }) as unknown as Schema.Codec<unknown, unknown, never, never>
+      }) as Schema.Codec<unknown, unknown, unknown, unknown>
     }
     return schema
   })
