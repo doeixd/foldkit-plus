@@ -56,7 +56,13 @@ import { record } from '../../../scripts/perf-report.mjs'
 // +87 bytes over the last ceiling: MetaKit W3 steps since 93aeacf0d (2026-11-29: Expr.lit's PlainLiteral descriptor walk, a Rows node's fold descriptor, the node.ts split, one wellFormed/isPlainObject, frozen arms).
 // +6,400 bytes on 2026-11-30: CI read 4,814,402 raw (Linux; a Windows build reads less) after MetaKit's
 // SQL conformance fixes (#694) and Money/Id changes. Ceiling: CI's reading plus about 300.
-const CEILING = 4_814_700
+// +6,200 bytes on 2026-11-30: CI read 4,818,100 raw at 74c037331 (+3,698 over its last reading), all of
+// it MetaKit's soundness fixes in modules this Worker bundles: the SQL ones of 2ebe45646 (`sqlRender`,
+// `sqlPieces`, `sqlOperators`, `sqlBuilders`), and `path`, `ops/folds`, `ops/core` (c6c240414, acd76a63c,
+// f4176655f). No test-time entry is bundled. Plan row 72 (a9583a7ae) then grew `sqlLowering`,
+// `sqlRefusal` and `sqlRender` by about 2,500 bytes of dist, estimated from their source (a local Windows
+// build after it reads 4,805,698). Ceiling: CI's reading plus that estimate plus about 300.
+const CEILING = 4_820_900
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.
