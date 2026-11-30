@@ -22,6 +22,8 @@ export interface MachineProofEntry<Tag extends string = string> {
 
 export interface MachineProofReport<Tag extends string = string> {
   readonly ok: boolean
+  /** Whether the machine has a start, which `Machine.make` checked against the state Schema (the first half of the induction). */
+  readonly startChecked: boolean
   readonly entries: ReadonlyArray<MachineProofEntry<Tag>>
   /**
    * What no entry proves: each pair of transitions whose order matters, to be
@@ -142,10 +144,12 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
     const obligations = Temporal.obligations(m)
     return {
       ok,
+      startChecked: Option.isSome(m.start),
       entries,
       obligations,
       format: () =>
         [
+          ...(Option.isSome(m.start) ? ['START checked against the state Schema'] : []),
           ...entries.map(formatEntry),
           ...obligations.map(owed => `OBLIGATION (walk) ${owed.name}: ${owed.detail}`),
         ].join('\n'),

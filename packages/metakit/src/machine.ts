@@ -7,7 +7,7 @@
  * Opaque transitions (for arbitrary JS) can coexist beside declarative
  * `Transition`s without breaking types.
  */
-import { Option, Pipeable, Result, Schema } from 'effect'
+import { Option, Pipeable, Result, Schema, SchemaIssue } from 'effect'
 import {
   armOf,
   armsOf,
@@ -65,16 +65,62 @@ const machineProto = /*#__PURE__*/ (() => ({
   },
 }))()
 
+/** `value` itself where it satisfies the Schema's type side and every check on it; otherwise a throw naming `label` and the failing field. */
+const checkedState = <State>(
+  schema: Schema.Codec<State, unknown, unknown, unknown>,
+  value: State,
+  label: string,
+): State => {
+  const decoded = Schema.decodeUnknownResult(Schema.toType(schema))(value)
+  if (Result.isSuccess(decoded)) return value
+  const { issues } = SchemaIssue.makeFormatterStandardSchemaV1()(decoded.failure.issue)
+  const failed = issues
+    .map(({ path, message }) => `${path?.map(String).join('.') || '(the state)'}: ${message}`)
+    .join('; ')
+  throw new Error(`[metakit] ${label} is not a state of the machine: ${failed}`)
+}
+
+/**
+ * The states a reader that needs somewhere to begin (reachability, a walk)
+ * starts from: `from`, each checked as `Machine.make` checks `start`, else the
+ * machine's `start`. A machine with neither is refused, naming `reader`.
+ */
+export const startsOf = <State>(
+  machine: Pick<Machine<State, never>, 'stateSchema' | 'start'>,
+  reader: string,
+  from?: ReadonlyArray<State>,
+): ReadonlyArray<State> => {
+  if (from === undefined) {
+    return Option.match(machine.start, {
+      onNone: () => {
+        throw new Error(
+          `[metakit] ${reader} needs a start: the machine has no start; give Machine.make a start, or pass from`,
+        )
+      },
+      onSome: start => [start],
+    })
+  }
+  if (from.length === 0) {
+    throw new Error(`[metakit] ${reader} from is empty: it needs at least one state`)
+  }
+  return from.map((state, index) =>
+    checkedState(machine.stateSchema, state, `${reader} from[${index}]`),
+  )
+}
+
 /**
  * Construct a declarative state machine from a `Schema` and a map of
  * `Transition`s. Its `transitions` are arms: copies named by their keys, so
- * one transition given under two keys gives two arms.
+ * one transition given under two keys gives two arms. An optional `start` is
+ * one state, checked against `state` here (a rejected one throws, naming the
+ * failing field); readers that need somewhere to begin use it.
  */
 export const make = <
   S extends Schema.Top,
   Given extends Readonly<Record<string, AnyTransition<S['Type']>>>,
 >(config: {
   readonly state: S
+  readonly start?: S['Type']
   readonly transitions: Given
 }): Machine<S['Type'], Arms<Given>> => {
   type State = S['Type']
@@ -90,6 +136,10 @@ export const make = <
     footprints[tag] = Transition.footprint(tr as Transition.Transition<State, never, unknown>)
   }
   const arms = armsOf(config.transitions)
+  const stateSchema = config.state as Schema.Codec<State, unknown, unknown, unknown>
+  const start = Option.map(Option.fromUndefinedOr(config.start), value =>
+    checkedState(stateSchema, value as State, 'Machine.make start'),
+  )
 
   // A tag may come from outside the types (an agent's tool call): `constructor`
   // names a member of `Object.prototype`, not a transition.
@@ -134,7 +184,8 @@ export const make = <
   }
 
   return Object.assign(Object.create(machineProto) as Machine<State, Transitions>, {
-    stateSchema: config.state as Schema.Codec<State, unknown, unknown, unknown>,
+    stateSchema,
+    start,
     transitions: arms,
     dispatch,
     update,
@@ -388,7 +439,11 @@ export const attach = <
   }
   // Each of `Own` is already named by its key, so `Arms` of it is `Own` again.
   // cast: make infers its Arms from the merged record, which is keyed by string; the prefixed key map is what the caller typed
-  return make({ state: machine.stateSchema, transitions: merged }) as unknown as Machine<
+  return make({
+    state: machine.stateSchema,
+    ...Option.match(machine.start, { onNone: () => ({}), onSome: start => ({ start }) }),
+    transitions: merged,
+  }) as unknown as Machine<
     State,
     Own &
       Arms<{

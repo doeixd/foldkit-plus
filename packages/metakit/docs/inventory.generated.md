@@ -451,6 +451,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `lazyChild` | const |
 | `lift` | const |
 | `make` | const |
+| `startsOf` | const |
 | `stepObserved` | const |
 
 ## `@doeixd/metakit/operation`

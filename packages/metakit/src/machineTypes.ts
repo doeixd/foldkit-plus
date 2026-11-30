@@ -91,6 +91,11 @@ export interface Machine<State, Transitions extends Readonly<Record<string, unkn
   extends Pipeable.Pipeable {
   readonly stateSchema: Schema.Codec<State, unknown, unknown, unknown>
   /**
+   * The state a run begins in, checked against `stateSchema` where the machine
+   * is defined; none where `Machine.make` was not given one.
+   */
+  readonly start: Option.Option<State>
+  /**
    * The arms: each transition the machine was given, copied and carrying
    * its tag as `name`. Hand one to `intent`, `Pairs.walkPair` or
    * `Prove.machine`'s `pin` to name that transition.
