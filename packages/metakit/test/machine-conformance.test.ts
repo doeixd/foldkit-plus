@@ -156,18 +156,23 @@ const constantCount = 60
 
 /**
  * Row 80's ceilings: arms that break the Schema on a sampled step and that
- * `Prove.machine` left undecided, by kind, measured on 2026-11-30 over three
+ * `Prove.machine` left undecided, by kind, measured on 2026-11-30 over two
  * runs. `unsupported`: a Schema check no reader reads bears on the write, a
- * write into a union, or an operation the solver does not lower. `unnamed`: a
- * field that may hold NaN, or a counterexample that does not replay (most
- * break a filter the solver does not read); which one Z3 gives can change
- * between asks, so the constant sweep gave 9 or 10, and its ceiling is the
- * higher. `budget`, the solver's time, is not counted (row 80): it moves with
- * the machine.
+ * write into a union that no member the solver says takes, or an operation the
+ * solver does not lower. `unnamed`: a field that may hold NaN, or a
+ * counterexample that does not replay (most break a filter the solver does
+ * not read); which one Z3 gives can change between asks and between Nodes
+ * (Node 26 gives 9 and 14, Node 22 10 and 13; each ceiling is the higher).
+ * Since a computed write into a union is checked against its members, four
+ * constant-sweep arms once `unsupported` at the union reach the solver, which
+ * gives a counterexample on a check it does not read (`isMultipleOf`, a
+ * filter, a union of texts): they moved to `unnamed`, still undecided.
+ * `budget`, the solver's time, is not counted (row 80): it moves with the
+ * machine.
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
-const machineDeclines = { ...notTime, unsupported: 134, unnamed: 10 }
-const constantMachineDeclines = { ...notTime, unsupported: 52, unnamed: 10 }
+const machineDeclines = { ...notTime, unsupported: 132, unnamed: 10 }
+const constantMachineDeclines = { ...notTime, unsupported: 48, unnamed: 14 }
 
 describe('machine conformance', () => {
   it(`holds each proved and refuted arm of Prove.machine to runs of the machine (seed ${seed}, ${count} machines)`, async () => {

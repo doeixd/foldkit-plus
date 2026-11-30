@@ -79,14 +79,17 @@ const unreplayed = (g: GeneratedTransition, witness: Readonly<Record<string, unk
  *   counterexample that does not replay on an admitted environment (most break
  *   a filter the solver does not read). Which counterexample Z3 gives can
  *   change between asks: on an earlier draw of seed 20261214 one transition
- *   went from replayed to not and back; on this one both runs gave 7.
+ *   went from replayed to not and back; on this one both runs gave 7. Since a
+ *   computed write into a union is checked against its members, one transition
+ *   of seed 20261130 once `unsupported` at its literal set reaches the solver,
+ *   whose counterexample (a literal holding a NUL) does not replay: `unnamed`.
  * - `budget`: the solver's time ran out. It is not counted (row 80): it moves
  *   with the machine. On seed 20261130 `Prove.fn` gave 1, and one run one
  *   fewer `unnamed`, a goal near its time budget.
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
 const checkerDeclines = { unsupported: 718, unnamed: 126 }
-const proverDeclines = { ...notTime, unsupported: 75, unnamed: 7 }
+const proverDeclines = { ...notTime, unsupported: 74, unnamed: 8 }
 const proverBehindChecker = { ...notTime }
 const constantCheckerDeclines = { unsupported: 80, unnamed: 38 }
 const constantProverDeclines = { ...notTime, unsupported: 36, unnamed: 7 }

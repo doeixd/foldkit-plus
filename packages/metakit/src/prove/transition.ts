@@ -8,11 +8,12 @@ import {
 } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
-import { notOp, orOp } from '../ops/bool.js'
+import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp } from '../ops/eq.js'
+import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { coalesceOp, isNullOp } from '../ops/null.js'
-import { isPortableRead } from '../ops/kind.js'
-import type { TextChecks } from '../ops/textChecks.js'
+import { isInteger, isPortableRead, present } from '../ops/kind.js'
+import { textChecksOf, type TextChecks } from '../ops/textChecks.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
@@ -20,7 +21,7 @@ import type { ProveOptions } from '../prove.js'
 import * as Transition from '../transition.js'
 import * as Verdict from '../verdict.js'
 import { readName, Unsupported } from './lower.js'
-import { shapeOf, type PathInfo, type Shape } from './shape.js'
+import { shapeOf, type PathInfo, type Shape, type Sort } from './shape.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, holdsOf, type Replay } from './witness.js'
 
@@ -81,15 +82,113 @@ export const writtenFits = (
   return mayBeNull(value, shape) ? [call(notOp, isNull), ...fits] : fits
 }
 
+/** The number checks `writtenFits` says as goals; a member with any other check is not said. */
+const SAID_NUMBER_CHECKS: ReadonlySet<string> = new Set([
+  'effect/schema/isInt',
+  'effect/schema/isFinite',
+  'effect/schema/isGreaterThanOrEqualTo',
+  'effect/schema/isGreaterThan',
+  'effect/schema/isLessThanOrEqualTo',
+  'effect/schema/isLessThan',
+  'effect/schema/isBetween',
+]) // state: a fixed set read once, never written
+
+const saysEveryCheck = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): boolean =>
+  checks.every(check => {
+    const id = check.annotations?.representation?.id
+    if (id !== undefined && SAID_NUMBER_CHECKS.has(id)) return true
+    return check._tag === 'FilterGroup' && saysEveryCheck(check.checks)
+  })
+
 /**
- * Refuses a write into a union field the solver cannot show fits: it models
- * a union as a token, so no goal says which member a written value is (a
- * number written into `Union(Int, String)` may be a fraction). A literal the
- * union admits, or a copy of a field of the same Schema, fits.
+ * Whether a value of `kind` (`writtenKind`: finite where a number) can be said to
+ * fit `member` by `writtenFits` of the member alone: a literal or a scalar of
+ * its kind whose checks are bounds, text lengths, or (of an integer, only when
+ * the value is one) `isInt`. A struct, an array, or a check no goal says is not.
  */
-const unionWrite = (info: PathInfo, value: Node.Node, shape: Shape): void => {
-  if (!SchemaAST.isUnion(info.ast)) return
-  const fits = Node.$match(value, {
+const sayable = (member: SchemaAST.AST, kind: Node.ValueKind, value: Node.Node): boolean => {
+  if (SchemaAST.isLiteral(member)) return Option.contains(literalKind(member.literal), kind)
+  if (kind === 'boolean') return SchemaAST.isBoolean(member)
+  if (kind === 'text') return SchemaAST.isString(member) && textChecksOf(member).modelled
+  return (
+    SchemaAST.isNumber(member) &&
+    saysEveryCheck(member.checks ?? []) &&
+    (!isInteger(member) || isAlwaysInteger(value))
+  )
+}
+
+const sortKinds: Readonly<Partial<Record<Sort, Node.ValueKind>>> = {
+  int: 'number',
+  real: 'number',
+  text: 'text',
+  bool: 'boolean',
+}
+
+/** The kind of a literal: a finite number, text or a boolean. */
+const literalKind = (value: unknown): Option.Option<Node.ValueKind> => {
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? Option.some('number') : Option.none()
+  if (typeof value === 'string') return Option.some('text')
+  return typeof value === 'boolean' ? Option.some('boolean') : Option.none()
+}
+
+/** The one kind all of `kinds` are, where each is known and they agree. */
+const sameKind = (
+  kinds: ReadonlyArray<Option.Option<Node.ValueKind>>,
+): Option.Option<Node.ValueKind> => {
+  const [first = Option.none()] = kinds
+  return kinds.every(
+    kind => Option.isSome(kind) && Option.isSome(first) && kind.value === first.value,
+  )
+    ? first
+    : Option.none()
+}
+
+/**
+ * What a written value is where it is neither null nor refused, none where
+ * unknown: a path's kind read off its shape (a set of literals of one kind is
+ * that kind, and a number only where the Schema refuses NaN and the
+ * infinities), an operation's off its result or its operands'.
+ */
+const writtenKind = (node: Node.Node, shape: Shape): Option.Option<Node.ValueKind> => {
+  const read = (child: Node.Node) => writtenKind(child, shape)
+  return Node.$match(node, {
+    Lit: ({ value }) => literalKind(value),
+    Path: path =>
+      Option.flatMap(Option.fromUndefinedOr(shape.paths.get(readName(path))), info =>
+        sortKinds[info.sort] === 'number' && !info.finite
+          ? Option.none()
+          : Option.fromUndefinedOr(sortKinds[info.sort]),
+      ),
+    Call: ({ op, args }) =>
+      op.returns === 'operand' ? sameKind(args.map(read)) : Option.some(op.returns),
+    If: ({ then, otherwise }) => sameKind([read(then), read(otherwise)]),
+    Match: ({ cases, otherwise }) =>
+      sameKind([
+        ...cases.map(([, arm]) => read(arm)),
+        ...Option.toArray(Option.map(otherwise, read)),
+      ]),
+    Opaque: () => Option.none(),
+    Rows: () => Option.none(),
+  })
+}
+
+/**
+ * What a write into a union field asks, as goals: the solver holds a union as
+ * a token, so no goal of the field says which member a written value is (a
+ * number written into `Union(Int, String)` may be a fraction). The value fits
+ * some member it can be said to fit (`sayable`), checked as that member's own
+ * field would be: a disjunction that leaves out the members it cannot say, so
+ * proving it proves the write fits, and a counterexample stands only once it
+ * replays. A literal the union admits, or a copy of a field of the same
+ * Schema, fits outright; a write of no known kind, or that no member can be
+ * said to take, leaves the proof undecided. A set of literals of one kind is
+ * already a goal of `writtenFits` (`in`); a check on the union itself is a
+ * rule, or a gap Tier 3 records where no reader reads it.
+ */
+const unionFits = (info: PathInfo, value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> => {
+  if (!SchemaAST.isUnion(info.ast) || (info.literals.length > 0 && info.sort !== 'other')) return []
+  const admitted = Node.$match(value, {
     Lit: ({ value: written }) => Schema.is(Schema.make(info.ast))(written),
     Path: path => shape.paths.get(readName(path))?.ast === info.ast,
     Call: () => false,
@@ -98,11 +197,28 @@ const unionWrite = (info: PathInfo, value: Node.Node, shape: Shape): void => {
     Opaque: () => false,
     Rows: () => false,
   })
-  if (!fits) {
-    throw new Unsupported(
-      `a write into the union "${Path.format(info.segments)}", whose members the solver does not tell apart`,
-    )
+  if (admitted) return []
+  const undecided = new Unsupported(
+    `a write into the union "${Path.format(info.segments)}" that no member the solver says takes`,
+  )
+  const kind = Option.getOrThrowWith(writtenKind(value, shape), () => undecided)
+  // A member's goals, or none where `writtenFits` cannot say them (text that may hold a NUL).
+  const fitsMember = (member: SchemaAST.AST): ReadonlyArray<Node.Node> => {
+    const memberInfo = shapeOf([[[], Schema.make(member)]]).paths.get(Path.format([]))!
+    try {
+      const goals = writtenFits(memberInfo, value, shape)
+      return [goals.length === 0 ? lit(true) : goals.reduce((all, goal) => call(andOp, all, goal))]
+    } catch (error) {
+      if (error instanceof Unsupported) return []
+      throw error
+    }
   }
+  const fits = present(info.ast)
+    .filter(member => sayable(member, kind, value))
+    .flatMap(fitsMember)
+  if (fits.length === 0) throw undecided
+  const some = fits.reduce((any, fit) => call(orOp, any, fit))
+  return [info.flags.length > 0 ? call(orOp, call(isNullOp, value), some) : some]
 }
 
 /** Whether `node` can be null, read off its form: an operator is null only of a null operand. */
@@ -203,10 +319,10 @@ const solveTransition = <State, Input, Emit, Supplied>(
         Option.fromUndefinedOr(shape.paths.get(Path.format(['state', ...write.target]))),
         {
           onNone: () => [],
-          onSome: info => {
-            unionWrite(info, write.value, shape)
-            return writtenFits(info, write.value, shape)
-          },
+          onSome: info => [
+            ...writtenFits(info, write.value, shape),
+            ...unionFits(info, write.value, shape),
+          ],
         },
       ),
     )

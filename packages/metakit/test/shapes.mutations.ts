@@ -176,11 +176,46 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '            unionWrite(info, write.value, shape)\n',
+        find: '            ...unionFits(info, write.value, shape),\n',
         replace: '',
       },
     ],
-    tests: [test('machine-conformance')],
+    tests: [test('prove-union-write')],
+  },
+  // A computed write into a union is checked against its members (the OrderedEnum proof).
+  {
+    name: 'the solver takes a union member without asking its goals',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: 'return [goals.length === 0 ? lit(true) : goals.reduce((all, goal) => call(andOp, all, goal))]',
+        replace: 'return [lit(true)]',
+      },
+    ],
+    tests: [test('prove-union-write')],
+  },
+  {
+    name: 'a set of literals of one kind is asked of its members, whose kind a coalesce of null hides',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: " || (info.literals.length > 0 && info.sort !== 'other')) return []",
+        replace: ') return []',
+      },
+    ],
+    tests: [test('prove-union-write')],
+  },
+  // Machine #94 of seed 20261207: `mix := -input.i` into Union(Int, String) was proved.
+  {
+    name: 'a number that may be a fraction is said to fit an integer member',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '(!isInteger(member) || isAlwaysInteger(value))',
+        replace: 'true',
+      },
+    ],
+    tests: [test('prove-union-write')],
   },
   // Found by drawing the past-range shape: num.mulScaled(0, -(2^60), 0) is refused by evaluation.
   {
