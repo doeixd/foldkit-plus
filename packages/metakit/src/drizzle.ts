@@ -129,11 +129,11 @@ const renderer = (
         Text: ({ text }): Result.Result<SQLChunk, SqlUnsupportedError> =>
           Result.succeed(sql.raw(text)),
         Column: ({ segments }) => Result.map(column(segments), name => columns[name]!),
-        Value: ({ value }) =>
+        Value: ({ value, cast }) =>
           options.inline
             ? Result.map(inlineLiteral(value), text => sql.raw(text))
             : Result.succeed(
-                sql`${bound(value, options.dialect)}${sql.raw(parameterCast(value, options.dialect))}`,
+                sql`${bound(value, options.dialect)}${sql.raw(parameterCast(value, cast, options.dialect))}`,
               ),
         Foreign: ({ op, args }) =>
           foreign.renderCall(

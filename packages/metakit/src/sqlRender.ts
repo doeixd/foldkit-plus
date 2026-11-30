@@ -68,11 +68,15 @@ const postgresType = (value: unknown): Option.Option<string> => {
 }
 
 /**
- * The cast a bound parameter is written with, from its value's kind: Postgres
- * cannot type a parameter no column meets (`$1 IS NULL`), and SQLite needs none.
+ * The cast a bound parameter is written with where `cast` is set (no column of
+ * its call types it), from its value's kind; SQLite needs none.
  */
-export const parameterCast = (value: unknown, dialect: SqlDialect): string =>
-  dialect === 'postgres'
+export const parameterCast = (
+  value: unknown,
+  cast: boolean | undefined,
+  dialect: SqlDialect,
+): string =>
+  dialect === 'postgres' && cast === true
     ? Option.match(postgresType(value), { onNone: () => '', onSome: type => `::${type}` })
     : ''
 

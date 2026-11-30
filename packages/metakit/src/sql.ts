@@ -120,12 +120,12 @@ const renderer = (options: {
       const part = SqlPiece.$match(piece, {
         Text: ({ text }) => Result.succeed(text),
         Column: ({ segments }) => column(segments),
-        Value: ({ value }) => {
+        Value: ({ value, cast }) => {
           if (options.inline) return inlineLiteral(value)
           params.push(bound(value, options.dialect))
           return Result.succeed(
             options.dialect === 'postgres'
-              ? `$${params.length}${parameterCast(value, options.dialect)}`
+              ? `$${params.length}${parameterCast(value, cast, options.dialect)}`
               : '?',
           )
         },

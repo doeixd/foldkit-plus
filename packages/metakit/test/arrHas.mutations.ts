@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE COALESCE(${value} = ANY(${list}), FALSE) END)`',
-        replace: 'return q`(${value} = ANY(${list}))`',
+        find: "!(Node.$is('Lit')(node) && node.value !== null && node.value !== undefined)",
+        replace: 'false',
       },
     ],
     tests,

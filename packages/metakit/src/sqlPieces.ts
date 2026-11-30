@@ -12,8 +12,11 @@ export class SqlUnsupportedError extends Data.TaggedError('SqlUnsupportedError')
 /** One piece of lowered SQL. */
 export type SqlPiece = Data.TaggedEnum<{
   Text: { readonly text: string }
-  /** A value the reader binds as a parameter or inlines; never null. */
-  Value: { readonly value: unknown }
+  /**
+   * A value the reader binds as a parameter or inlines; never null. `cast` is set
+   * where no column of its call gives Postgres the parameter's type.
+   */
+  Value: { readonly value: unknown; readonly cast?: boolean }
   /** A column, by its path under the row. */
   Column: { readonly segments: ReadonlyArray<string> }
   /** A call of a foreign operation over its lowered arguments, which the renderer's own table writes. */
@@ -74,6 +77,37 @@ export const q = (strings: TemplateStringsArray, ...holes: ReadonlyArray<Sql | s
   })
   return out
 }
+
+const hasColumn = (sql: Sql): boolean =>
+  sql.some(piece =>
+    SqlPiece.$match(piece, {
+      Text: () => false,
+      Value: () => false,
+      Column: () => true,
+      Each: () => true,
+      Rows: () => true,
+      Foreign: ({ args }) => args.some(hasColumn),
+    }),
+  )
+
+const castValues = (sql: Sql): Sql =>
+  sql.map(piece =>
+    SqlPiece.$match(piece, {
+      Text: each => each,
+      Column: each => each,
+      Each: each => each,
+      Rows: each => each,
+      Value: ({ value }) => SqlPiece.Value({ value, cast: true }),
+      Foreign: ({ op, args }) => SqlPiece.Foreign({ op, args: args.map(castValues) }),
+    }),
+  )
+
+/**
+ * A call's lowered SQL, its values marked for a cast when no column or related
+ * row is among its operands: Postgres types a parameter by the column it meets
+ * and cannot type one that meets none (`$1 IS NULL`).
+ */
+export const markUntyped = (sql: Sql): Sql => (hasColumn(sql) ? sql : castValues(sql))
 
 export const joined = (parts: ReadonlyArray<Sql>, separator: string): Sql =>
   parts.flatMap((part, index) => (index === 0 ? part : [...q`${separator}`, ...part]))

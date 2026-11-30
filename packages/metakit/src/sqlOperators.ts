@@ -53,6 +53,19 @@ const oneKind =
     Result.flatMap(sameKind(id, kindsOf(id, args)), () => lower(args, ctx))
 
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
+/**
+ * `body` where no operand is null, and null where one is. A literal is not null,
+ * and its test is left out: Postgres cannot type a parameter that only meets `IS NULL`.
+ */
+const nullDecides = (operands: ReadonlyArray<readonly [Node.Node, Sql]>, body: Sql): Sql => {
+  const checks = operands
+    .filter(([node]) => !(Node.$is('Lit')(node) && node.value !== null && node.value !== undefined))
+    .map(([, sql]) => q`(${sql}) IS NULL`)
+  return checks.length === 0
+    ? q`(${body})`
+    : q`(CASE WHEN ${joined(checks, ' OR ')} THEN NULL ELSE ${body} END)`
+}
+
 export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'bool.and': (args, ctx) => {
     if (ctx.observe === 'truth') {
@@ -358,7 +371,13 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       if (ctx.dialect === 'postgres') {
         // Null decides before the `integer` casts, which raise on a day past int4 beside a null count.
         const months = q`(((DATE '1970-01-01' + (${d})::integer) + make_interval(months => (${n})::integer))::date - DATE '1970-01-01')`
-        return q`(CASE WHEN (${d}) IS NULL OR (${n}) IS NULL THEN NULL ELSE ${months} END)`
+        return nullDecides(
+          [
+            [args[0]!, d],
+            [args[1]!, n],
+          ],
+          months,
+        )
       }
       const targetStart = q`date(date('1970-01-01', (${d}) || ' days'), 'start of month', (${n}) || ' months')`
       const sameDom = q`date(${targetStart}, (CAST(strftime('%d', date('1970-01-01', (${d}) || ' days')) AS INTEGER) - 1) || ' days')`
@@ -444,7 +463,13 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'arr.has': oneKind('arr.has', (args, ctx) =>
     both(args, ctx, (list, value) => {
       if (ctx.dialect === 'postgres') {
-        return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE COALESCE(${value} = ANY(${list}), FALSE) END)`
+        return nullDecides(
+          [
+            [args[0]!, list],
+            [args[1]!, value],
+          ],
+          q`COALESCE(${value} = ANY(${list}), FALSE)`,
+        )
       }
       const kind = needleKind(args[1]!)
       const match =

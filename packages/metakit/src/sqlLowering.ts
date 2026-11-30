@@ -20,6 +20,7 @@ import {
   q,
   joined,
   literal,
+  markUntyped,
   type SqlObserve,
   type SqlLowerer,
   type LoweringContext,
@@ -119,14 +120,14 @@ const lowerExpression = (
           : Result.succeed([SqlPiece.Column({ segments: rel })])
       },
       Call: ({ op, args }) => {
-        if (!Node.isForeign(op)) return internalOps[op.id](args, ctx)
+        if (!Node.isForeign(op)) return Result.map(internalOps[op.id](args, ctx), markUntyped)
         const lowered: Array<Sql> = []
         for (const arg of args) {
           const each = ctx.lower(arg, 'value')
           if (Result.isFailure(each)) return each
           lowered.push(each.success)
         }
-        return Result.succeed([SqlPiece.Foreign({ op, args: lowered })])
+        return Result.succeed(markUntyped([SqlPiece.Foreign({ op, args: lowered })]))
       },
       // A condition that is null chooses neither branch: `ELSE` would take the second.
       If: ({ cond, then, otherwise }) =>

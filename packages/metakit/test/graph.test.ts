@@ -283,7 +283,7 @@ describe('metakit/graph', () => {
       const bare = Ord.gt(Path.from(Row).rank, 1)
       expect(queryReadiness(bare, {}, { rowPrefix: Path.root() }).ready).toBe(true)
       expect(Result.getOrThrow(Sql.toWhere(bare, { rowPrefix: Path.root() })).text).toBe(
-        '("rank" > $1::bigint)',
+        '("rank" > $1)',
       )
     })
 
