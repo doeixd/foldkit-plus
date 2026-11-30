@@ -93,8 +93,8 @@ const ceilings: Record<string, number> = {
   './drizzle': 46700,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
-  // 42,742 bytes measured on 2026-11-30 (was 41,146: 082875b00, Machine.make takes a checked start and Machine.startsOf).
-  './machine': 43100,
+  // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
+  './machine': 43500,
   // 28,039 bytes measured on 2026-11-29.
   './inspect': 28900,
   // 48,302 bytes measured on 2026-11-29.
