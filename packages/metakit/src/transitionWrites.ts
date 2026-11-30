@@ -238,11 +238,9 @@ export const steady = (write: AnyWrite): boolean => {
     Facts.cannotRefuse(
       Node.Path({ segments: [key], ast: elementField(write, key), bound: Node.binder() }),
     )
-  // A value set is written, not compared: a read gives what it holds, even text with a NUL.
+  // A path set is copied, not compared; a literal is held to `cannotRefuse` since a later run may read it (a NUL text, NaN).
   const sets = (set: ReadonlyArray<readonly [string, Node.Node]>) =>
-    setBodies(set).every(
-      body => Node.$is('Path')(body) || Node.$is('Lit')(body) || Facts.cannotRefuse(body),
-    )
+    setBodies(set).every(body => Node.$is('Path')(body) || Facts.cannotRefuse(body))
   return Way.$match(write.way, {
     removeWhere: ({ test }) => Facts.cannotRefuse(test),
     patch: ({ key, value, set }) => keyed(key, value) && sets(set),

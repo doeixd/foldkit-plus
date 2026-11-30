@@ -209,6 +209,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/pairs`: `idempotent` and `commutes` no longer call a list write steady when it sets a literal evaluation would refuse to read (text holding a NUL, NaN) into a field its selection reads; they answer `Unknown`, where a second run was refused.
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: on SQLite, `Arr.has` reads the row's columns, where a list or needle column named after one of `json_each`'s own (`value`, `key`, `type`, `json`, `path` and the rest) read `json_each`'s: `Arr.has(row.xs, row.value)` over `[1, null]` and `2` answered true.
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: on Postgres, `Arr.count` and `Arr.isEmpty` of a list of lists count its lists, where `cardinality` counted every cell: `Arr.count(row.xs)` over `[[1, null], [2, 3]]` answered 4.
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: on Postgres, `Arr.count` and `Arr.isEmpty` of a column that is a list of lists are refused with `SqlUnsupportedError`, since Postgres arrays drop empty inner lists and `[[], []]` is stored as `{}`, which counted 0 where evaluation says 2. SQLite, which stores lists as JSON, still counts them.
