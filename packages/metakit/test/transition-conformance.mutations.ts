@@ -62,9 +62,9 @@ export default [
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: "    if (info.sort !== 'struct') flat[name] = value.value",
+        find: "    if (info.sort !== 'struct' || info.isOption) named.push([name, info])",
         replace:
-          "    if (info.sort !== 'struct' && info.sort !== 'other') flat[name] = value.value",
+          "    if ((info.sort !== 'struct' || info.isOption) && info.sort !== 'other') named.push([name, info])",
       },
     ],
     tests,
@@ -74,8 +74,13 @@ export default [
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: "        if (info.sort !== 'struct' && own.as !== 'omitted') flat[name] = null",
-        replace: "        if (info.sort !== 'struct') flat[name] = null",
+        find: "        if (own.as !== 'omitted') named.push([name, info])",
+        replace: '        named.push([name, info])',
+      },
+      {
+        file: '../src/prove/witness.ts',
+        find: 'flat[name] = read(info.segments)',
+        replace: 'flat[name] = read(info.segments) ?? null',
       },
     ],
     tests,

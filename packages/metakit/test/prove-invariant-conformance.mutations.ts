@@ -44,8 +44,8 @@ export default [
   edit(
     'a witness names null for each field it read',
     'prove/witness',
-    "if (info.sort !== 'struct') flat[name] = value.value",
-    "if (info.sort !== 'struct') flat[name] = null",
+    'if (!inside(info.segments)) flat[name] = read(info.segments)',
+    'if (!inside(info.segments)) flat[name] = null',
   ),
   edit(
     'a conjunction is True for Tier 3 where its left side is',

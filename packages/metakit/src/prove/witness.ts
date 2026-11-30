@@ -31,7 +31,10 @@ const witnessText = (code: string, length: Option.Option<number>): string =>
     onSome: size => `#${code}`.padEnd(size, '_').slice(0, size),
   })
 
-/** The environment, and its `path -> value` form, that a solver's model assigns. */
+/**
+ * The environment a solver's model assigns, and its `path -> value` form: the
+ * witness, whose values the Schemas admit, rebuilt into the environment by path.
+ */
 export const readModel = (
   z3: Z3,
   model: Model<'metakit'>,
@@ -107,14 +110,18 @@ export const readModel = (
   }
 
   let env: unknown = {}
-  const flat: Record<string, unknown> = {}
   const write = (segments: ReadonlyArray<string>, value: unknown): void => {
     env = Path.set(Path.make<unknown, unknown>(segments), env, value)
   }
+  const read = (segments: ReadonlyArray<string>): unknown =>
+    Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(segments), env))
   // A struct comes before its fields, so a parent that is null is written once and its fields left out.
   const byDepth = Array.from(shape.paths).sort(
     ([, a], [, b]) => a.segments.length - b.segments.length,
   )
+  // The paths the witness names, and the present Option fields, wrapped once their records are filled.
+  const named: Array<readonly [string, PathInfo]> = []
+  const wrapped: Array<ReadonlyArray<string>> = []
   for (const [name, info] of byDepth) {
     const flags = info.flags.filter(flag => absent.has(flag))
     if (flags.length > 0) {
@@ -124,15 +131,29 @@ export const readModel = (
         if (own.as === 'null') write(info.segments, null)
         if (own.as === 'undefined') write(info.segments, undefined)
         // A key the model leaves out is left out of the witness too, so that it replays: null is not absent.
-        if (info.sort !== 'struct' && own.as !== 'omitted') flat[name] = null
+        if (own.as !== 'omitted') named.push([name, info])
       }
       continue
     }
     const value = valueOf(name, info)
     if (Option.isNone(value)) continue
-    write(info.segments, info.isOption ? Option.some(value.value) : value.value)
+    write(info.segments, value.value)
+    if (info.isOption) wrapped.push(info.segments)
     // A field the solver does not model holds a value its Schema admits, which the replay ran on.
-    if (info.sort !== 'struct') flat[name] = value.value
+    if (info.sort !== 'struct' || info.isOption) named.push([name, info])
+  }
+  // The deepest first, so a record inside an Option is whole before it is wrapped.
+  for (const segments of [...wrapped].reverse()) write(segments, Option.some(read(segments)))
+  const inside = (segments: ReadonlyArray<string>): boolean =>
+    wrapped.some(
+      outer =>
+        outer.length < segments.length && outer.every((segment, i) => segments[i] === segment),
+    )
+  // Each value is what the Schema admits there, an Option as an Option, so the witness replays
+  // through the Schemas; a field inside an Option is named by the Option, whole.
+  const flat: Record<string, unknown> = {}
+  for (const [name, info] of named) {
+    if (!inside(info.segments)) flat[name] = read(info.segments)
   }
   return { env, flat }
 }

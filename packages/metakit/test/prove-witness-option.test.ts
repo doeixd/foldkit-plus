@@ -1,0 +1,177 @@
+/**
+ * A prover's `False` witness names each field it read by its path, holding a
+ * value the field's Schema admits: an `Option` field holds `Option.none()` or
+ * `Option.some(value)`, never the `null` or bare value evaluation reads. So a
+ * witness rebuilt into an environment is admitted by the Schemas and replays.
+ */
+import { Effect, Option, Result, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import * as Expr from '../src/expr.js'
+import * as Eq from '../src/ops/eq.js'
+import * as Null from '../src/ops/null.js'
+import * as Path from '../src/path.js'
+import * as Policy from '../src/policy.js'
+import * as Prove from '../src/prove.js'
+import * as Transition from '../src/transition.js'
+import * as Verdict from '../src/verdict.js'
+import { under } from './support/witness.js'
+
+const options = { timeoutMs: 20_000 }
+
+const Principal = Schema.Struct({ level: Schema.Int })
+
+const witnessOf = (
+  verdict: Verdict.Verdict<Readonly<Record<string, unknown>>>,
+): Readonly<Record<string, unknown>> => {
+  if (!Verdict.isFalse(verdict) || Option.isNone(verdict.witness)) {
+    throw new Error(`expected a False with a witness, got ${verdict._tag}`)
+  }
+  return verdict.witness.value
+}
+
+/** `value`, where `schema` admits it; a value it refuses fails the test. */
+const admitted = <T>(schema: Schema.Codec<T, unknown, unknown, unknown>, value: unknown): T => {
+  if (Schema.is(schema)(value)) return value
+  throw new Error(`the Schema refuses the witness's ${JSON.stringify(value)}`)
+}
+
+/** The environment a policy witness names, where both Schemas admit it. */
+const envOf = <Row>(
+  pol: { readonly rowSchema: Schema.Codec<Row, unknown, unknown, unknown> },
+  witness: Readonly<Record<string, unknown>>,
+): Policy.PolicyEnv<Row, { readonly level: number }> => ({
+  row: admitted(pol.rowSchema, under(witness, 'row')),
+  principal: admitted(Principal, under(witness, 'principal')),
+})
+
+const rows = [
+  {
+    label: 'an Option field that is none',
+    row: Schema.Struct({ o: Schema.Option(Schema.Int), n: Schema.Int }),
+    from: 'none',
+    held: (o: unknown) => Option.isOption(o) && Option.isNone(o),
+  },
+  {
+    label: 'an Option field that is some',
+    row: Schema.Struct({ o: Schema.Option(Schema.Int), n: Schema.Int }),
+    from: 'five',
+    held: (o: unknown) => Option.isOption(o) && Option.getOrUndefined(o) === 5,
+  },
+  {
+    label: 'an OptionFromNullOr field that is none',
+    row: Schema.Struct({ o: Schema.OptionFromNullOr(Schema.Int), n: Schema.Int }),
+    from: 'none',
+    held: (o: unknown) => Option.isOption(o) && Option.isNone(o),
+  },
+] as const
+
+const policyOf = (row: (typeof rows)[number]['row'], from: 'none' | 'five') =>
+  Policy.make({
+    row,
+    principal: Principal,
+    rules: $ => ({
+      From: from === 'none' ? Null.isNull($.row.o) : Eq.is($.row.o, 5),
+      To: Eq.is($.row.n, -1),
+    }),
+  })
+
+describe('a policy witness over an Option field replays through the Schemas and allow', () => {
+  it.each(rows)(
+    'Prove.policyImplies: $label',
+    async ({ row, from, held }) => {
+      const pol = policyOf(row, from)
+      const { From, To } = pol.rules
+      const witness = witnessOf(
+        await Effect.runPromise(Prove.policyImplies(pol, From, To, options)),
+      )
+      const env = envOf(pol, witness)
+      expect(held(env.row.o)).toBe(true)
+      expect(pol.allow(From, env)).toBe(true)
+      expect(pol.allow(To, env)).toBe(false)
+    },
+    30_000,
+  )
+
+  it.each(rows)(
+    'Prove.policy, a reachability witness: $label',
+    async ({ row, from, held }) => {
+      const pol = policyOf(row, from)
+      const { From } = pol.rules
+      // What `policyConsistent` asks: an environment where the rule holds refutes "nothing does".
+      const witness = witnessOf(
+        await Effect.runPromise(
+          Prove.policy({ row, principal: Principal }, Expr.lit(false), {
+            ...options,
+            hypotheses: [From],
+          }),
+        ),
+      )
+      const env = envOf(pol, witness)
+      expect(held(env.row.o)).toBe(true)
+      expect(pol.allow(From, env)).toBe(true)
+    },
+    30_000,
+  )
+})
+
+describe('the other provers give an Option field the same shape', () => {
+  const State = Schema.Struct({
+    o: Schema.Option(Schema.Int),
+    r: Schema.Option(Schema.Struct({ x: Schema.Int })),
+  })
+  const s = Path.forSchema(State)
+
+  /** The state an invariant's witness names (its paths start at the state), where the Schema admits it. */
+  const stateOf = (witness: Readonly<Record<string, unknown>>): typeof State.Type =>
+    admitted(
+      State,
+      under(
+        Object.fromEntries(Object.entries(witness).map(([path, value]) => [`s.${path}`, value])),
+        's',
+      ),
+    )
+
+  it.each([
+    {
+      label: 'an Option field none',
+      goal: Null.isNotNull(s.o),
+      held: (state: typeof State.Type) => Option.isNone(state.o),
+    },
+    {
+      label: 'an Option record none',
+      goal: Null.isNotNull(s.r),
+      held: (state: typeof State.Type) => Option.isNone(state.r),
+    },
+    {
+      label: 'an Option record some',
+      goal: Null.isNull(s.r),
+      held: (state: typeof State.Type) => Option.isSome(state.r),
+    },
+  ])(
+    'Prove.invariant names $label',
+    async ({ goal, held }) => {
+      const state = stateOf(
+        witnessOf(await Effect.runPromise(Prove.invariant(State, goal, options))),
+      )
+      expect(held(state)).toBe(true)
+      expect(Result.getOrUndefined(Expr.evalResult(goal, state))).not.toBe(true)
+    },
+    30_000,
+  )
+
+  it('Prove.transition names an Option field some, and its step replays out of the Schema', async () => {
+    // Typed wider than it admits, as a Schema read from data would be, so the write may leave it.
+    const State: Schema.Codec<{ readonly o: Option.Option<number>; readonly n: number }> =
+      Schema.Struct({ o: Schema.Option(Schema.Int), n: Schema.Literals([0, 1]) })
+    const copy = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.n, Null.coalesce(state.o, 0))],
+    })
+    const witness = witnessOf(await Effect.runPromise(Prove.transition(State, copy, options)))
+    const before = admitted(State, under(witness, 'state'))
+    expect(Option.isSome(before.o)).toBe(true)
+    const stepped = Transition.run(copy, before, {})
+    expect(Result.isSuccess(stepped) && !Schema.is(State)(stepped.success)).toBe(true)
+  }, 30_000)
+})
