@@ -30,6 +30,9 @@ vi.mock('z3-solver', async original => {
             const context: Z3 = Reflect.construct(Context, args)
             if (!isolate) return context
             isolate = false
+            // Every solve shares this one context, so only its first check stalls: the next
+            // proof runs on the same Solver class.
+            let stall = true
             const interrupt = context.interrupt.bind(context)
             context.interrupt = () => {
               interrupt()
@@ -38,6 +41,8 @@ vi.mock('z3-solver', async original => {
             Object.defineProperty(context, 'Solver', {
               value: class extends context.Solver {
                 override async check() {
+                  if (!stall) return super.check()
+                  stall = false
                   this.reset()
                   const x = context.Int.const('factorX')
                   const y = context.Int.const('factorY')
