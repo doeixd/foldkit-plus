@@ -147,7 +147,9 @@ const ceilings: Record<string, number> = {
   // 112,729 later that day: it carries the SQL and solver fixes above.
   // 113,471 later still: row 78's shapes table, which the samples draw from, and the
   // solver's refusal of a num.mulScaled operand past the safe range.
-  './conformance': 113900,
+  // 114,196 later still: 4fa770dec adds the shapes table's optionField, whose Option
+  // Schemas the entry now carries, and 23258cf48 the solver's list-element goals.
+  './conformance': 114600,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.
