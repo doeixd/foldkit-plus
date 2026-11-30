@@ -12,7 +12,8 @@
  * as a hypothesis must not lose: a list that may be null, written with an
  * element that may refuse or hold a NUL; a boolean that may be null, chosen on between
  * texts holding a NUL or a control character; the key `"p.q"` beside the
- * field `q` of `p`; and literal Schemas past the safe range.
+ * field `q` of `p`; and literal Schemas past the safe range. Each is one of
+ * row 78's shapes (`shapes`), and each policy names the shapes its rules drew.
  */
 import { Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, type Path } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
@@ -30,6 +31,17 @@ import {
   type Choice,
   type Random,
 } from './generateTransitions.js'
+import { shapes, type Shape } from './shapes.js'
+
+const dotted = shapes.delimiterKey.keys[0]
+const controls: ReadonlyArray<string> = shapes.controlText.values
+const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
+
+/** The shapes the policy being drawn holds; drawing is synchronous. */
+let drawn = new Set<Shape>()
+const mark = (shape: Shape, when = true): void => {
+  if (when) drawn.add(shape)
+}
 
 const kinds = ['open', 'frozen', 'closed'] as const
 const roles = ['owner', 'editor', 'guest'] as const
@@ -45,7 +57,7 @@ export interface Row {
   readonly ts: ReadonlyArray<string> | null
   readonly nb: boolean | null
   /** A key holding a dot, beside the struct whose field it would be if the dot were a step. */
-  readonly 'p.q': number
+  readonly [dotted]: number
   readonly p: { readonly q: number }
   readonly big: number
 }
@@ -75,21 +87,27 @@ const dottedSchemas: ReadonlyArray<Choice<number>> = [
   choice('Int', Schema.Int),
   choice('Int 0..10', Small),
 ]
-/** Literal Schemas past the safe range, which the solver must read without failing. */
+/** Schemas past the safe range, which the solver must read without failing, and `Int`. */
 const bigSchemas: ReadonlyArray<Choice<number>> = [
-  choice('Literal(2^53)', Schema.Literal(MAX + 1)),
-  choice('Literals(-2^60, 1e300)', Schema.Literals([-(2 ** 60), 1e300])),
+  ...shapes.pastSafeRange.schemas.map(({ schema, admits }) =>
+    choice(`a Schema past the safe range admitting ${admits}`, schema),
+  ),
   choice('Int', Schema.Int),
 ]
 /** Text holding a NUL or a control character, which only a branch not taken may hold. */
-const oddTexts: ReadonlyArray<string> = ['\u0000x', '\u0001', 'a\u007f', 'x']
+const oddTexts: ReadonlyArray<string> = [...shapes.untakenBranch.branches, 'x']
 
 interface Accessors {
   readonly row: Path.PathAccessor<Env, Row>
   readonly principal: Path.PathAccessor<Env, Principal>
 }
 
-const rulesOf = ({ pick }: Random, { row, principal }: Accessors) => {
+/** `refuses`: whether the row Schema refuses a text in `t`, for the rule shape. */
+const rulesOf = (
+  { pick }: Random,
+  { row, principal }: Accessors,
+  refuses: (text: string) => boolean,
+) => {
   const constant = (): number => pick([0, 1, 3, 5, 10, -1, 0.5])
   const leaf = (): Numeric =>
     pick<() => Numeric>([
@@ -123,26 +141,59 @@ const rulesOf = ({ pick }: Random, { row, principal }: Accessors) => {
       () => Eq.is(row.k, pick(kinds)),
       () => Eq.is(principal.role, pick(roles)),
       () => Eq.equals(row.t, principal.id),
-      () => Eq.is(row.t, pick(['', 'ab', 'abc'])),
+      () => {
+        const text = pick(['', 'ab', 'abc'])
+        mark(shapes.schemaRule, refuses(text))
+        return Eq.is(row.t, text)
+      },
       () => Null.isNull(row.nn),
       () => Null.coalesce(Ord.gt(row.nn, constant()), false),
       // A set write over a list that may be null, of an element that may refuse.
-      () => Null.isNull(pick([Sets.include, Sets.exclude])(row.xs, refusable())),
-      () =>
-        Null.coalesce(
+      () => {
+        mark(shapes.nullContainer)
+        return Null.isNull(pick([Sets.include, Sets.exclude])(row.xs, refusable()))
+      },
+      () => {
+        mark(shapes.nullContainer)
+        return Null.coalesce(
           Arr.has(pick([Sets.include, Sets.exclude])(row.xs, refusable()), pick([0, 3])),
           false,
-        ),
+        )
+      },
       // A conditional on a boolean that may be null, its branches text a NUL or a control character is in.
-      () => Eq.is(Expr.when(row.nb, { then: pick(oddTexts), else: pick(oddTexts) }), null),
-      () => Eq.is(Expr.when(row.nb, { then: pick(oddTexts), else: pick(oddTexts) }), row.t),
-      () => Eq.is(row.t, pick(oddTexts)),
-      () => Null.isNull(pick([Sets.include, Sets.exclude])(row.ts, pick(oddTexts))),
+      () => {
+        mark(shapes.untakenBranch)
+        return Eq.is(Expr.when(row.nb, { then: pick(oddTexts), else: pick(oddTexts) }), null)
+      },
+      () => {
+        mark(shapes.untakenBranch)
+        return Eq.is(Expr.when(row.nb, { then: pick(oddTexts), else: pick(oddTexts) }), row.t)
+      },
+      () => {
+        mark(shapes.controlText)
+        return Eq.is(row.t, pick(controls))
+      },
+      () => {
+        mark(shapes.nullContainer)
+        return Null.isNull(pick([Sets.include, Sets.exclude])(row.ts, pick(oddTexts)))
+      },
       // The key "p.q" and the field q of p are two fields.
-      () => Ord.lt(row['p.q'], row.p.q),
-      () => Eq.equals(row['p.q'], row.p.q),
-      () => Ord.gt(row.big, constant()),
-      () => Eq.equals(row.big, pick([MAX + 1, 1e300, 0])),
+      () => {
+        mark(shapes.delimiterKey)
+        return Ord.lt(row[dotted], row.p.q)
+      },
+      () => {
+        mark(shapes.delimiterKey)
+        return Eq.equals(row[dotted], row.p.q)
+      },
+      () => {
+        mark(shapes.pastSafeRange)
+        return Ord.gt(row.big, constant())
+      },
+      () => {
+        mark(shapes.pastSafeRange)
+        return Eq.equals(row.big, pick([...pastSafe, 0]))
+      },
     ]
     if (depth <= 0) return pick(atoms)()
     const child = () => predicate(depth - 1)
@@ -174,18 +225,24 @@ const rulesOf = ({ pick }: Random, { row, principal }: Accessors) => {
         return { From: same, To: same }
       },
       // A null list does not absorb a refused element: `To` refuses where the divisor is 0.
-      () => ({
-        From: Null.isNull(row.xs),
-        To: Null.isNull(pick([Sets.include, Sets.exclude])(row.xs, refusable())),
-      }),
+      () => {
+        mark(shapes.nullContainer)
+        return {
+          From: Null.isNull(row.xs),
+          To: Null.isNull(pick([Sets.include, Sets.exclude])(row.xs, refusable())),
+        }
+      },
       // `From` holds where `nb` is null, though both its branches hold a NUL; `To` does not hold there.
-      () => ({
-        From: Eq.is(
-          Expr.when(row.nb, { then: '\u0000x', else: pick(['a\u0000', '\u0000\u0001']) }),
-          null,
-        ),
-        To: Null.isNotNull(row.nb),
-      }),
+      () => {
+        mark(shapes.untakenBranch)
+        return {
+          From: Eq.is(
+            Expr.when(row.nb, { then: '\u0000x', else: pick(['a\u0000', '\u0000\u0001']) }),
+            null,
+          ),
+          To: Null.isNotNull(row.nb),
+        }
+      },
     ])()
   const dead = (depth: number): Predicate =>
     pick<() => Predicate>([
@@ -215,7 +272,7 @@ const drawRowSchema = ({ random, pick }: Random) => {
   const nn = pick(nullableSchemas)
   const o = pick(numberSchemas)
   const xs = pick(listSchemas)
-  const dotted = pick(dottedSchemas)
+  const dottedField = pick(dottedSchemas)
   const q = pick(dottedSchemas)
   const big = pick(bigSchemas)
   const refined = random() < 0.3
@@ -229,14 +286,14 @@ const drawRowSchema = ({ random, pick }: Random) => {
     xs: xs.schema,
     ts: Schema.NullOr(Schema.Array(Schema.String)),
     nb: Schema.NullOr(Schema.Boolean),
-    'p.q': dotted.schema,
+    [dotted]: dottedField.schema,
     p: Schema.Struct({ q: q.schema }),
     big: big.schema,
   })
   const schema: Schema.Codec<Row> = refined
     ? struct.pipe(Expr.refine($ => Ord.gte($.a, 0)))
     : struct
-  const label = `row { a: ${a.label}, b: ${b.label}, t: ${t.label}, k: ${k.label}, nn: ${nn.label}, o?: ${o.label}, xs: ${xs.label}, "p.q": ${dotted.label}, p.q: ${q.label}, big: ${big.label}${refined ? ', refined a >= 0' : ''} }`
+  const label = `row { a: ${a.label}, b: ${b.label}, t: ${t.label}, k: ${k.label}, nn: ${nn.label}, o?: ${o.label}, xs: ${xs.label}, "p.q": ${dottedField.label}, p.q: ${q.label}, big: ${big.label}${refined ? ', refined a >= 0' : ''} }`
   const pools = {
     a: admitted(a.schema, awkwardNumbers),
     b: admitted(b.schema, awkwardNumbers),
@@ -247,11 +304,11 @@ const drawRowSchema = ({ random, pick }: Random) => {
     xs: admitted(xs.schema, [null, [], [0], [3, 1], [MAX]]),
     ts: [null, [], ['x'], ['\u0001']],
     nb: [null, true, false],
-    'p.q': admitted(dotted.schema, awkwardNumbers),
+    [dotted]: admitted(dottedField.schema, awkwardNumbers),
     p: admitted(q.schema, awkwardNumbers).map(value => ({ q: value })),
-    big: admitted(big.schema, [MAX + 1, -(2 ** 60), 1e300, 0, 5]),
+    big: admitted(big.schema, [...pastSafe, 1e300, 0, 5]),
   }
-  return { schema, label, pools }
+  return { schema, label, pools, refuses: (text: string) => !Schema.is(t.schema)(text) }
 }
 
 const drawPrincipalSchema = ({ random, pick }: Random) => {
@@ -294,7 +351,7 @@ const envsOf = (
       xs: pick(row.pools.xs),
       ts: pick(row.pools.ts),
       nb: pick(row.pools.nb),
-      'p.q': pick(row.pools['p.q']),
+      [dotted]: pick(row.pools[dotted]),
       p: pick(row.pools.p),
       big: pick(row.pools.big),
     }
@@ -306,7 +363,20 @@ const envsOf = (
     id: pick(principal.pools.id),
   })
   const envs: Array<Env> = []
-  for (const key of ['a', 'b', 't', 'k', 'nn', 'o', 'xs', 'ts', 'nb', 'p.q', 'p', 'big'] as const) {
+  for (const key of [
+    'a',
+    'b',
+    't',
+    'k',
+    'nn',
+    'o',
+    'xs',
+    'ts',
+    'nb',
+    dotted,
+    'p',
+    'big',
+  ] as const) {
     for (const value of row.pools[key]) {
       envs.push({ row: { ...drawRow(), [key]: value }, principal: drawPrincipal() })
     }
@@ -332,6 +402,8 @@ const envsOf = (
 export const generatePolicies = (seed: number, count: number) => {
   const random = randomOf(seed)
   return Array.from({ length: count }, (_, index) => {
+    drawn = new Set()
+    const held: ReadonlySet<Shape> = drawn
     const row = drawRowSchema(random)
     const principal = drawPrincipalSchema(random)
     const depth = random.pick([0, 1, 2])
@@ -339,7 +411,7 @@ export const generatePolicies = (seed: number, count: number) => {
       row: row.schema,
       principal: principal.schema,
       rules: $ => {
-        const rules = rulesOf(random, $)
+        const rules = rulesOf(random, $, row.refuses)
         return { ...rules.entailing(depth), Dead: rules.dead(depth) }
       },
     })
@@ -352,6 +424,7 @@ export const generatePolicies = (seed: number, count: number) => {
       `To ${Expr.show(To)}`,
       `Dead ${Expr.show(Dead)}`,
     ].join('\n')
-    return { index, policy, label, envs: envsOf(random, row, principal, 30) }
+    // `shapes`: the shapes of row 78 its rules drew.
+    return { index, policy, label, envs: envsOf(random, row, principal, 30), shapes: held }
   })
 }

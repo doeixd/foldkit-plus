@@ -102,6 +102,22 @@ export default [
     ],
     tests: [test('prove-invariant-conformance')],
   },
+  {
+    name: 'the policies read no key holding a delimiter',
+    edits: [
+      {
+        file: './support/generatePolicies.ts',
+        find: '        mark(shapes.delimiterKey)\n        return Ord.lt(row[dotted], row.p.q)',
+        replace: '        return Ord.lt(row.a, row.b)',
+      },
+      {
+        file: './support/generatePolicies.ts',
+        find: '        mark(shapes.delimiterKey)\n        return Eq.equals(row[dotted], row.p.q)',
+        replace: '        return Eq.equals(row.a, row.b)',
+      },
+    ],
+    tests: [test('policy-conformance')],
+  },
   // Found by the machine sweep once these shapes moved its draws: a number written into
   // Union(Int, String) was proved to fit.
   {
