@@ -28,7 +28,7 @@ import {
 import { proved } from './support.js'
 
 export { afterWrites, project, type Unfollowable, type Write } from './afterWrites.js'
-export { checkTransitionGaps } from './stepCheck.js'
+export { checkTransitionGaps, resultGap } from './stepCheck.js'
 export { collectFields, SAFE } from './fields.js'
 export type { FieldInfo, FieldKind } from './fields.js'
 export { abstractOps } from './ops.js'
