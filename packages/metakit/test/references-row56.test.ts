@@ -1,7 +1,7 @@
 /**
- * A table keyed by a defined thing is a list of `[thing, value]` pairs: each
- * list refuses a thing listed twice, finds an entry by the thing's own
- * version, and keeps what it answers for the same inputs.
+ * A table keyed by a defined thing names the thing itself: each refuses a
+ * thing listed twice, finds an entry by the thing's own version, and keeps
+ * what it answers for the same inputs.
  */
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Option, Result, Schema } from 'effect'
@@ -11,6 +11,7 @@ import { evidenceKey, type ArtifactFingerprint } from '@doeixd/metakit/artifact'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import { prepare } from '@doeixd/metakit/interpreter'
 import * as Operation from '@doeixd/metakit/operation'
+import { lowering, lowerings, piece, type SqlPiece } from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -31,44 +32,31 @@ const Lines = Relation.make('Line.owner', Row)
 const hasLine = Relation.any(row, Lines, line => Ord.gt(line.n, 0))
 const rows = sqliteTable('rows', { id: text('id').primaryKey(), n: integer('n') })
 const lines = sqliteTable('lines', { id: text('id').primaryKey(), owner: text('owner') })
-const doubled: Sql.ForeignSql<Sql.Sql> = {
-  sql: ([n]) => [Sql.SqlPiece.Text({ text: '(2 * ' }), ...n!, Sql.SqlPiece.Text({ text: ')' })],
-}
+const doubled = { sqlite: (n: SqlPiece) => piece`(2 * ${n})` }
 
-describe('a foreign SQL table', () => {
-  it('refuses an operation listed twice', () => {
-    expect(() =>
-      Sql.toWhere(isBig, {
-        foreign: [
-          [double, doubled],
-          [double, doubled],
-        ],
-      }),
-    ).toThrow('foreign: app.double@1 is listed twice')
-    expect(() =>
-      Drizzle.toWhere(isBig, rows, {
-        foreign: [
-          [double, { sql: ([n]) => n! }],
-          [double, { sql: ([n]) => n! }],
-        ],
-      }),
-    ).toThrow('foreign: app.double@1 is listed twice')
+describe('foreign lowerings', () => {
+  it('refuse an operation lowered twice', () => {
+    expect(() => lowerings(lowering(double, doubled), lowering(double, doubled))).toThrow(
+      '"app.double@1" is lowered twice',
+    )
   })
 
-  it('lists two versions of one operation as two entries, and uses the version called', () => {
-    const where = Sql.toWhere(isBig, {
-      dialect: 'sqlite',
-      foreign: [
-        [doubleTwo, { sql: () => [Sql.SqlPiece.Text({ text: 'WRONG' })] }],
-        [double, doubled],
-      ],
-    })
-    expect(Result.getOrThrow(where).text).toBe('((2 * "n") > ?)')
+  it('take two versions of one operation as two entries, and use the version called', () => {
+    const foreign = lowerings(
+      lowering(doubleTwo, { sqlite: () => piece`WRONG` }),
+      lowering(double, doubled),
+    )
+    expect(Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign })).text).toBe(
+      '((2 * "n") > ?)',
+    )
   })
 
-  it('refuses a call whose version only another version binds', () => {
-    const where = Sql.toWhere(isBig, { dialect: 'sqlite', foreign: [[doubleTwo, doubled]] })
+  it('refuse a call whose version only another version lowers', () => {
+    const foreign = lowerings(lowering(doubleTwo, doubled))
+    const where = Sql.toWhere(isBig, { dialect: 'sqlite', foreign })
     expect(Result.isFailure(where) && where.failure.reason).toContain('app.double@1')
+    const drizzleWhere = Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign })
+    expect(Result.isFailure(drizzleWhere) && drizzleWhere.failure.reason).toContain('app.double@1')
   })
 })
 

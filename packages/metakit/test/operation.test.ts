@@ -263,13 +263,13 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
     })
     const server = OperationSql.lowerings(orSql, xorSql)
 
-    const sqliteTable = new Map(server.toForeignSql<string>('sqlite', parts => parts.join('')))
-    const pgTable = new Map(server.toForeignSql<string>('postgres', parts => parts.join('')))
-    expect(sqliteTable.get(flagsOr)!.sql(['"a"', '"b"'], 'sqlite')).toBe('("a" | "b")')
-    expect(sqliteTable.get(flagsXor)!.sql(['"a"', '"b"'], 'sqlite')).toBe(
-      '(("a" | "b") - ("a" & "b"))',
-    )
-    expect(pgTable.get(flagsXor)!.sql(['"a"', '"b"'], 'postgres')).toBe('("a" # "b")')
+    const render = (dialect: OperationSql.SqlDialect, op: Node.ForeignOp) =>
+      Result.getOrThrow(
+        server.renderCall(dialect, op, ['"a"', '"b"'], Result.succeed, parts => parts.join('')),
+      )
+    expect(render('sqlite', flagsOr.descriptor)).toBe('("a" | "b")')
+    expect(render('sqlite', flagsXor.descriptor)).toBe('(("a" | "b") - ("a" & "b"))')
+    expect(render('postgres', flagsXor.descriptor)).toBe('("a" # "b")')
 
     const missingDialect = server.forDialect('postgres', flagsClamp.descriptor)
     expect(Result.isFailure(missingDialect)).toBe(true)

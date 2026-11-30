@@ -10,9 +10,8 @@ import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import { fieldOf } from './fieldSelector.js'
-import * as Node from './node.js'
 import * as Path from './path.js'
-import { isForeignLowerings, type ForeignLowerings } from './operationSql.js'
+import { lowerings, type ForeignLowerings } from './operationSql.js'
 import {
   defaultRowPrefix,
   literal,
@@ -25,12 +24,10 @@ import { lowerCheck, lowerUpdate, lowerWhere } from './sqlStatements.js'
 import {
   bound,
   columnNames,
-  foreignSql,
   inlineLiteral,
   relatedSubquery,
   relationSql,
   relationTables,
-  type ForeignSql,
   type RelationName,
 } from './sqlRender.js'
 import type { Refused, Transition } from './transition.js'
@@ -46,7 +43,7 @@ export {
   type SqlDialect,
   type SqlLowerer,
 } from './sqlLowering.js'
-export { relatedSubquery, type ForeignSql } from './sqlRender.js'
+export { relatedSubquery } from './sqlRender.js'
 
 /**
  * Where the rows related to a row through a relation are: their table, the
@@ -64,14 +61,6 @@ export interface RelationTable {
  * `[relation, table]` pairs. A relation listed twice throws.
  */
 export type RelationTables = ReadonlyArray<readonly [RelationName, RelationTable]>
-
-/**
- * The SQL of each foreign operation, as `[operation, sql]` pairs: pieces
- * from the lowered arguments, which this module renders with the rest. A
- * foreign call with no entry is refused by its `id@version`; an operation
- * listed twice throws.
- */
-export type ForeignSqlTable = ReadonlyArray<readonly [Node.ForeignOperation, ForeignSql<Sql>]>
 
 export interface SqlFragment {
   readonly text: string
@@ -91,7 +80,12 @@ export interface SqlOptions {
   readonly rowPrefix?: Path.AnyPath
   readonly column?: ColumnName
   readonly env?: Readonly<Record<string, unknown>>
-  readonly foreign?: ForeignSqlTable | ForeignLowerings
+  /**
+   * The SQL of each foreign operation called, from `lowerings(...)` in
+   * `@doeixd/metakit/operation/sql`; a call it has no lowering of for the
+   * dialect is refused by its `id@version`.
+   */
+  readonly foreign?: ForeignLowerings
   /** The table of the row the predicate is asked of, which a subquery over its related rows names. */
   readonly table?: string
   readonly relations?: RelationTables
@@ -106,16 +100,14 @@ const renderer = (options: {
   readonly dialect: SqlDialect
   readonly column: ColumnName
   readonly inline: boolean
-  readonly foreign: ForeignSqlTable | ForeignLowerings
+  readonly foreign?: ForeignLowerings | undefined
   readonly table?: string | undefined
   readonly relations?: RelationTables | undefined
 }) => {
   const params: Array<unknown> = []
   let aliasCount = 0
   const column = columnNames(options.column)
-  const foreign = isForeignLowerings(options.foreign)
-    ? options.foreign
-    : Node.foreignTable(options.foreign, 'foreign')
+  const foreign = options.foreign ?? lowerings()
   const relations = relationTables(options.relations ?? [])
   const render = (
     sql: Sql,
@@ -132,21 +124,14 @@ const renderer = (options: {
           return Result.succeed(options.dialect === 'postgres' ? `$${params.length}` : '?')
         },
         // Each argument is rendered where the lowering writes it: SQLite's `?` binds in text order.
-        Foreign: ({ op, args }) => {
-          const table = foreign
-          if (isForeignLowerings(table)) {
-            return table.renderCall(
-              options.dialect,
-              op,
-              args,
-              arg => render(arg, related),
-              parts => parts.join(''),
-            )
-          }
-          return Result.flatMap(foreignSql(table, op), entry =>
-            render(entry.sql(args, options.dialect), related),
-          )
-        },
+        Foreign: ({ op, args }) =>
+          foreign.renderCall(
+            options.dialect,
+            op,
+            args,
+            arg => render(arg, related),
+            parts => parts.join(''),
+          ),
         Each: ({ segments }) =>
           related === undefined
             ? Result.fail(
@@ -228,13 +213,6 @@ const renderer = (options: {
                 piece.fold === 'reduce' && piece.op !== undefined
                   ? val => {
                       const op = piece.op!
-                      if (!isForeignLowerings(foreign)) {
-                        return Result.fail(
-                          new SqlUnsupportedError({
-                            reason: `[metakit/sql] Arr.reduce over "${Node.foreignName(op)}" has no ${options.dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${options.dialect} } }) or read the rows into memory.`,
-                          }),
-                        )
-                      }
                       const identity = op.claims?.identity?.value
                       return Result.flatMap(literal(identity), idPieces =>
                         Result.flatMap(
@@ -275,7 +253,6 @@ export const toCheck = <S extends Schema.Top>(
     dialect,
     column: options?.column ?? defaultColumn,
     inline: true,
-    foreign: [],
   })
   return Result.map(
     Result.flatMap(lowerCheck(schema, dialect), sql => render(sql)),
@@ -297,7 +274,7 @@ export const toWhere = <Env>(
     dialect,
     column: options?.column ?? defaultColumn,
     inline: false,
-    foreign: options?.foreign ?? [],
+    foreign: options?.foreign,
     table: options?.table,
     relations: options?.relations,
   })
@@ -330,7 +307,7 @@ export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
       readonly field: Path.Selector<NoInfer<State>, K>
       readonly value: NoInfer<State[K]>
     }
-    readonly foreign?: ForeignSqlTable | ForeignLowerings
+    readonly foreign?: ForeignLowerings
   },
 ): Result.Result<SqlFragment, SqlUnsupportedError | Refused> => {
   const dialect = options?.dialect ?? 'postgres'
@@ -346,7 +323,7 @@ export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
     dialect,
     column: options?.column ?? defaultColumn,
     inline: false,
-    foreign: options?.foreign ?? [],
+    foreign: options?.foreign,
   })
   return Result.flatMap(lowerUpdate(transition, input, dialect), ({ sets, when }) => {
     const assignments: Array<string> = []

@@ -4,6 +4,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Machine from '@doeixd/metakit/machine'
+import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
@@ -316,18 +317,9 @@ describe('metakit/graph', () => {
           prepare: residual =>
             Sql.toWhere(residual, {
               dialect: 'sqlite',
-              foreign: [
-                [
-                  ahead,
-                  {
-                    sql: ([rank, floor]) => [
-                      ...rank!,
-                      Sql.SqlPiece.Text({ text: ' > ' }),
-                      ...floor!,
-                    ],
-                  },
-                ],
-              ],
+              foreign: lowerings(
+                lowering(ahead, { sqlite: (rank, floor) => piece`${rank} > ${floor}` }),
+              ),
             }),
         }).ready,
       ).toBe(true)

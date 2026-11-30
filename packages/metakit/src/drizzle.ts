@@ -18,9 +18,8 @@ import {
 import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
-import * as Node from './node.js'
 import type * as Path from './path.js'
-import { isForeignLowerings, type ForeignLowerings } from './operationSql.js'
+import { lowerings, type ForeignLowerings } from './operationSql.js'
 import {
   defaultRowPrefix,
   literal,
@@ -33,12 +32,10 @@ import { lowerCheck, lowerUpdate, lowerWhere } from './sqlStatements.js'
 import {
   bound,
   columnNames,
-  foreignSql,
   inlineLiteral,
   relatedSubquery,
   relationSql,
   relationTables,
-  type ForeignSql,
   type RelationName,
 } from './sqlRender.js'
 import type { Refused, Transition } from './transition.js'
@@ -61,19 +58,13 @@ export interface DrizzleRelation {
  */
 export type DrizzleRelations = ReadonlyArray<readonly [RelationName, DrizzleRelation]>
 
-/**
- * The Drizzle `SQL` of each foreign operation, as `[operation, sql]` pairs,
- * from its arguments rendered as Drizzle `SQL`. A foreign call with no entry
- * is refused by its `id@version`; an operation listed twice throws.
- */
-export type ForeignDrizzle = ReadonlyArray<readonly [Node.ForeignOperation, ForeignSql<SQL>]>
-
 export interface DrizzleOptions {
   readonly dialect?: SqlDialect
   /** As `SqlOptions.rowPrefix`: default `row`, and `Path.root()` reads every path as a column. */
   readonly rowPrefix?: Path.AnyPath
   readonly env?: Readonly<Record<string, unknown>>
-  readonly foreign?: ForeignDrizzle | ForeignLowerings
+  /** As `SqlOptions.foreign`: the lowerings of the foreign operations called. */
+  readonly foreign?: ForeignLowerings
   readonly relations?: DrizzleRelations
 }
 
@@ -110,14 +101,12 @@ const renderer = (
   options: {
     readonly dialect: SqlDialect
     readonly inline: boolean
-    readonly foreign: ForeignDrizzle | ForeignLowerings
+    readonly foreign?: ForeignLowerings | undefined
     readonly relations?: DrizzleRelations | undefined
   },
 ) => {
   const columns: Readonly<Record<string, SQLChunk>> = getTableColumns(table)
-  const foreign = isForeignLowerings(options.foreign)
-    ? options.foreign
-    : Node.foreignTable(options.foreign, 'foreign')
+  const foreign = options.foreign ?? lowerings()
   const relations = relationTables(options.relations ?? [])
   let aliasCount = 0
   const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
@@ -142,24 +131,14 @@ const renderer = (
           options.inline
             ? Result.map(inlineLiteral(value), text => sql.raw(text))
             : Result.succeed(sql`${bound(value, options.dialect)}`),
-        Foreign: ({ op, args }) => {
-          const table = foreign
-          if (isForeignLowerings(table)) {
-            return table.renderCall(
-              options.dialect,
-              op,
-              args,
-              arg => render(arg, related),
-              parts =>
-                sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
-            )
-          }
-          return Result.flatMap(foreignSql(table, op), entry =>
-            Result.map(Result.all(args.map(arg => render(arg, related))), rendered =>
-              entry.sql(rendered, options.dialect),
-            ),
-          )
-        },
+        Foreign: ({ op, args }) =>
+          foreign.renderCall(
+            options.dialect,
+            op,
+            args,
+            arg => render(arg, related),
+            parts => sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
+          ),
         Each: ({ segments }) =>
           related === undefined
             ? Result.fail(
@@ -244,13 +223,6 @@ const renderer = (
                       piece.fold === 'reduce' && piece.op !== undefined
                         ? val => {
                             const op = piece.op!
-                            if (!isForeignLowerings(foreign)) {
-                              return Result.fail(
-                                new SqlUnsupportedError({
-                                  reason: `[metakit/sql] Arr.reduce over "${Node.foreignName(op)}" has no ${options.dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${options.dialect} } }) or read the rows into memory.`,
-                                }),
-                              )
-                            }
                             const identity = op.claims?.identity?.value
                             return Result.flatMap(literal(identity), idPieces =>
                               Result.flatMap(
@@ -294,7 +266,7 @@ export const toCheck = <S extends Schema.Top>(
   options?: { readonly dialect?: SqlDialect },
 ): Result.Result<SQL, SqlUnsupportedError> => {
   const dialect = options?.dialect ?? 'postgres'
-  const { render } = renderer(table, { dialect, inline: true, foreign: [] })
+  const { render } = renderer(table, { dialect, inline: true })
   return Result.flatMap(lowerCheck(schema, dialect), pieces => render(pieces))
 }
 
@@ -308,7 +280,7 @@ export const toWhere = <Env>(
   const { render } = renderer(table, {
     dialect,
     inline: false,
-    foreign: options?.foreign ?? [],
+    foreign: options?.foreign,
     relations: options?.relations,
   })
   return Result.flatMap(
@@ -330,7 +302,7 @@ export const toUpdate = <State, Input, Emit>(
   transition: Transition<State, Input, Emit>,
   input: Input,
   table: Table,
-  options?: { readonly dialect?: SqlDialect; readonly foreign?: ForeignDrizzle | ForeignLowerings },
+  options?: { readonly dialect?: SqlDialect; readonly foreign?: ForeignLowerings },
 ): Result.Result<
   { readonly set: Readonly<Record<string, SQL>>; readonly where: SQL },
   SqlUnsupportedError | Refused
@@ -339,7 +311,7 @@ export const toUpdate = <State, Input, Emit>(
   const { column, render } = renderer(table, {
     dialect,
     inline: false,
-    foreign: options?.foreign ?? [],
+    foreign: options?.foreign,
   })
   return Result.flatMap(lowerUpdate(transition, input, dialect), ({ sets, when }) => {
     const set: Record<string, SQL> = {}

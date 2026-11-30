@@ -36,23 +36,24 @@ export default [
     tests,
   },
   {
-    name: 'SQL text ignores its foreign table',
+    name: 'foreign lowerings find a lowering by id alone',
     edits: [
       {
-        file: '../src/sql.ts',
-        find: "    : Node.foreignTable(options.foreign, 'foreign')",
-        replace: '    : new Map()',
+        file: '../src/operationSql.ts',
+        find: '    const entry = entries.get(name)?.[dialect]\n',
+        replace:
+          '    const entry = [...entries.values()].find(each => each.op.descriptor.id === op.id)?.[dialect]\n',
       },
     ],
     tests,
   },
   {
-    name: 'Drizzle SQL ignores its foreign table',
+    name: 'SQL text ignores its foreign lowerings',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: "    : Node.foreignTable(options.foreign, 'foreign')",
-        replace: '    : new Map()',
+        file: '../src/sql.ts',
+        find: '  const foreign = options.foreign ?? lowerings()',
+        replace: '  const foreign = lowerings()',
       },
     ],
     tests,

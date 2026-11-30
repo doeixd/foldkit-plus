@@ -1,34 +1,16 @@
 /**
  * What `@doeixd/metakit/sql` and `@doeixd/metakit/drizzle` share to render lowered pieces:
- * the entry of a foreign operation, a literal written into DDL, the value a
- * driver binds, one column per path, and the shape of a subquery over the
- * rows related to the row a predicate is asked of.
+ * a literal written into DDL, the value a driver binds, one column per path,
+ * and the shape of a subquery over the rows related to the row a predicate
+ * is asked of.
  */
 import { Option, Result } from 'effect'
-import * as Node from './node.js'
 import * as Path from './path.js'
 import type { Relation } from './relation.js'
 import { SqlUnsupportedError, type RelatedFold, type SqlDialect } from './sqlLowering.js'
 
 const unsupported = (reason: string): Result.Result<never, SqlUnsupportedError> =>
   Result.fail(new SqlUnsupportedError({ reason }))
-
-/** The SQL of a foreign operation for a dialect, from its lowered arguments, in some form of SQL. */
-export interface ForeignSql<S> {
-  readonly sql: (args: ReadonlyArray<S>, dialect: SqlDialect) => S
-}
-
-/** The entry of `table` for a foreign call, by `id@version`, refused by that name where it has none. */
-export const foreignSql = <S>(
-  table: ReadonlyMap<string, ForeignSql<S>>,
-  op: Node.ForeignOp,
-): Result.Result<ForeignSql<S>, SqlUnsupportedError> => {
-  const name = Node.foreignName(op)
-  const entry = table.get(name)
-  return entry !== undefined
-    ? Result.succeed(entry)
-    : unsupported(`no SQL is given for the foreign operation ${name}`)
-}
 
 /** A relation as a table of relations names it: the `Relation` value, by its name. */
 export type RelationName = Pick<Relation<unknown>, '_tag' | 'name'>

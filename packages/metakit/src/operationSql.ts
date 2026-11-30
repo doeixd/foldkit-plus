@@ -10,11 +10,9 @@ import { Result, type Schema } from 'effect'
 import * as Node from './node.js'
 import type { AnyOperation, Operation } from './operation.js'
 import { SqlUnsupportedError } from './sqlLowering.js'
-import type { ForeignSql } from './sqlRender.js'
 
 const PIECE_TAG = Symbol('metakit/operation/sqlPiece')
 const RAW_TAG = Symbol('metakit/operation/sqlRaw')
-const LOWERINGS_TAG = Symbol('metakit/operation/foreignLowerings')
 
 interface RawHole {
   readonly [RAW_TAG]: true
@@ -192,16 +190,7 @@ export interface ForeignLowerings {
     arg: S,
     combine: (parts: ReadonlyArray<string | S>) => S,
   ) => Result.Result<S, SqlUnsupportedError>
-  /** Convert into `[operation, ForeignSql<S>]` pairs for `@doeixd/metakit/sql` or `@doeixd/metakit/drizzle`. */
-  readonly toForeignSql: <S>(
-    dialect: SqlDialect,
-    combine: (parts: ReadonlyArray<string | S>) => S,
-  ) => ReadonlyArray<readonly [AnyOperation, ForeignSql<S>]>
 }
-
-/** Whether `value` is a `ForeignLowerings` table built by `lowerings(...)`. */
-export const isForeignLowerings = (value: unknown): value is ForeignLowerings =>
-  typeof value === 'object' && value !== null && LOWERINGS_TAG in value
 
 /** Collect SQL lowerings, refusing duplicates for one `id@version`. */
 export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings => {
@@ -266,27 +255,5 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
   ): Result.Result<S, SqlUnsupportedError> =>
     Result.map(aggregateForDialect(dialect, op), fn => renderPiece(fn(rawPiece(arg)), combine))
 
-  const toForeignSql = <S>(
-    dialect: SqlDialect,
-    combine: (parts: ReadonlyArray<string | S>) => S,
-  ): ReadonlyArray<readonly [AnyOperation, ForeignSql<S>]> => {
-    const table: Array<readonly [AnyOperation, ForeignSql<S>]> = []
-    for (const item of entries.values()) {
-      const fn = item[dialect]
-      if (fn === undefined) continue
-      table.push([item.op, { sql: args => renderPiece(fn(...args.map(rawPiece)), combine) }])
-    }
-    return table
-  }
-
-  const result: ForeignLowerings = {
-    entries,
-    forDialect,
-    aggregateForDialect,
-    renderCall,
-    renderAggregate,
-    toForeignSql,
-  }
-  Object.defineProperty(result, LOWERINGS_TAG, { value: true })
-  return result
+  return { entries, forDialect, aggregateForDialect, renderCall, renderAggregate }
 }

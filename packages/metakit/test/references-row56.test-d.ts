@@ -5,10 +5,10 @@ import { evidenceKey, type ArtifactFingerprint } from '@doeixd/metakit/artifact'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import { prepare } from '@doeixd/metakit/interpreter'
 import * as Operation from '@doeixd/metakit/operation'
+import { lowering, lowerings, piece, type SqlPiece } from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import type { SQL } from 'drizzle-orm'
 
 const Row = Schema.Struct({ id: Schema.String, amount: Schema.Int })
 const $ = Path.forSchema(Schema.Struct({ row: Row }))
@@ -24,41 +24,24 @@ const Lines = Relation.make('Line.owner', Row)
 const lines = sqliteTable('lines', { id: text('id').primaryKey(), owner: integer('owner') })
 const fingerprint = 'sha256:0' as ArtifactFingerprint
 
-describe('a table keyed by a defined thing is a list of [thing, value] pairs', () => {
-  it('names a foreign operation by the operation, and infers its SQL from the table', () => {
-    Sql.toWhere(where, {
-      foreign: [
-        [
-          double,
-          {
-            sql: (args, dialect) => {
-              expectTypeOf(args).toEqualTypeOf<ReadonlyArray<Sql.Sql>>()
-              expectTypeOf(dialect).toEqualTypeOf<Sql.SqlDialect>()
-              return args[0]!
-            },
-          },
-        ],
-      ],
-    })
-    Drizzle.toWhere(where, lines, {
-      foreign: [
-        [
-          double,
-          {
-            sql: args => {
-              expectTypeOf(args).toEqualTypeOf<ReadonlyArray<SQL>>()
-              return args[0]!
-            },
-          },
-        ],
-      ],
-    })
-    // @ts-expect-error an `id@version` string is not an operation
-    Sql.toWhere(where, { foreign: [['double@1', { sql: args => args[0]! }]] })
-    // @ts-expect-error a record keyed by `id@version` is no longer a table
-    Sql.toWhere(where, { foreign: { 'double@1': { sql: args => args[0]! } } })
-    // @ts-expect-error the descriptor alone is not the operation a person lists
-    Drizzle.toWhere(where, lines, { foreign: [[double.descriptor, { sql: args => args[0]! }]] })
+describe('a table keyed by a defined thing names the thing', () => {
+  it('lowers a foreign operation named by the operation, one piece per argument', () => {
+    const foreign = lowerings(
+      lowering(double, {
+        sqlite: n => {
+          expectTypeOf(n).toEqualTypeOf<SqlPiece>()
+          return piece`(2 * ${n})`
+        },
+      }),
+    )
+    Sql.toWhere(where, { foreign })
+    Drizzle.toWhere(where, lines, { foreign })
+    // @ts-expect-error `double` takes one argument, so its lowering takes one piece
+    lowering(double, { sqlite: (a, b) => piece`${a} ${b}` })
+    // @ts-expect-error a list of `[operation, sql]` pairs is no longer a table
+    Sql.toWhere(where, { foreign: [[double, { sql: args => args[0]! }]] })
+    // @ts-expect-error a record keyed by `id@version` is not a table
+    Drizzle.toWhere(where, lines, { foreign: { 'double@1': { sql: args => args[0]! } } })
   })
 
   it('names a relation by the Relation', () => {

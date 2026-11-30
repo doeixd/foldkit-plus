@@ -255,7 +255,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DrizzleOptions` | interface |
 | `DrizzleRelation` | interface |
 | `DrizzleRelations` | type |
-| `ForeignDrizzle` | type |
 | `toCheck` | const |
 | `toUpdate` | const |
 | `toWhere` | const |
@@ -484,7 +483,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SqlDialect` | type |
 | `SqlLowering` | interface |
 | `SqlPiece` | interface |
-| `isForeignLowerings` | const |
 | `lowering` | const |
 | `lowerings` | const |
 | `piece` | const |
@@ -567,8 +565,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `ColumnName` | type |
-| `ForeignSql` | interface |
-| `ForeignSqlTable` | type |
 | `RelatedFold` | type |
 | `RelationTable` | interface |
 | `RelationTables` | type |

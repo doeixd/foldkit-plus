@@ -13,4 +13,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'Drizzle SQL ignores its foreign lowerings',
+    edits: [
+      {
+        file: '../src/drizzle.ts',
+        find: '  const foreign = options.foreign ?? lowerings()',
+        replace: '  const foreign = lowerings()',
+      },
+    ],
+    tests,
+  },
 ]

@@ -4,7 +4,6 @@
  * refuses or answers Unknown for a call it holds none for.
  */
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { sql as drizzleSql, type SQL } from 'drizzle-orm'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { Effect, Result, Schema } from 'effect'
@@ -176,20 +175,10 @@ describe('SQL', () => {
     db.prepare('INSERT INTO "rows" VALUES (?, ?, ?)').run(id, n, 'hi')
   }
 
-  it('writes the SQL its table gives, with the parameters in place', () => {
-    const table: Sql.ForeignSqlTable = [
-      [
-        Double,
-        {
-          sql: ([n]) => [
-            Sql.SqlPiece.Text({ text: '(2 * ' }),
-            ...n!,
-            Sql.SqlPiece.Text({ text: ')' }),
-          ],
-        },
-      ],
-    ]
-    const where = Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign: table }))
+  const doubleSql = lowerings(lowering(Double, { sqlite: n => piece`(2 * ${n})` }))
+
+  it('writes the SQL its lowering gives, with the parameters in place', () => {
+    const where = Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign: doubleSql }))
     expect(where.text).toBe('((2 * "n") > ?)')
     const found = db
       .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
@@ -197,10 +186,9 @@ describe('SQL', () => {
     expect(found.map(each => each['id'])).toEqual(['b'])
   })
 
-  it('writes the Drizzle SQL its table gives', async () => {
-    const table: Drizzle.ForeignDrizzle = [[Double, { sql: ([n]): SQL => drizzleSql`(2 * ${n})` }]]
+  it('writes the Drizzle SQL the same lowering gives', async () => {
     const where = Result.getOrThrow(
-      Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign: table }),
+      Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign: doubleSql }),
     )
     const found = await drizzle({ client: db }).select({ id: rows.id }).from(rows).where(where)
     expect(found.map(each => each.id)).toEqual(['b'])
@@ -237,7 +225,7 @@ describe('SQL', () => {
     expect(found.map(each => each['id'])).toEqual(['b'])
   })
 
-  it('refuses a call its table has no entry of that version for, naming it', () => {
+  it('refuses a call with no lowering of that version and dialect, naming it', () => {
     const DoubleNine = Operation.define({
       id: 'app.double',
       version: 9,
@@ -245,12 +233,21 @@ describe('SQL', () => {
       returns: Schema.Number,
       nulls: 'strict',
     })
-    const tables: ReadonlyArray<Sql.ForeignSqlTable> = [[], [[DoubleNine, { sql: () => [] }]]]
+    const none = Sql.toWhere(isBig, { dialect: 'sqlite' })
+    expect(Result.isFailure(none) && none.failure.reason).toContain('app.double@1')
+    const tables = [
+      lowerings(),
+      lowerings(lowering(DoubleNine, { sqlite: n => n })),
+      lowerings(lowering(Double, { postgres: n => n })),
+    ]
     for (const foreign of tables) {
       const where = Sql.toWhere(isBig, { dialect: 'sqlite', foreign })
       expect(Result.isFailure(where) && where.failure.reason).toContain('app.double@1')
+      const drizzleWhere = Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign })
+      expect(Result.isFailure(drizzleWhere) && drizzleWhere.failure.reason).toContain(
+        'app.double@1',
+      )
     }
-    expect(Result.isFailure(Drizzle.toWhere(isBig, rows, { dialect: 'sqlite' }))).toBe(true)
   })
 })
 

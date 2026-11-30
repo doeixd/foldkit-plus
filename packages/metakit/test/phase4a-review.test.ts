@@ -334,7 +334,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     expect(reduceProperties(leftIdOp.descriptor).identity).toBeUndefined()
   })
 
-  it('M6: operationSql rejects forged SqlPiece holes and duck-typed ForeignLowerings', () => {
+  it('M6: operationSql rejects forged SqlPiece holes', () => {
     const forgedPiece = {
       [Symbol.for('metakit/operation/sqlPiece')]: true,
       strings: ['', ''],
@@ -342,7 +342,6 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     } as unknown as OperationSql.SqlPiece
     expect(() => OperationSql.piece`(${forgedPiece})`).toThrow(/SqlPiece/)
     expect(() => OperationSql.renderPiece(forgedPiece, parts => parts.join(''))).toThrow(/SqlPiece/)
-    expect(OperationSql.isForeignLowerings({ aggregateForDialect: () => null })).toBe(false)
   })
 
   it('L3: Pairs.commutes checks both opA and opB claims in same-operation', () => {
