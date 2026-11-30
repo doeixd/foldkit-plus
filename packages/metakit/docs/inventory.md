@@ -1125,7 +1125,7 @@ Each public file (a `foldkit-plus:source` entry of `package.json` `exports`, and
 
 Two findings repeat and are marked here once:
 
-- **`foldkit_skill_sync` on `[change]` (false positive).** On `graph/match.ts`, `ops/ord.ts`, `ops/set.ts` and `ops/str.ts` the whole-diff question "does this change reshape a public API without updating `skills/foldkit-plus`" answered `fix_now` (P 0.71 to 0.73). Feeding an existing file as an added file reads as an API being added; no API changed, and `packages/metakit` has no page in the skill. The same question approved the other 54 files.
+- **`foldkit_skill_sync` on `[change]` (false positive).** On `graph/match.ts`, `ops/ord.ts`, `ops/set.ts` and `ops/str.ts` the whole-diff question "does this change reshape a public API without updating `skills/foldkit-plus`" answered `fix_now` (P 0.71 to 0.73). Feeding an existing file as an added file reads as an API being added; no API changed, and the skill's MetaKit page (`skills/foldkit-plus/references/metakit.md`) already describes these exports. The same question approved the other 54 files.
 - **`forwarding_abstraction` (advisory).** `abstract.ts` (P 0.72) and `facts.ts` (P 0.81) are entry files that only re-export, which is what an entry is: the subpath is the published name of the module behind it.
 
 | File | Verdict | Date |
