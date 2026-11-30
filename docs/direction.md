@@ -292,6 +292,10 @@ Most of this is not a plan. It is built, measured and in use here, on top of a r
 
 **The order** follows the dependency graph and `#612` §9: the packages with no dependency on upstream first (nothing to do but confirm); then the data plane (`remote`, `sync`, `surface`, `ssr`, `bundle`); then the view layer (`primitives`, `mixins`, `mixins-ui`, the recipes), which is the bulk and comes last because it depends on the successor's Surface being settled.
 
+**The unit is a slice, not a package** (`#700`, 2026-11-30; the MetaKit plan's §9.3, row 84). Stage 3 moves one existing example at a time, with every package that example uses: first a billing or inventory example on a real SQL target, then the offline registry, the 100,000-row grid, a server-rendered route, the rich text editor, and the CMS and builder. Inside a slice the order above holds. A package is thinned or retired only after its slice shows the same behaviour, and that is a release decision.
+
+**Two changes, kept apart.** Moving a package off upstream Foldkit waits for the successor. Replacing a package's own copy of something MetaKit already does (Guard's rules on MetaKit's policies, `#699`) does not wait for it. It needs the MetaKit side to be sound and admitted by the plan (its §4.3), and it must add no public surface (row 83).
+
 **Rules for it**, from `#612` §9: both runtimes can coexist behind a routing boundary, one owning a given subtree; a screen moves without converting unrelated services; an old handler can stay an ordinary callback inside a compatibility Block; each package is classified compatible, bridged, versioned or retired from an inventory of its real consumers before it is touched.
 
 **Why not sooner.** Until the successor's Surface and commit protocol are proved on one application, rebasing 194,000 lines onto them would be rebasing onto a moving target. Until then, upstream Foldkit at 0.170.0 keeps working: it is frozen, not broken.
