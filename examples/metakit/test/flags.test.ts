@@ -107,7 +107,8 @@ describe('Example 5: Feature-Flag & Rollout Custom Language', () => {
         foreign: rolloutPgSql,
       }),
     )
-    expect(aggPg.text).toContain('COALESCE(MAX(')
+    // The aggregate lowering is written in parentheses of its own.
+    expect(aggPg.text).toContain('COALESCE((MAX(')
 
     // Language metadata for agent/server handshakes
     const desc = Language.describe(RolloutLanguage)
