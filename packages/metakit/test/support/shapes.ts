@@ -18,7 +18,12 @@ export const shapeCounts = (applies: ReadonlyArray<Shape>) => {
     report: (): Readonly<Record<string, number>> =>
       Object.fromEntries(applies.map(shape => [shape.label, counts.get(shape) ?? 0])),
     /** The labels of the shapes that apply and were drawn zero times. */
-    missing: (): ReadonlyArray<string> =>
-      applies.filter(shape => (counts.get(shape) ?? 0) === 0).map(shape => shape.label),
+    missing: (): ReadonlyArray<string> => {
+      // `MEASURE_SHAPES=1` prints each count, for the inventory.
+      if (process.env['MEASURE_SHAPES']) {
+        console.log('SHAPES', JSON.stringify(applies.map(shape => counts.get(shape) ?? 0)))
+      }
+      return applies.filter(shape => (counts.get(shape) ?? 0) === 0).map(shape => shape.label)
+    },
   }
 }

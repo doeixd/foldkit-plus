@@ -15,7 +15,21 @@
 import { inspect } from 'node:util'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Null,
+  Num,
+  Ord,
+  Path,
+  Sets,
+  Time,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
@@ -30,6 +44,8 @@ import {
   type Choice,
   type Random,
 } from './support/generateTransitions.js'
+import { declined } from './support/declined.js'
+import { shapeCounts, shapes as row78 } from './support/shapes.js'
 import { under } from './support/witness.js'
 
 const seed = 20261231
@@ -59,6 +75,13 @@ interface State {
   readonly items: ReadonlyArray<Item>
   readonly flag: boolean
   readonly status: 'open' | 'closed'
+  // Row 78's shapes: a key holding a dot beside the field q of p, text, a list of lists and
+  // a list that may be null.
+  readonly [dotted]: number
+  readonly p: { readonly q: number }
+  readonly t: string
+  readonly grid: ReadonlyArray<ReadonlyArray<number>>
+  readonly nx: ReadonlyArray<number> | null
 }
 
 const Status = Schema.Literals(['open', 'closed'])
@@ -105,6 +128,45 @@ const itemPool: ReadonlyArray<Item> = [
 ]
 
 const show = (value: unknown): string => inspect(value, { depth: 5 })
+
+const dotted = row78.delimiterKey.keys[0]
+const controls: ReadonlyArray<string> = row78.controlText.values
+const pastSafe: ReadonlyArray<number> = row78.pastSafeRange.values
+const grids: ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>> = row78.listOfLists.values
+const days: ReadonlyArray<number> = row78.calendarEnds.days
+const months: ReadonlyArray<number> = row78.calendarEnds.months
+const nulTexts: ReadonlyArray<string> = row78.untakenBranch.branches
+const [, , , numberRange] = row78.schemaRule.rules
+
+/**
+ * Row 78's shapes the goals draw. The prover writes no SQL, so the target's
+ * column names do not apply.
+ */
+const goalShapes = [
+  row78.delimiterKey,
+  row78.controlText,
+  row78.pastSafeRange,
+  row78.listOfLists,
+  row78.calendarEnds,
+  row78.nullContainer,
+  row78.untakenBranch,
+  row78.schemaRule,
+]
+
+/**
+ * Row 80's ceilings, measured on 2026-11-30: goals false, null or refused on a
+ * sampled state that the prover left `Unknown`, and goals `Abstract.checkInvariant`
+ * proves that it left `Unknown` (none), by kind. `unsupported`: an operator
+ * or a shape the solver does not lower (text beyond its length, a list of
+ * lists, a calendar operation, a Schema check it does not read). `unnamed`: a
+ * field that may hold NaN, or a counterexample that does not replay; which one
+ * Z3 gives can change between asks, so two runs gave 18 and 19. `refused`: a
+ * goal the solver reads as refused where it cannot tell. `budget`, the
+ * solver's time, is not counted (row 80): it moves with the machine.
+ */
+const notTime = { budget: Number.POSITIVE_INFINITY }
+const proverDeclines = { ...notTime, unsupported: 107, unnamed: 19, refused: 1 }
+const proverBehindChecker = { ...notTime }
 
 type Goal = Expr.Expr<State, boolean | null>
 type Paths = Transition.TransitionPaths<State, ArmInput, NoSupplied>
@@ -259,6 +321,11 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       items: Schema.Array(itemSchema),
       flag: Schema.Boolean,
       status: Status,
+      [dotted]: Schema.Int,
+      p: Schema.Struct({ q: pick(numberSchemas.slice(0, 2)).schema }),
+      t: Schema.String,
+      grid: Schema.Array(Schema.Array(Schema.Int)),
+      nx: Schema.NullOr(Schema.Array(Schema.Int)),
     })
     const stateSchema: Schema.Codec<State> = whole ? struct.check(NotThree) : struct
     const pools = {
@@ -279,6 +346,11 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       ],
       flag: [true, false],
       status: Status.literals,
+      [dotted]: [0, 3, -1, MAX],
+      p: [{ q: 0 }, { q: 3 }, { q: 5 }],
+      t: ['', 'ab', ...controls],
+      grid: grids,
+      nx: [null, [], [1, 2]],
     }
     const draw = (): State => {
       const { o: optional, ...rest } = {
@@ -292,11 +364,32 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
         items: pick(pools.items),
         flag: pick(pools.flag),
         status: pick(pools.status),
+        [dotted]: pick(pools[dotted]),
+        p: pick(pools.p),
+        t: pick(pools.t),
+        grid: pick(pools.grid),
+        nx: pick(pools.nx),
       }
       return random.random() < 0.3 ? rest : { ...rest, o: optional }
     }
     const sampled: Array<State> = []
-    const keys = ['n', 'm', 'nn', 'o', 'opt', 'xs', 'tags', 'items', 'flag', 'status'] as const
+    const keys = [
+      'n',
+      'm',
+      'nn',
+      'o',
+      'opt',
+      'xs',
+      'tags',
+      'items',
+      'flag',
+      'status',
+      dotted,
+      'p',
+      't',
+      'grid',
+      'nx',
+    ] as const
     for (const key of keys) {
       for (const value of pools[key]) sampled.push({ ...draw(), [key]: value })
     }
@@ -322,7 +415,38 @@ type Shape = 'constant' | 'conditional' | 'list' | 'option' | 'each' | 'compound
 /** A goal nested `depth` deep in connectives and conditionals, with the shapes it holds. */
 const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, depth: number) => {
   const shapes = new Set<Shape>()
+  /** The shapes of row 78 the goal holds. */
+  const drawn = new Set<(typeof goalShapes)[number]>()
   const bound = () => pick([-1, 0, 1, 3, 5, 10, 11])
+  /** An atom holding one of `goalShapes`. */
+  const shaped = (): Goal => {
+    const shape = pick(goalShapes)
+    drawn.add(shape)
+    switch (shape) {
+      case row78.delimiterKey:
+        return Ord.lte($[dotted], $.p.q)
+      case row78.controlText:
+        return Eq.is($.t, pick(controls))
+      case row78.pastSafeRange:
+        return Ord.lt($.n, pick(pastSafe))
+      case row78.listOfLists:
+        return pick([Arr.isEmpty($.grid), Ord.gte(Arr.count($.grid), 1)])
+      case row78.calendarEnds:
+        return Ord.gt(Time.addMonths(pick(days), pick(months)), $.n)
+      case row78.nullContainer:
+        return Null.isNull(Sets.include($.nx, Num.div(1, $.n, { rounding: 'floor' })))
+      case row78.untakenBranch:
+        return Eq.is(
+          Null.coalesce(
+            Expr.when(Ord.gt($.nn, 0), { then: pick(nulTexts), else: pick(nulTexts) }),
+            'ab',
+          ),
+          $.t,
+        )
+      default:
+        return Eq.equals($.m, numberRange.breaks)
+    }
+  }
   const constant = (): Goal => {
     shapes.add('constant')
     return pick<() => Goal>([
@@ -391,6 +515,9 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
       constant,
       likely,
       likely,
+      shaped,
+      shaped,
+      shaped,
     ])()
   /** A goal that holds wherever its operands have a value, so a share of the goals is `True`. */
   const likely = (): Goal => {
@@ -445,7 +572,7 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
       },
     ])()
   }
-  return { goal: goal(depth), shapes }
+  return { goal: goal(depth), shapes, drawn }
 }
 
 /** A rule holds only where it evaluates to true: not null, not refused. */
@@ -478,16 +605,27 @@ const sweep = async (drawn: number, count: number) => {
     proved: { constant: 0, conditional: 0, list: 0, option: 0, each: 0, compound: 0 },
     refuted: { constant: 0, conditional: 0, list: 0, option: 0, each: 0, compound: 0 },
   }
+  const shaped = shapeCounts(goalShapes)
+  const declines = declined()
+  const behindChecker = declined()
   const random = randomOf(drawn + 1)
   for (const g of generate(drawn, count)) {
     const $ = Path.forSchema(g.stateSchema)
     const accepts = Schema.is(g.stateSchema)
+    // The rule shape is drawn only where the state Schema refuses the value `m` is compared with.
+    const [sample] = g.states
+    const ruleBroken = sample !== undefined && !accepts({ ...sample, m: numberRange.breaks })
     for (let k = 0; k < goalsPer; k++) {
-      const { goal, shapes } = goalOf(random, $, random.pick([1, 2, 3]))
+      const { goal, shapes, drawn: held } = goalOf(random, $, random.pick([1, 2, 3]))
+      for (const shape of held) if (shape !== row78.schemaRule || ruleBroken) shaped.drew(shape)
       const verdict = await Effect.runPromise(Prove.invariant(g.stateSchema, goal, options))
       const named = `${g.label}\ngoal ${Expr.show(goal)}`
       if (Verdict.isUnknown(verdict)) {
         counts.unknowns++
+        if (g.states.some(state => !holds(goal, state))) declines.saw(verdict, named)
+        if (Verdict.isTrue(Abstract.checkInvariant(g.stateSchema, goal))) {
+          behindChecker.saw(verdict, named)
+        }
         continue
       }
       if (Verdict.isTrue(verdict)) {
@@ -522,16 +660,19 @@ const sweep = async (drawn: number, count: number) => {
       }
     }
   }
-  return { failures, counts }
+  return { failures, counts, shaped, declines, behindChecker }
 }
 
 describe('Prove.invariant conformance', () => {
   it(`holds each True and False of Prove.invariant to evaluation (seed ${seed}, ${machines * goalsPer} goals)`, async () => {
-    const { failures, counts } = await sweep(seed, machines)
+    const { failures, counts, shaped, declines, behindChecker } = await sweep(seed, machines)
     expect(
       failures,
       `seed ${seed}: ${failures.length} disagreements of Prove.invariant\n\n${failures.slice(0, 5).join('\n\n')}`,
     ).toEqual([])
+    expect(shaped.missing(), show(shaped.report())).toEqual([])
+    expect(declines.over(proverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.over(proverBehindChecker), show(behindChecker.counts())).toEqual([])
     const total = machines * goalsPer
     expect(counts.trues, show(counts)).toBeGreaterThan(total / 20)
     expect(counts.solverTrues, show(counts)).toBeGreaterThan(0)

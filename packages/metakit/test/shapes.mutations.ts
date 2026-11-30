@@ -91,6 +91,17 @@ export default [
     ],
     tests: [test('machine-conformance')],
   },
+  {
+    name: "the invariant goals hold no day at the calendar's ends",
+    edits: [
+      {
+        file: './prove-invariant-conformance.test.ts',
+        find: '    const shape = pick(goalShapes)\n',
+        replace: '    const shape = pick(goalShapes.filter(each => each !== row78.calendarEnds))\n',
+      },
+    ],
+    tests: [test('prove-invariant-conformance')],
+  },
   // Found by the machine sweep once these shapes moved its draws: a number written into
   // Union(Int, String) was proved to fit.
   {

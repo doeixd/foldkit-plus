@@ -156,16 +156,18 @@ const constantCount = 60
 
 /**
  * Row 80's ceilings: arms that break the Schema on a sampled step and that
- * `Prove.machine` left undecided, by kind, measured on 2026-11-30 (the same on
- * two runs). `unsupported`: a Schema check no reader reads bears on the write,
- * a write into a union, or an operation the solver does not lower. `unnamed`: a
+ * `Prove.machine` left undecided, by kind, measured on 2026-11-30 over three
+ * runs. `unsupported`: a Schema check no reader reads bears on the write, a
+ * write into a union, or an operation the solver does not lower. `unnamed`: a
  * field that may hold NaN, or a counterexample that does not replay (most
- * break a filter the solver does not read). `budget`, the solver's time, is
- * not counted (row 80): it moves with the machine.
+ * break a filter the solver does not read); which one Z3 gives can change
+ * between asks, so the constant sweep gave 9 or 10, and its ceiling is the
+ * higher. `budget`, the solver's time, is not counted (row 80): it moves with
+ * the machine.
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
 const machineDeclines = { ...notTime, unsupported: 134, unnamed: 10 }
-const constantMachineDeclines = { ...notTime, unsupported: 52, unnamed: 9 }
+const constantMachineDeclines = { ...notTime, unsupported: 52, unnamed: 10 }
 
 describe('machine conformance', () => {
   it(`holds each proved and refuted arm of Prove.machine to runs of the machine (seed ${seed}, ${count} machines)`, async () => {
