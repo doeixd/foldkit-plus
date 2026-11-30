@@ -31,8 +31,8 @@ export interface Definition<
   Principal,
   Rules extends Readonly<Record<string, Expr.Expr<PolicyEnv<Row, Principal>, boolean>>>,
 > {
-  readonly rowSchema: Schema.Codec<Row>
-  readonly principalSchema: Schema.Codec<Principal>
+  readonly rowSchema: Schema.Codec<Row, unknown, unknown, unknown>
+  readonly principalSchema: Schema.Codec<Principal, unknown, unknown, unknown>
   readonly rules: Rules
 }
 
@@ -133,9 +133,8 @@ export const make = <
   const policy: Policy<Row, Principal, Named> = Object.assign(
     Object.create(policyProto) as Policy<Row, Principal, Named>,
     {
-      // cast: Schema.Top does not carry Encoded or services; the Codec view is the one the config's Row and Principal promise.
-      rowSchema: config.row as unknown as Schema.Codec<Row>,
-      principalSchema: config.principal as unknown as Schema.Codec<Principal>,
+      rowSchema: config.row,
+      principalSchema: config.principal,
       rules,
       // A rule allows only where it is true: not where it is null, and not where it is refused.
       allow: (rule: RuleOf<Named>, env: PolicyEnv<Row, Principal>) =>

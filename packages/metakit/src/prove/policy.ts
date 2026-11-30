@@ -31,8 +31,8 @@ export const policy = <Shape extends Readonly<Record<string, Schema.Top>>>(
   )
 
 const policyShape = <Row, Principal>(pol: {
-  readonly rowSchema: Schema.Codec<Row>
-  readonly principalSchema: Schema.Codec<Principal>
+  readonly rowSchema: Schema.Codec<Row, unknown, unknown, unknown>
+  readonly principalSchema: Schema.Codec<Principal, unknown, unknown, unknown>
 }) => ({ row: pol.rowSchema, principal: pol.principalSchema })
 
 /**
