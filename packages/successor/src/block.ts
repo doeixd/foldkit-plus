@@ -10,7 +10,7 @@ export type Block<
   Arms extends Transitions,
 > = (abstract new () => object) & {
   readonly id: Name
-  readonly model: Schema.Codec<Model>
+  readonly model: Schema.Codec<Model, unknown, unknown, unknown>
   readonly machine: Machine<Model, Arms>
 }
 
@@ -59,7 +59,10 @@ export interface ChildStep<Row, Output> extends Observed<Row> {
 /** Use the canonical segment for a keyed occurrence, including keys such as "*". */
 export const keySegment = (key: string): string => JSON.stringify(key)
 
-type Child<Row> = { readonly id: string; readonly model: Schema.Codec<Row> }
+type Child<Row> = {
+  readonly id: string
+  readonly model: Schema.Codec<Row, unknown, unknown, unknown>
+}
 
 export interface Binding<Parent, Row, Contract extends Child<Row>> {
   readonly id: string
