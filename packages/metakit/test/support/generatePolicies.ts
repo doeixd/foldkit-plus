@@ -8,9 +8,13 @@
  * admitted environment satisfies (a contradiction, or a bound the Schema
  * or a refinement already excludes). The field Schemas are the transition
  * sweep's pools: ranges, `Finite`, a bare `Number`, unread filters, unions,
- * `NullOr` and an optional key.
+ * `NullOr` and an optional key. Beside them the row holds what a rule given
+ * as a hypothesis must not lose: a list that may be null, written with an
+ * element that may refuse or hold a NUL; a boolean that may be null, chosen on between
+ * texts holding a NUL or a control character; the key `"p.q"` beside the
+ * field `q` of `p`; and literal Schemas past the safe range.
  */
-import { Bool, Eq, Expr, Null, Num, Ord, type Path } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, type Path } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
 import { Schema } from 'effect'
 import {
@@ -37,6 +41,13 @@ export interface Row {
   readonly k: (typeof kinds)[number]
   readonly nn: number | null
   readonly o?: number
+  readonly xs: ReadonlyArray<number> | null
+  readonly ts: ReadonlyArray<string> | null
+  readonly nb: boolean | null
+  /** A key holding a dot, beside the struct whose field it would be if the dot were a step. */
+  readonly 'p.q': number
+  readonly p: { readonly q: number }
+  readonly big: number
 }
 
 export interface Principal {
@@ -55,6 +66,23 @@ const kindSchemas: ReadonlyArray<Choice<Row['k']>> = [
   choice('Literals filtered not closed', Schema.Literals(kinds).check(NotClosed)),
 ]
 const roleSchema = Schema.Literals(roles)
+const MAX = Number.MAX_SAFE_INTEGER
+const listSchemas: ReadonlyArray<Choice<ReadonlyArray<number> | null>> = [
+  choice('NullOr(Array(Int))', Schema.NullOr(Schema.Array(Schema.Int))),
+  choice('NullOr(Array(Int 0..10))', Schema.NullOr(Schema.Array(Small))),
+]
+const dottedSchemas: ReadonlyArray<Choice<number>> = [
+  choice('Int', Schema.Int),
+  choice('Int 0..10', Small),
+]
+/** Literal Schemas past the safe range, which the solver must read without failing. */
+const bigSchemas: ReadonlyArray<Choice<number>> = [
+  choice('Literal(2^53)', Schema.Literal(MAX + 1)),
+  choice('Literals(-2^60, 1e300)', Schema.Literals([-(2 ** 60), 1e300])),
+  choice('Int', Schema.Int),
+]
+/** Text holding a NUL or a control character, which only a branch not taken may hold. */
+const oddTexts: ReadonlyArray<string> = ['\u0000x', '\u0001', 'a\u007f', 'x']
 
 interface Accessors {
   readonly row: Path.PathAccessor<Env, Row>
@@ -82,6 +110,8 @@ const rulesOf = ({ pick }: Random, { row, principal }: Accessors) => {
       () => Num.neg(child()),
     ])()
   }
+  /** An integer that refuses where its divisor is 0, as many leaves are. */
+  const refusable = (): Numeric => Num.div(1, leaf(), { rounding: 'floor' })
   const predicate = (depth: number): Predicate => {
     const number = () => numeric(depth - 1)
     const atoms: ReadonlyArray<() => Predicate> = [
@@ -96,6 +126,23 @@ const rulesOf = ({ pick }: Random, { row, principal }: Accessors) => {
       () => Eq.is(row.t, pick(['', 'ab', 'abc'])),
       () => Null.isNull(row.nn),
       () => Null.coalesce(Ord.gt(row.nn, constant()), false),
+      // A set write over a list that may be null, of an element that may refuse.
+      () => Null.isNull(pick([Sets.include, Sets.exclude])(row.xs, refusable())),
+      () =>
+        Null.coalesce(
+          Arr.has(pick([Sets.include, Sets.exclude])(row.xs, refusable()), pick([0, 3])),
+          false,
+        ),
+      // A conditional on a boolean that may be null, its branches text a NUL or a control character is in.
+      () => Eq.is(Expr.when(row.nb, { then: pick(oddTexts), else: pick(oddTexts) }), null),
+      () => Eq.is(Expr.when(row.nb, { then: pick(oddTexts), else: pick(oddTexts) }), row.t),
+      () => Eq.is(row.t, pick(oddTexts)),
+      () => Null.isNull(pick([Sets.include, Sets.exclude])(row.ts, pick(oddTexts))),
+      // The key "p.q" and the field q of p are two fields.
+      () => Ord.lt(row['p.q'], row.p.q),
+      () => Eq.equals(row['p.q'], row.p.q),
+      () => Ord.gt(row.big, constant()),
+      () => Eq.equals(row.big, pick([MAX + 1, 1e300, 0])),
     ]
     if (depth <= 0) return pick(atoms)()
     const child = () => predicate(depth - 1)
@@ -126,6 +173,19 @@ const rulesOf = ({ pick }: Random, { row, principal }: Accessors) => {
         const same = predicate(depth)
         return { From: same, To: same }
       },
+      // A null list does not absorb a refused element: `To` refuses where the divisor is 0.
+      () => ({
+        From: Null.isNull(row.xs),
+        To: Null.isNull(pick([Sets.include, Sets.exclude])(row.xs, refusable())),
+      }),
+      // `From` holds where `nb` is null, though both its branches hold a NUL; `To` does not hold there.
+      () => ({
+        From: Eq.is(
+          Expr.when(row.nb, { then: '\u0000x', else: pick(['a\u0000', '\u0000\u0001']) }),
+          null,
+        ),
+        To: Null.isNotNull(row.nb),
+      }),
     ])()
   const dead = (depth: number): Predicate =>
     pick<() => Predicate>([
@@ -154,6 +214,10 @@ const drawRowSchema = ({ random, pick }: Random) => {
   const k = pick(kindSchemas)
   const nn = pick(nullableSchemas)
   const o = pick(numberSchemas)
+  const xs = pick(listSchemas)
+  const dotted = pick(dottedSchemas)
+  const q = pick(dottedSchemas)
+  const big = pick(bigSchemas)
   const refined = random() < 0.3
   const struct = Schema.Struct({
     a: a.schema,
@@ -162,18 +226,30 @@ const drawRowSchema = ({ random, pick }: Random) => {
     k: k.schema,
     nn: nn.schema,
     o: Schema.optionalKey(o.schema),
+    xs: xs.schema,
+    ts: Schema.NullOr(Schema.Array(Schema.String)),
+    nb: Schema.NullOr(Schema.Boolean),
+    'p.q': dotted.schema,
+    p: Schema.Struct({ q: q.schema }),
+    big: big.schema,
   })
   const schema: Schema.Codec<Row> = refined
     ? struct.pipe(Expr.refine($ => Ord.gte($.a, 0)))
     : struct
-  const label = `row { a: ${a.label}, b: ${b.label}, t: ${t.label}, k: ${k.label}, nn: ${nn.label}, o?: ${o.label}${refined ? ', refined a >= 0' : ''} }`
+  const label = `row { a: ${a.label}, b: ${b.label}, t: ${t.label}, k: ${k.label}, nn: ${nn.label}, o?: ${o.label}, xs: ${xs.label}, "p.q": ${dotted.label}, p.q: ${q.label}, big: ${big.label}${refined ? ', refined a >= 0' : ''} }`
   const pools = {
     a: admitted(a.schema, awkwardNumbers),
     b: admitted(b.schema, awkwardNumbers),
-    t: admitted(t.schema, texts),
+    t: admitted(t.schema, [...texts, ...oddTexts]),
     k: admitted(k.schema, kinds),
     nn: admitted(nn.schema, [null, ...awkwardNumbers]),
     o: admitted(o.schema, awkwardNumbers),
+    xs: admitted(xs.schema, [null, [], [0], [3, 1], [MAX]]),
+    ts: [null, [], ['x'], ['\u0001']],
+    nb: [null, true, false],
+    'p.q': admitted(dotted.schema, awkwardNumbers),
+    p: admitted(q.schema, awkwardNumbers).map(value => ({ q: value })),
+    big: admitted(big.schema, [MAX + 1, -(2 ** 60), 1e300, 0, 5]),
   }
   return { schema, label, pools }
 }
@@ -215,6 +291,12 @@ const envsOf = (
       k: pick(row.pools.k),
       nn: pick(row.pools.nn),
       o: pick(row.pools.o),
+      xs: pick(row.pools.xs),
+      ts: pick(row.pools.ts),
+      nb: pick(row.pools.nb),
+      'p.q': pick(row.pools['p.q']),
+      p: pick(row.pools.p),
+      big: pick(row.pools.big),
     }
     return random() < 0.3 ? rest : { ...rest, o }
   }
@@ -224,7 +306,7 @@ const envsOf = (
     id: pick(principal.pools.id),
   })
   const envs: Array<Env> = []
-  for (const key of ['a', 'b', 't', 'k', 'nn', 'o'] as const) {
+  for (const key of ['a', 'b', 't', 'k', 'nn', 'o', 'xs', 'ts', 'nb', 'p.q', 'p', 'big'] as const) {
     for (const value of row.pools[key]) {
       envs.push({ row: { ...drawRow(), [key]: value }, principal: drawPrincipal() })
     }

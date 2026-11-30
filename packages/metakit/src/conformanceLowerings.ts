@@ -2,7 +2,7 @@
  * The readers outside the process held to evaluation's answer, for
  * `@doeixd/metakit/conformance`: the SQL lowerings, run on a database through
  * a runner the caller passes, and the solver, which must never prove a claim
- * evaluation refutes.
+ * evaluation refutes, nor that no environment keeps one evaluation keeps.
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { coreOps, evalNode } from './build.js'
@@ -45,7 +45,7 @@ export interface LoweringOptions {
   readonly solver?: SolverBackend
   /**
    * At most this many operand choices per reader and operator, drawn by
-   * `seed`. Default 24. Z3 opens a context for each choice and frees it only
+   * `seed`, and for the solver this many for each of its two problems. Default 24. Z3 opens a context for each choice and frees it only
    * when the JavaScript heap is collected, so about 200 choices in one process
    * can fill its 2 GB: give the solver a few per operator across all 47.
    */
@@ -209,32 +209,56 @@ const pins = (path: Node.Node, sample: Sample): ReadonlyArray<Node.Node> => {
   ]
 }
 
-/** A claim of the call that evaluation refutes: that it is not what evaluation gave. */
-const refuted = (node: Node.Node, concrete: unknown): Node.Node => {
-  if (Node.isRefusal(concrete)) return call('bool.or', isNull(node), not(isNull(node)))
-  if (concrete === null) return not(isNull(node))
+/** A claim of the call that evaluation keeps: that it is what evaluation gave. None for a refusal. */
+const kept = (node: Node.Node, concrete: unknown): Option.Option<Node.Node> => {
+  if (Node.isRefusal(concrete)) return Option.none()
+  if (concrete === null) return Option.some(isNull(node))
   if (Array.isArray(concrete)) {
-    return not(call('eq.is', call('arr.count', node), lit(concrete.length)))
+    return Option.some(call('eq.is', call('arr.count', node), lit(concrete.length)))
   }
-  return not(call('eq.is', node, lit(concrete)))
+  return Option.some(call('eq.is', node, lit(concrete)))
+}
+
+/** A claim of the call that evaluation refutes: that it is not what evaluation gave. */
+const refuted = (node: Node.Node, concrete: unknown): Node.Node =>
+  Option.match(kept(node, concrete), {
+    onNone: () => call('bool.or', isNull(node), not(isNull(node))),
+    onSome: not,
+  })
+
+interface SolverProblem {
+  readonly given: ReadonlyArray<Node.Node>
+  readonly goal: Node.Node
 }
 
 /**
- * The solver's problem for `c`: its fields pinned to their values and a claim
- * evaluation refutes there. Every pin and rule holds of the environment and
- * the claim does not, so a proof of the claim is wrong. None where the claim
- * cannot be written so that evaluation refutes it.
+ * The solver's problems for `c`, its fields pinned to their values; every pin
+ * and rule holds of the environment. `refuting`: a claim evaluation refutes
+ * there, so a proof of it is wrong. `keeping`: a claim evaluation keeps there,
+ * given beside the pins, and the goal `false`, so a proof says no environment
+ * keeps them where this one does: the solver read the call as refused or null
+ * where evaluation answers. A call read as refused fails every goal, so only
+ * a hypothesis shows that. Each is none where its claim cannot be written so.
  */
-const solverProblem = (
+const solverProblems = (
   c: Case,
   concrete: unknown,
-): Option.Option<{ readonly given: ReadonlyArray<Node.Node>; readonly goal: Node.Node }> => {
-  const goal = refuted(c.call, concrete)
-  if (holdsOf(goal, c.env) || !Schema.is(c.schema)(c.env)) return Option.none()
-  const given = c.chosen
+): {
+  readonly refuting: Option.Option<SolverProblem>
+  readonly keeping: Option.Option<SolverProblem>
+} => {
+  if (!Schema.is(c.schema)(c.env)) return { refuting: Option.none(), keeping: Option.none() }
+  const pinned = c.chosen
     .flatMap((sample, index) => (Option.isSome(sample.schema) ? pins(c.args[index]!, sample) : []))
     .filter(pin => holdsOf(pin, c.env))
-  return Option.some({ given, goal })
+  const goal = refuted(c.call, concrete)
+  return {
+    refuting: holdsOf(goal, c.env) ? Option.none() : Option.some({ given: pinned, goal }),
+    keeping: Option.map(
+      Option.filter(kept(c.call, concrete), claim => holdsOf(claim, c.env)),
+      claim => ({ given: [...pinned, claim], goal: lit(false) }),
+    ),
+  }
 }
 
 /** `items` in an order drawn by `seed`. */
@@ -254,8 +278,10 @@ const shuffled = <A>(items: ReadonlyArray<A>, seed: number): ReadonlyArray<A> =>
  * them for each reader. A SQL reader runs the call's value and, for a
  * boolean, a `WHERE`: each must be what evaluation gave, a refusal `NULL` or
  * an error. The solver is given the fields pinned to their values and a claim
- * evaluation refutes; proving it fails the check. A lowering may refuse a
- * call and the solver may leave one undecided: neither counts as an answer.
+ * evaluation refutes; proving it fails the check. It is also given, beside the
+ * pins, the claim that the call is what evaluation gave, and must not prove
+ * that nothing keeps them. A lowering may refuse a call and the solver may
+ * leave one undecided: neither counts as an answer.
  */
 export const checkOpLowerings = async (
   op: Node.Op,
@@ -284,14 +310,38 @@ export const checkOpLowerings = async (
 
   const solver = options.solver
   if (solver !== undefined) {
-    const planned = drawn
-      .flatMap(({ c, concrete }) =>
-        Option.toArray(
-          Option.map(solverProblem(c, concrete), problem => ({ c, concrete, problem })),
-        ),
-      )
-      .slice(0, cap)
-    for (const { c, concrete, problem } of planned) {
+    const problems = drawn.map(({ c, concrete }) => ({
+      c,
+      concrete,
+      ...solverProblems(c, concrete),
+    }))
+    const planned = [
+      ...problems
+        .flatMap(({ c, concrete, refuting }) =>
+          Option.toArray(
+            Option.map(refuting, problem => ({
+              c,
+              problem,
+              claim: Node.isRefusal(concrete)
+                ? `it proves the call answers, where evaluation gave ${formatVal(concrete)}`
+                : `it proves the call is not ${formatVal(concrete)}, which evaluation gave`,
+            })),
+          ),
+        )
+        .slice(0, cap),
+      ...problems
+        .flatMap(({ c, concrete, keeping }) =>
+          Option.toArray(
+            Option.map(keeping, problem => ({
+              c,
+              problem,
+              claim: `it proves no environment gives ${formatVal(concrete)}, which evaluation gave`,
+            })),
+          ),
+        )
+        .slice(0, cap),
+    ]
+    for (const { c, problem, claim } of planned) {
       const { verdict } = await Effect.runPromise(
         refute(
           [[[], c.schema]],
@@ -302,14 +352,7 @@ export const checkOpLowerings = async (
         ).pipe(Effect.provideService(Solver, solver)),
       )
       if (Verdict.isUnknown(verdict)) continue
-      checks.expect(
-        'solver',
-        c.chosen,
-        !Verdict.isTrue(verdict),
-        Node.isRefusal(concrete)
-          ? `it proves the call answers, where evaluation gave ${formatVal(concrete)}`
-          : `it proves the call is not ${formatVal(concrete)}, which evaluation gave`,
-      )
+      checks.expect('solver', c.chosen, !Verdict.isTrue(verdict), claim)
     }
   }
 

@@ -278,6 +278,7 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'str.startsWith',
       'str.endsWith',
       'str.contains',
+      'arr.has',
       'arr.append',
       'arr.move',
     ])

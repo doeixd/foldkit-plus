@@ -146,6 +146,7 @@ const numbers: ReadonlyArray<Sample> = [
   field('0.5 within 3', 0.5, Schema.Finite.check(near(0.5, 3)), 'real'),
   halfFloat,
   field('1e200 as a float', 1e200, Schema.Finite, 'real'),
+  field('2^53, a literal Schema past the safe range', MAX + 1, Schema.Literal(MAX + 1), 'integer'),
   nan,
   infinity,
   nullInteger,
@@ -178,6 +179,7 @@ const texts: ReadonlyArray<Sample> = [
   field('" Ab\\t", upper case between white space', ' Ab\t', Schema.String, 'text'),
   field('"\\uD83D", half of an astral character', '\uD83D', Schema.String, 'text'),
   field('"a\\u0000b"', 'a\u0000b', Schema.String),
+  field('"\\u0001\\u007f", control characters', '\u0001\u007f', Schema.String, 'text'),
   field('"ab" or null', 'ab', Schema.NullOr(Schema.String), 'text'),
   field('null text', null, Schema.NullOr(Schema.String), 'text'),
 ]
