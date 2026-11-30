@@ -54,7 +54,9 @@ const entries = [
   },
   { entry: './sql', excludes: [drizzle, solver, storeCheck] },
   { entry: './prove', excludes: [sql, drizzle, storeCheck] },
-  { entry: './conformance', excludes: inMemory },
+  // `checkOpLowerings` holds the SQL lowerings and the solver to evaluation, so the
+  // entry reaches both by design. Drizzle and the store checker stay out.
+  { entry: './conformance', excludes: [drizzle, storeCheck] },
   { entry: './build', excludes: [...inMemory, checker] },
   { entry: './relation', excludes: inMemory },
 ]
@@ -90,7 +92,7 @@ it.each(entries)(
     ])
     expect([...closure].filter(path => excludes.some(pattern => pattern.test(path)))).toEqual([])
 
-    if (entry === './prove') {
+    if (entry === './prove' || entry === './conformance') {
       const z3 = externals.filter(({ path }) => path === 'z3-solver')
       expect(z3.map(({ kind }) => kind)).toEqual(['dynamic-import'])
     }
