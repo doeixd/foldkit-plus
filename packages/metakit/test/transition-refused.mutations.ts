@@ -1,5 +1,4 @@
 const tests = ['packages/metakit/test/transition-refused.test.ts']
-const file = '../src/transition.ts'
 
 export default [
   {
