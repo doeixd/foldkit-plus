@@ -10,25 +10,25 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 export default [
   edit(
     'same-operation claims any operation commutes',
-    commutes,
+    '../src/transitionWrites.ts',
     "        Node.foreignName(opA) === Node.foreignName(opB) &&\n        claimed(opA, ['commutative', 'associative'], options) &&\n        claimed(opB, ['commutative', 'associative'], options)",
     '        true',
   ),
   edit(
     'same-operation ignores foreignName equality',
-    commutes,
+    '../src/transitionWrites.ts',
     '        Node.foreignName(opA) === Node.foreignName(opB) &&\n',
     '',
   ),
   edit(
     'a combine accepts unlessRefused associativity',
-    commutes,
+    '../src/transitionWrites.ts',
     '  op.claims.associative === true &&\n  claims.every',
     '  op.claims.associative !== undefined &&\n  claims.every',
   ),
   edit(
     'a combine reads its claims with no policy (K29)',
-    commutes,
+    '../src/transitionWrites.ts',
     '  claims.every(claim => RewritePolicy.applies(options?.rewritePolicy, op, claim, options?.foreign))',
     '  claims.every(claim => op.claims[claim] !== undefined)',
   ),

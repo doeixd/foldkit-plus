@@ -3,7 +3,6 @@
  * the finding it fixes:
  *   `pnpm mutate packages/metakit/test/phase1-gate.mutations.ts`
  */
-const commutes = '../src/transitionCommutes.ts'
 const arr = '../src/ops/arr.ts'
 const arrOps = '../src/ops/arrOps.ts'
 
@@ -21,42 +20,42 @@ const commuting = [
   mutation(
     gateTests,
     'different literals are compared as raw values',
-    commutes,
+    '../src/transitionWrites.ts',
     'return Option.exists(literals(wa, wb), ([x, y]) => differ(x, y))',
     'return Option.exists(literals(wa, wb), ([x, y]) => !sameAnswer(x, y))',
   ),
   mutation(
     gateTests,
     'different texts are compared by UTF-16 unit',
-    commutes,
+    '../src/transitionWrites.ts',
     'Node.textIdentity(x) !== Node.textIdentity(y)',
     'x !== y',
   ),
   mutation(
     gateTests,
     'literals of different kinds differ',
-    commutes,
+    '../src/transitionWrites.ts',
     'typeof x === typeof y &&\n',
     '\n',
   ),
   mutation(
     gateTests,
     'two includes or two excludes commute whatever their kinds',
-    commutes,
+    '../src/transitionWrites.ts',
     'return Option.isSome(kx) && Option.isSome(ky) && kx.value === ky.value',
     'return true',
   ),
   mutation(
     gateTests,
     'a removal by key is steady whatever its key may hold',
-    commutes,
+    '../src/transitionWrites.ts',
     'removeWhere: ({ test }) => Facts.cannotRefuse(test),',
     'removeWhere: () => true,',
   ),
   mutation(
     gateTests,
     'a patch beside a removal need not be steady',
-    commutes,
+    '../src/transitionWrites.ts',
     'return steady(changed) && !touches(',
     'return !touches(',
   ),

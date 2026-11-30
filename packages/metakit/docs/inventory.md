@@ -77,7 +77,7 @@ Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor 
 
 `fnGuard.ts` builds and recognizes a function's contract guard. `fnGuardPlan.ts` translates Schema checks into those guards. Both are standard library modules.
 
-`transitionCommutes.ts` implements the static readers in `@doeixd/metakit/pairs` using the kernel and the abstract checker.
+`transitionCommutes.ts` implements the static readers in `@doeixd/metakit/pairs` using the kernel and the abstract checker; `transitionWrites.ts` holds what they read of a write and the checks of two writes to one path.
 
 ### Casts in `src` (B4)
 
@@ -1022,7 +1022,7 @@ A row is **primitive** when no expression over the other primitives gives the sa
 | `num.add` | primitive | The base sum. |
 | `num.sub` | primitive | `add(a, neg(b))` loses partial evaluation: with `a` known null, `sub` folds to null and the derived form stays `(null + -row.m)`, and `judge` answers Unknown where `sub` answers True or False. `num.add`'s `invertible` law names `num.sub`, and the zone checker reads it (`abstract/entail.ts:60-75`). |
 | `num.mul` | primitive | No repeated addition: the calculus has no recursion. |
-| `num.neg` | primitive | `sub(0, x)` gives the same answers, checker and solver verdicts, but loses the involution law: `residualize` folds `neg(neg(n))` to `n` and keeps `(0 - (0 - n))`. `Pairs.commutes` loses two decrements, `add(count, neg(by))` twice (True to Unknown), since `transitionCommutes.ts:154` reads `num.neg`. |
+| `num.neg` | primitive | `sub(0, x)` gives the same answers, checker and solver verdicts, but loses the involution law: `residualize` folds `neg(neg(n))` to `n` and keeps `(0 - (0 - n))`. `Pairs.commutes` loses two decrements, `add(count, neg(by))` twice (True to Unknown), since `transitionWrites.ts:130` reads `num.neg`. |
 | `num.mulScaled` | primitive | `div(mul(a, b), 100, half-even)` answers fractional operands that `mulScaled` refuses as `ill-typed`: `n = 2, m = 1.5` gives 0. |
 | `num.div` | primitive | The only rounding division; the other operators have no quotient. |
 | `num.rem` | primitive | `sub(n, mul(div(n, m, toward-zero), m))` gives the same answers, but writes the operands again and again: the SQL that reads `n` once reads it 5 to 22 times, and 57 characters become 852. |

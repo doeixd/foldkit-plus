@@ -4,8 +4,6 @@
  * refused past the safe range:
  *   `pnpm mutate packages/metakit/test/kernel-asks.mutations.ts`
  */
-const commutes = '../src/transitionCommutes.ts'
-const transition = '../src/transition.ts'
 const machine = '../src/machine.ts'
 const aggregates = '../src/aggregates.ts'
 
@@ -20,13 +18,13 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   mutation(
     'commutes: a negated amount is not an integer the checker reads',
-    commutes,
+    '../src/transitionWrites.ts',
     "node.op.id === 'num.neg'",
     "node.op.id === 'num.negated'",
   ),
   mutation(
     'commutes: a negated amount keeps the interval of the amount',
-    commutes,
+    '../src/transitionWrites.ts',
     ': Option.map(integerOf(transition, operand), Interval.neg)',
     ': integerOf(transition, operand)',
   ),
