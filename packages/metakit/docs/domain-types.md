@@ -127,7 +127,9 @@ Because `OrderedEnum` lowers to `Match` over integer ranks, the built-in checker
 
 Which kind an aggregate is comes from what its fold keeps, in `foldProperties` (exported from `@doeixd/metakit`): `sum` and `count` are commutative, associative and invertible over the integers, and `min`, `max`, `every` and `any` are not invertible.
 
-Missing values get SQL's answers: `sum`, `min` and `max` skip a `null`, `sum` of no rows is `0`, and `min` and `max` of no rows are `Option.none()`. A row whose predicate is unknown counts as failing `every` and as not matching `any` or `count`. A `NaN` in `min` or `max` makes the answer `NaN` whatever the order of the rows; declare the field `Schema.Int` or `Schema.Finite` if it should never hold one.
+Missing values get SQL's answers: `sum`, `min` and `max` skip a `null`, `sum` of no rows is `0`, and `min` and `max` of no rows are `Option.none()`. A row whose predicate is unknown counts as failing `every` and as not matching `any` or `count`.
+
+`evaluate` gives the same answer as the same fold written in an expression (`Arr.sum`, `Arr.any` and the rest): it throws the `Refusal` that fold refuses with. A `NaN` or an infinity in `sum`, `min` or `max` is refused (`non-finite`); declare the field `Schema.Int` or `Schema.Finite` if it should never hold one. A row whose predicate is refused (`$.a + $.b` past the safe range) refuses `any` only when no other row matches, and `every` only when no other row fails.
 
 ```ts
 import { Result } from 'effect'
@@ -151,6 +153,6 @@ const { value, refused } = Result.getOrThrow(RowsSql.toSql(activeSum, { dialect:
 
 To sum a plain column, pass it as the contribution: `Rows.sum(Entry, $ => $.amount)`.
 
-`RowsSql.toSql` gives two expressions for one `SELECT` list: `value`, and `refused`, which is true where `evaluate` would throw. Write `refused` after `value` and bind `[...value.params, ...refused.params]`. A sum skips null contributions and is zero over no rows. An exact final total outside the JavaScript safe integer range is refused: `value` is SQL `NULL` and `refused` is true. A row whose contribution refuses (`$.amount + 1` past the safe range) refuses every aggregate in the same way, where SQL alone would skip it as a null. `refused` is `Option.none()` when nothing can refuse. PostgreSQL accumulates in `NUMERIC` and converts a safe total to `DOUBLE PRECISION` for the driver.
+`RowsSql.toSql` gives two expressions for one `SELECT` list: `value`, and `refused`, which is true where `evaluate` would throw. Write `refused` after `value` and bind `[...value.params, ...refused.params]`. A sum skips null contributions and is zero over no rows. An exact final total outside the JavaScript safe integer range is refused: `value` is SQL `NULL` and `refused` is true. A row whose contribution refuses (`$.amount + 1` past the safe range) refuses the aggregate in the same way, where SQL alone would skip it as a null, except that `any` and `every` are answered when another row decides them, and `sum`, `min` and `max` are refused over a NaN or an infinity, as `evaluate` is. `refused` is `Option.none()` when nothing can refuse. PostgreSQL accumulates in `NUMERIC` and converts a safe total to `DOUBLE PRECISION` for the driver.
 
 For SQLite, pass `sqliteSum: { maxRows, maxAbsContribution }` and enforce those bounds for each group. The product must fit a signed 64-bit integer so SQLite can sum the contributions in any order. If you cannot guarantee the bounds, use the in-memory fold or PostgreSQL. SQLite answers `every` and `any` with `0` or `1`.
