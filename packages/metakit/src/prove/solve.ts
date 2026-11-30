@@ -5,7 +5,7 @@ import * as Node from '../node.js'
 import type { Slice } from '../abstract/check.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
-import { lowering, Unsupported, type Z3 } from './lower.js'
+import { lowering, Unsupported, type Term, type Z3 } from './lower.js'
 import { shapeOf } from './shape.js'
 import { holdsOf, readModel, valid } from './witness.js'
 
@@ -93,12 +93,14 @@ const solve = async (
   const startedAt = Date.now()
   solver.set('timeout', effectiveTimeout)
   const lowered = lowering(z3, solver, shape)
-  const { lower, holds, opaque, nanReads } = lowered
+  const { lower, holds, fails, opaque, nanReads } = lowered
 
+  let goals: ReadonlyArray<Term>
   try {
     for (const rule of problem.given) solver.add(holds(lower(rule)))
     if (problem.goals.length === 0) return SolverAnswer.Unsat()
-    solver.add(z3.Or(...problem.goals.map(goal => z3.Not(holds(lower(goal))))))
+    goals = problem.goals.map(lower)
+    solver.add(z3.Or(...goals.map(goal => z3.Not(holds(goal)))))
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error
     const detail = error.message
@@ -146,11 +148,29 @@ const solve = async (
     )
   }
 
-  const model = solver.model()
+  const read = (): SolverAnswer => {
+    const model = solver.model()
+    try {
+      return SolverAnswer.Sat(readModel(z3, model, shape, lowered))
+    } finally {
+      model.release()
+    }
+  }
+  const any = read()
+  // A goal the model leaves refused or null is a counterexample evaluation refuses too, so its
+  // replay fails (an Int pushed past the safe range). Ask for one where a goal is false; the
+  // first stands where there is none.
+  const left = remainingBudget(effectiveTimeout, startedAt, Date.now())
+  if (left <= 0) return any
+  solver.push()
   try {
-    return SolverAnswer.Sat(readModel(z3, model, shape, lowered))
+    solver.set('timeout', left)
+    solver.add(z3.Or(...goals.map(fails)))
+    const decided = await solver.check()
+    signal.throwIfAborted()
+    return decided === 'sat' ? read() : any
   } finally {
-    model.release()
+    solver.pop()
   }
 }
 

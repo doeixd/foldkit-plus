@@ -60,10 +60,24 @@ const holders = [
   { suffix: ' (the sweeps)', tests: sweeps },
 ]
 
-export default reverts.flatMap(([name, module, find, replace]) =>
-  holders.map(({ suffix, tests }) => ({
-    name: name + suffix,
-    edits: [{ file: '../src/' + module + '.ts', find, replace }],
-    tests,
-  })),
-)
+export default [
+  ...reverts.flatMap(([name, module, find, replace]) =>
+    holders.map(({ suffix, tests }) => ({
+      name: name + suffix,
+      edits: [{ file: '../src/' + module + '.ts', find, replace }],
+      tests,
+    })),
+  ),
+  // A completeness fix, not a wrong True: the sweeps do not hold it.
+  {
+    name: 'the solver keeps a counterexample whose goal is refused though one is false',
+    edits: [
+      {
+        file: '../src/prove/solve.ts',
+        find: "return decided === 'sat' ? read() : any",
+        replace: 'return any',
+      },
+    ],
+    tests: ['packages/metakit/test/prove-review.test.ts'],
+  },
+]

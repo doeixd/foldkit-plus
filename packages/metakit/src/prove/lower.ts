@@ -69,6 +69,7 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
   return {
     lower,
     holds,
+    fails: ctx.fails,
     flagVar,
     vars,
     sets: reading.sets,

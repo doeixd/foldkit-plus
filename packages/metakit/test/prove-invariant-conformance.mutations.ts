@@ -14,8 +14,8 @@ export default [
   edit(
     'the solver searches for a state where the goal holds, not one where it fails',
     'prove/solve',
-    'solver.add(z3.Or(...problem.goals.map(goal => z3.Not(holds(lower(goal))))))',
-    'solver.add(z3.Or(...problem.goals.map(goal => holds(lower(goal)))))',
+    'solver.add(z3.Or(...goals.map(goal => z3.Not(holds(goal)))))',
+    'solver.add(z3.Or(...goals.map(goal => holds(goal))))',
   ),
   edit(
     'a goal that is null holds for the solver',

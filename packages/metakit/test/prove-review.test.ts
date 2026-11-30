@@ -7,6 +7,7 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
   Arr,
+  Bool,
   Eq,
   Expr,
   Null,
@@ -385,5 +386,51 @@ describe('a literal or a bound past the safe range', () => {
     expect(Verdict.isTrue(await run(Prove.policy(Past, Expr.lit(false))))).toBe(true)
     const Below = { x: Schema.Int.check(Schema.isLessThanOrEqualTo(-(2 ** 60))) }
     expect(Verdict.isTrue(await run(Prove.policy(Below, Expr.lit(false))))).toBe(true)
+  }, 30_000)
+})
+
+describe('a broken step that also refuses at the edge of the safe range', () => {
+  // `remaining` counts `others` plus this row while it is not done. The broken step adds where it
+  // should subtract, so at `others` = MAX_SAFE_INTEGER - 1 its sum also leaves the safe range.
+  const State = Schema.Struct({
+    done: Schema.Boolean,
+    others: Schema.Int.check(
+      Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER - 1 }),
+    ),
+    remaining: Schema.Int,
+  }).pipe(
+    Expr.refine(({ done, others, remaining }) =>
+      Eq.equals(remaining, Num.add(others, Expr.when(done, { then: 0, else: 1 }))),
+    ),
+  )
+  const toggle = (step: number) =>
+    Transition.make({
+      state: State,
+      input: Schema.Undefined,
+      apply: ({ state }) => [
+        Transition.set(state.done, Bool.not(state.done)),
+        Transition.set(
+          state.remaining,
+          Num.add(
+            state.remaining,
+            Num.mul(Expr.when(Bool.not(state.done), { then: -1, else: 1 }), step),
+          ),
+        ),
+      ],
+    })
+
+  it('is refuted by a counterexample that replays, not left undecided by one that refuses', async () => {
+    expect(Verdict.isTrue(await run(Prove.transition(State, toggle(1))))).toBe(true)
+    const machine = Machine.make({ state: State, transitions: { Toggle: toggle(-1) } })
+    const report = await run(Prove.machine(machine, { pin: [machine.transitions.Toggle] }))
+    expect(report.entries[0]).toMatchObject({ status: 'refuted', pinBroken: true })
+    const witness = Option.getOrThrow(witnessOf(report.entries[0]!.verdict))
+    const before = Schema.decodeUnknownSync(State)({
+      done: witness['state.done'],
+      others: witness['state.others'],
+      remaining: witness['state.remaining'],
+    })
+    const after = Result.getOrThrow(Transition.run(toggle(-1), before, undefined))
+    expect(Schema.is(State)(after)).toBe(false)
   }, 30_000)
 })
