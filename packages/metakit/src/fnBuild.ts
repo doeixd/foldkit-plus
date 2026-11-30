@@ -192,6 +192,10 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
  * parameter Schema checks as scoped intermediate `obligations`, substitutes
  * `g`'s `where`, `obligations`, and `ensures` over `f`'s parameters, and keeps
  * `g`'s `returnSchema`.
+ *
+ * Strict, as a call is: a call of the composed function has the outcome of
+ * `g` called with `f`'s result, so it refuses where `f` does even when `g`'s
+ * body does not read its parameter.
  */
 export function compose<P extends ParamSchemas, R, K extends string, S extends SchemaOf, R2>(
   f: Fn<P, R>,

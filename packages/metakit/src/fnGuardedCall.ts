@@ -186,6 +186,7 @@ export const buildCall = <P extends ParamSchemas, R>(
       })
     const contract = `fn: ${ob.kind === 'param' ? 'param' : 'returns'} (${ob.label})`
     const obPlan = obligationPlans[index]!
+    const before = conditions.length
     if (Option.isSome(obPlan)) {
       const subject = GuardSubject.Obligation({ kind: ob.kind, label: ob.label })
       for (const cond of planConditions(obPlan.value, obExpr, subject, integer)) {
@@ -194,6 +195,11 @@ export const buildCall = <P extends ParamSchemas, R>(
       if (!obPlan.value.nullable) {
         conditions.push({ cond: wrapWhen(isNotNullNode(obExpr)), contract })
       }
+    }
+    // A call is strict (`compose`'s and `contramap`'s second function may not read its
+    // parameter): evaluate an expression no Schema condition reads, as `runChecked` does.
+    if (conditions.length === before && !Node.$is('Path')(obExpr) && !cannotRefuse(obExpr)) {
+      conditions.push({ cond: wrapWhen(evaluateStrict(obExpr)), contract })
     }
     for (const e of ob.ensures) {
       conditions.push({

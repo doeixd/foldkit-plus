@@ -67,7 +67,11 @@ const isFalseGuard = (condNode: Node.Node): Node.Node =>
     args: [Node.Call({ op: coalesceOp, args: [condNode, Node.Lit({ value: true })] })],
   })
 
-/** Adapt `f` to a new parameter schema `newParams` by mapping inputs through `mapArgs`. */
+/**
+ * Adapt `f` to a new parameter schema `newParams` by mapping inputs through `mapArgs`.
+ * Strict, as a call is: a mapped argument that refuses makes the call refuse even
+ * where `f`'s body does not read that parameter.
+ */
 export const contramap = <P extends ParamSchemas, R, P2 extends ParamSchemas>(
   f: Fn<P, R>,
   newParams: P2,
