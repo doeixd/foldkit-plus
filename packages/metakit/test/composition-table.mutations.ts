@@ -141,7 +141,7 @@ export default [
     name: 'Machine.each drops foreign in its opaque step',
     edits: [
       {
-        file: '../src/machine.ts',
+        file: '../src/machineEach.ts',
         find: '                        { foreign },',
         replace: '                        {},',
       },

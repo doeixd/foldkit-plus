@@ -49,7 +49,7 @@ export default [
     name: 'Machine.each stops refusing a child postcondition',
     edits: [
       {
-        file: '../src/machine.ts',
+        file: '../src/machineEach.ts',
         find: '      Option.isSome((transition as Transition.Transition<Child, unknown, unknown, unknown>).ensures)\n',
         replace: '      false\n',
       },

@@ -5,7 +5,7 @@ export default [
     name: 'an arm that already carries its tag is copied again',
     edits: [
       {
-        file: '../src/machine.ts',
+        file: '../src/machineTypes.ts',
         find: "'name' in transition && transition.name === name",
         replace: 'false',
       },
@@ -14,7 +14,7 @@ export default [
   },
   {
     name: 'arms are not frozen',
-    edits: [{ file: '../src/machine.ts', find: 'Object.freeze(', replace: 'Object(' }],
+    edits: [{ file: '../src/machineTypes.ts', find: 'Object.freeze(', replace: 'Object(' }],
     tests,
   },
 ]

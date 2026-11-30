@@ -1,0 +1,123 @@
+/**
+ * What a Machine is made of: its message and emit types, its arms (the
+ * transitions it holds, each named by its tag), and the `Machine` interface.
+ * `machine.ts` builds one; `machineEach.ts` lifts one over a list.
+ */
+import type { Option, Pipeable, Result, Schema } from 'effect'
+import type * as Expr from './expr.js'
+import type * as Transition from './transition.js'
+
+export type AnyTransition<State> = {
+  readonly _tag: 'Transition'
+  readonly when: Expr.Expr<Transition.TransitionEnv<State, never, never>, boolean | null>
+  readonly writes: ReadonlyArray<Transition.WriteEquation<State, never, unknown, never>>
+}
+
+/** The input a transition takes. */
+export type InputOf<T> = T extends {
+  readonly when: Expr.Expr<Transition.TransitionEnv<never, infer I, never>, boolean | null>
+}
+  ? I
+  : never
+
+export type TransitionEmit<T> = T extends { readonly _emit?: () => infer E } ? E : never
+/** Values the host supplies to a transition. */
+export type SuppliedOf<T> = T extends { readonly _supplied?: () => infer S } ? S : never
+
+/**
+ * Tagged message union derived from a `Record<Tag, Transition>` map. A
+ * transition that declares supplied values carries them in its message, so a
+ * replay runs it with the values the first run was given.
+ */
+export type MessageOf<Transitions extends Readonly<Record<string, unknown>>> = {
+  readonly [K in keyof Transitions & string]: {
+    readonly _tag: K
+    readonly input: InputOf<Transitions[K]>
+  } & ([keyof SuppliedOf<Transitions[K]>] extends [never]
+    ? unknown
+    : { readonly supplied: SuppliedOf<Transitions[K]> })
+}[keyof Transitions & string]
+
+export type EmitOf<Transitions extends Readonly<Record<string, unknown>>> = TransitionEmit<
+  Transitions[keyof Transitions]
+>
+
+// A member registered again (a child's arm in `compose`, a machine's in `attach`) drops the name it had.
+type Unnamed<T> = T extends { readonly name: string } ? Omit<T, 'name'> : T
+
+/**
+ * A machine's transitions as it holds them, each an *arm*: a copy of the
+ * transition it was given carrying the tag it was registered under as `name`.
+ */
+export type Arms<Transitions> = {
+  readonly [K in keyof Transitions & string]: Unnamed<Transitions[K]> & { readonly name: K }
+}
+
+/** Any one arm of a machine whose transitions are `Transitions`. */
+export type ArmOf<Transitions> = {
+  [K in keyof Transitions & string]: Transitions[K] & { readonly name: K }
+}[keyof Transitions & string]
+
+/**
+ * A frozen copy of `transition` (same prototype, same fields) named `name`; the transition given is not
+ * written to. An arm already named `name` is returned as it is, so `attach` and `compose` keep the arms a
+ * taker was handed from the machine they were built on.
+ */
+export const armOf = <T extends object>(
+  transition: T,
+  name: string,
+): T & { readonly name: string } =>
+  'name' in transition && transition.name === name
+    ? (transition as T & { readonly name: string })
+    : Object.freeze(
+        Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name }),
+      )
+
+export const armsOf = <Transitions extends Readonly<Record<string, object>>>(
+  transitions: Transitions,
+): Arms<Transitions> =>
+  Object.fromEntries(
+    Object.entries(transitions).map(([tag, transition]) => [tag, armOf(transition, tag)]),
+  ) as Arms<Transitions>
+
+export interface Machine<State, Transitions extends Readonly<Record<string, unknown>>>
+  extends Pipeable.Pipeable {
+  readonly stateSchema: Schema.Codec<State>
+  /**
+   * The arms: each transition the machine was given, copied and carrying
+   * its tag as `name`. Hand one to `intent`, `Pairs.walkPair` or
+   * `Prove.machine`'s `pin` to name that transition.
+   */
+  readonly transitions: Transitions
+  /**
+   * Dispatch a tagged message `{ _tag, input }` against `state`: the next
+   * state and the records the step emits, or `Result.fail(Refused)` if the
+   * message is unknown or the transition refuses. A no-op keeps `state`'s identity.
+   * `options.foreign` holds the implementations of the foreign operations
+   * the transitions call.
+   */
+  readonly dispatch: (
+    state: State,
+    message: MessageOf<Transitions>,
+    options?: Expr.ReaderOptions,
+  ) => Result.Result<
+    { readonly state: State; readonly emitted: ReadonlyArray<EmitOf<Transitions>> },
+    Transition.Refused
+  >
+  /**
+   * TEA-style `update`: `[nextState, emitted]`, with `state` itself and
+   * nothing emitted where the step is refused.
+   */
+  readonly update: (
+    state: State,
+    message: MessageOf<Transitions>,
+    options?: Expr.ReaderOptions,
+  ) => readonly [State, ReadonlyArray<EmitOf<Transitions>>]
+  /** Exact static read/write footprints for every declared transition. */
+  readonly footprints: {
+    readonly [K in keyof Transitions & string]: {
+      readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
+      readonly writes: ReadonlyArray<ReadonlyArray<string>>
+    }
+  }
+}

@@ -45,7 +45,7 @@ export default [
   ),
   mutation(
     'Machine.each keys by id whatever it selects',
-    '../src/machine.ts',
+    '../src/machineEach.ts',
     "const key = fieldOf(Option.some(child.stateSchema.ast), select, 'Machine.each') as K",
     "const key = 'id' as K",
   ),

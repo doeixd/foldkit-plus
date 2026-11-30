@@ -5,7 +5,7 @@ export default [
     name: 'Machine.each skips key field validation',
     edits: [
       {
-        file: '../src/machine.ts',
+        file: '../src/machineEach.ts',
         find: 'if (Option.isNone(keyProp)) {',
         replace: 'if (false) {',
       },
