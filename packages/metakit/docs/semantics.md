@@ -9,7 +9,7 @@ Evaluation of a node against an environment produces one of four outcomes:
 1. **Concrete value** — number, boolean, string, array, or plain object.
 2. **`null`** — absence (including `Option.none()` and missing/undefined optional keys read through a `Path`).
 3. **`Refusal`** — evaluation declined to answer (`unsafe-integer`, `non-finite`, `ill-typed`, `unmatched`, `unportable`, `unsupported`, `failed`).
-4. **`Unknown`** *(static/partial readers only)* — insufficient information to decide. **`Unknown` is never `null` and never a concrete value.**
+4. **`Unknown`** *(static/partial readers only)* — insufficient information to decide. **`Unknown` is never `null` and never a concrete value.** Such a reader answers a predicate with a `Verdict`, which says whether it holds, not what it evaluates to: `True` where it holds in every environment asked about, `False` where the reader knows one where it is false, null or refused (`Expr.judge` carries the refusal as the `False`'s witness), and `Unknown` only where it cannot tell.
 
 ### Precedence & Evaluation Order
 
@@ -58,7 +58,7 @@ A term over `Env` is also a term over any record with more fields, and a term wi
 The expression is the one primitive. A `Path`, a typed reference to a field of the environment, is itself an expression. Two shapes are built around it, and neither adds another kind of term:
 
 - A **transition** (`Transition.make`) is one guarded step: a guard expression, writes that each pair a target path with the expression for its next value, and emitted records whose fields are expressions.
-- A **verdict** (`Verdict`) is what a reader that does not run a term gives back: true, false (with a witness, its evidence, where the reader has one), or unknown with a reason.
+- A **verdict** (`Verdict`) is what a reader that does not run a term gives back when asked whether a predicate holds: `True`, it holds in every environment the reader was asked about; `False`, the reader knows one where it does not, because it is false, null or refused there, with a witness, its evidence, where the reader has one (the judge's refusal, the prover's counterexample); or `Unknown` with a reason, where it cannot tell. The Tier 3 checker answers `False` only where the predicate is false in every environment it admits, and `Unknown` for one that may be null or refused.
 
 ### Four formation rules
 

@@ -382,10 +382,10 @@ export const Condition = {
    * the principal's fields, which it is not given, an inherited Read, a rule
    * over a row or field the holder lacks, or an operator only the server
    * runs. A row guard reads the holder's rows (`rows`) where it follows a path
-   * from the viewer. A refusal is `Unknown`: the server refuses the request,
-   * and a hint does not say so before it does.
+   * from the viewer. A condition known to refuse does not hold, as in every
+   * reader: it is `False`, carrying the refusal.
    */
-  judge: (condition: Condition, row: HeldRow, rows: HeldRows): Verdict.Verdict<never> =>
+  judge: (condition: Condition, row: HeldRow, rows: HeldRows): Verdict.Verdict<Node.Refusal> =>
     judgeNode(
       nodeOf(
         condition,

@@ -25,7 +25,7 @@ export const evalExpr = <Env, A>(
 export const judge = <Env>(
   expr: Expr.Expr<Env, boolean>,
   partial: Expr.PartialEnv<Env>,
-): Effect.Effect<Verdict.Verdict<never>> =>
+): Effect.Effect<Verdict.Verdict<Node.Refusal>> =>
   Effect.flatMap(Effect.service(Interpreter), i => i.judge(expr, partial))
 
 /** Residualize `expr` against `partial` using the current `Interpreter`. */

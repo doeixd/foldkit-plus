@@ -8,20 +8,22 @@
 import { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type { InputOf, Machine, SuppliedOf } from './machine.js'
-import type { Node } from './node.js'
+import type { Node, Refusal } from './node.js'
 import { judgeNode } from './ops/judge.js'
 import type { Transition, TransitionEnv } from './transition.js'
 import * as Verdict from './verdict.js'
 
 /**
  * Partially evaluate `transition.when` against a partial `{ state, input,
- * supplied }` environment (e.g. `{ state: currentAccount }`).
+ * supplied }` environment (e.g. `{ state: currentAccount }`), as `Expr.judge`
+ * does: a guard known to refuse is `False` carrying the refusal, since the
+ * step refuses it too.
  */
 export const can = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<never> =>
+): Verdict.Verdict<Refusal> =>
   judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy)
 
 type PartialDispatch<State, Arm> = {
@@ -41,7 +43,7 @@ type StateOf<Arm> = Arm extends {
 
 /** Admission and client message construction for one arm of a machine. */
 export interface Intent<State, Tag extends string, Arm> {
-  readonly can: (partial: PartialDispatch<State, Arm>) => Verdict.Verdict<never>
+  readonly can: (partial: PartialDispatch<State, Arm>) => Verdict.Verdict<Refusal>
   /** The host attaches any supplied values when it dispatches the message. */
   readonly message: (input: InputOf<Arm>) => { readonly _tag: Tag; readonly input: InputOf<Arm> }
 }

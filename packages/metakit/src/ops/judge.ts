@@ -387,25 +387,21 @@ const missing = (reads: Reads): Verdict.Verdict<never> => {
 }
 
 /**
- * Judge a boolean `Node` against `partialEnv`, as a Kleene $K_3$ `Verdict`:
- * `True` where it is known to hold, `False` where it is known not to (a known
- * null does not hold), `Unknown` where the environment or the evaluator
- * leaves it open, a refusal among them.
+ * Judge a boolean `Node` against `partialEnv`: `True` where it is known to
+ * hold, `False` where it is known not to (false, null, or refused, and then
+ * the refusal is its `witness`), `Unknown` where the environment or the
+ * evaluator leaves it open.
  */
 export const judgeNode = (
   node: Node.Node,
   partialEnv: unknown,
   foreign: ForeignImplementations = {},
   rewritePolicy?: ForeignRewritePolicy,
-): Verdict.Verdict<never> =>
+): Verdict.Verdict<Node.Refusal> =>
   Settled.$match(settleNode(node, partialEnv, foreign, rewritePolicy), {
     Known: ({ value }) => {
       if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))
-      if (!Node.isRefusal(value)) return Verdict.False<never>()
-      return Verdict.Unknown(
-        `evaluation refused: ${value.message}`,
-        Option.some({ kind: 'refused', detail: value.message }),
-      )
+      return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())
     },
     Open: ({ verdict }) => verdict,
   })

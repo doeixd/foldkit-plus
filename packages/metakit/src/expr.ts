@@ -249,7 +249,9 @@ export const residualize = <Env, A>(
   wrap(residualizeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy))
 
 /**
- * Partially evaluate a boolean `expr` and return its Kleene $K_3$ `Verdict`.
+ * Partially evaluate a boolean `expr` and say whether it holds: `True` where
+ * it is known to be true, `False` where it is known to be false, null or
+ * refused (the refusal is the `witness`), `Unknown` where it cannot tell.
  * A foreign call with no implementation given is `Unknown`.
  * An omitted optional struct key is unknown in the partial environment.
  */
@@ -257,7 +259,8 @@ export const judge = <Env>(
   expr: ExprType<Env, boolean | null>,
   partialEnv: PartialEnv<Env>,
   options?: ReaderOptions,
-): Verdict<never> => judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy)
+): Verdict<Node.Refusal> =>
+  judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy)
 
 /**
  * Static read footprint of `expr`. Returns `Option.some(paths)` when every

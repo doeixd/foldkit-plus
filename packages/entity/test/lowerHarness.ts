@@ -104,16 +104,16 @@ export const entityJudged = (predicate: Predicate, over: Over): Judged => {
   return answer === 'unheld' ? 'unknown' : answer
 }
 
-/** Metakit's `Expr.judge` over the translation, a refusal told apart from not knowing. */
+/** Metakit's `Expr.judge` over the translation, a refusal (a `False` with a witness) told apart from false. */
 export const metakitJudged = (predicate: Predicate, over: Over): Judged => {
   const lowered = readingOf([predicate])
-  return Verdict.match<never, Judged>(
+  return Verdict.match<Node.Refusal, Judged>(
     judgeNode(lowered.nodes[0]!, envFor(lowered, over), foreignFor(lowered, over)),
     {
       True: () => 'true',
-      False: () => 'false',
-      Unknown: ({ obligation }) =>
-        Option.exists(obligation, ({ kind }) => kind === 'refused') ? 'refused' : 'unknown',
+      False: ({ witness }) =>
+        Option.match(witness, { onNone: (): Judged => 'false', onSome: () => 'refused' }),
+      Unknown: () => 'unknown',
     },
   )
 }

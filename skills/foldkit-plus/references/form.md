@@ -473,7 +473,8 @@ const refused = Verdict.isFalse(can(WithdrawForm.initial, Withdraw, { balance: M
   valid yet, no state given, an opaque term) is neither allowed nor refused:
   set `aria-disabled` only on `False`, and run the `Transition` in `update`
   on submit. Known values the guard cannot be evaluated over (an integer
-  result past ±(2^53−1)) are `False`, as `Transition.run` refuses them.
+  result past ±(2^53−1)) are `False`, as `Transition.run` refuses them, and
+  the `False`'s `witness` holds the refusal (`Option.some(refusal)`).
 - The transition's input must be the form's value type exactly; a key the form
   lacks is a type error.
 - `failures(model)`: the input struct's own `Expr.refine` rules (not a single

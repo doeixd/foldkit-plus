@@ -9,7 +9,7 @@ import * as Verdict from '../verdict.js'
 import { SAFE } from './fields.js'
 import * as Interval from './interval.js'
 import * as MulScaled from './mulScaled.js'
-import { negated, noCandidate, proved, refuted } from './support.js'
+import { kleeneAnd, kleeneOr, negated, noCandidate, proved, refuted } from './support.js'
 import { ZERO } from './zone.js'
 
 import type { AbstractOp } from './opsTypes.js'
@@ -44,7 +44,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     measures: none,
     decide: (args, state) => {
       const verdicts = [state.decide(args[0]!), state.decide(args[1]!)] as const
-      return unabsorbed(Verdict.and(...verdicts), Verdict.isFalse, args, verdicts, state)
+      return unabsorbed(kleeneAnd(...verdicts), Verdict.isFalse, args, verdicts, state)
     },
     assume: (args, state) => {
       state.assume(args[0]!)
@@ -63,7 +63,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     decide: (args, state) => {
       const [a, b] = [args[0]!, args[1]!]
       const verdicts = [state.decide(a), state.decide(b)] as const
-      const direct = unabsorbed(Verdict.or(...verdicts), Verdict.isTrue, args, verdicts, state)
+      const direct = unabsorbed(kleeneOr(...verdicts), Verdict.isTrue, args, verdicts, state)
       // Γ ⊢ A ∨ B from Γ, ¬A ⊢ B, where A is true or false (a null A gives a
       // null disjunction) and B is not refused where A is true.
       if (!Verdict.isUnknown(direct) || !state.hasValue(a) || !state.notRefused(b)) return direct

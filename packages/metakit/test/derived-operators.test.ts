@@ -6,7 +6,7 @@
  * reference evaluator, the prepared interpreter and partial evaluation, and
  * `judge` must never contradict it.
  */
-import { Effect, Equal, Result, Schema } from 'effect'
+import { Effect, Equal, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Node, Path, Sets, Verdict } from '@doeixd/metakit'
 import { sameAnswer } from '@doeixd/metakit/build'
@@ -160,8 +160,15 @@ const agrees = async <Env>(
     check(`residual ${index}`, Result.merge(Expr.evalResult(Expr.residualize(expr, part), env)))
     const verdict = Expr.judge(expr, part)
     if (Verdict.isTrue(verdict) && expected !== true) wrong.push(`judge True ${index}`)
-    // `False` says the predicate was answered and does not hold: false or null.
-    if (Verdict.isFalse(verdict) && (expected === true || Node.isRefusal(expected))) {
+    // `False` says the predicate does not hold: false or null with no witness,
+    // refused for the witness's reason with one.
+    if (
+      Verdict.isFalse(verdict) &&
+      !Option.match(verdict.witness, {
+        onNone: () => expected === false || expected === null,
+        onSome: refusal => sameAnswer(refusal, expected),
+      })
+    ) {
       wrong.push(`judge False ${index}`)
     }
   })

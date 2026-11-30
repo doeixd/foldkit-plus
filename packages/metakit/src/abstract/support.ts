@@ -19,6 +19,53 @@ export const negated = (verdict: Verdict.Verdict<never>): Verdict.Verdict<never>
     Unknown: unknown => unknown,
   })
 
+/*
+ * Kleene $K_3$ connectives over verdicts. They are sound only where `False`
+ * means the value false, which the checker keeps and no other reader does:
+ * the judge's `False` may be null, where `not` would make it `True`, and two
+ * prover counterexamples for `or`'s sides need not be one.
+ */
+
+/** `not(Unknown) = Unknown`. */
+export const kleeneNot = (verdict: Verdict.Verdict<never>): Verdict.Verdict<never> =>
+  Verdict.match(verdict, {
+    True: refuted,
+    False: () => Verdict.True<never>(),
+    Unknown: unknown => unknown,
+  })
+
+/** `False && Unknown = False`. */
+export const kleeneAnd = (
+  left: Verdict.Verdict<never>,
+  right: Verdict.Verdict<never>,
+): Verdict.Verdict<never> =>
+  Verdict.match<never, Verdict.Verdict<never>>(left, {
+    False: no => no,
+    True: () => right,
+    Unknown: unknown =>
+      Verdict.match<never, Verdict.Verdict<never>>(right, {
+        False: no => no,
+        True: () => unknown,
+        Unknown: () => unknown,
+      }),
+  })
+
+/** `True || Unknown = True`. */
+export const kleeneOr = (
+  left: Verdict.Verdict<never>,
+  right: Verdict.Verdict<never>,
+): Verdict.Verdict<never> =>
+  Verdict.match<never, Verdict.Verdict<never>>(left, {
+    True: yes => yes,
+    False: () => right,
+    Unknown: unknown =>
+      Verdict.match<never, Verdict.Verdict<never>>(right, {
+        True: yes => yes,
+        False: () => unknown,
+        Unknown: () => unknown,
+      }),
+  })
+
 /** One answer for every case: `True` or `False` only where each case gives it. */
 export const agree = (verdicts: ReadonlyArray<Verdict.Verdict<never>>): Verdict.Verdict<never> => {
   const [first, ...rest] = verdicts

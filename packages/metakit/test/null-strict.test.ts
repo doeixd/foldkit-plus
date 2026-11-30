@@ -305,13 +305,14 @@ describe('partial evaluation keeps the answer of evaluation', () => {
     expect(shown(Eq.in($.n, [3]))).toBe('(n == 3)')
   })
 
-  it('judges a known null as not holding and a refusal as unknown', () => {
-    expect(Verdict.isFalse(Expr.judge(Ord.gt($.n, 0), JSON.parse('{"n":null}')))).toBe(true)
+  it('judges a known null and a refusal as not holding, the refusal as its witness', () => {
+    expect(Expr.judge(Ord.gt($.n, 0), JSON.parse('{"n":null}'))).toEqual(
+      Verdict.False(Option.none()),
+    )
     const refused = Expr.judge(Ord.gt(Num.add($.n, 2), 0), { n: 2 ** 53 - 1 })
-    expect(Verdict.isUnknown(refused) && refused.reason).toContain('evaluation refused')
-    // Its own kind, so a reader can tell a refusal from a solver that cannot lower an operation.
-    expect(Verdict.isUnknown(refused) && refused.obligation).toEqual(
-      Option.some({ kind: 'refused', detail: expect.any(String) }),
+    // The refusal itself, so a reader can tell it from a known false or null.
+    expect(Verdict.isFalse(refused) && Option.map(refused.witness, r => r.reason)).toEqual(
+      Option.some('unsafe-integer'),
     )
     expect(Verdict.isUnknown(Expr.judge(Ord.lte($.n, $.n), {}))).toBe(true)
   })

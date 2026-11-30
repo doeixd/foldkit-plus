@@ -274,13 +274,17 @@ describe('the page’s hint', () => {
     return { item: Option.getOrThrow(rows.row(Related.Item, 'i1')), rows }
   }
 
-  it.each(refusing)('says nothing over $what, where the server refuses', ({ guard, values }) => {
-    const condition = conditionOf({ Update: [G.titled, guard] })
-    const ok = held(row)
-    expect(Verdict.isTrue(Condition.judge(condition, ok.item, ok.rows))).toBe(true)
-    const bad = held(values)
-    expect(Verdict.isUnknown(Condition.judge(condition, bad.item, bad.rows))).toBe(true)
-  })
+  it.each(refusing)(
+    'says no over $what, carrying the refusal, as the server refuses',
+    ({ guard, values }) => {
+      const condition = conditionOf({ Update: [G.titled, guard] })
+      const ok = held(row)
+      expect(Verdict.isTrue(Condition.judge(condition, ok.item, ok.rows))).toBe(true)
+      const bad = held(values)
+      const verdict = Condition.judge(condition, bad.item, bad.rows)
+      expect(Verdict.isFalse(verdict) && Option.isSome(verdict.witness)).toBe(true)
+    },
+  )
 
   it('does not take a yes beside a rule over who asks, which may yet be refused', () => {
     // A principal whose id holds a NUL is refused by the server: see above.

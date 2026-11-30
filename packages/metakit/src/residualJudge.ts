@@ -93,13 +93,10 @@ export const residualVerdict = (
   partialEnv: unknown,
   foreign: ForeignImplementations = {},
   rewritePolicy?: ForeignRewritePolicy,
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Node.Refusal> => {
   const residual = residualizeNode(node, partialEnv, foreign, rewritePolicy)
   if (!Node.$is('Lit')(residual)) return openVerdict(residual, foreign)
   if (residual.value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))
-  if (!Node.isRefusal(residual.value)) return Verdict.False<never>()
-  return Verdict.Unknown(
-    `evaluation refused: ${residual.value.message}`,
-    Option.some({ kind: 'refused', detail: residual.value.message }),
-  )
+  const { value } = residual
+  return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())
 }

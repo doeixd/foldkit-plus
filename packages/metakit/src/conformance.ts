@@ -6,8 +6,10 @@
  * operands and of Schemas that admit them, compares what evaluation gives
  * with what partial evaluation, `Expr.judge` and the Tier 3 checker say: the
  * residual must evaluate alike with nothing, one operand or everything known,
- * a `True` or `False` of the judge or the checker must be the value, an
- * interval must hold it, and assuming what is so must not be a contradiction.
+ * a `True` of the judge or the checker must be true, the judge's `False`
+ * false or null, or refused for its witness's reason, and the checker's
+ * `False` false, an interval must hold it, and assuming what is so must not
+ * be a contradiction.
  * `checkOpLowerings` holds the SQL lowerings and the solver to the same
  * answers through runners the caller passes. The operators and their operand
  * kinds are tables over `CoreOpId`, so a new primitive fails to compile until
@@ -111,8 +113,20 @@ export const checkOpSoundness = (op: Node.Op): OpReport => {
       )
       expect(
         'judge',
-        !Verdict.isFalse(verdict) || concrete === false || concrete === null,
+        !Verdict.isFalse(verdict) ||
+          Option.isSome(verdict.witness) ||
+          concrete === false ||
+          concrete === null,
         `judged False ${known}, it is false or null`,
+      )
+      expect(
+        'judge',
+        !Verdict.isFalse(verdict) ||
+          Option.match(verdict.witness, {
+            onNone: () => true,
+            onSome: refusal => sameAnswer(refusal, concrete),
+          }),
+        `judged False with a refusal ${known}, evaluation refuses for that reason`,
       )
     }
 
@@ -243,11 +257,14 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
     if (!judged) continue
     const v = judgeNode(expr.node, partial)
     const holds = Result.isSuccess(full) && full.success === true
-    // `True` says it holds; `False` says it was answered and does not.
-    if (
-      (Verdict.isTrue(v) && !holds) ||
-      (Verdict.isFalse(v) && (holds || Result.isFailure(full)))
-    ) {
+    // `True` says it holds; `False` that it does not: false or null with no
+    // witness, refused for the witness's reason with one.
+    const falseAgrees = (witness: Option.Option<Node.Refusal>): boolean =>
+      Option.match(witness, {
+        onNone: () => Result.isSuccess(full) && !holds,
+        onSome: refusal => Result.isFailure(full) && sameAnswer(refusal, full.failure),
+      })
+    if ((Verdict.isTrue(v) && !holds) || (Verdict.isFalse(v) && !falseAgrees(v.witness))) {
       return { ok: false, checked, seed, mismatch: { env, full, residual } }
     }
   }

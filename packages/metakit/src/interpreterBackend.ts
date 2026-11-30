@@ -70,7 +70,7 @@ export interface InterpreterBackend {
   readonly judge: <Env>(
     expr: Expr.Expr<Env, boolean>,
     partial: Expr.PartialEnv<Env>,
-  ) => Effect.Effect<Verdict.Verdict<never>>
+  ) => Effect.Effect<Verdict.Verdict<Node.Refusal>>
   /** Residualize an expression against a partial environment. */
   readonly residualize: <Env, A>(
     expr: Expr.Expr<Env, A>,

@@ -105,8 +105,8 @@ const checker = [
     soundness,
     'a struct write is not held to its fields',
     step,
-    'verdict = Verdict.and(verdict, state.fits(part, info))',
-    "verdict = Verdict.and(verdict, proved('zone'))",
+    'verdict = kleeneAnd(verdict, state.fits(part, info))',
+    "verdict = kleeneAnd(verdict, proved('zone'))",
   ),
   mutation(
     soundness,

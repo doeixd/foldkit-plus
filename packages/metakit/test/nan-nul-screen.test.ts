@@ -4,7 +4,7 @@
  * building a `Match` with a case label holding a NUL throws, and every reader
  * agrees with evaluation.
  */
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Node, Path, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
@@ -55,7 +55,9 @@ describe('equality refuses NaN before null decides', () => {
 
   it.each(cases)('%s is refused by judge and residualize when known', (_, expr, overrides) => {
     const verdict = Expr.judge(expr, row(overrides))
-    expect(Verdict.isUnknown(verdict)).toBe(true)
+    expect(Verdict.isFalse(verdict) && Option.map(verdict.witness, r => r.reason)).toEqual(
+      Option.some('non-finite'),
+    )
     const residual = Expr.residualize(expr, row(overrides))
     expect(Node.$is('Lit')(residual.node) && Node.isRefusal(residual.node.value)).toBe(true)
     if (Node.$is('Lit')(residual.node) && Node.isRefusal(residual.node.value)) {

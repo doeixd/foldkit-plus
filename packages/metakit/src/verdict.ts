@@ -1,9 +1,15 @@
 /**
- * Kleene three-valued logic ($K_3$) for every analyzer in MetaKit.
+ * A reader's answer to "does it hold", for a reader that does not run the
+ * term. A predicate holds only where it evaluates to `true`.
  *
- * Strictly separate from object-level `null` / `Option`: `Unknown` means the
- * analyzer lacks facts (missing environment slice, opaque term, or iteration
- * budget), never that a runtime column holds `NULL`.
+ * - `True`: it holds in every environment the reader was asked about.
+ * - `False`: the reader knows one where it does not, because it is false,
+ *   null or refused there; `witness` is its evidence where the reader has one
+ *   (the judge's refusal, the prover's counterexample).
+ * - `Unknown`: the reader cannot tell, and only that.
+ *
+ * What a term evaluates to is not a verdict: `Unknown` is never `null`, and
+ * `False` does not say the value was `false`.
  */
 import { Data, Option } from 'effect'
 
@@ -93,37 +99,3 @@ export const match = <W, A>(
     readonly Unknown: (v: Extract<Verdict<W>, { readonly _tag: 'Unknown' }>) => A
   },
 ): A => Constructors.$match(verdict, cases) as A
-
-/** Kleene $K_3$ negation: `not(Unknown) = Unknown`. */
-export const not = <W>(verdict: Verdict<W>): Verdict<W> =>
-  match<W, Verdict<W>>(verdict, {
-    True: () => False<W>(),
-    False: () => True<W>(),
-    Unknown: u => u,
-  })
-
-/** Kleene $K_3$ conjunction: `False && Unknown = False`. */
-export const and = <W>(left: Verdict<W>, right: Verdict<W>): Verdict<W> =>
-  match<W, Verdict<W>>(left, {
-    False: f => f,
-    True: () => right,
-    Unknown: u =>
-      match<W, Verdict<W>>(right, {
-        False: f => f,
-        True: () => u,
-        Unknown: () => u,
-      }),
-  })
-
-/** Kleene $K_3$ disjunction: `True || Unknown = True`. */
-export const or = <W>(left: Verdict<W>, right: Verdict<W>): Verdict<W> =>
-  match<W, Verdict<W>>(left, {
-    True: t => t,
-    False: () => right,
-    Unknown: u =>
-      match<W, Verdict<W>>(right, {
-        True: t => t,
-        False: () => u,
-        Unknown: () => u,
-      }),
-  })

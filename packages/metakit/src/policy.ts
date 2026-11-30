@@ -77,7 +77,7 @@ export interface Policy<
   readonly can: (
     rule: RuleOf<Rules>,
     partial: Expr.PartialEnv<PolicyEnv<Row, Principal>>,
-  ) => Verdict.Verdict<never>
+  ) => Verdict.Verdict<Node.Refusal>
 }
 
 /** The rule `rule` of `policy`, checked by identity: a rule of another policy throws. */

@@ -15,7 +15,7 @@ import { afterWrites, type Write } from './afterWrites.js'
 import { collectFields, pathKey, type FieldInfo } from './fields.js'
 import { normalize } from './normalize.js'
 import { AbstractState } from './state.js'
-import { proved } from './support.js'
+import { kleeneAnd, proved } from './support.js'
 
 /** A read no checker can see into: part of a value the transition wrote as a whole. */
 const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
@@ -172,13 +172,13 @@ const fitsAt = (
       segments: [...value.segments, ...info.segments.slice(written.length)],
       ast: Option.none(),
     })
-    verdict = Verdict.and(verdict, state.fits(part, info))
+    verdict = kleeneAnd(verdict, state.fits(part, info))
   }
   // Field by field leaves out a check on a struct at or under the target.
   for (const check of unread) {
     const at = [...root, ...check.at]
     if (Path.isPrefix(written, at) && fields.get(pathKey(at))?.kind === 'struct') {
-      verdict = Verdict.and(verdict, unreadGap(state, check, root))
+      verdict = kleeneAnd(verdict, unreadGap(state, check, root))
     }
   }
   return Result.succeed(verdict)
@@ -255,16 +255,16 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     // A check on a whole above the write sees the written value among its parts.
     for (const check of unread) {
       if (check.at.length < target.length && Path.isPrefix(check.at, target)) {
-        overall = Verdict.and(overall, unreadGap(state, check, ['state']))
+        overall = kleeneAnd(overall, unreadGap(state, check, ['state']))
       }
     }
     const fit = fitsAt(state, fields, unread, ['state'], ['state', ...target], value)
     if (Result.isFailure(fit)) return done(fit.failure)
-    overall = Verdict.and(overall, fit.success)
+    overall = kleeneAnd(overall, fit.success)
     if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
   }
   for (const goal of postGoals) {
-    overall = Verdict.and(overall, state.entails(goal))
+    overall = kleeneAnd(overall, state.entails(goal))
     if (Verdict.isFalse(overall)) break
   }
   return done(unlessDropped(state, overall))

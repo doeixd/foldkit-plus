@@ -257,8 +257,9 @@ describe('Decimal.mul and Money.mul build the operation', () => {
       Expr.judge(rule, { row: { price: Decimal.units(price, 2), rate: Decimal.units(rate, 4) } })
     expect(Verdict.isTrue(held(1250, 10_000))).toBe(true)
     expect(Verdict.isFalse(held(50, 100))).toBe(true)
-    // A refused product is unknown to the judge, as every refusal is.
-    expect(Verdict.isUnknown(held(MAX, 10_000))).toBe(true)
+    // A refused product does not hold, as every refusal does not; the refusal is the witness.
+    const refused = held(MAX, 10_000)
+    expect(Verdict.isFalse(refused) && Option.isSome(refused.witness)).toBe(true)
     expect(Verdict.isUnknown(Expr.judge(rule, { row: { price: Decimal.units(1250, 2) } }))).toBe(
       true,
     )

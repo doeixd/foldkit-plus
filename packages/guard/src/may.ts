@@ -195,8 +195,9 @@ export const answerOf = (
 /**
  * `may` foreseen for a row the client writes, foreseen only when the whole
  * of it is. What the client cannot know (the principal's fields, a rule over
- * a row or field the store lacks, a refusal the server would meet) leaves a
- * rule `Unknown` in metakit's judgement (`Condition.judge`). A principal
+ * a row or field the store lacks) leaves a rule `Unknown` in metakit's
+ * judgement (`Condition.judge`); a rule known to refuse is decided as not
+ * allowed, as the server decides it. A principal
  * guard's body is the server's: it is decided both ways, and the answer
  * stands only where both agree, which settles it, since no part of a
  * condition is negated.

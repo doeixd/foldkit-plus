@@ -8,7 +8,7 @@
  */
 import { Array as Arr, Match, Option, Result, type Schema } from 'effect'
 import * as FieldValidation from 'foldkit/fieldValidation'
-import { Expr, Transition, Verdict } from '@doeixd/metakit'
+import { Expr, type Node, Transition, Verdict } from '@doeixd/metakit'
 import { CalendarDay, Decimal, type Domain } from '@doeixd/metakit/domain'
 import { fieldSpecs, type FieldSpec } from '@doeixd/metakit/inspect'
 import { Input, type Control, type Draft } from './input.js'
@@ -78,13 +78,13 @@ export interface Declarations<Fields extends Schema.Struct.Fields, Model, FieldK
    * `False` once the values its guard reads are known, `Unknown` while one is
    * missing or not valid yet, or the guard calls an opaque function. `False`
    * too for known values the guard cannot be evaluated over (a sum past
-   * ±(2^53−1)): the transition refuses them.
+   * ±(2^53−1)), carrying the refusal: the transition refuses them.
    */
   readonly can: <State, Emit>(
     model: Model,
     transition: Transition.Transition<State, Schema.Struct.Type<Fields>, Emit>,
     state?: Expr.PartialEnv<State>,
-  ) => Verdict.Verdict<never>
+  ) => Verdict.Verdict<Node.Refusal>
   /**
    * Whether a submit control bound to `transition` should be disabled: `true`
    * when `can(model, transition, state)` is `False` (the guard provably
@@ -264,18 +264,6 @@ const controlFor = (domain: Domain.DomainMetadata): Option.Option<Control> =>
   )
 
 /**
- * A verdict with a refused evaluation made `False`. metakit refuses to
- * evaluate some known values (an integer result past ±(2^53−1)) and judges
- * that `Unknown`, with a `refused` obligation; a value not known yet is
- * `Unknown` with another. The first is decided: the Schema's rule and
- * `Transition.step` reject those values, whatever is entered later.
- */
-const refusedIsFalse = (verdict: Verdict.Verdict<never>): Verdict.Verdict<never> =>
-  Verdict.isUnknown(verdict) && Option.exists(verdict.obligation, ({ kind }) => kind === 'refused')
-    ? Verdict.False()
-    : verdict
-
-/**
  * A form's declarations: each key's constraint and the input's rules over
  * several keys, read once here; whether a guarded transition would go through
  * with the values entered so far; and which of those rules they break.
@@ -332,9 +320,7 @@ const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends string>
   const broken = (model: Model): typeof rules => {
     if (Option.isSome(last) && last.value.model === model) return last.value.broken
     const values = known(model)
-    const found = rules.filter(({ failure }) =>
-      Verdict.isFalse(refusedIsFalse(Expr.judge(failure.rule, values))),
-    )
+    const found = rules.filter(({ failure }) => Verdict.isFalse(Expr.judge(failure.rule, values)))
     last = Option.some({ model, broken: found })
     return found
   }
@@ -342,15 +328,13 @@ const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends string>
   const readerOptions: Expr.ReaderOptions | undefined =
     options.foreign === undefined ? undefined : { foreign: options.foreign }
   const can: Declarations<Fields, Model, FieldKey>['can'] = (model, transition, state) =>
-    refusedIsFalse(
-      Transition.can(
-        transition,
-        {
-          input: known(model),
-          ...(state === undefined ? {} : { state }),
-        },
-        readerOptions,
-      ),
+    Transition.can(
+      transition,
+      {
+        input: known(model),
+        ...(state === undefined ? {} : { state }),
+      },
+      readerOptions,
     )
 
   return {

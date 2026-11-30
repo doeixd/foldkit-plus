@@ -9,6 +9,12 @@
  * allow, `False` that it evaluates to false in every one, and `Unknown`
  * anything else: a goal that may be null is never `True`, and its negation
  * is not either.
+ *
+ * That `False` is the one meaning every reader's has (`verdict.ts`: there
+ * is an environment where the goal does not hold), made by a reader exact
+ * only on false: a goal null or refused everywhere is `Unknown` here, where
+ * `Expr.judge` would answer `False`. The Kleene connectives in `support.ts`
+ * rely on it.
  */
 import { Option, Schema } from 'effect'
 import type * as Expr from '../expr.js'

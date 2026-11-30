@@ -13,7 +13,7 @@ import * as Verdict from '../verdict.js'
 import { flat, isPrimitive, type FieldInfo, type FieldKind } from './fields.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
-import { agree, proved, refuted, show } from './support.js'
+import { agree, kleeneAnd, proved, refuted, show } from './support.js'
 
 /**
  * The operations whose result is finite: each refuses an operand past
@@ -171,7 +171,7 @@ function fitsTerm(
         if (!state.hasValue(value)) return state.unvalued(value)
       }
       const lit = (bound: number): Node.Node => Node.Lit({ value: bound })
-      return Verdict.and(
+      return kleeneAnd(
         Number.isFinite(info.interval.lo)
           ? state.entailsLeq(lit(info.interval.lo), value, false)
           : proved('interval'),
@@ -196,7 +196,7 @@ function fitsTerm(
       // A Schema counts UTF-16 units, at least one and at most two per character `str.len` counts.
       const length = Node.Call({ op: Str.lenOp, args: [value] })
       const lit = (bound: number): Node.Node => Node.Lit({ value: bound })
-      return Verdict.and(
+      return kleeneAnd(
         checks.minLength > 0
           ? state.entailsLeq(lit(checks.minLength), length, false)
           : proved('interval'),
