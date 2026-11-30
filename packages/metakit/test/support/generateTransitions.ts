@@ -11,7 +11,8 @@
 import { Bool, Eq, Expr, Null, Num, Ord, Str, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
-import { Schema } from 'effect'
+import * as Machine from '@doeixd/metakit/machine'
+import { Option, Schema } from 'effect'
 
 interface Range {
   readonly lo: number
@@ -305,18 +306,38 @@ export const admitted = <A>(
   pool: ReadonlyArray<unknown>,
 ): ReadonlyArray<A> => pool.filter(Schema.is(schema))
 
+/** The inputs of a pool `schema` admits. */
+const inputsOf = (schema: Schema.Codec<Input>): ReadonlyArray<Input> =>
+  admitted(
+    schema,
+    awkwardNumbers.map(i => ({ i })),
+  )
+
 /**
  * States the state Schema admits: for each field, one state per value of
  * that field its Schema admits, the other fields drawn; then `extra` drawn
  * states. Each comes with an input its Schema admits.
  */
 const runsOf = (
-  { random, pick }: Random,
+  random: Random,
   chosen: StateSchemas,
   stateSchema: Schema.Codec<State>,
   inputSchema: Schema.Codec<Input>,
   extra: number,
 ): ReadonlyArray<readonly [State, Input]> => {
+  const inputs = inputsOf(inputSchema)
+  return statesOf(random, chosen, stateSchema, extra).map(
+    (state, n) => [state, inputs[n % inputs.length]!] as const,
+  )
+}
+
+/** `runsOf`'s states, without the inputs. */
+const statesOf = (
+  { random, pick }: Random,
+  chosen: StateSchemas,
+  stateSchema: Schema.Codec<State>,
+  extra: number,
+): ReadonlyArray<State> => {
   const pools = {
     n0: admitted(chosen.n0.schema, awkwardNumbers),
     n1: admitted(chosen.n1.schema, awkwardNumbers),
@@ -329,10 +350,6 @@ const runsOf = (
     r2: admitted(chosen.r2.schema, ranges),
     o: admitted(chosen.o.schema, awkwardNumbers),
   }
-  const inputs = admitted(
-    inputSchema,
-    awkwardNumbers.map(i => ({ i })),
-  )
   const draw = (): State => {
     const { o, ...rest } = {
       n0: pick(pools.n0),
@@ -353,8 +370,7 @@ const runsOf = (
     for (const value of pools[key]) states.push({ ...draw(), [key]: value })
   }
   for (let n = 0; n < extra; n++) states.push(draw())
-  const accepts = Schema.is(stateSchema)
-  return states.filter(accepts).map((state, n) => [state, inputs[n % inputs.length]!] as const)
+  return states.filter(Schema.is(stateSchema))
 }
 
 /** `count` transitions drawn by `seed`, each with one or two writes and, mostly, a guard. */
@@ -396,6 +412,141 @@ export const generateTransitions = (
       label,
       runs: runsOf(random, chosen, stateSchema, inputSchema, 20),
     }
+  })
+}
+
+type NumberTarget = 'n0' | 'n1' | 'x'
+
+/**
+ * `writeOf`, or a way the pair and twice-run rules read: an `add` to a
+ * number field (by the input, a field or a literal, some near the ends of
+ * the safe range) or a literal set.
+ */
+const armWriteOf = (
+  random: Random,
+  $: Paths,
+  target: Target,
+  depth: number,
+): Transition.WriteEquation<State, Input, unknown, NoSupplied> => {
+  const { pick } = random
+  const numberPath = { n0: $.state.n0, n1: $.state.n1, x: $.state.x }
+  const draw = random.random()
+  if ((target === 'n0' || target === 'n1' || target === 'x') && draw < 0.3) {
+    const path = numberPath[target satisfies NumberTarget]
+    const amount = pick<() => Numeric>([
+      () => $.input.i,
+      () => $.state.n1,
+      () => Expr.lit(pick([1, -1, 2, 0.5, MAX, -MAX])),
+    ])()
+    return Transition.set(path, Num.add(path, amount))
+  }
+  if (draw < 0.5) {
+    switch (target) {
+      case 'n0':
+      case 'n1':
+      case 'x':
+        return Transition.set(numberPath[target], Expr.lit(pick([0, 1, 2])))
+      case 't':
+        return Transition.set($.state.t, Expr.lit(pick(['', 'ab', 'abcd'])))
+      case 's':
+        return Transition.set($.state.s, Expr.lit(pick(['', 'ab', 'abcd'])))
+      case 'nn':
+        return Transition.set($.state.nn, Expr.lit(pick([null, 0, 1])))
+      default:
+        break
+    }
+  }
+  return writeOf(random, $, target, depth)
+}
+
+/** Two states are one: the same keys, and each leaf the same by `Object.is` (NaN is NaN, -0 is not 0). */
+export const sameValue = (x: unknown, y: unknown): boolean => {
+  if (Object.is(x, y)) return true
+  if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return false
+  const left = Object.entries(x)
+  const right = new Map(Object.entries(y))
+  return (
+    left.length === right.size &&
+    left.every(([key, value]) => right.has(key) && sameValue(value, right.get(key)))
+  )
+}
+
+export interface GeneratedArm {
+  readonly tag: string
+  readonly transition: Transition.Transition<State, Input, never, NoSupplied>
+  readonly inputSchema: Schema.Codec<Input>
+  /** Inputs the input Schema admits. */
+  readonly inputs: ReadonlyArray<Input>
+}
+
+const machineOf = (
+  state: Schema.Codec<State>,
+  transitions: Readonly<Record<string, Transition.Transition<State, Input, never, NoSupplied>>>,
+  start: Option.Option<State>,
+) =>
+  Option.match(start, {
+    onNone: () => Machine.make({ state, transitions }),
+    onSome: value => Machine.make({ state, transitions, start: value }),
+  })
+
+export interface GeneratedMachine {
+  readonly index: number
+  readonly stateSchema: Schema.Codec<State>
+  readonly machine: ReturnType<typeof machineOf>
+  readonly arms: ReadonlyArray<GeneratedArm>
+  /** The Schemas, and each arm's guard and writes, for a diagnostic. */
+  readonly label: string
+  /** States the state Schema admits: every admitted value of each field, the rest drawn. */
+  readonly states: ReadonlyArray<State>
+}
+
+/**
+ * `count` machines drawn by `seed`, each of two to four arms over one state
+ * Schema; half are given a start, the first admitted state.
+ */
+export const generateMachines = (seed: number, count: number): ReadonlyArray<GeneratedMachine> => {
+  const random = randomOf(seed)
+  const { pick } = random
+  return Array.from({ length: count }, (_, index) => {
+    const chosen = drawSchemas(random)
+    const stateSchema = stateSchemaOf(chosen)
+    const arms = Array.from({ length: pick([2, 3, 4]) }, (_, n): GeneratedArm => {
+      const inputChoice = pick(inputSchemas)
+      const inputSchema: Schema.Codec<Input> = Schema.Struct({ i: inputChoice.schema })
+      const first = pick(targets)
+      const apart = targets.filter(
+        t => t !== first && !(t.startsWith('r') && first.startsWith('r')),
+      )
+      const written = random.random() < 0.4 ? [first, pick(apart)] : [first]
+      const guarded = random.random() < 0.6
+      const depth = pick([0, 1])
+      const transition = Transition.make({
+        state: stateSchema,
+        input: inputSchema,
+        when: $ => (guarded ? numericOf(random, $).predicate(1) : Expr.lit(true)),
+        apply: $ => written.map(target => armWriteOf(random, $, target, depth)),
+      })
+      return { tag: `a${n}`, transition, inputSchema, inputs: inputsOf(inputSchema) }
+    })
+    const states = statesOf(random, chosen, stateSchema, 20)
+    const start = random.random() < 0.5 ? Option.fromUndefinedOr(states[0]) : Option.none()
+    const machine = machineOf(
+      stateSchema,
+      Object.fromEntries(arms.map(arm => [arm.tag, arm.transition])),
+      start,
+    )
+    const label = [
+      `#${index}`,
+      `state { ${describeSchemas(chosen)} }`,
+      ...(Option.isSome(start) ? ['with a start'] : []),
+      ...arms.flatMap(({ tag, transition }) => [
+        `${tag}: when ${Expr.show(transition.when)}`,
+        ...transition.writes.map(
+          write => `  ${write.target.join('.')} := ${Expr.show(write.value)}`,
+        ),
+      ]),
+    ].join('\n')
+    return { index, stateSchema, machine, arms, label, states }
   })
 }
 
