@@ -77,6 +77,10 @@ Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor 
 
 `transitionCommutes.ts` implements the static readers in `@doeixd/metakit/pairs` using the kernel and the abstract checker.
 
+### Casts in `src` (B4)
+
+Counted by lines holding `as never` or `as unknown as` under `packages/metakit/src`: 66 before, 37 after. Twenty-nine lines asserted through `unknown` where a plain `as` compiles; they now use the plain `as`, which the checker still tests for overlap, so they are no longer counted. Of the 37 left, 15 are necessary and each carries a `// cast:` comment saying which TypeScript limit it meets (a phantom brand property, a `Schema.Top` that does not carry `Encoded`, a mapped record of narrowed handlers, a rest tuple typed by a conditional, an erased heterogeneous table). None hides an unsoundness that a test could show. The other 22 sit in `machine`, `pairs`, `path`, `relation`, `tooling` and the `transition*` modules; they were counted and classified but not edited. Of them, 16 are necessary for the same limits, and 6 (`pairs.ts` twice, `path.ts` once, `transitionCommutes.ts` twice, `transitionLists.ts` once) look like plain-`as` or typed-guard rewrites that were not tried. They get their `// cast:` comments or their rewrite when those modules are free.
+
 ### Names exported by `.`
 
 - Namespaces `Arr`, `Bool`, `Eq`, `Expr`, `Node`, `Null`, `Num`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
