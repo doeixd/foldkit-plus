@@ -1,0 +1,242 @@
+/**
+ * A SQL `CHECK` is held to the reference (plan rule 24): the `CHECK` that
+ * `Sql.toCheck` writes, and the one `Drizzle.toCheck` builds, accept on
+ * SQLite (`node:sqlite`) exactly the rows every rule of the Schema
+ * (`Expr.rulesOf`) is true of when evaluated. The Schemas carry generated
+ * `Expr.refine` rules and numeric bounds; the rows hold values of each
+ * column's type drawn without regard to the rules, so many break one. Each
+ * failure names `seed`.
+ *
+ * NaN is not drawn: SQLite stores it as NULL, so a row holding it is not the
+ * row the database checks.
+ */
+import { inspect } from 'node:util'
+import { DatabaseSync } from 'node:sqlite'
+import { real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { Result, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Bool, Eq, Expr, Null, Num, Ord, Str, type Path } from '@doeixd/metakit'
+import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Sql from '@doeixd/metakit/sql'
+import { awkwardNumbers, randomOf, texts, type Random } from './support/generateTransitions.js'
+
+const seed = 20261202
+const count = 400
+const rowsPerSchema = 40
+
+interface Row {
+  readonly a: number
+  readonly b: number
+  readonly t: string
+  readonly nn: number | null
+  readonly o?: number
+}
+
+type Numeric = Expr.Expr<Row, number>
+type Predicate = Expr.Expr<Row, boolean | null>
+
+const show = (value: unknown): string => inspect(value, { depth: 4 })
+
+const predicatesOf = ({ pick }: Random, $: Path.PathAccessor<Row, Row>) => {
+  const constant = (): number => pick([0, 1, 3, 10, -1, 0.5])
+  const leaf = (): Numeric =>
+    pick<() => Numeric>([
+      () => $.a,
+      () => $.b,
+      () => Null.coalesce($.nn, 0),
+      () => Null.coalesce($.o, 1),
+      () => Expr.lit(constant()),
+    ])()
+  const numeric = (depth: number): Numeric => {
+    if (depth <= 0) return leaf()
+    const child = () => numeric(depth - 1)
+    return pick<() => Numeric>([
+      leaf,
+      () => Num.add(child(), child()),
+      () => Num.sub(child(), child()),
+      () => Num.neg(child()),
+      () => Num.mul(child(), pick([0, 2, -1])),
+    ])()
+  }
+  const predicate = (depth: number): Predicate => {
+    const number = () => numeric(depth - 1)
+    const atoms: ReadonlyArray<() => Predicate> = [
+      () => Ord.gt(number(), constant()),
+      () => Ord.gte(number(), number()),
+      () => Ord.lt(number(), constant()),
+      () => Eq.equals(number(), number()),
+      () => Ord.gt($.nn, constant()),
+      () => Null.isNull($.nn),
+      () => Eq.is($.t, pick(['', 'ab', 'abc'])),
+      () => Ord.lte(Str.len($.t), pick([0, 2, 3])),
+      () => Eq.equals(Str.trim($.t), pick(['', 'ab'])),
+    ]
+    if (depth <= 0) return pick(atoms)()
+    const child = () => predicate(depth - 1)
+    return pick<() => Predicate>([
+      ...atoms,
+      () => Bool.not(child()),
+      () => Bool.and(child(), child()),
+      () => Bool.or(child(), child()),
+    ])()
+  }
+  return predicate
+}
+
+/**
+ * A Schema of one number column, and the values of its type: a bound is a
+ * rule the `CHECK` enforces, while the lowering takes the type (an `Int`
+ * column holds safe integers) from the Schema, as the column's own type would.
+ */
+interface Column {
+  readonly label: string
+  readonly schema: Schema.Codec<number>
+  readonly values: ReadonlyArray<number>
+}
+
+const numbers = awkwardNumbers.filter(n => !Number.isNaN(n))
+const ofType = (type: Schema.Codec<number>) => numbers.filter(Schema.is(type))
+const column = (label: string, type: Schema.Codec<number>, schema = type): Column => ({
+  label,
+  schema,
+  values: ofType(type),
+})
+
+const columns: ReadonlyArray<Column> = [
+  column('Int', Schema.Int),
+  column('Int 0..10', Schema.Int, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
+  column('Int <= 5', Schema.Int, Schema.Int.check(Schema.isLessThanOrEqualTo(5))),
+  column('Finite', Schema.Finite),
+  column('Finite >= -1', Schema.Finite, Schema.Finite.check(Schema.isGreaterThanOrEqualTo(-1))),
+  column('Number', Schema.Number),
+  column('Number > 0', Schema.Number, Schema.Number.check(Schema.isGreaterThan(0))),
+]
+
+interface GeneratedCheck {
+  readonly schema: Schema.Codec<Row>
+  readonly label: string
+  readonly rows: ReadonlyArray<Row>
+}
+
+const generateChecks = (): ReadonlyArray<GeneratedCheck> => {
+  const random = randomOf(seed)
+  const { pick } = random
+  return Array.from({ length: count }, (_, index) => {
+    const a = pick(columns)
+    const b = pick(columns)
+    const nn = pick(columns)
+    const o = pick(columns)
+    const depth = pick([0, 1, 2])
+    const struct = Schema.Struct({
+      a: a.schema,
+      b: b.schema,
+      t: Schema.String,
+      nn: Schema.NullOr(nn.schema),
+      o: Schema.optionalKey(o.schema),
+    })
+    const once = struct.pipe(Expr.refine($ => predicatesOf(random, $)(depth)))
+    const schema: Schema.Codec<Row> =
+      random.random() < 0.4 ? once.pipe(Expr.refine($ => predicatesOf(random, $)(depth))) : once
+    const label = [
+      `#${index}`,
+      `{ a: ${a.label}, b: ${b.label}, nn: NullOr(${nn.label}), o?: ${o.label} }`,
+      ...Expr.rulesOf(schema).map(rule => `rule ${Expr.show(rule.expr)}`),
+    ].join('\n')
+    const rows = Array.from({ length: rowsPerSchema }, (): Row => {
+      const row = {
+        a: pick(a.values),
+        b: pick(b.values),
+        t: pick(texts),
+        nn: random.random() < 0.25 ? null : pick(nn.values),
+      }
+      return random.random() < 0.3 ? row : { ...row, o: pick(o.values) }
+    })
+    return { schema, label, rows }
+  })
+}
+
+/** Whether every rule of `schema` is true of `row`: not null, and not refused. */
+const rulesHold = (schema: Schema.Codec<Row>, row: Row): boolean =>
+  Expr.rulesOf(schema).every(rule =>
+    Result.match(Expr.evalResult(rule.expr, row), {
+      onSuccess: holds => holds === true,
+      onFailure: () => false,
+    }),
+  )
+
+const table = sqliteTable('t', {
+  a: real('a'),
+  b: real('b'),
+  t: text('t'),
+  nn: real('nn'),
+  o: real('o'),
+})
+
+/** The `CHECK (...)` clause Drizzle's `SQL` renders to, with the table's name left off its columns. */
+const drizzleCheck = (schema: Schema.Codec<Row>) =>
+  Result.map(Drizzle.toCheck(schema, table, { dialect: 'sqlite' }), built => {
+    const rendered = built.toQuery({
+      escapeName: name => `"${name}"`,
+      escapeParam: () => {
+        throw new Error('a CHECK takes no parameter')
+      },
+      escapeString: value => `'${value.replaceAll("'", "''")}'`,
+    })
+    return `CHECK (${rendered.sql.replaceAll('"t".', '')})`
+  })
+
+/** Whether SQLite stores `row` in a table holding `check`. */
+const storesOf = (check: string) => {
+  const db = new DatabaseSync(':memory:')
+  db.exec(`CREATE TABLE "t" ("a", "b", "t", "nn", "o", ${check})`)
+  const insert = db.prepare('INSERT INTO "t" VALUES (?, ?, ?, ?, ?)')
+  return (row: Row): boolean => {
+    try {
+      insert.run(row.a, row.b, row.t, row.nn, row.o ?? null)
+      return true
+    } catch {
+      return false
+    }
+  }
+}
+
+describe('CHECK conformance on SQLite', () => {
+  const checks = generateChecks()
+  for (const [reader, lower] of [
+    ['Sql.toCheck', (schema: Schema.Codec<Row>) => Sql.toCheck(schema, { dialect: 'sqlite' })],
+    ['Drizzle.toCheck', drizzleCheck],
+  ] as const) {
+    it(`${reader} accepts exactly the rows the Schema's rules accept (seed ${seed}, ${count} Schemas)`, () => {
+      const failures: Array<string> = []
+      let lowered = 0
+      let accepted = 0
+      let refused = 0
+      for (const g of checks) {
+        const check = lower(g.schema)
+        if (Result.isFailure(check)) continue
+        lowered++
+        const stores = storesOf(check.success)
+        for (const row of g.rows) {
+          const expected = rulesHold(g.schema, row)
+          const stored = stores(row)
+          if (expected) accepted++
+          else refused++
+          if (stored !== expected) {
+            failures.push(
+              `${g.label}\n${check.success}\n${show(row)}: the rules ${expected ? 'accept' : 'refuse'} it, SQLite ${stored ? 'stores' : 'refuses'} it`,
+            )
+            break
+          }
+        }
+      }
+      expect(
+        failures,
+        `seed ${seed}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`,
+      ).toEqual([])
+      // The sweep shows something only where the reader lowered, and over rows on both sides.
+      expect(lowered).toBeGreaterThan(count / 2)
+      expect(accepted).toBeGreaterThan(lowered * 2)
+      expect(refused).toBeGreaterThan(lowered * 2)
+    })
+  }
+})

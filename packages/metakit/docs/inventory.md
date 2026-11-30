@@ -897,13 +897,13 @@ The reference itself is not in the table: `Expr.evaluate`, `Expr.evalResult`, `E
 | `/pairs` | `Pairs.commutes`, and `Pairs.pairs`, `Pairs.owed`, `Pairs.declare` built on it | `True` that two steps commute | `transition-lists.test.ts` (a seeded run of each pair it calls commuting, over hand-written transitions) | Partly: no generated transition |
 | `/pairs` | `Pairs.idempotent` | `True` that a step run twice is run once | `transition-idempotent.test.ts` (every transition it calls idempotent run twice, over hand-picked states) | Partly: no generated transition |
 | `/sql` | `Sql.toWhere`, `Sql.toValue`, `Sql.lowerNode` | SQL | `conformance.test.ts` (`checkAllLowerings` on SQLite and PGlite, all 47 operators); `sql-parity.test.ts`, `sql-parity-rows.test.ts` (seeded rows) | Held |
-| `/sql` | `Sql.toCheck` | a SQL `CHECK` | lowered by `lowerNode` as `toWhere` is; its wrapper by `k24-sql-screens.test.ts`, `sql-lowering.test.ts` | Partly |
+| `/sql` | `Sql.toCheck` | a SQL `CHECK` | `check-conformance.test.ts` (seed 20261202, 400 Schemas with generated `Expr.refine` rules and numeric bounds, 40 rows each of the columns' types on SQLite: the table stores a row exactly where every rule is true of it) | Held |
 | `/sql` | `Sql.toUpdate` | SQL writes | `sql-sum-parity.test.ts`, `decimal-mul-parity.test.ts` (boundary rows and a seeded spread) | Partly: arithmetic writes only |
 | `/sql` | `Sql.toWhere` over a custom aggregate (`renderAggregate`, `relatedSubquery`) | SQL | `drizzle-aggregate.test.ts` (seed 20261130, 60 cases on SQLite) | Held |
 | `/drizzle` | `Drizzle.toWhere` | Drizzle SQL | `sql-parity.test.ts`, `sql-parity-rows.test.ts` (seeded rows, SQLite and PGlite) | Held |
 | `/drizzle` | `Drizzle.toWhere` over a custom aggregate (`renderAggregate`) | Drizzle SQL | `drizzle-aggregate.test.ts` (seed 20261130, 60 cases on SQLite, argument written twice, a parameter in the argument and the filter) | Held |
 | `/drizzle` | `Drizzle.toUpdate` | Drizzle SQL writes | `sql-sum-parity.test.ts`, `decimal-mul-parity.test.ts` | Partly: arithmetic writes only |
-| `/drizzle` | `Drizzle.toCheck` | a Drizzle `CHECK` | `sql-lowering.test.ts`, `integrations.test.ts` | By hand |
+| `/drizzle` | `Drizzle.toCheck` | a Drizzle `CHECK` | `check-conformance.test.ts` (the `Sql.toCheck` sweep, through a Drizzle SQLite table) | Held |
 | `/aggregates/sql` | `toSql` | SQL for a fold | `aggregates-review.test.ts` (hand-chosen row sets on SQLite and PGlite, compared with `evaluate`) | Partly: no generated rows |
 | `/operation/sql` | `renderPiece`, a lowering's call | SQL for a custom operation | `foreign.test.ts`; `Conformance.checkOperation` is the tool, run by an application on its own operations | Partly |
 | `/language/sql` | `sql` | the lowerings of a language | `t11-language-lowerings.test.ts`, `language.test.ts` | By hand |
