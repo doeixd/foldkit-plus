@@ -200,13 +200,15 @@ export const machineTools = <
       unknown,
       unknown,
       unknown
-    > & {
-      readonly inputSchema: Option.Option<Schema.Codec<unknown, unknown, never, never>>
-    }
+    >
+    // cast: `Agent.expose` decodes a tool's input with no services, but a
+    // transition's input Schema is typed `Codec<I, unknown, unknown, unknown>`:
+    // MetaKit does not record its decoding services. One that needs a service
+    // fails when a call is decoded, not here.
     const input = Option.getOrThrowWith(
       transition.inputSchema,
       () => new Error(`Cannot make a tool of "${key}": the transition declares no input Schema`),
-    )
+    ) as Schema.Codec<unknown, unknown, never, never>
     const refine = addDeclaredConstraints(Inspect.toJsonSchema(input), operations)
     const tag = key as keyof Transitions & string
 
