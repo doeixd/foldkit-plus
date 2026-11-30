@@ -110,7 +110,7 @@ const next = Transition.run(Withdraw, open, { amount: 50 })
 const update = Result.getOrThrow(
   Sql.toUpdate('accounts', Withdraw, { amount: 50 }, {
     dialect: 'postgres',
-    whereId: { column: 'id', value: 'acct_1' },
+    whereId: { field: account => account.id, value: 'acct_1' },
   }),
 )
 ```
