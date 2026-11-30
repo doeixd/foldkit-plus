@@ -105,10 +105,9 @@ const read = (value: unknown, like: unknown) =>
   typeof like === 'boolean' && (value === 1 || value === 0) ? value === 1 : value
 
 /** Each row's value of `expr` as `Sql.toValue` selects it, beside `Expr.evalResult`'s (null where it refuses). */
-const selected = async (
-  dialect: Sql.SqlDialect,
-  expr: Expr.Expr<{ readonly row: Cell }, unknown>,
-) => {
+type Term = Expr.Expr<{ readonly row: Cell }, unknown>
+
+const selected = async (dialect: Sql.SqlDialect, expr: Term) => {
   const lowered = Result.getOrThrow(Sql.toValue(expr, { dialect }))
   const found = await all(
     dialect,
@@ -153,7 +152,12 @@ describe('list membership reads the row, not the columns of json_each', () => {
 
 describe('a list of lists counts its lists, not their cells', () => {
   it.each(dialects)('%s', async dialect => {
-    for (const expr of [Arr.count(row.grid), Arr.isEmpty(row.grid), Arr.count(row.json)]) {
+    const exprs: ReadonlyArray<Term> = [
+      Arr.count(row.grid),
+      Arr.isEmpty(row.grid),
+      Arr.count(row.json),
+    ]
+    for (const expr of exprs) {
       const { found, expected } = await selected(dialect, expr)
       expect(found, Expr.show(expr)).toEqual(expected)
     }
