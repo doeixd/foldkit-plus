@@ -87,21 +87,30 @@ const State = Schema.Struct({
 })
 const $ = Path.forSchema(State)
 
-const trusted = {
+const evidence = [flagsOr, flagsClamp, flagsNorm, flagsSub, flagsMixed].flatMap(
+  op => Conformance.checkOperation(op, impls).evidence,
+)
+
+const verifiedReading = {
+  foreign: impls,
+  rewritePolicy: Expr.RewritePolicy.verified(evidence),
+} satisfies Expr.ReaderOptions
+
+const trustedPolicy = {
   foreign: impls,
   rewritePolicy: Expr.RewritePolicy.trusted,
 } satisfies Expr.ReaderOptions
 
 describe('custom operation readers (partial evaluation and judge)', () => {
   it('rewrites identity when the operand lies within the argument Schema, not on a wider Schema', () => {
-    const narrowed = Expr.residualize(flagsOr($.granted, 0), {}, trusted)
+    const narrowed = Expr.residualize(flagsOr($.granted, 0), {}, verifiedReading)
     expect(Node.$is('Path')(narrowed.node)).toBe(true)
 
-    const nullable = Expr.residualize(flagsOr($.maybe, 0), {}, trusted)
+    const nullable = Expr.residualize(flagsOr($.maybe, 0), {}, verifiedReading)
     expect(Node.$is('Path')(nullable.node)).toBe(true)
 
     // Wide number may hold 2^31, which flagsOr refuses; must stay a Call.
-    const wide = Expr.residualize(flagsOr($.wide, 0), {}, trusted)
+    const wide = Expr.residualize(flagsOr($.wide, 0), {}, verifiedReading)
     expect(Node.$is('Call')(wide.node)).toBe(true)
 
     // Without rewritePolicy, stays a Call.
@@ -114,37 +123,45 @@ describe('custom operation readers (partial evaluation and judge)', () => {
   })
 
   it('rewrites absorbing only when the dropped operand cannot refuse and is non-null', () => {
-    const absorbed = Expr.residualize(flagsOr($.granted, 0x7fff_ffff), {}, trusted)
+    const absorbed = Expr.residualize(flagsOr($.granted, 0x7fff_ffff), {}, verifiedReading)
     expect(Node.$is('Lit')(absorbed.node) && absorbed.node.value === 0x7fff_ffff).toBe(true)
 
     // Nullable operand may be null, where strict flagsOr returns null, not 0x7fffffff.
-    const nullable = Expr.residualize(flagsOr($.maybe, 0x7fff_ffff), {}, trusted)
+    const nullable = Expr.residualize(flagsOr($.maybe, 0x7fff_ffff), {}, verifiedReading)
     expect(Node.$is('Call')(nullable.node)).toBe(true)
 
-    const judged = Expr.judge(Eq.is(flagsOr($.granted, 0x7fff_ffff), 0x7fff_ffff), {}, trusted)
+    const judged = Expr.judge(
+      Eq.is(flagsOr($.granted, 0x7fff_ffff), 0x7fff_ffff),
+      {},
+      verifiedReading,
+    )
     expect(Verdict.isTrue(judged)).toBe(true)
 
     const judgedNullable = Expr.judge(
       Eq.is(flagsOr($.maybe, 0x7fff_ffff), 0x7fff_ffff),
       {},
-      trusted,
+      verifiedReading,
     )
     expect(Verdict.isUnknown(judgedNullable)).toBe(true)
   })
 
   it('rewrites binary and unary idempotent calls', () => {
-    const bin = Expr.residualize(flagsOr($.granted, $.granted), {}, trusted)
+    const bin = Expr.residualize(flagsOr($.granted, $.granted), {}, verifiedReading)
     expect(Node.$is('Path')(bin.node)).toBe(true)
 
-    const un = Expr.residualize(flagsNorm(flagsNorm($.granted)), {}, trusted)
+    const un = Expr.residualize(flagsNorm(flagsNorm($.granted)), {}, verifiedReading)
     expect(
       Node.$is('Call')(un.node) && un.node.args.length === 1 && Node.$is('Path')(un.node.args[0]!),
     ).toBe(true)
 
-    const judgedBin = Expr.judge(Eq.is(flagsOr($.granted, $.granted), $.granted), {}, trusted)
+    const judgedBin = Expr.judge(
+      Eq.is(flagsOr($.granted, $.granted), $.granted),
+      {},
+      verifiedReading,
+    )
     expect(Verdict.isTrue(judgedBin)).toBe(true)
 
-    const judgedIdentity = Expr.judge(Eq.is(flagsOr($.granted, 0), $.granted), {}, trusted)
+    const judgedIdentity = Expr.judge(Eq.is(flagsOr($.granted, 0), $.granted), {}, verifiedReading)
     expect(Verdict.isTrue(judgedIdentity)).toBe(true)
 
     // Reflexive Eq.is on a foreign call stays Unknown (a call may refuse), while
@@ -153,7 +170,7 @@ describe('custom operation readers (partial evaluation and judge)', () => {
     const collapsed = Expr.residualize(
       flagsOr(flagsNorm(flagsNorm($.granted)), flagsNorm($.granted)),
       {},
-      trusted,
+      verifiedReading,
     )
     expect(
       Node.$is('Call')(collapsed.node) &&
@@ -162,15 +179,66 @@ describe('custom operation readers (partial evaluation and judge)', () => {
         Node.$is('Path')(collapsed.node.args[0]!),
     ).toBe(true)
   })
+
+  it('under trusted itself, a claim rewrites with no evidence', () => {
+    const rewritten = Expr.residualize(flagsOr($.granted, 0), {}, trustedPolicy)
+    expect(Node.$is('Path')(rewritten.node)).toBe(true)
+    const verifiedEmpty = Expr.residualize(
+      flagsOr($.granted, 0),
+      {},
+      {
+        foreign: impls,
+        rewritePolicy: Expr.RewritePolicy.verified([]),
+      },
+    )
+    expect(Node.$is('Call')(verifiedEmpty.node)).toBe(true)
+  })
+
+  it('a false claim with no evidence is not used under verified', () => {
+    // Claims identity 1 on a sum, but a + 1 is not a.
+    const falseIdentity = Operation.define({
+      id: 'flags.falseIdentity',
+      version: 1,
+      args: [Flags, Flags],
+      returns: Flags,
+      nulls: 'strict',
+      claims: { identity: { value: 1, side: 'both' } },
+    })
+    const falseImpls = Operation.implementations(
+      'false',
+      Operation.implement(falseIdentity, (a, b) => Math.min(a + b, 0x7fff_ffff)),
+    )
+    const report = Conformance.checkOperation(falseIdentity, falseImpls)
+    expect(report.ok).toBe(false)
+    const expr = falseIdentity($.granted, 1)
+    const reading = (policy: Expr.ForeignRewritePolicy) => ({
+      foreign: falseImpls,
+      rewritePolicy: policy,
+    })
+    expect(
+      Node.$is('Call')(
+        Expr.residualize(expr, {}, reading(Expr.RewritePolicy.verified(report.evidence))).node,
+      ),
+    ).toBe(true)
+    expect(
+      Node.$is('Call')(Expr.residualize(expr, {}, reading(Expr.RewritePolicy.verified([]))).node),
+    ).toBe(true)
+    // The same claim does rewrite under trusted, which is what verified guards against.
+    expect(
+      Node.$is('Path')(Expr.residualize(expr, {}, reading(Expr.RewritePolicy.trusted)).node),
+    ).toBe(true)
+  })
 })
 
 describe('custom operation readers (abstract checker)', () => {
   it('bounds monotone custom calls when implementations are provided, and is Unknown without them', () => {
     const goal = Ord.lte(flagsClamp($.x, 0, 10), 10)
     expect(Verdict.isUnknown(Abstract.checkInvariant(State, goal))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkInvariant(State, goal, trusted))).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkInvariant(State, goal, verifiedReading))).toBe(true)
     expect(
-      Verdict.isTrue(Abstract.checkInvariant(State, Ord.gte(flagsClamp($.x, 0, 10), 0), trusted)),
+      Verdict.isTrue(
+        Abstract.checkInvariant(State, Ord.gte(flagsClamp($.x, 0, 10), 0), verifiedReading),
+      ),
     ).toBe(true)
   })
 
@@ -239,7 +307,7 @@ describe('custom operation readers (abstract checker)', () => {
     const u = Path.forSchema(Unbounded)
     expect(
       Verdict.isUnknown(
-        Abstract.checkInvariant(Unbounded, Ord.lte(flagsClamp(u.x, 0, 10), 10), trusted),
+        Abstract.checkInvariant(Unbounded, Ord.lte(flagsClamp(u.x, 0, 10), 10), verifiedReading),
       ),
     ).toBe(true)
 
@@ -249,7 +317,7 @@ describe('custom operation readers (abstract checker)', () => {
     const r = Path.forSchema(Real)
     expect(
       Verdict.isUnknown(
-        Abstract.checkInvariant(Real, Ord.lte(flagsClamp(r.x, 0, 10), 10), trusted),
+        Abstract.checkInvariant(Real, Ord.lte(flagsClamp(r.x, 0, 10), 10), verifiedReading),
       ),
     ).toBe(true)
   })
@@ -268,18 +336,26 @@ describe('custom operation readers (abstract checker)', () => {
     const s = Path.forSchema(Small)
     // flagsSub(100, x) with x in [0, 10] is in [90, 100].
     expect(
-      Verdict.isTrue(Abstract.checkInvariant(Small, Ord.gte(flagsSub(100, s.x), 90), trusted)),
+      Verdict.isTrue(
+        Abstract.checkInvariant(Small, Ord.gte(flagsSub(100, s.x), 90), verifiedReading),
+      ),
     ).toBe(true)
     expect(
-      Verdict.isFalse(Abstract.checkInvariant(Small, Ord.lt(flagsSub(100, s.x), 90), trusted)),
+      Verdict.isFalse(
+        Abstract.checkInvariant(Small, Ord.lt(flagsSub(100, s.x), 90), verifiedReading),
+      ),
     ).toBe(true)
 
     // 'none' position works on singleton literal, stays Unknown on non-singleton interval.
     expect(
-      Verdict.isTrue(Abstract.checkInvariant(Small, Ord.lte(flagsMixed(s.x, 5), 5), trusted)),
+      Verdict.isTrue(
+        Abstract.checkInvariant(Small, Ord.lte(flagsMixed(s.x, 5), 5), verifiedReading),
+      ),
     ).toBe(true)
     expect(
-      Verdict.isUnknown(Abstract.checkInvariant(Small, Ord.lte(flagsMixed(s.x, s.y), 10), trusted)),
+      Verdict.isUnknown(
+        Abstract.checkInvariant(Small, Ord.lte(flagsMixed(s.x, s.y), 10), verifiedReading),
+      ),
     ).toBe(true)
   })
 
@@ -292,7 +368,7 @@ describe('custom operation readers (abstract checker)', () => {
       apply: ({ state, input }) => [Transition.set(state.x, flagsClamp(input.next, 0, 10))],
     })
     expect(Verdict.isUnknown(Abstract.checkTransition(Capped, step))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkTransition(Capped, step, trusted))).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkTransition(Capped, step, verifiedReading))).toBe(true)
   })
 
   it('gates foreign claim rewrites on bound evidence in verified mode and invalidates on rebind (#648 P0 #3)', () => {
