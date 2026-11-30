@@ -17,7 +17,7 @@
  */
 import { Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, type Path } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import {
   admitted,
   awkwardNumbers,
@@ -60,6 +60,9 @@ export interface Row {
   readonly [dotted]: number
   readonly p: { readonly q: number }
   readonly big: number
+  /** Numbers held as an `Option`, by `Schema.Option` and by `OptionFromNullOr` (the Policy review's shape). */
+  readonly op: Option.Option<number>
+  readonly opn: Option.Option<number>
 }
 
 export interface Principal {
@@ -94,6 +97,12 @@ const bigSchemas: ReadonlyArray<Choice<number>> = [
   ),
   choice('Int', Schema.Int),
 ]
+const [OptionInt, OptionFromNull] = shapes.optionField.schemas
+/** None, and some of each integer of the awkward numbers. */
+const options: ReadonlyArray<Option.Option<number>> = [
+  Option.none(),
+  ...admitted(Schema.Int, awkwardNumbers).map(n => Option.some(n)),
+]
 /** Text holding a NUL or a control character, which only a branch not taken may hold. */
 const oddTexts: ReadonlyArray<string> = [...shapes.untakenBranch.branches, 'x']
 
@@ -127,6 +136,11 @@ const rulesOf = (
       () => Num.sub(child(), child()),
       () => Num.neg(child()),
     ])()
+  }
+  /** A number held as an Option, by `Schema.Option` or by `OptionFromNullOr`. */
+  const optional = () => {
+    mark(shapes.optionField)
+    return pick([row.op, row.opn])
   }
   /** An integer that refuses where its divisor is 0, as many leaves are. */
   const refusable = (): Numeric => Num.div(1, leaf(), { rounding: 'floor' })
@@ -194,6 +208,16 @@ const rulesOf = (
         mark(shapes.pastSafeRange)
         return Eq.equals(row.big, pick([...pastSafe, 0]))
       },
+      // Fields held as an Option, read as null where none: a witness must give them back as an Option.
+      () => pick([Null.isNull, Null.isNotNull])(optional()),
+      () =>
+        Null.coalesce(
+          pick<() => Expr.Expr<Env, boolean | null>>([
+            () => Eq.is(optional(), pick([0, 1, 3])),
+            () => pick([Ord.gt, Ord.lte])(optional(), constant()),
+          ])(),
+          false,
+        ),
     ]
     if (depth <= 0) return pick(atoms)()
     const child = () => predicate(depth - 1)
@@ -289,8 +313,11 @@ const drawRowSchema = ({ random, pick }: Random) => {
     [dotted]: dottedField.schema,
     p: Schema.Struct({ q: q.schema }),
     big: big.schema,
+    op: OptionInt,
+    opn: OptionFromNull,
   })
-  const schema: Schema.Codec<Row> = refined
+  // `OptionFromNullOr` is stored as null, so the row is encoded otherwise than it is held.
+  const schema: Schema.Codec<Row, unknown> = refined
     ? struct.pipe(Expr.refine($ => Ord.gte($.a, 0)))
     : struct
   const label = `row { a: ${a.label}, b: ${b.label}, t: ${t.label}, k: ${k.label}, nn: ${nn.label}, o?: ${o.label}, xs: ${xs.label}, "p.q": ${dottedField.label}, p.q: ${q.label}, big: ${big.label}${refined ? ', refined a >= 0' : ''} }`
@@ -307,6 +334,8 @@ const drawRowSchema = ({ random, pick }: Random) => {
     [dotted]: admitted(dottedField.schema, awkwardNumbers),
     p: admitted(q.schema, awkwardNumbers).map(value => ({ q: value })),
     big: admitted(big.schema, [...pastSafe, 1e300, 0, 5]),
+    op: options,
+    opn: options,
   }
   return { schema, label, pools, refuses: (text: string) => !Schema.is(t.schema)(text) }
 }
@@ -354,6 +383,8 @@ const envsOf = (
       [dotted]: pick(row.pools[dotted]),
       p: pick(row.pools.p),
       big: pick(row.pools.big),
+      op: pick(row.pools.op),
+      opn: pick(row.pools.opn),
     }
     return random() < 0.3 ? rest : { ...rest, o }
   }
@@ -376,6 +407,8 @@ const envsOf = (
     dotted,
     'p',
     'big',
+    'op',
+    'opn',
   ] as const) {
     for (const value of row.pools[key]) {
       envs.push({ row: { ...drawRow(), [key]: value }, principal: drawPrincipal() })

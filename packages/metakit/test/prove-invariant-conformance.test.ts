@@ -82,6 +82,8 @@ interface State {
   readonly t: string
   readonly grid: ReadonlyArray<ReadonlyArray<number>>
   readonly nx: ReadonlyArray<number> | null
+  /** A record held as an `Option` (the Policy review's shape). */
+  readonly rec: Option.Option<{ readonly x: number }>
 }
 
 const Status = Schema.Literals(['open', 'closed'])
@@ -150,8 +152,10 @@ const goalShapes = [
   row78.calendarEnds,
   row78.nullContainer,
   row78.untakenBranch,
+  row78.optionField,
   row78.schemaRule,
 ]
+const [, , OptionRecord] = row78.optionField.schemas
 
 /**
  * Row 80's ceilings, measured on 2026-11-30: goals false, null or refused on a
@@ -165,7 +169,9 @@ const goalShapes = [
  * solver's time, is not counted (row 80): it moves with the machine.
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
-const proverDeclines = { ...notTime, unsupported: 107, unnamed: 19, refused: 1 }
+// Re-measured when the state gained a record held as an Option: unnamed 19 on Node 26, 20 on
+// Node 22 (the higher is held).
+const proverDeclines = { ...notTime, unsupported: 97, unnamed: 20, refused: 1 }
 const proverBehindChecker = { ...notTime }
 
 type Goal = Expr.Expr<State, boolean | null>
@@ -326,6 +332,7 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       t: Schema.String,
       grid: Schema.Array(Schema.Array(Schema.Int)),
       nx: Schema.NullOr(Schema.Array(Schema.Int)),
+      rec: OptionRecord,
     })
     const stateSchema: Schema.Codec<State> = whole ? struct.check(NotThree) : struct
     const pools = {
@@ -351,6 +358,7 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       t: ['', 'ab', ...controls],
       grid: grids,
       nx: [null, [], [1, 2]],
+      rec: [Option.none(), ...[0, -1, MAX].map(x => Option.some({ x }))],
     }
     const draw = (): State => {
       const { o: optional, ...rest } = {
@@ -369,6 +377,7 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
         t: pick(pools.t),
         grid: pick(pools.grid),
         nx: pick(pools.nx),
+        rec: pick(pools.rec),
       }
       return random.random() < 0.3 ? rest : { ...rest, o: optional }
     }
@@ -389,6 +398,7 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       't',
       'grid',
       'nx',
+      'rec',
     ] as const
     for (const key of keys) {
       for (const value of pools[key]) sampled.push({ ...draw(), [key]: value })
@@ -443,6 +453,8 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
           ),
           $.t,
         )
+      case row78.optionField:
+        return pick([Null.isNull($.rec), Null.isNotNull($.rec)])
       default:
         return Eq.equals($.m, numberRange.breaks)
     }

@@ -13,20 +13,30 @@
 import { inspect } from 'node:util'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Null, Num, Ord, Path } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Time } from '@doeixd/metakit'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts } from './support/generateTransitions.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 
 const seed = 20261203
 const count = 2_000
 
+const dotted = shapes.delimiterKey.keys[0]
+const [named] = shapes.targetColumn.names
 const Row = Schema.Struct({
   a: Schema.Int,
   b: Schema.Finite,
   t: Schema.String,
   nn: Schema.NullOr(Schema.Int),
+  // Row 78's shapes in the row: a key holding a dot beside the field q of p, a column named as
+  // json_each names its own, a day, a list of lists and a list that may be null.
+  [dotted]: Schema.Int,
+  p: Schema.Struct({ q: Schema.Int }),
+  [named]: Schema.NullOr(Schema.Int),
+  day: Schema.Int,
+  grid: Schema.Array(Schema.Array(Schema.Int)),
+  xs: Schema.NullOr(Schema.Array(Schema.String)),
 })
 const Params = Schema.Struct({
   p: Schema.Number,
@@ -42,8 +52,12 @@ const show = (value: unknown): string => inspect(value, { depth: 4 })
 const controls: ReadonlyArray<string> = shapes.controlText.values
 const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
 const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
-/** Whether the query being drawn holds a branch a null condition takes neither of; drawing is synchronous. */
-let untaken = false
+const days: ReadonlyArray<number> = shapes.calendarEnds.days
+const months: ReadonlyArray<number> = shapes.calendarEnds.months
+const grids: ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>> = shapes.listOfLists.values
+const nulElements: ReadonlyArray<string> = shapes.nullContainer.elements
+/** The shapes the query being drawn reads of the row or holds; drawing is synchronous. */
+let held = new Set<Shape>()
 
 const queriesOf = (random: ReturnType<typeof randomOf>) => {
   const { pick } = random
@@ -78,7 +92,27 @@ const queriesOf = (random: ReturnType<typeof randomOf>) => {
         () => Ord.gt(row.nn, params.p),
         () => Null.isNull(row.nn),
         () => {
-          untaken = true
+          held.add(shapes.delimiterKey)
+          return Ord.lt(row[dotted], pick([row.p.q, params.p]))
+        },
+        () => {
+          held.add(shapes.targetColumn)
+          return Ord.gt(row[named], params.q)
+        },
+        () => {
+          held.add(shapes.calendarEnds)
+          return Ord.gt(Time.addMonths(row.day, pick(months)), params.p)
+        },
+        () => {
+          held.add(shapes.listOfLists)
+          return pick([Arr.isEmpty(row.grid), Ord.lte(Arr.count(row.grid), params.q)])
+        },
+        () => {
+          held.add(shapes.nullContainer)
+          return Null.isNull(Sets.include(row.xs, pick(nulElements)))
+        },
+        () => {
+          held.add(shapes.untakenBranch)
           return Eq.is(
             Null.coalesce(
               Expr.when(Ord.gt(row.nn, params.p), { then: pick(branches), else: pick(branches) }),
@@ -131,6 +165,12 @@ const rows = (() => {
     b: pick(finites),
     t: pick(texts),
     nn: pick([null, ...ints]),
+    [dotted]: pick([0, 3, -1]),
+    p: { q: pick([0, 3, -1]) },
+    [named]: pick([null, 0, 3]),
+    day: pick([...days, 0, 31]),
+    grid: pick(grids),
+    xs: pick([null, null, [], ['a']]),
   }))
 })()
 
@@ -146,21 +186,29 @@ describe('queryReadiness conformance', () => {
     const random = randomOf(seed)
     const failures: Array<string> = []
     const counts = { ready: 0, unsupported: 0, missing: 0, undeclared: 0 }
-    // Row 78's shapes in what readiness substitutes and keeps. It writes SQL from a term over a
-    // row of scalars: a key holding a delimiter, a column named as json_each names its own, a
-    // list of lists, the calendar's ends, a null container and a broken Schema rule wait on a
-    // sweep over such rows.
-    const drawn = shapeCounts([shapes.controlText, shapes.pastSafeRange, shapes.untakenBranch])
+    // Row 78's shapes in what readiness substitutes and keeps. It reads no Schema (a ready
+    // residual is held to evaluation, not to the row's Schema) and writes nothing, so a broken
+    // rule and a literal read back do not apply.
+    const drawn = shapeCounts([
+      shapes.delimiterKey,
+      shapes.targetColumn,
+      shapes.controlText,
+      shapes.pastSafeRange,
+      shapes.listOfLists,
+      shapes.calendarEnds,
+      shapes.nullContainer,
+      shapes.untakenBranch,
+    ])
     for (let index = 0; index < count; index++) {
-      untaken = false
+      held = new Set()
       const query = queriesOf(random)
+      drawn.drew(...held)
       const full = drawParams(random)
       const given: Partial<Params> = Object.fromEntries(
         keys.filter(() => random.random() < 0.6).map(key => [key, full[key]]),
       )
       if (given.s !== undefined && controls.includes(given.s)) drawn.drew(shapes.controlText)
       if (given.p !== undefined && pastSafe.includes(given.p)) drawn.drew(shapes.pastSafeRange)
-      if (untaken) drawn.drew(shapes.untakenBranch)
       const label = `#${index} ${Expr.show(query)} given ${show(given)}`
       const answer = queryReadiness(query, { params: given })
       const reads = Expr.reads(answer.residual)

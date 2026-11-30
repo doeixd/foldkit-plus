@@ -190,6 +190,19 @@ export const shapes = {
     label: 'a literal write evaluation refuses to read back, into a field the step reads',
     values: ['a\u0000b', '\u0000'],
   },
+  /**
+   * A field held as an Effect `Option` (`Schema.Option`, `OptionFromNullOr`),
+   * none and some, of a number and of a record: a witness must give it back
+   * as an `Option` for it to replay.
+   */
+  optionField: {
+    label: 'a field held as an Effect Option, none and some, of a number and of a record',
+    schemas: [
+      Schema.Option(Schema.Int),
+      Schema.OptionFromNullOr(Schema.Int),
+      Schema.Option(Schema.Struct({ x: Schema.Int })),
+    ],
+  },
   /** A value that breaks each kind of rule a Schema states, beside the Schema. */
   schemaRule: {
     label: 'a value breaking each kind of rule a Schema states',

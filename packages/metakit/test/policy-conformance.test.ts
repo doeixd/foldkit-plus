@@ -61,6 +61,7 @@ const policyShapes = [
   shapes.pastSafeRange,
   shapes.nullContainer,
   shapes.untakenBranch,
+  shapes.optionField,
   shapes.schemaRule,
 ]
 
@@ -87,13 +88,14 @@ const shapesOf = (sweep: ReadonlyArray<GeneratedPolicy>) => {
  * reads as refused where it cannot tell.
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
-const implicationDeclines = { unnamed: 807 }
-const consistentDeclines = { unnamed: 688 }
+// Re-measured when the rows gained the Option fields (Node 22 and 26 agree): Tier 3 cannot
+// tell more of the implications over them, and fewer rules are left for the others.
+const implicationDeclines = { unnamed: 815 }
+const consistentDeclines = { unnamed: 666 }
 const proverDeclines = {
   ...notTime,
   unnamed: Number.POSITIVE_INFINITY,
-  unsupported: 57,
-  refused: 1,
+  unsupported: 44,
 }
 const proverBehindChecker = { ...notTime }
 

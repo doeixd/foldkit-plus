@@ -42,12 +42,13 @@ export default [
     tests: [test('transition-conformance'), test('machine-conformance')],
   },
   {
-    name: 'Prove.fn gives up on a function a Schema check refutes, where another result has a gap',
+    name: 'Prove.fn leaves a function the solver refutes Unknown',
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: 'if (refutation === undefined && gap !== undefined) return Effect.succeed(gap)',
-        replace: 'if (gap !== undefined) return Effect.succeed(gap)',
+        find: '    ({ verdict }) => verdict,',
+        replace:
+          "    ({ verdict }) => (Verdict.isFalse(verdict) ? Verdict.Unknown('declined', Option.none()) : verdict),",
       },
     ],
     tests: [test('transition-conformance')],

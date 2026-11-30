@@ -1790,6 +1790,55 @@ describe('generated terms over lists named like json_each, lists of lists and ca
     ).toEqual(expected)
   })
 
+  // Each predicate as a Drizzle filter: the rows it keeps are those evaluation holds it of, or
+  // the database raises an error where evaluation refuses a row.
+  const boolTerms = bools.map(term => buildBool(term, s))
+  const whereCases = sqlDialects.flatMap(dialect =>
+    boolTerms.map((_, index) => [dialect, index] as const),
+  )
+  it.each(whereCases)('%s, Drizzle.toWhere of predicate %i', async (dialect, index) => {
+    const expr = boolTerms[index]!
+    await reset(dialect)
+    const query = (): Option.Option<() => Promise<ReadonlyArray<{ readonly id: string }>>> => {
+      if (dialect === 'postgres') {
+        return Option.map(
+          Result.getSuccess(Drizzle.toWhere(expr, pgSweep, { rowPrefix: s })),
+          where => async () =>
+            drizzlePg({ client: pg })
+              .select({ id: pgSweep.id })
+              .from(pgSweep)
+              .where(where)
+              .orderBy(pgSweep.id),
+        )
+      }
+      return Option.map(
+        Result.getSuccess(Drizzle.toWhere(expr, sqliteSweep, { dialect, rowPrefix: s })),
+        where => async () =>
+          drizzleSqlite({ client: db })
+            .select({ id: sqliteSweep.id })
+            .from(sqliteSweep)
+            .where(where)
+            .orderBy(sqliteSweep.id),
+      )
+    }
+    const run = query()
+    if (Option.isNone(run)) return
+    const outcomes = sweepRows.map(row => Expr.evalResult(expr, { state: row }))
+    let found: ReadonlyArray<{ readonly id: string }>
+    try {
+      found = await run.value()
+    } catch {
+      expect(outcomes.some(Result.isFailure), Expr.show(expr)).toBe(true)
+      return
+    }
+    expect(
+      found.map(each => each.id),
+      Expr.show(expr),
+    ).toEqual(
+      sweepRows.filter((_, at) => Result.getOrNull(outcomes[at]!) === true).map(row => row.id),
+    )
+  })
+
   const updateCases = sqlDialects.flatMap(dialect =>
     (['text', 'drizzle'] as const).flatMap(how =>
       transitions.map((_, index) => [dialect, how, index] as const),
@@ -1872,29 +1921,40 @@ describe('generated terms over lists named like json_each, lists of lists and ca
    * Row 78's shapes this sweep draws: columns named as json_each names its
    * own, a list of lists (rectangular, as Postgres stores one; the ragged and
    * empty inner lists of the table it cannot hold), and days and months at the
-   * calendar's ends. The other shapes wait on a sweep of their own over SQL.
+   * calendar's ends: over the selected terms, and over the predicates
+   * `Drizzle.toWhere` lowers. The other shapes are `sql-shapes.test.ts`'s.
    */
   it("draws row 78's shapes into the terms and the rows they read", () => {
-    const drawn = shapeCounts([shapes.targetColumn, shapes.listOfLists, shapes.calendarEnds])
     const names: ReadonlyArray<string> = shapes.targetColumn.names
     const days: ReadonlyArray<number> = shapes.calendarEnds.days
     const months: ReadonlyArray<number> = shapes.calendarEnds.months
-    for (const expr of selectedTerms) {
-      const read = fieldsRead(expr.node)
-      for (const row of sweepRows) {
-        if (read.some(field => names.includes(field))) drawn.drew(shapes.targetColumn)
-        if (read.includes('grid') && row.grid !== null && row.grid.length > 0) {
-          drawn.drew(shapes.listOfLists)
-        }
-        if (
-          (read.includes('day') && row.day !== null && days.includes(row.day)) ||
-          (read.includes('months') && row.months !== null && months.includes(row.months))
-        ) {
-          drawn.drew(shapes.calendarEnds)
+    const counted = (terms: ReadonlyArray<X<unknown>>) => {
+      const drawn = shapeCounts([shapes.targetColumn, shapes.listOfLists, shapes.calendarEnds])
+      for (const expr of terms) {
+        const read = fieldsRead(expr.node)
+        for (const row of sweepRows) {
+          if (read.some(field => names.includes(field))) drawn.drew(shapes.targetColumn)
+          if (read.includes('grid') && row.grid !== null && row.grid.length > 0) {
+            drawn.drew(shapes.listOfLists)
+          }
+          if (
+            (read.includes('day') && row.day !== null && days.includes(row.day)) ||
+            (read.includes('months') && row.months !== null && months.includes(row.months))
+          ) {
+            drawn.drew(shapes.calendarEnds)
+          }
         }
       }
+      return drawn
     }
-    expect(drawn.missing(), JSON.stringify(drawn.report())).toEqual([])
+    const selectedDrawn = counted(selectedTerms)
+    expect(selectedDrawn.missing(), JSON.stringify(selectedDrawn.report())).toEqual([])
+    const filtered = counted(
+      boolTerms.filter(expr =>
+        Result.isSuccess(Drizzle.toWhere(expr, sqliteSweep, { dialect: 'sqlite', rowPrefix: s })),
+      ),
+    )
+    expect(filtered.missing(), JSON.stringify(filtered.report())).toEqual([])
   })
 
   it('lowers most terms, and generates refused, null and answered ones of each kind', () => {

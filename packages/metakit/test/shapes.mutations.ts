@@ -230,6 +230,96 @@ export default [
     ],
     tests: [test('pairs-conformance')],
   },
+  {
+    name: 'the CHECK rules read no day, list of lists or untaken branch',
+    edits: [
+      {
+        file: './check-conformance.test.ts',
+        find: 'random.random() < 0.4 ? twice.pipe(Expr.refine($ => shapedRuleOf(random, $))) : twice',
+        replace: 'twice',
+      },
+    ],
+    tests: [test('check-conformance')],
+  },
+  {
+    name: 'the readiness queries count no null container',
+    edits: [
+      {
+        file: './readiness-conformance.test.ts',
+        find: '          held.add(shapes.nullContainer)\n',
+        replace: '',
+      },
+    ],
+    tests: [test('readiness-conformance')],
+  },
+  {
+    name: 'the aggregate filters hold no control text',
+    edits: [
+      {
+        file: './drizzle-aggregate.test.ts',
+        find: "        t: pick(['', 'ab', ...controls]),",
+        replace: "        t: pick(['', 'ab']),",
+      },
+    ],
+    tests: [test('drizzle-aggregate')],
+  },
+  {
+    name: 'the SQL shape rows hold no null list',
+    edits: [
+      {
+        file: './sql-shapes.test.ts',
+        find: '  nums: pick([null, null, [], [1], [0, 7]]),',
+        replace: '  nums: pick([[], [1], [0, 7]]),',
+      },
+    ],
+    tests: [test('sql-shapes')],
+  },
+  {
+    name: 'the Drizzle filters over json_each columns are not counted',
+    edits: [
+      {
+        file: './sql-parity-rows.test.ts',
+        find: '    const filtered = counted(\n      boolTerms.filter(expr =>',
+        replace: '    const filtered = counted(\n      [boolTerms[0]!].slice(1).filter(expr =>',
+      },
+    ],
+    tests: [test('sql-parity-rows')],
+  },
+  // The review of Policy found it (787ec886f fixed it); the policy sweep now draws Option fields.
+  {
+    name: 'a witness holds an Option field as null or its bare value (the policy sweep)',
+    edits: [
+      {
+        file: '../src/prove/witness.ts',
+        find: 'if (!inside(info.segments)) flat[name] = read(info.segments)',
+        replace:
+          'if (!inside(info.segments)) flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
+      },
+    ],
+    tests: [test('policy-conformance')],
+  },
+  {
+    name: 'the policies read no field held as an Option',
+    edits: [
+      {
+        file: './support/generatePolicies.ts',
+        find: '    mark(shapes.optionField)\n    return pick([row.op, row.opn])',
+        replace: '    return pick([row.op, row.opn])',
+      },
+    ],
+    tests: [test('policy-conformance')],
+  },
+  {
+    name: 'the invariant goals hold no record held as an Option',
+    edits: [
+      {
+        file: './prove-invariant-conformance.test.ts',
+        find: '    const shape = pick(goalShapes)\n',
+        replace: '    const shape = pick(goalShapes.filter(each => each !== row78.optionField))\n',
+      },
+    ],
+    tests: [test('prove-invariant-conformance')],
+  },
   // Found by the day sweep (seed 20261302): `grid := append(grid, [11])` into Array(Array(Int 0..10)).
   {
     name: 'the solver asks nothing of a list field’s elements',
