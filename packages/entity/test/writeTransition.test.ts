@@ -103,6 +103,9 @@ const row = {
   reserved: 2,
   revision: 1,
   status: 'draft',
+  // A stored row holds every link column: a link that points nowhere holds null.
+  owner: 'o1',
+  approver: 'o2',
 }
 
 /** The state after a step, or none where the transition refuses. */
