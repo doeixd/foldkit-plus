@@ -80,7 +80,7 @@ export default [
     name: 'a definition forgets the entries it builds on',
     edits: [
       {
-        file: '../src/tooling.ts',
+        file: '../src/toolingDefinitions.ts',
         find: '(options?.dependsOn ?? []).map(({ id }) => id)',
         replace: '[]',
       },
@@ -91,7 +91,7 @@ export default [
     name: 'a definition names the entries it builds on by their origin',
     edits: [
       {
-        file: '../src/tooling.ts',
+        file: '../src/toolingDefinitions.ts',
         find: '(options?.dependsOn ?? []).map(({ id }) => id)',
         replace: "(options?.dependsOn ?? []).map(() => 'Account.available')",
       },

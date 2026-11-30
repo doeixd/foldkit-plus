@@ -1,0 +1,187 @@
+/**
+ * What `SemanticIndex` indexes and reports: declaration identity, the `Definition` constructors, the
+ * report shapes and the service.
+ */
+import { Context, type Effect, Option, Schema } from 'effect'
+import type * as Artifact from './artifact.js'
+import type { ReadinessTarget, UnsupportedReason } from './languageReadiness.js'
+import type * as Node from './node.js'
+import type { Expr as ExprType } from './path.js'
+import type * as Transition from './transition.js'
+
+/** Logical declaration identifier (e.g. `"Account.canWithdraw"`), stable across non-semantic edits. */
+export type DeclarationId = string
+
+/** Optional source provenance; excluded from `ArtifactFingerprint`. */
+export interface SourceOrigin {
+  readonly uri: string
+  readonly line: number
+  readonly column: number
+  readonly endLine?: number
+  readonly endColumn?: number
+}
+
+export interface DefinitionOptions {
+  /** The definitions this one builds on: the entries `Definition.expr` and `Definition.transition` returned. */
+  readonly dependsOn?: ReadonlyArray<DefinitionEntry>
+  readonly origin?: SourceOrigin
+  readonly description?: string
+}
+
+export type DefinitionEntry =
+  | {
+      readonly _tag: 'Expr'
+      readonly id: DeclarationId
+      readonly expr: ExprType<never, unknown>
+      readonly dependsOn: ReadonlyArray<DeclarationId>
+      readonly origin: Option.Option<SourceOrigin>
+      readonly description: Option.Option<string>
+    }
+  | {
+      readonly _tag: 'Transition'
+      readonly id: DeclarationId
+      readonly transition: Transition.Transition<never, never, unknown, unknown>
+      readonly dependsOn: ReadonlyArray<DeclarationId>
+      readonly origin: Option.Option<SourceOrigin>
+      readonly description: Option.Option<string>
+    }
+
+const idsOf = (options: DefinitionOptions | undefined): ReadonlyArray<DeclarationId> =>
+  (options?.dependsOn ?? []).map(({ id }) => id)
+
+/** Constructors for named MetaKit definitions indexed by `SemanticIndex`. */
+export const Definition = {
+  expr: (
+    id: DeclarationId,
+    expr: ExprType<never, unknown>,
+    options?: DefinitionOptions,
+  ): DefinitionEntry => ({
+    _tag: 'Expr',
+    id,
+    expr,
+    dependsOn: idsOf(options),
+    origin: Option.fromUndefinedOr(options?.origin),
+    description: Option.fromUndefinedOr(options?.description),
+  }),
+  transition: <S, I, Emit, Supplied>(
+    id: DeclarationId,
+    transition: Transition.Transition<S, I, Emit, Supplied>,
+    options?: DefinitionOptions,
+  ): DefinitionEntry => ({
+    _tag: 'Transition',
+    id,
+    transition: transition as unknown as Transition.Transition<never, never, unknown, unknown>,
+    dependsOn: idsOf(options),
+    origin: Option.fromUndefinedOr(options?.origin),
+    description: Option.fromUndefinedOr(options?.description),
+  }),
+} as const
+
+// ---------------------------------------------------------------------------
+// Typed errors & report shapes
+// ---------------------------------------------------------------------------
+
+/** Two definitions claimed the same explicit `DeclarationId`. */
+export class DuplicateDeclarationError extends Schema.TaggedError<DuplicateDeclarationError>()(
+  'DuplicateDeclarationError',
+  {
+    id: Schema.String,
+    detail: Schema.String,
+  },
+) {}
+
+/** Lookup of a `DeclarationId` not present in the index. */
+export class UnknownDeclarationError extends Schema.TaggedError<UnknownDeclarationError>()(
+  'UnknownDeclarationError',
+  {
+    id: Schema.String,
+    detail: Schema.String,
+  },
+) {}
+
+export interface DefinitionInfo {
+  readonly id: DeclarationId
+  readonly kind: 'expr' | 'transition'
+  /** Content fingerprint (`Option.none()` when non-portable, e.g. contains `Opaque`). */
+  readonly fingerprint: Option.Option<Artifact.ArtifactFingerprint>
+  readonly portable: boolean
+  readonly reads: ReadonlyArray<string>
+  readonly writes: ReadonlyArray<string>
+  readonly requiredCoreOps: ReadonlyArray<Node.CoreOpId>
+  readonly requiredForeignOps: ReadonlyArray<string>
+  readonly dependsOn: ReadonlyArray<DeclarationId>
+  readonly origin: Option.Option<SourceOrigin>
+  readonly description: Option.Option<string>
+}
+
+export interface Reference {
+  readonly from: DeclarationId
+  readonly kind: 'depends-on' | 'shared-read' | 'writes-read-field'
+  readonly field?: string
+}
+
+export interface DependencyReport {
+  readonly id: DeclarationId
+  readonly direct: ReadonlyArray<DeclarationId>
+  readonly transitive: ReadonlyArray<DeclarationId>
+  readonly cycles: ReadonlyArray<ReadonlyArray<DeclarationId>>
+  readonly reads: ReadonlyArray<string>
+  readonly writes: ReadonlyArray<string>
+}
+
+export interface ImpactReport {
+  readonly changed: ReadonlyArray<DeclarationId>
+  readonly affected: ReadonlyArray<DeclarationId>
+  readonly unaffected: ReadonlyArray<DeclarationId>
+}
+
+export interface ToolingDiagnostic {
+  readonly code: 'MK001' | 'MK002' | 'MK003' | 'MK004'
+  readonly severity: 'error' | 'warning'
+  readonly id: DeclarationId
+  readonly message: string
+  readonly origin: Option.Option<SourceOrigin>
+}
+
+export interface ExplainReport {
+  readonly id: DeclarationId
+  readonly kind: 'expr' | 'transition'
+  readonly fingerprint: Option.Option<Artifact.ArtifactFingerprint>
+  readonly portable: boolean
+  readonly supported: boolean
+  readonly reads: ReadonlyArray<string>
+  readonly writes: ReadonlyArray<string>
+  readonly requiredCoreOps: ReadonlyArray<Node.CoreOpId>
+  readonly requiredForeignOps: ReadonlyArray<string>
+  readonly unsupportedNodes: ReadonlyArray<UnsupportedReason>
+  readonly origin: Option.Option<SourceOrigin>
+}
+
+// ---------------------------------------------------------------------------
+// SemanticIndex Effect service
+// ---------------------------------------------------------------------------
+
+export interface SemanticIndexService {
+  readonly list: () => Effect.Effect<ReadonlyArray<DefinitionInfo>>
+  readonly definition: (id: DeclarationId) => Effect.Effect<DefinitionInfo, UnknownDeclarationError>
+  readonly references: (
+    id: DeclarationId,
+  ) => Effect.Effect<ReadonlyArray<Reference>, UnknownDeclarationError>
+  readonly dependencies: (
+    id: DeclarationId,
+  ) => Effect.Effect<DependencyReport, UnknownDeclarationError>
+  readonly impact: (changedIds: ReadonlyArray<DeclarationId>) => Effect.Effect<ImpactReport>
+  readonly diagnostics: (
+    target?: ReadinessTarget,
+  ) => Effect.Effect<ReadonlyArray<ToolingDiagnostic>>
+  readonly explain: (
+    id: DeclarationId,
+    target: ReadinessTarget,
+  ) => Effect.Effect<ExplainReport, UnknownDeclarationError>
+  readonly toMermaid: () => Effect.Effect<string>
+}
+
+/** Effect `Context.Service` providing semantic analysis over indexed MetaKit definitions. */
+export class SemanticIndex extends Context.Service<SemanticIndex, SemanticIndexService>()(
+  'metakit/SemanticIndex',
+) {}
