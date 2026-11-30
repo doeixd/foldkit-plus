@@ -94,14 +94,15 @@ it('takes a path and a term made by one copy into a term built by the other', as
   const { a, b } = await twoCopies()
   const { state: s } = a.Path.forEnv({ state: State })
   const env = { state }
+  expect(b.Path.isPath(s.count)).toBe(true)
   const expr = b.Num.add(a.Num.add(s.count, 1), s.count)
   expect(a.Expr.evalResult(expr, env)).toEqual(b.Expr.evalResult(expr, env))
   expect(a.Expr.evaluate(expr, env)).toBe(9)
   const Bump = b.Transition.make({
     state: State,
     input: Schema.Struct({ by: Schema.Int }),
-    apply: ({ input }) => [b.Transition.add(s.count, input.by)],
+    apply: ({ state: own, input }) => [b.Transition.add(own.count, b.Num.sub(s.count, input.by))],
   })
   const stepped = a.Transition.step(Bump, state, { by: 3 })
-  expect(Result.isSuccess(stepped) && stepped.success.state.count).toBe(7)
+  expect(Result.isSuccess(stepped) && stepped.success.state.count).toBe(5)
 })
