@@ -99,7 +99,16 @@ describe('convergence', () => {
   it('deduplicates a repeated arm and throws on an arm of another machine', () => {
     const deduped = convergence(machine, [Titled, Titled])
     expect(deduped.redelivery.map(({ tag }) => tag)).toEqual(['Titled'])
-    const other = Machine.make({ state: Model, transitions: { Titled: Titled } })
+    const other = Machine.make({
+      state: Model,
+      transitions: {
+        Titled: Transition.make({
+          state: Model,
+          input: Input,
+          apply: ({ state, input }) => [Transition.set(state.title, input.text)],
+        }),
+      },
+    })
     expect(() => convergence(machine, [other.transitions.Titled])).toThrow(
       /"Titled" is not an arm of this machine/,
     )
