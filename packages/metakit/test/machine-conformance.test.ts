@@ -21,18 +21,18 @@ import {
   sameValue,
   type GeneratedArm,
   type GeneratedMachine,
-  type State,
 } from './support/generateTransitions.js'
+import { generateDayMachines } from './support/generateDayTransitions.js'
 import { declined } from './support/declined.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 
 /**
- * Row 78's shapes the machines draw. The generated state holds no list or day
- * and the prover writes no SQL, so a list of lists, the calendar's ends, a
- * null container and the target's column names wait on a state with lists and
- * days (the solver's lists are drawn by `prove-invariant-conformance.test.ts`).
+ * Row 78's shapes the machines draw. Their state holds no list or day, so a
+ * list of lists, the calendar's ends, a null container and a literal read
+ * back are drawn by the day machines (`dayMachineShapes`). The prover writes
+ * no SQL, so the target's column names do not apply.
  */
-const machineShapes = [
+const machineShapes: ReadonlyArray<Shape> = [
   shapes.delimiterKey,
   shapes.controlText,
   shapes.pastSafeRange,
@@ -41,7 +41,7 @@ const machineShapes = [
 ]
 
 /** Whether `arm` leaves a state the Schema refuses from some sampled state with some sampled input. */
-const breaks = (g: GeneratedMachine, arm: GeneratedArm): boolean =>
+const breaks = <S, I>(g: GeneratedMachine<S, I>, arm: GeneratedArm<S, I>): boolean =>
   g.states.some(state =>
     arm.inputs.some(input => {
       const stepped = Transition.run(arm.transition, state, input)
@@ -63,13 +63,13 @@ const report = (drawn: number, failures: ReadonlyArray<string>): string =>
   `seed ${drawn}: ${failures.length} disagreements of Prove.machine\n\n${failures.slice(0, 5).join('\n\n')}`
 
 /** Where a run of `proved` arms from an admitted state leaves a state the Schema refuses, or none. */
-const escape = (g: GeneratedMachine, proved: ReadonlyArray<GeneratedArm>) => {
+const escape = <S, I>(g: GeneratedMachine<S, I>, proved: ReadonlyArray<GeneratedArm<S, I>>) => {
   const accepts = Schema.is(g.stateSchema)
   const { pick } = randomOf(seed + g.index)
   const starts = [...Option.toArray(g.machine.start), ...g.states]
   for (let n = 0; n < sequences; n++) {
     const from = n === 0 ? starts[0]! : pick(starts)
-    let at: State = from
+    let at: S = from
     const taken: Array<string> = []
     for (let k = 0; k < length; k++) {
       const arm = pick(proved)
@@ -89,7 +89,11 @@ const escape = (g: GeneratedMachine, proved: ReadonlyArray<GeneratedArm>) => {
 }
 
 /** Why a refuted arm's witness does not replay, or none where it does. */
-const unreplayed = (g: GeneratedMachine, arm: GeneratedArm, witness: Prove.WitnessReport) => {
+const unreplayed = <S, I>(
+  g: GeneratedMachine<S, I>,
+  arm: GeneratedArm<S, I>,
+  witness: Prove.WitnessReport,
+) => {
   const { before, input, after } = witness
   if (!Schema.is(g.stateSchema)(before)) return Option.some(`its state ${show(before)} is refused`)
   if (!Schema.is(arm.inputSchema)(input)) return Option.some(`its input ${show(input)} is refused`)
@@ -103,10 +107,13 @@ const unreplayed = (g: GeneratedMachine, arm: GeneratedArm, witness: Prove.Witne
 }
 
 /** Each disagreement of `Prove.machine` with runs of the machines of `sweep`, with the counts. */
-const sweepMachines = async (sweep: ReadonlyArray<GeneratedMachine>) => {
+const sweepMachines = async <S, I>(
+  sweep: ReadonlyArray<GeneratedMachine<S, I>>,
+  applies: ReadonlyArray<Shape> = machineShapes,
+) => {
   const failures: Array<string> = []
   const counts = { proved: 0, replayed: 0, sequenced: 0, started: 0, allProved: 0 }
-  const drawn = shapeCounts(machineShapes)
+  const drawn = shapeCounts(applies)
   // Row 80: arms a sampled step shows break the Schema that the prover left undecided.
   const declines = declined()
   for (const g of sweep) {
@@ -174,7 +181,36 @@ const notTime = { budget: Number.POSITIVE_INFINITY }
 const machineDeclines = { ...notTime, unsupported: 132, unnamed: 10 }
 const constantMachineDeclines = { ...notTime, unsupported: 48, unnamed: 14 }
 
+/** Machines over a day, a count of months, a list of lists and a list that may be null, drawn apart by `daySeed`. */
+const daySeed = 20261304
+const dayCount = 60
+const dayMachineShapes: ReadonlyArray<Shape> = [
+  shapes.listOfLists,
+  shapes.calendarEnds,
+  shapes.nullContainer,
+  shapes.refusedReadBack,
+  shapes.schemaRule,
+]
+/**
+ * Row 80's ceiling for them, measured on 2026-11-30, the same on Node 22 and
+ * 26. `unsupported`: a write into a list whose checks or elements' checks no
+ * goal says, or a `Time` step the checker's intervals cannot bound.
+ */
+const dayMachineDeclines = { ...notTime, unsupported: 32 }
+
 describe('machine conformance', () => {
+  it(`holds Prove.machine to runs over days, lists of lists and null lists (seed ${daySeed}, ${dayCount} machines)`, async () => {
+    const { failures, counts, drawn, declines } = await sweepMachines(
+      generateDayMachines(daySeed, dayCount),
+      dayMachineShapes,
+    )
+    expect(failures, report(daySeed, failures)).toEqual([])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    expect(declines.over(dayMachineDeclines), show(declines.counts())).toEqual([])
+    expect(counts.proved, show(counts)).toBeGreaterThan(dayCount / 2)
+    expect(counts.replayed, show(counts)).toBeGreaterThan(0)
+  }, 120_000)
+
   it(`holds each proved and refuted arm of Prove.machine to runs of the machine (seed ${seed}, ${count} machines)`, async () => {
     const { failures, counts, drawn, declines } = await sweepMachines(generateMachines(seed, count))
     expect(failures, report(seed, failures)).toEqual([])

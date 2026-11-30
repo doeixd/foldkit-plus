@@ -11,7 +11,8 @@
 import { inspect } from 'node:util'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Ord, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Null, Num, Ord, Sets, Transition, Verdict } from '@doeixd/metakit'
+import type { NoSupplied } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Prove from '@doeixd/metakit/prove'
@@ -26,7 +27,8 @@ import {
   type State,
 } from './support/generateTransitions.js'
 import { declined } from './support/declined.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { generateDayTransitions } from './support/generateDayTransitions.js'
+import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 import { under } from './support/witness.js'
 
 const seed = 20261130
@@ -40,7 +42,7 @@ const options: Prove.ProveOptions = { timeoutMs: 2_000 }
 const show = (value: unknown): string => inspect(value, { depth: 4 })
 
 /** Each admitted run of `g` whose step leaves a state the state Schema refuses. */
-const brokenRuns = (g: GeneratedTransition): ReadonlyArray<string> => {
+const brokenRuns = <S, I>(g: GeneratedTransition<S, I>): ReadonlyArray<string> => {
   const accepts = Schema.is(g.stateSchema)
   return g.runs.flatMap(([state, input]) => {
     const stepped = Transition.run(g.transition, state, input)
@@ -50,7 +52,10 @@ const brokenRuns = (g: GeneratedTransition): ReadonlyArray<string> => {
 }
 
 /** Why a witness of a `False` about `g` does not replay, or none where it does. */
-const unreplayed = (g: GeneratedTransition, witness: Readonly<Record<string, unknown>>) => {
+const unreplayed = <S, I>(
+  g: GeneratedTransition<S, I>,
+  witness: Readonly<Record<string, unknown>>,
+) => {
   const state = under(witness, 'state')
   const input = under(witness, 'input')
   if (!Schema.is(g.stateSchema)(state)) return Option.some(`its state ${show(state)} is refused`)
@@ -112,12 +117,12 @@ const constantProved = 150
 const constantTransitions = generateTransitions(constantSeed, constantCount, constantWriteOf)
 
 /**
- * Row 78's shapes the transitions draw. The generated state holds no list or
- * day and these readers write no SQL, so a list of lists, the calendar's ends,
- * a null container and the target's column names wait on a state with lists
- * and days (the solver's lists are drawn by `prove-invariant-conformance.test.ts`).
+ * Row 78's shapes the transitions above draw. Their state holds no list or
+ * day, so a list of lists, the calendar's ends, a null container and a
+ * literal read back are drawn by the day sweep below (`dayShapes`). These
+ * readers write no SQL, so the target's column names do not apply.
  */
-const transitionShapes = [
+const transitionShapes: ReadonlyArray<Shape> = [
   shapes.delimiterKey,
   shapes.controlText,
   shapes.pastSafeRange,
@@ -125,9 +130,38 @@ const transitionShapes = [
   shapes.schemaRule,
 ]
 
-/** What `sweep` drew of `transitionShapes`. */
-const shapesOf = (sweep: ReadonlyArray<GeneratedTransition>) => {
-  const drawn = shapeCounts(transitionShapes)
+/**
+ * Transitions over a day, a count of months, a list of lists and a list of
+ * texts that may be null (`generateDayTransitions`), drawn apart by
+ * `daySeed`: the shapes the state above cannot hold.
+ */
+const daySeed = 20261302
+const dayCount = 600
+const dayProved = 150
+const dayTransitions = generateDayTransitions(daySeed, dayCount)
+const dayShapes: ReadonlyArray<Shape> = [
+  shapes.listOfLists,
+  shapes.calendarEnds,
+  shapes.nullContainer,
+  shapes.refusedReadBack,
+  shapes.schemaRule,
+]
+/**
+ * Row 80's ceilings for them, measured on 2026-11-30, the same on Node 22 and
+ * 26. `unsupported`: a write into a list whose checks or elements' checks no
+ * goal says (a computed list, a length bound), or a `Time` step the checker's
+ * intervals cannot bound; `unnamed`, as above.
+ */
+const dayCheckerDeclines = { unsupported: 102, unnamed: 4 }
+const dayProverDeclines = { ...notTime, unsupported: 23, unnamed: 1 }
+const dayProverBehindChecker = { ...notTime }
+
+/** What `sweep` drew of the shapes that apply. */
+const shapesOf = <S, I>(
+  sweep: ReadonlyArray<GeneratedTransition<S, I>>,
+  applies: ReadonlyArray<Shape> = transitionShapes,
+) => {
+  const drawn = shapeCounts(applies)
   for (const g of sweep) drawn.drew(...g.shapes)
   return drawn
 }
@@ -136,7 +170,7 @@ const shapesOf = (sweep: ReadonlyArray<GeneratedTransition>) => {
  * Each `True` of the checker about `sweep` whose step breaks the Schema, with
  * the counts, and each transition with such a step it left `Unknown` (row 80).
  */
-const checkSweep = (sweep: ReadonlyArray<GeneratedTransition>) => {
+const checkSweep = <S, I>(sweep: ReadonlyArray<GeneratedTransition<S, I>>) => {
   const failures: Array<string> = []
   const declines = declined()
   let trues = 0
@@ -158,7 +192,7 @@ const checkSweep = (sweep: ReadonlyArray<GeneratedTransition>) => {
  * each witness that does not replay; each transition with such a step it left
  * `Unknown`, and each the checker proves and it left `Unknown` (row 80).
  */
-const proveSweep = async (sweep: ReadonlyArray<GeneratedTransition>) => {
+const proveSweep = async <S, I>(sweep: ReadonlyArray<GeneratedTransition<S, I>>) => {
   const failures: Array<string> = []
   const declines = declined()
   const behindChecker = declined()
@@ -237,6 +271,25 @@ describe('transition conformance', () => {
     // leave more of these steps Unknown, so fewer are refuted (14 of 150, from more than 15);
     // the ceiling above holds the steps that moved, which a floor here did not.
     expect(replayed).toBeGreaterThan(constantProved / 15)
+  }, 120_000)
+
+  it(`holds the checker and the prover to the step over days, lists of lists and null lists (seed ${daySeed}, ${dayCount} transitions)`, async () => {
+    const drawn = shapesOf(dayTransitions, dayShapes)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    const checked = checkSweep(dayTransitions)
+    expect(checked.failures, report(daySeed, 'Abstract.checkTransition', checked.failures)).toEqual(
+      [],
+    )
+    expect(checked.declines.over(dayCheckerDeclines), show(checked.declines.counts())).toEqual([])
+    expect(checked.trues).toBeGreaterThan(dayCount / 10)
+    const sweep = dayTransitions.slice(0, dayProved)
+    expect(shapesOf(sweep, dayShapes).missing()).toEqual([])
+    const { failures, trues, replayed, declines, behindChecker } = await proveSweep(sweep)
+    expect(failures, report(daySeed, 'Prove.transition', failures)).toEqual([])
+    expect(declines.over(dayProverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.over(dayProverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(trues).toBeGreaterThan(dayProved / 10)
+    expect(replayed).toBeGreaterThan(0)
   }, 120_000)
 
   it(`holds an opaque step to its body where the body keeps, sets or deletes the optional key (seed ${opaqueSeed}, ${opaqueCount} transitions)`, () => {
@@ -472,6 +525,45 @@ describe('the sweep found', () => {
     ]) {
       expect(verdict._tag).toBe('Unknown')
     }
+  }, 30_000)
+
+  it('Prove.transition asks what a list field checks of the element a write puts in', async () => {
+    // Found on seed 20261302: `grid := append(grid, [11])` was proved to fit Array(Array(Int 0..10)).
+    const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))
+    const verdictOf = async <S, I>(
+      state: Schema.Codec<S>,
+      input: Schema.Codec<I>,
+      write: (
+        $: Transition.TransitionPaths<S, I, NoSupplied>,
+      ) => Transition.WriteEquation<S, I, unknown, NoSupplied>,
+    ) =>
+      (
+        await Effect.runPromise(
+          Prove.transition(
+            state,
+            Transition.make({ state, input, apply: $ => [write($)] }),
+            options,
+          ),
+        )
+      )._tag
+    const Grid = Schema.Struct({ g: Schema.Array(Schema.Array(Small)) })
+    const Ints = Schema.Struct({ g: Schema.Array(Schema.Int) })
+    const Shorts = Schema.Struct({ g: Schema.Array(Schema.String.check(Schema.isMaxLength(2))) })
+    const None = Schema.Struct({})
+    const Fraction = Schema.Struct({ i: Schema.Finite })
+    expect(await verdictOf(Grid, None, $ => Transition.append($.state.g, [11]))).toBe('False')
+    expect(await verdictOf(Grid, None, $ => Transition.append($.state.g, [10]))).toBe('True')
+    expect(
+      await verdictOf(Shorts, None, $ => Transition.set($.state.g, Sets.include($.state.g, 'abc'))),
+    ).toBe('False')
+    expect(
+      await verdictOf(Ints, Fraction, $ =>
+        Transition.set($.state.g, Sets.include($.state.g, $.input.i)),
+      ),
+    ).toBe('Unknown')
+    expect(
+      await verdictOf(Ints, None, $ => Transition.set($.state.g, Sets.include($.state.g, 1))),
+    ).toBe('True')
   }, 30_000)
 
   it("Prove.transition's witness replays: it holds a union field and leaves out an absent key", async () => {

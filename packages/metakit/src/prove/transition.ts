@@ -56,6 +56,81 @@ const textFits = (checks: TextChecks, value: Node.Node): ReadonlyArray<Node.Node
 }
 
 /**
+ * Whether `ast` admits every value of its type: no check and no literal at
+ * any depth, so a written value of the type fits it whatever it holds.
+ */
+const admitsEveryValue = (ast: SchemaAST.AST): boolean => {
+  if ((ast.checks ?? []).length > 0) return false
+  if (SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast)) return true
+  if (SchemaAST.isString(ast) || SchemaAST.isNumber(ast) || SchemaAST.isBoolean(ast)) return true
+  if (SchemaAST.isUnion(ast)) return ast.types.every(admitsEveryValue)
+  if (SchemaAST.isArrays(ast)) return [...ast.elements, ...ast.rest].every(admitsEveryValue)
+  return false
+}
+
+/**
+ * What a list Schema with a check at some depth (`admitsEveryValue` false)
+ * asks of a written value, as goals: the solver models a list by its count
+ * and members, never by what its elements' Schema checks. A literal is asked
+ * of the Schema; a copy of a field of the same Schema fits; an element put
+ * in by `append` or `include` is asked what that element's own field would
+ * be, and taken out by `exclude` asks nothing, each over a list that fits and
+ * with no check on the list itself. Any other write leaves the proof undecided.
+ */
+const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> => {
+  const undecided = () =>
+    new Unsupported(
+      'a write into a list whose checks or elements’ checks the solver does not model',
+    )
+  const [list] = present(ast)
+  if (list === undefined || !SchemaAST.isArrays(list)) throw undecided()
+  return Node.$match(value, {
+    Lit: ({ value: written }) => [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))],
+    Path: path => {
+      if (shape.paths.get(readName(path))?.ast === ast) return []
+      throw undecided()
+    },
+    Call: ({ op, args }) => {
+      const [base, element] = args
+      const added = op.id === 'arr.append' || op.id === 'arr.include'
+      if (
+        (!added && op.id !== 'arr.exclude') ||
+        base === undefined ||
+        element === undefined ||
+        (list.checks ?? []).length > 0 ||
+        list.elements.length > 0 ||
+        list.rest.length !== 1
+      ) {
+        throw undecided()
+      }
+      const kept = listFits(ast, base, shape)
+      if (!added) return kept
+      const elementAst = list.rest[0]!
+      const elementInfo = shapeOf([[[], Schema.make(elementAst)]]).paths.get(Path.format([]))!
+      // As for a union's member: a scalar's goals say its bounds, not that it is an integer or finite.
+      const said =
+        present(elementAst).some(SchemaAST.isArrays) ||
+        (elementInfo.literals.length > 0 && elementInfo.sort !== 'other') ||
+        Option.exists(writtenKind(element, shape), kind => sayable(elementAst, kind, element))
+      if (!said) throw undecided()
+      return [...kept, ...writtenFits(elementInfo, element, shape)]
+    },
+    If: () => {
+      throw undecided()
+    },
+    Match: () => {
+      throw undecided()
+    },
+    Opaque: () => {
+      throw undecided()
+    },
+    Rows: () => {
+      throw undecided()
+    },
+  })
+}
+
+/**
  * What the state Schema asks of a written field beyond its rules: a field
  * that may not be null is not, and a bound or a set of literals declared
  * inside `NullOr` or `optional` (which no rule reads) holds of what is written.
@@ -66,6 +141,11 @@ export const writtenFits = (
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
   const isNull = call(isNullOp, value)
+  if (present(info.ast).some(SchemaAST.isArrays) && !admitsEveryValue(info.ast)) {
+    const goals = listFits(info.ast, value, shape)
+    if (info.flags.length > 0) return goals.map(goal => call(orOp, isNull, goal))
+    return mayBeNull(value, shape) ? [call(notOp, isNull), ...goals] : goals
+  }
   const bound = (op: Node.Op, limit: Option.Option<number>): ReadonlyArray<Node.Node> =>
     Option.match(limit, { onNone: () => [], onSome: at => [call(op, value, lit(at))] })
   const fits = [

@@ -21,8 +21,6 @@ import {
   sameValue,
   type GeneratedArm,
   type GeneratedMachine,
-  type Input,
-  type State,
 } from './support/generateTransitions.js'
 import {
   generateListMachines,
@@ -34,7 +32,8 @@ import {
   type ListState,
   type Shape,
 } from './support/generatePairMachines.js'
-import { shapeCounts, shapes as row78 } from './support/shapes.js'
+import { generateDayMachines } from './support/generateDayTransitions.js'
+import { shapeCounts, shapes as row78, type Shape as Row78Shape } from './support/shapes.js'
 
 const seed = 20261204
 const count = 400
@@ -44,11 +43,11 @@ const inputsPerState = 2
 
 const show = (value: unknown): string => inspect(value, { depth: 4 })
 
-const report = (reader: string, failures: ReadonlyArray<string>): string =>
-  `seed ${seed}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
+const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
+  `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
 
 /** What running `steps` in order leaves: the state, and the steps refused, as a sorted list. */
-const outcome = (state: State, steps: ReadonlyArray<readonly [GeneratedArm, Input]>) => {
+const outcome = <S, I>(state: S, steps: ReadonlyArray<readonly [GeneratedArm<S, I>, I]>) => {
   let at = state
   const refused: Array<string> = []
   for (const [arm, input] of steps) {
@@ -60,7 +59,7 @@ const outcome = (state: State, steps: ReadonlyArray<readonly [GeneratedArm, Inpu
 }
 
 /** The sampled states, and an input of each arm per state, drawn by the machine's own seed. */
-const samples = (g: GeneratedMachine, a: GeneratedArm, b: GeneratedArm) => {
+const samples = <S, I>(g: GeneratedMachine<S, I>, a: GeneratedArm<S, I>, b: GeneratedArm<S, I>) => {
   const { pick } = randomOf(seed + g.index)
   return Array.from({ length: Math.min(statesPerClaim, g.states.length) }, () =>
     pick(g.states),
@@ -70,7 +69,11 @@ const samples = (g: GeneratedMachine, a: GeneratedArm, b: GeneratedArm) => {
 }
 
 /** Where `a` then `b` and `b` then `a` differ, or nothing. */
-const orderShows = (g: GeneratedMachine, a: GeneratedArm, b: GeneratedArm) =>
+const orderShows = <S, I>(
+  g: GeneratedMachine<S, I>,
+  a: GeneratedArm<S, I>,
+  b: GeneratedArm<S, I>,
+) =>
   samples(g, a, b).flatMap(([state, inputA, inputB]) => {
     const forward = outcome(state, [
       [a, inputA],
@@ -90,36 +93,113 @@ const orderShows = (g: GeneratedMachine, a: GeneratedArm, b: GeneratedArm) =>
 
 const machines = generateMachines(seed, count)
 
+/**
+ * Row 78's shapes the machines draw; the day machines below draw a list of
+ * lists, the calendar's ends, a null container and a literal read back (and
+ * the list machines that literal again). The pair readers write no SQL, so
+ * the target's column names do not apply.
+ */
+const pairShapes: ReadonlyArray<Row78Shape> = [
+  row78.delimiterKey,
+  row78.controlText,
+  row78.pastSafeRange,
+  row78.untakenBranch,
+  row78.schemaRule,
+]
+
+/** Machines over a day, a count of months, a list of lists and a list that may be null, drawn apart by `daySeed`. */
+const daySeed = 20261305
+const dayCount = 200
+const dayMachines = generateDayMachines(daySeed, dayCount)
+const dayPairShapes: ReadonlyArray<Row78Shape> = [
+  row78.listOfLists,
+  row78.calendarEnds,
+  row78.nullContainer,
+  row78.refusedReadBack,
+  row78.schemaRule,
+]
+
+/** Each True of `commutes`, and each pair `pairs` leaves out, that both orders contradict, with the counts. */
+const commuteSweep = <S, I>(sweep: ReadonlyArray<GeneratedMachine<S, I>>) => {
+  const failures: Array<string> = []
+  const counts = { trues: 0, meeting: 0, omitted: 0, unknown: 0 }
+  for (const g of sweep) {
+    const listed = new Map(Pairs.pairs(g.machine).map(pair => [pair.name, pair.verdict]))
+    g.arms.forEach((a, n) => {
+      for (const b of g.arms.slice(n)) {
+        const verdict = Pairs.commutes(a.transition, b.transition)
+        const inList = listed.get(`${a.tag}/${b.tag}`) ?? listed.get(`${b.tag}/${a.tag}`)
+        const omitted = inList === undefined
+        if (omitted) counts.omitted++
+        if (!Verdict.isTrue(verdict)) counts.unknown++
+        if (!Verdict.isTrue(verdict) && !omitted) continue
+        if (Verdict.isTrue(verdict)) {
+          counts.trues++
+          const written = (arm: GeneratedArm<S, I>) =>
+            arm.transition.writes.map(w => w.target.join('.'))
+          if (written(a).some(target => written(b).includes(target))) counts.meeting++
+        }
+        const shown = orderShows(g, a, b)
+        if (shown.length > 0) {
+          const claim = omitted ? 'Pairs.pairs leaves it out' : 'True'
+          failures.push(`${g.label}\n${a.tag}/${b.tag}: ${claim}, yet ${shown[0]}`)
+        }
+      }
+    })
+  }
+  return { failures, counts }
+}
+
+/** Each True of `idempotent` a second run contradicts, with the counts. */
+const idempotentSweep = <S, I>(sweep: ReadonlyArray<GeneratedMachine<S, I>>) => {
+  const failures: Array<string> = []
+  let trues = 0
+  let runs = 0
+  for (const g of sweep) {
+    for (const arm of g.arms) {
+      if (!Verdict.isTrue(Pairs.idempotent(arm.transition))) continue
+      trues++
+      for (const [state, input] of samples(g, arm, arm)) {
+        const once = Transition.step(arm.transition, state, input)
+        if (Result.isFailure(once)) continue
+        runs++
+        const twice = Transition.step(arm.transition, once.success.state, input)
+        const why = Result.match(twice, {
+          onFailure: refused => [`the second run is refused: ${show(refused.why)}`],
+          onSuccess: ({ state: after }) =>
+            sameValue(after, once.success.state)
+              ? []
+              : [`once gives ${show(once.success.state)}, twice ${show(after)}`],
+        })
+        if (why.length > 0) {
+          failures.push(
+            `${g.label}\n${arm.tag} True, yet from ${show(state)} with ${show(input)} ${why[0]}`,
+          )
+          break
+        }
+      }
+    }
+  }
+  return { failures, trues, runs }
+}
+
+/** What `sweep` drew of `applies`. */
+const pairShapesOf = <S, I>(
+  sweep: ReadonlyArray<GeneratedMachine<S, I>>,
+  applies: ReadonlyArray<Row78Shape>,
+) => {
+  const drawn = shapeCounts(applies)
+  for (const g of sweep) drawn.drew(...g.shapes)
+  return drawn
+}
+
 // Each sweep takes seconds alone, more beside other files.
 describe('pair conformance', { timeout: 60_000 }, () => {
   it(`holds each True of Pairs.commutes, and each pair Pairs.pairs leaves out, to both orders (seed ${seed}, ${count} machines)`, () => {
-    const failures: Array<string> = []
-    const counts = { trues: 0, meeting: 0, omitted: 0, unknown: 0 }
-    for (const g of machines) {
-      const listed = new Map(Pairs.pairs(g.machine).map(pair => [pair.name, pair.verdict]))
-      g.arms.forEach((a, n) => {
-        for (const b of g.arms.slice(n)) {
-          const verdict = Pairs.commutes(a.transition, b.transition)
-          const inList = listed.get(`${a.tag}/${b.tag}`) ?? listed.get(`${b.tag}/${a.tag}`)
-          const omitted = inList === undefined
-          if (omitted) counts.omitted++
-          if (!Verdict.isTrue(verdict)) counts.unknown++
-          if (!Verdict.isTrue(verdict) && !omitted) continue
-          if (Verdict.isTrue(verdict)) {
-            counts.trues++
-            const written = (arm: GeneratedArm) =>
-              arm.transition.writes.map(w => w.target.join('.'))
-            if (written(a).some(target => written(b).includes(target))) counts.meeting++
-          }
-          const shown = orderShows(g, a, b)
-          if (shown.length > 0) {
-            const claim = omitted ? 'Pairs.pairs leaves it out' : 'True'
-            failures.push(`${g.label}\n${a.tag}/${b.tag}: ${claim}, yet ${shown[0]}`)
-          }
-        }
-      })
-    }
-    expect(failures, report('Pairs.commutes', failures)).toEqual([])
+    const drawn = pairShapesOf(machines, pairShapes)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    const { failures, counts } = commuteSweep(machines)
+    expect(failures, report(seed, 'Pairs.commutes', failures)).toEqual([])
     // The sweep shows something only where the reader answered, and the write rules only where two writes meet.
     expect(counts.trues, show(counts)).toBeGreaterThan(count)
     expect(counts.meeting, show(counts)).toBeGreaterThan(count / 20)
@@ -128,37 +208,21 @@ describe('pair conformance', { timeout: 60_000 }, () => {
   })
 
   it(`holds each True of Pairs.idempotent to a second run (seed ${seed}, ${count} machines)`, () => {
-    const failures: Array<string> = []
-    let trues = 0
-    let runs = 0
-    for (const g of machines) {
-      for (const arm of g.arms) {
-        if (!Verdict.isTrue(Pairs.idempotent(arm.transition))) continue
-        trues++
-        for (const [state, input] of samples(g, arm, arm)) {
-          const once = Transition.step(arm.transition, state, input)
-          if (Result.isFailure(once)) continue
-          runs++
-          const twice = Transition.step(arm.transition, once.success.state, input)
-          const why = Result.match(twice, {
-            onFailure: refused => [`the second run is refused: ${show(refused.why)}`],
-            onSuccess: ({ state: after }) =>
-              sameValue(after, once.success.state)
-                ? []
-                : [`once gives ${show(once.success.state)}, twice ${show(after)}`],
-          })
-          if (why.length > 0) {
-            failures.push(
-              `${g.label}\n${arm.tag} True, yet from ${show(state)} with ${show(input)} ${why[0]}`,
-            )
-            break
-          }
-        }
-      }
-    }
-    expect(failures, report('Pairs.idempotent', failures)).toEqual([])
+    const { failures, trues, runs } = idempotentSweep(machines)
+    expect(failures, report(seed, 'Pairs.idempotent', failures)).toEqual([])
     expect(trues).toBeGreaterThan(count / 2)
     expect(runs).toBeGreaterThan(trues * 4)
+  })
+
+  it(`holds Pairs.commutes and Pairs.idempotent to runs over days, lists of lists and null lists (seed ${daySeed}, ${dayCount} machines)`, () => {
+    const drawn = pairShapesOf(dayMachines, dayPairShapes)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    const commuting = commuteSweep(dayMachines)
+    expect(commuting.failures, report(daySeed, 'Pairs.commutes', commuting.failures)).toEqual([])
+    expect(commuting.counts.trues, show(commuting.counts)).toBeGreaterThan(dayCount / 2)
+    const twice = idempotentSweep(dayMachines)
+    expect(twice.failures, report(daySeed, 'Pairs.idempotent', twice.failures)).toEqual([])
+    expect(twice.trues).toBeGreaterThan(dayCount / 4)
   })
 })
 
@@ -241,7 +305,7 @@ describe('pair conformance over a list keyed by an Option field', { timeout: 60_
         }
       }
     }
-    expect(failures, report('Pairs over an Option-keyed list', failures)).toEqual([])
+    expect(failures, report(seed, 'Pairs over an Option-keyed list', failures)).toEqual([])
     // The sweep shows something only where move changed a list.
     expect(moved).toBeGreaterThan(lists / 4)
   })
@@ -335,7 +399,7 @@ describe('pair conformance over list writes, combine and Machine.each', { timeou
         }
       })
     }
-    expect(failures, report('Pairs.commutes over list writes', failures)).toEqual([])
+    expect(failures, report(seed, 'Pairs.commutes over list writes', failures)).toEqual([])
     // Each shape is called commuting somewhere and not somewhere, and the write rules decide where two writes meet.
     expect(everyShapeBothWays(counts), show(counts)).toEqual([])
     expect(meeting, show(counts)).toBeGreaterThan(listCount / 4)
@@ -370,7 +434,7 @@ describe('pair conformance over list writes, combine and Machine.each', { timeou
         }
       }
     }
-    expect(failures, report('Pairs.idempotent over list writes', failures)).toEqual([])
+    expect(failures, report(seed, 'Pairs.idempotent over list writes', failures)).toEqual([])
     // Row 78's shapes the list machines draw; the others wait on a pair sweep that draws them.
     const drawn = shapeCounts([row78.refusedReadBack])
     for (const g of listMachines) drawn.drew(...g.row78)

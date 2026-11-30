@@ -179,6 +179,80 @@ export default [
     ],
     tests: [test('transition-conformance')],
   },
+  {
+    name: 'the day transitions write no literal read back',
+    edits: [
+      {
+        file: './support/generateDayTransitions.ts',
+        find: "Expr.lit(pick([...readBack, 'ab', 'abc', 'c']))",
+        replace: "Expr.lit(pick(['ab', 'abc', 'c']))",
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
+  {
+    name: 'the day states hold no null list',
+    edits: [
+      {
+        file: './support/generateDayTransitions.ts',
+        find: "  xs: [null, [], ['a'],",
+        replace: "  xs: [[], ['a'],",
+      },
+    ],
+    tests: [
+      test('transition-conformance'),
+      test('guard-conformance'),
+      test('machine-conformance'),
+      test('pairs-conformance'),
+    ],
+  },
+  {
+    name: 'the day guards count no null container',
+    edits: [
+      {
+        file: './guard-conformance.test.ts',
+        find: '    for (const g of sweep) drawn.drew(...g.guardShapes)',
+        replace:
+          '    for (const g of sweep) drawn.drew(...[...g.guardShapes].filter(shape => shape !== shapes.nullContainer))',
+      },
+    ],
+    tests: [test('guard-conformance')],
+  },
+  {
+    name: 'the pair sweeps count no branch untaken under a null condition',
+    edits: [
+      {
+        file: './pairs-conformance.test.ts',
+        find: '  for (const g of sweep) drawn.drew(...g.shapes)',
+        replace:
+          '  for (const g of sweep) drawn.drew(...[...g.shapes].filter(shape => shape !== row78.untakenBranch))',
+      },
+    ],
+    tests: [test('pairs-conformance')],
+  },
+  // Found by the day sweep (seed 20261302): `grid := append(grid, [11])` into Array(Array(Int 0..10)).
+  {
+    name: 'the solver asks nothing of a list field’s elements',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: 'if (present(info.ast).some(SchemaAST.isArrays) && !admitsEveryValue(info.ast)) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
+  {
+    name: 'the solver says an element fits an integer list without its integer check',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '      if (!said) throw undecided()\n',
+        replace: '',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
   // The review of Pairs found it (cc0bd1e92 fixed it); the pair sweep now draws its shape.
   {
     name: 'steady trusts a literal set evaluation refuses to read back (the pair sweep)',

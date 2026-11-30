@@ -31,6 +31,17 @@ export default [
     tests: [test('transition-conformance')],
   },
   {
+    name: 'the prover leaves a literal written into a checked list Unknown',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '    Lit: ({ value: written }) => [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))],',
+        replace: '    Lit: () => {\n      throw undecided()\n    },',
+      },
+    ],
+    tests: [test('transition-conformance'), test('machine-conformance')],
+  },
+  {
     name: 'Prove.fn gives up on a function a Schema check refutes, where another result has a gap',
     edits: [
       {

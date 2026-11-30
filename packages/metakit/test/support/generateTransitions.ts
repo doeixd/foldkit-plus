@@ -475,15 +475,15 @@ export const constantWriteOf: WriteOf = (random, $, target, depth) => {
   }
 }
 
-export interface GeneratedTransition {
+export interface GeneratedTransition<S = State, I = Input> {
   readonly index: number
-  readonly stateSchema: Schema.Codec<State>
-  readonly inputSchema: Schema.Codec<Input>
-  readonly transition: Transition.Transition<State, Input, never, NoSupplied>
+  readonly stateSchema: Schema.Codec<S>
+  readonly inputSchema: Schema.Codec<I>
+  readonly transition: Transition.Transition<S, I, never, NoSupplied>
   /** The Schemas, the guard and the writes, for a diagnostic. */
   readonly label: string
   /** Admitted states and inputs: every admitted value of each field, the rest drawn. */
-  readonly runs: ReadonlyArray<readonly [State, Input]>
+  readonly runs: ReadonlyArray<readonly [S, I]>
   /** The shapes of row 78 it drew. */
   readonly shapes: ReadonlySet<Shape>
   /** The shapes its guard drew, the part `Transition.can` reads. */
@@ -733,33 +733,33 @@ export const sameValue = (x: unknown, y: unknown): boolean => {
   )
 }
 
-export interface GeneratedArm {
+export interface GeneratedArm<S = State, I = Input> {
   readonly tag: string
-  readonly transition: Transition.Transition<State, Input, never, NoSupplied>
-  readonly inputSchema: Schema.Codec<Input>
+  readonly transition: Transition.Transition<S, I, never, NoSupplied>
+  readonly inputSchema: Schema.Codec<I>
   /** Inputs the input Schema admits. */
-  readonly inputs: ReadonlyArray<Input>
+  readonly inputs: ReadonlyArray<I>
 }
 
-const machineOf = (
-  state: Schema.Codec<State>,
-  transitions: Readonly<Record<string, Transition.Transition<State, Input, never, NoSupplied>>>,
-  start: Option.Option<State>,
+export const machineOf = <S, I>(
+  state: Schema.Codec<S>,
+  transitions: Readonly<Record<string, Transition.Transition<S, I, never, NoSupplied>>>,
+  start: Option.Option<S>,
 ) =>
   Option.match(start, {
     onNone: () => Machine.make({ state, transitions }),
     onSome: value => Machine.make({ state, transitions, start: value }),
   })
 
-export interface GeneratedMachine {
+export interface GeneratedMachine<S = State, I = Input> {
   readonly index: number
-  readonly stateSchema: Schema.Codec<State>
-  readonly machine: ReturnType<typeof machineOf>
-  readonly arms: ReadonlyArray<GeneratedArm>
+  readonly stateSchema: Schema.Codec<S>
+  readonly machine: ReturnType<typeof machineOf<S, I>>
+  readonly arms: ReadonlyArray<GeneratedArm<S, I>>
   /** The Schemas, and each arm's guard and writes, for a diagnostic. */
   readonly label: string
   /** States the state Schema admits: every admitted value of each field, the rest drawn. */
-  readonly states: ReadonlyArray<State>
+  readonly states: ReadonlyArray<S>
   /** The shapes of row 78 it drew. */
   readonly shapes: ReadonlySet<Shape>
 }

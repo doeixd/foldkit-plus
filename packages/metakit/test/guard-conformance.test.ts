@@ -14,12 +14,8 @@ import { Option, Result } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
-import {
-  generateTransitions,
-  type GeneratedTransition,
-  type Input,
-  type State,
-} from './support/generateTransitions.js'
+import { generateDayTransitions } from './support/generateDayTransitions.js'
+import { generateTransitions, type GeneratedTransition } from './support/generateTransitions.js'
 import { declined } from './support/declined.js'
 import { shapeCounts, shapes } from './support/shapes.js'
 
@@ -35,18 +31,18 @@ const spread = <A>(all: ReadonlyArray<A>, cap: number): ReadonlyArray<A> =>
     ? all
     : Array.from({ length: cap }, (_, n) => all[Math.floor((n * all.length) / cap)]!)
 
-const inputsOf = (g: GeneratedTransition) =>
+const inputsOf = <S, I>(g: GeneratedTransition<S, I>) =>
   spread([...new Set(g.runs.map(([, input]) => input))], inputsPer)
 
 const show = (value: unknown): string => inspect(value, { depth: 4 })
 
-const report = (reader: string, failures: ReadonlyArray<string>): string =>
-  `seed ${seed}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
+const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
+  `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
 
 type Guarded = 'holds' | 'false' | 'refused'
 
 /** What the step does at its guard: it passes it (whatever the writes do), or is refused there. */
-const atGuard = (g: GeneratedTransition, state: State, input: Input): Guarded =>
+const atGuard = <S, I>(g: GeneratedTransition<S, I>, state: S, input: I): Guarded =>
   Result.match(Transition.step(g.transition, state, input), {
     onSuccess: () => 'holds',
     onFailure: ({ why }) =>
@@ -79,11 +75,10 @@ const transitions = generateTransitions(seed, count)
 const canDeclines = { 'missing-env': 74 }
 
 /**
- * Row 78's shapes the guards draw. `can` reads the guard alone: no list, day or
- * SQL column is in a guard the generator draws, so a list of lists, the
- * calendar's ends, a null container and the target's column names wait on a
- * guard over lists and days; a value breaking a Schema's rule is a write's, which
- * `can` does not read.
+ * Row 78's shapes the guards draw; the day guards below draw a list of lists,
+ * the calendar's ends and a null container. `can` reads the guard alone, so a
+ * value breaking a Schema's rule and a literal read back, which are a write's,
+ * do not apply; it writes no SQL, so the target's column names do not either.
  */
 const guardShapes = [
   shapes.delimiterKey,
@@ -92,8 +87,97 @@ const guardShapes = [
   shapes.untakenBranch,
 ]
 
+/** What `can` answers about one run: over the whole environment, the state alone, and the state with one field unknown. */
+interface Asked {
+  readonly whole: Verdict.Verdict<unknown>
+  readonly alone: Verdict.Verdict<unknown>
+  readonly withoutOne: Verdict.Verdict<unknown>
+}
+
+/**
+ * Each answer of `can` about `sweep` that the step contradicts, with the
+ * counts, and each guard false or refused on the whole environment that
+ * `can` left `Unknown` (row 80). `ask` builds the partial environments where
+ * the state's type is known.
+ */
+const canSweep = <S, I>(
+  sweep: ReadonlyArray<GeneratedTransition<S, I>>,
+  dropped: string,
+  ask: (transition: GeneratedTransition<S, I>['transition'], state: S, input: I) => Asked,
+) => {
+  const failures: Array<string> = []
+  const counts = { holds: 0, false: 0, refused: 0, stateOnly: 0, fieldUnknown: 0 }
+  const declines = declined()
+  for (const g of sweep) {
+    const inputs = inputsOf(g)
+    const disagree = (
+      asked: string,
+      verdict: Verdict.Verdict<unknown>,
+      envs: ReadonlyArray<readonly [S, I]>,
+    ) =>
+      Option.match(claimed(verdict), {
+        onNone: () => false,
+        onSome: claim => {
+          const wrong = envs.find(([state, input]) => atGuard(g, state, input) !== claim)
+          if (wrong === undefined) return true
+          const [state, input] = wrong
+          failures.push(
+            `${g.label}\nasked ${asked}, can answers ${claim}, yet from ${show(state)} with ${show(input)} the step's guard ${atGuard(g, state, input)}`,
+          )
+          return true
+        },
+      })
+    for (const [state, input] of spread(g.runs, runsPer)) {
+      const { whole, alone, withoutOne } = ask(g.transition, state, input)
+      Option.match(claimed(whole), {
+        onNone: () => {
+          if (atGuard(g, state, input) !== 'holds') declines.saw(whole, g.label)
+        },
+        onSome: claim => counts[claim]++,
+      })
+      disagree('the whole environment', whole, [[state, input]])
+      const each = inputs.map(other => [state, other] as const)
+      if (disagree('the state alone', alone, each)) counts.stateOnly++
+      if (disagree(`the state without ${dropped}`, withoutOne, [[state, input]])) {
+        counts.fieldUnknown++
+      }
+    }
+  }
+  return { failures, counts, declines }
+}
+
+/**
+ * Guards over a day, a count of months, a list of lists and a list of texts
+ * that may be null (`generateDayTransitions`), drawn apart by `daySeed`.
+ */
+const daySeed = 20261303
+const dayCount = 400
+const dayGuardShapes = [shapes.listOfLists, shapes.calendarEnds, shapes.nullContainer]
+/** Row 80's ceiling for them: none left `Unknown`, measured on 2026-11-30 (no optional key here). */
+const dayCanDeclines = {}
+
 // Each sweep takes seconds alone, more beside other files.
 describe('guard conformance', { timeout: 60_000 }, () => {
+  it(`holds each answer of Transition.can to the step over days and lists (seed ${daySeed}, ${dayCount} transitions)`, () => {
+    const sweep = generateDayTransitions(daySeed, dayCount)
+    const drawn = shapeCounts(dayGuardShapes)
+    for (const g of sweep) drawn.drew(...g.guardShapes)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    const { failures, counts, declines } = canSweep(sweep, 'n', (transition, state, input) => {
+      const { n: _, ...unknown } = state
+      return {
+        whole: Transition.can(transition, { state, input }),
+        alone: Transition.can(transition, { state }),
+        withoutOne: Transition.can(transition, { state: unknown, input }),
+      }
+    })
+    expect(failures, report(daySeed, 'Transition.can', failures)).toEqual([])
+    expect(declines.over(dayCanDeclines), show(declines.counts())).toEqual([])
+    expect(counts.holds, show(counts)).toBeGreaterThan(dayCount)
+    expect(counts.false, show(counts)).toBeGreaterThan(dayCount)
+    expect(counts.refused, show(counts)).toBeGreaterThan(0)
+  })
+
   it(`draws row 78's shapes into the guards (seed ${seed})`, () => {
     const drawn = shapeCounts(guardShapes)
     for (const g of transitions) drawn.drew(...g.guardShapes)
@@ -101,59 +185,19 @@ describe('guard conformance', { timeout: 60_000 }, () => {
   })
 
   it(`holds each answer of Transition.can to the step (seed ${seed}, ${count} transitions)`, () => {
-    const failures: Array<string> = []
-    const counts = { holds: 0, false: 0, refused: 0, stateOnly: 0, fieldUnknown: 0 }
-    // Row 80: guards false or refused on the whole environment that `can` left `Unknown`.
-    const declines = declined()
-    for (const g of transitions) {
-      const inputs = inputsOf(g)
-      const disagree = (
-        asked: string,
-        verdict: Verdict.Verdict<unknown>,
-        envs: ReadonlyArray<readonly [State, Input]>,
-      ) =>
-        Option.match(claimed(verdict), {
-          onNone: () => false,
-          onSome: claim => {
-            const wrong = envs.find(([state, input]) => atGuard(g, state, input) !== claim)
-            if (wrong === undefined) return true
-            const [state, input] = wrong
-            failures.push(
-              `${g.label}\nasked ${asked}, can answers ${claim}, yet from ${show(state)} with ${show(input)} the step's guard ${atGuard(g, state, input)}`,
-            )
-            return true
-          },
-        })
-      for (const [state, input] of spread(g.runs, runsPer)) {
-        const whole = Transition.can(g.transition, { state, input })
-        Option.match(claimed(whole), {
-          onNone: () => {
-            if (atGuard(g, state, input) !== 'holds') declines.saw(whole, g.label)
-          },
-          onSome: claim => counts[claim]++,
-        })
-        disagree('the whole environment', whole, [[state, input]])
-        const alone = Transition.can(g.transition, { state })
-        if (
-          disagree(
-            'the state alone',
-            alone,
-            inputs.map(each => [state, each] as const),
-          )
-        ) {
-          counts.stateOnly++
-        }
+    const { failures, counts, declines } = canSweep(
+      transitions,
+      'n0',
+      (transition, state, input) => {
         const { n0: _, ...unknown } = state
-        const withoutN0 = Transition.can(g.transition, {
-          state: unknown,
-          input,
-        })
-        if (disagree('the state without n0', withoutN0, [[state, input]])) {
-          counts.fieldUnknown++
+        return {
+          whole: Transition.can(transition, { state, input }),
+          alone: Transition.can(transition, { state }),
+          withoutOne: Transition.can(transition, { state: unknown, input }),
         }
-      }
-    }
-    expect(failures, report('Transition.can', failures)).toEqual([])
+      },
+    )
+    expect(failures, report(seed, 'Transition.can', failures)).toEqual([])
     expect(declines.over(canDeclines), show(declines.counts())).toEqual([])
     expect(counts.holds, show(counts)).toBeGreaterThan(count)
     expect(counts.false, show(counts)).toBeGreaterThan(count)
@@ -177,7 +221,8 @@ describe('guard conformance', { timeout: 60_000 }, () => {
         for (const [name, tags, allowed] of lists) {
           if (!tags.includes('Step')) continue
           counts[name]++
-          const fits = (input: Input) => allowed.some(each => each === atGuard(g, state, input))
+          const fits = (input: (typeof inputs)[number]) =>
+            allowed.some(each => each === atGuard(g, state, input))
           const wrong = inputs.find(input => !fits(input))
           if (wrong !== undefined) {
             failures.push(
@@ -187,7 +232,7 @@ describe('guard conformance', { timeout: 60_000 }, () => {
         }
       }
     }
-    expect(failures, report('Machine.affordances', failures)).toEqual([])
+    expect(failures, report(seed, 'Machine.affordances', failures)).toEqual([])
     expect(counts.available, show(counts)).toBeGreaterThan(count)
     expect(counts.disabled, show(counts)).toBeGreaterThan(count)
   })
