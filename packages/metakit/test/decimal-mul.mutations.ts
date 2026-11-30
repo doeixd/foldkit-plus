@@ -190,8 +190,8 @@ export default [
   mutation(
     'the solver does not refuse a product past the safe range',
     '../src/prove/lowerOpsNum.ts',
-    'halfEven(z3, product, shift), unsafe(product))',
-    'halfEven(z3, product, shift), never)',
+    'z3.Or(operandUnsafe, unsafe(product)),',
+    'operandUnsafe,',
     unit,
   ),
   mutation(
