@@ -157,7 +157,10 @@ export const mul = (a: Interval, b: Interval): Interval => {
       const factors = [a.lo, a.hi, b.lo, b.hi]
       if ([...factors, lo, hi].every(Number.isSafeInteger)) return between(lo, hi)
       // A zero end beside a zero factor is that factor's exact product, not an underflow.
-      const slack = (end: number): number => (end === 0 && factors.includes(0) ? 0 : ulp(end))
+      // An infinite end has no neighbour to widen to: `ulp(±Infinity)` is Infinity, and
+      // `-Infinity + Infinity` is NaN, which `between` reads as empty.
+      const slack = (end: number): number =>
+        !Number.isFinite(end) || (end === 0 && factors.includes(0)) ? 0 : ulp(end)
       return between(lo - slack(lo), hi + slack(hi))
     },
   })
