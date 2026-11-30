@@ -15,7 +15,8 @@ const bool = '../src/ops/bool.ts'
 const num = '../src/ops/arith.ts'
 const ord = '../src/ops/ord.ts'
 
-const check = '../src/abstract/check.ts'
+const step = '../src/abstract/stepCheck.ts'
+const afterWrites = '../src/abstract/afterWrites.ts'
 const entail = '../src/abstract/entail.ts'
 const fields = '../src/abstract/fields.ts'
 const fits = '../src/abstract/fits.ts'
@@ -96,14 +97,14 @@ const checker = [
   mutation(
     soundness,
     'a rule is read off the struct a write replaced',
-    check,
+    afterWrites,
     'if (Path.isPrefix(target, read)) {',
     'if (target.length === read.length && Path.isPrefix(target, read)) {',
   ),
   mutation(
     soundness,
     'a struct write is not held to its fields',
-    check,
+    step,
     'overall = Verdict.and(overall, state.fits(part, info))',
     "overall = Verdict.and(overall, proved('zone'))",
   ),
@@ -111,7 +112,7 @@ const checker = [
     soundness,
     'a write to an integer field need not be an integer',
     fits,
-    'if (info.isInt && !state.isIntNode(value)) return unknown',
+    'if (info.isInt && !state.isIntNode(value)) return unknown()',
     '',
   ),
   mutation(

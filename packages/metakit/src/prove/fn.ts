@@ -4,7 +4,7 @@
  * `fn.body` never refuses, satisfies `fn.returns` (if declared), and satisfies every `fn.ensures`.
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import type { Slice } from '../abstract/check.js'
+import { project, type Slice } from '../abstract/check.js'
 import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
 import * as Node from '../node.js'
@@ -16,18 +16,22 @@ import * as Verdict from '../verdict.js'
 import { Unsupported } from './lower.js'
 import { shapeOf } from './shape.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
-import { project, writtenFits } from './transition.js'
+import { refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
 const substituteResult = (node: Node.Node, resultNode: Node.Node): Node.Node =>
   Node.substitutePaths(node, segments => {
     if (segments[0] !== 'result') return Option.none()
-    return Option.some(segments.length === 1 ? resultNode : project(resultNode, segments.slice(1)))
+    return Option.some(
+      segments.length === 1
+        ? resultNode
+        : project(resultNode, segments.slice(1), refuseUnfollowable),
+    )
   })
 
 const substituteRoot = (node: Node.Node, rootNode: Node.Node): Node.Node =>
   Node.substitutePaths(node, segments =>
-    Option.some(segments.length === 0 ? rootNode : project(rootNode, segments)),
+    Option.some(segments.length === 0 ? rootNode : project(rootNode, segments, refuseUnfollowable)),
   )
 
 /**

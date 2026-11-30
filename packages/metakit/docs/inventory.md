@@ -159,7 +159,7 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Transition.assertLiftablePath` | namespace member | Refuses a lift along a path through an `Option`; `Transition.lift` and the machine's `lift` share it. |
 | `Transition.wayOf` | namespace member | Recognizes the shape of a write's value and extracts its operands. |
 
-`Abstract.SAFE`, `Abstract.collectFields`, `Abstract.noCandidate`, `Abstract.ordered`, `Abstract.FieldInfo` and `Abstract.Slice` are public on the `@doeixd/metakit/abstract` entry, which is outside the base.
+`Abstract.SAFE`, `Abstract.collectFields`, `Abstract.noCandidate`, `Abstract.ordered`, `Abstract.afterWrites`, `Abstract.project`, `Abstract.checkTransitionGaps`, `Abstract.FieldInfo`, `Abstract.Slice`, `Abstract.Write` and `Abstract.Unfollowable` are public on the `@doeixd/metakit/abstract` entry, which is outside the base.
 
 ## `@doeixd/metakit`
 

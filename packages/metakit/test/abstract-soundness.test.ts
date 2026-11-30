@@ -146,6 +146,26 @@ describe('a transition', () => {
     expect(replace(Schema.Struct({ n: Schema.NullOr(NonNegative) }))).toBe('True')
   })
 
+  it('holds each field of a struct written from a path to its type, which no rule states', () => {
+    const State = Schema.Struct({ held: Schema.Struct({ n: Schema.Int }) })
+    const replace = <I extends Schema.Top>(next: I) =>
+      Abstract.checkTransition(
+        State,
+        Transition.make({
+          state: State,
+          input: Schema.Struct({ next }),
+          apply: ({ state }) => [
+            Transition.set(
+              state.held,
+              Path.make<unknown, { readonly n: number }>(['input', 'next']),
+            ),
+          ],
+        }),
+      )._tag
+    expect(replace(Schema.Struct({ n: Schema.Number }))).toBe('Unknown')
+    expect(replace(Schema.Struct({ n: Schema.Int }))).toBe('True')
+  })
+
   it('proves every fact its Schema states of a written field, not only its rules', () => {
     const State = Schema.Struct({
       n: Schema.NullOr(NonNegative),

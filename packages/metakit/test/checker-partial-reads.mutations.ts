@@ -38,7 +38,7 @@ export default [
     name: 'a step is checked as though its write could lie under a null field',
     edits: [
       {
-        file: '../src/abstract/check.ts',
+        file: '../src/abstract/stepCheck.ts',
         find: '    ...parentsPresent,\n',
         replace: '',
       },

@@ -8,7 +8,7 @@ export default [
     name: 'a refutation past a dropped assumption stays False',
     edits: [
       {
-        file: '../src/abstract/check.ts',
+        file: '../src/abstract/stepCheck.ts',
         find: 'return first === undefined || !Verdict.isFalse(verdict)',
         replace: 'return true',
       },

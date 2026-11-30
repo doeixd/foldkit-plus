@@ -266,14 +266,14 @@ export default [
     step,
     'the checker fits text to a check it does not model',
     '../src/abstract/fits.ts',
-    '      if (!checks.modelled) return unknown\n',
+    '      if (!checks.modelled) return Verdict.Unknown(reason)\n',
     '',
   ),
   mutation(
     step,
     'the checker fits text that may hold a NUL to Text',
     '../src/abstract/fits.ts',
-    '      if (checks.nulFree && !made && !state.portable(value)) return unknown\n',
+    '      if (checks.nulFree && !made && !state.portable(value)) return Verdict.Unknown(reason)\n',
     '',
   ),
   mutation(

@@ -91,7 +91,7 @@ export default [
   ),
   mutation(
     'a write to a parent leaves the fields a rule reads beneath it as they were',
-    proveTransition,
+    '../src/abstract/afterWrites.ts',
     'if (Path.isPrefix(target, read)) {',
     'if (target.length === read.length && Path.isPrefix(target, read)) {',
     proveTests,

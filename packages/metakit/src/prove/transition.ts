@@ -18,111 +18,9 @@ import { shapeOf, type PathInfo, type Shape } from './shape.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, holdsOf, type Replay } from './witness.js'
 
-/** The value `written` puts at the path `rest` under its target, where that can be followed. */
-export const project = (written: Node.Node, rest: ReadonlyArray<string>): Node.Node =>
-  Node.$match(written, {
-    Path: ({ segments, bound }) =>
-      Node.Path({
-        segments: [...segments, ...rest],
-        ast: Option.none(),
-        ...(bound === undefined ? {} : { bound }),
-      }),
-    Lit: ({ value }) =>
-      Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
-    If: ({ cond, then, otherwise }) =>
-      Node.If({ cond, then: project(then, rest), otherwise: project(otherwise, rest) }),
-    Match: ({ on, cases, otherwise }) =>
-      Node.Match({
-        on,
-        cases: cases.map(([value, branch]) => [value, project(branch, rest)] as const),
-        otherwise: Option.map(otherwise, branch => project(branch, rest)),
-      }),
-    Call: () => {
-      throw new Unsupported('a rule reads a field of a value an operator computes')
-    },
-    Opaque: () => {
-      throw new Unsupported('a rule reads a field of a value an opaque term computes')
-    },
-    Rows: ({ fold: { id: fold } }) => {
-      throw new Unsupported(`a rule reads a field of a value rows.${fold} computes`)
-    },
-  })
-
-/** Resolve a read of `segments` after `writes`. When `nullCheckOnly` is true, a write strictly beneath `segments` cannot change whether `segments` is null. */
-const resolvePathAfterWrites = (
-  segments: ReadonlyArray<string>,
-  writes: ReadonlyArray<Transition.WriteEquation<never, never, unknown, never>>,
-  nullCheckOnly: boolean,
-): Option.Option<Node.Node> => {
-  if (segments[0] !== 'state') return Option.none()
-  const read = segments.slice(1)
-  for (const { target, value } of writes) {
-    if (Path.isPrefix(target, read)) {
-      return Option.some(
-        target.length === read.length ? value.node : project(value.node, read.slice(target.length)),
-      )
-    }
-    if (Path.isPrefix(read, target) && !nullCheckOnly) {
-      throw new Unsupported(
-        `a rule reads "${Path.format(read)}" whole and the transition writes "${Path.format(target)}" within it`,
-      )
-    }
-  }
-  return Option.none()
-}
-
-/**
- * `rule` over the state the writes leave. A write to a parent replaces what a
- * rule reads beneath it; a write beneath what a rule reads whole cannot be
- * followed (except under `null.isNull`/`null.isNotNull`, since writing a child
- * field never changes whether its parent is null), and is refused.
- */
-const afterWrites = (
-  rule: Node.Node,
-  writes: ReadonlyArray<Transition.WriteEquation<never, never, unknown, never>>,
-): Node.Node => {
-  const visit = (current: Node.Node): Node.Node =>
-    Node.$match(current, {
-      Lit: node => node,
-      Opaque: node => node,
-      Path: node =>
-        node.bound !== undefined
-          ? node
-          : Option.getOrElse(resolvePathAfterWrites(node.segments, writes, false), () => node),
-      Call: ({ op, args }) => {
-        if (
-          !Node.isForeign(op) &&
-          op.id === 'null.isNull' &&
-          args.length === 1 &&
-          Node.$is('Path')(args[0]!)
-        ) {
-          const arg = args[0]!
-          if (arg.bound !== undefined) {
-            return Node.Call({ op, args: [arg] })
-          }
-          const replaced = Option.getOrElse(
-            resolvePathAfterWrites(arg.segments, writes, true),
-            () => arg,
-          )
-          return Node.Call({ op, args: [replaced] })
-        }
-        return Node.Call({ op, args: args.map(visit) })
-      },
-      If: ({ cond, then: thenNode, otherwise }) =>
-        Node.If({
-          cond: visit(cond),
-          then: visit(thenNode),
-          otherwise: visit(otherwise),
-        }),
-      Match: ({ on, cases, otherwise }) =>
-        Node.Match({
-          on: visit(on),
-          cases: cases.map(([v, arm]) => [v, visit(arm)] as const),
-          otherwise: Option.map(otherwise, arm => visit(arm)),
-        }),
-      Rows: rows => Node.mapRows(rows, visit, visit),
-    })
-  return visit(rule)
+/** The prover's policy for a read it cannot follow after the writes: the proof is undecided. */
+export const refuseUnfollowable: AbstractCheck.Unfollowable = (_, reason) => {
+  throw new Unsupported(reason)
 }
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
@@ -222,18 +120,45 @@ export const proveTransition = <State, Input, Emit, Supplied>(
   // A supplied value is any its Schema admits: the proof holds for every time and id.
   if (Option.isSome(tr.suppliedSchema)) slices.push([['supplied'], tr.suppliedSchema.value])
   const ensuresOpt = tr.ensures
-  const tier3 = AbstractCheck.checkTransition(stateSchema, tr)
-  if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3)) {
-    return Effect.succeed({ verdict: tier3, replay: Option.none() })
-  }
+  const tier3 = AbstractCheck.checkTransitionGaps(stateSchema, tr)
+  const synchronous = (verdict: Proof) => Effect.succeed({ verdict, replay: Option.none<Replay>() })
+  if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3.verdict)) return synchronous(tier3.verdict)
+  // What Tier 3 could not show of the state Schema the solver reads no better: its `True` would prove past it.
+  const [gap] = tier3.gaps
+  if (gap !== undefined && !Verdict.isFalse(tier3.verdict)) return synchronous(gap)
+  const solved = solveTransition(stateSchema, tr, slices, options)
+  if (!Verdict.isFalse(tier3.verdict)) return solved
+  // A decided `False` stands; the solver is asked only for a witness of it.
+  return solved.pipe(
+    Effect.map(found =>
+      Verdict.isFalse(found.verdict) ? found : { ...found, verdict: tier3.verdict },
+    ),
+    Effect.catchTag('SolverUnavailableError', () => synchronous(tier3.verdict)),
+  )
+}
 
+/** The solver's verdict on `tr`, Tier 3 aside: every rule and written field, and `ensures`, after the writes. */
+const solveTransition = <State, Input, Emit, Supplied>(
+  stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
+  tr: Transition.Transition<State, Input, Emit, Supplied>,
+  slices: ReadonlyArray<AbstractCheck.Slice>,
+  options: ProveOptions | undefined,
+): Effect.Effect<
+  { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
+  SolverUnavailableError
+> => {
+  const ensuresOpt = tr.ensures
   const shape = shapeOf(slices)
   const rules = Expr.refinementsOf(stateSchema).map(rule => Node.prefix(rule.node, ['state']))
+  const writes: ReadonlyArray<AbstractCheck.Write> = tr.writes.map(write => ({
+    target: write.target,
+    value: write.value.node,
+  }))
   const fits = (): ReadonlyArray<Node.Node> =>
-    tr.writes.flatMap(write =>
+    writes.flatMap(write =>
       Option.match(
         Option.fromUndefinedOr(shape.paths.get(Path.format(['state', ...write.target]))),
-        { onNone: () => [], onSome: info => writtenFits(info, write.value.node, shape) },
+        { onNone: () => [], onSome: info => writtenFits(info, write.value, shape) },
       ),
     )
 
@@ -241,9 +166,10 @@ export const proveTransition = <State, Input, Emit, Supplied>(
     Node.substitutePaths(node, segments => {
       if (segments[0] !== 'next') return Option.none()
       return Option.some(
-        afterWrites(
+        AbstractCheck.afterWrites(
           Node.Path({ segments: ['state', ...segments.slice(1)], ast: Option.none() }),
-          tr.writes,
+          writes,
+          refuseUnfollowable,
         ),
       )
     })
@@ -251,7 +177,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
   let goals: ReadonlyArray<Node.Node>
   try {
     goals = [
-      ...rules.map(rule => afterWrites(rule, tr.writes)),
+      ...rules.map(rule => AbstractCheck.afterWrites(rule, writes, refuseUnfollowable)),
       ...fits(),
       ...(Option.isSome(ensuresOpt) ? [substituteNext(ensuresOpt.value.node)] : []),
     ]

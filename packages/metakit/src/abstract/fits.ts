@@ -1,14 +1,83 @@
 /** `AbstractState.fits`, kept apart from the class: `this` is the state. */
-import { Option, Schema, SchemaAST } from 'effect'
+import { Array as Arr, Option, Schema, SchemaAST } from 'effect'
+import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { addOp, mulOp, negOp, subOp } from '../ops/arith.js'
+import { divOp, remOp } from '../ops/divRem.js'
 import { present } from '../ops/kind.js'
+import { coalesceOp } from '../ops/null.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Str from '../ops/str.js'
+import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
 import { flat, isPrimitive, type FieldInfo, type FieldKind } from './fields.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
 import { agree, proved, refuted, show } from './support.js'
+
+/**
+ * The operations whose result is finite: each refuses an operand past
+ * ±(2^53−1), infinities included, and a result past it where that is an
+ * integer, and operands within it give a finite result.
+ */
+const FINITE_RESULTS: ReadonlySet<Node.Op | Node.ForeignOp> = new Set([
+  addOp,
+  subOp,
+  mulOp,
+  negOp,
+  divOp,
+  remOp,
+]) // state: a fixed set read once, never written; a second copy builds the same one
+
+const NONE: ReadonlySet<string> = new Set() // state: a fixed set read once, never written; a second copy builds the same one
+/** The checks that make a number finite, `Schema.Int`'s and `Schema.Finite`'s, which `fits` shows of a number. */
+const FINITE: ReadonlySet<string> = new Set(['effect/schema/isInt', 'effect/schema/isFinite']) // state: a fixed set read once, never written; a second copy builds the same one
+
+/** The first of `checks` that `Expr.rulesOf` does not read and whose id is not in `modelled`. */
+const firstUnread = (
+  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
+  modelled: ReadonlySet<string>,
+): Option.Option<Expr.UnreadCheck> => {
+  const [first, ...rest] = checks ?? []
+  if (first === undefined) return Option.none()
+  // Read on a Schema of their own, they are what no rule says.
+  const { unread } = Expr.rulesOfExact(Schema.Unknown.check(first, ...rest))
+  return Arr.findFirst(unread, check =>
+    Option.match(check.id, { onNone: () => true, onSome: id => !modelled.has(id) }),
+  )
+}
+
+/** The first unread check on a union or an `Option` around the members of `ast`. */
+const wrapperUnread = (ast: SchemaAST.AST): Option.Option<Expr.UnreadCheck> => {
+  if (SchemaAST.isUnion(ast)) {
+    return Option.firstSomeOf([firstUnread(ast.checks, NONE), ...ast.types.map(wrapperUnread)])
+  }
+  return Option.match(Path.optionInner(ast), {
+    onNone: () => Option.none(),
+    onSome: inner => Option.orElse(firstUnread(ast.checks, NONE), () => wrapperUnread(inner)),
+  })
+}
+
+/**
+ * The first check on the field `info` that `fits` cannot show a value meets:
+ * one on a wrapper, or one on a member of a kind whose checks it reads only
+ * in part. A text member's checks are `textChecksOf`'s to judge, and a
+ * member of an `other` field is matched whole, checks and all.
+ */
+const unreadOf = (info: FieldInfo): Option.Option<Expr.UnreadCheck> =>
+  Option.orElse(wrapperUnread(info.ast), () => {
+    if (info.kind !== 'number' && info.kind !== 'literal' && info.kind !== 'boolean') {
+      return Option.none()
+    }
+    const modelled = info.kind === 'number' ? FINITE : NONE
+    return Option.firstSomeOf(present(info.ast).map(member => firstUnread(member.checks, modelled)))
+  })
+
+/** Every value of `source`, null aside, is a value of a member of `target`: each is one of them. */
+const membersWithin = (source: SchemaAST.AST, target: SchemaAST.AST): boolean => {
+  const targets = present(target)
+  return present(source).every(member => targets.includes(member))
+}
 
 export function fits(
   this: AbstractState,
@@ -21,11 +90,9 @@ export function fits(
       Schema.is(Schema.make(info.ast))(literal ?? null) ? proved('concrete') : refuted(),
     Opaque: ({ name }) =>
       Verdict.Unknown(`opaque term "${name}"`, Option.some({ kind: 'opaque', detail: name })),
+    // The prover bounds a fold's value but not its type, so neither shows it fits.
     Rows: ({ fold: { id: fold } }) =>
-      Verdict.Unknown(
-        `the value of rows.${fold} is not bounded in Tier 3`,
-        Option.some({ kind: 'unsupported', detail: `rows.${fold}` }),
-      ),
+      this.gap(`the value of rows.${fold} is not bounded in Tier 3`, `rows.${fold}`),
     If: branch => {
       if (!acceptsNull && !this.hasValue(branch.cond)) return this.unvalued(branch.cond)
       const taken = this.clone()
@@ -58,6 +125,15 @@ function fitsTerm(
   info: FieldInfo,
   acceptsNull: boolean,
 ): Verdict.Verdict<never> {
+  // A check no reader reads may refuse any value, null included.
+  const unread = unreadOf(info)
+  if (Option.isSome(unread)) {
+    const check = unread.value.describe
+    return this.gap(
+      `the check "${check}" on "${Path.format(info.segments)}" is one no reader can show "${show(value)}" meets`,
+      check,
+    )
+  }
   if (!acceptsNull && !this.hasValue(value)) return this.unvalued(value)
   // Where the field takes null, what is left to show is of a value that is not.
   const state = this.clone()
@@ -65,7 +141,7 @@ function fitsTerm(
     const pk = Node.key(value)
     if (state.nullFacts.get(pk) === true) return proved('zone')
     state.nullFacts.set(pk, false)
-  } else if (value.op.id !== 'null.coalesce') {
+  } else if (value.op !== coalesceOp) {
     state.markValued(value)
   } else {
     state.markNotNull(value)
@@ -73,15 +149,27 @@ function fitsTerm(
   if (!state.propagate()) return proved('zone')
   const source = state.fieldOf(value)
   const sourceKind = Option.match(source, { onNone: () => 'other', onSome: s => s.kind })
-  const unknown = Verdict.Unknown(`"${show(value)}" is not known to be what the field takes`)
+  const reason = `"${show(value)}" is not known to be what the field takes`
+  // Whether a value is of the field's type is a question only this reader asks.
+  const unknown = () => state.gap(reason, show(value))
   const byKind: Readonly<Record<FieldKind, () => Verdict.Verdict<never>>> = {
     number: () => {
       const numeric =
         sourceKind === 'number' ||
         (Node.$is('Call')(value) && abstractOf(value.op, state)._tag === 'Term')
-      if (!numeric) return unknown
-      if (info.isInt && !state.isIntNode(value)) return unknown
-      if (info.finite && !state.hasValue(value)) return state.unvalued(value)
+      if (!numeric) return unknown()
+      if (info.isInt && !state.isIntNode(value)) return unknown()
+      if (info.finite) {
+        // An integer is never infinite.
+        const finite =
+          Option.exists(source, s => s.kind === 'number' && s.finite) ||
+          (Node.$is('Call')(value) && FINITE_RESULTS.has(value.op)) ||
+          state.isIntNode(value)
+        if (!finite) {
+          return state.gap(`"${show(value)}" may be infinite, and the field is finite`, show(value))
+        }
+        if (!state.hasValue(value)) return state.unvalued(value)
+      }
       const lit = (bound: number): Node.Node => Node.Lit({ value: bound })
       return Verdict.and(
         Number.isFinite(info.interval.lo)
@@ -95,17 +183,16 @@ function fitsTerm(
     boolean: () =>
       sourceKind === 'boolean' || (Node.$is('Call')(value) && value.op.returns === 'boolean')
         ? proved('zone')
-        : unknown,
+        : unknown(),
     text: () => {
-      const target = present(info.ast)[0]!
-      // One Schema object on both sides admits the same values.
-      if (Option.exists(source, s => present(s.ast)[0] === target)) return proved('zone')
+      // A member Schema object shared by both sides admits the same values.
+      if (Option.exists(source, s => membersWithin(s.ast, info.ast))) return proved('zone')
       const made = Node.$is('Call')(value) && value.op.returns === 'text'
-      if (sourceKind !== 'text' && !made) return unknown
-      const checks = textChecksOf(target)
-      if (!checks.modelled) return unknown
+      if (sourceKind !== 'text' && !made) return unknown()
+      const checks = textChecksOf(present(info.ast)[0]!)
+      if (!checks.modelled) return Verdict.Unknown(reason)
       // A text operation refuses a NUL, so what it gives holds none.
-      if (checks.nulFree && !made && !state.portable(value)) return unknown
+      if (checks.nulFree && !made && !state.portable(value)) return Verdict.Unknown(reason)
       // A Schema counts UTF-16 units, at least one and at most two per character `str.len` counts.
       const length = Node.Call({ op: Str.lenOp, args: [value] })
       const lit = (bound: number): Node.Node => Node.Lit({ value: bound })
@@ -128,20 +215,18 @@ function fitsTerm(
           ? Option.some([held])
           : Option.flatMap(source, s => s.literals)
       return Option.match(possible, {
-        onNone: () => unknown,
+        // The prover asks the same membership of the value.
+        onNone: () => Verdict.Unknown(reason),
         onSome: values => {
           if (values.every(each => allowed.includes(each))) return proved('zone')
-          return values.some(each => allowed.includes(each)) ? unknown : refuted()
+          return values.some(each => allowed.includes(each)) ? Verdict.Unknown(reason) : refuted()
         },
       })
     },
-    struct: () => unknown,
+    struct: () => unknown(),
     other: () =>
-      Option.match(source, {
-        onNone: () => unknown,
-        // One Schema object on both sides admits the same values.
-        onSome: s => (present(s.ast)[0] === present(info.ast)[0] ? proved('zone') : unknown),
-      }),
+      // A member Schema object shared by both sides admits the same values.
+      Option.exists(source, s => membersWithin(s.ast, info.ast)) ? proved('zone') : unknown(),
   }
   return byKind[info.kind]()
 }

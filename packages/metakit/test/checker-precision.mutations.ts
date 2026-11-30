@@ -10,7 +10,7 @@ const interval = '../src/abstract/interval.ts'
 const entail = '../src/abstract/entail.ts'
 const fields = '../src/abstract/fields.ts'
 const normalize = '../src/abstract/normalize.ts'
-const check = '../src/abstract/check.ts'
+const step = '../src/abstract/stepCheck.ts'
 const ops = '../src/abstract/opsDecide.ts'
 const kind = '../src/ops/kind.ts'
 const judge = '../src/ops/judge.ts'
@@ -114,7 +114,7 @@ export default [
   mutation(
     precision,
     'a written value is read as written',
-    check,
+    step,
     'value: normalize(eq.value.node),',
     'value: eq.value.node,',
   ),

@@ -65,6 +65,13 @@ export class AbstractState {
    * state a dropped rule excludes.
    */
   readonly dropped: Array<{ readonly kind: 'unsupported' | 'opaque'; readonly detail: string }>
+  /**
+   * What a Schema asks of a written value that no reader here can show (a
+   * check it cannot read, a union member, a finite number): `fits` answers
+   * `Unknown` for each, and the prover, which reads no more of a Schema than
+   * this state does, does not prove past one. Shared with every clone.
+   */
+  readonly gaps: Array<Verdict.Verdict<never>>
   zone: Zone
 
   constructor(
@@ -90,6 +97,7 @@ export class AbstractState {
       this.pendingOrs = [...from.pendingOrs]
       this.counted = from.counted
       this.dropped = from.dropped
+      this.gaps = from.gaps
       this.zone = from.zone.clone()
       return
     }
@@ -108,6 +116,7 @@ export class AbstractState {
     this.pendingOrs = []
     this.counted = []
     this.dropped = []
+    this.gaps = []
 
     for (const [key, info] of fields) {
       if (!info.nullable) this.nullFacts.set(key, false)
@@ -380,6 +389,13 @@ export class AbstractState {
   /** Leave out an assumption this state cannot read, and say so (see `dropped`). */
   drop(kind: 'unsupported' | 'opaque', detail: string): void {
     this.dropped.push({ kind, detail })
+  }
+
+  /** `Unknown` for a fact of a Schema no reader can show, recorded in `gaps`. */
+  gap(reason: string, detail: string): Verdict.Verdict<never> {
+    const gap = Verdict.Unknown<never>(reason, Option.some({ kind: 'unsupported', detail }))
+    this.gaps.push(gap)
+    return gap
   }
 
   /** Bounded fixed-point propagation. */
