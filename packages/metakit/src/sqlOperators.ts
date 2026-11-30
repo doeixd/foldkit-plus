@@ -1,6 +1,6 @@
 /** The lowering of every primitive operation, one row each. */
 import { Result } from 'effect'
-import { isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
+import { isAlwaysInteger, isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { isOnZero, isRoundingMode, isShift } from './ops/num.js'
 import { mulScaledChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
@@ -32,6 +32,19 @@ import {
   listWrite,
   arrayLength,
 } from './sqlBuilders.js'
+
+/**
+ * A time operation over operands that are integers whatever the row holds:
+ * evaluation refuses a day or a count with a fraction, where SQL would compute one.
+ */
+const days =
+  (id: Node.CoreOpId, lower: InternalLowerer): InternalLowerer =>
+  (args, ctx) =>
+    args.every(isAlwaysInteger)
+      ? lower(args, ctx)
+      : unsupported(
+          `${id} needs days and counts that are integers whatever the row holds: a Schema.Int column or an integer literal`,
+        )
 
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
 export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
@@ -319,16 +332,17 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         : q`(CASE WHEN ${right} = 0 THEN NULL ELSE (${left} % ${right}) END)`,
     )
   },
-  'time.addDays': exact('+'),
-  'time.daysBetween': exact('-'),
-  'time.startOfMonth': (args, ctx) =>
+  'time.addDays': days('time.addDays', exact('+')),
+  'time.daysBetween': days('time.daysBetween', exact('-')),
+  'time.startOfMonth': days('time.startOfMonth', (args, ctx) =>
     one(args, ctx, d =>
       ctx.dialect === 'postgres'
         ? q`(date_trunc('month', DATE '1970-01-01' + (${d})::integer)::date - DATE '1970-01-01')`
         : q`CAST(round(julianday(date('1970-01-01', (${d}) || ' days', 'start of month')) - 2440587.5) AS INTEGER)`,
     ),
+  ),
   // Valid over CalendarDay range 0001-01-01..9999-12-31 (-719162..2932896); SQLite guards 9999-12 month-end overflow.
-  'time.addMonths': (args, ctx) =>
+  'time.addMonths': days('time.addMonths', (args, ctx) =>
     both(args, ctx, (d, n) => {
       if (ctx.dialect === 'postgres') {
         return q`(((DATE '1970-01-01' + (${d})::integer) + make_interval(months => (${n})::integer))::date - DATE '1970-01-01')`
@@ -338,7 +352,8 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       const monthEnd = q`(CASE WHEN strftime('%Y-%m', ${targetStart}) = '9999-12' THEN '9999-12-31' ELSE date(${targetStart}, '+1 month', '-1 day') END)`
       return q`CAST(round(julianday(min(${sameDom}, ${monthEnd})) - 2440587.5) AS INTEGER)`
     }),
-  'time.overlaps': (args, ctx) => {
+  ),
+  'time.overlaps': days('time.overlaps', (args, ctx) => {
     const [s1, e1, s2, e2] = args
     if (s1 === undefined || e1 === undefined || s2 === undefined || e2 === undefined) {
       return unsupported('time.overlaps takes 4 arguments')
@@ -369,7 +384,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         ),
       ),
     )
-  },
+  }),
   'str.len': (args, ctx) =>
     one(args, ctx, s =>
       guardNul(ctx, [[args[0]!, s]], q`${byDialect('char_length', 'length')(ctx.dialect)}(${s})`),
