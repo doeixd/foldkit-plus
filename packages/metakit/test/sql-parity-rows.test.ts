@@ -13,10 +13,11 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import { call } from '@doeixd/metakit/build'
+import { Decimal, Money } from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
@@ -770,6 +771,652 @@ describe('generated updates, aggregates and own-null calls whose operands may ov
     )
     expect(answers.filter(Boolean).length).toBeGreaterThan(20)
     expect(answers.filter(refused => !refused).length).toBeGreaterThan(20)
+  })
+})
+
+/**
+ * Generated steps over every other kind of column: text, a boolean, a
+ * literal union, nullable columns, an `Option` stored as a nullable column,
+ * and money with a decimal rate. The writes, the guard and an emit's `when`
+ * are drawn from text operations, comparisons, `and`/`or`/`not`, `coalesce`,
+ * conditionals and matches with a constant branch, and null written onto a
+ * nullable column; the guard also calls custom operations with SQL lowerings,
+ * three of which handle null themselves. A step writes two to four columns, each
+ * computed from the row before it, as SQL's `SET` reads the old row. Each
+ * step runs as `Sql.toUpdate`'s text and through `Drizzle.toUpdate` on SQLite
+ * and PGlite: the table after is what `Transition.run` leaves, a refused step
+ * its row unchanged. Each custom call is also selected by `Sql.toValue` and
+ * held to `Expr.evalResult`.
+ */
+describe('generated updates over text, booleans, literals, nulls and money', () => {
+  const kinds = ['draft', 'live', 'gone'] as const
+  const Kind = Schema.Literals(kinds)
+  const Usd = Money.make('USD')
+  const Mix = Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    note: Schema.NullOr(Schema.String),
+    tag: Schema.Option(Schema.String),
+    flag: Schema.Boolean,
+    maybe: Schema.NullOr(Schema.Boolean),
+    kind: Kind,
+    n: Schema.NullOr(Schema.Int),
+    price: Usd,
+    rate: Decimal.make({ scale: 4 }),
+  })
+  type Mix = typeof Mix.Type
+  type Kind = typeof Kind.Type
+  type Usd = typeof Usd.Type
+  const { state: s } = Path.forEnv({ state: Mix })
+  type X<A> = Expr.Expr<{ readonly state: Mix }, A>
+
+  const initial = Operation.define({
+    id: 'mix.initial',
+    version: 1,
+    args: [Schema.String],
+    returns: Schema.String,
+  })
+  const clampTen = Operation.define({
+    id: 'mix.clampTen',
+    version: 1,
+    args: [Schema.Int],
+    returns: Schema.Int,
+  })
+  const orEmpty = Operation.define({
+    id: 'mix.orEmpty',
+    version: 1,
+    args: [Schema.NullOr(Schema.String)],
+    returns: Schema.String,
+    nulls: 'own',
+  })
+  const isBlank = Operation.define({
+    id: 'mix.isBlank',
+    version: 1,
+    args: [Schema.NullOr(Schema.String)],
+    returns: Schema.Boolean,
+    nulls: 'own',
+  })
+  const bothSet = Operation.define({
+    id: 'mix.bothSet',
+    version: 1,
+    args: [Schema.NullOr(Schema.Int), Schema.NullOr(Schema.Boolean)],
+    returns: Schema.Boolean,
+    nulls: 'own',
+  })
+  const { piece } = OperationSql
+  // One text for both dialects; `isBlank` and `bothSet` are written without
+  // parentheses, so the call's own keep an `OR` from binding to what is beside it.
+  const foreign = OperationSql.lowerings(
+    OperationSql.lowering(initial, {
+      postgres: x => piece`substr(${x}, 1, 1)`,
+      sqlite: x => piece`substr(${x}, 1, 1)`,
+    }),
+    OperationSql.lowering(clampTen, {
+      postgres: x => piece`CASE WHEN ${x} IS NULL THEN NULL WHEN ${x} < 10 THEN ${x} ELSE 10 END`,
+      sqlite: x => piece`CASE WHEN ${x} IS NULL THEN NULL WHEN ${x} < 10 THEN ${x} ELSE 10 END`,
+    }),
+    OperationSql.lowering(orEmpty, {
+      postgres: x => piece`COALESCE(${x}, '')`,
+      sqlite: x => piece`COALESCE(${x}, '')`,
+    }),
+    OperationSql.lowering(isBlank, {
+      postgres: x => piece`${x} IS NULL OR ${x} = ''`,
+      sqlite: x => piece`${x} IS NULL OR ${x} = ''`,
+    }),
+    OperationSql.lowering(bothSet, {
+      postgres: (a, b) => piece`${a} IS NOT NULL AND ${b} IS NOT NULL`,
+      sqlite: (a, b) => piece`${a} IS NOT NULL AND ${b} IS NOT NULL`,
+    }),
+  )
+  const implementations = Operation.implementations(
+    'memory',
+    Operation.implement(initial, text => Array.from(text)[0] ?? ''),
+    Operation.implement(clampTen, n => Math.min(n, 10)),
+    Operation.implement(orEmpty, text => text ?? ''),
+    Operation.implement(isBlank, text => text === null || text === ''),
+    Operation.implement(bothSet, (n, b) => n !== null && b !== null),
+  )
+
+  const random = seeded(20261240)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const mixRows: ReadonlyArray<Mix> = Array.from({ length: 24 }, (_, index) => ({
+    id: `m${String(index).padStart(2, '0')}`,
+    name: pick(['a', 'B', 'b', 'Ab', 'ab', ' ab ', '', 'é', 'Zz', 'x\ty']),
+    note: pick([null, null, 'a', 'B', '', ' b', 'ab', 'live']),
+    tag: pick([
+      Option.none(),
+      Option.some('a'),
+      Option.some('live'),
+      Option.some('B'),
+      Option.some(''),
+    ]),
+    flag: pick([true, false]),
+    maybe: pick([null, true, false]),
+    kind: pick(kinds),
+    n: pick([null, 0, 1, -1, 3, 10, 11, MAX, -MAX]),
+    price: Money.minor(Usd, pick([0, 199, -250, 5, MAX, 1 - MAX])),
+    rate: Decimal.units(pick([0, 5000, 12500, -3333, 10000]), 4),
+  }))
+
+  const textLit = () => pick(['a', 'B', '', ' x ', 'ab'])
+  const caseLit = () => pick(['b', 'A', 'AB', 'aB', 'LIVE'])
+  const boolLit = () => pick([true, false])
+  /**
+   * A custom operation may throw where its SQL cannot, so SQL refuses one
+   * wherever it must write the test of refusal (a write, an emit, `coalesce`,
+   * an operation that handles null): `calls` draws them only where the
+   * caller lowers its term as a guard's truth or a selected value.
+   */
+  const withCalls = <A extends string>(calls: boolean, pool: ReadonlyArray<A>, call: A) =>
+    calls && random() < 0.3 ? call : pick(pool)
+  const text = (depth: number, calls: boolean): X<string | null> => {
+    if (depth === 0 || random() < 0.25) return pick<X<string | null>>([s.name, s.note, s.tag])
+    const inner = () => text(depth - 1, false)
+    switch (
+      withCalls(calls, ['concat', 'case', 'trim', 'coalesce', 'when', 'match'] as const, 'call')
+    ) {
+      case 'concat':
+        return random() < 0.5 ? Str.concat(inner(), textLit()) : Str.concat(inner(), inner())
+      case 'case':
+        return random() < 0.5 ? Str.lowerAscii(inner()) : Str.upperAscii(inner())
+      case 'trim':
+        return Str.trim(inner())
+      case 'coalesce':
+        return Null.coalesce(inner(), random() < 0.5 ? textLit() : inner())
+      case 'when':
+        return Expr.when(bool(depth - 1, false), { then: inner(), else: textLit() })
+      case 'match':
+        return random() < 0.5
+          ? Expr.matchOrElse(s.kind, { live: inner(), gone: textLit() }, inner())
+          : Expr.matchOrElse(s.tag, { live: textLit(), a: inner() }, s.name)
+      case 'call':
+        return random() < 0.5 ? initial(inner()) : orEmpty(inner())
+    }
+  }
+  const int = (depth: number, calls: boolean): X<number | null> => {
+    if (depth === 0 || random() < 0.3) return random() < 0.7 ? s.n : Expr.lit(pick([0, 1, -1, 3]))
+    const inner = () => int(depth - 1, false)
+    switch (withCalls(calls, ['add', 'sub', 'len', 'coalesce', 'when'] as const, 'call')) {
+      case 'add':
+        return Num.add(inner(), inner())
+      case 'sub':
+        return Num.sub(inner(), inner())
+      case 'len':
+        return Str.len(text(depth - 1, false))
+      case 'coalesce':
+        return Null.coalesce(inner(), pick([0, 7]))
+      case 'when':
+        return Expr.when(bool(depth - 1, false), { then: inner(), else: pick([0, 2]) })
+      case 'call':
+        return clampTen(inner())
+    }
+  }
+  // `Money.mul` lowers over an integer term, which `Money.max` (a conditional) is not.
+  const money = (depth: number): X<Usd> => {
+    if (depth === 0 || random() < 0.3) {
+      return random() < 0.7 ? s.price : Expr.lit(Money.minor(Usd, pick([0, 100, -7])))
+    }
+    const inner = () => money(depth - 1)
+    switch (pick(['add', 'sub', 'mul', 'max'] as const)) {
+      case 'add':
+        return Money.add(inner(), inner())
+      case 'sub':
+        return Money.sub(inner(), inner())
+      case 'mul':
+        return Money.mul(random() < 0.5 ? s.price : Money.sub(s.price, Money.minor(Usd, 1)), s.rate)
+      case 'max':
+        return Money.max(inner(), Money.minor(Usd, 100))
+    }
+  }
+  const kind = (depth: number): X<Kind | null> => {
+    if (depth === 0 || random() < 0.3) return random() < 0.7 ? s.kind : Expr.lit(pick(kinds))
+    switch (pick(['when', 'match', 'matchTag'] as const)) {
+      case 'when':
+        return Expr.when(bool(depth - 1, false), { then: kind(depth - 1), else: pick(kinds) })
+      case 'match':
+        return Expr.match(s.kind, { draft: 'live', live: 'gone', gone: kind(depth - 1) })
+      case 'matchTag':
+        return Expr.matchOrElse(s.tag, { live: 'live', a: 'gone' }, kind(depth - 1))
+    }
+  }
+  const bool = (depth: number, calls: boolean): X<boolean | null> => {
+    if (depth === 0 || random() < 0.2) return pick<X<boolean | null>>([s.flag, s.maybe])
+    const inner = () => bool(depth - 1, false)
+    const operand = () => text(depth - 1, false)
+    switch (
+      withCalls(
+        calls,
+        [
+          'and',
+          'or',
+          'not',
+          'order',
+          'textOrder',
+          'is',
+          'equals',
+          'kind',
+          'among',
+          'affix',
+          'isNull',
+          'money',
+          'when',
+        ] as const,
+        'call',
+      )
+    ) {
+      // In a guard, `and` and `or` keep their operands where calls lower.
+      case 'and':
+        return Bool.and(bool(depth - 1, calls), bool(depth - 1, calls))
+      case 'or':
+        return Bool.or(bool(depth - 1, calls), bool(depth - 1, calls))
+      case 'not':
+        return Bool.not(inner())
+      case 'order':
+        return random() < 0.5
+          ? Ord.gt(int(depth - 1, calls), int(depth - 1, false))
+          : Ord.lte(int(depth - 1, calls), 3)
+      case 'textOrder':
+        return random() < 0.5
+          ? Str.lt(text(depth - 1, calls), operand())
+          : Str.gte(text(depth - 1, calls), textLit())
+      // Literals that differ from the rows' text only by case, so a case-blind equality shows.
+      case 'is':
+        return Eq.is(operand(), random() < 0.6 ? caseLit() : operand())
+      case 'equals':
+        return Eq.equals(operand(), random() < 0.6 ? caseLit() : operand())
+      case 'kind':
+        return Eq.is(kind(depth - 1), pick(kinds))
+      case 'among':
+        return Eq.among(s.kind, ['draft', 'gone'])
+      case 'affix':
+        return pick([Str.startsWith, Str.endsWith, Str.contains])(text(depth - 1, calls), textLit())
+      case 'isNull':
+        return Null.isNull(random() < 0.5 ? operand() : int(depth - 1, false))
+      case 'money':
+        return random() < 0.5
+          ? Money.gt(money(depth - 1), Money.minor(Usd, 0))
+          : Money.lte(money(depth - 1), s.price)
+      case 'when':
+        return Expr.when(inner(), { then: inner(), else: boolLit() })
+      // Beside `and`, `isBlank`'s `OR` binds wrongly unless the call is parenthesized.
+      case 'call':
+        return pick([
+          () => isBlank(operand()),
+          () => Bool.and(isBlank(operand()), inner()),
+          () => Bool.and(inner(), isBlank(operand())),
+          () => bothSet(int(depth - 1, false), inner()),
+        ])()
+    }
+  }
+
+  type Write =
+    | { readonly target: 'name'; readonly value: X<string> }
+    | { readonly target: 'note' | 'tag'; readonly value: X<string | null> }
+    | { readonly target: 'flag'; readonly value: X<boolean> }
+    | { readonly target: 'maybe'; readonly value: X<boolean | null> }
+    | { readonly target: 'kind'; readonly value: X<Kind> }
+    | { readonly target: 'n'; readonly value: X<number | null> }
+    | { readonly target: 'price'; readonly value: X<Usd> }
+  const targets = ['name', 'note', 'tag', 'flag', 'maybe', 'kind', 'n', 'price'] as const
+  const writeTo = (target: (typeof targets)[number]): Write => {
+    switch (target) {
+      case 'name':
+        return { target, value: Null.coalesce(text(2, false), textLit()) }
+      case 'note':
+      case 'tag':
+        return { target, value: random() < 0.2 ? Expr.lit(null) : text(2, false) }
+      case 'flag':
+        return { target, value: Null.coalesce(bool(2, false), boolLit()) }
+      case 'maybe':
+        return { target, value: random() < 0.2 ? Expr.lit(null) : bool(2, false) }
+      case 'kind':
+        return { target, value: Null.coalesce(kind(2), 'draft') }
+      case 'n':
+        return { target, value: random() < 0.15 ? Expr.lit(null) : int(2, false) }
+      case 'price':
+        return {
+          target,
+          value: Null.coalesce(
+            Expr.when(bool(1, false), { then: money(2), else: s.price }),
+            s.price,
+          ),
+        }
+    }
+  }
+  interface Step {
+    readonly guard: X<boolean | null>
+    readonly writes: ReadonlyArray<Write>
+    readonly seen: { readonly when: X<boolean | null>; readonly v: X<unknown> }
+  }
+  const steps: ReadonlyArray<Step> = Array.from({ length: 40 }, () => {
+    const shuffled = targets
+      .map(target => [random(), target] as const)
+      .sort(([a], [b]) => a - b)
+      .map(([, target]) => target)
+    return {
+      guard: random() < 0.3 ? Expr.lit(true) : bool(2, true),
+      writes: shuffled.slice(0, 2 + Math.floor(random() * 3)).map(writeTo),
+      seen: { when: bool(1, false), v: random() < 0.5 ? text(1, false) : int(1, false) },
+    }
+  })
+  const transitions = steps.map(step =>
+    Transition.make({
+      state: Mix,
+      input: Schema.Struct({}),
+      when: () => step.guard,
+      apply: ({ state }) =>
+        step.writes.map(write => {
+          switch (write.target) {
+            case 'name':
+              return Transition.set(state.name, write.value)
+            case 'note':
+              return Transition.set(state.note, write.value)
+            case 'tag':
+              return Transition.set(state.tag, write.value)
+            case 'flag':
+              return Transition.set(state.flag, write.value)
+            case 'maybe':
+              return Transition.set(state.maybe, write.value)
+            case 'kind':
+              return Transition.set(state.kind, write.value)
+            case 'n':
+              return Transition.set(state.n, write.value)
+            case 'price':
+              return Transition.set(state.price, write.value)
+          }
+        }),
+      emits: () => [Transition.emit('Seen', { v: step.seen.v }, { when: step.seen.when })],
+    }),
+  )
+
+  /** A custom call over generated arguments, and how to read its SQL value. */
+  const calls: ReadonlyArray<{
+    readonly value: X<unknown>
+    readonly read: (raw: unknown) => unknown
+  }> = Array.from({ length: 30 }, (_, index) => {
+    const ops = ['initial', 'clampTen', 'orEmpty', 'isBlank', 'bothSet'] as const
+    switch (ops[index % ops.length]!) {
+      case 'initial':
+        return { value: initial(text(2, false)), read: raw => raw }
+      case 'clampTen':
+        return { value: clampTen(Num.add(int(1, false), s.n)), read: raw => numberOrNull(raw) }
+      case 'orEmpty':
+        return { value: orEmpty(text(2, false)), read: raw => raw }
+      case 'isBlank':
+        return { value: isBlank(text(2, false)), read: raw => truth(raw) }
+      case 'bothSet':
+        // A sum with the column refuses at its ends, which an own-null call must not read as null.
+        return {
+          value: bothSet(Num.add(int(1, false), s.n), bool(2, false)),
+          read: raw => truth(raw),
+        }
+    }
+  })
+
+  const numberOrNull = (value: unknown) => (value === null ? null : Number(value) + 0)
+  /** SQLite's 1 and 0 as booleans; anything else is kept, so a wrong value shows. */
+  const truth = (value: unknown) => (value === 1 ? true : value === 0 ? false : value)
+  const plain = (row: Mix) => ({ ...row, tag: Option.getOrNull(row.tag) })
+  const readRow = (raw: Record<string, unknown>) => ({
+    id: raw['id'],
+    name: raw['name'],
+    note: raw['note'],
+    tag: raw['tag'],
+    flag: truth(raw['flag']),
+    maybe: truth(raw['maybe']),
+    kind: raw['kind'],
+    n: numberOrNull(raw['n']),
+    price: numberOrNull(raw['price']),
+    rate: numberOrNull(raw['rate']),
+  })
+  const expected = (index: number) =>
+    mixRows.map(row =>
+      plain(
+        Result.getOrElse(
+          Transition.run(transitions[index]!, row, {}, {}, { foreign: implementations }),
+          () => row,
+        ),
+      ),
+    )
+
+  const pgMix = pgTable('mix', {
+    id: pgText('id').primaryKey(),
+    name: pgText('name'),
+    note: pgText('note'),
+    tag: pgText('tag'),
+    flag: boolean('flag'),
+    maybe: boolean('maybe'),
+    kind: pgText('kind'),
+    n: bigint('n', { mode: 'number' }),
+    price: bigint('price', { mode: 'number' }),
+    rate: bigint('rate', { mode: 'number' }),
+  })
+  const sqliteMix = sqliteTable('mix', {
+    id: sqliteText('id').primaryKey(),
+    name: sqliteText('name'),
+    note: sqliteText('note'),
+    tag: sqliteText('tag'),
+    flag: integer('flag'),
+    maybe: integer('maybe'),
+    kind: sqliteText('kind'),
+    n: integer('n'),
+    price: integer('price'),
+    rate: integer('rate'),
+  })
+
+  let pg: PGlite
+  let db: DatabaseSync
+  const all = async (
+    dialect: Sql.SqlDialect,
+    text: string,
+    params: ReadonlyArray<unknown>,
+  ): Promise<ReadonlyArray<Record<string, unknown>>> =>
+    dialect === 'postgres'
+      ? (await pg.query<Record<string, unknown>>(text, [...params])).rows
+      : db.prepare(text).all(...(params as Array<SQLInputValue>))
+  beforeAll(async () => {
+    pg = await PGlite.create()
+    db = new DatabaseSync(':memory:')
+    const create = (boolean: string, integer: string) =>
+      `CREATE TABLE "mix" ("id" TEXT PRIMARY KEY, "name" TEXT, "note" TEXT, "tag" TEXT, "flag" ${boolean}, "maybe" ${boolean}, "kind" TEXT, "n" ${integer}, "price" ${integer}, "rate" ${integer})`
+    await pg.exec(create('BOOLEAN', 'BIGINT'))
+    db.exec(create('INTEGER', 'INTEGER'))
+  }, 60_000)
+  afterAll(async () => {
+    await pg.close()
+    db.close()
+  })
+  const reset = async (dialect: Sql.SqlDialect) => {
+    await all(dialect, `DELETE FROM "mix"`, [])
+    const width = 10
+    const holes = mixRows.map(
+      (_, row) =>
+        `(${Array.from({ length: width }, (_, column) => (dialect === 'postgres' ? `$${row * width + column + 1}` : '?')).join(', ')})`,
+    )
+    const bit = (value: boolean | null) =>
+      dialect === 'postgres' || value === null ? value : value ? 1 : 0
+    await all(
+      dialect,
+      `INSERT INTO "mix" VALUES ${holes.join(', ')}`,
+      mixRows.flatMap(row => [
+        row.id,
+        row.name,
+        row.note,
+        Option.getOrNull(row.tag),
+        bit(row.flag),
+        bit(row.maybe),
+        row.kind,
+        row.n,
+        row.price,
+        row.rate,
+      ]),
+    )
+  }
+  const select = `SELECT "id", "name", "note", "tag", "flag", "maybe", "kind", "n", "price", "rate" FROM "mix" ORDER BY "id"`
+
+  /** Run step `index` through one renderer; `false` where its lowering is refused. */
+  const update = async (
+    dialect: Sql.SqlDialect,
+    how: 'text' | 'drizzle',
+    index: number,
+  ): Promise<boolean> => {
+    const transition = transitions[index]!
+    if (how === 'text') {
+      const built = Sql.toUpdate('mix', transition, {}, { dialect, foreign })
+      if (Result.isFailure(built)) return false
+      await all(dialect, built.success.text, built.success.params)
+      return true
+    }
+    if (dialect === 'postgres') {
+      const built = Drizzle.toUpdate(transition, {}, pgMix, { foreign })
+      if (Result.isFailure(built)) return false
+      await drizzlePg({ client: pg })
+        .update(pgMix)
+        .set(built.success.set)
+        .where(built.success.where)
+      return true
+    }
+    const built = Drizzle.toUpdate(transition, {}, sqliteMix, { dialect, foreign })
+    if (Result.isFailure(built)) return false
+    await drizzleSqlite({ client: db })
+      .update(sqliteMix)
+      .set(built.success.set)
+      .where(built.success.where)
+    return true
+  }
+
+  const updateCases = (['postgres', 'sqlite'] as const).flatMap(dialect =>
+    (['text', 'drizzle'] as const).flatMap(how =>
+      steps.map((_, index) => [dialect, how, index] as const),
+    ),
+  )
+  it.each(updateCases)('%s, %s, step %i', async (dialect, how, index) => {
+    await reset(dialect)
+    if (!(await update(dialect, how, index))) return
+    const found = await all(dialect, select, [])
+    expect(found.map(readRow)).toEqual(expected(index))
+  })
+
+  const callCases = (['postgres', 'sqlite'] as const).flatMap(dialect =>
+    calls.map((_, index) => [dialect, index] as const),
+  )
+  it.each(callCases)('%s, custom call %i', async (dialect, index) => {
+    const { value, read } = calls[index]!
+    await reset(dialect)
+    const lowered = Result.getOrThrow(Sql.toValue(value, { dialect, foreign, rowPrefix: s }))
+    const found = await all(
+      dialect,
+      `SELECT ${lowered.text} AS "v" FROM "mix" ORDER BY "id"`,
+      lowered.params,
+    )
+    expect(found.map(each => read(each['v']))).toEqual(
+      mixRows.map(row =>
+        Result.getOrNull(Expr.evalResult(value, { state: row }, { foreign: implementations })),
+      ),
+    )
+  })
+
+  // Found by the sweep: a literal argument went to Postgres as an untyped `$1`,
+  // which a lowering that only tests it (`$1 IS NOT NULL`) left it unable to type.
+  it.each([
+    ['bothSet(3, maybe)', bothSet(3, s.maybe)],
+    ["isBlank('')", isBlank('')],
+    ["Str.lt(initial('b'), name)", Str.lt(initial('b'), s.name)],
+  ] as const)('postgres types a literal argument of a custom call: %s', async (_, value) => {
+    await reset('postgres')
+    const lowered = Result.getOrThrow(
+      Sql.toValue(value, { dialect: 'postgres', foreign, rowPrefix: s }),
+    )
+    const found = await all(
+      'postgres',
+      `SELECT ${lowered.text} AS "v" FROM "mix" ORDER BY "id"`,
+      lowered.params,
+    )
+    expect(found.map(each => each['v'])).toEqual(
+      mixRows.map(row =>
+        Result.getOrNull(Expr.evalResult(value, { state: row }, { foreign: implementations })),
+      ),
+    )
+  })
+
+  it('lowers most steps, and generates refused, guarded and order-dependent ones', () => {
+    const lowered = transitions.map(transition =>
+      Result.isSuccess(Sql.toUpdate('mix', transition, {}, { foreign })),
+    )
+    for (const dialect of ['postgres', 'sqlite'] as const) {
+      expect(
+        transitions.map(transition =>
+          Result.isSuccess(Sql.toUpdate('mix', transition, {}, { dialect, foreign })),
+        ),
+      ).toEqual(lowered)
+      expect(
+        transitions.map(transition =>
+          Result.isSuccess(
+            dialect === 'postgres'
+              ? Drizzle.toUpdate(transition, {}, pgMix, { foreign })
+              : Drizzle.toUpdate(transition, {}, sqliteMix, { dialect, foreign }),
+          ),
+        ),
+      ).toEqual(lowered)
+    }
+    // A refused lowering is a step SQL cannot take: most generated steps must lower.
+    expect(lowered.filter(Boolean).length).toBeGreaterThanOrEqual(34)
+    // Guards that call a custom operation, where `isBlank`'s unparenthesized `OR` meets the rest.
+    const calling = steps.filter(
+      (step, index) => lowered[index] && /mix\./.test(Expr.show(step.guard)),
+    )
+    expect(calling.length).toBeGreaterThan(5)
+    const outcomes = transitions.flatMap((transition, index) =>
+      lowered[index]
+        ? mixRows.map(row =>
+            Result.match(Transition.run(transition, row, {}, {}, { foreign: implementations }), {
+              onSuccess: () => 'ran',
+              onFailure: refused =>
+                Transition.Why.$match(refused.why, {
+                  Guard: () => 'guard',
+                  GuardRefused: () => 'refused',
+                  Evaluation: () => 'refused',
+                  Input: () => 'other',
+                  Supplied: () => 'other',
+                  UnknownMessage: () => 'other',
+                  Unwritable: () => 'other',
+                }),
+            }),
+          )
+        : [],
+    )
+    expect(outcomes.filter(each => each === 'ran').length).toBeGreaterThan(100)
+    expect(outcomes.filter(each => each === 'guard').length).toBeGreaterThan(40)
+    expect(outcomes.filter(each => each === 'refused').length).toBeGreaterThan(20)
+    // A write reading a column another write of its step sets: SQL's SET reads the old row.
+    const valueOf = (write: Write): X<unknown> => write.value
+    const crossing = steps.filter(step =>
+      step.writes.some(write =>
+        Option.exists(Expr.reads(valueOf(write)), paths =>
+          paths.some(path =>
+            step.writes.some(other => other !== write && path[1] === other.target),
+          ),
+        ),
+      ),
+    )
+    expect(crossing.length).toBeGreaterThan(15)
+    const nullWrites = steps.flatMap(step =>
+      step.writes.filter(
+        write => Node.$is('Lit')(write.value.node) && write.value.node.value === null,
+      ),
+    )
+    expect(nullWrites.length).toBeGreaterThan(3)
+    const callAnswers = calls.flatMap(({ value }) =>
+      mixRows.map(row =>
+        Result.match(Expr.evalResult(value, { state: row }, { foreign: implementations }), {
+          onSuccess: answer => (answer === null ? 'null' : 'value'),
+          onFailure: () => 'refused',
+        }),
+      ),
+    )
+    for (const answer of ['null', 'value', 'refused']) {
+      expect(callAnswers.filter(each => each === answer).length, answer).toBeGreaterThan(10)
+    }
   })
 })
 

@@ -162,7 +162,8 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           for (const arg of args) {
             const each = inner.lower(arg, 'value')
             if (Result.isFailure(each)) return each
-            lowered.push(each.success)
+            // Postgres cannot type a parameter the lowering only tests (`$1 IS NULL`).
+            lowered.push(typedArm(inner.dialect, arg, each.success))
           }
           return Result.succeed(markUntyped([SqlPiece.Foreign({ op, args: lowered })]))
         }

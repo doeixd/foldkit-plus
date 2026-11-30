@@ -1,8 +1,13 @@
 /**
  * Mutations proving `sql-parity-rows.test.ts` catches an untyped literal
- * parameter folded over related rows (`SUM($1)` on Postgres):
+ * parameter folded over related rows (`SUM($1)` on Postgres), and that the
+ * generated updates over text, booleans, literals, nulls and money catch what
+ * `Sql.toUpdate`, `Drizzle.toUpdate` and a custom operation's lowering could
+ * get wrong:
  *   `pnpm mutate packages/metakit/test/sql-parity-rows.mutations.ts`
  */
+const tests = ['packages/metakit/test/sql-parity-rows.test.ts']
+
 export default [
   {
     name: 'a literal folded over related rows is left untyped',
@@ -13,6 +18,129 @@ export default [
         replace: "observe === 'truth'\n              ? typedArm",
       },
     ],
-    tests: ['packages/metakit/test/sql-parity-rows.test.ts'],
+    tests,
+  },
+  {
+    // SQL's SET reads the old row; a step whose later write read an earlier one's value disagrees.
+    name: 'a write reads the column an earlier write of its step set',
+    edits: [
+      {
+        file: '../src/transitionRun.ts',
+        find: 'const computed = transition.writes.map(eq => valueOf(eq.value.node))',
+        replace:
+          'let seen = state\n  const computed = transition.writes.map(eq => { const value = evalNode(eq.value.node, { ...env, state: seen }, options?.foreign); if (Node.isRefusal(value)) refusals.push(value); else { const written = writeAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } return value })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a text order lowers case-insensitively on SQLite',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: ': q`(${left} COLLATE BINARY ${operator} ${right})`',
+        replace: ': q`(${left} COLLATE NOCASE ${operator} ${right})`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a text order lowers case-insensitively on Postgres',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: '? q`(${left} ${operator} ${right} COLLATE "C")`',
+        replace: '? q`(lower(${left}) ${operator} lower(${right}) COLLATE "C")`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'text equality lowers case-insensitively on SQLite',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: '? q`(${left} COLLATE BINARY ${operator(ctx.dialect)} ${right})`',
+        replace: '? q`(${left} COLLATE NOCASE ${operator(ctx.dialect)} ${right})`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'eq.is lowers as =, which is null of a null',
+    edits: [
+      {
+        file: '../src/sqlOperators.ts',
+        find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner)",
+        replace: "textEqual(byDialect('=', '='))(args, inner)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the coalesce arms are swapped',
+    edits: [
+      {
+        file: '../src/sqlOperators.ts',
+        find: 'fallback => q`COALESCE(${value}, ${fallback})`',
+        replace: 'fallback => q`COALESCE(${fallback}, ${value})`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a conditional drops its else branch',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: 'WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`',
+        replace: 'END)`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a custom operation that handles null reads a refused argument as null',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: "return op.nulls === 'own' ? absorb(Node.foreignName(op), args, ctx, call) : call(ctx)",
+        replace: 'return call(ctx)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a custom call's text is not parenthesized",
+    edits: [
+      {
+        file: '../src/operationSql.ts',
+        find: "Result.map(rendered, inner => combine(['(', inner, ')']))",
+        replace: 'Result.map(rendered, inner => combine([inner]))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a literal argument of a custom call is left untyped',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: 'lowered.push(typedArm(inner.dialect, arg, each.success))',
+        replace: 'lowered.push(each.success)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "Drizzle's update drops the test of a refused step",
+    edits: [
+      {
+        file: '../src/drizzle.ts',
+        find: 'return Result.map(render(updateGuard(update)), where => ({ set, where }))',
+        replace: 'return Result.map(render(update.when), where => ({ set, where }))',
+      },
+    ],
+    tests,
   },
 ]
