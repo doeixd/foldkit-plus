@@ -5,7 +5,7 @@ export default [
     name: 'Postgres arr.has drops NULL guard on empty array',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
+        file: '../src/sqlOperators.ts',
         find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE COALESCE(${value} = ANY(${list}), FALSE) END)`',
         replace: 'return q`(${value} = ANY(${list}))`',
       },
@@ -16,7 +16,7 @@ export default [
     name: 'SQLite arr.has drops NULL guard',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
+        file: '../src/sqlOperators.ts',
         find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match}) END)`',
         replace: 'return q`EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match})`',
       },

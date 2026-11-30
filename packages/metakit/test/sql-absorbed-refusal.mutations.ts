@@ -2,7 +2,8 @@
  * Decisions 24 and 24a and W2 review findings 6 and 10:
  *   `pnpm mutate packages/metakit/test/sql-absorbed-refusal.mutations.ts`
  */
-const lowering = '../src/sqlLowering.ts'
+import { loweringHolding } from './sqlModules.js'
+
 const statements = '../src/sqlStatements.ts'
 const d24Tests = ['packages/metakit/test/sql-absorbed-refusal.test.ts']
 const findingsTests = ['packages/metakit/test/w2-r2-sql.test.ts']
@@ -14,7 +15,7 @@ const lowerMut = (
   tests: ReadonlyArray<string> = d24Tests,
 ) => ({
   name,
-  edits: [{ file: lowering, find, replace }],
+  edits: [{ file: loweringHolding(find), find, replace }],
   tests,
 })
 
@@ -109,13 +110,13 @@ export default [
     name: 'swap bool.and and bool.or polarity exemptions',
     edits: [
       {
-        file: lowering,
+        file: '../src/sqlOperators.ts',
         find: "    if (ctx.observe === 'truth') {\n      return Result.flatMap(ctx.lower(args[0]!, 'truth'), left =>\n        Result.map(ctx.lower(args[1]!, 'truth'), right => q`(${left} AND ${right})`),\n      )\n    }",
         replace:
           "    if (ctx.observe === 'falsity') {\n      return Result.flatMap(ctx.lower(args[0]!, 'falsity'), left =>\n        Result.map(ctx.lower(args[1]!, 'falsity'), right => q`(${left} AND ${right})`),\n      )\n    }",
       },
       {
-        file: lowering,
+        file: '../src/sqlOperators.ts',
         find: "    if (ctx.observe === 'falsity') {\n      return Result.flatMap(ctx.lower(args[0]!, 'falsity'), left =>\n        Result.map(ctx.lower(args[1]!, 'falsity'), right => q`(${left} OR ${right})`),\n      )\n    }",
         replace:
           "    if (ctx.observe === 'truth') {\n      return Result.flatMap(ctx.lower(args[0]!, 'truth'), left =>\n        Result.map(ctx.lower(args[1]!, 'truth'), right => q`(${left} OR ${right})`),\n      )\n    }",

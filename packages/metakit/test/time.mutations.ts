@@ -25,7 +25,7 @@ export default [
     name: 'SQL overlaps drops NULL guard',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
+        file: '../src/sqlOperators.ts',
         find: "q`(CASE WHEN ${joined(checks, ' OR ')} THEN NULL ELSE ${cmp} END)`",
         replace: 'cmp',
       },

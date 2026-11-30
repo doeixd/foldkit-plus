@@ -1,0 +1,441 @@
+/** The lowering of every primitive operation, one row each. */
+import { Result } from 'effect'
+import { isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
+import { present } from './ops/kind.js'
+import { isOnZero, isRoundingMode, isShift } from './ops/num.js'
+import { mulScaledChunks, LEFT } from './sqlMulScaled.js'
+import * as Node from './node.js'
+import {
+  type Sql,
+  unsupported,
+  q,
+  joined,
+  literal,
+  fractionBesideInteger,
+  noFractionBesideInteger,
+  flipObserve,
+  type InternalLowerer,
+} from './sqlPieces.js'
+import { isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
+import { absorb } from './sqlRefusal.js'
+import {
+  both,
+  one,
+  numeric,
+  safeOperand,
+  guardOperands,
+  writeMulScaled,
+  exact,
+  numberOrder,
+  byDialect,
+  guardNul,
+  textOrder,
+  textEqual,
+  listWrite,
+  arrayLength,
+} from './sqlBuilders.js'
+
+/** The lowering of every primitive: a new one fails to compile until it has a row here. */
+export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
+  'bool.and': (args, ctx) => {
+    if (ctx.observe === 'truth') {
+      return Result.flatMap(ctx.lower(args[0]!, 'truth'), left =>
+        Result.map(ctx.lower(args[1]!, 'truth'), right => q`(${left} AND ${right})`),
+      )
+    }
+    const [leftNode, rightNode] = [args[0]!, args[1]!]
+    const checked: Array<Node.Node> = []
+    if (!isLitBool(rightNode, true)) checked.push(leftNode)
+    if (!isLitBool(leftNode, true)) checked.push(rightNode)
+    return absorb('bool.and', checked, ctx, inner =>
+      both(args, inner, (left, right) => q`(${left} AND ${right})`),
+    )
+  },
+  'bool.or': (args, ctx) => {
+    if (ctx.observe === 'falsity') {
+      return Result.flatMap(ctx.lower(args[0]!, 'falsity'), left =>
+        Result.map(ctx.lower(args[1]!, 'falsity'), right => q`(${left} OR ${right})`),
+      )
+    }
+    const [leftNode, rightNode] = [args[0]!, args[1]!]
+    if (isNullGuardDisjunction(leftNode, rightNode)) {
+      return Result.flatMap(ctx.lower(leftNode, 'value'), left =>
+        Result.map(ctx.lower(rightNode, ctx.observe), right => q`(${left} OR ${right})`),
+      )
+    }
+    const checked: Array<Node.Node> = []
+    if (!isLitBool(rightNode, false)) checked.push(leftNode)
+    if (!isLitBool(leftNode, false)) checked.push(rightNode)
+    return absorb('bool.or', checked, ctx, inner =>
+      both(args, inner, (left, right) => q`(${left} OR ${right})`),
+    )
+  },
+  'bool.not': (args, ctx) =>
+    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(NOT ${inner})`),
+  'eq.is': (args, ctx) =>
+    absorb('eq.is', args, ctx, inner =>
+      textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),
+    ),
+  'eq.in': (args, ctx) => {
+    const list = args[1]!
+    if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
+      return unsupported('eq.in requires a literal array of candidates in SQL')
+    }
+    const candidates: ReadonlyArray<unknown> = list.value
+    const present = candidates.filter(item => item !== null && item !== undefined)
+    if (isIntegerTerm(args[0]!) && present.some(isFraction)) return fractionBesideInteger()
+    return absorb('eq.in', [args[0]!], ctx, inner =>
+      Result.flatMap(inner.lower(args[0]!), needle => {
+        const target =
+          ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
+            ? q`${needle} COLLATE BINARY`
+            : needle
+        const items: Array<Sql> = []
+        for (const item of present) {
+          const lowered = literal(item)
+          if (Result.isFailure(lowered)) return lowered
+          items.push(lowered.success)
+        }
+        // Unlike `eq.among`, membership refuses NUL text and NaN even among no candidate.
+        const guarded = (body: Sql) =>
+          Result.succeed(
+            ctx.covered
+              ? body
+              : guardOperands(ctx.dialect, [[args[0]!, needle]], body, { nul: true, nan: true }),
+          )
+        if (candidates.length === 0) return guarded(q`FALSE`)
+        if (items.length === 0) return guarded(q`(${target} IS NULL)`)
+        const among = q`(${target} IN (${joined(items, ', ')}))`
+        // `IN` is unknown of a null needle; membership answers false, so `NOT` of it holds.
+        return guarded(
+          present.length < candidates.length
+            ? q`(${among} OR (${target} IS NULL))`
+            : q`((${target} IS NOT NULL) AND ${among})`,
+        )
+      }),
+    )
+  },
+  'eq.equals': textEqual(() => '='),
+  'eq.among': (args, ctx) => {
+    const list = args[1]!
+    if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
+      return unsupported('eq.among requires a literal array of candidates in SQL')
+    }
+    const candidates: ReadonlyArray<unknown> = list.value
+    if (candidates.length === 0) {
+      // With no candidates, `eq.among` returns false before NUL/NaN screening
+      // (matching SQL `IN ()`), while a needle computation that refuses must still
+      // yield NULL rather than FALSE.
+      return absorb('eq.among', [args[0]!], ctx, inner =>
+        Result.map(inner.lower(args[0]!), () => q`FALSE`),
+      )
+    }
+    return Result.flatMap(ctx.lower(args[0]!), needle => {
+      const target =
+        ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
+          ? q`${needle} COLLATE BINARY`
+          : needle
+      if (isIntegerTerm(args[0]!) && candidates.some(isFraction)) return fractionBesideInteger()
+      const items: Array<Sql> = []
+      for (const item of candidates) {
+        const lowered = literal(item)
+        if (Result.isFailure(lowered)) return lowered
+        items.push(lowered.success)
+      }
+      if (ctx.covered) return Result.succeed(q`(${target} IN (${joined(items, ', ')}))`)
+      return Result.succeed(
+        guardOperands(
+          ctx.dialect,
+          [[args[0]!, needle]],
+          q`(${target} IN (${joined(items, ', ')}))`,
+          { nul: true, nan: true },
+        ),
+      )
+    })
+  },
+  'null.isNull': (args, ctx) =>
+    // In `falsity` context (e.g., `NOT (x IS NULL)` in WHERE/guard), a refusal's NULL
+    // makes `IS NULL` TRUE and `NOT TRUE` FALSE, so it does not hold — matching evaluation.
+    ctx.observe === 'falsity'
+      ? one(args, ctx, inner => q`(${inner} IS NULL)`)
+      : absorb('null.isNull', args, ctx, inner => one(args, inner, value => q`(${value} IS NULL)`)),
+  // Evaluation answers the first operand whenever it has a value, whatever the fallback is;
+  // only the first operand's refusal can be absorbed by COALESCE turning NULL into the fallback.
+  'null.coalesce': (args, ctx) =>
+    Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
+      absorb('null.coalesce', [args[0]!], ctx, inner =>
+        Result.flatMap(inner.lower(args[0]!, 'value'), value =>
+          Result.map(
+            inner.lower(args[1]!, ctx.observe),
+            fallback => q`COALESCE(${value}, ${fallback})`,
+          ),
+        ),
+      ),
+    ),
+  // Postgres's `C` collation lowers/uppers A to Z alone, as SQLite's `lower`/`upper` do.
+  'str.lowerAscii': (args, ctx) =>
+    one(args, ctx, s =>
+      guardNul(
+        ctx,
+        [[args[0]!, s]],
+        ctx.dialect === 'postgres' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`,
+      ),
+    ),
+  'str.upperAscii': (args, ctx) =>
+    one(args, ctx, s =>
+      guardNul(
+        ctx,
+        [[args[0]!, s]],
+        ctx.dialect === 'postgres' ? q`upper(${s} COLLATE "C")` : q`upper(${s})`,
+      ),
+    ),
+  'str.trim': (args, ctx) =>
+    one(args, ctx, s =>
+      guardNul(
+        ctx,
+        [[args[0]!, s]],
+        ctx.dialect === 'postgres'
+          ? q`btrim(${s}, chr(32) || chr(9) || chr(10) || chr(13))`
+          : q`trim(${s}, char(32, 9, 10, 13))`,
+      ),
+    ),
+  'str.concat': (args, ctx) =>
+    both(args, ctx, (a, b) =>
+      guardNul(
+        ctx,
+        [
+          [args[0]!, a],
+          [args[1]!, b],
+        ],
+        q`(${a} || ${b})`,
+      ),
+    ),
+  'str.lt': textOrder('<'),
+  'str.lte': textOrder('<='),
+  'str.gt': textOrder('>'),
+  'str.gte': textOrder('>='),
+  'ord.lt': numberOrder('<'),
+  'ord.lte': numberOrder('<='),
+  'ord.gt': numberOrder('>'),
+  'ord.gte': numberOrder('>='),
+  'num.add': exact('+'),
+  'num.sub': exact('-'),
+  'num.mul': exact('*'),
+  // Postgres negates an `int4` in int4 arithmetic before any later cast, and raises on -2147483648.
+  'num.neg': (args, ctx) =>
+    ctx.dialect === 'postgres' && isIntegerTerm(args[0]!)
+      ? one(
+          args,
+          ctx,
+          inner =>
+            q`(CAST((- CAST(${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)} AS numeric)) AS bigint))`,
+        )
+      : one(
+          args,
+          ctx,
+          inner => q`(- ${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)})`,
+        ),
+  'num.mulScaled': (args, ctx) => {
+    const shift = args[2]
+    if (!Node.$is('Lit')(shift) || !isShift(shift.value)) {
+      return unsupported('num.mulScaled: the shift is not a literal number of places')
+    }
+    const places = shift.value
+    if (![args[0]!, args[1]!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {
+      return unsupported(
+        'num.mulScaled needs operands that are integers whatever the row holds: a Schema.Int, Decimal or Money column, or an integer literal',
+      )
+    }
+    return both(args, ctx, (left, right) =>
+      writeMulScaled(mulScaledChunks(ctx.dialect, places, ctx.covered), left, right),
+    )
+  },
+  'num.div': (args, ctx) => {
+    const [nNode, dNode, modeNode, onZeroNode] = args
+    if (!Node.$is('Lit')(modeNode) || !isRoundingMode(modeNode.value)) {
+      return unsupported('num.div: rounding mode is not a literal')
+    }
+    if (!Node.$is('Lit')(onZeroNode) || !isOnZero(onZeroNode.value)) {
+      return unsupported('num.div: onZero policy is not a literal')
+    }
+    if (![nNode!, dNode!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {
+      return unsupported(
+        'num.div needs operands that are integers whatever the row holds: a Schema.Int, Decimal or Money column, or an integer literal',
+      )
+    }
+    const mode = modeNode.value
+    const onZero = onZeroNode.value
+    const literalDivisor =
+      Node.$is('Lit')(dNode) && typeof dNode.value === 'number' && Number.isSafeInteger(dNode.value)
+        ? dNode.value
+        : undefined
+    if (onZero === 'refuse' && (literalDivisor === undefined || literalDivisor === 0)) {
+      return unsupported('num.div with a non-literal divisor requires { onZero: "null" } in SQL')
+    }
+    return both([nNode!, dNode!], ctx, (rawN, rawD) => {
+      const wideN = ctx.dialect === 'postgres' ? q`CAST(${rawN} AS bigint)` : rawN
+      const wideD = ctx.dialect === 'postgres' ? q`CAST(${rawD} AS bigint)` : rawD
+      const n =
+        literalDivisor !== undefined && literalDivisor > 0
+          ? wideN
+          : q`(CASE WHEN ${wideD} < 0 THEN (- ${wideN}) ELSE ${wideN} END)`
+      const d =
+        literalDivisor !== undefined && literalDivisor > 0
+          ? wideD
+          : q`(CASE WHEN ${wideD} < 0 THEN (- ${wideD}) ELSE ${wideD} END)`
+      const r = q`(((${n} % ${d}) + ${d}) % ${d})`
+      const qFloor = q`((${n} - ${r}) / ${d})`
+      const body =
+        mode === 'floor'
+          ? qFloor
+          : mode === 'ceiling'
+            ? q`(${qFloor} + (CASE WHEN ${r} = 0 THEN 0 ELSE 1 END))`
+            : mode === 'toward-zero'
+              ? q`((${n} - (${n} % ${d})) / ${d})`
+              : mode === 'half-even'
+                ? q`(${qFloor} + (CASE WHEN (2 * ${r}) > ${d} THEN 1 WHEN (2 * ${r}) = ${d} AND (${qFloor} % 2) != 0 THEN 1 ELSE 0 END))`
+                : q`(${qFloor} + (CASE WHEN (2 * ${r}) > ${d} THEN 1 WHEN (2 * ${r}) = ${d} AND ${n} >= 0 THEN 1 ELSE 0 END))`
+      if (literalDivisor !== undefined && literalDivisor !== 0) return body
+      return q`(CASE WHEN ${wideD} = 0 THEN NULL ELSE ${body} END)`
+    })
+  },
+  'num.rem': (args, ctx) => {
+    const [nNode, dNode, onZeroNode] = args
+    const onZero =
+      Node.$is('Lit')(onZeroNode) && isOnZero(onZeroNode.value) ? onZeroNode.value : 'refuse'
+    if (![nNode!, dNode!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {
+      return unsupported(
+        'num.rem needs operands that are integers whatever the row holds: a Schema.Int, Decimal or Money column, or an integer literal',
+      )
+    }
+    const literalDivisor =
+      Node.$is('Lit')(dNode) && typeof dNode.value === 'number' && Number.isSafeInteger(dNode.value)
+        ? dNode.value
+        : undefined
+    if (onZero === 'refuse' && (literalDivisor === undefined || literalDivisor === 0)) {
+      return unsupported('num.rem with a non-literal divisor requires { onZero: "null" } in SQL')
+    }
+    return both([nNode!, dNode!], ctx, (left, right) =>
+      literalDivisor !== undefined && literalDivisor !== 0
+        ? q`(${left} % ${right})`
+        : q`(CASE WHEN ${right} = 0 THEN NULL ELSE (${left} % ${right}) END)`,
+    )
+  },
+  'time.addDays': exact('+'),
+  'time.daysBetween': exact('-'),
+  'time.startOfMonth': (args, ctx) =>
+    one(args, ctx, d =>
+      ctx.dialect === 'postgres'
+        ? q`(date_trunc('month', DATE '1970-01-01' + (${d})::integer)::date - DATE '1970-01-01')`
+        : q`CAST(round(julianday(date('1970-01-01', (${d}) || ' days', 'start of month')) - 2440587.5) AS INTEGER)`,
+    ),
+  // Valid over CalendarDay range 0001-01-01..9999-12-31 (-719162..2932896); SQLite guards 9999-12 month-end overflow.
+  'time.addMonths': (args, ctx) =>
+    both(args, ctx, (d, n) => {
+      if (ctx.dialect === 'postgres') {
+        return q`(((DATE '1970-01-01' + (${d})::integer) + make_interval(months => (${n})::integer))::date - DATE '1970-01-01')`
+      }
+      const targetStart = q`date(date('1970-01-01', (${d}) || ' days'), 'start of month', (${n}) || ' months')`
+      const sameDom = q`date(${targetStart}, (CAST(strftime('%d', date('1970-01-01', (${d}) || ' days')) AS INTEGER) - 1) || ' days')`
+      const monthEnd = q`(CASE WHEN strftime('%Y-%m', ${targetStart}) = '9999-12' THEN '9999-12-31' ELSE date(${targetStart}, '+1 month', '-1 day') END)`
+      return q`CAST(round(julianday(min(${sameDom}, ${monthEnd})) - 2440587.5) AS INTEGER)`
+    }),
+  'time.overlaps': (args, ctx) => {
+    const [s1, e1, s2, e2] = args
+    if (s1 === undefined || e1 === undefined || s2 === undefined || e2 === undefined) {
+      return unsupported('time.overlaps takes 4 arguments')
+    }
+    if (args.some(arg => Node.$is('Lit')(arg) && (arg.value === null || arg.value === undefined))) {
+      return Result.succeed(q`NULL`)
+    }
+    return Result.flatMap(ctx.lower(s1), a =>
+      Result.flatMap(ctx.lower(e1), b =>
+        Result.flatMap(ctx.lower(s2), c =>
+          Result.map(ctx.lower(e2), d => {
+            // Skip `IS NULL` on non-null literals so Postgres never sees an untyped `($n) IS NULL`.
+            const checks = (
+              [
+                [s1, a],
+                [e1, b],
+                [s2, c],
+                [e2, d],
+              ] as const
+            )
+              .filter(([node]) => !Node.$is('Lit')(node))
+              .map(([, sql]) => q`(${sql}) IS NULL`)
+            const cmp = q`((${a}) < (${d}) AND (${c}) < (${b}))`
+            return checks.length === 0
+              ? cmp
+              : q`(CASE WHEN ${joined(checks, ' OR ')} THEN NULL ELSE ${cmp} END)`
+          }),
+        ),
+      ),
+    )
+  },
+  'str.len': (args, ctx) =>
+    one(args, ctx, s =>
+      guardNul(ctx, [[args[0]!, s]], q`${byDialect('char_length', 'length')(ctx.dialect)}(${s})`),
+    ),
+  'str.startsWith': (args, ctx) =>
+    both(args, ctx, (s, prefix) =>
+      guardNul(
+        ctx,
+        [
+          [args[0]!, s],
+          [args[1]!, prefix],
+        ],
+        ctx.dialect === 'postgres'
+          ? q`(LEFT(${s}, char_length(${prefix})) = ${prefix})`
+          : q`(substr(${s}, 1, length(${prefix})) COLLATE BINARY = ${prefix})`,
+      ),
+    ),
+  'str.endsWith': (args, ctx) =>
+    both(args, ctx, (s, suffix) =>
+      guardNul(
+        ctx,
+        [
+          [args[0]!, s],
+          [args[1]!, suffix],
+        ],
+        ctx.dialect === 'postgres'
+          ? q`(RIGHT(${s}, char_length(${suffix})) = ${suffix})`
+          : q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix}) END)`,
+      ),
+    ),
+  'str.contains': (args, ctx) =>
+    both(args, ctx, (s, sub) =>
+      guardNul(
+        ctx,
+        [
+          [args[0]!, s],
+          [args[1]!, sub],
+        ],
+        q`(${byDialect('strpos', 'instr')(ctx.dialect)}(${s}, ${sub}) > 0)`,
+      ),
+    ),
+  'arr.count': (args, ctx) => one(args, ctx, a => q`${arrayLength(ctx.dialect)}(${a})`),
+  'arr.isEmpty': (args, ctx) => one(args, ctx, a => q`(${arrayLength(ctx.dialect)}(${a}) = 0)`),
+  'arr.has': (args, ctx) =>
+    both(args, ctx, (list, value) => {
+      if (ctx.dialect === 'postgres') {
+        return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE COALESCE(${value} = ANY(${list}), FALSE) END)`
+      }
+      const kind = needleKind(args[1]!)
+      const match =
+        kind === 'boolean'
+          ? q`type = (CASE WHEN ${value} THEN 'true' ELSE 'false' END)`
+          : kind === 'number'
+            ? q`type IN ('integer', 'real') AND value = ${value}`
+            : kind === 'text'
+              ? q`type = 'text' AND value = ${value}`
+              : q`((typeof(${value}) IN ('integer', 'real') AND type IN ('integer', 'real')) OR type = typeof(${value})) AND value = ${value}`
+      return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match}) END)`
+    }),
+  'arr.append': () => listWrite('arr.append'),
+  'arr.include': () => listWrite('arr.include'),
+  'arr.exclude': () => listWrite('arr.exclude'),
+  'arr.move': () => listWrite('arr.move'),
+  'set.union': () => listWrite('set.union'),
+  'set.intersect': () => listWrite('set.intersect'),
+  'set.difference': () => listWrite('set.difference'),
+}

@@ -4,14 +4,15 @@
  * out the refusal:
  *   `pnpm mutate packages/metakit/test/k24-sql-screens.mutations.ts`
  */
-const lowering = '../src/sqlLowering.ts'
+import { loweringHolding } from './sqlModules.js'
+
 const tests = ['packages/metakit/test/k24-sql-screens.test.ts']
 
 const screens = [...tests, 'packages/metakit/test/sql-absorbed-refusal.test.ts']
 
 const mutation = (name: string, find: string, replace: string, files = tests) => ({
   name,
-  edits: [{ file: lowering, find, replace }],
+  edits: [{ file: loweringHolding(find), find, replace }],
   tests: files,
 })
 

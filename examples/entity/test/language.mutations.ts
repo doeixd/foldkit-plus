@@ -29,7 +29,7 @@ export default [
   ),
   edit(
     'SQL searches a title from its start only',
-    '../../../packages/metakit/src/sqlLowering.ts',
+    '../../../packages/metakit/src/sqlOperators.ts',
     '(${s}, ${sub}) > 0)',
     '(${s}, ${sub}) = 1)',
   ),

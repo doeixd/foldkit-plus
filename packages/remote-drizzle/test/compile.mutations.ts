@@ -21,7 +21,7 @@ export default [
     name: 'Postgres folds text by its collation',
     edits: [
       {
-        file: '../../metakit/src/sqlLowering.ts',
+        file: '../../metakit/src/sqlOperators.ts',
         find: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`',
         replace: 'q`lower(${s})`',
       },

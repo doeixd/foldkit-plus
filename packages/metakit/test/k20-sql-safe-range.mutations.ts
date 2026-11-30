@@ -4,12 +4,13 @@
  * corrupt in-range fractional/boundary values:
  *   `pnpm mutate packages/metakit/test/k20-sql-safe-range.mutations.ts`
  */
-const lowering = '../src/sqlLowering.ts'
+import { loweringHolding } from './sqlModules.js'
+
 const tests = ['packages/metakit/test/k20-sql-safe-range.test.ts']
 
 const mutation = (name: string, find: string, replace: string) => ({
   name,
-  edits: [{ file: lowering, find, replace }],
+  edits: [{ file: loweringHolding(find), find, replace }],
   tests,
 })
 

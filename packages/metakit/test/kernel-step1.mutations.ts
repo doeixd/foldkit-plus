@@ -243,14 +243,14 @@ const operations = [
   mutation(
     parityTests,
     'SQL trims no carriage return',
-    '../src/sqlLowering.ts',
+    '../src/sqlOperators.ts',
     'q`trim(${s}, char(32, 9, 10, 13))`',
     'q`trim(${s}, char(32, 9, 10))`',
   ),
   mutation(
     parityTests,
     'SQL answers null of a null value among nothing',
-    '../src/sqlLowering.ts',
+    '../src/sqlOperators.ts',
     'Result.map(inner.lower(args[0]!), () => q`FALSE`),',
     'Result.map(inner.lower(args[0]!), needle => q`((${needle} IS NULL) AND NULL)`),',
   ),
@@ -318,9 +318,9 @@ const foreign = [
   mutation(
     foreignTests,
     'SQL finds an entry by id alone',
-    '../src/sqlRender.ts',
-    'const name = Node.foreignName(op)',
-    'const name = op.id',
+    '../src/operationSql.ts',
+    'const name = Node.foreignName(op)\n    const entry = entries.get(name)?.[dialect]',
+    'const name = op.id\n    const entry = entries.get(name)?.[dialect]',
   ),
   mutation(
     foreignTests,

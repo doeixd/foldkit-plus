@@ -6,7 +6,6 @@
 const logic = '../src/expr/logic.ts'
 const show = '../src/expr/show.ts'
 const memory = '../src/memoryTable.ts'
-const sql = '../../metakit/src/sqlLowering.ts'
 const write = '../src/write.ts'
 const invariant = '../src/invariant.ts'
 const entityTests = [
@@ -34,14 +33,14 @@ export default [
   ),
   edit(
     'SQL subtracts as it adds',
-    sql,
+    '../../metakit/src/sqlOperators.ts',
     "'num.sub': exact('-'),",
     "'num.sub': exact('+'),",
     sqlTests,
   ),
   edit(
     'SQL adds the first to itself',
-    sql,
+    '../../metakit/src/sqlOperators.ts',
     "'num.add': exact('+'),",
     "'num.add': (args, ctx) => both(args, ctx, left => q`(${left} + ${left})`),",
     sqlTests,

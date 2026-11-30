@@ -12,7 +12,7 @@ export default [
     name: 'Postgres negates an integer operand without widening it',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
+        file: '../src/sqlOperators.ts',
         find: 'q`(CAST((- CAST(${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)} AS numeric)) AS bigint))`',
         replace: 'q`(- ${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)})`',
       },

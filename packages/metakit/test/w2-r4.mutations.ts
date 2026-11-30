@@ -18,7 +18,7 @@ export default [
     name: 'A: empty-list eq.among drops needle refusal in SQL',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
+        file: '../src/sqlOperators.ts',
         find: "      return absorb('eq.among', [args[0]!], ctx, inner =>\n        Result.map(inner.lower(args[0]!), () => q`FALSE`),\n      )",
         replace: '      return Result.map(ctx.lower(args[0]!), () => q`FALSE`)',
       },

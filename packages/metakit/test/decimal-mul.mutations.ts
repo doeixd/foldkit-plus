@@ -5,7 +5,6 @@
  */
 const op = '../src/ops/mulScaled.ts'
 const sqlText = '../src/sqlMulScaled.ts'
-const lowering = '../src/sqlLowering.ts'
 const checker = '../src/abstract/mulScaled.ts'
 const stateOf = '../src/abstract/state.ts'
 const solver = '../src/prove/mulScaled.ts'
@@ -132,7 +131,7 @@ export default [
   ),
   mutation(
     'SQL lowers a column that may hold a fraction',
-    lowering,
+    '../src/sqlOperators.ts',
     'if (![args[0]!, args[1]!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {',
     'if (false) {',
     unit,

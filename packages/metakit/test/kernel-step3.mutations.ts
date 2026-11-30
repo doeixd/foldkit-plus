@@ -8,7 +8,6 @@ const commutes = '../src/transitionCommutes.ts'
 const folds = '../src/ops/folds.ts'
 const residual = '../src/ops/partialRows.ts'
 const reads = '../src/ops/reads.ts'
-const lowering = '../src/sqlLowering.ts'
 const render = '../src/sqlRender.ts'
 const relation = '../src/relation.ts'
 const arr = '../src/ops/arr.ts'
@@ -185,7 +184,7 @@ export default [
   mutation(
     rowsTests,
     'a list in a column is not refused by name',
-    lowering,
+    '../src/sqlRefusal.ts',
     'rows.${rows.fold.id} over a list: a list held in a column is not lowered to SQL',
     'unsupported',
   ),

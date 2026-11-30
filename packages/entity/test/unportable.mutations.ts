@@ -34,7 +34,7 @@ export default [
     name: 'SQL binds a NaN parameter',
     edits: [
       {
-        file: '../../metakit/src/sqlLowering.ts',
+        file: '../../metakit/src/sqlPieces.ts',
         find: "if (typeof value === 'number' && !Number.isFinite(value)) {",
         replace: 'if (false) {',
       },

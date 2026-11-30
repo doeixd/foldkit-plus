@@ -13,7 +13,7 @@
  * the floor remainder, `q = (p - r) / d` the floor quotient, and an exact half
  * goes to the even neighbour.
  */
-import type { SqlDialect } from './sqlLowering.js'
+import type { SqlDialect } from './sqlPieces.js'
 
 export const LEFT = 0
 export const RIGHT = 1

@@ -192,7 +192,7 @@ export default [
     name: 'SQL is uses plain = instead of NULL-safe IS NOT DISTINCT FROM',
     edits: [
       {
-        file: sql,
+        file: '../src/sqlOperators.ts',
         find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),",
         replace: "textEqual(() => '=')(args, inner),",
       },

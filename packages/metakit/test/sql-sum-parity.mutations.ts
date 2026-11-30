@@ -4,12 +4,13 @@
  *   `pnpm mutate packages/metakit/test/sql-sum-parity.mutations.ts`
  * They need PGlite and SQLite.
  */
-const lowering = '../src/sqlLowering.ts'
+import { loweringHolding } from './sqlModules.js'
+
 const tests = ['packages/metakit/test/sql-sum-parity.test.ts']
 
 const mutation = (name: string, find: string, replace: string) => ({
   name,
-  edits: [{ file: lowering, find, replace }],
+  edits: [{ file: loweringHolding(find), find, replace }],
   tests,
 })
 
