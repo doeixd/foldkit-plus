@@ -13,7 +13,6 @@ import { inspect } from 'node:util'
 import { Option, Result } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Transition, Verdict } from '@doeixd/metakit'
-import type { NoSupplied } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import {
   generateTransitions,
@@ -109,9 +108,7 @@ describe('guard conformance', { timeout: 60_000 }, () => {
           counts.stateOnly++
         }
         const { n0: _, ...unknown } = state
-        // `can` infers State from the partial environment as well, so a state missing a field
-        // needs the type arguments.
-        const withoutN0 = Transition.can<State, Input, never, NoSupplied>(g.transition, {
+        const withoutN0 = Transition.can(g.transition, {
           state: unknown,
           input,
         })

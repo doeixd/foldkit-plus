@@ -21,7 +21,7 @@ import * as Verdict from './verdict.js'
  */
 export const can = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
-  partial: Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>,
+  partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
 ): Verdict.Verdict<Refusal> =>
   judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy)
@@ -83,7 +83,7 @@ export const intent = <
  */
 export const affordances = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
-  state: Expr.PartialEnv<State>,
+  state: NoInfer<Expr.PartialEnv<State>>,
   options?: Expr.ReaderOptions,
 ): {
   readonly available: ReadonlyArray<keyof Transitions & string>

@@ -243,7 +243,7 @@ export type PartialEnv<Env> =
  */
 export const residualize = <Env, A>(
   expr: ExprType<Env, A>,
-  partialEnv: PartialEnv<Env>,
+  partialEnv: NoInfer<PartialEnv<Env>>,
   options?: ReaderOptions,
 ): ExprType<Env, A> =>
   wrap(residualizeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy))
@@ -257,7 +257,7 @@ export const residualize = <Env, A>(
  */
 export const judge = <Env>(
   expr: ExprType<Env, boolean | null>,
-  partialEnv: PartialEnv<Env>,
+  partialEnv: NoInfer<PartialEnv<Env>>,
   options?: ReaderOptions,
 ): Verdict<Node.Refusal> =>
   judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy)

@@ -31,7 +31,7 @@ export type QueryReadiness<Env, A> =
  */
 export const queryReadiness = <Env, A>(
   expr: Expr.Expr<Env, A>,
-  partialEnv: Expr.PartialEnv<NoInfer<Env>>,
+  partialEnv: NoInfer<Expr.PartialEnv<Env>>,
   options?: {
     readonly rowPrefix?: Path.AnyPath
     /** The selected backend's preparation, called after all parameters are bound. */
