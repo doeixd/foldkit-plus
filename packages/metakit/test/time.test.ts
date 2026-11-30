@@ -217,7 +217,7 @@ describe('Time operations (Bout 1.2)', () => {
     sqlite.exec(
       'CREATE TABLE t (d INTEGER, n INTEGER, s1 INTEGER, e1 INTEGER, s2 INTEGER, e2 INTEGER)',
     )
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec(
       'CREATE TABLE t (d INTEGER, n INTEGER, s1 INTEGER, e1 INTEGER, s2 INTEGER, e2 INTEGER)',
     )

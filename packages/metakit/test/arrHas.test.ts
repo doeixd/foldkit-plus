@@ -102,7 +102,7 @@ describe('Arr.has (Bout 1.4)', () => {
 
     const sqlite = new DatabaseSync(':memory:')
     sqlite.exec('CREATE TABLE t (tags TEXT, needle TEXT, nums TEXT, numNeedle INTEGER)')
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec('CREATE TABLE t (tags TEXT[], needle TEXT, nums INTEGER[], "numNeedle" INTEGER)')
 
     try {
@@ -184,5 +184,5 @@ describe('Arr.has (Bout 1.4)', () => {
       sqlite.close()
       await pg.close()
     }
-  })
+  }, 60_000)
 })

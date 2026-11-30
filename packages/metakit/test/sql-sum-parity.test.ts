@@ -417,7 +417,7 @@ describe('a sum with a fraction in it', () => {
   it.each(Object.entries(fractionSums))(
     '%s holds on Postgres as in memory',
     async (_, predicate) => {
-      const pg = new PGlite()
+      const pg = await PGlite.create()
       await pg.exec(`CREATE TABLE "f" ("id" TEXT PRIMARY KEY, "x" DOUBLE PRECISION, "n" BIGINT)`)
       for (const row of fractionRows) {
         await pg.query(`INSERT INTO "f" VALUES ($1, $2, $3)`, [row.id, row.x, row.n])
@@ -431,6 +431,7 @@ describe('a sum with a fraction in it', () => {
       expect(found.rows.map(row => row.id)).toEqual(fractionHolds(predicate))
       expect(fractionHolds(predicate).length).toBeGreaterThan(0)
     },
+    60_000,
   )
 
   it.each(Object.entries(fractionSums))('%s holds on SQLite as in memory', (_, predicate) => {

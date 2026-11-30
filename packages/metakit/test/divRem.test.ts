@@ -91,7 +91,7 @@ describe('Num.div, Num.rem, Num.round, Num.toDecimal, Num.toInt', () => {
 
   it('agrees across memory, SQLite and PGlite for all 5 rounding modes and rem', async () => {
     const sqlite = new DatabaseSync(':memory:')
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     try {
       sqlite.exec('CREATE TABLE t (n INTEGER, d INTEGER)')
       await pg.exec('CREATE TABLE t (n INTEGER, d INTEGER)')

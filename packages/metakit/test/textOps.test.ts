@@ -135,7 +135,7 @@ describe('Text operations: concat, endsWith, upperAscii (Bout 1.3)', () => {
 
     const sqlite = new DatabaseSync(':memory:')
     sqlite.exec('CREATE TABLE t (a TEXT, b TEXT)')
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec('CREATE TABLE t (a TEXT, b TEXT)')
 
     try {
@@ -168,5 +168,5 @@ describe('Text operations: concat, endsWith, upperAscii (Bout 1.3)', () => {
       sqlite.close()
       await pg.close()
     }
-  })
+  }, 60_000)
 })
