@@ -63,7 +63,7 @@ describe('K15: Transition.lift carries ensures and Transition.ensures is always 
     expect(opaqueTr.ensures).toEqual(Option.none())
 
     const childMachine = Machine.make({ state: Child, transitions: { DepositNoEnsures } })
-    const eachLifted = Machine.each(Path.from(OuterList).items, 'id', childMachine)
+    const eachLifted = Machine.each(Path.from(OuterList).items, each => each.id, childMachine)
     expect(eachLifted.transitions.DepositNoEnsures.ensures).toEqual(Option.none())
   })
 

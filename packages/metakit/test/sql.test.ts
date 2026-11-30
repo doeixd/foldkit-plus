@@ -157,7 +157,7 @@ describe('metakit/sql against PGlite', () => {
       Withdraw,
       { amount: 30 },
       {
-        whereId: { column: 'id', value: 'u1' },
+        whereId: { field: state => state.id, value: 'u1' },
       },
     )
     expect(Result.isSuccess(updOk)).toBe(true)
@@ -177,7 +177,7 @@ describe('metakit/sql against PGlite', () => {
       Withdraw,
       { amount: 60 },
       {
-        whereId: { column: 'id', value: 'u1' },
+        whereId: { field: state => state.id, value: 'u1' },
       },
     )
     expect(Result.isSuccess(updRefused)).toBe(true)

@@ -24,13 +24,13 @@ const TodoMachine = Machine.make({
 })
 
 // @ts-expect-error 'noSuchKey' is not a field of Todo
-Machine.each(Path.from(AppModel).todos, 'noSuchKey', TodoMachine)
+Machine.each(Path.from(AppModel).todos, each => each.noSuchKey, TodoMachine)
 
 const Composed = Machine.compose({
   state: AppModel,
   transitions: {},
   children: {
-    '': Machine.each(Path.from(AppModel).todos, 'id', TodoMachine),
+    '': Machine.each(Path.from(AppModel).todos, each => each.id, TodoMachine),
   },
 })
 

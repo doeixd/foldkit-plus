@@ -41,6 +41,25 @@ export interface Path<Env, A> extends Expr<Env, A> {
 
 export type AnyPath = Path<never, unknown>
 
+declare const FieldTypeId: unique symbol
+
+/**
+ * A path to field `K` of an element `E`, whose type holds the field's name: what
+ * a field selector such as `each => each.sku` returns. The name lives only in
+ * the type; at run time the path's one segment is the name.
+ */
+export interface Field<E, K extends keyof E & string> extends Path<unknown, Read<E[K]>> {
+  readonly [FieldTypeId]: K
+}
+
+/** One `Field` per key of `E`, one level deep: what a field selector is handed. */
+export type Fields<E> = {
+  readonly [K in Exclude<keyof E & string, keyof Path<unknown, unknown>>]: Field<E, K>
+}
+
+/** Picks field `K` of an element `E`: `each => each.sku`. */
+export type Selector<E, K extends keyof E & string> = (each: Fields<E>) => Field<E, K>
+
 /** A path rooted in the state slice of a transition. */
 export type StatePath<Env, A> = Path<Env, A> & { readonly [StatePathTypeId]: true }
 
@@ -241,9 +260,9 @@ type NullIn<A> = null extends A ? null : undefined extends A ? null : never
 export type PathAccessor<Env, A, Writable extends boolean = false> = (Writable extends true
   ? StatePath<Env, Read<A>>
   : Path<Env, Read<A>>) &
-  Fields<Env, Read<A>, Writable>
+  AccessorFields<Env, Read<A>, Writable>
 
-type Fields<Env, A, Writable extends boolean> = [NonNullable<A>] extends [
+type AccessorFields<Env, A, Writable extends boolean> = [NonNullable<A>] extends [
   ((...args: never) => unknown) | ReadonlyArray<unknown> | Date,
 ]
   ? unknown

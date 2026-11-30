@@ -100,12 +100,16 @@ export const makeDomainsMachine = (
       ClickedRemoveDomain: Transition.make({
         state: ModelSchema,
         input: Schema.Struct({ name: Cart.Name }),
-        apply: ({ state, input }) => [Transition.remove(state.cart, input.name, { key: 'name' })],
+        apply: ({ state, input }) => [
+          Transition.remove(state.cart, input.name, { key: each => each.name }),
+        ],
       }),
       ClickedRemoveCartDomain: Transition.make({
         state: ModelSchema,
         input: Schema.Struct({ name: Cart.Name }),
-        apply: ({ state, input }) => [Transition.remove(state.cart, input.name, { key: 'name' })],
+        apply: ({ state, input }) => [
+          Transition.remove(state.cart, input.name, { key: each => each.name }),
+        ],
         emits: () => [Transition.emit('FocusCartCloseButton', {})],
       }),
 

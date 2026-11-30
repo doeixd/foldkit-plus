@@ -35,7 +35,7 @@ describe('a machine names its arms', () => {
     const Board = Schema.Struct({ left: Counter, items: Schema.Array(Counter) })
     const $ = Path.from(Board)
     const lifted = Machine.lift($.left, child)
-    const each = Machine.each($.items, 'id', child)
+    const each = Machine.each($.items, each => each.id, child)
     expect(lifted.transitions.Add.name).toBe('Add')
     expect(each.transitions.Add.name).toBe('Add')
     const board = Machine.compose({

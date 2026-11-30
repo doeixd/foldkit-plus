@@ -237,7 +237,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
         'wallets',
         Debit,
         { amount: 200 },
-        { dialect: 'sqlite', whereId: { column: 'id', value: 'w1' } },
+        { dialect: 'sqlite', whereId: { field: state => state.id, value: 'w1' } },
       ),
     )
     db.prepare(upd.text).run(...(upd.params as Array<null | number | string>))

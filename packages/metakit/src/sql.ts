@@ -9,6 +9,7 @@
 import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
+import { fieldOf } from './fieldSelector.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
 import { isForeignLowerings, type ForeignLowerings } from './operationSql.js'
@@ -310,10 +311,11 @@ export const toWhere = <Env>(
 /**
  * A `Transition` and one `input` as a guarded, parameterized SQL `UPDATE` of
  * `table`: it writes only the rows the guard holds of. `whereId` narrows it
- * to the row whose key column holds a value. An input the transition's input
- * Schema refuses is `Refused`.
+ * to the row whose key field holds a value (`{ field: state => state.id,
+ * value }`), written as the column `column` names for it. An input the
+ * transition's input Schema refuses is `Refused`.
  */
-export const toUpdate = <State, Input, Emit>(
+export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
   table: string,
   transition: Transition<State, Input, Emit>,
   input: Input,
@@ -321,12 +323,21 @@ export const toUpdate = <State, Input, Emit>(
     readonly dialect?: SqlDialect
     readonly column?: ColumnName
     readonly whereId?: {
-      readonly [K in keyof State & string]: { readonly column: K; readonly value: State[K] }
-    }[keyof State & string]
+      readonly field: Path.Selector<NoInfer<State>, K>
+      readonly value: NoInfer<State[K]>
+    }
     readonly foreign?: ForeignSqlTable | ForeignLowerings
   },
 ): Result.Result<SqlFragment, SqlUnsupportedError | Refused> => {
   const dialect = options?.dialect ?? 'postgres'
+  const key = Option.map(Option.fromUndefinedOr(options?.whereId), ({ field, value }) => ({
+    field: fieldOf(
+      Option.map(transition.stateSchema, schema => schema.ast),
+      field,
+      'Sql.toUpdate',
+    ),
+    value,
+  }))
   const { params, column, render } = renderer({
     dialect,
     column: options?.column ?? defaultColumn,
@@ -342,17 +353,16 @@ export const toUpdate = <State, Input, Emit>(
       if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
       assignments.push(`${name.success} = ${rhs.success}`)
     }
-    const key = options?.whereId
-    const where: Sql =
-      key === undefined
-        ? when
-        : [
-            SqlPiece.Column({ segments: [key.column] }),
-            SqlPiece.Text({ text: ' = ' }),
-            SqlPiece.Value({ value: key.value }),
-            SqlPiece.Text({ text: ' AND ' }),
-            ...when,
-          ]
+    const where: Sql = Option.match(key, {
+      onNone: () => when,
+      onSome: ({ field, value }) => [
+        SqlPiece.Column({ segments: [field] }),
+        SqlPiece.Text({ text: ' = ' }),
+        SqlPiece.Value({ value }),
+        SqlPiece.Text({ text: ' AND ' }),
+        ...when,
+      ],
+    })
     return Result.map(render(where), predicate => ({
       text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${predicate}`,
       params,

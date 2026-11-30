@@ -88,7 +88,7 @@ const each = Machine.compose({
   children: {
     '': Machine.each(
       Path.from(List).items,
-      'id',
+      each => each.id,
       Machine.make({ state: Item, transitions: { Rename } }),
     ),
   },

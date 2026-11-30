@@ -44,7 +44,7 @@ describe('a guarded UPDATE', () => {
         'acc',
         Withdraw,
         { amount: 30 },
-        { dialect: 'sqlite', whereId: { column: 'id', value: 'u1' } },
+        { dialect: 'sqlite', whereId: { field: state => state.id, value: 'u1' } },
       ),
     )
     expect(update.text).toBe(
@@ -68,10 +68,37 @@ describe('a guarded UPDATE', () => {
   })
 
   it('names the key by a field of the state', () => {
-    // @ts-expect-error `owner` is no field of the account
-    Sql.toUpdate('acc', Withdraw, { amount: 1 }, { whereId: { column: 'owner', value: 'u1' } })
-    // @ts-expect-error the id is text
-    Sql.toUpdate('acc', Withdraw, { amount: 1 }, { whereId: { column: 'id', value: 7 } })
+    Sql.toUpdate(
+      'acc',
+      Withdraw,
+      { amount: 1 },
+      {
+        // @ts-expect-error `owner` is no field of the account
+        whereId: { field: state => state.owner, value: 'u1' },
+      },
+    )
+    Sql.toUpdate(
+      'acc',
+      Withdraw,
+      { amount: 1 },
+      {
+        // @ts-expect-error the id is text
+        whereId: { field: state => state.id, value: 7 },
+      },
+    )
+    expect(() =>
+      Sql.toUpdate(
+        'acc',
+        Withdraw,
+        { amount: 1 },
+        {
+          // @ts-expect-error a field under a field is not one field of the state
+          whereId: { field: state => state.id.length, value: 'u1' },
+        },
+      ),
+    ).toThrow(
+      '[metakit] Sql.toUpdate: a key selector returns one field of the element it is handed',
+    )
   })
 })
 

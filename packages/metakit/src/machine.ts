@@ -9,6 +9,7 @@
  */
 import { Option, Pipeable, Result, Schema, SchemaAST } from 'effect'
 import type * as Expr from './expr.js'
+import { fieldOf } from './fieldSelector.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
 import { anyFold, patchFold } from './ops/folds.js'
@@ -615,11 +616,12 @@ const liftEachTransition = <Outer, Child, K extends string>(
 }
 
 /**
- * Lift every transition of a child `machine` over a keyed list `list`: each
- * transition's input gains `{ [key]: Child[K] }`, targeting the element(s)
- * whose `key` field equals that input value. Refuses at definition time if
- * `Child`'s schema has no property `key`, or if a child transition has
- * `ensures`: a postcondition is not lifted over the element yet, and is not dropped.
+ * Lift every transition of a child `machine` over a keyed list `list`: with
+ * `each => each.sku`, each transition's input gains `{ sku: Child['sku'] }`,
+ * targeting the element(s) whose `sku` field equals that input value. Refuses
+ * at definition time if the selector returns anything but one field of the
+ * element, or if a child transition has `ensures`: a postcondition is not
+ * lifted over the element yet, and is not dropped.
  */
 export const each = <
   Outer,
@@ -628,9 +630,10 @@ export const each = <
   Transitions extends Readonly<Record<string, unknown>>,
 >(
   list: Path.Path<Outer, ReadonlyArray<Child>>,
-  key: K,
+  select: Path.Selector<NoInfer<Child>, K>,
   child: Machine<Child, Transitions>,
 ): EachLifted<Outer, K, Child[K], Transitions> => {
+  const key = fieldOf(Option.some(child.stateSchema.ast), select, 'Machine.each') as K
   const keyProp = keyPropertyOf(child.stateSchema.ast, key)
   if (Option.isNone(keyProp)) {
     throw new Error(

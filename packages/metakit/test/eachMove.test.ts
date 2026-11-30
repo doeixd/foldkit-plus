@@ -53,7 +53,7 @@ const EachApp = Machine.compose({
     }),
   },
   children: {
-    '': Machine.each(Path.from(AppModel).todos, 'id', TodoMachine),
+    '': Machine.each(Path.from(AppModel).todos, each => each.id, TodoMachine),
   },
 })
 
@@ -132,9 +132,21 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
   })
 
   it('refuses a key field that does not exist on the element schema', () => {
-    expect(() => Machine.each(Path.from(AppModel).todos, 'missing' as never, TodoMachine)).toThrow(
+    const todos = Path.from(AppModel).todos
+    // @ts-expect-error `missing` is not a field of a todo
+    expect(() => Machine.each(todos, each => each.missing, TodoMachine)).toThrow(
       '[metakit] Machine.each: the element of "todos" has no key field "missing"; give the field each element is identified by.',
     )
+  })
+
+  it('refuses a selector that returns anything but one field of the element', () => {
+    const todos = Path.from(AppModel).todos
+    const message =
+      '[metakit] Machine.each: a key selector returns one field of the element it is handed, as each => each.id'
+    // @ts-expect-error a path of the model, not a field of the element
+    expect(() => Machine.each(todos, () => todos, TodoMachine)).toThrow(message)
+    // @ts-expect-error a field under a field is not one field of the element
+    expect(() => Machine.each(todos, each => each.title.length, TodoMachine)).toThrow(message)
   })
 
   it('moves elements by key, clamps bounds, is idempotent, and commutes with nothing', () => {
@@ -212,7 +224,7 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
     const Parent = Machine.compose({
       state: Box,
       transitions: {},
-      children: { '': Machine.each(Path.from(Box).items, 'id', ChildMachine) },
+      children: { '': Machine.each(Path.from(Box).items, each => each.id, ChildMachine) },
     })
 
     // H3: inputSchema includes `id` and refuses wrong key types at runtime.

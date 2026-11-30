@@ -4,10 +4,12 @@
  *
  * An element is a record of field name to expression, or an expression that
  * gives a whole element (`input.todo`). A key is the element's `id` field
- * unless `key` names another. A key no element has changes nothing, and the
- * step returns the list it was given, so a no-op keeps the state's identity.
+ * unless `key` selects another (`{ key: each => each.sku }`). A key no element
+ * has changes nothing, and the step returns the list it was given, so a no-op
+ * keeps the state's identity.
  */
 import { Option, SchemaAST } from 'effect'
+import { fieldOf } from './fieldSelector.js'
 import * as Node from './node.js'
 import {
   appendOp,
@@ -62,6 +64,11 @@ const elementNodes = (
 /** The fields a `patch` sets of an element, each from an expression over it: no other key compiles. */
 export type Patch<Env, E> = { readonly [F in keyof E]?: ExprInput<Env, Path.Read<E[F]>> }
 
+/** What `patch` and `patchWhere` set of each element they change, built over the element. */
+type PatchOf<State, Input, Supplied, E> = (
+  each: Each<NoInfer<E>>,
+) => Patch<TransitionEnv<State, Input, Supplied>, NoInfer<E>>
+
 const write = <State, Input, E, Supplied>(
   list: List<State, Input, Supplied, E>,
   name: string,
@@ -71,6 +78,26 @@ const write = <State, Input, E, Supplied>(
   target: targetOf(list, name),
   value: wrap(value),
 })
+
+/**
+ * The field a keyed list write finds elements by: `{ key: each => each.sku }`.
+ * `remove`, `patch` and `move` take it in an overload of its own, where `K` has
+ * no default: a default fixed before the selector is read would type `value`
+ * by the `id` an element may lack.
+ */
+type KeyOption<E, K extends keyof E & string> = { readonly key: Path.Selector<NoInfer<E>, K> }
+
+type AnyKeyOption = { readonly key?: (each: never) => unknown }
+
+/** The value a keyed write compares field `K` of each element with. */
+type KeyValue<State, Input, Supplied, E, K extends keyof E> = ExprInput<
+  TransitionEnv<State, Input, Supplied>,
+  NoInfer<E[K]>
+>
+
+/** The name of the key field `options` selects of the list's element: `id` where it selects none. */
+const keyName = (list: Node.Node, options: AnyKeyOption | undefined, name: string): string =>
+  options?.key === undefined ? 'id' : fieldOf(elementAst(list), options.key, `Transition.${name}`)
 
 /** The path of the key field of the element `binder` holds. */
 const keyOf = (binder: Node.Binder, key: string): Node.Node =>
@@ -143,18 +170,12 @@ export const append = <State, Input, E, Supplied = NoSupplied>(
   write(list, 'append', appended(list.node, element, 'append').node)
 
 /** The list with `element` at the end, unless an element has its key; then the list as it was. */
-export const insert = <
-  State,
-  Input,
-  E,
-  Supplied = NoSupplied,
-  K extends keyof E & string = 'id' & keyof E,
->(
+export const insert = <State, Input, E, K extends keyof E & string, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   element: ElementInput<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
-  options?: { readonly key?: K },
+  options?: KeyOption<E, K>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
-  const key = options?.key ?? 'id'
+  const key = keyName(list.node, options, 'insert')
   const made = appended(list.node, element, 'insert')
   const keyValue = made.field(key)
   const binder = Node.binder()
@@ -195,27 +216,30 @@ const removal = <State, Input, E, Supplied>(
 
 /**
  * The list without the elements whose key is `value`; every one with it, where
- * two share it. A helper: `removeWhere(list, each => Eq.is(each[key], value))`.
+ * two share it. A helper: `removeWhere(list, each => Eq.is(key(each), value))`.
  */
-export const remove = <
-  State,
-  Input,
-  E,
-  Supplied = NoSupplied,
-  K extends keyof E & string = 'id' & keyof E,
->(
+export function remove<State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
-  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E[K]>>,
-  options?: { readonly key?: K },
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
-  const key = options?.key ?? 'id'
+  value: KeyValue<State, Input, Supplied, E, 'id' & keyof E>,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
+export function remove<State, Input, E, K extends keyof E & string, Supplied = NoSupplied>(
+  list: List<State, Input, Supplied, E>,
+  value: KeyValue<State, Input, Supplied, E, K>,
+  options: KeyOption<E, K>,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
+export function remove<State, Input, E, Supplied>(
+  list: List<State, Input, Supplied, E>,
+  value: unknown,
+  options?: AnyKeyOption,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> {
+  const key = keyName(list.node, options, 'remove')
   return removal(list, 'remove', each =>
     wrap(
       Node.Call({
         op: isOp,
         args: [
           (each as unknown as Readonly<Record<string, Each<unknown>>>)[key]!.node,
-          toNode(value),
+          toNode(value as ExprInput<never, unknown>),
         ],
       }),
     ),
@@ -246,20 +270,25 @@ const setOf = (
 }
 
 /** Each element whose key is `value` changed by `set`; every one with it, where two share it. */
-export const patch = <
-  State,
-  Input,
-  E,
-  Supplied = NoSupplied,
-  K extends keyof E & string = 'id' & keyof E,
->(
+export function patch<State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
-  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E[K]>>,
-  set: (each: Each<NoInfer<E>>) => Patch<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
-  options?: { readonly key?: K },
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
-  const key = options?.key ?? 'id'
-  const by = toNode(value)
+  value: KeyValue<State, Input, Supplied, E, 'id' & keyof E>,
+  set: PatchOf<State, Input, Supplied, E>,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
+export function patch<State, Input, E, K extends keyof E & string, Supplied = NoSupplied>(
+  list: List<State, Input, Supplied, E>,
+  value: KeyValue<State, Input, Supplied, E, K>,
+  set: PatchOf<State, Input, Supplied, E>,
+  options: KeyOption<E, K>,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
+export function patch<State, Input, E, Supplied>(
+  list: List<State, Input, Supplied, E>,
+  value: unknown,
+  set: PatchOf<State, Input, Supplied, E>,
+  options?: AnyKeyOption,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> {
+  const key = keyName(list.node, options, 'patch')
+  const by = toNode(value as ExprInput<never, unknown>)
   const binder = Node.binder()
   const fields = setOf(
     list.node,
@@ -282,7 +311,7 @@ export const patch = <
 export const patchWhere = <State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   test: Test<State, Input, Supplied, NoInfer<E>>,
-  set: (each: Each<NoInfer<E>>) => Patch<TransitionEnv<State, Input, Supplied>, NoInfer<E>>,
+  set: PatchOf<State, Input, Supplied, E>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const binder = Node.binder()
   const passes = bodyOf(
@@ -323,20 +352,25 @@ export const exclude = <State, Input, E extends number | string, Supplied = NoSu
  * to `[0, length - 1]`). Commutes with nothing; idempotent (moving an element
  * already at `toIndex` or absent keeps the list's identity).
  */
-export const move = <
-  State,
-  Input,
-  E,
-  Supplied = NoSupplied,
-  K extends keyof E & string = 'id' & keyof E,
->(
+export function move<State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
-  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E[K]>>,
+  value: KeyValue<State, Input, Supplied, E, 'id' & keyof E>,
   toIndex: ExprInput<TransitionEnv<State, Input, Supplied>, number>,
-  options?: { readonly key?: K },
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
-  const key = options?.key ?? 'id'
-  const by = toNode(value)
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
+export function move<State, Input, E, K extends keyof E & string, Supplied = NoSupplied>(
+  list: List<State, Input, Supplied, E>,
+  value: KeyValue<State, Input, Supplied, E, K>,
+  toIndex: ExprInput<TransitionEnv<State, Input, Supplied>, number>,
+  options: KeyOption<E, K>,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
+export function move<State, Input, E, Supplied>(
+  list: List<State, Input, Supplied, E>,
+  value: unknown,
+  toIndex: ExprInput<TransitionEnv<State, Input, Supplied>, number>,
+  options?: AnyKeyOption,
+): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> {
+  const key = keyName(list.node, options, 'move')
+  const by = toNode(value as ExprInput<never, unknown>)
   const index = toNode(toIndex)
   return write(
     list,

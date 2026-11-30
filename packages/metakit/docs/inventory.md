@@ -881,7 +881,7 @@ Counts here use the public import paths defined above.
 
 ## String references in public inputs
 
-**81 string-named input slots.** (Plan §9.3 row 55 took 15 out: a machine's transitions and a policy's rules now carry their keys as `name`, and `Machine.intent`, `Pairs.walkPair`, `Prove.machine`'s `pin` and `allowUnknown`, the policy functions, `Interpreter.allow` and its backend take the member; `Machine.canDispatch` is removed. Row 56 took 6 more: `Sql.ForeignSqlTable`, `Sql.RelationTables`, `Drizzle.ForeignDrizzle`, `Drizzle.DrizzleRelations` and the `foreignIdentities` of `EvidenceKeyInput` and `Interpreter.prepare` are lists of `[thing, value]` pairs naming the operation or `Relation` by value.) Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
+**71 string-named input slots.** (Plan §9.3 row 55 took 15 out: a machine's transitions and a policy's rules now carry their keys as `name`, and `Machine.intent`, `Pairs.walkPair`, `Prove.machine`'s `pin` and `allowUnknown`, the policy functions, `Interpreter.allow` and its backend take the member; `Machine.canDispatch` is removed. Row 56 took 6 more: `Sql.ForeignSqlTable`, `Sql.RelationTables`, `Drizzle.ForeignDrizzle`, `Drizzle.DrizzleRelations` and the `foreignIdentities` of `EvidenceKeyInput` and `Interpreter.prepare` are lists of `[thing, value]` pairs naming the operation or `Relation` by value. Row 57 took 10 more: the `key` of `Transition.insert`, `remove`, `patch` and `move`, `Machine.each`'s key, `Relation.define`'s `foreignKey` and `parentKey`, `Relation.make`'s `foreignKey` and `parentKey` (which `make` no longer takes) and `Sql.toUpdate`'s `whereId` take a field selector, `each => each.sku`, typed by `Path.Field`. The fields a patch sets stay a record. Instantiations, `tsc --extendedDiagnostics` on the tree at `572a39e34` without and with the change: `test/smallestLanguage.ts` 147,579 before and 147,086 after; `test/eachMove.test.ts`, which takes a selector, 163,705 and 165,296, 1% more.) Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
 
 The count includes selectors used to decode external data and refer to database objects. (`Language.implement` and `implementSome`, four slots, were removed by decision 3; a table now binds each operation by value.) Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data and ordinary payload fields are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
 
@@ -923,7 +923,6 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `InterpreterBackend.rebind` | `options.allowlist` | [interpreter.ts:123](../src/interpreter.ts#L123) | allowed foreign identities |
 | `Language.restrict` | `the selection record (family, then member)` | [language.ts:385](../src/language.ts#L385) | the families and members the record names, each a member of the language's own family |
 | `lowerNode` | `options.rowPrefix` | [sqlLowering.ts:1448](../src/sqlLowering.ts#L1448) | environment field path reserved for the target row |
-| `Machine.each` | `key` | [machine.ts:565](../src/machine.ts#L565) | field of the child row Schema |
 | `Node.ForeignImplementations` | `record keys` | [node.ts:373](../src/node.ts#L373) | foreign identities in the raw reader binding map |
 | `Node.isForeignAllowed` | `allowlist` | [node.ts:278](../src/node.ts#L278) | list of allowed foreign identities |
 | `Node.isForeignAllowed` | `name` | [node.ts:277](../src/node.ts#L277) | foreign identity tested for membership |
@@ -935,10 +934,6 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Path.field` | `key` | [path.ts:84](../src/path.ts#L84) | direct field of the environment type |
 | `Path.make` | `segments` | [path.ts:64](../src/path.ts#L64) | schema field path given as raw segments |
 | `queryReadiness` | `options.rowPrefix` | [graph/readiness.ts:36](../src/graph/readiness.ts#L36) | environment field path reserved for the target row |
-| `Relation.define` | `foreignKey` | [relation.ts:108](../src/relation.ts#L108) | declared child field or fields |
-| `Relation.define` | `parentKey` | [relation.ts:109](../src/relation.ts#L109) | declared parent field or fields |
-| `Relation.make` | `options.foreignKey` | [relation.ts:49](../src/relation.ts#L49) | declared child field or fields |
-| `Relation.make` | `options.parentKey` | [relation.ts:50](../src/relation.ts#L50) | declared parent field or fields |
 | `SemanticIndexService.definition` | `id` | [tooling.ts:175](../src/tooling.ts#L175) | indexed declaration |
 | `SemanticIndexService.dependencies` | `id` | [tooling.ts:180](../src/tooling.ts#L180) | indexed declaration whose dependencies are requested |
 | `SemanticIndexService.explain` | `id` | [tooling.ts:187](../src/tooling.ts#L187) | indexed declaration to explain |
@@ -947,7 +942,6 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Sql.RelationTable` | `foreignKey` | [sql.ts:47](../src/sql.ts#L47) | related table join column or columns |
 | `Sql.RelationTable` | `key` | [sql.ts:48](../src/sql.ts#L48) | parent table join column or columns |
 | `Sql.RelationTable` | `table` | [sql.ts:46](../src/sql.ts#L46) | database table for the relation |
-| `Sql.toUpdate` | `options.whereId.column` | [sql.ts:307](../src/sql.ts#L307) | declared state key rendered as a column |
 | `Sql.toUpdate` | `table` | [sql.ts:300](../src/sql.ts#L300) | target database table by name |
 | `SqlOptions` | `rowPrefix` | [sql.ts:76](../src/sql.ts#L76) | environment field path reserved for the target row |
 | `SqlOptions` | `table` | [sql.ts:81](../src/sql.ts#L81) | table owning the predicate row in a related subquery |
@@ -963,12 +957,8 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Temporal.Step` | `of` | [temporal.ts:178](../src/temporal.ts#L178) | transition or event instantiated by the step |
 | `Tooling.DefinitionEntry` | `dependsOn` | [tooling.ts:48](../src/tooling.ts#L48), [tooling.ts:56](../src/tooling.ts#L56) | previously named dependencies on a raw index entry |
 | `Tooling.DefinitionOptions` | `dependsOn` | [tooling.ts:38](../src/tooling.ts#L38) | previously named dependencies passed to Definition helpers |
-| `Transition.insert` | `key` | [transitionLists.ts:168](../src/transitionLists.ts#L168) | element Schema field used for identity |
-| `Transition.move` | `options.key` | [transitionLists.ts:343](../src/transitionLists.ts#L343) | element Schema field used for identity |
 | `Transition.patch` | `fields of the patch value` | [transitionLists.ts:254](../src/transitionLists.ts#L254) | element Schema fields to change |
-| `Transition.patch` | `key` | [transitionLists.ts:256](../src/transitionLists.ts#L256) | element Schema field used for identity |
 | `Transition.patchWhere` | `fields of the patch value` | [transitionLists.ts:280](../src/transitionLists.ts#L280) | element Schema fields to change |
-| `Transition.remove` | `key` | [transitionLists.ts:200](../src/transitionLists.ts#L200) | element Schema field used for identity |
 | `WriteProperties` | `commutes keys` | [ops/ways.ts:81](../src/ops/ways.ts#L81) | declared write forms named in the commutation table |
 
 ## Primitive review (B5)

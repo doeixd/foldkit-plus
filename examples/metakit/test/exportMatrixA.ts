@@ -46,7 +46,7 @@ export const relationDef = Relation.define({
   name: 'Item.parent',
   parent: Item,
   child: Item,
-  foreignKey: 'id',
+  foreignKey: child => child.id,
   cardinality: 'many',
 })
 export const setExprDef = Expr.in({ row: Item }, ({ row }) => Sets.subset(row.tags, ['x', 'y']))

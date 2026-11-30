@@ -147,8 +147,8 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       name: 'Category.parentId',
       parent: Category,
       child: Category,
-      foreignKey: 'parentId',
-      parentKey: 'id',
+      foreignKey: child => child.parentId,
+      parentKey: parent => parent.id,
       cardinality: 'many',
       onDelete: 'cascade',
     })
@@ -230,8 +230,8 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       name: 'Booking.tenantRoom',
       parent: TenantRoom,
       child: Booking,
-      foreignKey: ['tenantId', 'roomCode'],
-      parentKey: ['tenantId', 'code'],
+      foreignKey: booking => [booking.tenantId, booking.roomCode],
+      parentKey: room => [room.tenantId, room.code],
       cardinality: 'many',
     })
 
@@ -279,21 +279,21 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       name: 'Child.many',
       parent: Parent,
       child: Child,
-      foreignKey: 'parentId',
+      foreignKey: child => child.parentId,
       cardinality: 'many',
     })
     const OneProfile = Relation.define({
       name: 'Child.one',
       parent: Parent,
       child: Child,
-      foreignKey: 'parentId',
+      foreignKey: child => child.parentId,
       cardinality: 'one',
     })
     const OptProfile = Relation.define({
       name: 'Child.optional',
       parent: Parent,
       child: Child,
-      foreignKey: 'parentId',
+      foreignKey: child => child.parentId,
       cardinality: 'optional',
     })
 

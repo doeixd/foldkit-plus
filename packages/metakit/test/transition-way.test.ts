@@ -47,7 +47,7 @@ const cases = [
   },
   {
     name: 'insert',
-    write: Transition.insert(state.items, input, { key: 'title' }),
+    write: Transition.insert(state.items, input, { key: each => each.title }),
     parts: () => ({ element: [path('input')], key: 'title' }),
   },
   {
@@ -210,7 +210,7 @@ it('reads the conditional patch from Machine.each as patchWhere', () => {
   })
   const each = Machine.each(
     Path.from(State).items,
-    'id',
+    each => each.id,
     Machine.make({ state: Item, transitions: { Rename } }),
   )
   expect(Transition.wayOf(each.transitions.Rename.writes[0]!)).toMatchObject({

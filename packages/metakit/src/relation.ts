@@ -18,6 +18,8 @@
  */
 import { Option, Pipeable } from 'effect'
 import type { Schema } from 'effect'
+import { fieldsOf } from './fieldSelector.js'
+import type * as Path from './path.js'
 import * as Node from './node.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './build.js'
@@ -39,16 +41,22 @@ export type Cardinality = 'one' | 'optional' | 'many'
 /** Referential action when the parent row is deleted. */
 export type OnDelete = 'restrict' | 'cascade' | 'setNull'
 
-/** A single field key or a composite tuple of field keys on `Row`. */
-export type KeySpec<Row> =
-  | (keyof Row & string)
-  | readonly [keyof Row & string, ...(keyof Row & string)[]]
+/** A field of `Row`, or a non-empty tuple of its fields for a composite key. */
+export type KeyFields<Row> =
+  | Path.Fields<Row>[keyof Path.Fields<Row>]
+  | readonly [
+      Path.Fields<Row>[keyof Path.Fields<Row>],
+      ...Path.Fields<Row>[keyof Path.Fields<Row>][],
+    ]
+
+/** Picks the key of `Row`: `child => child.authorId`, or `child => [child.tenantId, child.roomCode]`. */
+export type KeySelector<Row> = (row: Path.Fields<Row>) => KeyFields<Row>
 
 /** Optional relational metadata on a `Relation`. */
-export interface RelationOptions {
+export interface RelationOptions<Row> {
   readonly cardinality?: Cardinality
-  readonly foreignKey?: string | ReadonlyArray<string>
-  readonly parentKey?: string | ReadonlyArray<string>
+  /** The field(s) of the pointing row that point at the parent. */
+  readonly foreignKey?: KeySelector<Row>
   readonly onDelete?: OnDelete
 }
 
@@ -81,53 +89,79 @@ export interface Relation<Row> extends Pipeable.Pipeable {
   readonly onDelete?: OnDelete
 }
 
-/** Declare a relation: `Relation.make('Follow.followee', Follow, { cardinality: 'many' })`. */
-export const make = <S extends Schema.Top>(
+const build = <Row>(
   name: string,
-  row: S,
-  options?: RelationOptions,
-): Relation<S['Type']> =>
-  Object.assign(Object.create(relationProto) as Relation<S['Type']>, {
+  row: Schema.Top,
+  parts: {
+    readonly cardinality?: Cardinality | undefined
+    readonly foreignKey?: string | ReadonlyArray<string> | undefined
+    readonly parentKey?: string | ReadonlyArray<string> | undefined
+    readonly onDelete?: OnDelete | undefined
+  },
+): Relation<Row> =>
+  Object.assign(Object.create(relationProto) as Relation<Row>, {
     _tag: 'Relation' as const,
     name,
-    row: row as unknown as Schema.Codec<S['Type']>,
-    ...(options?.cardinality === undefined ? {} : { cardinality: options.cardinality }),
-    ...(options?.foreignKey === undefined ? {} : { foreignKey: options.foreignKey }),
-    ...(options?.parentKey === undefined ? {} : { parentKey: options.parentKey }),
-    ...(options?.onDelete === undefined ? {} : { onDelete: options.onDelete }),
+    row: row as unknown as Schema.Codec<Row>,
+    ...(parts.cardinality === undefined ? {} : { cardinality: parts.cardinality }),
+    ...(parts.foreignKey === undefined ? {} : { foreignKey: parts.foreignKey }),
+    ...(parts.parentKey === undefined ? {} : { parentKey: parts.parentKey }),
+    ...(parts.onDelete === undefined ? {} : { onDelete: parts.onDelete }),
   })
 
 /**
- * Declare a type-checked relation between a `parent` Schema and a `child`
- * Schema, verifying that `foreignKey` exists on `child` and `parentKey` exists
- * on `parent` (supporting both single and composite keys).
+ * Declare a relation: `Relation.make('Follow.followee', Follow, { cardinality: 'many' })`.
+ * Its `foreignKey` selects field(s) of the pointing row; a relation that names
+ * the parent's key as well is declared with `define`, which checks the two.
+ */
+export const make = <S extends Schema.Top>(
+  name: string,
+  row: S,
+  options?: RelationOptions<S['Type']>,
+): Relation<S['Type']> =>
+  build(name, row, {
+    cardinality: options?.cardinality,
+    foreignKey:
+      options?.foreignKey === undefined
+        ? undefined
+        : fieldsOf(Option.some(row.ast), options.foreignKey, `Relation.make("${name}")`),
+    onDelete: options?.onDelete,
+  })
+
+/**
+ * Declare a relation between a `parent` Schema and a `child` Schema:
+ * `foreignKey` selects the child's field(s) that point at the parent, and
+ * `parentKey` the parent's (default its `id`), one for one where the key is
+ * composite.
  */
 export const define = <Parent extends Schema.Top, Child extends Schema.Top>(config: {
   readonly name: string
   readonly parent: Parent
   readonly child: Child
-  readonly foreignKey: KeySpec<Child['Type']>
-  readonly parentKey?: KeySpec<Parent['Type']>
+  readonly foreignKey: KeySelector<Child['Type']>
+  readonly parentKey?: KeySelector<Parent['Type']>
   readonly cardinality?: Cardinality
   readonly onDelete?: OnDelete
 }): Relation<Child['Type']> => {
-  const fk = Array.isArray(config.foreignKey) ? config.foreignKey : [config.foreignKey]
-  const pk =
+  const at = `Relation.define("${config.name}")`
+  const foreignKey = fieldsOf(Option.some(config.child.ast), config.foreignKey, at)
+  const parentKey =
     config.parentKey === undefined
-      ? ['id']
-      : Array.isArray(config.parentKey)
-        ? config.parentKey
-        : [config.parentKey]
+      ? undefined
+      : fieldsOf(Option.some(config.parent.ast), config.parentKey, at)
+  const fk = typeof foreignKey === 'string' ? [foreignKey] : foreignKey
+  const pk =
+    parentKey === undefined ? ['id'] : typeof parentKey === 'string' ? [parentKey] : parentKey
   if (fk.length !== pk.length) {
     throw new Error(
-      `[metakit] Relation.define("${config.name}"): foreignKey has ${fk.length} column(s) but parentKey has ${pk.length}.`,
+      `[metakit] ${at}: foreignKey has ${fk.length} column(s) but parentKey has ${pk.length}.`,
     )
   }
-  return make(config.name, config.child, {
-    ...(config.cardinality === undefined ? {} : { cardinality: config.cardinality }),
-    foreignKey: config.foreignKey,
-    ...(config.parentKey === undefined ? {} : { parentKey: config.parentKey }),
-    ...(config.onDelete === undefined ? {} : { onDelete: config.onDelete }),
+  return build(config.name, config.child, {
+    cardinality: config.cardinality,
+    foreignKey,
+    parentKey,
+    onDelete: config.onDelete,
   })
 }
 

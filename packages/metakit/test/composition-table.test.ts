@@ -794,7 +794,7 @@ const liftedAt = (tr: ChildStep) => Transition.lift(Path.from(Outer).child, tr)
 const machineLiftedAt = (tr: ChildStep) =>
   Machine.lift(Path.from(Outer).child, once(tr)).transitions.tr
 const eachAt = (tr: ChildStep) =>
-  Machine.each(Path.from(OuterList).items, 'id', once(tr)).transitions.tr
+  Machine.each(Path.from(OuterList).items, each => each.id, once(tr)).transitions.tr
 
 const outerLift = (
   name: string,
@@ -851,7 +851,7 @@ const Hit = Transition.make({
 })
 const hit = Machine.each(
   Path.from(Tallies).items,
-  'id',
+  each => each.id,
   Machine.make({ state: Tally, transitions: { Hit } }),
 ).transitions.Hit
 const tallies = { items: [{ id: 'a', meta: { hits: 5 } }] }

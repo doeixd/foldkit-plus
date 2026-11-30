@@ -163,7 +163,7 @@ describe('Example 1: Treasury & FX Settlement Ledger', () => {
         'accounts',
         CaptureHold,
         { amount: usd(200) },
-        { dialect: 'postgres', whereId: { column: 'id', value: 'a1' } },
+        { dialect: 'postgres', whereId: { field: state => state.id, value: 'a1' } },
       ),
     )
     await db.query(update.text, [...update.params])

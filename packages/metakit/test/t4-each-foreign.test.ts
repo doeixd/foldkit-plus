@@ -92,7 +92,7 @@ const ParentMachine = Machine.compose({
   state: Box,
   transitions: {},
   children: {
-    '': Machine.each(Path.from(Box).items, 'id', ChildMachine),
+    '': Machine.each(Path.from(Box).items, each => each.id, ChildMachine),
   },
 })
 
@@ -113,7 +113,7 @@ const FlatParentMachine = Machine.compose({
   state: FlatBox,
   transitions: {},
   children: {
-    '': Machine.each(Path.from(FlatBox).items, 'id', FlatChildMachine),
+    '': Machine.each(Path.from(FlatBox).items, each => each.id, FlatChildMachine),
   },
 })
 
