@@ -155,4 +155,66 @@ export default [
     ],
     tests,
   },
+  // The generated terms over lists and calendar days catch each of these as a class.
+  {
+    name: "SQLite's list membership reads the row's columns inside json_each",
+    edits: [
+      {
+        file: '../src/sqlOperators.ts',
+        find: 'const needle = q`"__has"."needle"`',
+        replace: 'const needle = value',
+      },
+      {
+        file: '../src/sqlOperators.ts',
+        find: 'FROM (SELECT ${list} AS "list", ${value} AS "needle") AS "__has", json_each("__has"."list") AS "__each"',
+        replace: 'FROM json_each(${list}) AS "__each"',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "Postgres's list length counts every cell of a list of lists",
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: 'COALESCE(array_length(${list}, 1), 0)',
+        replace: 'cardinality(${list})',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'startOfMonth answers a day outside the calendar',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: "const day = onlyWhere(inCalendar(d), d)\n  return dialect === 'postgres'",
+        replace: "const day = d\n  return dialect === 'postgres'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'addMonths reaches any month',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: 'const count = onlyWhere(q`((${month} + (${n})) BETWEEN 12 AND 119999)`, n)',
+        replace: 'const count = n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a month operation over a refused operand and a null one reads as null',
+    edits: [
+      {
+        file: '../src/sqlRefusal.ts',
+        find: "...(prior.length === 0 ? [] : [q`WHEN ${prior} THEN TRUE`]),\n    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),\n  ]\n  const outside",
+        replace:
+          "...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),\n  ]\n  const outside",
+      },
+    ],
+    tests,
+  },
 ]

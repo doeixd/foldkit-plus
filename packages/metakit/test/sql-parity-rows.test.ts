@@ -13,7 +13,20 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Null,
+  Num,
+  Ord,
+  Path,
+  Str,
+  Time,
+  Transition,
+} from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import { call } from '@doeixd/metakit/build'
@@ -1431,6 +1444,471 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
     for (const answer of ['null', 'value', 'refused']) {
       expect(callAnswers.filter(each => each === answer).length, answer).toBeGreaterThan(10)
     }
+  })
+})
+
+/**
+ * Generated terms over lists and calendar days. Columns are named after
+ * `json_each`'s own (`value`, `key`, `atom`, `fullkey`, `json`, `path`,
+ * `type`, `parent`), which SQLite's list membership opens; one holds lists of
+ * lists, which Postgres stores as a two-dimensional array; days and counts of
+ * months sit at both ends of the calendar evaluation holds days to, and past
+ * them. Each term is selected by `Sql.toValue`, written by a step through
+ * `Sql.toUpdate` and `Drizzle.toUpdate` (a refused step leaves its row), and
+ * folded by `RowsSql.toSql` by group (a refused fold says so), on SQLite and
+ * PGlite, and held to evaluation.
+ */
+describe('generated terms over lists named like json_each, lists of lists and calendar days', () => {
+  const FIRST = -719_162
+  const LAST = 2_932_896
+  const Sweep = Schema.Struct({
+    id: Schema.String,
+    grp: Schema.String,
+    value: Schema.NullOr(Schema.Int),
+    key: Schema.NullOr(Schema.String),
+    atom: Schema.NullOr(Schema.Boolean),
+    fullkey: Schema.NullOr(Schema.String),
+    json: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Int))),
+    parent: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Int))),
+    path: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String))),
+    type: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Boolean))),
+    grid: Schema.NullOr(Schema.Array(Schema.Array(Schema.NullOr(Schema.Int)))),
+    day: Schema.NullOr(Schema.Int),
+    months: Schema.NullOr(Schema.Int),
+    r: Schema.NullOr(Schema.Int),
+  })
+  type Sweep = typeof Sweep.Type
+
+  const random = seeded(20261130)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const sweepRows: ReadonlyArray<Sweep> = Array.from({ length: 24 }, (_, index) => ({
+    id: `s${String(index).padStart(2, '0')}`,
+    grp: `q${index % 6}`,
+    value: pick([null, 0, 1, 2, 3]),
+    key: pick([null, 'a', 'b', 'text', 'integer', '0']),
+    atom: pick([null, true, false]),
+    fullkey: pick([null, 'a', '$[0]', 'null']),
+    json: pick([null, [], [1, null], [0, 2], [3]]),
+    parent: pick([null, [], [2, 2], [null], [1, 3]]),
+    path: pick([null, [], ['a', null], ['text'], ['b', '$[0]']]),
+    type: pick([null, [], [true], [false, null], [true, false]]),
+    // Rectangular, as Postgres holds them, and no empty inner list, which it keeps as `{}`.
+    grid: pick([
+      null,
+      [],
+      [[1, null]],
+      [
+        [1, null],
+        [2, 3],
+      ],
+      [[1], [2], [3]],
+    ]),
+    day: pick([
+      null,
+      FIRST - 1,
+      FIRST,
+      FIRST + 1,
+      FIRST + 31,
+      -1,
+      0,
+      31,
+      LAST - 31,
+      LAST - 1,
+      LAST,
+      LAST + 1,
+      MAX,
+    ]),
+    months: pick([null, 0, 1, -1, 12, -12, 119_987, -119_987, 119_988, 2 ** 31, -MAX]),
+    r: 7,
+  }))
+  const groups = [...new Set(sweepRows.map(each => each.grp))].sort()
+
+  type NumberList = 'json' | 'parent'
+  type Int =
+    | { readonly op: 'day' | 'months' }
+    | { readonly op: 'lit'; readonly value: number }
+    | { readonly op: 'count'; readonly list: NumberList | 'path' | 'type' | 'grid' }
+    | { readonly op: 'startOfMonth'; readonly of: Int }
+    | {
+        readonly op: 'addMonths' | 'addDays' | 'daysBetween'
+        readonly left: Int
+        readonly right: Int
+      }
+  type Bool =
+    | { readonly op: 'hasNumber'; readonly list: NumberList; readonly needle: 'value' | number }
+    | { readonly op: 'hasText'; readonly needle: 'key' | 'fullkey' | string }
+    | { readonly op: 'hasBoolean'; readonly needle: 'atom' | boolean }
+    | { readonly op: 'isEmpty'; readonly list: NumberList | 'path' | 'type' | 'grid' }
+    | { readonly op: 'gt'; readonly left: Int; readonly right: Int }
+    | { readonly op: 'and' | 'or'; readonly left: Bool; readonly right: Bool }
+    | { readonly op: 'not'; readonly of: Bool }
+  const lists = ['json', 'parent', 'path', 'type', 'grid'] as const
+  const int = (depth: number): Int => {
+    if (depth === 0 || random() < 0.25) {
+      return pick<Int>([
+        { op: 'day' },
+        { op: 'day' },
+        { op: 'months' },
+        { op: 'count', list: pick(lists) },
+        { op: 'lit', value: pick([0, 1, -1, 12]) },
+      ])
+    }
+    const op = pick(['startOfMonth', 'addMonths', 'addMonths', 'addDays', 'daysBetween'] as const)
+    if (op === 'startOfMonth') return { op, of: int(depth - 1) }
+    return { op, left: int(depth - 1), right: int(depth - 1) }
+  }
+  const bool = (depth: number): Bool => {
+    const op = pick(
+      depth === 0
+        ? (['hasNumber', 'hasText', 'hasBoolean', 'isEmpty'] as const)
+        : (['hasNumber', 'hasText', 'hasBoolean', 'isEmpty', 'gt', 'and', 'or', 'not'] as const),
+    )
+    switch (op) {
+      case 'hasNumber':
+        return { op, list: pick(['json', 'parent'] as const), needle: pick(['value', 'value', 2]) }
+      case 'hasText':
+        return { op, needle: pick(['key', 'fullkey', 'text']) }
+      case 'hasBoolean':
+        return { op, needle: pick(['atom', 'atom', true]) }
+      case 'isEmpty':
+        return { op, list: pick(lists) }
+      case 'gt':
+        return { op, left: int(2), right: pick<Int>([{ op: 'lit', value: 0 }, int(1)]) }
+      case 'and':
+      case 'or':
+        return { op, left: bool(depth - 1), right: bool(depth - 1) }
+      case 'not':
+        return { op, of: bool(depth - 1) }
+    }
+  }
+
+  interface Columns<E> {
+    readonly value: Expr.Expr<E, number | null>
+    readonly key: Expr.Expr<E, string | null>
+    readonly atom: Expr.Expr<E, boolean | null>
+    readonly fullkey: Expr.Expr<E, string | null>
+    readonly json: Expr.Expr<E, ReadonlyArray<number | null> | null>
+    readonly parent: Expr.Expr<E, ReadonlyArray<number | null> | null>
+    readonly path: Expr.Expr<E, ReadonlyArray<string | null> | null>
+    readonly type: Expr.Expr<E, ReadonlyArray<boolean | null> | null>
+    readonly grid: Expr.Expr<E, ReadonlyArray<ReadonlyArray<number | null>> | null>
+    readonly day: Expr.Expr<E, number | null>
+    readonly months: Expr.Expr<E, number | null>
+  }
+  const buildInt = <E>(term: Int, $: Columns<E>): Expr.Expr<E, number | null> => {
+    switch (term.op) {
+      case 'day':
+        return $.day
+      case 'months':
+        return $.months
+      case 'lit':
+        return Expr.lit(term.value)
+      case 'count':
+        return Arr.count($[term.list])
+      case 'startOfMonth':
+        return Time.startOfMonth(buildInt(term.of, $))
+      case 'addMonths':
+        return Time.addMonths(buildInt(term.left, $), buildInt(term.right, $))
+      case 'addDays':
+        return Time.addDays(buildInt(term.left, $), buildInt(term.right, $))
+      case 'daysBetween':
+        return Time.daysBetween(buildInt(term.left, $), buildInt(term.right, $))
+    }
+  }
+  const buildBool = <E>(term: Bool, $: Columns<E>): Expr.Expr<E, boolean | null> => {
+    switch (term.op) {
+      case 'hasNumber':
+        return Arr.has($[term.list], term.needle === 'value' ? $.value : term.needle)
+      case 'hasText':
+        return Arr.has(
+          $.path,
+          term.needle === 'key' ? $.key : term.needle === 'fullkey' ? $.fullkey : term.needle,
+        )
+      case 'hasBoolean':
+        return Arr.has($.type, term.needle === 'atom' ? $.atom : term.needle)
+      case 'isEmpty':
+        return Arr.isEmpty($[term.list])
+      case 'gt':
+        return Ord.gt(buildInt(term.left, $), buildInt(term.right, $))
+      case 'and':
+        return Bool.and(buildBool(term.left, $), buildBool(term.right, $))
+      case 'or':
+        return Bool.or(buildBool(term.left, $), buildBool(term.right, $))
+      case 'not':
+        return Bool.not(buildBool(term.of, $))
+    }
+  }
+  const ints = Array.from({ length: 30 }, () => int(3))
+  const bools = Array.from({ length: 30 }, () => bool(2))
+  const { state: s } = Path.forEnv({ state: Sweep })
+  type X<A> = Expr.Expr<{ readonly state: Sweep }, A>
+  const selectedTerms: ReadonlyArray<X<unknown>> = [
+    ...ints.map(term => buildInt(term, s)),
+    ...bools.map(term => buildBool(term, s)),
+  ]
+  // A step writes an int term where a bool term holds; half have no guard.
+  const transitions = ints.map((term, index) =>
+    Transition.make({
+      state: Sweep,
+      input: Schema.Struct({}),
+      when: ({ state }) => (index % 2 === 0 ? Expr.lit(true) : buildBool(bools[index]!, state)),
+      apply: ({ state }) => [Transition.set(state.r, buildInt(term, state))],
+    }),
+  )
+  const aggregatesOf = (term: Int) => ({
+    min: Rows.min(Sweep, $ => buildInt(term, $)),
+    max: Rows.max(Sweep, $ => buildInt(term, $)),
+    count: Rows.count(Sweep, $ => Ord.gt(buildInt(term, $), 0)),
+  })
+  const folds = ['min', 'max', 'count'] as const
+
+  const pgSweep = pgTable('sweep', {
+    id: pgText('id').primaryKey(),
+    grp: pgText('grp'),
+    value: bigint('value', { mode: 'number' }),
+    key: pgText('key'),
+    atom: boolean('atom'),
+    fullkey: pgText('fullkey'),
+    json: bigint('json', { mode: 'number' }).array(),
+    parent: bigint('parent', { mode: 'number' }).array(),
+    path: pgText('path').array(),
+    type: boolean('type').array(),
+    grid: bigint('grid', { mode: 'number' }).array(),
+    day: bigint('day', { mode: 'number' }),
+    months: bigint('months', { mode: 'number' }),
+    r: bigint('r', { mode: 'number' }),
+  })
+  const sqliteSweep = sqliteTable('sweep', {
+    id: sqliteText('id').primaryKey(),
+    grp: sqliteText('grp'),
+    value: integer('value'),
+    key: sqliteText('key'),
+    atom: integer('atom'),
+    fullkey: sqliteText('fullkey'),
+    json: sqliteText('json'),
+    parent: sqliteText('parent'),
+    path: sqliteText('path'),
+    type: sqliteText('type'),
+    grid: sqliteText('grid'),
+    day: integer('day'),
+    months: integer('months'),
+    r: integer('r'),
+  })
+  const sweepColumns: ReadonlyArray<readonly [keyof Sweep, postgres: string, sqlite: string]> = [
+    ['id', 'TEXT PRIMARY KEY', 'TEXT PRIMARY KEY'],
+    ['grp', 'TEXT', 'TEXT'],
+    ['value', 'BIGINT', 'INTEGER'],
+    ['key', 'TEXT', 'TEXT'],
+    ['atom', 'BOOLEAN', 'INTEGER'],
+    ['fullkey', 'TEXT', 'TEXT'],
+    ['json', 'BIGINT[]', 'TEXT'],
+    ['parent', 'BIGINT[]', 'TEXT'],
+    ['path', 'TEXT[]', 'TEXT'],
+    ['type', 'BOOLEAN[]', 'TEXT'],
+    ['grid', 'BIGINT[][]', 'TEXT'],
+    ['day', 'BIGINT', 'INTEGER'],
+    ['months', 'BIGINT', 'INTEGER'],
+    ['r', 'BIGINT', 'INTEGER'],
+  ]
+
+  let pg: PGlite
+  let db: DatabaseSync
+  const sqliteParameter = (value: unknown): SQLInputValue => {
+    if (typeof value === 'boolean') return value ? 1 : 0
+    if (typeof value === 'object' && value !== null) return JSON.stringify(value)
+    if (value === null || typeof value === 'number' || typeof value === 'string') return value
+    throw new Error(`SQLite is bound ${typeof value}`)
+  }
+  const all = async (
+    dialect: Sql.SqlDialect,
+    text: string,
+    params: ReadonlyArray<unknown>,
+  ): Promise<ReadonlyArray<Record<string, unknown>>> =>
+    dialect === 'postgres'
+      ? (await pg.query<Record<string, unknown>>(text, [...params])).rows
+      : db.prepare(text).all(...params.map(sqliteParameter))
+  beforeAll(async () => {
+    pg = await PGlite.create()
+    db = new DatabaseSync(':memory:')
+    const create = (type: (column: (typeof sweepColumns)[number]) => string) =>
+      `CREATE TABLE "sweep" (${sweepColumns.map(column => `"${column[0]}" ${type(column)}`).join(', ')})`
+    await pg.exec(create(([, postgres]) => postgres))
+    db.exec(create(([, , sqlite]) => sqlite))
+  }, 60_000)
+  afterAll(async () => {
+    await pg.close()
+    db.close()
+  })
+  const reset = async (dialect: Sql.SqlDialect) => {
+    await all(dialect, `DELETE FROM "sweep"`, [])
+    for (const each of sweepRows) {
+      const values = sweepColumns.map(([name]) => each[name])
+      await all(
+        dialect,
+        `INSERT INTO "sweep" VALUES (${values.map((_, index) => (dialect === 'postgres' ? `$${index + 1}` : '?')).join(', ')})`,
+        values,
+      )
+    }
+  }
+  /** A selected value as evaluation's `like` reads: SQLite's 1 and 0 as booleans where it is one. */
+  const read = (value: unknown, like: unknown) =>
+    typeof like === 'boolean' && (value === 1 || value === 0)
+      ? value === 1
+      : typeof value === 'bigint' || typeof value === 'number'
+        ? Number(value) + 0
+        : value
+
+  const sqlDialects = ['postgres', 'sqlite'] as const
+  const selectCases = sqlDialects.flatMap(dialect =>
+    selectedTerms.map((_, index) => [dialect, index] as const),
+  )
+  it.each(selectCases)('%s, selected term %i', async (dialect, index) => {
+    const expr = selectedTerms[index]!
+    const lowered = Sql.toValue(expr, { dialect, rowPrefix: s })
+    if (Result.isFailure(lowered)) return
+    await reset(dialect)
+    const found = await all(
+      dialect,
+      `SELECT ${lowered.success.text} AS "v" FROM "sweep" ORDER BY "id"`,
+      lowered.success.params,
+    )
+    const expected = sweepRows.map(row => Result.getOrNull(Expr.evalResult(expr, { state: row })))
+    expect(
+      found.map((each, at) => read(each['v'], expected[at])),
+      Expr.show(expr),
+    ).toEqual(expected)
+  })
+
+  const updateCases = sqlDialects.flatMap(dialect =>
+    (['text', 'drizzle'] as const).flatMap(how =>
+      transitions.map((_, index) => [dialect, how, index] as const),
+    ),
+  )
+  it.each(updateCases)('%s, %s, step %i', async (dialect, how, index) => {
+    const transition = transitions[index]!
+    await reset(dialect)
+    if (how === 'text') {
+      const built = Sql.toUpdate('sweep', transition, {}, { dialect })
+      if (Result.isFailure(built)) return
+      await all(dialect, built.success.text, built.success.params)
+    } else if (dialect === 'postgres') {
+      const built = Drizzle.toUpdate(transition, {}, pgSweep)
+      if (Result.isFailure(built)) return
+      await drizzlePg({ client: pg })
+        .update(pgSweep)
+        .set(built.success.set)
+        .where(built.success.where)
+    } else {
+      const built = Drizzle.toUpdate(transition, {}, sqliteSweep, { dialect })
+      if (Result.isFailure(built)) return
+      await drizzleSqlite({ client: db })
+        .update(sqliteSweep)
+        .set(built.success.set)
+        .where(built.success.where)
+    }
+    const found = await all(dialect, `SELECT "r" FROM "sweep" ORDER BY "id"`, [])
+    expect(found.map(each => read(each['r'], 0))).toEqual(
+      sweepRows.map(row =>
+        Result.match(Transition.run(transition, row, {}), {
+          onSuccess: next => next.r,
+          onFailure: () => row.r,
+        }),
+      ),
+    )
+  })
+
+  const aggregateCases = sqlDialects.flatMap(dialect =>
+    ints.map((_, index) => [dialect, index] as const),
+  )
+  it.each(aggregateCases)('%s, every aggregate of term %i, by group', async (dialect, index) => {
+    const aggregates = aggregatesOf(ints[index]!)
+    await reset(dialect)
+    for (const fold of folds) {
+      const lowered = RowsSql.toSql(aggregates[fold], { dialect })
+      if (Result.isFailure(lowered)) continue
+      const { value, refused } = lowered.success
+      const flag = Option.getOrElse(refused, () => ({ text: 'FALSE', params: [] }))
+      const found = await all(
+        dialect,
+        `SELECT "grp", ${value.text} AS "v", ${flag.text} AS "r" FROM "sweep" GROUP BY "grp" ORDER BY "grp"`,
+        [...value.params, ...flag.params],
+      )
+      expect(
+        found.map(each => ({
+          group: each['grp'],
+          value: read(each['v'], 0),
+          refused: read(each['r'], true),
+        })),
+        fold,
+      ).toEqual(
+        groups.map(group => {
+          try {
+            const answer = aggregates[fold].evaluate(sweepRows.filter(each => each.grp === group))
+            return {
+              group,
+              value: Option.isOption(answer) ? Option.getOrNull(answer) : answer,
+              refused: false,
+            }
+          } catch {
+            return { group, value: null, refused: true }
+          }
+        }),
+      )
+    }
+  })
+
+  it('lowers most terms, and generates refused, null and answered ones of each kind', () => {
+    for (const dialect of sqlDialects) {
+      // List membership has no refusal test, so `and` and `or` over it are not lowered.
+      const lowered = selectedTerms.filter(expr =>
+        Result.isSuccess(Sql.toValue(expr, { dialect, rowPrefix: s })),
+      )
+      expect(lowered.length, dialect).toBeGreaterThanOrEqual(45)
+      const steps = transitions.filter(transition =>
+        Result.isSuccess(Sql.toUpdate('sweep', transition, {}, { dialect })),
+      )
+      expect(steps.length, dialect).toBeGreaterThanOrEqual(20)
+    }
+    const outcomes = (terms: ReadonlyArray<X<unknown>>) =>
+      terms.flatMap(expr =>
+        sweepRows.map(row =>
+          Result.match(Expr.evalResult(expr, { state: row }), {
+            onSuccess: answer => (answer === null ? 'null' : typeof answer),
+            onFailure: () => 'refused',
+          }),
+        ),
+      )
+    const intOutcomes = outcomes(selectedTerms.slice(0, ints.length))
+    const boolOutcomes = outcomes(selectedTerms.slice(ints.length))
+    for (const outcome of ['null', 'number', 'refused']) {
+      expect(intOutcomes.filter(each => each === outcome).length, outcome).toBeGreaterThan(30)
+    }
+    for (const outcome of ['null', 'boolean']) {
+      expect(boolOutcomes.filter(each => each === outcome).length, outcome).toBeGreaterThan(30)
+    }
+    // Each month operation is refused at both ends of the calendar.
+    const refusedAt = (expr: X<number | null>, days: ReadonlyArray<number>) =>
+      sweepRows.some(
+        row =>
+          row.day !== null &&
+          days.includes(row.day) &&
+          Result.isFailure(Expr.evalResult(expr, { state: row })),
+      )
+    expect(refusedAt(Time.startOfMonth(s.day), [FIRST - 1])).toBe(true)
+    expect(refusedAt(Time.startOfMonth(s.day), [LAST + 1, MAX])).toBe(true)
+    expect(refusedAt(Time.addMonths(s.day, s.months), [FIRST, FIRST + 1])).toBe(true)
+    expect(refusedAt(Time.addMonths(s.day, s.months), [LAST, LAST - 1, LAST - 31])).toBe(true)
+    // Lists whose cells outnumber them, and needles json_each's columns answer otherwise.
+    expect(sweepRows.some(row => row.grid !== null && row.grid.length === 2)).toBe(true)
+    expect(
+      sweepRows.some(
+        row =>
+          row.value !== null &&
+          row.json !== null &&
+          row.json.length > 0 &&
+          !row.json.includes(row.value),
+      ),
+    ).toBe(true)
   })
 })
 
