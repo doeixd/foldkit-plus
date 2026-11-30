@@ -44,7 +44,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +136 bytes over the last ceiling: decision 30 (2026-11-28): each Rows node carries its reading, so a page that folds a list carries the judge half.
 // 177,635 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // 177,713 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
-const CEILING = 177_800
+// 177,804 bytes in CI on 2026-11-30 (+91 over the last reading): the day's MetaKit fixes that ship in the page's `update`, not measured commit by commit (list writes that refuse a literal evaluation will not read, `Transition.lift` reading an absent child as a false guard, the node-path and transition modules those commits split). No module the prover or a test needs reached the page; the build lists none. Ceiling: CI's reading plus ~200, rounded up.
+const CEILING = 178_000
 
 clientBudget({
   name: 'todo-app',

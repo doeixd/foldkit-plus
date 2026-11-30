@@ -40,7 +40,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +273 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
 // 164,281 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // 164,314 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
-const CEILING = 164_400
+// 164,653 bytes in CI on 2026-11-30 (+339 over the last reading): the same MetaKit fixes as todo-app's, not measured commit by commit (list writes, `Transition.lift`'s absent child, the split node-path and transition modules), which the start chunk's `@doeixd/metakit` share carries; the prover stays out of the page. Ceiling: CI's reading plus ~150, rounded up.
+const CEILING = 164_800
 
 clientBudget({
   name: 'widgets',
