@@ -53,7 +53,7 @@ import {
   UnsupportedMessageVersionError,
 } from './errors.js'
 import type { DefinedSync, MsgOf, ServerMsgOf } from './make.js'
-import { tagOf } from './messageTags.js'
+import { messageTag, tagOf } from './messageTags.js'
 import {
   SERVER_REPLICA_PREFIX,
   writtenEnvelope,
@@ -123,9 +123,8 @@ type AnySync = DefinedSync<any, any, any, any, any, any, any>
 const tagsOf = (constructors: ReadonlyArray<unknown>): ReadonlySet<string> =>
   new Set(
     constructors.flatMap(constructor => {
-      const literal = (constructor as { fields?: { _tag?: { ast?: { literal?: unknown } } } })
-        .fields?._tag?.ast?.literal
-      return typeof literal === 'string' ? [literal] : []
+      const tag = messageTag(constructor)
+      return tag === undefined ? [] : [tag]
     }),
   )
 
