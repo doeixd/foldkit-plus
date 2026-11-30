@@ -102,6 +102,7 @@ const build = <Row>(
   Object.assign(Object.create(relationProto) as Relation<Row>, {
     _tag: 'Relation' as const,
     name,
+    // cast: a Schema.Top holds no decoded type; Row is carried by the caller's Relation<Row> annotation
     row: row as unknown as Schema.Codec<Row>,
     ...(parts.cardinality === undefined ? {} : { cardinality: parts.cardinality }),
     ...(parts.foreignKey === undefined ? {} : { foreignKey: parts.foreignKey }),

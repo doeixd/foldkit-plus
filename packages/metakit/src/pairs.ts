@@ -244,8 +244,8 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
   const [first, second] = over.map(arm =>
     memberName(machine.transitions, arm, 'Pairs.walkPair', 'transition'),
   ) as [keyof Transitions & string, keyof Transitions & string]
-  const a = over[0] as unknown as AnyTransition
-  const b = over[1] as unknown as AnyTransition
+  const a = machine.transitions[first] as AnyTransition
+  const b = machine.transitions[second] as AnyTransition
   const slice = (schema: Option.Option<Schema.Codec<unknown>>) =>
     Option.match(schema, {
       onNone: () => Arbitrary.Constant<unknown>({}),
@@ -258,6 +258,7 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
     inputB: slice(b.inputSchema),
     suppliedB: slice(b.suppliedSchema),
   })
+  // cast: Machine types dispatch by its own State and Transitions; the walk drives it with unknown values it generated from the schemas
   const dispatch = machine.dispatch as unknown as Dispatch
 
   /** What running `steps` in order leaves: the state, the records emitted and the steps refused. */
@@ -372,6 +373,7 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
 ): Temporal.Evidence => {
   const walking = { seed: options.seed ?? 1 }
   const armsAt = (over: readonly [string, string]) =>
+    // cast: map over a tuple returns an array and the record index is the wide Transitions member type; the tags were checked by the caller
     over.map(tag => machine.transitions[tag]) as unknown as readonly [
       ArmOf<Transitions>,
       ArmOf<Transitions>,

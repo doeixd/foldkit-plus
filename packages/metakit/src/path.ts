@@ -9,8 +9,8 @@ import { Option, Pipeable, Predicate, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
 
-export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr')
-export const PathTypeId: unique symbol = Symbol.for('metakit/Path')
+export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
+export const PathTypeId: unique symbol = Symbol.for('metakit/Path') // global: same reason as ExprTypeId
 declare const StatePathTypeId: unique symbol
 
 /**
@@ -87,6 +87,7 @@ export const make = <Env, A>(
   const frozen = Object.freeze([...segments])
   const node = Node.Path({ segments: frozen, ast, ...(bound === undefined ? {} : { bound }) })
   return Object.assign(Object.create(pathProto) as Path<Env, A>, {
+    // cast: the type ids are phantom brands that exist only in the type, so no value is read from them
     [ExprTypeId]: undefined as never,
     [PathTypeId]: undefined as never,
     node,
@@ -167,6 +168,7 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
     )
   }
   if (path.segments.length === 0) {
+    // cast: an empty path is the whole environment, so A and Env are the same type, which Path<Env, A> cannot say
     return Object.is(env, value) ? env : (value as unknown as Env)
   }
   const logical = Option.isSome(path.ast)
@@ -330,7 +332,7 @@ export const reroot = <Env, A>(
   ast: Option.Option<SchemaAST.AST>,
 ): PathAccessor<Env, A> => {
   const bound = path.node.bound
-  const held = (path as unknown as { readonly [ElementKey]?: Element })[ElementKey]
+  const held = (path as { readonly [ElementKey]?: Element })[ElementKey]
   return accessor<Env, A>(
     path.segments,
     ast,
