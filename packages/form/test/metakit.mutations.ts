@@ -100,7 +100,7 @@ export default [
   ),
   edit(
     'a rule still undecided is reported as broken',
-    'Verdict.isFalse(refusedIsFalse(Expr.judge(failure.rule, values)))',
+    'Verdict.isFalse(Expr.judge(failure.rule, values))',
     '!Verdict.isTrue(Expr.judge(failure.rule, values))',
   ),
   edit(

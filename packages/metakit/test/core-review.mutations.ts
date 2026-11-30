@@ -373,16 +373,9 @@ export default [
   ),
   mutation(
     nullStrict,
-    'a refused evaluation is judged with the kind of an unsupported operation',
-    judge,
-    "Option.some({ kind: 'refused', detail: value.message }),",
-    "Option.some({ kind: 'unsupported', detail: value.message }),",
-  ),
-  mutation(
-    nullStrict,
     'a known null is judged unknown',
     judge,
-    'if (!Node.isRefusal(value)) return Verdict.False<never>()',
-    "if (value === false) return Verdict.False<never>()\n      if (value === null) return Verdict.Unknown('null')",
+    'return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())',
+    "if (value === null) return Verdict.Unknown('null')\n      return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())",
   ),
 ]
