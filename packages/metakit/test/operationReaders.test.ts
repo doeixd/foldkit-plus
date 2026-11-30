@@ -322,6 +322,42 @@ describe('custom operation readers (abstract checker)', () => {
     ).toBe(true)
   })
 
+  it('does not call a result unrefused when an integer argument gets a non-integral interval', () => {
+    // The result Schema is not an integer, so only the argument's own integrality decides.
+    const Whole = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 })))
+    const Ratio = Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 100 })))
+    const twice = Operation.define({
+      id: 'flags.twice',
+      version: 1,
+      args: [Whole],
+      returns: Ratio,
+      nulls: 'strict',
+      claims: { monotone: ['up'] },
+    })
+    const twiceImpls = Operation.implementations(
+      'twice',
+      Operation.implement(twice, x => x * 2),
+    )
+    const twiceEvidence = Conformance.checkOperation(twice, twiceImpls).evidence
+    const reading = {
+      foreign: twiceImpls,
+      rewritePolicy: Expr.RewritePolicy.verified(twiceEvidence),
+    } satisfies Expr.ReaderOptions
+    const Ints = Schema.Struct({ x: Whole })
+    const Reals = Schema.Struct({
+      x: Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
+    })
+    const i = Path.forSchema(Ints)
+    const r = Path.forSchema(Reals)
+    // 2.5 is in the interval but twice refuses it, so the call is not known to return.
+    expect(Verdict.isTrue(Abstract.checkInvariant(Ints, Ord.lte(twice(i.x), 20), reading))).toBe(
+      true,
+    )
+    expect(
+      Verdict.isUnknown(Abstract.checkInvariant(Reals, Ord.lte(twice(r.x), 20), reading)),
+    ).toBe(true)
+  })
+
   it('handles down and none monotone directions accurately', () => {
     const Small = Schema.Struct({
       x: Schema.Int.pipe(

@@ -33,12 +33,16 @@ export default [
     'if (iv.lo !== iv.hi && (!shape.convex || (shape.isInt && isInts[i] !== true))) {',
     'if (false && iv.lo !== iv.hi && (!shape.convex || (shape.isInt && isInts[i] !== true))) {',
   ),
-  edit(
-    'permitsForeignRewrite ignores bound implementation identity on rebind',
-    laws,
-    'entry.implementation === boundImpl &&',
-    'true &&',
-  ),
+  {
+    ...edit(
+      'permitsForeignRewrite ignores bound implementation identity on rebind',
+      laws,
+      'entry.implementation === boundImpl &&',
+      'true &&',
+    ),
+    survives:
+      'equivalent: evidence from checkOperation records the whole table in its dependencies, op included, so dependenciesMatch already refuses a rebound implementation; evidence cannot be built any other way',
+  },
   edit(
     'the checker bounds a monotone call with no policy (K29)',
     rowOf,
