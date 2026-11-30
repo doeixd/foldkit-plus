@@ -79,8 +79,8 @@ afterAll(() => {
 const ceilings: Record<string, number> = {
   // 51,330 bytes measured on 2026-11-29.
   '.': 52900,
-  // 44,030 bytes measured on 2026-11-29.
-  './abstract': 45400,
+  // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
+  './abstract': 46900,
   // 31,229 bytes measured on 2026-11-29.
   './domain': 32200,
   // 16,133 bytes measured on 2026-11-29.
@@ -115,8 +115,8 @@ const ceilings: Record<string, number> = {
   './operation/sql': 18300,
   // 27,804 bytes measured on 2026-11-29.
   './language': 28700,
-  // 17,104 bytes measured on 2026-11-29.
-  './language/sql': 17700,
+  // 5,940 bytes measured on 2026-11-30 (17,104 on 2026-11-29; lowered to keep the drop).
+  './language/sql': 6200,
   // 5,804 bytes measured on 2026-11-29.
   './store': 6000,
   // 17,959 bytes measured on 2026-11-29.
@@ -129,8 +129,8 @@ const ceilings: Record<string, number> = {
   './temporal': 29400,
   // 37,910 bytes measured on 2026-11-29.
   './tooling': 39100,
-  // 43,291 bytes measured on 2026-11-29.
-  './sql': 44600,
+  // 44,641 bytes measured on 2026-11-30 (was 43,291: Sql.toValue and the time operations' fraction refusal).
+  './sql': 44900,
   // 63,996 bytes measured on 2026-11-29.
   './prove': 66000,
   // 83,463 bytes measured on 2026-11-29.
