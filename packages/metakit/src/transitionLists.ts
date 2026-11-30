@@ -29,7 +29,12 @@ import { isExpr, toNode, wrap, type ExprInput } from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
-import { targetOf, type NoSupplied, type TransitionEnv, type WriteEquation } from './transition.js'
+import {
+  targetOf,
+  type NoSupplied,
+  type TransitionEnv,
+  type WriteEquation,
+} from './transitionShape.js'
 
 type List<State, Input, Supplied, E> = StatePath<
   TransitionEnv<State, Input, Supplied>,

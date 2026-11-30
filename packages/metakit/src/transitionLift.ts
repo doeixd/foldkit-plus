@@ -18,7 +18,7 @@ import {
   type TransitionEnv,
   type TransitionPostEnv,
   type WriteEquation,
-} from './transition.js'
+} from './transitionShape.js'
 
 const isOptionAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
   if (seen.has(ast)) return false

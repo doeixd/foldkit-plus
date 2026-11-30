@@ -159,7 +159,7 @@ export default [
     name: 'Transition.step skips when guard',
     edits: [
       {
-        file: transition,
+        file: '../src/transitionRun.ts',
         find: 'if (answer !== true) {',
         replace: 'if (false) {',
       },

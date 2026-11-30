@@ -6,12 +6,12 @@ export default [
     name: 'swaps the input and supplied refusal variants',
     edits: [
       {
-        file,
+        file: '../src/transitionRun.ts',
         find: 'return Result.fail(new Refused({ why: Why.Input() }))\n  }\n  if (',
         replace: 'return Result.fail(new Refused({ why: Why.Supplied() }))\n  }\n  if (',
       },
       {
-        file,
+        file: '../src/transitionRun.ts',
         find: 'return Result.fail(new Refused({ why: Why.Supplied() }))\n  }\n  const answer',
         replace: 'return Result.fail(new Refused({ why: Why.Input() }))\n  }\n  const answer',
       },
@@ -22,7 +22,7 @@ export default [
     name: 'reports a refusing guard as a false guard',
     edits: [
       {
-        file,
+        file: '../src/transitionRun.ts',
         find: 'return Result.fail(new Refused({ why: Why.GuardRefused({ refusal }) }))',
         replace: 'return Result.fail(new Refused({ why: Why.Guard({ answer: false }) }))',
       },
@@ -33,7 +33,7 @@ export default [
     name: 'returns the last evaluation refusal',
     edits: [
       {
-        file,
+        file: '../src/transitionRun.ts',
         find: 'const refusal = refusals[0]',
         replace: 'const refusal = refusals.at(-1)',
       },
@@ -44,7 +44,7 @@ export default [
     name: 'reports a null guard as a false guard',
     edits: [
       {
-        file,
+        file: '../src/transitionRun.ts',
         find: 'Why.Guard({ answer: answer ?? null })',
         replace: 'Why.Guard({ answer: answer ?? false })',
       },
@@ -55,7 +55,7 @@ export default [
     name: 'wraps a nested child refusal as an evaluation refusal',
     edits: [
       {
-        file,
+        file: '../src/transitionRun.ts',
         find: '    if (refusal.cause instanceof Refused) return Result.fail(refusal.cause)\n',
         replace: '',
       },

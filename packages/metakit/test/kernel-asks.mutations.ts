@@ -32,19 +32,19 @@ export default [
   ),
   mutation(
     'step: a written value is evaluated with no foreign implementations',
-    transition,
+    '../src/transitionRun.ts',
     'const value = evalNode(node, env, options?.foreign)',
     'const value = evalNode(node, env)',
   ),
   mutation(
     'step: a guard is evaluated with no foreign implementations',
-    transition,
+    '../src/transitionRun.ts',
     'const answer = evalNode(transition.when.node, env, options?.foreign)',
     'const answer = evalNode(transition.when.node, env)',
   ),
   mutation(
     'run: the options are dropped before the step',
-    transition,
+    '../src/transitionRun.ts',
     'Result.map(step(transition, state, input, ...args), s => s.state)',
     'Result.map(step(transition, state, input, args[0] as never), s => s.state)',
   ),

@@ -22,7 +22,7 @@ import {
   type Transition,
   type TransitionEnv,
   type TransitionPaths,
-} from './transition.js'
+} from './transitionShape.js'
 
 /** A path `after` changed from `before` that is neither a declared write nor under one. */
 const strayWrite = (

@@ -14,7 +14,7 @@ export default [
     'a no-op write is reported as a change',
     'if (onWrite !== undefined && !Object.is(nextState, written.success))',
     'if (onWrite !== undefined)',
-    'transition',
+    'transitionRun',
   ),
   mutation(
     'a membership change is reported as an ordinary path',

@@ -208,11 +208,7 @@ const findCycles = (graph: ReadonlyMap<string, ReadonlyArray<string>>): string[]
 
 // Existing value-edge cycles in `packages/metakit/src`. Remove each entry as
 // the cycle is broken; new cycles and stale entries both fail this gate.
-const allowlist = [
-  'transition.ts → transitionLift.ts → transition.ts',
-  'transition.ts → transitionLists.ts → transition.ts',
-  'transition.ts → transitionOpaque.ts → transition.ts',
-] as const
+const allowlist = [] as const
 
 test('MetaKit source modules have an acyclic value-import graph', () => {
   const sources = loadSources()

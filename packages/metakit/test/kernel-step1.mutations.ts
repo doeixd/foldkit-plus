@@ -344,7 +344,7 @@ const transitions = [
   mutation(
     suppliedTests,
     'a supplied value its Schema refuses is taken',
-    '../src/transition.ts',
+    '../src/transitionRun.ts',
     '!accepts(transition.suppliedSchema.value)(given)',
     'false',
   ),
@@ -412,21 +412,21 @@ const options = [
   mutation(
     optionTests,
     'a write to an Option field stores the bare value',
-    '../src/transition.ts',
+    '../src/transitionRun.ts',
     'value === null ? Option.none() : Option.some(value)',
     'value',
   ),
   mutation(
     optionTests,
     'a write of what an Option already holds makes a new state',
-    '../src/transition.ts',
+    '../src/transitionRun.ts',
     'if (Object.is(Path.readable(held.value), value)) return Result.succeed(state)',
     '',
   ),
   mutation(
     optionTests,
     'a write inside an Option is taken',
-    '../src/transition.ts',
+    '../src/transitionRun.ts',
     'if (inside !== -1) {',
     'if (false) {',
   ),

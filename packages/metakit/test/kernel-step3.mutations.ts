@@ -262,7 +262,7 @@ export default [
   mutation(
     transitionTests,
     'an entry is emitted whatever its condition',
-    transition,
+    '../src/transitionRun.ts',
     'const fires = Option.match(entry.when, { onNone: () => true, onSome: valueOf })',
     'const fires = true',
   ),

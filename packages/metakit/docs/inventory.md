@@ -68,6 +68,8 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `transitionLift.ts` | kernel |
 | `transitionLists.ts` | kernel |
 | `transitionOpaque.ts` | kernel |
+| `transitionRun.ts` | kernel |
+| `transitionShape.ts` | kernel |
 | `transitionWay.ts` | kernel |
 | `verdict.ts` | kernel |
 

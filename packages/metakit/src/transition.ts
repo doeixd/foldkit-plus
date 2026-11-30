@@ -10,7 +10,7 @@
  * The same `Transition` drives `Transition.step`, child lifting
  * (`Transition.lift`), SQL's guarded `UPDATE`, and static readers.
  */
-import { Data, Option, Pipeable, Result, Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import * as Node from './node.js'
 import {
   toNode,
@@ -19,14 +19,26 @@ import {
   type UnionToIntersection,
   type ValueOfInput,
 } from './ops/core.js'
-import { evalNode } from './ops/eval.js'
 import { addOp } from './ops/num.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
-import type { Expr as ExprType, PathAccessor, StatePath } from './path.js'
-import type { ReaderOptions } from './expr.js'
+import type { Expr as ExprType, StatePath } from './path.js'
 import { patchedFields } from './transitionPatch.js'
-
+import {
+  pathsOf,
+  targetOf,
+  transitionProto,
+  type Emitted,
+  type EmitOfEntries,
+  type NoSupplied,
+  type SuppliedShape,
+  type Transition,
+  type TransitionEnv,
+  type TransitionPaths,
+  type TransitionPostEnv,
+  type TransitionPostPaths,
+  type WriteEquation,
+} from './transitionShape.js'
 export { can } from './can.js'
 export { assertLiftablePath, lift } from './transitionLift.js'
 export {
@@ -45,185 +57,8 @@ export {
 export { opaque } from './transitionOpaque.js'
 export { Way, wayOf, type WaysByTag } from './transitionWay.js'
 export type { WayOfWriting } from './properties.js'
-
-/** A transition that takes no supplied input. */
-export type NoSupplied = { readonly [K in never]: never }
-
-/**
- * Environment shape seen by a `Transition`'s `when`, `writes`, and `emits`.
- * `supplied` holds what no caller passes and no state holds (the time, a new
- * id, who asks): whoever runs the step reads or makes each value once and
- * passes it, so the step stays a function of its arguments.
- */
-export interface TransitionEnv<State, Input, Supplied = NoSupplied> {
-  readonly state: State
-  readonly input: Input
-  readonly supplied: Supplied
-}
-
-/** The reason a transition could not run or a machine could not dispatch its message. */
-export type Why = Data.TaggedEnum<{
-  Input: {}
-  Supplied: {}
-  UnknownMessage: { readonly tag: string }
-  Guard: { readonly answer: false | null }
-  GuardRefused: { readonly refusal: Node.Refusal }
-  Evaluation: { readonly refusal: Node.Refusal }
-  Unwritable: { readonly target: ReadonlyArray<string>; readonly detail: string }
-}>
-
-export const Why = Data.taggedEnum<Why>()
-
-/** A failed step or dispatch. Match on `why` for the cause, or read `reason` for its text. */
-export class Refused extends Data.TaggedError('Refused')<{
-  readonly why: Why
-}> {
-  get reason(): string {
-    return Why.$match(this.why, {
-      Input: () => 'the input is not a value of its Schema',
-      Supplied: () => 'a supplied value is not a value of its Schema',
-      UnknownMessage: ({ tag }) => `unknown message "${tag}"`,
-      Guard: () => 'transition guard evaluated to false',
-      GuardRefused: () => 'transition guard evaluated to false',
-      Evaluation: ({ refusal }) => `evaluation refused: ${refusal.message}`,
-      Unwritable: ({ target, detail }) => `"${Path.format(target)}" ${detail}`,
-    })
-  }
-
-  override get message(): string {
-    return this.reason
-  }
-}
-
-/** A single typed write `target := value`. */
-export interface WriteEquation<State, Input, V = unknown, Supplied = NoSupplied> {
-  readonly _tag: 'WriteEquation'
-  /** Target path relative to `State` (without the leading `'state'` segment). */
-  readonly target: ReadonlyArray<string>
-  /** Next-value expression over `{ state, input, supplied }`. */
-  readonly value: ExprType<TransitionEnv<State, Input, Supplied>, V>
-}
-
-/** One record a step emits: a tag, a field per name, and a condition (none: always). */
-export interface EmitSpec {
-  readonly tag: string
-  readonly fields: ReadonlyArray<readonly [string, Node.Node]>
-  readonly when: Option.Option<Node.Node>
-}
-
-/** A record a transition emits, built by `Transition.emit`: `E` is what a step gives for it. */
-export interface Emitted<in Env, out E> extends EmitSpec {
-  readonly _tag: 'Emitted'
-  readonly _types?: { readonly env: (env: Env) => void; readonly out: () => E }
-}
-
-/** What a list of `Transition.emit` entries gives: the union of their records. */
-export type EmitOfEntries<Entries> =
-  Entries extends ReadonlyArray<infer Entry>
-    ? Entry extends Emitted<never, infer E>
-      ? E
-      : never
-    : never
-
-/** Environment available inside `Transition.make`'s optional `ensures` postcondition. */
-export interface TransitionPostEnv<State, Input, Supplied = NoSupplied> {
-  readonly state: State
-  readonly input: Input
-  readonly supplied: Supplied
-  readonly next: State
-}
-
-/** Path accessors passed to `Transition.make`'s optional `ensures` postcondition. */
-export interface TransitionPostPaths<State, Input, Supplied> {
-  readonly state: PathAccessor<TransitionPostEnv<State, Input, Supplied>, State>
-  readonly input: PathAccessor<TransitionPostEnv<State, Input, Supplied>, Input>
-  readonly supplied: PathAccessor<TransitionPostEnv<State, Input, Supplied>, Supplied>
-  readonly next: PathAccessor<TransitionPostEnv<State, Input, Supplied>, State>
-}
-
-/** Shared prototype giving every `Transition` Effect `Pipeable` and `Inspectable` support. */
-export const transitionProto = /*#__PURE__*/ (() => ({
-  pipe(this: unknown) {
-    return Pipeable.pipeArguments(this, arguments)
-  },
-  toJSON(this: {
-    readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
-    readonly emits: ReadonlyArray<{ readonly tag: string }>
-  }) {
-    return {
-      _id: 'metakit/Transition',
-      writes: this.writes.map(w => Path.format(w.target)),
-      emits: this.emits.map(e => e.tag),
-    }
-  },
-  toString(this: { readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }> }) {
-    return `Transition(${this.writes.map(w => Path.format(w.target)).join(', ')})`
-  },
-  [Symbol.for('nodejs.util.inspect.custom')](this: {
-    readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
-  }) {
-    return `Transition(${this.writes.map(w => Path.format(w.target)).join(', ')})`
-  },
-}))()
-
-/** A guarded, single-step transition over `State`, `Input` and the `Supplied` values. */
-export interface Transition<State, Input, Emit = never, Supplied = NoSupplied>
-  extends Pipeable.Pipeable {
-  readonly _tag: 'Transition'
-  readonly stateSchema: Option.Option<Schema.Codec<State>>
-  readonly inputSchema: Option.Option<Schema.Codec<Input>>
-  readonly suppliedSchema: Option.Option<Schema.Codec<Supplied>>
-  readonly when: ExprType<TransitionEnv<State, Input, Supplied>, boolean | null>
-  readonly writes: ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
-  readonly emits: ReadonlyArray<EmitSpec>
-  /** Relational postcondition over `{ state, input, supplied, next }` (`Option.none()` when absent). */
-  readonly ensures: Option.Option<
-    ExprType<TransitionPostEnv<State, Input, Supplied>, boolean | null>
-  >
-  readonly _emit?: () => Emit
-  readonly _supplied?: () => Supplied
-}
-
-/** The paths a transition's functions are given: one accessor per slice. */
-export interface TransitionPaths<State, Input, Supplied> {
-  readonly state: PathAccessor<TransitionEnv<State, Input, Supplied>, State, true>
-  readonly input: PathAccessor<TransitionEnv<State, Input, Supplied>, Input>
-  readonly supplied: PathAccessor<TransitionEnv<State, Input, Supplied>, Supplied>
-}
-
-/** The accessors of `{ state, input, supplied }`, each typed by its Schema. */
-export const pathsOf = <S extends Schema.Top, I extends Schema.Top, Sup extends SuppliedShape>(
-  state: S,
-  input: I,
-  supplied: Sup,
-): TransitionPaths<S['Type'], I['Type'], Path.EnvOf<Sup>> => {
-  type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
-  return {
-    state: Path.accessor<Env, S['Type']>(['state'], Option.some(state.ast)) as PathAccessor<
-      Env,
-      S['Type'],
-      true
-    >,
-    input: Path.accessor(['input'], Option.some(input.ast)),
-    supplied: Path.accessor(['supplied'], Option.some(Schema.Struct(supplied).ast)),
-  }
-}
-
-/** The Schema of each supplied value, by name: `{ now: Schema.Int, id: Schema.String }`. */
-export type SuppliedShape = Readonly<Record<string, Schema.Top>>
-
-/** A write's target, checked to lie under `state`, without the leading segment. */
-export const targetOf = (target: unknown, name: string): ReadonlyArray<string> => {
-  if (!Path.isPath(target)) {
-    throw new Error(`[metakit] Transition.${name} target must be a path under "state"`)
-  }
-  if (target.node.bound !== undefined || target.segments[0] !== 'state') {
-    throw new Error(
-      `[metakit] Transition.${name} target must be a path under "state", got "${Path.format(target.segments)}"`,
-    )
-  }
-  return Object.freeze(target.segments.slice(1))
-}
+export * from './transitionRun.js'
+export * from './transitionShape.js'
 
 /**
  * Declare a write to a path inside `state`. Strictly requires a `Path` rooted
@@ -426,179 +261,6 @@ export const make = <
     ensures: ensuresExpr,
   })
 }
-
-/** What `step` takes for a transition's supplied values: nothing for one that declares none. */
-export type SuppliedArgs<Supplied> = [keyof Supplied] extends [never]
-  ? [supplied?: NoInfer<Supplied> | undefined, options?: ReaderOptions]
-  : [supplied: NoInfer<Supplied>, options?: ReaderOptions]
-
-const acceptors = new WeakMap<Schema.Top, (value: unknown) => boolean>() // state: memoises one pure function per Schema, weakly held; the same Schema gives the same answer whoever asks, so a second copy only builds its own
-
-/** Whether a value is one of `schema`'s type, with the check built once per Schema. */
-const accepts = (schema: Schema.Top): ((value: unknown) => boolean) => {
-  let accept = acceptors.get(schema)
-  if (accept === undefined) {
-    accept = Schema.is(schema)
-    acceptors.set(schema, accept)
-  }
-  return accept
-}
-
-export type StepResult<State, Emit> = {
-  readonly state: State
-  readonly emitted: ReadonlyArray<Emit>
-}
-
-/**
- * Execute `transition` on `(state, input)` with the values it is `supplied`,
- * returning the next state and the records it emits, or
- * `Result.fail(Refused)`: where `input` or `supplied` is not a value of its
- * Schema (the proofs of a transition assume each is), where `when` is not
- * true, where a written or emitted value or an emit's condition is refused,
- * or where a write targets a field inside an Option or under a missing parent.
- *
- * All right-hand sides evaluate against the pre-state (simultaneous update).
- * A no-op returns the exact `state` reference it was given. A transition
- * that calls a foreign operation runs only with `options.foreign` holding
- * its implementation; otherwise the call is refused as `unsupported`.
- */
-export const step = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
-  state: NoInfer<State>,
-  input: NoInfer<Input>,
-  ...args: SuppliedArgs<Supplied>
-): Result.Result<StepResult<State, Emit>, Refused> => evaluateStep(transition, state, input, args)
-
-/** `step`, calling `onWrite` for each write that changed the state; `stepObserved` is its one caller. */
-export const evaluateStep = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
-  state: State,
-  input: Input,
-  [supplied, options]: SuppliedArgs<Supplied>,
-  onWrite?: (
-    write: WriteEquation<State, Input, unknown, Supplied>,
-    before: State,
-    after: State,
-  ) => void,
-): Result.Result<StepResult<State, Emit>, Refused> => {
-  const given = supplied ?? ({} as Supplied)
-  const env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
-  if (Option.isSome(transition.inputSchema) && !accepts(transition.inputSchema.value)(input)) {
-    return Result.fail(new Refused({ why: Why.Input() }))
-  }
-  if (
-    Option.isSome(transition.suppliedSchema) &&
-    !accepts(transition.suppliedSchema.value)(given)
-  ) {
-    return Result.fail(new Refused({ why: Why.Supplied() }))
-  }
-  const answer = evalNode(transition.when.node, env, options?.foreign)
-  if (answer !== true) {
-    if (answer === false || answer === null || answer === undefined) {
-      return Result.fail(new Refused({ why: Why.Guard({ answer: answer ?? null }) }))
-    }
-    const refusal = Node.isRefusal(answer)
-      ? answer
-      : Node.illTyped('transition guard', 'a boolean', answer)
-    return Result.fail(new Refused({ why: Why.GuardRefused({ refusal }) }))
-  }
-  const refusals: Array<Node.Refusal> = []
-  const valueOf = (node: Node.Node): unknown => {
-    const value = evalNode(node, env, options?.foreign)
-    if (Node.isRefusal(value)) refusals.push(value)
-    return value
-  }
-  const computed = transition.writes.map(eq => valueOf(eq.value.node))
-  const emitted: Array<Emit> = []
-  for (const entry of transition.emits) {
-    const fires = Option.match(entry.when, { onNone: () => true, onSome: valueOf })
-    if (fires !== true) continue
-    emitted.push({
-      _tag: entry.tag,
-      ...Object.fromEntries(entry.fields.map(([name, node]) => [name, valueOf(node)])),
-    } as Emit)
-  }
-  const refusal = refusals[0]
-  if (refusal !== undefined) {
-    if (refusal.cause instanceof Refused) return Result.fail(refusal.cause)
-    return Result.fail(new Refused({ why: Why.Evaluation({ refusal }) }))
-  }
-  let nextState = state
-  for (const [index, value] of computed.entries()) {
-    const write = transition.writes[index]!
-    const { target } = write
-    const written = writeAt(nextState, target, value)
-    if (Result.isFailure(written)) return Result.fail(written.failure)
-    if (onWrite !== undefined && !Object.is(nextState, written.success))
-      onWrite(write, nextState, written.success)
-    nextState = written.success
-  }
-  return Result.succeed({ state: nextState, emitted })
-}
-
-/**
- * `state` with `value` at `target`. Where the field holds an `Option`, the
- * value is stored as `Option.some(value)`, and null as `Option.none()`; one
- * that reads as the value already leaves `state` as it was. A write inside
- * an `Option` is refused: it has no field to write until it holds a value. A
- * write under a null or absent parent is refused too, so it never invents a
- * partial struct.
- */
-const writeAt = <State>(
-  state: State,
-  target: ReadonlyArray<string>,
-  value: unknown,
-): Result.Result<State, Refused> => {
-  const inside = target
-    .slice(0, -1)
-    .findIndex((_, index) =>
-      Option.exists(Path.get(Path.make<State, unknown>(target.slice(0, index + 1)), state), held =>
-        Option.isOption(held),
-      ),
-    )
-  if (inside !== -1) {
-    return Result.fail(
-      new Refused({
-        why: Why.Unwritable({
-          target,
-          detail: `is inside the Option at "${Path.format(target.slice(0, inside + 1))}": write the whole value`,
-        }),
-      }),
-    )
-  }
-  const missing = target.slice(0, -1).findIndex((_, index) => {
-    const held = Path.get(Path.make<State, unknown>(target.slice(0, index + 1)), state)
-    return Option.isNone(held) || held.value === null || held.value === undefined
-  })
-  if (missing !== -1) {
-    return Result.fail(
-      new Refused({
-        why: Why.Unwritable({
-          target,
-          detail: `is under "${Path.format(target.slice(0, missing + 1))}", which holds no value: write the whole value`,
-        }),
-      }),
-    )
-  }
-  const path = Path.make<State, unknown>(target)
-  const held = Path.get(path, state)
-  if (Option.isNone(held) || !Option.isOption(held.value)) {
-    return Result.succeed(Path.set(path, state, value))
-  }
-  if (Object.is(Path.readable(held.value), value)) return Result.succeed(state)
-  return Result.succeed(Path.set(path, state, value === null ? Option.none() : Option.some(value)))
-}
-
-/**
- * Execute `transition` on `(state, input)`, returning `Result<State, Refused>`.
- */
-export const run = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
-  state: NoInfer<State>,
-  input: NoInfer<Input>,
-  ...args: SuppliedArgs<Supplied>
-): Result.Result<State, Refused> =>
-  Result.map(step(transition, state, input, ...args), s => s.state)
 
 /**
  * The paths a write changes, from the state: its target, or, for a `patch`

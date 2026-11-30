@@ -221,7 +221,7 @@ const transitions = [
   mutation(
     edges,
     'an input outside its Schema is run',
-    transition,
+    '../src/transitionRun.ts',
     '!accepts(transition.inputSchema.value)(input)',
     'false',
   ),
@@ -317,14 +317,14 @@ export default [
   mutation(
     nullStrict,
     'a guard that is null fires',
-    transition,
+    '../src/transitionRun.ts',
     'if (answer !== true) {',
     'if (answer !== true && answer !== null && answer !== undefined) {',
   ),
   mutation(
     nullStrict,
     'a refused write is written',
-    transition,
+    '../src/transitionRun.ts',
     'if (refusal !== undefined) {',
     'if (false) {',
   ),
