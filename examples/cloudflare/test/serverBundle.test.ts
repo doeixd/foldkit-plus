@@ -54,7 +54,9 @@ import { record } from '../../../scripts/perf-report.mjs'
 // 4,780,040 bytes raw after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
 // 4,806,946 bytes raw after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // +87 bytes over the last ceiling: MetaKit W3 steps since 93aeacf0d (2026-11-29: Expr.lit's PlainLiteral descriptor walk, a Rows node's fold descriptor, the node.ts split, one wellFormed/isPlainObject, frozen arms).
-const CEILING = 4_808_600
+// +6,400 bytes on 2026-11-30: CI read 4,814,402 raw (Linux; a Windows build reads less) after MetaKit's
+// SQL conformance fixes (#694) and Money/Id changes. Ceiling: CI's reading plus about 300.
+const CEILING = 4_814_700
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.

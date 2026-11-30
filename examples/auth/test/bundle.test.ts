@@ -51,7 +51,10 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // integration. Ceiling: CI's reading plus ~400, rounded up.
 // +375 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
 // +75 bytes over the last ceiling: MetaKit W3 step 4 and decision 3 (2026-11-28: readiness in its own module, Language.complete).
-const CEILING = 237_000
+// +500 bytes on 2026-11-30: CI and a local build both read 237,102 (+102 over 237,000), from the MetaKit
+// commits since 2026-11-28 that reach a page evaluating (the Money/Id Schema-first signatures, Machine start,
+// the SQL conformance fixes). Ceiling: the reading plus about 400.
+const CEILING = 237_500
 
 clientBudget({
   name: 'auth',
