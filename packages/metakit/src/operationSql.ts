@@ -171,8 +171,8 @@ export interface ForeignLowerings {
     op: Node.ForeignOp,
   ) => Result.Result<(arg: SqlPiece) => SqlPiece, SqlUnsupportedError>
   /**
-   * Render a scalar call lowering into `S` for `dialect`, or fail with an
-   * actionable message. Each argument is rendered by `render` where the
+   * Render a scalar call lowering into `S` for `dialect`, in parentheses, or
+   * fail with an actionable message. Each argument is rendered by `render` where the
    * lowering writes it, once per time it is written, so a positional
    * parameter (SQLite's `?`) binds in the order of the text.
    */
@@ -184,8 +184,8 @@ export interface ForeignLowerings {
     combine: (parts: ReadonlyArray<string | S>) => S,
   ) => Result.Result<S, SqlUnsupportedError>
   /**
-   * Render an aggregate lowering into `S` for `dialect`, or fail with an
-   * actionable message. The argument is rendered by `render` where the
+   * Render an aggregate lowering into `S` for `dialect`, in parentheses, or
+   * fail with an actionable message. The argument is rendered by `render` where the
    * lowering writes it, once per time it is written, as `renderCall` does.
    */
   readonly renderAggregate: <A, S>(
@@ -241,6 +241,14 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
     return Result.succeed(entry)
   }
 
+  // A lowering's text is written in parentheses, so an `OR` in it cannot bind
+  // to the `AND` a guard or `whereId` writes beside it.
+  const parenthesized = <S>(
+    rendered: Result.Result<S, SqlUnsupportedError>,
+    combine: (parts: ReadonlyArray<string | S>) => S,
+  ): Result.Result<S, SqlUnsupportedError> =>
+    Result.map(rendered, inner => combine(['(', inner, ')']))
+
   const renderCall = <A, S>(
     dialect: SqlDialect,
     op: Node.ForeignOp,
@@ -249,7 +257,10 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
     combine: (parts: ReadonlyArray<string | S>) => S,
   ): Result.Result<S, SqlUnsupportedError> =>
     Result.flatMap(forDialect(dialect, op), fn =>
-      renderPieceWith(fn(...args.map(rawPiece)), raw => render(raw as A), combine),
+      parenthesized(
+        renderPieceWith(fn(...args.map(rawPiece)), raw => render(raw as A), combine),
+        combine,
+      ),
     )
 
   const renderAggregate = <A, S>(
@@ -260,7 +271,10 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
     combine: (parts: ReadonlyArray<string | S>) => S,
   ): Result.Result<S, SqlUnsupportedError> =>
     Result.flatMap(aggregateForDialect(dialect, op), fn =>
-      renderPieceWith(fn(rawPiece(arg)), raw => render(raw as A), combine),
+      parenthesized(
+        renderPieceWith(fn(rawPiece(arg)), raw => render(raw as A), combine),
+        combine,
+      ),
     )
 
   return { entries, forDialect, aggregateForDialect, renderCall, renderAggregate }

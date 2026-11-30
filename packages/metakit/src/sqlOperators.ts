@@ -1,5 +1,5 @@
 /** The lowering of every primitive operation, one row each. */
-import { Result } from 'effect'
+import { Option, Result } from 'effect'
 import { isAlwaysInteger, isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { isOnZero, isRoundingMode, isShift } from './ops/num.js'
 import { mulScaledChunks } from './sqlMulScaled.js'
@@ -45,6 +45,15 @@ const days =
       : unsupported(
           `${id} needs days and counts that are integers whatever the row holds: a Schema.Int column or an integer literal`,
         )
+
+/**
+ * The length of a literal list, which `arr.count` and `arr.isEmpty` answer
+ * before SQL is written: Postgres cannot type an empty list a length is asked of.
+ */
+const literalLength = (node: Node.Node): Option.Option<number> =>
+  Node.$is('Lit')(node) && Array.isArray(node.value)
+    ? Option.some(node.value.length)
+    : Option.none()
 
 /** A comparison of operands that must be of one kind, as `sameKind` holds them. */
 const oneKind =
@@ -458,8 +467,16 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         q`(${byDialect('strpos', 'instr')(ctx.dialect)}(${s}, ${sub}) > 0)`,
       ),
     ),
-  'arr.count': (args, ctx) => one(args, ctx, a => q`${arrayLength(ctx.dialect)}(${a})`),
-  'arr.isEmpty': (args, ctx) => one(args, ctx, a => q`(${arrayLength(ctx.dialect)}(${a}) = 0)`),
+  'arr.count': (args, ctx) =>
+    Option.match(literalLength(args[0]!), {
+      onSome: length => literal(length),
+      onNone: () => one(args, ctx, a => q`${arrayLength(ctx.dialect)}(${a})`),
+    }),
+  'arr.isEmpty': (args, ctx) =>
+    Option.match(literalLength(args[0]!), {
+      onSome: length => literal(length === 0),
+      onNone: () => one(args, ctx, a => q`(${arrayLength(ctx.dialect)}(${a}) = 0)`),
+    }),
   'arr.has': oneKind('arr.has', (args, ctx) =>
     both(args, ctx, (list, value) => {
       if (ctx.dialect === 'postgres') {

@@ -1,5 +1,6 @@
 /** SQL built from lowered operands: operator forms, the safe-integer clamp, refusal screens and comparisons. */
 import { Option, Result } from 'effect'
+import { addOp, mulOp, subOp } from './ops/arith.js'
 import { isIntegerLiteral } from './ops/integerTerm.js'
 import { LEFT, type Chunk } from './sqlMulScaled.js'
 import * as Node from './node.js'
@@ -10,6 +11,7 @@ import {
   unsupported,
   q,
   joined,
+  literal,
   noFractionBesideInteger,
   type SqlContext,
   type SqlLowerer,
@@ -153,6 +155,8 @@ export const wideArithmetic = (
     ? q`(CAST(${left} AS numeric) ${operator} ${right})`
     : q`(${left} ${operator} ${right})`
 
+const arithmetic = { '+': addOp, '-': subOp, '*': mulOp } as const
+
 export const writeMulScaled = (chunks: ReadonlyArray<Chunk>, left: Sql, right: Sql): Sql =>
   chunks.flatMap(chunk => (typeof chunk === 'string' ? q`${chunk}` : chunk === LEFT ? left : right))
 
@@ -164,7 +168,8 @@ export const writeMulScaled = (chunks: ReadonlyArray<Chunk>, left: Sql, right: S
  * `bigint`. Non-integer terms (`Schema.Finite`, etc.) stay in their own type
  * and clamp both unbounded operands and the result to NULL past ±(2^53−1),
  * while refusing a fraction literal beside an integer column.
- * Literal-only arithmetic is folded and refused before SQL is written.
+ * Arithmetic over two number literals is folded as evaluation does it, and a
+ * result evaluation refuses is refused before SQL is written.
  */
 export const exact =
   (operator: '+' | '-' | '*'): InternalLowerer =>
@@ -172,7 +177,9 @@ export const exact =
     const left = args[0]!
     const right = args[1]!
     if (Node.$is('Lit')(left) && Node.$is('Lit')(right)) {
-      return numeric(() => operator)(args, ctx)
+      return typeof left.value === 'number' && typeof right.value === 'number'
+        ? literal(arithmetic[operator].evaluate([left.value, right.value]))
+        : numeric(() => operator)(args, ctx)
     }
     const integers = integerArithmetic(args)
     if (integers) {

@@ -294,6 +294,7 @@ const rowsSql = (piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>, frame: Fra
         relatedSubquery<SQL>(
           piece.fold,
           {
+            dialect: dialectOf(target),
             from: sql`${pointing.table}`,
             matches,
             where: body(piece.where),

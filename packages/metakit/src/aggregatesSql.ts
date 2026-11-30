@@ -7,7 +7,9 @@
  * - `sum` accumulates integers exactly and returns SQL NULL when the final
  *   total is outside JavaScript's safe integer range. SQLite needs bounds
  *   that keep every intermediate sum within its integer accumulator.
- * - `min` and `max` skip nulls. Postgres casts each to `DOUBLE PRECISION`.
+ * - `min` and `max` skip nulls. Postgres casts each to `DOUBLE PRECISION`
+ *   and answers NaN where any value is NaN, as `evaluate` does. SQLite holds
+ *   no NaN: it stores and computes one as NULL, which both skip as a null.
  * - `count` is `COUNT(*)`, or a sum of `CASE WHEN p THEN 1 ELSE 0 END`; Postgres
  *   casts it to `INTEGER`.
  * - `every` counts an unknown predicate as failing on both dialects
@@ -32,6 +34,14 @@ export interface AggregateSqlOptions {
 
 const SQLITE_MAX_INTEGER = (1n << 63n) - 1n
 const MAX_SAFE = Number.MAX_SAFE_INTEGER
+
+/**
+ * A Postgres extremum that answers NaN where any value is NaN, as `evaluate`
+ * does: Postgres orders NaN above every number, so `MAX` already gives it and
+ * `MIN` skips it. `x` is written twice; Postgres reuses its numbered placeholders.
+ */
+const nanWins = (fold: 'MIN' | 'MAX', x: string): string =>
+  `(CASE WHEN BOOL_OR((${x})::DOUBLE PRECISION = 'NaN'::DOUBLE PRECISION) THEN 'NaN'::DOUBLE PRECISION ELSE ${fold}(${x})::DOUBLE PRECISION END)`
 
 /** Compile `aggregate` to a SQL aggregate expression over the rows' columns. */
 export const toSql = <Row>(
@@ -91,8 +101,8 @@ export const toSql = <Row>(
           Result.succeed({ text: postgres ? 'COUNT(*)::INTEGER' : 'COUNT(*)', params: [] }),
         onSome: p => around(p, counted),
       }),
-    Min: ({ expr }) => around(expr, x => (postgres ? `MIN(${x})::DOUBLE PRECISION` : `MIN(${x})`)),
-    Max: ({ expr }) => around(expr, x => (postgres ? `MAX(${x})::DOUBLE PRECISION` : `MAX(${x})`)),
+    Min: ({ expr }) => around(expr, x => (postgres ? nanWins('MIN', x) : `MIN(${x})`)),
+    Max: ({ expr }) => around(expr, x => (postgres ? nanWins('MAX', x) : `MAX(${x})`)),
     Every: ({ expr }) =>
       around(expr, x =>
         postgres

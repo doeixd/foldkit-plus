@@ -112,24 +112,43 @@ export const markUntyped = (sql: Sql): Sql => (hasColumn(sql) ? sql : castValues
 export const joined = (parts: ReadonlyArray<Sql>, separator: string): Sql =>
   parts.flatMap((part, index) => (index === 0 ? part : [...q`${separator}`, ...part]))
 
+/** Why a column cannot hold `value` as evaluation reads it, or none where it can. */
+const unheld = (value: unknown): Option.Option<string> => {
+  if (Node.isRefusal(value)) {
+    // A refusal folded from a known input or environment: SQL has no value to bind for it.
+    return Option.some(`a refused value (${value.reason}, ${value.message}) is not written as SQL`)
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return Option.some(`non-finite number literal: ${value}`)
+    if (Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+      return Option.some(`number literal past ±(2^53−1): ${value}`)
+    }
+    return Option.none()
+  }
+  if (typeof value === 'string') {
+    return value.includes('\u0000')
+      ? Option.some('text literal holds a NUL character')
+      : Option.none()
+  }
+  if (typeof value === 'boolean') return Option.none()
+  return Option.some(`a literal of type ${typeof value} is not a value a column holds`)
+}
+
 /**
- * A constant. Postgres refuses a NUL in text, and neither dialect stores NaN
- * or an infinity as JavaScript compares them, nor a number past ±(2^53−1) as
- * a double holds it, so those are refused here, for a bound parameter as for
- * an inlined literal.
+ * A constant: a scalar, or a list of scalars and nulls. Postgres refuses a
+ * NUL in text, and neither dialect stores NaN or an infinity as JavaScript
+ * compares them, nor a number past ±(2^53−1) as a double holds it, so those
+ * are refused here, for a bound parameter as for an inlined literal, and so is
+ * a refusal and any other value no column holds.
  */
 export const literal = (value: unknown): Lowered => {
   if (value === null || value === undefined) return Result.succeed(q`NULL`)
-  if (typeof value === 'number' && !Number.isFinite(value)) {
-    return unsupported(`non-finite number literal: ${value}`)
-  }
-  if (typeof value === 'number' && Math.abs(value) > Number.MAX_SAFE_INTEGER) {
-    return unsupported(`number literal past ±(2^53−1): ${value}`)
-  }
-  if (typeof value === 'string' && value.includes('\u0000')) {
-    return unsupported('text literal holds a NUL character')
-  }
-  return Result.succeed([SqlPiece.Value({ value: Object.is(value, -0) ? 0 : value })])
+  const why = Array.isArray(value)
+    ? Option.firstSomeOf(value.map(item => (item === null ? Option.none() : unheld(item))))
+    : unheld(value)
+  if (Option.isSome(why)) return unsupported(why.value)
+  const plain = Array.isArray(value) ? value.map(item => (Object.is(item, -0) ? 0 : item)) : value
+  return Result.succeed([SqlPiece.Value({ value: Object.is(plain, -0) ? 0 : plain })])
 }
 
 /**

@@ -267,9 +267,10 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
       Result.getOrThrow(
         server.renderCall(dialect, op, ['"a"', '"b"'], Result.succeed, parts => parts.join('')),
       )
-    expect(render('sqlite', flagsOr.descriptor)).toBe('("a" | "b")')
-    expect(render('sqlite', flagsXor.descriptor)).toBe('(("a" | "b") - ("a" & "b"))')
-    expect(render('postgres', flagsXor.descriptor)).toBe('("a" # "b")')
+    // A lowering is written in parentheses of its own, whatever it wrote.
+    expect(render('sqlite', flagsOr.descriptor)).toBe('(("a" | "b"))')
+    expect(render('sqlite', flagsXor.descriptor)).toBe('((("a" | "b") - ("a" & "b")))')
+    expect(render('postgres', flagsXor.descriptor)).toBe('(("a" # "b"))')
 
     const missingDialect = server.forDialect('postgres', flagsClamp.descriptor)
     expect(Result.isFailure(missingDialect)).toBe(true)

@@ -34,6 +34,7 @@ import {
   bound,
   columnNames,
   inlineLiteral,
+  listParameter,
   parameterCast,
   relatedSubquery,
   relationSql,
@@ -133,7 +134,10 @@ const renderer = (
           options.inline
             ? Result.map(inlineLiteral(value), text => sql.raw(text))
             : Result.succeed(
-                sql`${bound(value, options.dialect)}${sql.raw(parameterCast(value, cast, options.dialect))}`,
+                listParameter(value, options.dialect)
+                  ? sql`json(${bound(value, options.dialect)})`
+                  : // `sql.param`: Drizzle spreads a bare array into a parenthesized list.
+                    sql`${sql.param(bound(value, options.dialect))}${sql.raw(parameterCast(value, cast, options.dialect))}`,
               ),
         Foreign: ({ op, args }) =>
           foreign.renderCall(
@@ -239,6 +243,7 @@ const renderer = (
                     relatedSubquery<SQL>(
                       piece.fold,
                       {
+                        dialect: options.dialect,
                         from:
                           alias === undefined
                             ? sql`${related.table}`

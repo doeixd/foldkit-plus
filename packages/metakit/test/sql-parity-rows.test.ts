@@ -8,9 +8,9 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
-import { bigint, boolean, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { bigint, boolean, doublePrecision, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { integer, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
+import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Null, Ord, Path } from '@doeixd/metakit'
@@ -292,6 +292,216 @@ describe('what SQL refuses of rows, by name', () => {
       },
     )
     expect(Result.isFailure(refused) && refused.failure.reason).toContain('need the table')
+  })
+})
+
+/**
+ * Sums at the edges, on a generator of their own: integers at ±(2^53−1),
+ * which an exact total refuses past the safe range, and finite values at
+ * ±1e308, two of one sign past the largest double. An owner holding two of
+ * one sign and one of the other has a total that depends on the order the
+ * rows are summed in, which SQL does not keep; the generator writes 0 instead
+ * of the value that would make one.
+ */
+const MAX = Number.MAX_SAFE_INTEGER
+const Edge = Schema.Struct({
+  id: Schema.String,
+  owner: Schema.String,
+  n: Schema.NullOr(Schema.Int),
+  f: Schema.NullOr(Schema.Finite),
+  open: Schema.NullOr(Schema.Boolean),
+})
+type Edge = typeof Edge.Type
+const Edges = Relation.make('Edge.owner', Edge)
+
+const edges: ReadonlyArray<Edge> = (() => {
+  const random = seeded(1207)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const signs = new Map<string, { above: number; below: number }>()
+  return Array.from({ length: 120 }, (_, index) => {
+    const owner = pick(owners.slice(0, 30))
+    const seen = signs.get(owner) ?? { above: 0, below: 0 }
+    const wanted = pick([null, 0, 1e308, -1e308])
+    const next =
+      wanted === 1e308
+        ? { above: seen.above + 1, below: seen.below }
+        : wanted === -1e308
+          ? { above: seen.above, below: seen.below + 1 }
+          : seen
+    const ordered = next.above === 0 || next.below === 0 || Math.max(next.above, next.below) < 2
+    if (ordered) signs.set(owner, next)
+    return {
+      id: `e${String(index).padStart(3, '0')}`,
+      owner,
+      n: pick([null, 0, 3, -2, 1, MAX, -MAX]),
+      f: ordered ? wanted : 0,
+      open: pick([null, true, false]),
+    }
+  })
+})()
+
+const edgeEnvOf = (id: string) => ({
+  row: { id, '<Edge.owner': { rows: edges.filter(edge => edge.owner === id), whole: true } },
+})
+
+const edgePredicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
+  'integer sum is positive': Ord.gt(
+    Relation.sum(row, Edges, each => each.n),
+    0,
+  ),
+  'integer sum is 0': Eq.equals(
+    Relation.sum(row, Edges, each => each.n),
+    0,
+  ),
+  'integer sum of the open is negative': Ord.lt(
+    Relation.sum(
+      row,
+      Edges,
+      each => each.n,
+      each => each.open,
+    ),
+    0,
+  ),
+  'finite sum is positive': Ord.gt(
+    Relation.sum(row, Edges, each => each.f),
+    0,
+  ),
+  'finite sum is 0': Eq.equals(
+    Relation.sum(row, Edges, each => each.f),
+    0,
+  ),
+  'finite sum of the open is negative': Ord.lt(
+    Relation.sum(
+      row,
+      Edges,
+      each => each.f,
+      each => each.open,
+    ),
+    0,
+  ),
+}
+
+const edgeCases = Object.entries(edgePredicates).flatMap(([name, predicate]) => [
+  [name, predicate] as const,
+  [`not (${name})`, Bool.not(predicate)] as const,
+])
+
+const edgeHeld = (predicate: Expr.Expr<Env, boolean | null>): ReadonlyArray<string> =>
+  owners.filter(id => {
+    const answer = Expr.evalResult(predicate, edgeEnvOf(id))
+    return Result.isSuccess(answer) && answer.success === true
+  })
+
+const edgeRelation = (dialect: Sql.SqlDialect): Sql.SqlOptions => ({
+  dialect,
+  table: 'owners',
+  relations: [[Edges, { table: 'edges', foreignKey: 'owner' }]],
+})
+
+const pgEdges = pgTable('edges', {
+  id: pgText('id').primaryKey(),
+  owner: pgText('owner').notNull(),
+  n: bigint('n', { mode: 'number' }),
+  f: doublePrecision('f'),
+  open: boolean('open'),
+})
+const sqliteEdges = sqliteTable('edges', {
+  id: sqliteText('id').primaryKey(),
+  owner: sqliteText('owner').notNull(),
+  n: integer('n'),
+  f: real('f'),
+  open: integer('open'),
+})
+
+describe('both dialects answer as Expr.eval does over sums at the edges', () => {
+  let pg: PGlite
+  let db: DatabaseSync
+  beforeAll(async () => {
+    pg = new PGlite()
+    db = new DatabaseSync(':memory:')
+    const create = (n: string, f: string, open: string) =>
+      `CREATE TABLE "owners" ("id" TEXT PRIMARY KEY);
+      CREATE TABLE "edges" ("id" TEXT PRIMARY KEY, "owner" TEXT NOT NULL, "n" ${n}, "f" ${f}, "open" ${open})`
+    await pg.exec(create('BIGINT', 'DOUBLE PRECISION', 'BOOLEAN'))
+    db.exec(create('INTEGER', 'REAL', 'INTEGER'))
+    for (const id of owners) {
+      await pg.query(`INSERT INTO "owners" VALUES ($1)`, [id])
+      db.prepare(`INSERT INTO "owners" VALUES (?)`).run(id)
+    }
+    for (const edge of edges) {
+      await pg.query(`INSERT INTO "edges" VALUES ($1,$2,$3,$4,$5)`, [
+        edge.id,
+        edge.owner,
+        edge.n,
+        edge.f,
+        edge.open,
+      ])
+      db.prepare(`INSERT INTO "edges" VALUES (?,?,?,?,?)`).run(
+        edge.id,
+        edge.owner,
+        edge.n,
+        edge.f,
+        edge.open === null ? null : edge.open ? 1 : 0,
+      )
+    }
+  }, 60_000)
+  afterAll(async () => {
+    await pg.close()
+    db.close()
+  })
+
+  it.each(edgeCases)('%s, as text', async (_, predicate) => {
+    const pgWhere = Result.getOrThrow(Sql.toWhere(predicate, edgeRelation('postgres')))
+    const pgFound = await pg.query<{ id: string }>(
+      `SELECT "id" FROM "owners" WHERE ${pgWhere.text} ORDER BY "id"`,
+      [...pgWhere.params],
+    )
+    expect(pgFound.rows.map(each => each.id)).toEqual(edgeHeld(predicate))
+    const liteWhere = Result.getOrThrow(Sql.toWhere(predicate, edgeRelation('sqlite')))
+    const liteFound = db
+      .prepare(`SELECT "id" FROM "owners" WHERE ${liteWhere.text} ORDER BY "id"`)
+      .all(...(liteWhere.params as Array<SQLInputValue>))
+    expect(liteFound.map(each => each['id'])).toEqual(edgeHeld(predicate))
+  })
+
+  it.each(edgeCases)('%s, through Drizzle', async (_, predicate) => {
+    const pgWhere = Result.getOrThrow(
+      Drizzle.toWhere(predicate, pgOwners, {
+        relations: [[Edges, { table: pgEdges, foreignKey: pgEdges.owner }]],
+      }),
+    )
+    const pgFound = await drizzlePg({ client: pg })
+      .select({ id: pgOwners.id })
+      .from(pgOwners)
+      .where(pgWhere)
+      .orderBy(pgOwners.id)
+    expect(pgFound.map(each => each.id)).toEqual(edgeHeld(predicate))
+    const liteWhere = Result.getOrThrow(
+      Drizzle.toWhere(predicate, sqliteOwners, {
+        dialect: 'sqlite',
+        relations: [[Edges, { table: sqliteEdges, foreignKey: sqliteEdges.owner }]],
+      }),
+    )
+    const liteFound = await drizzleSqlite({ client: db })
+      .select({ id: sqliteOwners.id })
+      .from(sqliteOwners)
+      .where(liteWhere)
+      .orderBy(sqliteOwners.id)
+    expect(liteFound.map(each => each.id)).toEqual(edgeHeld(predicate))
+  })
+
+  it('holds sums the reference refuses and sums it answers, of both columns', () => {
+    const refused = (fold: Expr.Expr<Env, number>) =>
+      owners.filter(id => Result.isFailure(Expr.evalResult(fold, edgeEnvOf(id)))).length
+    for (const column of ['n', 'f'] as const) {
+      const sum = Relation.sum(row, Edges, each => each[column])
+      expect(refused(sum)).toBeGreaterThan(0)
+      expect(refused(sum)).toBeLessThan(owners.length)
+    }
+    const flat = Object.entries(edgePredicates)
+      .filter(([, predicate]) => [0, owners.length].includes(edgeHeld(predicate).length))
+      .map(([name]) => name)
+    expect(flat).toEqual([])
   })
 })
 
