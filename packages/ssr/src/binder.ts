@@ -38,7 +38,7 @@ const markTouchedAttribute = (el: Element, attrName: string): void => {
 /** Any declared `Transition` over `Model`, regardless of its `Input`, `Emit`, or `Supplied` types. */
 export interface BinderTransitionLike<Model> {
   readonly _tag: 'Transition'
-  readonly stateSchema: Option.Option<Schema.Codec<Model, Model>>
+  readonly stateSchema: Option.Option<Schema.Codec<Model, unknown, unknown, unknown>>
   readonly suppliedSchema?: Option.Option<Schema.Top> | undefined
   readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
   readonly emits: ReadonlyArray<unknown>
