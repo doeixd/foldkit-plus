@@ -582,14 +582,12 @@ const holds = (goal: Goal, state: State): boolean =>
     onFailure: () => false,
   })
 
-/** The state a witness names: each path the solver read, an `Option` field's null as none. */
+/** The state a witness names: each path the solver read (an `Option` field is given as one). */
 const stateOf = (witness: Readonly<Record<string, unknown>>): unknown => {
   const prefixed = Object.fromEntries(
     Object.entries(witness).map(([path, value]) => [`state.${path}`, value]),
   )
-  const state = under(prefixed, 'state')
-  if (typeof state !== 'object' || state === null || !('opt' in state)) return state
-  return { ...state, opt: state.opt === null ? Option.none() : Option.some(state.opt) }
+  return under(prefixed, 'state')
 }
 
 const sweep = async (drawn: number, count: number) => {
