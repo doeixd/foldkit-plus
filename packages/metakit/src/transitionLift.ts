@@ -5,7 +5,6 @@
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from './node.js'
-import { andOp, notOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isNullOp } from './ops/null.js'
 import * as Path from './path.js'
@@ -147,8 +146,9 @@ const stateRewriter = (
  * Lift a child `Transition<Inner, Input, Emit>` along `Path<Outer, Inner>` so
  * it operates inside a larger `Outer` model, propagating exact read/write
  * footprints automatically. The lifted transition is refused where the model
- * holds no child at `path`: its guard asks that there is one, so a write
- * never invents the struct it writes into. Throws at definition time when
+ * holds no child at `path`: its guard is false there (`Guard`, never
+ * `GuardRefused`), the child's guard is not evaluated, and a write never
+ * invents the struct it writes into. Throws at definition time when
  * `path` targets an `Option` field (lift along a nullable field instead).
  */
 export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServices = unknown>(
@@ -164,23 +164,18 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     stateSchema: Option.none(),
     inputSchema: transition.inputSchema,
     suppliedSchema: transition.suppliedSchema,
+    // A choice, not `and`: `and` evaluates both operands, so a child's guard that calls a
+    // contracted function would refuse over a child that is not there (#704).
     when: wrap(
       path.segments.length === 0
         ? transition.when.node
-        : Node.Call({
-            op: andOp,
-            args: [
-              Node.Call({
-                op: notOp,
-                args: [
-                  Node.Call({
-                    op: isNullOp,
-                    args: [Node.Path({ segments: ['state', ...path.segments], ast: path.ast })],
-                  }),
-                ],
-              }),
-              move(transition.when.node),
-            ],
+        : Node.If({
+            cond: Node.Call({
+              op: isNullOp,
+              args: [Node.Path({ segments: ['state', ...path.segments], ast: path.ast })],
+            }),
+            then: Node.Lit({ value: false }),
+            otherwise: move(transition.when.node),
           }),
     ),
     writes: Object.freeze(
