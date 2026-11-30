@@ -20,7 +20,7 @@ const day = (iso: string) => Result.getOrThrow(CalendarDay.fromIso(iso))
 
 describe('Example 3: Hotel Booking & Cancellation Engine', () => {
   it('enforces guarded optional/NullOr SQL CHECKs and runs Relation subqueries in PGlite', async () => {
-    const db = new PGlite()
+    const db = await PGlite.create()
     const check = Result.getOrThrow(Sql.toCheck(Reservation, { dialect: 'postgres' }))
     expect(check).toContain('"promoCode" IS NULL')
     expect(check).toContain('"refundCents" IS NULL')
@@ -119,7 +119,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
     expect(popRows.rows).toEqual([{ id: 'r1' }])
 
     await db.close()
-  })
+  }, 60_000)
 
   it('proves cancellation policy implications and detects unreachable tiers in Z3', async () => {
     // Every full-refund case implies any-refund

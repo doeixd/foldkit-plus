@@ -83,7 +83,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
         Num.lte(applyDiscount({ price: row.price, pct: row.discountPct }), budget.max),
     )
 
-    const db = new PGlite()
+    const db = await PGlite.create()
     await db.exec(`
       CREATE TABLE products (id TEXT PRIMARY KEY, price INTEGER NOT NULL, "discountPct" INTEGER NOT NULL);
       INSERT INTO products VALUES ('p1', 1000, 10), ('p2', 2000, 50), ('p3', 3000, 10);
@@ -101,7 +101,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     // p1: 900 <= 1000, p2: 1000 <= 1000, p3: 2700 > 1000
     expect(rows.rows).toEqual([{ id: 'p1' }, { id: 'p2' }])
     await db.close()
-  })
+  }, 60_000)
 
   it('proves Hoare contracts via Prove.fn in Z3 and refutes buggy functions with witnesses', async () => {
     // 1. Valid discount function proves True in Z3

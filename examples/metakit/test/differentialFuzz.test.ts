@@ -199,7 +199,7 @@ const buildRandomPredicates = (
 
 describe('Bug-Hunting Sweep 3: 200-tree 4-way differential fuzzer', () => {
   it('agrees across concrete eval, residualize, judge, and PGlite parameterized SQL', async () => {
-    const db = new PGlite()
+    const db = await PGlite.create()
     await db.exec(`
       CREATE TABLE fuzz_rows (
         id TEXT PRIMARY KEY,

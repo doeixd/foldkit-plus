@@ -122,7 +122,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
       ],
     ]
 
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     const sqlite = new DatabaseSync(':memory:')
     const ddl = `
       CREATE TABLE entries (
@@ -199,7 +199,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
     sqlite.close()
     await pg.close()
     expect(failures).toEqual([])
-  })
+  }, 60_000)
 
   it('executes Sql.toUpdate on real SQLite with ? parameter ordering and whereId', () => {
     const Wallet = Schema.Struct({

@@ -47,7 +47,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
 
   it('proves SQLite and PGlite parity against memory for flagsOr, flagsXor, flagsAndNot, and flagsClamp', async () => {
     const sqlite = new DatabaseSync(':memory:')
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     try {
       const sqliteRunner: Conformance.ParityRunner = {
         dialect: 'sqlite',

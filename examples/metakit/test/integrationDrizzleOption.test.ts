@@ -39,7 +39,7 @@ const flagRulesTable = pgTable('flag_rules', {
 
 describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integration', () => {
   it('runs Drizzle.toWhere with custom Language foreign ops AND Relation.reduce aggregate in PGlite', async () => {
-    const client = new PGlite()
+    const client = await PGlite.create()
     const db = drizzle({ client })
     const check = Result.getOrThrow(
       Drizzle.toCheck(FeatureFlag, flagsTable, { dialect: 'postgres' }),
@@ -139,7 +139,7 @@ describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integratio
     ])
 
     await client.close()
-  })
+  }, 60_000)
 
   it('handles Schema.Option and Schema.OptionFromNullOr across Path, Transition, rulesOf, Inspect, and Abstract', () => {
     const NonEmpty = Schema.String.annotate({

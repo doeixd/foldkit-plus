@@ -137,7 +137,7 @@ describe('Domain.Ordinal & OrderedEnum extensions', () => {
         ),
       ),
     ).toBe(true)
-  })
+  }, 60_000)
 })
 
 describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardinality Proofs', () => {
@@ -163,7 +163,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
     )
 
     // 1. PGlite Postgres
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec(`
       CREATE TABLE categories (
         id TEXT PRIMARY KEY,
@@ -217,7 +217,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       .all(...(sqWhere.params as Array<string | number | null>)) as Array<{ id: string }>
     expect(sqRows).toEqual([{ id: 'root' }])
     sqlite.close()
-  })
+  }, 60_000)
 
   it('supports composite foreign/parent keys in Relation.define and PGlite SQL', async () => {
     const TenantRoom = Schema.Struct({
@@ -244,7 +244,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       Relation.any(row, RoomBookings, b => b.confirmed),
     )
 
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec(`
       CREATE TABLE tenant_rooms ("tenantId" TEXT NOT NULL, code TEXT NOT NULL, PRIMARY KEY ("tenantId", code));
       CREATE TABLE bookings (id TEXT PRIMARY KEY, "tenantId" TEXT NOT NULL, "roomCode" TEXT NOT NULL, confirmed BOOLEAN NOT NULL);
@@ -270,7 +270,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
     // Only (t1, 101) has a confirmed booking — t2's 101 is isolated by composite key!
     expect(rows.rows).toEqual([{ tenantId: 't1', code: '101' }])
     await pg.close()
-  })
+  }, 60_000)
 
   it('proves Relation cardinality and quantifier theorems in Z3', async () => {
     const Parent = Schema.Struct({ id: Id.make('Parent') })

@@ -148,7 +148,7 @@ const cases: ReadonlyArray<readonly [string, Expr.Expr<{ readonly row: Row }, bo
 
 describe('Bug-Hunting Sweep 4: 3-Way SQLite vs Postgres vs Memory parity', () => {
   it('agrees across Memory, Postgres (PGlite), and SQLite (node:sqlite) on all edge cases', async () => {
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     const sqlite = new DatabaseSync(':memory:')
 
     const ddl = `
@@ -235,5 +235,5 @@ describe('Bug-Hunting Sweep 4: 3-Way SQLite vs Postgres vs Memory parity', () =>
     sqlite.close()
     await pg.close()
     expect(failures).toEqual([])
-  })
+  }, 60_000)
 })

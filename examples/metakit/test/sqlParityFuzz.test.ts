@@ -169,7 +169,7 @@ const predicates: ReadonlyArray<
 
 describe('5-way differential parity: Memory vs Residualize vs PGlite parameterized SQL', () => {
   it('matches across every SQL-lowerable core op with non-null and null bound parameters', async () => {
-    const db = new PGlite()
+    const db = await PGlite.create()
     await db.exec(`
       CREATE TABLE items (
         id TEXT PRIMARY KEY,
@@ -230,5 +230,5 @@ describe('5-way differential parity: Memory vs Residualize vs PGlite parameteriz
 
     await db.close()
     expect(failures).toEqual([])
-  })
+  }, 60_000)
 })

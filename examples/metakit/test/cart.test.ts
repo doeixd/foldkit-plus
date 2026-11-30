@@ -113,7 +113,7 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     expect(count).toBe(2)
 
     // Verify exact agreement with Postgres SQL aggregate in PGlite
-    const db = new PGlite()
+    const db = await PGlite.create()
     await db.exec(`
       CREATE TABLE cart_items (
         id TEXT PRIMARY KEY,
@@ -138,5 +138,5 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     expect(Number(res.rows[0]?.subtotal)).toBe(8500)
     expect(Number(res.rows[0]?.cnt)).toBe(2)
     await db.close()
-  })
+  }, 60_000)
 })

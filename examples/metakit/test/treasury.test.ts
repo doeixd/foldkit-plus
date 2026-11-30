@@ -135,7 +135,7 @@ describe('Example 1: Treasury & FX Settlement Ledger', () => {
   })
 
   it('executes Sql.toCheck and Sql.toUpdate against a real PGlite database', async () => {
-    const db = new PGlite()
+    const db = await PGlite.create()
     const check = Result.getOrThrow(Sql.toCheck(TreasuryAccount, { dialect: 'postgres' }))
     await db.exec(`
       CREATE TABLE accounts (
