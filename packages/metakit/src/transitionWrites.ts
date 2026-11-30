@@ -48,7 +48,7 @@ const setBodies = (set: ReadonlyArray<readonly [string, Node.Node]>) =>
  * The reads of a write that are not its way's own: the value of a `set`, the
  * amount of an `add`, an element, a key, and what a test or `set` reads
  * outside the element. The way's own reads (the total, the list's elements)
- * are left to rule 4.
+ * are left to `writeProperties`, which `commutes` reads for two writes that meet.
  */
 const ownReadsLeft = (write: AnyWrite): ReadonlyArray<Segments> =>
   Way.$match(write.way, {

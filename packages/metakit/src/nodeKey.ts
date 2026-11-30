@@ -4,7 +4,7 @@ import { foreignName, isForeign, type AnyOp } from './nodeOps.js'
 import { isPlainObject } from './plain.js'
 import { $match, RowsOver, relatedSegment, type Binder, type Node } from './nodeTree.js'
 
-const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process (rule 9), and two copies number apart and never compare keys
+const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
 let nextIdentity = 0 // state: the next number of `identities`; nothing a caller writes or names, and a number is read only through a key of the copy that gave it
 
 const identityOf = (value: object): number => {

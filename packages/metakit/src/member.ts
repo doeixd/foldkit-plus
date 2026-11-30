@@ -2,7 +2,7 @@
  * The name of `member`, checked by identity against the record `members` of
  * the definition it should come from (a machine's transitions, a policy's
  * rules): a member of another definition, or a value no definition named,
- * throws (rule 11).
+ * throws at the call that passes it.
  */
 export const memberName = (
   members: Readonly<Record<string, unknown>>,

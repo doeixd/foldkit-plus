@@ -31,7 +31,7 @@ const budgetReason = (ms: number, capped: boolean): string =>
 
 export type Proof = Verdict.Verdict<Readonly<Record<string, unknown>>>
 
-let loadedZ3: Option.Option<Promise<Z3>> = Option.none() // state: the memo of one import() and one init(); nothing a caller writes or names, so nothing collides (rule 9); another copy of the package loads an instance of its own
+let loadedZ3: Option.Option<Promise<Z3>> = Option.none() // state: the memo of one import() and one init(); nothing a caller writes or names, so nothing collides; another copy of the package loads an instance of its own
 
 /**
  * Load the backend once, with the one context every solve shares. z3-solver cannot free a context
@@ -165,7 +165,7 @@ export interface SolverBackend {
 
 // z3-solver serializes WASM checks internally. Keep calls out of that queue so
 // an interrupted caller either cancels its own active context or never starts.
-const z3Gate = Semaphore.makeUnsafe(1) // state: the gate of the instance this copy's init() made; nothing a caller writes or names, so nothing collides (rule 9); another copy gates its own instance and the two never meet
+const z3Gate = Semaphore.makeUnsafe(1) // state: the gate of the instance this copy's init() made; nothing a caller writes or names, so nothing collides; another copy gates its own instance and the two never meet
 const z3Backend: SolverBackend = {
   name: 'z3',
   encoding: 'metakit-smt-v1',
