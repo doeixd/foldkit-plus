@@ -83,8 +83,8 @@ const ceilings: Record<string, number> = {
   './abstract': 46900,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   './domain': 32600,
-  // 16,133 bytes measured on 2026-11-29.
-  './aggregates': 16700,
+  // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
+  './aggregates': 17800,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   './aggregates/sql': 46500,
   // 40,295 bytes measured on 2026-11-29.
