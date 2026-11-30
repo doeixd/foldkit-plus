@@ -1,14 +1,17 @@
 /**
  * A `True` from `Abstract.checkTransition` or `Prove.transition` says every
- * step leaves a state the state Schema accepts. Each case below writes a
- * value the Schema refuses for some state, so neither may answer `True`; each
- * names the check or the source it could not show. A decided `False` stays
- * decided when the solver is missing.
+ * step leaves a state the state Schema accepts, and one from `Prove.fn` that
+ * every result is one the result Schema accepts. Each case below writes a
+ * value the Schema refuses for some input, so none may answer `True`; each
+ * names the check or the source it could not show. A goal refused for NaN is
+ * not proved of a field that admits it. A decided `False` stays decided when
+ * the solver is missing.
  */
 import { Effect, Layer, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Num, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
+import * as Fn from '@doeixd/metakit/fn'
 import * as Prove from '@doeixd/metakit/prove'
 
 const Even = Schema.makeFilter((n: number) => n % 2 === 0, { expected: 'an even number' })
@@ -163,6 +166,120 @@ describe('Prove.transition', () => {
     },
     30_000,
   )
+})
+
+// The same facts of a result Schema, which `Prove.fn` checks as `Prove.transition` checks a written field.
+const Positive = Schema.Number.check(Schema.isGreaterThan(0))
+// Small enough that `n + 1` is never refused: the only fact left to show is the result's check.
+const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
+const IntoEven = Fn.make({ n: Small }, ({ n }) => Num.add(n, 1)).returns(Schema.Int.check(Even))
+const Pair = Schema.Struct({ lo: Schema.Int, hi: Schema.Int })
+
+const unsoundFn: ReadonlyArray<readonly [string, Case['prove'], string]> = [
+  ['an unread filter on the result', () => Prove.fn(IntoEven), 'an even number'],
+  [
+    'an unread isMultipleOf on the result',
+    () =>
+      Prove.fn(
+        Fn.make({ n: Small }, ({ n }) => Num.add(n, 1)).returns(
+          Schema.Int.check(Schema.isMultipleOf(2)),
+        ),
+      ),
+    'isMultipleOf',
+  ],
+  [
+    'an unread check on a union result',
+    () =>
+      Prove.fn(
+        Fn.make({ v: Schema.Int }, ({ v }) => v).returns(
+          Schema.Union([Schema.Int, Schema.String]).check(NotZero),
+        ),
+      ),
+    'not zero',
+  ],
+  [
+    'an unread check on a struct result copied from a parameter',
+    () => Prove.fn(Fn.make({ other: Pair }, ({ other }) => other).returns(Pair.check(Ordered))),
+    'lo at most hi',
+  ],
+  [
+    'a text union whose first member is the result',
+    () => Prove.fn(Fn.make({ a: Schema.Union([Long, Schema.String]) }, ({ a }) => a).returns(Long)),
+    'params.a',
+  ],
+  [
+    'a union whose first member is the result',
+    () =>
+      Prove.fn(
+        Fn.make({ a: Schema.Union([Long, Schema.String, Schema.Number]) }, ({ a }) => a).returns(
+          Schema.Union([Long, Schema.Number]),
+        ),
+      ),
+    'params.a',
+  ],
+  [
+    'a number that may be infinite into Finite',
+    () => Prove.fn(Fn.make({ x: Positive }, ({ x }) => x).returns(Schema.Finite)),
+    'params.x',
+  ],
+  [
+    'a number that may be a fraction into Int',
+    () => Prove.fn(Fn.make({ x: Positive }, ({ x }) => x).returns(Schema.Int)),
+    'params.x',
+  ],
+  [
+    'an unread filter on an intermediate result',
+    () => Prove.fn(IntoEven.map(() => 99)),
+    'an even number',
+  ],
+]
+
+describe('Prove.fn', () => {
+  it.each(unsoundFn)(
+    'is Unknown for %s',
+    async (_, prove, name) => {
+      unknownNaming(await Effect.runPromise(prove()), name)
+    },
+    30_000,
+  )
+
+  it('proves a finite parameter returned as Finite, and an arithmetic result', async () => {
+    const copied = Fn.make({ x: Schema.Finite }, ({ x }) => x).returns(Schema.Finite)
+    const summed = Fn.make({ x: Positive }, ({ x }) => Num.add(x, 1))
+      .where(({ x }) => Num.lt(x, 100))
+      .returns(Schema.Finite)
+    expect(Verdict.isTrue(await Effect.runPromise(Prove.fn(copied)))).toBe(true)
+    expect(Verdict.isTrue(await Effect.runPromise(Prove.fn(summed)))).toBe(true)
+  }, 30_000)
+
+  it('refutes a result one field of which Tier 3 refutes, beside a field it cannot show', async () => {
+    const From = Schema.Struct({ size: Positive, top: Schema.Int.check(Schema.isGreaterThan(10)) })
+    const To = Schema.Struct({ size: Schema.Int, top: Schema.Int.check(Schema.isLessThan(5)) })
+    const copy = Fn.make({ from: From }, ({ from }) => from).returns(To)
+    expect((await Effect.runPromise(Prove.fn(copy)))._tag).toBe('False')
+  }, 30_000)
+})
+
+// The solver reads a number as a real. A goal that holds of every real but is refused for NaN (an
+// order over it) is not proved of a field that admits NaN.
+const MayBeNaN = Schema.Struct({ x: Schema.Number, done: Schema.Boolean })
+const $ = Path.from(MayBeNaN)
+const eitherSide = Bool.or(Ord.gt($.x, 0), Ord.lte($.x, 0))
+const Finish = Transition.make({
+  state: MayBeNaN,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.done, true)],
+  ensures: ({ state }) => Bool.or(Ord.gt(state.x, 0), Ord.lte(state.x, 0)),
+})
+
+describe('a field that admits NaN', () => {
+  it('Prove.invariant does not prove an order over it', async () => {
+    unknownNaming(await Effect.runPromise(Prove.invariant(MayBeNaN, eitherSide)), 'NaN')
+  }, 30_000)
+
+  it('Prove.transition does not prove an ensures that orders it', async () => {
+    unknownNaming(await Effect.runPromise(Prove.transition(MayBeNaN, Finish)), 'NaN')
+  }, 30_000)
 })
 
 const Capped = Schema.Struct({ n: Schema.Int.check(Schema.isLessThan(10)) })

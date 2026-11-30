@@ -5,6 +5,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { project, type Slice } from '../abstract/check.js'
+import { resultGap } from '../abstract/stepCheck.js'
 import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
 import * as Node from '../node.js'
@@ -37,6 +38,8 @@ const substituteRoot = (node: Node.Node, rootNode: Node.Node): Node.Node =>
 /**
  * Prove that `fn` satisfies its Hoare contract for every input admitted by `fn.paramsSchema`
  * and `fn.where`: well-definedness (no refusal), `fn.returns` refinements/bounds, and `fn.ensures`.
+ * Where Tier 3 cannot show a fact of a result Schema (a check it cannot read, a union member, a
+ * finite number or an integer), the answer is its `Unknown`, and the solver is not asked.
  */
 export const proveFn = <P extends ParamSchemas, R>(
   fn: Fn<P, R>,
@@ -53,6 +56,27 @@ export const proveFn = <P extends ParamSchemas, R>(
     op: orOp,
     args: [isNullBody, Node.Call({ op: notOp, args: [isNullBody] })],
   })
+
+  // What Tier 3 could not show of a result Schema the solver reads no better: its `True` would prove past it.
+  const fitted = [
+    ...fn.obligations.flatMap(ob =>
+      Option.match(ob.schema, {
+        onNone: () => [],
+        onSome: schema => [
+          {
+            given: [...given, ...Option.toArray(ob.when).map(w => Node.prefix(w.node, ['params']))],
+            value: Node.prefix(ob.expr.node, ['params']),
+            schema,
+          },
+        ],
+      }),
+    ),
+    ...Option.toArray(fn.returnSchema).map(schema => ({ given, value: bodyNode, schema })),
+  ]
+  for (const { given: holding, value, schema } of fitted) {
+    const gap = resultGap(fn.paramsSchema, holding, value, schema)
+    if (Option.isSome(gap)) return Effect.succeed(gap.value)
+  }
 
   const goals: Array<Node.Node> = [definedGoal]
   try {

@@ -101,6 +101,50 @@ export default [
     tests,
   },
   {
+    name: 'Prove.fn asks the solver past a fact of a result Schema Tier 3 could not show',
+    edits: [
+      {
+        file: '../src/prove/fn.ts',
+        find: '    if (Option.isSome(gap)) return Effect.succeed(gap.value)\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "Prove.fn reads no intermediate result's Schema for a gap",
+    edits: [
+      {
+        file: '../src/prove/fn.ts',
+        find: '    ...fn.obligations.flatMap(ob =>',
+        replace: '    ...fn.obligations.slice(0, 0).flatMap(ob =>',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a result Tier 3 refutes is still a gap where one field is',
+    edits: [
+      {
+        file: '../src/abstract/stepCheck.ts',
+        find: 'False: () => Option.none(), Unknown: firstGap',
+        replace: 'False: firstGap, Unknown: firstGap',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the solver proves an order over a field that admits NaN',
+    edits: [
+      {
+        file: '../src/prove/solve.ts',
+        find: "  if (nanReads.size > 0 && status === 'unsat') {",
+        replace: '  if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'Prove.transition fails without a solver though Tier 3 refuted the step',
     edits: [
       {
