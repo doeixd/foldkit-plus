@@ -31,9 +31,9 @@ export default [
       {
         file: '../src/machineEach.ts',
         find: `    cond: matchesKey,
-    then: rewriteStateToEach(transition.when.node, projected, binder, list.segments),`,
+    then: toElement(transition.when.node),`,
         replace: `    then: matchesKey,
-    cond: rewriteStateToEach(transition.when.node, projected, binder, list.segments),`,
+    cond: toElement(transition.when.node),`,
       },
     ],
     tests,

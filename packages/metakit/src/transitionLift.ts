@@ -5,6 +5,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from './node.js'
+import { rewriteReads } from './nodePaths.js'
 import { wrap } from './ops/core.js'
 import { isNullOp } from './ops/null.js'
 import * as Path from './path.js'
@@ -48,98 +49,70 @@ const stateRewriter = (
   roots: ReadonlySet<string> = STATE_ROOTS,
 ): ((node: Node.Node) => Node.Node) => {
   if (outerSegments.length === 0) return node => node
-  // A value may share subterms, such as the key an insert reads in its guard and appends.
-  const rewritten = new WeakMap<Node.Node, Node.Node>()
-  const rewrite = (node: Node.Node): Node.Node => {
-    const known = rewritten.get(node)
-    if (known !== undefined) return known
-    const moved = visit(node)
-    rewritten.set(node, moved)
-    return moved
-  }
-  const visit = (node: Node.Node): Node.Node =>
-    Node.$match(node, {
-      Lit: lit => lit,
-      Path: path => {
-        const head = path.segments[0]
-        return path.bound === undefined && head !== undefined && roots.has(head)
-          ? Node.Path({
-              segments: [head, ...outerSegments, ...path.segments.slice(1)],
-              ast: path.ast,
-            })
-          : path
-      },
-      Call: ({ op, args }) =>
-        Node.Call({
-          op,
-          args: args.map(rewrite),
-        }),
-      If: ({ cond, then, otherwise }) =>
-        Node.If({
-          cond: rewrite(cond),
-          then: rewrite(then),
-          otherwise: rewrite(otherwise),
-        }),
-      Match: ({ on, cases, otherwise }) =>
-        Node.Match({
-          on: rewrite(on),
-          cases: cases.map(([v, b]) => [v, rewrite(b)] as const),
-          otherwise: Option.map(otherwise, rewrite),
-        }),
-      Opaque: ({ name, reads, run: fn }) => {
-        const projectState = roots.has('state')
-        const projectNext = roots.has('next')
-        if (!projectState && !projectNext) return Node.Opaque({ name, reads, run: fn })
-        return Node.Opaque({
-          name,
-          reads: Option.map(reads, list =>
-            list.map(segs =>
-              segs[0] !== undefined && roots.has(segs[0])
-                ? [segs[0], ...outerSegments, ...segs.slice(1)]
-                : segs,
-            ),
+  // One rewriter for the whole lift: a guard, a written value and an emit may share
+  // subterms, such as the key an insert reads in its guard and appends.
+  return rewriteReads(
+    path => {
+      const head = path.segments[0]
+      return head !== undefined && roots.has(head)
+        ? Node.Path({
+            segments: [head, ...outerSegments, ...path.segments.slice(1)],
+            ast: path.ast,
+          })
+        : path
+    },
+    ({ name, reads, run: fn }) => {
+      const projectState = roots.has('state')
+      const projectNext = roots.has('next')
+      if (!projectState && !projectNext) return Node.Opaque({ name, reads, run: fn })
+      return Node.Opaque({
+        name,
+        reads: Option.map(reads, list =>
+          list.map(segs =>
+            segs[0] !== undefined && roots.has(segs[0])
+              ? [segs[0], ...outerSegments, ...segs.slice(1)]
+              : segs,
           ),
-          // One projected environment per outer step, so a child's body runs once
-          // however many of its written values read it. Scoped to this lift, so
-          // separate mounts stay independent.
-          run: (env, foreign) => {
-            const outer = env as TransitionEnv<unknown, unknown, unknown> & {
-              readonly next?: unknown
-            }
-            const innerState = projectState
-              ? Path.get(Path.make<unknown, unknown>(outerSegments), outer.state)
-              : Option.some(outer.state)
-            // No child to run over: null, as a read of it is.
-            return Option.match(innerState, {
-              onNone: () => null,
-              onSome: state => {
-                if (projectState && (state === null || state === undefined)) return null
-                const known = projected.get(outer)
-                if (known !== undefined) return fn(known, foreign)
-                let projectedEnv: Record<string, unknown> = projectState
-                  ? { ...outer, state }
-                  : { ...outer }
-                if (projectNext) {
-                  const innerNext = Path.get(Path.make<unknown, unknown>(outerSegments), outer.next)
-                  if (
-                    Option.isNone(innerNext) ||
-                    innerNext.value === null ||
-                    innerNext.value === undefined
-                  ) {
-                    return null
-                  }
-                  projectedEnv = { ...projectedEnv, next: innerNext.value }
+        ),
+        // One projected environment per outer step, so a child's body runs once
+        // however many of its written values read it. Scoped to this lift, so
+        // separate mounts stay independent.
+        run: (env, foreign) => {
+          const outer = env as TransitionEnv<unknown, unknown, unknown> & {
+            readonly next?: unknown
+          }
+          const innerState = projectState
+            ? Path.get(Path.make<unknown, unknown>(outerSegments), outer.state)
+            : Option.some(outer.state)
+          // No child to run over: null, as a read of it is.
+          return Option.match(innerState, {
+            onNone: () => null,
+            onSome: state => {
+              if (projectState && (state === null || state === undefined)) return null
+              const known = projected.get(outer)
+              if (known !== undefined) return fn(known, foreign)
+              let projectedEnv: Record<string, unknown> = projectState
+                ? { ...outer, state }
+                : { ...outer }
+              if (projectNext) {
+                const innerNext = Path.get(Path.make<unknown, unknown>(outerSegments), outer.next)
+                if (
+                  Option.isNone(innerNext) ||
+                  innerNext.value === null ||
+                  innerNext.value === undefined
+                ) {
+                  return null
                 }
-                projected.set(outer, projectedEnv)
-                return fn(projectedEnv, foreign)
-              },
-            })
-          },
-        })
-      },
-      Rows: rows => Node.mapRows(rows, rewrite, rewrite),
-    })
-  return rewrite
+                projectedEnv = { ...projectedEnv, next: innerNext.value }
+              }
+              projected.set(outer, projectedEnv)
+              return fn(projectedEnv, foreign)
+            },
+          })
+        },
+      })
+    },
+  )
 }
 
 /**

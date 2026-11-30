@@ -14,8 +14,8 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: `                const known = projected.get(outer)
-                if (known !== undefined) return fn(known, foreign)`,
+        find: `              const known = projected.get(outer)
+              if (known !== undefined) return fn(known, foreign)`,
         replace: '',
       },
     ],

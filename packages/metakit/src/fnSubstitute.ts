@@ -109,8 +109,12 @@ const rowsChildren = (
 
 export const assertNoOpaque = (root: Node.Node): void => {
   const stack: Array<Node.Node> = [root]
+  // A shared subterm is checked once, not once per use (#703).
+  const seen = new Set<Node.Node>()
   while (stack.length > 0) {
     const current = stack.pop()!
+    if (seen.has(current)) continue
+    seen.add(current)
     Node.$match(current, {
       Lit: () => undefined,
       Path: () => undefined,

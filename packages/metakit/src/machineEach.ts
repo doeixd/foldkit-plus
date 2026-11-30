@@ -46,66 +46,77 @@ export interface EachLifted<
  * opaque term states what it reads as the reads of every element
  * (`state.<list>.*.<field>`), what a fold's reads would give, since a
  * declared read is a path of the environment and cannot name a binder.
+ * A node object is rewritten once, so a subterm shared in the child is
+ * shared in the lift (#703). One rewriter per binder: its answer names the
+ * binder, so a memo kept across two binders would bind one element's reads
+ * to the other's.
  */
-const rewriteStateToEach = (
-  node: Node.Node,
+const stateToEach = (
   projected: WeakMap<object, WeakMap<object, unknown>>,
   binder: Node.Binder,
   listSegments: ReadonlyArray<string>,
-): Node.Node => {
-  const again = (part: Node.Node): Node.Node =>
-    rewriteStateToEach(part, projected, binder, listSegments)
-  return Node.$match(node, {
-    Lit: lit => lit,
-    Path: path =>
-      path.bound === undefined && path.segments[0] === 'state'
-        ? Node.Path({ segments: path.segments.slice(1), ast: path.ast, bound: binder })
-        : path,
-    Call: ({ op, args }) => Node.Call({ op, args: args.map(again) }),
-    If: ({ cond, then, otherwise }) =>
-      Node.If({ cond: again(cond), then: again(then), otherwise: again(otherwise) }),
-    Match: ({ on, cases, otherwise }) =>
-      Node.Match({
-        on: again(on),
-        cases: cases.map(([v, b]) => [v, again(b)] as const),
-        otherwise: Option.map(otherwise, again),
-      }),
-    Opaque: ({ name, reads, run }) =>
-      Node.Opaque({
-        name,
-        reads: Option.map(reads, list =>
-          list.map(segs =>
-            segs[0] === 'state' ? ['state', ...listSegments, Path.EVERY, ...segs.slice(1)] : segs,
+): ((node: Node.Node) => Node.Node) => {
+  const memo = new WeakMap<Node.Node, Node.Node>()
+  const visit = (node: Node.Node): Node.Node => {
+    const known = memo.get(node)
+    if (known !== undefined) return known
+    const moved = rewrite(node)
+    memo.set(node, moved)
+    return moved
+  }
+  const rewrite = (node: Node.Node): Node.Node =>
+    Node.$match(node, {
+      Lit: lit => lit,
+      Path: path =>
+        path.bound === undefined && path.segments[0] === 'state'
+          ? Node.Path({ segments: path.segments.slice(1), ast: path.ast, bound: binder })
+          : path,
+      Call: ({ op, args }) => Node.Call({ op, args: args.map(visit) }),
+      If: ({ cond, then, otherwise }) =>
+        Node.If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
+      Match: ({ on, cases, otherwise }) =>
+        Node.Match({
+          on: visit(on),
+          cases: cases.map(([v, b]) => [v, visit(b)] as const),
+          otherwise: Option.map(otherwise, visit),
+        }),
+      Rows: rows => Node.mapRows(rows, visit, visit),
+      Opaque: ({ name, reads, run }) =>
+        Node.Opaque({
+          name,
+          reads: Option.map(reads, list =>
+            list.map(segs =>
+              segs[0] === 'state' ? ['state', ...listSegments, Path.EVERY, ...segs.slice(1)] : segs,
+            ),
           ),
-        ),
-        run: (env, foreign) => {
-          const e = env as {
-            readonly input: unknown
-            readonly supplied: unknown
-          }
-          const elem = Option.getOrUndefined(Node.held(env, binder))
-          if (
-            env !== null &&
-            typeof env === 'object' &&
-            elem !== null &&
-            typeof elem === 'object'
-          ) {
-            let perElem = projected.get(env)
-            if (perElem === undefined) {
-              perElem = new WeakMap()
-              projected.set(env, perElem)
+          run: (env, foreign) => {
+            const e = env as {
+              readonly input: unknown
+              readonly supplied: unknown
             }
-            const known = perElem.get(elem)
-            if (known !== undefined) return run(known, foreign)
-            const childEnv = { state: elem, input: e.input, supplied: e.supplied }
-            perElem.set(elem, childEnv)
-            return run(childEnv, foreign)
-          }
-          return run({ state: elem, input: e.input, supplied: e.supplied }, foreign)
-        },
-      }),
-    Rows: rows => Node.mapRows(rows, again, again),
-  })
+            const elem = Option.getOrUndefined(Node.held(env, binder))
+            if (
+              env !== null &&
+              typeof env === 'object' &&
+              elem !== null &&
+              typeof elem === 'object'
+            ) {
+              let perElem = projected.get(env)
+              if (perElem === undefined) {
+                perElem = new WeakMap()
+                projected.set(env, perElem)
+              }
+              const known = perElem.get(elem)
+              if (known !== undefined) return run(known, foreign)
+              const childEnv = { state: elem, input: e.input, supplied: e.supplied }
+              perElem.set(elem, childEnv)
+              return run(childEnv, foreign)
+            }
+            return run({ state: elem, input: e.input, supplied: e.supplied }, foreign)
+          },
+        }),
+    })
+  return visit
 }
 
 const hasRows = (node: Node.Node): boolean =>
@@ -213,6 +224,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const inputKeyNode = Node.Path({ segments: ['input', key], ast: Option.none() })
   const matchesKey = Node.Call({ op: isOp, args: [keyFieldNode, inputKeyNode] })
   const projected = new WeakMap<object, WeakMap<object, unknown>>()
+  const toElement = stateToEach(projected, binder, list.segments)
 
   const childFootprint = Transition.footprint(transition)
   const liftedReads = rewriteFootprintReads(childFootprint.reads, list.segments, key)
@@ -287,7 +299,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   // on a refusal of the guard on another element and refuse the whole step.
   const elementCond = Node.If({
     cond: matchesKey,
-    then: rewriteStateToEach(transition.when.node, projected, binder, list.segments),
+    then: toElement(transition.when.node),
     otherwise: Node.Lit({ value: false }),
   })
 
@@ -316,11 +328,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
       : !nestedRowsOrPaths
         ? (() => {
             const fields = transition.writes.map(
-              w =>
-                [
-                  w.target[0]!,
-                  rewriteStateToEach(w.value.node, projected, binder, list.segments),
-                ] as const,
+              w => [w.target[0]!, toElement(w.value.node)] as const,
             )
             return [
               {

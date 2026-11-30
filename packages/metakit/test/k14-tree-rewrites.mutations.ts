@@ -22,9 +22,10 @@ export default [
     name: 'rewriteStatePrefix rewrites a read of a fold element',
     edits: [
       {
-        file: '../src/transitionLift.ts',
-        find: '      return path.bound === undefined && head !== undefined && roots.has(head)',
-        replace: '      return head !== undefined && roots.has(head)',
+        // The lift's rewrite of reads is the kernel's, which leaves a bound read alone (#703).
+        file: '../src/nodePaths.ts',
+        find: '      Path: path => (path.bound === undefined ? free(path) : path),',
+        replace: '      Path: path => free(path),',
       },
     ],
     tests,

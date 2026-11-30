@@ -86,7 +86,8 @@ export default [
     name: 'wayOf: lifting discards shared key terms',
     edits: [
       {
-        file: '../src/transitionLift.ts',
+        // The lift's memo is the kernel's rewrite of reads' (#703).
+        file: '../src/nodePaths.ts',
         find: 'if (known !== undefined) return known',
         replace: '',
       },

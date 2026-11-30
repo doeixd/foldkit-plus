@@ -13,14 +13,23 @@ import {
   type PathNode,
 } from './nodeTree.js'
 
-/** `node` with `free` applied to every read of the environment; a bound read is left as it is. */
-const mapFree = (
-  node: Node,
+/**
+ * One rewrite of a term's reads: `free` gives the node for each read of the
+ * environment and `opaque` the node for each opaque term; a bound read names
+ * its binder, not a scope (row 41), so it is left as it is. The function
+ * returned visits a node object once across all its calls and gives one node
+ * for it, so a subterm shared in its input is shared in its output (#703).
+ * Its memo is its own: two rewrites never share one.
+ */
+export const rewriteReads = (
   free: (path: PathNode) => Node,
   opaque: (node: Opaque) => Node,
-): Node => {
-  const visit = (current: Node): Node =>
-    $match(current, {
+): ((node: Node) => Node) => {
+  const memo = new WeakMap<Node, Node>()
+  const visit = (current: Node): Node => {
+    const known = memo.get(current)
+    if (known !== undefined) return known
+    const moved = $match(current, {
       Lit: lit => lit,
       Path: path => (path.bound === undefined ? free(path) : path),
       Call: ({ op, args }) => Call({ op, args: args.map(visit) }),
@@ -35,15 +44,20 @@ const mapFree = (
       Opaque: opaque,
       Rows: rows => mapRows(rows, visit, visit),
     })
-  return visit(node)
+    memo.set(current, moved)
+    return moved
+  }
+  return visit
 }
 
-/** Prefix every read of the environment (and `Opaque` read/env) inside `node` with `segments`. */
+/**
+ * Prefix every read of the environment (and `Opaque` read/env) inside `node` with `segments`.
+ * A subterm `node` shares is shared in the result.
+ */
 export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
   segments.length === 0
     ? node
-    : mapFree(
-        node,
+    : rewriteReads(
         path => Path({ segments: [...segments, ...path.segments], ast: path.ast }),
         ({ name, reads, run }) =>
           Opaque({
@@ -65,7 +79,7 @@ export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
               return run(keepSlots(env, sub), foreign)
             },
           }),
-      )
+      )(node)
 
 /** `sub` holding the elements `env` holds under binders' slots, which a prefix must not drop. */
 const keepSlots = (env: unknown, sub: unknown): unknown => {
@@ -78,11 +92,14 @@ const keepSlots = (env: unknown, sub: unknown): unknown => {
   return kept
 }
 
-/** Every read of the environment in `node` passed through `path`; a bound read is left as it is. */
+/**
+ * Every read of the environment in `node` passed through `path`; a bound read is left as it is.
+ * `path` is asked once per `Path` node object, and a subterm `node` shares is shared in the result.
+ */
 export const mapPaths = (node: Node, path: (node: PathNode) => Node): Node =>
-  mapFree(node, path, o => o)
+  rewriteReads(path, o => o)(node)
 
-/** Substitute matching `Path` nodes using `replace`. */
+/** Substitute matching `Path` nodes using `replace`, asked once per `Path` node object; sharing is kept. */
 export const substitutePaths = (
   node: Node,
   replace: (segments: ReadonlyArray<string>) => Option.Option<Node>,
