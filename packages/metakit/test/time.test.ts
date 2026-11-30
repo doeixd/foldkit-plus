@@ -261,5 +261,6 @@ describe('Time operations (Bout 1.2)', () => {
       sqlite.close()
       await pg.close()
     }
-  })
+    // Starting PGlite alone takes seconds on a loaded CI runner.
+  }, 30_000)
 })

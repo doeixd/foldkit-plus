@@ -85,12 +85,12 @@ const ceilings: Record<string, number> = {
   './domain': 32600,
   // 16,133 bytes measured on 2026-11-29.
   './aggregates': 16700,
-  // 43,439 bytes measured on 2026-11-30 (was 41,701: cbf02f3c4 and f8e0e031a, the SQL conformance fixes and Postgres parameter casts, #694).
-  './aggregates/sql': 43800,
+  // 44,334 bytes measured on 2026-11-30 (was 43,439: 2ebe45646, related sums held to the safe range, NaN extremes, list literals).
+  './aggregates/sql': 44700,
   // 40,295 bytes measured on 2026-11-29.
   './artifact': 41600,
-  // 45,149 bytes measured on 2026-11-30 (was 43,231: cbf02f3c4 and f8e0e031a, #694).
-  './drizzle': 45500,
+  // 45,920 bytes measured on 2026-11-30 (was 45,149: 2ebe45646, the SQL review fixes).
+  './drizzle': 46300,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
   // 42,742 bytes measured on 2026-11-30 (was 41,146: 082875b00, Machine.make takes a checked start and Machine.startsOf).
@@ -105,10 +105,10 @@ const ceilings: Record<string, number> = {
   './graph/match': 3500,
   // 32,048 bytes measured on 2026-11-29.
   './graph/prune': 33100,
-  // 40,404 bytes measured on 2026-11-29.
-  './graph/readiness': 41700,
-  // 48,001 bytes measured on 2026-11-29.
-  './policy': 49500,
+  // 42,020 bytes measured on 2026-11-30 (was 40,404: 2ebe45646, the SQL review fixes it lowers through).
+  './graph/readiness': 42400,
+  // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
+  './policy': 50000,
   // 30,347 bytes measured on 2026-11-29.
   './operation': 31300,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
@@ -129,14 +129,14 @@ const ceilings: Record<string, number> = {
   './temporal': 29400,
   // 37,910 bytes measured on 2026-11-29.
   './tooling': 39100,
-  // 45,401 bytes measured on 2026-11-30 (was 44,641: cbf02f3c4 and f8e0e031a, #694).
-  './sql': 45700,
-  // 63,996 bytes measured on 2026-11-29.
-  './prove': 66000,
-  // 109,112 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
-  // the solver to evaluation, so the entry carries both. It is a test-time entry,
-  // never on a page.
-  './conformance': 110000,
+  // 46,337 bytes measured on 2026-11-30 (was 45,401: 2ebe45646, the SQL review fixes).
+  './sql': 46700,
+  // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
+  './prove': 66500,
+  // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
+  // the solver to evaluation, so the entry carries both, and they grew with the
+  // #692 and SQL review fixes. It is a test-time entry, never on a page.
+  './conformance': 111400,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.
