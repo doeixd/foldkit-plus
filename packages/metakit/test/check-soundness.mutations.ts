@@ -61,8 +61,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "          Option.exists(source, s => s.kind === 'number' && s.finite) ||\n          (Node.$is('Call')(value) && FINITE_RESULTS.has(value.op))",
-        replace: '          true',
+        find: "    Option.exists(source, s => s.kind === 'number' && s.finite) ||\n    (Node.$is('Call')(value) && FINITE_RESULTS.has(value.op))",
+        replace: '    true',
       },
     ],
     tests,

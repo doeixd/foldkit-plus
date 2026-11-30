@@ -18,6 +18,8 @@ import { MAX_SPLITS, show } from './support.js'
 import { hasValue, notRefused, portable } from './values.js'
 import { Zone, ZERO } from './zone.js'
 
+const splitting = new Set<Node.Node>() // state: the `If` nodes `evalInterval` is splitting, on the stack of one synchronous call; emptied as each returns, so no call sees another's
+
 /**
  * Relational abstract state: Zone DBM, equality and inequality facts, which
  * paths are null, which terms are known to have a value, and the
@@ -324,15 +326,25 @@ export class AbstractState {
       const cond = this.decide(node.cond)
       if (Verdict.isTrue(cond)) return this.evalInterval(node.then)
       if (Verdict.isFalse(cond)) return this.evalInterval(node.otherwise)
+      // A branch's propagation bounds every term the state holds, this `If` among them when a term
+      // contains it; splitting it again there never ends. Inside its own split, both branches unnarrowed.
+      if (splitting.has(node)) {
+        return Interval.join(this.evalInterval(node.then), this.evalInterval(node.otherwise))
+      }
       // Narrow each branch with its guard for tighter bounds (e.g. abs(x) >= 0).
-      const taken = this.clone()
-      taken.assume(node.cond)
-      const skipped = this.clone()
-      skipped.refute(node.cond)
-      return Interval.join(
-        taken.propagate() ? taken.evalInterval(node.then) : Interval.bottom,
-        skipped.propagate() ? skipped.evalInterval(node.otherwise) : Interval.bottom,
-      )
+      splitting.add(node)
+      try {
+        const taken = this.clone()
+        taken.assume(node.cond)
+        const skipped = this.clone()
+        skipped.refute(node.cond)
+        return Interval.join(
+          taken.propagate() ? taken.evalInterval(node.then) : Interval.bottom,
+          skipped.propagate() ? skipped.evalInterval(node.otherwise) : Interval.bottom,
+        )
+      } finally {
+        splitting.delete(node)
+      }
     }
     if (Node.$is('Match')(node)) return evalMatchInterval(this, node)
     const fromZone = Option.match(this.varOf(node), {

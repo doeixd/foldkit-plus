@@ -123,14 +123,16 @@ export const readModel = (
         if (own.as === 'none') write(info.segments, Option.none())
         if (own.as === 'null') write(info.segments, null)
         if (own.as === 'undefined') write(info.segments, undefined)
-        if (info.sort !== 'struct') flat[name] = null
+        // A key the model leaves out is left out of the witness too, so that it replays: null is not absent.
+        if (info.sort !== 'struct' && own.as !== 'omitted') flat[name] = null
       }
       continue
     }
     const value = valueOf(name, info)
     if (Option.isNone(value)) continue
     write(info.segments, info.isOption ? Option.some(value.value) : value.value)
-    if (info.sort !== 'struct' && info.sort !== 'other') flat[name] = value.value
+    // A field the solver does not model holds a value its Schema admits, which the replay ran on.
+    if (info.sort !== 'struct') flat[name] = value.value
   }
   return { env, flat }
 }

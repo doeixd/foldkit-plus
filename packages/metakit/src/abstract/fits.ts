@@ -119,6 +119,39 @@ export function fits(
   })
 }
 
+/**
+ * The gap of a number field's type that `value` is not shown to meet: a value
+ * not a number, a fraction for an integer, a number that may be infinite for
+ * a finite field. None where it meets each, and for a field of another kind.
+ */
+const numberTypeGap = (
+  state: AbstractState,
+  value: Node.PathNode | Node.Call,
+  info: FieldInfo,
+): Option.Option<Verdict.Verdict<never>> => {
+  if (info.kind !== 'number') return Option.none()
+  const source = state.fieldOf(value)
+  const numeric =
+    Option.exists(source, s => s.kind === 'number') ||
+    (Node.$is('Call')(value) && abstractOf(value.op, state)._tag === 'Term')
+  if (!numeric || (info.isInt && !state.isIntNode(value))) {
+    return Option.some(
+      state.gap(`"${show(value)}" is not known to be what the field takes`, show(value)),
+    )
+  }
+  // An integer is never infinite.
+  const finite =
+    Option.exists(source, s => s.kind === 'number' && s.finite) ||
+    (Node.$is('Call')(value) && FINITE_RESULTS.has(value.op)) ||
+    state.isIntNode(value)
+  if (info.finite && !finite) {
+    return Option.some(
+      state.gap(`"${show(value)}" may be infinite, and the field is finite`, show(value)),
+    )
+  }
+  return Option.none()
+}
+
 function fitsTerm(
   this: AbstractState,
   value: Node.PathNode | Node.Call,
@@ -134,7 +167,11 @@ function fitsTerm(
       check,
     )
   }
-  if (!acceptsNull && !this.hasValue(value)) return this.unvalued(value)
+  // What makes a value one of a number field's type is a fact the solver does not read either, so a
+  // value that may be NaN or infinite is that fact's gap before it is a value that may be missing.
+  if (!acceptsNull && !this.hasValue(value)) {
+    return Option.getOrElse(numberTypeGap(this, value, info), () => this.unvalued(value))
+  }
   // Where the field takes null, what is left to show is of a value that is not.
   const state = this.clone()
   if (Node.$is('Path')(value)) {
@@ -154,22 +191,9 @@ function fitsTerm(
   const unknown = () => state.gap(reason, show(value))
   const byKind: Readonly<Record<FieldKind, () => Verdict.Verdict<never>>> = {
     number: () => {
-      const numeric =
-        sourceKind === 'number' ||
-        (Node.$is('Call')(value) && abstractOf(value.op, state)._tag === 'Term')
-      if (!numeric) return unknown()
-      if (info.isInt && !state.isIntNode(value)) return unknown()
-      if (info.finite) {
-        // An integer is never infinite.
-        const finite =
-          Option.exists(source, s => s.kind === 'number' && s.finite) ||
-          (Node.$is('Call')(value) && FINITE_RESULTS.has(value.op)) ||
-          state.isIntNode(value)
-        if (!finite) {
-          return state.gap(`"${show(value)}" may be infinite, and the field is finite`, show(value))
-        }
-        if (!state.hasValue(value)) return state.unvalued(value)
-      }
+      const gap = numberTypeGap(state, value, info)
+      if (Option.isSome(gap)) return gap.value
+      if (info.finite && !state.hasValue(value)) return state.unvalued(value)
       const lit = (bound: number): Node.Node => Node.Lit({ value: bound })
       return kleeneAnd(
         Number.isFinite(info.interval.lo)
