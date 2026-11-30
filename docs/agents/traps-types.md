@@ -14,6 +14,8 @@ Read before writing a public type, a generic signature, a type test, or an Optio
   `types` defaults to none, so every `process`, `Buffer` and `node:` import failed until `tsconfig.base.json` named `"types": ["node"]`; a project that sets its own `types` (`vite/client`) must name `node` too.
 - **`tsc -p` in a project with references reads the stale `.d.ts`.**
   It checks one project against whatever the referenced packages last emitted, passing code the dependency change broke. Use `tsc -b`.
+- **A public type in one package is checked only by its consumers' projects.**
+  Widening MetaKit's `Transition.stateSchema` to `Codec<T, unknown, unknown, unknown>` (`2eabc7b25`) passed `tsc -b packages/metakit` and broke `ssr`, `bundle`, `agent`, `successor` and domains-plus, which typed it `Codec<T>`; CI's typecheck was the first to see it. After changing an exported type, run the root `pnpm typecheck` (`typecheck:force` if any project is red), not the one package's.
 
 ## Inference and generics
 
