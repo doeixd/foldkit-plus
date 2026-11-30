@@ -3,9 +3,7 @@ import * as Node from '../node.js'
 import { isFiniteNumber, isInteger, isText, present } from '../ops/kind.js'
 import { optionInner } from '../path.js'
 import * as Interval from './interval.js'
-
-/** The integers a double holds exactly, which arithmetic must stay within or be refused. */
-export const SAFE = Interval.between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
+import type { Slice } from './unordered.js'
 
 export type FieldKind = 'number' | 'boolean' | 'text' | 'literal' | 'struct' | 'other'
 
@@ -141,7 +139,7 @@ export const collectFields = (
       isInt,
       finite: isFiniteNumber(only),
       // `Schema.Int` admits safe integers only.
-      interval: boundOf(only.checks ?? [], isInt, isInt ? SAFE : Interval.top),
+      interval: boundOf(only.checks ?? [], isInt, isInt ? Interval.SAFE : Interval.top),
     })
     return
   }
@@ -161,4 +159,14 @@ export const collectFields = (
     return
   }
   set({})
+}
+
+/**
+ * What each Schema says of every path under its slice's prefix, keyed by path:
+ * `fieldsOf([[['v'], schema]])` reads `schema` as the value at `v`.
+ */
+export const fieldsOf = (slices: ReadonlyArray<Slice>): ReadonlyMap<string, FieldInfo> => {
+  const fields = new Map<string, FieldInfo>()
+  for (const [under, schema] of slices) collectFields(schema.ast, under, fields)
+  return fields
 }

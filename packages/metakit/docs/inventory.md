@@ -73,7 +73,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `transitionWay.ts` | kernel |
 | `verdict.ts` | kernel |
 
-Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the twenty-two interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they have their own entry, `@doeixd/metakit/abstract`, and `.` no longer exports them. [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
+Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the twenty-two interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they have their own entry, `@doeixd/metakit/abstract`, and `.` no longer exports them. Row 64 gives that reader, and `prove/`, two doors: the published face, and an unpublished `readers.ts` for this package's own readers, which no entry may re-export (see [the entry](#doeixdmetakitabstract)). [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
 
 `fnGuard.ts` builds and recognizes a function's contract guard. `fnGuardPlan.ts` translates Schema checks into those guards. Both are standard library modules.
 
@@ -159,7 +159,7 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Transition.assertLiftablePath` | namespace member | Refuses a lift along a path through an `Option`; `Transition.lift` and the machine's `lift` share it. |
 | `Transition.wayOf` | namespace member | Recognizes the shape of a write's value and extracts its operands. |
 
-`Abstract.SAFE`, `Abstract.collectFields`, `Abstract.noCandidate`, `Abstract.ordered`, `Abstract.afterWrites`, `Abstract.project`, `Abstract.checkTransitionGaps`, `Abstract.FieldInfo`, `Abstract.Slice`, `Abstract.Write` and `Abstract.Unfollowable` are public on the `@doeixd/metakit/abstract` entry, which is outside the base.
+What other modules of this package take from the interval and zone checker is not the base's either: they take it from `abstract/check.ts`, published as `Abstract`, or from `abstract/readers.ts`, which no entry exports (row 64, [the entry](#doeixdmetakitabstract)).
 
 ## `@doeixd/metakit`
 
@@ -216,6 +216,14 @@ Entry source [src/abstract.ts](../src/abstract.ts).
 | `Interval` | Adapters and tooling | numeric bounds and their abstract arithmetic | 0 | No | No, abstract-domain rules |
 | `ZERO` | Adapters and tooling | names the distinguished zero variable of a Zone | 0 | No | No, zone representation convention |
 | `Zone` | Adapters and tooling | tracks difference constraints and detects empty zones | 0 | Yes, matrix, closure flag and emptiness flag per zone | No, mutable difference-bound domain implementation |
+
+The checker has two doors (row 64). `Abstract` is what a caller asks: the three checks, `fieldsOf`, which returns a read-only map of what each Schema says of the paths under its prefix, and the types they mention. `test/base-boundary.test.ts` holds `abstract/check.ts` to this list.
+
+### Names exported by `Abstract`
+
+`checkInvariant`, `checkGoal`, `checkTransition`, `fieldsOf`, `FieldInfo`, `FieldKind`, `GoalEnv`, `Slice`
+
+MetaKit's own readers (`policy.ts`, `prove/`, `conformance.ts`, `conformanceSamples.ts`) take the rest from `src/abstract/readers.ts`, which no `package.json` entry exports and no entry may re-export: `AbstractState`, `abstractOps` with `AbstractOp`, `PredicateOp` and `TermOp`, `ordered`, `noCandidate`, `afterWrites`, `project`, `Write`, `Unfollowable`, `checkTransitionGaps`, `resultGap`, and for now `collectFields`, until `conformanceSamples.ts` calls `fieldsOf`. `transitionWrites.ts` needs only the published face. `prove/` is guarded the same way: `prove.ts` is its published door, and `src/prove/readers.ts` gives conformance `refute` and `holdsOf`.
 
 ## `@doeixd/metakit/aggregates`
 

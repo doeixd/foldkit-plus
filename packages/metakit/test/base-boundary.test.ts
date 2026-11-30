@@ -21,7 +21,6 @@ const base = read('docs/inventory.md').replaceAll('\r\n', '\n').split('\n## The 
 const baseSections = base.split('\n## ')[0]!
 const membership = [...baseSections.matchAll(/^\| `([^`]+\.ts)` \| kernel \|$/gm)]
 const kernel = new Set(membership.map(([, file]) => file!))
-const isAbstract = (file: string): boolean => file.startsWith('abstract/')
 const documentedBuild = new Map(
   [...baseSections.matchAll(/^\| `([^`]+)` \| (base|hook to remove) \|/gm)].map(
     ([, name, status]) => [name!, status!],
@@ -150,7 +149,6 @@ const markPublic = (file: string, name: string) => {
 const rootEntry = entries.get(manifest.name)!
 const buildEntry = entries.get(`${manifest.name}/build`)!
 markPublic(rootEntry, '*')
-markPublic(entries.get(`${manifest.name}/abstract`)!, '*')
 for (const name of exportNames(buildEntry)) {
   if (documentedBuild.get(name) === 'base') markPublic(buildEntry, name)
 }
@@ -164,6 +162,53 @@ const isPublic = (file: string, name: string, seen = new Set<string>()): boolean
   const origin = names.get(name)
   if (origin) return origin.name !== '*' && isPublic(origin.file, origin.name, seen)
   return !names.has(name) && name !== 'default' && stars.some(star => isPublic(star, name, seen))
+}
+
+// Row 64: a reader directory outside the kernel has two doors. Its published face is what its
+// entry re-exports whole (`abstract/check.ts`, `abstract/interval.ts`), or the entry itself
+// (`prove.ts`); its `readers.ts` is for this package's own readers, never the directory's entry,
+// and no entry's export may resolve to it. No other file of the directory is reached from outside
+// it, except by the directory's own entry.
+const readerEntries = new Map([
+  ['abstract/', 'abstract.ts'],
+  ['prove/', 'prove.ts'],
+])
+const readerDirOf = (file: string): string | undefined =>
+  [...readerEntries.keys()].find(dir => file.startsWith(dir))
+const isReaders = (file: string): boolean => {
+  const dir = readerDirOf(file)
+  return dir !== undefined && file === `${dir}readers.ts`
+}
+const publishedDoors = new Set(
+  [...readerEntries.values()].flatMap(entry => {
+    const { names, stars } = exportsByFile.get(entry)!
+    return [...stars, ...[...names.values()].flatMap(o => (o?.name === '*' ? [o.file] : []))]
+  }),
+)
+const passesDoor = (importer: string, target: string): boolean => {
+  const dir = readerDirOf(target)
+  if (dir === undefined || readerDirOf(importer) === dir) return true
+  if (kernel.has(importer)) return false
+  const ownEntry = readerEntries.get(dir) === importer
+  return isReaders(target) ? !ownEntry : ownEntry || publishedDoors.has(target)
+}
+
+// Whether `name`, exported by `file`, is re-exported from a `readers.ts`.
+const reachesReaders = (file: string, name: string, seen = new Set<string>()): boolean => {
+  if (isReaders(file)) return true
+  const key = `${file}:${name}`
+  if (seen.has(key)) return false
+  seen.add(key)
+  const { names, stars } = exportsByFile.get(file)!
+  const origin = names.get(name)
+  if (origin && origin.name === '*') {
+    return [...exportNames(origin.file)].some(member => reachesReaders(origin.file, member, seen))
+  }
+  if (origin) return reachesReaders(origin.file, origin.name, seen)
+  return (
+    !names.has(name) &&
+    stars.some(star => exportNames(star).has(name) && reachesReaders(star, name, seen))
+  )
 }
 
 const collections = new Set(['Map', 'Set', 'WeakMap'])
@@ -242,18 +287,13 @@ const inspect = (source: ts.SourceFile, report: (target: string, name: string) =
     const target = resolve(file, specifier)
     if (!target || target === file) return
     const crossesKernel = !kernel.has(file) && kernel.has(target)
-    // Row 33 put `abstract/` outside the kernel behind its own entry, `@doeixd/metakit/abstract`;
-    // other modules take only what that entry exports, not the checker's internals.
-    const crossesAbstract = !isAbstract(file) && isAbstract(target)
-    if (!crossesKernel && !crossesAbstract && !entryFiles.has(target)) return
+    const door = passesDoor(file, target)
+    if (!crossesKernel && door && !entryFiles.has(target)) return
     const exported = exportNames(target)
     for (const requested of names) {
       const names = requested === '*' ? exported : [requested]
       for (const name of names) {
-        if (
-          !exported.has(name) ||
-          ((crossesKernel || crossesAbstract) && !isPublic(target, name))
-        ) {
+        if (!door || !exported.has(name) || (crossesKernel && !isPublic(target, name))) {
           report(target, name)
         }
       }
@@ -327,7 +367,7 @@ const inspect = (source: ts.SourceFile, report: (target: string, name: string) =
 
 const allowlist: ReadonlyArray<string> = []
 
-test('MetaKit source modules use the public kernel and entry exports without hidden state', () => {
+test('MetaKit source modules use the public kernel, entry and reader doors without hidden state', () => {
   expect([...baseSections.matchAll(/kernel pending row \d+/g)]).toEqual([])
   for (const [, file] of membership)
     expect(sources.has(file!), `Inventory module ${file}`).toBe(true)
@@ -340,9 +380,24 @@ test('MetaKit source modules use the public kernel and entry exports without hid
     [...documentedBuild.keys()].sort(),
   )
 
+  const abstractSection = read('docs/inventory.md')
+    .replaceAll('\r\n', '\n')
+    .split('\n## `@doeixd/metakit/abstract`\n')[1]!
+  const abstractNames = abstractSection.split('### Names exported by `Abstract`\n\n')[1]!
+  const documentedAbstract = [...abstractNames.split('\n\n')[0]!.matchAll(/`([^`]+)`/g)]
+  const abstractFace = exportsByFile.get('abstract.ts')!.names.get('Abstract')!.file
+  expect([...exportNames(abstractFace)].sort(), 'Inventory names exported by Abstract').toEqual(
+    documentedAbstract.map(([, name]) => name!).sort(),
+  )
+
   const violations = new Set<string>()
   for (const [file, source] of sources) {
     inspect(source, (target, name) => violations.add(`${file} → ${target}: ${name}`))
+  }
+  for (const entry of entryFiles) {
+    for (const name of exportNames(entry)) {
+      if (reachesReaders(entry, name)) violations.add(`${entry} re-exports a readers.ts: ${name}`)
+    }
   }
   const allowed = new Set<string>(allowlist)
   expect(allowlist, 'Sorted, unique allowlist').toEqual([...allowed].sort())

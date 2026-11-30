@@ -1,6 +1,5 @@
 import { Option } from 'effect'
-import { noCandidate } from '../abstract/check.js'
-import { abstractOps } from '../abstract/ops.js'
+import { abstractOps, noCandidate } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { lowerRows } from './lowerRows.js'
 import type { LowerCtx } from './lowerTerms.js'

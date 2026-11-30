@@ -36,6 +36,56 @@ export default [
     tests,
   },
   {
+    name: 'base boundary: a published entry re-exports from a readers.ts',
+    edits: [
+      {
+        file: './base-boundary.test.ts',
+        find,
+        replace: reading("\nexport { ordered } from './abstract/readers.js'\n", 'policy.ts'),
+      },
+    ],
+    tests,
+  },
+  {
+    name: "base boundary: a reader's own entry imports its readers.ts",
+    edits: [
+      {
+        file: './base-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nimport { ordered } from './abstract/readers.js'\nvoid ordered\n",
+          'abstract.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'base boundary: a kernel module imports a readers.ts',
+    edits: [
+      {
+        file: './base-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nimport { ordered } from '../abstract/readers.js'\nvoid ordered\n",
+          'ops/str.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: "base boundary: a module reaches past a reader's doors",
+    edits: [
+      {
+        file: './base-boundary.test.ts',
+        find,
+        replace: reading("\nimport { refute } from './prove/solve.js'\nvoid refute\n", 'can.ts'),
+      },
+    ],
+    tests,
+  },
+  {
     name: 'base boundary: a module writes to globalThis',
     edits: [
       {

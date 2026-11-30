@@ -234,8 +234,7 @@ const literalsOf = (node: Node.Node): ReadonlyArray<number> =>
 /** What a number's Schema holds: whether it is one, and where it ends. */
 const rangeOf = (schema: Schema.Top) => {
   const encoded = Schema.toEncoded(schema)
-  const infos = new Map<string, Abstract.FieldInfo>()
-  Abstract.collectFields(encoded.ast, ['v'], infos)
+  const infos = Abstract.fieldsOf([[['v'], encoded]])
   const info = [...infos.values()].find(each => each.segments.length === 1)
   return {
     number: info !== undefined && info.kind === 'number',

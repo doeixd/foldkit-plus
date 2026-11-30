@@ -16,7 +16,7 @@
  * it is covered here.
  */
 import { Arbitrary, Effect, Match, Option, Result, Schema, Struct } from 'effect'
-import { AbstractState, abstractOps } from './abstract/check.js'
+import { AbstractState, abstractOps } from './abstract/readers.js'
 import * as Interval from './abstract/interval.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'

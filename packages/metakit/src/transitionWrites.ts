@@ -139,10 +139,11 @@ const integerOf = (
     ['input', transition.inputSchema],
     ['supplied', transition.suppliedSchema],
   ]
-  const fields = new Map<string, Abstract.FieldInfo>()
-  for (const [slice, schema] of slices) {
-    if (Option.isSome(schema)) Abstract.collectFields(schema.value.ast, [slice], fields)
-  }
+  const fields = Abstract.fieldsOf(
+    slices.flatMap(([slice, schema]) =>
+      Option.match(schema, { onNone: () => [], onSome: each => [[[slice], each] as const] }),
+    ),
+  )
   const info = Array.from(fields.values()).find(
     field => Path.format(field.segments) === Path.format(node.segments),
   )
@@ -171,7 +172,7 @@ const inRange = (a: AnyTransition, wa: AnyWrite, b: AnyTransition, wb: AnyWrite)
   if (Option.isNone(total) || Option.isNone(byA) || Option.isNone(byB)) return false
   const [t, x, y] = [total.value, byA.value, byB.value]
   return [Interval.add(t, x), Interval.add(t, y), Interval.add(Interval.add(t, x), y)].every(
-    passed => Interval.within(passed, Abstract.SAFE),
+    passed => Interval.within(passed, Interval.SAFE),
   )
 }
 

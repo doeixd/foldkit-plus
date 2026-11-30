@@ -11,7 +11,8 @@
  * `Prove.policyImplies` or `Prove.policyConsistent` in `@doeixd/metakit/prove`.
  */
 import { Option, Pipeable, Result, type Schema } from 'effect'
-import * as AbstractCheck from './abstract/check.js'
+import { fieldsOf, type Slice } from './abstract/check.js'
+import { AbstractState, ordered } from './abstract/readers.js'
 import * as Expr from './expr.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
@@ -169,27 +170,25 @@ export const checkImplication = <
 ): Verdict.Verdict<never> => {
   const fromRule = ruleOf(policy, from, 'Policy.checkImplication')
   const toRule = ruleOf(policy, to, 'Policy.checkImplication')
-  const fields = new Map<string, AbstractCheck.FieldInfo>()
-  AbstractCheck.collectFields(policy.rowSchema.ast, ['row'], fields)
-  AbstractCheck.collectFields(policy.principalSchema.ast, ['principal'], fields)
+  const fields = fieldsOf(slicesOf(policy))
   const hypotheses: Array<Node.Node> = [
     ...Expr.refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
     ...Expr.refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
     fromRule.node,
   ]
-  const state = new AbstractCheck.AbstractState([...hypotheses, toRule.node], fields)
+  const state = new AbstractState([...hypotheses, toRule.node], fields)
   for (const h of hypotheses) state.assume(h)
   const verdict = state.entails(toRule.node)
   // Refuting a consequent under assumed facts does not establish a reachable antecedent.
   if (Verdict.isFalse(verdict))
     return Verdict.Unknown('a counterexample requires a reachable allow rule')
-  return AbstractCheck.ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])
+  return ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])
 }
 
 const slicesOf = (policy: {
   readonly rowSchema: Schema.Top
   readonly principalSchema: Schema.Top
-}): ReadonlyArray<AbstractCheck.Slice> => [
+}): ReadonlyArray<Slice> => [
   [['row'], policy.rowSchema],
   [['principal'], policy.principalSchema],
 ]
@@ -212,17 +211,15 @@ export const checkConsistent = <
   rule: NoInfer<RuleOf<Rules>>,
 ): Verdict.Verdict<never> => {
   const target = ruleOf(policy, rule, 'Policy.checkConsistent')
-  const fields = new Map<string, AbstractCheck.FieldInfo>()
-  AbstractCheck.collectFields(policy.rowSchema.ast, ['row'], fields)
-  AbstractCheck.collectFields(policy.principalSchema.ast, ['principal'], fields)
+  const fields = fieldsOf(slicesOf(policy))
   const hypotheses: Array<Node.Node> = [
     ...Expr.refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
     ...Expr.refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
     target.node,
   ]
-  const state = new AbstractCheck.AbstractState(hypotheses, fields)
+  const state = new AbstractState(hypotheses, fields)
   for (const h of hypotheses) state.assume(h)
-  const dead = () => AbstractCheck.ordered(Verdict.False<never>(), slicesOf(policy), [target.node])
+  const dead = () => ordered(Verdict.False<never>(), slicesOf(policy), [target.node])
   if (!state.propagate()) {
     return dead()
   }
@@ -231,7 +228,7 @@ export const checkConsistent = <
     ...Expr.refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
     ...Expr.refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
   ]
-  const base = new AbstractCheck.AbstractState([...baseHypotheses, notTarget.node], fields)
+  const base = new AbstractState([...baseHypotheses, notTarget.node], fields)
   for (const h of baseHypotheses) base.assume(h)
   if (Verdict.isTrue(base.entails(notTarget.node))) {
     return dead()

@@ -4,7 +4,8 @@
  * `fn.body` never refuses, satisfies `fn.returns` (if declared), and satisfies every `fn.ensures`.
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { project, resultGap, type Slice } from '../abstract/check.js'
+import type { Slice } from '../abstract/check.js'
+import { project, resultGap } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
 import * as Node from '../node.js'

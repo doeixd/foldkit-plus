@@ -52,6 +52,9 @@ export const between = (lo: number, hi: number): Interval => {
   return Number.isNaN(l) || Number.isNaN(h) || l > h ? bottom : { lo: l, hi: h }
 }
 
+/** The integers a double holds exactly, which arithmetic must stay within or be refused. */
+export const SAFE: Interval = between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
+
 export const constant = (value: number): Interval => {
   const v = norm(value)
   return Number.isNaN(v) ? top : { lo: v, hi: v }

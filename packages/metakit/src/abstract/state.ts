@@ -5,10 +5,11 @@ import type { ForeignImplementations } from '../ops/eval.js'
 import type { ForeignRewritePolicy } from '../ops/laws.js'
 import * as Verdict from '../verdict.js'
 import { assumeLeq, decide, entails, entailsLeq, propagate } from './entail.js'
-import { SAFE, type FieldInfo } from './fields.js'
+import type { FieldInfo } from './fields.js'
 import { assume, assumeEvaluated, markNotNull, markValued, refute } from './facts.js'
 import { fits } from './fits.js'
 import * as Interval from './interval.js'
+import { SAFE } from './interval.js'
 import { evalMatchInterval, matchCandidates } from './matches.js'
 import { foldProperties } from '../properties.js'
 import { countBounds, type CountBounds } from './lists.js'
@@ -186,6 +187,11 @@ export class AbstractState {
     return Node.$is('Path')(node)
       ? Option.fromUndefinedOr(this.fields.get(Node.key(node)))
       : Option.none()
+  }
+
+  /** What the state knows of whether `node` reads as null: `true` null, `false` not, none unknown. */
+  nullness(node: Node.Node): Option.Option<boolean> {
+    return Option.fromUndefinedOr(this.nullFacts.get(Node.key(node)))
   }
 
   isIntNode(node: Node.Node): boolean {

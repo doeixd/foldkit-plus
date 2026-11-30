@@ -6,7 +6,6 @@ import * as Eq from '../ops/eq.js'
 import * as Str from '../ops/str.js'
 import * as Time from '../ops/time.js'
 import * as Verdict from '../verdict.js'
-import { SAFE } from './fields.js'
 import * as Interval from './interval.js'
 import * as MulScaled from './mulScaled.js'
 import { kleeneAnd, kleeneOr, negated, noCandidate, proved, refuted } from './support.js'
@@ -308,8 +307,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unrefused: ([a, b], [aInt, bInt]) =>
       aInt === true &&
       bInt === true &&
-      Interval.within(a!, SAFE) &&
-      Interval.within(b!, SAFE) &&
+      Interval.within(a!, Interval.SAFE) &&
+      Interval.within(b!, Interval.SAFE) &&
       (b!.lo >= 1 || b!.hi <= -1),
   },
   'num.rem': {
@@ -326,8 +325,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unrefused: ([a, b], [aInt, bInt]) =>
       aInt === true &&
       bInt === true &&
-      Interval.within(a!, SAFE) &&
-      Interval.within(b!, SAFE) &&
+      Interval.within(a!, Interval.SAFE) &&
+      Interval.within(b!, Interval.SAFE) &&
       (b!.lo >= 1 || b!.hi <= -1),
   },
   'time.addDays': {
@@ -339,8 +338,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unrefused: ([a, b], [aInt, bInt]) =>
       aInt === true &&
       bInt === true &&
-      Interval.within(a!, SAFE) &&
-      Interval.within(b!, SAFE) &&
+      Interval.within(a!, Interval.SAFE) &&
+      Interval.within(b!, Interval.SAFE) &&
       a!.lo + b!.lo >= -Number.MAX_SAFE_INTEGER &&
       a!.hi + b!.hi <= Number.MAX_SAFE_INTEGER,
   },
@@ -362,7 +361,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
         dInt !== true ||
         nInt !== true ||
         !Interval.within(d!, cal) ||
-        !Interval.within(n!, SAFE)
+        !Interval.within(n!, Interval.SAFE)
       ) {
         return false
       }
@@ -381,8 +380,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unrefused: ([a, b], [aInt, bInt]) =>
       aInt === true &&
       bInt === true &&
-      Interval.within(a!, SAFE) &&
-      Interval.within(b!, SAFE) &&
+      Interval.within(a!, Interval.SAFE) &&
+      Interval.within(b!, Interval.SAFE) &&
       a!.lo - b!.hi >= -Number.MAX_SAFE_INTEGER &&
       a!.hi - b!.lo <= Number.MAX_SAFE_INTEGER,
   },
@@ -409,12 +408,12 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
         arg =>
           state.hasValue(arg) &&
           state.isIntNode(arg) &&
-          Interval.within(state.evalInterval(arg), SAFE),
+          Interval.within(state.evalInterval(arg), Interval.SAFE),
       ),
     decide: (args, state) => {
       const [s1, e1, s2, e2] = [args[0]!, args[1]!, args[2]!, args[3]!]
       const allSafeInt = [s1, e1, s2, e2].every(
-        arg => state.isIntNode(arg) && Interval.within(state.evalInterval(arg), SAFE),
+        arg => state.isIntNode(arg) && Interval.within(state.evalInterval(arg), Interval.SAFE),
       )
       if (!allSafeInt) return Verdict.Unknown('time.overlaps operands may not be safe integers')
       const lt = abstractOps['ord.lt']

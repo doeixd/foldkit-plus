@@ -21,7 +21,7 @@ import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import type * as Verdict from '../verdict.js'
-import { collectFields, type FieldInfo } from './fields.js'
+import { fieldsOf } from './fields.js'
 import { normalize } from './normalize.js'
 import { AbstractState } from './state.js'
 import {
@@ -33,15 +33,10 @@ import {
 } from './stepCheck.js'
 import { proved } from './support.js'
 
-export { afterWrites, project, type Unfollowable, type Write } from './afterWrites.js'
-export { checkTransitionGaps, resultGap } from './stepCheck.js'
-export { collectFields, SAFE } from './fields.js'
+// The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
+export { fieldsOf } from './fields.js'
 export type { FieldInfo, FieldKind } from './fields.js'
-export { abstractOps } from './ops.js'
-export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
-export { AbstractState } from './state.js'
-export { noCandidate } from './support.js'
-export { ordered, type Slice } from './unordered.js'
+export type { Slice } from './unordered.js'
 
 /** Tier 3 synchronous check: does `schema` entail `goal`? */
 export const checkInvariant = <S extends Schema.Top>(
@@ -49,8 +44,7 @@ export const checkInvariant = <S extends Schema.Top>(
   goal: Expr.Expr<S['Type'], boolean | null>,
   options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
-  const fields = new Map<string, FieldInfo>()
-  collectFields(schema.ast, [], fields)
+  const fields = fieldsOf([[[], schema]])
   const invariants = rulesUnder(schema, []).map(normalize)
   const target = normalize(goal.node)
   const state = new AbstractState([...invariants, target], fields, undefined, options)

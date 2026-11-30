@@ -4,7 +4,8 @@
  * Schemas that pin, bound or only type them, and the calls they make.
  */
 import { Option, Schema } from 'effect'
-import { collectFields, type FieldInfo } from './abstract/check.js'
+import type { FieldInfo } from './abstract/check.js'
+import { collectFields } from './abstract/readers.js'
 import * as Node from './node.js'
 
 /** What an operand is drawn from: a field of a kind, or a literal the call is written with. */

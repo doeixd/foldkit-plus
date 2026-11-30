@@ -1,6 +1,6 @@
 import { Option, Schema } from 'effect'
 import type { Expression } from '@doeixd/metakit'
-import { Node, Num, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Node, Num, Path, Transition } from '@doeixd/metakit'
 // @ts-expect-error the interval and zone checker moved to `@doeixd/metakit/abstract`
 import type { Abstract as RootAbstract } from '@doeixd/metakit'
 import { Abstract, Interval, ZERO, Zone } from '@doeixd/metakit/abstract'
@@ -107,18 +107,22 @@ Transition.assertLiftablePath(Path.make<{ a: number }, number>(['a'], Option.non
 // @ts-expect-error a path is needed, not its segments
 Transition.assertLiftablePath(['a'])
 
-// The checker's entry holds what other readers share.
-declare const verdict: Verdict.Verdict<string>
+// The checker's entry holds what a caller asks; MetaKit's own readers take the rest unpublished.
 const slices: ReadonlyArray<Abstract.Slice> = [[['state'], Schema.Struct({ n: Schema.Number })]]
-const checked: Verdict.Verdict<string> = Abstract.ordered(verdict, slices, [])
-const noMember: boolean = Abstract.noCandidate(undefined)
-const bounds: Interval.Interval = Abstract.SAFE
+const fields: ReadonlyMap<string, Abstract.FieldInfo> = Abstract.fieldsOf(slices)
+const bounds: Interval.Interval = Interval.SAFE
 const origin: number = ZERO
 const zone: Zone = Zone.make(1)
-void [checked, noMember, bounds, origin, zone]
+void [fields, bounds, origin, zone]
 // @ts-expect-error a slice pairs a path with its Schema
 const badSlice: Abstract.Slice = [['state'], 1]
 void badSlice
+// @ts-expect-error the map `fieldsOf` returns is read-only
+Abstract.fieldsOf(slices).clear()
 // @ts-expect-error the safe range is an interval, not a number
-const notInterval: number = Abstract.SAFE
+const notInterval: number = Interval.SAFE
 void notInterval
+// @ts-expect-error the checker's state is for MetaKit's own readers, not a published name
+void Abstract.AbstractState
+// @ts-expect-error the fields are read through `fieldsOf`, which writes into no map it is given
+void Abstract.collectFields

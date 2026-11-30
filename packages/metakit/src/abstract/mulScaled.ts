@@ -7,7 +7,6 @@
  * whether the call has a value turns on the product and not on the result.
  */
 import { isShift, roundHalfEvenBig } from '../ops/num.js'
-import { SAFE } from './fields.js'
 import * as Interval from './interval.js'
 
 const MAX = BigInt(Number.MAX_SAFE_INTEGER)
@@ -27,7 +26,7 @@ const clamped = (value: bigint): number => Number(value > MAX ? MAX : value < -M
 export const forward = ([a, b, places]: ReadonlyArray<Interval.Interval>): Interval.Interval => {
   if (Interval.isBottom(a!) || Interval.isBottom(b!)) return Interval.bottom
   const shift = shiftOf(places!)
-  const product = Interval.meet(Interval.mul(a!, b!), SAFE)
+  const product = Interval.meet(Interval.mul(a!, b!), Interval.SAFE)
   const lo = Math.ceil(product.lo)
   const hi = Math.floor(product.hi)
   if (shift === undefined || Interval.isBottom(product) || lo > hi) return Interval.top
@@ -53,8 +52,12 @@ export const unrefused = (
 ): boolean => {
   const shift = shiftOf(args[2]!)
   if (shift === undefined || !integers[0] || !integers[1]) return false
-  if (!Interval.within(args[0]!, SAFE) || !Interval.within(args[1]!, SAFE)) return false
+  if (!Interval.within(args[0]!, Interval.SAFE) || !Interval.within(args[1]!, Interval.SAFE))
+    return false
   const product = Interval.mul(args[0]!, args[1]!)
-  if (!Interval.within(product, SAFE)) return false
-  return shift >= 0 || Interval.within(Interval.mul(product, Interval.constant(10 ** -shift)), SAFE)
+  if (!Interval.within(product, Interval.SAFE)) return false
+  return (
+    shift >= 0 ||
+    Interval.within(Interval.mul(product, Interval.constant(10 ** -shift)), Interval.SAFE)
+  )
 }

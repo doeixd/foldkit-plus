@@ -1,5 +1,11 @@
 import { Effect, Option, Result, Schema } from 'effect'
-import * as AbstractCheck from '../abstract/check.js'
+import type { Slice } from '../abstract/check.js'
+import {
+  afterWrites,
+  checkTransitionGaps,
+  type Unfollowable,
+  type Write,
+} from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { notOp, orOp } from '../ops/bool.js'
@@ -19,7 +25,7 @@ import { refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, holdsOf, type Replay } from './witness.js'
 
 /** The prover's policy for a read it cannot follow after the writes: the proof is undecided. */
-export const refuseUnfollowable: AbstractCheck.Unfollowable = (_, reason) => {
+export const refuseUnfollowable: Unfollowable = (_, reason) => {
   throw new Unsupported(reason)
 }
 
@@ -115,12 +121,12 @@ export const proveTransition = <State, Input, Emit, Supplied>(
   { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
   SolverUnavailableError
 > => {
-  const slices: Array<AbstractCheck.Slice> = [[['state'], stateSchema]]
+  const slices: Array<Slice> = [[['state'], stateSchema]]
   if (Option.isSome(tr.inputSchema)) slices.push([['input'], tr.inputSchema.value])
   // A supplied value is any its Schema admits: the proof holds for every time and id.
   if (Option.isSome(tr.suppliedSchema)) slices.push([['supplied'], tr.suppliedSchema.value])
   const ensuresOpt = tr.ensures
-  const tier3 = AbstractCheck.checkTransitionGaps(stateSchema, tr)
+  const tier3 = checkTransitionGaps(stateSchema, tr)
   const synchronous = (verdict: Proof) => Effect.succeed({ verdict, replay: Option.none<Replay>() })
   if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3.verdict)) return synchronous(tier3.verdict)
   // What Tier 3 could not show of the state Schema the solver reads no better: its `True` would prove past it.
@@ -141,7 +147,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
 const solveTransition = <State, Input, Emit, Supplied>(
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
   tr: Transition.Transition<State, Input, Emit, Supplied>,
-  slices: ReadonlyArray<AbstractCheck.Slice>,
+  slices: ReadonlyArray<Slice>,
   options: ProveOptions | undefined,
 ): Effect.Effect<
   { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
@@ -150,7 +156,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
   const ensuresOpt = tr.ensures
   const shape = shapeOf(slices)
   const rules = Expr.refinementsOf(stateSchema).map(rule => Node.prefix(rule.node, ['state']))
-  const writes: ReadonlyArray<AbstractCheck.Write> = tr.writes.map(write => ({
+  const writes: ReadonlyArray<Write> = tr.writes.map(write => ({
     target: write.target,
     value: write.value.node,
   }))
@@ -166,7 +172,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
     Node.substitutePaths(node, segments => {
       if (segments[0] !== 'next') return Option.none()
       return Option.some(
-        AbstractCheck.afterWrites(
+        afterWrites(
           Node.Path({ segments: ['state', ...segments.slice(1)], ast: Option.none() }),
           writes,
           refuseUnfollowable,
@@ -177,7 +183,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
   let goals: ReadonlyArray<Node.Node>
   try {
     goals = [
-      ...rules.map(rule => AbstractCheck.afterWrites(rule, writes, refuseUnfollowable)),
+      ...rules.map(rule => afterWrites(rule, writes, refuseUnfollowable)),
       ...fits(),
       ...(Option.isSome(ensuresOpt) ? [substituteNext(ensuresOpt.value.node)] : []),
     ]
