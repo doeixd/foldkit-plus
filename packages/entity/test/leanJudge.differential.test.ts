@@ -11,13 +11,17 @@
  * (`lower.test.ts`), the kinds and refusals (`lowerKinds.test.ts`), and every
  * test that judges rows some of whose values the holder lacks.
  */
+import { residualSettled } from '@doeixd/metakit/conformance'
 import { describe, expect, it, vi } from 'vitest'
 
 const record = vi.hoisted(() => ({ calls: 0, mismatches: [] as Array<string> }))
 
+// `residualSettled` comes from the static import above, not from an import in
+// the factory: conformance imports this module, so Vitest called the factory
+// again from inside it, the two waited on each other, and the worker hung
+// before any test started.
 vi.mock('@doeixd/metakit/build', async original => {
   const real = await original<typeof import('@doeixd/metakit/build')>()
-  const { residualSettled } = await import('@doeixd/metakit/conformance')
   return {
     ...real,
     settleNode: (...args: Parameters<typeof real.settleNode>) => {
