@@ -47,7 +47,7 @@ export interface BinderTransitionLike<Model> {
 export interface BinderTransition<Model, Tag extends string = string> {
   readonly tag: Tag
   /** Schema that decodes the element's untrusted payload before the transition runs. */
-  readonly schema: Schema.Top
+  readonly schema: Schema.Codec<unknown, unknown, never, unknown>
   /** Declared transition to step against the current Model. */
   readonly transition: BinderTransitionLike<Model>
   /** Optional foreign operation implementations for `Transition.step`. */
@@ -408,9 +408,7 @@ export const start = <Model, Tag extends string = string, Keys extends string = 
     parsed: Record<string, unknown>,
     event?: Event,
   ): void => {
-    const decoded = Schema.decodeUnknownResult(entry.schema as Schema.Codec<unknown, unknown>)(
-      parsed,
-    )
+    const decoded = Schema.decodeUnknownResult(entry.schema)(parsed)
     if (Result.isFailure(decoded)) {
       reportInvalid(formatInvalidPayload(tag, decoded.failure.message))
       return

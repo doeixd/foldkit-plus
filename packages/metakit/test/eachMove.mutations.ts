@@ -34,4 +34,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'each accepts a key field that carries a transformation',
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: 'if (unwrapped.encoding !== undefined) return false',
+        replace: '',
+      },
+    ],
+    tests,
+  },
 ]
