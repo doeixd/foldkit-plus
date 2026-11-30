@@ -41,7 +41,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // Effect Clock/Random integration. Ceiling: reading plus ~400, rounded up.
 // +9 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
 // +514 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
-const CEILING = 233_600
+// +256 bytes over the last ceiling: MetaKit W3 steps since 93aeacf0d (2026-11-29: Expr.lit's PlainLiteral descriptor walk, a Rows node's fold descriptor, the node.ts split, one wellFormed/isPlainObject, frozen arms).
+const CEILING = 234_200
 
 clientBudget({
   name: 'cloudflare',

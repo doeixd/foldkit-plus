@@ -31,7 +31,8 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // Site +552 bytes over its last ceiling: the same W2 work.
 // Studio 383,121 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
 // Site 337,277 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
-const CEILINGS = { studio: 383_300, site: 337_300 }
+// Studio 383,602 bytes after MetaKit W3 steps through 2026-11-29 (the node.ts split, Expr.lit, Rows fold descriptor).
+const CEILINGS = { studio: 383_900, site: 337_300 }
 
 /** Strings only the editor's code writes: its form control's kind, its toolbar's keys. */
 const EDITOR = ['RichTextInput', 'FormattingToolbarKeys']
