@@ -145,10 +145,13 @@ const renderer = (
         Foreign: ({ op, args }) => {
           const table = foreign
           if (isForeignLowerings(table)) {
-            return Result.flatMap(Result.all(args.map(arg => render(arg, related))), rendered =>
-              table.renderCall(options.dialect, op, rendered, parts =>
+            return table.renderCall(
+              options.dialect,
+              op,
+              args,
+              arg => render(arg, related),
+              parts =>
                 sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
-              ),
             )
           }
           return Result.flatMap(foreignSql(table, op), entry =>

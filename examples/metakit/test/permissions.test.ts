@@ -58,6 +58,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
               'sqlite',
               op,
               args.map((_, i) => `?${i + 1}`),
+              Result.succeed,
               parts => parts.join(''),
             )
             if (Result.isFailure(rendered)) throw new Error(rendered.failure.reason)

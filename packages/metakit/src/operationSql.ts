@@ -59,36 +59,51 @@ const rawPiece = <S>(raw: S): SqlPiece => ({
   holes: [{ [RAW_TAG]: true, raw }],
 })
 
-/** Render a `SqlPiece` tree into a target SQL representation `S`. */
-export const renderPiece = <S>(
+/**
+ * Render `fragment`, rendering each argument hole as the walk reaches it, so
+ * whatever an argument binds is bound in the order the text writes it.
+ */
+const renderPieceWith = <S, E>(
   fragment: SqlPiece,
+  renderHole: (raw: unknown) => Result.Result<S, E>,
   combine: (parts: ReadonlyArray<string | S>) => S,
-): S => {
+): Result.Result<S, E> => {
   if (!isSqlPiece(fragment)) {
     throw new Error(
       '[metakit/sql] renderPiece: expected a SqlPiece built by piece(...) or passed as a lowering argument.',
     )
   }
   const parts: Array<string | S> = []
-  const walk = (node: SqlPiece): void => {
+  const walk = (node: SqlPiece): Result.Result<void, E> => {
     for (let i = 0; i < node.strings.length; i++) {
       const text = node.strings[i]!
       if (text.length > 0) parts.push(text)
       if (i < node.holes.length) {
         const hole = node.holes[i]!
-        if (isSqlPiece(hole)) walk(hole)
-        else if (isRawHole(hole)) parts.push(hole.raw as S)
-        else {
+        if (isSqlPiece(hole)) {
+          const inner = walk(hole)
+          if (Result.isFailure(inner)) return inner
+        } else if (isRawHole(hole)) {
+          const rendered = renderHole(hole.raw)
+          if (Result.isFailure(rendered)) return Result.fail(rendered.failure)
+          parts.push(rendered.success)
+        } else {
           throw new Error(
             '[metakit/sql] renderPiece: invalid hole in SqlPiece; holes must be created by piece(...).',
           )
         }
       }
     }
+    return Result.void
   }
-  walk(fragment)
-  return combine(parts)
+  return Result.map(walk(fragment), () => combine(parts))
 }
+
+/** Render a `SqlPiece` tree into a target SQL representation `S`. */
+export const renderPiece = <S>(
+  fragment: SqlPiece,
+  combine: (parts: ReadonlyArray<string | S>) => S,
+): S => Result.getOrThrow(renderPieceWith(fragment, raw => Result.succeed(raw as S), combine))
 
 /** Tuple of `SqlPiece` matching an operation's argument arity. */
 export type PieceArgs<Args extends ReadonlyArray<Schema.Top>> = {
@@ -157,11 +172,17 @@ export interface ForeignLowerings {
     dialect: SqlDialect,
     op: Node.ForeignOp,
   ) => Result.Result<(arg: SqlPiece) => SqlPiece, SqlUnsupportedError>
-  /** Render a scalar call lowering into `S` for `dialect`, or fail with an actionable message. */
-  readonly renderCall: <S>(
+  /**
+   * Render a scalar call lowering into `S` for `dialect`, or fail with an
+   * actionable message. Each argument is rendered by `render` where the
+   * lowering writes it, once per time it is written, so a positional
+   * parameter (SQLite's `?`) binds in the order of the text.
+   */
+  readonly renderCall: <A, S>(
     dialect: SqlDialect,
     op: Node.ForeignOp,
-    args: ReadonlyArray<S>,
+    args: ReadonlyArray<A>,
+    render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
   ) => Result.Result<S, SqlUnsupportedError>
   /** Render an aggregate lowering into `S` for `dialect`, or fail with an actionable message. */
@@ -226,13 +247,16 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
     return Result.succeed(entry)
   }
 
-  const renderCall = <S>(
+  const renderCall = <A, S>(
     dialect: SqlDialect,
     op: Node.ForeignOp,
-    args: ReadonlyArray<S>,
+    args: ReadonlyArray<A>,
+    render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
   ): Result.Result<S, SqlUnsupportedError> =>
-    Result.map(forDialect(dialect, op), fn => renderPiece(fn(...args.map(rawPiece)), combine))
+    Result.flatMap(forDialect(dialect, op), fn =>
+      renderPieceWith(fn(...args.map(rawPiece)), raw => render(raw as A), combine),
+    )
 
   const renderAggregate = <S>(
     dialect: SqlDialect,

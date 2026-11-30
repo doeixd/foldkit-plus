@@ -14,6 +14,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import { call } from '@doeixd/metakit/build'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '../src/operation.js'
+import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -203,6 +204,37 @@ describe('SQL', () => {
     )
     const found = await drizzle({ client: db }).select({ id: rows.id }).from(rows).where(where)
     expect(found.map(each => each.id)).toEqual(['b'])
+  })
+
+  it('binds each parameter where the lowering writes its argument, in whatever order (#691)', () => {
+    const Minus = Operation.define({
+      id: 'app.minus',
+      version: 1,
+      args: [Schema.Number, Schema.Number],
+      returns: Schema.Number,
+      nulls: 'strict',
+    })
+    // The second argument less the first: SQLite's `?` binds in the order the text names them.
+    const foreign = lowerings(lowering(Minus, { sqlite: (a, b) => piece`(${b} - ${a})` }))
+    const atLeast = Ord.gte(row.n, Minus(2, 8))
+    const where = Result.getOrThrow(Sql.toWhere(atLeast, { dialect: 'sqlite', foreign }))
+    expect(where.params).toEqual([8, 2])
+    const found = db
+      .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
+      .all(...(where.params as Array<SQLInputValue>))
+    expect(found.map(each => each['id'])).toEqual(['b'])
+  })
+
+  it('binds an argument the lowering writes twice once for each time', () => {
+    const twice = lowerings(lowering(Double, { sqlite: n => piece`(${n} + ${n})` }))
+    const where = Result.getOrThrow(
+      Sql.toWhere(Ord.gte(row.n, Double(3)), { dialect: 'sqlite', foreign: twice }),
+    )
+    expect(where.params).toEqual([3, 3])
+    const found = db
+      .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
+      .all(...(where.params as Array<SQLInputValue>))
+    expect(found.map(each => each['id'])).toEqual(['b'])
   })
 
   it('refuses a call its table has no entry of that version for, naming it', () => {

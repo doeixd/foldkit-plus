@@ -131,12 +131,16 @@ const renderer = (options: {
           params.push(bound(value, options.dialect))
           return Result.succeed(options.dialect === 'postgres' ? `$${params.length}` : '?')
         },
-        // Pieces, not text: a parameter keeps its place however the entry orders the arguments.
+        // Each argument is rendered where the lowering writes it: SQLite's `?` binds in text order.
         Foreign: ({ op, args }) => {
           const table = foreign
           if (isForeignLowerings(table)) {
-            return Result.flatMap(Result.all(args.map(arg => render(arg, related))), rendered =>
-              table.renderCall(options.dialect, op, rendered, parts => parts.join('')),
+            return table.renderCall(
+              options.dialect,
+              op,
+              args,
+              arg => render(arg, related),
+              parts => parts.join(''),
             )
           }
           return Result.flatMap(foreignSql(table, op), entry =>
