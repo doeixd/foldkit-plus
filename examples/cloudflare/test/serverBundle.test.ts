@@ -62,7 +62,11 @@ import { record } from '../../../scripts/perf-report.mjs'
 // f4176655f). No test-time entry is bundled. Plan row 72 (a9583a7ae) then grew `sqlLowering`,
 // `sqlRefusal` and `sqlRender` by about 2,500 bytes of dist, estimated from their source (a local Windows
 // build after it reads 4,805,698). Ceiling: CI's reading plus that estimate plus about 300.
-const CEILING = 4_820_900
+// CI read 4,821,700 at 294a21ac0: the SQL fixes from the outside review (json_each's columns,
+// lists of lists, the calendar's range) grew the lowering again. The ceiling leaves about
+// 4,000 bytes for 326d2bcbc and the refusal of a nested list's count on Postgres, which
+// came after.
+const CEILING = 4_826_000
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.
