@@ -3,12 +3,123 @@
  */
 export default [
   {
-    name: 'fn: projection failure names the field as the contract',
+    name: 'fn: a projection in a parameter check names another subject',
     edits: [
       {
         file: '../src/fnGuardedCall.ts',
-        find: 'projectArg(value, segments, name, contract)',
-        replace: 'projectArg(value, segments, name)',
+        find: 'projectArg(value, segments, subject)',
+        replace: 'projectArg(value, segments, GuardSubject.Result())',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: an unstated parameter check names the result',
+    edits: [
+      {
+        file: '../src/fnGuardedCall.ts',
+        find: 'planConditions(plan, argNode, GuardSubject.Param({ name }), integer)',
+        replace: 'planConditions(plan, argNode, GuardSubject.Result(), integer)',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: an unstated obligation check names the result',
+    edits: [
+      {
+        file: '../src/fnGuardedCall.ts',
+        find: 'GuardSubject.Obligation({ kind: ob.kind, label: ob.label })',
+        replace: 'GuardSubject.Result()',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: an unstated return check names a parameter',
+    edits: [
+      {
+        file: '../src/fnGuardedCall.ts',
+        find: 'planConditions(returnPlan.value, subBody, GuardSubject.Result(), integer)',
+        replace:
+          "planConditions(returnPlan.value, subBody, GuardSubject.Param({ name: 'result' }), integer)",
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: a deferred isInt check forgets where it sits',
+    edits: [
+      {
+        file: '../src/fnGuardedCall.ts',
+        find: 'throw new UnstatedCheck(isIntId, at, Option.some(isIntId))',
+        replace: 'throw new UnstatedCheck(isIntId, [], Option.some(isIntId))',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: an unstated Schema check drops its id',
+    edits: [
+      {
+        file: '../src/fnGuardedCall.ts',
+        find: 'Unstated.SchemaCheck({ subject, at, id, describe })',
+        replace: 'Unstated.SchemaCheck({ subject, at, id: Option.none(), describe })',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: a projection off a computed argument is reported as off an Opaque node',
+    edits: [
+      {
+        file: '../src/fnSubstitute.ts',
+        find: 'throw unprojectable(subject, rest, ProjectedFrom.Computed())',
+        replace: 'throw unprojectable(subject, rest, ProjectedFrom.Opaque())',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: a decoding parameter is reported as refusing null',
+    edits: [
+      {
+        file: '../src/fnGuardedCall.ts',
+        find: 'Unstated.SymbolicDecode({ param: name })',
+        replace: 'Unstated.ExplicitNull({ param: name })',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: an optional parameter refusing null is reported as decoding',
+    edits: [
+      {
+        file: '../src/fnGuardedCall.ts',
+        find: 'Unstated.ExplicitNull({ param: name })',
+        replace: 'Unstated.SymbolicDecode({ param: name })',
+      },
+    ],
+    tests: ['packages/metakit/test/fn-deferred.test.ts'],
+  },
+  {
+    name: 'fn: an Opaque substitution forgets the node it met',
+    edits: [
+      {
+        file: '../src/fnSubstitute.ts',
+        find: 'Unstated.OpaqueSubstitution({ name })',
+        replace: "Unstated.OpaqueSubstitution({ name: 'opaque' })",
+      },
+    ],
+    tests: ['packages/metakit/test/fn.test.ts'],
+  },
+  {
+    name: 'fn: a whole params read is reported as an Opaque substitution',
+    edits: [
+      {
+        file: '../src/fnSubstitute.ts',
+        find: 'Unstated.WholeParams()',
+        replace: "Unstated.OpaqueSubstitution({ name: 'params' })",
       },
     ],
     tests: ['packages/metakit/test/fn-deferred.test.ts'],
@@ -52,9 +163,9 @@ export default [
     edits: [
       {
         file: '../src/fnGuardedCall.ts',
-        find: '    if (!(error instanceof UnstatedCheck)) throw error\n    throw new UnstatedGuard({ contract, check: error.message })',
+        find: '    if (!(error instanceof UnstatedCheck)) throw error\n    const { describe, at, id } = error',
         replace:
-          '    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error\n    throw new UnstatedGuard({ contract, check: error.message })',
+          '    if (!(error instanceof UnstatedCheck || error instanceof UnstatedGuard)) throw error\n    const { describe, at, id } = error',
       },
     ],
     tests: ['packages/metakit/test/fn-deferred.test.ts'],

@@ -147,18 +147,90 @@ export class FnContractError extends Data.TaggedError('FnContractError')<{
   }
 }
 
-/** A function contract check that could not be expressed as a guard. */
+/** The value a guarded call checks: a parameter, a composed function's obligation, or the result. */
+export type GuardSubject = Data.TaggedEnum<{
+  Param: { readonly name: string }
+  Obligation: { readonly kind: FnObligation<unknown>['kind']; readonly label: string }
+  Result: {}
+}>
+
+export const GuardSubject = Data.taggedEnum<GuardSubject>()
+
+/** The kind of node a projection could not reach into. */
+export type ProjectedFrom = Data.TaggedEnum<{
+  /** An operation call: its fields exist only once it is evaluated. */
+  Computed: {}
+  Opaque: {}
+  Fold: {}
+}>
+
+export const ProjectedFrom = Data.taggedEnum<ProjectedFrom>()
+
+/** Why a call could not be built: a guard check it cannot state, or an argument it cannot substitute. */
+export type Unstated = Data.TaggedEnum<{
+  /** A Schema check with no guard condition, at `at` inside `subject`. `id` is the check's representation id when it has one. */
+  SchemaCheck: {
+    readonly subject: GuardSubject
+    readonly at: ReadonlyArray<string>
+    readonly id: Option.Option<string>
+    readonly describe: string
+  }
+  /** A field the check reads, at `path` below `subject`, sits inside a node it cannot project. */
+  Projection: {
+    readonly subject: GuardSubject
+    readonly path: ReadonlyArray<string>
+    readonly of: ProjectedFrom
+  }
+  /** The parameter's Schema decodes, and a symbolic argument cannot be decoded at build time. */
+  SymbolicDecode: { readonly param: string }
+  /** The optional parameter refuses an explicit null, which a symbolic argument cannot tell from absence. */
+  ExplicitNull: { readonly param: string }
+  /** The body holds an Opaque node, which reads its original environment. */
+  OpaqueSubstitution: { readonly name: string }
+  /** An `ensures` clause reads all of `params` while an argument is symbolic. */
+  WholeParams: {}
+}>
+
+export const Unstated = Data.taggedEnum<Unstated>()
+
+const subjectText = (subject: GuardSubject): string =>
+  GuardSubject.$match(subject, {
+    Param: ({ name }) => `parameter "${name}"`,
+    Obligation: ({ kind, label }) => `${kind} obligation "${label}"`,
+    Result: () => 'result',
+  })
+
+const projectedText = (of: ProjectedFrom): string =>
+  ProjectedFrom.$match(of, {
+    Computed: () => 'a computed value',
+    Opaque: () => 'an Opaque node',
+    Fold: () => 'a fold',
+  })
+
+const fieldText = (path: ReadonlyArray<string>): string =>
+  path.length === 0 ? '' : ` at .${path.join('.')}`
+
+/** A call a function cannot build: a check it cannot state as a guard, or an argument it cannot substitute. Match on `reason` for the cause. */
 export class UnstatedGuard extends Data.TaggedError('UnstatedGuard')<{
-  readonly contract: string
-  readonly check: string
-  /** The whole sentence when the default one does not fit (a projection off a computed argument). */
-  readonly detail?: string
+  readonly reason: Unstated
 }> {
   override get message(): string {
-    return (
-      this.detail ??
-      `[metakit/fn] ${this.contract}: the guarded call cannot state the check ${this.check}; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`
-    )
+    const unguarded = 'call f.bare(args) for the unguarded body, or f.runChecked to check a value'
+    const sentence = Unstated.$match(this.reason, {
+      SchemaCheck: ({ subject, at, describe }) =>
+        `${subjectText(subject)}${fieldText(at)}: the guarded call cannot state the Schema check ${describe}; ${unguarded}`,
+      Projection: ({ subject, path, of }) =>
+        `${subjectText(subject)}: cannot project ".${path.join('.')}" off ${projectedText(of)}; pass a Path or literal`,
+      SymbolicDecode: ({ param }) =>
+        `parameter "${param}": the guarded call cannot decode a symbolic argument; ${unguarded}`,
+      ExplicitNull: ({ param }) =>
+        `parameter "${param}": the guarded call cannot tell an explicit null from absence for an optional parameter; ${unguarded}`,
+      OpaqueSubstitution: ({ name }) =>
+        `cannot substitute arguments into Opaque node "${name}", which reads its original environment; call f.run or f.runChecked instead`,
+      WholeParams: () =>
+        `ensures: the guarded call cannot read all of params with a symbolic argument; ${unguarded}`,
+    })
+    return `[metakit/fn] ${sentence}.`
   }
 }
 
@@ -172,9 +244,6 @@ export interface FnParts<P extends ParamSchemas, R> {
   readonly ensuresClauses: ReadonlyArray<ExprType<EnsuresEnv<P, R>, boolean | null>>
   readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>
 }
-
-export const guardError = (contract: string, check: string, detail: string): UnstatedGuard =>
-  new UnstatedGuard({ contract, check, detail })
 
 /** Signature-first specification built with `Fn.params(...)` before attaching `.body(...)`. */
 export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pipeable {

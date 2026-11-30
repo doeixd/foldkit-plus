@@ -33,7 +33,7 @@ import type {
   ParamValues,
   ReturnCarrier,
 } from './fnTypes.js'
-import { UnstatedGuard } from './fnTypes.js'
+import { GuardSubject, UnstatedGuard } from './fnTypes.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
@@ -313,7 +313,9 @@ export const partial = <P extends ParamSchemas, R, const Fixed extends Partial<P
       if (head === undefined || !fixedNodes.has(head)) return Option.none()
       const replacement = fixedNodes.get(head)!
       return Option.some(
-        segments.length === 1 ? replacement : projectArg(replacement, segments.slice(1), head),
+        segments.length === 1
+          ? replacement
+          : projectArg(replacement, segments.slice(1), GuardSubject.Param({ name: head })),
       )
     })
   }

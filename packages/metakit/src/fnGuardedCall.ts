@@ -10,11 +10,19 @@ import {
   guardPlan,
   integerConditions,
   isIntCheck,
+  isIntId,
   isNotNullNode,
   UnstatedCheck,
+  type IntegerTerm,
 } from './fnGuardPlan.js'
 import { substituteArgNodes, substituteEnsuresCall, projectArg } from './fnSubstitute.js'
-import { guardError, UnstatedGuard, type FnParts, type ParamSchemas } from './fnTypes.js'
+import {
+  GuardSubject,
+  Unstated,
+  UnstatedGuard,
+  type FnParts,
+  type ParamSchemas,
+} from './fnTypes.js'
 import * as Node from './node.js'
 import { toNode } from './ops/core.js'
 import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
@@ -67,26 +75,24 @@ const integerValued = (node: Node.Node): boolean =>
 export const guardedInteger = (value: Node.Node): ReadonlyArray<Node.Node> =>
   integerValued(value) ? [] : integerConditions(value)
 
-export const deferredInteger = (value: Node.Node): ReadonlyArray<Node.Node> => {
+export const deferredInteger: IntegerTerm = (value, at) => {
   if (isAlwaysInteger(value)) return []
-  throw new UnstatedCheck('effect/schema/isInt')
+  throw new UnstatedCheck(isIntId, at, Option.some(isIntId))
 }
 
 const planConditions = (
   plan: GuardPlan,
   target: Node.Node,
-  contract: string,
-  integer: (value: Node.Node) => ReadonlyArray<Node.Node>,
+  subject: GuardSubject,
+  integer: IntegerTerm,
 ): ReadonlyArray<Node.Node> => {
   try {
     return plan.conditions(
       target,
       {
-        project: (rule, value, name) =>
+        project: (rule, value) =>
           Node.substitutePaths(rule, segments =>
-            Option.some(
-              segments.length === 0 ? value : projectArg(value, segments, name, contract),
-            ),
+            Option.some(segments.length === 0 ? value : projectArg(value, segments, subject)),
           ),
         integer,
       },
@@ -94,7 +100,8 @@ const planConditions = (
     )
   } catch (error) {
     if (!(error instanceof UnstatedCheck)) throw error
-    throw new UnstatedGuard({ contract, check: error.message })
+    const { describe, at, id } = error
+    throw new UnstatedGuard({ reason: Unstated.SchemaCheck({ subject, at, id, describe }) })
   }
 }
 
@@ -113,7 +120,7 @@ export const buildCall = <P extends ParamSchemas, R>(
     node: Node.Node,
     parameter: ParamPlan,
   ) => Option.Option<{ readonly node: Node.Node; readonly needsGuard: boolean }>,
-  integer: (value: Node.Node) => ReadonlyArray<Node.Node>,
+  integer: IntegerTerm,
 ): Node.Node => {
   const argValues = new Map<string, unknown>(Object.entries(args))
   const argNodes = new Map<string, Node.Node>()
@@ -135,23 +142,15 @@ export const buildCall = <P extends ParamSchemas, R>(
     const { node: argNode, needsGuard } = arg.value
     argNodes.set(name, argNode)
     if (!needsGuard) continue
-    const contract = `fn: param ${name}`
     if (needsDecoding) {
-      throw guardError(
-        contract,
-        'decoding a symbolic argument',
-        `[metakit/fn] ${contract}: the guarded call cannot decode a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
-      )
+      throw new UnstatedGuard({ reason: Unstated.SymbolicDecode({ param: name }) })
     }
     if (optional && !plan.admitsExplicitNull) {
-      throw guardError(
-        contract,
-        'distinguishing explicit null from absence',
-        `[metakit/fn] ${contract}: the guarded call cannot distinguish an explicit null from absence for an optional parameter; call f.bare(args) for the unguarded body, or f.runChecked to check a value.`,
-      )
+      throw new UnstatedGuard({ reason: Unstated.ExplicitNull({ param: name }) })
     }
+    const contract = `fn: param ${name}`
     const before = conditions.length
-    for (const cond of planConditions(plan, argNode, contract, integer)) {
+    for (const cond of planConditions(plan, argNode, GuardSubject.Param({ name }), integer)) {
       conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })
     }
     if (!optional && !plan.nullable) {
@@ -188,7 +187,8 @@ export const buildCall = <P extends ParamSchemas, R>(
     const contract = `fn: ${ob.kind === 'param' ? 'param' : 'returns'} (${ob.label})`
     const obPlan = obligationPlans[index]!
     if (Option.isSome(obPlan)) {
-      for (const cond of planConditions(obPlan.value, obExpr, contract, integer)) {
+      const subject = GuardSubject.Obligation({ kind: ob.kind, label: ob.label })
+      for (const cond of planConditions(obPlan.value, obExpr, subject, integer)) {
         conditions.push({ cond: wrapWhen(cond), contract })
       }
       if (!obPlan.value.nullable) {
@@ -204,7 +204,7 @@ export const buildCall = <P extends ParamSchemas, R>(
   }
 
   if (Option.isSome(returnPlan)) {
-    for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {
+    for (const cond of planConditions(returnPlan.value, subBody, GuardSubject.Result(), integer)) {
       conditions.push({ cond, contract: 'fn: returns' })
     }
     if (!returnPlan.value.nullable) {

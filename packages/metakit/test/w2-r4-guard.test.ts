@@ -54,7 +54,7 @@ describe('W2 r4 finding C: explicit null for an optional-key parameter', () => {
 
   it('throws at build (pointing to f.bare) for a non-literal argument when the optional parameter does not admit null', () => {
     expect(Result.isFailure(optional.runChecked({ a: null }))).toBe(true)
-    expect(() => optional({ a: aPath })).toThrow(/param a.*f\.bare/s)
+    expect(() => optional({ a: aPath })).toThrow(/parameter "a".*f\.bare/s)
   })
 
   it('allows a symbolic argument and literal null when the optional parameter explicitly admits null', () => {
@@ -130,7 +130,7 @@ describe('W2 r4 finding D: parameter type enforced when argument is not known to
     const OptStruct = Schema.Struct({ x: Schema.optionalKey(Schema.NullOr(Schema.Int)) })
     const shape = Fn.make({ a: OptStruct }, () => 1)
     expect(Result.isFailure(shape.runChecked({ a: 3 }))).toBe(true)
-    expect(() => shape({ a: unknownStruct })).toThrow(/param a.*f\.bare/s)
+    expect(() => shape({ a: unknownStruct })).toThrow(/parameter "a".*f\.bare/s)
 
     const typed = Path.from(Schema.Struct({ a: OptStruct })).a
     const typedCall = shape({ a: typed })

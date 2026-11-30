@@ -1,4 +1,4 @@
-import { Expr, Node, Null, Ord, Path } from '@doeixd/metakit'
+import { Eq, Expr, Node, Null, Ord, Path } from '@doeixd/metakit'
 import { coreOps, evalNode } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
 import { lowerNode, SqlPiece } from '@doeixd/metakit/sql'
@@ -23,12 +23,92 @@ test('deferred calls return the guard error when the term does not establish isI
   expect(Result.isFailure(result)).toBe(true)
   if (Result.isSuccess(result)) throw new Error('Expected an unstated guard')
   expect(result.failure).toBeInstanceOf(Fn.UnstatedGuard)
-  expect(result.failure).toMatchObject({
-    _tag: 'UnstatedGuard',
-    contract: 'fn: param n',
-    check: 'effect/schema/isInt',
+  expect(result.failure.reason).toEqual(
+    Fn.Unstated.SchemaCheck({
+      subject: Fn.GuardSubject.Param({ name: 'n' }),
+      at: [],
+      id: Option.some('effect/schema/isInt'),
+      describe: 'effect/schema/isInt',
+    }),
+  )
+  expect(result.failure.message).toContain(
+    'parameter "n": the guarded call cannot state the Schema check effect/schema/isInt',
+  )
+})
+
+const reasonOf = (result: Result.Result<unknown, Fn.UnstatedGuard>): Fn.Unstated => {
+  if (Result.isSuccess(result)) throw new Error('Expected an unstated guard')
+  return result.failure.reason
+}
+
+const isInt = (subject: Fn.GuardSubject, at: ReadonlyArray<string> = []): Fn.Unstated =>
+  Fn.Unstated.SchemaCheck({
+    subject,
+    at,
+    id: Option.some('effect/schema/isInt'),
+    describe: 'effect/schema/isInt',
   })
-  expect(result.failure.message).toContain('cannot state the check effect/schema/isInt')
+
+test.each([
+  {
+    name: 'a nested field of a parameter names its path',
+    reason: () =>
+      reasonOf(
+        Fn.make({ p: Schema.Struct({ x: Schema.Int }) }, ({ p }) => p.x).deferred({
+          p: Expr.lit({ x: 0.5 }),
+        }),
+      ),
+    expected: isInt(Fn.GuardSubject.Param({ name: 'p' }), ['x']),
+  },
+  {
+    name: 'the return Schema names the result',
+    reason: () =>
+      reasonOf(
+        Fn.make({ n: Schema.Number }, ({ n }) => n)
+          .returns(Schema.Int)
+          .deferred({ n: Expr.lit(0.5) }),
+      ),
+    expected: isInt(Fn.GuardSubject.Result()),
+  },
+  {
+    name: 'a composed parameter names its obligation',
+    reason: () => {
+      const half = Fn.make({ n: Schema.Number }, ({ n }) => n)
+      const whole = Fn.make({ m: Schema.Int }, ({ m }) => m)
+      return reasonOf(half.andThen(whole).deferred({ n: Expr.lit(0.5) }))
+    },
+    expected: isInt(Fn.GuardSubject.Obligation({ kind: 'param', label: 'compose.param:m' })),
+  },
+  {
+    name: 'a decoding parameter refuses a symbolic argument',
+    reason: () =>
+      reasonOf(
+        Fn.make({ n: Schema.NumberFromString }, ({ n }) => n).deferred({ n: Expr.lit('1') }),
+      ),
+    expected: Fn.Unstated.SymbolicDecode({ param: 'n' }),
+  },
+  {
+    name: 'an optional parameter that refuses null cannot tell null from absence',
+    reason: () =>
+      reasonOf(
+        Fn.make({ n: Schema.optionalKey(Schema.Int) }, () => Expr.lit(1)).deferred({
+          n: Expr.lit(2),
+        }),
+      ),
+    expected: Fn.Unstated.ExplicitNull({ param: 'n' }),
+  },
+  {
+    name: 'an ensures clause reading all of params',
+    reason: () =>
+      reasonOf(
+        Fn.make({ n: Schema.Number }, ({ n }) => n)
+          .ensures(({ params }) => Eq.is(params, { n: 1 }))
+          .deferred({ n: Path.from(Schema.Struct({ n: Schema.Number })).n }),
+      ),
+    expected: Fn.Unstated.WholeParams(),
+  },
+])('$name', ({ reason, expected }) => {
+  expect(reason()).toEqual(expected)
 })
 
 test('guardOf recognizes a hand-built guard and SQL lowers it as a CASE', () => {
@@ -78,19 +158,21 @@ test('a guard can name a contract ok and still refuse', () => {
   })
 })
 
-test('a projection off a computed argument states its message once, with the projection as the check', () => {
+test('a projection off a computed argument names the parameter, not the projected field', () => {
   const Positive = Schema.Int.check(Schema.isGreaterThan(0))
   const f = Fn.make({ p: Schema.Struct({ x: Positive }) }, ({ p }) => p.x)
   const row = Path.from(Schema.Struct({ q: Schema.NullOr(Schema.Struct({ x: Schema.Int })) }))
   const computed = Null.coalesce(row.q, Expr.lit({ x: 1 }))
   const result = f.deferred({ p: computed })
-  if (!Result.isFailure(result)) throw new Error('Expected an unstated guard')
-  expect(result.failure).toMatchObject({
-    _tag: 'UnstatedGuard',
-    contract: 'fn: param p',
-    check: 'projection .x',
-  })
-  const message = result.failure.message
-  expect(message.split('cannot project').length - 1).toBe(1)
-  expect(message).not.toContain('cannot state the check [metakit/fn]')
+  expect(reasonOf(result)).toEqual(
+    Fn.Unstated.Projection({
+      subject: Fn.GuardSubject.Param({ name: 'p' }),
+      path: ['x'],
+      of: Fn.ProjectedFrom.Computed(),
+    }),
+  )
+  if (Result.isSuccess(result)) throw new Error('Expected an unstated guard')
+  expect(result.failure.message).toBe(
+    '[metakit/fn] parameter "p": cannot project ".x" off a computed value; pass a Path or literal.',
+  )
 })

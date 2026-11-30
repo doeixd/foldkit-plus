@@ -10,6 +10,9 @@
 export { guard, guardOf, type Guard } from './fnGuard.js'
 export {
   FnContractError,
+  GuardSubject,
+  ProjectedFrom,
+  Unstated,
   UnstatedGuard,
   type ArgInputs,
   type DeferredArgs,

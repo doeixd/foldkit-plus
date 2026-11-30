@@ -30,7 +30,7 @@ describe('guarded Fn parameter shapes', () => {
     const f = Fn.make({ value: Values }, () => 1)
     const value = Path.make<Open, typeof Values.Type>(['value'])
     expect(Result.isFailure(f.runChecked({ value: ['ab'] }))).toBe(true)
-    expect(() => f({ value })).toThrow(/param value.*isMaxLength.*f\.bare/s)
+    expect(() => f({ value })).toThrow(/parameter "value".*isMaxLength.*f\.bare/s)
   })
 
   it('checks each element when the element check can be stated', () => {
@@ -53,7 +53,7 @@ describe('guarded Fn parameter shapes', () => {
     const value = Path.make<Open, typeof Value.Type>(['value'])
     expect(f.runChecked({ value: { _tag: 'Set', count: null } })).toEqual(Result.succeed(1))
     expect(Result.isFailure(f.runChecked({ value: { _tag: 'Set' } }))).toBe(true)
-    expect(() => f({ value })).toThrow(/param value.*required nullable.*count.*f\.bare/s)
+    expect(() => f({ value })).toThrow(/parameter "value" at \.count.*required nullable.*f\.bare/s)
   })
 })
 
@@ -99,7 +99,7 @@ describe('optional keys and decoded arguments', () => {
   it('throws at build for a transformed symbolic argument', () => {
     const x = Path.make<Open, number>(['x'])
     expect(addOne.runChecked({ x: '2' })).toEqual(Result.succeed(3))
-    expect(() => addOne({ x })).toThrow(/param x.*decod.*f\.bare/s)
+    expect(() => addOne({ x })).toThrow(/parameter "x".*decod.*f\.bare/s)
   })
 })
 

@@ -31,13 +31,18 @@ export const allowNull = (value: Node.Node, condition: Node.Node): Node.Node =>
     otherwise: condition,
   })
 
+export const isIntId = 'effect/schema/isInt'
+
 export const isIntCheck = (check: UnreadCheck): boolean =>
-  Option.exists(check.id, id => id === 'effect/schema/isInt')
+  Option.exists(check.id, id => id === isIntId)
 
 interface GuardTerms {
-  readonly project: (rule: Node.Node, target: Node.Node, name: string) => Node.Node
-  readonly integer: (target: Node.Node) => ReadonlyArray<Node.Node>
+  readonly project: (rule: Node.Node, target: Node.Node) => Node.Node
+  readonly integer: IntegerTerm
 }
+
+/** The conditions that `target`, at `at` inside the checked value, is an integer. */
+export type IntegerTerm = (target: Node.Node, at: ReadonlyArray<string>) => ReadonlyArray<Node.Node>
 
 type Conditions = (
   target: Node.Node,
@@ -52,9 +57,14 @@ interface GuardPlan {
   readonly conditions: Conditions
 }
 
+/** A Schema check with no guard condition; the guarded call rethrows it as `UnstatedGuard`. */
 export class UnstatedCheck extends Error {
-  constructor(check: string, at: ReadonlyArray<string> = []) {
-    super(at.length === 0 ? check : `${check} at .${at.join('.')}`)
+  constructor(
+    readonly describe: string,
+    readonly at: ReadonlyArray<string> = [],
+    readonly id: Option.Option<string> = Option.none(),
+  ) {
+    super(describe)
   }
 }
 
@@ -228,7 +238,7 @@ const unionConditions = (ast: SchemaAST.Union): Conditions => {
   if (!values.every(portableLiteral)) return unsupported('unrepresentable union tag')
   const members = present.map(member => planAst(member, true))
   return (target, terms, at) => {
-    const tag = terms.project(selfAt(['_tag']), target, '_tag')
+    const tag = terms.project(selfAt(['_tag']), target)
     const conditions = [
       compare(inOp, tag, values),
       ...members.flatMap((member, index) => {
@@ -277,7 +287,7 @@ const shapeConditions = (
         if (optional && !plan.admitsExplicitNull) {
           throw new UnstatedCheck('null for an optional field', [...at, name])
         }
-        const field = terms.project(selfAt([name]), target, name)
+        const field = terms.project(selfAt([name]), target)
         const rules = plan.conditions(field, terms, [...at, name])
         if (optional) return rules.map(cond => allowNull(field, cond))
         return [isNotNullNode(field), ...rules]
@@ -351,11 +361,11 @@ const planAst = (ast: SchemaAST.AST, taggedMember = false): GuardPlan => {
     nullable: admitsNull(ast),
     admitsExplicitNull: admitsExplicitNull(ast),
     conditions: (target, terms, at) => {
-      if (unread !== undefined) throw new UnstatedCheck(unread.describe, at)
+      if (unread !== undefined) throw new UnstatedCheck(unread.describe, at, unread.id)
       return [
-        ...exact.rules.map(rule => terms.project(rule.expr.node, target, at.at(-1) ?? 'value')),
+        ...exact.rules.map(rule => terms.project(rule.expr.node, target)),
         ...shape(target, terms, at),
-        ...(integer ? terms.integer(target) : []),
+        ...(integer ? terms.integer(target, at) : []),
       ]
     },
   }

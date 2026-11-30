@@ -62,9 +62,9 @@ export default [
     edits: [
       {
         file: '../src/fnGuardedCall.ts',
-        find: 'for (const cond of planConditions(plan, argNode, contract, integer)) {',
+        find: 'for (const cond of planConditions(plan, argNode, GuardSubject.Param({ name }), integer)) {',
         replace:
-          'for (const cond of integer === deferredInteger ? [] : planConditions(plan, argNode, contract, integer)) {',
+          'for (const cond of integer === deferredInteger ? [] : planConditions(plan, argNode, GuardSubject.Param({ name }), integer)) {',
       },
     ],
     tests: expansion,

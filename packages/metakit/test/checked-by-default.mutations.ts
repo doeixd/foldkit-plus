@@ -83,9 +83,9 @@ export default [
     edits: [
       {
         file: '../src/fnGuardedCall.ts',
-        find: "  if (Option.isSome(returnPlan)) {\n    for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
+        find: '  if (Option.isSome(returnPlan)) {\n    for (const cond of planConditions(returnPlan.value, subBody, GuardSubject.Result(), integer)) {',
         replace:
-          "  if (false && Option.isSome(returnPlan)) {\n    for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
+          '  if (false && Option.isSome(returnPlan)) {\n    for (const cond of planConditions(returnPlan.value, subBody, GuardSubject.Result(), integer)) {',
       },
     ],
     tests,

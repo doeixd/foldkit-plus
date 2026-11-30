@@ -115,7 +115,7 @@ describe('a guarded symbolic Fn call states the checks of a union told apart by 
     ])
     const f = Fn.make({ v: Twice }, () => 1)
     const vOpen = Path.make<Open, typeof Twice.Type>(['v'])
-    expect(() => f({ v: vOpen })).toThrow(/param v.*multi-branch union checks.*f\.bare/s)
+    expect(() => f({ v: vOpen })).toThrow(/parameter "v".*multi-branch union checks.*f\.bare/s)
   })
 })
 
@@ -125,7 +125,7 @@ describe('a guarded symbolic Fn call refuses a check it cannot state', () => {
   const nameOpen = Path.make<Open, string>(['name'])
 
   it('throws at build, naming the parameter and the check, and points to f.bare', () => {
-    expect(() => short({ name: nameOpen })).toThrow(/param name.*isMaxLength.*f\.bare/s)
+    expect(() => short({ name: nameOpen })).toThrow(/parameter "name".*isMaxLength.*f\.bare/s)
     expect(Expr.evalResult(short.bare({ name: nameOpen }), { name: 'abcdef' })).toEqual(
       Result.succeed('abcdef'),
     )
@@ -135,6 +135,6 @@ describe('a guarded symbolic Fn call refuses a check it cannot state', () => {
     const shout = Fn.params({ name: Schema.String })
       .returns(Short)
       .body(({ name }) => name)
-    expect(() => shout({ name: nameOpen })).toThrow(/returns.*isMaxLength.*f\.bare/s)
+    expect(() => shout({ name: nameOpen })).toThrow(/result.*isMaxLength.*f\.bare/s)
   })
 })

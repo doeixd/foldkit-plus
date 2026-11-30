@@ -1,6 +1,6 @@
 import { Expr, Path, type Expression, type Node } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
-import { type Option, type Result, Schema } from 'effect'
+import { Option, type Result, Schema } from 'effect'
 import { expectTypeOf } from 'vitest'
 
 const f = Fn.make({ a: Schema.Int, b: Schema.optionalKey(Schema.Int) }, ({ a }) => a)
@@ -37,12 +37,23 @@ Fn.guardOf(Expr.lit(2))
 const noBody: Fn.Guard = { cond, contract: 'probe: guard' }
 void noBody
 
-const error = new Fn.UnstatedGuard({ contract: 'fn: param a', check: 'effect/schema/isInt' })
+const error = new Fn.UnstatedGuard({ reason: Fn.Unstated.SymbolicDecode({ param: 'a' }) })
 expectTypeOf(error._tag).toEqualTypeOf<'UnstatedGuard'>()
-expectTypeOf(error.contract).toEqualTypeOf<string>()
-expectTypeOf(error.check).toEqualTypeOf<string>()
-// @ts-expect-error the failure names both the contract and check
-new Fn.UnstatedGuard({ contract: 'fn: param a' })
+expectTypeOf(error.reason).toEqualTypeOf<Fn.Unstated>()
+expectTypeOf(
+  Fn.Unstated.$match(error.reason, {
+    SchemaCheck: ({ id }) => id,
+    Projection: ({ path }) => Option.some(path.join('.')),
+    SymbolicDecode: ({ param }) => Option.some(param),
+    ExplicitNull: ({ param }) => Option.some(param),
+    OpaqueSubstitution: ({ name }) => Option.some(name),
+    WholeParams: () => Option.none(),
+  }),
+).toEqualTypeOf<Option.Option<string>>()
+// @ts-expect-error a projection names what it could not project from
+Fn.Unstated.Projection({ subject: Fn.GuardSubject.Result(), path: ['x'] })
+// @ts-expect-error a parameter is referred to by its subject, not a formatted contract
+new Fn.UnstatedGuard({ contract: 'fn: param a', check: 'effect/schema/isInt' })
 
 const projected = Fn.make({ p: Schema.Struct({ x: Schema.Int }) }, ({ p }) => p.x)
 const row = Path.from(Schema.Struct({ q: Schema.Struct({ x: Schema.Int }) }))

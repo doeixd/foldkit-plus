@@ -159,7 +159,9 @@ describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases'
     expect(opaqueFn.run({ x: 10 })).toBe(11)
     const Outer = Schema.Struct({ a: Schema.Int })
     const $o = Path.from(Outer)
-    expect(() => opaqueFn({ x: $o.a })).toThrow(/cannot symbolically substitute Opaque node/)
+    expect(() => opaqueFn({ x: $o.a })).toThrow(
+      new Fn.UnstatedGuard({ reason: Fn.Unstated.OpaqueSubstitution({ name: 'hostRandom' }) }),
+    )
 
     // 3. Exponential Fn.iterate (add(x, x)) fails loudly when exceeding expansion node budget
     const dbl = Fn.make({ x: Schema.Int }, ({ x }) => Num.add(x, x))
@@ -203,7 +205,9 @@ describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases'
         env => env.a + env.b,
       ),
     )
-    expect(() => opaquePair.partial({ a: 1 })).toThrow(/cannot symbolically substitute Opaque node/)
+    expect(() => opaquePair.partial({ a: 1 })).toThrow(
+      new Fn.UnstatedGuard({ reason: Fn.Unstated.OpaqueSubstitution({ name: 'sumOpaque' }) }),
+    )
 
     const clampZero = Fn.params({ x: Schema.Int })
       .returns(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))

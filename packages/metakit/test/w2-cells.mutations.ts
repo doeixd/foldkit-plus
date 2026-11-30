@@ -110,7 +110,7 @@ export default [
     edits: [
       {
         file: '../src/fnGuardPlan.ts',
-        find: '      if (unread !== undefined) throw new UnstatedCheck(unread.describe, at)\n',
+        find: '      if (unread !== undefined) throw new UnstatedCheck(unread.describe, at, unread.id)\n',
         replace: '',
       },
     ],

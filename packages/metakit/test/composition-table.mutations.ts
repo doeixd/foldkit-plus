@@ -108,9 +108,9 @@ export default [
     edits: [
       {
         file: '../src/fnGuardedCall.ts',
-        find: "for (const cond of planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
+        find: 'for (const cond of planConditions(returnPlan.value, subBody, GuardSubject.Result(), integer)) {',
         replace:
-          "for (const cond of integer === deferredInteger ? [] : planConditions(returnPlan.value, subBody, 'fn: returns', integer)) {",
+          'for (const cond of integer === deferredInteger ? [] : planConditions(returnPlan.value, subBody, GuardSubject.Result(), integer)) {',
       },
     ],
     tests,

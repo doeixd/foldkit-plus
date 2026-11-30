@@ -10,7 +10,10 @@ import { present } from './ops/kind.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import {
-  guardError,
+  GuardSubject,
+  ProjectedFrom,
+  Unstated,
+  UnstatedGuard,
   type EnsuresPaths,
   type FnObligation,
   type Fn,
@@ -56,12 +59,17 @@ const fieldAstOf = (
   return current
 }
 
-/** Project nested segments `rest` off a substituted argument `Node`. */
+const unprojectable = (
+  subject: GuardSubject,
+  path: ReadonlyArray<string>,
+  of: ProjectedFrom,
+): UnstatedGuard => new UnstatedGuard({ reason: Unstated.Projection({ subject, path, of }) })
+
+/** Project nested segments `rest` off `subject`'s substituted `Node`. */
 export const projectArg = (
   arg: Node.Node,
   rest: ReadonlyArray<string>,
-  paramName: string,
-  contract = `fn: param ${paramName}`,
+  subject: GuardSubject,
 ): Node.Node =>
   Node.$match(arg, {
     Path: ({ segments, ast, bound }) =>
@@ -75,37 +83,23 @@ export const projectArg = (
     If: ({ cond, then, otherwise }) =>
       Node.If({
         cond,
-        then: projectArg(then, rest, paramName, contract),
-        otherwise: projectArg(otherwise, rest, paramName, contract),
+        then: projectArg(then, rest, subject),
+        otherwise: projectArg(otherwise, rest, subject),
       }),
     Match: ({ on, cases, otherwise }) =>
       Node.Match({
         on,
-        cases: cases.map(
-          ([v, branch]) => [v, projectArg(branch, rest, paramName, contract)] as const,
-        ),
-        otherwise: Option.map(otherwise, branch => projectArg(branch, rest, paramName, contract)),
+        cases: cases.map(([v, branch]) => [v, projectArg(branch, rest, subject)] as const),
+        otherwise: Option.map(otherwise, branch => projectArg(branch, rest, subject)),
       }),
     Call: () => {
-      throw guardError(
-        contract,
-        `projection .${rest.join('.')}`,
-        `[metakit/fn] cannot project ".${rest.join('.')}" off computed argument "${paramName}"; pass a Path or literal.`,
-      )
+      throw unprojectable(subject, rest, ProjectedFrom.Computed())
     },
     Opaque: () => {
-      throw guardError(
-        contract,
-        `projection .${rest.join('.')}`,
-        `[metakit/fn] cannot project ".${rest.join('.')}" off opaque argument "${paramName}".`,
-      )
+      throw unprojectable(subject, rest, ProjectedFrom.Opaque())
     },
     Rows: () => {
-      throw guardError(
-        contract,
-        `projection .${rest.join('.')}`,
-        `[metakit/fn] cannot project ".${rest.join('.')}" off fold argument "${paramName}".`,
-      )
+      throw unprojectable(subject, rest, ProjectedFrom.Fold())
     },
   })
 
@@ -132,11 +126,7 @@ export const assertNoOpaque = (root: Node.Node): void => {
         if (Option.isSome(otherwise)) stack.push(otherwise.value)
       },
       Opaque: ({ name }) => {
-        throw guardError(
-          'fn: symbolic substitution',
-          `Opaque node "${name}"`,
-          `[metakit/fn] cannot symbolically substitute Opaque node "${name}": Opaque functions read their original environment; use fn.run() or fn.runChecked() instead`,
-        )
+        throw new UnstatedGuard({ reason: Unstated.OpaqueSubstitution({ name }) })
       },
       Rows: rows => {
         for (const child of rowsChildren(rows)) stack.push(child)
@@ -206,7 +196,9 @@ export const substituteArgNodes = (
     if (head === undefined || !argNodes.has(head)) return Option.none()
     const replacement = argNodes.get(head)!
     return Option.some(
-      segments.length === 1 ? replacement : projectArg(replacement, segments.slice(1), head),
+      segments.length === 1
+        ? replacement
+        : projectArg(replacement, segments.slice(1), GuardSubject.Param({ name: head })),
     )
   })
 }
@@ -227,7 +219,9 @@ export const substituteEnsuresCall = (
   return Node.substitutePaths(node, segments => {
     if (segments[0] === 'result') {
       return Option.some(
-        segments.length === 1 ? resultNode : projectArg(resultNode, segments.slice(1), 'result'),
+        segments.length === 1
+          ? resultNode
+          : projectArg(resultNode, segments.slice(1), GuardSubject.Result()),
       )
     }
     if (segments[0] === 'params') {
@@ -237,11 +231,7 @@ export const substituteEnsuresCall = (
         for (const [name, arg] of argNodes) {
           if (omittedParams.has(name)) continue
           if (!Node.$is('Lit')(arg)) {
-            throw guardError(
-              'fn: ensures',
-              'whole params with a symbolic argument',
-              '[metakit/fn] fn: ensures reads all of params with a symbolic argument; call f.bare(args) for the unguarded body, or f.runChecked to check a value.',
-            )
+            throw new UnstatedGuard({ reason: Unstated.WholeParams() })
           }
           entries.push([name, arg.value])
         }
@@ -250,7 +240,9 @@ export const substituteEnsuresCall = (
       if (!argNodes.has(head)) return Option.none()
       const replacement = argNodes.get(head)!
       return Option.some(
-        segments.length === 2 ? replacement : projectArg(replacement, segments.slice(2), head),
+        segments.length === 2
+          ? replacement
+          : projectArg(replacement, segments.slice(2), GuardSubject.Param({ name: head })),
       )
     }
     return Option.none()
@@ -269,7 +261,9 @@ export const substituteEnsuresParams = (
     if (head === undefined || !argNodes.has(head)) return Option.none()
     const replacement = Node.prefix(argNodes.get(head)!, ['params'])
     return Option.some(
-      segments.length === 2 ? replacement : projectArg(replacement, segments.slice(2), head),
+      segments.length === 2
+        ? replacement
+        : projectArg(replacement, segments.slice(2), GuardSubject.Param({ name: head })),
     )
   })
 }
