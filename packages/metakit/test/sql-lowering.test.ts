@@ -28,10 +28,12 @@ const reasonOf = (result: Result.Result<unknown, { readonly reason: string }>): 
 const sqliteRows = (db: DatabaseSync, fragment: Sql.SqlFragment, select: string) =>
   db.prepare(`${select} WHERE ${fragment.text}`).all(...(fragment.params as Array<SQLInputValue>))
 
+// Started and awaited here: initdb blocks the thread for seconds, and a constructor left
+// unawaited ran it inside the first query's test, past its timeout on a loaded runner.
 let pg: PGlite
-beforeAll(() => {
-  pg = new PGlite()
-})
+beforeAll(async () => {
+  pg = await PGlite.create()
+}, 60_000)
 afterAll(() => pg.close())
 
 describe('a guarded UPDATE', () => {
