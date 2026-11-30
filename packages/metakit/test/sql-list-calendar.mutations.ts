@@ -56,35 +56,46 @@ export default [
     tests,
   },
   {
-    name: 'addMonths answers a result outside the calendar',
-    edits: [
-      {
-        file: '../src/sqlBuilders.ts',
-        find: 'return onlyWhere(inCalendar(result), result)',
-        replace: 'return result',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'addMonths answers a day outside the calendar',
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: 'const day = onlyWhere(inCalendar(d), d)\n  const count',
-        replace: 'const day = d\n  const count',
+        find: 'const day = onlyWhere(inCalendar(d), d)\n  const date',
+        replace: 'const day = d\n  const date',
       },
     ],
     tests,
   },
   {
-    // Postgres raises casting a count past `integer`.
-    name: 'addMonths casts any count',
+    // Postgres also raises casting a count past `integer`.
+    name: 'addMonths reaches any month',
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: 'const count = onlyWhere(q`((${n}) BETWEEN -${CALENDAR_MONTHS} AND ${CALENDAR_MONTHS})`, n)',
+        find: 'const count = onlyWhere(q`((${month} + (${n})) BETWEEN 12 AND 119999)`, n)',
         replace: 'const count = n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'addMonths reaches the month before 0001-01',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: 'BETWEEN 12 AND 119999',
+        replace: 'BETWEEN 11 AND 119999',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'addMonths reaches the month after 9999-12',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: 'BETWEEN 12 AND 119999',
+        replace: 'BETWEEN 12 AND 120000',
       },
     ],
     tests,

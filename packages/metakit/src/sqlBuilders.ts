@@ -310,9 +310,6 @@ const onlyWhere = (holds: Sql, value: Sql): Sql => q`(CASE WHEN ${holds} THEN ${
 const inCalendar = (day: Sql): Sql =>
   q`((${day}) BETWEEN ${String(EARLIEST_DAY)} AND ${String(LATEST_DAY)})`
 
-/** The months from 0001-01 to 9999-12: a count past it leaves the calendar from any day. */
-const CALENDAR_MONTHS = String(9998 * 12 + 11)
-
 /**
  * `time.startOfMonth` of a day, NULL where the day is null or outside the
  * calendar, which evaluation refuses. The start of a month of the calendar is in it.
@@ -326,23 +323,30 @@ export const startOfMonthSql = (dialect: SqlDialect, d: Sql): Sql => {
 
 /**
  * `time.addMonths` of a day and a count, NULL where either is null, or where the
- * day or the result is outside the calendar, which evaluation refuses. The day and
- * the count are held to the calendar before Postgres casts them to `integer`,
- * which raises past it. SQLite's month end of 9999-12 is written out, as
- * `+1 month` from it leaves the dates SQLite reads.
+ * day or the month it reaches is outside the calendar, which evaluation refuses.
+ * Both are held to the calendar before any date is formed from them: Postgres
+ * raises on a count past `integer` and on a timestamp before 4714 BC, and SQLite
+ * reads no year past 9999 or before 0. SQLite's month end of 9999-12 is written
+ * out, as `+1 month` from it leaves the years it reads.
  */
 export const addMonthsSql = (dialect: SqlDialect, d: Sql, n: Sql): Sql => {
   const day = onlyWhere(inCalendar(d), d)
-  const count = onlyWhere(q`((${n}) BETWEEN -${CALENDAR_MONTHS} AND ${CALENDAR_MONTHS})`, n)
-  const sqliteMonths = () => {
-    const targetStart = q`date(date('1970-01-01', (${day}) || ' days'), 'start of month', (${count}) || ' months')`
-    const sameDom = q`date(${targetStart}, (CAST(strftime('%d', date('1970-01-01', (${day}) || ' days')) AS INTEGER) - 1) || ' days')`
-    const monthEnd = q`(CASE WHEN strftime('%Y-%m', ${targetStart}) = '9999-12' THEN '9999-12-31' ELSE date(${targetStart}, '+1 month', '-1 day') END)`
-    return q`CAST(round(julianday(min(${sameDom}, ${monthEnd})) - 2440587.5) AS INTEGER)`
-  }
-  const result =
+  const date =
     dialect === 'postgres'
-      ? q`(((DATE '1970-01-01' + (${day})::integer) + make_interval(months => (${count})::integer))::date - DATE '1970-01-01')`
-      : sqliteMonths()
-  return onlyWhere(inCalendar(result), result)
+      ? q`(DATE '1970-01-01' + (${day})::integer)`
+      : q`date('1970-01-01', (${day}) || ' days')`
+  // The month the day is in, counted from 0000-01, as `ops/time.ts` counts it.
+  const month =
+    dialect === 'postgres'
+      ? q`(EXTRACT(YEAR FROM ${date}) * 12 + EXTRACT(MONTH FROM ${date}) - 1)`
+      : q`(CAST(strftime('%Y', ${date}) AS INTEGER) * 12 + CAST(strftime('%m', ${date}) AS INTEGER) - 1)`
+  // 0001-01 is month 12 and 9999-12 is month 119999.
+  const count = onlyWhere(q`((${month} + (${n})) BETWEEN 12 AND 119999)`, n)
+  if (dialect === 'postgres') {
+    return q`((${date} + make_interval(months => (${count})::integer))::date - DATE '1970-01-01')`
+  }
+  const targetStart = q`date(${date}, 'start of month', (${count}) || ' months')`
+  const sameDom = q`date(${targetStart}, (CAST(strftime('%d', ${date}) AS INTEGER) - 1) || ' days')`
+  const monthEnd = q`(CASE WHEN strftime('%Y-%m', ${targetStart}) = '9999-12' THEN '9999-12-31' ELSE date(${targetStart}, '+1 month', '-1 day') END)`
+  return q`CAST(round(julianday(min(${sameDom}, ${monthEnd})) - 2440587.5) AS INTEGER)`
 }

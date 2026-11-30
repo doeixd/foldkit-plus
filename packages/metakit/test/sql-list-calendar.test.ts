@@ -70,6 +70,8 @@ const cells: ReadonlyArray<Cell> = [
   // 0001-02-01 back to the first day, and 9999-11-30 on to 9999-12-30: both answer.
   { id: 'g', ...lists, day: FIRST + 31, months: -1, r: 7 },
   { id: 'h', ...lists, day: LAST - 31, months: 1, r: 7 },
+  // Within the months the calendar spans, but before its first from 1970: Postgres's timestamp raised.
+  { id: 'i', ...lists, day: 2, months: -119_987, r: 7 },
 ]
 
 /** Each column's type on Postgres and on SQLite, which holds a list as JSON text. */
@@ -306,6 +308,7 @@ describe('the month operations refuse outside the calendar', () => {
       false,
       false,
       false,
+      false,
     ])
     expect(refused(Time.addMonths(row.day, row.months))).toEqual([
       true,
@@ -316,6 +319,7 @@ describe('the month operations refuse outside the calendar', () => {
       true,
       false,
       false,
+      true,
     ])
   })
 })
