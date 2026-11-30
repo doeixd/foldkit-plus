@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer, Option, Semaphore, type Scope } from 'effect'
+import { Clock, Context, Data, Effect, Fiber, Layer, Option, Semaphore, type Scope } from 'effect'
 import type { Solver as Z3Solver } from 'z3-solver'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -25,6 +25,13 @@ const FP_TIMEOUT_MS = 2_000
 /** What is left of a budget of `budgetMs` that began at `startedAt`; zero or less means it is spent. */
 export const remainingBudget = (budgetMs: number, startedAt: number, now: number): number =>
   budgetMs - (now - startedAt)
+
+// Z3's own timeout ends a fifth (at most a second) before the caller's bound, so Z3 usually stops
+// by itself and reports why; the bound is for when it does not. Z3 overran a 10% margin of half
+// a second under a loaded test run.
+const Z3_MARGIN_MS = 1_000
+const z3Timeout = (leftMs: number): number =>
+  Math.max(1, Math.round(leftMs - Math.min(Z3_MARGIN_MS, leftMs / 5)))
 
 const budgetReason = (ms: number, capped: boolean): string =>
   `z3 gave up after ${ms}ms${capped ? ' (the most it spends on a floating-point field)' : ''}`
@@ -62,6 +69,7 @@ export interface SolverProblem {
   readonly given: ReadonlyArray<Node.Node>
   /** The search is for an environment where one of these does not hold. */
   readonly goals: ReadonlyArray<Node.Node>
+  /** How long the caller waits, from the call: a backend answers within it (the built-in one answers `Undecided` when it passes). */
   readonly timeoutMs: number
 }
 
@@ -80,18 +88,29 @@ const undecided = (
   detail: string,
 ): SolverAnswer => SolverAnswer.Undecided({ reason, obligation: Option.some({ kind, detail }) })
 
+/** When a solve began (before it waited for the gate), the clock it reads, and where it leaves a counterexample it found before its last ask. */
+interface Session {
+  readonly startedAt: number
+  readonly now: () => number
+  readonly found: (answer: SolverAnswer) => void
+}
+
 const solve = async (
   z3: Z3,
   solver: Z3Solver<'metakit'>,
   problem: SolverProblem,
   signal: AbortSignal,
+  session: Session,
 ): Promise<SolverAnswer> => {
+  const { now } = session
   const shape = shapeOf(problem.slices)
   const hasFp = [...shape.paths.values()].some(info => info.sort === 'real' && info.finite)
-  const effectiveTimeout = hasFp ? Math.min(problem.timeoutMs, FP_TIMEOUT_MS) : problem.timeoutMs
-  const capped = effectiveTimeout < problem.timeoutMs
-  const startedAt = Date.now()
-  solver.set('timeout', effectiveTimeout)
+  // Every ask gets what the caller's budget has left after the gate and the asks before it.
+  const capped =
+    hasFp && FP_TIMEOUT_MS < remainingBudget(problem.timeoutMs, session.startedAt, now())
+  const effectiveTimeout = capped ? FP_TIMEOUT_MS : problem.timeoutMs
+  const startedAt = capped ? now() : session.startedAt
+  solver.set('timeout', z3Timeout(remainingBudget(effectiveTimeout, startedAt, now())))
   const lowered = lowering(z3, solver, shape)
   const { lower, holds, fails, opaque, nanReads } = lowered
 
@@ -112,9 +131,9 @@ const solve = async (
   // A witness holds no text with a NUL where one without exists: the replay writes none.
   const nul = lowered.nulFlags()
   if (status === 'sat' && nul.length > 0) {
-    const left = remainingBudget(effectiveTimeout, startedAt, Date.now())
+    const left = remainingBudget(effectiveTimeout, startedAt, now())
     if (left <= 0) return undecided(budgetReason(effectiveTimeout, capped), 'budget', 'timeout')
-    solver.set('timeout', left)
+    solver.set('timeout', z3Timeout(left))
     solver.add(z3.And(...nul.map(flag => z3.Not(flag))))
     status = await solver.check()
     signal.throwIfAborted()
@@ -157,14 +176,15 @@ const solve = async (
     }
   }
   const any = read()
+  session.found(any)
   // A goal the model leaves refused or null is a counterexample evaluation refuses too, so its
   // replay fails (an Int pushed past the safe range). Ask for one where a goal is false; the
-  // first stands where there is none.
-  const left = remainingBudget(effectiveTimeout, startedAt, Date.now())
+  // first stands where there is none, or when the bound passes during the ask.
+  const left = remainingBudget(effectiveTimeout, startedAt, now())
   if (left <= 0) return any
   solver.push()
   try {
-    solver.set('timeout', left)
+    solver.set('timeout', z3Timeout(left))
     solver.add(z3.Or(...goals.map(fails)))
     const decided = await solver.check()
     signal.throwIfAborted()
@@ -183,6 +203,9 @@ export interface SolverBackend {
   ) => Effect.Effect<SolverAnswer, SolverUnavailableError, Scope.Scope>
 }
 
+const timedOut = (timeoutMs: number): SolverAnswer =>
+  undecided(`no answer within the ${timeoutMs}ms timeout`, 'budget', 'timeout')
+
 // z3-solver serializes WASM checks internally. Keep calls out of that queue so
 // an interrupted caller either cancels its own active context or never starts.
 const z3Gate = Semaphore.makeUnsafe(1) // state: the gate of the instance this copy's init() made; nothing a caller writes or names, so nothing collides; another copy gates its own instance and the two never meet
@@ -190,40 +213,70 @@ const z3Backend: SolverBackend = {
   name: 'z3',
   encoding: 'metakit-smt-v1',
   solve: problem =>
-    z3Gate.withPermit(
-      Effect.gen(function* () {
-        const z3 = yield* loadZ3
-        let running: Promise<SolverAnswer> | undefined
-        return yield* Effect.tryPromise({
-          try: signal => {
-            const solver = new z3.Solver()
-            let retry: ReturnType<typeof setInterval> | undefined
-            const interrupt = () => {
-              z3.interrupt()
-              // A cold WASM worker can enter check after the first interrupt.
-              retry = setInterval(() => z3.interrupt(), 25)
-            }
-            signal.addEventListener('abort', interrupt, { once: true })
-            running = solve(z3, solver, problem, signal).finally(() => {
-              signal.removeEventListener('abort', interrupt)
-              clearInterval(retry)
-              solver.release()
-            })
-            return running
-          },
-          // Loading z3 is the only failure that means "not installed"; a throw while solving is a bug and dies.
-          catch: cause => cause,
-        }).pipe(
-          Effect.orDie,
-          Effect.ensuring(
-            Effect.promise(async () => {
-              // Do not let the next context start until the interrupted call has returned.
-              await running?.catch(() => undefined)
-            }),
-          ),
-        )
-      }),
-    ),
+    Effect.gen(function* () {
+      const clock = yield* Clock.Clock
+      const now = () => clock.currentTimeMillisUnsafe()
+      let found: Option.Option<SolverAnswer> = Option.none()
+      const session: Session = {
+        startedAt: now(),
+        now,
+        found: answer => {
+          found = Option.some(answer)
+        },
+      }
+      // The session runs on a fiber of its own, so the caller can answer at its bound while the
+      // session keeps the permit until its native call returns: a check runs on a WASM thread,
+      // a Z3 context is not safe to use from two threads, and so the next solve may not lower
+      // or ask on the shared context before it. Z3 does not always stop at its timeout or at the
+      // first interrupt (a long tactic, a cold worker), so that can be after the bound; the
+      // interrupt is retried until the call returns, and what it returns goes to no one.
+      const owned = yield* Effect.forkDetach(
+        z3Gate.withPermit(
+          Effect.gen(function* () {
+            const z3 = yield* loadZ3
+            let running: Promise<SolverAnswer> | undefined
+            return yield* Effect.tryPromise({
+              try: signal => {
+                const solver = new z3.Solver()
+                let retry: ReturnType<typeof setInterval> | undefined
+                const interrupt = () => {
+                  z3.interrupt()
+                  // A cold WASM worker can enter check after the first interrupt.
+                  retry = setInterval(() => z3.interrupt(), 25)
+                }
+                signal.addEventListener('abort', interrupt, { once: true })
+                running = solve(z3, solver, problem, signal, session).finally(() => {
+                  signal.removeEventListener('abort', interrupt)
+                  clearInterval(retry)
+                  solver.release()
+                })
+                return running
+              },
+              // Loading z3 is the only failure that means "not installed"; a throw while solving is a bug and dies.
+              catch: cause => cause,
+            }).pipe(
+              Effect.orDie,
+              Effect.ensuring(
+                Effect.promise(async () => {
+                  // Do not let the next context start until the interrupted call has returned.
+                  await running?.catch(() => undefined)
+                }),
+              ),
+            )
+          }),
+        ),
+      )
+      // The bound starts before the gate, so a wait for another solve's turn counts against it.
+      return yield* Fiber.join(owned).pipe(
+        Effect.timeoutOrElse({
+          duration: problem.timeoutMs,
+          // A counterexample read before the last ask still stands.
+          orElse: () => Effect.succeed(Option.getOrElse(found, () => timedOut(problem.timeoutMs))),
+        }),
+        // Stop the session without waiting for it: a timed-out or interrupted caller returns now.
+        Effect.ensuring(Effect.forkDetach(Fiber.interrupt(owned))),
+      )
+    }),
 }
 
 /** The solver used for escalation. Supply another backend with `Layer.succeed`. */

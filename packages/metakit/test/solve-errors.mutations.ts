@@ -7,9 +7,9 @@ export default [
     edits: [
       {
         file,
-        find: '          catch: cause => cause,\n        }).pipe(\n          Effect.orDie,',
+        find: '              catch: cause => cause,\n            }).pipe(\n              Effect.orDie,',
         replace:
-          '          catch: cause => new SolverUnavailableError({ cause }),\n        }).pipe(',
+          '              catch: cause => new SolverUnavailableError({ cause }),\n            }).pipe(',
       },
     ],
     tests,

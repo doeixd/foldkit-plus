@@ -81,9 +81,10 @@ it('interrupts a late-starting native check and releases it before the next proo
       const next = yield* Effect.forkChild(proof)
       yield* Fiber.interrupt(cancelled)
       expect(Exit.hasInterrupts(yield* Fiber.await(cancelled))).toBe(true)
+      // The cancelled caller returns at once; its native call keeps the permit until it returns.
+      expect(Verdict.isTrue(yield* Fiber.join(next))).toBe(true)
       expect(fixture.reason).toBe('interrupted')
       expect(fixture.released).toBe(true)
-      expect(Verdict.isTrue(yield* Fiber.join(next))).toBe(true)
     }),
   )
 })

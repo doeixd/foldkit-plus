@@ -120,7 +120,7 @@ export default [
   mutation(
     'the solver runs past its time',
     proveSolve,
-    "solver.set('timeout', effectiveTimeout)",
+    "solver.set('timeout', z3Timeout(remainingBudget(effectiveTimeout, startedAt, now())))",
     "solver.set('timeout', 600_000)",
     proveTests,
   ),

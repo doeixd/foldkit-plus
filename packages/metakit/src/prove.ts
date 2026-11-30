@@ -40,9 +40,10 @@ export type { WitnessReport } from './prove/witness.js'
 
 export interface ProveOptions {
   /**
-   * How long the solver may spend on one proof, in milliseconds. Default
-   * 10,000. A check over a floating-point (finite real) field stops at 2 s
-   * whatever this is.
+   * How long one proof waits for the solver, in milliseconds, a wait for
+   * another proof's turn included; when it passes the answer is `Unknown`.
+   * Default 10,000. A check over a floating-point (finite real) field stops
+   * at 2 s whatever this is.
    */
   readonly timeoutMs?: number
 }
