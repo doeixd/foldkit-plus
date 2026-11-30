@@ -36,7 +36,7 @@ let loadedZ3: Option.Option<Promise<Z3>> = Option.none() // state: the memo of o
 /**
  * Load the backend once, with the one context every solve shares. z3-solver cannot free a context
  * on demand (only a garbage collection that does not come in time does), and about 200 of them
- * exhausted Z3's memory (#695), so a solve takes a fresh Solver and releases it. The gate below
+ * exhausted Z3's memory, so a solve takes a fresh Solver and releases it. The gate below
  * runs one solve at a time, so an interrupt reaches only the solve that holds it.
  */
 const loadZ3: Effect.Effect<Z3, SolverUnavailableError> = Effect.tryPromise({
