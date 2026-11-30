@@ -42,23 +42,23 @@ type Textual = Expr.Expr<Env, string>
 type Predicate = Expr.Expr<Env, boolean>
 
 /** A Schema of one field, named for a diagnostic. */
-interface Choice<A> {
+export interface Choice<A> {
   readonly label: string
   readonly schema: Schema.Codec<A>
 }
 
-const choice = <A>(label: string, schema: Schema.Codec<A>): Choice<A> => ({ label, schema })
+export const choice = <A>(label: string, schema: Schema.Codec<A>): Choice<A> => ({ label, schema })
 
 const MAX = Number.MAX_SAFE_INTEGER
 const Even = Schema.makeFilter((n: number) => n % 2 === 0, { expected: 'an even number' })
 const NotZero = Schema.makeFilter((u: string | number) => u !== 0, { expected: 'not zero' })
 const Ordered = Schema.makeFilter((r: Range) => r.lo <= r.hi, { expected: 'lo at most hi' })
 const NotThree = Schema.makeFilter((s: State) => s.n0 !== 3, { expected: 'n0 is not 3' })
-const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))
+export const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))
 const Long = Schema.String.check(Schema.isMinLength(3))
 const Short = Schema.String.check(Schema.isMaxLength(2))
 
-const numberSchemas: ReadonlyArray<Choice<number>> = [
+export const numberSchemas: ReadonlyArray<Choice<number>> = [
   choice('Int', Schema.Int),
   choice('Int 0..10', Small),
   choice('Finite', Schema.Finite),
@@ -70,7 +70,7 @@ const numberSchemas: ReadonlyArray<Choice<number>> = [
   choice('Union(Int 0..10, Finite)', Schema.Union([Small, Schema.Finite])),
 ]
 
-const textSchemas: ReadonlyArray<Choice<string>> = [
+export const textSchemas: ReadonlyArray<Choice<string>> = [
   choice('String', Schema.String),
   choice('String minLength 3', Long),
   choice('Union(minLength 3, String)', Schema.Union([Long, Schema.String])),
@@ -83,7 +83,7 @@ const mixSchemas: ReadonlyArray<Choice<number | string>> = [
   choice('Union(String, Finite)', Schema.Union([Schema.String, Schema.Finite])),
 ]
 
-const nullableSchemas: ReadonlyArray<Choice<number | null>> = [
+export const nullableSchemas: ReadonlyArray<Choice<number | null>> = [
   choice('NullOr(Int)', Schema.NullOr(Schema.Int)),
   choice('NullOr(Finite)', Schema.NullOr(Schema.Finite)),
   choice('NullOr(Int 0..10)', Schema.NullOr(Small)),
@@ -110,8 +110,8 @@ const inputSchemas: ReadonlyArray<Choice<number>> = [
 
 /** The values a field of each type is drawn from; each is kept only where its Schema admits it. */
 const numbers = [0, -0, 1, -1, 2, 3, 6, 7, 10, 11, -7, 0.5, -2.25, 1e200, MAX, -MAX]
-const awkwardNumbers = [...numbers, NaN, Infinity, -Infinity]
-const texts = ['', 'a', 'ab', 'abc', 'abcd', ' ab ', 'a\u0000b', '🚀🚀']
+export const awkwardNumbers = [...numbers, NaN, Infinity, -Infinity]
+export const texts = ['', 'a', 'ab', 'abc', 'abcd', ' ab ', 'a\u0000b', '🚀🚀']
 const ranges: ReadonlyArray<Range> = [
   { lo: 0, hi: 0 },
   { lo: 1, hi: 5 },
@@ -129,13 +129,13 @@ const seeded = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
-const randomOf = (seed: number) => {
+export const randomOf = (seed: number) => {
   const random = seeded(seed)
   const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
   return { random, pick }
 }
 
-type Random = ReturnType<typeof randomOf>
+export type Random = ReturnType<typeof randomOf>
 
 /** The Schema each field of the state was given. */
 export interface StateSchemas {
@@ -300,8 +300,10 @@ const drawSchemas = ({ random, pick }: Random): StateSchemas => ({
 })
 
 /** The values of a pool `schema` admits. */
-const admitted = <A>(schema: Schema.Codec<A>, pool: ReadonlyArray<unknown>): ReadonlyArray<A> =>
-  pool.filter(Schema.is(schema))
+export const admitted = <A>(
+  schema: Schema.Codec<A>,
+  pool: ReadonlyArray<unknown>,
+): ReadonlyArray<A> => pool.filter(Schema.is(schema))
 
 /**
  * States the state Schema admits: for each field, one state per value of
