@@ -81,20 +81,20 @@ const ceilings: Record<string, number> = {
   '.': 52900,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   './abstract': 46900,
-  // 31,229 bytes measured on 2026-11-29.
-  './domain': 32200,
+  // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
+  './domain': 32600,
   // 16,133 bytes measured on 2026-11-29.
   './aggregates': 16700,
-  // 41,701 bytes measured on 2026-11-29.
-  './aggregates/sql': 43000,
+  // 43,439 bytes measured on 2026-11-30 (was 41,701: cbf02f3c4 and f8e0e031a, the SQL conformance fixes and Postgres parameter casts, #694).
+  './aggregates/sql': 43800,
   // 40,295 bytes measured on 2026-11-29.
   './artifact': 41600,
-  // 43,231 bytes measured on 2026-11-29.
-  './drizzle': 44600,
+  // 45,149 bytes measured on 2026-11-30 (was 43,231: cbf02f3c4 and f8e0e031a, #694).
+  './drizzle': 45500,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
-  // 41,146 bytes measured on 2026-11-29.
-  './machine': 42400,
+  // 42,742 bytes measured on 2026-11-30 (was 41,146: 082875b00, Machine.make takes a checked start and Machine.startsOf).
+  './machine': 43100,
   // 28,039 bytes measured on 2026-11-29.
   './inspect': 28900,
   // 48,302 bytes measured on 2026-11-29.
@@ -129,8 +129,8 @@ const ceilings: Record<string, number> = {
   './temporal': 29400,
   // 37,910 bytes measured on 2026-11-29.
   './tooling': 39100,
-  // 44,641 bytes measured on 2026-11-30 (was 43,291: Sql.toValue and the time operations' fraction refusal).
-  './sql': 44900,
+  // 45,401 bytes measured on 2026-11-30 (was 44,641: cbf02f3c4 and f8e0e031a, #694).
+  './sql': 45700,
   // 63,996 bytes measured on 2026-11-29.
   './prove': 66000,
   // 109,112 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
