@@ -183,8 +183,8 @@ export default [
   mutation(
     'SQL counts a null array as empty',
     '../src/sqlOperators.ts',
-    'a => q`(${arrayLength(ctx.dialect)}(${a}) = 0)`',
-    'a => q`(COALESCE(${arrayLength(ctx.dialect)}(${a}), 0) = 0)`',
+    'a => q`(${arrayLength(ctx.dialect, a)} = 0)`',
+    'a => q`(COALESCE(${arrayLength(ctx.dialect, a)}, 0) = 0)`',
     parityTests,
   ),
   mutation(
