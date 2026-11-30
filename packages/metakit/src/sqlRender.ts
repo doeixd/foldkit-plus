@@ -8,6 +8,7 @@ import { Option, Result } from 'effect'
 import * as Path from './path.js'
 import type { Relation } from './relation.js'
 import { SqlUnsupportedError, type RelatedFold, type SqlDialect } from './sqlLowering.js'
+import type { ParameterCast } from './sqlPieces.js'
 
 const unsupported = (reason: string): Result.Result<never, SqlUnsupportedError> =>
   Result.fail(new SqlUnsupportedError({ reason }))
@@ -53,31 +54,36 @@ export const inlineLiteral = (value: unknown): Result.Result<string, SqlUnsuppor
   return unsupported(`cannot inline a literal of type ${typeof value}`)
 }
 
-const postgresType = (value: unknown): Option.Option<string> => {
+const fitsInt4 = (value: number): boolean => value >= -(2 ** 31) && value < 2 ** 31
+
+const postgresType = (value: unknown, cast: ParameterCast): Option.Option<string> => {
   if (typeof value === 'boolean') return Option.some('boolean')
   if (typeof value === 'string') return Option.some('text')
   if (typeof value === 'number') {
-    return Option.some(Number.isInteger(value) ? 'bigint' : 'double precision')
+    if (!Number.isInteger(value)) return Option.some('double precision')
+    return Option.some(cast === 'argument' && fitsInt4(value) ? 'integer' : 'bigint')
   }
   if (!Array.isArray(value)) return Option.none()
   const types = new Set(
-    value.filter(each => each !== null).map(each => Option.getOrElse(postgresType(each), () => '')),
+    value
+      .filter(each => each !== null)
+      .map(each => Option.getOrElse(postgresType(each, cast), () => '')),
   )
   const [only] = types
   return types.size === 1 && only !== '' ? Option.some(`${only}[]`) : Option.none()
 }
 
 /**
- * The cast a bound parameter is written with where `cast` is set (no column of
- * its call types it), from its value's kind; SQLite needs none.
+ * The cast a bound parameter is written with where `cast` is set (nothing beside
+ * it types it), from its value's kind; SQLite needs none.
  */
 export const parameterCast = (
   value: unknown,
-  cast: boolean | undefined,
+  cast: ParameterCast | undefined,
   dialect: SqlDialect,
 ): string =>
-  dialect === 'postgres' && cast === true
-    ? Option.match(postgresType(value), { onNone: () => '', onSome: type => `::${type}` })
+  dialect === 'postgres' && cast !== undefined
+    ? Option.match(postgresType(value, cast), { onNone: () => '', onSome: type => `::${type}` })
     : ''
 
 /**

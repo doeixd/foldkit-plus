@@ -843,6 +843,13 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
     returns: Schema.Boolean,
     nulls: 'own',
   })
+  // Postgres's `left` takes an `integer` and has no `bigint` form.
+  const leftOf = Operation.define({
+    id: 'mix.leftOf',
+    version: 1,
+    args: [Schema.String, Schema.Int],
+    returns: Schema.String,
+  })
   const { piece } = OperationSql
   // One text for both dialects; `isBlank` and `bothSet` are written without
   // parentheses, so the call's own keep an `OR` from binding to what is beside it.
@@ -867,6 +874,10 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
       postgres: (a, b) => piece`${a} IS NOT NULL AND ${b} IS NOT NULL`,
       sqlite: (a, b) => piece`${a} IS NOT NULL AND ${b} IS NOT NULL`,
     }),
+    OperationSql.lowering(leftOf, {
+      postgres: (x, n) => piece`left(${x}, ${n})`,
+      sqlite: (x, n) => piece`substr(${x}, 1, ${n})`,
+    }),
   )
   const implementations = Operation.implementations(
     'memory',
@@ -875,6 +886,7 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
     Operation.implement(orEmpty, text => text ?? ''),
     Operation.implement(isBlank, text => text === null || text === ''),
     Operation.implement(bothSet, (n, b) => n !== null && b !== null),
+    Operation.implement(leftOf, (text, n) => Array.from(text).slice(0, n).join('')),
   )
 
   const random = seeded(20261240)
@@ -1322,6 +1334,8 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
     ['bothSet(3, maybe)', bothSet(3, s.maybe)],
     ["isBlank('')", isBlank('')],
     ["Str.lt(initial('b'), name)", Str.lt(initial('b'), s.name)],
+    // A literal integer is cast `integer` beside a column, which `left` resolves.
+    ["Str.lt(leftOf(name, 2), 'b')", Str.lt(leftOf(s.name, 2), 'b')],
   ] as const)('postgres types a literal argument of a custom call: %s', async (_, value) => {
     await reset('postgres')
     const lowered = Result.getOrThrow(

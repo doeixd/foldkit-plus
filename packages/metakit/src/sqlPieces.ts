@@ -14,9 +14,9 @@ export type SqlPiece = Data.TaggedEnum<{
   Text: { readonly text: string }
   /**
    * A value the reader binds as a parameter or inlines; never null. `cast` is set
-   * where no column of its call gives Postgres the parameter's type.
+   * where Postgres cannot type the parameter from what it meets (`ParameterCast`).
    */
-  Value: { readonly value: unknown; readonly cast?: boolean }
+  Value: { readonly value: unknown; readonly cast?: ParameterCast }
   /** A column, by its path under the row. */
   Column: { readonly segments: ReadonlyArray<string> }
   /** A call of a foreign operation over its lowered arguments, which the renderer's own table writes. */
@@ -55,6 +55,17 @@ const relatedFolds: ReadonlySet<string> = new Set<RelatedFold>([
 ])
 
 export const isRelatedFold = (fold: Node.RowsFold): fold is RelatedFold => relatedFolds.has(fold)
+
+/**
+ * How a parameter's cast types an integer on Postgres:
+ * - `'operand'`: an operand of SQL's own operators, cast `bigint`, so
+ *   arithmetic over literals keeps 64 bits.
+ * - `'argument'`: a literal argument of a custom operation's lowering, cast
+ *   `integer` while it fits 32 bits, which every function taking an integer
+ *   resolves (`left(text, integer)` has no `bigint` form) and which Postgres
+ *   widens where a `bigint` is taken.
+ */
+export type ParameterCast = 'operand' | 'argument'
 
 export const SqlPiece = Data.taggedEnum<SqlPiece>()
 
@@ -97,9 +108,22 @@ const castValues = (sql: Sql): Sql =>
       Column: each => each,
       Each: each => each,
       Rows: each => each,
-      Value: ({ value }) => SqlPiece.Value({ value, cast: true }),
+      Value: ({ value, cast }) => SqlPiece.Value({ value, cast: cast ?? 'operand' }),
       Foreign: ({ op, args }) => SqlPiece.Foreign({ op, args: args.map(castValues) }),
     }),
+  )
+
+/**
+ * A custom call's literal argument, its scalar value marked for a cast: the
+ * lowering may only test it (`$1 IS NULL`), which leaves Postgres no type for
+ * it even beside a column. It stays one `Value` piece, so a renderer that
+ * types an argument by the operation's declared input still finds it.
+ */
+export const markArgument = (sql: Sql): Sql =>
+  sql.map(piece =>
+    SqlPiece.$is('Value')(piece) && !Array.isArray(piece.value)
+      ? SqlPiece.Value({ value: piece.value, cast: 'argument' })
+      : piece,
   )
 
 /**

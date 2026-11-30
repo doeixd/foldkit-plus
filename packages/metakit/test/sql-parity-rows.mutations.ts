@@ -126,8 +126,20 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'lowered.push(typedArm(inner.dialect, arg, each.success))',
+        find: "lowered.push(Node.$is('Lit')(arg) ? markArgument(each.success) : each.success)",
         replace: 'lowered.push(each.success)',
+      },
+    ],
+    tests,
+  },
+  {
+    // `left(text, bigint)` does not exist on Postgres.
+    name: "a custom call's literal integer argument is cast bigint",
+    edits: [
+      {
+        file: '../src/sqlPieces.ts',
+        find: "SqlPiece.Value({ value: piece.value, cast: 'argument' })",
+        replace: "SqlPiece.Value({ value: piece.value, cast: 'operand' })",
       },
     ],
     tests,

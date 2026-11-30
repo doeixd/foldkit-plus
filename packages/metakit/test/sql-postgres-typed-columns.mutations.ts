@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/sqlRender.ts',
-        find: "dialect === 'postgres' && cast === true",
+        find: "dialect === 'postgres' && cast !== undefined",
         replace: "dialect === 'postgres'",
       },
     ],
