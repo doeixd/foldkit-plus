@@ -9,7 +9,7 @@
  * which every failure names.
  */
 import { inspect } from 'node:util'
-import { Result } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Transition, Verdict } from '@doeixd/metakit'
 import * as Pairs from '@doeixd/metakit/pairs'
@@ -148,3 +148,102 @@ describe('pair conformance', { timeout: 60_000 }, () => {
     expect(runs).toBeGreaterThan(trues * 4)
   })
 })
+
+// A list keyed by an Option field, with several elements sharing a key. Its own seed, so the draws above stay as they were.
+describe('pair conformance over a list keyed by an Option field', { timeout: 60_000 }, () => {
+  const listSeed = 20261205
+  const lists = 300
+  const Row = Schema.Struct({ k: Schema.Option(Schema.String), v: Schema.Int })
+  const Model = Schema.Struct({ rows: Schema.Array(Row) })
+  const Choice = Schema.Struct({ k: Schema.String, to: Schema.Int })
+  type Rows = typeof Model.Type
+  type Choice = typeof Choice.Type
+
+  const arm = (
+    write: (
+      paths: Transition.TransitionPaths<Rows, Choice, {}>,
+    ) => Transition.WriteEquation<Rows, Choice, unknown>,
+  ) =>
+    Transition.make({
+      state: Model,
+      input: Choice,
+      apply: paths => [write(paths)],
+    })
+  const arms = (random: ReturnType<typeof randomOf>) => {
+    const constant = random.pick([0, 1, 7])
+    return {
+      move: arm(({ state, input }) =>
+        Transition.move(state.rows, input.k, input.to, { key: e => e.k }),
+      ),
+      patch: arm(({ state, input }) =>
+        Transition.patch(state.rows, input.k, () => ({ v: constant }), { key: e => e.k }),
+      ),
+      remove: arm(({ state, input }) => Transition.remove(state.rows, input.k, { key: e => e.k })),
+      append: arm(({ state, input }) => Transition.append(state.rows, { k: input.k, v: input.to })),
+    }
+  }
+
+  it(`holds Pairs.commutes and Pairs.idempotent to the reference (seed ${listSeed}, ${lists} lists)`, () => {
+    const random = randomOf(listSeed)
+    const keys = ['a', 'b', 'c']
+    const failures: Array<string> = []
+    let moved = 0
+    for (let n = 0; n < lists; n++) {
+      const made = arms(random)
+      const state: Rows = {
+        rows: Array.from({ length: random.pick([0, 1, 2, 3, 5]) }, (_, v) => ({
+          k: random.random() < 0.2 ? Option.none() : Option.some(random.pick(keys)),
+          v,
+        })),
+      }
+      const inputs: Array<Choice> = keys.map(k => ({ k, to: random.pick([-1, 0, 1, 2, 9]) }))
+      const names = Object.keys(made) as Array<keyof typeof made>
+      for (const a of names) {
+        const idempotent = Verdict.isTrue(Pairs.idempotent(made[a]))
+        for (const input of inputs) {
+          const once = Transition.step(made[a], state, input)
+          if (Result.isFailure(once)) continue
+          if (a === 'move' && !sameValue(once.success.state, state)) moved++
+          if (!idempotent) continue
+          const twice = Transition.step(made[a], once.success.state, input)
+          if (Result.isFailure(twice) || !sameValue(twice.success.state, once.success.state)) {
+            failures.push(
+              `${a} True for idempotent, yet twice differs from ${show(state)} with ${show(input)}`,
+            )
+          }
+        }
+        for (const b of names) {
+          if (!Verdict.isTrue(Pairs.commutes(made[a], made[b]))) continue
+          for (const ia of inputs) {
+            for (const ib of inputs) {
+              const forward = outcomeOf(made[a], made[b], state, ia, ib)
+              const backward = outcomeOf(made[b], made[a], state, ib, ia)
+              if (!sameValue(forward, backward)) {
+                failures.push(
+                  `${a}/${b} True, yet from ${show(state)} with ${show(ia)} and ${show(ib)}: ${show(forward)} against ${show(backward)}`,
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(failures, report('Pairs over an Option-keyed list', failures)).toEqual([])
+    // The sweep shows something only where move changed a list.
+    expect(moved).toBeGreaterThan(lists / 4)
+  })
+})
+
+/** What `first` then `second` leave from `state`, a refused step counted as one that changed nothing. */
+const outcomeOf = <S, I>(
+  first: Transition.Transition<S, I, never, {}>,
+  second: Transition.Transition<S, I, never, {}>,
+  state: S,
+  inputFirst: I,
+  inputSecond: I,
+) => {
+  const one = Transition.step(first, state, inputFirst)
+  const mid = Result.isSuccess(one) ? one.success.state : state
+  const two = Transition.step(second, mid, inputSecond)
+  return Result.isSuccess(two) ? two.success.state : mid
+}

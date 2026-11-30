@@ -310,6 +310,20 @@ const propertyAsts = (ast: Option.Option<SchemaAST.AST>): ReadonlyMap<string, Sc
   return map
 }
 
+/** The names of the fields the Schema `ast` declares, where it is one struct (or an `Option` or nullable of one); none where it is not known to be. */
+export const declaredFields = (
+  ast: Option.Option<SchemaAST.AST>,
+): Option.Option<ReadonlySet<string>> =>
+  Option.map(
+    Option.flatMap(ast, structOf),
+    struct =>
+      new Set(
+        struct.propertySignatures.flatMap(prop =>
+          typeof prop.name === 'string' ? [prop.name] : [],
+        ),
+      ),
+  )
+
 /** What evaluation reads of a held value: an `Option`'s value, or null for none. */
 export const readable = (value: unknown): unknown =>
   Option.isOption(value) ? Option.getOrNull(value) : value

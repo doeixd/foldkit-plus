@@ -5,7 +5,7 @@
  * name is read off the path's one segment; the selector's type holds it too
  * (`Path.Field`).
  */
-import type { Option, SchemaAST } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import * as Node from './node.js'
 import * as Path from './path.js'
 
@@ -14,6 +14,7 @@ const selected = (
   select: (each: never) => unknown,
   name: string,
   composite: boolean,
+  declaredOnly = false,
 ): string | ReadonlyArray<string> => {
   const binder = Node.binder()
   let open = true
@@ -32,6 +33,13 @@ const selected = (
       throw new Error(
         `[metakit] ${name}: a key selector returns one field of the element it is handed${composite ? ', or a non-empty tuple of them' : ''}, as each => each.id`,
       )
+    }
+    const declared = Path.declaredFields(element)
+    if (declaredOnly && Option.isSome(declared)) {
+      const missing = (names as ReadonlyArray<string>).find(field => !declared.value.has(field))
+      if (missing !== undefined) {
+        throw new Error(`[metakit] ${name}: the element has no field "${missing}"`)
+      }
     }
     if (new Set(names).size !== names.length) {
       throw new Error(
@@ -59,3 +67,10 @@ export const fieldsOf = (
   select: (each: never) => unknown,
   name: string,
 ): string | ReadonlyArray<string> => selected(element, select, name, true)
+
+/** `fieldOf`, refusing a field the element's Schema does not declare, where that Schema is known: a write keyed by it would match nothing. */
+export const declaredFieldOf = (
+  element: Option.Option<SchemaAST.AST>,
+  select: (each: never) => unknown,
+  name: string,
+): string => selected(element, select, name, false, true) as string

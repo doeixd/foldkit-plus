@@ -9,7 +9,7 @@
  * keeps the state's identity.
  */
 import { Option, SchemaAST } from 'effect'
-import { fieldOf } from './fieldSelector.js'
+import { declaredFieldOf } from './fieldSelector.js'
 import * as Node from './node.js'
 import {
   appendOp,
@@ -93,11 +93,13 @@ const write = <State, Input, E, Supplied>(
 type KeyOption<E, K extends keyof E & string> = { readonly key: Path.Selector<NoInfer<E>, K> }
 
 type AnyKeyOption = { readonly key?: (each: never) => unknown }
+/** A key field as a path reads it: an `Option` is its value or null. Spread over a union, since a key written before its selector is typed by every field the selector could pick. */
+type HeldKey<A> = A extends Option.Option<infer Value> ? Value | null : A
 
-/** The value a keyed write compares field `K` of each element with. */
+/** The value a keyed write compares field `K` of each element with: a field held as an `Option` is compared by its value, as a path reads it. */
 type KeyValue<State, Input, Supplied, E, K extends keyof E> = ExprInput<
   TransitionEnv<State, Input, Supplied>,
-  NoInfer<E[K]>
+  NoInfer<[K] extends [never] ? never : HeldKey<E[K]>>
 >
 
 /** The name of the key field `options` selects of the list's element: `id` where it selects none. */
@@ -105,7 +107,9 @@ type KeyValue<State, Input, Supplied, E, K extends keyof E> = ExprInput<
 const eachField = (each: Each<unknown>, key: string): Each<unknown> => Reflect.get(each, key)
 
 const keyName = (list: Node.Node, options: AnyKeyOption | undefined, name: string): string =>
-  options?.key === undefined ? 'id' : fieldOf(elementAst(list), options.key, `Transition.${name}`)
+  options?.key === undefined
+    ? 'id'
+    : declaredFieldOf(elementAst(list), options.key, `Transition.${name}`)
 
 /** The path of the key field of the element `binder` holds. */
 const keyOf = (binder: Node.Binder, key: string): Node.Node =>
@@ -353,9 +357,10 @@ export const exclude = <State, Input, E extends number | string, Supplied = NoSu
   write(list, 'exclude', Node.Call({ op: excludeOp, args: [list.node, toNode(value)] }))
 
 /**
- * The list with the element whose key is `value` moved to `toIndex` (clamped
- * to `[0, length - 1]`). Commutes with nothing; idempotent (moving an element
- * already at `toIndex` or absent keeps the list's identity).
+ * The list with every element whose key is `value` moved, as one block in
+ * their order, to `toIndex` of the list without them (clamped to
+ * `[0, length of that list]`). Commutes with nothing; idempotent (a block
+ * already at `toIndex`, or no match, keeps the list's identity).
  */
 export function move<State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,

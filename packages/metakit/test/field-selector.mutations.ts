@@ -34,8 +34,8 @@ export default [
   mutation(
     'a list write keys by id whatever it selects',
     '../src/transitionLists.ts',
-    "options?.key === undefined ? 'id' :",
-    "options?.key !== undefined ? 'id' :",
+    "options?.key === undefined\n    ? 'id'",
+    "options?.key !== undefined\n    ? 'id'",
   ),
   mutation(
     'a foreign key and a parent key of different lengths pass',

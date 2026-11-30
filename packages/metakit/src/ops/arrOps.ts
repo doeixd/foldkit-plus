@@ -6,6 +6,7 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { readable } from '../path.js'
 import { byCodePoint, wellFormed } from './str.js'
 
 export const countOp: Node.Op<'arr.count'> = {
@@ -125,7 +126,7 @@ const compare = (
 ): number | Node.Refusal => {
   if (typeof a === 'number' && typeof b === 'number') return Math.sign(a - b)
   if (typeof a === 'string' && typeof b === 'string') return byCodePoint(a, b)
-  return Node.illTyped(id, `a ${typeof b} in a set of ${typeof b}s`, a)
+  return Node.illTyped(id, `a ${typeof a} in a set of ${typeof a}s`, b)
 }
 
 /**
@@ -196,10 +197,11 @@ export const includeOp: Node.Op<'arr.include'> = /* @__PURE__ */ setOp('arr.incl
 export const excludeOp: Node.Op<'arr.exclude'> = /* @__PURE__ */ setOp('arr.exclude')
 
 /**
- * `arr.move(list, keyField, keyValue, toIndex)`: move the first element whose
- * `elem[keyField]` equals `keyValue` to `toIndex` (clamped to `[0, list.length - 1]`).
- * Returns `list` unchanged (preserving identity) when no element matches or it
- * is already at the target index, so `move` is idempotent.
+ * `arr.move(list, keyField, keyValue, toIndex)`: move every element whose
+ * `elem[keyField]` equals `keyValue` (an `Option` field reads as its value) as
+ * one block, in their order, to `toIndex` of the list without them (clamped to
+ * `[0, rest.length]`). Returns `list` unchanged (preserving identity) when no
+ * element matches or the block is already there, so `move` is idempotent.
  */
 export const moveOp: Node.Op<'arr.move'> = {
   id: 'arr.move',
@@ -242,8 +244,9 @@ export const moveOp: Node.Op<'arr.move'> = {
         rest.push(item)
         continue
       }
+      // As a path reads it, so `patch` and `insert` match the same elements: an `Option` is its value or null.
       const candidate = Object.hasOwn(item, keyField)
-        ? (item as Record<string, unknown>)[keyField]
+        ? readable((item as Record<string, unknown>)[keyField])
         : undefined
       if (typeof candidate === 'string' && Node.holdsNul([candidate])) {
         return Node.unportable('arr.move')
