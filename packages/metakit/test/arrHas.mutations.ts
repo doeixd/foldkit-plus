@@ -17,8 +17,9 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match}) END)`',
-        replace: 'return q`EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match})`',
+        find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM (SELECT ${list} AS "list", ${value} AS "needle") AS "__has", json_each("__has"."list") AS "__each" WHERE ${match}) END)`',
+        replace:
+          'return q`EXISTS (SELECT 1 FROM (SELECT ${list} AS "list", ${value} AS "needle") AS "__has", json_each("__has"."list") AS "__each" WHERE ${match})`',
       },
     ],
     tests,

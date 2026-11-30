@@ -488,16 +488,23 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
           q`COALESCE(${value} = ANY(${list}), FALSE)`,
         )
       }
+      // `json_each` has columns of its own (`value`, `key`, `type`, `json`, `path` and more),
+      // which an unqualified column of the row's would name inside the subquery, its
+      // argument included. The row's list and needle are read in a derived table that
+      // has no FROM of its own, so they name the row's columns, and the rest is qualified.
       const kind = needleKind(args[1]!)
+      const needle = q`"__has"."needle"`
+      const element = q`"__each"."value"`
+      const type = q`"__each"."type"`
       const match =
         kind === 'boolean'
-          ? q`type = (CASE WHEN ${value} THEN 'true' ELSE 'false' END)`
+          ? q`${type} = (CASE WHEN ${needle} THEN 'true' ELSE 'false' END)`
           : kind === 'number'
-            ? q`type IN ('integer', 'real') AND value = ${value}`
+            ? q`${type} IN ('integer', 'real') AND ${element} = ${needle}`
             : kind === 'text'
-              ? q`type = 'text' AND value = ${value}`
-              : q`((typeof(${value}) IN ('integer', 'real') AND type IN ('integer', 'real')) OR type = typeof(${value})) AND value = ${value}`
-      return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match}) END)`
+              ? q`${type} = 'text' AND ${element} = ${needle}`
+              : q`((typeof(${needle}) IN ('integer', 'real') AND ${type} IN ('integer', 'real')) OR ${type} = typeof(${needle})) AND ${element} = ${needle}`
+      return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM (SELECT ${list} AS "list", ${value} AS "needle") AS "__has", json_each("__has"."list") AS "__each" WHERE ${match}) END)`
     }),
   ),
   'arr.append': () => listWrite('arr.append'),
