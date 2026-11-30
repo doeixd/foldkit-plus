@@ -101,8 +101,7 @@ const same = (left: unknown, right: unknown): boolean =>
   isLeftover(left) &&
   isLeftover(right) &&
   (left.path !== undefined && right.path !== undefined
-    ? left.path.segments.length === right.path.segments.length &&
-      left.path.segments.every((segment, at) => segment === right.path!.segments[at])
+    ? Node.key(left.path) === Node.key(right.path)
     : left.unary !== undefined &&
       right.unary !== undefined &&
       left.unary.id === right.unary.id &&
@@ -386,6 +385,19 @@ const missing = (reads: Reads): Verdict.Verdict<never> => {
   )
 }
 
+/** What a guard that evaluates to `value` is judged: held, false, or refused as evaluation refuses it. */
+export const knownVerdict = (value: unknown): Verdict.Verdict<Node.Refusal> => {
+  if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))
+  // Evaluation refuses a guard that is neither a boolean, null nor undefined.
+  if (typeof value === 'boolean' || value === null || value === undefined)
+    return Verdict.False<Node.Refusal>(Option.none())
+  return Verdict.False<Node.Refusal>(
+    Option.some(
+      Node.isRefusal(value) ? value : Node.illTyped('transition guard', 'a boolean', value),
+    ),
+  )
+}
+
 /**
  * Judge a boolean `Node` against `partialEnv`: `True` where it is known to
  * hold, `False` where it is known not to (false, null, or refused, and then
@@ -399,9 +411,6 @@ export const judgeNode = (
   rewritePolicy?: ForeignRewritePolicy,
 ): Verdict.Verdict<Node.Refusal> =>
   Settled.$match(settleNode(node, partialEnv, foreign, rewritePolicy), {
-    Known: ({ value }) => {
-      if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))
-      return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())
-    },
+    Known: ({ value }) => knownVerdict(value),
     Open: ({ verdict }) => verdict,
   })

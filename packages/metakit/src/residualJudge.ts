@@ -10,7 +10,7 @@ import * as Node from './node.js'
 import * as Path from './path.js'
 import * as Verdict from './verdict.js'
 import type { ForeignImplementations } from './ops/eval.js'
-import { Settled } from './ops/judge.js'
+import { knownVerdict, Settled } from './ops/judge.js'
 import type { ForeignRewritePolicy } from './ops/laws.js'
 import { readsOfNode } from './ops/reads.js'
 import { residualizeNode } from './ops/residualize.js'
@@ -96,7 +96,5 @@ export const residualVerdict = (
 ): Verdict.Verdict<Node.Refusal> => {
   const residual = residualizeNode(node, partialEnv, foreign, rewritePolicy)
   if (!Node.$is('Lit')(residual)) return openVerdict(residual, foreign)
-  if (residual.value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))
-  const { value } = residual
-  return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())
+  return knownVerdict(residual.value)
 }

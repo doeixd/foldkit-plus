@@ -57,7 +57,8 @@ export { isExpr, wrap as fromNode, RewritePolicy }
  * the `Abstract` checks, `reduceProperties`) take besides what they read: the
  * implementations of the foreign operations it calls, by id, and an optional
  * `rewritePolicy` (`Expr.RewritePolicy.trusted` or
- * `Expr.RewritePolicy.verified(evidence)`). When `rewritePolicy` is omitted,
+ * `Expr.RewritePolicy.verified(evidence)`; `trusted` applies claims unchecked, so a
+ * false claim gives wrong answers from every reader here). When `rewritePolicy` is omitted,
  * no claim is applied. A call with no implementation is refused by evaluation
  * and `Unknown` to `judge`.
  */

@@ -23,8 +23,8 @@ const mutation = (name: string, find: string, replace: string) => ({
 export default [
   mutation(
     'two reads of one path are taken as two terms',
-    'left.path.segments.length === right.path.segments.length &&',
-    'false &&',
+    'Node.key(left.path) === Node.key(right.path)',
+    'false',
   ),
   mutation(
     'two calls of one operation on one argument are taken as two terms',

@@ -10,7 +10,9 @@ export default [
     edits: [
       {
         file: '../src/ops/judge.ts',
-        find: 'Node.isRefusal(value) ? Option.some(value) : Option.none()',
+        find: `Option.some(
+      Node.isRefusal(value) ? value : Node.illTyped('transition guard', 'a boolean', value),
+    ),`,
         replace: 'Option.none()',
       },
     ],
@@ -21,9 +23,9 @@ export default [
     edits: [
       {
         file: '../src/ops/judge.ts',
-        find: "      if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))",
+        find: "if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))",
         replace:
-          "      if (value !== false) return Verdict.True(Option.some(Verdict.Proved('concrete')))",
+          "if (value !== false) return Verdict.True(Option.some(Verdict.Proved('concrete')))",
       },
     ],
     tests,

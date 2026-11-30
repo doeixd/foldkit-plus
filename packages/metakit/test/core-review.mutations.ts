@@ -375,7 +375,7 @@ export default [
     nullStrict,
     'a known null is judged unknown',
     judge,
-    'return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())',
-    "if (value === null) return Verdict.Unknown('null')\n      return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())",
+    "if (typeof value === 'boolean' || value === null || value === undefined)",
+    "if (value === null) return Verdict.Unknown('null')\n  if (typeof value === 'boolean' || value === null || value === undefined)",
   ),
 ]

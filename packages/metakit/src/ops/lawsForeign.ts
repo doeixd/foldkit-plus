@@ -162,7 +162,10 @@ const dependenciesMatch = (
  * `reduce` fold.
  *
  * - Absent (`undefined`): applies no claim.
- * - `Expr.RewritePolicy.trusted`: applies declared `op.claims`.
+ * - `Expr.RewritePolicy.trusted`: applies declared `op.claims` without
+ *   checking them. A claim that is false of the implementation then gives
+ *   wrong answers from every reader above; use `verified` to have claims
+ *   checked.
  * - `Expr.RewritePolicy.verified(evidence, { minAssurance? })`: applies a claim
  *   rewrite only when `evidence` holds a genuine `ForeignRewriteEvidence`
  *   instance matching the exact operation descriptor, bound implementation,
@@ -183,7 +186,11 @@ const ForeignRewritePolicyEnum = Data.taggedEnum<ForeignRewritePolicy>()
 
 /** Constructors and matchers for `ForeignRewritePolicy`. */
 export const RewritePolicy = {
-  /** Trust declared claims on any bound foreign operation without evidence. */
+  /**
+   * Trust declared claims on any bound foreign operation without evidence. A
+   * claim that is false of the implementation gives wrong answers from every
+   * reader; use `verified` to have claims checked.
+   */
   trusted: ForeignRewritePolicyEnum.Trusted(),
   /** Permit a claim rewrite only when bound evidence at or above `minAssurance` (default `'tested'`) matches. */
   verified: (

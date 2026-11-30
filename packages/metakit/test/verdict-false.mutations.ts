@@ -7,8 +7,9 @@ const judge = '../src/ops/judge.ts'
 const residual = '../src/residualJudge.ts'
 const support = '../src/abstract/support.ts'
 
-const refusalAnswer =
-  'return Verdict.False<Node.Refusal>(Node.isRefusal(value) ? Option.some(value) : Option.none())'
+const judgeRefusal = `Option.some(
+      Node.isRefusal(value) ? value : Node.illTyped('transition guard', 'a boolean', value),
+    ),`
 
 export default [
   {
@@ -16,9 +17,9 @@ export default [
     edits: [
       {
         file: judge,
-        find: refusalAnswer,
+        find: "if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))",
         replace:
-          "return Node.isRefusal(value) ? Verdict.Unknown('evaluation refused') : Verdict.False()",
+          "if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))\n      if (Node.isRefusal(value)) return Verdict.Unknown('evaluation refused')",
       },
     ],
     tests: [
@@ -33,8 +34,8 @@ export default [
     edits: [
       {
         file: judge,
-        find: refusalAnswer,
-        replace: 'return Verdict.False<Node.Refusal>(Option.none())',
+        find: judgeRefusal,
+        replace: 'Option.none()',
       },
     ],
     tests: [own, 'packages/metakit/test/null-strict.test.ts'],
@@ -44,9 +45,9 @@ export default [
     edits: [
       {
         file: residual,
-        find: refusalAnswer,
+        find: 'return knownVerdict(residual.value)',
         replace:
-          "return Node.isRefusal(value) ? Verdict.Unknown('evaluation refused') : Verdict.False()",
+          "return Node.isRefusal(residual.value) ? Verdict.Unknown('evaluation refused') : knownVerdict(residual.value)",
       },
     ],
     tests: [own],
