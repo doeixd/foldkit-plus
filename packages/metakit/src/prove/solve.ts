@@ -19,7 +19,15 @@ export class SolverUnavailableError extends Data.TaggedError('SolverUnavailableE
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000
+// Z3's floating-point theory can run far past what a proof is worth, so a goal over a finite real field is cut to this whatever `timeoutMs` asks; the verdict's reason says so.
 const FP_TIMEOUT_MS = 2_000
+
+/** What is left of a budget of `budgetMs` that began at `startedAt`; zero or less means it is spent. */
+export const remainingBudget = (budgetMs: number, startedAt: number, now: number): number =>
+  budgetMs - (now - startedAt)
+
+const budgetReason = (ms: number, capped: boolean): string =>
+  `z3 gave up after ${ms}ms${capped ? ' (the most it spends on a floating-point field)' : ''}`
 
 export type Proof = Verdict.Verdict<Readonly<Record<string, unknown>>>
 
@@ -77,6 +85,8 @@ const solve = async (
   const shape = shapeOf(problem.slices)
   const hasFp = [...shape.paths.values()].some(info => info.sort === 'real' && info.finite)
   const effectiveTimeout = hasFp ? Math.min(problem.timeoutMs, FP_TIMEOUT_MS) : problem.timeoutMs
+  const capped = effectiveTimeout < problem.timeoutMs
+  const startedAt = Date.now()
   solver.set('timeout', effectiveTimeout)
   const lowered = lowering(z3, solver, shape)
   const { lower, holds, opaque, nanReads } = lowered
@@ -86,7 +96,7 @@ const solve = async (
     if (problem.goals.length === 0) return SolverAnswer.Unsat()
     solver.add(z3.Or(...problem.goals.map(goal => z3.Not(holds(lower(goal))))))
   } catch (error) {
-    if (!(error instanceof Unsupported) && !(error instanceof Error)) throw error
+    if (!(error instanceof Unsupported)) throw error
     const detail = error.message
     return undecided(`z3 lowering unsupported: ${detail}`, 'unsupported', detail)
   }
@@ -96,6 +106,9 @@ const solve = async (
   // A witness holds no text with a NUL where one without exists: the replay writes none.
   const nul = lowered.nulFlags()
   if (status === 'sat' && nul.length > 0) {
+    const left = remainingBudget(effectiveTimeout, startedAt, Date.now())
+    if (left <= 0) return undecided(budgetReason(effectiveTimeout, capped), 'budget', 'timeout')
+    solver.set('timeout', left)
     solver.add(z3.And(...nul.map(flag => z3.Not(flag))))
     status = await solver.check()
     signal.throwIfAborted()
@@ -110,7 +123,7 @@ const solve = async (
   if (status === 'unknown') {
     const why = solver.reasonUnknown()
     return /timeout|canceled/.test(why)
-      ? undecided(`z3 gave up after ${effectiveTimeout}ms`, 'budget', why)
+      ? undecided(budgetReason(effectiveTimeout, capped), 'budget', why)
       : undecided(`z3 could not decide: ${why}`, 'nonlinear', why)
   }
   if (nanReads.size > 0 && status === 'unsat') {
@@ -175,8 +188,10 @@ const z3Backend: SolverBackend = {
             })
             return running
           },
-          catch: cause => new SolverUnavailableError({ cause }),
+          // Loading z3 is the only failure that means "not installed"; a throw while solving is a bug and dies.
+          catch: cause => cause,
         }).pipe(
+          Effect.orDie,
           Effect.ensuring(
             Effect.promise(async () => {
               // Do not let the next context start until the interrupted call has returned.

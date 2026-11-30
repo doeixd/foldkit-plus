@@ -195,6 +195,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/prove`: only a failure to load `z3-solver` is a `SolverUnavailableError`. A throw from the solver while it checks or reads a model, or a `TypeError` while lowering, is now a defect instead of "install z3-solver" or an `Unknown` verdict. The NUL re-check spends what the first check left of `timeoutMs` instead of a new budget, and a goal over a finite real field says in its `Unknown` reason that 2 seconds is the most it spends.
 - `@doeixd/metakit/sql`: a SQLite lowering that writes its arguments in another order than the call passes them, such as ``(a, b) => piece`(${b} - ${a})` ``, binds its `?` parameters in the order it writes them; they were bound in argument order, so swapped (#691). An argument a lowering writes twice binds its parameters once for each time.
 - `@doeixd/metakit/sql`: `rows.sum`, `rows.min` and `rows.max` over related rows whose term is a number literal type the literal's parameter on Postgres, which refused `SUM($1)` (#689).
 - `@doeixd/metakit`: `Expr.residualize` and `Expr.judge` settle `null.coalesce(a, b)` to `a` when `a` is a known non-null value, whatever `b` is.
