@@ -1,0 +1,68 @@
+/**
+ * Row 78's shapes (`shapes` in `conformanceSamples.ts`): each mutation takes
+ * one shape out of one generated test's draw, and that test's zero-count
+ * check must find it; the rest revert a fix a shape found.
+ * `pnpm mutate packages/metakit/test/shapes.mutations.ts`
+ */
+const test = (name: string) => 'packages/metakit/test/' + name + '.test.ts'
+
+export default [
+  {
+    name: 'the operator sweep draws no list of lists',
+    edits: [
+      {
+        file: '../src/conformanceSamples.ts',
+        find: '  ...shapes.listOfLists.values\n',
+        replace: '  ...[]\n',
+      },
+    ],
+    tests: [test('conformance')],
+  },
+  {
+    name: "the operator sweep draws no day at the calendar's ends",
+    edits: [
+      {
+        file: '../src/conformanceSamples.ts',
+        find: '[...shapes.calendarEnds.days, ...shapes.calendarEnds.months]',
+        replace: '[]',
+      },
+    ],
+    tests: [test('conformance')],
+  },
+  {
+    name: "reader agreement draws no day or month count at the calendar's ends",
+    edits: [
+      { file: './support/generate.ts', find: 'pick([...days, 0, 31])', replace: 'pick([0, 31])' },
+      { file: './support/generate.ts', find: 'pick([...months, 0, 1])', replace: 'pick([0, 1])' },
+    ],
+    tests: [test('reader-agreement')],
+  },
+  {
+    name: 'reader agreement reads no key holding a delimiter',
+    edits: [
+      {
+        file: './support/generate.ts',
+        find: 'return pick([$[dotted], $[escaped], $[root], $.p.q])',
+        replace: 'return $.int',
+      },
+      {
+        file: './support/generate.ts',
+        find: '        mark(shapes.delimiterKey)\n',
+        replace: '',
+      },
+    ],
+    tests: [test('reader-agreement')],
+  },
+  // Found by drawing the past-range shape: num.mulScaled(0, -(2^60), 0) is refused by evaluation.
+  {
+    name: 'the solver reads num.mulScaled of an operand past the safe range as answering',
+    edits: [
+      {
+        file: '../src/prove/lowerOpsNum.ts',
+        find: 'const operandUnsafe = z3.Or(unsafe(left), unsafe(right))',
+        replace: 'const operandUnsafe = z3.Bool.val(false)',
+      },
+    ],
+    tests: [test('conformance')],
+  },
+]

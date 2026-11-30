@@ -1,11 +1,13 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Eq, Expr, Null, Num, Ord, Path } from '@doeixd/metakit'
 import { coreOps } from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
 import * as Prove from '@doeixd/metakit/prove'
+import { cases } from '../src/conformanceSamples.js'
+import { shapeCounts, shapes } from './support/shapes.js'
 
 describe('metakit/conformance (Galois & partial-eval soundness)', () => {
   const reports = Conformance.checkAllOps()
@@ -24,6 +26,45 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
   it('holds the operator it is given, not the one its id names', () => {
     const swapped = { ...coreOps['num.add'], evaluate: coreOps['num.sub'].evaluate }
     expect(Conformance.checkOpSoundness(swapped).ok).toBe(false)
+  })
+
+  it("draws each of row 78's shapes that an operator alone can hold", () => {
+    const drawn = shapeCounts([
+      shapes.controlText,
+      shapes.pastSafeRange,
+      shapes.listOfLists,
+      shapes.calendarEnds,
+      shapes.nullContainer,
+    ])
+    const listWrites: ReadonlyArray<string> = ['arr.append', 'arr.include', 'arr.exclude']
+    const pastSchemas: ReadonlyArray<Schema.Top> = shapes.pastSafeRange.schemas.map(
+      each => each.schema,
+    )
+    for (const op of Object.values(coreOps)) {
+      for (const { chosen } of cases(op)) {
+        const values = chosen.map(each => each.value)
+        const among = (pool: ReadonlyArray<unknown>) => values.some(value => pool.includes(value))
+        if (among(shapes.controlText.values)) drawn.drew(shapes.controlText)
+        if (chosen.some(each => Option.exists(each.schema, s => pastSchemas.includes(s)))) {
+          drawn.drew(shapes.pastSafeRange)
+        }
+        if (among(shapes.listOfLists.values)) drawn.drew(shapes.listOfLists)
+        if (
+          op.id.startsWith('time.') &&
+          among([...shapes.calendarEnds.days, ...shapes.calendarEnds.months])
+        ) {
+          drawn.drew(shapes.calendarEnds)
+        }
+        if (
+          listWrites.includes(op.id) &&
+          values[0] === shapes.nullContainer.container &&
+          among(shapes.nullContainer.elements)
+        ) {
+          drawn.drew(shapes.nullContainer)
+        }
+      }
+    }
+    expect(drawn.missing(), JSON.stringify(drawn.report())).toEqual([])
   })
 
   it('covers every primitive', () => {
@@ -278,7 +319,6 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'str.startsWith',
       'str.endsWith',
       'str.contains',
-      'arr.has',
       'arr.append',
       'arr.move',
     ])

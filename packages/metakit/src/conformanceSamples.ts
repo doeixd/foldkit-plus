@@ -19,6 +19,7 @@ type Operand =
   | 'rounding'
   | 'onZero'
   | 'day'
+  | 'calendar'
 
 /** Each primitive's operands. */
 export const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> = {
@@ -50,10 +51,10 @@ export const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> =
   'num.mulScaled': ['number', 'number', 'shift'],
   'num.div': ['number', 'number', 'rounding', 'onZero'],
   'num.rem': ['number', 'number', 'onZero'],
-  'time.addDays': ['number', 'number'],
-  'time.addMonths': ['number', 'number'],
-  'time.daysBetween': ['number', 'number'],
-  'time.startOfMonth': ['number'],
+  'time.addDays': ['calendar', 'number'],
+  'time.addMonths': ['calendar', 'calendar'],
+  'time.daysBetween': ['calendar', 'calendar'],
+  'time.startOfMonth': ['calendar'],
   'time.overlaps': ['day', 'day', 'day', 'day'],
   'str.len': ['text'],
   'str.startsWith': ['text', 'text'],
@@ -113,6 +114,92 @@ const literal = (value: unknown): Sample => ({
 })
 
 const MAX = Number.MAX_SAFE_INTEGER
+/** The first and last day evaluation holds days to, 0001-01-01 and 9999-12-31, counted from 1970-01-01. */
+const FIRST_DAY = -719_162
+const LAST_DAY = 2_932_896
+
+/**
+ * The shapes of input every generated test of a reader draws where they
+ * apply (plan §9.3 row 78), each from a wrong answer a reader once gave on
+ * it. A test takes a shape by its key here and counts what it drew of it;
+ * the inventory's "Answering readers" table names, per reader, the shapes
+ * that do not apply and why. A wrong answer found on a new shape of input
+ * adds it here.
+ */
+export const shapes = {
+  /** A key holding a character a reader names fields with, beside the nested field `p.q` it would collide with. */
+  delimiterKey: {
+    label: 'a key holding ".", "\\" or "$" beside the field it would name',
+    keys: ['p.q', 'p\\.q', '$'],
+  },
+  /** Text holding a control character other than NUL. */
+  controlText: {
+    label: 'text holding a control character other than NUL',
+    values: ['\u0001', 'a\u007f', '\u001fb', '\u0001\u007f'],
+  },
+  /** Integers past ±(2^53−1), and Schemas that admit or bound only such. */
+  pastSafeRange: {
+    label: 'an integer literal and a Schema bound past the safe range',
+    values: [MAX + 1, -(MAX + 1), 2 ** 60, -(2 ** 60)],
+    /** Each Schema beside a value it admits. */
+    schemas: [
+      { schema: Schema.Literal(MAX + 1), admits: MAX + 1 },
+      { schema: Schema.Literals([-(2 ** 60), 2 ** 60]), admits: -(2 ** 60) },
+      {
+        schema: Schema.Finite.check(Schema.isBetween({ minimum: MAX + 1, maximum: 2 ** 60 })),
+        admits: 2 ** 60,
+      },
+    ],
+  },
+  /** A list of lists: empty, ragged, and a list of empty lists. */
+  listOfLists: {
+    label: 'a list of lists: empty, ragged, of empty lists',
+    values: [[], [[]], [[], []], [[1], []], [[1, 2], [3]]],
+  },
+  /** A day at each end of the calendar's range and past it, and counts of months that step past it. */
+  calendarEnds: {
+    label: "a day at each end of the calendar's range, and months stepping past it",
+    days: [FIRST_DAY - 1, FIRST_DAY, LAST_DAY, LAST_DAY + 1],
+    months: [119_987, -119_987, 119_988, -119_988],
+  },
+  /** A field named as a SQL target names its own columns (`json_each`'s). */
+  targetColumn: {
+    label: "a field named as the target names its own columns (json_each's)",
+    names: ['value', 'key', 'atom', 'fullkey', 'json', 'path', 'type', 'parent'],
+  },
+  /**
+   * A container that is null, written with an element that refuses (a
+   * division by zero, which the test builds) or holds a NUL.
+   */
+  nullContainer: {
+    label: 'a null container whose element refuses or holds a NUL',
+    container: null,
+    elements: ['a\u0000b', '\u0000'],
+  },
+  /** A condition that is null, choosing between branches holding what a reader refuses. */
+  untakenBranch: {
+    label: 'an awkward value in a branch not taken, under a null condition',
+    condition: null,
+    branches: ['\u0000x', 'a\u0000', '\u0001'],
+  },
+  /** A value that breaks each kind of rule a Schema states, beside the Schema. */
+  schemaRule: {
+    label: 'a value breaking each kind of rule a Schema states',
+    rules: [
+      { rule: 'a literal set', schema: Schema.Literals(['a', 'b']), breaks: 'c' },
+      { rule: 'non-null', schema: Schema.String, breaks: null },
+      { rule: 'a text length', schema: Schema.String.check(Schema.isMaxLength(2)), breaks: 'abc' },
+      {
+        rule: "a number's range",
+        schema: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })),
+        breaks: 11,
+      },
+    ],
+  },
+} as const
+
+/** One of the `shapes`. */
+export type Shape = (typeof shapes)[keyof typeof shapes]
 
 const near = (value: number, pad: number) =>
   Schema.isBetween({ minimum: Math.max(-MAX, value - pad), maximum: Math.min(MAX, value + pad) })
@@ -146,7 +233,9 @@ const numbers: ReadonlyArray<Sample> = [
   field('0.5 within 3', 0.5, Schema.Finite.check(near(0.5, 3)), 'real'),
   halfFloat,
   field('1e200 as a float', 1e200, Schema.Finite, 'real'),
-  field('2^53, a literal Schema past the safe range', MAX + 1, Schema.Literal(MAX + 1), 'integer'),
+  ...shapes.pastSafeRange.schemas.map(({ schema, admits }) =>
+    field(`${admits}, under a Schema past the safe range`, admits, schema, 'integer'),
+  ),
   nan,
   infinity,
   nullInteger,
@@ -179,7 +268,9 @@ const texts: ReadonlyArray<Sample> = [
   field('" Ab\\t", upper case between white space', ' Ab\t', Schema.String, 'text'),
   field('"\\uD83D", half of an astral character', '\uD83D', Schema.String, 'text'),
   field('"a\\u0000b"', 'a\u0000b', Schema.String),
-  field('"\\u0001\\u007f", control characters', '\u0001\u007f', Schema.String, 'text'),
+  ...shapes.controlText.values.map(value =>
+    field(`${JSON.stringify(value)}, a control character`, value, Schema.String, 'text'),
+  ),
   field('"ab" or null', 'ab', Schema.NullOr(Schema.String), 'text'),
   field('null text', null, Schema.NullOr(Schema.String), 'text'),
 ]
@@ -192,10 +283,28 @@ const items: ReadonlyArray<Sample> = [
   field('items with a null', ['x', null], Schema.Array(Schema.NullOr(Schema.String)), 'texts'),
   field('items with NaN', [1, NaN], Schema.Array(Schema.Number)),
   field('items with a NUL', ['a\u0000b'], Schema.Array(Schema.String)),
+  ...shapes.listOfLists.values
+    .filter(value => value.length > 0)
+    .map(value =>
+      field(
+        `${JSON.stringify(value)}, a list of lists`,
+        value,
+        Schema.Array(Schema.Array(Schema.Int)),
+      ),
+    ),
+]
+
+/** A number operand of a calendar operation: every number, and the days and months at the calendar's ends. */
+const calendar: ReadonlyArray<Sample> = [
+  ...numbers,
+  ...[...shapes.calendarEnds.days, ...shapes.calendarEnds.months].map(value =>
+    field(`${value}, at the calendar's end`, value, Schema.Int, 'integer'),
+  ),
 ]
 
 export const samples: Readonly<Record<Operand, ReadonlyArray<Sample>>> = {
   number: numbers,
+  calendar,
   boolean: booleans,
   text: texts,
   items,

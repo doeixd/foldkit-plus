@@ -1,8 +1,10 @@
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Str } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Time } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import { Schema } from 'effect'
+import { shapes, type Shape } from './shapes.js'
 
 const Status = Schema.Literals(['open', 'closed'])
+const [dotted, escaped, root] = shapes.delimiterKey.keys
 const Fixture = Schema.Struct({
   int: Schema.Int,
   finite: Schema.Finite,
@@ -14,24 +16,45 @@ const Fixture = Schema.Struct({
   optional: Schema.optionalKey(Schema.Int),
   status: Status,
   items: Schema.Array(Schema.Int),
+  // Row 78's shapes: keys a reader's naming uses beside the field p.q, a list of lists,
+  // days and months at the calendar's ends, null lists and a null condition.
+  [dotted]: Schema.Int,
+  [escaped]: Schema.Int,
+  [root]: Schema.Int,
+  p: Schema.Struct({ q: Schema.Int }),
+  grid: Schema.Array(Schema.Array(Schema.Int)),
+  day: Schema.Int,
+  months: Schema.Int,
+  nums: Schema.NullOr(Schema.Array(Schema.Int)),
+  tags: Schema.NullOr(Schema.Array(Schema.String)),
+  maybe: Schema.NullOr(Schema.Boolean),
 })
 type Env = typeof Fixture.Type
 type Numeric = Expr.Expr<Env, number | null>
 type Textual = Expr.Expr<Env, string | null>
 type BooleanExpression = Expr.Expr<Env, boolean | null>
 type Generated = {
-  readonly expr: Expr.Expr<Env, number | string | boolean | Env['items'] | Env | null>
+  readonly expr: Expr.Expr<Env, unknown>
   readonly env: Env
+  /** The shapes of row 78 the expression reads in this environment. */
+  readonly shapes: ReadonlySet<Shape>
 }
 
 const $ = Path.forSchema(Fixture)
 const max = Number.MAX_SAFE_INTEGER
 const integers = [0, -0, 1, -1, 2, -7, max, -max]
 const finiteNumbers = [...integers, 0.5, -2.25]
-const numbers = [...finiteNumbers, NaN]
+const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
+const numbers = [...finiteNumbers, ...pastSafe, NaN]
 const texts = ['', 'a', ' A ', 'b', '🚀', '\uD800', '�']
-const strings = [...texts, '\u0000', 'a\u0000b']
+const controls: ReadonlyArray<string> = shapes.controlText.values
+const strings = [...texts, ...controls, '\u0000', 'a\u0000b']
 const flags = [true, false]
+const days: ReadonlyArray<number> = shapes.calendarEnds.days
+const months: ReadonlyArray<number> = shapes.calendarEnds.months
+const grids: ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>> = shapes.listOfLists.values
+const nulElements: ReadonlyArray<string> = shapes.nullContainer.elements
+const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
 
 // Mulberry32, as in sql-parity.test.ts.
 const seeded = (seed: number) => () => {
@@ -57,18 +80,58 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
     ...(random() < 0.5 ? {} : { optional: pick(integers) }),
     status: pick(Status.literals),
     items: Array.from({ length: Math.floor(random() * 5) }, () => pick(integers)),
+    [dotted]: pick(integers),
+    [escaped]: pick(integers),
+    [root]: pick(integers),
+    p: { q: pick(integers) },
+    grid: pick(grids),
+    day: pick([...days, 0, 31]),
+    months: pick([...months, 0, 1]),
+    nums: pick([null, [], [1, 2]]),
+    tags: pick([null, [], ['a']]),
+    maybe: pick([null, true, false]),
   })
 
+  // The environment and the shapes read of it, for the expression being drawn.
+  let env: Env = environment()
+  let drawn = new Set<Shape>()
+  const mark = (shape: Shape, when = true) => {
+    if (when) drawn.add(shape)
+  }
+
   const numericLeaf = (): Numeric =>
-    pick<Numeric>([
-      $.int,
-      $.finite,
-      $.number,
-      $.nullable,
-      $.optional,
-      Expr.lit(pick(finiteNumbers)),
-    ])
-  const textLeaf = (): Textual => pick<Textual>([$.text, $.string, Expr.lit(pick(texts))])
+    pick<() => Numeric>([
+      () => $.int,
+      () => $.finite,
+      () => {
+        mark(shapes.pastSafeRange, pastSafe.includes(env.number))
+        return $.number
+      },
+      () => $.nullable,
+      () => $.optional,
+      () => Expr.lit(pick(finiteNumbers)),
+      () => {
+        mark(shapes.pastSafeRange)
+        return Expr.lit(pick(pastSafe))
+      },
+      () => {
+        mark(shapes.delimiterKey)
+        return pick([$[dotted], $[escaped], $[root], $.p.q])
+      },
+    ])()
+  const textLeaf = (): Textual =>
+    pick<() => Textual>([
+      () => $.text,
+      () => {
+        mark(shapes.controlText, controls.includes(env.string))
+        return $.string
+      },
+      () => Expr.lit(pick(texts)),
+      () => {
+        mark(shapes.controlText)
+        return Expr.lit(pick(controls))
+      },
+    ])()
 
   const numeric = (depth: number): Numeric => {
     if (depth === 0) return numericLeaf()
@@ -85,6 +148,26 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       () => Expr.when(predicate(depth - 1), { then: child(), else: child() }),
       () => Expr.match($.status, { open: child(), closed: child() }),
       () => Expr.matchOrElse($.string, { a: child() }, child()),
+      () => {
+        mark(shapes.listOfLists)
+        return Arr.count($.grid)
+      },
+      () => {
+        mark(shapes.calendarEnds, days.includes(env.day))
+        return pick<() => Numeric>([
+          () => Time.addDays($.day, child()),
+          () => Time.daysBetween($.day, child()),
+          () => Time.startOfMonth($.day),
+        ])()
+      },
+      () => {
+        mark(shapes.calendarEnds, days.includes(env.day) || months.includes(env.months))
+        return Time.addMonths($.day, $.months)
+      },
+      () => {
+        mark(shapes.nullContainer, env.nums === null)
+        return Arr.count(Sets.include($.nums, Num.div(1, child(), { rounding: 'floor' })))
+      },
     ])()
   }
 
@@ -97,6 +180,10 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       () => Str.lowerAscii(child()),
       () => Str.trim(child()),
       () => Expr.when(predicate(depth - 1), { then: child(), else: child() }),
+      () => {
+        mark(shapes.untakenBranch, env.maybe === shapes.untakenBranch.condition)
+        return Expr.when($.maybe, { then: pick(branches), else: pick(branches) })
+      },
     ])()
   }
 
@@ -117,6 +204,14 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       () => Null.isNull(number()),
       () => Str.contains(text(), text()),
       () => Expr.when(child(), { then: child(), else: child() }),
+      () => {
+        mark(shapes.listOfLists)
+        return Arr.isEmpty($.grid)
+      },
+      () => {
+        mark(shapes.nullContainer, env.tags === null)
+        return Null.isNull(Sets.include($.tags, pick(nulElements)))
+      },
       ...(depth > 1
         ? [
             () => Arr.any($.items, item => Ord.lt(item, numeric(depth - 2))),
@@ -127,7 +222,8 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
   }
 
   return Array.from({ length: count }, () => {
-    const env = environment()
+    env = environment()
+    drawn = new Set()
     const depth = pick([1, 2, 3, 4, 5])
     const expr = pick<() => Generated['expr']>([
       () => numeric(depth),
@@ -136,6 +232,6 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       () => $.items,
       () => $,
     ])()
-    return { expr, env }
+    return { expr, env, shapes: drawn }
   })
 }

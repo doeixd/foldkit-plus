@@ -144,7 +144,9 @@ const ceilings: Record<string, number> = {
   // 111,670 bytes on 2026-11-30: 42e3334e9 also gives the solver the claim evaluation keeps,
   // and a control-character and a 2^53 sample.
   // 112,729 later that day: it carries the SQL and solver fixes above.
-  './conformance': 113300,
+  // 113,471 later still: row 78's shapes table, which the samples draw from, and the
+  // solver's refusal of a num.mulScaled operand past the safe range.
+  './conformance': 113900,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.

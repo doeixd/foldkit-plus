@@ -20,11 +20,18 @@ export const numberRows = (ctx: LowerCtx) => {
       }
       const shift = places.value
       const product = left.mul(right)
+      // An operand past the safe range is refused though the product is safe (0 times it), as evaluation does.
+      const operandUnsafe = z3.Or(unsafe(left), unsafe(right))
       if (shift <= 0) {
         const moved = product.mul(10 ** -shift)
-        return strict('num', [a!, b!], moved, unsafe(moved))
+        return strict('num', [a!, b!], moved, z3.Or(operandUnsafe, unsafe(moved)))
       }
-      return strict('num', [a!, b!], halfEven(z3, product, shift), unsafe(product))
+      return strict(
+        'num',
+        [a!, b!],
+        halfEven(z3, product, shift),
+        z3.Or(operandUnsafe, unsafe(product)),
+      )
     },
     'num.div': ([a, b], [, divisorNode, modeNode, onZeroNode]) => {
       const left = number(a!)
