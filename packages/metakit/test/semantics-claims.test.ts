@@ -1,3 +1,4 @@
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { Effect, Exit, Option, Result, Schema } from 'effect'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
@@ -17,7 +18,11 @@ import {
 import { encodeExpr } from '@doeixd/metakit/artifact'
 import { call, evalNode, isExpr } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
+import * as Rows from '@doeixd/metakit/aggregates'
+import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import * as Operation from '@doeixd/metakit/operation'
+import * as OperationSql from '@doeixd/metakit/operation/sql'
+import * as Sql from '@doeixd/metakit/sql'
 
 const nulText = 'x\u0000'
 const refusedNumber = Num.add(Number.MAX_SAFE_INTEGER, 1)
@@ -595,6 +600,96 @@ const seenFor = Operation.implementations(
 
 const asNumber = (term: Expr.Expr<never, number>) => term
 const asText = (term: Expr.Expr<never, string>) => term
+
+describe('SQL and refusal', () => {
+  const MAX = Number.MAX_SAFE_INTEGER
+  const Entry = Schema.Struct({
+    id: Schema.String,
+    a: Schema.NullOr(Schema.Int),
+    r: Schema.NullOr(Schema.Int),
+  })
+  const plusOne = Num.add(Path.forSchema(Entry).a, 1)
+  const twice = Operation.define({
+    id: 'claims.twice',
+    version: 1,
+    args: [Schema.Int],
+    returns: Schema.Int,
+  })
+  const isNone = Operation.define({
+    id: 'claims.isNone',
+    version: 1,
+    args: [Schema.NullOr(Schema.Int)],
+    returns: Schema.Boolean,
+    nulls: 'own',
+  })
+  const isNoneSql = OperationSql.lowerings(
+    OperationSql.lowering(isNone, { sqlite: n => OperationSql.piece`(${n} IS NULL)` }),
+  )
+  const database = () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec(`CREATE TABLE "t" ("id" TEXT, "a" INTEGER, "r" INTEGER);
+      INSERT INTO "t" VALUES ('max', ${MAX}, 0), ('three', 3, 0)`)
+    return db
+  }
+
+  it('where SQL would use the NULL, the row is not updated, the aggregate says refused, the call is NULL', () => {
+    const db = database()
+    const Bump = Transition.make({
+      state: Entry,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.r, Num.add(state.a, 1))],
+    })
+    const update = Result.getOrThrow(Sql.toUpdate('t', Bump, {}, { dialect: 'sqlite' }))
+    db.prepare(update.text).run(...(update.params as Array<SQLInputValue>))
+    expect(db.prepare(`SELECT "id", "r" FROM "t" ORDER BY "id"`).all()).toEqual([
+      { id: 'max', r: 0 },
+      { id: 'three', r: 4 },
+    ])
+
+    const sum = Result.getOrThrow(
+      RowsSql.toSql(
+        Rows.sum(Entry, () => plusOne),
+        {
+          dialect: 'sqlite',
+          sqliteSum: { maxRows: 2, maxAbsContribution: MAX },
+        },
+      ),
+    )
+    const refused = Option.getOrThrow(sum.refused)
+    expect(
+      db
+        .prepare(`SELECT ${sum.value.text} AS "v", ${refused.text} AS "r" FROM "t"`)
+        .get(...([...sum.value.params, ...refused.params] as Array<SQLInputValue>)),
+    ).toEqual({ v: null, r: 1 })
+
+    const call = Result.getOrThrow(
+      Sql.toValue(isNone(plusOne), {
+        dialect: 'sqlite',
+        rowPrefix: Path.root(),
+        foreign: isNoneSql,
+      }),
+    )
+    expect(
+      db
+        .prepare(`SELECT ${call.text} AS "v" FROM "t" ORDER BY "id"`)
+        .all(...(call.params as Array<SQLInputValue>)),
+    ).toEqual([{ v: null }, { v: 0 }])
+    db.close()
+  })
+
+  it('a term whose refusal it cannot test is not lowered there', () => {
+    const Doubled = Transition.make({
+      state: Entry,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.r, twice(state.r))],
+    })
+    const foreign = OperationSql.lowerings(
+      OperationSql.lowering(twice, { sqlite: n => OperationSql.piece`(2 * ${n})` }),
+    )
+    const update = Sql.toUpdate('t', Doubled, {}, { dialect: 'sqlite', foreign })
+    expect(Result.isFailure(update) && update.failure._tag).toBe('SqlUnsupportedError')
+  })
+})
 
 describe('§4 introduction', () => {
   it('a term is a tree of nodes that evaluation, partial evaluation and the reads of a term each read', () => {

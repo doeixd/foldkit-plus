@@ -1,7 +1,8 @@
 /**
  * K20 (#674): `num.add`, `num.sub` and `num.mul` over `Schema.Finite` (and `Schema.Int`)
  * fields on PGlite and `node:sqlite` agree with `Expr.evalResult` / `Expr.holds`:
- * a result past ±(2^53−1) is refused in evaluation and `NULL` in SQL, while in-range
+ * a result past ±(2^53−1) is refused in evaluation, `NULL` in a SQL filter, and
+ * leaves its row as it was in an update, while in-range
  * integer and fractional results keep their exact values.
  */
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
@@ -96,6 +97,19 @@ const expectedValues = (
     }),
   )
 
+const UNTOUCHED = -12345
+
+/** What an update leaves in `outF`: the value, or, where the step refuses, what it held. */
+const expectedStored = (
+  build: <E>(cols: Columns<E>) => Expr.Expr<E, number | null>,
+): ReadonlyMap<string, number | null> =>
+  new Map(
+    rows.map(seed => {
+      const result = Expr.evalResult(build(at), asRow(seed))
+      return [seed.id, Result.isSuccess(result) ? result.success : UNTOUCHED] as const
+    }),
+  )
+
 const expectedHolding = (
   predicate: Expr.Expr<{ readonly row: Row }, boolean | null>,
 ): ReadonlyArray<string> =>
@@ -185,11 +199,11 @@ describe('Postgres (PGlite) safe-range parity for Finite and Int arithmetic', ()
   })
 
   it.each(expressions)('UPDATE storing %s matches Expr.evalResult', async (_, build) => {
-    await pg.exec(`UPDATE "rows" SET "outF" = -12345`)
+    await pg.exec(`UPDATE "rows" SET "outF" = ${UNTOUCHED}`)
     const update = Result.getOrThrow(Sql.toUpdate('rows', writeTransition(build), {}))
     await pg.query(update.text, [...update.params])
     const found = await pg.query<{ id: string; outF: unknown }>(`SELECT "id", "outF" FROM "rows"`)
-    expect(readStored(found.rows)).toEqual(expectedValues(build))
+    expect(readStored(found.rows)).toEqual(expectedStored(build))
   })
 
   it('CHECK over Finite product refuses unsafe integer result as Schema.is does', async () => {
@@ -229,14 +243,14 @@ describe('SQLite (node:sqlite) safe-range parity for Finite and Int arithmetic',
   })
 
   it.each(expressions)('UPDATE storing %s matches Expr.evalResult', (_, build) => {
-    db.exec(`UPDATE "rows" SET "outF" = -12345`)
+    db.exec(`UPDATE "rows" SET "outF" = ${UNTOUCHED}`)
     const update = Result.getOrThrow(
       Sql.toUpdate('rows', writeTransition(build), {}, { dialect: 'sqlite' }),
     )
     db.prepare(update.text).run(...toSqliteParams(update.params))
     const found = db.prepare(`SELECT "id", "outF" FROM "rows"`).all()
     expect(readStored(found.map(row => ({ id: row['id'], outF: row['outF'] })))).toEqual(
-      expectedValues(build),
+      expectedStored(build),
     )
   })
 

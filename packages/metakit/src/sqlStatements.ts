@@ -9,12 +9,15 @@ import type * as Node from './node.js'
 import { residualizeNode } from './ops/residualize.js'
 import * as Path from './path.js'
 import {
+  lowerKept,
   lowerNode,
+  lowerRefusal,
   SqlPiece,
   SqlUnsupportedError,
   type Sql,
   type SqlDialect,
 } from './sqlLowering.js'
+import { joined, q } from './sqlPieces.js'
 import { Refused, Why, type Transition } from './transition.js'
 
 type Lowered = Result.Result<Sql, SqlUnsupportedError>
@@ -57,11 +60,19 @@ export const lowerWhere = <Env>(
     observe: options.observe ?? 'truth',
   })
 
-/** A transition for one input: what each written column becomes, and the guard. */
+/**
+ * A transition for one input: what each written column becomes, the guard,
+ * and the SQL true where the step refuses (empty where it cannot).
+ */
 export interface LoweredUpdate {
   readonly sets: ReadonlyArray<readonly [target: ReadonlyArray<string>, value: Sql]>
   readonly when: Sql
+  readonly refused: Sql
 }
+
+/** The rows an update writes: those its guard holds of and whose step does not refuse. */
+export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
+  refused.length === 0 ? when : [...when, text(' AND NOT COALESCE(('), ...refused, text('), FALSE)')]
 
 /**
  * Lower `transition` for `input`. The input is checked against the
@@ -83,13 +94,46 @@ export const lowerUpdate = <State, Input, Emit>(
   if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
     return Result.fail(new Refused({ why: Why.Input() }))
   }
-  const lower = (node: Node.Node, observe: 'truth' | 'value') =>
-    lowerNode(residualizeNode(node, { input }), { dialect, rowPrefix: stateRow, observe })
+  const residual = (node: Node.Node) => residualizeNode(node, { input })
+  const options = { dialect, rowPrefix: stateRow }
+  // A step refuses where any value it computes does (`Transition.run`): each write's,
+  // each emit's condition, and the fields of an emit whose condition holds.
+  const refusals: Array<Sql> = []
   const sets: Array<readonly [ReadonlyArray<string>, Sql]> = []
   for (const write of transition.writes) {
-    const value = lower(write.value.node, 'value')
-    if (Result.isFailure(value)) return Result.fail(value.failure)
-    sets.push([write.target, value.success])
+    const kept = lowerKept(
+      residual(write.value.node),
+      options,
+      `the write of ${Path.format(write.target)}`,
+    )
+    if (Result.isFailure(kept)) return Result.fail(kept.failure)
+    sets.push([write.target, kept.success.value])
+    refusals.push(kept.success.refused)
   }
-  return Result.map(lower(transition.when.node, 'truth'), when => ({ sets, when }))
+  for (const entry of transition.emits) {
+    const operator = `the emit of "${entry.tag}"`
+    const fields: Array<Sql> = []
+    for (const [, field] of entry.fields) {
+      const refused = lowerRefusal(residual(field), options, operator)
+      if (Result.isFailure(refused)) return Result.fail(refused.failure)
+      fields.push(refused.success)
+    }
+    const fieldsRefused = joined(fields.filter(each => each.length > 0), ' OR ')
+    if (Option.isNone(entry.when)) {
+      refusals.push(fieldsRefused)
+      continue
+    }
+    const when = residual(entry.when.value)
+    const whenRefused = lowerRefusal(when, options, operator)
+    if (Result.isFailure(whenRefused)) return Result.fail(whenRefused.failure)
+    refusals.push(whenRefused.success)
+    if (fieldsRefused.length === 0) continue
+    const fires = lowerNode(when, { ...options, observe: 'value' })
+    if (Result.isFailure(fires)) return Result.fail(fires.failure)
+    refusals.push(q`((${fires.success}) IS TRUE AND COALESCE((${fieldsRefused}), FALSE))`)
+  }
+  return Result.map(
+    lowerNode(residual(transition.when.node), { ...options, observe: 'truth' }),
+    when => ({ sets, when, refused: joined(refusals.filter(each => each.length > 0), ' OR ') }),
+  )
 }

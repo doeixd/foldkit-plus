@@ -1,6 +1,6 @@
 const arr = '../src/ops/arr.ts'
 const folds = '../src/ops/folds.ts'
-const sql = '../src/sql.ts'
+const sql = '../src/sqlText.ts'
 const tests = ['packages/metakit/test/reduce.test.ts']
 
 const edit = (name: string, file: string, find: string, replace: string) => ({

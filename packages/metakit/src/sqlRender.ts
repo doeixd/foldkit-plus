@@ -157,11 +157,28 @@ const sumParts = (() => {
 })()
 
 /**
+ * Every value of a derived table's column `"v"` is finite, as a related `min`
+ * or `max` needs (`numberOf` in `ops/folds.ts` refuses one that is not), even
+ * where the value's Schema says it is: a `DOUBLE PRECISION` or `REAL` column
+ * holds what it is given. SQLite stores NaN as null, which the fold skips.
+ */
+const finite = (() => {
+  const nonFinite = (dialect: SqlDialect) =>
+    dialect === 'postgres'
+      ? `CAST("v" AS DOUBLE PRECISION) IN ('Infinity'::float8, '-Infinity'::float8, 'NaN'::float8)`
+      : `"v" IN (9e999, -9e999)`
+  const none = (dialect: SqlDialect) =>
+    `COALESCE(MAX(CASE WHEN ${nonFinite(dialect)} THEN 1 ELSE 0 END), 0) = 0`
+  return { postgres: none('postgres'), sqlite: none('sqlite') } as const
+})()
+
+/**
  * A correlated subquery over the related rows, in a renderer's form of SQL:
  * `from` is their table, `matches` says a row points at the row asked of,
  * and an element passes only where `where` is true. Over none that passes,
  * `count` and `sum` are 0, `min` and `max` null, `any` false and `every` true.
- * A sum is held to the safe range and to finite values as evaluation holds it.
+ * A sum is held to the safe range and to finite values as evaluation holds
+ * it, and `min` and `max` to finite values.
  */
 export const relatedSubquery = <S>(
   fold: RelatedFold,
@@ -239,9 +256,14 @@ export const relatedSubquery = <S>(
         ])
       })
     case 'min':
-      return ofValue(value => select('MIN(', [value], ')'))
     case 'max':
-      return ofValue(value => select('MAX(', [value], ')'))
+      return ofValue(value =>
+        join([
+          text(`(SELECT CASE WHEN ${finite[parts.dialect]} THEN ${fold.toUpperCase()}("v") END FROM `),
+          select('', [value], ' AS "v"'),
+          text(` AS "__${fold}")`),
+        ]),
+      )
     case 'reduce':
       return parts.aggregate === undefined
         ? unsupported('rows.reduce over related rows has no aggregate lowering')

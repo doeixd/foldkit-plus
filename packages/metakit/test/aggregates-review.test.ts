@@ -48,7 +48,7 @@ const selectList = (dialect: 'postgres' | 'sqlite') => {
         dialect,
         sqliteSum: { maxRows: 4, maxAbsContribution: 4_000_000_000 },
       }),
-    )
+    ).value
     // Each fragment numbers its own parameters from 1; renumber them in order.
     const text =
       dialect === 'postgres'

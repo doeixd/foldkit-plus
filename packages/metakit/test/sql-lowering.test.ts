@@ -48,10 +48,11 @@ describe('a guarded UPDATE', () => {
         { dialect: 'sqlite', whereId: { field: state => state.id, value: 'u1' } },
       ),
     )
+    // The write is lowered as its test of refusal, in the guard, covers it.
     expect(update.text).toBe(
-      'UPDATE "acc" SET "balance" = NULLIF(NULLIF(max(min(("balance" - ?), 9007199254740992), -9007199254740992), 9007199254740992), -9007199254740992) WHERE "id" = ? AND (? <= "balance")',
+      'UPDATE "acc" SET "balance" = ("balance" - ?) WHERE "id" = ? AND (? <= "balance") AND NOT COALESCE((COALESCE(((("balance" - ?) NOT BETWEEN -9007199254740991 AND 9007199254740991)), FALSE)), FALSE)',
     )
-    expect(update.params).toEqual([30, 'u1', 30])
+    expect(update.params).toEqual([30, 'u1', 30, 30])
     db.prepare(update.text).run(...(update.params as Array<SQLInputValue>))
     expect(db.prepare(`SELECT * FROM "acc" ORDER BY "id"`).all()).toEqual([
       { id: '30', balance: 100 },

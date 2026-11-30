@@ -1,7 +1,8 @@
 /**
  * `num.add`, `num.sub` and `num.mul` over integer columns on a database: for every row,
  * the value SQL stores or filters on is what `Expr.evalResult` gives, a refusal
- * (a result past ±(2^53−1)) being NULL, on Postgres (PGlite) and SQLite
+ * (a result past ±(2^53−1)) being NULL in a filter and leaving its row as it
+ * was in an update, on Postgres (PGlite) and SQLite
  * (`node:sqlite`), as text and through Drizzle. SQLite would return such a sum
  * as a float and Postgres would raise on an `integer` sum of its own. The rows
  * sit at the boundary and one step either side of it, past an `int4`, past
@@ -137,6 +138,15 @@ const expected = (name: keyof typeof sums): ReadonlyMap<string, number | null> =
     }),
   )
 
+/** What the update leaves in `r`: the value, or, where the step refuses, what `r` held. */
+const stored = (name: keyof typeof sums): ReadonlyMap<string, number | null> =>
+  new Map(
+    rows.map(row => {
+      const result = Expr.evalResult(sums[name](at), asState(row))
+      return [row.id, Result.isSuccess(result) ? result.success : Number(UNTOUCHED)] as const
+    }),
+  )
+
 const update = (name: keyof typeof sums) =>
   Transition.make({
     state: State,
@@ -241,7 +251,7 @@ describe('Postgres stores and filters as Expr.evalResult does', () => {
     const fragment = Result.getOrThrow(Sql.toUpdate('rows', update(name), {}))
     await pg.query(fragment.text, [...fragment.params])
     const found = await pg.query<{ id: string; r: unknown }>(`SELECT "id", "r" FROM "rows"`)
-    expect(read(found.rows)).toEqual(expected(name))
+    expect(read(found.rows)).toEqual(stored(name))
   })
 
   it.each(names)('stores %s, through Drizzle', async name => {
@@ -250,7 +260,7 @@ describe('Postgres stores and filters as Expr.evalResult does', () => {
     const db = drizzlePg({ client: pg })
     await db.update(pgRows).set(built.set).where(built.where)
     const found = await db.select({ id: pgRows.id, r: pgRows.r }).from(pgRows)
-    expect(read(found)).toEqual(expected(name))
+    expect(read(found)).toEqual(stored(name))
   })
 
   it.each(conditionNames)('holds %s for the rows evaluation holds it for', async name => {
@@ -348,7 +358,7 @@ describe('SQLite stores and filters as Expr.evalResult does', () => {
     // A float past the safe range, or an untouched value, reads as itself and not as an error.
     select.setReadBigInts(true)
     const found = select.all()
-    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(expected(name))
+    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(stored(name))
     // An integer, never a float that happens to be whole.
     const kinds = db
       .prepare(`SELECT DISTINCT typeof("r") AS kind FROM "rows" WHERE "r" IS NOT NULL`)
@@ -363,8 +373,11 @@ describe('SQLite stores and filters as Expr.evalResult does', () => {
     )
     const orm = drizzleSqlite({ client: db })
     await orm.update(sqliteRows).set(built.set).where(built.where)
-    const found = await orm.select({ id: sqliteRows.id, r: sqliteRows.r }).from(sqliteRows)
-    expect(read(found)).toEqual(expected(name))
+    // A refused row keeps the untouched value, which Drizzle's number column cannot read.
+    const select = db.prepare(`SELECT "id", "r" FROM "rows"`)
+    select.setReadBigInts(true)
+    const found = select.all()
+    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(stored(name))
   })
 
   it.each(conditionNames)('holds %s for the rows evaluation holds it for', name => {

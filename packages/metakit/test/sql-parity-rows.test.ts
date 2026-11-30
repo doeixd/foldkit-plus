@@ -11,11 +11,15 @@ import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
 import { bigint, boolean, doublePrecision, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Ord, Path } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
+import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import { call } from '@doeixd/metakit/build'
 import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Operation from '@doeixd/metakit/operation'
+import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -502,6 +506,270 @@ describe('both dialects answer as Expr.eval does over sums at the edges', () => 
       .filter(([, predicate]) => [0, owners.length].includes(edgeHeld(predicate).length))
       .map(([name]) => name)
     expect(flat).toEqual([])
+  })
+})
+
+/**
+ * Generated terms over integer columns at ±(2^53−1), each written by an
+ * `UPDATE` (with an emit), folded by every aggregate of
+ * `@doeixd/metakit/aggregates/sql`, and passed to an operation that handles
+ * null itself: the places SQL would use a refusal's NULL as a value. Each
+ * answer is held to the reference: `Transition.run` (a refused step leaves its
+ * row), the aggregate's `evaluate` (value and refused), `Expr.evalResult`.
+ */
+describe('generated updates, aggregates and own-null calls whose operands may overflow', () => {
+  type Leaf = 'a' | 'b' | number
+  type Term =
+    | {
+        readonly op: 'add' | 'sub' | 'mul'
+        readonly left: Term | Leaf
+        readonly right: Term | Leaf
+      }
+    | { readonly op: 'neg'; readonly of: Term | 'a' | 'b' }
+  const random = seeded(72)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const column = (): 'a' | 'b' => pick(['a', 'b'])
+  const generate = (depth: number): Term => {
+    const inner = (): Term | Leaf =>
+      depth > 0 && random() < 0.4 ? generate(depth - 1) : pick<Leaf>(['a', 'b', 1, -1, 2])
+    const op = pick(['add', 'sub', 'mul', 'neg'] as const)
+    if (op === 'neg')
+      return { op, of: depth > 0 && random() < 0.5 ? generate(depth - 1) : column() }
+    // One side reads a column, so no call folds two literals.
+    const [left, right] = random() < 0.5 ? [column(), inner()] : [inner(), column()]
+    return { op, left, right }
+  }
+  const terms = Array.from({ length: 12 }, () => generate(2))
+
+  interface Columns<E> {
+    readonly a: Expr.Expr<E, number | null>
+    readonly b: Expr.Expr<E, number | null>
+  }
+  const leaf = <E>(x: Term | Leaf, cols: Columns<E>): Expr.Expr<E, number | null> | number =>
+    typeof x === 'number' ? x : typeof x === 'string' ? cols[x] : build(x, cols)
+  const build = <E>(term: Term, cols: Columns<E>): Expr.Expr<E, number | null> => {
+    switch (term.op) {
+      case 'neg':
+        return Num.neg(leaf(term.of, cols))
+      case 'add':
+        return Num.add(leaf(term.left, cols), leaf(term.right, cols))
+      case 'sub':
+        return Num.sub(leaf(term.left, cols), leaf(term.right, cols))
+      case 'mul':
+        return Num.mul(leaf(term.left, cols), leaf(term.right, cols))
+    }
+  }
+
+  const Gen = Schema.Struct({
+    id: Schema.String,
+    grp: Schema.String,
+    a: Schema.NullOr(Schema.Int),
+    b: Schema.NullOr(Schema.Int),
+    r: Schema.NullOr(Schema.Int),
+  })
+  type Gen = typeof Gen.Type
+  const genRows: ReadonlyArray<Gen> = Array.from({ length: 24 }, (_, index) => ({
+    id: `g${String(index).padStart(2, '0')}`,
+    grp: `p${index % 8}`,
+    a: pick([null, 0, 1, -1, 3, 2 ** 27, MAX, -MAX, MAX - 1, 1 - MAX]),
+    b: pick([null, 0, 1, -1, 3, 2 ** 27, MAX, -MAX, MAX - 1, 1 - MAX]),
+    r: 5,
+  }))
+  const groups = [...new Set(genRows.map(each => each.grp))].sort()
+  const at = Path.forSchema(Gen)
+  const { row: genRow } = Path.forEnv({ row: Gen })
+  const isNone = Operation.define({
+    id: 'sweep.isNone',
+    version: 1,
+    args: [Schema.NullOr(Schema.Int)],
+    returns: Schema.Boolean,
+    nulls: 'own',
+  })
+  const isNoneSql = OperationSql.lowerings(
+    OperationSql.lowering(isNone, {
+      postgres: n => OperationSql.piece`(${n} IS NULL)`,
+      sqlite: n => OperationSql.piece`(${n} IS NULL)`,
+    }),
+  )
+  const implementations = Operation.implementations(
+    'memory',
+    Operation.implement(isNone, n => n === null),
+  )
+
+  const transitionOf = (index: number) =>
+    Transition.make({
+      state: Gen,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.r, build(terms[index]!, state)),
+        Transition.set(state.b, 7),
+      ],
+      emits: ({ state }) => [
+        Transition.emit(
+          'Seen',
+          { v: build(terms[(index + 2) % terms.length]!, state) },
+          { when: Ord.gt(build(terms[(index + 1) % terms.length]!, state), 0) },
+        ),
+      ],
+    })
+  const aggregatesOf = (term: Term) => {
+    const value = ($: Columns<Gen>) => build(term, $)
+    return {
+      sum: Rows.sum(Gen, value),
+      min: Rows.min(Gen, value),
+      max: Rows.max(Gen, value),
+      count: Rows.count(Gen, $ => Ord.gt(value($), 0)),
+      every: Rows.every(Gen, $ => Ord.gt(value($), 0)),
+      any: Rows.any(Gen, $ => Ord.gt(value($), 0)),
+    }
+  }
+  type Folds = ReturnType<typeof aggregatesOf>
+  const folds = ['sum', 'min', 'max', 'count', 'every', 'any'] as const
+  /** `evaluate` over a group: its value, or `refused` where it throws. */
+  const evaluated = (aggregate: Folds[keyof Folds], rows: ReadonlyArray<Gen>) => {
+    try {
+      const value = aggregate.evaluate(rows)
+      return { value: Option.isOption(value) ? Option.getOrNull(value) : value, refused: false }
+    } catch {
+      return { value: null, refused: true }
+    }
+  }
+
+  let pg: PGlite
+  let db: DatabaseSync
+  const all = async (
+    dialect: Sql.SqlDialect,
+    text: string,
+    params: ReadonlyArray<unknown>,
+  ): Promise<ReadonlyArray<Record<string, unknown>>> =>
+    dialect === 'postgres'
+      ? (await pg.query<Record<string, unknown>>(text, [...params])).rows
+      : db.prepare(text).all(...(params as Array<SQLInputValue>))
+  // `node:sqlite` binds a number as REAL, so `0 * ?` over -1 reads as -0, which
+  // `sameAnswer` (the conformance sweep's test) counts as 0: `+ 0` reads it so.
+  const numberOrNull = (value: unknown) => (value === null ? null : Number(value) + 0)
+  const truth = (value: unknown) => (value === null ? null : value === true || value === 1)
+
+  beforeAll(async () => {
+    pg = new PGlite()
+    db = new DatabaseSync(':memory:')
+    const create = (integer: string) =>
+      `CREATE TABLE "gen" ("id" TEXT PRIMARY KEY, "grp" TEXT, "a" ${integer}, "b" ${integer}, "r" ${integer})`
+    await pg.exec(create('BIGINT'))
+    db.exec(create('INTEGER'))
+  }, 60_000)
+  afterAll(async () => {
+    await pg.close()
+    db.close()
+  })
+  const reset = async (dialect: Sql.SqlDialect) => {
+    await all(dialect, `DELETE FROM "gen"`, [])
+    for (const each of genRows) {
+      await all(
+        dialect,
+        `INSERT INTO "gen" VALUES (${dialect === 'postgres' ? '$1, $2, $3, $4, $5' : '?, ?, ?, ?, ?'})`,
+        [each.id, each.grp, each.a, each.b, each.r],
+      )
+    }
+  }
+
+  const sqlDialects = ['postgres', 'sqlite'] as const
+  const cases = sqlDialects.flatMap(dialect => terms.map((_, index) => [dialect, index] as const))
+
+  it.each(cases)('%s, an UPDATE writing term %i', async (dialect, index) => {
+    const transition = transitionOf(index)
+    await reset(dialect)
+    const update = Result.getOrThrow(Sql.toUpdate('gen', transition, {}, { dialect }))
+    await all(dialect, update.text, update.params)
+    const found = await all(
+      dialect,
+      `SELECT "id", "grp", "a", "b", "r" FROM "gen" ORDER BY "id"`,
+      [],
+    )
+    expect(
+      found.map(each => ({
+        id: each['id'],
+        grp: each['grp'],
+        a: numberOrNull(each['a']),
+        b: numberOrNull(each['b']),
+        r: numberOrNull(each['r']),
+      })),
+    ).toEqual(
+      genRows.map(each => Result.getOrElse(Transition.run(transition, each, {}), () => each)),
+    )
+  })
+
+  it.each(cases)('%s, every aggregate of term %i, by group', async (dialect, index) => {
+    const aggregates = aggregatesOf(terms[index]!)
+    await reset(dialect)
+    for (const fold of folds) {
+      const { value, refused } = Result.getOrThrow(
+        RowsSql.toSql(aggregates[fold], {
+          dialect,
+          sqliteSum: { maxRows: 3, maxAbsContribution: MAX },
+        }),
+      )
+      const flag = Option.getOrElse(refused, () => ({ text: 'FALSE', params: [] }))
+      const found = await all(
+        dialect,
+        `SELECT "grp", ${value.text} AS "v", ${flag.text} AS "r" FROM "gen" GROUP BY "grp" ORDER BY "grp"`,
+        [...value.params, ...flag.params],
+      )
+      const boolean = fold === 'every' || fold === 'any'
+      expect(
+        found.map(each => ({
+          group: each['grp'],
+          value: boolean ? truth(each['v']) : numberOrNull(each['v']),
+          refused: truth(each['r']),
+        })),
+        fold,
+      ).toEqual(
+        groups.map(group => ({
+          group,
+          ...evaluated(
+            aggregates[fold],
+            genRows.filter(each => each.grp === group),
+          ),
+        })),
+      )
+    }
+  })
+
+  it.each(cases)('%s, an own-null call of term %i', async (dialect, index) => {
+    const asked = isNone(build(terms[index]!, genRow))
+    await reset(dialect)
+    const value = Result.getOrThrow(Sql.toValue(asked, { dialect, foreign: isNoneSql }))
+    const found = await all(
+      dialect,
+      `SELECT "id", ${value.text} AS "v" FROM "gen" ORDER BY "id"`,
+      value.params,
+    )
+    expect(found.map(each => truth(each['v']))).toEqual(
+      genRows.map(each =>
+        Result.getOrNull(Expr.evalResult(asked, { row: each }, { foreign: implementations })),
+      ),
+    )
+  })
+
+  it('generates steps, folds and calls the reference refuses and ones it answers', () => {
+    const steps = terms.flatMap((_, index) =>
+      genRows.map(each => Result.isFailure(Transition.run(transitionOf(index), each, {}))),
+    )
+    expect(steps.filter(Boolean).length).toBeGreaterThan(20)
+    expect(steps.filter(refused => !refused).length).toBeGreaterThan(20)
+    const answers = terms.flatMap(term =>
+      folds.flatMap(fold =>
+        groups.map(
+          group =>
+            evaluated(
+              aggregatesOf(term)[fold],
+              genRows.filter(each => each.grp === group),
+            ).refused,
+        ),
+      ),
+    )
+    expect(answers.filter(Boolean).length).toBeGreaterThan(20)
+    expect(answers.filter(refused => !refused).length).toBeGreaterThan(20)
   })
 })
 

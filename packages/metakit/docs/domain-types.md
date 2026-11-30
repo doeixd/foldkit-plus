@@ -143,13 +143,14 @@ const rows = [
 ]
 const initial = activeSum.evaluate(rows) // 100
 const afterInsert = activeSum.apply(initial, activeSum.insertDelta({ amount: 25, active: true })) // 125
-const sqlAgg = Result.getOrThrow(RowsSql.toSql(activeSum, { dialect: 'postgres' }))
-// SQL uses a CASE around the sum to return NULL when the total is out of range.
-// sqlAgg.params -> [0], the parameter for else: 0.
+const { value, refused } = Result.getOrThrow(RowsSql.toSql(activeSum, { dialect: 'postgres' }))
+// value: a CASE around the sum that is NULL when the total is out of range.
+// value.params -> [0], the parameter for else: 0.
+// refused: Option.some of the SQL that is true when the total is out of range.
 ```
 
 To sum a plain column, pass it as the contribution: `Rows.sum(Entry, $ => $.amount)`.
 
-`RowsSql.toSql` skips null contributions and returns zero for an empty sum. An exact final total outside the JavaScript safe integer range returns SQL `NULL`. Decode a sum as a nullable safe integer and treat `NULL` as an out-of-range result. PostgreSQL accumulates in `NUMERIC` and converts a safe total to `DOUBLE PRECISION` for the driver.
+`RowsSql.toSql` gives two expressions for one `SELECT` list: `value`, and `refused`, which is true where `evaluate` would throw. Write `refused` after `value` and bind `[...value.params, ...refused.params]`. A sum skips null contributions and is zero over no rows. An exact final total outside the JavaScript safe integer range is refused: `value` is SQL `NULL` and `refused` is true. A row whose contribution refuses (`$.amount + 1` past the safe range) refuses every aggregate in the same way, where SQL alone would skip it as a null. `refused` is `Option.none()` when nothing can refuse. PostgreSQL accumulates in `NUMERIC` and converts a safe total to `DOUBLE PRECISION` for the driver.
 
 For SQLite, pass `sqliteSum: { maxRows, maxAbsContribution }` and enforce those bounds for each group. The product must fit a signed 64-bit integer so SQLite can sum the contributions in any order. If you cannot guarantee the bounds, use the in-memory fold or PostgreSQL. SQLite answers `every` and `any` with `0` or `1`.

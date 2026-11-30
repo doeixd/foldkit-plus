@@ -126,8 +126,8 @@ describe('metakit/aggregates (totals by delta, extremes by rescan)', () => {
       ev: boolean
       an: boolean
     }>(
-      `SELECT ${qSum.success.text}::INTEGER AS s, ${qCnt.success.text} AS c, ${qMin.success.text} AS lo, ${qMax.success.text} AS hi, ${qEvery.success.text} AS ev, ${qAny.success.text} AS an FROM "entries"`,
-      [...qAny.success.params],
+      `SELECT ${qSum.success.value.text}::INTEGER AS s, ${qCnt.success.value.text} AS c, ${qMin.success.value.text} AS lo, ${qMax.success.value.text} AS hi, ${qEvery.success.value.text} AS ev, ${qAny.success.value.text} AS an FROM "entries"`,
+      [...qAny.success.value.params],
     )
     const row = res.rows[0]!
     expect(row.s).toBe(TotalAmount.evaluate(sample))

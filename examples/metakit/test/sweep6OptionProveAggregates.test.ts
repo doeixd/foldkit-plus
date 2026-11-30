@@ -169,7 +169,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
         const rawMem = agg.evaluate(rows)
         const memVal = Option.isOption(rawMem) ? Option.getOrNull(rawMem) : rawMem
 
-        const pgFrag = Result.getOrThrow(AggregatesSql.toSql(agg, pgOpts))
+        const pgFrag = Result.getOrThrow(AggregatesSql.toSql(agg, pgOpts)).value
         const pgRes = await pg.query<{ v: unknown }>(`SELECT (${pgFrag.text}) AS v FROM entries`, [
           ...pgFrag.params,
         ])
@@ -181,7 +181,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
           )
         }
 
-        const sqFrag = Result.getOrThrow(AggregatesSql.toSql(agg, sqliteSumOpts))
+        const sqFrag = Result.getOrThrow(AggregatesSql.toSql(agg, sqliteSumOpts)).value
         const sqRow = sqlite
           .prepare(`SELECT (${sqFrag.text}) AS v FROM entries`)
           .get(...(sqFrag.params as Array<null | number | string>)) as { v: unknown }

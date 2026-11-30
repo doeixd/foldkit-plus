@@ -124,6 +124,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `AggregateSql` | interface |
 | `AggregateSqlOptions` | interface |
 | `toSql` | const |
 

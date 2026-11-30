@@ -7,8 +7,8 @@ const mutation = (name: string, find: string, replace: string) => ({
 export default [
   mutation(
     'SQL sums return an unsafe final total',
-    'BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE}',
-    'BETWEEN -9223372036854775808 AND 9223372036854775807',
+    'BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN ${value}',
+    'BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ${value}',
   ),
   mutation(
     'SQLite sum accepts bounds that can overflow its integer accumulator',

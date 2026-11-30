@@ -142,7 +142,7 @@ REFUTED Withdraw [PIN BROKEN]
 | `@doeixd/metakit/tooling` | Dev / build | Index named definitions (`SemanticIndex`). `semanticDiff` shows changes and what they affect. |
 | `@doeixd/metakit/domain` | Browser / server | Currency-safe `Money`, fixed-scale `Decimal` (`Decimal.mul` and `Money.mul` round half-even in integers; evaluation, SQL on SQLite and Postgres, the checkers and `Rows.sum` read them, and a product past the safe range is refused), timezone-free `CalendarDay`, `OrderedEnum`, `Text` (text holding no NUL, which the checkers can prove rules over), and `Domain.domainOf`. |
 | `@doeixd/metakit/aggregates` | Browser / server | `Rows.sum` (of integers) and `Rows.count`, kept by O(1) deltas, and `Rows.min`, `Rows.max`, `Rows.every`, `Rows.any`, which rescan on a delete of the extreme. Imports no SQL. |
-| `@doeixd/metakit/aggregates/sql` | Server | `RowsSql.toSql(aggregate, options)`: an aggregate as a SQL expression. |
+| `@doeixd/metakit/aggregates/sql` | Server | `RowsSql.toSql(aggregate, options)`: an aggregate as SQL, its value and whether `evaluate` refuses. |
 | `@doeixd/metakit/machine` | Browser / server | Declarative state machine (`dispatch`, TEA `update`, which returns the records a step emits, and `footprints`); `Machine.intent(machine.transitions.Withdraw).can(partial)` and `Machine.affordances(machine, state)` ask what a partial state allows; `lift` and `compose` build a parent machine from child machines. |
 | `@doeixd/metakit/interpreter` | Browser / server | `Interpreter` runs `evalExpr` and `step` in Effect. `withForeign` supplies custom implementations. |
 | `@doeixd/metakit/inspect` | Browser / server | Form `fieldSpecs` and an enriched `toJsonSchema`, read straight off the Schema. |

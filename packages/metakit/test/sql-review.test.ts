@@ -151,6 +151,84 @@ describe('a related-row sum is held to the safe range and to finite values', () 
   })
 })
 
+describe('a related min and max are held to finite values', () => {
+  // A finite Schema does not keep a `DOUBLE PRECISION` or `REAL` column from holding Infinity.
+  const Reading = Schema.Struct({
+    id: Schema.String,
+    owner: Schema.String,
+    f: Schema.NullOr(Schema.Finite),
+  })
+  const Readings = Relation.make('Reading.owner', Reading)
+  const given = [
+    { id: 'r1', owner: 'above', f: Number.POSITIVE_INFINITY },
+    { id: 'r2', owner: 'above', f: 1 },
+    { id: 'r3', owner: 'below', f: Number.NEGATIVE_INFINITY },
+    { id: 'r4', owner: 'below', f: 2 },
+    { id: 'r5', owner: 'finite', f: 1e308 },
+    { id: 'r6', owner: 'finite', f: -3 },
+    { id: 'r7', owner: 'finite', f: null },
+    { id: 'r8', owner: 'nan', f: Number.NaN },
+    { id: 'r9', owner: 'nan', f: 4 },
+  ]
+  const holders = ['above', 'below', 'finite', 'nan', 'none']
+  const extremes = {
+    min: Relation.min(owner, Readings, each => each.f),
+    max: Relation.max(owner, Readings, each => each.f),
+  }
+
+  beforeAll(async () => {
+    const create = (real: string) =>
+      `CREATE TABLE "holders" ("id" TEXT PRIMARY KEY);
+      CREATE TABLE "readings" ("id" TEXT PRIMARY KEY, "owner" TEXT NOT NULL, "f" ${real})`
+    await pg.exec(create('DOUBLE PRECISION'))
+    lite.exec(create('REAL'))
+    for (const id of holders) {
+      await pg.query(`INSERT INTO "holders" VALUES ($1)`, [id])
+      lite.prepare(`INSERT INTO "holders" VALUES (?)`).run(id)
+    }
+    for (const each of given) {
+      await pg.query(`INSERT INTO "readings" VALUES ($1, $2, $3)`, [each.id, each.owner, each.f])
+      lite.prepare(`INSERT INTO "readings" VALUES (?, ?, ?)`).run(each.id, each.owner, each.f)
+    }
+  })
+
+  it.each(
+    dialects.flatMap(dialect => Object.entries(extremes).map(each => [dialect, ...each] as const)),
+  )('%s, %s', async (dialect, _, extreme) => {
+    // The reference reads what the database holds: SQLite stores NaN as null.
+    const held = (
+      await selectAll(dialect, `SELECT "id", "owner", "f" FROM "readings" ORDER BY "id"`, [])
+    ).map(each => ({
+      id: String(each['id']),
+      owner: String(each['owner']),
+      f: each['f'] === null ? null : Number(each['f']),
+    }))
+    const fragment = Result.getOrThrow(
+      Sql.toValue(extreme, {
+        dialect,
+        table: 'holders',
+        relations: [[Readings, { table: 'readings', foreignKey: 'owner' }]],
+      }),
+    )
+    const found = await selectAll(
+      dialect,
+      `SELECT "id", ${fragment.text} AS "v" FROM "holders" ORDER BY "id"`,
+      fragment.params,
+    )
+    const expected = holders.map(id => [
+      id,
+      reference(extreme, {
+        row: {
+          id,
+          '<Reading.owner': { rows: held.filter(each => each.owner === id), whole: true },
+        },
+      }),
+    ])
+    expect(found.map(each => [each['id'], spelled(each['v'], 0)])).toEqual(expected)
+    expect(expected.filter(([, value]) => value === null).length).toBeGreaterThan(2)
+  })
+})
+
 describe('arithmetic over two literals is folded, and refused past the safe range', () => {
   const { row } = Path.forEnv({ row: Schema.Struct({ a: Schema.Int }) })
   it.each(dialects)('%s refuses to write a sum past the range', dialect => {
@@ -183,7 +261,9 @@ describe('an aggregate extremum lets NaN win, as evaluate does', () => {
   const min = Rows.min(Sample, $ => $.x)
   const max = Rows.max(Sample, $ => $.x)
   const answers = async (dialect: Sql.SqlDialect) => {
-    const fragments = [min, max].map(each => Result.getOrThrow(RowsSql.toSql(each, { dialect })))
+    const fragments = [min, max].map(
+      each => Result.getOrThrow(RowsSql.toSql(each, { dialect })).value,
+    )
     const [found] = await selectAll(
       dialect,
       `SELECT ${fragments[0]!.text} AS "min", ${fragments[1]!.text} AS "max" FROM "samples"`,

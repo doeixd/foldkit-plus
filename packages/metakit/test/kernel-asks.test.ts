@@ -283,7 +283,7 @@ describe('the same total in SQL', () => {
     lite.exec('DELETE FROM entries')
     const insert = lite.prepare('INSERT INTO entries VALUES (?)')
     for (const amount of amounts) insert.run(amount)
-    const statement = lite.prepare(`SELECT ${sum.text} AS total FROM entries`)
+    const statement = lite.prepare(`SELECT ${sum.value.text} AS total FROM entries`)
     const decode = Schema.decodeUnknownSync(Schema.NullOr(Schema.Int))
     expect(decode(statement.get()!['total'])).toBe(expected)
     statement.setReadBigInts(true)
@@ -291,7 +291,7 @@ describe('the same total in SQL', () => {
 
     const sumPg = Result.getOrThrow(RowsSql.toSql(Total))
     const result = await pg.query<{ total: unknown }>(
-      `SELECT ${sumPg.text} AS total FROM unnest($1::bigint[]) AS entries(amount)`,
+      `SELECT ${sumPg.value.text} AS total FROM unnest($1::bigint[]) AS entries(amount)`,
       [amounts.map(String)],
     )
     expect(decode(result.rows[0]!.total)).toBe(expected)
@@ -300,7 +300,7 @@ describe('the same total in SQL', () => {
   it('cancels a grouped PostgreSQL sum whose intermediate total exceeds int64', async () => {
     const sum = Result.getOrThrow(RowsSql.toSql(Total))
     const result = await pg.query<{ total: number }>(
-      `SELECT ${sum.text} AS total FROM (
+      `SELECT ${sum.value.text} AS total FROM (
         SELECT ${MAX}::bigint AS amount FROM generate_series(1, 1025)
         UNION ALL
         SELECT ${-MAX}::bigint AS amount FROM generate_series(1, 1025)
@@ -317,7 +317,7 @@ describe('the same total in SQL', () => {
         sqliteSum: { maxRows: 1, maxAbsContribution: 10 },
       }),
     )
-    const statement = lite.prepare(`SELECT ${sum.text} AS total FROM (SELECT 5 AS amount)`)
-    expect(statement.get(...sum.params.map(param => Number(param)))!['total']).toBe(6)
+    const statement = lite.prepare(`SELECT ${sum.value.text} AS total FROM (SELECT 5 AS amount)`)
+    expect(statement.get(...sum.value.params.map(param => Number(param)))!['total']).toBe(6)
   })
 })

@@ -767,6 +767,17 @@ const BumpForeign = Transition.make({
   apply: ({ state, input }) => [Transition.set(state.n, add(state.n, input.by))],
 })
 
+/**
+ * A custom operation's result written by an `UPDATE` is not lowered (its
+ * refusal has no SQL test), so lowerings are carried through its guard.
+ */
+const SetUnderForeign = Transition.make({
+  state: Counter,
+  input: ByInput,
+  when: ({ state, input }) => Ord.lte(add(state.n, input.by), 100),
+  apply: ({ state, input }) => [Transition.set(state.n, input.by)],
+})
+
 type ChildStep = typeof BumpForeign
 
 const Outer = Schema.Struct({ child: Counter })
@@ -921,11 +932,19 @@ describe('composition table: Machine.lift, Machine.each, Transition.lift', () =>
     { name: 'Machine.lift', at: machineLiftedAt },
   ])('$name keeps SQL lowerings', ({ at }) => {
     const lower = (foreign: OperationSql.ForeignLowerings) =>
-      Sql.toUpdate('outer', at(BumpForeign), { by: 5 }, { dialect: 'sqlite', foreign })
+      Sql.toUpdate('outer', at(SetUnderForeign), { by: 5 }, { dialect: 'sqlite', foreign })
     expect(
-      Result.isSuccess(Sql.toUpdate('child', BumpForeign, { by: 5 }, { foreign: addLowerings })),
+      Result.isSuccess(
+        Sql.toUpdate('child', SetUnderForeign, { by: 5 }, { foreign: addLowerings }),
+      ),
     ).toBe(true)
     expect(Result.isFailure(lower(OperationSql.lowerings()))).toBe(true)
     expect(Result.isSuccess(lower(addLowerings))).toBe(true)
+    const written = Sql.toUpdate('outer', at(BumpForeign), { by: 5 }, { foreign: addLowerings })
+    expect(
+      Result.isFailure(written) &&
+        written.failure._tag === 'SqlUnsupportedError' &&
+        written.failure.reason,
+    ).toContain('may refuse')
   })
 })

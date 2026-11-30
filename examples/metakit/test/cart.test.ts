@@ -125,8 +125,12 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
         ('i1', 'A', 1500, 4),
         ('i2', 'B', 2500, 1);
     `)
-    const sumSql = Result.getOrThrow(AggregatesSql.toSql(CartSubtotal, { dialect: 'postgres' }))
-    const countSql = Result.getOrThrow(AggregatesSql.toSql(CartItemCount, { dialect: 'postgres' }))
+    const sumSql = Result.getOrThrow(
+      AggregatesSql.toSql(CartSubtotal, { dialect: 'postgres' }),
+    ).value
+    const countSql = Result.getOrThrow(
+      AggregatesSql.toSql(CartItemCount, { dialect: 'postgres' }),
+    ).value
     const res = await db.query<{ subtotal: string; cnt: string }>(
       `SELECT (${sumSql.text}) AS subtotal, (${countSql.text}) AS cnt FROM cart_items`,
       [...sumSql.params, ...countSql.params],

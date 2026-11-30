@@ -29,7 +29,7 @@ import {
   type SqlDialect,
 } from './sqlLowering.js'
 import { unsupported } from './sqlPieces.js'
-import { lowerCheck, lowerUpdate, lowerWhere } from './sqlStatements.js'
+import { lowerCheck, lowerUpdate, lowerWhere, updateGuard } from './sqlStatements.js'
 import {
   bound,
   columnNames,
@@ -313,7 +313,8 @@ export const toWhere = <Env>(
 /**
  * A `Transition` and one `input` as `{ set, where }` for
  * `db.update(table).set(set).where(where)`, `set` keyed by the table's column
- * keys. An input the transition's input Schema refuses is `Refused`.
+ * keys. `where` holds of a row only where the guard does and its step does
+ * not refuse. An input the transition's input Schema refuses is `Refused`.
  */
 export const toUpdate = <State, Input, Emit>(
   transition: Transition<State, Input, Emit>,
@@ -330,15 +331,15 @@ export const toUpdate = <State, Input, Emit>(
     inline: false,
     foreign: options?.foreign,
   })
-  return Result.flatMap(lowerUpdate(transition, input, dialect), ({ sets, when }) => {
+  return Result.flatMap(lowerUpdate(transition, input, dialect), update => {
     const set: Record<string, SQL> = {}
-    for (const [target, value] of sets) {
+    for (const [target, value] of update.sets) {
       const name = column(target)
       if (Result.isFailure(name)) return Result.fail(name.failure)
       const rhs = render(value)
       if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
       set[name.success] = rhs.success
     }
-    return Result.map(render(when), where => ({ set, where }))
+    return Result.map(render(updateGuard(update)), where => ({ set, where }))
   })
 }

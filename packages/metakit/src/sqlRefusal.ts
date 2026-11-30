@@ -111,6 +111,23 @@ export const kindsOf = (
   return [named(args[0]!), ...candidates.map(value => named(Node.Lit({ value })))]
 }
 
+/**
+ * `refusalChecks` of an operand whose NULL `operator` would use as a value:
+ * where the lowering cannot tell, the operand is not lowered.
+ */
+export const knownRefusal = (
+  operator: string,
+  operand: Node.Node,
+  ctx: LoweringContext,
+): Result.Result<RefusalChecks, SqlUnsupportedError> => {
+  const checks = refusalChecks(operand, ctx)
+  if (Option.isSome(checks)) return Result.succeed(checks.value)
+  // Report a more specific refusal from a nested absorbing position if it has one.
+  const lowered = ctx.lower(operand)
+  if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
+  return refuseAbsorbed(operator, operand)
+}
+
 export const absorb = (
   operator: string,
   operands: ReadonlyArray<Node.Node>,
@@ -121,16 +138,11 @@ export const absorb = (
   const checks: Array<RefusalCheck> = []
   const covered = new Set<Node.Node>()
   for (const operand of operands) {
-    const each = refusalChecks(operand, ctx)
-    if (Option.isNone(each)) {
-      // Report a more specific refusal from a nested absorbing position if it has one.
-      const lowered = ctx.lower(operand)
-      if (Result.isFailure(lowered)) return lowered
-      return refuseAbsorbed(operator, operand)
-    }
-    if (each.value.length > 0) {
+    const each = knownRefusal(operator, operand, ctx)
+    if (Result.isFailure(each)) return Result.fail(each.failure)
+    if (each.success.length > 0) {
       covered.add(operand)
-      checks.push(...each.value)
+      checks.push(...each.success)
     }
   }
   const lower = ctx.lowerCovered
@@ -196,7 +208,11 @@ const arithmeticRefusal = (
   )
 }
 
-/** Known refusal tests. An empty list means the term can only yield values or null. */
+/**
+ * The SQL true where `node` refuses: an empty list where its shape and Schema
+ * bounds show it cannot, and none where the lowering cannot tell (a custom
+ * operation's own refusal).
+ */
 const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<RefusalChecks> => {
   if (!mayRefuse(node)) return known()
   const guard = guardOf(node)

@@ -252,7 +252,8 @@ Entry source [src/aggregatesSql.ts](../src/aggregatesSql.ts).
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
 | `AggregateSqlOptions` | Adapters and tooling | configures dialect, column names and SQLite integer bounds for an aggregate | 0 | No | Yes, from the aggregate lowerer's subset of SQL options |
-| `toSql` | Adapters and tooling | lowers an aggregate contribution and fold to SQL | 0 | No | Yes, from expression lowering plus fold-specific SQL and bounds checks |
+| `AggregateSql` | Adapters and tooling | an aggregate's SQL value beside the SQL that says `evaluate` refuses | 0 | No | No, it is the result `toSql` returns |
+| `toSql` | Adapters and tooling | lowers an aggregate contribution and fold to SQL, and the test of its refusal | 0 | No | Yes, from expression lowering plus fold-specific SQL and bounds checks |
 
 ## `@doeixd/metakit/artifact`
 
@@ -898,13 +899,13 @@ The reference itself is not in the table: `Expr.evaluate`, `Expr.evalResult`, `E
 | `/pairs` | `Pairs.idempotent` | `True` that a step run twice is run once | `pairs-conformance.test.ts` (seed 20261204, every arm of those machines it calls idempotent run twice from sampled states: the second run is not refused and leaves what the first left); `transition-idempotent.test.ts` (list writes, by hand). It never answers `False` | Partly: no generated list write or `combine` |
 | `/sql` | `Sql.toWhere`, `Sql.toValue`, `Sql.lowerNode` | SQL | `conformance.test.ts` (`checkAllLowerings` on SQLite and PGlite, all 47 operators); `sql-parity.test.ts`, `sql-parity-rows.test.ts` (seeded rows) | Held |
 | `/sql` | `Sql.toCheck` | a SQL `CHECK` | `check-conformance.test.ts` (seed 20261202, 400 Schemas with generated `Expr.refine` rules and numeric bounds, 40 rows each of the columns' types on SQLite: the table stores a row exactly where every rule is true of it) | Held |
-| `/sql` | `Sql.toUpdate` | SQL writes | `sql-sum-parity.test.ts`, `decimal-mul-parity.test.ts` (boundary rows and a seeded spread) | Partly: arithmetic writes only |
+| `/sql` | `Sql.toUpdate` | SQL writes | `sql-sum-parity.test.ts`, `decimal-mul-parity.test.ts` (boundary rows and a seeded spread); `sql-parity-rows.test.ts` (seed 72, 12 generated integer terms at ±(2^53−1), each written with an emit over 24 rows on SQLite and PGlite: the table after is what `Transition.run` leaves, a refused step its row unchanged) | Partly: arithmetic writes only |
 | `/sql` | `Sql.toWhere` over a custom aggregate (`renderAggregate`, `relatedSubquery`) | SQL | `drizzle-aggregate.test.ts` (seed 20261130, 60 cases on SQLite) | Held |
 | `/drizzle` | `Drizzle.toWhere` | Drizzle SQL | `sql-parity.test.ts`, `sql-parity-rows.test.ts` (seeded rows, SQLite and PGlite) | Held |
 | `/drizzle` | `Drizzle.toWhere` over a custom aggregate (`renderAggregate`) | Drizzle SQL | `drizzle-aggregate.test.ts` (seed 20261130, 60 cases on SQLite, argument written twice, a parameter in the argument and the filter) | Held |
 | `/drizzle` | `Drizzle.toUpdate` | Drizzle SQL writes | `sql-sum-parity.test.ts`, `decimal-mul-parity.test.ts` | Partly: arithmetic writes only |
 | `/drizzle` | `Drizzle.toCheck` | a Drizzle `CHECK` | `check-conformance.test.ts` (the `Sql.toCheck` sweep, through a Drizzle SQLite table) | Held |
-| `/aggregates/sql` | `toSql` | SQL for a fold | `aggregates-review.test.ts` (hand-chosen row sets on SQLite and PGlite, compared with `evaluate`) | Partly: no generated rows |
+| `/aggregates/sql` | `toSql` | SQL for a fold, and whether `evaluate` refuses | `aggregates-review.test.ts` (hand-chosen row sets on SQLite and PGlite, compared with `evaluate`); `sql-parity-rows.test.ts` (seed 72, every fold of the 12 generated terms over eight groups of three rows at ±(2^53−1) on SQLite and PGlite: `value` and `refused` are `evaluate`'s answer or its refusal) | Held |
 | `/operation/sql` | `renderPiece`, a lowering's call | SQL for a custom operation | `foreign.test.ts`; `Conformance.checkOperation` is the tool, run by an application on its own operations | Partly |
 | `/language/sql` | `sql` | the lowerings of a language | `t11-language-lowerings.test.ts`, `language.test.ts` (refuses a dialect an operation has no lowering for) | Not an answering reader: it gathers the lowerings an application writes and answers nothing about a term; each lowering is held by `Conformance.checkOperation`, operation by operation |
 | `/graph/readiness` | `queryReadiness` | whether a residual query lowers | `readiness-conformance.test.ts` (seed 20261203, 2,000 generated queries over a row and parameters, some given: a ready residual reads only the row, lowers through `Sql.toWhere` and evaluates as the query on 30 rows; an unsupported one is refused by `Sql.toWhere`; each missing parameter is read and was not given, and every parameter read is named) | Held |

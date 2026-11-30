@@ -23,7 +23,7 @@ export default [
     name: 'a related aggregate binds its filter before its value',
     edits: [
       {
-        file: '../src/sql.ts',
+        file: '../src/sqlText.ts',
         find: `        reduced ? Result.succeed(Option.none<string>()) : body(piece.value),
         value =>
           Result.flatMap(aggregate(), agg =>
@@ -35,7 +35,7 @@ export default [
             Result.flatMap(reduced ? Result.succeed(Option.none<string>()) : body(piece.value), value =>`,
       },
       {
-        file: '../src/sql.ts',
+        file: '../src/sqlText.ts',
         find: "                chunks => chunks.join(''),\n",
         replace: "                chunks => chunks.join('')),\n",
       },
@@ -46,7 +46,7 @@ export default [
     name: 'a related reduce binds its filter before its aggregate',
     edits: [
       {
-        file: '../src/sql.ts',
+        file: '../src/sqlText.ts',
         find: `          Result.flatMap(aggregate(), agg =>
             Result.flatMap(body(piece.where), where =>`,
         replace: `          Result.flatMap(body(piece.where), where =>

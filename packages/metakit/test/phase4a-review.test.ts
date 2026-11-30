@@ -235,10 +235,12 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     )
     const State = Schema.Struct({ flags: Uint31 })
     const Input = Schema.Struct({ mask: Uint31 })
+    // A custom operation's result is not written (its refusal has no SQL test); its guard is lowered.
     const grant = Transition.make({
       state: State,
       input: Input,
-      apply: ({ state, input }) => [Transition.combine(state.flags, addOp, input.mask)],
+      when: ({ state, input }) => Ord.gt(addOp(state.flags, input.mask), 0),
+      apply: ({ state, input }) => [Transition.set(state.flags, input.mask)],
     })
     const upd = Sql.toUpdate('roles', grant, { mask: 4 }, { dialect: 'sqlite', foreign: addLow })
     expect(Result.isSuccess(upd)).toBe(true)

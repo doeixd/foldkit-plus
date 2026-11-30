@@ -1,6 +1,6 @@
 /**
  * `num.mulScaled` on a database: for every row, the value SQL stores equals
- * what `Expr.evalResult` gives (a refusal is NULL), on Postgres (PGlite) and
+ * what `Expr.evalResult` gives (a refused step leaves the row as it was), on Postgres (PGlite) and
  * SQLite (`node:sqlite`), as text and through Drizzle. The rows hold exact
  * halves of either sign at each shift, the safe-range boundary and its two
  * neighbours, products past int64 (which Postgres would raise on as `bigint`
@@ -119,6 +119,22 @@ const expected = (shift: number): ReadonlyMap<string, number | null> => {
   )
 }
 
+/** What the update leaves in `r`: the product, or, where the step refuses, what `r` held. */
+const stored = (shift: number): ReadonlyMap<string, number | null> => {
+  const product = Num.mulScaled(Path.forSchema(State).a, Path.forSchema(State).b, { shift })
+  return new Map(
+    rows.map(row => {
+      const result = Expr.evalResult(product, {
+        id: row.id,
+        a: numberOf(row.a),
+        b: numberOf(row.b),
+        r: null,
+      })
+      return [row.id, Result.isSuccess(result) ? result.success : Number(UNTOUCHED)] as const
+    }),
+  )
+}
+
 const update = (shift: number) =>
   Transition.make({
     state: State,
@@ -197,7 +213,7 @@ describe('Postgres stores what Expr.evalResult gives', () => {
     const fragment = Result.getOrThrow(Sql.toUpdate('rows', update(shift), {}))
     await pg.query(fragment.text, [...fragment.params])
     const found = await pg.query<{ id: string; r: unknown }>(`SELECT "id", "r" FROM "rows"`)
-    expect(read(found.rows)).toEqual(expected(shift))
+    expect(read(found.rows)).toEqual(stored(shift))
   })
 
   it('selects only genuine null products', async () => {
@@ -216,7 +232,7 @@ describe('Postgres stores what Expr.evalResult gives', () => {
     const db = drizzlePg({ client: pg })
     await db.update(pgRows).set(built.set).where(built.where)
     const found = await db.select({ id: pgRows.id, r: pgRows.r }).from(pgRows)
-    expect(read(found)).toEqual(expected(shift))
+    expect(read(found)).toEqual(stored(shift))
   })
 })
 
@@ -240,7 +256,7 @@ describe('SQLite stores what Expr.evalResult gives', () => {
     // An untouched or a wrong value past the safe range reads as itself, not as an error.
     select.setReadBigInts(true)
     const found = select.all()
-    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(expected(shift))
+    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(stored(shift))
   })
 
   it('selects only genuine null products', () => {
@@ -257,7 +273,10 @@ describe('SQLite stores what Expr.evalResult gives', () => {
     )
     const orm = drizzleSqlite({ client: db })
     await orm.update(sqliteRows).set(built.set).where(built.where)
-    const found = await orm.select({ id: sqliteRows.id, r: sqliteRows.r }).from(sqliteRows)
-    expect(read(found)).toEqual(expected(shift))
+    // A refused row keeps the untouched value, which Drizzle's number column cannot read.
+    const select = db.prepare(`SELECT "id", "r" FROM "rows"`)
+    select.setReadBigInts(true)
+    const found = select.all()
+    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(stored(shift))
   })
 })

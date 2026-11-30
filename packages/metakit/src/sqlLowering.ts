@@ -23,11 +23,13 @@ import {
   markUntyped,
   type SqlObserve,
   type SqlLowerer,
+  type SqlUnsupportedError,
   type LoweringContext,
 } from './sqlPieces.js'
 import { unwrapGuardBody, matchAllowNull, isNullLit } from './sqlShapes.js'
 import {
   refuseAbsorbed,
+  knownRefusal,
   absorb,
   matchTarget,
   relatedRows,
@@ -37,7 +39,7 @@ import {
   quantifiedStatus,
   anyBodyRefusal,
 } from './sqlRefusal.js'
-import { nullOnRefusal, typedArm, guardOperands } from './sqlBuilders.js'
+import { combineChecks, nullOnRefusal, typedArm, guardOperands } from './sqlBuilders.js'
 import { internalOps } from './sqlOperators.js'
 
 export {
@@ -70,28 +72,58 @@ export const lowerNode = (
   },
 ): Lowered => lowerExpression(node, options, Option.none())
 
+type LoweringOptions = Omit<Parameters<typeof lowerNode>[1], 'observe'>
+
+/**
+ * The SQL true where `node` refuses, for a place that would use the NULL a
+ * refusal lowers to as a value (an aggregate, an `UPDATE`, an operation that
+ * handles null itself): empty where it cannot refuse, and `SqlUnsupportedError`
+ * naming it under `operator` where the lowering cannot tell.
+ */
+export const lowerRefusal = (node: Node.Node, options: LoweringOptions, operator: string): Lowered =>
+  Result.map(
+    knownRefusal(operator, node, lowering(options, Option.none()).contextAt('value')),
+    combineChecks,
+  )
+
+/** `node`'s value and `lowerRefusal` of it, the value lowered as that test covers it. */
+export const lowerKept = (
+  node: Node.Node,
+  options: LoweringOptions,
+  operator: string,
+): Result.Result<{ readonly value: Sql; readonly refused: Sql }, SqlUnsupportedError> =>
+  Result.flatMap(lowerRefusal(node, options, operator), refused =>
+    Result.map(
+      lowering(options, Option.none()).lowerAt(node, 'value', refused.length > 0),
+      value => ({ value, refused }),
+    ),
+  )
+
 const lowerExpression = (
   node: Node.Node,
   options: Parameters<typeof lowerNode>[1],
   body: Option.Option<Node.Binder>,
   coveredBody?: boolean,
-): Lowered => {
+): Lowered => lowering(options, body).lowerAt(node, options.observe ?? 'truth', coveredBody)
+
+const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) => {
+  const contextAt = (observe: SqlObserve, covered?: boolean): LoweringContext => ({
+    dialect: options.dialect,
+    observe,
+    ...(covered ? { covered } : {}),
+    rowPrefix: options.rowPrefix.segments,
+    lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
+    lowerCovered: (child, childObserve = 'value') => lowerAt(child, childObserve, true),
+    lowerEach: (binder, child, childObserve, childCovered) =>
+      lowerExpression(
+        child,
+        { ...options, observe: childObserve },
+        Option.some(binder),
+        childCovered,
+      ),
+  })
   const lowerAt = (current: Node.Node, observe: SqlObserve, covered?: boolean): Lowered => {
-    const ctx: LoweringContext = {
-      dialect: options.dialect,
-      observe,
-      ...(covered ? { covered } : {}),
-      rowPrefix: options.rowPrefix.segments,
-      lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
-      lowerCovered: (child, childObserve = 'value') => lowerAt(child, childObserve, true),
-      lowerEach: (binder, child, childObserve, childCovered) =>
-        lowerExpression(
-          child,
-          { ...options, observe: childObserve },
-          Option.some(binder),
-          childCovered,
-        ),
-    }
+    const ctx = contextAt(observe, covered)
     return Node.$match(current, {
       Lit: ({ value }) => literal(value),
       Path: ({ segments, bound }) => {
@@ -121,13 +153,17 @@ const lowerExpression = (
       },
       Call: ({ op, args }) => {
         if (!Node.isForeign(op)) return Result.map(internalOps[op.id](args, ctx), markUntyped)
-        const lowered: Array<Sql> = []
-        for (const arg of args) {
-          const each = ctx.lower(arg, 'value')
-          if (Result.isFailure(each)) return each
-          lowered.push(each.success)
+        const call = (inner: LoweringContext): Lowered => {
+          const lowered: Array<Sql> = []
+          for (const arg of args) {
+            const each = inner.lower(arg, 'value')
+            if (Result.isFailure(each)) return each
+            lowered.push(each.success)
+          }
+          return Result.succeed(markUntyped([SqlPiece.Foreign({ op, args: lowered })]))
         }
-        return Result.succeed(markUntyped([SqlPiece.Foreign({ op, args: lowered })]))
+        // An operation that handles null itself would read a refused argument's NULL as null.
+        return op.nulls === 'own' ? absorb(Node.foreignName(op), args, ctx, call) : call(ctx)
       },
       // A condition that is null chooses neither branch: `ELSE` would take the second.
       If: ({ cond, then, otherwise }) =>
@@ -220,7 +256,7 @@ const lowerExpression = (
           : lowerRows(rows, ctx),
     })
   }
-  return lowerAt(node, options.observe ?? 'truth', coveredBody)
+  return { lowerAt, contextAt }
 }
 
 /** Lower a related fold, keeping the refusal test in the scope of its related rows. */
