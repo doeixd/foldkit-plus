@@ -167,7 +167,7 @@ export default [
   ),
   edit(
     'Fn.make keeps a body reading an element outside its fold',
-    'fn.ts',
+    'fnBuild.ts',
     '    if (Option.isSome(Node.unbound(part.node))) {',
     '    if (false) {',
   ),

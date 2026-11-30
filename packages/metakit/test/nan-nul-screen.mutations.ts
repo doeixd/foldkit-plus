@@ -88,7 +88,7 @@ export default [
     name: 'Prove lower Match drops the NUL subject refusal',
     edits: [
       {
-        file: '../src/prove/lower.ts',
+        file: '../src/prove/lowerNode.ts',
         find: '        const nul = z3.And(z3.Not(target.refused), z3.Not(target.isNull), nulOf(on))',
         replace: '        const nul = never',
       },
