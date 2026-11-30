@@ -69,6 +69,16 @@ export const proveFn = <P extends ParamSchemas, R>(
         }),
     })
 
+  // What `schema` asks of `value`: what no rule says (not null where it refuses null, its literals,
+  // its text checks; `writtenFits` of the root, named `$`), then its rules.
+  const fitsGoals = (schema: Schema.Top, value: Node.Node): ReadonlyArray<Node.Node> => [
+    ...Option.match(Option.fromUndefinedOr(shapeOf([[[], schema]]).paths.get(Path.format([]))), {
+      onNone: () => [],
+      onSome: info => writtenFits(info, value, shape),
+    }),
+    ...Expr.refinementsOf(schema).map(rule => substituteRoot(rule.node, value)),
+  ]
+
   // Tier 3 fits each result to its Schema. What it could not show the solver reads no better, so its
   // `True` would prove past it; what it refuted stands; a case it refuted the solver must show is never taken.
   const fitted = [
@@ -127,15 +137,7 @@ export const proveFn = <P extends ParamSchemas, R>(
         }),
       )
       if (Option.isSome(ob.schema)) {
-        const obSchema = ob.schema.value
-        const obShape = shapeOf([[[], obSchema]])
-        const obInfo = obShape.paths.get('')
-        if (obInfo !== undefined) {
-          obGoals.push(...writtenFits(obInfo, obExpr, shape))
-        }
-        for (const rule of Expr.refinementsOf(obSchema)) {
-          obGoals.push(substituteRoot(rule.node, obExpr))
-        }
+        obGoals.push(...fitsGoals(ob.schema.value, obExpr))
       }
       for (const e of ob.ensures) {
         obGoals.push(substituteResult(e.node, obExpr))
@@ -144,15 +146,7 @@ export const proveFn = <P extends ParamSchemas, R>(
       goals.push(...obGoals.map(g => guarded(when, g)))
     }
     if (Option.isSome(fn.returnSchema)) {
-      const retSchema = fn.returnSchema.value
-      const retShape = shapeOf([[[], retSchema]])
-      const retInfo = retShape.paths.get('')
-      if (retInfo !== undefined) {
-        goals.push(...writtenFits(retInfo, bodyNode, shape))
-      }
-      for (const rule of Expr.refinementsOf(retSchema)) {
-        goals.push(substituteRoot(rule.node, bodyNode))
-      }
+      goals.push(...fitsGoals(fn.returnSchema.value, bodyNode))
     }
     for (const e of fn.ensuresClauses) {
       goals.push(substituteResult(e.node, bodyNode))

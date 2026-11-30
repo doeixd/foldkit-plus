@@ -213,4 +213,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: "Prove.fn looks up the result's root by a name it does not have",
+    edits: [
+      {
+        file: '../src/prove/fn.ts',
+        find: '.paths.get(Path.format([]))',
+        replace: ".paths.get('')",
+      },
+    ],
+    tests,
+  },
 ]

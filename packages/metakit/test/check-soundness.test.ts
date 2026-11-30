@@ -310,6 +310,46 @@ describe('Prove.fn', () => {
     const copy = Fn.make({ from: From }, ({ from }) => from).returns(To)
     expect((await Effect.runPromise(Prove.fn(copy)))._tag).toBe('False')
   }, 30_000)
+
+  // Tier 3 leaves each to the solver as `Unknown`, not a gap, so the solver must be asked it. A
+  // Schema typed wider than what it admits reaches `returns` with no cast.
+  const AOrB: Schema.Codec<string, string> = Schema.Literals(['a', 'b'])
+  const NotNull: Schema.Codec<string | null, string | null> = Schema.String
+  const leftToTheSolver: ReadonlyArray<readonly [string, Case['prove']]> = [
+    [
+      'any text returned as one of two literals',
+      () => Prove.fn(Fn.make({ s: Schema.String }, ({ s }) => s).returns(AOrB)),
+    ],
+    [
+      'a nullable parameter returned where null is refused',
+      () => Prove.fn(Fn.make({ s: Schema.NullOr(Schema.String) }, ({ s }) => s).returns(NotNull)),
+    ],
+    [
+      'any text returned as text of at most four units',
+      () =>
+        Prove.fn(
+          Fn.make({ s: Schema.String }, ({ s }) => s).returns(
+            Schema.String.check(Schema.isMaxLength(4)),
+          ),
+        ),
+    ],
+    [
+      'an obligation of any text as one of two literals',
+      () =>
+        Prove.fn(
+          Fn.make({ s: Schema.String }, ({ s }) => s)
+            .returns(AOrB)
+            .map(s => s),
+        ),
+    ],
+  ]
+  it.each(leftToTheSolver)(
+    'does not prove %s',
+    async (_, prove) => {
+      expect((await Effect.runPromise(prove()))._tag).not.toBe('True')
+    },
+    30_000,
+  )
 })
 
 // A constant the checker refutes, alone or in a branch: the solver reads neither an unread filter nor
