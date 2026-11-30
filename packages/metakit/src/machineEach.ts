@@ -19,7 +19,6 @@ import { isOp } from './ops/eq.js'
 import { evalNode } from './ops/eval.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
-import { withEach } from './ops/rows.js'
 import * as Path from './path.js'
 import * as Transition from './transition.js'
 
@@ -227,7 +226,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
     outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,
     item: unknown,
     foreign: Node.ForeignImplementations,
-  ): unknown => evalNode(matchesKey, withEach(outer, item, binder), foreign)
+  ): unknown => evalNode(matchesKey, { ...outer, [binder.slot]: item }, foreign)
 
   const findMatchedElement = (
     outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,

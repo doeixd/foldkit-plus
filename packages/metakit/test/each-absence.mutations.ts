@@ -19,7 +19,7 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '): unknown => evalNode(matchesKey, withEach(outer, item, binder), foreign)',
+        find: '): unknown => evalNode(matchesKey, { ...outer, [binder.slot]: item }, foreign)',
         replace: '): unknown => (item as Record<string, unknown>)[key] === outer.input[key]',
       },
     ],
