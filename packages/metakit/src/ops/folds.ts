@@ -13,6 +13,7 @@
  * it leaves the safe range.
  */
 import { Option } from 'effect'
+import { Absent } from '../absent.js'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
 import { applyForeign } from './eval.js'
@@ -148,7 +149,8 @@ const extreme =
 /**
  * `element` with each of `entries` written: a field that holds an `Option`
  * takes the value as `Option.some`, or null as `Option.none()`, as a write
- * of a transition does. An element no entry changes is returned as it was.
+ * of a transition does: null onto an absent field leaves it absent, and
+ * `Absent` deletes the field. An element no entry changes is returned as it was.
  */
 const writeFields = (
   element: Readonly<Record<string, unknown>>,
@@ -156,7 +158,14 @@ const writeFields = (
 ): Readonly<Record<string, unknown>> => {
   let next: Record<string, unknown> | undefined
   for (const [field, value] of entries) {
-    const held = Object.hasOwn(element, field) ? element[field] : undefined
+    const owned = Object.hasOwn(element, field)
+    if (!owned && (value === null || value === Absent)) continue
+    if (value === Absent) {
+      next ??= { ...element }
+      delete next[field]
+      continue
+    }
+    const held = owned ? element[field] : undefined
     if (Object.is(readable(held), value)) continue
     next ??= { ...element }
     next[field] = Option.isOption(held) ? Option.fromNullOr(value) : value

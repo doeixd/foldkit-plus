@@ -20,8 +20,10 @@ import {
   constantWriteOf,
   generateFns,
   generateTransitions,
+  sameValue,
   type GeneratedFn,
   type GeneratedTransition,
+  type State,
 } from './support/generateTransitions.js'
 import { under } from './support/witness.js'
 
@@ -141,7 +143,62 @@ describe('transition conformance', () => {
     expect(trues).toBeGreaterThan(constantProved / 10)
     expect(replayed).toBeGreaterThan(constantProved / 10)
   }, 120_000)
+
+  it(`holds an opaque step to its body where the body keeps, sets or deletes the optional key (seed ${opaqueSeed}, ${opaqueCount} transitions)`, () => {
+    const failures: Array<string> = []
+    let deleted = 0
+    for (const g of opaqueTransitions) {
+      const [name, body] = opaqueBodies[g.index % opaqueBodies.length]!
+      const transition = Transition.opaque({
+        name,
+        state: g.stateSchema,
+        input: g.inputSchema,
+        reads: () => [],
+        writes: $ => [$.state.o],
+        run: body,
+      })
+      for (const [state, input] of g.runs) {
+        const expected = body(state)
+        if (Object.hasOwn(state, 'o') && !Object.hasOwn(expected, 'o')) deleted++
+        const stepped = Transition.run(transition, state, input)
+        if (
+          Result.isSuccess(stepped) &&
+          sameValue(stepped.success, expected) &&
+          Schema.is(g.stateSchema)(stepped.success)
+        ) {
+          continue
+        }
+        failures.push(
+          `${g.label}\n${name}: from ${show(state)} the body gives ${show(expected)}, the step ${show(stepped)}`,
+        )
+        break
+      }
+    }
+    expect(failures, report(opaqueSeed, 'Transition.opaque', failures)).toEqual([])
+    expect(deleted).toBeGreaterThan(opaqueCount)
+  })
 })
+
+/**
+ * Opaque steps over the generated state Schemas, writing the optional key
+ * `o`: drawn apart, by `opaqueSeed`. Each body leaves a state the Schema
+ * admits where it is given one, so the step must too: a key the body leaves
+ * out stays out, never null.
+ */
+const opaqueSeed = 20261231
+const opaqueCount = 200
+const opaqueTransitions = generateTransitions(opaqueSeed, opaqueCount)
+const opaqueBodies: ReadonlyArray<readonly [string, (state: State) => State]> = [
+  [
+    'delete o',
+    state => {
+      const { o: _deleted, ...rest } = state
+      return rest
+    },
+  ],
+  ['set o to 1', state => ({ ...state, o: 1 })],
+  ['keep o', state => state],
+]
 
 /** Each admitted run of `g` the `where` takes whose result is refused or breaks the result Schema. */
 const brokenCalls = (g: GeneratedFn): ReadonlyArray<string> => {

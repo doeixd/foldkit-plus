@@ -3,6 +3,7 @@
  * records against a state, and `Refused` says why it could not.
  */
 import { Data, Option, Result, Schema } from 'effect'
+import { Absent } from './absent.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
@@ -158,7 +159,8 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
  * that reads as the value already leaves `state` as it was. A write inside
  * an `Option` is refused: it has no field to write until it holds a value. A
  * write under a null or absent parent is refused too, so it never invents a
- * partial struct.
+ * partial struct. Null written onto an absent key leaves it absent, as it
+ * reads null already, and an opaque write's `Absent` deletes the key.
  */
 const writeAt = <State>(
   state: State,
@@ -198,11 +200,32 @@ const writeAt = <State>(
   }
   const path = Path.make<State, unknown>(target)
   const held = Path.get(path, state)
+  // An absent key reads as null, so null written onto one, or a deletion, leaves it absent.
+  if (Option.isNone(held) && (value === null || value === Absent)) return Result.succeed(state)
+  // cast: removeAt copies the state's own shape, less one key
+  if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)
   if (Option.isNone(held) || !Option.isOption(held.value)) {
     return Result.succeed(Path.set(path, state, value))
   }
   if (Object.is(Path.readable(held.value), value)) return Result.succeed(state)
   return Result.succeed(Path.set(path, state, value === null ? Option.none() : Option.some(value)))
+}
+
+/** `current` without the key at `target` from `index` on, copied along the spine; `writeAt` has checked every parent holds a record. */
+const removeAt = (current: unknown, target: ReadonlyArray<string>, index: number): unknown => {
+  const key = target[index]!
+  const record = current as Readonly<Record<string, unknown>>
+  if (index === target.length - 1) {
+    const { [key]: _removed, ...rest } = record
+    return rest
+  }
+  const child = removeAt(record[key], target, index + 1)
+  if (Array.isArray(current)) {
+    const next: Array<unknown> = [...current]
+    next[Number(key)] = child
+    return next
+  }
+  return { ...record, [key]: child }
 }
 
 /**

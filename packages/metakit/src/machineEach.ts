@@ -14,12 +14,12 @@ import {
 } from './machineTypes.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
-import { andOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import { evalNode } from './ops/eval.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
+import { withEach } from './ops/rows.js'
 import * as Path from './path.js'
 import * as Transition from './transition.js'
 
@@ -150,22 +150,42 @@ const isServiceFreeScalar = (ast: SchemaAST.AST): boolean => {
   )
 }
 
+/**
+ * The child's input with the key field added: every field and every check of
+ * the child's input struct kept, and the key checked by the element's Schema.
+ * A child input that is not a plain struct (a transformation, a class) has
+ * no fields to add the key beside, and is refused where `each` is called.
+ */
 const extendInputSchema = (
   inputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
   key: string,
   keyAst: SchemaAST.AST,
-): Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>> =>
-  Option.map(inputSchema, schema => {
-    const existing = (schema as { readonly fields?: Schema.Struct.Fields }).fields
-    const keyField = Schema.make(keyAst)
-    if (existing !== undefined) {
-      return Schema.Struct({
-        ...existing,
-        [key]: keyField,
-      }) as Schema.Codec<unknown, unknown, unknown, unknown>
-    }
-    return schema
-  })
+  tag: string,
+): Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>> => {
+  const keyField = Schema.make(keyAst)
+  return Option.some(
+    Option.match(inputSchema, {
+      onNone: () => Schema.Struct({ [key]: keyField }),
+      onSome: schema => {
+        if (
+          !SchemaAST.isObjects(schema.ast) ||
+          schema.ast.encoding !== undefined ||
+          !('mapFields' in schema)
+        ) {
+          throw new Error(
+            `[metakit] Machine.each: the input of transition "${tag}" is not a plain struct, so the key "${key}" cannot be added beside its fields; give it a Schema.Struct input, with any checks on the struct.`,
+          )
+        }
+        // cast: an Objects AST with no encoding and a `mapFields` is a Struct's
+        const struct = schema as unknown as Schema.Struct<Schema.Struct.Fields>
+        // The child's checks read its own fields, which the key leaves as they were.
+        return struct.mapFields(fields => ({ ...fields, [key]: keyField }), {
+          unsafePreserveChecks: true,
+        })
+      },
+    }) as Schema.Codec<unknown, unknown, unknown, unknown>,
+  )
+}
 
 const rewriteFootprintReads = (
   reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>,
@@ -185,7 +205,9 @@ const liftEachTransition = <Outer, Child, K extends string>(
   key: K,
   keyAst: SchemaAST.AST,
   transition: Transition.Transition<Child, unknown, unknown, unknown>,
+  tag: string,
 ): Transition.Transition<Outer, unknown, unknown, unknown> => {
+  const inputSchema = extendInputSchema(transition.inputSchema, key, keyAst, tag)
   const listNode = Node.Path({ segments: ['state', ...list.segments], ast: list.ast })
   const binder = Node.binder()
   const keyFieldNode = Node.Path({ segments: [key], ast: Option.none(), bound: binder })
@@ -196,11 +218,16 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const childFootprint = Transition.footprint(transition)
   const liftedReads = rewriteFootprintReads(childFootprint.reads, list.segments, key)
 
-  const matchElement = (item: unknown, targetKey: unknown): item is Child =>
-    item !== null &&
-    typeof item === 'object' &&
-    Object.hasOwn(item, key) &&
-    (item as Record<string, unknown>)[key] === targetKey
+  /**
+   * Whether `item` is addressed by the input's key: the same `Eq.is` the
+   * list-patch shape below evaluates, so lone surrogates compare as U+FFFD
+   * in both shapes and a key holding a NUL is refused in both.
+   */
+  const matchElement = (
+    outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,
+    item: unknown,
+    foreign: Node.ForeignImplementations,
+  ): unknown => evalNode(matchesKey, withEach(outer, item, binder), foreign)
 
   const findMatchedElement = (
     outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,
@@ -208,9 +235,10 @@ const liftEachTransition = <Outer, Child, K extends string>(
   ): Option.Option<Child> | Node.Refusal => {
     const current = Path.get(list, outer.state)
     if (Option.isNone(current) || !Array.isArray(current.value)) return Option.none()
-    const targetKey = outer.input[key]
     for (const item of current.value) {
-      if (!matchElement(item, targetKey)) continue
+      const matched = matchElement(outer, item, foreign)
+      if (Node.isRefusal(matched)) return matched
+      if (matched !== true) continue
       const guard = evalNode(
         transition.when.node,
         {
@@ -256,9 +284,12 @@ const liftEachTransition = <Outer, Child, K extends string>(
     hasRows(transition.when.node) ||
     transition.writes.some(w => w.target.length > 1 || hasRows(w.value.node))
 
-  const elementCond = Node.Call({
-    op: andOp,
-    args: [matchesKey, rewriteStateToEach(transition.when.node, projected, binder, list.segments)],
+  // The child's guard is asked only of an addressed element: `and` would pass
+  // on a refusal of the guard on another element and refuse the whole step.
+  const elementCond = Node.If({
+    cond: matchesKey,
+    then: rewriteStateToEach(transition.when.node, projected, binder, list.segments),
+    otherwise: Node.Lit({ value: false }),
   })
 
   const when: Expr.Expr<
@@ -314,11 +345,12 @@ const liftEachTransition = <Outer, Child, K extends string>(
                     const outer = env as Transition.TransitionEnv<Outer, Record<string, unknown>>
                     const current = Path.get(list, outer.state)
                     if (Option.isNone(current) || !Array.isArray(current.value)) return null
-                    const targetKey = outer.input[key]
                     let changed = false
                     const next: Array<unknown> = []
                     for (const item of current.value) {
-                      if (!matchElement(item, targetKey)) {
+                      const matched = matchElement(outer, item, foreign)
+                      if (Node.isRefusal(matched)) return matched
+                      if (matched !== true) {
                         next.push(item)
                         continue
                       }
@@ -367,7 +399,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   return Object.assign(Object.create(Transition.transitionProto), {
     _tag: 'Transition' as const,
     stateSchema: Option.none(),
-    inputSchema: extendInputSchema(transition.inputSchema, key, keyAst),
+    inputSchema,
     suppliedSchema: transition.suppliedSchema,
     when,
     writes,
@@ -379,10 +411,12 @@ const liftEachTransition = <Outer, Child, K extends string>(
 /**
  * Lift every transition of a child `machine` over a keyed list `list`: with
  * `each => each.sku`, each transition's input gains `{ sku: Child['sku'] }`,
- * targeting the element(s) whose `sku` field equals that input value. Refuses
- * at definition time if the selector returns anything but one field of the
- * element, or if a child transition has `ensures`: a postcondition is not
- * lifted over the element yet, and is not dropped.
+ * targeting the element(s) whose `sku` field equals that input value by
+ * `Eq.is`, and keeping every check of the child's input. Refuses at
+ * definition time if the selector returns anything but one field of the
+ * element, if a child transition's input is not a plain `Schema.Struct`, or
+ * if a child transition has `ensures`: a postcondition is not lifted over the
+ * element yet, and is not dropped.
  */
 export const each = <
   Outer,
@@ -425,6 +459,7 @@ export const each = <
             key,
             keyProp.value.type,
             transition as Transition.Transition<Child, unknown, unknown, unknown>,
+            tag,
           ),
           tag,
         ),

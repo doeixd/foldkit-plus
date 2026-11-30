@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: `      if (!matchElement(item, targetKey)) continue
+        find: `      if (matched !== true) continue
       const guard = evalNode(
         transition.when.node,
         {
@@ -16,7 +16,7 @@ export default [
         },
         foreign,
       )`,
-        replace: `      if (!matchElement(item, targetKey)) continue
+        replace: `      if (matched !== true) continue
       const guard = evalNode(transition.when.node, {
         state: item,
         input: outer.input,
@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: `                      if (!matchElement(item, targetKey)) {
+        find: `                      if (matched !== true) {
                         next.push(item)
                         continue
                       }
@@ -57,7 +57,7 @@ export default [
                         },
                         foreign,
                       )`,
-        replace: `                      if (!matchElement(item, targetKey)) {
+        replace: `                      if (matched !== true) {
                         next.push(item)
                         continue
                       }

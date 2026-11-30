@@ -6,6 +6,7 @@
  * over what it writes, and SQL refuses it.
  */
 import { Option, Schema } from 'effect'
+import { Absent } from './absent.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
@@ -166,9 +167,11 @@ export const opaque = <
           Node.Opaque({
             name: `${config.name}:${Path.format(target)}`,
             reads: Option.some(reads),
+            // A key the body left out is deleted, not written as null.
             run: step =>
-              Option.getOrNull(
+              Option.getOrElse(
                 Path.get(Path.make<S['Type'], unknown>(target, ast), next(step as Env)),
+                (): unknown => Absent,
               ),
           }),
         ),
