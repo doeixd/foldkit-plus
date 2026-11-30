@@ -19,6 +19,13 @@ import { Bool, Eq, Expr, Null, Num, Ord, Str, type Path } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts, type Random } from './support/generateTransitions.js'
+import { fieldsRead, shapeCounts, shapes } from './support/shapes.js'
+
+/** Row 78's shapes: a key holding a dot, and a column named as json_each names its own. */
+const dotted = shapes.delimiterKey.keys[0]
+const [named] = shapes.targetColumn.names
+const controls: ReadonlyArray<string> = shapes.controlText.values
+const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
 
 const seed = 20261202
 const count = 400
@@ -30,6 +37,8 @@ interface Row {
   readonly t: string
   readonly nn: number | null
   readonly o?: number
+  readonly [dotted]: number
+  readonly [named]: number
 }
 
 type Numeric = Expr.Expr<Row, number>
@@ -45,6 +54,8 @@ const predicatesOf = ({ pick }: Random, $: Path.PathAccessor<Row, Row>) => {
       () => $.b,
       () => Null.coalesce($.nn, 0),
       () => Null.coalesce($.o, 1),
+      () => $[dotted],
+      () => $[named],
       () => Expr.lit(constant()),
     ])()
   const numeric = (depth: number): Numeric => {
@@ -94,7 +105,7 @@ interface Column {
   readonly values: ReadonlyArray<number>
 }
 
-const numbers = awkwardNumbers.filter(n => !Number.isNaN(n))
+const numbers = [...awkwardNumbers.filter(n => !Number.isNaN(n)), ...pastSafe]
 const ofType = (type: Schema.Codec<number>) => numbers.filter(Schema.is(type))
 const column = (label: string, type: Schema.Codec<number>, schema = type): Column => ({
   label,
@@ -110,6 +121,9 @@ const columns: ReadonlyArray<Column> = [
   column('Finite >= -1', Schema.Finite, Schema.Finite.check(Schema.isGreaterThanOrEqualTo(-1))),
   column('Number', Schema.Number),
   column('Number > 0', Schema.Number, Schema.Number.check(Schema.isGreaterThan(0))),
+  ...shapes.pastSafeRange.schemas
+    .slice(2)
+    .map(({ schema }) => column('Finite past the safe range', Schema.Finite, schema)),
 ]
 
 interface GeneratedCheck {
@@ -133,6 +147,8 @@ const generateChecks = (): ReadonlyArray<GeneratedCheck> => {
       t: Schema.String,
       nn: Schema.NullOr(nn.schema),
       o: Schema.optionalKey(o.schema),
+      [dotted]: Schema.Int,
+      [named]: Schema.Int,
     })
     const once = struct.pipe(Expr.refine($ => predicatesOf(random, $)(depth)))
     const schema: Schema.Codec<Row> =
@@ -146,8 +162,10 @@ const generateChecks = (): ReadonlyArray<GeneratedCheck> => {
       const row = {
         a: pick(a.values),
         b: pick(b.values),
-        t: pick(texts),
+        t: pick([...texts, ...controls]),
         nn: random.random() < 0.25 ? null : pick(nn.values),
+        [dotted]: pick([0, 3, -1]),
+        [named]: pick([0, 3, -1]),
       }
       return random.random() < 0.3 ? row : { ...row, o: pick(o.values) }
     })
@@ -170,6 +188,8 @@ const table = sqliteTable('t', {
   t: text('t'),
   nn: real('nn'),
   o: real('o'),
+  [dotted]: real(dotted),
+  [named]: real(named),
 })
 
 /** The `CHECK (...)` clause Drizzle's `SQL` renders to, with the table's name left off its columns. */
@@ -188,11 +208,11 @@ const drizzleCheck = (schema: Schema.Codec<Row>) =>
 /** Whether SQLite stores `row` in a table holding `check`. */
 const storesOf = (check: string) => {
   const db = new DatabaseSync(':memory:')
-  db.exec(`CREATE TABLE "t" ("a", "b", "t", "nn", "o", ${check})`)
-  const insert = db.prepare('INSERT INTO "t" VALUES (?, ?, ?, ?, ?)')
+  db.exec(`CREATE TABLE "t" ("a", "b", "t", "nn", "o", "${dotted}", "${named}", ${check})`)
+  const insert = db.prepare('INSERT INTO "t" VALUES (?, ?, ?, ?, ?, ?, ?)')
   return (row: Row): boolean => {
     try {
-      insert.run(row.a, row.b, row.t, row.nn, row.o ?? null)
+      insert.run(row.a, row.b, row.t, row.nn, row.o ?? null, row[dotted], row[named])
       return true
     } catch {
       return false
@@ -211,13 +231,30 @@ describe('CHECK conformance on SQLite', () => {
       let lowered = 0
       let accepted = 0
       let refused = 0
+      // Row 78's shapes: a CHECK reads no list, day or branch a rule does not write, so a list
+      // of lists, the calendar's ends, a null container and an untaken branch wait on rules over them.
+      const drawn = shapeCounts([
+        shapes.delimiterKey,
+        shapes.targetColumn,
+        shapes.controlText,
+        shapes.pastSafeRange,
+        shapes.schemaRule,
+      ])
       for (const g of checks) {
         const check = lower(g.schema)
         if (Result.isFailure(check)) continue
         lowered++
+        const read = Expr.rulesOf(g.schema).flatMap(rule => fieldsRead(rule.expr.node))
+        if (read.includes(dotted)) drawn.drew(shapes.delimiterKey)
+        if (read.includes(named)) drawn.drew(shapes.targetColumn)
         const stores = storesOf(check.success)
         for (const row of g.rows) {
+          if (controls.includes(row.t)) drawn.drew(shapes.controlText)
+          if ([row.a, row.b, row.nn, row.o].some(value => pastSafe.includes(value ?? 0))) {
+            drawn.drew(shapes.pastSafeRange)
+          }
           const expected = rulesHold(g.schema, row)
+          if (!expected) drawn.drew(shapes.schemaRule)
           const stored = stores(row)
           if (expected) accepted++
           else refused++
@@ -237,6 +274,7 @@ describe('CHECK conformance on SQLite', () => {
       expect(lowered).toBeGreaterThan(count / 2)
       expect(accepted).toBeGreaterThan(lowered * 2)
       expect(refused).toBeGreaterThan(lowered * 2)
+      expect(drawn.missing(), show(drawn.report())).toEqual([])
     })
   }
 })

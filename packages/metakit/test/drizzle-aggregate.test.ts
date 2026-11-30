@@ -18,8 +18,10 @@ import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
+import { shapeCounts, shapes } from './support/shapes.js'
 
 const seed = 20261130
+const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
 const count = 60
 
 const Total = Operation.define({
@@ -72,6 +74,9 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
   db.exec('CREATE TABLE "parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER)')
   const orm = drizzle({ client: db })
   let selected = 0
+  // Row 78's shapes: part counts past the safe range, which the fold sums. The tables and their
+  // columns are fixed here, so the other shapes wait on a sweep of generated relations.
+  const drawn = shapeCounts([shapes.pastSafeRange])
   for (let index = 0; index < count; index++) {
     db.exec('DELETE FROM "owners"; DELETE FROM "parts"')
     const held = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, o) => {
@@ -79,12 +84,13 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
       const rows = Array.from({ length: Math.floor(random() * 5) }, (_, p) => ({
         id: `${id}p${p}`,
         ownerId: id,
-        n: pick([-5, -1, 0, 1, 2, 3, 7, 10]),
+        n: pick([-5, -1, 0, 1, 2, 3, 7, 10, ...pastSafe]),
       }))
       db.prepare('INSERT INTO "owners" VALUES (?)').run(id)
       for (const row of rows) {
         db.prepare('INSERT INTO "parts" VALUES (?, ?, ?)').run(row.id, row.ownerId, row.n)
       }
+      if (rows.some(row => pastSafe.includes(row.n))) drawn.drew(shapes.pastSafeRange)
       return { id, parts: rows }
     })
     const added = pick([0, 1, 10])
@@ -145,4 +151,5 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
   }
   // Some cases select an owner and some leave one out, or equal answers would show little.
   expect(selected).toBeGreaterThan(0)
+  expect(drawn.missing(), JSON.stringify(drawn.report())).toEqual([])
 })

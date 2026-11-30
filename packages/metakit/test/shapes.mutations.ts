@@ -129,6 +129,33 @@ export default [
     ],
     tests: [test('sql-parity-rows')],
   },
+  {
+    name: 'the CHECK rules read no column named as json_each names its own',
+    edits: [{ file: './check-conformance.test.ts', find: '      () => $[named],\n', replace: '' }],
+    tests: [test('check-conformance')],
+  },
+  {
+    name: 'the readiness parameters hold no control text',
+    edits: [
+      {
+        file: './readiness-conformance.test.ts',
+        find: '  s: [...texts, ...controls],',
+        replace: '  s: [...texts],',
+      },
+    ],
+    tests: [test('readiness-conformance')],
+  },
+  {
+    name: 'the aggregate parts hold no count past the safe range',
+    edits: [
+      {
+        file: './drizzle-aggregate.test.ts',
+        find: '        n: pick([-5, -1, 0, 1, 2, 3, 7, 10, ...pastSafe]),',
+        replace: '        n: pick([-5, -1, 0, 1, 2, 3, 7, 10]),',
+      },
+    ],
+    tests: [test('drizzle-aggregate')],
+  },
   // The review of Pairs found it (cc0bd1e92 fixed it); the pair sweep now draws its shape.
   {
     name: 'steady trusts a literal set evaluation refuses to read back (the pair sweep)',

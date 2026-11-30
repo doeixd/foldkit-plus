@@ -17,6 +17,7 @@ import { Bool, Eq, Expr, Null, Num, Ord, Path } from '@doeixd/metakit'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts } from './support/generateTransitions.js'
+import { shapeCounts, shapes } from './support/shapes.js'
 
 const seed = 20261203
 const count = 2_000
@@ -37,6 +38,12 @@ type Env = { readonly row: typeof Row.Type; readonly params: typeof Params.Type 
 type Params = typeof Params.Type
 
 const show = (value: unknown): string => inspect(value, { depth: 4 })
+
+const controls: ReadonlyArray<string> = shapes.controlText.values
+const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
+const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
+/** Whether the query being drawn holds a branch a null condition takes neither of; drawing is synchronous. */
+let untaken = false
 
 const queriesOf = (random: ReturnType<typeof randomOf>) => {
   const { pick } = random
@@ -70,6 +77,16 @@ const queriesOf = (random: ReturnType<typeof randomOf>) => {
         () => Eq.equals(row.t, params.s),
         () => Ord.gt(row.nn, params.p),
         () => Null.isNull(row.nn),
+        () => {
+          untaken = true
+          return Eq.is(
+            Null.coalesce(
+              Expr.when(Ord.gt(row.nn, params.p), { then: pick(branches), else: pick(branches) }),
+              'ab',
+            ),
+            row.t,
+          )
+        },
         () =>
           Expr.opaque<Env, boolean>(
             random.random() < 0.5 ? { name: 'unread' } : { name: 'reads a', reads: [row.a] },
@@ -90,10 +107,10 @@ const queriesOf = (random: ReturnType<typeof randomOf>) => {
 }
 
 const paramValues = {
-  p: awkwardNumbers,
+  p: [...awkwardNumbers, ...pastSafe],
   q: awkwardNumbers,
   all: [true, false],
-  s: texts,
+  s: [...texts, ...controls],
 } as const
 
 const keys = ['p', 'q', 'all', 's'] as const
@@ -129,12 +146,21 @@ describe('queryReadiness conformance', () => {
     const random = randomOf(seed)
     const failures: Array<string> = []
     const counts = { ready: 0, unsupported: 0, missing: 0, undeclared: 0 }
+    // Row 78's shapes in what readiness substitutes and keeps. It writes SQL from a term over a
+    // row of scalars: a key holding a delimiter, a column named as json_each names its own, a
+    // list of lists, the calendar's ends, a null container and a broken Schema rule wait on a
+    // sweep over such rows.
+    const drawn = shapeCounts([shapes.controlText, shapes.pastSafeRange, shapes.untakenBranch])
     for (let index = 0; index < count; index++) {
+      untaken = false
       const query = queriesOf(random)
       const full = drawParams(random)
       const given: Partial<Params> = Object.fromEntries(
         keys.filter(() => random.random() < 0.6).map(key => [key, full[key]]),
       )
+      if (given.s !== undefined && controls.includes(given.s)) drawn.drew(shapes.controlText)
+      if (given.p !== undefined && pastSafe.includes(given.p)) drawn.drew(shapes.pastSafeRange)
+      if (untaken) drawn.drew(shapes.untakenBranch)
       const label = `#${index} ${Expr.show(query)} given ${show(given)}`
       const answer = queryReadiness(query, { params: given })
       const reads = Expr.reads(answer.residual)
@@ -211,6 +237,7 @@ describe('queryReadiness conformance', () => {
       failures,
       `seed ${seed}: ${failures.length} disagreements of queryReadiness\n\n${failures.slice(0, 5).join('\n\n')}`,
     ).toEqual([])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
     expect(counts.ready, show(counts)).toBeGreaterThan(count / 10)
     expect(counts.unsupported, show(counts)).toBeGreaterThan(0)
     expect(counts.missing, show(counts)).toBeGreaterThan(count / 10)
