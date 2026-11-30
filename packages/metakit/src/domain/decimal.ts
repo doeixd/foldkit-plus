@@ -34,7 +34,7 @@ export const make = <const S extends number = 2>(options?: {
   Fixed.assertScale(scale, 'Decimal.make')
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'decimal', scale },
-  } as Schema.Annotations.Annotations) as unknown as Schema.Codec<DecimalValue<S>, number>
+  } as Schema.Annotations.Annotations) as Schema.Codec<DecimalValue<S>, number>
 }
 
 /** Construct a typed `DecimalValue<S>` from a safe integer unit count (default `scale: 2`). */

@@ -261,7 +261,9 @@ export const matchTagsExhaustive = <
 ): ExprType<
   Env & UnionToIntersection<EnvOfInput<ReturnType<Cases[keyof Cases]>>>,
   ValueOfInput<ReturnType<Cases[keyof Cases]>>
-> => wrap(buildTagMatch('matchTagsExhaustive', on, cases as never, Option.none()))
+> =>
+  // cast: Cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
+  wrap(buildTagMatch('matchTagsExhaustive', on, cases as never, Option.none()))
 
 /**
  * Partial tagged-union `Match` with an explicit fallback branch, which handles
@@ -285,4 +287,6 @@ export const matchTags = <
     UnionToIntersection<EnvOfInput<ReturnType<Exclude<Cases[keyof Cases], undefined>>>> &
     EnvOfInput<Fallback>,
   ValueOfInput<ReturnType<Exclude<Cases[keyof Cases], undefined>>> | ValueOfInput<Fallback>
-> => wrap(buildTagMatch('matchTags', on, cases as never, Option.some(otherwise)))
+> =>
+  // cast: Cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
+  wrap(buildTagMatch('matchTags', on, cases as never, Option.some(otherwise)))

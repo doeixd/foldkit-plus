@@ -373,6 +373,7 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
     readonly residual: Outcome<A>
   }
 } => {
+  // cast: Schema.Top does not carry Encoded or services; S['Type'] is the Type channel only.
   const arb = Arbitrary.schema(schema as unknown as Schema.Codec<S['Type']>)
   const envs = Effect.runSync(Arbitrary.sampleEffect(arb, { count: options?.samples ?? 60 }))
   let checked = 0
@@ -384,7 +385,7 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
     if (!sameOutcome(full, residual)) {
       return { ok: false, checked, mismatch: { env, full, residual } }
     }
-    const v = Expr.judge(expr as unknown as Expr.Expr<S['Type'], boolean>, partial)
+    const v = Expr.judge(expr as Expr.Expr<S['Type'], boolean>, partial)
     const holds = Result.isSuccess(full) && full.success === true
     // `True` says it holds; `False` says it was answered and does not.
     if (

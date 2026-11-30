@@ -122,7 +122,7 @@ export const resultKind = (schema: Schema.Top, id: string): Node.ValueKind => {
 
 const freezeClaimValue = <T>(value: T): T => {
   if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return Object.freeze(value.map(freezeClaimValue)) as unknown as T
+  if (Array.isArray(value)) return Object.freeze(value.map(freezeClaimValue)) as T
   const copy: Record<string, unknown> = {}
   for (const key of Object.keys(value)) {
     copy[key] = freezeClaimValue((value as Record<string, unknown>)[key])

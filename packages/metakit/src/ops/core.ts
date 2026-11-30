@@ -43,6 +43,7 @@ export type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never
 /** Wrap a raw `Node` as a typed `Expr<Env, A>`. */
 export const wrap = <Env, A>(node: Node.Node): Expr<Env, A> =>
   Object.assign(Object.create(exprProto) as Expr<Env, A>, {
+    // cast: phantom brand: the symbol property exists only in the type, never at runtime.
     [ExprTypeId]: undefined as never,
     node,
   })

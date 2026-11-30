@@ -37,7 +37,7 @@ export const latest = 2_932_896 as CalendarDayValue
  */
 export const schema: Schema.Codec<CalendarDayValue, number> = Schema.Int.annotate({
   [DOMAIN_ANNOTATION_KEY]: { kind: 'calendarDay' },
-} as Schema.Annotations.Annotations) as unknown as Schema.Codec<CalendarDayValue, number>
+} as Schema.Annotations.Annotations) as Schema.Codec<CalendarDayValue, number>
 
 /**
  * Parse an ISO `YYYY-MM-DD` string, years 0001 to 9999, into an exact
@@ -105,7 +105,7 @@ export const addDays = <D extends DayInput<never>, N extends ExprInput<never, nu
   day: D,
   days: N,
 ): Expr<EnvOfInput<D> & EnvOfInput<N>, CalendarDayValue> =>
-  Time.addDays(day as ExprInput<never, number>, days) as unknown as Expr<
+  Time.addDays(day as ExprInput<never, number>, days) as Expr<
     EnvOfInput<D> & EnvOfInput<N>,
     CalendarDayValue
   >
@@ -115,7 +115,7 @@ export const addMonths = <D extends DayInput<never>, N extends ExprInput<never, 
   day: D,
   months: N,
 ): Expr<EnvOfInput<D> & EnvOfInput<N>, CalendarDayValue> =>
-  Time.addMonths(day as ExprInput<never, number>, months) as unknown as Expr<
+  Time.addMonths(day as ExprInput<never, number>, months) as Expr<
     EnvOfInput<D> & EnvOfInput<N>,
     CalendarDayValue
   >
@@ -134,10 +134,7 @@ export const diffDays = daysBetween
 export const startOfMonth = <D extends DayInput<never>>(
   day: D,
 ): Expr<EnvOfInput<D>, CalendarDayValue> =>
-  Time.startOfMonth(day as ExprInput<never, number>) as unknown as Expr<
-    EnvOfInput<D>,
-    CalendarDayValue
-  >
+  Time.startOfMonth(day as ExprInput<never, number>) as Expr<EnvOfInput<D>, CalendarDayValue>
 
 /** Whether half-open calendar-day ranges `[s1, e1)` and `[s2, e2)` overlap. */
 export const overlaps = <

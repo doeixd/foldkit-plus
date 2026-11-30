@@ -220,6 +220,7 @@ export const dualLanguage = <F extends FamilyMap>(language: Language<F>): DualFa
       }
       const op = family[opName]! as AnyOperation & ((...args: ReadonlyArray<unknown>) => unknown)
       const arity = op.descriptor.args.length
+      // cast: dual's overloads are keyed by a literal arity; a runtime arity cannot select one.
       dualFamily[opName] = arity === 2 || arity === 3 ? dual(op as never) : op
     }
     out[familyName] = dualFamily
@@ -398,7 +399,7 @@ export const testCase = <
   const R extends Schema.Top,
 >(
   spec: LanguageTestCase<Shape, R>,
-): AnyLanguageTestCase => spec as unknown as AnyLanguageTestCase
+): AnyLanguageTestCase => spec as AnyLanguageTestCase
 
 export interface LanguageCaseReport {
   readonly name: string
@@ -450,6 +451,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
       }
 
       for (let i = 0; i < tc.samples.length; i++) {
+        // cast: AnyLanguageTestCase erases each case's env type, so a sample is typed never here.
         const sample = tc.samples[i] as never
         const expected = Expr.evalResult(tc.expr, sample, { foreign: options.foreign })
         const actual = Expr.evalResult(decoded, sample, { foreign: options.foreign })

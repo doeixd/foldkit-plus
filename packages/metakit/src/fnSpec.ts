@@ -44,8 +44,9 @@ const buildSpec = <P extends ParamSchemas, R>(parts: {
       params: parts.params,
       paramsSchema: parts.paramsSchema,
       whereClauses: parts.whereClauses,
+      // cast: Schema.Top does not carry Encoded or services; S['Type'] is the Type channel only.
       returnSchema: Option.some(schema as unknown as Schema.Codec<S['Type']>),
-      ensuresClauses: parts.ensuresClauses as unknown as ReadonlyArray<
+      ensuresClauses: parts.ensuresClauses as ReadonlyArray<
         ExprType<EnsuresEnv<P, S['Type']>, boolean | null>
       >,
     })
@@ -70,10 +71,8 @@ const buildSpec = <P extends ParamSchemas, R>(parts: {
         toNode(buildBody(paramPathsOf(parts.params))),
       ),
       whereClauses: parts.whereClauses,
-      returnSchema: parts.returnSchema as unknown as Option.Option<
-        Schema.Codec<unknown extends R ? Out : R>
-      >,
-      ensuresClauses: parts.ensuresClauses as unknown as ReadonlyArray<
+      returnSchema: parts.returnSchema as Option.Option<Schema.Codec<unknown extends R ? Out : R>>,
+      ensuresClauses: parts.ensuresClauses as ReadonlyArray<
         ExprType<EnsuresEnv<P, unknown extends R ? Out : R>, boolean | null>
       >,
       obligations: [],

@@ -66,6 +66,7 @@ export const intent = <
   options?: Expr.ReaderOptions,
 ): Intent<StateOf<Arm>, Arm['name'], Arm> => {
   const Message = Schema.TaggedStruct(arm.name, { input: Schema.Unknown })
+  // cast: Arm is a structural subset of Transition (name, when, and the fields can reads), so the checker finds no overlap.
   const transition = arm as unknown as Transition<StateOf<Arm>, unknown, unknown, unknown>
   return {
     can: partial => can(transition, partial, options),

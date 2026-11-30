@@ -47,7 +47,7 @@ export const implement = <
     op,
     key,
     entry: {
-      run: values => run(...(values as unknown as RunArgs<Args, N>)),
+      run: values => run(...(values as RunArgs<Args, N>)),
     },
   }
 }

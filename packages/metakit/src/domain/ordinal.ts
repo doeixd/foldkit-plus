@@ -48,7 +48,7 @@ export const schema: Schema.Codec<OrdinalValue, string> = Schema.String.check(
       expected: 'base-62 ordinal key',
     } as Schema.Annotations.Filter,
   ),
-) as unknown as Schema.Codec<OrdinalValue, string>
+) as Schema.Codec<OrdinalValue, string>
 
 /** Initial midpoint ordinal key for the first item in an ordered collection. */
 export const initial: OrdinalValue = `${MID}` as OrdinalValue

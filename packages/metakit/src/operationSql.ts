@@ -132,14 +132,13 @@ export const lowering = <
   key: Node.foreignName(op.descriptor),
   ...(spec.sqlite !== undefined
     ? {
-        sqlite: (...args: ReadonlyArray<SqlPiece>) =>
-          spec.sqlite!(...(args as unknown as PieceArgs<Args>)),
+        sqlite: (...args: ReadonlyArray<SqlPiece>) => spec.sqlite!(...(args as PieceArgs<Args>)),
       }
     : {}),
   ...(spec.postgres !== undefined
     ? {
         postgres: (...args: ReadonlyArray<SqlPiece>) =>
-          spec.postgres!(...(args as unknown as PieceArgs<Args>)),
+          spec.postgres!(...(args as PieceArgs<Args>)),
       }
     : {}),
   ...(spec.aggregate !== undefined ? { aggregate: spec.aggregate } : {}),

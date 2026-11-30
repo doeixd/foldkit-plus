@@ -148,6 +148,7 @@ export const derived = <
     )
   }
 
+  // cast: order.map yields an array; the tuple type Args is only known by the spec's args, whose length order checks above.
   const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args
   const op: Operation<Id, V, Args, Schema.Codec<R>, N, C> = define({
     id: spec.id,

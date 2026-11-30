@@ -44,7 +44,7 @@ export const make = <const C extends string, const S extends number = 2>(
   Fixed.assertScale(scale, 'Money.make')
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'money', currency: code, scale },
-  } as Schema.Annotations.Annotations) as unknown as Schema.Codec<MoneyValue<C, S>, number>
+  } as Schema.Annotations.Annotations) as Schema.Codec<MoneyValue<C, S>, number>
 }
 
 /** Construct a typed `MoneyValue<C, S>` constant from a safe integer of minor units (default `scale: 2`). */

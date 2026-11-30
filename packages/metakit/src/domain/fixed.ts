@@ -224,4 +224,4 @@ const untyped = {
 }
 
 /** The shared operations, typed by the brand `V` of the module that exports them. */
-export const ops = <V extends number>(): FixedOps<V> => untyped as unknown as FixedOps<V>
+export const ops = <V extends number>(): FixedOps<V> => untyped as FixedOps<V>

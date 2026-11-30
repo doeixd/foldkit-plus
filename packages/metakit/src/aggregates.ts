@@ -206,7 +206,7 @@ const groupAggregate = <Row, A extends number>(
     liftTo(key) as Expr.Expr<{ readonly [K in Key]: Row }, number>
   return {
     identity: zero,
-    rowSchema: rowSchema as unknown as Schema.Codec<Row>,
+    rowSchema: rowSchema as Schema.Codec<Row>,
     contribution,
     // Exact by integers, so only the final total decides, as `Rows.sum` over a list does.
     evaluate: rows =>
@@ -293,7 +293,7 @@ const extremum = <Row>(
 ): SemilatticeAggregate<Row, Option.Option<number>, number> => {
   const step = extremumStep(better)
   return {
-    rowSchema: rowSchema as unknown as Schema.Codec<Row>,
+    rowSchema: rowSchema as Schema.Codec<Row>,
     expr,
     evaluate: rows =>
       rows.reduce((acc, row) => step(acc, Expr.eval(expr, row)), Option.none<number>()),
@@ -328,7 +328,7 @@ const predicateAggregate = <Row>(
   // Only `true` holds: an unknown predicate counts as false.
   const holds = (row: Row): boolean => Expr.eval(expr, row) === true
   return {
-    rowSchema: rowSchema as unknown as Schema.Codec<Row>,
+    rowSchema: rowSchema as Schema.Codec<Row>,
     expr,
     evaluate: rows => rows.reduce((acc, row) => fold(acc, holds(row)), empty),
     insertStep: (current, row) => fold(current, holds(row)),

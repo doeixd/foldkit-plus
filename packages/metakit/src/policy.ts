@@ -128,11 +128,12 @@ export const make = <
       name,
       Object.assign(wrap<PolicyEnv<Row, Principal>, boolean>(rule.node), { name }),
     ]),
-  ) as unknown as Named
+  ) as Named
 
   const policy: Policy<Row, Principal, Named> = Object.assign(
     Object.create(policyProto) as Policy<Row, Principal, Named>,
     {
+      // cast: Schema.Top does not carry Encoded or services; the Codec view is the one the config's Row and Principal promise.
       rowSchema: config.row as unknown as Schema.Codec<Row>,
       principalSchema: config.principal as unknown as Schema.Codec<Principal>,
       rules,

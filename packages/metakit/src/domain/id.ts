@@ -58,7 +58,7 @@ export const make = <const Entity extends string>(
   )
   let base: Schema.String = Schema.String.check(Schema.isMinLength(minLen))
   if (maxLen !== undefined) base = base.check(Schema.isMaxLength(maxLen))
-  return base.check(filter) as unknown as Schema.Codec<IdValue<Entity>, string>
+  return base.check(filter) as Schema.Codec<IdValue<Entity>, string>
 }
 
 /** Construct a branded `IdValue<Entity>`, throwing if empty or holding a NUL character. */

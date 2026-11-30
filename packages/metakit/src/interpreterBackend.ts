@@ -175,6 +175,7 @@ const memoryBackendOf = (
       input: NoInfer<Input>,
       ...args: Transition.SuppliedArgs<Supplied>
     ): Effect.Effect<StepOutput<State, Emit>, Transition.Refused> => {
+      // cast: a rest tuple typed by the conditional SuppliedArgs<Supplied> cannot be destructured by the checker.
       const [supplied, callerOptions] = args as unknown as readonly [
         Supplied,
         Expr.ReaderOptions | undefined,
@@ -182,7 +183,7 @@ const memoryBackendOf = (
       const mergedOptions: Expr.ReaderOptions = {
         foreign: mergeForeign(foreign, callerOptions?.foreign, allowlist),
       }
-      const callArgs = [supplied, mergedOptions] as unknown as Transition.SuppliedArgs<Supplied>
+      const callArgs = [supplied, mergedOptions] as Transition.SuppliedArgs<Supplied>
       return Effect.fromResult(Transition.step(transition, state, input, ...callArgs))
     },
     runFn: (fn, args) => Effect.fromResult(fn.runChecked(args, readerOptions)),
