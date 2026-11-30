@@ -170,17 +170,23 @@ describe('what the lowering leaves undecided', () => {
     const $ = Path.forSchema(Cube)
     const cube = (n: typeof $.x) => Num.mul(n, Num.mul(n, n))
     // x^3 + y^3 = z^3 + 42 over bounded integers: nothing the solver finds in two seconds.
-    // Z3's own timeout ends before the proof's bound, so Z3 is the one that gives up.
+    // Z3's own timeout ends a fifth before the proof's bound, so Z3 usually gives up first; under
+    // a loaded runner its answer can arrive after the wall-clock bound, which then answers for it.
+    // Both are an Unknown for time, so the test holds either reason.
     const bounded = (n: typeof $.x) => Expr.all(Ord.gte(n, -100_000), Ord.lte(n, 100_000))
     const goal = Expr.implies(
       Expr.all(bounded($.x), bounded($.y), bounded($.z)),
       Eq.isNot(Num.add(cube($.x), cube($.y)), Num.add(cube($.z), 42)),
     )
+    const started = Date.now()
     const verdict = await run(Prove.invariant(Cube, goal, { timeoutMs: 2_000 }))
+    expect(Date.now() - started).toBeLessThan(10_000)
     expect(Verdict.isUnknown(verdict) && verdict.obligation).toEqual(
       Option.some({ kind: 'budget', detail: expect.any(String) }),
     )
-    expect(reasonOf(verdict)).toBe('z3 gave up after 2000ms')
+    expect(reasonOf(verdict)).toMatch(
+      /^(z3 gave up after 2000ms|no answer within the 2000ms timeout)$/,
+    )
   }, 30_000)
 })
 
