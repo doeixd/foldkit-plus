@@ -8,7 +8,6 @@
  * `Transition`s without breaking types.
  */
 import { Option, Pipeable, Result, Schema } from 'effect'
-import type * as Expr from './expr.js'
 import {
   armOf,
   armsOf,
@@ -17,7 +16,6 @@ import {
   type EmitOf,
   type InputOf,
   type Machine,
-  type MessageOf,
   type SuppliedOf,
   type TransitionEmit,
 } from './machineTypes.js'

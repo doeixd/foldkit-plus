@@ -36,7 +36,7 @@ import {
   quantifiedStatus,
   anyBodyRefusal,
 } from './sqlRefusal.js'
-import { nullOnRefusal, typedArm, numeric, guardOperands } from './sqlBuilders.js'
+import { nullOnRefusal, typedArm, guardOperands } from './sqlBuilders.js'
 import { internalOps } from './sqlOperators.js'
 
 export {

@@ -34,8 +34,6 @@ import {
   combineChecks,
   nullOnRefusal,
   typedArm,
-  one,
-  numeric,
   outsideSafe,
   operandScreens,
   nonFiniteScreens,

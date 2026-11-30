@@ -13,8 +13,6 @@ import {
 } from './ops/kind.js'
 import { isRoundingMode } from './ops/num.js'
 import * as Node from './node.js'
-import * as Path from './path.js'
-import { literal } from './sqlPieces.js'
 
 export const isLitBool = (node: Node.Node, expected: boolean): boolean =>
   Node.$is('Lit')(node) && node.value === expected

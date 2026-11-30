@@ -1,9 +1,8 @@
 /** The lowering of every primitive operation, one row each. */
 import { Result } from 'effect'
 import { isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
-import { present } from './ops/kind.js'
 import { isOnZero, isRoundingMode, isShift } from './ops/num.js'
-import { mulScaledChunks, LEFT } from './sqlMulScaled.js'
+import { mulScaledChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
 import {
   type Sql,
@@ -21,7 +20,6 @@ import { absorb } from './sqlRefusal.js'
 import {
   both,
   one,
-  numeric,
   safeOperand,
   guardOperands,
   writeMulScaled,
