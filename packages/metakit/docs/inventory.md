@@ -1120,71 +1120,20 @@ Since row 51, a way is the shape `Transition.wayOf` recognises in a write's valu
 
 ## Jev record (W3)
 
-Each public file (a `foldkit-plus:source` entry of `package.json` `exports`, and every module an entry re-exports whole with `export * from` or `export * as X from`, followed to the end) was fed to `npx jev-pref review --hunks --max-hunks 40 --diff -` as a new file (`git diff --no-index /dev/null <file>`), one call at a time, on 2026-11-30 at `3c3ff72eb`. 58 files; none needed splitting (the largest is 18 KB), and no call exited 2. A file's own hunk is judged first; the `[change]` line is Jev's whole-diff question.
+Each public file was fed to `npx jev-pref review --hunks --max-hunks 40 --diff -` as a new file, its whole content one added hunk, on 2026-11-30 at `167f54473`. A public file is a `foldkit-plus:source` entry of `package.json` `exports`, or a module an entry re-exports from, whole or by name (`export * from`, `export * as X from`, `export { … } from`), followed to the end; and `packages/metakit/README.md` and `skills/foldkit-plus/references/metakit.md`. That is 141 files; the record before this one (at `3c3ff72eb`) followed only whole re-exports and held 58. Files went in batches whose diff stays under Jev's 20,000 characters, so Jev's whole-diff question (`[change]`) ran once per batch; `artifactDecode.ts` and the skill reference were split by lines into two and three parts. No call exited 2.
 
-Two findings repeat and are marked here once:
+**Verdicts.** Every file was approved, on its own hunk and on its batch's `[change]`, except two advisories, both declined:
 
-- **`foldkit_skill_sync` on `[change]` (false positive).** On `graph/match.ts`, `ops/ord.ts`, `ops/set.ts` and `ops/str.ts` the whole-diff question "does this change reshape a public API without updating `skills/foldkit-plus`" answered `fix_now` (P 0.71 to 0.73). Feeding an existing file as an added file reads as an API being added; no API changed, and the skill's MetaKit page (`skills/foldkit-plus/references/metakit.md`) already describes these exports. The same question approved the other 54 files.
-- **`forwarding_abstraction` (advisory).** `abstract.ts` (P 0.72) and `facts.ts` (P 0.81) are entry files that only re-export, which is what an entry is: the subpath is the published name of the module behind it.
+- **`node.ts` (P 0.71) and `facts.ts` (P 0.81), `forwarding_abstraction`.** The condition is a module that only forwards to one operation. Each of these publishes one namespace over several modules: `node.ts` is `Node`, over the four modules step 5 split it into (`nodeOps`, `nodeTree`, `nodeKey`, `nodePaths`), and `facts.ts` is the `Facts` namespace `/build` exports (row 34), over `ops/integerTerm`, `ops/kind` and `ops/textChecks`.
 
-| File | Verdict | Date |
-| --- | --- | --- |
-| `src/abstract.ts` | advisory: forwarding abstraction, entry file by design | 2026-11-30 |
-| `src/abstract/check.ts` | approve | 2026-11-30 |
-| `src/abstract/interval.ts` | approve | 2026-11-30 |
-| `src/aggregates.ts` | approve | 2026-11-30 |
-| `src/aggregatesSql.ts` | approve | 2026-11-30 |
-| `src/artifact.ts` | approve | 2026-11-30 |
-| `src/build.ts` | approve | 2026-11-30 |
-| `src/conformance.ts` | approve | 2026-11-30 |
-| `src/domain.ts` | approve | 2026-11-30 |
-| `src/domain/annotation.ts` | approve | 2026-11-30 |
-| `src/domain/calendarDay.ts` | approve | 2026-11-30 |
-| `src/domain/decimal.ts` | approve | 2026-11-30 |
-| `src/domain/id.ts` | approve | 2026-11-30 |
-| `src/domain/money.ts` | approve | 2026-11-30 |
-| `src/domain/orderedEnum.ts` | approve | 2026-11-30 |
-| `src/domain/ordinal.ts` | approve | 2026-11-30 |
-| `src/domain/text.ts` | approve | 2026-11-30 |
-| `src/drizzle.ts` | approve | 2026-11-30 |
-| `src/expr.ts` | approve | 2026-11-30 |
-| `src/facts.ts` | advisory: forwarding abstraction, entry file by design | 2026-11-30 |
-| `src/fn.ts` | approve | 2026-11-30 |
-| `src/graph.ts` | approve | 2026-11-30 |
-| `src/graph/match.ts` | approve (file hunk); whole-diff `foldkit_skill_sync` fix_now, false positive (above) | 2026-11-30 |
-| `src/graph/prune.ts` | approve | 2026-11-30 |
-| `src/graph/readiness.ts` | approve | 2026-11-30 |
-| `src/index.ts` | approve | 2026-11-30 |
-| `src/inspect.ts` | approve | 2026-11-30 |
-| `src/interpreter.ts` | approve | 2026-11-30 |
-| `src/language.ts` | approve | 2026-11-30 |
-| `src/language/sql.ts` | approve | 2026-11-30 |
-| `src/machine.ts` | approve | 2026-11-30 |
-| `src/node.ts` | approve | 2026-11-30 |
-| `src/operation.ts` | approve | 2026-11-30 |
-| `src/operationSql.ts` | approve | 2026-11-30 |
-| `src/ops/arr.ts` | approve | 2026-11-30 |
-| `src/ops/bool.ts` | approve | 2026-11-30 |
-| `src/ops/eq.ts` | approve | 2026-11-30 |
-| `src/ops/null.ts` | approve | 2026-11-30 |
-| `src/ops/num.ts` | approve | 2026-11-30 |
-| `src/ops/ord.ts` | approve (file hunk); whole-diff `foldkit_skill_sync` fix_now, false positive (above) | 2026-11-30 |
-| `src/ops/set.ts` | approve (file hunk); whole-diff `foldkit_skill_sync` fix_now, false positive (above) | 2026-11-30 |
-| `src/ops/str.ts` | approve (file hunk); whole-diff `foldkit_skill_sync` fix_now, false positive (above) | 2026-11-30 |
-| `src/ops/time.ts` | approve | 2026-11-30 |
-| `src/pairs.ts` | approve | 2026-11-30 |
-| `src/path.ts` | approve | 2026-11-30 |
-| `src/policy.ts` | approve | 2026-11-30 |
-| `src/prove.ts` | approve | 2026-11-30 |
-| `src/relation.ts` | approve | 2026-11-30 |
-| `src/sql.ts` | approve | 2026-11-30 |
-| `src/store.ts` | approve | 2026-11-30 |
-| `src/storeCheck.ts` | approve | 2026-11-30 |
-| `src/syntax.ts` | approve | 2026-11-30 |
-| `src/temporal.ts` | approve | 2026-11-30 |
-| `src/tooling.ts` | approve | 2026-11-30 |
-| `src/toolingDefinitions.ts` | approve | 2026-11-30 |
-| `src/transition.ts` | approve | 2026-11-30 |
-| `src/transitionRun.ts` | approve | 2026-11-30 |
-| `src/transitionShape.ts` | approve | 2026-11-30 |
-| `src/verdict.ts` | approve | 2026-11-30 |
+The earlier record's `foldkit_skill_sync` false positives (on `graph/match.ts` and three files of `ops/`) did not recur.
+
+**The files**, under `packages/metakit/src/`:
+
+- Top level: `abstract.ts`, `aggregates.ts`, `aggregatesSql.ts`, `artifact.ts`, `artifactCanonical.ts`, `artifactDecode.ts`, `artifactEncode.ts`, `artifactRegistry.ts`, `artifactSchema.ts`, `build.ts`, `can.ts`, `conformance.ts`, `conformanceLowerings.ts`, `conformanceSamples.ts`, `domain.ts`, `drizzle.ts`, `expr.ts`, `exprMatch.ts`, `exprRules.ts`, `exprShow.ts`, `facts.ts`, `fn.ts`, `fnBuild.ts`, `fnCombinators.ts`, `fnGuard.ts`, `fnSpec.ts`, `fnSubstitute.ts`, `fnTypes.ts`, `foldChecks.ts`, `graph.ts`, `index.ts`, `inspect.ts`, `interpreter.ts`, `interpreterBackend.ts`, `interpreterLayers.ts`, `interpreterPrepare.ts`, `interpreterRun.ts`, `language.ts`, `languageReadiness.ts`, `machine.ts`, `machineEach.ts`, `machineTypes.ts`, `node.ts`, `nodeKey.ts`, `nodeOps.ts`, `nodePaths.ts`, `nodeTree.ts`, `operation.ts`, `operationChecks.ts`, `operationChecksObligations.ts`, `operationDefine.ts`, `operationDerived.ts`, `operationImplementations.ts`, `operationSql.ts`, `pairs.ts`, `path.ts`, `policy.ts`, `properties.ts`, `propertyChecks.ts`, `prove.ts`, `relation.ts`, `residualJudge.ts`, `sql.ts`, `sqlLowering.ts`, `sqlPieces.ts`, `sqlRender.ts`, `sqlText.ts`, `store.ts`, `storeCheck.ts`, `syntax.ts`, `temporal.ts`, `temporalDischarge.ts`, `temporalObligations.ts`, `temporalReport.ts`, `temporalWalk.ts`, `tooling.ts`, `toolingDefinitions.ts`, `transition.ts`, `transitionCommutes.ts`, `transitionLift.ts`, `transitionLists.ts`, `transitionObserve.ts`, `transitionOpaque.ts`, `transitionRun.ts`, `transitionShape.ts`, `transitionWay.ts`, `verdict.ts`, `writeChecks.ts`
+- `abstract/`: `check.ts`, `fields.ts`, `interval.ts`, `unordered.ts`, `zone.ts`
+- `domain/`: `annotation.ts`, `calendarDay.ts`, `decimal.ts`, `fixed.ts`, `id.ts`, `money.ts`, `orderedEnum.ts`, `ordinal.ts`, `text.ts`
+- `graph/`: `match.ts`, `prune.ts`, `readiness.ts`, `structure.ts`
+- `language/`: `sql.ts`
+- `ops/`: `arity.ts`, `arr.ts`, `bool.ts`, `core.ts`, `divRem.ts`, `eq.ts`, `eval.ts`, `folds.ts`, `format.ts`, `integerTerm.ts`, `judge.ts`, `kind.ts`, `lawEquations.ts`, `mulScaled.ts`, `null.ts`, `num.ts`, `ord.ts`, `reads.ts`, `reduceProperties.ts`, `residualize.ts`, `sameAnswer.ts`, `set.ts`, `str.ts`, `table.ts`, `textChecks.ts`, `time.ts`, `ways.ts`
+- `prove/`: `fn.ts`, `machine.ts`, `policy.ts`, `solve.ts`, `witness.ts`

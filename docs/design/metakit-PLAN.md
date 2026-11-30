@@ -1,6 +1,6 @@
 # MetaKit: the plan
 
-**Status:** Written 2026-11-28 from the source at `3694c771f`, every MetaKit design note in `docs/design/`, every open and closed MetaKit issue, and two independent code reviews. §2, §3 and §6 describe the package as it stood that day; §6 says, per defect, whether it was confirmed by reading the code or still needed a probe. What has been done since is in each workstream's status note (§8). On 2026-11-30: W2 is done, W3 is in its last two rows, and W1 is reopened for three steps (rule 24).
+**Status:** Written 2026-11-28 from the source at `3694c771f`, every MetaKit design note in `docs/design/`, every open and closed MetaKit issue, and two independent code reviews. §2, §3 and §6 describe the package as it stood that day; §6 says, per defect, whether it was confirmed by reading the code or still needed a probe. What has been done since is in each workstream's status note (§8). On 2026-11-30: W2 is done, W3 waits only on CI and the other family's review, and W1 is reopened for three steps (rule 24).
 
 **Where MetaKit sits:** [`docs/direction.md`](../direction.md). MetaKit is stage 1 of three: MetaKit, then a successor to Foldkit and Effect UI built on it, then Foldkit Plus rebuilt on that successor.
 
@@ -746,7 +746,7 @@ Breaking changes are acceptable here (the package is 0.x and unpublished), each 
 
 *Done when:* the inventory is committed and its generated half is checked in CI; every overlap has a decision and the code matches it; no entry's closure contradicts its comment; no source file exceeds 20,000 characters; Jev has reviewed every public file; **the boundary test (B2) passes with an empty allowlist, so every module outside the kernel is built from the kernel's public entries alone; the kernel holds no module-level state without a reason on its line (B3); every operator, fold and way of writing has shown why it is primitive (B5).**
 
-*Status (2026-11-30): not done. Rows 63 and 64 are open, and CI is not green.* Read against the tree at `526980379`.
+*Status (2026-11-30): every criterion is met but the two the coordinator owns, CI and the other family's review.* Read against the tree at `f0d834dcd`.
 
 | Criterion | State | Evidence |
 |---|---|---|
@@ -755,16 +755,19 @@ Breaking changes are acceptable here (the package is 0.x and unpublished), each 
 | Step 4, entry closures | met | `test/entry-closures.test.ts` |
 | Step 5, file sizes | met | No file under `src` passes 20,000 characters (counted today); the last splits are `6b0eb7a14`, `66a2cfd40`, `6a3fced0e`, `7dbab48c8` and `71ff6ad15` |
 | Step 6, process-wide state | met | No module writes to `globalThis`; each `Symbol.for` key says why on its line (`9f587c571`); rows 44 and 45, with `test/prove-copies.test.ts` |
-| Step 7, labels in doc comments | one left | `prove/solve.ts:39` names `#695` |
+| Step 7, labels in doc comments | met | `#695` left `prove/solve.ts` in `2f86fca2d`; the plan's rule numbers left four comments in `99eb60bef`. No comment under `src` names an issue, a row, a workstream or a rule of this plan |
 | Step 8, budgets | met | `393688481`. The instantiation count is recorded and not a gate (row 5) |
-| Step 9, references | met but for the count | Rows 55 to 59 and 67 are built (`caf8e36a8`, `ba6bfd2e3`, `74a45f9d1`, `7bd5e4655`, `526980379`). The inventory's count (54 slots, 3 of them decided and unbuilt at `0dff2ad6f`) is from before row 67 landed and is restated at the close |
+| Step 9, references | met | Rows 55 to 59 and 67 are built (`caf8e36a8`, `ba6bfd2e3`, `74a45f9d1`, `7bd5e4655`, `526980379`). The count is restated after row 67 (`167f54473`): 54 slots, 52 stay with a reason each, and 2 (`Grammar.step`, `Grammar.validate`) wait on row 4, which is W5's. `Language.restrict`'s row had been stale: it took members since `2f3a0f698` |
 | Steps 10 and 11 | met | `8a946ef27`; `test/import-graph.test.ts` (`71ff6ad15`) |
 | B1 to B4 | met | The allowlist is empty (`test/base-boundary.test.ts:328`) with its mutations (`1815fee96`); `test/cross-copy.test.ts`; 19 casts between modules are left, each with its reason (`2eabc7b25`) |
 | B5 and B6 | met | The primitive table (`3ef9d8434`, `76b2818ec`), 47 operators, rows 30 and 51 built (`a732d6745`, `1359fdfb1`); `semantics.md` §4 is 75 lines, with `test/derivations.test.ts` (`fb0982431`) |
-| Jev on every public file | not checked today | No record lists the files reviewed. The close runs Jev per file and lists them here |
-| CI | red | The last run that finished (`fbf780a58`) failed typecheck, a unit shard and the builds; the last green commit is `8ad49af47` |
+| Row 63, one meaning for `False` | met | `898469e95`. `test/verdict-false.test.ts`: `Transition.can` over a refusing guard is `False` carrying the refusal; its six mutations (the witness dropped, `Unknown` restored, the connectives) are killed today. `Verdict.not`, `and` and `or` are gone from `verdict.ts`; no source outside `abstract/` combines verdicts; the changelog has both lines |
+| Row 64, the two doors of `/abstract` | met | `bdcd3533f`. The boundary test's allowlist is empty, and its seven mutations, among them `readers.ts` imported from `abstract.ts` and from a kernel file, are killed today; `Abstract`'s names are asserted against the inventory (`base-boundary.test.ts:386-390`). `entity`, `remote` and `sync` compiling is CI's to show |
+| Jev on every public file | met | 141 files at `167f54473`, each whole as one added hunk: every entry and every module an entry re-exports from, the README and the skill's MetaKit page. All approve but two advisories, declined with the reason (`node.ts`, `facts.ts`: a namespace over several modules). The list is in the inventory, "Jev record (W3)" |
+| CI | pending, coordinator | |
+| The other family's review of W3's diff (rule 20) | pending, coordinator | |
 
-**What remains.** Row 63 (one meaning for `False`; being built), then row 64 (the two doors of `/abstract`), each to its own done-when. Row 64 is part of W3's own criterion: it is what makes the boundary test's promise true between readers. Then the one label of step 7, the recount of step 9, and Jev.
+**What remains.** CI green on one closing commit, and the other family's review. The close also found `Prove.fn` proving a result's literals, nullness and text lengths of any value (it looked up the result's root under a name the root does not have); fixed in `ddc955e57`, with a test per case and a killed mutation.
 
 **What done will mean.** Rows 63 and 64 meet their done-whens; every row of the table reads *met* on one closing commit; the root `pnpm typecheck` passes on it, since both rows change exported types; one CI run finishes green on it (rule 25); and the other family reviews W3's whole diff and finds no High (rule 20). This note then becomes a table of who built what, as W1's and W2's are. W1's reopened steps do not hold W3 open.
 
