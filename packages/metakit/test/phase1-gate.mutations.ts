@@ -146,7 +146,7 @@ const principals = [
     guardTests,
     'SQL binds a number past the safe range',
     '../src/sqlPieces.ts',
-    "if (typeof value === 'number' && Math.abs(value) > Number.MAX_SAFE_INTEGER) {",
+    'if (Math.abs(value) > Number.MAX_SAFE_INTEGER) {',
     'if (false) {',
   ),
   mutation(

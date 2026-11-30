@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlPieces.ts',
-        find: "if (typeof value === 'number' && !Number.isFinite(value)) {",
-        replace: 'if (false) {',
+        find: 'if (!Number.isFinite(value))',
+        replace: 'if (false)',
       },
     ],
     tests,
@@ -83,8 +83,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlPieces.ts',
-        find: "if (typeof value === 'string' && value.includes('\\u0000')) {",
-        replace: 'if (false) {',
+        find: "value.includes('\\u0000')",
+        replace: 'false',
       },
     ],
     tests,

@@ -232,8 +232,8 @@ export default [
     ...mutation(
       "Postgres's min stays a bigint",
       aggregatesSql,
-      '`MIN(${x})::DOUBLE PRECISION`',
-      '`MIN(${x})`',
+      'ELSE ${fold}(${x})::DOUBLE PRECISION END',
+      'ELSE ${fold}(${x}) END',
       aggregateTests,
     ),
     survives:

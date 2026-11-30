@@ -218,14 +218,14 @@ export default [
   mutation(
     'a non-finite number is lowered',
     '../src/sqlPieces.ts',
-    "if (typeof value === 'number' && !Number.isFinite(value)) {",
-    'if (false) {',
+    'if (!Number.isFinite(value))',
+    'if (false)',
     loweringTests,
   ),
   mutation(
     'a NUL in text is lowered',
     '../src/sqlPieces.ts',
-    "typeof value === 'string' && value.includes('\\u0000')",
+    "value.includes('\\u0000')",
     'false',
     loweringTests,
   ),
@@ -246,8 +246,8 @@ export default [
   mutation(
     'SQLite is handed a boolean to bind',
     render,
-    "dialect === 'sqlite' && typeof value === 'boolean' ? (value ? 1 : 0) : value",
-    'value',
+    "if (typeof value === 'boolean') return value ? 1 : 0",
+    "if (typeof value === 'boolean') return value",
     loweringTests,
   ),
   mutation(
