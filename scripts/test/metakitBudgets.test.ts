@@ -129,14 +129,17 @@ const ceilings: Record<string, number> = {
   './temporal': 29400,
   // 37,910 bytes measured on 2026-11-29.
   './tooling': 39100,
-  // 46,337 bytes measured on 2026-11-30 (was 45,401: 2ebe45646, the SQL review fixes).
-  './sql': 46700,
+  // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
+  // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
+  './sql': 47200,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   './prove': 66500,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
-  './conformance': 111400,
+  // 111,670 bytes on 2026-11-30: 42e3334e9 also gives the solver the claim evaluation keeps,
+  // and a control-character and a 2^53 sample.
+  './conformance': 112000,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.
