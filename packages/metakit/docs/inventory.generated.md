@@ -545,7 +545,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `Cardinality` | type |
-| `KeySpec` | type |
+| `KeyFields` | type |
+| `KeySelector` | type |
 | `OnDelete` | type |
 | `Relation` | interface |
 | `RelationOptions` | interface |
@@ -662,6 +663,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `WalkOptions` | interface |
 | `WalkResult` | const, type |
 | `discharge` | const |
+| `discharged` | const |
 | `evidence` | const |
 | `generator` | const |
 | `obligation` | const |
