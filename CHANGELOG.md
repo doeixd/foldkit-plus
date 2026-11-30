@@ -209,6 +209,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/prove`: the solver refuses `num.mulScaled` of an operand past the safe range, as evaluation does, where it read `num.mulScaled(0, -(2^60), 0)` as answering 0 and so could prove a goal evaluation refuses.
+- `@doeixd/metakit/prove`: `Prove.transition` and `Prove.machine` no longer answer `True` for a write into a union field the solver cannot show fits, such as a `Schema.Number` field copied into `Union(Int, String)`, which a fraction breaks: they answer `Unknown`, unless the value is a literal the union admits or a copy of a field of the same Schema.
 - `@doeixd/metakit/abstract`: `Interval.mul` of operands whose corner products overflow to a single infinity is that infinity, where an infinite rounding slack made a bound NaN and the interval empty, which the checker read as a contradiction and so proved goals (`gt(mul(a, b), 0)` over fields pinned at `1e308` and `-1e308`) that evaluation refuses.
 - `@doeixd/metakit/pairs`: `idempotent` and `commutes` no longer call a list write steady when it sets a literal evaluation would refuse to read (text holding a NUL, NaN) into a field its selection reads; they answer `Unknown`, where a second run was refused.
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: on SQLite, `Arr.has` reads the row's columns, where a list or needle column named after one of `json_each`'s own (`value`, `key`, `type`, `json`, `path` and the rest) read `json_each`'s: `Arr.has(row.xs, row.value)` over `[1, null]` and `2` answered true.
