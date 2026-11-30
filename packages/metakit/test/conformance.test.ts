@@ -220,9 +220,7 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       }),
     )
     const sql = await Conformance.checkAllLowerings({ sql: [postgres(pg), sqlite(db)] })
-    // Fewer for the solver: each choice opens a Z3 context that is freed only when the
-    // JavaScript heap is collected, and about 200 of them fill Z3's 2 GB of memory.
-    const solved = await Conformance.checkAllLowerings({ solver, samples: 4 })
+    const solved = await Conformance.checkAllLowerings({ solver })
     for (const [index, report] of sql.entries()) {
       const other = solved[index]!
       byOp.set(report.op, {
@@ -267,10 +265,8 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
     expect(unread('postgres')).toEqual(listWrites)
     expect(unread('sqlite')).toEqual(listWrites)
     // The solver models text and lists by length and count alone, and leaves the rest of
-    // these undecided in the four choices drawn by seed 1.
+    // these undecided in the twenty-four choices drawn by seed 1.
     expect(unread('solver')).toEqual([
-      'eq.in',
-      'eq.among',
       'str.lowerAscii',
       'str.upperAscii',
       'str.trim',
@@ -284,12 +280,8 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'str.startsWith',
       'str.endsWith',
       'str.contains',
-      'arr.has',
       'arr.append',
       'arr.move',
-      'set.union',
-      'set.intersect',
-      'set.difference',
     ])
   })
 })
