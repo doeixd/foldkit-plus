@@ -31,6 +31,9 @@ import {
   textEqual,
   listWrite,
   arrayLength,
+  startOfMonthSql,
+  addMonthsSql,
+  typedArm,
 } from './sqlBuilders.js'
 
 /**
@@ -367,32 +370,18 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   },
   'time.addDays': days('time.addDays', exact('+')),
   'time.daysBetween': days('time.daysBetween', exact('-')),
+  // A literal is cast `bigint` on Postgres, which cannot type a parameter beside `BETWEEN` alone.
   'time.startOfMonth': days('time.startOfMonth', (args, ctx) =>
-    one(args, ctx, d =>
-      ctx.dialect === 'postgres'
-        ? q`(date_trunc('month', DATE '1970-01-01' + (${d})::integer)::date - DATE '1970-01-01')`
-        : q`CAST(round(julianday(date('1970-01-01', (${d}) || ' days', 'start of month')) - 2440587.5) AS INTEGER)`,
-    ),
+    one(args, ctx, d => startOfMonthSql(ctx.dialect, typedArm(ctx.dialect, args[0]!, d))),
   ),
-  // Valid over CalendarDay range 0001-01-01..9999-12-31 (-719162..2932896); SQLite guards 9999-12 month-end overflow.
   'time.addMonths': days('time.addMonths', (args, ctx) =>
-    both(args, ctx, (d, n) => {
-      if (ctx.dialect === 'postgres') {
-        // Null decides before the `integer` casts, which raise on a day past int4 beside a null count.
-        const months = q`(((DATE '1970-01-01' + (${d})::integer) + make_interval(months => (${n})::integer))::date - DATE '1970-01-01')`
-        return nullDecides(
-          [
-            [args[0]!, d],
-            [args[1]!, n],
-          ],
-          months,
-        )
-      }
-      const targetStart = q`date(date('1970-01-01', (${d}) || ' days'), 'start of month', (${n}) || ' months')`
-      const sameDom = q`date(${targetStart}, (CAST(strftime('%d', date('1970-01-01', (${d}) || ' days')) AS INTEGER) - 1) || ' days')`
-      const monthEnd = q`(CASE WHEN strftime('%Y-%m', ${targetStart}) = '9999-12' THEN '9999-12-31' ELSE date(${targetStart}, '+1 month', '-1 day') END)`
-      return q`CAST(round(julianday(min(${sameDom}, ${monthEnd})) - 2440587.5) AS INTEGER)`
-    }),
+    both(args, ctx, (d, n) =>
+      addMonthsSql(
+        ctx.dialect,
+        typedArm(ctx.dialect, args[0]!, d),
+        typedArm(ctx.dialect, args[1]!, n),
+      ),
+    ),
   ),
   'time.overlaps': days('time.overlaps', (args, ctx) => {
     const [s1, e1, s2, e2] = args

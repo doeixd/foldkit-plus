@@ -46,6 +46,8 @@ import {
   bare,
   wideArithmetic,
   writeMulScaled,
+  startOfMonthSql,
+  addMonthsSql,
 } from './sqlBuilders.js'
 
 const describeOperand = (node: Node.Node): string => {
@@ -209,6 +211,37 @@ const arithmeticRefusal = (
 }
 
 /**
+ * Where `time.startOfMonth` or `time.addMonths` refuses: an operand refuses, or
+ * none is null and the day or the result is outside the calendar, where the
+ * lowering (`startOfMonthSql`, `addMonthsSql`) gives NULL.
+ */
+const calendarRefusal = (node: Node.Call, ctx: LoweringContext): Option.Option<RefusalChecks> => {
+  const inherited = Option.all(node.args.map(arg => refusalChecks(arg, ctx)))
+  const lowered = Result.all(node.args.map(arg => bare(ctx, arg)))
+  if (Option.isNone(inherited) || Result.isFailure(lowered)) return Option.none()
+  const [day, count] = lowered.success.map((sql, i) => typedArm(ctx.dialect, node.args[i]!, sql))
+  const result =
+    node.op.id === 'time.addMonths'
+      ? addMonthsSql(ctx.dialect, day!, count!)
+      : startOfMonthSql(ctx.dialect, day!)
+  const prior = combineChecks(inherited.value.flat())
+  // A literal that is not null is not tested: Postgres cannot type a parameter that only meets `IS NULL`.
+  const absent = node.args
+    .map((arg, i) => [arg, lowered.success[i]!] as const)
+    .filter(([arg]) => !Node.$is('Lit')(arg) || isNullLit(arg))
+    .map(([, sql]) => q`(${sql} IS NULL)`)
+  const gates = [
+    ...(prior.length === 0 ? [] : [q`WHEN ${prior} THEN TRUE`]),
+    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),
+  ]
+  const outside = q`(${result} IS NULL)`
+  return refusalOf(
+    node,
+    gates.length === 0 ? outside : q`(CASE ${joined(gates, ' ')} ELSE ${outside} END)`,
+  )
+}
+
+/**
  * The SQL true where `node` refuses: an empty list where its shape and Schema
  * bounds show it cannot, and none where the lowering cannot tell (a custom
  * operation's own refusal).
@@ -271,6 +304,9 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
           q`(CASE${check.length === 0 ? [] : q` WHEN ${check} THEN TRUE`}
           WHEN ${typedArm(ctx.dialect, args[0]!, value.success)} IS NULL THEN ${falseIfNull(fallback.value)} ELSE FALSE END)`,
         )
+      }
+      if (op.id === 'time.startOfMonth' || op.id === 'time.addMonths') {
+        return calendarRefusal(call, ctx)
       }
       const screened =
         op.id === 'eq.is' ||
