@@ -71,7 +71,8 @@ export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
 const keepSlots = (env: unknown, sub: unknown): unknown => {
   if (env === null || typeof env !== 'object') return sub
   const slots = Object.getOwnPropertySymbols(env)
-  if (slots.length === 0 || sub === null || typeof sub !== 'object' || !isPlainObject(sub)) return sub
+  if (slots.length === 0 || sub === null || typeof sub !== 'object' || !isPlainObject(sub))
+    return sub
   const kept: Record<PropertyKey, unknown> = { ...sub }
   for (const slot of slots) kept[slot] = (env as Record<symbol, unknown>)[slot]
   return kept

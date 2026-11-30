@@ -10,7 +10,6 @@ import { isPlainObject } from '../plain.js'
 import { normalizeRead } from './eval.js'
 import { present } from './kind.js'
 
-
 const structWhole = (
   value: Readonly<Record<string, unknown>>,
   struct: SchemaAST.Objects,

@@ -244,7 +244,7 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  * read at the top of metakit's `src/verdict.ts`, each turned the guard row red.
  */
 const ON_A_PAGE: ReadonlyArray<RegExp> = [
-  /^(node|verdict|path)$/,
+  /^(node(Key|Ops|Paths|Tree)?|plain|verdict|path)$/,
   /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,
