@@ -73,7 +73,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `transitionWay.ts` | kernel |
 | `verdict.ts` | kernel |
 
-Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the sixteen interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they have their own entry, `@doeixd/metakit/abstract`, and `.` no longer exports them. [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
+Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the twenty-two interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they have their own entry, `@doeixd/metakit/abstract`, and `.` no longer exports them. [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
 
 `fnGuard.ts` builds and recognizes a function's contract guard. `fnGuardPlan.ts` translates Schema checks into those guards. Both are standard library modules.
 
@@ -452,10 +452,10 @@ Entry source [src/graph.ts](../src/graph.ts).
 | `formatAddress` | Standard library | renders a path with its model or row namespace | 0 | No | Yes, from Path.format and address fields |
 | `knownEdge` | Standard library | constructs a bounded edge with provenance | 3 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress wrapped in Option.some and EdgeKnowledge |
 | `minimizePaths` | Standard library | reduces paths to a minimal covering list | 0 | No | Yes, re-export of /graph/match |
-| `modelPath` | Standard library | constructs a model-namespaced path address | 2 · [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress record over segments |
+| `modelPath` | Standard library | constructs a model-namespaced path address from a `Path` | 2 · [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, `modelAddress` (unexported) over the path's segments |
 | `pathsOverlap` | Standard library | checks symmetric path-prefix overlap | 0 | No | Yes, re-export of /graph/match |
 | `pruneStatic` | Standard library | separates static and live bindings and collects resume paths | 1 · [examples/metakit/src/demo.ts](../../../examples/metakit/src/demo.ts) | No | Yes, re-export of /graph/prune |
-| `rowPath` | Standard library | constructs a row-namespaced path address | 2 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress record over entity and segments |
+| `rowPath` | Standard library | constructs a row-namespaced path address from an entity name and a `Path` | 2 · [packages/remote/src/reaches.ts](../../../packages/remote/src/reaches.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, PathAddress record over the entity and the path's segments |
 | `unknownEdge` | Standard library | constructs an unbounded edge | 2 · [packages/successor/src/surface.ts](../../../packages/successor/src/surface.ts), [packages/surface/src/graph.ts](../../../packages/surface/src/graph.ts) | No | Yes, Option.none and unknown EdgeKnowledge |
 | `writesOverlapReads` | Standard library | tests whether a write footprint can affect a read footprint | 0 | No | Yes, re-export of /graph/match |
 
@@ -819,7 +819,7 @@ Entry source [src/temporal.ts](../src/temporal.ts).
 | `OpenObligation` | Standard library | records why an obligation remains open | 0 | No | Yes, record of Scope, WalkObligation and reason |
 | `OrderCoverage` | Standard library | labels whether an ordering was observed, forbidden or missed | 0 | No | No, evidence vocabulary |
 | `PairCoverage` | Standard library | records matched step occurrences and evidence for both orders | 0 | No | Yes, from matched steps and OrderCoverage |
-| `Protocol` | Standard library | types factories for obligations and discharges within declared names | 0 | No | Yes, from declared names and the generic obligation/discharge functions |
+| `Protocol` | Standard library | types a `discharge` that accepts only the obligations `protocol(...)` was given | 0 | No | Yes, from `discharge` plus a membership check by identity |
 | `Scenario` | Standard library | declares initial state, steps and the invariant checked after each | 0 | No | Yes, from Step definitions and state init/check callbacks |
 | `Scope` | Standard library | identifies the owner and source location of a registration | 1 · [packages/sync/src/convergence.ts](../../../packages/sync/src/convergence.ts) | No | No, authored or inferred evidence provenance |
 | `Step` | Standard library | declares a named state transformation and its ordering constraints | 0 | No | Yes, from step name, dependencies and a state function |
@@ -872,92 +872,81 @@ Counts here use the public import paths defined above.
 
 | Overlap | Observed use | What the source adds |
 | --- | --- | --- |
-| `Fn` and `Operation.derived` | `/fn` has **0** public-path importers across all 27 exports, and `derived` has **0**. Four MetaKit source files take `Fn` or its related types by relative import: [inspect](../src/inspect.ts), [interpreter](../src/interpreter.ts), [operation](../src/operation.ts) and [function prover](../src/prove/fn.ts). | [`Fn`](../src/fn.ts#L209) builds callable expressions from named Schemas and carries preconditions, postconditions and intermediate obligations. [`derived`](../src/operation.ts#L731) gives the function a versioned operation name and takes parameter references in positional order. Evaluation and expansion keep the function's contracts. |
-| `Language.implement` and `Operation.implementations` | **1** file imports `Language.make` and calls `.implement` on the result, the [flags example](../../../examples/metakit/src/flags/index.ts#L86). **3** files import and call `Operation.implementations`, [the domains-plus binder setup](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [the domains-plus machine](../../../examples/foldkit/domains-plus/src/client/machine.ts) and [the permissions example](../../../examples/metakit/src/permissions.ts). | [`Language.implement`](../src/language.ts#L119) checks at compile time that each family, a named group of operations, supplies a JS function for every non-derived operation. It uses the JS functions supplied by derived operations and [delegates to `implementations`](../src/language.ts#L225). [`Operation.implementations`](../src/operation.ts#L606) collects explicit bindings, rejects duplicate operation identities and adds bindings needed by derived bodies. | Decided (plan §9.3 row 3): `.implement` and `.implementSome` are removed; `Operation.implementations` is the one table builder and `Language.complete` checks a table against a language.
-| `syntax.grammar` | **0** public-path importers of `grammar` or any other `/syntax` export. | [`grammar`](../src/syntax.ts#L289) yields typed state advancement and a runtime sequence validator from the same state/action table. |
+| `Fn` and `Operation.derived` | `/fn` has **0** public-path importers across all 27 exports, and `derived` has **0**. Four MetaKit source files take `Fn` or its related types by relative import: [inspect](../src/inspect.ts), [interpreter](../src/interpreter.ts), [operation](../src/operation.ts) and [function prover](../src/prove/fn.ts). | [`Fn`](../src/fnTypes.ts#L290) builds callable expressions from named Schemas and carries preconditions, postconditions and intermediate obligations. [`derived`](../src/operationDerived.ts#L85) gives the function a versioned operation name and takes parameter references in positional order. Evaluation and expansion keep the function's contracts. |
+| `Operation.implementations` | **4** files outside tests call it: [the flags example](../../../examples/metakit/src/flags/index.ts#L89), [the domains-plus binder setup](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [the domains-plus machine](../../../examples/foldkit/domains-plus/src/client/machine.ts) and [the permissions example](../../../examples/metakit/src/permissions.ts). | [`Operation.implementations`](../src/operationImplementations.ts#L80) collects explicit bindings, rejects duplicate operation identities and adds bindings needed by derived bodies. Decided (plan §9.3 row 3): `Language.implement` and `implementSome` are removed; `implementations` is the one table builder and [`Language.complete`](../src/language.ts#L78) checks a table against a language. |
+| `syntax.grammar` | **0** public-path importers of `grammar` or any other `/syntax` export. | [`grammar`](../src/syntax.ts#L290) yields typed state advancement and a runtime sequence validator from the same state/action table. |
 | `Language.readiness` | **0** public-path importers. **3** MetaKit source files call it by relative import: [interpreter](../src/interpreter.ts), [syntax](../src/syntax.ts) and [tooling](../src/tooling.ts). | [`readiness`](../src/languageReadiness.ts) synchronously reports an expression's portability, required operators and gaps for portable, JS, SQL and Z3 targets. [`queryReadiness`](../src/graph/readiness.ts) substitutes known query parameters and checks whether the remaining filter can be translated to SQL or prepared by the supplied backend. |
 
 ## String references in public inputs
 
-**71 string-named input slots.** (Plan §9.3 row 55 took 15 out: a machine's transitions and a policy's rules now carry their keys as `name`, and `Machine.intent`, `Pairs.walkPair`, `Prove.machine`'s `pin` and `allowUnknown`, the policy functions, `Interpreter.allow` and its backend take the member; `Machine.canDispatch` is removed. Row 56 took 6 more: `Sql.ForeignSqlTable`, `Sql.RelationTables`, `Drizzle.ForeignDrizzle`, `Drizzle.DrizzleRelations` and the `foreignIdentities` of `EvidenceKeyInput` and `Interpreter.prepare` are lists of `[thing, value]` pairs naming the operation or `Relation` by value; `ForeignSqlTable` and `ForeignDrizzle` were removed after, so `foreign` takes `lowerings(...)` alone. Row 57 took 10 more: the `key` of `Transition.insert`, `remove`, `patch` and `move`, `Machine.each`'s key, `Relation.define`'s `foreignKey` and `parentKey`, `Relation.make`'s `foreignKey` and `parentKey` (which `make` no longer takes) and `Sql.toUpdate`'s `whereId` take a field selector, `each => each.sku`, typed by `Path.Field`. The fields a patch sets stay a record. Instantiations, `tsc --extendedDiagnostics` on the tree at `572a39e34` without and with the change: `test/smallestLanguage.ts` 147,579 before and 147,086 after; `test/eachMove.test.ts`, which takes a selector, 163,705 and 165,296, 1% more.) Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
+**54 string-named input slots remain: 51 stay, and 3 are decided to become references and not yet built.** The first count was 71. The second sweep (2026-11-30, on the tree at `0dff2ad6f`) read every exported signature again, and 20 of the 71 are no longer a slot: plan §9.3 row 55 took 15 out (a machine's transitions and a policy's rules now carry their keys as `name`, and `Machine.intent`, `Pairs.walkPair`, `Prove.machine`'s `pin` and `allowUnknown`, the policy functions, `Interpreter.allow` and its backend take the member; `Machine.canDispatch` is removed). Row 56 took 6 more (`Sql.ForeignSqlTable`, `Sql.RelationTables`, `Drizzle.ForeignDrizzle`, `Drizzle.DrizzleRelations` and the `foreignIdentities` of `EvidenceKeyInput` and `Interpreter.prepare` are lists of `[thing, value]` pairs; `foreign` takes `lowerings(...)` alone, and `allowlist` on `makeMemoryBackend`, `withAllowlist` and `rebind` takes `ReadonlyArray<Node.ForeignOp>`). Row 57 took 10 more (the `key` of `Transition.insert`, `remove`, `patch` and `move`, `Machine.each`'s key, `Relation.define`'s `foreignKey` and `parentKey`, `Relation.make`'s two, and `Sql.toUpdate`'s `whereId` take a field selector, `each => each.sku`, typed by `Path.Field`). Rows 58 and 59 took the rest: the four `rowPrefix` options take a `Path`, `Graph.modelPath` and `Graph.rowPath` take a `Path` for their segments, `Drizzle.DrizzleRelation`'s `foreignKey` and `key` take Drizzle columns, `Conformance.checkOpSoundness` takes the operator and `checkFoldProperties` the fold, the `after` of `Temporal.Step`, `EffectStep` and `AsyncStep` takes the steps, `Temporal.protocol` takes the obligations and `Protocol.obligation` is deleted with its two slots, and `Tooling.DefinitionOptions.dependsOn` takes the entries `Definition.expr` and `Definition.transition` return. `Temporal.Discharge.obligation` is a field the library fills (`Temporal.discharge` and `Temporal.discharged` take the obligation), so it is not an input slot. The rows below add three that row 59 found ahead of this sweep (`Requirement.rule`, `/graph/match`'s segment lists, the SQL `column` callback), and the sweep found no slot that none of rows 55 to 59 decides. Instantiations, `tsc --extendedDiagnostics` on the tree at `572a39e34` without and with the row 57 change: `test/smallestLanguage.ts` 147,579 before and 147,086 after; `test/eachMove.test.ts`, which takes a selector, 163,705 and 165,296, 1% more. Rule 22 asks call sites to refer to a definition by its typed value after naming it once. The audit counts parameters, option fields, and map keys or sequence items that select a definition by name. Both `string` and string-valued `keyof` types count. A field repeated in union variants or forwarded through a re-export counts once. Independently callable selectors have their own rows. [Rule 22](../../../docs/design/metakit-PLAN.md#42-shape)
 
-The count includes selectors used to decode external data and refer to database objects. (`Language.implement` and `implementSome`, four slots, were removed by decision 3; a table now binds each operation by value.) Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data and ordinary payload fields are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
+**How the sweep ran.** A script parsed every file under `src/` with the TypeScript API and listed each parameter and property whose type holds `string`, a template literal or `keyof`, and each one whose type is a type parameter constrained to a string (`W extends string`, `keyof Transitions & string`). That is 625 candidates after dropping fields that carry text (`message`, `reason`, `label`, `detail`, `claim`). Each was read in its file and kept only if the file exports it, or an exported type or function takes it, and it selects something a person defined. The rest are private, are outputs (`GraphAnalysis`, `affordances`, every report), are the library's own report, or declare a name (below).
 
-It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.ts#L65) refers to an existing definition under rule 22. It can repeat the entity label given to `Id.make`, and the implementation does not look up a declaration. That label is outside the count.
+**The test that decides** (plan §9.3 row 59): a slot takes a reference where a person writes the name of a thing they hold the value of; a string stays where the library fills it from its own report, the wire, or a table's keys. The last column says which clause keeps each string: **wire** (decoded, on the wire or asked from outside the program), **report** (the library's own output handed on), **table** (a key of a kernel table or a name inside its own definition), **open set** (the caller's own names, for which MetaKit defines no value), **record** (a record literal keyed by the member, checked by type), **mint** (a constructor that makes the reference), **database** (a name in the target database), **label** (text for a report) and **callback** (a function the library hands segments to).
 
-| API | Parameter or option | Source | What it names |
-| --- | --- | --- | --- |
-| `AllowlistPolicy` | `core` | [artifact.ts:764](../src/artifact.ts#L764) | admitted core operator ids |
-| `AllowlistPolicy` | `foreign` | [artifact.ts:766](../src/artifact.ts#L766) | admitted foreign operation identities |
-| `Build.isCoreOpId` | `id` | [ops/table.ts:129](../src/ops/table.ts#L129) | core descriptor membership by id |
-| `Conformance.checkFoldProperties` | `fold` | [foldChecks.ts:99](../src/foldChecks.ts#L99) | declared row fold for the sampled check |
-| `Conformance.checkOpSoundness` | `id` | [conformance.ts:245](../src/conformance.ts#L245) | core operator selected from the descriptor table |
-| `Conformance.checkProperties` | `context.resolve parameter id` | [propertyChecks.ts:120](../src/propertyChecks.ts#L120) | core inverse operation the resolver looks up |
-| `Conformance.checkWriteProperties` | `way` | [writeChecks.ts:192](../src/writeChecks.ts#L192) | declared write form for the sampled check |
-| `DependencyGraph.affectedBy` | `writerId` | [graph/structure.ts:196](../src/graph/structure.ts#L196) | indexed writer |
-| `DependencyGraph.explain` | `readerId` | [graph/structure.ts:202](../src/graph/structure.ts#L202) | indexed reader |
-| `DependencyGraph.explain` | `writerId` | [graph/structure.ts:202](../src/graph/structure.ts#L202) | indexed writer |
-| `DependencyGraph.overlaps` | `writerA` | [graph/structure.ts:211](../src/graph/structure.ts#L211) | first indexed writer |
-| `DependencyGraph.overlaps` | `writerB` | [graph/structure.ts:211](../src/graph/structure.ts#L211) | second indexed writer |
-| `Drizzle.DrizzleRelation` | `foreignKey` | [drizzle.ts:36](../src/drizzle.ts#L36) | related table join column key or keys |
-| `Drizzle.DrizzleRelation` | `key` | [drizzle.ts:37](../src/drizzle.ts#L37) | parent table join column key or keys |
-| `DrizzleOptions` | `rowPrefix` | [drizzle.ts:53](../src/drizzle.ts#L53) | environment field path reserved for the target row |
-| `EvidenceKeyInput` | `requiredForeignOps` | [artifact.ts:1352](../src/artifact.ts#L1352) | foreign operations required by the expression |
-| `Expr.match` | `cases keys` | [expr.ts:194](../src/expr.ts#L194) | members of the expression’s literal union |
-| `Expr.matchOrElse` | `cases keys` | [expr.ts:226](../src/expr.ts#L226) | selected members of the expression’s literal union |
-| `Expr.matchTags` | `cases keys` | [expr.ts:401](../src/expr.ts#L401) | selected tagged Schema variants |
-| `Expr.matchTagsExhaustive` | `cases keys` | [expr.ts:380](../src/expr.ts#L380) | tagged Schema variants |
-| `Fn.partial (export)` | `fixed keys` | [fn.ts:1347](../src/fn.ts#L1347) | parameters whose values are fixed |
-| `Fn.partial (method)` | `fixed keys` | [fn.ts:254](../src/fn.ts#L254) | parameters whose values are fixed |
-| `FoldProperties` | `from` | [properties.ts:118](../src/properties.ts#L118) | combining core operation id, or a foreign operation reference |
-| `Grammar.step` | `transition` | [syntax.ts:272](../src/syntax.ts#L272) | action declared for the current grammar state |
-| `Grammar.validate` | `requiredTerminal` | [syntax.ts:281](../src/syntax.ts#L281) | acceptable declared terminal states |
-| `Grammar.validate` | `steps` | [syntax.ts:280](../src/syntax.ts#L280) | grammar actions in an externally decoded or dynamic sequence |
-| `Graph.modelPath` | `segments` | [graph/structure.ts:35](../src/graph/structure.ts#L35) | model field path |
-| `Graph.rowPath` | `entity` | [graph/structure.ts:41](../src/graph/structure.ts#L41) | entity namespace that owns the row fields |
-| `Graph.rowPath` | `segments` | [graph/structure.ts:41](../src/graph/structure.ts#L41) | row field path |
-| `Interpreter.makeMemoryBackend` | `options.allowlist` | [interpreter.ts:130](../src/interpreter.ts#L130) | allowed foreign identities |
-| `Interpreter.withAllowlist` | `allowedForeignOps` | [interpreter.ts:247](../src/interpreter.ts#L247) | allowed foreign identities |
-| `InterpreterBackend.rebind` | `options.allowlist` | [interpreter.ts:123](../src/interpreter.ts#L123) | allowed foreign identities |
-| `Language.restrict` | `the selection record (family, then member)` | [language.ts:385](../src/language.ts#L385) | the families and members the record names, each a member of the language's own family |
-| `lowerNode` | `options.rowPrefix` | [sqlLowering.ts:65](../src/sqlLowering.ts#L65) | environment field path reserved for the target row |
-| `Node.ForeignImplementations` | `record keys` | [node.ts:373](../src/node.ts#L373) | foreign identities in the raw reader binding map |
-| `Node.isForeignAllowed` | `allowlist` | [node.ts:278](../src/node.ts#L278) | list of allowed foreign identities |
-| `Node.isForeignAllowed` | `name` | [node.ts:277](../src/node.ts#L277) | foreign identity tested for membership |
-| `Node.relatedSegment` | `relation` | [node.ts:419](../src/node.ts#L419) | relation name encoded into a read address |
-| `Node.RowsOver.Related` | `relation` | [node.ts:411](../src/node.ts#L411) | relation named by a raw related-rows node |
-| `OperationRegistry.resolve` | `id` | [artifact.ts:260](../src/artifact.ts#L260) | declared operation resolved by id and version |
-| `OpProperties` | `invertible.inverse` | [properties.ts:85](../src/properties.ts#L85) | core inverse operation named by a law |
-| `Path.accessor` | `segments` | [path.ts:290](../src/path.ts#L290) | initial field path for the accessor |
-| `Path.field` | `key` | [path.ts:84](../src/path.ts#L84) | direct field of the environment type |
-| `Path.make` | `segments` | [path.ts:64](../src/path.ts#L64) | schema field path given as raw segments |
-| `queryReadiness` | `options.rowPrefix` | [graph/readiness.ts:36](../src/graph/readiness.ts#L36) | environment field path reserved for the target row |
-| `SemanticIndexService.definition` | `id` | [toolingDefinitions.ts:166](../src/toolingDefinitions.ts#L166) | indexed declaration |
-| `SemanticIndexService.dependencies` | `id` | [toolingDefinitions.ts:170](../src/toolingDefinitions.ts#L170) | indexed declaration whose dependencies are requested |
-| `SemanticIndexService.explain` | `id` | [toolingDefinitions.ts:177](../src/toolingDefinitions.ts#L177) | indexed declaration to explain |
-| `SemanticIndexService.impact` | `changedIds` | [toolingDefinitions.ts:173](../src/toolingDefinitions.ts#L173) | ids of changed declarations |
-| `SemanticIndexService.references` | `id` | [toolingDefinitions.ts:167](../src/toolingDefinitions.ts#L167) | indexed declaration whose references are requested |
-| `Sql.RelationTable` | `foreignKey` | [sql.ts:47](../src/sql.ts#L47) | related table join column or columns |
-| `Sql.RelationTable` | `key` | [sql.ts:48](../src/sql.ts#L48) | parent table join column or columns |
-| `Sql.RelationTable` | `table` | [sql.ts:46](../src/sql.ts#L46) | database table for the relation |
-| `Sql.toUpdate` | `table` | [sql.ts:300](../src/sql.ts#L300) | target database table by name |
-| `SqlOptions` | `rowPrefix` | [sql.ts:76](../src/sql.ts#L76) | environment field path reserved for the target row |
-| `SqlOptions` | `table` | [sql.ts:81](../src/sql.ts#L81) | table owning the predicate row in a related subquery |
-| `Syntax.grammar` | `initial` | [syntax.ts:294](../src/syntax.ts#L294) | state selected from the supplied grammar table |
-| `Temporal.AsyncStep` | `after` | [temporal.ts:492](../src/temporal.ts#L492) | named prerequisite steps |
-| `Temporal.Discharge` | `obligation` | [temporal.ts:548](../src/temporal.ts#L548) | obligation looked up when evidence is recorded |
-| `Temporal.EffectStep` | `after` | [temporal.ts:337](../src/temporal.ts#L337) | named prerequisite steps |
-| `Temporal.obligation / WalkObligation` | `over` | [temporal.ts:90](../src/temporal.ts#L90) | event or transition names whose order is in question |
-| `Temporal.Protocol.obligation` | `declared.name` | [temporal.ts:920](../src/temporal.ts#L920) | name already declared by protocol |
-| `Temporal.Protocol.obligation` | `declared.over` | [temporal.ts:921](../src/temporal.ts#L921) | event or transition names whose order is in question |
-| `Temporal.Scope` | `owner` | [temporal.ts:682](../src/temporal.ts#L682) | machine or protocol namespace used to match registrations and evidence |
-| `Temporal.Step` | `after` | [temporal.ts:180](../src/temporal.ts#L180) | named prerequisite steps |
-| `Temporal.Step` | `of` | [temporal.ts:178](../src/temporal.ts#L178) | transition or event instantiated by the step |
-| `Tooling.DefinitionEntry` | `dependsOn` | [toolingDefinitions.ts:36](../src/toolingDefinitions.ts#L36), [toolingDefinitions.ts:44](../src/toolingDefinitions.ts#L44) | previously named dependencies on a raw index entry |
-| `Tooling.DefinitionOptions` | `dependsOn` | [toolingDefinitions.ts:26](../src/toolingDefinitions.ts#L26) | previously named dependencies passed to Definition helpers |
-| `Transition.patch` | `fields of the patch value` | [transitionLists.ts:254](../src/transitionLists.ts#L254) | element Schema fields to change |
-| `Transition.patchWhere` | `fields of the patch value` | [transitionLists.ts:280](../src/transitionLists.ts#L280) | element Schema fields to change |
-| `WriteProperties` | `commutes keys` | [ops/ways.ts:81](../src/ops/ways.ts#L81) | declared write forms named in the commutation table |
+The count includes selectors used to decode external data and refer to database objects. Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data, ordinary payload fields, the fields of a raw `Node` (`segments`, the `set` fields of `Rows`, the cases of `Match`, which are the term and not a reference to a declaration) and the prefix `Machine.attach` and `lazyChild` give a mounted child (it names a new mount, and prefixes the child's tags) are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
+
+It is unclear whether a label such as the entity accepted by [`Id.value`](../src/domain/id.ts#L65) refers to an existing definition under rule 22. It can repeat the entity label given to `Id.make`, and the implementation does not look up a declaration. `Money.minor`, `Money.parse` and `Money.format` take the currency code the same way (`_currency` in [money.ts:52](../src/domain/money.ts#L52) and [money.ts:66](../src/domain/money.ts#L66), `code` in [money.ts:83](../src/domain/money.ts#L83)): the code can repeat the one given to `Money.make`, and nothing is looked up. These four are outside the count; if they are decided to be references, they take the Schema they repeat.
+
+**Source line numbers for `sql.ts`, `drizzle.ts` and `aggregatesSql.ts` are from the working tree of 2026-11-30, which another change was editing; re-check them after it lands.**
+
+| API | Parameter or option | Source | What it names | Stays because |
+| --- | --- | --- | --- | --- |
+| `AllowlistPolicy` | `core` | [artifactDecode.ts:33](../src/artifactDecode.ts#L33) | admitted core operator ids | wire |
+| `AllowlistPolicy` | `foreign` | [artifactDecode.ts:35](../src/artifactDecode.ts#L35) | admitted foreign operation names, `id@version` | wire |
+| `Build.isCoreOpId` | `id` | [ops/table.ts:72](../src/ops/table.ts#L72) | core descriptor membership by id | wire |
+| `OperationRegistry.resolve` | `id` | [artifactRegistry.ts:17](../src/artifactRegistry.ts#L17) | declared operation resolved by id and version | wire |
+| `Conformance.checkProperties` | `context.resolve` parameter `id` | [propertyChecks.ts:114](../src/propertyChecks.ts#L114) | core inverse operation the resolver looks up | callback |
+| `Grammar.validate` | `steps` | [syntax.ts:281](../src/syntax.ts#L281) | grammar actions in an externally decoded or dynamic sequence | wire |
+| `Node.RowsOver.Related` | `relation` | [nodeTree.ts:114](../src/nodeTree.ts#L114) | relation named by a raw related-rows node | wire |
+| `Node.relatedSegment` | `relation` | [nodeTree.ts:122](../src/nodeTree.ts#L122) | relation name encoded into a read address | wire |
+| `Node.ForeignImplementations` | record keys | [nodeTree.ts:76](../src/nodeTree.ts#L76) | foreign names in the raw reader binding map | wire |
+| `Node.isForeignAllowed` | `name` | [nodeOps.ts:296](../src/nodeOps.ts#L296) | foreign name tested for membership | wire |
+| `Node.isForeignAllowed` | `allowlist` | [nodeOps.ts:297](../src/nodeOps.ts#L297) | set of allowed foreign names | wire |
+| `EvidenceKeyInput` | `requiredForeignOps` | [artifactCanonical.ts:149](../src/artifactCanonical.ts#L149) | foreign operations the expression needs, from `Language.readiness`'s report | report |
+| `Tooling.DefinitionEntry` | `dependsOn` | [toolingDefinitions.ts:36](../src/toolingDefinitions.ts#L36), [toolingDefinitions.ts:44](../src/toolingDefinitions.ts#L44) | ids a raw index entry depends on; a decoded index can still hold a cycle | wire |
+| `SemanticIndexService.definition` | `id` | [toolingDefinitions.ts:167](../src/toolingDefinitions.ts#L167) | indexed declaration | wire |
+| `SemanticIndexService.references` | `id` | [toolingDefinitions.ts:169](../src/toolingDefinitions.ts#L169) | indexed declaration whose references are requested | wire |
+| `SemanticIndexService.dependencies` | `id` | [toolingDefinitions.ts:172](../src/toolingDefinitions.ts#L172) | indexed declaration whose dependencies are requested | wire |
+| `SemanticIndexService.impact` | `changedIds` | [toolingDefinitions.ts:174](../src/toolingDefinitions.ts#L174) | ids of changed declarations | wire |
+| `SemanticIndexService.explain` | `id` | [toolingDefinitions.ts:179](../src/toolingDefinitions.ts#L179) | indexed declaration to explain | wire |
+| `OpProperties` | `invertible.inverse` | [properties.ts:88](../src/properties.ts#L88) | core inverse operation named by a law; a value would put `num.sub` on a page that adds | table |
+| `FoldProperties` | `from` | [properties.ts:121](../src/properties.ts#L121) | combining core operation id, or a foreign operation | table |
+| `Conformance.checkWriteProperties` | `way` | [writeChecks.ts:193](../src/writeChecks.ts#L193) | way of writing, keyed by its tag in `writeProperties` | table |
+| `WriteProperties` | `commutes` keys | [ops/ways.ts:80](../src/ops/ways.ts#L80) | ways named in the commutation table | table |
+| `Syntax.grammar` | `initial` | [syntax.ts:295](../src/syntax.ts#L295) | state selected from the table being defined | table |
+| `DependencyGraph.affectedBy` | `writerId` | [graph/structure.ts:199](../src/graph/structure.ts#L199) | indexed writer, an id the caller gave | open set |
+| `DependencyGraph.explain` | `writerId` | [graph/structure.ts:205](../src/graph/structure.ts#L205) | indexed writer | open set |
+| `DependencyGraph.explain` | `readerId` | [graph/structure.ts:205](../src/graph/structure.ts#L205) | indexed reader | open set |
+| `DependencyGraph.overlaps` | `writerA` | [graph/structure.ts:214](../src/graph/structure.ts#L214) | first indexed writer | open set |
+| `DependencyGraph.overlaps` | `writerB` | [graph/structure.ts:214](../src/graph/structure.ts#L214) | second indexed writer | open set |
+| `Graph.rowPath` | `entity` | [graph/structure.ts:44](../src/graph/structure.ts#L44) | the caller's row set; MetaKit has no value for a stored row set | open set |
+| `Temporal.Step` | `of` | [temporalWalk.ts:8](../src/temporalWalk.ts#L8) | the Message or transition a step is an instance of; often a Foldkit Message | open set |
+| `Temporal.obligation` and `WalkObligation` | `over` | [temporalObligations.ts:75](../src/temporalObligations.ts#L75), [temporalObligations.ts:84](../src/temporalObligations.ts#L84) | event or transition names whose order is in question; `Scenario` is typed by it | open set |
+| `Expr.match` | `cases` keys | [exprMatch.ts:74](../src/exprMatch.ts#L74) | members of the expression's literal union | record |
+| `Expr.matchOrElse` | `cases` keys | [exprMatch.ts:106](../src/exprMatch.ts#L106) | selected members of the expression's literal union | record |
+| `Expr.matchTags` | `cases` keys | [exprMatch.ts:283](../src/exprMatch.ts#L283) | selected tagged Schema variants | record |
+| `Expr.matchTagsExhaustive` | `cases` keys | [exprMatch.ts:260](../src/exprMatch.ts#L260) | tagged Schema variants | record |
+| `Fn.partial` (export) | `fixed` keys | [fnBuild.ts:284](../src/fnBuild.ts#L284) | parameters whose values are fixed | record |
+| `Fn.partial` (method) | `fixed` keys | [fnTypes.ts:340](../src/fnTypes.ts#L340) | parameters whose values are fixed | record |
+| `Transition.patch` | fields of the patch value | [transitionLists.ts:281](../src/transitionLists.ts#L281) | element Schema fields to change | record |
+| `Transition.patchWhere` | fields of the patch value | [transitionLists.ts:319](../src/transitionLists.ts#L319) | element Schema fields to change | record |
+| `Path.make` | `segments` | [path.ts:83](../src/path.ts#L83) | schema field path given as raw segments | mint |
+| `Path.field` | `key` | [path.ts:105](../src/path.ts#L105) | direct field of the environment type | mint |
+| `Path.accessor` | `segments` | [path.ts:351](../src/path.ts#L351) | initial field path for the accessor | mint |
+| `Sql.RelationTable` | `table` | [sql.ts:56](../src/sql.ts#L56) | database table for the relation | database |
+| `Sql.RelationTable` | `foreignKey` | [sql.ts:57](../src/sql.ts#L57) | related table join column or columns | database |
+| `Sql.RelationTable` | `key` | [sql.ts:58](../src/sql.ts#L58) | parent table join column or columns | database |
+| `Sql.toUpdate` | `table` | [sql.ts:335](../src/sql.ts#L335) | target database table by name | database |
+| `SqlOptions` | `table` | [sql.ts:92](../src/sql.ts#L92) | table owning the predicate row in a related subquery | database |
+| `Temporal.Scope` | `owner` | [temporalReport.ts:10](../src/temporalReport.ts#L10) | machine, protocol or package namespace printed in a report | label |
+| `Requirement` | `rule` | [store.ts:102](../src/store.ts#L102) | label for `StoreRefused`'s message, written where the requirement is defined | label |
+| `SqlOptions`, `Sql.toUpdate`, `AggregateSqlOptions` | `column` | [sql.ts:83](../src/sql.ts#L83), [sql.ts:340](../src/sql.ts#L340), [aggregatesSql.ts:25](../src/aggregatesSql.ts#L25) | a callback the library hands segments to, which returns a name in the target database | callback |
+| `/graph/match` (`pathsOverlap`, `minimizePaths`, `covers`, `writesOverlapReads`, `affectedTags`) | segment lists | [graph/match.ts:12](../src/graph/match.ts#L12), [:22](../src/graph/match.ts#L22), [:44](../src/graph/match.ts#L44), [:62](../src/graph/match.ts#L62), [:76](../src/graph/match.ts#L76) | the segments a footprint reports, `*` among them; every caller passes segments it computed | report |
+| `Language.restrict` | the selection record (family, then member) | [language.ts:208](../src/language.ts#L208), [language.ts:230](../src/language.ts#L230) | the families and members the record names, typed by `keyof`; row 59 decides a record of the language's own members, not built | decided, not built |
+| `Grammar.step` | `transition` | [syntax.ts:273](../src/syntax.ts#L273) | action declared for the current grammar state; row 58 decides members carrying their key, if row 4 keeps `syntax.grammar` | decided, not built |
+| `Grammar.validate` | `requiredTerminal` | [syntax.ts:282](../src/syntax.ts#L282) | acceptable declared terminal states; as `Grammar.step` | decided, not built |
 
 ## Primitive review (B5)
 
@@ -1057,9 +1046,9 @@ A row is **primitive** when no expression over the other primitives gives the sa
 
 | Row | Verdict | Evidence |
 | --- | --- | --- |
-| `any` | primitive | The solver reads `any` as at least one in the count of its test (`prove/lower.ts:1060`). Its dual, `not(every(list, isNot(p, true)))`, counts another test, so it loses the tie to that count in the way `every` below does. `any` is SQL's `EXISTS`. |
+| `any` | primitive | The solver reads `any` as at least one in the count of its test (`prove/lowerRows.ts:47`). Its dual, `not(every(list, isNot(p, true)))`, counts another test, so it loses the tie to that count in the way `every` below does. `any` is SQL's `EXISTS`. |
 | `every` | primitive | `not(any(list, isNot(p, true)))` agrees in the reference (refusing tests included), in `judge` over related rows held in part and in both SQL dialects. The solver proves `every(open) → count(open) = count` for `every` and answers Unknown for the derived form: each test gets its own count variable, and `isNot(open, true)` is not tied to `open`. For a test that may refuse, the Postgres text grows from 263 to 393 characters, an aggregate in place of `NOT EXISTS`. |
-| `count` | primitive | `sum(rows, 1, test)` agrees in the reference, `judge` and SQLite, but the solver answers Unknown for `count >= 0` and `count(open) <= count`, which it proves for `count` (it reads `count`, `any` and `every` over related rows and refuses `sum`, `prove/lower.ts:1027-1063`). `foldProperties` gives `count` a `monotone` row that `sum` lacks. Postgres refuses the derived text: `SUM($1)` of an untyped parameter is "function sum(unknown) is not unique". This is the group result `#598` asks to keep: counts and sums are a group, and `reduce` takes a custom operation only, so neither comes from it. |
+| `count` | primitive | `sum(rows, 1, test)` agrees in the reference, `judge` and SQLite, but the solver answers Unknown for `count >= 0` and `count(open) <= count`, which it proves for `count` (it reads `count`, `any` and `every` over related rows and refuses `sum`, `prove/lowerRows.ts:16-49`). `foldProperties` gives `count` a `monotone` row that `sum` lacks. Postgres refuses the derived text: `SUM($1)` of an untyped parameter is "function sum(unknown) is not unique". This is the group result `#598` asks to keep: counts and sums are a group, and `reduce` takes a custom operation only, so neither comes from it. |
 | `sum` | primitive | No expression over the others totals any number of elements: `reduce` combines with a custom operation only, never `num.add`. |
 | `min` | primitive | Not a group (`#598`). The only expression is a nested fold, the element whose value is at most every other's: it reads the list twice and costs a square of the elements. |
 | `max` | primitive | As `min`. |
@@ -1077,8 +1066,8 @@ Since row 51, a way is the shape `Transition.wayOf` recognises in a write's valu
 | `set` | primitive | The base: any value `wayOf` does not recognise. |
 | `add` | primitive | As `set`, two `add`s no longer commute (`in-range`). |
 | `combine` | primitive | As `set`, two `combine`s of one operation no longer commute (`same-operation`), and its `idempotent-operation` row is lost. |
-| `append` | primitive | As `set`, `Machine.stepObserved` reports a change to the whole path instead of a change of membership (`transitionObserve.ts:89-102`). |
-| `insert` | primitive | As `set`, its value reads the list it writes, so `Pairs.idempotent` answers Unknown where `insert` is idempotent (`transitionCommutes.ts:74-88`). It is also observed as a change of membership. |
+| `append` | primitive | As `set`, `Machine.stepObserved` reports a change to the whole path instead of a change of membership (`transitionObserve.ts:89-101`). |
+| `insert` | primitive | As `set`, its value reads the list it writes, so `Pairs.idempotent` answers Unknown where `insert` is idempotent (`transitionCommutes.ts:136-137`). It is also observed as a change of membership. |
 | `remove` | **derived**, helper | `Transition.removeWhere(list, row => Eq.is(row[key], value))`. With the key field `Text` and then `Schema.String`, both forms give the same `Pairs.commutes` against `remove`, `removeWhere`, `patch`, `patch` of the key, `patchWhere`, `append` and themselves, the same `Pairs.idempotent` and the same `stepObserved` membership. The two share one `writeProperties` row (`removals`). Only the tag `wayOf` returns, which `/tooling` and the text of `Pairs.pairs` print, changes. Removed in phase 2. |
 | `removeWhere` | primitive | The general removal. As `set` it loses its `steady` commutes and its idempotence. |
 | `patch` | primitive | As `patchWhere`, `Machine.stepObserved` reports the whole path instead of each keyed field changed (`observePatch`, `transitionObserve.ts:33-79`). |
