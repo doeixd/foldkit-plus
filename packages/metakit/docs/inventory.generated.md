@@ -274,11 +274,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `FnObligation` | interface |
 | `FnSpec` | interface |
 | `Guard` | interface |
+| `GuardSubject` | const, type |
 | `MergedArgEnv` | type |
 | `ParamPaths` | type |
 | `ParamSchemas` | type |
 | `ParamValues` | type |
+| `ProjectedFrom` | const, type |
 | `ReturnCarrier` | type |
+| `Unstated` | const, type |
 | `UnstatedGuard` | class |
 | `and` | const |
 | `compose` | function |

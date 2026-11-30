@@ -394,12 +394,15 @@ Entry source [src/fn.ts](../src/fn.ts).
 | `FnSpec` | Standard library | supports building the signature and contracts before the body | 0 | No | Yes, from function parts and a staged builder |
 | `Fn.deferred` | Standard library | builds a guarded call over expressions and reports checks it cannot state as a Result failure | 0 | No | Yes, from function substitution and guards |
 | `Guard` | Standard library | describes a recognized contract guard's condition, label and body | 0 | No | Yes, from the nodes in the guard shape |
+| `GuardSubject` | Standard library | names the value a guarded call checks: a parameter, an obligation or the result | 0 | No | Yes, Data.taggedEnum |
 | `MergedArgEnv` | Standard library | intersects environments from symbolic arguments | 0 | No | Yes, from the argument expressions' environment parameters |
 | `ParamPaths` | Standard library | maps parameter names to typed accessors | 0 | No | Yes, from ParamValues and PathAccessor |
 | `ParamSchemas` | Standard library | constrains named parameter Schemas | 0 | No | Yes, record of SchemaOf |
 | `ParamValues` | Standard library | extracts parameter values and optional keys from their Schemas | 0 | No | Yes, mapped types over Schema Type and optionality |
+| `ProjectedFrom` | Standard library | names the node kind a projection cannot reach into | 0 | No | Yes, Data.taggedEnum |
 | `ReturnCarrier` | Standard library | admits an underlying primitive at a branded Schema boundary | 0 | No | Yes, from TypeScript conditional types over the declared result |
-| `UnstatedGuard` | Standard library | names the owning function contract and the check that cannot be expressed | 0 | No | No, typed contract diagnostic |
+| `Unstated` | Standard library | names why a guarded call cannot state a check: a Schema check, a projection, a decode, an explicit null, an Opaque node or whole params | 0 | No | Yes, Data.taggedEnum over GuardSubject and ProjectedFrom |
+| `UnstatedGuard` | Standard library | reports a call a function cannot build, with an `Unstated` reason to match on | 0 | No | No, typed contract diagnostic |
 | `and` | Standard library | combines two predicates and retains contract obligations | 0 | No | Yes, from Bool.and, merged parameters and obligation transport |
 | `complete` | Standard library | checks a table binds every operation of a language, at compile time and at definition | 1 · [examples/metakit/src/flags/index.ts](../../../examples/metakit/src/flags/index.ts) | No | Yes, from the language's operations and the table's keys |
 | `compose` | Standard library | substitutes one function into another and carries intermediate checks | 0 | No | Yes, from expression substitution and Fn contract parts |
