@@ -924,7 +924,7 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Interpreter.withAllowlist` | `allowedForeignOps` | [interpreter.ts:247](../src/interpreter.ts#L247) | allowed foreign identities |
 | `InterpreterBackend.rebind` | `options.allowlist` | [interpreter.ts:123](../src/interpreter.ts#L123) | allowed foreign identities |
 | `Language.restrict` | `the selection record (family, then member)` | [language.ts:385](../src/language.ts#L385) | the families and members the record names, each a member of the language's own family |
-| `lowerNode` | `options.rowPrefix` | [sqlLowering.ts:1448](../src/sqlLowering.ts#L1448) | environment field path reserved for the target row |
+| `lowerNode` | `options.rowPrefix` | [sqlLowering.ts:65](../src/sqlLowering.ts#L65) | environment field path reserved for the target row |
 | `Node.ForeignImplementations` | `record keys` | [node.ts:373](../src/node.ts#L373) | foreign identities in the raw reader binding map |
 | `Node.isForeignAllowed` | `allowlist` | [node.ts:278](../src/node.ts#L278) | list of allowed foreign identities |
 | `Node.isForeignAllowed` | `name` | [node.ts:277](../src/node.ts#L277) | foreign identity tested for membership |
@@ -936,11 +936,11 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Path.field` | `key` | [path.ts:84](../src/path.ts#L84) | direct field of the environment type |
 | `Path.make` | `segments` | [path.ts:64](../src/path.ts#L64) | schema field path given as raw segments |
 | `queryReadiness` | `options.rowPrefix` | [graph/readiness.ts:36](../src/graph/readiness.ts#L36) | environment field path reserved for the target row |
-| `SemanticIndexService.definition` | `id` | [tooling.ts:175](../src/tooling.ts#L175) | indexed declaration |
-| `SemanticIndexService.dependencies` | `id` | [tooling.ts:180](../src/tooling.ts#L180) | indexed declaration whose dependencies are requested |
-| `SemanticIndexService.explain` | `id` | [tooling.ts:187](../src/tooling.ts#L187) | indexed declaration to explain |
-| `SemanticIndexService.impact` | `changedIds` | [tooling.ts:182](../src/tooling.ts#L182) | ids of changed declarations |
-| `SemanticIndexService.references` | `id` | [tooling.ts:177](../src/tooling.ts#L177) | indexed declaration whose references are requested |
+| `SemanticIndexService.definition` | `id` | [toolingDefinitions.ts:166](../src/toolingDefinitions.ts#L166) | indexed declaration |
+| `SemanticIndexService.dependencies` | `id` | [toolingDefinitions.ts:170](../src/toolingDefinitions.ts#L170) | indexed declaration whose dependencies are requested |
+| `SemanticIndexService.explain` | `id` | [toolingDefinitions.ts:177](../src/toolingDefinitions.ts#L177) | indexed declaration to explain |
+| `SemanticIndexService.impact` | `changedIds` | [toolingDefinitions.ts:173](../src/toolingDefinitions.ts#L173) | ids of changed declarations |
+| `SemanticIndexService.references` | `id` | [toolingDefinitions.ts:167](../src/toolingDefinitions.ts#L167) | indexed declaration whose references are requested |
 | `Sql.RelationTable` | `foreignKey` | [sql.ts:47](../src/sql.ts#L47) | related table join column or columns |
 | `Sql.RelationTable` | `key` | [sql.ts:48](../src/sql.ts#L48) | parent table join column or columns |
 | `Sql.RelationTable` | `table` | [sql.ts:46](../src/sql.ts#L46) | database table for the relation |
@@ -957,8 +957,8 @@ It is unclear whether the brand label accepted by [`Id.value`](../src/domain/id.
 | `Temporal.Scope` | `owner` | [temporal.ts:682](../src/temporal.ts#L682) | machine or protocol namespace used to match registrations and evidence |
 | `Temporal.Step` | `after` | [temporal.ts:180](../src/temporal.ts#L180) | named prerequisite steps |
 | `Temporal.Step` | `of` | [temporal.ts:178](../src/temporal.ts#L178) | transition or event instantiated by the step |
-| `Tooling.DefinitionEntry` | `dependsOn` | [tooling.ts:48](../src/tooling.ts#L48), [tooling.ts:56](../src/tooling.ts#L56) | previously named dependencies on a raw index entry |
-| `Tooling.DefinitionOptions` | `dependsOn` | [tooling.ts:38](../src/tooling.ts#L38) | previously named dependencies passed to Definition helpers |
+| `Tooling.DefinitionEntry` | `dependsOn` | [toolingDefinitions.ts:36](../src/toolingDefinitions.ts#L36), [toolingDefinitions.ts:44](../src/toolingDefinitions.ts#L44) | previously named dependencies on a raw index entry |
+| `Tooling.DefinitionOptions` | `dependsOn` | [toolingDefinitions.ts:26](../src/toolingDefinitions.ts#L26) | previously named dependencies passed to Definition helpers |
 | `Transition.patch` | `fields of the patch value` | [transitionLists.ts:254](../src/transitionLists.ts#L254) | element Schema fields to change |
 | `Transition.patchWhere` | `fields of the patch value` | [transitionLists.ts:280](../src/transitionLists.ts#L280) | element Schema fields to change |
 | `WriteProperties` | `commutes keys` | [ops/ways.ts:81](../src/ops/ways.ts#L81) | declared write forms named in the commutation table |
