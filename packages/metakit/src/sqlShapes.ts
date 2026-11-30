@@ -309,6 +309,80 @@ export const mayBeNaN = (node: Node.Node): boolean =>
 export const integerArithmetic = (args: ReadonlyArray<Node.Node>): boolean =>
   !args.every(Node.$is('Lit')) && args.every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))
 
+/**
+ * What an operand holds, read from its Schema: a kind, `null` where it is only
+ * ever null (a null literal, an empty list's elements), or `unknown`.
+ */
+export type OperandKind = Node.ValueKind | 'null' | 'unknown'
+
+const ofValue = (value: unknown): OperandKind =>
+  value === null || value === undefined
+    ? 'null'
+    : typeof value === 'number'
+      ? 'number'
+      : typeof value === 'string'
+        ? 'text'
+        : typeof value === 'boolean'
+          ? 'boolean'
+          : 'unknown'
+
+/** The one kind of `kinds` beside null; `unknown` where they differ. */
+const joinKinds = (kinds: ReadonlyArray<OperandKind>): OperandKind => {
+  const known = new Set(kinds.filter(kind => kind !== 'null'))
+  if (known.size === 0) return 'null'
+  return known.size === 1 ? [...known][0]! : 'unknown'
+}
+
+const ofAst = (ast: SchemaAST.AST): OperandKind =>
+  joinKinds(
+    present(ast).map(member => {
+      if (SchemaAST.isNumber(member)) return 'number'
+      if (SchemaAST.isString(member) || SchemaAST.isTemplateLiteral(member)) return 'text'
+      if (SchemaAST.isBoolean(member)) return 'boolean'
+      if (SchemaAST.isLiteral(member)) return ofValue(member.literal)
+      if (SchemaAST.isEnum(member))
+        return joinKinds(member.enums.map(([, value]) => ofValue(value)))
+      return 'unknown'
+    }),
+  )
+
+/** The kind of `node`'s value as its Schema gives it, which SQL needs to compare it as evaluation does. */
+export const operandKind = (node: Node.Node): OperandKind =>
+  Node.$match(node, {
+    Lit: ({ value }) => ofValue(value),
+    Path: ({ ast }) => Option.match(ast, { onNone: (): OperandKind => 'unknown', onSome: ofAst }),
+    Call: ({ op, args }) =>
+      op.returns === 'operand' ? joinKinds(args.map(operandKind)) : op.returns,
+    If: ({ then, otherwise }) => joinKinds([operandKind(then), operandKind(otherwise)]),
+    Match: ({ cases, otherwise }) =>
+      joinKinds([
+        ...cases.map(([, arm]) => operandKind(arm)),
+        ...Option.toArray(Option.map(otherwise, operandKind)),
+      ]),
+    Opaque: (): OperandKind => 'unknown',
+    Rows: ({ fold: { id: fold }, value, op }): OperandKind => {
+      if (fold === 'any' || fold === 'every') return 'boolean'
+      if (fold === 'count' || fold === 'sum') return 'number'
+      if (fold === 'min' || fold === 'max') {
+        return Option.match(value, { onNone: (): OperandKind => 'unknown', onSome: operandKind })
+      }
+      return fold === 'reduce' && op !== undefined ? op.returns : 'unknown'
+    },
+  })
+
+/** The kind of the elements of a list operand: a literal list or a column whose Schema is an array. */
+export const elementKind = (node: Node.Node): OperandKind => {
+  if (Node.$is('Lit')(node)) {
+    return Array.isArray(node.value) ? joinKinds(node.value.map(ofValue)) : 'unknown'
+  }
+  if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return 'unknown'
+  const members = present(node.ast.value)
+  if (!members.every(SchemaAST.isArrays)) return 'unknown'
+  return joinKinds(
+    members.flatMap(member => [...member.elements, ...member.rest]).map(element => ofAst(element)),
+  )
+}
+
 type NeedleKind = 'boolean' | 'number' | 'text' | 'unknown'
 
 export const needleKind = (node: Node.Node): NeedleKind =>

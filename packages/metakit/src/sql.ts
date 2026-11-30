@@ -26,6 +26,7 @@ import {
   bound,
   columnNames,
   inlineLiteral,
+  parameterCast,
   relatedSubquery,
   relationSql,
   relationTables,
@@ -122,7 +123,11 @@ const renderer = (options: {
         Value: ({ value }) => {
           if (options.inline) return inlineLiteral(value)
           params.push(bound(value, options.dialect))
-          return Result.succeed(options.dialect === 'postgres' ? `$${params.length}` : '?')
+          return Result.succeed(
+            options.dialect === 'postgres'
+              ? `$${params.length}${parameterCast(value, options.dialect)}`
+              : '?',
+          )
         },
         // Each argument is rendered where the lowering writes it: SQLite's `?` binds in text order.
         Foreign: ({ op, args }) =>

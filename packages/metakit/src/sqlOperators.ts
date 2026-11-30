@@ -16,7 +16,7 @@ import {
   type InternalLowerer,
 } from './sqlPieces.js'
 import { isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
-import { absorb } from './sqlRefusal.js'
+import { absorb, kindsOf, sameKind } from './sqlRefusal.js'
 import {
   both,
   one,
@@ -45,6 +45,12 @@ const days =
       : unsupported(
           `${id} needs days and counts that are integers whatever the row holds: a Schema.Int column or an integer literal`,
         )
+
+/** A comparison of operands that must be of one kind, as `sameKind` holds them. */
+const oneKind =
+  (id: Node.CoreOpId, lower: InternalLowerer): InternalLowerer =>
+  (args, ctx) =>
+    Result.flatMap(sameKind(id, kindsOf(id, args)), () => lower(args, ctx))
 
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
 export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
@@ -83,11 +89,12 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   },
   'bool.not': (args, ctx) =>
     Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(NOT ${inner})`),
-  'eq.is': (args, ctx) =>
+  'eq.is': oneKind('eq.is', (args, ctx) =>
     absorb('eq.is', args, ctx, inner =>
       textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),
     ),
-  'eq.in': (args, ctx) => {
+  ),
+  'eq.in': oneKind('eq.in', (args, ctx) => {
     const list = args[1]!
     if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
       return unsupported('eq.in requires a literal array of candidates in SQL')
@@ -125,9 +132,12 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         )
       }),
     )
-  },
-  'eq.equals': textEqual(() => '='),
-  'eq.among': (args, ctx) => {
+  }),
+  'eq.equals': oneKind(
+    'eq.equals',
+    textEqual(() => '='),
+  ),
+  'eq.among': oneKind('eq.among', (args, ctx) => {
     const list = args[1]!
     if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
       return unsupported('eq.among requires a literal array of candidates in SQL')
@@ -163,7 +173,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         ),
       )
     })
-  },
+  }),
   'null.isNull': (args, ctx) =>
     // In `falsity` context (e.g., `NOT (x IS NULL)` in WHERE/guard), a refusal's NULL
     // makes `IS NULL` TRUE and `NOT TRUE` FALSE, so it does not hold — matching evaluation.
@@ -172,7 +182,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       : absorb('null.isNull', args, ctx, inner => one(args, inner, value => q`(${value} IS NULL)`)),
   // Evaluation answers the first operand whenever it has a value, whatever the fallback is;
   // only the first operand's refusal can be absorbed by COALESCE turning NULL into the fallback.
-  'null.coalesce': (args, ctx) =>
+  'null.coalesce': oneKind('null.coalesce', (args, ctx) =>
     Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
       absorb('null.coalesce', [args[0]!], ctx, inner =>
         Result.flatMap(inner.lower(args[0]!, 'value'), value =>
@@ -183,6 +193,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         ),
       ),
     ),
+  ),
   // Postgres's `C` collation lowers/uppers A to Z alone, as SQLite's `lower`/`upper` do.
   'str.lowerAscii': (args, ctx) =>
     one(args, ctx, s =>
@@ -345,7 +356,9 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'time.addMonths': days('time.addMonths', (args, ctx) =>
     both(args, ctx, (d, n) => {
       if (ctx.dialect === 'postgres') {
-        return q`(((DATE '1970-01-01' + (${d})::integer) + make_interval(months => (${n})::integer))::date - DATE '1970-01-01')`
+        // Null decides before the `integer` casts, which raise on a day past int4 beside a null count.
+        const months = q`(((DATE '1970-01-01' + (${d})::integer) + make_interval(months => (${n})::integer))::date - DATE '1970-01-01')`
+        return q`(CASE WHEN (${d}) IS NULL OR (${n}) IS NULL THEN NULL ELSE ${months} END)`
       }
       const targetStart = q`date(date('1970-01-01', (${d}) || ' days'), 'start of month', (${n}) || ' months')`
       const sameDom = q`date(${targetStart}, (CAST(strftime('%d', date('1970-01-01', (${d}) || ' days')) AS INTEGER) - 1) || ' days')`
@@ -428,7 +441,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     ),
   'arr.count': (args, ctx) => one(args, ctx, a => q`${arrayLength(ctx.dialect)}(${a})`),
   'arr.isEmpty': (args, ctx) => one(args, ctx, a => q`(${arrayLength(ctx.dialect)}(${a}) = 0)`),
-  'arr.has': (args, ctx) =>
+  'arr.has': oneKind('arr.has', (args, ctx) =>
     both(args, ctx, (list, value) => {
       if (ctx.dialect === 'postgres') {
         return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE COALESCE(${value} = ANY(${list}), FALSE) END)`
@@ -444,6 +457,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
               : q`((typeof(${value}) IN ('integer', 'real') AND type IN ('integer', 'real')) OR type = typeof(${value})) AND value = ${value}`
       return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match}) END)`
     }),
+  ),
   'arr.append': () => listWrite('arr.append'),
   'arr.include': () => listWrite('arr.include'),
   'arr.exclude': () => listWrite('arr.exclude'),

@@ -47,6 +47,27 @@ export default [
     "absorbing: { value: false, result: false, side: 'both', unlessRefused: true },",
     "absorbing: { value: false, result: null, side: 'both', unlessRefused: true },",
   ),
+  {
+    ...edit(
+      'SQL compares operands of different kinds',
+      'sqlOperators',
+      'Result.flatMap(sameKind(id, kindsOf(id, args)), () => lower(args, ctx))',
+      'lower(args, ctx)',
+    ),
+    tests: [...conformance, 'packages/metakit/test/sql-lowering.test.ts'],
+  },
+  edit(
+    'Postgres binds a literal untyped',
+    'sqlRender',
+    'onSome: type => `::${type}`',
+    "onSome: () => ''",
+  ),
+  edit(
+    'Postgres casts a day to integer before a null month count decides',
+    'sqlOperators',
+    'return q`(CASE WHEN (${d}) IS NULL OR (${n}) IS NULL THEN NULL ELSE ${months} END)`',
+    'return months',
+  ),
   edit(
     'residualize soundness draws unseeded environments',
     'conformance',

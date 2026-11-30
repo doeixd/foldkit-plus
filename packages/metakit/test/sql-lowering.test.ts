@@ -7,7 +7,8 @@ import { PGlite } from '@electric-sql/pglite'
 import { integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
+import { coreOps } from '@doeixd/metakit/build'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -178,6 +179,73 @@ describe('what the lowering refuses', () => {
     ['beside a length', Expr.in({ row: Row }, ({ row }) => Ord.gt(Str.len(row.s), 0.5))],
   ])('refuses a fraction %s to an integer term', (_, predicate) => {
     expect(reasonOf(Sql.toWhere(predicate))).toMatch(/^a fraction beside an integer column/)
+  })
+
+  describe('operands of different kinds, which evaluation tells apart', () => {
+    const Kinds = Schema.Struct({
+      n: Schema.Int,
+      flag: Schema.Boolean,
+      either: Schema.Union([Schema.Boolean, Schema.Int]),
+      flags: Schema.Array(Schema.Union([Schema.Boolean, Schema.Int])),
+      maybe: Schema.NullOr(Schema.Int),
+    })
+    // The builders' types refuse these calls, so they are written as nodes.
+    const { row } = Path.forSchema(Schema.Struct({ row: Kinds }))
+    const lit = (value: unknown) => Node.Lit({ value })
+    const call = (id: Node.CoreOpId, ...args: ReadonlyArray<Node.Node>) =>
+      Node.Call({ op: coreOps[id], args })
+    const differ = 'operands of different kinds, which evaluation tells apart and SQL does not'
+    const unknown =
+      'the kind of an operand is not known from its Schema, which SQL needs to compare as evaluation does'
+
+    it.each([
+      [
+        'eq.is',
+        call('eq.is', row.n.node, lit(true)),
+        `eq.is: ${differ}: "row.n" (number), "true" (boolean)`,
+      ],
+      [
+        'eq.equals',
+        call('eq.equals', row.flag.node, row.n.node),
+        `eq.equals: ${differ}: "row.flag" (boolean), "row.n" (number)`,
+      ],
+      [
+        'eq.in',
+        call('eq.in', row.n.node, lit([1, 'one'])),
+        `eq.in: ${differ}: "row.n" (number), "1" (number), "one" (text)`,
+      ],
+      [
+        'eq.among',
+        call('eq.among', row.flag.node, lit([0])),
+        `eq.among: ${differ}: "row.flag" (boolean), "0" (number)`,
+      ],
+      [
+        'null.coalesce',
+        call('null.coalesce', row.maybe.node, lit(false)),
+        `null.coalesce: ${differ}: "row.maybe" (number), "false" (boolean)`,
+      ],
+      [
+        'arr.has',
+        call('arr.has', row.flags.node, lit(1)),
+        `arr.has: ${unknown}: "elements of row.flags" (unknown), "1" (number)`,
+      ],
+      [
+        'an operand of two kinds',
+        call('eq.is', row.either.node, lit(1)),
+        `eq.is: ${unknown}: "row.either" (unknown), "1" (number)`,
+      ],
+    ])('refuses %s, naming each operand and its kind', (_, node, reason) => {
+      for (const dialect of ['sqlite', 'postgres'] as const) {
+        expect(reasonOf(Sql.lowerNode(node, { dialect, rowPrefix: row }))).toBe(reason)
+      }
+    })
+
+    it('lowers operands of one kind beside a null', () => {
+      const same = Expr.in({ row: Kinds }, ({ row }) =>
+        Bool.and(Eq.is(row.maybe, null), Eq.among(row.n, [1, null])),
+      )
+      expect(reasonOf(Sql.toWhere(same))).toBe('lowered')
+    })
   })
 
   it('lowers a fraction beside a column that is not an integer, and Postgres runs it', async () => {

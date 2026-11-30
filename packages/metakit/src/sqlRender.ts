@@ -53,6 +53,29 @@ export const inlineLiteral = (value: unknown): Result.Result<string, SqlUnsuppor
   return unsupported(`cannot inline a literal of type ${typeof value}`)
 }
 
+const postgresType = (value: unknown): Option.Option<string> => {
+  if (typeof value === 'boolean') return Option.some('boolean')
+  if (typeof value === 'string') return Option.some('text')
+  if (typeof value === 'number') {
+    return Option.some(Number.isInteger(value) ? 'bigint' : 'double precision')
+  }
+  if (!Array.isArray(value)) return Option.none()
+  const types = new Set(
+    value.filter(each => each !== null).map(each => Option.getOrElse(postgresType(each), () => '')),
+  )
+  const [only] = types
+  return types.size === 1 && only !== '' ? Option.some(`${only}[]`) : Option.none()
+}
+
+/**
+ * The cast a bound parameter is written with, from its value's kind: Postgres
+ * cannot type a parameter no column meets (`$1 IS NULL`), and SQLite needs none.
+ */
+export const parameterCast = (value: unknown, dialect: SqlDialect): string =>
+  dialect === 'postgres'
+    ? Option.match(postgresType(value), { onNone: () => '', onSome: type => `::${type}` })
+    : ''
+
 /** The value a driver binds: SQLite has no boolean, and its drivers refuse one. */
 export const bound = (value: unknown, dialect: SqlDialect): unknown =>
   dialect === 'sqlite' && typeof value === 'boolean' ? (value ? 1 : 0) : value

@@ -144,14 +144,14 @@ describe('Arr.has (Bout 1.4)', () => {
         }
       }
 
-      // C3: SQLite boolean-vs-integer distinction in json_each (true != 1, false != 0).
+      // C3: SQLite reads a JSON boolean as one (bound as 1 or 0), not as an integer.
       sqlite.exec('CREATE TABLE b (flags TEXT)')
       sqlite.prepare('INSERT INTO b VALUES (?)').run(JSON.stringify([true]))
       const BoolRow = Schema.Struct({
-        row: Schema.Struct({ flags: Schema.Array(Schema.Union([Schema.Boolean, Schema.Int])) }),
+        row: Schema.Struct({ flags: Schema.Array(Schema.Boolean) }),
       })
       const $b = Path.forSchema(BoolRow)
-      const checkBool = (needle: boolean | number, expected: boolean) => {
+      const checkBool = (needle: boolean, expected: boolean) => {
         const expr = Arr.has($b.row.flags, needle)
         const lowered = Sql.lowerNode(expr.node, { dialect: 'sqlite', rowPrefix: $b.row })
         expect(Result.isSuccess(lowered)).toBe(true)
@@ -180,7 +180,6 @@ describe('Arr.has (Bout 1.4)', () => {
       }
       checkBool(true, true)
       checkBool(false, false)
-      checkBool(1, false)
     } finally {
       sqlite.close()
       await pg.close()

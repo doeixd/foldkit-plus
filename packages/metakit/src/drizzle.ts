@@ -34,6 +34,7 @@ import {
   bound,
   columnNames,
   inlineLiteral,
+  parameterCast,
   relatedSubquery,
   relationSql,
   relationTables,
@@ -131,7 +132,9 @@ const renderer = (
         Value: ({ value }) =>
           options.inline
             ? Result.map(inlineLiteral(value), text => sql.raw(text))
-            : Result.succeed(sql`${bound(value, options.dialect)}`),
+            : Result.succeed(
+                sql`${bound(value, options.dialect)}${sql.raw(parameterCast(value, options.dialect))}`,
+              ),
         Foreign: ({ op, args }) =>
           foreign.renderCall(
             options.dialect,
