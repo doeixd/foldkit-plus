@@ -81,12 +81,13 @@ const predicate = (
   input: Readonly<Record<string, unknown>>,
   query: string,
   entity: AnyEntity | undefined,
+  inline: boolean,
 ): SQL => {
   const reading = readingFor(node)
   const residual = decided(node.node, reading, target, input, query)
   return Node.$is('Lit')(residual)
     ? constant(residual.value, query)
-    : toSql(residual, frameOf(reading, target, entity, query))
+    : toSql(residual, frameOf(reading, target, entity, query, false, `query "${query}"`, inline))
 }
 
 /** Whether `expr` is a call that calls an operator: what `compileCall` selects. */
@@ -345,7 +346,15 @@ export const compilePredicates = (
   input: Readonly<Record<string, unknown>>,
   query: string,
   entity?: AnyEntity,
-): ReadonlyArray<SQL> => predicates.map(node => predicate(node, target, input, query, entity))
+): ReadonlyArray<SQL> =>
+  predicates.map(node => predicate(node, target, input, query, entity, false))
+
+/** `compilePredicates` for a CHECK: its literals are inlined, so they are not cast. */
+export const compileCheckPredicates = (
+  predicates: ReadonlyArray<Predicate>,
+  target: CompileTarget,
+  query: string,
+): ReadonlyArray<SQL> => predicates.map(node => predicate(node, target, {}, query, undefined, true))
 
 /**
  * One call of a primitive operator as SQL, by the binding's table, its

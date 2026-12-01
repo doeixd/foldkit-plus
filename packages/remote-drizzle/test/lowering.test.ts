@@ -97,7 +97,7 @@ describe('a predicate that reads only the request is decided as metakit evaluate
       Expr.add(Expr.input('a', Schema.Number), Expr.input('b', Schema.Number)),
     )
     const compiled = compile(where, sqliteLanes, { a: 2, b: 3 })
-    expect(lite(compiled)).toEqual({ sql: '"lanes"."weight" >= ?', params: [5] })
+    expect(lite(compiled)).toEqual({ sql: '"lanes"."weight" >= cast(? as integer)', params: [5] })
   })
 })
 
@@ -111,7 +111,7 @@ describe('an operand the request settles', () => {
   it('decides an or when it is true, and leaves the other operand alone when it is false', () => {
     expect(lite(compile(either, sqliteLanes, { flag: true })).sql).toBe('true')
     expect(lite(compile(either, sqliteLanes, { flag: false }))).toEqual({
-      sql: '"lanes"."count" = ?',
+      sql: '"lanes"."count" = cast(? as integer)',
       params: [3],
     })
   })
@@ -119,7 +119,7 @@ describe('an operand the request settles', () => {
   it('decides an and when it is false, and leaves the other operand alone when it is true', () => {
     expect(lite(compile(both, sqliteLanes, { flag: false })).sql).toBe('false')
     expect(lite(compile(both, sqliteLanes, { flag: true }))).toEqual({
-      sql: '"lanes"."count" = ?',
+      sql: '"lanes"."count" = cast(? as integer)',
       params: [3],
     })
   })
@@ -159,7 +159,7 @@ describe('a fraction beside an integer field', () => {
   it('is read as it is beside a number field, and typed so on Postgres', () => {
     const where = Expr.eq(Expr.add(Lane.fields.weight, 0.5), 2.5)
     expect(pg(compile(where, pgLanes))).toEqual({
-      sql: `${pgSafe(`${pgClamp('"lanes"."weight"')} + ${pgClamp('cast($1 as double precision)')}`)} = $2`,
+      sql: `${pgSafe(`${pgClamp('"lanes"."weight"')} + ${pgClamp('cast($1 as double precision)')}`)} = cast($2 as double precision)`,
       params: [0.5, 2.5],
     })
     expect(lite(compile(where, sqliteLanes))).toEqual({
@@ -216,7 +216,7 @@ describe('a computed assignment', () => {
       params: [1],
     })
     expect(lite(computationSql(add, sqliteLanes, 'Lane.count'))).toEqual({
-      sql: liteSafe(`${liteClamp('"lanes"."count"')} + ?`),
+      sql: liteSafe(`${liteClamp('"lanes"."count"')} + cast(? as integer)`),
       params: [1],
     })
   })
