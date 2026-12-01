@@ -16,6 +16,7 @@ import {
   toNode,
   wrap,
   type ExprInput,
+  type NoInferEach,
   type UnionToIntersection,
   type ValueOfInput,
 } from './ops/core.js'
@@ -63,11 +64,12 @@ export * from './transitionShape.js'
 /**
  * Declare a write to a path inside `state`. Strictly requires a `Path` rooted
  * in `state` (such as `state.balance` from `apply: ({ state, input }) => [...]`).
- * The target decides the type: a value wider than the field is refused.
+ * The target decides the type: a value wider than the field is refused. Where the field is
+ * a tagged union, a literal of any member is accepted, picked by its `_tag`.
  */
 export const set = <State, Input, V, Supplied = NoSupplied>(
   target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
-  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<V>>,
+  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInferEach<V>>,
 ): WriteEquation<State, Input, V, Supplied> => ({
   _tag: 'WriteEquation',
   target: targetOf(target, 'set'),
@@ -103,7 +105,7 @@ export interface BinaryOver<V> {
 export const combine = <State, Input, V, Supplied = NoSupplied>(
   target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
   op: BinaryOver<NonNullable<NoInfer<V>>>,
-  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<V>>,
+  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInferEach<V>>,
 ): WriteEquation<State, Input, V, Supplied> => ({
   _tag: 'WriteEquation',
   target: targetOf(target, 'combine'),

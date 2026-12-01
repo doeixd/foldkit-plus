@@ -24,6 +24,13 @@ const exprProto = /*#__PURE__*/ (() => ({
 /** Either an `Expr<Env, A>` or a plain literal value `A`. */
 export type ExprInput<Env, A> = Expr<Env, A> | A
 
+/**
+ * `NoInfer<A>`, applied to each member of a union: a value then does not widen `A`, and a
+ * literal of any member is still picked by its tag (`NoInfer` on the whole union hides the
+ * members from discrimination, so only the first accepted a literal).
+ */
+export type NoInferEach<A> = A extends unknown ? NoInfer<A> : never
+
 /** Extract the `Env` required by an `ExprInput` (`unknown` for plain literals). */
 export type EnvOfInput<T> = T extends Expr<infer E, unknown> ? E : unknown
 

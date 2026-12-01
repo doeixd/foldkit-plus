@@ -65,10 +65,8 @@ export const impossibleUnion: typeof UnionDialog.Type = {
   phase: { _tag: 'Closed', draft: 'x' },
 }
 
-// Writing a whole phase value, tag and fields together: the first variant compiles, and
-// so does any variant held in a typed constant, but a literal of a later variant does not,
-// because `Transition.set` types its value as `ExprInput<Env, NoInfer<V>>` and `NoInfer`
-// keeps TypeScript from picking the member by its tag.
+// Writing a whole phase value, tag and fields together: a literal of any variant is
+// accepted, picked by its tag, and a literal that is no member is refused.
 const editing: typeof UnionDialog.Type.phase = { _tag: 'Editing', draft: 'x' }
 Transition.make({
   state: UnionDialog,
@@ -76,10 +74,30 @@ Transition.make({
   apply: ({ state }) => [
     Transition.set(state.phase, { _tag: 'Closed' }),
     Transition.set(state.phase, editing),
-    // @ts-expect-error a literal of the second variant is refused (`draft` is typed `undefined`)
     Transition.set(state.phase, { _tag: 'Editing', draft: 'x' }),
-    // @ts-expect-error the same, with a path as the field's value
-    Transition.set(state.phase, { _tag: 'Editing', draft: state.saved }),
+    Transition.set(state.phase, { _tag: 'Confirming', draft: 'y' }),
+    // @ts-expect-error a Closed phase has no draft
+    Transition.set(state.phase, { _tag: 'Closed', draft: 'x' }),
+    // @ts-expect-error 'Editing' needs its draft
+    Transition.set(state.phase, { _tag: 'Editing' }),
+    // @ts-expect-error 'Editng' is not a phase
+    Transition.set(state.phase, { _tag: 'Editng', draft: 'x' }),
+    // @ts-expect-error a draft is a string
+    Transition.set(state.phase, { _tag: 'Editing', draft: 1 }),
+  ],
+})
+
+// A field that is no union keeps its type: a number field refuses a string, and the value
+// does not widen the field.
+Transition.make({
+  state: Schema.Struct({ n: Schema.Number, s: Schema.String }),
+  input: Schema.Struct({}),
+  apply: ({ state }) => [
+    Transition.set(state.n, 1),
+    // @ts-expect-error a number field refuses a string
+    Transition.set(state.n, 'x'),
+    // @ts-expect-error a string field refuses a number
+    Transition.set(state.s, 1),
   ],
 })
 
