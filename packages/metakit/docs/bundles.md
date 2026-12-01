@@ -84,13 +84,25 @@ An expression's bundle adds `node`, the index of its root. A transition's adds:
 | Field | What it holds |
 | --- | --- |
 | `when` | The guard's root |
-| `writes` | Per write, in order: `target` (the state path without `state`), its slot's `kind` and `nullable`, `way` (`"set"` or `"add"`) and `value` (a root) |
+| `writes` | Per write, in order: `target` (the state path without `state`), its slot's `kind` and `nullable`, `way` (`"set"` or `"add"`), `value` (a root), and `requires`, what the state before the step must hold for the write to go (absent where no state stops it; "Writes that a state can stop" below) |
 | `emits` | Per emitted record, in order: `tag`, `when` (a root; absent means always) and `fields`, a list of `[name, root]` |
 | `ensures` | A root, present where the transition has a postcondition. No step evaluates it; it is carried for provers |
 
 A transition's paths start with `state` (the state before the step), `input` (what the caller passes) or `supplied` (what neither the caller nor the state holds, such as the time); `ensures` may also start with `next`. A write's `target` names a field of the state, so `["count"]` is the path `state.count`.
 
-The step a reader runs, in order and with each way it refuses, is in [`semantics.md`](./semantics.md#6-a-step); in short: evaluate the guard; where it is true, evaluate every write's `value` and every emit's `when` and fields, all over the state before the step. A write sets its target to its `value`; `way` does not change that, since an `add`'s value is already `num.add(target, amount)`. `way` is in the bundle because the hash covers it. An emit whose `when` is absent is always emitted; otherwise it is emitted where `when` is true.
+The step a reader runs, in order and with each way it refuses, is in [`semantics.md`](./semantics.md#6-a-step); in short: evaluate the guard; where it is true, evaluate every write's `value` and every emit's `when` and fields, all over the state before the step; where none of them refused, check each write's `requires`; then write. A write sets its target to its `value`; `way` does not change that, since an `add`'s value is already `num.add(target, amount)`. `way` is in the bundle because the hash covers it. An emit whose `when` is absent is always emitted; otherwise it is emitted where `when` is true.
+
+### Writes that a state can stop
+
+Some writes go only where the state before the step holds something the target does not name, and MetaKit refuses the step otherwise (`Transition.Why.Unwritable`). A write lists each such thing in `requires`, each read from one slot:
+
+| Requirement | Holds where | Stated for |
+| --- | --- | --- |
+| `{ "_tag": "Present", "slot": path }` | the slot is not null | a record above the target that may be null (`Schema.NullOr`, optional); the slot is a field under it that is never null while the record holds a value, or a union's tag |
+| `{ "_tag": "Variant", "slot": path, "allowed": [tags] }` | the slot, a union's tag, is one of `allowed` | a field that only some variants of a union declare; `allowed` are those variants' tags |
+| `{ "_tag": "KeepsTag", "slot": path }` | the slot, the tag written, equals the write's value | a union's tag written alone, which may not change the variant |
+
+For `Transition.set(state.phase._tag, 'Editing')` over `phase: Union(TaggedStruct('Closed', {}), TaggedStruct('Editing', { draft: String }))`, the write is `{ "target": ["phase", "_tag"], …, "requires": [{ "_tag": "KeepsTag", "slot": ["state", "phase", "_tag"] }] }` and `state.phase._tag` is a slot, though no node reads it: a call with the tag `"Closed"` is unwritable. A host checks every requirement of every write after the values (a refused value is the answer first) and before writing; any that does not hold makes the step unwritable. A write whose requirement no slot can read (a record that may be null with no field that is never null in it) is refused when the bundle is written.
 
 ### Slots
 
@@ -100,7 +112,7 @@ A slot is `{ path, kind, nullable, literals? }`:
 - `nullable` is true where the path can read null: the field or any field on the way to it is `Schema.NullOr`, `Schema.optional` or `Schema.optionalKey`, or the field is in only some members of a union. A path is read against the whole input, never against the variant a `Match` case narrowed it to: in a match on `input.msg._tag`, the case for `SetCount` reads `input.msg.count`, which is null for every other message, so its slot is nullable.
 - `literals` is present for text that holds only listed values, sorted by UTF-16 code units: `["frozen", "open"]`.
 
-Slots are sorted by `JSON.stringify(path)` in UTF-16 code-unit order, each path once. The slots are exactly the distinct `segments` of the bundle's `Path` entries. A path that starts with `next` (the state after the step, read only by `ensures`) is a slot like any other.
+Slots are sorted by `JSON.stringify(path)` in UTF-16 code-unit order, each path once. The slots are exactly the distinct `segments` of the bundle's `Path` entries and the `slot` of each write's `requires`. A path that starts with `next` (the state after the step, read only by `ensures`) is a slot like any other.
 
 A path cannot be a slot, and the rule is refused, where it reads a number without the integer check, a list, a struct whole, an `Option` or anything through one, or a value whose Schema has a check the slot cannot state (a range, a pattern, a length). A slot holding such a value could not refuse what MetaKit's step refuses at its input.
 
@@ -165,11 +177,11 @@ A transition's hash covers `ensures`. A hash says which rule this is; it is not 
 4. The table is the canonical one, and every index is in range (`ArtifactDecodeError`).
 5. Each root is within the size bound (`ArtifactLimitError`, kind `nodes` or `depth`).
 6. Each `Call`'s `op` is a core operator id (`UnknownOperationError`) (the full MetaKit set, wider than the profile's 27) with its number of arguments (`ArtifactDecodeError`, phase `arity`; the counts of the profile's operators are above), and each `Match`'s labels pass the check `Expr.match` makes: no NUL, none twice, each a value of what `on` matches where that is a set of literals (`ArtifactDecodeError`).
-7. Read against `env`, the profile admits every node (an operator outside its 27, a node kind outside its five, or a `Lit` holding anything but a safe integer, a boolean, null or text without NUL or lone surrogate, is refused), every path is a slot, and every write states the kind, nullability and way its target and value give. These are the encoder's own checks, and refuse with the same `BundleRefusedError` listing every refusal and where it is: `$.args[1]`, `when:$.cond`, `state.limit`, `write:count`.
+7. Read against `env`, the profile admits every node (an operator outside its 27, a node kind outside its five, or a `Lit` holding anything but a safe integer, a boolean, null or text without NUL or lone surrogate, is refused), every path is a slot, and every write states the kind, nullability, way and `requires` its target and value give. These are the encoder's own checks, and refuse with the same `BundleRefusedError` listing every refusal and where it is: `$.args[1]`, `when:$.cond`, `state.limit`, `write:count`.
 8. The slots are the ones step 7 derives (`BundleRefusedError`, `$.slots`).
 9. The fingerprint is the one the content gives (`BundleRefusedError`, `$.fingerprint`).
 
-A reader that has no Schemas to read paths against cannot do the part of steps 7 and 8 that derives a slot's kind and nullability from a Schema; it takes each slot and write as the bundle states it. It can still do everything else: steps 1 to 6, the profile's node, operator and literal checks of step 7, that the slots are sorted, distinct and exactly the distinct `segments` of the `Path` entries, each `literals` list sorted and distinct, and step 9, which needs only the bundle.
+A reader that has no Schemas to read paths against cannot do the part of steps 7 and 8 that derives a slot's kind and nullability from a Schema; it takes each slot and write, its `requires` included, as the bundle states it. It can still do everything else: steps 1 to 6, the profile's node, operator and literal checks of step 7, that the slots are sorted, distinct and exactly the distinct `segments` of the `Path` entries and the slots `requires` names, each `literals` list sorted and distinct, and step 9, which needs only the bundle.
 
 Encoding refuses the same rules: a node or path the profile does not admit with `BundleRefusedError`, an `Opaque` node with `Hash.Unhashable` (`reason: 'opaque'`), and a rule past the size bound with `ArtifactLimitError`.
 

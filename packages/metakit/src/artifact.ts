@@ -74,5 +74,6 @@ export {
   PortableExprBundleV1,
   PortableSlot,
   PortableTransitionBundleV1,
+  WriteRequirement,
   type BundleError,
 } from './bundle.js'

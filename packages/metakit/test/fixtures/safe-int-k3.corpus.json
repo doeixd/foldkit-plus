@@ -1785,6 +1785,317 @@
       ]
     },
     {
+      "name": "trap/a tag written alone, unwritable on another variant",
+      "env": "doc",
+      "fingerprint": "sha256:71ff7d0a592089f31e4dc85ca9f8bc7f6c657dd7c23b76d274389543f8bc8169",
+      "bundle": {
+        "_tag": "Transition",
+        "codecVersion": 1,
+        "profile": "metakit/safe-int-k3@1",
+        "fingerprint": "sha256:71ff7d0a592089f31e4dc85ca9f8bc7f6c657dd7c23b76d274389543f8bc8169",
+        "slots": [
+          {
+            "path": ["state", "phase", "_tag"],
+            "kind": "text",
+            "nullable": false,
+            "literals": ["Closed", "Editing"]
+          }
+        ],
+        "nodes": [
+          {
+            "_tag": "Lit",
+            "value": true
+          },
+          {
+            "_tag": "Lit",
+            "value": "Editing"
+          }
+        ],
+        "when": 0,
+        "writes": [
+          {
+            "target": ["phase", "_tag"],
+            "kind": "text",
+            "nullable": false,
+            "way": "set",
+            "requires": [
+              {
+                "_tag": "KeepsTag",
+                "slot": ["state", "phase", "_tag"]
+              }
+            ],
+            "value": 1
+          }
+        ],
+        "emits": []
+      },
+      "vectors": [
+        {
+          "slots": ["Closed"],
+          "expected": {
+            "step": "refused",
+            "reason": "unwritable"
+          }
+        },
+        {
+          "slots": ["Closed"],
+          "expected": {
+            "step": "refused",
+            "reason": "unwritable"
+          }
+        },
+        {
+          "slots": ["Editing"],
+          "expected": {
+            "step": "ok",
+            "writes": ["Editing"],
+            "emitted": []
+          }
+        },
+        {
+          "slots": ["Editing"],
+          "expected": {
+            "step": "ok",
+            "writes": ["Editing"],
+            "emitted": []
+          }
+        },
+        {
+          "slots": ["Editing"],
+          "expected": {
+            "step": "ok",
+            "writes": ["Editing"],
+            "emitted": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "trap/a field of a record that may be null, unwritable where it is",
+      "env": "doc",
+      "fingerprint": "sha256:83fac92682ea777270feca6074ad7bee959315d835ad0152c9c3771351146755",
+      "bundle": {
+        "_tag": "Transition",
+        "codecVersion": 1,
+        "profile": "metakit/safe-int-k3@1",
+        "fingerprint": "sha256:83fac92682ea777270feca6074ad7bee959315d835ad0152c9c3771351146755",
+        "slots": [
+          {
+            "path": ["state", "inner", "n"],
+            "kind": "int",
+            "nullable": true
+          }
+        ],
+        "nodes": [
+          {
+            "_tag": "Lit",
+            "value": true
+          },
+          {
+            "_tag": "Path",
+            "segments": ["state", "inner", "n"],
+            "read": {
+              "_tag": "Number",
+              "checks": [
+                {
+                  "id": "effect/schema/isInt",
+                  "payload": null
+                }
+              ]
+            }
+          },
+          {
+            "_tag": "Lit",
+            "value": 1
+          },
+          {
+            "_tag": "Call",
+            "op": "num.add",
+            "args": [1, 2]
+          }
+        ],
+        "when": 0,
+        "writes": [
+          {
+            "target": ["inner", "n"],
+            "kind": "int",
+            "nullable": true,
+            "way": "add",
+            "requires": [
+              {
+                "_tag": "Present",
+                "slot": ["state", "inner", "n"]
+              }
+            ],
+            "value": 3
+          }
+        ],
+        "emits": []
+      },
+      "vectors": [
+        {
+          "slots": [null],
+          "expected": {
+            "step": "refused",
+            "reason": "unwritable"
+          }
+        },
+        {
+          "slots": [9007199254740991],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        },
+        {
+          "slots": [null],
+          "expected": {
+            "step": "refused",
+            "reason": "unwritable"
+          }
+        },
+        {
+          "slots": [1],
+          "expected": {
+            "step": "ok",
+            "writes": [2],
+            "emitted": []
+          }
+        },
+        {
+          "slots": [9007199254740991],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "trap/an unwritable write beside a refused value",
+      "env": "doc",
+      "fingerprint": "sha256:00cf76a938990a0f6d5a04c805012952ea5371e58216e4dac3a6507c70b7ae45",
+      "bundle": {
+        "_tag": "Transition",
+        "codecVersion": 1,
+        "profile": "metakit/safe-int-k3@1",
+        "fingerprint": "sha256:00cf76a938990a0f6d5a04c805012952ea5371e58216e4dac3a6507c70b7ae45",
+        "slots": [
+          {
+            "path": ["state", "inner", "n"],
+            "kind": "int",
+            "nullable": true
+          },
+          {
+            "path": ["state", "phase", "_tag"],
+            "kind": "text",
+            "nullable": false,
+            "literals": ["Closed", "Editing"]
+          }
+        ],
+        "nodes": [
+          {
+            "_tag": "Lit",
+            "value": true
+          },
+          {
+            "_tag": "Lit",
+            "value": "Editing"
+          },
+          {
+            "_tag": "Path",
+            "segments": ["state", "inner", "n"],
+            "read": {
+              "_tag": "Number",
+              "checks": [
+                {
+                  "id": "effect/schema/isInt",
+                  "payload": null
+                }
+              ]
+            }
+          },
+          {
+            "_tag": "Lit",
+            "value": 1
+          },
+          {
+            "_tag": "Call",
+            "op": "num.add",
+            "args": [2, 3]
+          }
+        ],
+        "when": 0,
+        "writes": [
+          {
+            "target": ["phase", "_tag"],
+            "kind": "text",
+            "nullable": false,
+            "way": "set",
+            "requires": [
+              {
+                "_tag": "KeepsTag",
+                "slot": ["state", "phase", "_tag"]
+              }
+            ],
+            "value": 1
+          },
+          {
+            "target": ["inner", "n"],
+            "kind": "int",
+            "nullable": true,
+            "way": "add",
+            "requires": [
+              {
+                "_tag": "Present",
+                "slot": ["state", "inner", "n"]
+              }
+            ],
+            "value": 4
+          }
+        ],
+        "emits": []
+      },
+      "vectors": [
+        {
+          "slots": [null, "Closed"],
+          "expected": {
+            "step": "refused",
+            "reason": "unwritable"
+          }
+        },
+        {
+          "slots": [9007199254740991, "Closed"],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        },
+        {
+          "slots": [null, "Editing"],
+          "expected": {
+            "step": "refused",
+            "reason": "unwritable"
+          }
+        },
+        {
+          "slots": [1, "Editing"],
+          "expected": {
+            "step": "ok",
+            "writes": ["Editing", 2],
+            "emitted": []
+          }
+        },
+        {
+          "slots": [9007199254740991, "Editing"],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        }
+      ]
+    },
+    {
       "name": "op/bool.and",
       "env": "ops",
       "fingerprint": "sha256:7edc4ad6973b06d9a35ec7d5f6be4186f8198882be05cff9e5d024a659e27fbe",

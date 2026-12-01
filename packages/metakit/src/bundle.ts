@@ -35,6 +35,7 @@ import {
   type TransitionTerms,
 } from './transitionHash.js'
 import type { Transition } from './transitionShape.js'
+import { taggedUnion, variantChecks, type VariantWrite } from './variantWrite.js'
 
 // ---------------------------------------------------------------------------
 // The format
@@ -85,6 +86,21 @@ const header = {
 export const PortableExprBundleV1 = Schema.TaggedStruct('Expr', { ...header, node: Index })
 export type PortableExprBundleV1 = typeof PortableExprBundleV1.Type
 
+/**
+ * What the state before a step must hold, read from one slot, for a write to
+ * go; where one fails the step refuses as `Unwritable` (`docs/semantics.md`,
+ * §6 step 5). `Present`: the slot holds a value, as it does wherever the
+ * record above the target holds one. `Variant`: the slot, a union's tag,
+ * holds one of `allowed`, the variants that declare the field written.
+ * `KeepsTag`: the slot, the tag the write targets, holds the value written.
+ */
+export const WriteRequirement = Schema.Union([
+  Schema.TaggedStruct('Present', { slot: Segments }),
+  Schema.TaggedStruct('Variant', { slot: Segments, allowed: Schema.Array(Schema.String) }),
+  Schema.TaggedStruct('KeepsTag', { slot: Segments }),
+])
+export type WriteRequirement = typeof WriteRequirement.Type
+
 /** A transition's bundle: each expression is a root in `nodes`; `ensures` is carried for provers and run by no step. */
 export const PortableTransitionBundleV1 = Schema.TaggedStruct('Transition', {
   ...header,
@@ -96,6 +112,8 @@ export const PortableTransitionBundleV1 = Schema.TaggedStruct('Transition', {
       nullable: Schema.Boolean,
       way: Schema.Literals(['set', 'add']),
       value: Index,
+      /** Absent where no state makes the write unwritable. */
+      requires: Schema.optionalKey(Schema.Array(WriteRequirement)),
     }),
   ),
   emits: Schema.Array(
@@ -257,8 +275,11 @@ const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
 /** Each distinct path the parts read, with the root of the first part that reads it. */
 const pathsOf = (
   parts: ReadonlyArray<Part>,
+  extra: ReadonlyArray<readonly [ReadonlyArray<string>, SchemaAST.AST]>,
 ): ReadonlyArray<readonly [ReadonlyArray<string>, SchemaAST.AST]> => {
-  const found = new Map<string, readonly [ReadonlyArray<string>, SchemaAST.AST]>()
+  const found = new Map<string, readonly [ReadonlyArray<string>, SchemaAST.AST]>(
+    extra.map(entry => [pathKey(entry[0]), entry]),
+  )
   const seen = new Set<Node.Node>()
   for (const { node, root } of parts) {
     const visit = (at: Node.Node): void => {
@@ -307,11 +328,18 @@ interface Checked {
   readonly refusals: ReadonlyArray<Refusal>
 }
 
-/** The build's checks on the parts: the profile, then each path as a slot. Encode and decode both run these. */
-const checkParts = (parts: ReadonlyArray<Part>, profile: ReadinessProfile): Checked => {
+/**
+ * The build's checks on the parts: the profile, then each path as a slot,
+ * with `extra`, the paths a write's requirements read. Encode and decode both run these.
+ */
+const checkParts = (
+  parts: ReadonlyArray<Part>,
+  profile: ReadinessProfile,
+  extra: ReadonlyArray<readonly [ReadonlyArray<string>, SchemaAST.AST]> = [],
+): Checked => {
   const refusals: Array<Refusal> = [...readinessRefusals(parts, profile)]
   const slots: Array<PortableSlot> = []
-  for (const [segments, root] of pathsOf(parts)) {
+  for (const [segments, root] of pathsOf(parts, extra)) {
     Result.match(slotOf(root, segments), {
       onSuccess: slot => slots.push(slot),
       onFailure: detail => refusals.push({ at: formatPath(segments), reason: 'slot', detail }),
@@ -327,7 +355,78 @@ interface WriteTerm {
 
 type BundleWrite = PortableTransitionBundleV1['writes'][number]
 
-/** A write as a bundle states it: its target's kind and nullability and its way, or why it cannot be stated. */
+const mayHoldNoValue = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isOptional(ast) || membersOf(ast).some(isNullish)
+
+/**
+ * A path under the record at `at` that a slot reads and that holds a value
+ * wherever the record does: a tagged union's tag, or a field of a struct that
+ * is never null itself (searched in order, into records that are never null).
+ */
+const presenceOf = (
+  root: SchemaAST.AST,
+  at: ReadonlyArray<string>,
+): Option.Option<ReadonlyArray<string>> =>
+  Option.flatMap(resolveAstSegments(root, at), ast => {
+    const present = membersOf(ast).filter(member => !isNullish(member))
+    const tagged = taggedUnion(present)
+    if (Option.isSome(tagged)) return Option.some([...at, tagged.value.tag])
+    const [only] = present
+    if (present.length !== 1 || only === undefined || !SchemaAST.isObjects(only)) {
+      return Option.none()
+    }
+    for (const field of only.propertySignatures) {
+      if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue
+      const path = [...at, field.name]
+      if (Result.isSuccess(slotOf(root, path))) return Option.some(path)
+      const inner = presenceOf(root, path)
+      if (Option.isSome(inner)) return inner
+    }
+    return Option.none()
+  })
+
+/**
+ * What the state before the step must hold for a write to `target` to go,
+ * each read from a slot, as `Transition.run` checks it: each record above the
+ * target holds a value, each union it passes through holds a variant that
+ * declares the field written, and a union's tag written alone keeps the tag
+ * held (`variantChecks`). Fails, with why, where a slot cannot tell.
+ */
+const requirementsOf = (
+  root: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+): Result.Result<ReadonlyArray<WriteRequirement>, string> => {
+  const walked = Option.match(resolveAstSegments(root, ['state']), {
+    onNone: () => Result.succeed<VariantWrite>({ checks: [], tagWrite: Option.none() }),
+    onSome: state => variantChecks(state, target),
+  })
+  if (Result.isFailure(walked)) return Result.fail(`"${formatPath(target)}" ${walked.failure}`)
+  const { checks, tagWrite } = walked.success
+  const required: Array<WriteRequirement> = []
+  for (let i = 1; i < target.length; i++) {
+    const at = target.slice(0, i)
+    const parent = resolveAstSegments(root, ['state', ...at])
+    if (!Option.exists(parent, mayHoldNoValue)) continue
+    const slot = presenceOf(root, ['state', ...at])
+    if (Option.isNone(slot)) {
+      return Result.fail(
+        `"${formatPath(at)}" may hold no value, which refuses the step, and no field under it that a slot reads holds a value wherever it does`,
+      )
+    }
+    required.push({ _tag: 'Present', slot: slot.value })
+  }
+  for (const { at, tag, allowed } of checks) {
+    // A tag that is not text is no slot's: `slotOf` refuses the requirement's slot.
+    const tags = allowed.filter(each => typeof each === 'string')
+    required.push({ _tag: 'Variant', slot: ['state', ...at, tag], allowed: tags })
+  }
+  for (const { at, tag } of Option.toArray(tagWrite)) {
+    required.push({ _tag: 'KeepsTag', slot: ['state', ...at, tag] })
+  }
+  return Result.succeed(required)
+}
+
+/** A write as a bundle states it: its target's kind and nullability, its way and what it requires, or why it cannot be stated. */
 const writeOf = (
   root: SchemaAST.AST,
   write: WriteTerm,
@@ -341,10 +440,21 @@ const writeOf = (
       detail: `a write by way of "${way}" is outside the profile`,
     })
   }
+  const refuse = (detail: string) => Result.fail<Refusal>({ at, reason: 'write', detail })
   return Result.match(slotOf(root, ['state', ...write.target]), {
-    onFailure: detail => Result.fail<Refusal>({ at, reason: 'write', detail }),
+    onFailure: refuse,
     onSuccess: ({ kind, nullable }) =>
-      Result.succeed({ target: write.target, kind, nullable, way }),
+      Result.match(requirementsOf(root, write.target), {
+        onFailure: refuse,
+        onSuccess: requires =>
+          Result.succeed({
+            target: write.target,
+            kind,
+            nullable,
+            way,
+            ...(requires.length === 0 ? {} : { requires }),
+          }),
+      }),
   })
 }
 
@@ -586,13 +696,14 @@ const assemble = (
   parts: ReadonlyArray<Part>,
   profile: ReadinessProfile,
   extra: ReadonlyArray<Refusal> = [],
+  required: ReadonlyArray<readonly [ReadonlyArray<string>, SchemaAST.AST]> = [],
 ): Effect.Effect<Assembled, BundleError> =>
   Effect.gen(function* () {
     // The codec's own count first, tree by tree: it stops at the limit, so the walks after it are bounded.
     for (const { node } of parts) {
       yield* encodeForHash(wrap<never, unknown>(node), { limits: profile.limits })
     }
-    const { slots, refusals } = checkParts(parts, profile)
+    const { slots, refusals } = checkParts(parts, profile, required)
     const all = [...refusals, ...extra]
     if (all.length > 0) return yield* new BundleRefusedError({ profile: profile.id, refusals: all })
     const table = yield* tableOf(
@@ -680,6 +791,13 @@ const transitionBody = (
   return { when, writes: bundleWrites, emits, ...(ensures === undefined ? {} : { ensures }) }
 }
 
+/** The slot each write's requirements read, against the root they are read under. */
+const requiredSlots = (
+  writes: ReadonlyArray<Omit<BundleWrite, 'value'>>,
+  root: SchemaAST.AST,
+): ReadonlyArray<readonly [ReadonlyArray<string>, SchemaAST.AST]> =>
+  writes.flatMap(({ requires }) => (requires ?? []).map(({ slot }) => [slot, root] as const))
+
 const writesOf = (root: SchemaAST.AST, writes: ReadonlyArray<WriteTerm>) => {
   const stated: Array<Omit<BundleWrite, 'value'>> = []
   const refusals: Array<Refusal> = []
@@ -731,6 +849,7 @@ export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServic
       partsOfTransition(transition, roots),
       profile,
       writes.refusals,
+      requiredSlots(writes.stated, roots.main),
     )
     const hash = yield* transitionFingerprint(transition, { limits: profile.limits })
     const bundle: PortableTransitionBundleV1 = {
@@ -1013,24 +1132,44 @@ const checkTransitionBundle = (
       ensures:
         bundle.ensures === undefined ? Option.none() : Option.some({ node: at(bundle.ensures) }),
     }
+    const stated: Array<Omit<BundleWrite, 'value'>> = []
     const writeRefusals = bundle.writes.flatMap((given, i): ReadonlyArray<Refusal> =>
       Result.match(writeOf(roots.main, terms.writes[i]!), {
         onFailure: refusal => [refusal],
-        onSuccess: stated =>
-          stated.kind === given.kind &&
-          stated.nullable === given.nullable &&
-          stated.way === given.way
+        onSuccess: write => {
+          stated.push(write)
+          const at = `write:${formatPath(given.target)}`
+          if (
+            write.kind !== given.kind ||
+            write.nullable !== given.nullable ||
+            write.way !== given.way
+          ) {
+            return [
+              {
+                at,
+                reason: 'write',
+                detail: `the bundle states ${describeWrite(given)}; its env and value give ${describeWrite(write)}`,
+              },
+            ]
+          }
+          const requires = JSON.stringify(write.requires ?? [])
+          return requires === JSON.stringify(given.requires ?? [])
             ? []
             : [
                 {
-                  at: `write:${formatPath(given.target)}`,
+                  at,
                   reason: 'write',
-                  detail: `the bundle states ${describeWrite(given)}; its env and value give ${describeWrite(stated)}`,
+                  detail: `the bundle's requires are not the ones its env gives: ${requires}`,
                 },
-              ],
+              ]
+        },
       }),
     )
-    const checked = checkParts(partsOfTransition(terms, roots), profile)
+    const checked = checkParts(
+      partsOfTransition(terms, roots),
+      profile,
+      requiredSlots(stated, roots.main),
+    )
     return { slots: checked.slots, refusals: [...checked.refusals, ...writeRefusals] }
   })
 

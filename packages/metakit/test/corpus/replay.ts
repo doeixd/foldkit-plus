@@ -80,7 +80,10 @@ const treeOf = (
   })
 
 /** Each root of `bundle` as a live expression, decoded by the artifact codec from the table alone. */
-const liveRoots = (bundle: Artifact.PortableBundleV1, env: (typeof envs)[keyof typeof envs]) => {
+export const liveRoots = (
+  bundle: Artifact.PortableBundleV1,
+  env: Readonly<Record<string, Schema.Top>>,
+) => {
   const roots = Match.valueTags(bundle, {
     Expr: ({ node }) => [node],
     Transition: ({ when, writes, emits, ensures }) => [
@@ -202,6 +205,19 @@ export const replay = (
       )
       const [first] = refusals
       if (first !== undefined) return { step: 'refused', reason: first.reason }
+      // Each write's requirements, read from the slots of the state before the step.
+      const held = new Map(bundle.slots.map((slot, i) => [JSON.stringify(slot.path), slots[i]]))
+      const unwritable = writes.some((write, i) =>
+        (write.requires ?? []).some(requirement => {
+          const value = held.get(JSON.stringify(requirement.slot))
+          return !Match.valueTags(requirement, {
+            Present: () => value !== null && value !== undefined,
+            Variant: ({ allowed }) => allowed.some(tag => tag === value),
+            KeepsTag: () => value === written[i],
+          })
+        }),
+      )
+      if (unwritable) return { step: 'refused', reason: 'unwritable' }
       return {
         step: 'ok',
         writes: written.map(scalar),

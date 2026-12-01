@@ -100,6 +100,39 @@ export const Bump = Transition.make({
 })
 
 /**
+ * Writes that a state can make unwritable (#721): a union's tag written alone,
+ * which refuses on another variant, and a field of a record that may be null,
+ * which refuses where it is. A bundle states what each requires of a slot.
+ */
+const Doc = Schema.Struct({
+  phase: Schema.Union([
+    Schema.TaggedStruct('Closed', {}),
+    Schema.TaggedStruct('Editing', { draft: Schema.String }),
+  ]),
+  inner: Schema.NullOr(Schema.Struct({ n: Schema.Int })),
+})
+export type DocState = typeof Doc.Type
+export const Reopen = Transition.make({
+  state: Doc,
+  input: Empty,
+  apply: ({ state }) => [Transition.set(state.phase._tag, 'Editing')],
+})
+export const BumpInner = Transition.make({
+  state: Doc,
+  input: Empty,
+  apply: ({ state }) => [Transition.set(state.inner.n, Num.add(state.inner.n, 1))],
+})
+/** Both: a refused value decides before an unwritable write does. */
+export const ReopenAndBump = Transition.make({
+  state: Doc,
+  input: Empty,
+  apply: ({ state }) => [
+    Transition.set(state.phase._tag, 'Editing'),
+    Transition.set(state.inner.n, Num.add(state.inner.n, 1)),
+  ],
+})
+
+/**
  * The fields the operator and trap cases read, each nullable so a null can be
  * given in every position; `r` feeds a refusal (`num.add(r, 1)` at the
  * maximum); `value` and `key` are named as `json_each` names its own columns,
@@ -130,6 +163,7 @@ export const envs = {
   updateCounter: { state: State, input: Input, supplied: Empty },
   freeze: { state: State, input: Empty, supplied: Empty },
   bump: { state: State, input: BumpInput, supplied: Empty },
+  doc: { state: Doc, input: Empty, supplied: Empty },
   ops: opsEnv,
   fixture: Fixture.fields,
 } as const

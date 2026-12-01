@@ -15,15 +15,19 @@ import { generate, type Env as FixtureEnv } from '../support/generate.js'
 import { shapeCounts, shapes, type Shape } from '../support/shapes.js'
 import {
   Bump,
+  BumpInner,
   canIncrement,
   envs,
   Freeze,
   noteLen,
   ops,
   remaining,
+  Reopen,
+  ReopenAndBump,
   UpdateCounter,
   type CounterMessage,
   type CounterState,
+  type DocState,
   type EnvName,
   type OpsEnv,
   type OpsRow,
@@ -200,6 +204,31 @@ export const buildCorpus = Effect.gen(function* () {
     ),
     [],
   )
+  const docs: ReadonlyArray<DocState> = [
+    { phase: { _tag: 'Closed' }, inner: null },
+    { phase: { _tag: 'Closed' }, inner: { n: MAX } },
+    { phase: { _tag: 'Editing', draft: 'x' }, inner: null },
+    { phase: { _tag: 'Editing', draft: '' }, inner: { n: 1 } },
+    { phase: { _tag: 'Editing', draft: 'y' }, inner: { n: MAX } },
+  ]
+  for (const [name, rule] of [
+    ['a tag written alone, unwritable on another variant', Reopen],
+    ['a field of a record that may be null, unwritable where it is', BumpInner],
+    ['an unwritable write beside a refused value', ReopenAndBump],
+  ] as const) {
+    const bundle = yield* Artifact.encodeTransitionBundle(rule, { profile })
+    add(
+      `trap/${name}`,
+      'doc',
+      bundle,
+      Conformance.bundleVectors(
+        rule,
+        bundle,
+        docs.map(state => ({ state, input: {}, supplied: {} })),
+      ),
+      [],
+    )
+  }
 
   // 2. One bundle per admitted operator over every awkward value in each position, and
   //    one per position whose argument refuses where `r` is the maximum.
