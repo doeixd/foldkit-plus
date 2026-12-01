@@ -8,6 +8,7 @@
 import { Option, Pipeable, Predicate, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
+import { rootOf, withRoot } from './pathRoot.js'
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
 export const PathTypeId: unique symbol = Symbol.for('metakit/Path') // global: same reason as ExprTypeId
@@ -119,7 +120,10 @@ export function compose<Outer, Mid, Inner>(
   outer: Path<Outer, Mid>,
   inner: Path<Mid, Inner>,
 ): Path<Outer, Inner> {
-  return make<Outer, Inner>([...outer.segments, ...inner.segments], inner.ast, outer.node.bound)
+  return withRoot(
+    make<Outer, Inner>([...outer.segments, ...inner.segments], inner.ast, outer.node.bound),
+    rootOf(outer),
+  )
 }
 
 /** True for a path whose Schema declares it an `Option` (`Schema.Option`, `Schema.OptionFromNullOr`). */
@@ -375,17 +379,28 @@ export const accessor = <Env, A>(
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST>,
   element?: Element,
+): PathAccessor<Env, A> => rootedAccessor(segments, ast, element, Option.none())
+
+/** `accessor`, whose paths are read from the root of `root` (`Path.from`). */
+const rootedAccessor = <Env, A>(
+  segments: ReadonlyArray<string>,
+  ast: Option.Option<SchemaAST.AST>,
+  element: Element | undefined,
+  root: Option.Option<Schema.Top>,
 ): PathAccessor<Env, A> => {
   const base = make<Env, A>(segments, ast, element?.binder)
   const props = propertyAsts(ast)
   const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
-  const target: Record<PropertyKey, unknown> = Object.assign(Object.create(pathProto), {
-    [ExprTypeId]: base[ExprTypeId],
-    [PathTypeId]: base[PathTypeId],
-    [ElementKey]: element,
-    segments: base.segments,
-    ast: base.ast,
-  })
+  const target: Record<PropertyKey, unknown> = withRoot(
+    Object.assign(Object.create(pathProto), {
+      [ExprTypeId]: base[ExprTypeId],
+      [PathTypeId]: base[PathTypeId],
+      [ElementKey]: element,
+      segments: base.segments,
+      ast: base.ast,
+    }),
+    root,
+  )
   Object.defineProperty(target, 'node', {
     enumerable: true,
     get: () => {
@@ -416,7 +431,7 @@ export const accessor = <Env, A>(
             `[metakit] Path: "${prop}" is an Option of a value that may be null, which a path cannot tell from none`,
           )
         }
-        child = accessor<Env, unknown>([...segments, prop], childAst, element)
+        child = rootedAccessor<Env, unknown>([...segments, prop], childAst, element, root)
         children.set(prop, child)
       }
       return child
@@ -429,7 +444,7 @@ export const of = <Env>(): PathAccessor<Env, Env> => accessor<Env, Env>([], Opti
 
 /** Build a `PathAccessor` for a single Schema's `Type`. */
 export const forSchema = <S extends Schema.Top>(schema: S): PathAccessor<S['Type'], S['Type']> =>
-  accessor<S['Type'], S['Type']>([], Option.some(schema.ast))
+  rootedAccessor<S['Type'], S['Type']>([], Option.some(schema.ast), undefined, Option.some(schema))
 
 /** Alias for `forSchema` matching `Path.from(Account).balance`. */
 export { forSchema as from }

@@ -24,6 +24,7 @@ import {
   isNullGuardDisjunction,
   needleKind,
 } from './sqlShapes.js'
+import { nullTestOf } from './sqlPresence.js'
 import { absorb, kindsOf, sameKind } from './sqlRefusal.js'
 import {
   both,
@@ -258,11 +259,16 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     })
   }),
   'null.isNull': (args, ctx) =>
-    // In `falsity` context (e.g., `NOT (x IS NULL)` in WHERE/guard), a refusal's NULL
-    // makes `IS NULL` TRUE and `NOT TRUE` FALSE, so it does not hold — matching evaluation.
-    ctx.observe === 'falsity'
-      ? one(args, ctx, inner => q`(${inner} IS NULL)`)
-      : absorb('null.isNull', args, ctx, inner => one(args, inner, value => q`(${value} IS NULL)`)),
+    Result.flatMap(nullTestOf(args[0]!), tested => {
+      const read = [tested]
+      // In `falsity` context (e.g., `NOT (x IS NULL)` in WHERE/guard), a refusal's NULL
+      // makes `IS NULL` TRUE and `NOT TRUE` FALSE, so it does not hold — matching evaluation.
+      return ctx.observe === 'falsity'
+        ? one(read, ctx, inner => q`(${inner} IS NULL)`)
+        : absorb('null.isNull', read, ctx, inner =>
+            one(read, inner, value => q`(${value} IS NULL)`),
+          )
+    }),
   // Evaluation answers the first operand whenever it has a value, whatever the fallback is;
   // only the first operand's refusal can be absorbed by COALESCE turning NULL into the fallback.
   'null.coalesce': oneKind('null.coalesce', (args, ctx) =>

@@ -72,8 +72,8 @@ export default [
   ),
   lowerMut(
     'drop null.isNull absorbed-refusal check',
-    "      : absorb('null.isNull', args, ctx, inner =>",
-    "      : absorb('null.isNull', [], ctx, inner =>",
+    "        : absorb('null.isNull', read, ctx, inner =>",
+    "        : absorb('null.isNull', [], ctx, inner =>",
   ),
   lowerMut(
     'drop null.coalesce absorbed-refusal check',

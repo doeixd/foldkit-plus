@@ -4,12 +4,14 @@
  * and the lifted transition is refused where the state holds no child there.
  */
 import { Option, SchemaAST } from 'effect'
+import type { Schema } from 'effect'
 import * as Node from './node.js'
 import { rewriteReads } from './nodePaths.js'
 import { wrap } from './ops/core.js'
 import { isNullOp } from './ops/null.js'
 import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
+import { rootOf } from './pathRoot.js'
 import {
   transitionProto,
   type EmitSpec,
@@ -118,14 +120,18 @@ const stateRewriter = (
 /**
  * Lift a child `Transition<Inner, Input, Emit>` along `Path<Outer, Inner>` so
  * it operates inside a larger `Outer` model, propagating exact read/write
- * footprints automatically. The lifted transition is refused where the model
+ * footprints automatically. `path` may lead to a nullable or optional field:
+ * the lifted transition is refused where the model
  * holds no child at `path`: its guard is false there (`Guard`, never
  * `GuardRefused`), the child's guard is not evaluated, and a write never
  * invents the struct it writes into. Throws at definition time when
  * `path` targets an `Option` field (lift along a nullable field instead).
+ * A `path` from `Path.from(schema)` (or `Path.compose` onto one) gives the lifted transition `schema` as its
+ * state Schema; one made from raw segments leaves it unknown, and `Sql.toUpdate`
+ * refuses a write under a field it cannot tell may hold null.
  */
 export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServices = unknown>(
-  path: PathType<Outer, Inner>,
+  path: PathType<Outer, Inner | null | undefined>,
   transition: Transition<Inner, Input, Emit, Supplied, InputServices>,
 ): Transition<Outer, Input, Emit, Supplied, InputServices> => {
   type Lifted = Transition<Outer, Input, Emit, Supplied, InputServices>
@@ -134,7 +140,11 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   const move = stateRewriter(path.segments, projected)
   return Object.assign(Object.create(transitionProto) as Lifted, {
     _tag: 'Transition' as const,
-    stateSchema: Option.none(),
+    // cast: a path from `Path.from(schema)` reads `Outer` from that Schema's root, so its Type is `Outer`
+    stateSchema: Option.map(
+      rootOf(path),
+      schema => schema as Schema.Codec<Outer, unknown, unknown, unknown>,
+    ),
     inputSchema: transition.inputSchema,
     suppliedSchema: transition.suppliedSchema,
     // A choice, not `and`: `and` evaluates both operands, so a child's guard that calls a

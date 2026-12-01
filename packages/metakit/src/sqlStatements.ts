@@ -6,7 +6,6 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import * as Expr from './expr.js'
 import type * as Node from './node.js'
-import { present } from './ops/kind.js'
 import { residualizeNode } from './ops/residualize.js'
 import * as Path from './path.js'
 import {
@@ -19,6 +18,7 @@ import {
   type SqlDialect,
 } from './sqlLowering.js'
 import { joined, q } from './sqlPieces.js'
+import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
 
 type Lowered = Result.Result<Sql, SqlUnsupportedError>
@@ -75,44 +75,6 @@ export interface LoweredUpdate {
   readonly when: Sql
   readonly refused: Sql
 }
-
-const mayHoldNoValue = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isOptional(ast) ||
-  SchemaAST.isNull(ast) ||
-  SchemaAST.isUndefined(ast) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(mayHoldNoValue))
-
-/** The fields of the one struct `ast` is, beside null and absence. */
-const fieldsOf = (
-  ast: SchemaAST.AST,
-): Option.Option<ReadonlyArray<SchemaAST.PropertySignature>> => {
-  const members = present(ast)
-  const [only] = members
-  return members.length === 1 && only !== undefined && SchemaAST.isObjects(only)
-    ? Option.some(only.propertySignatures)
-    : Option.none()
-}
-
-/**
- * A column of the struct at `at` that holds a value wherever the struct does:
- * a flattened row keeps no column for the struct itself, so a null struct is
- * told by such a field being null.
- */
-const presence = (
-  ast: SchemaAST.AST,
-  at: ReadonlyArray<string>,
-): Option.Option<ReadonlyArray<string>> =>
-  Option.flatMap(fieldsOf(ast), fields => {
-    for (const field of fields) {
-      if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue
-      if (Option.isSome(Path.optionInner(field.type))) continue
-      const segments = [...at, field.name]
-      if (Option.isNone(fieldsOf(field.type))) return Option.some(segments)
-      const inner = presence(field.type, segments)
-      if (Option.isSome(inner)) return inner
-    }
-    return Option.none()
-  })
 
 /**
  * The SQL true where a parent of `target` holds no value, where `Transition.run`

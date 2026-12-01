@@ -217,14 +217,13 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
   machine: Machine<Child, Transitions>,
 ): Lifted<Outer, Transitions> => {
   Transition.assertLiftablePath(path)
-  const at = Path.make<Outer, Child>(path.segments, path.ast)
   return {
     transitions: Object.fromEntries(
       Object.entries(machine.transitions).map(([tag, transition]) => [
         tag,
         armOf(
           Transition.lift(
-            at,
+            path,
             transition as Transition.Transition<Child, unknown, unknown, unknown>,
           ),
           tag,

@@ -12,14 +12,14 @@ const mutation = (name: string, find: string, replace: string, tests = [blocks])
 export default [
   mutation(
     'a lifted Machine keeps its transitions over the child state',
-    'Transition.lift(\n            at,\n            transition as Transition.Transition<Child, unknown, unknown, unknown>,\n          ),',
+    'Transition.lift(\n            path,\n            transition as Transition.Transition<Child, unknown, unknown, unknown>,\n          ),',
     'transition,',
     [blocks, surface],
   ),
   mutation(
     'a Machine is lifted to the root, whatever the path',
-    'const at = Path.make<Outer, Child>(path.segments, path.ast)',
-    'const at = Path.make<Outer, Child>([], path.ast)',
+    'Transition.lift(\n            path,\n',
+    'Transition.lift(\n            Path.make<Outer, Child>([], path.ast),\n',
     [blocks, surface],
   ),
   mutation(
