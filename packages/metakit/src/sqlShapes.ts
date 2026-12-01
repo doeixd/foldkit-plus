@@ -264,20 +264,22 @@ export const isBoundedSafe = (node: Node.Node): boolean =>
       node.op.id === 'num.neg' ||
       (arithmeticOperators.has(node.op.id) && !node.args.every(Node.$is('Lit')))))
 
+/** Whether a value of `ast` can be text holding a NUL: a template literal's text parts included (#709 item 10). */
+const astMayHoldNul = (ast: SchemaAST.AST): boolean =>
+  present(ast).some(
+    member =>
+      (SchemaAST.isString(member) && !isText(member)) ||
+      (SchemaAST.isTemplateLiteral(member) && member.parts.some(astMayHoldNul)) ||
+      (SchemaAST.isLiteral(member) &&
+        typeof member.literal === 'string' &&
+        member.literal.includes('\u0000')),
+  )
+
 /** Whether `node` can evaluate to text holding a NUL character on SQLite. */
 export const mayHoldNul = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: () => false,
-    Path: ({ ast }) =>
-      Option.exists(ast, value =>
-        present(value).some(
-          member =>
-            (SchemaAST.isString(member) && !isText(member)) ||
-            (SchemaAST.isLiteral(member) &&
-              typeof member.literal === 'string' &&
-              member.literal.includes('\u0000')),
-        ),
-      ),
+    Path: ({ ast }) => Option.exists(ast, astMayHoldNul),
     Call: ({ op, args }) =>
       (op.returns === 'operand' || (Node.isForeign(op) && op.returns === 'text')) &&
       args.some(mayHoldNul),
@@ -383,6 +385,29 @@ export const elementKind = (node: Node.Node): OperandKind => {
   )
 }
 
+/**
+ * What an element of a list column may hold that `arr.has` refuses: text with
+ * a NUL (SQLite stores one) and a number that is not finite. A literal list
+ * holds neither (`literal` refuses both), and a list of any other node has no
+ * `elementKind`, so `arr.has` refuses it before asking.
+ */
+export const elementHazards = (
+  node: Node.Node,
+): { readonly nul: boolean; readonly nonFinite: boolean } => {
+  const elements =
+    Node.$is('Path')(node) && Option.isSome(node.ast)
+      ? present(node.ast.value)
+          .filter(SchemaAST.isArrays)
+          .flatMap(member => [...member.elements, ...member.rest])
+      : []
+  return {
+    nul: elements.some(astMayHoldNul),
+    nonFinite: elements.some(element =>
+      present(element).some(member => SchemaAST.isNumber(member) && !isFiniteNumber(member)),
+    ),
+  }
+}
+
 /** Whether `node` is a column whose Schema is a list whose elements are lists. */
 export const holdsLists = (node: Node.Node): boolean =>
   Node.$is('Path')(node) &&
@@ -396,42 +421,15 @@ export const holdsLists = (node: Node.Node): boolean =>
       ),
   )
 
-type NeedleKind = 'boolean' | 'number' | 'text' | 'unknown'
+type NeedleKind = Node.ValueKind | 'unknown'
 
-export const needleKind = (node: Node.Node): NeedleKind =>
-  Node.$match(node, {
-    Lit: ({ value }): NeedleKind =>
-      typeof value === 'boolean'
-        ? 'boolean'
-        : typeof value === 'number'
-          ? 'number'
-          : typeof value === 'string'
-            ? 'text'
-            : 'unknown',
-    Path: ({ ast }): NeedleKind => {
-      if (Option.isNone(ast)) return 'unknown'
-      const members = present(ast.value)
-      if (members.length === 0) return 'unknown'
-      if (members.every(SchemaAST.isBoolean)) return 'boolean'
-      if (members.every(SchemaAST.isNumber)) return 'number'
-      if (members.every(SchemaAST.isString)) return 'text'
-      return 'unknown'
-    },
-    Call: ({ op }): NeedleKind =>
-      op.returns === 'boolean'
-        ? 'boolean'
-        : op.returns === 'number'
-          ? 'number'
-          : op.returns === 'text'
-            ? 'text'
-            : 'unknown',
-    If: ({ then }): NeedleKind => needleKind(then),
-    Match: ({ cases }): NeedleKind => (cases.length > 0 ? needleKind(cases[0]![1]) : 'unknown'),
-    Opaque: (): NeedleKind => 'unknown',
-    Rows: ({ fold: { id: fold } }): NeedleKind =>
-      fold === 'any' || fold === 'every'
-        ? 'boolean'
-        : fold === 'count' || fold === 'sum' || fold === 'min' || fold === 'max'
-          ? 'number'
-          : 'unknown',
-  })
+/**
+ * The kind SQL compares `node` as, read as `operandKind` reads it: a literal
+ * union of text is text, which SQLite must pin to `BINARY` against a column's
+ * declared collation, and `null.coalesce` of booleans is a boolean, which
+ * SQLite holds as 0 or 1 (#709 items 1 and 3).
+ */
+export const needleKind = (node: Node.Node): NeedleKind => {
+  const kind = operandKind(node)
+  return kind === 'null' ? 'unknown' : kind
+}
