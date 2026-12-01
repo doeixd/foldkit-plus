@@ -8,7 +8,7 @@
  * write then runs on SQLite and Postgres and agrees with `Transition.run`.
  * `pnpm mutate packages/metakit/test/sql-717-total-write.mutations.ts`.
  */
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
@@ -199,7 +199,7 @@ describe('under a policy, the write runs and agrees with Transition.run', () => 
           },
         ),
       )
-      lite.prepare(written.text).run(...(written.params as Array<SQLInputValue>))
+      lite.prepare(written.text).run(...written.params)
       const after = lite.prepare('SELECT "reserved" FROM items WHERE "sku" = ?').get(row.sku)
       expect(after?.['reserved']).toBe(expected(row, qty))
     })

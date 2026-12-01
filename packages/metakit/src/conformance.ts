@@ -50,6 +50,7 @@ export {
   type LoweringOptions,
   type LoweringReport,
   type SqlRunner,
+  type SqlStatement,
 } from './conformanceLowerings.js'
 
 /** `checkFoldProperties` of every fold, against what `foldProperties` declares of it. */

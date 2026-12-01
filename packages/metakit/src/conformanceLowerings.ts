@@ -22,10 +22,20 @@ import { sameAnswer } from './ops/sameAnswer.js'
 import * as Path from './path.js'
 import { Solver, type SolverBackend } from './prove.js'
 import { holdsOf, refute } from './prove/readers.js'
-import { toValue, toWhere, type SqlDialect, type SqlFragment } from './sql.js'
+import { toValue, toWhere, type SqlDialect, type SqlFragment, type SqlParam } from './sql.js'
 import { bound } from './sqlRender.js'
+import { asParam } from './sqlText.js'
 import { generator } from './temporalWalk.js'
 import * as Verdict from './verdict.js'
+
+/**
+ * A statement a `SqlRunner` runs: a lowered expression selected over one row
+ * of sample values, a null among them bound as one (`CAST(? AS …)`).
+ */
+export interface SqlStatement {
+  readonly text: string
+  readonly params: ReadonlyArray<SqlParam | null>
+}
 
 /**
  * Runs statements on one database. Each selects one row of one column, `v`;
@@ -35,7 +45,7 @@ import * as Verdict from './verdict.js'
 export interface SqlRunner {
   readonly dialect: SqlDialect
   readonly evaluate: (
-    statements: ReadonlyArray<SqlFragment>,
+    statements: ReadonlyArray<SqlStatement>,
   ) => Promise<ReadonlyArray<Result.Result<unknown, unknown>>>
 }
 
@@ -88,19 +98,17 @@ const statement = (
   dialect: SqlDialect,
   expression: SqlFragment,
   select: (expression: string) => string,
-): Option.Option<SqlFragment> => {
-  const params = [...expression.params]
+): Option.Option<SqlStatement> => {
+  const params: Array<SqlParam | null> = [...expression.params]
   const columns: Array<string> = []
   for (const [index, sample] of chosen.entries()) {
     if (Option.isNone(sample.schema)) continue
     if (Option.isNone(sample.column)) return Option.none()
     const column = sample.column.value
     const value = sample.absent ? null : sample.value
-    params.push(
-      dialect === 'sqlite' && column === 'texts' && value !== null
-        ? JSON.stringify(value)
-        : bound(value, dialect),
-    )
+    if (value === null) params.push(null)
+    else if (dialect === 'sqlite' && column === 'texts') params.push(JSON.stringify(value))
+    else params.push(asParam(bound(value, dialect)))
     const at = dialect === 'postgres' ? `$${params.length}` : '?'
     columns.push(`CAST(${at} AS ${columnTypes[dialect][column]}) AS "${fieldKey(index)}"`)
   }
@@ -131,7 +139,7 @@ const asStored = (value: unknown): unknown =>
       : value
 
 interface SqlCheck {
-  readonly statement: SqlFragment
+  readonly statement: SqlStatement
   /** Whether the database's answer is evaluation's. */
   readonly agrees: (answer: Result.Result<unknown, unknown>) => boolean
   readonly claim: (answer: Result.Result<unknown, unknown>) => string
@@ -158,7 +166,7 @@ const sqlChecks = (
   const options = { dialect, rowPrefix: Path.root() }
   const refused = Node.isRefusal(concrete)
   const value = Result.match(toValue(expr, options), {
-    onFailure: () => Option.none<SqlFragment>(),
+    onFailure: () => Option.none<SqlStatement>(),
     onSuccess: fragment => statement(c.chosen, dialect, fragment, text => text),
   }).pipe(
     Option.map((each): SqlCheck => ({
@@ -174,7 +182,7 @@ const sqlChecks = (
   if (Option.isNone(value)) return []
   if (!predicate) return [value.value]
   const truth = Result.match(toWhere(wrap<unknown, boolean | null>(c.call), options), {
-    onFailure: () => Option.none<SqlFragment>(),
+    onFailure: () => Option.none<SqlStatement>(),
     onSuccess: fragment =>
       statement(c.chosen, dialect, fragment, text => `CASE WHEN ${text} THEN 1 ELSE 0 END`),
   }).pipe(

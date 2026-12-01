@@ -36,9 +36,34 @@ export interface RelationTable {
  */
 export type RelationTables = ReadonlyArray<readonly [RelationName, RelationTable]>
 
-export interface SqlFragment {
+/**
+ * A value a statement binds, as the driver of `D` takes it: on SQLite a number
+ * or text (a boolean is bound as 1 or 0, a list as JSON text read through
+ * `json(?)`), which `node:sqlite`'s `run` and better-sqlite3 take; on Postgres
+ * also a boolean or a list of scalars and nulls, which PGlite and `pg` bind
+ * as an array. Null is never bound: it is written `NULL` or `IS NULL`.
+ */
+export type SqlParam<D extends SqlDialect = SqlDialect> = D extends 'sqlite'
+  ? string | number
+  : string | number | boolean | ReadonlyArray<string | number | boolean | null>
+
+/** A statement or a term of one, and the values it binds in the order its placeholders take them. */
+export interface SqlFragment<D extends SqlDialect = SqlDialect> {
   readonly text: string
-  readonly params: ReadonlyArray<unknown>
+  readonly params: ReadonlyArray<SqlParam<D>>
+}
+
+const isScalar = (value: unknown): value is string | number | boolean =>
+  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+
+/**
+ * `value` as a `SqlParam`. Every value a lowering binds passed `literal`, so
+ * any other is a defect of the lowering, not of the caller's input.
+ */
+export const asParam = (value: unknown): SqlParam => {
+  if (isScalar(value)) return value
+  if (Array.isArray(value) && value.every(each => each === null || isScalar(each))) return value
+  throw new Error(`[metakit/sql] a lowering bound ${String(value)}, which no SQL parameter holds`)
 }
 
 /** How a path under the row becomes SQL for its column; the default quotes its segments joined by `_`. */
@@ -49,15 +74,15 @@ export const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""
 export const defaultColumn: ColumnName = segments => quoteIdent(segments.join('_'))
 
 /** Renders pieces as text. One per statement: its parameters number in the order written. */
-export const renderer = (options: {
-  readonly dialect: SqlDialect
+export const renderer = <D extends SqlDialect>(options: {
+  readonly dialect: D
   readonly column: ColumnName
   readonly inline: boolean
   readonly foreign?: ForeignLowerings | undefined
   readonly table?: string | undefined
   readonly relations?: RelationTables | undefined
 }) => {
-  const params: Array<unknown> = []
+  const params: Array<SqlParam<D>> = []
   let aliasCount = 0
   const column = columnNames(options.column)
   const foreign = options.foreign ?? lowerings()
@@ -73,7 +98,8 @@ export const renderer = (options: {
         Column: ({ segments }) => column(segments),
         Value: ({ value, cast }) => {
           if (options.inline) return inlineLiteral(value)
-          params.push(bound(value, options.dialect))
+          // cast: `bound` gives SQLite a number or text for every value `asParam` takes.
+          params.push(asParam(bound(value, options.dialect)) as SqlParam<D>)
           if (listParameter(value, options.dialect)) return Result.succeed('json(?)')
           const [before, after] = parameterCast(value, cast, options.dialect)
           const placeholder = options.dialect === 'postgres' ? `$${params.length}` : '?'

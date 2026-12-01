@@ -104,7 +104,7 @@ describe('compiled for SQLite', () => {
 
     it.each(cases)('runs %s and agrees with evaluation', (_name, state, amount, used) => {
       const written = Result.getOrThrow(toUpdateLowered(state.id, amount))
-      db.prepare(written.text).run(...written.params.map(bindable))
+      db.prepare(written.text).run(...written.params)
       const row = db
         .prepare('SELECT "api_used", "storage_used" FROM accounts WHERE "id" = ?')
         .get(state.id)
@@ -113,8 +113,3 @@ describe('compiled for SQLite', () => {
     })
   })
 })
-
-const bindable = (value: unknown): string | number | null => {
-  if (value === null || typeof value === 'string' || typeof value === 'number') return value
-  throw new Error(`a parameter SQLite does not bind: ${String(value)}`)
-}

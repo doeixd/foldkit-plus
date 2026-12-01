@@ -14,7 +14,7 @@
  * - The semantic index reports the prover's refusal, a missing lowering and
  *   the refused write, as `Sql.toUpdate` gives it.
  */
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -54,12 +54,7 @@ const cases = [
 
 const columns = `"sku" TEXT PRIMARY KEY, "onHand" INTEGER NOT NULL, "reserved" INTEGER NOT NULL, "pack" INTEGER NOT NULL`
 
-const bindable = (value: unknown): SQLInputValue => {
-  if (value === null || typeof value === 'string' || typeof value === 'number') return value
-  throw new Error(`a parameter SQLite does not bind: ${String(value)}`)
-}
-
-const update = (dialect: 'sqlite' | 'postgres', sku: string, qty: number) =>
+const update = <D extends 'sqlite' | 'postgres'>(dialect: D, sku: string, qty: number) =>
   Sql.toUpdate(
     'items',
     Reserve,
@@ -119,7 +114,7 @@ describe('stock: SQL agrees with evaluation', () => {
 
   it.each(cases)('%s, on SQLite', (_name, row, qty, reserved) => {
     const written = Result.getOrThrow(update('sqlite', row.sku, qty))
-    lite.prepare(written.text).run(...written.params.map(bindable))
+    lite.prepare(written.text).run(...written.params)
     const after = lite.prepare('SELECT "reserved" FROM items WHERE "sku" = ?').get(row.sku)
     expect(after?.['reserved']).toBe(reserved ?? row.reserved)
   })
