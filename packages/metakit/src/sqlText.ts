@@ -74,10 +74,10 @@ export const renderer = (options: {
         Value: ({ value, cast }) => {
           if (options.inline) return inlineLiteral(value)
           params.push(bound(value, options.dialect))
-          if (options.dialect === 'postgres') {
-            return Result.succeed(`$${params.length}${parameterCast(value, cast, options.dialect)}`)
-          }
-          return Result.succeed(listParameter(value, options.dialect) ? 'json(?)' : '?')
+          if (listParameter(value, options.dialect)) return Result.succeed('json(?)')
+          const [before, after] = parameterCast(value, cast, options.dialect)
+          const placeholder = options.dialect === 'postgres' ? `$${params.length}` : '?'
+          return Result.succeed(`${before}${placeholder}${after}`)
         },
         // Each argument is rendered where the lowering writes it: SQLite's `?` binds in text order.
         Foreign: ({ op, args }) =>

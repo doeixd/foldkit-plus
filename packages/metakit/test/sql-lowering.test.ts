@@ -50,9 +50,10 @@ describe('a guarded UPDATE', () => {
         { dialect: 'sqlite', whereId: { field: state => state.id, value: 'u1' } },
       ),
     )
-    // The write is lowered as its test of refusal, in the guard, covers it.
+    // The write is lowered as its test of refusal, in the guard, covers it; an integer
+    // input is cast, as SQLite's drivers bind every number as REAL.
     expect(update.text).toBe(
-      'UPDATE "acc" SET "balance" = ("balance" - ?) WHERE "id" = ? AND (? <= "balance") AND NOT COALESCE((COALESCE(((("balance" - ?) NOT BETWEEN -9007199254740991 AND 9007199254740991)), FALSE)), FALSE)',
+      'UPDATE "acc" SET "balance" = ("balance" - CAST(? AS INTEGER)) WHERE "id" = ? AND (CAST(? AS INTEGER) <= "balance") AND NOT COALESCE((COALESCE(((("balance" - CAST(? AS INTEGER)) NOT BETWEEN -9007199254740991 AND 9007199254740991)), FALSE)), FALSE)',
     )
     expect(update.params).toEqual([30, 'u1', 30, 30])
     db.prepare(update.text).run(...(update.params as Array<SQLInputValue>))

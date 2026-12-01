@@ -74,17 +74,26 @@ const postgresType = (value: unknown, cast: ParameterCast): Option.Option<string
 }
 
 /**
- * The cast a bound parameter is written with where `cast` is set (nothing beside
- * it types it), from its value's kind; SQLite needs none.
+ * The text written before and after a bound parameter where `cast` is set:
+ * on Postgres, its type from its value's kind (nothing beside it types it);
+ * on SQLite, `INTEGER` around an integer operand, as SQLite's drivers bind
+ * every number as `REAL` and integer arithmetic over it turns floating point
+ * (`2 / ?` with 9007199254740991 is 2.2e-16, not 0).
  */
 export const parameterCast = (
   value: unknown,
   cast: ParameterCast | undefined,
   dialect: SqlDialect,
-): string =>
-  dialect === 'postgres' && cast !== undefined
-    ? Option.match(postgresType(value, cast), { onNone: () => '', onSome: type => `::${type}` })
-    : ''
+): readonly [before: string, after: string] => {
+  if (cast === undefined) return ['', '']
+  if (dialect === 'sqlite') {
+    return cast === 'operand' && Number.isInteger(value) ? ['CAST(', ' AS INTEGER)'] : ['', '']
+  }
+  return Option.match(postgresType(value, cast), {
+    onNone: () => ['', ''] as const,
+    onSome: type => ['', `::${type}`] as const,
+  })
+}
 
 /**
  * The value a driver binds: SQLite has no boolean, and its drivers refuse one,

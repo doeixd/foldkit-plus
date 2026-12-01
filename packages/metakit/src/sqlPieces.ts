@@ -59,7 +59,9 @@ export const isRelatedFold = (fold: Node.RowsFold): fold is RelatedFold => relat
 /**
  * How a parameter's cast types an integer on Postgres:
  * - `'operand'`: an operand of SQL's own operators, cast `bigint`, so
- *   arithmetic over literals keeps 64 bits.
+ *   arithmetic over literals keeps 64 bits and a literal past 32 bits meets an
+ *   `INTEGER` column; on SQLite cast `INTEGER`, as its drivers bind a number
+ *   as `REAL`.
  * - `'argument'`: a literal argument of a custom operation's lowering, cast
  *   `integer` while it fits 32 bits, which every function taking an integer
  *   resolves (`left(text, integer)` has no `bigint` form) and which Postgres
@@ -121,8 +123,10 @@ const castValues = (sql: Sql): Sql =>
  */
 export const markArgument = (sql: Sql): Sql =>
   sql.map(piece =>
-    SqlPiece.$is('Value')(piece) && !Array.isArray(piece.value)
-      ? SqlPiece.Value({ value: piece.value, cast: 'argument' })
+    SqlPiece.$is('Value')(piece)
+      ? Array.isArray(piece.value)
+        ? SqlPiece.Value({ value: piece.value })
+        : SqlPiece.Value({ value: piece.value, cast: 'argument' })
       : piece,
   )
 
@@ -158,12 +162,23 @@ const unheld = (value: unknown): Option.Option<string> => {
   return Option.some(`a literal of type ${typeof value} is not a value a column holds`)
 }
 
+/** Text is left to take the type of what it meets (a column of an enum type, say); other values are cast. */
+const castByValue = (value: unknown): boolean =>
+  typeof value === 'number' ||
+  typeof value === 'boolean' ||
+  (Array.isArray(value) && value.every(each => each === null || typeof each !== 'string'))
+
 /**
  * A constant: a scalar, or a list of scalars and nulls. Postgres refuses a
  * NUL in text, and neither dialect stores NaN or an infinity as JavaScript
  * compares them, nor a number past ±(2^53−1) as a double holds it, so those
  * are refused here, for a bound parameter as for an inlined literal, and so is
  * a refusal and any other value no column holds.
+ *
+ * A number, a boolean, or a list of them is cast (`'operand'`), as evaluation
+ * reads it: Postgres types a bare parameter by what it meets (`integer` beside
+ * an `INTEGER` column, which a wider literal overflows, and `text` alone in a
+ * `SELECT` list), and SQLite's drivers bind every number as `REAL`.
  */
 export const literal = (value: unknown): Lowered => {
   if (value === null || value === undefined) return Result.succeed(q`NULL`)
@@ -172,7 +187,12 @@ export const literal = (value: unknown): Lowered => {
     : unheld(value)
   if (Option.isSome(why)) return unsupported(why.value)
   const plain = Array.isArray(value) ? value.map(item => (Object.is(item, -0) ? 0 : item)) : value
-  return Result.succeed([SqlPiece.Value({ value: Object.is(plain, -0) ? 0 : plain })])
+  const constant = Object.is(plain, -0) ? 0 : plain
+  return Result.succeed([
+    castByValue(constant)
+      ? SqlPiece.Value({ value: constant, cast: 'operand' })
+      : SqlPiece.Value({ value: constant }),
+  ])
 }
 
 /**

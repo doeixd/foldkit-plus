@@ -130,15 +130,17 @@ const renderer = (
         Text: ({ text }): Result.Result<SQLChunk, SqlUnsupportedError> =>
           Result.succeed(sql.raw(text)),
         Column: ({ segments }) => Result.map(column(segments), name => columns[name]!),
-        Value: ({ value, cast }) =>
-          options.inline
-            ? Result.map(inlineLiteral(value), text => sql.raw(text))
-            : Result.succeed(
-                listParameter(value, options.dialect)
-                  ? sql`json(${bound(value, options.dialect)})`
-                  : // `sql.param`: Drizzle spreads a bare array into a parenthesized list.
-                    sql`${sql.param(bound(value, options.dialect))}${sql.raw(parameterCast(value, cast, options.dialect))}`,
-              ),
+        Value: ({ value, cast }) => {
+          if (options.inline) return Result.map(inlineLiteral(value), text => sql.raw(text))
+          if (listParameter(value, options.dialect)) {
+            return Result.succeed(sql`json(${bound(value, options.dialect)})`)
+          }
+          const [before, after] = parameterCast(value, cast, options.dialect)
+          // `sql.param`: Drizzle spreads a bare array into a parenthesized list.
+          return Result.succeed(
+            sql`${sql.raw(before)}${sql.param(bound(value, options.dialect))}${sql.raw(after)}`,
+          )
+        },
         Foreign: ({ op, args }) =>
           foreign.renderCall(
             options.dialect,

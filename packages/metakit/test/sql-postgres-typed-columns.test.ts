@@ -72,13 +72,16 @@ describe('Postgres parameters beside a column', () => {
     expect(found.rows).toEqual([{ id: '00000000-0000-4000-8000-000000000001' }])
   })
 
-  it('casts the parameters of a call over literals alone, and no other', async () => {
-    const alone = Result.getOrThrow(Sql.toWhere(Null.isNull(Expr.lit(1))))
-    expect(alone.text).toContain('$1::bigint')
+  // A number or boolean is cast wherever it is (#709); text only where no column types it.
+  it('casts the text of a call over literals alone, and not text beside a column', async () => {
+    const alone = Result.getOrThrow(Sql.toWhere(Null.isNull(Expr.lit('x'))))
+    expect(alone.text).toContain('$1::text')
     expect((await pg.query(`SELECT ${alone.text} AS v`, [...alone.params])).rows).toEqual([
       { v: false },
     ])
-    const beside = Result.getOrThrow(Sql.toWhere(Eq.is(row.n, 1), { rowPrefix: Path.root() }))
+    const beside = Result.getOrThrow(
+      Sql.toWhere(Eq.is(row.mood, 'happy'), { rowPrefix: Path.root() }),
+    )
     expect(beside.text).not.toContain('::')
   })
 })

@@ -168,8 +168,11 @@ describe('an UPDATE leaves the row of a refused step as it was', () => {
     })
     expect(Result.getOrThrow(Sql.toUpdate('rows', Copy, {}, { dialect }))).toEqual(
       dialect === 'postgres'
-        ? { text: 'UPDATE "rows" SET "r" = "a", "b" = $1 WHERE $2', params: [7, true] }
-        : { text: 'UPDATE "rows" SET "r" = "a", "b" = ? WHERE ?', params: [7, 1] },
+        ? {
+            text: 'UPDATE "rows" SET "r" = "a", "b" = $1::bigint WHERE $2::boolean',
+            params: [7, true],
+          }
+        : { text: 'UPDATE "rows" SET "r" = "a", "b" = CAST(? AS INTEGER) WHERE ?', params: [7, 1] },
     )
   })
 })
