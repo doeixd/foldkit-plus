@@ -99,7 +99,8 @@ const ceilings: Record<string, number> = {
   // 47,280 on 2026-12-01: 7a0351818's total claim read under a policy and its refusal's advice (#717).
   // 47,410 on 2026-12-01: the negated-literal product fix (a constant integer expression is
   // an operand of integer arithmetic, row 79).
-  './aggregates/sql': 47500,
+  // 47,564 by CI at f7e7c61eb: 9808972e8 and 1078757d2, arr.at and arr.with in the lowering (#727, #728).
+  './aggregates/sql': 48100,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -140,7 +141,8 @@ const ceilings: Record<string, number> = {
   // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
   // 44,708 on 2026-12-01: 7a0351818's total claim in the SQL lowering it reads (#717).
-  './graph/readiness': 44800,
+  // 44,986 by CI at f7e7c61eb: 9808972e8 and 1078757d2, arr.at and arr.with (#727, #728).
+  './graph/readiness': 45600,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
