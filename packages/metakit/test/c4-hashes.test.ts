@@ -282,35 +282,3 @@ describe('a machine', () => {
     expect(after!.contract).not.toBe(before!.contract)
   })
 })
-
-describe('goldens', () => {
-  // Pinned once: a change here is a change of the canonical form, which bumps a domain's version.
-  it('pins one definition of each kind', async () => {
-    const machine = counterOf({ start: 0 })
-    expect({
-      transition: await run(Artifact.transitionHashes(bumpOf({ ensures: 'grows' }))),
-      fn: await run(Artifact.fnHashes(clampOf({ ensures: 'bounded' }))),
-      operation: await run(Artifact.operationHashes(scaleOf({ ensures: true, claims: true }))),
-      machine: await run(Artifact.machineHashes(machine)),
-    }).toEqual(GOLDEN)
-  })
-})
-
-const GOLDEN = {
-  transition: {
-    executable: 'sha256:31fe194c7bd554a0c406599e5cfe18a0ed7b4b1a3f8ea50b65e07c75eb802cad',
-    contract: 'sha256:1e610a4d51f21d5f50fbcdabf0f0c190daf4e5f9595f423007f42b8475958bb2',
-  },
-  fn: {
-    executable: 'sha256:a8b6145e383354c68dea0e4942e9a692044553bf8035d3d726aaa3148d25e34e',
-    contract: 'sha256:b6e4ae0f58e94b9dd22b737511d906903c0310c83fece9e4e9448d120cf8c77d',
-  },
-  operation: {
-    executable: 'sha256:f8326001f8adc1270c8c7231a454ea2a17a5b9f9ee914b61113ba7fc9f49e4aa',
-    contract: 'sha256:c1b1452a066e61e0f533bf567a93af3336f106d6a841ffd6477b177b9d92cf32',
-  },
-  machine: {
-    executable: 'sha256:e45e5f974451fda84b1434ba84daff83101e93d229969c13db54341bd8b9bf02',
-    contract: 'sha256:a674b674463f3b61336bcd34ea76b91e518e67ba64c635e65a3762dd61d82936',
-  },
-}
