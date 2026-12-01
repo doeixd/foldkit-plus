@@ -125,7 +125,8 @@ describe('policy conformance, Tier 3', () => {
     // The sweep shows something only where the checker answered and `From` allowed something.
     expect(trues).toBeGreaterThan(count / 10)
     expect(allowing).toBeGreaterThan(trues / 2)
-  })
+    // 2,000 policies with row 78's shapes take about 6 s alone, past Vitest's 5 s default.
+  }, 60_000)
 
   it(`holds each False of Policy.checkConsistent to evaluation (seed ${seed}, ${count} policies)`, () => {
     const failures: Array<string> = []
@@ -148,7 +149,7 @@ describe('policy conformance, Tier 3', () => {
     expect(declines.over(consistentDeclines), show(declines.counts())).toEqual([])
     expect(deads).toBeGreaterThan(count / 10)
     expect(envs).toBeGreaterThan(deads * 20)
-  })
+  }, 60_000)
 })
 
 describe('policy conformance, Z3', () => {
