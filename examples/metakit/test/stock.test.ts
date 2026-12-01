@@ -9,7 +9,7 @@
  * - SQL calls it only with a lowering for the dialect, and writes its result
  *   into a column only where a rewrite policy reads a `total` claim, which
  *   `roundUp` does not declare (a foreign call may refuse, which SQL reads as NULL).
- * - The checker reads a guard that calls it as an unknown term, without saying so (#720).
+ * - The checker reads a guard that calls it as an unknown term, and says so.
  * - The prover leaves a transition that calls it undecided.
  * - The semantic index reports the prover's refusal, a missing lowering and
  *   the refused write, as `Sql.toUpdate` gives it.
@@ -212,8 +212,11 @@ describe('stock: the checker and the prover', () => {
     )
   })
 
-  it('does not support it in the checker, which names the operation only where the write holds it', () => {
-    expect(Verdict.isUnknown(Abstract.checkTransition(Item, Reserve))).toBe(true)
+  it('does not support it in the checker, which names the operation', () => {
+    const reserve = Abstract.checkTransition(Item, Reserve)
+    expect(Verdict.isUnknown(reserve) ? reserve.reason : '').toContain(
+      'the guard calls the custom operation "stock.roundUp@1"',
+    )
     const packs = Abstract.checkTransition(Item, ReservePacks)
     expect(Verdict.isUnknown(packs) ? packs.reason : '').toContain(
       'stock.roundUp(input.qty, state.pack)',

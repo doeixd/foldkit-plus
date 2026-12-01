@@ -270,6 +270,62 @@ export const resultFit = (
 }
 
 /**
+ * Each custom operation `guard` calls whose claims the reader may not read
+ * (`RewritePolicy.applies` of its `monotone` claim, the one the checker
+ * reads): to the checker such a call is a term it knows nothing of, so a
+ * bound the guard puts through it does not reach the goal.
+ */
+const unreadCalls = (guard: Node.Node, options: Expr.ReaderOptions | undefined) => {
+  const names = new Set<string>()
+  const seen = new Set<Node.Node>()
+  const visit = (node: Node.Node): void => {
+    if (seen.has(node)) return
+    seen.add(node)
+    Node.$match(node, {
+      Lit: () => {},
+      Path: () => {},
+      Opaque: () => {},
+      Rows: rows => Node.rowsBody(rows).forEach(visit),
+      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
+      Match: ({ on, cases, otherwise }) =>
+        [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].forEach(visit),
+      Call: ({ op, args }) => {
+        if (
+          Node.isForeign(op) &&
+          !Expr.RewritePolicy.applies(options?.rewritePolicy, op, 'monotone', options?.foreign)
+        ) {
+          names.add(Node.foreignName(op))
+        }
+        args.forEach(visit)
+      },
+    })
+  }
+  visit(guard)
+  return [...names]
+}
+
+/**
+ * An `Unknown` that names each custom operation the guard calls and the
+ * checker cannot read, since that call is a likely reason no bound reached
+ * the goal: the prover names its operation, and a reader choosing between
+ * them should see it here too.
+ */
+const namingUnreadGuardCalls = (
+  verdict: Verdict.Verdict<never>,
+  guard: Node.Node,
+  options: Expr.ReaderOptions | undefined,
+): Verdict.Verdict<never> => {
+  if (!Verdict.isUnknown(verdict)) return verdict
+  const names = unreadCalls(guard, options)
+  if (names.length === 0) return verdict
+  const listed = names.map(name => `"${name}"`).join(', ')
+  return Verdict.Unknown(
+    `${verdict.reason}; the guard calls the custom operation${names.length > 1 ? 's' : ''} ${listed}, which the checker reads as a term it knows nothing of`,
+    verdict.obligation,
+  )
+}
+
+/**
  * The verdict of `checkTransition`, with each fact of the state Schema it
  * could not show (a check it cannot read on what a write changes, a union
  * member, a finite number): none where it is `True`. The prover reads a
@@ -298,7 +354,10 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   const done = (verdict: Verdict.Verdict<never>) => {
     const [gap] = state.gaps
     return {
-      verdict: gap !== undefined && Verdict.isUnknown(verdict) ? gap : verdict,
+      verdict:
+        gap !== undefined && Verdict.isUnknown(verdict)
+          ? gap
+          : namingUnreadGuardCalls(verdict, transition.when.node, options),
       gaps: state.gaps,
       refused,
     }
