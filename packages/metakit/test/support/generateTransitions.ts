@@ -10,8 +10,9 @@
  * Beside them, row 78's shapes: a key holding a dot beside the field `q` of
  * `p`, Schemas past the safe range, text holding a control character,
  * constants a field's rule refuses, conditions that are null with such
- * constants in both branches, and null written onto the optional key `o`
- * where the state may hold it. Each generated transition and machine names
+ * constants in both branches, null written onto the optional key `o` where
+ * the state may hold it, and `r` copied whole from `r2` where `r`'s `lo` is
+ * 0 or 1 and `r2`'s Schema is another. Each generated transition and machine names
  * the shapes it drew.
  */
 import {
@@ -23,6 +24,7 @@ import {
   Null,
   Num,
   Ord,
+  Path,
   Sets,
   Str,
   Time,
@@ -131,6 +133,7 @@ const rangeSchemas: ReadonlyArray<Choice<Range>> = [
   choice('Struct(Int, Int)', IntRange),
   choice('Struct(Int, Int) ordered', IntRange.check(Ordered)),
   choice('Struct(Int 0..10, Int 0..10)', Schema.Struct({ lo: Small, hi: Small })),
+  choice<Range>('Struct(Literals(0, 1), Int)', shapes.structCopy.target),
 ]
 
 const optionalSchemas: ReadonlyArray<Choice<number>> = [
@@ -548,6 +551,23 @@ const markBrokenRules = (
   }
 }
 
+/** Marks `r` written whole from `r2` where `r`'s fields check what `r2`'s do not. */
+const markStructCopy = (
+  chosen: StateSchemas,
+  transition: Transition.Transition<State, Input, never, NoSupplied>,
+): void => {
+  const copied = transition.writes.some(
+    ({ target, value }) =>
+      Path.format(target) === 'r' &&
+      Node.$is('Path')(value.node) &&
+      Path.format(value.node.segments) === 'state.r2',
+  )
+  mark(
+    shapes.structCopy,
+    copied && chosen.r.schema === shapes.structCopy.target && chosen.r2.schema !== chosen.r.schema,
+  )
+}
+
 const drawSchemas = ({ random, pick }: Random): StateSchemas => {
   const past = random() < 0.1
   const x = pick(past ? pastSafeSchemas : numberSchemas)
@@ -680,6 +700,7 @@ export const generateTransitions = (
       apply: $ => written.map(target => writes(random, $, target, depth)),
     })
     markBrokenRules(chosen, transition)
+    markStructCopy(chosen, transition)
     const label = [
       `#${index}`,
       `state { ${describeSchemas(chosen)} }`,
@@ -815,6 +836,7 @@ export const generateMachines = (
         apply: $ => written.map(target => writes(random, $, target, depth)),
       })
       markBrokenRules(chosen, transition)
+      markStructCopy(chosen, transition)
       return { tag: `a${n}`, transition, inputSchema, inputs: inputsOf(inputSchema) }
     })
     const states = statesOf(random, chosen, stateSchema, 20)
@@ -935,6 +957,7 @@ type ShapeFnParams = {
   readonly grid: Schema.Codec<Grid>
   readonly xs: Schema.Codec<ReadonlyArray<string> | null>
   readonly [dotted]: Schema.Codec<number>
+  readonly w: Schema.Codec<Range>
 }
 type ShapeFnValues = Fn.ParamValues<ShapeFnParams>
 
@@ -957,12 +980,13 @@ const Texts = Schema.NullOr(Schema.Array(Schema.String))
 
 /**
  * `count` functions drawn by `seed` over a number `a`, a nullable `n`, a text
- * `t`, a list of lists, a nullable list of texts and the key `"p.q"`, each
- * body built round one of row 78's shapes: the delimiter key, a control
+ * `t`, a list of lists, a nullable list of texts, the key `"p.q"` and a
+ * record `w`, each body built round one of row 78's shapes: the delimiter key, a control
  * character, a branch past the safe range under a null condition, a constant
  * the result Schema may refuse, a month step from a day at the calendar's
- * ends, a count of a list of lists, and an element holding a NUL put into a
- * list that may be null. One `a` in ten has a Schema past the safe range.
+ * ends, a count of a list of lists, an element holding a NUL put into a
+ * list that may be null, and a record `w` returned whole as one whose fields
+ * check more. One `a` in ten has a Schema past the safe range.
  */
 export const generateShapeFns = (seed: number, count: number): ReadonlyArray<GeneratedShapeFn> => {
   const random = randomOf(seed)
@@ -1011,6 +1035,7 @@ export const generateShapeFns = (seed: number, count: number): ReadonlyArray<Gen
         shapes.nullContainer,
         p => Null.coalesce(Arr.count(Sets.include(p.xs, pick(nulElements))), -1),
       ],
+      ['w.lo, of w returned as Struct(Literals(0, 1), Int)', shapes.structCopy, p => p.w.lo],
     ]
     const [bodyLabel, shape, body] = pick(bodies)
     // A constant the result Schema admits draws no rule broken.
@@ -1018,11 +1043,27 @@ export const generateShapeFns = (seed: number, count: number): ReadonlyArray<Gen
     if (shape === shapes.untakenBranch) mark(shapes.pastSafeRange)
     const bound = pick([0, 5, 100])
     const where = random.random() < 0.3
-    const made = Fn.make(
-      { a: a.schema, n: n.schema, t: t.schema, grid: Grid, xs: Texts, [dotted]: keyed.schema },
-      body,
-    )
-    const fn = (where ? made.where(p => Ord.lt(p.a, bound)) : made).returns(result.schema)
+    const params = {
+      a: a.schema,
+      n: n.schema,
+      t: t.schema,
+      grid: Grid,
+      xs: Texts,
+      [dotted]: keyed.schema,
+      w: IntRange,
+    }
+    const made = Fn.make(params, body)
+    const scoped = where ? made.where(p => Ord.lt(p.a, bound)) : made
+    // `map` keeps a mapped function's result Schema as an obligation: here, of w returned whole.
+    const copy = Fn.make(params, p => p.w)
+    const copied: Schema.Codec<Range> = shapes.structCopy.target
+    const fn =
+      shape === shapes.structCopy
+        ? Fn.map(
+            (where ? copy.where(p => Ord.lt(p.a, bound)) : copy).returns(copied),
+            (_, p) => p.w.lo,
+          ).returns(result.schema)
+        : scoped.returns(result.schema)
     const label = [
       `#${index}`,
       `a: ${a.label}, n: ${n.label}, t: ${t.label}, "${dotted}": ${keyed.label}`,
@@ -1037,6 +1078,7 @@ export const generateShapeFns = (seed: number, count: number): ReadonlyArray<Gen
       grid: [...grids, [[1, 2, 3]]],
       xs: [null, [], ['a'], ['ab', 'a\u0000b']],
       [dotted]: admitted(keyed.schema, awkwardNumbers),
+      w: admitted(IntRange, ranges),
     }
     const draw = (): ShapeFnValues => ({
       a: pick(pools.a),
@@ -1045,8 +1087,9 @@ export const generateShapeFns = (seed: number, count: number): ReadonlyArray<Gen
       grid: pick(pools.grid),
       xs: pick(pools.xs),
       [dotted]: pick(pools[dotted]),
+      w: pick(pools.w),
     })
-    const keys = ['a', 'n', 't', 'grid', 'xs', dotted] as const
+    const keys = ['a', 'n', 't', 'grid', 'xs', dotted, 'w'] as const
     const runs = keys.flatMap(key =>
       pools[key].map((value): ShapeFnValues => ({ ...draw(), [key]: value })),
     )

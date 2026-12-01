@@ -467,4 +467,38 @@ export default [
     ],
     tests: [test('reader-agreement')],
   },
+  {
+    name: 'the transition sweep draws no whole record copied into one that checks more',
+    edits: [
+      {
+        file: './support/generateTransitions.ts',
+        find: "  choice<Range>('Struct(Literals(0, 1), Int)', shapes.structCopy.target),\n",
+        replace: '',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
+  {
+    name: "Prove.fn's shape sweep returns no record whole as one that checks more",
+    edits: [
+      {
+        file: './support/generateTransitions.ts',
+        find: "      ['w.lo, of w returned as Struct(Literals(0, 1), Int)', shapes.structCopy, p => p.w.lo],\n",
+        replace: '',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
+  // Found by the outside review of row 79: `r := s` was proved where `r`'s fields check what `s`'s do not.
+  {
+    name: "the solver asks nothing of a whole record copy's fields (the transition and function sweeps)",
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: "  if (root.sort !== 'struct' || !Node.$is('Path')(value)) return []",
+        replace: '  return []',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
 ]

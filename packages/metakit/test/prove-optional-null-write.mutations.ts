@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '    whereAbsent: () => absent(info.segments),',
+        find: '    whereAbsent: () => call(isNullOp, Node.Path({ segments: info.segments, ast: Option.none() })),',
         replace: '    whereAbsent: () => true,',
       },
     ],
@@ -29,12 +29,13 @@ export default [
     tests,
   },
   {
-    name: 'the prover lets null onto a required key fit wherever a parent may be absent',
+    // The solver assumes a written field's parent holds a value (a step under one that holds none is refused).
+    name: 'the prover lets null onto a required key fit',
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '    refused: () => parentMayBeAbsent && absent(parent),',
-        replace: '    refused: () => parentMayBeAbsent,',
+        find: '    refused: () => false,',
+        replace: '    refused: () => true,',
       },
     ],
     tests,

@@ -275,6 +275,15 @@ export const shapes = {
     label: 'a list known in part: elements missing a key their Schema declares',
     values: [[], [{ n: 1 }], [{ n: 1, m: 2 }, { n: -7 }]],
   },
+  /**
+   * A record written whole from another whose fields it checks more: no rule
+   * reads a literal set held in a record's field, so a reader must ask each
+   * field what the source's holds.
+   */
+  structCopy: {
+    label: "a whole record copied into a record whose fields check what the source's don't",
+    target: Schema.Struct({ lo: Schema.Literals([0, 1]), hi: Schema.Int }),
+  },
 } as const
 
 /** One of the `shapes`. */

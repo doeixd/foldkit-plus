@@ -91,6 +91,17 @@ const unreplayed = <S, I>(
  * - `budget`: the solver's time ran out. It is not counted (row 80): it moves
  *   with the machine. On seed 20261130 `Prove.fn` gave 1, and one run one
  *   fewer `unnamed`, a goal near its time budget.
+ * - `opaque`: the prover's counterexample reads a term the solver holds
+ *   opaque (text concatenated from a control character), so it cannot replay.
+ *
+ * Row 78's `structCopy` gives `r` a fourth Schema, whose `lo` is 0 or 1, so
+ * `r` and `r2` and the states drawn after them move (the fix it found,
+ * 1072b688c, moved no count on the old draws); re-measured on Node 22 and
+ * 26, the higher held: seed 20261130 from 745 and 152 (prover 77 and 9) to
+ * 674 and 171 (prover 68, 7 and 1 `opaque`; Node 22 gave 6 `unnamed`), and
+ * seed 20261214 from 92 and 42 (prover 40 and 8) to 87 and 49 (prover 39, 7
+ * and 1 `opaque`). The new `unnamed` are writes into `r.lo` the checker's
+ * intervals cannot show is 0 or 1, and counterexamples that do not replay.
  *
  * Writing null onto `o` at depth 2 (row 78's `nullOntoHeldKey`) breaks more
  * steps, re-measured the same on Node 22 and 26: the checker leaves a null
@@ -100,11 +111,11 @@ const unreplayed = <S, I>(
  * and 7); the prover's new `unnamed` are counterexamples that break a filter.
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
-const checkerDeclines = { unsupported: 745, unnamed: 152 }
-const proverDeclines = { ...notTime, unsupported: 77, unnamed: 9 }
+const checkerDeclines = { unsupported: 674, unnamed: 171 }
+const proverDeclines = { ...notTime, unsupported: 68, unnamed: 7, opaque: 1 }
 const proverBehindChecker = { ...notTime }
-const constantCheckerDeclines = { unsupported: 92, unnamed: 42 }
-const constantProverDeclines = { ...notTime, unsupported: 40, unnamed: 8 }
+const constantCheckerDeclines = { unsupported: 87, unnamed: 49 }
+const constantProverDeclines = { ...notTime, unsupported: 39, unnamed: 7, opaque: 1 }
 const constantProverBehindChecker = { ...notTime }
 const fnDeclines = { ...notTime, unsupported: 53, unnamed: 3 }
 const constantFnDeclines = { ...notTime, unsupported: 14, unnamed: 7 }
@@ -136,6 +147,7 @@ const transitionShapes: ReadonlyArray<Shape> = [
   shapes.untakenBranch,
   shapes.schemaRule,
   shapes.nullOntoHeldKey,
+  shapes.structCopy,
 ]
 
 /**
@@ -371,23 +383,42 @@ const fnCases = <P extends Fn.ParamSchemas>(
   admitsOf: (fn: Fn.Fn<P, number>) => (params: unknown) => params is Fn.ParamValues<P>,
 ): ReadonlyArray<FnCase<P>> => sweep.map(g => ({ ...g, admits: admitsOf(g.fn) }))
 
-/** Each admitted run of `g` the `where` takes whose result is refused or breaks the result Schema. */
+/**
+ * Each admitted run of `g` the `where` takes whose result is refused or breaks
+ * the result Schema, or whose obligation breaks its own.
+ */
 const brokenCalls = <P extends Fn.ParamSchemas>(g: FnCase<P>): ReadonlyArray<string> => {
   const accepts = Option.match(g.fn.returnSchema, {
     onNone: () => () => true,
     onSome: schema => Schema.is(schema),
   })
   return g.runs.flatMap(params => {
-    const taken = g.fn.whereClauses.every(where =>
-      Result.match(Expr.evalResult(where, params), {
-        onSuccess: holds => holds === true,
+    const holds = (node: Expr.Expr<Fn.ParamValues<P>, boolean | null>) =>
+      Result.match(Expr.evalResult(node, params), {
+        onSuccess: value => value === true,
         onFailure: () => false,
-      }),
+      })
+    if (!g.fn.whereClauses.every(holds)) return []
+    // An obligation `Fn.map` kept: the mapped function's result, checked against its Schema.
+    const obligations = g.fn.obligations.flatMap(({ label, expr, schema, when }) =>
+      Option.match(
+        Option.filter(schema, () => Option.match(when, { onNone: () => true, onSome: holds })),
+        {
+          onNone: () => [],
+          onSome: each =>
+            Result.match(Expr.evalResult(expr, params), {
+              onSuccess: value =>
+                Schema.is(each)(value) ? [] : [`with ${show(params)} ${label} is ${show(value)}`],
+              onFailure: () => [],
+            }),
+        },
+      ),
     )
-    if (!taken) return []
     return Result.match(Expr.evalResult(g.fn.body, params), {
-      onSuccess: result =>
-        accepts(result) ? [] : [`with ${show(params)} it gives ${show(result)}`],
+      onSuccess: result => [
+        ...obligations,
+        ...(accepts(result) ? [] : [`with ${show(params)} it gives ${show(result)}`]),
+      ],
       onFailure: refusal => [`with ${show(params)} it refuses: ${refusal.reason}`],
     })
   })
@@ -446,14 +477,17 @@ const fnShapes = [
   shapes.nullContainer,
   shapes.untakenBranch,
   shapes.schemaRule,
+  shapes.structCopy,
 ]
 /**
  * Row 80's ceiling for them, measured on 2026-11-30, the same on Node 22 and
  * 26. The kinds are those of `fnDeclines`, and `refused`: the body may refuse
  * (a month step past the calendar, a NUL put into a list) and the solver does
- * not say where.
+ * not say where. The parameter `w` and the body returning it whole (row 78's
+ * `structCopy`) move the functions drawn, from 3, 52 and 2 to 6, 50 and 5,
+ * on Node 22 and 26 (the fix it found, 1072b688c, moved none on the old draws).
  */
-const shapeFnDeclines = { ...notTime, refused: 3, unsupported: 52, unnamed: 2 }
+const shapeFnDeclines = { ...notTime, refused: 6, unsupported: 50, unnamed: 5 }
 
 describe('function conformance', () => {
   it(`holds each True and witnessed False of Prove.fn to the call (seed ${seed}, ${fns} functions)`, async () => {

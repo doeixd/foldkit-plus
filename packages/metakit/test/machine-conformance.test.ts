@@ -38,6 +38,7 @@ const machineShapes: ReadonlyArray<Shape> = [
   shapes.pastSafeRange,
   shapes.untakenBranch,
   shapes.schemaRule,
+  shapes.structCopy,
 ]
 
 /** Whether `arm` leaves a state the Schema refuses from some sampled state with some sampled input. */
@@ -169,17 +170,23 @@ const constantCount = 60
  * solver does not lower. `unnamed`: a field that may hold NaN, or a
  * counterexample that does not replay (most break a filter the solver does
  * not read); which one Z3 gives can change between asks and between Nodes
- * (Node 26 gives 9 and 14, Node 22 10 and 13; each ceiling is the higher).
+ * (each ceiling is the higher of the two).
  * Since a computed write into a union is checked against its members, four
  * constant-sweep arms once `unsupported` at the union reach the solver, which
  * gives a counterexample on a check it does not read (`isMultipleOf`, a
  * filter, a union of texts): they moved to `unnamed`, still undecided.
  * `budget`, the solver's time, is not counted (row 80): it moves with the
- * machine.
+ * machine. `opaque`: a counterexample that reads a term the solver holds
+ * opaque (text concatenated from a control character), which cannot replay.
+ *
+ * Row 78's `structCopy` gives `r` a fourth Schema (`lo` is 0 or 1), which
+ * moves the machines drawn: re-measured on Node 22 and 26, from 132 and 10
+ * to 140, 13 and 2 `opaque`, and from 48 and 14 to 38, 8 and 1 `opaque`
+ * (Node 22 gave 7 `unnamed`).
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
-const machineDeclines = { ...notTime, unsupported: 132, unnamed: 10 }
-const constantMachineDeclines = { ...notTime, unsupported: 48, unnamed: 14 }
+const machineDeclines = { ...notTime, unsupported: 140, unnamed: 13, opaque: 2 }
+const constantMachineDeclines = { ...notTime, unsupported: 38, unnamed: 8, opaque: 1 }
 
 /** Machines over a day, a count of months, a list of lists and a list that may be null, drawn apart by `daySeed`. */
 const daySeed = 20261304
