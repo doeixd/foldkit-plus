@@ -160,6 +160,8 @@ const SQL_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([
   'arr.include',
   'arr.exclude',
   'arr.move',
+  'arr.at',
+  'arr.with',
   'rec.make',
   'set.union',
   'set.intersect',
@@ -171,6 +173,8 @@ const Z3_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([
   'time.startOfMonth',
   'arr.append',
   'arr.move',
+  'arr.at',
+  'arr.with',
   'rec.make',
 ])
 

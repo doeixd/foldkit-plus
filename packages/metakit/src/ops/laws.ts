@@ -80,6 +80,8 @@ export const opLaws: { readonly [Id in Node.CoreOpId]: OpLaws } = {
   'arr.include': {},
   'arr.exclude': {},
   'arr.move': {},
+  'arr.at': {},
+  'arr.with': {},
   'rec.make': {},
   'set.union': {},
   'set.intersect': {},
@@ -126,6 +128,9 @@ export const nullBesideUnrefused = <T>(
 ): boolean => {
   // A foreign call with no implementation is refused before its null rule.
   if (Node.isForeign(op) || op.nulls !== 'strict') return false
+  // `arr.at` refuses before null an index that is a fraction or past the safe range, which
+  // `cannotRefuse` does not say of a number.
+  if (op.id === 'arr.at') return false
   const known = args.map(view.known)
   if (known.every(Option.isSome)) return false
   const isNull = (index: number): boolean => Option.exists(known[index]!, value => value === null)

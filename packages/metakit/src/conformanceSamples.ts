@@ -67,6 +67,8 @@ export const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> =
   'arr.include': ['items', 'text'],
   'arr.exclude': ['items', 'text'],
   'arr.move': ['items', 'day', 'day', 'day'],
+  'arr.at': ['items', 'number'],
+  'arr.with': ['items', 'number', 'value'],
   // The field list: a list of no fields is the empty record, any other a refusal.
   'rec.make': ['items'],
   'set.union': ['items', 'items'],
@@ -285,6 +287,17 @@ export const shapes = {
    */
   variantReplace: {
     label: "a union's variant written whole, from fields its member may refuse",
+  },
+  /**
+   * A list read or written at an index an expression gives (`Arr.at`,
+   * `Arr.with`, `Transition.setAt`): the first and last element, past the
+   * end, negative, `-0`, a fraction, past the safe range, not finite, null
+   * (#727, #728). A reader must read null where no element is and refuse a
+   * write there, and refuse an index that is no safe integer before null.
+   */
+  computedIndex: {
+    label: 'a list read or written at an index an expression gives, in range or not',
+    values: [0, 2, 3, -1, -0, 0.5, MAX + 1, NaN, Infinity, null],
   },
   /** A struct read as a whole, which a flattened table, keeping a column per field, has no column for. */
   structRead: {

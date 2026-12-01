@@ -491,6 +491,9 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'arr.include': text,
   'arr.exclude': text,
   'arr.move': { _tag: 'Value', unportable: false },
+  // Null past the list's end and refused for a fraction, so its operands' values say neither.
+  'arr.at': { _tag: 'Value', unportable: false, valued: () => false },
+  'arr.with': { _tag: 'Value', unportable: false },
   'rec.make': { _tag: 'Value', unportable: false },
   'set.union': text,
   'set.intersect': text,

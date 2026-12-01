@@ -1,6 +1,7 @@
 import { Data, Option } from 'effect'
 import * as Node from './node.js'
 import { appendOp, excludeOp, includeOp, moveOp } from './ops/arr.js'
+import { withOp } from './ops/arrIndex.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
 import { addOp } from './ops/num.js'
@@ -32,6 +33,7 @@ export type Way = Data.TaggedEnum<{
   exclude: { readonly value: Node.Node }
   move: { readonly key: string; readonly value: Node.Node; readonly toIndex: Node.Node }
   replace: { readonly fields: ReadonlyArray<readonly [string, Node.Node]> }
+  setAt: { readonly index: Node.Node; readonly value: Node.Node }
 }>
 
 export const Way = /* @__PURE__ */ Data.taggedEnum<Way>()
@@ -141,6 +143,7 @@ const recognise = ({ target, value }: Write): Way => {
     if (op === appendOp) {
       return namesFieldTwice(args) ? Way.set() : Way.append({ element: appendParts(args) })
     }
+    if (op === withOp && args.length === 3) return Way.setAt({ index: args[1]!, value: args[2]! })
     if (op === moveOp && args.length === 4) {
       const key = args[1]!
       if (Node.$is('Lit')(key) && typeof key.value === 'string')

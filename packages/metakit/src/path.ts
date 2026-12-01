@@ -418,6 +418,9 @@ export const accessor = <Env, A>(
   element?: Element,
 ): PathAccessor<Env, A> => rootedAccessor(segments, ast, element, Option.none())
 
+/** The text an expression or a path gives where JavaScript turns it into a key (`toString`). */
+const COERCED_EXPR = /^(?:Expr|Path)\(.*\)$/s
+
 /** `accessor`, whose paths are read from the root of `root` (`Path.from`). */
 const rootedAccessor = <Env, A>(
   segments: ReadonlyArray<string>,
@@ -461,6 +464,13 @@ const rootedAccessor = <Env, A>(
       }
       let child = children.get(prop)
       if (child === undefined) {
+        // `$.board[input.cell]`: JavaScript names the key by the expression's text, which no
+        // element has, so the read would be null wherever it runs (#727).
+        if (COERCED_EXPR.test(prop) && !props.has(prop)) {
+          throw new Error(
+            `[metakit] Path: "${format(segments)}" is indexed by the expression ${prop}, which a path cannot hold; read the element with Arr.at(list, index)`,
+          )
+        }
         const childAst = Option.fromUndefinedOr(props.get(prop))
         // An `Option` of a nullable value: its none and its some of null would read alike.
         if (Option.exists(Option.flatMap(childAst, optionInner), admitsNull)) {

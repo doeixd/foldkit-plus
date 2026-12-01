@@ -35,6 +35,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
       shapes.listOfLists,
       shapes.calendarEnds,
       shapes.nullContainer,
+      shapes.computedIndex,
     ])
     const listWrites: ReadonlyArray<string> = ['arr.append', 'arr.include', 'arr.exclude']
     const pastSchemas: ReadonlyArray<Schema.Top> = shapes.pastSafeRange.schemas.map(
@@ -49,6 +50,13 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
           drawn.drew(shapes.pastSafeRange)
         }
         if (among(shapes.listOfLists.values)) drawn.drew(shapes.listOfLists)
+        if (
+          (op.id === 'arr.at' || op.id === 'arr.with') &&
+          chosen[1] !== undefined &&
+          shapes.computedIndex.values.some(index => Object.is(index, chosen[1]!.value))
+        ) {
+          drawn.drew(shapes.computedIndex)
+        }
         if (
           op.id.startsWith('time.') &&
           among([...shapes.calendarEnds.days, ...shapes.calendarEnds.months])
@@ -69,7 +77,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
 
   it('covers every primitive', () => {
     expect(reports.map(report => report.op)).toEqual(Object.keys(coreOps))
-    expect(reports).toHaveLength(48)
+    expect(reports).toHaveLength(50)
   })
 
   it.each(reports)(
@@ -291,12 +299,15 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       [...byOp.values()]
         .filter(report => (report.checkedBy[reader] ?? 0) === 0)
         .map(report => report.op)
-    // SQL refuses the list writes whole, and a record as a value (it writes one only by its columns).
+    // SQL refuses the list writes whole, an element at a computed index, and a record as a
+    // value (it writes one only by its columns).
     const listWrites = [
       'arr.append',
       'arr.include',
       'arr.exclude',
       'arr.move',
+      'arr.at',
+      'arr.with',
       'set.union',
       'set.intersect',
       'set.difference',
@@ -322,6 +333,8 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'str.contains',
       'arr.append',
       'arr.move',
+      'arr.at',
+      'arr.with',
       'rec.make',
     ])
   })

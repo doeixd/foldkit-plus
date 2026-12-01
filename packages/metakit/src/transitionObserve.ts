@@ -99,6 +99,8 @@ const observeWrite = <State>(
     exclude: membership,
     move: membership,
     replace: subtree,
+    // One element changes, at a place the step computes: the list is the path written.
+    setAt: subtree,
   })
 }
 

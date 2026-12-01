@@ -587,6 +587,11 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'arr.include': () => listWrite('arr.include'),
   'arr.exclude': () => listWrite('arr.exclude'),
   'arr.move': () => listWrite('arr.move'),
+  'arr.at': () =>
+    unsupported(
+      'arr.at: an element of a list held in a column at an index is not read by SQL; read the list in memory, or keep the elements in columns of their own',
+    ),
+  'arr.with': () => listWrite('arr.with'),
   'rec.make': () =>
     unsupported(
       'rec.make: a record is held in no column; SQL writes one only where a write replaces a struct or a variant whole',

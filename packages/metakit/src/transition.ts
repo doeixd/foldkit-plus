@@ -53,6 +53,7 @@ export {
   patchWhere,
   remove,
   removeWhere,
+  setAt,
   type ElementInput,
   type Patch,
 } from './transitionLists.js'

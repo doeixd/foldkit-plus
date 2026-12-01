@@ -136,6 +136,11 @@ const writesOf = (
       return literals.map(label =>
         write(state => Transition.replace(state.pair, Pair, { x: state.n, label })),
       )
+    // Indexes in and past the sets the states hold, of none to two elements.
+    case 'setAt':
+      return literals.flatMap(value =>
+        [0, 1, 2].map(index => write(state => Transition.setAt(state.set, index, value))),
+      )
   }
 }
 

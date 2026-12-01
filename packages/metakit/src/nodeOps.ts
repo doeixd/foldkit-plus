@@ -3,7 +3,7 @@ import { Data, type Option, type Schema } from 'effect'
 import type { Node } from './nodeTree.js'
 import type { OpProperties } from './properties.js'
 
-/** The closed set of 48 primitive operators. */
+/** The closed set of 50 primitive operators. */
 export type CoreOpId =
   | 'bool.and'
   | 'bool.or'
@@ -49,6 +49,8 @@ export type CoreOpId =
   | 'arr.include'
   | 'arr.exclude'
   | 'arr.move'
+  | 'arr.at'
+  | 'arr.with'
   | 'set.union'
   | 'set.intersect'
   | 'set.difference'
