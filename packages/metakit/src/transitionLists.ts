@@ -20,10 +20,10 @@ import {
   includeOp,
   moveOp,
   rowsOver,
-  withCall,
   within,
   type Each,
 } from './ops/arr.js'
+import { withCall, type PositionFor, type ValueAt } from './ops/arrIndex.js'
 import { anyFold, keepFold, patchFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isExpr, toNode, wrap, type ExprInput, type NoInferEach } from './ops/core.js'
@@ -393,12 +393,21 @@ export const exclude = <State, Input, E extends number | string, Supplied = NoSu
  * rule over the state after the step reads. Commutes with nothing; twice is
  * once.
  */
-export const setAt = <State, Input, E, Supplied = NoSupplied>(
-  list: List<State, Input, Supplied, E>,
-  index: ExprInput<TransitionEnv<State, Input, Supplied>, number>,
-  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInferEach<E>>,
-): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
-  write(list, 'setAt', withCall(list.node, index, value, 'Transition.setAt'))
+export const setAt = <
+  State,
+  Input,
+  T extends ReadonlyArray<unknown>,
+  I extends ExprInput<TransitionEnv<State, Input, Supplied>, number> & PositionFor<T>,
+  Supplied = NoSupplied,
+>(
+  list: StatePath<TransitionEnv<State, Input, Supplied>, T>,
+  index: I,
+  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInferEach<ValueAt<T, I>>>,
+): WriteEquation<State, Input, T, Supplied> => ({
+  _tag: 'WriteEquation',
+  target: targetOf(list, 'setAt'),
+  value: wrap(withCall(list.node, index, value, 'Transition.setAt')),
+})
 
 /**
  * The list with every element whose key is `value` moved, as one block in

@@ -35,12 +35,15 @@ const refusedOps = allCoreOps.filter(id => !admittedOps.includes(id))
 // §5 of the adapter plan, written out by hand.
 const REFUSED: ReadonlyArray<Node.CoreOpId> = [
   'arr.append',
+  // A list read or written at a computed index: the profile holds no list (#727, #728).
+  'arr.at',
   'arr.count',
   'arr.exclude',
   'arr.has',
   'arr.include',
   'arr.isEmpty',
   'arr.move',
+  'arr.with',
   'eq.among',
   'eq.in',
   'num.div',
@@ -87,7 +90,7 @@ describe('the profile metakit/safe-int-k3@1 as a readiness target', () => {
     expect(safeIntK3.limits).toMatchObject({ maxDepth: 64, maxNodes: 2048 })
   })
 
-  it('refuses exactly these 21 core operators', () => {
+  it('refuses exactly these 23 core operators', () => {
     expect([...refusedOps].sort()).toEqual(REFUSED)
   })
 

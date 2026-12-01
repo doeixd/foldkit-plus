@@ -136,6 +136,9 @@ const oneKind = (
 const holdsStruct = (ast: SchemaAST.AST): boolean =>
   present(ast).some(member => SchemaAST.isObjects(member) && member.propertySignatures.length > 0)
 
+/** A segment naming a position of a list, as a path into a tuple does: `0`, `1`, … */
+const POSITION = /^(0|[1-9]\d*)$/
+
 const structRead = (segments: ReadonlyArray<string>): string =>
   `a read of the struct "${Path.format(segments)}": a flattened table has a column for each of its fields and none for the struct; read a field of it, or ask whether it is null`
 
@@ -194,6 +197,12 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         const rel = segments.slice(rowPrefix.length)
         if (rel.length === 0)
           return unsupported('cannot lower the whole row to a single SQL column')
+        // A tuple's position (`pair.0`): the tuple is one column, held as a list is (row 120).
+        if (rel.some(segment => POSITION.test(segment))) {
+          return unsupported(
+            `arr.at: "${Path.format(segments)}" reads a position of a list or tuple held in one column, which SQL does not read`,
+          )
+        }
         return Option.exists(ast, holdsStruct)
           ? unsupported(structRead(segments))
           : Result.succeed([SqlPiece.Column({ segments: rel })])

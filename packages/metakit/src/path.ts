@@ -281,7 +281,16 @@ export type PathAccessor<Env, A, Writable extends boolean = false> = (Writable e
 type AccessorFields<Env, A, Writable extends boolean> = [NonNullable<A>] extends [
   ((...args: never) => unknown) | ReadonlyArray<unknown> | Date,
 ]
-  ? unknown
+  ? [NonNullable<A>] extends [ReadonlyArray<unknown>]
+    ? {
+        // A tuple's fixed positions, `line[0]`; a list has none, so `list[i]` does not compile (#727).
+        readonly [K in keyof NonNullable<A> & `${number}`]: PathAccessor<
+          Env,
+          NonNullable<A>[K] | NullIn<A>,
+          Writable
+        >
+      }
+    : unknown
   : [NonNullable<A>] extends [object]
     ? {
         readonly [
@@ -350,9 +359,23 @@ const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, Sche
   return map
 }
 
+/** The members of `ast` a path reads a value of: through an `Option`, without null and undefined. */
+const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+  const inner = optionInner(ast)
+  if (Option.isSome(inner)) return presentMembers(inner.value)
+  if (SchemaAST.isUnion(ast)) return ast.types.flatMap(presentMembers)
+  return admitsNull(ast) ? [] : [ast]
+}
+
 const propertyAsts = (ast: Option.Option<SchemaAST.AST>): ReadonlyMap<string, SchemaAST.AST> => {
   const map = new Map<string, SchemaAST.AST>()
   if (Option.isNone(ast)) return map
+  // A tuple's fixed positions, each by its index, as JavaScript names an array's element.
+  const tuples = presentMembers(ast.value).filter(SchemaAST.isArrays)
+  if (tuples.length === 1) {
+    tuples[0]!.elements.forEach((element, index) => map.set(String(index), element))
+    return map
+  }
   const struct = structOf(ast.value)
   if (Option.isNone(struct)) return sharedAsts(unionStructs(ast.value))
   for (const prop of struct.value.propertySignatures) {

@@ -1,5 +1,5 @@
 import { inspect } from 'node:util'
-import { Expr, Node, Path, Verdict } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Null, Num, Path, Verdict } from '@doeixd/metakit'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
@@ -52,6 +52,95 @@ it('agrees across reference, prepared and residual evaluation on generated expre
     expect(agrees, diagnostic).toBe(true)
   }
 }, 30_000)
+
+it("agrees across readers on a list read and written at a computed index (row 78's computedIndex)", async () => {
+  const Indexed = Schema.Struct({
+    list: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Int))),
+    index: Schema.NullOr(Schema.Number),
+    value: Schema.NullOr(Schema.Int),
+  })
+  const $ = Path.forSchema(Indexed)
+  const indexes: ReadonlyArray<number | null> = shapes.computedIndex.values
+  const lists = [null, [], [7], [1, null, 3]]
+  const random = mulberry32(seed)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const index = () =>
+    pick<Expr.Expr<typeof Indexed.Type, number | null>>([
+      $.index,
+      Expr.lit(pick(indexes.filter(each => each !== null))),
+      Num.add($.index, 1),
+    ])
+  type Env = typeof Indexed.Type
+  const predicates = (): Expr.Expr<Env, boolean | null> =>
+    pick<() => Expr.Expr<Env, boolean | null>>([
+      () => Eq.is(Arr.at($.list, index()), $.value),
+      () => Null.isNull(Arr.at($.list, index())),
+      () => Eq.equals(Arr.count(Arr.with($.list, index(), 0)), 2),
+    ])()
+  const terms = (): readonly [
+    Expr.Expr<Env, unknown>,
+    Option.Option<Expr.Expr<Env, boolean | null>>,
+  ] =>
+    pick<() => readonly [Expr.Expr<Env, unknown>, Option.Option<Expr.Expr<Env, boolean | null>>]>([
+      () => [Arr.at($.list, index()), Option.none()],
+      () => [Arr.with($.list, index(), $.value), Option.none()],
+      () => [Arr.at(Arr.with($.list, index(), $.value), index()), Option.none()],
+      () => [Null.coalesce(Arr.at($.list, index()), $.value), Option.none()],
+      () => {
+        const asked = predicates()
+        return [asked, Option.some(asked)]
+      },
+    ])()
+  const drawn = shapeCounts([shapes.computedIndex])
+  const failures: Array<string> = []
+  for (let n = 0; n < 600; n++) {
+    const env = { list: pick(lists), index: pick(indexes), value: pick([null, 0, 3]) }
+    const [expr, asked] = terms()
+    drawn.drew(shapes.computedIndex)
+    const reference = Result.merge(Expr.evalResult(expr, env))
+    const prepared = (await Effect.runPromise(Interpreter.prepare(expr))).evaluateSync(env)
+    const partials = [{ list: env.list }, { index: env.index }, { value: env.value }, {}]
+    const residuals = partials.map(known =>
+      Result.merge(Expr.evalResult(Expr.residualize(expr, known), env)),
+    )
+    const judged = Option.toArray(asked).flatMap(predicate =>
+      partials.map(known => {
+        const value = Result.merge(Expr.evalResult(predicate, env))
+        return Verdict.match(Expr.judge(predicate, known), {
+          True: () => value === true,
+          False: ({ witness }) =>
+            Option.match(witness, {
+              onNone: () => value === false || value === null,
+              onSome: refusal => Node.isRefusal(value) && sameAnswer(refusal, value),
+            }),
+          Unknown: () => true,
+        })
+      }),
+    )
+    const agrees =
+      sameAnswer(reference, prepared) &&
+      residuals.every(residual => sameAnswer(reference, residual)) &&
+      judged.every(Boolean)
+    if (!agrees) {
+      failures.push(
+        [Expr.show(expr), inspect({ env, reference, prepared, residuals, judged })].join('\n'),
+      )
+    }
+  }
+  expect(failures.slice(0, 3), `${failures.length} disagreements`).toEqual([])
+  expect(drawn.missing(), inspect(drawn.report())).toEqual([])
+}, 30_000)
+
+/** Mulberry32, the generator `support/generate.ts` draws with. */
+const mulberry32 = (start: number) => {
+  let state = start
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
 
 /**
  * The partial environment of pair `index`: each field kept or left out by a

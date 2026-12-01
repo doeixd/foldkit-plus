@@ -14,20 +14,10 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } from './arrOps.js'
-import { atOp, withOp } from './arrIndex.js'
 import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
-import {
-  call,
-  toNode,
-  wrap,
-  type EnvOfInput,
-  type ExprInput,
-  type NoInferEach,
-  type NullOf,
-  type ValueOfInput,
-} from './core.js'
+import { call, toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
 import {
   anyFold,
   countFold,
@@ -40,7 +30,17 @@ import {
   sumFold,
 } from './folds.js'
 
-export { appendOp, atOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp, withOp }
+export { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp }
+export {
+  at,
+  atOp,
+  withAt as with,
+  withOp,
+  type IndexFor,
+  type ItemAt,
+  type PositionFor,
+  type ValueAt,
+} from './arrIndex.js'
 
 /** An array operand; where it may be null, so may the result. */
 export type NullableItems = ExprInput<never, ReadonlyArray<unknown> | null>
@@ -51,7 +51,9 @@ export type ElementOf<L> =
     ? NonNullable<A> extends ReadonlyArray<infer E>
       ? E
       : never
-    : never
+    : L extends ReadonlyArray<infer E>
+      ? E
+      : never
 
 /** What a body's arrow is given: a path for the element, typed by the list's element. */
 export type Each<E> = PathAccessor<unknown, E>
@@ -342,62 +344,6 @@ export const has = <
   value: V,
 ): Expr<EnvOfInput<L> & EnvOfInput<V>, boolean | NullOf<L> | NullOf<V>> =>
   call(hasOp, [items, value])
-
-/** The element type of a list operand, an expression or a literal list. */
-export type ItemOf<L> =
-  NonNullable<ValueOfInput<L>> extends ReadonlyArray<infer E> ? Path.Read<E> : never
-
-/** An index operand: a number expression or literal, which may be null. */
-export type Index = ExprInput<never, number | null>
-
-/**
- * The call `arr.with(list, index, value)`, built by `name`, which throws where
- * `list`'s Schema holds its elements as an Effect `Option`: the value written
- * would be held bare where the Schema holds an `Option`.
- */
-export const withCall = (
-  list: Node.Node,
-  index: ExprInput<never, unknown>,
-  value: ExprInput<never, unknown>,
-  name: string,
-): Node.Node => {
-  if (Option.exists(elementAst(list), ast => Option.isSome(Path.optionInner(ast)))) {
-    throw new Error(
-      `[metakit] ${name}: the list's elements are each an Option, which an element written at an index would not be; write the whole list`,
-    )
-  }
-  return Node.Call({ op: withOp, args: [list, toNode(index), toNode(value)] })
-}
-
-/**
- * The element of `list` at `index`, counted from 0: null where the list holds
- * none there (a negative index, or one past the end), and refused for an
- * index that is not a safe integer. `Arr.at(state.board, input.cell)`.
- */
-export const at = <L extends NullableItems, I extends Index>(
-  list: L,
-  index: I,
-): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemOf<L> | null> => call(atOp, [list, index])
-
-/**
- * `list` with its element at `index` replaced by `value`: the list a
- * `Transition.setAt` of the same three leaves, for a guard or a rule over the
- * state after it. Refused where `index` names no element of the list, or is
- * not a safe integer; null where the list or the index is.
- */
-const withAt = <
-  L extends NullableItems,
-  I extends Index,
-  V extends ExprInput<never, NoInferEach<ItemOf<L>>>,
->(
-  list: L,
-  index: I,
-  value: V,
-): Expr<
-  EnvOfInput<L> & EnvOfInput<I> & EnvOfInput<V>,
-  NonNullable<ValueOfInput<L>> | NullOf<L> | NullOf<I>
-> => wrap(withCall(toNode(list), index, value, 'Arr.with'))
-export { withAt as with }
 
 /** Derived helper: `Bool.not(Arr.isEmpty(items))`. */
 export const nonEmpty = <A extends NullableItems>(

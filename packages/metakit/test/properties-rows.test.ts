@@ -83,6 +83,7 @@ describe('writeProperties', () => {
       'exclude',
       'move',
       'replace',
+      'setAt',
     ])
   })
 
@@ -97,6 +98,7 @@ describe('writeProperties', () => {
     'exclude',
     'move',
     'replace',
+    'setAt',
   ] as const)('checks a write of %s run twice against once', way => {
     expect(writeProperties[way].idempotent).toBeDefined()
     const report = Conformance.checkWriteProperties(way, writeProperties[way])

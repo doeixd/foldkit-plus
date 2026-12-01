@@ -29,6 +29,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { shapeCounts, shapes } from './support/shapes.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const Cell = Schema.Literals(['empty', 'X', 'O'])
@@ -110,7 +111,7 @@ describe('Arr.at and Arr.with in evaluation', () => {
     const env = { list: [Option.some(4), Option.none()] }
     expect(Expr.evaluate(Arr.at(held.list, 0), env)).toBe(4)
     expect(Expr.evaluate(Arr.at(held.list, 1), env)).toBe(null)
-    expect(() => Arr.with(held.list, 0, 5)).toThrow(
+    expect(() => Arr.with(held.list, 0, Option.some(5))).toThrow(
       /Arr.with: the list's elements are each an Option/,
     )
   })
@@ -121,13 +122,86 @@ describe('Arr.at and Arr.with in evaluation', () => {
         const env = { list: abc, index }
         const reference = Result.merge(Expr.evalResult(expr, env))
         const prepared = (await Effect.runPromise(Interpreter.prepare(expr))).evaluateSync(env)
-        const residual = Result.merge(
-          Expr.evalResult(Expr.residualize(expr, { list: abc }), env),
-        )
+        const residual = Result.merge(Expr.evalResult(Expr.residualize(expr, { list: abc }), env))
         expect(prepared).toEqual(reference)
         expect(residual).toEqual(reference)
       }
     }
+  })
+})
+
+describe('a tuple (row 120)', () => {
+  const Row = Schema.Struct({
+    pair: Schema.Tuple([Schema.String, Schema.Int]),
+    head: Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.Int]),
+  })
+  const row = Path.forSchema(Row)
+  const value = { pair: ['p', 7], head: ['h', 1, 2] } as const
+
+  it('is read and written at a position as a list is', () => {
+    expect(Expr.evaluate(Arr.at(row.pair, 1), value)).toBe(7)
+    expect(Expr.evaluate(Arr.with(row.pair, 0, 'q'), value)).toEqual(['q', 7])
+    expect(Expr.evaluate(Arr.at(row.head, 2), value)).toBe(2)
+    expect(Expr.evaluate(Arr.at(row.head, 3), value)).toBe(null)
+  })
+
+  it('reads a position off its path, with the position’s Schema', () => {
+    expect(row.pair[0].segments).toEqual(['pair', '0'])
+    expect(Option.map(row.pair[1].ast, ast => ast._tag)).toEqual(Option.some('Number'))
+    expect(Expr.evaluate(row.pair[1], value)).toBe(7)
+  })
+
+  it.each(['sqlite', 'postgres'] as const)(
+    '%s holds it as a list and refuses a position by name',
+    dialect => {
+      for (const read of [Arr.at(row.pair, 0), row.pair[0]]) {
+        const lowered = Sql.toValue(read, { dialect, rowPrefix: row })
+        expect(Result.isFailure(lowered) && lowered.failure.reason).toMatch(/^arr\.at: /)
+      }
+    },
+  )
+
+  it('throws where a literal index is no position of a tuple with no rest', () => {
+    // @ts-expect-error a tuple of two has no position 2
+    expect(() => Arr.at(row.pair, 2)).toThrow(/Arr.at: index 2 is no position of a tuple of 2/)
+    // @ts-expect-error nor a negative one
+    expect(() => Arr.with(row.pair, -1, 'x')).toThrow(/Arr.with: index -1 is no position/)
+    expect(() =>
+      Transition.make({
+        state: Row,
+        input: Schema.Struct({}),
+        // @ts-expect-error a tuple of two has no position 5
+        apply: ({ state }) => [Transition.setAt(state.pair, 5, 'x')],
+      }),
+    ).toThrow(/Transition.setAt: index 5 is no position/)
+    // A tuple with a rest has every index past its fixed positions.
+    expect(() => Arr.at(row.head, 5)).not.toThrow()
+  })
+
+  it('is written at a position by setAt, and the step refuses past its end', () => {
+    const write = (at: 2 | 3) =>
+      Transition.make({
+        state: Row,
+        input: Schema.Struct({}),
+        // Past the fixed position a literal index takes the rest's type.
+        apply: ({ state }) => [Transition.setAt(state.head, at, 9)],
+      })
+    expect(Result.getOrThrow(Transition.run(write(2), value, {})).head).toEqual(['h', 1, 9])
+    expect(Result.isFailure(Transition.run(write(3), value, {}))).toBe(true)
+  })
+
+  it('is folded as a constant list, each position read off the element', () => {
+    const lines: ReadonlyArray<readonly [number, number, number]> = [
+      [0, 1, 2],
+      [2, 1, 0],
+    ]
+    const $list = Path.forSchema(Schema.Struct({ list: Schema.Array(Schema.String) }))
+    const starts = Arr.any(lines, line => Eq.is(Arr.at($list.list, line[0]), 'c'))
+    expect(Expr.evaluate(starts, { list: ['a', 'b', 'c'] })).toBe(true)
+    expect(Expr.evaluate(starts, { list: ['a', 'b', 'x'] })).toBe(false)
+    // A plain constant array is its own element type.
+    const named = Arr.any(['a', 'b'], each => Eq.is(each, Arr.at($list.list, 0)))
+    expect(Expr.evaluate(named, { list: ['b'] })).toBe(true)
   })
 })
 
@@ -270,6 +344,32 @@ describe('the static readers', () => {
     })
     const update = Sql.toUpdate('games', blind, moveX, { dialect })
     expect(Result.isFailure(update) && update.failure.reason).toMatch(/arr\.with: /)
+  })
+
+  it("SQL refuses by name at each of row 78's computed indexes, read, compared and written", () => {
+    const drawn = shapeCounts([shapes.computedIndex])
+    const Row = Schema.Struct({
+      list: Schema.Array(Schema.Int),
+      at: Schema.NullOr(Schema.Number),
+    })
+    const row = Path.forSchema(Row)
+    for (const dialect of ['sqlite', 'postgres'] as const) {
+      for (const index of shapes.computedIndex.values) {
+        drawn.drew(shapes.computedIndex)
+        const reads = [
+          Sql.toValue(Arr.at(row.list, index), { dialect, rowPrefix: row }),
+          Sql.toWhere(Null.isNull(Arr.at(row.list, row.at)), { dialect, rowPrefix: row }),
+          Sql.toValue(Arr.with(row.list, row.at, index === null ? 0 : 1), {
+            dialect,
+            rowPrefix: row,
+          }),
+        ]
+        for (const read of reads) {
+          expect(Result.isFailure(read) && read.failure.reason).toMatch(/arr\.(at|with)/)
+        }
+      }
+    }
+    expect(drawn.missing()).toEqual([])
   })
 
   it('readiness names each operator for SQL, Z3 and the profile', () => {
