@@ -12,7 +12,7 @@ import * as Path from '../path.js'
 import type { Transition } from '../transition.js'
 import * as Verdict from '../verdict.js'
 import { afterWrites, type Write } from './afterWrites.js'
-import { collectFields, pathKey, type FieldInfo } from './fields.js'
+import { collectFields, pathKey, takesAbsence, type FieldInfo } from './fields.js'
 import { normalize } from './normalize.js'
 import { AbstractState } from './state.js'
 import { kleeneAnd, proved } from './support.js'
@@ -88,11 +88,14 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
   }))
   const postGoals = goals(writes, preInvariants).map(normalize)
   // A write under a field that holds no value refuses the step, so a step
-  // taken has a value at every proper prefix of every target.
+  // taken has a value at every proper prefix of every target; one inside an
+  // `Option` refuses it whatever the Option holds, so no step is taken.
   const parentsPresent = writes.flatMap(({ target }) =>
-    target.slice(0, -1).flatMap((_, at) => {
+    target.slice(0, -1).flatMap((_, at): ReadonlyArray<Node.Node> => {
       const segments = ['state', ...target.slice(0, at + 1)]
-      return fields.get(pathKey(segments))?.nullable === true
+      const parent = fields.get(pathKey(segments))
+      if (parent?.absent.none === true) return [Node.Lit({ value: false })]
+      return parent?.nullable === true
         ? [
             Node.Call({
               op: notOp,
@@ -173,6 +176,19 @@ const fitsAt = (
       ast: Option.none(),
     })
     verdict = kleeneAnd(verdict, state.fits(part, info))
+  }
+  // `fits` reads every way a field holds no value as null; the copy keeps the source's way.
+  for (const info of fields.values()) {
+    if (info.segments.length <= written.length || !Path.isPrefix(written, info.segments)) continue
+    const source = fields.get(pathKey([...value.segments, ...info.segments.slice(written.length)]))
+    if (source !== undefined && !takesAbsence(info.absent, source.absent)) {
+      verdict = kleeneAnd(
+        verdict,
+        Verdict.Unknown(
+          `"${Path.format(source.segments)}" may hold no value in a way "${Path.format(info.segments)}" does not take`,
+        ),
+      )
+    }
   }
   // Field by field leaves out a check on a struct at or under the target.
   for (const check of unread) {

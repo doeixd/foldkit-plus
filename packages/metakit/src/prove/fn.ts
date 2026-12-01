@@ -17,7 +17,7 @@ import * as Verdict from '../verdict.js'
 import { Unsupported } from './lower.js'
 import { shapeOf } from './shape.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
-import { neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
+import { copyFits, neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
 const substituteResult = (node: Node.Node, resultNode: Node.Node): Node.Node =>
@@ -70,14 +70,21 @@ export const proveFn = <P extends ParamSchemas, R>(
     })
 
   // What `schema` asks of `value`: what no rule says (not null where it refuses null, its literals,
-  // its text checks; `writtenFits` of the root, named `$`), then its rules.
-  const fitsGoals = (schema: Schema.Top, value: Node.Node): ReadonlyArray<Node.Node> => [
-    ...Option.match(Option.fromUndefinedOr(shapeOf([[[], schema]]).paths.get(Path.format([]))), {
-      onNone: () => [],
-      onSome: info => writtenFits(info, value, shape),
-    }),
-    ...Expr.refinementsOf(schema).map(rule => substituteRoot(rule.node, value)),
-  ]
+  // its text checks; `writtenFits` of the root, named `$`, and of each field a struct copied whole
+  // holds: `copyFits`), then its rules.
+  const fitsGoals = (schema: Schema.Top, value: Node.Node): ReadonlyArray<Node.Node> => {
+    const target = shapeOf([[[], schema]])
+    return [
+      ...Option.match(Option.fromUndefinedOr(target.paths.get(Path.format([]))), {
+        onNone: () => [],
+        onSome: info => [
+          ...writtenFits(info, value, shape),
+          ...copyFits(target, info, value, shape),
+        ],
+      }),
+      ...Expr.refinementsOf(schema).map(rule => substituteRoot(rule.node, value)),
+    ]
+  }
 
   // Tier 3 fits each result to its Schema. What it could not show the solver reads no better, so its
   // `True` would prove past it; what it refuted stands; a case it refuted the solver must show is never taken.

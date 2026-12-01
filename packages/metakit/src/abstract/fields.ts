@@ -22,6 +22,8 @@ export interface FieldInfo {
   readonly nullable: boolean
   /** The key itself or an enclosing key is optional (`Schema.optionalKey`), so absent skips field checks. */
   readonly optional: boolean
+  /** The ways the field itself, not a parent, holds no value (`absentForms`). */
+  readonly absent: Absent
   readonly interval: Interval.Interval
   readonly literals: Option.Option<ReadonlyArray<string | number | boolean>>
 }
@@ -86,6 +88,34 @@ export const isPrimitive = (value: unknown): value is string | number | boolean 
 export const flat = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
   SchemaAST.isUnion(ast) ? ast.types.flatMap(flat) : [ast]
 
+/** The ways a field holds no value, each of which a read sees as null. */
+export interface Absent {
+  readonly null: boolean
+  readonly undefined: boolean
+  /** Its key may be left out (`Schema.optionalKey`, `Schema.optional`). */
+  readonly omitted: boolean
+  /** It stores an `Option`, so a none, and a value inside a `Some`. */
+  readonly none: boolean
+}
+
+/** The ways a field of Schema `ast` (a property's type) holds no value itself. */
+export const absentForms = (ast: SchemaAST.AST): Absent => ({
+  null: flat(ast).some(SchemaAST.isNull),
+  undefined: flat(ast).some(SchemaAST.isUndefined),
+  omitted: SchemaAST.isOptional(ast),
+  none: Option.isSome(optionInner(ast)),
+})
+
+/**
+ * Whether every way `source` holds no value is one `target` takes, and both
+ * store an `Option` or neither: a copy stores the source's value as it is.
+ */
+export const takesAbsence = (target: Absent, source: Absent): boolean =>
+  (!source.null || target.null) &&
+  (!source.undefined || target.undefined) &&
+  (!source.omitted || target.omitted) &&
+  source.none === target.none
+
 /**
  * Record what `ast` says of every path under `prefix`. `under` is whether an
  * enclosing field may be null or absent, which every field below it then may
@@ -97,12 +127,20 @@ export const collectFields = (
   fields: Map<string, FieldInfo>,
   under = false,
   underOptional = false,
+  absent = absentForms(ast),
 ): void => {
   const optional = underOptional || SchemaAST.isOptional(ast)
   // A path reads an `Option` as its value or null, and a write of null stores a none.
   const inner = optionInner(ast)
   if (Option.isSome(inner)) {
-    collectFields(Schema.NullOr(Schema.make(inner.value)).ast, prefix, fields, under, optional)
+    collectFields(
+      Schema.NullOr(Schema.make(inner.value)).ast,
+      prefix,
+      fields,
+      under,
+      optional,
+      absent,
+    )
     return
   }
   const members = present(ast)
@@ -116,6 +154,7 @@ export const collectFields = (
     nulFree: false,
     nullable,
     optional,
+    absent,
     interval: Interval.top,
     literals: Option.none(),
   }

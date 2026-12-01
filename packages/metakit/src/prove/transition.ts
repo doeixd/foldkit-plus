@@ -14,6 +14,7 @@ import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { coalesceOp, isNullOp } from '../ops/null.js'
 import { isInteger, isPortableRead, present } from '../ops/kind.js'
 import { textChecksOf, type TextChecks } from '../ops/textChecks.js'
+import { takesAbsence } from '../abstract/fields.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
@@ -133,19 +134,15 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
 /**
  * A term over the state before the step, true where null written at `info`
  * leaves a state its Schema takes (`PathInfo.nullWrite`): always where the
- * field takes null, where an optional key is absent (`writeAt` leaves it
- * out), and where a parent holds no value (the step refuses the write).
+ * field takes null, and where an optional key is absent (`writeAt` leaves it
+ * out). A step whose write has a parent that holds no value is refused, and
+ * `solveTransition` assumes none is.
  */
-const nullFits = (info: PathInfo, shape: Shape): boolean | Node.Node => {
-  const absent = (segments: ReadonlyArray<string>) =>
-    call(isNullOp, Node.Path({ segments, ast: Option.none() }))
-  const parent = info.segments.slice(0, -1)
-  const parentMayBeAbsent =
-    info.segments.length > 0 && (shape.paths.get(Path.format(parent))?.flags.length ?? 0) > 0
+const nullFits = (info: PathInfo): boolean | Node.Node => {
   const byWrite: Readonly<Record<NullWrite, () => boolean | Node.Node>> = {
     fits: () => true,
-    whereAbsent: () => absent(info.segments),
-    refused: () => parentMayBeAbsent && absent(parent),
+    whereAbsent: () => call(isNullOp, Node.Path({ segments: info.segments, ast: Option.none() })),
+    refused: () => false,
   }
   return byWrite[info.nullWrite]()
 }
@@ -158,7 +155,7 @@ const guardNull = (
   fits: ReadonlyArray<Node.Node>,
 ): ReadonlyArray<Node.Node> => {
   const isNull = call(isNullOp, value)
-  const whereNull = nullFits(info, shape)
+  const whereNull = nullFits(info)
   if (whereNull === true) return fits.map(fit => call(orOp, isNull, fit))
   if (!mayBeNull(value, shape)) return fits
   if (whereNull === false) return [call(notOp, isNull), ...fits]
@@ -192,6 +189,87 @@ export const writtenFits = (
       : []),
   ]
   return guardNull(info, value, shape, fits)
+}
+
+/**
+ * Whether every value the leaf `source` takes, `target` takes: the same
+ * Schema, or text whose checks are lengths and no NUL, the source's within the
+ * target's. `textFits` cannot show the second, as it halves a maximum.
+ */
+const narrower = (source: PathInfo, target: PathInfo): boolean =>
+  source.ast === target.ast ||
+  (source.sort === 'text' &&
+    target.sort === 'text' &&
+    target.literals.length === 0 &&
+    target.text.modelled &&
+    source.text.minLength >= target.text.minLength &&
+    source.text.maxLength <= target.text.maxLength &&
+    (source.text.nulFree || !target.text.nulFree))
+
+/**
+ * What a struct at `root` (of `target`) copied whole from the path `value`
+ * asks of each field under it, as goals, the root itself being
+ * `writtenFits`': where the parent holds a value, the source's field holds
+ * one unless the target's takes each way the source's holds none
+ * (`takesAbsence`); and a leaf of another Schema takes the source's leaf
+ * wherever it holds a value, as a write of it would (`writtenFits`,
+ * `unionFits`). A field the source lacks, a struct against a leaf, or an
+ * `Option` against a field that stores none leaves the proof undecided; any
+ * other value asks nothing here.
+ */
+export const copyFits = (
+  target: Shape,
+  root: PathInfo,
+  value: Node.Node,
+  shape: Shape,
+): ReadonlyArray<Node.Node> => {
+  if (root.sort !== 'struct' || !Node.$is('Path')(value)) return []
+  const unlike = () =>
+    new Unsupported(
+      `a struct copied from "${Path.format(value.segments)}" whose fields are not the ones "${Path.format(root.segments)}" takes`,
+    )
+  // An `Option` copied where none is stored, or the reverse, is the wrong value held or not.
+  if (shape.paths.get(Path.format(value.segments))?.absent.none !== root.absent.none) throw unlike()
+  const goals: Array<Node.Node> = []
+  for (const info of target.paths.values()) {
+    if (
+      info.segments.length <= root.segments.length ||
+      !Path.isPrefix(root.segments, info.segments)
+    ) {
+      continue
+    }
+    const segments = [...value.segments, ...info.segments.slice(root.segments.length)]
+    const read = Node.Path({ segments, ast: Option.none() })
+    const source = shape.paths.get(Path.format(segments))
+    if (
+      source === undefined ||
+      (source.sort === 'struct') !== (info.sort === 'struct') ||
+      source.absent.none !== info.absent.none
+    ) {
+      throw unlike()
+    }
+    const isNull = call(isNullOp, read)
+    if (!takesAbsence(info.absent, source.absent)) {
+      const parent = segments.slice(0, -1)
+      const parentMayBeAbsent = (shape.paths.get(Path.format(parent))?.flags.length ?? 0) > 0
+      goals.push(
+        parentMayBeAbsent
+          ? call(
+              orOp,
+              call(isNullOp, Node.Path({ segments: parent, ast: Option.none() })),
+              call(notOp, isNull),
+            )
+          : call(notOp, isNull),
+      )
+    }
+    if (info.sort === 'struct' || narrower(source, info)) continue
+    // Where the source's leaf holds no value, the goal above has said whether the target's takes it.
+    goals.push(
+      ...writtenFits({ ...info, nullWrite: 'fits' }, read, shape),
+      ...unionFits(info, read, shape).map(fit => call(orOp, isNull, fit)),
+    )
+  }
+  return goals
 }
 
 /** The number checks `writtenFits` says as goals; a member with any other check is not said. */
@@ -434,6 +512,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
           onSome: info => [
             ...writtenFits(info, write.value, shape),
             ...unionFits(info, write.value, shape),
+            ...copyFits(shape, info, write.value, shape),
           ],
         },
       ),
@@ -470,9 +549,19 @@ const solveTransition = <State, Input, Emit, Supplied>(
     })
   }
 
+  // A write under a parent that holds no value refuses the step, which is no counterexample.
+  const parentsPresent = writes.flatMap(({ target }) =>
+    target.slice(0, -1).flatMap((_, at) => {
+      const segments = ['state', ...target.slice(0, at + 1)]
+      return (shape.paths.get(Path.format(segments))?.flags.length ?? 0) > 0
+        ? [call(notOp, call(isNullOp, Node.Path({ segments, ast: Option.none() })))]
+        : []
+    }),
+  )
+
   let replayed = Option.none<Replay>()
   return Effect.map(
-    refute(slices, [tr.when.node], goals, options, env => {
+    refute(slices, [tr.when.node, ...parentsPresent], goals, options, env => {
       const before = at(env, ['state']) as State
       const input = at(env, ['input']) as Input
       const supplied = (at(env, ['supplied']) ?? {}) as Supplied

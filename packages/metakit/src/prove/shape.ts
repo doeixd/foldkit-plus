@@ -1,5 +1,6 @@
 import { Option, Predicate, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
+import { absentForms, type Absent } from '../abstract/fields.js'
 import * as Node from '../node.js'
 import { isInteger } from '../ops/kind.js'
 import { textChecksOf, type TextChecks } from '../ops/textChecks.js'
@@ -21,6 +22,8 @@ export interface PathInfo {
    * it out and onto a held one stays and is refused; `refused` otherwise.
    */
   readonly nullWrite: NullWrite
+  /** The ways the field itself, not a parent, holds no value. */
+  readonly absent: Absent
   readonly literals: ReadonlyArray<string | number | boolean>
   /** Inclusive bounds and exclusive ones, each the tightest declared. */
   readonly min: Option.Option<number>
@@ -137,6 +140,7 @@ const readShape = (
   shape: Shape,
 ): void => {
   const name = Path.format(segments)
+  const absent = absentForms(ast)
   let current = ast
   let admitsNull = false
   let admitsUndefined = false
@@ -197,6 +201,7 @@ const readShape = (
       ast: inner,
       flags,
       nullWrite,
+      absent,
       literals: [],
       ...noBounds,
       nan: false,
