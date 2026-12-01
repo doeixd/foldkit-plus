@@ -93,6 +93,19 @@ export default [
     tests,
   },
   {
+    name: 'Machine.each makes the guard opaque wherever a write is nested',
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: `    boolean | null
+  > = hasRows(transition.when.node)`,
+        replace: `    boolean | null
+  > = nestedRowsOrPaths`,
+      },
+    ],
+    tests,
+  },
+  {
     name: 'findMatchedElement treats a refused child guard as no match',
     edits: [
       {

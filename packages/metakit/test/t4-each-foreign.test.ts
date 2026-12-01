@@ -1,4 +1,4 @@
-import { Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
@@ -77,6 +77,14 @@ const ChildMachine = Machine.make({
       apply: ({ state, input }) => [
         Transition.set(state.meta.count, Num.add(state.meta.count, input.delta)),
       ],
+    }),
+    // Child whose guard holds rows of its own, so the lifted guard stays opaque.
+    RowsCheckedAdd: Transition.make({
+      state: Item,
+      input: Schema.Struct({ deltas: Schema.Array(Schema.Int) }),
+      when: ({ state, input }) =>
+        Arr.any(input.deltas, delta => Ord.gt(Num.add(state.meta.count, delta), 0)),
+      apply: ({ state }) => [Transition.set(state.meta.count, 0)],
     }),
     // Child whose guard depends only on input (so judge/residualize evaluate the opaque).
     InputGated: Transition.make({
@@ -226,6 +234,16 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
       const refusal = guardRefusalOf(res.failure.why)
       expect(refusal).toBeDefined()
       expect(refusal?.reason).toBe('unsafe-integer')
+    }
+
+    // A child guard with rows is asked through the opaque guard, which propagates it too.
+    const rowsRes = ParentMachine.dispatch(overflowing, {
+      _tag: 'RowsCheckedAdd',
+      input: { id: 'a', deltas: [1] },
+    })
+    expect(Result.isFailure(rowsRes)).toBe(true)
+    if (Result.isFailure(rowsRes)) {
+      expect(guardRefusalOf(rowsRes.failure.why)?.reason).toBe('unsafe-integer')
     }
 
     // Duplicate keys: first passes `when`, second refuses during the write loop.

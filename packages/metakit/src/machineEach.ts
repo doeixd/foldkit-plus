@@ -303,10 +303,13 @@ const liftEachTransition = <Outer, Child, K extends string>(
     otherwise: Node.Lit({ value: false }),
   })
 
+  // The guard is opaque only where it holds rows of its own: an opaque read of
+  // the list has no Schema to tell its elements whole, so `can` and the
+  // residual leave it open even over a list known whole.
   const when: Expr.Expr<
     Transition.TransitionEnv<Outer, unknown, unknown>,
     boolean | null
-  > = nestedRowsOrPaths
+  > = hasRows(transition.when.node)
     ? wrap(
         Node.Opaque({
           name: `Machine.each.when(${Path.format(list.segments)})`,
