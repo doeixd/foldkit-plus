@@ -1,15 +1,16 @@
 /**
  * MetaKit semantic developer tooling (`@doeixd/metakit/tooling`).
  *
- * Shared Effect-native `SemanticIndex` service and `semanticDiff` over
- * MetaKit `Expr` and `Transition` definitions — standalone with zero Vite,
- * editor, or UI runtime dependencies.
+ * The Effect-native `SemanticIndex` service over named MetaKit definitions
+ * (expressions, transitions, functions, derived operations, machines), their
+ * `manifest`, and `semanticDiff` of two manifests — standalone with zero
+ * Vite, editor, or UI runtime dependencies.
  *
  * Distinguishes logical `DeclarationId` (stable across non-semantic edits),
  * `DefinitionFingerprint` (content identity from `@doeixd/metakit/artifact`), and
  * `SourceOrigin` (provenance excluded from semantic fingerprints).
  */
-import { Effect, Layer, Option } from 'effect'
+import { Effect, Layer } from 'effect'
 import type * as Artifact from './artifact.js'
 import { analyzeEntry, cmpId, readinessForEntry, uniqueSorted } from './toolingAnalysis.js'
 import {
@@ -18,7 +19,6 @@ import {
   UnknownDeclarationError,
   type DeclarationId,
   type DefinitionEntry,
-  type DefinitionFingerprint,
   type DefinitionInfo,
   type Reference,
   type SemanticIndexService,
@@ -26,6 +26,14 @@ import {
 } from './toolingDefinitions.js'
 
 export * from './toolingDefinitions.js'
+export {
+  manifest,
+  semanticDiff,
+  type Manifest,
+  type ManifestDefinition,
+  type ManifestDiff,
+  type ManifestUnhashable,
+} from './toolingManifest.js'
 
 /**
  * Build an in-memory `SemanticIndexService` from explicit `DefinitionEntry`s.
@@ -287,97 +295,3 @@ export const layer = (
   entries: ReadonlyArray<DefinitionEntry>,
 ): Layer.Layer<SemanticIndex, DuplicateDeclarationError | Artifact.EncodeError> =>
   Layer.effect(SemanticIndex, makeIndex(entries))
-
-// ---------------------------------------------------------------------------
-// Semantic diff
-// ---------------------------------------------------------------------------
-
-export interface ChangedDefinition {
-  readonly id: DeclarationId
-  readonly beforeFingerprint: Option.Option<DefinitionFingerprint>
-  readonly afterFingerprint: Option.Option<DefinitionFingerprint>
-  readonly readsChanged: boolean
-  readonly writesChanged: boolean
-}
-
-export interface SemanticDiffReport {
-  readonly added: ReadonlyArray<DeclarationId>
-  readonly removed: ReadonlyArray<DeclarationId>
-  readonly changed: ReadonlyArray<ChangedDefinition>
-  readonly unchanged: ReadonlyArray<DeclarationId>
-  /** Downstream declarations in `after` transitively impacted by `changed` or `removed`. */
-  readonly affectedDownstream: ReadonlyArray<DeclarationId>
-  /** Declarations in `after` whose fingerprint and transitive dependencies are unchanged. */
-  readonly unaffectedCached: ReadonlyArray<DeclarationId>
-}
-
-const sameList = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
-  a.length === b.length && a.every((v, i) => v === b[i])
-
-/**
- * Compare two `SemanticIndexService` snapshots structurally by `DeclarationId`
- * and `DefinitionFingerprint`, computing added/removed/changed definitions and
- * exact downstream invalidation sets.
- */
-export const semanticDiff = (
-  before: SemanticIndexService,
-  after: SemanticIndexService,
-): Effect.Effect<SemanticDiffReport> =>
-  Effect.gen(function* () {
-    const beforeList = yield* before.list()
-    const afterList = yield* after.list()
-    const beforeMap = new Map(beforeList.map(d => [d.id, d]))
-    const afterMap = new Map(afterList.map(d => [d.id, d]))
-
-    const added: Array<DeclarationId> = []
-    const removed: Array<DeclarationId> = []
-    const changed: Array<ChangedDefinition> = []
-    const unchanged: Array<DeclarationId> = []
-
-    for (const id of beforeMap.keys()) {
-      if (!afterMap.has(id)) removed.push(id)
-    }
-
-    for (const [id, next] of afterMap.entries()) {
-      const prev = beforeMap.get(id)
-      if (prev === undefined) {
-        added.push(id)
-        continue
-      }
-      const sameFp =
-        Option.isSome(prev.fingerprint) &&
-        Option.isSome(next.fingerprint) &&
-        prev.fingerprint.value === next.fingerprint.value
-      const readsChanged = !sameList(prev.reads, next.reads)
-      const writesChanged = !sameList(prev.writes, next.writes)
-      const depsChanged = !sameList(prev.dependsOn, next.dependsOn)
-      if (sameFp && !readsChanged && !writesChanged && !depsChanged && prev.kind === next.kind) {
-        unchanged.push(id)
-      } else {
-        changed.push({
-          id,
-          beforeFingerprint: prev.fingerprint,
-          afterFingerprint: next.fingerprint,
-          readsChanged,
-          writesChanged,
-        })
-      }
-    }
-
-    const seeds = [...changed.map(c => c.id), ...removed]
-    const impactReport = yield* after.impact(seeds)
-    const invalidated = new Set([...added, ...changed.map(c => c.id), ...impactReport.affected])
-    const unaffectedCached = afterList
-      .map(d => d.id)
-      .filter(id => !invalidated.has(id))
-      .sort()
-
-    return {
-      added: added.sort(),
-      removed: removed.sort(),
-      changed: changed.sort((a, b) => cmpId(a.id, b.id)),
-      unchanged: unchanged.sort(),
-      affectedDownstream: impactReport.affected,
-      unaffectedCached,
-    }
-  })

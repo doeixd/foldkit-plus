@@ -165,51 +165,38 @@ describe('metakit/tooling (#646 P0)', () => {
     expect(missing._tag).toBe('UnknownDeclarationError')
   })
 
-  it('semanticDiff identifies changed definitions, affected downstream, and unaffected cached items', async () => {
-    const available10 = Tooling.Definition.expr('Account.available', available, {
-      origin: { uri: 'src/account.ts', line: 10, column: 1 },
-    })
-    const canWithdraw1 = Tooling.Definition.expr('Account.canWithdraw', canWithdrawV1, {
-      dependsOn: [available10],
-    })
+  it('semanticDiff of two manifests names changed, added, removed and unchanged definitions', async () => {
     const before = await Effect.runPromise(
-      Tooling.makeIndex([
-        available10,
-        canWithdraw1,
-        Tooling.Definition.transition('Account.withdraw', withdraw, {
-          dependsOn: [canWithdraw1],
+      Tooling.manifest([
+        Tooling.Definition.expr('Account.available', available, {
+          origin: { uri: 'src/account.ts', line: 10, column: 1 },
         }),
+        Tooling.Definition.expr('Account.canWithdraw', canWithdrawV1),
+        Tooling.Definition.transition('Account.withdraw', withdraw),
         Tooling.Definition.expr('Account.isActive', independent),
-        Tooling.Definition.expr('Account.legacy', independent),
+        Tooling.Definition.expr('Account.legacy', available),
       ]),
     )
-
-    // Note: Account.available moved line 10 -> 42 (non-semantic origin edit: stays unchanged!)
-    const available42 = Tooling.Definition.expr('Account.available', available, {
-      origin: { uri: 'src/account.ts', line: 42, column: 1 },
-    })
-    const canWithdraw2 = Tooling.Definition.expr('Account.canWithdraw', canWithdrawV2, {
-      dependsOn: [available42],
-    })
+    // Account.available moved from line 10 to 42: its origin is not hashed, so it is unchanged.
     const after = await Effect.runPromise(
-      Tooling.makeIndex([
-        available42,
-        canWithdraw2,
-        Tooling.Definition.transition('Account.withdraw', withdraw, {
-          dependsOn: [canWithdraw2],
+      Tooling.manifest([
+        Tooling.Definition.expr('Account.available', available, {
+          origin: { uri: 'src/account.ts', line: 42, column: 1 },
         }),
+        Tooling.Definition.expr('Account.canWithdraw', canWithdrawV2),
+        Tooling.Definition.transition('Account.withdraw', withdraw),
         Tooling.Definition.expr('Account.isActive', independent),
-        Tooling.Definition.expr('Account.newRule', independent),
+        Tooling.Definition.expr('Account.newRule', canWithdrawV1),
       ]),
     )
 
-    const diff = await Effect.runPromise(Tooling.semanticDiff(before, after))
+    const diff = Tooling.semanticDiff(before, after)
     expect(diff.added).toEqual(['Account.newRule'])
     expect(diff.removed).toEqual(['Account.legacy'])
-    expect(diff.changed.map(c => c.id)).toEqual(['Account.canWithdraw'])
-    expect(diff.unchanged).toContain('Account.available')
-    expect(diff.affectedDownstream).toEqual(['Account.withdraw'])
-    expect(diff.unaffectedCached).toEqual(['Account.available', 'Account.isActive'])
+    expect(diff.changed).toEqual(['Account.canWithdraw'])
+    expect(diff.unchanged).toEqual(['Account.available', 'Account.isActive', 'Account.withdraw'])
+    // An expression inlines what it is built from, so nothing refers to canWithdraw.
+    expect(diff.affected).toEqual([])
   })
 
   it('detects Transition write-RHS changes, avoids Mermaid ID collisions, and emits MK002 only on cycle members', async () => {
@@ -230,13 +217,13 @@ describe('metakit/tooling (#646 P0)', () => {
     })
 
     const before = await Effect.runPromise(
-      Tooling.makeIndex([Tooling.Definition.transition('Account.withdraw', withdraw)]),
+      Tooling.manifest([Tooling.Definition.transition('Account.withdraw', withdraw)]),
     )
     const after = await Effect.runPromise(
-      Tooling.makeIndex([Tooling.Definition.transition('Account.withdraw', withdrawAdd)]),
+      Tooling.manifest([Tooling.Definition.transition('Account.withdraw', withdrawAdd)]),
     )
-    const diff = await Effect.runPromise(Tooling.semanticDiff(before, after))
-    expect(diff.changed.map(c => c.id)).toEqual(['Account.withdraw'])
+    const diff = Tooling.semanticDiff(before, after)
+    expect(diff.changed).toEqual(['Account.withdraw'])
     expect(diff.unchanged).toEqual([])
 
     // Mermaid IDs do not collide for `a.b` vs `a-b` and escape quotes safely.

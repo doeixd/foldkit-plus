@@ -5,6 +5,7 @@
 import { Context, type Effect, Option, Schema } from 'effect'
 import type * as Artifact from './artifact.js'
 import type { ReadinessTarget, UnsupportedReason } from './languageReadiness.js'
+import type { DerivedDescriptor } from './definitionHash.js'
 import type * as Node from './node.js'
 import type { Expr as ExprType } from './path.js'
 import type * as Transition from './transition.js'
@@ -12,8 +13,11 @@ import type * as Transition from './transition.js'
 /** Logical declaration identifier (e.g. `"Account.canWithdraw"`), stable across non-semantic edits. */
 export type DeclarationId = string
 
-/** An expression's hash (`metakit/expr@1`) or a transition's (`metakit/transition@1`). */
-export type DefinitionFingerprint = Artifact.Hash.Digest<'expr' | 'transition'>
+/** What a named definition is. */
+export type DefinitionKind = 'expr' | 'transition' | 'fn' | 'operation' | 'machine'
+
+/** A definition's executable hash: `Artifact.fingerprint` of an expression, or the `executable` of its kind's hashes. */
+export type DefinitionFingerprint = Artifact.Hash.Digest<DefinitionKind>
 
 /** Optional source provenance; excluded from every fingerprint. */
 export interface SourceOrigin {
@@ -25,60 +29,83 @@ export interface SourceOrigin {
 }
 
 export interface DefinitionOptions {
-  /** The definitions this one builds on: the entries `Definition.expr` and `Definition.transition` returned. */
+  /**
+   * The definitions this one builds on, for `SemanticIndex`'s `dependencies`
+   * and `impact`: the entries the `Definition` constructors returned.
+   * `manifest` ignores it and takes references from the definitions.
+   */
   readonly dependsOn?: ReadonlyArray<DefinitionEntry>
   readonly origin?: SourceOrigin
   readonly description?: string
 }
 
+interface EntryBase {
+  readonly id: DeclarationId
+  readonly dependsOn: ReadonlyArray<DeclarationId>
+  readonly origin: Option.Option<SourceOrigin>
+  readonly description: Option.Option<string>
+}
+
 export type DefinitionEntry =
-  | {
-      readonly _tag: 'Expr'
-      readonly id: DeclarationId
-      readonly expr: ExprType<never, unknown>
-      readonly dependsOn: ReadonlyArray<DeclarationId>
-      readonly origin: Option.Option<SourceOrigin>
-      readonly description: Option.Option<string>
-    }
-  | {
+  | (EntryBase & { readonly _tag: 'Expr'; readonly expr: ExprType<never, unknown> })
+  | (EntryBase & {
       readonly _tag: 'Transition'
-      readonly id: DeclarationId
       readonly transition: Transition.Transition<never, never, unknown, unknown>
-      readonly dependsOn: ReadonlyArray<DeclarationId>
-      readonly origin: Option.Option<SourceOrigin>
-      readonly description: Option.Option<string>
-    }
+    })
+  | (EntryBase & { readonly _tag: 'Fn'; readonly fn: Artifact.FnDefinition })
+  | (EntryBase & { readonly _tag: 'Operation'; readonly operation: DerivedDescriptor })
+  | (EntryBase & { readonly _tag: 'Machine'; readonly machine: Artifact.MachineDefinition })
 
-const idsOf = (options: DefinitionOptions | undefined): ReadonlyArray<DeclarationId> =>
-  (options?.dependsOn ?? []).map(({ id }) => id)
+const base = (id: DeclarationId, options: DefinitionOptions | undefined): EntryBase => ({
+  id,
+  dependsOn: (options?.dependsOn ?? []).map(entry => entry.id),
+  origin: Option.fromUndefinedOr(options?.origin),
+  description: Option.fromUndefinedOr(options?.description),
+})
 
-/** Constructors for named MetaKit definitions indexed by `SemanticIndex`. */
+/** Constructors for named MetaKit definitions, indexed by `SemanticIndex` and listed by `manifest`. */
 export const Definition = {
   expr: (
     id: DeclarationId,
     expr: ExprType<never, unknown>,
     options?: DefinitionOptions,
-  ): DefinitionEntry => ({
-    _tag: 'Expr',
-    id,
-    expr,
-    dependsOn: idsOf(options),
-    origin: Option.fromUndefinedOr(options?.origin),
-    description: Option.fromUndefinedOr(options?.description),
-  }),
+  ): DefinitionEntry => ({ ...base(id, options), _tag: 'Expr', expr }),
   transition: <S, I, Emit, Supplied>(
     id: DeclarationId,
     transition: Transition.Transition<S, I, Emit, Supplied>,
     options?: DefinitionOptions,
   ): DefinitionEntry => ({
+    ...base(id, options),
     _tag: 'Transition',
-    id,
     // cast: the entry table stores every transition erased; State, Input and Supplied are invariant in a Transition
     transition: transition as unknown as Transition.Transition<never, never, unknown, unknown>,
-    dependsOn: idsOf(options),
-    origin: Option.fromUndefinedOr(options?.origin),
-    description: Option.fromUndefinedOr(options?.description),
   }),
+  /** A function (`Fn.params(...)…body(...)`). */
+  fn: (
+    id: DeclarationId,
+    fn: Artifact.FnDefinition,
+    options?: DefinitionOptions,
+  ): DefinitionEntry => ({
+    ...base(id, options),
+    _tag: 'Fn',
+    fn,
+  }),
+  /** A derived operation (`Operation.derived`). */
+  operation: (
+    id: DeclarationId,
+    operation: { readonly descriptor: DerivedDescriptor },
+    options?: DefinitionOptions,
+  ): DefinitionEntry => ({
+    ...base(id, options),
+    _tag: 'Operation',
+    operation: operation.descriptor,
+  }),
+  /** A machine (`Machine.make`). */
+  machine: (
+    id: DeclarationId,
+    machine: Artifact.MachineDefinition,
+    options?: DefinitionOptions,
+  ): DefinitionEntry => ({ ...base(id, options), _tag: 'Machine', machine }),
 } as const
 
 // ---------------------------------------------------------------------------
@@ -105,7 +132,7 @@ export class UnknownDeclarationError extends Schema.TaggedError<UnknownDeclarati
 
 export interface DefinitionInfo {
   readonly id: DeclarationId
-  readonly kind: 'expr' | 'transition'
+  readonly kind: DefinitionKind
   /** Content fingerprint; `Option.none()` only when it holds an `Opaque` node or a non-portable literal. */
   readonly fingerprint: Option.Option<DefinitionFingerprint>
   readonly portable: boolean
@@ -149,7 +176,7 @@ export interface ToolingDiagnostic {
 
 export interface ExplainReport {
   readonly id: DeclarationId
-  readonly kind: 'expr' | 'transition'
+  readonly kind: DefinitionKind
   readonly fingerprint: Option.Option<DefinitionFingerprint>
   readonly portable: boolean
   readonly supported: boolean
