@@ -67,6 +67,8 @@ export const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> =
   'arr.include': ['items', 'text'],
   'arr.exclude': ['items', 'text'],
   'arr.move': ['items', 'day', 'day', 'day'],
+  // The field list: a list of no fields is the empty record, any other a refusal.
+  'rec.make': ['items'],
   'set.union': ['items', 'items'],
   'set.intersect': ['items', 'items'],
   'set.difference': ['items', 'items'],

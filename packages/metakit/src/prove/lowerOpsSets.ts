@@ -206,6 +206,7 @@ export const setReading = (ctx: LowerCtx) => {
     'arr.include': setWrite('arr.include', (set, elem) => z3.SetAdd(set, elem)),
     'arr.exclude': setWrite('arr.exclude', (set, elem) => z3.SetDel(set, elem)),
     'arr.move': () => listWrite('arr.move'),
+    'rec.make': () => listWrite('rec.make'),
     'set.union': ([a, b], [na, nb]) => {
       const sa = requireSet('set.union', a!, na!)
       const sb = requireSet('set.union', b!, nb!)

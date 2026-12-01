@@ -32,6 +32,7 @@ export type WayOfWriting =
   | 'include'
   | 'exclude'
   | 'move'
+  | 'replace'
 
 /**
  * When two writes to one path give one state in either order:
@@ -141,4 +142,7 @@ export const writeProperties: { readonly [Way in WayOfWriting]: WriteProperties 
   },
   // Reordering commutes with nothing, and moving the same key to the same index twice is a no-op.
   move: { commutes: {}, idempotent: 'always' },
+  // A whole value is written as a `set` is, from fields: twice gives what once does. Two
+  // replaces of one path decide the value by their order, unless they write one value.
+  replace: { commutes: {}, idempotent: 'always' },
 }

@@ -99,6 +99,7 @@ export const inferNodeKind = (node: Node.Node): InferredKind =>
       Option.match(ast, { onNone: (): InferredKind => 'unknown', onSome: kindOfAst }),
     Call: ({ op, args }): InferredKind => {
       if (Node.isForeign(op)) return op.returns
+      if (op.id === 'rec.make') return 'object'
       if (op.returns === 'operand') {
         return args.reduce<InferredKind>((acc, arg) => joinKinds(acc, inferNodeKind(arg)), 'null')
       }

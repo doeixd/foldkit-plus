@@ -81,7 +81,7 @@ export const encodeExpr = (
             }),
           Call: ({ op, args }) =>
             Effect.gen(function* () {
-              yield* checkArity(op, args.length)
+              yield* checkArity(op, args)
               const ref: PortableOpRef = Node.isForeign(op)
                 ? { _tag: 'Foreign', id: op.id, version: op.version }
                 : { _tag: 'Core', id: op.id }

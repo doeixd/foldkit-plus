@@ -7,6 +7,7 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { isNullOp } from '../ops/null.js'
+import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
 
 /** One write: the path under `state` it targets and the value it writes. */
@@ -47,7 +48,17 @@ export const project = (
         ),
         otherwise: Option.map(otherwise, branch => project(branch, rest, unfollowable)),
       }),
-    Call: () => unfollowable(rest, 'a rule reads a field of a value an operator computes'),
+    // A record replaced whole (`rec.make`): a field it holds is its value, one it lacks is absent.
+    Call: call =>
+      Option.match(recordFields(call), {
+        onNone: () => unfollowable(rest, 'a rule reads a field of a value an operator computes'),
+        onSome: fields => {
+          const [name, ...under] = rest
+          const field = fields.find(([each]) => each === name)
+          if (field === undefined) return Node.Lit({ value: null })
+          return under.length === 0 ? field[1] : project(field[1], under, unfollowable)
+        },
+      }),
     Opaque: () => unfollowable(rest, 'a rule reads a field of a value an opaque term computes'),
     Rows: ({ fold: { id: fold } }) =>
       unfollowable(rest, `a rule reads a field of a value rows.${fold} computes`),

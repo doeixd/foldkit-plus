@@ -4,6 +4,7 @@ import { appendOp, excludeOp, includeOp, moveOp } from './ops/arr.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
 import { addOp } from './ops/num.js'
+import { recordFields } from './ops/rec.js'
 import type { WayOfWriting } from './ops/ways.js'
 import type { WriteEquation } from './transition.js'
 import { readsList, readsTargetOf } from './transitionPatch.js'
@@ -30,6 +31,7 @@ export type Way = Data.TaggedEnum<{
   include: { readonly value: Node.Node }
   exclude: { readonly value: Node.Node }
   move: { readonly key: string; readonly value: Node.Node; readonly toIndex: Node.Node }
+  replace: { readonly fields: ReadonlyArray<readonly [string, Node.Node]> }
 }>
 
 export const Way = /* @__PURE__ */ Data.taggedEnum<Way>()
@@ -131,6 +133,8 @@ export const wayOf = (write: Write): Way => {
 const recognise = ({ target, value }: Write): Way => {
   const readsTarget = readsTargetOf(target)
   const { node } = value
+  const record = recordFields(node)
+  if (Option.isSome(record)) return Way.replace({ fields: record.value })
   if (Node.$is('Call')(node)) {
     const { op, args } = node
     if (args.length < 2 || !readsTarget(args[0]!)) return Way.set()

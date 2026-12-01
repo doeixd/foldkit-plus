@@ -98,6 +98,7 @@ const observeWrite = <State>(
     include: membership,
     exclude: membership,
     move: membership,
+    replace: subtree,
   })
 }
 

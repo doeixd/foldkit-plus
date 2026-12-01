@@ -57,7 +57,7 @@ export interface LoweringOptions {
    * At most this many operand choices per reader and operator, drawn by
    * `seed`, and for the solver this many for each of its two problems. Default 24. Z3 opens a context for each choice and frees it only
    * when the JavaScript heap is collected, so about 200 choices in one process
-   * can fill its 2 GB: give the solver a few per operator across all 47.
+   * can fill its 2 GB: give the solver a few per operator across all 48.
    */
   readonly samples?: number
   /** Default 1. */

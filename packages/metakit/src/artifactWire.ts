@@ -129,13 +129,32 @@ export const checkCaseLabels = (
       )
 }
 
+/**
+ * Whether `args` are a call of `op` in its record form: `arr.append(list,
+ * fields, ...values)` and `rec.make(fields, ...values)`, the field list a
+ * literal last of the operator's own arguments, one value after it per field.
+ */
+const recordForm = (op: Node.Op, args: ReadonlyArray<Node.Node>): boolean => {
+  if (op.id !== 'arr.append' && op.id !== 'rec.make') return false
+  const fields = args[coreArity[op.id] - 1]
+  return (
+    fields !== undefined &&
+    Node.$is('Lit')(fields) &&
+    Array.isArray(fields.value) &&
+    fields.value.length === args.length - coreArity[op.id]
+  )
+}
+
 export const checkArity = (
   op: Node.AnyOp,
-  actual: number,
+  args: ReadonlyArray<Node.Node>,
 ): Effect.Effect<void, ArtifactDecodeError> => {
   const foreign = Node.isForeign(op)
   const expected = foreign ? op.args?.length : coreArity[op.id]
-  if (expected === undefined || actual === expected) return Effect.void
+  const actual = args.length
+  if (expected === undefined || actual === expected || (!foreign && recordForm(op, args))) {
+    return Effect.void
+  }
   const name = foreign ? Node.foreignName(op) : op.id
   return Effect.fail(
     new ArtifactDecodeError({

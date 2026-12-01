@@ -962,7 +962,8 @@ const rebuild = (
             )
           }
           const op = coreOps[id]
-          return Effect.as(checkArity(op, args.length), Node.Call({ op, args: args.map(at) }))
+          const nodes = args.map(at)
+          return Effect.as(checkArity(op, nodes), Node.Call({ op, args: nodes }))
         },
         If: ({ cond, then: t, otherwise }) =>
           Effect.succeed(Node.If({ cond: at(cond), then: at(t), otherwise: at(otherwise) })),

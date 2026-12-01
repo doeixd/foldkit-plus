@@ -64,6 +64,7 @@ const ownReadsLeft = (write: AnyWrite): ReadonlyArray<Segments> =>
     include: ({ value }) => readsOf([value]),
     exclude: ({ value }) => readsOf([value]),
     move: ({ value, toIndex }) => readsOf([value, toIndex]),
+    replace: ({ fields }) => readsOf(fields.map(([, value]) => value)),
   })
 
 /** The fields of an element a list write reads to find or change the elements it does. */
@@ -77,6 +78,7 @@ export const elementFieldsRead = (write: AnyWrite): ReadonlyArray<string> =>
     exclude: () => [],
     insert: ({ key }) => [key],
     move: ({ key }) => [key],
+    replace: () => [],
     removeWhere: ({ test, binder }) => fieldsRead(binder)(test),
     patch: ({ key, set, binder }) => [key, ...setBodies(set).flatMap(fieldsRead(binder))],
     patchWhere: ({ test, set, binder }) => [test, ...setBodies(set)].flatMap(fieldsRead(binder)),
@@ -95,6 +97,7 @@ export const fieldsSet = (write: AnyWrite): ReadonlyArray<string> =>
     include: () => [],
     exclude: () => [],
     move: () => [],
+    replace: () => [],
   })
 
 export const touches = (read: ReadonlyArray<string>, set: ReadonlyArray<string>): boolean =>
@@ -167,6 +170,7 @@ const inRange = (a: AnyTransition, wa: AnyWrite, b: AnyTransition, wb: AnyWrite)
       include: () => Option.none(),
       exclude: () => Option.none(),
       move: () => Option.none(),
+      replace: () => Option.none(),
     })
   const total = integerOf(a, Node.Path({ segments: ['state', ...wa.target], ast: Option.none() }))
   const byA = Option.flatMap(amount(wa), node => integerOf(a, node))
@@ -191,6 +195,7 @@ const valueOf = (write: AnyWrite): Option.Option<Node.Node> =>
     patch: () => Option.none(),
     patchWhere: () => Option.none(),
     move: () => Option.none(),
+    replace: () => Option.none(),
   })
 
 const literals = (wa: AnyWrite, wb: AnyWrite): Option.Option<readonly [unknown, unknown]> => {
@@ -255,6 +260,7 @@ export const steady = (write: AnyWrite): boolean => {
     include: () => false,
     exclude: () => false,
     move: () => false,
+    replace: () => false,
   })
 }
 
@@ -339,4 +345,5 @@ export const setFieldsRead = (write: AnyWrite): ReadonlyArray<string> =>
     include: () => [],
     exclude: () => [],
     move: () => [],
+    replace: () => [],
   })

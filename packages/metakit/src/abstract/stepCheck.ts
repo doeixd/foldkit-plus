@@ -3,7 +3,7 @@
  * apart from `check.ts` (whose every export is public) so the prover can read
  * which facts of the state or result Schema it could not show.
  */
-import { Data, Option, Result, Schema } from 'effect'
+import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { notOp } from '../ops/bool.js'
@@ -14,8 +14,10 @@ import * as Verdict from '../verdict.js'
 import { afterWrites, type Write } from './afterWrites.js'
 import { collectFields, pathKey, takesAbsence, type FieldInfo } from './fields.js'
 import { normalize } from './normalize.js'
+import { isRecordWrite, readRecordWrite } from './recordFits.js'
+import { takesExactly } from '../variantWrite.js'
 import { AbstractState } from './state.js'
-import { kleeneAnd, proved } from './support.js'
+import { kleeneAnd, proved, refuted } from './support.js'
 
 /** A read no checker can see into: part of a value the transition wrote as a whole. */
 const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
@@ -200,6 +202,71 @@ const fitsAt = (
   return Result.succeed(verdict)
 }
 
+/**
+ * Whether a record write at `target` (`isRecordWrite`), whose field's Schema
+ * is `held`, is a value it takes: each record's fields against the member it
+ * is a value of, as a write of each field would be, the key present. A
+ * conditional's branches each fit, or the answer is `Unknown`: a branch that
+ * does not fit may never be taken.
+ */
+const recordFits = (
+  state: AbstractState,
+  held: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+  value: Node.Node,
+): Verdict.Verdict<never> => {
+  const unless = (reason: string, ...parts: ReadonlyArray<Verdict.Verdict<never>>) =>
+    parts.every(Verdict.isTrue) ? proved('zone') : Verdict.Unknown(reason)
+  return readRecordWrite(held, target, value, {
+    record: (member, given) => {
+      if ((member.checks ?? []).length > 0) {
+        return state.gap(
+          `a check on a variant of "${Path.format(target)}" is one no reader can read, and the variant is written whole`,
+          'a check on a variant',
+        )
+      }
+      const own = new Map<string, FieldInfo>()
+      collectFields(member, ['state', ...target], own)
+      let verdict: Verdict.Verdict<never> = proved('zone')
+      for (const [name, field] of given) {
+        const at = [...target, name]
+        const info = own.get(pathKey(['state', ...at]))
+        if (info === undefined) return Verdict.Unknown(`no Schema for "${Path.format(at)}"`)
+        // The record holds the key, so null is a value of the field only where it takes one.
+        const present: FieldInfo = {
+          ...info,
+          optional: false,
+          nullable: info.absent.null || info.absent.undefined || info.absent.none,
+        }
+        if (isRecordWrite(field, at)) {
+          verdict = kleeneAnd(verdict, recordFits(state, info.ast, at, field))
+          continue
+        }
+        // The checker holds no field of a union's variants, so what it cannot show of one is
+        // its own blindness, not a fact no reader reads: the prover reads the variant's Schema.
+        const recorded = state.gaps.length
+        verdict = kleeneAnd(verdict, state.fits(field, present))
+        state.gaps.splice(recorded)
+      }
+      return verdict
+    },
+    whole: literal =>
+      Option.match(literal, {
+        onNone: () => proved('zone'),
+        onSome: each => (takesExactly(held, each) ? proved('concrete') : refuted()),
+      }),
+    stray: () => Verdict.Unknown(`a record of no member of "${Path.format(target)}" is written`),
+    branch: (_, then, otherwise) =>
+      unless('a branch of the value written whole may not fit, if it is taken', then, otherwise),
+    match: (_, arms, otherwise) =>
+      unless(
+        'an arm of the value written whole may not fit, if it is taken',
+        ...arms,
+        ...Option.toArray(otherwise),
+      ),
+  })
+}
+
 /** Where the value written at `written` takes a case its field refuses (`AbstractState.refusedCases`). */
 const refusedAt = (
   state: AbstractState,
@@ -374,6 +441,12 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
       }
     }
     const written = ['state', ...target]
+    const whole = fields.get(pathKey(written))
+    if (whole !== undefined && isRecordWrite(value, target)) {
+      overall = kleeneAnd(overall, recordFits(state, whole.ast, target, value))
+      if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
+      continue
+    }
     const fit = fitsAt(state, fields, unread, ['state'], written, value)
     if (Result.isFailure(fit)) return done(fit.failure)
     // A refutation too: one `unlessDropped` turns into `Unknown` leaves the solver to decide.

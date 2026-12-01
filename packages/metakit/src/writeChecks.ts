@@ -26,11 +26,13 @@ const Entry = Schema.Struct({
   c: Schema.Boolean,
 })
 const SmallInt = Schema.Int.check(Schema.isBetween({ minimum: -50, maximum: 50 }))
+const Pair = Schema.Struct({ x: SmallInt, label: Schema.String })
 const State = Schema.Struct({
   n: SmallInt,
   tag: Schema.String,
   list: Schema.Array(Entry),
   set: Schema.Array(Schema.String),
+  pair: Pair,
 })
 type State = typeof State.Type
 const None = Schema.Struct({})
@@ -130,6 +132,10 @@ const writesOf = (
       return ['p', 'q'].flatMap(id =>
         [0, 1, 2].map(toIndex => write(state => Transition.move(state.list, id, toIndex))),
       )
+    case 'replace':
+      return literals.map(label =>
+        write(state => Transition.replace(state.pair, Pair, { x: state.n, label })),
+      )
   }
 }
 
@@ -154,6 +160,8 @@ const states: ReadonlyArray<State> = (() => {
       c: pick([true, false]),
     })),
     set: pick([[], ['x'], ['a', 'y'], ['x', 'y']]),
+    // Drawn after the rest and not at random, so the other fields keep their draws.
+    pair: { x: 0, label: 'z' },
   }))
 })()
 

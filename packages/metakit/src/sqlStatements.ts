@@ -5,7 +5,9 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import * as Expr from './expr.js'
-import type * as Node from './node.js'
+import * as Node from './node.js'
+import { structsOf } from './abstract/recordFits.js'
+import { recordFields } from './ops/rec.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { RewritePolicy, type ForeignRewritePolicy } from './ops/lawsForeign.js'
 import { residualizeNode } from './ops/residualize.js'
@@ -176,6 +178,119 @@ const variantRefusal = (
 }
 
 /**
+ * The columns a row keeps under a value of Schema `ast`, from it: one per
+ * field of every struct it may hold, a field holding a struct by that
+ * struct's, in the order the members declare them.
+ */
+const columnsUnder = (ast: SchemaAST.AST): ReadonlyArray<ReadonlyArray<string>> => {
+  const seen = new Map<string, ReadonlyArray<string>>()
+  for (const member of structsOf(ast)) {
+    for (const field of member.propertySignatures) {
+      if (typeof field.name !== 'string') continue
+      const inner = Option.isSome(Path.optionInner(field.type)) ? [] : columnsUnder(field.type)
+      for (const rest of inner.length === 0 ? [[]] : inner) {
+        const column = [field.name, ...rest]
+        seen.set(JSON.stringify(column), column)
+      }
+    }
+  }
+  return [...seen.values()]
+}
+
+/**
+ * The columns under `target` where its Schema holds a struct or a union of
+ * structs, written whole: none where it is one column, or where the Schema
+ * does not say (members that give a field on the way two Schemas).
+ */
+const wholeColumns = (
+  state: Option.Option<SchemaAST.AST>,
+  target: ReadonlyArray<string>,
+): Option.Option<ReadonlyArray<ReadonlyArray<string>>> => {
+  let ast = state
+  for (const name of target) {
+    ast = Option.flatMap(ast, parent => {
+      const types = new Set(
+        structsOf(parent).flatMap(member =>
+          member.propertySignatures.filter(field => field.name === name).map(field => field.type),
+        ),
+      )
+      const [only] = types
+      return types.size === 1 && only !== undefined ? Option.some(only) : Option.none()
+    })
+  }
+  return Option.flatMap(ast, held => {
+    if (Option.isSome(Path.optionInner(held))) return Option.none()
+    const columns = columnsUnder(held)
+    return columns.length === 0 ? Option.none() : Option.some(columns)
+  })
+}
+
+/**
+ * What a value written whole at `target` puts in the column `rest` under it:
+ * a field of a record `Transition.replace` builds (null where it lacks the
+ * field), of a literal, or of each branch of a conditional; the column itself
+ * where the value is the target's own (a branch that keeps it). Any other
+ * value is refused, with why.
+ */
+const columnOf = (
+  value: Node.Node,
+  rest: ReadonlyArray<string>,
+  target: ReadonlyArray<string>,
+): Result.Result<Node.Node, string> => {
+  const [name, ...under] = rest
+  if (name === undefined) return Result.succeed(value)
+  const inner = (node: Node.Node) => columnOf(node, rest, target)
+  return Node.$match(value, {
+    Lit: ({ value: held }) =>
+      Result.succeed(
+        Node.Lit({
+          value: Option.getOrNull(
+            Option.map(Path.get(Path.make<unknown, unknown>(rest), held), Path.readable),
+          ),
+        }),
+      ),
+    Call: call =>
+      Option.match(recordFields(call), {
+        onNone: () =>
+          Result.fail(
+            'a value written whole is held in a column per field, so SQL writes one from its fields (Transition.replace) or a literal',
+          ),
+        onSome: fields => {
+          const field = fields.find(([each]) => each === name)
+          return field === undefined
+            ? Result.succeed(Node.Lit({ value: null }))
+            : columnOf(field[1], under, target)
+        },
+      }),
+    If: ({ cond, then, otherwise }) =>
+      Result.map(Result.all([inner(then), inner(otherwise)]), ([kept, other]) =>
+        Node.If({ cond, then: kept, otherwise: other }),
+      ),
+    Match: ({ on, cases, otherwise }) =>
+      Result.map(
+        Result.all([
+          Result.all(
+            cases.map(([label, arm]) => Result.map(inner(arm), each => [label, each] as const)),
+          ),
+          Option.match(otherwise, {
+            onNone: () => Result.succeed(Option.none<Node.Node>()),
+            onSome: arm => Result.map(inner(arm), Option.some),
+          }),
+        ]),
+        ([arms, rest]) => Node.Match({ on, cases: arms, otherwise: rest }),
+      ),
+    Path: path =>
+      path.bound === undefined && Path.format(path.segments) === Path.format(['state', ...target])
+        ? Result.succeed(Node.Path({ segments: [...path.segments, ...rest], ast: Option.none() }))
+        : Result.fail(
+            `"${Path.format(path.segments)}" is copied whole, and a struct read whole has no column`,
+          ),
+    Rows: ({ fold }) => Result.fail(`rows.${fold.id} gives a value SQL holds in no column`),
+    Opaque: () => Result.fail('an opaque value is not lowered to SQL'),
+  })
+}
+
+/**
  * `result` with its `SqlUnsupportedError` naming `transition` where it is a
  * machine's arm, which carries the tag it was registered under as `name`
  * (`Machine.make`, `compose`, `lift`): in a machine of many arms the reason
@@ -297,11 +412,27 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     const parents = parentRefusal(state, write.target)
     if (Result.isFailure(parents)) return Result.fail(parents.failure)
     refusals.push(parents.success)
-    const kept = lowerKept(
-      residual(write.value.node),
-      options,
-      `the write of ${Path.format(write.target)}`,
-    )
+    const value = residual(write.value.node)
+    const operator = `the write of ${Path.format(write.target)}`
+    const columns = wholeColumns(state, write.target)
+    if (Option.isSome(columns)) {
+      // A struct or variant written whole: each column of the row under it, from its field.
+      const variant = variantRefusal(state, write.target, [])
+      if (Result.isFailure(variant)) return Result.fail(variant.failure)
+      refusals.push(variant.success)
+      for (const rest of columns.value) {
+        const part = columnOf(value, rest, write.target)
+        if (Result.isFailure(part)) {
+          return Result.fail(new SqlUnsupportedError({ reason: `${operator}: ${part.failure}` }))
+        }
+        const kept = lowerKept(part.success, options, operator)
+        if (Result.isFailure(kept)) return Result.fail(kept.failure)
+        sets.push([[...write.target, ...rest], kept.success.value])
+        refusals.push(kept.success.refused)
+      }
+      continue
+    }
+    const kept = lowerKept(value, options, operator)
     if (Result.isFailure(kept)) return Result.fail(kept.failure)
     const variant = variantRefusal(state, write.target, kept.success.value)
     if (Result.isFailure(variant)) return Result.fail(variant.failure)

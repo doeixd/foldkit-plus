@@ -491,6 +491,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'arr.include': text,
   'arr.exclude': text,
   'arr.move': { _tag: 'Value', unportable: false },
+  'rec.make': { _tag: 'Value', unportable: false },
   'set.union': text,
   'set.intersect': text,
   'set.difference': text,

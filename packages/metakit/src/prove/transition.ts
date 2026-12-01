@@ -20,7 +20,8 @@ import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import * as Transition from '../transition.js'
-import { variantChecks } from '../variantWrite.js'
+import { isRecordWrite, readRecordWrite } from '../abstract/recordFits.js'
+import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { readName, Unsupported } from './lower.js'
 import { shapeOf, type NullWrite, type PathInfo, type Shape, type Sort } from './shape.js'
@@ -412,6 +413,78 @@ const unionFits = (info: PathInfo, value: Node.Node, shape: Shape): ReadonlyArra
   return [info.flags.length > 0 ? call(orOp, call(isNullOp, value), some) : some]
 }
 
+/**
+ * Whether the goals of a field written whole say every check its Schema
+ * makes: a number's bounds and integer (`writtenFits`), text's lengths
+ * (`textFits` refuses what it does not model), a list's (`listFits`
+ * likewise), and no check on a union, an `Option` or a struct around them.
+ * No rule of the state reads a check inside a union's variant, so the
+ * checker's gaps do not hold it back.
+ */
+const saysChecksOf = (ast: SchemaAST.AST): boolean => {
+  const inner = Path.optionInner(ast)
+  if (Option.isSome(inner)) return (ast.checks ?? []).length === 0 && saysChecksOf(inner.value)
+  if (SchemaAST.isNumber(ast)) return saysEveryCheck(ast.checks ?? [])
+  if (SchemaAST.isString(ast) || SchemaAST.isArrays(ast)) return true
+  if (SchemaAST.isUnion(ast))
+    return (ast.checks ?? []).length === 0 && ast.types.every(saysChecksOf)
+  return (ast.checks ?? []).length === 0
+}
+
+/**
+ * What a record write at `target` (`isRecordWrite`), whose field's Schema is
+ * `held`, asks, as one goal: each record's fields fit the member it is a
+ * value of, as a write of each field would (`writtenFits`, `unionFits`), the
+ * key present so null fits only a field that takes it; a conditional asks
+ * the goal of the branch it takes. A check on a variant no rule states, or a
+ * record of no member, leaves the proof undecided.
+ */
+const recordFits = (
+  held: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+  value: Node.Node,
+  shape: Shape,
+): Node.Node =>
+  readRecordWrite(held, target, value, {
+    record: (member, given) => {
+      if ((member.checks ?? []).length > 0) {
+        throw new Unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
+      }
+      const own = shapeOf([[['state', ...target], Schema.make(member)]])
+      const goals = given.flatMap(([name, field]) => {
+        const at = [...target, name]
+        const info = own.paths.get(Path.format(['state', ...at]))
+        if (info === undefined) {
+          throw new Unsupported(
+            `a write to "${Path.format(at)}", whose Schema the solver does not read`,
+          )
+        }
+        if (isRecordWrite(field, at)) return [recordFits(info.ast, at, field, shape)]
+        if (!saysChecksOf(info.ast)) {
+          throw new Unsupported(`a check on "${Path.format(at)}" no goal says, written whole`)
+        }
+        const present: PathInfo = {
+          ...info,
+          nullWrite: info.nullWrite === 'whereAbsent' ? 'refused' : info.nullWrite,
+        }
+        return [...writtenFits(present, field, shape), ...unionFits(present, field, shape)]
+      })
+      return goals.length === 0 ? lit(true) : goals.reduce((all, goal) => call(andOp, all, goal))
+    },
+    whole: literal =>
+      lit(Option.match(literal, { onNone: () => true, onSome: each => takesExactly(held, each) })),
+    stray: () => {
+      throw new Unsupported(`a record of no member of "${Path.format(target)}" is written`)
+    },
+    branch: ({ cond }, then, otherwise) => Node.If({ cond, then, otherwise }),
+    match: ({ on, cases }, arms, otherwise) =>
+      Node.Match({
+        on,
+        cases: cases.map(([label], index) => [label, arms[index]!] as const),
+        otherwise,
+      }),
+  })
+
 /** Whether `node` can be null, read off its form: an operator is null only of a null operand. */
 const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
   Node.$match(node, {
@@ -511,6 +584,9 @@ const solveTransition = <State, Input, Emit, Supplied>(
       // No goal would say what the Schema asks of a field the solver does not read.
       if (info === undefined) {
         throw new Unsupported(`a write to "${named}", whose Schema the solver does not read`)
+      }
+      if (isRecordWrite(write.value, write.target)) {
+        return [recordFits(info.ast, write.target, write.value, shape)]
       }
       return [
         ...writtenFits(info, write.value, shape),

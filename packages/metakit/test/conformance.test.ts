@@ -69,7 +69,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
 
   it('covers every primitive', () => {
     expect(reports.map(report => report.op)).toEqual(Object.keys(coreOps))
-    expect(reports).toHaveLength(47)
+    expect(reports).toHaveLength(48)
   })
 
   it.each(reports)(
@@ -291,7 +291,7 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       [...byOp.values()]
         .filter(report => (report.checkedBy[reader] ?? 0) === 0)
         .map(report => report.op)
-    // SQL refuses the list writes whole.
+    // SQL refuses the list writes whole, and a record as a value (it writes one only by its columns).
     const listWrites = [
       'arr.append',
       'arr.include',
@@ -300,6 +300,7 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'set.union',
       'set.intersect',
       'set.difference',
+      'rec.make',
     ]
     expect(unread('postgres')).toEqual(listWrites)
     expect(unread('sqlite')).toEqual(listWrites)
@@ -321,6 +322,7 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'str.contains',
       'arr.append',
       'arr.move',
+      'rec.make',
     ])
   })
 })

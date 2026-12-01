@@ -243,8 +243,8 @@ const decodeAgainstRoot = <Env, A>(
                   }),
                   Match.exhaustive,
                 )
-                yield* checkArity(resolvedOp, args.length)
                 const rebuiltArgs = yield* Effect.forEach(args, a => rebuild(a, depth + 1, bound))
+                yield* checkArity(resolvedOp, rebuiltArgs)
                 return Node.Call({ op: resolvedOp, args: rebuiltArgs })
               }),
             If: ({ cond, then: t, otherwise }) =>

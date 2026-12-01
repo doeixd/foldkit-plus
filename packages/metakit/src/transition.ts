@@ -57,6 +57,7 @@ export {
   type Patch,
 } from './transitionLists.js'
 export { opaque } from './transitionOpaque.js'
+export { replace, type ReplaceFields } from './transitionReplace.js'
 export { Way, wayOf, type WaysByTag } from './transitionWay.js'
 export type { WayOfWriting } from './properties.js'
 export * from './transitionRun.js'
