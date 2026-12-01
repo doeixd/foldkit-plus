@@ -145,6 +145,7 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Facts.isFraction` | namespace member | Checks that a value is a finite number with a fractional part. |
 | `Facts.isInteger` | namespace member | Checks that a numeric Schema admits only safe integers. |
 | `Facts.isIntegerLiteral` | namespace member | Checks that a term is a safe integer literal. |
+| `Facts.isIntegerOperand` | namespace member | Checks that a term is an integer term, an integer literal or a constant integer expression, so SQL lowers arithmetic beside it as integer arithmetic. |
 | `Facts.isIntegerTerm` | namespace member | Identifies Schema-typed integer terms for SQL lowering. |
 | `Facts.isPortableRead` | namespace member | Checks that a literal or path excludes values refused by text or equality operations. |
 | `Facts.isPortableValue` | namespace member | Applies the portable-read check to a literal value. |

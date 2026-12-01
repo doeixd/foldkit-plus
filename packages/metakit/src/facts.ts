@@ -3,6 +3,7 @@ export {
   isAlwaysInteger,
   isFraction,
   isIntegerLiteral,
+  isIntegerOperand,
   isIntegerTerm,
 } from './ops/integerTerm.js'
 export {
