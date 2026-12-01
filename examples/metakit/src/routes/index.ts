@@ -186,6 +186,8 @@ const split = (url: string): Result.Result<Parts, string> =>
 export const routes = <const R extends readonly [Route, ...ReadonlyArray<Route>]>(list: R) => {
   const tags = list.map(route => route.tag)
   if (new Set(tags).size !== tags.length) throw new Error('[routes] two routes share a tag')
+  // A printed value's tag comes from outside, so it is looked up, never compared as a string.
+  const byTag = new Map<string, Route>(list.map(route => [route.tag, route]))
   const fixedPaths = list
     .filter(route => route.segments.every(Segment.$is('Literal')))
     .map(route => fixedTexts(route.segments).join('/'))
@@ -254,7 +256,7 @@ export const routes = <const R extends readonly [Route, ...ReadonlyArray<Route>]
       const tagged = Schema.decodeUnknownResult(Tagged)(value)
       if (Result.isFailure(tagged))
         return yield* Result.fail(new ValueRefused({ reason: 'not a route value' }))
-      const route = list.find(r => r.tag === tagged.success._tag)
+      const route = byTag.get(tagged.success._tag)
       if (route === undefined)
         return yield* Result.fail(new ValueRefused({ reason: `no route ${tagged.success._tag}` }))
       const encoded = Schema.encodeUnknownResult(route.schema)(value)
