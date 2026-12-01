@@ -177,12 +177,14 @@ export const derived = <
       params: order.map(name => [name, definition.params[name]!] as const),
       result: returns,
       where: definition.whereClauses.map(clause => clause.node),
-      obligations: definition.obligations.map(({ when, expr, schema }) => ({
+      obligations: definition.obligations.map(({ when, expr, schema, ensures }) => ({
         when: Option.map(when, guard => guard.node),
         expr: expr.node,
         schema,
+        ensures: ensures.map(clause => clause.node),
       })),
       body: definition.body.node,
+      ensures: definition.ensuresClauses.map(clause => clause.node),
     },
   )
 

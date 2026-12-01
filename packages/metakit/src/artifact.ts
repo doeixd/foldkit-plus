@@ -49,14 +49,12 @@ export {
 export {
   canonicalJson,
   canonicalizeNode,
-  evidenceKey,
   fingerprint,
   operationFingerprint,
   type ArtifactFingerprint,
-  type EvidenceKey,
-  type EvidenceKeyInput,
   type OperationFingerprint,
 } from './artifactCanonical.js'
+export { evidenceKey, type EvidenceKey, type EvidenceKeyInput } from './artifactEvidence.js'
 export {
   schemaFingerprint,
   schemaInterface,
@@ -64,6 +62,18 @@ export {
   type SchemaInterface,
 } from './schemaInterface.js'
 export * as Hash from './hash.js'
+export {
+  transitionHashes,
+  type DefinitionHashes,
+  type TransitionDefinition,
+} from './transitionHash.js'
+export {
+  fnHashes,
+  machineHashes,
+  operationHashes,
+  type FnDefinition,
+  type MachineDefinition,
+} from './definitionHash.js'
 export {
   BundleNode,
   BundleRefusedError,

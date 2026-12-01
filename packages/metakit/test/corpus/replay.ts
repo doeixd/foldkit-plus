@@ -86,14 +86,13 @@ export const liveRoots = (
 ) => {
   const roots = Match.valueTags(bundle, {
     Expr: ({ node }) => [node],
-    Transition: ({ when, writes, emits, ensures }) => [
+    Transition: ({ when, writes, emits }) => [
       when,
       ...writes.map(write => write.value),
       ...emits.flatMap(emit => [
         ...Option.toArray(Option.fromUndefinedOr(emit.when)),
         ...emit.fields.map(([, index]) => index),
       ]),
-      ...Option.toArray(Option.fromUndefinedOr(ensures)),
     ],
   })
   return Effect.forEach(roots, index => {

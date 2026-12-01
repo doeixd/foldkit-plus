@@ -76,7 +76,7 @@ export type BundleNode = typeof BundleNode.Type
 const header = {
   codecVersion: Schema.Literal(CODEC_VERSION),
   profile: Schema.String,
-  /** The definition hash: `Artifact.fingerprint` of the expression, or the transition's. */
+  /** The definition hash: `Artifact.fingerprint` of the expression, or the transition's executable hash. */
   fingerprint: Schema.String,
   slots: Schema.Array(PortableSlot),
   nodes: Schema.Array(BundleNode),
@@ -101,7 +101,11 @@ export const WriteRequirement = Schema.Union([
 ])
 export type WriteRequirement = typeof WriteRequirement.Type
 
-/** A transition's bundle: each expression is a root in `nodes`; `ensures` is carried for provers and run by no step. */
+/**
+ * A transition's bundle: each expression a step evaluates is a root in
+ * `nodes`. `ensures` is left out, as the executable hash leaves it out: no step
+ * evaluates it, and a prover keys its work by the contract hash.
+ */
 export const PortableTransitionBundleV1 = Schema.TaggedStruct('Transition', {
   ...header,
   when: Index,
@@ -123,7 +127,6 @@ export const PortableTransitionBundleV1 = Schema.TaggedStruct('Transition', {
       fields: Schema.Array(Schema.Tuple([Schema.String, Index])),
     }),
   ),
-  ensures: Schema.optionalKey(Index),
 })
 export type PortableTransitionBundleV1 = typeof PortableTransitionBundleV1.Type
 
@@ -750,24 +753,16 @@ export const encodeExprBundle = <Shape extends Readonly<Record<string, Schema.To
     return yield* sealed(bundle, table, profile)
   })
 
-/** The roots a transition's paths are read against: `{ state, input, supplied }`, and `next` for `ensures`. */
-const transitionRoots = (env: {
+/** The root a transition's paths are read against: `{ state, input, supplied }`. */
+const transitionRoot = (env: {
   readonly state: Schema.Top
   readonly input: Schema.Top
   readonly supplied: Schema.Top
-}) => ({
-  main: Schema.Struct(env).ast,
-  ensures: Schema.Struct({ ...env, next: env.state }).ast,
-})
+}): SchemaAST.AST => Schema.Struct(env).ast
 
-const partsOfTransition = (
-  terms: TransitionTerms,
-  roots: ReturnType<typeof transitionRoots>,
-): ReadonlyArray<Part> =>
-  transitionParts(terms).map(part => ({
-    ...part,
-    root: part.label === 'ensures' ? roots.ensures : roots.main,
-  }))
+/** The parts a step evaluates: every part but `ensures`. */
+const partsOfTransition = (terms: TransitionTerms, root: SchemaAST.AST): ReadonlyArray<Part> =>
+  transitionParts({ ...terms, ensures: Option.none() }).map(part => ({ ...part, root }))
 
 /** The bundle's writes and emits, given each part's index in the table (in `transitionParts` order). */
 const transitionBody = (
@@ -787,8 +782,7 @@ const transitionBody = (
       fields: e.fields.map(([field]) => [field, take()] as const),
     }
   })
-  const ensures = Option.isSome(terms.ensures) ? take() : undefined
-  return { when, writes: bundleWrites, emits, ...(ensures === undefined ? {} : { ensures }) }
+  return { when, writes: bundleWrites, emits }
 }
 
 /** The slot each write's requirements read, against the root they are read under. */
@@ -812,9 +806,9 @@ const writesOf = (root: SchemaAST.AST, writes: ReadonlyArray<WriteTerm>) => {
 
 /**
  * Write `transition` as a bundle of `profile`, its paths read against
- * `{ state, input, supplied }` built from its Schemas (and `next`, the state,
- * for `ensures`). A write is stated with its target's kind and nullability and
- * its way, `set` or `add`.
+ * `{ state, input, supplied }` built from its Schemas. A write is stated with
+ * its target's kind and nullability and its way, `set` or `add`. Its `ensures`
+ * is left out, and its `fingerprint` is its executable hash.
  *
  * Fails as `encodeExprBundle` does, and with `BundleRefusedError` for a
  * transition missing a Schema (`Transition.opaque`) or a write of another way.
@@ -843,13 +837,13 @@ export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServic
         ],
       })
     }
-    const roots = transitionRoots(schemas.value)
-    const writes = writesOf(roots.main, transition.writes)
+    const root = transitionRoot(schemas.value)
+    const writes = writesOf(root, transition.writes)
     const { table, slots } = yield* assemble(
-      partsOfTransition(transition, roots),
+      partsOfTransition(transition, root),
       profile,
       writes.refusals,
-      requiredSlots(writes.stated, roots.main),
+      requiredSlots(writes.stated, root),
     )
     const hash = yield* transitionFingerprint(transition, { limits: profile.limits })
     const bundle: PortableTransitionBundleV1 = {
@@ -877,14 +871,13 @@ const decodeWire = Schema.decodeUnknownEffect(PortableBundleV1)
 const rootsOf = (bundle: PortableBundleV1): ReadonlyArray<number> =>
   Match.valueTags(bundle, {
     Expr: ({ node }) => [node],
-    Transition: ({ when, writes, emits, ensures }) => [
+    Transition: ({ when, writes, emits }) => [
       when,
       ...writes.map(w => w.value),
       ...emits.flatMap(e => [
         ...(e.when === undefined ? [] : [e.when]),
         ...e.fields.map(([, index]) => index),
       ]),
-      ...(ensures === undefined ? [] : [ensures]),
     ],
   })
 
@@ -1073,7 +1066,7 @@ const fingerprintOf = (bundle: PortableBundleV1): Effect.Effect<string, Unhashab
       const payload = { artifact: artifact(node) }
       return digest(domains.expr, { ...payload, reads: collect(payload), calls: [] })
     },
-    Transition: ({ when, writes, emits, ensures }) => {
+    Transition: ({ when, writes, emits }) => {
       const payload = {
         when: artifact(when),
         writes: writes.map(w => ({ target: w.target, way: w.way, value: artifact(w.value) })),
@@ -1082,7 +1075,6 @@ const fingerprintOf = (bundle: PortableBundleV1): Effect.Effect<string, Unhashab
           when: e.when === undefined ? null : artifact(e.when),
           fields: e.fields.map(([field, index]) => [field, artifact(index)] as const),
         })),
-        ensures: ensures === undefined ? null : artifact(ensures),
       }
       return digest(domains.transition, { ...payload, reads: collect(payload), calls: [] })
     },
@@ -1118,8 +1110,8 @@ const checkTransitionBundle = (
         wireError('a transition bundle is read against { state, input, supplied }: env lacks one'),
       )
     }
-    const roots = transitionRoots({ state, input, supplied })
-    const live = yield* rebuild(bundle.nodes, roots.ensures)
+    const root = transitionRoot({ state, input, supplied })
+    const live = yield* rebuild(bundle.nodes, root)
     const at = (index: number) => live[index]!
     const terms = {
       when: { node: at(bundle.when) },
@@ -1129,12 +1121,11 @@ const checkTransitionBundle = (
         when: e.when === undefined ? Option.none() : Option.some(at(e.when)),
         fields: e.fields.map(([field, index]) => [field, at(index)] as const),
       })),
-      ensures:
-        bundle.ensures === undefined ? Option.none() : Option.some({ node: at(bundle.ensures) }),
+      ensures: Option.none(),
     }
     const stated: Array<Omit<BundleWrite, 'value'>> = []
     const writeRefusals = bundle.writes.flatMap((given, i): ReadonlyArray<Refusal> =>
-      Result.match(writeOf(roots.main, terms.writes[i]!), {
+      Result.match(writeOf(root, terms.writes[i]!), {
         onFailure: refusal => [refusal],
         onSuccess: write => {
           stated.push(write)
@@ -1165,11 +1156,7 @@ const checkTransitionBundle = (
         },
       }),
     )
-    const checked = checkParts(
-      partsOfTransition(terms, roots),
-      profile,
-      requiredSlots(stated, roots.main),
-    )
+    const checked = checkParts(partsOfTransition(terms, root), profile, requiredSlots(stated, root))
     return { slots: checked.slots, refusals: [...checked.refusals, ...writeRefusals] }
   })
 

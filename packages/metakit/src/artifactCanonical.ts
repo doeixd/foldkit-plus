@@ -1,5 +1,5 @@
-/** Canonical encoding, `ArtifactFingerprint` and `EvidenceKey` of portable artifacts. */
-import { Effect, Match, Option, type Result } from 'effect'
+/** Canonical encoding and `ArtifactFingerprint` of portable artifacts, and the definition hash of a derived operation. */
+import { Effect, Match, Option, type Result, type Schema } from 'effect'
 import { canonical, digest, domains, Unhashable, type Digest } from './hash.js'
 import * as Node from './node.js'
 import { format as formatPath, type Expr } from './path.js'
@@ -15,24 +15,10 @@ import { encodeForHash, type EncodeOptions } from './artifactEncode.js'
 import { opRefKey, setOwn } from './artifactWire.js'
 import { wrap } from './ops/core.js'
 import type { AnyDerivedOperation } from './operationDerived.js'
-import {
-  interfaceOfAst,
-  interfaceOfRead,
-  type SchemaFingerprint,
-  type SchemaInterface,
-} from './schemaInterface.js'
+import { interfaceOfAst, interfaceOfRead, type SchemaInterface } from './schemaInterface.js'
 
 /** Content fingerprint of a canonical portable expression artifact (`sha256:<hex>`). */
 export type ArtifactFingerprint = Digest<'expr'>
-
-/**
- * Cache key for reader/verification evidence (`ev:sha256:<hex>`).
- * Distinct from `ArtifactFingerprint`: includes reader identity/version,
- * backend profile, schema constraints, foreign implementation identities, and
- * proof assumptions. Never produced when a required foreign implementation has
- * no stable identity (`Option.none()`).
- */
-export type EvidenceKey = string & { readonly __brand: 'metakit/EvidenceKey' }
 
 const canonicalizeLiteral = (value: PortableLiteral): PortableLiteral => {
   if (value === null || typeof value !== 'object') return value
@@ -170,6 +156,22 @@ const leavesInTextOrder = (node: Node.Node, out: Leaves): void =>
     },
   })
 
+/** The derived operations `nodes` call (a call or a fold's `op`), each once, in the order a hash's `calls` meets them. */
+export const derivedCallsOf = (
+  nodes: ReadonlyArray<Node.Node>,
+): ReadonlyArray<Node.ForeignOp & { readonly definition: Node.ForeignDefinition }> => {
+  const leaves: Leaves = { paths: [], calls: [] }
+  for (const node of nodes) leavesInTextOrder(node, leaves)
+  return [
+    ...new Set(
+      leaves.calls.filter(
+        (op): op is Node.ForeignOp & { readonly definition: Node.ForeignDefinition } =>
+          op.definition !== undefined,
+      ),
+    ),
+  ]
+}
+
 /** What a hash holds beside a canonical artifact: what it reads and what its calls mean. */
 export interface References {
   /** The interface of each path's Schema; `null` for a path with none. */
@@ -207,16 +209,61 @@ const referencesFrom = (
   })
 }
 
-/** An expression's hash payload: its canonical artifact and its `References`. */
-const exprPayload = (
+/**
+ * An expression's hash payload, `{ artifact, reads, calls }`: its canonical
+ * artifact and its `References`. `chain` is the derived operations whose
+ * definitions are being hashed around it (none for a definition's own claims).
+ */
+export const exprPayload = (
   node: Node.Node,
-  chain: ReadonlyArray<Node.ForeignOp>,
+  chain: ReadonlyArray<Node.ForeignOp> = [],
   options?: EncodeOptions,
 ) =>
   Effect.all({
     artifact: hashPayload(wrap<never, unknown>(node), options),
     references: referencesFrom([node], chain),
   }).pipe(Effect.map(({ artifact, references }) => ({ artifact, ...references })))
+
+/** What decides a call of a function or a derived operation: the part both definition hashes share. */
+export interface CallTerms {
+  /** Each parameter's name and Schema: a call's argument order for an operation, by name for a function. */
+  readonly params: ReadonlyArray<readonly [name: string, schema: Schema.Top]>
+  readonly result: Option.Option<Schema.Top>
+  readonly where: ReadonlyArray<Node.Node>
+  readonly obligations: ReadonlyArray<{
+    readonly when: Option.Option<Node.Node>
+    readonly expr: Node.Node
+    readonly schema: Option.Option<Schema.Top>
+  }>
+  readonly body: Node.Node
+}
+
+/** `{ params, result, where, obligations, body }` of `terms`, each expression as `exprPayload` writes it. */
+export const callPayload = (terms: CallTerms, chain: ReadonlyArray<Node.ForeignOp>) =>
+  Effect.all({
+    params: Effect.forEach(terms.params, ([name, schema]) =>
+      Effect.map(interfaceOfAst(schema.ast, name), projected => [name, projected] as const),
+    ),
+    result: Option.match(terms.result, {
+      onNone: () => Effect.succeed(null),
+      onSome: result => interfaceOfAst(result.ast, 'the result'),
+    }),
+    where: Effect.forEach(terms.where, clause => exprPayload(clause, chain)),
+    obligations: Effect.forEach(terms.obligations, ({ when, expr, schema }) =>
+      Effect.all({
+        when: Option.match(when, {
+          onNone: () => Effect.succeed(null),
+          onSome: guard => exprPayload(guard, chain),
+        }),
+        expr: exprPayload(expr, chain),
+        schema: Option.match(schema, {
+          onNone: () => Effect.succeed(null),
+          onSome: checked => interfaceOfAst(checked.ast, 'an intermediate value'),
+        }),
+      }),
+    ),
+    body: exprPayload(terms.body, chain),
+  })
 
 // state: a derived operation's hash, kept once computed (a descriptor is frozen); it dies with the descriptor.
 const definitionHashes = new WeakMap<Node.ForeignOp, OperationFingerprint>()
@@ -235,32 +282,31 @@ const definitionDigest = (
   }
   const known = definitionHashes.get(op)
   if (known !== undefined) return Effect.succeed(known)
-  const inside = [...chain, op]
-  return Effect.all({
-    params: Effect.forEach(definition.params, ([name, schema]) =>
-      Effect.map(interfaceOfAst(schema.ast, name), projected => [name, projected] as const),
-    ),
-    result: interfaceOfAst(definition.result.ast, 'the result'),
-    where: Effect.forEach(definition.where, clause => exprPayload(clause, inside)),
-    obligations: Effect.forEach(definition.obligations, ({ when, expr, schema }) =>
-      Effect.all({
-        when: Option.match(when, {
-          onNone: () => Effect.succeed(null),
-          onSome: guard => exprPayload(guard, inside),
-        }),
-        expr: exprPayload(expr, inside),
-        schema: Option.match(schema, {
-          onNone: () => Effect.succeed(null),
-          onSome: checked => interfaceOfAst(checked.ast, 'an intermediate value'),
-        }),
-      }),
-    ),
-    body: exprPayload(definition.body, inside),
-  }).pipe(
-    Effect.flatMap(parts => digest(domains.operation, { ...parts, nulls: op.nulls })),
+  return operationPayloadIn(op, definition, chain).pipe(
+    Effect.flatMap(payload => digest(domains.operation, payload)),
     Effect.tap(hash => Effect.sync(() => definitionHashes.set(op, hash))),
   )
 }
+
+const operationPayloadIn = (
+  op: Node.ForeignOp,
+  definition: Node.ForeignDefinition,
+  chain: ReadonlyArray<Node.ForeignOp>,
+) =>
+  callPayload({ ...definition, result: Option.some(definition.result) }, [...chain, op]).pipe(
+    Effect.map(parts => ({ ...parts, nulls: op.nulls })),
+  )
+
+/** The payload `metakit/operation@1` hashes for a derived operation's descriptor. */
+export const operationPayload = (
+  op: Node.ForeignOp & { readonly definition: Node.ForeignDefinition },
+) => operationPayloadIn(op, op.definition, [])
+
+/** The definition hash of a derived operation's descriptor: what a call of it holds in `calls`. */
+export const descriptorFingerprint = (
+  op: Node.ForeignOp & { readonly definition: Node.ForeignDefinition },
+): Effect.Effect<OperationFingerprint, Unhashable | EncodeError> =>
+  definitionDigest(op, op.definition, [])
 
 /**
  * The definition hash (`sha256:<hex>`, domain `metakit/operation@1`) of a
@@ -278,7 +324,7 @@ const definitionDigest = (
 export const operationFingerprint = (
   op: AnyDerivedOperation,
 ): Effect.Effect<OperationFingerprint, Unhashable | EncodeError> =>
-  definitionDigest(op.descriptor, op.descriptor.definition, [])
+  descriptorFingerprint(op.descriptor)
 
 /** How many paths and foreign calls an encoded node holds. */
 const countLeaves = (node: PortableNode): { readonly paths: number; readonly calls: number } => {
@@ -369,74 +415,3 @@ export const hashPayload = (
   options?: EncodeOptions,
 ): Effect.Effect<PortableArtifactV1, Unhashable | EncodeError> =>
   encodeForHash(expr, options).pipe(Effect.map(canonicalArtifact))
-
-/** Inputs that decide whether cached execution/verification evidence may be reused. */
-export interface EvidenceKeyInput {
-  readonly fingerprint: ArtifactFingerprint
-  readonly reader: { readonly id: string; readonly version: string }
-  /** Optional backend profile (e.g. `'postgres'`, `'sqlite'`, `'z3-4.15'`). */
-  readonly profile?: string
-  /**
-   * The target's Schema (`schemaFingerprint(schema)`), where evidence depends
-   * on more of it than the paths the expression reads, which `fingerprint`
-   * already covers: a table's whole row Schema for compiled SQL.
-   */
-  readonly schemaFingerprint?: SchemaFingerprint
-  /**
-   * Foreign operations (`id@version`) required by the expression. When given,
-   * every listed operation must have an `Option.some(...)` identity in
-   * `foreignIdentities`; otherwise `evidenceKey` returns `Option.none()`.
-   */
-  readonly requiredForeignOps?: ReadonlyArray<string>
-  /**
-   * Stable identity of each foreign implementation, as `[operation, identity]`
-   * pairs; an operation listed twice throws. Pass `Option.none()` for any
-   * implementation without a reliable identity; `evidenceKey` then returns
-   * `Option.none()` so evidence is never reused across anonymous closures.
-   */
-  readonly foreignIdentities?: ReadonlyArray<
-    readonly [Node.ForeignOperation, Option.Option<string>]
-  >
-  /** Proof or execution assumptions (e.g. `{ timeoutMs: 10000 }`). */
-  readonly assumptions?: Readonly<Record<string, string | number | boolean>>
-}
-
-/**
- * Compute an `EvidenceKey` (`ev:sha256:<hex>`, domain `metakit/evidence@1`) for
- * caching reader/verifier results. Returns `Option.none()` if any required
- * foreign op lacks a stable identity or any entry in `foreignIdentities` is
- * `Option.none()`; fails with `Unhashable` for an assumption JSON cannot write (`NaN`).
- */
-export const evidenceKey = (
-  input: EvidenceKeyInput,
-): Effect.Effect<Option.Option<EvidenceKey>, Unhashable> => {
-  const identities =
-    input.foreignIdentities === undefined
-      ? undefined
-      : Node.foreignTable(input.foreignIdentities, 'foreignIdentities')
-  return Effect.suspend(() => {
-    const resolvedForeign: Record<string, string> = {}
-    if (input.requiredForeignOps !== undefined && input.requiredForeignOps.length > 0) {
-      if (identities === undefined) return Effect.succeed(Option.none())
-      for (const req of input.requiredForeignOps) {
-        const identity = identities.get(req)
-        if (identity === undefined || Option.isNone(identity)) return Effect.succeed(Option.none())
-      }
-    }
-    if (identities !== undefined) {
-      for (const key of [...identities.keys()].sort()) {
-        const identity = identities.get(key)!
-        if (Option.isNone(identity)) return Effect.succeed(Option.none())
-        resolvedForeign[key] = identity.value
-      }
-    }
-    return digest(domains.evidence, {
-      fingerprint: input.fingerprint,
-      reader: { id: input.reader.id, version: input.reader.version },
-      profile: input.profile,
-      schemaFingerprint: input.schemaFingerprint,
-      foreignIdentities: resolvedForeign,
-      assumptions: input.assumptions,
-    }).pipe(Effect.map(hash => Option.some(`ev:${hash}` as EvidenceKey)))
-  })
-}

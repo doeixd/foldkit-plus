@@ -29,10 +29,22 @@ export const domains = {
    * it reads and the definition hash of each derived operation it calls (`Artifact.fingerprint`).
    */
   expr: makeDomain('expr', 3),
-  /** A transition: its guard, writes, emits, `ensures`, and what they read and call, as `expr` holds it (`SemanticIndex`). */
-  transition: makeDomain('transition', 3),
+  /** A transition's executable hash: its guard, writes, emits, and what they read and call, as `expr` holds it. */
+  transition: makeDomain('transition', 4),
+  /** A transition's contract hash: its executable hash, `ensures`, and the Schemas of its state, input and supplied values. */
+  transitionContract: makeDomain('transition-contract', 1),
   /** A derived operation's definition: parameters, result, null rule, `where` and body (`Artifact.operationFingerprint`). */
   operation: makeDomain('operation', 1),
+  /** A derived operation's contract hash: its definition hash, its function's `ensures` and its claims. */
+  operationContract: makeDomain('operation-contract', 1),
+  /** A function's executable hash: parameters, result, `where`, intermediate checks and body. */
+  fn: makeDomain('fn', 1),
+  /** A function's contract hash: its executable hash and its `ensures`. */
+  fnContract: makeDomain('fn-contract', 1),
+  /** A machine's executable hash: each message tag with its transition's executable hash. */
+  machine: makeDomain('machine', 1),
+  /** A machine's contract hash: its executable hash, each transition's contract hash, its state Schema and its start. */
+  machineContract: makeDomain('machine-contract', 1),
   /** An evidence key: a hash with who checked it and under what (`Artifact.evidenceKey`). */
   evidence: makeDomain('evidence', 1),
   /** A Schema's interface (`Artifact.schemaFingerprint`). */

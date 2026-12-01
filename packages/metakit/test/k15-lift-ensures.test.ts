@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import * as Artifact from '../src/artifact.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Expr from '../src/expr.js'
 import * as Machine from '../src/machine.js'
@@ -92,7 +93,7 @@ describe('K15: Transition.lift carries ensures and Transition.ensures is always 
     expect(Verdict.isFalse(badProof)).toBe(true)
   })
 
-  it('SemanticIndex includes lifted ensures in transition fingerprint and reads', async () => {
+  it('a lifted ensures enters the contract hash and SemanticIndex reads, not the executable hash', async () => {
     const liftedA = Transition.lift(Path.from(Outer).child, Deposit)
     const liftedB = Transition.lift(Path.from(Outer).child, DepositNoEnsures)
 
@@ -106,8 +107,12 @@ describe('K15: Transition.lift carries ensures and Transition.ensures is always 
     const infoB = await Effect.runPromise(index.definition('Outer.depositNoEnsures'))
 
     expect(Option.isSome(infoA.fingerprint)).toBe(true)
-    expect(Option.isSome(infoB.fingerprint)).toBe(true)
-    expect(infoA.fingerprint).not.toEqual(infoB.fingerprint)
+    expect(infoA.fingerprint).toEqual(infoB.fingerprint)
     expect(infoA.reads).toContain('next.child.balance')
+    const [a, b] = await Effect.runPromise(
+      Effect.all([Artifact.transitionHashes(liftedA), Artifact.transitionHashes(liftedB)]),
+    )
+    expect(a.executable).toBe(b.executable)
+    expect(a.contract).not.toBe(b.contract)
   })
 })

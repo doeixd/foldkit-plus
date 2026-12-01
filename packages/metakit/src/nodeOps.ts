@@ -233,8 +233,9 @@ export interface ForeignOp {
 }
 
 /**
- * What a derived operation's definition hash covers (`Artifact.operationFingerprint`),
- * carried on its descriptor so every call reaches it.
+ * A derived operation's function, carried on its descriptor so every call
+ * reaches it. Its definition hash (`Artifact.operationFingerprint`) covers all
+ * but the `ensures` parts, which its contract hash adds (`Artifact.operationHashes`).
  */
 export interface ForeignDefinition {
   /** Each parameter's name and Schema, in the call's argument order. */
@@ -245,13 +246,17 @@ export interface ForeignDefinition {
   /**
    * The checks a composed function makes of an intermediate value, which a
    * call fails on: where `when` holds, `expr`'s value must satisfy `schema`.
+   * `ensures` is what the composed function promised of that value.
    */
   readonly obligations: ReadonlyArray<{
     readonly when: Option.Option<Node>
     readonly expr: Node
     readonly schema: Option.Option<Schema.Top>
+    readonly ensures: ReadonlyArray<Node>
   }>
   readonly body: Node
+  /** The function's postconditions over `{ params, result }`, which no call checks. */
+  readonly ensures: ReadonlyArray<Node>
 }
 
 /** An operator a `Call` may name: a core one, which carries its evaluator, or a foreign one. */

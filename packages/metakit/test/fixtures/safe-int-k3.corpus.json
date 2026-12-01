@@ -532,12 +532,12 @@
     {
       "name": "counter/UpdateCounter",
       "env": "updateCounter",
-      "fingerprint": "sha256:86be7a00f4cc6adccc753b0ba05b6ee0ad20fd77f4e7ff9b344824222f8c9d70",
+      "fingerprint": "sha256:5966cda27b8b23a9953a54c7313b2f63d4f8e0131871bed2aa940acf6320625f",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 1,
         "profile": "metakit/safe-int-k3@1",
-        "fingerprint": "sha256:86be7a00f4cc6adccc753b0ba05b6ee0ad20fd77f4e7ff9b344824222f8c9d70",
+        "fingerprint": "sha256:5966cda27b8b23a9953a54c7313b2f63d4f8e0131871bed2aa940acf6320625f",
         "slots": [
           {
             "path": ["input", "msg", "_tag"],
@@ -1298,12 +1298,12 @@
     {
       "name": "counter/Freeze",
       "env": "freeze",
-      "fingerprint": "sha256:890c3c26688100d685af9b07f2051d640914d8684757237b76975e054a92f88d",
+      "fingerprint": "sha256:eb09f2833a2fcbde57a2a656a2c24f2365d06dd3a8bd82c5ac9a63b205bd98a1",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 1,
         "profile": "metakit/safe-int-k3@1",
-        "fingerprint": "sha256:890c3c26688100d685af9b07f2051d640914d8684757237b76975e054a92f88d",
+        "fingerprint": "sha256:eb09f2833a2fcbde57a2a656a2c24f2365d06dd3a8bd82c5ac9a63b205bd98a1",
         "slots": [
           {
             "path": ["state", "status"],
@@ -1459,12 +1459,12 @@
     {
       "name": "trap/an add write that refuses under a guard that holds",
       "env": "bump",
-      "fingerprint": "sha256:02e1c367893493e125c3175349561aa44db03727bc3ba9ffe95368a098812574",
+      "fingerprint": "sha256:e467bbd696c8a16a070efdfbcb7e1ae1e96d52b03f6e48ceb83cfc727dda6298",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 1,
         "profile": "metakit/safe-int-k3@1",
-        "fingerprint": "sha256:02e1c367893493e125c3175349561aa44db03727bc3ba9ffe95368a098812574",
+        "fingerprint": "sha256:e467bbd696c8a16a070efdfbcb7e1ae1e96d52b03f6e48ceb83cfc727dda6298",
         "slots": [
           {
             "path": ["input", "by"],
@@ -1787,12 +1787,12 @@
     {
       "name": "trap/a tag written alone, unwritable on another variant",
       "env": "doc",
-      "fingerprint": "sha256:71ff7d0a592089f31e4dc85ca9f8bc7f6c657dd7c23b76d274389543f8bc8169",
+      "fingerprint": "sha256:4a464b3ed376f5ed3729accdac967792247e5fbfc9ec7e6de779edf68825cc1d",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 1,
         "profile": "metakit/safe-int-k3@1",
-        "fingerprint": "sha256:71ff7d0a592089f31e4dc85ca9f8bc7f6c657dd7c23b76d274389543f8bc8169",
+        "fingerprint": "sha256:4a464b3ed376f5ed3729accdac967792247e5fbfc9ec7e6de779edf68825cc1d",
         "slots": [
           {
             "path": ["state", "phase", "_tag"],
@@ -1873,12 +1873,12 @@
     {
       "name": "trap/a field of a record that may be null, unwritable where it is",
       "env": "doc",
-      "fingerprint": "sha256:83fac92682ea777270feca6074ad7bee959315d835ad0152c9c3771351146755",
+      "fingerprint": "sha256:effeeb5e6c768cdc31a0db124068d34abe39fe73a7c269a158c612b5cd85f731",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 1,
         "profile": "metakit/safe-int-k3@1",
-        "fingerprint": "sha256:83fac92682ea777270feca6074ad7bee959315d835ad0152c9c3771351146755",
+        "fingerprint": "sha256:effeeb5e6c768cdc31a0db124068d34abe39fe73a7c269a158c612b5cd85f731",
         "slots": [
           {
             "path": ["state", "inner", "n"],
@@ -1974,12 +1974,12 @@
     {
       "name": "trap/an unwritable write beside a refused value",
       "env": "doc",
-      "fingerprint": "sha256:00cf76a938990a0f6d5a04c805012952ea5371e58216e4dac3a6507c70b7ae45",
+      "fingerprint": "sha256:11e087c254801c44b62002573bfe78c297e00bed0ec8544dafd03876d45fb120",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 1,
         "profile": "metakit/safe-int-k3@1",
-        "fingerprint": "sha256:00cf76a938990a0f6d5a04c805012952ea5371e58216e4dac3a6507c70b7ae45",
+        "fingerprint": "sha256:11e087c254801c44b62002573bfe78c297e00bed0ec8544dafd03876d45fb120",
         "slots": [
           {
             "path": ["state", "inner", "n"],

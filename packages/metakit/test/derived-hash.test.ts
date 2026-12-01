@@ -224,6 +224,7 @@ describe('a definition that reaches itself', () => {
         where: [],
         obligations: [],
         body: Node.Call({ op: loop, args: [] }),
+        ensures: [],
       }
     },
   }

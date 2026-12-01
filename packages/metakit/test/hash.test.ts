@@ -78,15 +78,21 @@ describe('Hash.digest', () => {
       ]),
     )
     expect(expr).toBe(recompute('metakit/expr@3', '{"a":1}'))
-    expect(transition).toBe(recompute('metakit/transition@3', '{"a":1}'))
+    expect(transition).toBe(recompute('metakit/transition@4', '{"a":1}'))
     expect(expr).not.toBe(transition)
   })
 
   it('names each domain by its kind and version', () => {
     expect(Object.values(Hash.domains).map(d => d.tag)).toEqual([
       'metakit/expr@3',
-      'metakit/transition@3',
+      'metakit/transition@4',
+      'metakit/transition-contract@1',
       'metakit/operation@1',
+      'metakit/operation-contract@1',
+      'metakit/fn@1',
+      'metakit/fn-contract@1',
+      'metakit/machine@1',
+      'metakit/machine-contract@1',
       'metakit/evidence@1',
       'metakit/schema@1',
     ])
@@ -159,8 +165,8 @@ describe('every hash goes through the module', () => {
     expect(info.fingerprint).toEqual(
       Option.some(
         recompute(
-          'metakit/transition@3',
-          `{"calls":[],"emits":[],"ensures":null,"reads":[${INT},${INT}],"when":${part(bump.when)},"writes":[{"target":["n"],"value":${part(write.value)},"way":"add"}]}`,
+          'metakit/transition@4',
+          `{"calls":[],"emits":[],"reads":[${INT},${INT}],"when":${part(bump.when)},"writes":[{"target":["n"],"value":${part(write.value)},"way":"add"}]}`,
         ),
       ),
     )
