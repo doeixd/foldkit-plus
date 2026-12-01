@@ -25,6 +25,28 @@ import * as Transition from './transition.js'
 
 export { affordances, intent, type Intent } from './can.js'
 export { each, type EachLifted } from './machineEach.js'
+export {
+  phases,
+  type Alternative,
+  type Alternatives,
+  type From,
+  type Otherwise,
+  type Phase,
+  type PhaseEdge,
+  type PhaseEdges,
+  type PhaseRefs,
+  type Phases,
+  type PhaseTransition,
+} from './machinePhases.js'
+export {
+  diagram,
+  phaseTable,
+  reachability,
+  type PhaseNameOf,
+  type PhaseRow,
+  type PhaseTable,
+  type Reachability,
+} from './machinePhaseGraph.js'
 export type {
   ArmOf,
   Arms,

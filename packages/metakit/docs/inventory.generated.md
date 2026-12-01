@@ -458,11 +458,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `Alternative` | interface |
+| `Alternatives` | type |
 | `ArmOf` | type |
 | `Arms` | type |
 | `Composed` | type |
 | `EachLifted` | interface |
 | `EmitOf` | type |
+| `From` | interface |
 | `InputOf` | type |
 | `InputServicesOf` | type |
 | `Intent` | interface |
@@ -472,16 +475,31 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Machine` | interface |
 | `MessageOf` | type |
 | `ObservedWrite` | type |
+| `Otherwise` | interface |
+| `Phase` | interface |
+| `PhaseEdge` | interface |
+| `PhaseEdges` | interface |
+| `PhaseNameOf` | type |
+| `PhaseRefs` | type |
+| `PhaseRow` | interface |
+| `PhaseTable` | interface |
+| `PhaseTransition` | type |
+| `Phases` | interface |
+| `Reachability` | interface |
 | `SharedTags` | type |
 | `SuppliedOf` | type |
 | `affordances` | const |
 | `attach` | const |
 | `compose` | const |
+| `diagram` | const |
 | `each` | const |
 | `intent` | const |
 | `lazyChild` | const |
 | `lift` | const |
 | `make` | const |
+| `phaseTable` | const |
+| `phases` | const |
+| `reachability` | const |
 | `startsOf` | const |
 | `stepObserved` | const |
 
