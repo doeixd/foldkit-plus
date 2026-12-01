@@ -39,8 +39,10 @@ export const isRecord = (value: unknown): value is Readonly<Record<string, unkno
  * the related rows point at, which holds them at `<relation>` as
  * `{ rows, whole }`. A null source gives null; a slot the row lacks is
  * `Absent`, which evaluation reads as null and partial evaluation as unknown.
+ * For a partly known environment (`inPart`) a slot missing `rows` or `whole`
+ * is `Absent` too: a completion may supply what it lacks.
  */
-export const elementsOf = (rows: Node.Rows, source: unknown): Elements => {
+export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): Elements => {
   if (source === null || source === undefined) return Elements.Value({ value: null })
   if (Node.isRefusal(source)) return Elements.Value({ value: source })
   return Node.RowsOver.$match(rows.over, {
@@ -54,6 +56,8 @@ export const elementsOf = (rows: Node.Rows, source: unknown): Elements => {
       if (!isRecord(row)) return Elements.Value({ value: Node.illTyped(at(rows), 'a row', row) })
       if (!Object.hasOwn(row, segment) || row[segment] === undefined) return Elements.Absent()
       const slot = row[segment]
+      if (inPart && isRecord(slot) && (slot['rows'] === undefined || slot['whole'] === undefined))
+        return Elements.Absent()
       return isRecord(slot) && Array.isArray(slot['rows']) && typeof slot['whole'] === 'boolean'
         ? Elements.Held({ elements: slot['rows'], whole: slot['whole'] })
         : Elements.Value({

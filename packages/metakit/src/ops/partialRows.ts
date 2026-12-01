@@ -82,7 +82,7 @@ export const partialRows = <T>(
   const kept = (): T => reader.kept(rows, source, outer)
   const sourceValue = reader.known(source)
   const held: Option.Option<Elements> = Option.isSome(sourceValue)
-    ? Option.some(elementsOf(rows, sourceValue.value))
+    ? Option.some(elementsOf(rows, sourceValue.value, true))
     : Node.RowsOver.$match(rows.over, {
         List: () => Option.none(),
         // The row may be known only in part: its related rows can be held all the same.
@@ -90,7 +90,7 @@ export const partialRows = <T>(
         Related: ({ of, relation }) =>
           Node.$is('Path')(of) && of.bound === undefined
             ? Option.map(lookup([...of.segments, Node.relatedSegment(relation)]), slot =>
-                elementsOf(rows, { [Node.relatedSegment(relation)]: slot }),
+                elementsOf(rows, { [Node.relatedSegment(relation)]: slot }, true),
               )
             : Option.none(),
       })

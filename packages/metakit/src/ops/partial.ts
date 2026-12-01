@@ -60,6 +60,27 @@ const elementAsts = (
   return index => (index < elements.length ? Option.some(elements[index]!) : after)
 }
 
+const relatedPrefix = Node.relatedSegment('')
+
+/**
+ * Whether every set of related rows `row` holds (`{ rows, whole }` under a
+ * `<relation>` key, which its Schema does not declare) is held whole: both
+ * keys present and each row whole. No Schema describes a related row here,
+ * so one that is a plain object is never known whole; a fold over them reads
+ * the slot itself (`partialRows`), judging each row by its body's reads.
+ */
+const relatedWhole = (row: Readonly<Record<string, unknown>>): boolean =>
+  Object.keys(row).every(key => {
+    if (!key.startsWith(relatedPrefix) || row[key] === undefined) return true
+    const slot = row[key]
+    return (
+      isPlainObject(slot) &&
+      Array.isArray(slot['rows']) &&
+      typeof slot['whole'] === 'boolean' &&
+      isWhole(slot['rows'], Option.none())
+    )
+  })
+
 /**
  * Whether `value` is all of what `ast` describes. A partial environment may
  * hold some of a struct's fields, so a plain object is whole only against a
@@ -74,6 +95,7 @@ const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => 
     return value.every((element, index) => isWhole(element, elementAt(index)))
   }
   if (!isPlainObject(value)) return true
+  if (!relatedWhole(value)) return false
   if (Option.isNone(ast)) return false
   const structs = present(ast.value).filter(SchemaAST.isObjects)
   if (structs.length === 1) return structWhole(value, structs[0]!)
