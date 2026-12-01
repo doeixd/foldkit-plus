@@ -215,3 +215,41 @@ A definition that holds one of these anywhere, including in the body of an opera
 Every other failure is its own error. An expression past the codec's limits (`Artifact.DEFAULT_LIMITS`) fails with `ArtifactLimitError`, not "no hash". `SemanticIndex` and `Interpreter.prepare` show "no hash" as `Option.none()` and pass any other error on.
 
 A hash is not an authorization token, a proof of correctness, or a cache key for a result, which also depends on the data it ran over.
+
+## 6. A step
+
+A transition is one guarded step on a state: a guard (`when`) that must be true, **writes** that each give a state field its next value, and **emits**, records the step reports. This section is what `Transition.run` and `Transition.step` do with a transition, a state and an input, in this order. A reader that runs a transition outside JavaScript, such as the host of a [bundle](./bundles.md), gives the same outcome for the same values. Every expression in a step reads the state before the step: no expression sees a write of the same step.
+
+1. **The input and the supplied values.** Where the transition has an input Schema and the input is not a value of it, the step refuses (`Input`); the same for the supplied values, such as the time, against their Schema (`Supplied`). Proofs assume both are values of their Schemas, so this comes first. A bundle's host has no Schema: it checks each slot value instead (§7) and refuses a call that fails as outside the profile.
+2. **The guard.** `when` is evaluated. Only an answer of exactly `true` lets the step go on. `false` or null refuses it as a guard not met (`Guard`). A refusal refuses it as a guard that itself refused (`GuardRefused`, which carries the refusal); so does an answer that is not a boolean, carrying an `ill-typed` refusal. Both read "transition guard evaluated to false": a guard that refuses does not hold (§1, "Predicates"), so it is a guard failure, not an evaluation refusal.
+3. **The values.** Every write's value is evaluated, in the order the writes are listed. Then each emit in order: its `when` (an emit without one always fires), and, only where that is exactly `true`, its fields in order. A refusal met here, a refused emit `when` included, is collected and evaluation goes on; the fields of an emit whose `when` refused are not evaluated. Write values come before emits, which decides which refusal is first.
+4. **The first refusal.** If any refusal was collected, the step refuses with the first one (`Evaluation`, which carries it) and applies no write. (Where that refusal came from a step run inside the evaluation, which a bundle cannot hold, that step's own refusal is passed on.)
+5. **The writes.** For each write in turn, the step checks it and then applies it. It checks against the state before the step that the write does not go to a field the variant held lacks, nor write a union's tag alone to another variant (§1, "Writing under a union"); and against the state the earlier writes left, that it does not go inside an `Option` or under a field that holds no value. A write that fails is `Unwritable`, names the target, and refuses the whole step.
+6. **The result.** The step gives the new state and the emitted records, each `{ _tag, …fields }`. In JavaScript, a step that changes nothing gives back the very state object it was given.
+
+A step never evaluates `ensures`: it is carried for provers. `Transition.add(target, amount)` is a write whose value is `num.add(target, amount)`, so a reader needs no case for it. `Transition.make` throws where two writes share a target or one target is under another, so the order of step 5 never decides a field's value.
+
+## 7. The profile `metakit/safe-int-k3@1`
+
+A **profile** is a named fragment of MetaKit whose rules a reader outside JavaScript can reproduce exactly. A [bundle](./bundles.md) is written in one: it names each path its rule reads as a **slot**, and the **host**, the program that runs the bundle, supplies one value per slot for each call. There is one profile, `metakit/safe-int-k3@1` (`Language.safeIntK3`), and `Language.readiness(expr, Language.safeIntK3)` reports, at each node's path, what in an expression is outside it.
+
+- **Values:** integers within ±(2^53−1), booleans, text, and null. Integer arithmetic past the range refuses (`unsafe-integer`); it does not wrap.
+- **Nodes:** `Lit`, `Path`, `Call`, `If` and `Match`. No fold (`Rows`), no call of a custom operation, and no JavaScript (`Opaque`).
+- **Operators (27):** every core operator except `num.div`, `num.rem`, `num.mulScaled`, `eq.in`, `eq.among` and the list, set and time operators. `Eq.isNot` is `bool.not` over `eq.is`, so it is in. [`bundles.md`](./bundles.md) lists the 27 with their argument counts. The `k3` is the three-valued logic of `bool.and` and `bool.or` (§1).
+- **Writes:** `set`, and `add`.
+- **Size:** each expression at most 64 deep and of size 2,048, the artifact codec's default limits, counted as [`bundles.md`](./bundles.md) ("Size") counts them.
+- **What a path may read:** an integer (`Schema.Int`, alone or annotated, as `Money` is), a boolean, or text (`Schema.String`, `Text.schema`, a set of string literals, a union's tag), each possibly null. A path that reads a number without the integer check, a list, a struct whole, an `Option`, or a value whose Schema has a check a slot cannot state (a range, a pattern, a length) is refused when the bundle is written: step 1 refuses an input outside its Schema, and a slot that dropped such a check would let a reader run a value MetaKit refuses.
+
+**The profile is narrower than MetaKit, and says so.** It takes a call only where every value it reads has its slot's kind and nullability, every integer is within the safe range, every text has no NUL and no lone surrogate, and a slot with a set of literals holds one of them. MetaKit itself is wider: a path read gives back a NUL or a lone surrogate unchanged (§1's text normalization applies where text is compared), and some readers cannot hold a lone surrogate at all. A host refuses such a call as outside the profile before it evaluates anything (`Conformance.slotProblem` says why), and a text literal holding a NUL or a lone surrogate is refused when the bundle is written. A host reads a `-0` slot value as `0`, as every path read does (§1, "Numbers").
+
+So a call inside the profile has few outcomes. An expression gives a value, null, or a refusal; with every node typed (each operator given arguments of the kinds it takes), the refusals left are `unsafe-integer`, and `unmatched` for a `Match` without `otherwise` whose subject matches no case. A host must give `unmatched` where it arises, though `Expr.match` builds a match without `otherwise` only over a set of literals, whose subject outside them is outside the profile. A step gives one of these, each written in the profile's corpus (`packages/metakit/test/fixtures/safe-int-k3.corpus.json`, 7,296 calls) as shown:
+
+| Outcome of the step | `Transition.Why` | In the corpus |
+| --- | --- | --- |
+| A guard not met | `Guard` | `{ step: 'guard' }` |
+| A guard that refused | `GuardRefused` | `{ step: 'guard', refused: <reason> }` |
+| A value that refused | `Evaluation` | `{ step: 'refused', reason: <reason> }` |
+| A write that cannot go | `Unwritable` | `{ step: 'refused', reason: 'unwritable' }` |
+| The new state | none | `{ step: 'ok', writes, emitted }`: each write's value read from the new state, in write order, and each record as `{ tag, fields }`, its fields' values in order |
+
+An expression's call is `{ value }` or `{ refused }`, and a call the host refuses is `{ outsideProfile }`. Only `unsafe-integer` occurs as a reason in the corpus, and no call reaches `unwritable`. A bundle does not yet carry what a host needs to decide `unwritable` (the tag a union holds, or whether a parent of the target holds a value, where no slot reads it), so a host cannot reproduce that outcome for a write under a union or a nullable record. Whether the bundle gains it or the profile refuses such writes is not decided yet.

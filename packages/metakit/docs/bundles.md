@@ -90,7 +90,7 @@ An expression's bundle adds `node`, the index of its root. A transition's adds:
 
 A transition's paths start with `state` (the state before the step), `input` (what the caller passes) or `supplied` (what neither the caller nor the state holds, such as the time); `ensures` may also start with `next`. A write's `target` names a field of the state, so `["count"]` is the path `state.count`.
 
-The step a reader runs is in [`semantics.md`](./semantics.md): evaluate the guard; where it is true, evaluate every write's `value` and every emit's `when` and fields, all over the state before the step. A write sets its target to its `value`; `way` does not change that, since an `add`'s value is already `num.add(target, amount)`. `way` is in the bundle because the hash covers it. An emit whose `when` is absent is always emitted; otherwise it is emitted where `when` is true.
+The step a reader runs, in order and with each way it refuses, is in [`semantics.md`](./semantics.md#6-a-step); in short: evaluate the guard; where it is true, evaluate every write's `value` and every emit's `when` and fields, all over the state before the step. A write sets its target to its `value`; `way` does not change that, since an `add`'s value is already `num.add(target, amount)`. `way` is in the bundle because the hash covers it. An emit whose `when` is absent is always emitted; otherwise it is emitted where `when` is true.
 
 ### Slots
 
