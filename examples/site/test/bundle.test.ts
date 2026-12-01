@@ -74,7 +74,8 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // Shell 194,824 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // Gallery 467,773 bytes after the same MetaKit work (checked after the shell, so it showed second).
 // Shell 194,973 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
-const CEILINGS = { shell: 195_000, gallery: 467_800 }
+// Shell 195,567 bytes in CI at a4d12d0c7 (+594 over its last ceiling): 2026-12-01's MetaKit fixes in modules the shell runs (697c7dff3, f2d138224: `variantWrite`, `transitionRun`; `path`). Ceiling: CI's reading plus ~430, rounded up.
+const CEILINGS = { shell: 196_000, gallery: 467_800 }
 
 /** Strings only the previews' state writes: the ids its widgets are initialised with. */
 const PREVIEWS = ['preview-heading', 'preview-trip']

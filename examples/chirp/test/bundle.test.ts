@@ -79,7 +79,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +177 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
 // +591 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
 // 256,603 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
-const CEILING = 256_800
+// 256,992 bytes in CI at a4d12d0c7 (+192 over the last ceiling): 2026-12-01's MetaKit fixes in modules the page's writes run (697c7dff3, f2d138224: `variantWrite`, 1.6 kB minified, and the variant checks in `transitionRun`, memoised per transition; `path`). Ceiling: CI's reading plus ~400, rounded up.
+const CEILING = 257_400
 
 clientBudget({
   name: 'chirp',

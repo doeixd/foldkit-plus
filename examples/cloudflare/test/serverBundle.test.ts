@@ -75,7 +75,8 @@ import { record } from '../../../scripts/perf-report.mjs'
 // membership and text equality, 3165218cb literal typing, 3ce95251e updates, conditionals, related sums and
 // float products with the new `sqlPresence` module, d97ccc172 remote-drizzle's cast) and the fixes in
 // `path`, `ops/partial` and `ops/rows` (bcac8a9cc, b5a6bff76, 2b4ba4332). Ceiling: CI's reading plus about 300.
-const CEILING = 4_833_400
+// +2,100 bytes on 2026-12-01 (CI read 4,835,496 raw at a4d12d0c7): the day's MetaKit work in the Worker, among it union variant writes (697c7dff3, f2d138224: `variantWrite`, the checks in `transitionRun`, `sqlStatements`); not measured module by module. Ceiling: CI's reading plus about 300.
+const CEILING = 4_835_800
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.
