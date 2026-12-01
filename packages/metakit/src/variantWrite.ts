@@ -1,10 +1,10 @@
 /**
  * A write under a union of structs: the field it writes may belong to some
  * members only, and the step refuses it unless the member the state holds
- * there declares it (`docs/semantics.md`, "A write under a union"). Each
- * reader asks the same question of the state Schema: `variantChecks` says,
- * for a target, which tags the union at each place may hold for the write to
- * go.
+ * there declares it, and a write of the tag alone refuses unless it keeps
+ * the variant (`docs/semantics.md`, "Writing under a union"). Each reader
+ * asks the same question of the state Schema: `variantChecks` says, for a
+ * target, which tags the union at each place may hold for the write to go.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { present } from './ops/kind.js'
@@ -81,9 +81,9 @@ export const taggedUnion = (members: ReadonlyArray<SchemaAST.AST>): Option.Optio
 
 /**
  * The tag of each union a write of `transition` goes under to a field some
- * variants lack, from the root of `{ state, input, supplied }`: the step
- * reads it to refuse the write on another variant, so a write of the tag and
- * that write do not commute.
+ * variants lack, or whose tag it writes, from the root of
+ * `{ state, input, supplied }`: the step reads it to refuse the write on
+ * another variant, so a write of the tag and that write do not commute.
  */
 export const variantReads = (transition: {
   readonly stateSchema: Option.Option<{ readonly ast: SchemaAST.AST }>
@@ -93,11 +93,11 @@ export const variantReads = (transition: {
     onNone: () => [],
     onSome: ({ ast }) =>
       transition.writes.flatMap(({ target }) =>
-        Result.getOrElse(variantChecks(ast, target), () => []).map(({ at, tag }) => [
-          'state',
-          ...at,
-          tag,
-        ]),
+        Result.match(variantChecks(ast, target), {
+          onFailure: () => [],
+          onSuccess: ({ checks, tagWrite }) =>
+            [...checks, ...Option.toArray(tagWrite)].map(({ at, tag }) => ['state', ...at, tag]),
+        }),
       ),
   })
 
@@ -114,9 +114,27 @@ export interface VariantCheck {
 }
 
 /**
+ * A write of the tag of the union at `at`: the step refuses it unless it
+ * writes the tag the union holds, since another tag would leave the old
+ * variant's fields under the new one (changing the variant is a write of the
+ * whole union).
+ */
+export interface TagWrite {
+  readonly at: ReadonlyArray<string>
+  readonly tag: string
+}
+
+/** What a write under unions must find in the state before the step for the step to take it. */
+export interface VariantWrite {
+  readonly checks: ReadonlyArray<VariantCheck>
+  readonly tagWrite: Option.Option<TagWrite>
+}
+
+/**
  * The unions of structs `target` passes through, from the state Schema `state`,
  * each where `target`'s next segment is a field of some members only (where
- * every member declares it there is nothing to check). It fails, with why
+ * every member declares it there is nothing to check), and the union whose
+ * tag `target` names, if it ends at one. It fails, with why
  * the write is refused (to follow the target's name), where such a union
  * has no tag (`taggedUnion`): no reader can then tell which member the state
  * holds. The walk stops where the Schema says no
@@ -127,8 +145,9 @@ export interface VariantCheck {
 export const variantChecks = (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
-): Result.Result<ReadonlyArray<VariantCheck>, string> => {
+): Result.Result<VariantWrite, string> => {
   const checks: Array<VariantCheck> = []
+  let tagWrite = Option.none<TagWrite>()
   let ast = state
   for (const [index, field] of target.entries()) {
     if (Option.isSome(Path.optionInner(ast))) break
@@ -151,8 +170,12 @@ export const variantChecks = (
     const declaring = structs.flatMap(member => Option.toArray(propertyOf(member, field)))
     if (declaring.length === 0 && structs.length === 0) break
     const at = target.slice(0, index)
+    const tagged = taggedUnion(members)
+    // A tag is a literal, so a target naming one ends there.
+    if (Option.exists(tagged, ({ tag }) => tag === field)) {
+      tagWrite = Option.some({ at, tag: field })
+    }
     if (declaring.length < members.length) {
-      const tagged = taggedUnion(members)
       if (Option.isNone(tagged)) {
         return Result.fail(
           `is a field of only some members of the union at "${Path.format(at)}", which no literal field tells apart: write the whole value`,
@@ -171,5 +194,5 @@ export const variantChecks = (
     if (next === undefined || types.size > 1) break
     ast = next
   }
-  return Result.succeed(checks)
+  return Result.succeed({ checks, tagWrite })
 }

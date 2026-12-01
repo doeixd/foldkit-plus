@@ -265,6 +265,14 @@ export const shapes = {
   variantField: {
     label: 'a write under a union to a field of another variant',
   },
+  /**
+   * A tagged union's tag written alone, run on states of every variant: one
+   * that changes the variant refuses the step, since the old variant's fields
+   * would stay under the new one (#715).
+   */
+  variantTag: {
+    label: "a union's tag written alone",
+  },
   /** A struct read as a whole, which a flattened table, keeping a column per field, has no column for. */
   structRead: {
     label: 'a record-valued path read in SQL',

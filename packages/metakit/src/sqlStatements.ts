@@ -126,36 +126,48 @@ const parentRefusal = (
 /**
  * The SQL true where a union `target` passes through holds a variant that
  * does not declare the field written, where `Transition.run` refuses the
- * write (`variantChecks`): its tag column is none of the tags that do.
+ * write (`variantChecks`): its tag column is none of the tags that do. A
+ * write of the tag, `value`, refuses where the tag column holds another.
  */
 const variantRefusal = (
   state: Option.Option<SchemaAST.AST>,
   target: ReadonlyArray<string>,
+  value: Sql,
 ): Lowered => {
   if (Option.isNone(state)) return Result.succeed([])
-  const checks = variantChecks(state.value, target)
-  if (Result.isFailure(checks)) {
+  const walked = variantChecks(state.value, target)
+  if (Result.isFailure(walked)) {
     return Result.fail(
       new SqlUnsupportedError({
-        reason: `the write of ${Path.format(target)}: "${Path.format(target)}" ${checks.failure}`,
+        reason: `the write of ${Path.format(target)}: "${Path.format(target)}" ${walked.failure}`,
       }),
     )
   }
+  const { checks, tagWrite } = walked.success
   return Result.succeed(
     joined(
-      checks.success.map(({ at, tag, allowed }) =>
-        allowed.length === 0
-          ? [text('TRUE')]
-          : [
-              SqlPiece.Column({ segments: [...at, tag] }),
-              text(' NOT IN ('),
-              ...allowed.flatMap((value, index) => [
-                ...(index === 0 ? [] : [text(', ')]),
-                SqlPiece.Value({ value }),
-              ]),
-              text(')'),
-            ],
-      ),
+      [
+        ...Option.toArray(tagWrite).map(({ at, tag }): Sql => [
+          text('NOT COALESCE('),
+          SqlPiece.Column({ segments: [...at, tag] }),
+          text(' = ('),
+          ...value,
+          text('), FALSE)'),
+        ]),
+        ...checks.map(({ at, tag, allowed }) =>
+          allowed.length === 0
+            ? [text('TRUE')]
+            : [
+                SqlPiece.Column({ segments: [...at, tag] }),
+                text(' NOT IN ('),
+                ...allowed.flatMap((value, index) => [
+                  ...(index === 0 ? [] : [text(', ')]),
+                  SqlPiece.Value({ value }),
+                ]),
+                text(')'),
+              ],
+        ),
+      ],
       ' OR ',
     ),
   )
@@ -198,15 +210,15 @@ export const lowerUpdate = <State, Input, Emit>(
     const parents = parentRefusal(state, write.target)
     if (Result.isFailure(parents)) return Result.fail(parents.failure)
     refusals.push(parents.success)
-    const variant = variantRefusal(state, write.target)
-    if (Result.isFailure(variant)) return Result.fail(variant.failure)
-    refusals.push(variant.success)
     const kept = lowerKept(
       residual(write.value.node),
       options,
       `the write of ${Path.format(write.target)}`,
     )
     if (Result.isFailure(kept)) return Result.fail(kept.failure)
+    const variant = variantRefusal(state, write.target, kept.success.value)
+    if (Result.isFailure(variant)) return Result.fail(variant.failure)
+    refusals.push(variant.success)
     sets.push([write.target, kept.success.value])
     refusals.push(kept.success.refused)
   }

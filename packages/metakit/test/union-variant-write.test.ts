@@ -238,19 +238,6 @@ describe('Prove.transition', () => {
     expect(Verdict.isTrue(await prove(Flagged, mark))).toBe(true)
   })
 
-  it('does not prove a write of the tag alone, which leaves a variant without its fields', async () => {
-    const open = Transition.make({
-      state: Dialog,
-      input: Input,
-      apply: ({ state }) => [Transition.set(state.phase._tag, 'Editing')],
-    })
-    expect(Result.getOrThrow(Transition.run(open, closed, { value: '' }))).toEqual({
-      id: 1,
-      phase: { _tag: 'Editing' },
-    })
-    expect(Verdict.isTrue(await prove(Dialog, open))).toBe(false)
-  })
-
   it('does not prove a variant written whole with a key it does not declare', async () => {
     const closedWithDraft = { _tag: 'Closed' as const, draft: 'x' }
     const close = Transition.make({
@@ -281,10 +268,11 @@ describe('Prove.transition', () => {
 })
 
 describe('Transition.footprint and Pairs', () => {
+  // A tag written alone cannot change the variant (#715): opening writes the whole union.
   const open = Transition.make({
     state: Dialog,
     input: Input,
-    apply: ({ state }) => [Transition.set(state.phase._tag, 'Editing')],
+    apply: ({ state }) => [Transition.set(state.phase, { _tag: 'Editing', draft: '' })],
   })
 
   it('reads the tag of the union a write goes under', () => {
@@ -294,7 +282,7 @@ describe('Transition.footprint and Pairs', () => {
     ])
   })
 
-  it('pairs a write of the tag with a write the tag decides, which do not commute', () => {
+  it('pairs a change of variant with a write the variant decides, which do not commute', () => {
     const dialogs = Machine.make({ state: Dialog, transitions: { open, edit: unguarded } })
     const pair = Pairs.pairs(dialogs).find(each => each.name === 'open/edit')
     expect(pair !== undefined && Verdict.isTrue(pair.verdict)).toBe(false)

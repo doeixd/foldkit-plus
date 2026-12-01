@@ -10,7 +10,7 @@ import {
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
-import { inOp } from '../ops/eq.js'
+import { inOp, isOp } from '../ops/eq.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { coalesceOp, isNullOp } from '../ops/null.js'
 import { isInteger, isPortableRead, present } from '../ops/kind.js'
@@ -20,7 +20,7 @@ import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import * as Transition from '../transition.js'
-import { taggedUnion, variantChecks } from '../variantWrite.js'
+import { variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { readName, Unsupported } from './lower.js'
 import { shapeOf, type NullWrite, type PathInfo, type Shape, type Sort } from './shape.js'
@@ -412,16 +412,6 @@ const unionFits = (info: PathInfo, value: Node.Node, shape: Shape): ReadonlyArra
   return [info.flags.length > 0 ? call(orOp, call(isNullOp, value), some) : some]
 }
 
-/** Whether `segments` name the tag of a union the solver reads as a struct (`readVariants`). */
-const tagOfUnion = (shape: Shape, segments: ReadonlyArray<string>): boolean => {
-  const parent = shape.paths.get(Path.format(segments.slice(0, -1)))
-  if (parent?.sort !== 'struct') return false
-  const members = present(parent.ast)
-  return (
-    members.length > 1 && Option.exists(taggedUnion(members), ({ tag }) => tag === segments.at(-1))
-  )
-}
-
 /** Whether `node` can be null, read off its form: an operator is null only of a null operand. */
 const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
   Node.$match(node, {
@@ -522,29 +512,30 @@ const solveTransition = <State, Input, Emit, Supplied>(
       if (info === undefined) {
         throw new Unsupported(`a write to "${named}", whose Schema the solver does not read`)
       }
-      if (tagOfUnion(shape, ['state', ...write.target])) {
-        throw new Unsupported(`a write to "${named}", which changes the variant without its fields`)
-      }
       return [
         ...writtenFits(info, write.value, shape),
         ...unionFits(info, write.value, shape),
         ...copyFits(shape, info, write.value, shape),
       ]
     })
-  // A write a union's variant does not declare refuses the step, which is no counterexample.
+  // A write a union's variant does not declare, or a tag written alone to another variant,
+  // refuses the step, which is no counterexample.
   const variantsHeld = (): ReadonlyArray<Node.Node> =>
-    writes.flatMap(({ target }) => {
-      const checks = variantChecks(stateSchema.ast, target)
-      if (Result.isFailure(checks)) {
-        throw new Unsupported(`"${Path.format(target)}" ${checks.failure}`)
+    writes.flatMap(({ target, value }) => {
+      const walked = variantChecks(stateSchema.ast, target)
+      if (Result.isFailure(walked)) {
+        throw new Unsupported(`"${Path.format(target)}" ${walked.failure}`)
       }
-      return checks.success.map(({ at, tag, allowed }) =>
-        call(
-          inOp,
-          Node.Path({ segments: ['state', ...at, tag], ast: Option.none() }),
-          lit(allowed),
+      const tagOf = (at: ReadonlyArray<string>, tag: string) =>
+        Node.Path({ segments: ['state', ...at, tag], ast: Option.none() })
+      return [
+        ...walked.success.checks.map(({ at, tag, allowed }) =>
+          call(inOp, tagOf(at, tag), lit(allowed)),
         ),
-      )
+        ...Option.toArray(walked.success.tagWrite).map(({ at, tag }) =>
+          call(isOp, tagOf(at, tag), value),
+        ),
+      ]
     })
 
   const substituteNext = (node: Node.Node): Node.Node =>

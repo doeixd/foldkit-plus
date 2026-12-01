@@ -552,6 +552,28 @@ export default [
     tests: [test('transition-conformance')],
   },
   {
+    name: 'the transition sweep writes no tag alone',
+    edits: [
+      {
+        file: './support/generateVariantTransitions.ts',
+        find: "const targets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'tag', 'seen', 'n']",
+        replace: "const targets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'seen', 'n']",
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
+  {
+    name: 'a tag written alone that changes the variant goes through (the transition sweep)',
+    edits: [
+      {
+        file: '../src/transitionRun.ts',
+        find: 'if (Option.isSome(held) && !Object.is(held.value, value)) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
+  {
     name: 'a write to a field the variant held lacks goes through (the transition sweep)',
     edits: [
       {

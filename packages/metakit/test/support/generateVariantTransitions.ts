@@ -1,9 +1,10 @@
 /**
  * Reproducible transitions over a state holding a tagged union, `ph`, of
  * `Closed`, `Editing { draft }` and `Confirming { draft, round }`, each with
- * a `seen` flag, for row 78's `variantField`: writes to `ph.draft` and
- * `ph.round` (fields of some variants only, reached through the accessor's
- * untyped side as data from the wire reaches them), to the tag, to `seen`
+ * a `seen` flag, for row 78's `variantField` and `variantTag`: writes to
+ * `ph.draft` and `ph.round` (fields of some variants only, reached through
+ * the accessor's untyped side as data from the wire reaches them), to the
+ * tag (alone, it changes the variant or keeps it), to `seen`
  * and to a plain field, under guards on the tag or none, run on states of
  * every variant. The two variants declare `draft` with one Schema, or now and
  * then with two, which no reader can model as one field.
@@ -172,8 +173,9 @@ export const generateVariantTransitions = (
       `when ${Expr.show(transition.when)}`,
       ...transition.writes.map(write => `${write.target.join('.')} := ${Expr.show(write.value)}`),
     ].join('\n')
-    // Every run set holds a `Closed` state, which declares neither field.
+    // Every run set holds a `Closed` state, which declares neither field, and a state of each variant.
     const drew = written.some(target => target === 'draft' || target === 'round')
+    const tagAlone = written.length === 1 && written[0] === 'tag'
     return {
       index,
       stateSchema,
@@ -181,7 +183,10 @@ export const generateVariantTransitions = (
       transition,
       label,
       runs,
-      shapes: new Set(drew ? [shapes.variantField] : []),
+      shapes: new Set([
+        ...(drew ? [shapes.variantField] : []),
+        ...(tagAlone ? [shapes.variantTag] : []),
+      ]),
       guardShapes: new Set(),
     }
   })

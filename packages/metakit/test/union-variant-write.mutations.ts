@@ -61,6 +61,8 @@ export default [
       },
     ],
     tests: [test],
+    survives:
+      'Since #715 a tag written alone cannot change the variant, so only a write of the whole union does, and that write meets every write under the union by its path: the tag read decides no pair. The read stays in the footprint, which is what the step reads.',
   },
   {
     name: 'SQL leaves out the test of the variant',
@@ -105,17 +107,8 @@ export default [
       },
     ],
     tests: [test, sweep],
-  },
-  {
-    name: 'the prover proves a write of the tag alone',
-    edits: [
-      {
-        file: '../src/prove/transition.ts',
-        find: "      if (tagOfUnion(shape, ['state', ...write.target])) {",
-        replace: '      if (false) {',
-      },
-    ],
-    tests: [test, sweep],
+    survives:
+      'The tests reach it (a draft its variants give two Schemas), and with the guard gone the solver is asked no goal there yet the verdict is still not True (probed); a decided False of Tier 3 stands over the solver, which is the likely reason. Before #715 a tag written alone reached it with no Tier 3 refutation; that write now proves (union-tag-write-715.test.ts). The throw also narrows `info` for the goals below it.',
   },
   {
     name: 'the checker takes a literal with a key its Schema does not declare',

@@ -187,22 +187,25 @@ const dayProverBehindChecker = { ...notTime }
 
 /**
  * Transitions over a tagged union (`generateVariantTransitions`), drawn apart
- * by `variantSeed`: writes to a field some variants lack, run on states of
- * every variant (row 78's `variantField`, #712).
+ * by `variantSeed`: writes to a field some variants lack, and the tag written
+ * alone, run on states of every variant (row 78's `variantField`, #712, and
+ * `variantTag`, #715).
  */
+const variantShapes = [shapes.variantField, shapes.variantTag]
 const variantSeed = 20261201
 const variantCount = 300
 const variantProved = 150
 const variantTransitions = generateVariantTransitions(variantSeed, variantCount)
 /**
- * Row 80's ceilings for them, measured on 2026-12-01 (see the commit for the
- * Node versions). The checker reads no field of a union, so it leaves every
- * broken step `Unknown` (`unnamed`: no Schema for the field written). The
- * prover's `unsupported`: a write to the tag alone, or into `draft` where the
- * variants give it two Schemas, which it does not read as one field.
+ * Row 80's ceilings for them, measured on 2026-12-01 on Node 22.23 and 26.5
+ * after #715 (a tag write that changes the variant refuses, so fewer steps
+ * break). The checker reads no field of a union, so it leaves every broken
+ * step `Unknown` (`unnamed`: no Schema for the field written). The prover's
+ * `unsupported`: a write into `draft` where the variants give it two Schemas,
+ * which it does not read as one field.
  */
-const variantCheckerDeclines = { unsupported: 0, unnamed: 120 }
-const variantProverDeclines = { ...notTime, unsupported: 31, unnamed: 0 }
+const variantCheckerDeclines = { unsupported: 0, unnamed: 57 }
+const variantProverDeclines = { ...notTime, unsupported: 6, unnamed: 0 }
 const variantProverBehindChecker = { ...notTime }
 
 /** What `sweep` drew of the shapes that apply. */
@@ -342,7 +345,7 @@ describe('transition conformance', () => {
   }, 120_000)
 
   it(`holds the checker and the prover to the step where a write goes under a union (seed ${variantSeed}, ${variantCount} transitions)`, async () => {
-    const drawn = shapesOf(variantTransitions, [shapes.variantField])
+    const drawn = shapesOf(variantTransitions, variantShapes)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     // The step refuses a field the variant lacks: some steps refuse so, some take it.
     const refusedFor = variantTransitions.flatMap(g =>
@@ -354,6 +357,14 @@ describe('transition conformance', () => {
       ),
     )
     expect(refusedFor.length).toBeGreaterThan(variantCount)
+    // A tag written alone refuses where it changes the variant and goes where it keeps it.
+    const tagRuns = variantTransitions
+      .filter(g => g.shapes.has(shapes.variantTag))
+      .flatMap(g => g.runs.map(([state, input]) => Transition.run(g.transition, state, input)))
+    expect(
+      tagRuns.filter(ran => Result.isFailure(ran) && ran.failure.why._tag === 'Unwritable').length,
+    ).toBeGreaterThan(0)
+    expect(tagRuns.filter(Result.isSuccess).length).toBeGreaterThan(0)
     const checked = checkSweep(variantTransitions)
     expect(
       checked.failures,
@@ -363,7 +374,7 @@ describe('transition conformance', () => {
       [],
     )
     const sweep = variantTransitions.slice(0, variantProved)
-    expect(shapesOf(sweep, [shapes.variantField]).missing()).toEqual([])
+    expect(shapesOf(sweep, variantShapes).missing()).toEqual([])
     const { failures, trues, replayed, declines, behindChecker } = await proveSweep(sweep)
     expect(failures, report(variantSeed, 'Prove.transition', failures)).toEqual([])
     expect(declines.over(variantProverDeclines), show(declines.counts())).toEqual([])

@@ -161,7 +161,8 @@ const ceilings: Record<string, number> = {
   // 48,511 later that day: #709's SQL fixes, 85ef4ec64 (list membership, text equality) and
   // 3165218cb, 3ce95251e (typed literals, nullable keys and parents, conditionals, float products).
   // 49,625 on 2026-12-01: 697c7dff3's test of a row's variant and a path's shared union fields (#712).
-  './sql': 49700,
+  // 49,758 later that day: the #715 fix's test of a row's tag against a tag written alone.
+  './sql': 49800,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
