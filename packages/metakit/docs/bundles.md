@@ -4,6 +4,15 @@ You have a rule written in MetaKit, such as "how many more can this counter take
 
 A **bundle** is that JSON. It holds one expression or one single-step transition, the list of values the rule reads (each with its kind and whether it can be null), the rule's terms as a table, and the rule's content hash. This page is the format, written for whoever implements a reader of it. The evaluation rules a reader must reproduce are in [`semantics.md`](./semantics.md).
 
+Four words are used throughout:
+
+- A **transition** is one guarded step on a state: a guard that must be true, **writes** that each give a state field its next value, and **emits**, records the step reports. An **expression** is a rule with no step: it reads values and gives one answer.
+- A **slot** is one path the rule reads, such as `state.count`. The **host**, the program that runs a bundle, supplies one value for each slot every time it runs the rule.
+- A **node** is one term of a rule: a literal, a path, a call of an operator, a choice (`If`, `Match`). The bundle holds all its nodes in one table and refers to a node by its index in it.
+- A **root** is a node a bundle names as one of its expressions: an expression's `node`, a transition's guard, a write's value, and so on. Every other node is a child of some node.
+
+A bundle is ordinary JSON: object keys have no order, and `1`, `1.0` and `1e0` are one number. A key this page calls "absent" is left out of the object; writing it as `null` is refused.
+
 ## Make one and read one back
 
 ```ts
@@ -51,7 +60,7 @@ A bundle is written in one **profile**, a named fragment of MetaKit with exact s
 
 - **Values:** integers within ±(2^53−1), which refuse rather than wrap; booleans; text with no NUL and no lone surrogate; and null, which every kind may hold where its slot says so.
 - **Nodes:** `Lit`, `Path`, `Call`, `If` and `Match`. No fold (`Rows`), no call of a custom operation, no JavaScript (`Opaque`).
-- **Operators (27):** `bool.and`, `bool.not`, `bool.or`, `eq.equals`, `eq.is`, `null.coalesce`, `null.isNull`, `num.add`, `num.mul`, `num.neg`, `num.sub`, `ord.gt`, `ord.gte`, `ord.lt`, `ord.lte`, `str.concat`, `str.contains`, `str.endsWith`, `str.gt`, `str.gte`, `str.len`, `str.lowerAscii`, `str.lt`, `str.lte`, `str.startsWith`, `str.trim`, `str.upperAscii`. `Eq.isNot` is `bool.not` over `eq.is`.
+- **Operators (27):** `bool.and`, `bool.not`, `bool.or`, `eq.equals`, `eq.is`, `null.coalesce`, `null.isNull`, `num.add`, `num.mul`, `num.neg`, `num.sub`, `ord.gt`, `ord.gte`, `ord.lt`, `ord.lte`, `str.concat`, `str.contains`, `str.endsWith`, `str.gt`, `str.gte`, `str.len`, `str.lowerAscii`, `str.lt`, `str.lte`, `str.startsWith`, `str.trim`, `str.upperAscii`. `Eq.isNot` is `bool.not` over `eq.is`. Each takes two arguments except `bool.not`, `null.isNull`, `num.neg`, `str.len`, `str.lowerAscii`, `str.trim` and `str.upperAscii`, which take one. `bool.and`, `bool.or`, `eq.is`, `null.coalesce` and `null.isNull` handle null themselves; every other operator gives null for a null argument. A refused argument decides before null does. What each operator computes, and what refuses, is in [`semantics.md`](./semantics.md), sections 1 and 4. The `k3` in the profile's name is the three-valued (true, false, null) logic of `bool.and` and `bool.or` there.
 - **Writes:** `set`, and `add` (whose value is already `num.add(target, amount)`).
 - **Size:** each expression at most 64 deep and 2,048 nodes, counted as below.
 
@@ -66,7 +75,7 @@ Every bundle has:
 | `_tag` | `"Expr"` or `"Transition"` |
 | `codecVersion` | `1` |
 | `profile` | The profile's id, `"metakit/safe-int-k3@1"` |
-| `fingerprint` | The rule's definition hash (below) |
+| `fingerprint` | The rule's definition hash (below): `sha256:` and 64 lowercase hex digits |
 | `slots` | Each path the rule reads, once, sorted |
 | `nodes` | The term table |
 
@@ -79,7 +88,9 @@ An expression's bundle adds `node`, the index of its root. A transition's adds:
 | `emits` | Per emitted record, in order: `tag`, `when` (a root; absent means always) and `fields`, a list of `[name, root]` |
 | `ensures` | A root, present where the transition has a postcondition. No step evaluates it; it is carried for provers |
 
-The step a reader runs is in [`semantics.md`](./semantics.md): the guard, then every write value, then each emit's condition and fields, all over the state before the step.
+A transition's paths start with `state` (the state before the step), `input` (what the caller passes) or `supplied` (what neither the caller nor the state holds, such as the time); `ensures` may also start with `next`. A write's `target` names a field of the state, so `["count"]` is the path `state.count`.
+
+The step a reader runs is in [`semantics.md`](./semantics.md): evaluate the guard; where it is true, evaluate every write's `value` and every emit's `when` and fields, all over the state before the step. A write sets its target to its `value`; `way` does not change that, since an `add`'s value is already `num.add(target, amount)`. `way` is in the bundle because the hash covers it. An emit whose `when` is absent is always emitted; otherwise it is emitted where `when` is true.
 
 ### Slots
 
@@ -89,7 +100,7 @@ A slot is `{ path, kind, nullable, literals? }`:
 - `nullable` is true where the path can read null: the field or any field on the way to it is `Schema.NullOr`, `Schema.optional` or `Schema.optionalKey`, or the field is in only some members of a union. A path is read against the whole input, never against the variant a `Match` case narrowed it to: in a match on `input.msg._tag`, the case for `SetCount` reads `input.msg.count`, which is null for every other message, so its slot is nullable.
 - `literals` is present for text that holds only listed values, sorted by UTF-16 code units: `["frozen", "open"]`.
 
-Slots are sorted by `JSON.stringify(path)` in UTF-16 code-unit order, each path once. A transition's paths are read against `{ state, input, supplied }`; `ensures` may also read `next`, the state after the step, and its `next` paths are slots like any other.
+Slots are sorted by `JSON.stringify(path)` in UTF-16 code-unit order, each path once. The slots are exactly the distinct `segments` of the bundle's `Path` entries. A path that starts with `next` (the state after the step, read only by `ensures`) is a slot like any other.
 
 A path cannot be a slot, and the rule is refused, where it reads a number without the integer check, a list, a struct whole, an `Option` or anything through one, or a value whose Schema has a check the slot cannot state (a range, a pattern, a length). A slot holding such a value could not refuse what MetaKit's step refuses at its input.
 
@@ -102,44 +113,63 @@ A host refuses a call whose slot values do not fit: a value of the wrong kind, a
 | `_tag` | Fields |
 | --- | --- |
 | `Lit` | `value`: a safe integer, a boolean, null or text |
-| `Path` | `segments`; and `read`, the interface of the Schema the path was built with (`schemaInterface` in [`semantics.md`](./semantics.md)), which only the fingerprint uses |
+| `Path` | `segments`; and `read`, the interface of the Schema the path was built with (`schemaInterface` in [`semantics.md`](./semantics.md)), a JSON value that only the fingerprint uses and a reader copies without interpreting |
 | `Call` | `op`: a core operator id from the profile; `args`: indices |
 | `If` | `cond`, `then`, `otherwise`: indices |
 | `Match` | `on`: an index; `cases`: `[label, index]` pairs in order; `otherwise`: an index, or absent |
 
-The table is canonical, so one rule has one bundle, byte for byte. Walk the roots in order (an expression's `node`; a transition's `when`, each write's `value`, each emit's `when` then its fields, then `ensures`), and within each node its children left to right (`args` in order; `cond`, `then`, `otherwise`; `on`, each case, `otherwise`). An entry goes into the table when the walk finishes it, unless an equal entry is already there; two entries are equal when their canonical JSON is ([`semantics.md`](./semantics.md), "Canonical JSON"). Every entry is reached from a root. A decoder refuses a table that is not exactly this.
+Evaluating a node: a `Lit` gives its value; a `Path` gives the host's value for the slot with those `segments`; a `Call` evaluates every argument left to right, then applies the operator; an `If` evaluates `cond` (a boolean or null), then only `then` or `otherwise`; a `Match` evaluates `on` (text), then only the case whose label equals it, or `otherwise`. What a null, a refusal or an unmatched value does is in [`semantics.md`](./semantics.md), section 4. A rule is pure, so a node several parents refer to gives the same result for each and may be evaluated once.
+
+The table is canonical, so one rule has one bundle, byte for byte. Walk the roots in order (an expression's `node`; a transition's `when`, each write's `value`, each emit's `when` then its fields, then `ensures`), and within each node its children left to right (`args` in order; `cond`, `then`, `otherwise`; `on`, each case, `otherwise`). An entry goes into the table when the walk has finished all its children (so a child's index is always lower than its parent's), unless an equal entry is already there, in which case that entry's index is used; two entries are equal when their canonical JSON is ([`semantics.md`](./semantics.md), "Canonical JSON"), their children being indices into the table so far. Every entry is reached from a root, and a root may be the child of another root. A decoder refuses a table that is not exactly this: an entry repeated, unused, out of order, or naming a child that does not come before it.
 
 So a subterm a rule uses four times, such as the next count a transition computes in its guard, its write and its emit, is one entry, however many times the TypeScript built it.
 
 ### Size
 
-The bound is the one MetaKit's artifact codec applies, counted the same way on both sides. For each root, count the tree it stands for, so an entry used twice counts twice: one for each node, and one more for a literal's value (a `Lit` counts two). Its depth is the longest chain of children below the root. A root may have at most 2,048 and be at most 64 deep, and a path at most 64 segments. Every string in the bundle, including each object key, is at most 65,536 UTF-16 code units, and the JSON nests at most 64 levels.
+The bound is the one MetaKit's artifact codec applies, counted the same way on both sides. For each root, count the tree it stands for, as if every shared entry were written out at each place it is used. The size of a node is 1 plus the sizes of its children; a `Lit` is 2, since its value counts one too; a `Path` is 1, whatever its segments, and a `Match` label adds nothing. A root's depth is 0 for a `Lit` or a `Path`, and otherwise 1 plus the greatest depth of its children. A root is refused above size 2,048 or depth 64, and a `Path` entry above 64 segments. Each root is counted on its own, not summed with the others.
+
+Two bounds are on the JSON as a whole and are checked first, before the bundle is read as one. Every string and every object key is at most 65,536 UTF-16 code units. Objects and lists nest at most 64 deep below the bundle's own top-level object, which is level 0.
 
 ## The fingerprint
 
 `fingerprint` is the rule's definition hash, the one `Artifact.fingerprint` gives an expression and `SemanticIndex` gives a transition, so a bundle and the rule it came from are named by one hash. To recompute it from a bundle:
 
-1. Write each root back as the tree MetaKit's artifact codec writes: a `Lit` as `{ "_tag": "Lit", "value" }`, a `Path` as `{ "_tag": "Path", "segments" }` (without `read`), a `Call` as `{ "_tag": "Call", "op": { "_tag": "Core", "id" }, "args" }`, an `If` and a `Match` with their children in place.
-2. For each root, the artifact is `{ "codecVersion": 1, "node": <tree>, "requiredOps": [...] }`, `requiredOps` being `{ "_tag": "Core", "id" }` for each operator the tree calls, once each, sorted by id.
-3. The payload is an expression's `{ artifact }`, or a transition's `{ when, writes, emits, ensures }` with each write `{ target, way, value }`, each emit `{ tag, when, fields }` and an absent emit guard or `ensures` written `null`.
-4. Add `reads`: the `read` of each `Path` object in the payload, in the order the objects appear in the payload's canonical JSON text, once per occurrence. Add `calls: []`: a profile admits no call of a custom operation.
-5. Hash `["metakit/expr@3", payload]` or `["metakit/transition@3", payload]` as [`semantics.md`](./semantics.md), "Content hashes", says.
+1. Write each root back as the tree MetaKit's artifact codec writes, with each child index replaced by the child's tree (a shared entry is written out in full at every place it is used):
+   - a `Lit` as `{ "_tag": "Lit", "value": … }`;
+   - a `Path` as `{ "_tag": "Path", "segments": … }`, without `read`;
+   - a `Call` as `{ "_tag": "Call", "op": { "_tag": "Core", "id": "num.sub" }, "args": [tree, …] }`;
+   - an `If` as `{ "_tag": "If", "cond": tree, "then": tree, "otherwise": tree }`;
+   - a `Match` as `{ "_tag": "Match", "on": tree, "cases": [[label, tree], …], "otherwise": tree }`, with `otherwise` left out where the entry has none.
+2. For each root, the artifact is `{ "codecVersion": 1, "node": <tree>, "requiredOps": [...] }`. `requiredOps` holds `{ "_tag": "Core", "id": … }` for each distinct operator the root's tree calls, sorted by id in UTF-16 code-unit order.
+3. The payload is an expression's `{ "artifact": <the root's artifact> }`, or a transition's `{ when, writes, emits, ensures }` where `when` and `ensures` are artifacts, each write is `{ target, way, value }` with `value` an artifact, and each emit is `{ tag, when, fields }` with `fields` a list of `[name, artifact]`. An absent emit `when` or an absent `ensures` is `null`. `target` is the write's `target` as the bundle gives it (without `state`).
+4. Add `reads` to the payload. Write the payload as canonical JSON, read the `Path` objects off it from the start of the text to the end, and take the `read` the bundle gives each one: a path used twice contributes twice. Because keys are sorted, a `Call`'s `args` come before its `op`, an `If`'s `cond` before its `otherwise` before its `then`, and a `Match`'s `cases` before its `on` before its `otherwise`; in a transition, `emits` come before `ensures`, then `when`, then `writes`, and inside an emit `fields` come before `when`. Add `calls: []`, since a profile admits no call of a custom operation.
+5. Hash `["metakit/expr@3", payload]` or `["metakit/transition@3", payload]`: the UTF-8 bytes of its canonical JSON ([`semantics.md`](./semantics.md), "Canonical JSON": no whitespace, keys sorted by UTF-16 code units, numbers as `Number.prototype.toString` writes them, strings as `JSON.stringify` writes them), through SHA-256, as `sha256:` and the lowercase hex.
+
+For the bundle at the top, the payload is `{ artifact, reads, calls }` with `reads` holding the one `read` of the integer interface twice, and the text hashed is this one line:
+
+```text
+["metakit/expr@3",{"artifact":{"codecVersion":1,"node":{"_tag":"Call","args":[{"_tag":"Path","segments":["state","limit"]},{"_tag":"Path","segments":["state","count"]}],"op":{"_tag":"Core","id":"num.sub"}},"requiredOps":[{"_tag":"Core","id":"num.sub"}]},"calls":[],"reads":[{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]},{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]}]}]
+```
+
+Its SHA-256 is the `fingerprint` shown, `sha256:64b4698c…eea19beda`.
 
 A transition's hash covers `ensures`. A hash says which rule this is; it is not a signature, and anyone can recompute one for a changed bundle.
 
 ## What decoding checks
 
-`decodeBundle(raw, { env, profile })` refuses a bundle that `encodeExprBundle` or `encodeTransitionBundle` would not have written, in this order:
+`decodeBundle(raw, { env, profile })` takes the parsed JSON, the Schemas its paths are read against (`env`, such as `{ state: Account }` for the expression above, or `{ state, input, supplied }` for a transition) and the profile. It refuses a bundle that `encodeExprBundle` or `encodeTransitionBundle` would not have written, and stops at the first of these that fails:
 
 1. `codecVersion` is 1 (`ArtifactDecodeError`, phase `version`).
-2. Strings, keys and nesting are within the bounds, before anything else reads the value (`ArtifactLimitError`).
-3. The shape is a bundle with no extra keys, of the profile given (`ArtifactDecodeError`).
-4. The table is the canonical one (`ArtifactDecodeError`).
-5. Each root is within the size bound (`ArtifactLimitError`).
-6. Each operator is a core operator with its number of arguments (`UnknownOperationError`, `ArtifactDecodeError`), and each `Match`'s labels pass the check `Expr.match` makes: no NUL, none twice, each a value of what it matches where that is a set of literals (`ArtifactDecodeError`).
-7. Read against `env` (`{ row: Account }` for an expression, `{ state, input, supplied }` for a transition), the profile admits every node, every path is a slot, and every write states the kind, nullability and way its target and value give. These are the encoder's own checks, and refuse with the same `BundleRefusedError` listing every refusal and where it is: `$.args[1]`, `when:$.cond`, `state.limit`, `write:count`.
+2. Strings, keys and nesting are within the bounds of "Size", before anything else reads the value (`ArtifactLimitError`, kind `string` or `depth`).
+3. The shape is the one in "The fields": every key present with the right type, no key not listed, and `profile` the one given (`ArtifactDecodeError`, phase `schema`). An index must be a non-negative integer.
+4. The table is the canonical one, and every index is in range (`ArtifactDecodeError`).
+5. Each root is within the size bound (`ArtifactLimitError`, kind `nodes` or `depth`).
+6. Each `Call`'s `op` is a core operator id (`UnknownOperationError`) (the full MetaKit set, wider than the profile's 27) with its number of arguments (`ArtifactDecodeError`, phase `arity`; the counts of the profile's operators are above), and each `Match`'s labels pass the check `Expr.match` makes: no NUL, none twice, each a value of what `on` matches where that is a set of literals (`ArtifactDecodeError`).
+7. Read against `env`, the profile admits every node (an operator outside its 27, a node kind outside its five, or a `Lit` holding anything but a safe integer, a boolean, null or text without NUL or lone surrogate, is refused), every path is a slot, and every write states the kind, nullability and way its target and value give. These are the encoder's own checks, and refuse with the same `BundleRefusedError` listing every refusal and where it is: `$.args[1]`, `when:$.cond`, `state.limit`, `write:count`.
 8. The slots are the ones step 7 derives (`BundleRefusedError`, `$.slots`).
 9. The fingerprint is the one the content gives (`BundleRefusedError`, `$.fingerprint`).
+
+A reader that has no Schemas to read paths against cannot do the part of steps 7 and 8 that derives a slot's kind and nullability from a Schema; it takes each slot and write as the bundle states it. It can still do everything else: steps 1 to 6, the profile's node, operator and literal checks of step 7, that the slots are sorted, distinct and exactly the distinct `segments` of the `Path` entries, each `literals` list sorted and distinct, and step 9, which needs only the bundle.
 
 Encoding refuses the same rules: a node or path the profile does not admit with `BundleRefusedError`, an `Opaque` node with `Hash.Unhashable` (`reason: 'opaque'`), and a rule past the size bound with `ArtifactLimitError`.
 
