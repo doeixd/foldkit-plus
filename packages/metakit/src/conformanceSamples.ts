@@ -256,6 +256,10 @@ export const shapes = {
   nullParent: {
     label: 'a write under a struct that holds null',
   },
+  /** A struct read as a whole, which a flattened table, keeping a column per field, has no column for. */
+  structRead: {
+    label: 'a record-valued path read in SQL',
+  },
   /** Doubles whose product rounds to zero, where Postgres raises "underflow". */
   tinyFloat: {
     label: 'doubles whose product rounds to zero',

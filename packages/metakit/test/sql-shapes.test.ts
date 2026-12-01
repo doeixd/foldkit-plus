@@ -304,6 +304,15 @@ const mixedTerms: ReadonlyArray<X<unknown>> = [
   Expr.when(s.flag, { then: seven, else: sevenText }),
   Expr.matchOrElse(s.tag, { a: seven }, sevenText),
 ]
+/** A struct read whole, which a flattened table has no column for: refused by name (#710). */
+const structTerms: ReadonlyArray<X<unknown>> = [
+  s.child,
+  Expr.when(s.flag, { then: s.child, else: s.child }),
+]
+const structBools: ReadonlyArray<X<boolean | null>> = [
+  Null.isNull(s.child),
+  Null.isNotNull(s.child),
+]
 const intTerms: ReadonlyArray<X<number | null>> = [
   ...ints.map(term => buildInt(term, columnsOf(s))),
   Expr.match(s.tag, { A: 1, a: 2 }),
@@ -313,8 +322,14 @@ const boolTerms: ReadonlyArray<X<boolean | null>> = [
   ...bools.map(term => buildBool(term, columnsOf(s))),
   ...listedBools,
   ...shapedBools,
+  ...structBools,
 ]
-const selected: ReadonlyArray<X<unknown>> = [...intTerms, ...boolTerms, ...mixedTerms]
+const selected: ReadonlyArray<X<unknown>> = [
+  ...intTerms,
+  ...boolTerms,
+  ...mixedTerms,
+  ...structTerms,
+]
 // A step writes an int term where a bool term holds; half have no guard. No custom call: SQL
 // refuses one in a write, which must test it for refusal.
 const plainInts = Array.from({ length: 20 }, () => int(3, false))
@@ -758,6 +773,12 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
       if (mixedTerms.includes(expr) && !selects(expr)) mixed.drew(shapes.mixedArms)
     }
     expect(mixed.missing()).toEqual([])
+    // A struct read whole is drawn among them too, and refused by name.
+    const whole = shapeCounts([shapes.structRead])
+    for (const expr of selected) {
+      if (structTerms.includes(expr) && !selects(expr)) whole.drew(shapes.structRead)
+    }
+    expect(whole.missing()).toEqual([])
   })
 
   it('lowers most terms, and generates refused, null and answered ones', () => {

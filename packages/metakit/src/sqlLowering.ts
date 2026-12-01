@@ -7,9 +7,10 @@
  * placeholder can never part from its parameter. A reader renders the pieces
  * with its own column and bind strategy.
  */
-import { Option, Result } from 'effect'
+import { Option, Result, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
+import { present } from './ops/kind.js'
 import * as Path from './path.js'
 import {
   type SqlDialect,
@@ -124,6 +125,18 @@ const oneKind = (
     : Result.succeed(undefined)
 }
 
+/**
+ * A flattened table keeps a struct's fields as columns and none for the struct,
+ * and evaluation's equality and null handling of a record (missing optional
+ * keys, a struct that holds null) have no one column to lower to: only
+ * `null.isNull` reads a struct, through `sqlPresence`, before it reaches here.
+ */
+const holdsStruct = (ast: SchemaAST.AST): boolean =>
+  present(ast).some(member => SchemaAST.isObjects(member) && member.propertySignatures.length > 0)
+
+const structRead = (segments: ReadonlyArray<string>): string =>
+  `a read of the struct "${Path.format(segments)}": a flattened table has a column for each of its fields and none for the struct; read a field of it, or ask whether it is null`
+
 const lowerExpression = (
   node: Node.Node,
   options: Parameters<typeof lowerNode>[1],
@@ -152,13 +165,16 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
     const ctx = contextAt(observe, covered)
     return Node.$match(current, {
       Lit: ({ value }) => literal(value),
-      Path: ({ segments, bound }) => {
+      Path: ({ segments, bound, ast }) => {
         if (bound !== undefined) {
           if (!Option.exists(body, binder => binder === bound)) {
             return unsupported('a read of an element bound outside the body being lowered')
           }
-          return segments.length === 0
-            ? unsupported('cannot lower a whole related row to a single SQL column')
+          if (segments.length === 0) {
+            return unsupported('cannot lower a whole related row to a single SQL column')
+          }
+          return Option.exists(ast, holdsStruct)
+            ? unsupported(structRead(segments))
             : Result.succeed([SqlPiece.Each({ segments })])
         }
         const rowPrefix = options.rowPrefix.segments
@@ -173,8 +189,10 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           )
         }
         const rel = segments.slice(rowPrefix.length)
-        return rel.length === 0
-          ? unsupported('cannot lower the whole row to a single SQL column')
+        if (rel.length === 0)
+          return unsupported('cannot lower the whole row to a single SQL column')
+        return Option.exists(ast, holdsStruct)
+          ? unsupported(structRead(segments))
           : Result.succeed([SqlPiece.Column({ segments: rel })])
       },
       Call: ({ op, args }) => {

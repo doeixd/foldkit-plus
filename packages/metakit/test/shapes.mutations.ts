@@ -540,4 +540,15 @@ export default [
     ],
     tests: [test('reader-agreement')],
   },
+  {
+    name: 'the SQL shape sweep counts no struct read whole',
+    edits: [
+      {
+        file: './sql-shapes.test.ts',
+        find: 'if (structTerms.includes(expr) && !selects(expr))',
+        replace: 'if (false)',
+      },
+    ],
+    tests: [test('sql-shapes')],
+  },
 ]
