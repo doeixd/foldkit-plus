@@ -225,6 +225,28 @@ export const shapes = {
       },
     ],
   },
+  /**
+   * A literal union whose literals differ only in case, in a column whose
+   * declared collation folds case (SQLite's `COLLATE NOCASE`).
+   */
+  caseOnlyLiterals: {
+    label: 'a literal union whose literals differ only in case, in a column folding case',
+    literals: ['a', 'A'],
+  },
+  /** Text holding a lone surrogate, which evaluation reads as U+FFFD, in a list held as JSON. */
+  loneSurrogate: {
+    label: 'text holding a lone surrogate, in a list',
+    values: ['\ud800', 'a\udc00b'],
+  },
+  /** A number that is not finite, asked for among a list's elements. */
+  nonFiniteNeedle: {
+    label: 'a number that is not finite, asked for in a list',
+    values: [Infinity, -Infinity],
+  },
+  /** A boolean asked for in a list that a call computes (`null.coalesce` of a column), not a column. */
+  computedBooleanNeedle: {
+    label: 'a computed boolean asked for in a list',
+  },
 } as const
 
 /** One of the `shapes`. */

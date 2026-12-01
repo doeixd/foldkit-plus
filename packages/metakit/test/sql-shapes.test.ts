@@ -5,7 +5,10 @@
  * text holding a control character, integers past the safe range in a
  * column and as a literal, a list that is null given an element holding a
  * NUL, and a condition that is null choosing between branches that hold one.
- * Two columns are named as `json_each` names its own (`key`, `value`). Each
+ * Two columns are named as `json_each` names its own (`key`, `value`). Fixed
+ * terms over further columns ask a literal union whose literals differ only in
+ * case (in a SQLite column declared `COLLATE NOCASE`), a list holding a lone
+ * surrogate, an infinite needle and a computed boolean needle (#709). Each
  * generated term is selected by `Sql.toValue`; each predicate filters rows by
  * `Sql.toWhere` and `Drizzle.toWhere`; a step writing a term under a predicate
  * runs through `Sql.toUpdate` and `Drizzle.toUpdate`; each term is folded by
@@ -16,9 +19,9 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
-import { bigint, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { bigint, boolean, doublePrecision, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { integer, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
+import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Transition } from '@doeixd/metakit'
@@ -28,7 +31,7 @@ import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Sql from '@doeixd/metakit/sql'
-import { fieldsRead, shapeCounts, shapes } from './support/shapes.js'
+import { fieldsRead, shapeCounts, shapes, type Shape } from './support/shapes.js'
 
 const [dotted, , root] = shapes.delimiterKey.keys
 const controls: ReadonlyArray<string> = shapes.controlText.values
@@ -48,6 +51,12 @@ const Shp = Schema.Struct({
   m: Schema.NullOr(Schema.Int),
   nums: Schema.NullOr(Schema.Array(Schema.Int)),
   r: Schema.NullOr(Schema.Int),
+  // Row 78's shapes of list membership and text equality (#709).
+  tag: Schema.Literals(shapes.caseOnlyLiterals.literals),
+  strs: Schema.NullOr(Schema.Array(Schema.String)),
+  f: Schema.NullOr(Schema.Number),
+  flag: Schema.NullOr(Schema.Boolean),
+  flags: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Boolean))),
 })
 type Shp = typeof Shp.Type
 
@@ -60,6 +69,10 @@ const seeded = (seed: number) => () => {
 const seed = 20261306
 const random = seeded(seed)
 const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+// The membership columns draw from a source of their own, so the terms and rows above keep their seed.
+const listed = seeded(seed + 1)
+const pickListed = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(listed() * pool.length)]!
+const [surrogate, surrogateInside] = shapes.loneSurrogate.values
 
 const shpRows: ReadonlyArray<Shp> = Array.from({ length: 24 }, (_, index) => ({
   id: `s${String(index).padStart(2, '0')}`,
@@ -71,6 +84,11 @@ const shpRows: ReadonlyArray<Shp> = Array.from({ length: 24 }, (_, index) => ({
   m: pick([null, null, 0, 1, -1]),
   nums: pick([null, null, [], [1], [0, 7]]),
   r: 7,
+  tag: pickListed(shapes.caseOnlyLiterals.literals),
+  strs: pickListed([null, [], [surrogate], [surrogateInside, 'x'], ['�'], ['x', '￾']]),
+  f: pickListed([null, 0, 1, 7, ...shapes.nonFiniteNeedle.values]),
+  flag: pickListed([null, true, false]),
+  flags: pickListed([null, [], [null, true], [false], [true, false]]),
 }))
 const groups = [...new Set(shpRows.map(each => each.grp))].sort()
 
@@ -225,8 +243,32 @@ const columnsOf = <E>(row: Path.PathAccessor<E, Shp>): Columns<E> => ({
   nums: row.nums,
 })
 type X<A> = Expr.Expr<{ readonly state: Shp }, A>
-const intTerms: ReadonlyArray<X<number | null>> = ints.map(term => buildInt(term, columnsOf(s)))
-const boolTerms: ReadonlyArray<X<boolean | null>> = bools.map(term => buildBool(term, columnsOf(s)))
+/**
+ * Membership and text equality over the shapes #709 found: a literal union
+ * folded by its column's collation, a lone surrogate in a list, an infinite
+ * needle, and a boolean needle a call computes.
+ */
+const listedBools: ReadonlyArray<X<boolean | null>> = [
+  Eq.in(s.tag, ['A']),
+  Eq.among(s.tag, ['a']),
+  Eq.is(s.tag, 'A'),
+  Bool.not(Eq.in(s.tag, ['a'])),
+  Arr.has(s.strs, '�'),
+  Arr.has(s.strs, 'a�b'),
+  Bool.not(Arr.has(s.strs, '￾')),
+  Arr.has(s.nums, s.f),
+  Bool.not(Arr.has(s.nums, s.f)),
+  Arr.has(s.flags, Null.coalesce(s.flag, false)),
+  Bool.not(Arr.has(s.flags, Null.coalesce(s.flag, true))),
+]
+const intTerms: ReadonlyArray<X<number | null>> = [
+  ...ints.map(term => buildInt(term, columnsOf(s))),
+  Expr.match(s.tag, { A: 1, a: 2 }),
+]
+const boolTerms: ReadonlyArray<X<boolean | null>> = [
+  ...bools.map(term => buildBool(term, columnsOf(s))),
+  ...listedBools,
+]
 const selected: ReadonlyArray<X<unknown>> = [...intTerms, ...boolTerms]
 // A step writes an int term where a bool term holds; half have no guard. No custom call: SQL
 // refuses one in a write, which must test it for refusal.
@@ -257,6 +299,11 @@ const pgShp = pgTable('shp', {
   m: bigint('m', { mode: 'number' }),
   nums: bigint('nums', { mode: 'number' }).array(),
   r: bigint('r', { mode: 'number' }),
+  tag: pgText('tag'),
+  strs: pgText('strs').array(),
+  f: doublePrecision('f'),
+  flag: boolean('flag'),
+  flags: boolean('flags').array(),
 })
 const sqliteShp = sqliteTable('shp', {
   id: sqliteText('id').primaryKey(),
@@ -268,6 +315,11 @@ const sqliteShp = sqliteTable('shp', {
   m: integer('m'),
   nums: sqliteText('nums'),
   r: integer('r'),
+  tag: sqliteText('tag'),
+  strs: sqliteText('strs'),
+  f: real('f'),
+  flag: integer('flag', { mode: 'boolean' }),
+  flags: sqliteText('flags'),
 })
 const columns: ReadonlyArray<readonly [keyof Shp, postgres: string, sqlite: string]> = [
   ['id', 'TEXT PRIMARY KEY', 'TEXT PRIMARY KEY'],
@@ -279,12 +331,19 @@ const columns: ReadonlyArray<readonly [keyof Shp, postgres: string, sqlite: stri
   ['m', 'BIGINT', 'INTEGER'],
   ['nums', 'BIGINT[]', 'TEXT'],
   ['r', 'BIGINT', 'INTEGER'],
+  // A column may declare a collation that folds what evaluation tells apart.
+  ['tag', 'TEXT', 'TEXT COLLATE NOCASE'],
+  ['strs', 'TEXT[]', 'TEXT'],
+  ['f', 'DOUBLE PRECISION', 'REAL'],
+  ['flag', 'BOOLEAN', 'INTEGER'],
+  ['flags', 'BOOLEAN[]', 'TEXT'],
 ]
 
 let pg: PGlite
 let db: DatabaseSync
 const sqliteParameter = (value: unknown): SQLInputValue => {
   if (typeof value === 'object' && value !== null) return JSON.stringify(value)
+  if (typeof value === 'boolean') return value ? 1 : 0
   if (value === null || typeof value === 'number' || typeof value === 'string') return value
   throw new Error(`SQLite is bound ${typeof value}`)
 }
@@ -533,7 +592,7 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
    * does not apply; and SQL reads no Schema, so a broken rule does not either.
    */
   it("draws row 78's shapes into the terms and the rows they read", () => {
-    const sqlShapes = [
+    const sqlShapes: ReadonlyArray<Shape> = [
       shapes.delimiterKey,
       shapes.targetColumn,
       shapes.controlText,
@@ -541,13 +600,32 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
       shapes.nullContainer,
       shapes.untakenBranch,
     ]
+    // The membership terms are selected and filter rows; no step or custom call reads them.
+    const listShapes = [
+      shapes.caseOnlyLiterals,
+      shapes.loneSurrogate,
+      shapes.nonFiniteNeedle,
+      shapes.computedBooleanNeedle,
+    ]
     const pastRange = (row: Shp) => row.value !== null && pastSafe.includes(row.value)
     const controlKey = (row: Shp) => row.key !== null && controls.includes(row.key)
+    const loneSurrogates: ReadonlyArray<string> = shapes.loneSurrogate.values
+    const nonFinite: ReadonlyArray<number> = shapes.nonFiniteNeedle.values
     /** `asked`: the fields each lowered term (or step, its guard and writes) reads. */
-    const counted = (asked: ReadonlyArray<ReadonlyArray<string>>) => {
-      const drawn = shapeCounts(sqlShapes)
+    const counted = (asked: ReadonlyArray<ReadonlyArray<string>>, applies = sqlShapes) => {
+      const drawn = shapeCounts(applies)
       for (const reads of asked) {
         for (const row of shpRows) {
+          if (reads.includes('tag')) drawn.drew(shapes.caseOnlyLiterals)
+          if (reads.includes('strs') && row.strs?.some(each => loneSurrogates.includes(each))) {
+            drawn.drew(shapes.loneSurrogate)
+          }
+          if (reads.includes('f') && row.f !== null && nonFinite.includes(row.f)) {
+            drawn.drew(shapes.nonFiniteNeedle)
+          }
+          if (reads.includes('flags') && reads.includes('flag') && row.flag === null) {
+            drawn.drew(shapes.computedBooleanNeedle)
+          }
           if (reads.includes(dotted) || reads.includes(root)) drawn.drew(shapes.delimiterKey)
           if (reads.includes('key') || reads.includes('value')) drawn.drew(shapes.targetColumn)
           if (reads.includes('key') && controlKey(row)) drawn.drew(shapes.controlText)
@@ -594,7 +672,10 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
         selected.filter(expr => /shp\./.test(Expr.show(expr)) && selects(expr)).map(readsOf),
       ],
     ] as const) {
-      const drawn = counted(asked)
+      const drawn = counted(
+        asked,
+        name === 'selected' || name === 'predicates' ? [...sqlShapes, ...listShapes] : sqlShapes,
+      )
       expect(drawn.missing(), `${name} ${JSON.stringify(drawn.report())}`).toEqual([])
     }
   })
