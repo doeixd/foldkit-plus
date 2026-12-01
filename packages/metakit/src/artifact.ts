@@ -52,4 +52,10 @@ export {
   type EvidenceKey,
   type EvidenceKeyInput,
 } from './artifactCanonical.js'
+export {
+  schemaFingerprint,
+  schemaInterface,
+  type SchemaFingerprint,
+  type SchemaInterface,
+} from './schemaInterface.js'
 export * as Hash from './hash.js'

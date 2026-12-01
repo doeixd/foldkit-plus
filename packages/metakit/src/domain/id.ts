@@ -53,6 +53,15 @@ export const make = <const Entity extends string>(
         entity,
         ...(prefix === undefined ? {} : { prefix }),
       },
+      representation: {
+        id: 'metakit/id',
+        payload: {
+          entity,
+          minLength: minLen,
+          ...(maxLen === undefined ? {} : { maxLength: maxLen }),
+          ...(prefix === undefined ? {} : { prefix }),
+        },
+      },
       expected: `${entity} identifier`,
     } as Schema.Annotations.Filter,
   )

@@ -15,6 +15,7 @@ import {
   UnsupportedNodeError,
 } from './artifactSchema.js'
 import { checkArity, copyLiteral, makeBudget, opRefKey, resolveLimits } from './artifactWire.js'
+import { Unhashable } from './hash.js'
 
 export interface EncodeOptions {
   readonly limits?: Partial<ArtifactLimits>
@@ -166,3 +167,22 @@ export const encodeExpr = (
       })),
     )
   })
+
+/** The encoder's refusals that mean "no hash", as `Unhashable`; a bound read outside its fold stays an error. */
+const noHash = (error: UnsupportedNodeError): Unhashable | UnsupportedNodeError =>
+  Match.value(error).pipe(
+    Match.discriminatorsExhaustive('nodeTag')({
+      Opaque: ({ detail }) => new Unhashable({ reason: 'opaque', detail }),
+      Lit: ({ detail }) => new Unhashable({ reason: 'leaf', detail }),
+      Path: () => error,
+    }),
+  )
+
+/** `encodeExpr` for a hash: an `Opaque` node or a literal JSON cannot write fails as `Unhashable`. */
+export const encodeForHash = (
+  expr: Expr<never, unknown>,
+  options?: EncodeOptions,
+): Effect.Effect<PortableArtifactV1, Unhashable | EncodeError> =>
+  encodeExpr(expr, options).pipe(
+    Effect.catchTag('UnsupportedNodeError', error => Effect.fail(noHash(error))),
+  )

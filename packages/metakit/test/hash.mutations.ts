@@ -87,7 +87,7 @@ export default [
     name: 'an opaque node is an error, not a reason',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
+        file: '../src/artifactEncode.ts',
         find: "Opaque: ({ detail }) => new Unhashable({ reason: 'opaque', detail }),",
         replace: 'Opaque: () => error,',
       },
@@ -98,7 +98,7 @@ export default [
     name: 'a non-portable literal is called opaque',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
+        file: '../src/artifactEncode.ts',
         find: "Lit: ({ detail }) => new Unhashable({ reason: 'leaf', detail }),",
         replace: "Lit: ({ detail }) => new Unhashable({ reason: 'opaque', detail }),",
       },

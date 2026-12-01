@@ -45,6 +45,7 @@ export const schema: Schema.Codec<OrdinalValue, string> = Schema.String.check(
     },
     {
       [DOMAIN_ANNOTATION_KEY]: { kind: 'ordinal' },
+      representation: { id: 'metakit/ordinal', payload: null },
       expected: 'base-62 ordinal key',
     } as Schema.Annotations.Filter,
   ),

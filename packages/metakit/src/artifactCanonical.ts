@@ -1,8 +1,8 @@
 /** Canonical encoding, `ArtifactFingerprint` and `EvidenceKey` of portable artifacts. */
 import { Effect, Match, Option, type Result } from 'effect'
-import { canonical, digest, domains, type Digest, Unhashable } from './hash.js'
+import { canonical, digest, domains, type Digest, type Unhashable } from './hash.js'
 import * as Node from './node.js'
-import type { Expr } from './path.js'
+import { format as formatPath, type Expr } from './path.js'
 import type {
   EncodeError,
   PortableArtifactV1,
@@ -10,10 +10,10 @@ import type {
   PortableNode,
   PortableOpRef,
   PortableRowsOver,
-  UnsupportedNodeError,
 } from './artifactSchema.js'
-import { encodeExpr, type EncodeOptions } from './artifactEncode.js'
+import { encodeForHash, type EncodeOptions } from './artifactEncode.js'
 import { opRefKey, setOwn } from './artifactWire.js'
+import { interfaceOfRead, type SchemaFingerprint, type SchemaInterface } from './schemaInterface.js'
 
 /** Content fingerprint of a canonical portable expression artifact (`sha256:<hex>`). */
 export type ArtifactFingerprint = Digest<'expr'>
@@ -116,23 +116,90 @@ const isPortableArtifact = (
 ): input is PortableArtifactV1 =>
   typeof input === 'object' && input !== null && 'codecVersion' in input && 'requiredOps' in input
 
-/** The encoder's refusals that mean "no hash", as `Unhashable`; a bound read outside its fold stays an error. */
-const noHash = (error: UnsupportedNodeError): Unhashable | UnsupportedNodeError =>
-  Match.value(error).pipe(
-    Match.discriminatorsExhaustive('nodeTag')({
-      Opaque: ({ detail }) => new Unhashable({ reason: 'opaque', detail }),
-      Lit: ({ detail }) => new Unhashable({ reason: 'leaf', detail }),
-      Path: () => error,
+/** Push each Path node under `node` in the order its Path objects appear in the canonical JSON text (keys sorted). */
+const pathsInTextOrder = (node: Node.Node, out: Array<Node.PathNode>): void =>
+  Node.$match(node, {
+    Lit: () => {},
+    Opaque: () => {},
+    Path: path => {
+      out.push(path)
+    },
+    Call: ({ args }) => {
+      for (const arg of args) pathsInTextOrder(arg, out)
+    },
+    If: ({ cond, then: t, otherwise }) => {
+      pathsInTextOrder(cond, out)
+      pathsInTextOrder(otherwise, out)
+      pathsInTextOrder(t, out)
+    },
+    Match: ({ on, cases, otherwise }) => {
+      for (const [, branch] of cases) pathsInTextOrder(branch, out)
+      pathsInTextOrder(on, out)
+      if (Option.isSome(otherwise)) pathsInTextOrder(otherwise.value, out)
+    },
+    Rows: rows => {
+      Node.RowsOver.$match(rows.over, {
+        List: ({ list }) => pathsInTextOrder(list, out),
+        Related: ({ of }) => pathsInTextOrder(of, out),
+      })
+      for (const [, value] of rows.set) pathsInTextOrder(value, out)
+      if (Option.isSome(rows.value)) pathsInTextOrder(rows.value.value, out)
+      if (Option.isSome(rows.where)) pathsInTextOrder(rows.where.value, out)
+    },
+  })
+
+/**
+ * The interface of the Schema each Path object of `nodes` reads, in the order
+ * those objects appear in the canonical JSON text of the payload that holds
+ * `nodes` in this order; `null` for a path that carries no Schema.
+ */
+export const readsOf = (
+  nodes: ReadonlyArray<Node.Node>,
+): Effect.Effect<ReadonlyArray<SchemaInterface>, Unhashable | EncodeError> => {
+  const paths: Array<Node.PathNode> = []
+  for (const node of nodes) pathsInTextOrder(node, paths)
+  return Effect.forEach(paths, path => interfaceOfRead(path.ast, formatPath(path.segments)))
+}
+
+const countPaths = (node: PortableNode): number =>
+  Match.value(node).pipe(
+    Match.tags({
+      Lit: () => 0,
+      Path: () => 1,
+      Call: ({ args }) => args.reduce((n, arg) => n + countPaths(arg), 0),
+      If: ({ cond, then: t, otherwise }) =>
+        countPaths(cond) + countPaths(t) + countPaths(otherwise),
+      Match: ({ on, cases, otherwise }) =>
+        countPaths(on) +
+        cases.reduce((n, [, branch]) => n + countPaths(branch), 0) +
+        (otherwise === undefined ? 0 : countPaths(otherwise)),
+      Rows: rows =>
+        Match.value(rows.over).pipe(
+          Match.tags({
+            List: ({ list }) => countPaths(list),
+            Related: ({ of }) => countPaths(of),
+          }),
+          Match.exhaustive,
+        ) +
+        (rows.where === undefined ? 0 : countPaths(rows.where)) +
+        (rows.value === undefined ? 0 : countPaths(rows.value)) +
+        rows.set.reduce((n, [, value]) => n + countPaths(value), 0),
     }),
+    Match.exhaustive,
   )
 
 /**
  * Compute the deterministic `ArtifactFingerprint` (`sha256:<hex>`, domain
- * `metakit/expr@1`) of an `Expr` or an already-encoded `PortableArtifactV1`.
+ * `metakit/expr@2`) of an `Expr` or an already-encoded `PortableArtifactV1`:
+ * its canonical artifact and the interface of the Schema each path reads
+ * (`schemaInterface`), so one tree over `Schema.Int` and over `Schema.String`
+ * has two fingerprints. An encoded artifact carries no Schemas, so each of its
+ * paths reads as one with none.
  *
- * Fails with `Unhashable` where the expression holds an `Opaque` node or a
- * literal that is not portable, and with the encoder's other errors (a limit,
- * an arity) as themselves.
+ * Fails with `Unhashable` where the expression holds an `Opaque` node, a
+ * literal that is not portable, or reads a Schema holding a check with no
+ * representation identity, and with the encoder's other errors (a limit, an
+ * arity) as themselves.
  *
  * A fingerprint identifies one canonical portable definition — it is neither
  * an authorization token nor a proof of correctness.
@@ -142,9 +209,12 @@ export const fingerprint = (
   options?: EncodeOptions,
 ): Effect.Effect<ArtifactFingerprint, Unhashable | EncodeError> =>
   (isPortableArtifact(input)
-    ? Effect.succeed(canonicalArtifact(input))
-    : hashPayload(input, options)
-  ).pipe(Effect.flatMap(artifact => digest(domains.expr, artifact)))
+    ? Effect.succeed({
+        artifact: canonicalArtifact(input),
+        reads: Array.from({ length: countPaths(input.node) }, (): SchemaInterface => null),
+      })
+    : Effect.all({ artifact: hashPayload(input, options), reads: readsOf([input.node]) })
+  ).pipe(Effect.flatMap(payload => digest(domains.expr, payload)))
 
 /**
  * The canonical artifact of `expr`, as an expression's hash holds it and a
@@ -154,10 +224,7 @@ export const hashPayload = (
   expr: Expr<never, unknown>,
   options?: EncodeOptions,
 ): Effect.Effect<PortableArtifactV1, Unhashable | EncodeError> =>
-  encodeExpr(expr, options).pipe(
-    Effect.catchTag('UnsupportedNodeError', error => Effect.fail(noHash(error))),
-    Effect.map(canonicalArtifact),
-  )
+  encodeForHash(expr, options).pipe(Effect.map(canonicalArtifact))
 
 /** Inputs that decide whether cached execution/verification evidence may be reused. */
 export interface EvidenceKeyInput {
@@ -165,8 +232,12 @@ export interface EvidenceKeyInput {
   readonly reader: { readonly id: string; readonly version: string }
   /** Optional backend profile (e.g. `'postgres'`, `'sqlite'`, `'z3-4.15'`). */
   readonly profile?: string
-  /** Optional fingerprint of relevant environment/target Schema constraints. */
-  readonly schemaFingerprint?: string
+  /**
+   * The target's Schema (`schemaFingerprint(schema)`), where evidence depends
+   * on more of it than the paths the expression reads, which `fingerprint`
+   * already covers: a table's whole row Schema for compiled SQL.
+   */
+  readonly schemaFingerprint?: SchemaFingerprint
   /**
    * Foreign operations (`id@version`) required by the expression. When given,
    * every listed operation must have an `Option.some(...)` identity in

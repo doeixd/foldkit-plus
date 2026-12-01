@@ -24,12 +24,14 @@ const makeDomain = <const Kind extends string>(kind: Kind, version: number): Has
 
 /** Every kind MetaKit hashes. A new kind is added here, never spelled at a call site. */
 export const domains = {
-  /** An expression: its canonical portable artifact (`Artifact.fingerprint`). */
-  expr: makeDomain('expr', 1),
-  /** A transition: its guard, writes, emits and `ensures` (`SemanticIndex`). */
-  transition: makeDomain('transition', 1),
+  /** An expression: its canonical portable artifact and the interface of each path it reads (`Artifact.fingerprint`). */
+  expr: makeDomain('expr', 2),
+  /** A transition: its guard, writes, emits, `ensures` and the interface of each path they read (`SemanticIndex`). */
+  transition: makeDomain('transition', 2),
   /** An evidence key: a hash with who checked it and under what (`Artifact.evidenceKey`). */
   evidence: makeDomain('evidence', 1),
+  /** A Schema's interface (`Artifact.schemaFingerprint`). */
+  schema: makeDomain('schema', 1),
 } as const
 
 declare const DigestKind: unique symbol
@@ -38,13 +40,15 @@ declare const DigestKind: unique symbol
 export type Digest<Kind extends string = string> = string & { readonly [DigestKind]: Kind }
 
 /**
- * Why a value has no hash: it holds an `Opaque` node (`'opaque'`) or a leaf
+ * Why a value has no hash: it holds an `Opaque` node (`'opaque'`), a leaf
  * canonical JSON cannot write (`'leaf'`: a non-finite number, `-0`, a bigint,
- * a function, a symbol, `undefined` in a list, a class instance).
+ * a function, a symbol, `undefined` in a list, a class instance), or it reads
+ * a Schema holding a check or declaration with no representation identity
+ * (`'unidentified'`; `detail` names the field).
  * Any other failure on the way to a hash is an error of its own, never this.
  */
 export class Unhashable extends Schema.TaggedError<Unhashable>()('Unhashable', {
-  reason: Schema.Literals(['opaque', 'leaf']),
+  reason: Schema.Literals(['opaque', 'leaf', 'unidentified']),
   detail: Schema.String,
 }) {}
 

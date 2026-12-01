@@ -14,6 +14,8 @@ export const schema: Schema.String = Schema.String.check(
     text => (text.includes('\u0000') ? 'text holding a NUL character' : undefined),
     {
       [DOMAIN_ANNOTATION_KEY]: { kind: 'text' },
+      // Its identity in Effect's `SchemaRepresentation`, so a Schema holding it has a hash.
+      representation: { id: 'metakit/text/noNul', payload: null },
       expected: 'text without a NUL character',
     } as Schema.Annotations.Filter,
   ),

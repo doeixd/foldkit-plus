@@ -157,6 +157,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PortableOpRef` | const, type |
 | `PortableRowsOver` | type |
 | `RegistrySource` | type |
+| `SchemaFingerprint` | type |
+| `SchemaInterface` | type |
 | `UnknownOperationError` | class |
 | `UnsupportedNodeError` | class |
 | `canonicalJson` | const |
@@ -168,6 +170,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `evidenceKey` | const |
 | `fingerprint` | const |
 | `registry` | const |
+| `schemaFingerprint` | const |
+| `schemaInterface` | const |
 
 ## `@doeixd/metakit/build`
 

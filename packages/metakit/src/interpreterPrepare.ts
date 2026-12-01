@@ -11,8 +11,8 @@ import { readable } from './path.js'
 export interface PrepareOptions {
   /** Stable identities for foreign implementations, as `Artifact.EvidenceKeyInput.foreignIdentities`. */
   readonly foreignIdentities?: Artifact.EvidenceKeyInput['foreignIdentities']
-  /** Optional fingerprint of relevant environment Schema constraints. */
-  readonly schemaFingerprint?: string
+  /** The target's Schema, as `Artifact.EvidenceKeyInput.schemaFingerprint`. */
+  readonly schemaFingerprint?: Artifact.SchemaFingerprint
   /** Execution/proof assumptions bound into `evidenceKey`. */
   readonly assumptions?: Readonly<Record<string, string | number | boolean>>
 }

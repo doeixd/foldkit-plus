@@ -1,7 +1,7 @@
 /** The analysis `SemanticIndex` runs on each definition: its reads, readiness and fingerprint. */
 import { Effect, Match, Option } from 'effect'
 import * as Artifact from './artifact.js'
-import { hashPayload } from './artifactCanonical.js'
+import { hashPayload, readsOf } from './artifactCanonical.js'
 import * as Expr from './expr.js'
 import {
   readiness,
@@ -116,11 +116,22 @@ const fingerprintTransition = (
     const ensures = Option.isSome(transition.ensures)
       ? yield* hashPayload(transition.ensures.value)
       : null
+    // In the payload's text order: emits (each one's fields, then its guard), ensures, when, writes.
+    const reads = yield* readsOf([
+      ...transition.emits.flatMap(e => [
+        ...e.fields.map(([, node]) => node),
+        ...Option.toArray(e.when),
+      ]),
+      ...Option.toArray(Option.map(transition.ensures, ensured => ensured.node)),
+      transition.when.node,
+      ...transition.writes.map(w => w.value.node),
+    ])
     return yield* Artifact.Hash.digest(Artifact.Hash.domains.transition, {
       when,
       writes,
       emits,
       ensures,
+      reads,
     })
   })
 

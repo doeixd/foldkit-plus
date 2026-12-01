@@ -123,23 +123,52 @@ A binder gives a value a name inside part of a term. The calculus has one: a fol
 
 ## 5. Content hashes
 
-A hash names a definition by what it says, so you can tell whether two definitions are the same one, or whether stored evidence about one still applies, without comparing them by hand. `Artifact.fingerprint` hashes an expression, `SemanticIndex` hashes a transition, and `Artifact.evidenceKey` hashes a fingerprint together with who checked it and under what. All three go through `Artifact.Hash.digest`, and this section is enough to recompute any of them outside this repository.
+A hash names a definition by what it says, so you can tell whether two definitions are the same one, or whether stored evidence about one still applies, without comparing them by hand. `Artifact.fingerprint` hashes an expression, `SemanticIndex` hashes a transition, `Artifact.schemaFingerprint` hashes a Schema's interface, and `Artifact.evidenceKey` hashes a fingerprint together with who checked it and under what. All four go through `Artifact.Hash.digest`, and this section is enough to recompute any of them outside this repository.
 
 ### The bytes that are hashed
 
 A hash is `sha256:` followed by the 64 lowercase hex digits of the SHA-256 of the UTF-8 bytes of the canonical JSON of a two-element list: the domain tag, then the payload. An evidence key puts `ev:` in front.
 
 ```text
-sha256( utf8( canonical( ["metakit/expr@1", payload] ) ) )
+sha256( utf8( canonical( ["metakit/expr@2", payload] ) ) )
 ```
 
 The domain tag (`Artifact.Hash.domains`) is `metakit/<kind>@<version>`:
 
 | Tag | Payload |
 | --- | --- |
-| `metakit/expr@1` | The expression's canonical artifact: `{ codecVersion, node, requiredOps }` as `encodeExpr` writes it, with `requiredOps` deduplicated and sorted by `core:<id>` or `foreign:<id>@<version>` |
-| `metakit/transition@1` | `{ when, writes, emits, ensures }`: `when` is the guard's canonical artifact; each write is `{ target, way, value }` with `target` the state path's segments, `way` the shape of the write (`set`, `add`, `append`, …) and `value` its canonical artifact; each emit is `{ tag, when, fields }` with `fields` a list of `[name, artifact]`; an absent emit guard or `ensures` is `null` |
+| `metakit/expr@2` | `{ artifact, reads }`: `artifact` is the expression's canonical artifact, `{ codecVersion, node, requiredOps }` as `encodeExpr` writes it, with `requiredOps` deduplicated and sorted by `core:<id>` or `foreign:<id>@<version>`; `reads` is described below |
+| `metakit/transition@2` | `{ when, writes, emits, ensures, reads }`: `when` is the guard's canonical artifact; each write is `{ target, way, value }` with `target` the state path's segments, `way` the shape of the write (`set`, `add`, `append`, …) and `value` its canonical artifact; each emit is `{ tag, when, fields }` with `fields` a list of `[name, artifact]`; an absent emit guard or `ensures` is `null` |
+| `metakit/schema@1` | A Schema's interface, described below |
 | `metakit/evidence@1` | `{ fingerprint, reader: { id, version }, profile, schemaFingerprint, foreignIdentities, assumptions }`; `foreignIdentities` maps `id@version` to the implementation's identity; an absent option is left out |
+
+### What a definition reads
+
+Without the types it reads, one tree over an integer field and the same tree over a text field would share a hash. So an expression's and a transition's payload hold `reads`: one entry for each `{"_tag":"Path",…}` object in the payload, in the order those objects appear in the payload's canonical JSON text. Because keys are sorted, an `If` lists `cond`, then `otherwise`, then `then`. An entry is the interface of the Schema that path reads, or `null` for a path that carries none: one built with `Path.of<T>()`, or any path of an already-encoded artifact, which holds no Schemas. A field the definition does not read never enters its hash.
+
+`evidenceKey`'s `schemaFingerprint` is for more of a target's Schema than the paths read, such as a table's whole row for compiled SQL. Compute it with `Artifact.schemaFingerprint(schema)`.
+
+### The interface of a Schema
+
+`Artifact.schemaInterface(schema)` writes what a definition reading a value of the Schema relies on. It starts from Effect's `SchemaRepresentation.toRepresentation` of the Schema's decoded side (`SchemaAST.toType`), since a definition reads decoded values: `Schema.NumberFromString` has the interface of `Schema.Number`. Every node becomes an object holding `_tag` (Effect's tag), `checks` (a list) and `domain`. A node or a check holds `domain` where its annotations hold `metakit/domain` metadata: `Money`'s currency and scale, `Decimal`'s scale, a `Currency` or `OrderedEnum`'s values (Effect puts an annotation given to a checked Schema such as `Schema.Int` on its last check, so `Money`'s sits on the `isInt` check). Each tag adds:
+
+| `_tag` | Adds |
+| --- | --- |
+| `Null`, `Undefined`, `Void`, `Never`, `Unknown`, `Any`, `Number`, `Boolean`, `BigInt`, `Symbol`, `ObjectKeyword` | nothing |
+| `String` | `content: { mediaType, schema }` where Effect gives one |
+| `Literal` | `literal`: the value, or `{ bigint: "<digits>" }` for a bigint |
+| `UniqueSymbol` | `key`: its `Symbol.keyFor` key |
+| `Enum` | `values`: the members' values, without their names |
+| `TemplateLiteral` | `parts` |
+| `Arrays` | `elements: [{ isOptional, type }]` and `rest` |
+| `Objects` | `properties: [{ name, type, isOptional }]` sorted by name in UTF-16 code units, and `indexSignatures: [{ parameter, type }]` |
+| `Union` | `types` in order, and `mode` where the union sets one |
+| `Declaration` | `id` and `payload` (its representation identity) and `typeParameters` |
+| `Recursive` | `depth`: a reference met again while it is being expanded, counted from the innermost (0) |
+
+A `Reference` is replaced by what it names and a `Suspend` by its body, so identifiers never enter the interface. A check with a representation identity is `{ id, payload, schemas, domain }` (`schemas` only where Effect lists some). An `Expr.refine` rule is `{ rule, domain }` with `rule` the rule's portable artifact. A check group with no identity is `{ group, domain }` with `group` its checks. Everything else in an annotation (`title`, `description`, `expected`, `examples`, `identifier`, …), mutability and field order is left out, so two Schemas that differ only there have one interface.
+
+MetaKit's own checks carry a representation identity: `Text.schema` is `metakit/text/noNul`, `Ordinal.schema` is `metakit/ordinal`, and `Id.make` is `metakit/id` with payload `{ entity, minLength, maxLength, prefix }`.
 
 The tag is hashed with the payload, so an expression and a transition never share a hash. When the rules for a kind change, its version goes up and every hash of that kind changes at once, instead of an old hash silently matching a new meaning.
 
@@ -154,10 +183,11 @@ The tag is hashed with the payload, so an expression and a transition never shar
 
 ### When there is no hash
 
-A value has no hash, and the call fails with `Artifact.Hash.Unhashable`, in two cases only:
+A value has no hash, and the call fails with `Artifact.Hash.Unhashable`, in three cases only:
 
 - `reason: 'opaque'`: the definition holds an `Opaque` node, a JavaScript function with no content to hash.
 - `reason: 'leaf'`: it holds a value canonical JSON cannot write: `NaN`, an infinity, `-0`, a bigint, a function, a symbol, `undefined` in a list, or a class instance such as a `Date`.
+- `reason: 'unidentified'`: it reads a Schema holding a check with no representation identity (a bare `Schema.makeFilter`), a declaration with none (a `Schema.Class`), a unique symbol not made with `Symbol.for`, or a key that is not a string. `detail` names the field, such as `a check with no representation identity at row.price (expected: a positive number)`. Give such a filter an identity with its `representation` annotation, `{ id, payload }`, as Effect's own checks have.
 
 Every other failure is its own error. An expression past the codec's limits (`Artifact.DEFAULT_LIMITS`) fails with `ArtifactLimitError`, not "no hash". `SemanticIndex` and `Interpreter.prepare` show "no hash" as `Option.none()` and pass any other error on.
 

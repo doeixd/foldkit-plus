@@ -122,15 +122,20 @@ describe('SchemaRepresentation.toJson (Effect 4.1)', () => {
     expect(bare(usd)).toEqual(bare(json(Schema.Int)))
   })
 
-  it('throws, naming the place, for a check with no identity: Text.schema and any makeFilter', () => {
-    const document = SchemaRepresentation.toRepresentation(Text.schema.ast)
-    expect(document.representation).toMatchObject({ _tag: 'String' })
-    const missing = 'Missing key\n  at ["representation"]["checks"][0]["representation"]'
-    expect(() => SchemaRepresentation.toJson(document)).toThrow(missing)
+  it('throws, naming the place, for a check with no identity: any makeFilter', () => {
     const positive = Schema.Number.check(
       Schema.makeFilter((n: number) => (n > 0 ? undefined : 'not positive')),
     )
-    expect(() => json(positive)).toThrow(missing)
+    const document = SchemaRepresentation.toRepresentation(positive.ast)
+    expect(document.representation).toMatchObject({ _tag: 'Number' })
+    const missing = 'Missing key\n  at ["representation"]["checks"][0]["representation"]'
+    expect(() => SchemaRepresentation.toJson(document)).toThrow(missing)
+  })
+
+  it("writes a filter's representation annotation as its identity, as Text.schema's since C2", () => {
+    expect(json(Text.schema)).toMatchObject({
+      representation: { checks: [{ representation: { id: 'metakit/text/noNul', payload: null } }] },
+    })
   })
 
   it('writes a transformation as its encoded side, with no trace of the decoding', () => {
