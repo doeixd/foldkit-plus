@@ -52,3 +52,30 @@ export const sql = lowerings(
     sqlite: (used, amount, limit) => piece`((${used} + ${amount}) <= ${limit})`,
   }),
 )
+
+/** The vendor's high-water mark of two readings: declared commutative and associative, so an `Absorb` pair is order-free. */
+export const merge = Operation.define({
+  id: 'quota.merge',
+  args: [Units, Units],
+  returns: Units,
+  claims: { commutative: true, associative: true },
+})
+
+/** The child that folds a reading into a meter through `merge`. */
+export const Absorb = Transition.make({
+  state: Meter,
+  input: Schema.Struct({ amount: Units }),
+  apply: ({ state, input }) => [Transition.combine(state.used, merge, input.amount)],
+})
+
+/** The implementation the claims are true of: the larger reading. */
+export const honest = Operation.implementations(
+  'honest',
+  Operation.implement(merge, (a, b) => Math.max(a, b)),
+)
+
+/** Signature-compatible and wrong: the running value counts double, so the order matters. */
+export const weighted = Operation.implementations(
+  'weighted',
+  Operation.implement(merge, (a, b) => Math.min(1_000_000, 2 * a + b)),
+)
