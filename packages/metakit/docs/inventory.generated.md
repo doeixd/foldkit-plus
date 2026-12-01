@@ -144,9 +144,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DecodeEnvOptions` | interface |
 | `DecodeSchemaOptions` | interface |
 | `DuplicateOperationError` | class |
+| `EncodeError` | type |
 | `EncodeOptions` | interface |
 | `EvidenceKey` | type |
 | `EvidenceKeyInput` | interface |
+| `Hash` | namespace re-export |
 | `OperationRegistry` | interface |
 | `PortableArtifactV1` | const, type |
 | `PortableLiteral` | const, type |
@@ -695,6 +697,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DeclarationId` | type |
 | `Definition` | const |
 | `DefinitionEntry` | type |
+| `DefinitionFingerprint` | type |
 | `DefinitionInfo` | interface |
 | `DefinitionOptions` | interface |
 | `DependencyReport` | interface |

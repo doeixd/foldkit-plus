@@ -18,7 +18,7 @@ export interface PrepareOptions {
 }
 
 export interface PreparedPlan<Env, A> {
-  /** Content fingerprint of the canonical portable expression (`Option.none()` if non-portable). */
+  /** Content fingerprint of the canonical portable expression (`Option.none()` if it holds an `Opaque` node or a non-portable literal). */
   readonly fingerprint: Option.Option<Artifact.ArtifactFingerprint>
   /** Cache key for prepared execution (`Option.none()` if non-portable or unidentified foreign impl). */
   readonly evidenceKey: Option.Option<Artifact.EvidenceKey>
@@ -186,22 +186,26 @@ const compileNode = (
  * `Interpreter` backend's `foreign` table, with `ArtifactFingerprint` and
  * `EvidenceKey` metadata.
  *
+ * The fingerprint is `Option.none()` only where `expr` holds an `Opaque` node
+ * or a non-portable literal; an expression the codec cannot encode for another
+ * reason (past `Artifact.DEFAULT_LIMITS`) fails with that error.
+ *
  * Observable behavior (values, `null`, `Refusal`, short-circuiting, numeric
  * bounds, text normalization) is identical to `Expr.evaluate`.
  */
 export const prepare = <Env, A>(
   expr: Expr.Expr<Env, A>,
   options?: PrepareOptions,
-): Effect.Effect<PreparedPlan<Env, A>> =>
+): Effect.Effect<PreparedPlan<Env, A>, Artifact.EncodeError | Artifact.Hash.Unhashable> =>
   Effect.gen(function* () {
     const backend = yield* Effect.service(Interpreter)
     const ready = readiness(expr, { _tag: 'portable' })
-    const fp: Option.Option<Artifact.ArtifactFingerprint> = ready.portable
-      ? yield* Artifact.fingerprint(expr).pipe(
-          Effect.map(Option.some),
-          Effect.catch(() => Effect.succeed(Option.none())),
-        )
-      : Option.none()
+    const fp = yield* Artifact.fingerprint(expr).pipe(
+      Effect.map(Option.some),
+      Effect.catchTag('Unhashable', () =>
+        Effect.succeed(Option.none<Artifact.ArtifactFingerprint>()),
+      ),
+    )
 
     const evKey: Option.Option<Artifact.EvidenceKey> = Option.isSome(fp)
       ? yield* Artifact.evidenceKey({

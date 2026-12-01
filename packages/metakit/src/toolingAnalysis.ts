@@ -1,6 +1,7 @@
 /** The analysis `SemanticIndex` runs on each definition: its reads, readiness and fingerprint. */
 import { Effect, Match, Option } from 'effect'
 import * as Artifact from './artifact.js'
+import { hashPayload } from './artifactCanonical.js'
 import * as Expr from './expr.js'
 import {
   readiness,
@@ -11,7 +12,6 @@ import {
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, type Expr as ExprType } from './path.js'
-import { sha256Hex } from './sha256.js'
 import type * as Transition from './transition.js'
 import { wayOf } from './transitionWay.js'
 import type { DefinitionEntry, DefinitionInfo } from './toolingDefinitions.js'
@@ -89,61 +89,60 @@ export const readinessForEntry = (
 
 const fingerprintTransition = (
   transition: Transition.Transition<never, never, unknown, unknown>,
-): Effect.Effect<Option.Option<Artifact.ArtifactFingerprint>> =>
+): Effect.Effect<
+  Artifact.Hash.Digest<'transition'>,
+  Artifact.Hash.Unhashable | Artifact.EncodeError
+> =>
   Effect.gen(function* () {
-    const whenEncoded = yield* Artifact.encodeExpr(transition.when)
-    const writesEncoded = yield* Effect.forEach(transition.writes, w =>
-      Artifact.encodeExpr(w.value).pipe(
-        Effect.map(art => ({
-          target: w.target,
-          way: wayOf(w)._tag,
-          value: Artifact.canonicalJson(art),
-        })),
+    const when = yield* hashPayload(transition.when)
+    const writes = yield* Effect.forEach(transition.writes, w =>
+      hashPayload(w.value).pipe(
+        Effect.map(value => ({ target: w.target, way: wayOf(w)._tag, value })),
       ),
     )
-    const emitsEncoded = yield* Effect.forEach(transition.emits, e =>
+    const emits = yield* Effect.forEach(transition.emits, e =>
       Effect.gen(function* () {
-        const whenArt = Option.isSome(e.when)
-          ? Artifact.canonicalJson(yield* Artifact.encodeExpr(wrap<never, unknown>(e.when.value)))
+        const emitWhen = Option.isSome(e.when)
+          ? yield* hashPayload(wrap<never, unknown>(e.when.value))
           : null
         const fields = yield* Effect.forEach(e.fields, ([field, node]) =>
-          Artifact.encodeExpr(wrap<never, unknown>(node)).pipe(
-            Effect.map(art => [field, Artifact.canonicalJson(art)] as const),
+          hashPayload(wrap<never, unknown>(node)).pipe(
+            Effect.map(value => [field, value] as const),
           ),
         )
-        return { tag: e.tag, when: whenArt, fields }
+        return { tag: e.tag, when: emitWhen, fields }
       }),
     )
-    const ensuresEncoded = Option.isSome(transition.ensures)
-      ? Artifact.canonicalJson(yield* Artifact.encodeExpr(transition.ensures.value))
+    const ensures = Option.isSome(transition.ensures)
+      ? yield* hashPayload(transition.ensures.value)
       : null
-
-    const canonicalPayload = JSON.stringify({
-      kind: 'transition',
-      codecVersion: Artifact.CODEC_VERSION,
-      when: Artifact.canonicalJson(whenEncoded),
-      writes: writesEncoded,
-      emits: emitsEncoded,
-      ensures: ensuresEncoded,
+    return yield* Artifact.Hash.digest(Artifact.Hash.domains.transition, {
+      when,
+      writes,
+      emits,
+      ensures,
     })
-    const hex = yield* sha256Hex(canonicalPayload)
-    return Option.some(`sha256:${hex}` as Artifact.ArtifactFingerprint)
-  }).pipe(Effect.catch(() => Effect.succeed(Option.none())))
+  })
 
-export const analyzeEntry = (entry: DefinitionEntry): Effect.Effect<DefinitionInfo> =>
+/** `Option.none()` only where the definition has no hash; any other failure stays an error. */
+const unlessUnhashable = <A>(
+  hash: Effect.Effect<A, Artifact.Hash.Unhashable | Artifact.EncodeError>,
+): Effect.Effect<Option.Option<A>, Artifact.EncodeError> =>
+  hash.pipe(
+    Effect.map(Option.some),
+    Effect.catchTag('Unhashable', () => Effect.succeed(Option.none<A>())),
+  )
+
+export const analyzeEntry = (
+  entry: DefinitionEntry,
+): Effect.Effect<DefinitionInfo, Artifact.EncodeError> =>
   Effect.gen(function* () {
     const ready = readinessForEntry(entry, { _tag: 'portable' })
     const reads = uniqueSorted(entrySubExprs(entry).flatMap(s => readsOfExpr(s.expr)))
     return yield* Match.value(entry).pipe(
       Match.tags({
         Expr: ({ id, expr, dependsOn, origin, description }) =>
-          (ready.portable
-            ? Artifact.fingerprint(expr).pipe(
-                Effect.map(Option.some),
-                Effect.catch(() => Effect.succeed(Option.none())),
-              )
-            : Effect.succeed(Option.none())
-          ).pipe(
+          unlessUnhashable(Artifact.fingerprint(expr)).pipe(
             Effect.map(fp => ({
               id,
               kind: 'expr' as const,
@@ -159,7 +158,7 @@ export const analyzeEntry = (entry: DefinitionEntry): Effect.Effect<DefinitionIn
             })),
           ),
         Transition: ({ id, transition, dependsOn, origin, description }) =>
-          (ready.portable ? fingerprintTransition(transition) : Effect.succeed(Option.none())).pipe(
+          unlessUnhashable(fingerprintTransition(transition)).pipe(
             Effect.map(fp => ({
               id,
               kind: 'transition' as const,

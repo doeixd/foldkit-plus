@@ -277,6 +277,7 @@ Entry source [src/artifact.ts](../src/artifact.ts).
 | `EncodeOptions` | Adapters and tooling | configures encoder budget overrides | 0 | No | Yes, partial ArtifactLimits in an options record |
 | `EvidenceKey` | Adapters and tooling | brands the digest that identifies cached reader evidence | 0 | No | Yes, from the inner evidenceKey result type |
 | `EvidenceKeyInput` | Adapters and tooling | declares the artifact, reader and assumptions that affect the evidence digest | 0 | No | No, evidence identity contract |
+| `Hash` | Adapters and tooling | the one hashing module: canonical JSON, domain tags, SHA-256 and the typed no-hash reason | 0 | No | No, the hashing format |
 | `OperationRegistry` | Adapters and tooling | exposes read-only operation lookup by id and version | 0 | No | Yes, from operation definitions indexed by identity |
 | `PortableArtifactV1` | Adapters and tooling | validates and types the version-one envelope | 0 | No | Yes, from the wire node Schema, operator references and version choice |
 | `PortableLiteral` | Adapters and tooling | validates and types recursive wire literal values | 0 | No | Yes, from Effect Schema's literal, list and record combinators |
@@ -287,15 +288,14 @@ Entry source [src/artifact.ts](../src/artifact.ts).
 | `RegistrySource` | Adapters and tooling | accepts an operation or a collection exposed by a language | 0 | No | Yes, from AnyOperation and the operations field of Language |
 | `UnknownOperationError` | Adapters and tooling | distinguishes unknown, unregistered and disallowed operators | 0 | No | No, typed codec diagnostic |
 | `UnsupportedNodeError` | Adapters and tooling | identifies a node or literal the wire format cannot carry | 0 | No | No, typed codec diagnostic |
-| `canonicalJson` | Adapters and tooling | writes deterministic JSON with canonical nodes and operator refs | 0 | No | Yes, from canonicalizeNode, reference ordering and stable JSON serialization |
+| `canonicalJson` | Adapters and tooling | writes deterministic JSON with canonical nodes and operator refs | 0 | No | Yes, from canonicalizeNode, reference ordering and Hash.canonical |
 | `canonicalizeNode` | Adapters and tooling | normalizes literal key order | 0 | No | Yes, from a walk of PortableNode |
 | `decodeExpr` | Adapters and tooling | validates a wire expression against named Schema slices | 0 | No | Yes, from decodeForSchema with the slices assembled as a struct |
 | `decodeForSchema` | Adapters and tooling | rebuilds a validated portable expression against input and output Schemas | 0 | No | Yes, from the wire Schemas, registry, node builders and boundary checks |
 | `emptyRegistry` | Adapters and tooling | provides a lookup with zero foreign operations | 0 | No | Yes, from registry with no definitions |
 | `encodeExpr` | Adapters and tooling | validates and serializes inspectable expressions as portable data | 0 | No | Yes, from a Node walk, wire constructors and budget checks |
-| `evidenceKey` | Adapters and tooling | hashes reader context and stable implementation identities | 0 | No | Yes, from evidence inputs and deterministic serialization and hashing |
-| `fingerprint` | Adapters and tooling | hashes the canonical wire form | 0 | No | Yes, from encodeExpr, canonicalJson and SHA-256 |
-| `registry` | Adapters and tooling | indexes operations and rejects incompatible duplicate identities | 0 | No | Yes, from Operation identities and signature comparison |
+| `evidenceKey` | Adapters and tooling | hashes reader context and stable implementation identities | 0 | No | Yes, from evidence inputs and Hash.digest |
+| `fingerprint` | Adapters and tooling | hashes the canonical wire form | 0 | No | Yes, from encodeExpr and Hash.digest || `registry` | Adapters and tooling | indexes operations and rejects incompatible duplicate identities | 0 | No | Yes, from Operation identities and signature comparison |
 
 ## `@doeixd/metakit/build`
 
@@ -949,13 +949,13 @@ Four slots that were listed here as unclear under rule 22 are decided and built 
 | `Node.ForeignImplementations` | record keys | [nodeTree.ts:76](../src/nodeTree.ts#L76) | foreign names in the raw reader binding map | wire |
 | `Node.isForeignAllowed` | `name` | [nodeOps.ts:296](../src/nodeOps.ts#L296) | foreign name tested for membership | wire |
 | `Node.isForeignAllowed` | `allowlist` | [nodeOps.ts:297](../src/nodeOps.ts#L297) | set of allowed foreign names | wire |
-| `EvidenceKeyInput` | `requiredForeignOps` | [artifactCanonical.ts:149](../src/artifactCanonical.ts#L149) | foreign operations the expression needs, from `Language.readiness`'s report | report |
-| `Tooling.DefinitionEntry` | `dependsOn` | [toolingDefinitions.ts:36](../src/toolingDefinitions.ts#L36), [toolingDefinitions.ts:44](../src/toolingDefinitions.ts#L44) | ids a raw index entry depends on; a decoded index can still hold a cycle | wire |
-| `SemanticIndexService.definition` | `id` | [toolingDefinitions.ts:167](../src/toolingDefinitions.ts#L167) | indexed declaration | wire |
-| `SemanticIndexService.references` | `id` | [toolingDefinitions.ts:169](../src/toolingDefinitions.ts#L169) | indexed declaration whose references are requested | wire |
-| `SemanticIndexService.dependencies` | `id` | [toolingDefinitions.ts:172](../src/toolingDefinitions.ts#L172) | indexed declaration whose dependencies are requested | wire |
-| `SemanticIndexService.impact` | `changedIds` | [toolingDefinitions.ts:174](../src/toolingDefinitions.ts#L174) | ids of changed declarations | wire |
-| `SemanticIndexService.explain` | `id` | [toolingDefinitions.ts:179](../src/toolingDefinitions.ts#L179) | indexed declaration to explain | wire |
+| `EvidenceKeyInput` | `requiredForeignOps` | [artifactCanonical.ts:175](../src/artifactCanonical.ts#L175) | foreign operations the expression needs, from `Language.readiness`'s report | report |
+| `Tooling.DefinitionEntry` | `dependsOn` | [toolingDefinitions.ts:39](../src/toolingDefinitions.ts#L39), [toolingDefinitions.ts:47](../src/toolingDefinitions.ts#L47) | ids a raw index entry depends on; a decoded index can still hold a cycle | wire |
+| `SemanticIndexService.definition` | `id` | [toolingDefinitions.ts:170](../src/toolingDefinitions.ts#L170) | indexed declaration | wire |
+| `SemanticIndexService.references` | `id` | [toolingDefinitions.ts:172](../src/toolingDefinitions.ts#L172) | indexed declaration whose references are requested | wire |
+| `SemanticIndexService.dependencies` | `id` | [toolingDefinitions.ts:175](../src/toolingDefinitions.ts#L175) | indexed declaration whose dependencies are requested | wire |
+| `SemanticIndexService.impact` | `changedIds` | [toolingDefinitions.ts:177](../src/toolingDefinitions.ts#L177) | ids of changed declarations | wire |
+| `SemanticIndexService.explain` | `id` | [toolingDefinitions.ts:182](../src/toolingDefinitions.ts#L182) | indexed declaration to explain | wire |
 | `OpProperties` | `invertible.inverse` | [properties.ts:88](../src/properties.ts#L88) | core inverse operation named by a law; a value would put `num.sub` on a page that adds | table |
 | `FoldProperties` | `from` | [properties.ts:121](../src/properties.ts#L121) | combining core operation id, or a foreign operation | table |
 | `Conformance.checkWriteProperties` | `way` | [writeChecks.ts:193](../src/writeChecks.ts#L193) | way of writing, keyed by its tag in `writeProperties` | table |

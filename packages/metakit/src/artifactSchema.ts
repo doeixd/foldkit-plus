@@ -1,5 +1,6 @@
 /** Wire schemas, limits and errors of portable artifacts (`@doeixd/metakit/artifact`). */
 import { Schema } from 'effect'
+import type { Unhashable } from './hash.js'
 import type * as Node from './node.js'
 
 /** Current wire format version for portable expression artifacts. */
@@ -26,11 +27,14 @@ export const DEFAULT_LIMITS: ArtifactLimits = {
 // Typed errors
 // ---------------------------------------------------------------------------
 
-/** A node or literal value lies outside the portable subset (e.g. `Opaque`, `NaN`, function). */
+/**
+ * A node or literal value lies outside the portable subset: an `Opaque` node, a
+ * literal such as `NaN` or a function (`'Lit'`), or a bound read outside its fold (`'Path'`).
+ */
 export class UnsupportedNodeError extends Schema.TaggedError<UnsupportedNodeError>()(
   'UnsupportedNodeError',
   {
-    nodeTag: Schema.String,
+    nodeTag: Schema.Literals(['Opaque', 'Lit', 'Path']),
     detail: Schema.String,
   },
 ) {}
@@ -75,6 +79,7 @@ export class ArtifactDecodeError extends Schema.TaggedError<ArtifactDecodeError>
 ) {}
 
 export type ArtifactError =
+  | Unhashable
   | UnsupportedNodeError
   | ArtifactLimitError
   | DuplicateOperationError

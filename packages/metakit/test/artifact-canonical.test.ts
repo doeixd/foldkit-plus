@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Arr, Bool, Expr, Ord } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
@@ -32,7 +32,7 @@ it('gives a fold the golden fingerprint of its distance form', async () => {
     await Effect.runPromise(
       Artifact.fingerprint(rows({ _tag: 'Path', segments: ['selected'], bound: 0 })),
     ),
-  ).toBe('sha256:9e6005edc8b2cc1c4cd1a7570b426f46b33ed8633885b2b9af033c6aa2099444')
+  ).toBe('sha256:ed5bcbe882da5ee96464431e13e741f4b03db07076229efbc6bff1a4c393ad0a')
 })
 
 it('writes a term with no fold as it did before binders were identities', () => {
@@ -48,8 +48,10 @@ it('writes a term with no fold as it did before binders were identities', () => 
     },
     requiredOps: [{ _tag: 'Core', id: 'ord.gt' }],
   }
-  expect(Artifact.canonicalJson(artifact)).toBe(
-    '{"codecVersion":1,"node":{"_tag":"Call","args":[{"_tag":"Path","segments":["row","qty"]},{"_tag":"Lit","value":{"a":2,"b":1}}],"op":{"_tag":"Core","id":"ord.gt"}},"requiredOps":[{"_tag":"Core","id":"ord.gt"}]}',
+  expect(Artifact.canonicalJson(artifact)).toEqual(
+    Result.succeed(
+      '{"codecVersion":1,"node":{"_tag":"Call","args":[{"_tag":"Path","segments":["row","qty"]},{"_tag":"Lit","value":{"a":2,"b":1}}],"op":{"_tag":"Core","id":"ord.gt"}},"requiredOps":[{"_tag":"Core","id":"ord.gt"}]}',
+    ),
   )
 })
 
@@ -74,7 +76,7 @@ it('encodes a closed fold to the same bytes alone and inside another fold', asyn
   }
   const sub = outer.node.where.args[1]!
   expect(sub).toEqual(one.node)
-  expect(Artifact.canonicalJson({ ...one, node: sub })).toBe(Artifact.canonicalJson(one))
+  expect(Artifact.canonicalJson({ ...one, node: sub })).toEqual(Artifact.canonicalJson(one))
 })
 
 it('writes a read of an outer element as its distance, and decodes it to the same values', async () => {

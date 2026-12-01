@@ -12,7 +12,10 @@ import type * as Transition from './transition.js'
 /** Logical declaration identifier (e.g. `"Account.canWithdraw"`), stable across non-semantic edits. */
 export type DeclarationId = string
 
-/** Optional source provenance; excluded from `ArtifactFingerprint`. */
+/** An expression's hash (`metakit/expr@1`) or a transition's (`metakit/transition@1`). */
+export type DefinitionFingerprint = Artifact.Hash.Digest<'expr' | 'transition'>
+
+/** Optional source provenance; excluded from every fingerprint. */
 export interface SourceOrigin {
   readonly uri: string
   readonly line: number
@@ -103,8 +106,8 @@ export class UnknownDeclarationError extends Schema.TaggedError<UnknownDeclarati
 export interface DefinitionInfo {
   readonly id: DeclarationId
   readonly kind: 'expr' | 'transition'
-  /** Content fingerprint (`Option.none()` when non-portable, e.g. contains `Opaque`). */
-  readonly fingerprint: Option.Option<Artifact.ArtifactFingerprint>
+  /** Content fingerprint; `Option.none()` only when it holds an `Opaque` node or a non-portable literal. */
+  readonly fingerprint: Option.Option<DefinitionFingerprint>
   readonly portable: boolean
   readonly reads: ReadonlyArray<string>
   readonly writes: ReadonlyArray<string>
@@ -147,7 +150,7 @@ export interface ToolingDiagnostic {
 export interface ExplainReport {
   readonly id: DeclarationId
   readonly kind: 'expr' | 'transition'
-  readonly fingerprint: Option.Option<Artifact.ArtifactFingerprint>
+  readonly fingerprint: Option.Option<DefinitionFingerprint>
   readonly portable: boolean
   readonly supported: boolean
   readonly reads: ReadonlyArray<string>

@@ -26,6 +26,7 @@ export {
   UnsupportedNodeError,
   type ArtifactError,
   type ArtifactLimits,
+  type EncodeError,
 } from './artifactSchema.js'
 export {
   emptyRegistry,
@@ -51,3 +52,4 @@ export {
   type EvidenceKey,
   type EvidenceKeyInput,
 } from './artifactCanonical.js'
+export * as Hash from './hash.js'

@@ -1,8 +1,8 @@
 /** Canonical encoding, `ArtifactFingerprint` and `EvidenceKey` of portable artifacts. */
-import { Effect, Match, Option } from 'effect'
+import { Effect, Match, Option, type Result } from 'effect'
+import { canonical, digest, domains, type Digest, Unhashable } from './hash.js'
 import * as Node from './node.js'
 import type { Expr } from './path.js'
-import { sha256Hex } from './sha256.js'
 import type {
   EncodeError,
   PortableArtifactV1,
@@ -10,12 +10,13 @@ import type {
   PortableNode,
   PortableOpRef,
   PortableRowsOver,
+  UnsupportedNodeError,
 } from './artifactSchema.js'
 import { encodeExpr, type EncodeOptions } from './artifactEncode.js'
 import { opRefKey, setOwn } from './artifactWire.js'
 
 /** Content fingerprint of a canonical portable expression artifact (`sha256:<hex>`). */
-export type ArtifactFingerprint = string & { readonly __brand: 'metakit/ArtifactFingerprint' }
+export type ArtifactFingerprint = Digest<'expr'>
 
 /**
  * Cache key for reader/verification evidence (`ev:sha256:<hex>`).
@@ -89,37 +90,49 @@ export const canonicalizeNode = (root: PortableNode): PortableNode =>
     Match.exhaustive,
   )
 
-const stableStringify = (value: unknown): string => {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value)
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
-  const record = value as Readonly<Record<string, unknown>>
-  const keys = Object.keys(record)
-    .filter(k => record[k] !== undefined)
-    .sort()
-  return `{${keys.map(k => `${JSON.stringify(k)}:${stableStringify(record[k])}`).join(',')}}`
-}
-
-/** Deterministic JSON encoding of a `PortableArtifactV1` after canonicalization. */
-export const canonicalJson = (artifact: PortableArtifactV1): string => {
+/** `artifact` with its node canonical and its operator list deduplicated and sorted. */
+const canonicalArtifact = (artifact: PortableArtifactV1): PortableArtifactV1 => {
   const uniqueOps = new Map<string, PortableOpRef>()
   for (const ref of artifact.requiredOps) uniqueOps.set(opRefKey(ref), ref)
-  const canonical: PortableArtifactV1 = {
+  return {
     codecVersion: artifact.codecVersion,
     node: canonicalizeNode(artifact.node),
     requiredOps: [...uniqueOps.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([, ref]) => ref),
   }
-  return stableStringify(canonical)
 }
+
+/**
+ * The canonical JSON of a `PortableArtifactV1` (`Hash.canonical` of its
+ * canonical form). Fails with `Unhashable` for a hand-built artifact holding a
+ * leaf JSON cannot write, such as `NaN`.
+ */
+export const canonicalJson = (artifact: PortableArtifactV1): Result.Result<string, Unhashable> =>
+  canonical(canonicalArtifact(artifact))
+
 const isPortableArtifact = (
   input: Expr<never, unknown> | PortableArtifactV1,
 ): input is PortableArtifactV1 =>
   typeof input === 'object' && input !== null && 'codecVersion' in input && 'requiredOps' in input
 
+/** The encoder's refusals that mean "no hash", as `Unhashable`; a bound read outside its fold stays an error. */
+const noHash = (error: UnsupportedNodeError): Unhashable | UnsupportedNodeError =>
+  Match.value(error).pipe(
+    Match.discriminatorsExhaustive('nodeTag')({
+      Opaque: ({ detail }) => new Unhashable({ reason: 'opaque', detail }),
+      Lit: ({ detail }) => new Unhashable({ reason: 'leaf', detail }),
+      Path: () => error,
+    }),
+  )
+
 /**
- * Compute the deterministic `ArtifactFingerprint` (`sha256:<hex>`) of an `Expr`
- * or an already-encoded `PortableArtifactV1`.
+ * Compute the deterministic `ArtifactFingerprint` (`sha256:<hex>`, domain
+ * `metakit/expr@1`) of an `Expr` or an already-encoded `PortableArtifactV1`.
+ *
+ * Fails with `Unhashable` where the expression holds an `Opaque` node or a
+ * literal that is not portable, and with the encoder's other errors (a limit,
+ * an arity) as themselves.
  *
  * A fingerprint identifies one canonical portable definition — it is neither
  * an authorization token nor a proof of correctness.
@@ -127,10 +140,23 @@ const isPortableArtifact = (
 export const fingerprint = (
   input: Expr<never, unknown> | PortableArtifactV1,
   options?: EncodeOptions,
-): Effect.Effect<ArtifactFingerprint, EncodeError> =>
-  (isPortableArtifact(input) ? Effect.succeed(input) : encodeExpr(input, options)).pipe(
-    Effect.flatMap(artifact => sha256Hex(canonicalJson(artifact))),
-    Effect.map(hex => `sha256:${hex}` as ArtifactFingerprint),
+): Effect.Effect<ArtifactFingerprint, Unhashable | EncodeError> =>
+  (isPortableArtifact(input)
+    ? Effect.succeed(canonicalArtifact(input))
+    : hashPayload(input, options)
+  ).pipe(Effect.flatMap(artifact => digest(domains.expr, artifact)))
+
+/**
+ * The canonical artifact of `expr`, as an expression's hash holds it and a
+ * transition's hash holds each of its parts.
+ */
+export const hashPayload = (
+  expr: Expr<never, unknown>,
+  options?: EncodeOptions,
+): Effect.Effect<PortableArtifactV1, Unhashable | EncodeError> =>
+  encodeExpr(expr, options).pipe(
+    Effect.catchTag('UnsupportedNodeError', error => Effect.fail(noHash(error))),
+    Effect.map(canonicalArtifact),
   )
 
 /** Inputs that decide whether cached execution/verification evidence may be reused. */
@@ -161,11 +187,14 @@ export interface EvidenceKeyInput {
 }
 
 /**
- * Compute an `EvidenceKey` (`ev:sha256:<hex>`) for caching reader/verifier results.
- * Returns `Option.none()` if any required foreign op lacks a stable identity or
- * any entry in `foreignIdentities` is `Option.none()`.
+ * Compute an `EvidenceKey` (`ev:sha256:<hex>`, domain `metakit/evidence@1`) for
+ * caching reader/verifier results. Returns `Option.none()` if any required
+ * foreign op lacks a stable identity or any entry in `foreignIdentities` is
+ * `Option.none()`; fails with `Unhashable` for an assumption JSON cannot write (`NaN`).
  */
-export const evidenceKey = (input: EvidenceKeyInput): Effect.Effect<Option.Option<EvidenceKey>> => {
+export const evidenceKey = (
+  input: EvidenceKeyInput,
+): Effect.Effect<Option.Option<EvidenceKey>, Unhashable> => {
   const identities =
     input.foreignIdentities === undefined
       ? undefined
@@ -186,19 +215,13 @@ export const evidenceKey = (input: EvidenceKeyInput): Effect.Effect<Option.Optio
         resolvedForeign[key] = identity.value
       }
     }
-    const payload = stableStringify({
-      v: 1,
+    return digest(domains.evidence, {
       fingerprint: input.fingerprint,
       reader: { id: input.reader.id, version: input.reader.version },
-      ...(input.profile === undefined ? {} : { profile: input.profile }),
-      ...(input.schemaFingerprint === undefined
-        ? {}
-        : { schemaFingerprint: input.schemaFingerprint }),
+      profile: input.profile,
+      schemaFingerprint: input.schemaFingerprint,
       foreignIdentities: resolvedForeign,
-      ...(input.assumptions === undefined ? {} : { assumptions: input.assumptions }),
-    })
-    return sha256Hex(payload).pipe(
-      Effect.map(hex => Option.some(`ev:sha256:${hex}` as EvidenceKey)),
-    )
+      assumptions: input.assumptions,
+    }).pipe(Effect.map(hash => Option.some(`ev:${hash}` as EvidenceKey)))
   })
 }

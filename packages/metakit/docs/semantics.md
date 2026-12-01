@@ -120,3 +120,45 @@ A binder gives a value a name inside part of a term. The calculus has one: a fol
 
 - `Expr.opaque(options, run)` holds a JavaScript function. Evaluation runs it with the environment. `Expr.judge` runs it only where every path it declares in `reads` is known, and is unknown otherwise. The portable codec (`encodeExpr`, which writes a term as data) refuses to encode it.
 - A custom operation with no implementation passed is refused as `unsupported` by evaluation, and is unknown to `Expr.judge`.
+
+## 5. Content hashes
+
+A hash names a definition by what it says, so you can tell whether two definitions are the same one, or whether stored evidence about one still applies, without comparing them by hand. `Artifact.fingerprint` hashes an expression, `SemanticIndex` hashes a transition, and `Artifact.evidenceKey` hashes a fingerprint together with who checked it and under what. All three go through `Artifact.Hash.digest`, and this section is enough to recompute any of them outside this repository.
+
+### The bytes that are hashed
+
+A hash is `sha256:` followed by the 64 lowercase hex digits of the SHA-256 of the UTF-8 bytes of the canonical JSON of a two-element list: the domain tag, then the payload. An evidence key puts `ev:` in front.
+
+```text
+sha256( utf8( canonical( ["metakit/expr@1", payload] ) ) )
+```
+
+The domain tag (`Artifact.Hash.domains`) is `metakit/<kind>@<version>`:
+
+| Tag | Payload |
+| --- | --- |
+| `metakit/expr@1` | The expression's canonical artifact: `{ codecVersion, node, requiredOps }` as `encodeExpr` writes it, with `requiredOps` deduplicated and sorted by `core:<id>` or `foreign:<id>@<version>` |
+| `metakit/transition@1` | `{ when, writes, emits, ensures }`: `when` is the guard's canonical artifact; each write is `{ target, way, value }` with `target` the state path's segments, `way` the shape of the write (`set`, `add`, `append`, …) and `value` its canonical artifact; each emit is `{ tag, when, fields }` with `fields` a list of `[name, artifact]`; an absent emit guard or `ensures` is `null` |
+| `metakit/evidence@1` | `{ fingerprint, reader: { id, version }, profile, schemaFingerprint, foreignIdentities, assumptions }`; `foreignIdentities` maps `id@version` to the implementation's identity; an absent option is left out |
+
+The tag is hashed with the payload, so an expression and a transition never share a hash. When the rules for a kind change, its version goes up and every hash of that kind changes at once, instead of an old hash silently matching a new meaning.
+
+### Canonical JSON
+
+- No whitespace anywhere.
+- An object's keys are sorted by UTF-16 code units (JavaScript's default `sort`, and RFC 8785's order). A key whose value is `undefined` is left out.
+- A list keeps its order.
+- `null`, `true` and `false` as JSON writes them.
+- A number as ECMAScript's `Number.prototype.toString` writes it, which is what `JSON.stringify` and RFC 8785 use: `1`, `0.1`, `1e+21`, `5e-7`.
+- A string as `JSON.stringify` writes it: `"` and `\` escaped, `\b \f \n \r \t` as those escapes, other characters below U+0020 as `\u00xx`, a lone surrogate as `\udxxx` (lowercase hex), and every other character as itself in UTF-8. Escaping lone surrogates keeps `"\ud800"` apart from the replacement character U+FFFD, which a UTF-8 encoder would otherwise merge; RFC 8785 refuses such strings instead.
+
+### When there is no hash
+
+A value has no hash, and the call fails with `Artifact.Hash.Unhashable`, in two cases only:
+
+- `reason: 'opaque'`: the definition holds an `Opaque` node, a JavaScript function with no content to hash.
+- `reason: 'leaf'`: it holds a value canonical JSON cannot write: `NaN`, an infinity, `-0`, a bigint, a function, a symbol, `undefined` in a list, or a class instance such as a `Date`.
+
+Every other failure is its own error. An expression past the codec's limits (`Artifact.DEFAULT_LIMITS`) fails with `ArtifactLimitError`, not "no hash". `SemanticIndex` and `Interpreter.prepare` show "no hash" as `Option.none()` and pass any other error on.
+
+A hash is not an authorization token, a proof of correctness, or a cache key for a result, which also depends on the data it ran over.

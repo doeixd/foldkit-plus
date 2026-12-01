@@ -120,7 +120,7 @@ describe('Rows holds its fold (decision 30)', () => {
 
     // The golden SHA-256 of the same rule in `artifact-canonical.test.ts`.
     const fp = await Effect.runPromise(Artifact.fingerprint(expr))
-    expect(fp).toBe('sha256:9e6005edc8b2cc1c4cd1a7570b426f46b33ed8633885b2b9af033c6aa2099444')
+    expect(fp).toBe('sha256:ed5bcbe882da5ee96464431e13e741f4b03db07076229efbc6bff1a4c393ad0a')
 
     const decoded = await Effect.runPromise(
       Artifact.decodeExpr(encoded, {

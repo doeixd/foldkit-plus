@@ -1,0 +1,141 @@
+/**
+ * The one place MetaKit hashes a definition: the canonical JSON rules, the
+ * domain tags and SHA-256. The rules are written out in `docs/semantics.md`
+ * ("Content hashes") so a consumer outside this repository can recompute a hash.
+ */
+import { Effect, Result, Schema } from 'effect'
+
+/**
+ * What a hash is of, and the version of its canonical form. Its `tag`
+ * (`metakit/expr@1`) is hashed with the payload, so two kinds never share a
+ * hash and a change of rules changes every hash of that kind.
+ */
+export interface HashDomain<Kind extends string = string> {
+  readonly kind: Kind
+  readonly version: number
+  readonly tag: `metakit/${Kind}@${number}`
+}
+
+const makeDomain = <const Kind extends string>(kind: Kind, version: number): HashDomain<Kind> => ({
+  kind,
+  version,
+  tag: `metakit/${kind}@${version}`,
+})
+
+/** Every kind MetaKit hashes. A new kind is added here, never spelled at a call site. */
+export const domains = {
+  /** An expression: its canonical portable artifact (`Artifact.fingerprint`). */
+  expr: makeDomain('expr', 1),
+  /** A transition: its guard, writes, emits and `ensures` (`SemanticIndex`). */
+  transition: makeDomain('transition', 1),
+  /** An evidence key: a hash with who checked it and under what (`Artifact.evidenceKey`). */
+  evidence: makeDomain('evidence', 1),
+} as const
+
+declare const DigestKind: unique symbol
+
+/** `sha256:<64 lowercase hex>`, of a payload of the kind it names. */
+export type Digest<Kind extends string = string> = string & { readonly [DigestKind]: Kind }
+
+/**
+ * Why a value has no hash: it holds an `Opaque` node (`'opaque'`) or a leaf
+ * canonical JSON cannot write (`'leaf'`: a non-finite number, `-0`, a bigint,
+ * a function, a symbol, `undefined` in a list, a class instance).
+ * Any other failure on the way to a hash is an error of its own, never this.
+ */
+export class Unhashable extends Schema.TaggedError<Unhashable>()('Unhashable', {
+  reason: Schema.Literals(['opaque', 'leaf']),
+  detail: Schema.String,
+}) {}
+
+/** What `canonical` writes: JSON, where an object's key holding `undefined` is absent. */
+export type Hashable =
+  | null
+  | boolean
+  | number
+  | string
+  | ReadonlyArray<Hashable>
+  | { readonly [key: string]: Hashable | undefined }
+
+const leaf = (at: string, what: string) =>
+  new Unhashable({ reason: 'leaf', detail: `${what} at ${at === '' ? 'the root' : at}` })
+
+const isPlainObject = (value: object): boolean => {
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+// Code-unit order, as `Array.prototype.sort` with no comparator and RFC 8785 order keys.
+const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+const write = (value: unknown, at: string, out: Array<string>): Unhashable | undefined => {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') {
+    out.push(JSON.stringify(value))
+    return undefined
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return leaf(at, `the number ${String(value)}`)
+    if (Object.is(value, -0)) return leaf(at, 'the number -0')
+    out.push(JSON.stringify(value))
+    return undefined
+  }
+  if (Array.isArray(value)) {
+    out.push('[')
+    for (let i = 0; i < value.length; i++) {
+      if (i > 0) out.push(',')
+      const failed = write(value[i], `${at}/${i}`, out)
+      if (failed !== undefined) return failed
+    }
+    out.push(']')
+    return undefined
+  }
+  if (typeof value === 'object' && isPlainObject(value)) {
+    const record = value as Readonly<Record<string, unknown>>
+    out.push('{')
+    let first = true
+    for (const key of Object.keys(record).sort(byCodeUnits)) {
+      const field = record[key]
+      if (field === undefined) continue
+      if (!first) out.push(',')
+      first = false
+      out.push(JSON.stringify(key), ':')
+      const failed = write(field, `${at}/${key}`, out)
+      if (failed !== undefined) return failed
+    }
+    out.push('}')
+    return undefined
+  }
+  return leaf(at, typeof value === 'object' ? 'a class instance' : typeof value)
+}
+
+/**
+ * The canonical JSON text of `value`: no whitespace, object keys sorted by
+ * UTF-16 code units, a key holding `undefined` left out, numbers and strings
+ * as `JSON.stringify` writes them (a lone surrogate as a `\udxxx` escape).
+ */
+export const canonical = (value: Hashable): Result.Result<string, Unhashable> => {
+  const out: Array<string> = []
+  const failed = write(value, '', out)
+  return failed === undefined ? Result.succeed(out.join('')) : Result.fail(failed)
+}
+
+/** Lowercase hex SHA-256 of a string's UTF-8 bytes (Web Crypto). */
+const sha256Hex = (text: string): Effect.Effect<string> =>
+  Effect.promise(async () => {
+    const bytes = new TextEncoder().encode(text)
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+  })
+
+/**
+ * Hash `payload` as a value of `domain`: SHA-256 of the canonical JSON of
+ * `[domain.tag, payload]`, written `sha256:<hex>`.
+ */
+export const digest = <Kind extends string>(
+  domain: HashDomain<Kind>,
+  payload: Hashable,
+): Effect.Effect<Digest<Kind>, Unhashable> =>
+  Effect.fromResult(canonical([domain.tag, payload])).pipe(
+    Effect.flatMap(sha256Hex),
+    Effect.map(hex => `sha256:${hex}` as Digest<Kind>),
+  )

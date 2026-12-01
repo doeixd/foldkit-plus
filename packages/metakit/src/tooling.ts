@@ -6,7 +6,7 @@
  * editor, or UI runtime dependencies.
  *
  * Distinguishes logical `DeclarationId` (stable across non-semantic edits),
- * `ArtifactFingerprint` (content identity from `@doeixd/metakit/artifact`), and
+ * `DefinitionFingerprint` (content identity from `@doeixd/metakit/artifact`), and
  * `SourceOrigin` (provenance excluded from semantic fingerprints).
  */
 import { Effect, Layer, Option } from 'effect'
@@ -18,6 +18,7 @@ import {
   UnknownDeclarationError,
   type DeclarationId,
   type DefinitionEntry,
+  type DefinitionFingerprint,
   type DefinitionInfo,
   type Reference,
   type SemanticIndexService,
@@ -28,11 +29,13 @@ export * from './toolingDefinitions.js'
 
 /**
  * Build an in-memory `SemanticIndexService` from explicit `DefinitionEntry`s.
- * Rejects duplicate `DeclarationId`s with `DuplicateDeclarationError`.
+ * Rejects duplicate `DeclarationId`s with `DuplicateDeclarationError`, and
+ * fails with the codec's error where a definition cannot be encoded for a
+ * reason other than holding an `Opaque` node or a non-portable literal (a limit).
  */
 export const makeIndex = (
   entries: ReadonlyArray<DefinitionEntry>,
-): Effect.Effect<SemanticIndexService, DuplicateDeclarationError> =>
+): Effect.Effect<SemanticIndexService, DuplicateDeclarationError | Artifact.EncodeError> =>
   Effect.gen(function* () {
     const rawById = new Map<DeclarationId, DefinitionEntry>()
     for (const entry of entries) {
@@ -282,7 +285,7 @@ export const makeIndex = (
 /** Provide a `SemanticIndex` layer built from `entries`. */
 export const layer = (
   entries: ReadonlyArray<DefinitionEntry>,
-): Layer.Layer<SemanticIndex, DuplicateDeclarationError> =>
+): Layer.Layer<SemanticIndex, DuplicateDeclarationError | Artifact.EncodeError> =>
   Layer.effect(SemanticIndex, makeIndex(entries))
 
 // ---------------------------------------------------------------------------
@@ -291,8 +294,8 @@ export const layer = (
 
 export interface ChangedDefinition {
   readonly id: DeclarationId
-  readonly beforeFingerprint: Option.Option<Artifact.ArtifactFingerprint>
-  readonly afterFingerprint: Option.Option<Artifact.ArtifactFingerprint>
+  readonly beforeFingerprint: Option.Option<DefinitionFingerprint>
+  readonly afterFingerprint: Option.Option<DefinitionFingerprint>
   readonly readsChanged: boolean
   readonly writesChanged: boolean
 }
@@ -313,7 +316,7 @@ const sameList = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =
 
 /**
  * Compare two `SemanticIndexService` snapshots structurally by `DeclarationId`
- * and `ArtifactFingerprint`, computing added/removed/changed definitions and
+ * and `DefinitionFingerprint`, computing added/removed/changed definitions and
  * exact downstream invalidation sets.
  */
 export const semanticDiff = (
