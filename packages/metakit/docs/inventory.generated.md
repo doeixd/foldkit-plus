@@ -214,6 +214,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `knownVerdict` | const | boundary: reader |
 | `matchArm` | const | boundary: reader |
 | `normalizeRead` | const | boundary: reader |
+| `readSegments` | const | boundary: reader |
 | `readsOfNode` | const | boundary: reader |
 | `readsOfTerm` | const | boundary: reader |
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |

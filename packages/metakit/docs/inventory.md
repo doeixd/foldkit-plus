@@ -121,6 +121,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
 | `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
+| `readSegments` | base | Reads the value at a path's segments as the reference reader does: null where a step is absent, an `Option` as its value or null. A bundle's vectors read slots and writes through it. |
 | `readsOfNode` | base | Identifies the paths a node reads. |
 | `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |
 | `reduceProperties` | base | A `reduce` fold's properties from its operation's claims, under the rewrite policy (decision 46); in `ops/` so a page maintaining a reduce reaches the claim gate without the property table. |
@@ -326,6 +327,7 @@ Entry source [src/build.ts](../src/build.ts).
 | `judgeNode` | Kernel | converts partial boolean evaluation to a Verdict | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from settleNode and Verdict |
 | `matchArm` | Kernel | chooses the branch a `Match` takes, or the null or refusal it gives | 0 | No | No, reference arm rule |
 | `normalizeRead` | Kernel | reads `-0` as `0` as the reference reader does | 0 | No | No, reference read rule |
+| `readSegments` | Kernel | reads the value at a path's segments as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
 | `residualizeNode` | Kernel | substitutes known inputs and applies permitted rewrites | 1 · [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts) | No | Yes, from the node evaluator, operator laws and substitutions |
 | `settleNode` | Kernel | evaluates known parts and reports what leaves the rest open | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from partial evaluation and remaining node reads |

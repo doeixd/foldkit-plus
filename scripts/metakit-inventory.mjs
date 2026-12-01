@@ -153,6 +153,7 @@ const kernelClasses = {
     knownVerdict: reader,
     matchArm: reader,
     normalizeRead: reader,
+    readSegments: reader,
     readsOfNode: reader,
     readsOfTerm: reader,
     reduceProperties: laws,

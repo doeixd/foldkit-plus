@@ -37,6 +37,7 @@ export {
   evalNode,
   matchArm,
   normalizeRead,
+  readSegments,
   type ForeignImplementation,
   type ForeignImplementations,
 } from './ops/eval.js'
