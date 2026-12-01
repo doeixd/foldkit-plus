@@ -2,8 +2,7 @@ import { Match, Option } from 'effect'
 import { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 import * as Node from './node.js'
 import type { OperationImplementations } from './operation.js'
-import type { ForeignImplementations } from './ops/eval.js'
-import type { ForeignRewritePolicy } from './ops/lawsForeign.js'
+import type { Transition } from './transitionShape.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
 import type { Expr } from './path.js'
 
@@ -37,11 +36,13 @@ export type ReadinessTarget =
       readonly dialect: SqlDialect
       readonly lowerings?: ForeignLowerings
       /**
-       * What `Sql.toUpdate` is given (`ClaimOptions`): for a transition,
-       * `Tooling.explain` asks whether its `UPDATE` lowers as `toUpdate` asks it.
+       * Why `Sql.toUpdate` refuses a transition's `UPDATE`, asked by its own
+       * lowering, which `Tooling.explain` reports at the path `update`. Set by
+       * `Sql.target`; a target without it checks the lowerings and operators only.
        */
-      readonly rewritePolicy?: ForeignRewritePolicy
-      readonly implementations?: ForeignImplementations
+      readonly update?: (
+        transition: Transition<never, never, unknown, unknown>,
+      ) => Option.Option<string>
     }
   | { readonly _tag: 'z3' }
   | ReadinessProfile

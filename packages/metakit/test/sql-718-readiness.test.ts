@@ -1,6 +1,6 @@
 /**
- * `Tooling.explain` for a SQL target asks of a transition what `Sql.toUpdate`
- * asks (#718): the same lowering, with every path read as a column of its
+ * `Tooling.explain` for a SQL target built by `Sql.target` asks of a
+ * transition what `Sql.toUpdate` asks (#718): the same lowering, with every path read as a column of its
  * Schema, so a transition whose write `toUpdate` refuses is not reported
  * supported, and the report carries `toUpdate`'s own reason.
  * `pnpm mutate packages/metakit/test/sql-718-readiness.mutations.ts`.
@@ -57,7 +57,7 @@ describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () =
   it.each(['sqlite', 'postgres'] as const)(
     'reports the refused write with toUpdate’s own reason, on %s',
     async dialect => {
-      const report = await explain('WritesCall', { _tag: 'sql', dialect, lowerings: sql })
+      const report = await explain('WritesCall', Sql.target(dialect, { lowerings: sql }))
       const refused = reasonOf(Sql.toUpdate('t', WritesCall, { by: 3 }, { dialect, foreign: sql }))
       expect(refused).toContain('may refuse where "ready718.twice@1" does')
       expect(report.supported).toBe(false)
@@ -69,12 +69,7 @@ describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () =
 
   it('reports it supported under the policy toUpdate takes, as toUpdate writes it', async () => {
     const policy = { rewritePolicy: Expr.RewritePolicy.trusted }
-    const report = await explain('WritesCall', {
-      _tag: 'sql',
-      dialect: 'sqlite',
-      lowerings: sql,
-      ...policy,
-    })
+    const report = await explain('WritesCall', Sql.target('sqlite', { lowerings: sql, ...policy }))
     expect(report.supported).toBe(true)
     expect(
       Result.isSuccess(
@@ -84,7 +79,7 @@ describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () =
   })
 
   it('reports a custom call in the guard supported, as toUpdate lowers it', async () => {
-    const report = await explain('GuardsCall', { _tag: 'sql', dialect: 'sqlite', lowerings: sql })
+    const report = await explain('GuardsCall', Sql.target('sqlite', { lowerings: sql }))
     expect(report.supported).toBe(true)
     expect(
       Result.isSuccess(
@@ -93,8 +88,13 @@ describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () =
     ).toBe(true)
   })
 
-  it('asks nothing of the UPDATE for a target that is not SQL', async () => {
-    const report = await explain('WritesCall', { _tag: 'portable' })
-    expect(report.unsupportedNodes.filter(node => node.path === 'update')).toEqual([])
+  it('asks nothing of the UPDATE for a target that is not SQL, or a SQL target not built by Sql.target', async () => {
+    for (const target of [
+      { _tag: 'portable' },
+      { _tag: 'sql', dialect: 'sqlite', lowerings: sql },
+    ] as const) {
+      const report = await explain('WritesCall', target)
+      expect(report.unsupportedNodes.filter(node => node.path === 'update')).toEqual([])
+    }
   })
 })

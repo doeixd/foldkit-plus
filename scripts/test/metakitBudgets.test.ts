@@ -156,9 +156,7 @@ const ceilings: Record<string, number> = {
   './temporal': 29400,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
-  // 59,824 on 2026-12-01: the #718 fix, Tooling.explain asks of a transition what Sql.toUpdate asks,
-  // through the same lowering (updateProblem); the index is read by agents and tools, not pages.
-  './tooling': 60000,
+  './tooling': 45300,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -168,7 +166,9 @@ const ceilings: Record<string, number> = {
   // 49,625 on 2026-12-01: 697c7dff3's test of a row's variant and a path's shared union fields (#712).
   // 49,758 later that day: the #715 fix's test of a row's tag against a tag written alone.
   // 50,091 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
-  './sql': 50300,
+  // 50,331 later that day: #719's SqlParam check and whereId literal, and Sql.target, the
+  // #718 follow-up that moves the UPDATE question out of ./tooling.
+  './sql': 50600,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.

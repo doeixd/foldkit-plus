@@ -2,6 +2,7 @@ import { Effect, Option } from 'effect'
 import * as Inspect from '@doeixd/metakit/inspect'
 import * as Language from '@doeixd/metakit/language'
 import * as Operation from '@doeixd/metakit/operation'
+import * as Sql from '@doeixd/metakit/sql'
 import * as Tooling from '@doeixd/metakit/tooling'
 import { Release, Reserve, ReservePacks, Restock, Ship, js, roundUp, sql } from './index.js'
 
@@ -17,12 +18,13 @@ const entries = transitions.map(([name, transition]) =>
   Tooling.Definition.transition(`Stock.${name}`, transition),
 )
 
-const readers = {
+const readers: Readonly<Record<string, Language.ReadinessTarget>> = {
   js: { _tag: 'js', foreign: js },
-  sqlite: { _tag: 'sql', dialect: 'sqlite', lowerings: sql },
-  postgres: { _tag: 'sql', dialect: 'postgres', lowerings: sql },
+  // Built by `Sql.target`, so a transition's UPDATE is asked as `Sql.toUpdate` asks it.
+  sqlite: Sql.target('sqlite', { lowerings: sql }),
+  postgres: Sql.target('postgres', { lowerings: sql }),
   z3: { _tag: 'z3' },
-} as const satisfies Record<string, Language.ReadinessTarget>
+}
 
 /**
  * What an agent is told of the stock rule: each transition's input, what it

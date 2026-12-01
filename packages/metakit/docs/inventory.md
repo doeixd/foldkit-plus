@@ -114,6 +114,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `coreOps` | base | Gives the descriptor of each core operator by id, the table every reader's table is typed against. |
 | `declaresNoNul` | base | Says whether a Schema check refuses text holding a NUL; a bundle's text slot may carry it. |
 | `evalNode` | base | Runs the reference expression evaluator. |
+| `foreignArgsWithin` | base | Says whether each argument of a custom operation's call is known to be within its argument Schema; SQL reads a `total` claim only where it is. |
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
 | `isCoreOpId` | base | Says whether a string names a core operator. |
 | `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
@@ -320,6 +321,7 @@ Entry source [src/build.ts](../src/build.ts).
 | `coreOps` | Kernel | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
 | `declaresNoNul` | Kernel | says whether a Schema check refuses text holding a NUL | 0 | No | Yes, from the `metakit/domain` annotation |
 | `evalNode` | Kernel | runs any raw node against a concrete environment | 3 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | No | No, reference expression evaluator |
+| `foreignArgsWithin` | Kernel | says whether each argument of a custom call is known to be within its argument Schema | 0 | No | Yes, from the operation's argument Schemas and each argument's value or Schema |
 | `formatValue` | Kernel | writes any value into a refusal's detail | 0 | No | No, reference formatting rule |
 | `Facts` | Kernel | exposes static facts about terms, Schemas and values | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from node and Schema traversal |
 | `isCoreOpId` | Kernel | says whether a string names a core operator | 0 | No | Yes, from the core operator table |

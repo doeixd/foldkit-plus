@@ -11,7 +11,6 @@ import {
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, type Expr as ExprType } from './path.js'
-import { totalUnder, updateProblem } from './sqlStatements.js'
 import { transitionFingerprint, transitionParts } from './transitionHash.js'
 import type { DefinitionEntry, DefinitionInfo } from './toolingDefinitions.js'
 
@@ -73,9 +72,9 @@ export const readinessForEntry = (
 }
 
 /**
- * For a transition and a SQL target, the refusal `Sql.toUpdate` would give
- * its write for some input, from the same lowering (`updateProblem`), so a
- * report never calls supported what `toUpdate` refuses.
+ * For a transition and a SQL target built by `Sql.target`, the refusal
+ * `Sql.toUpdate` would give its `UPDATE` for some input, from the same
+ * lowering, so a report never calls supported what `toUpdate` refuses.
  */
 const updateReadiness = (
   entry: DefinitionEntry,
@@ -84,13 +83,13 @@ const updateReadiness = (
   Match.value(entry).pipe(
     Match.tag('Transition', ({ transition }) =>
       Match.value(target).pipe(
-        Match.tag('sql', ({ dialect, rewritePolicy, implementations }) =>
+        Match.tag('sql', ({ update }) =>
           Option.match(
-            updateProblem(transition, dialect, totalUnder(rewritePolicy, implementations)),
+            Option.flatMap(Option.fromUndefinedOr(update), ask => ask(transition)),
             {
               onNone: () => [],
-              onSome: ({ reason }): ReadonlyArray<UnsupportedReason> => [
-                { path: 'update', kind: 'unsupported-node', detail: reason },
+              onSome: (detail): ReadonlyArray<UnsupportedReason> => [
+                { path: 'update', kind: 'unsupported-node', detail },
               ],
             },
           ),

@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../src/sql.ts',
-        find: '...(value === null || value === undefined',
-        replace: '...(false',
+        find: '          value === null || value === undefined\n',
+        replace: '          false\n',
       },
     ],
     tests: [review],

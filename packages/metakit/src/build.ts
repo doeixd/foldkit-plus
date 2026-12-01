@@ -52,7 +52,7 @@ export { declaresNoNul } from './ops/kind.js'
 export { coreArity } from './ops/arity.js'
 export { coreOps, isCoreOpId } from './ops/table.js'
 export { reduceProperties } from './ops/reduceProperties.js'
-export { residualizeNode } from './ops/residualize.js'
+export { foreignArgsWithin, residualizeNode } from './ops/residualize.js'
 export { sameAnswer } from './ops/sameAnswer.js'
 
 /** Build a core or foreign call. Throws if a core operator gets the wrong number of arguments. */

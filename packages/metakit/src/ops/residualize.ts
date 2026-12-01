@@ -19,6 +19,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { applyForeign, evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
 import { callCannotRefuse, cannotRefuse, isPortableRead, isSafeRead, kindOf } from './kind.js'
+import { argsWithinSchemas } from './lawsForeign.js'
 import {
   foreignCallCannotRefuse,
   nullBesideUnrefused,
@@ -37,8 +38,7 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
         Option.some(Schema.NullOr(node.op.result).ast)
       : Option.none()
 
-/** What the laws read of a node from its shape alone: no implementation is bound. */
-export const baseView: View<Node.Node> = {
+const baseView: View<Node.Node> = {
   known: node => (Node.$is('Lit')(node) ? Option.some(node.value) : Option.none()),
   kind: kindOf,
   cannotRefuse,
@@ -55,6 +55,14 @@ export const baseView: View<Node.Node> = {
   same: (left, right) => Node.key(left) === Node.key(right),
   ast: astOfNode,
 }
+
+/**
+ * Whether each of `args` is known, from its value or its Schema, to be within
+ * `op`'s argument Schema at its position (or null): where `op`'s `total`
+ * claim applies, a call of it then refuses only where an argument does.
+ */
+export const foreignArgsWithin = (op: Node.ForeignOp, args: ReadonlyArray<Node.Node>): boolean =>
+  argsWithinSchemas(baseView, op, args)
 
 const viewFor = (
   foreign: ForeignImplementations,

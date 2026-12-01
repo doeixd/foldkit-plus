@@ -12,7 +12,7 @@ export default [
     edits: [
       {
         file: '../src/sqlRefusal.ts',
-        find: 'if (ctx.total?.(op) !== true || !argsWithinSchemas(baseView, op, args)) {',
+        find: 'if (ctx.total?.(op) !== true || !foreignArgsWithin(op, args)) {',
         replace: 'if (true) {',
       },
     ],
@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/sqlRefusal.ts',
-        find: 'if (ctx.total?.(op) !== true || !argsWithinSchemas(baseView, op, args)) {',
+        find: 'if (ctx.total?.(op) !== true || !foreignArgsWithin(op, args)) {',
         replace: 'if (ctx.total?.(op) !== true) {',
       },
     ],

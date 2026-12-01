@@ -27,8 +27,10 @@ import {
   namingTransition,
   totalUnder,
   updateGuard,
+  updateProblem,
   type ClaimOptions,
 } from './sqlStatements.js'
+import type { ReadinessTarget } from './languageReadiness.js'
 import {
   defaultColumn,
   quoteIdent,
@@ -81,6 +83,28 @@ export interface SqlOptions<D extends SqlDialect = SqlDialect> {
   /** The table of the row the predicate is asked of, which a subquery over its related rows names. */
   readonly table?: string
   readonly relations?: RelationTables
+}
+
+/**
+ * A SQL target for `Language.readiness` and `Tooling.explain` that also asks
+ * of a transition what `toUpdate` asks, through its own lowering, with every
+ * path read as a column of its Schema so the answer holds of every input:
+ * a transition whose `UPDATE` `toUpdate` refuses is reported at the path
+ * `update` with `toUpdate`'s reason. `lowerings`, `rewritePolicy` and
+ * `implementations` are what `toUpdate` would be given.
+ */
+export const target = (
+  dialect: SqlDialect,
+  options?: { readonly lowerings?: ForeignLowerings } & ClaimOptions,
+): ReadinessTarget => {
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  return {
+    _tag: 'sql',
+    dialect,
+    ...(options?.lowerings === undefined ? {} : { lowerings: options.lowerings }),
+    update: transition =>
+      Option.map(updateProblem(transition, dialect, total), ({ reason }) => reason),
+  }
 }
 
 /**

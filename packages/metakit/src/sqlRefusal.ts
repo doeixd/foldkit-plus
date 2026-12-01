@@ -4,8 +4,7 @@ import { guardOf } from './fnGuard.js'
 import { isShift } from './ops/num.js'
 import { mulScaledRefusalChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
-import { argsWithinSchemas } from './ops/lawsForeign.js'
-import { baseView } from './ops/residualize.js'
+import { foreignArgsWithin } from './build.js'
 import * as Path from './path.js'
 import {
   SqlUnsupportedError,
@@ -331,7 +330,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
       // A custom operation's own refusal is unknown to SQL, unless the caller's policy lets its
       // `total` claim say it refuses only where an argument does.
       if (Node.isForeign(op)) {
-        if (ctx.total?.(op) !== true || !argsWithinSchemas(baseView, op, args)) {
+        if (ctx.total?.(op) !== true || !foreignArgsWithin(op, args)) {
           return Option.none()
         }
         return Option.map(Option.all(args.map(arg => refusalChecks(arg, ctx))), checks =>

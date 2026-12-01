@@ -78,8 +78,8 @@ export default [
     edits: [
       {
         file: '../src/bundle.ts',
-        find: `          stated.kind === given.kind &&`,
-        replace: `          true ||`,
+        find: `            write.kind !== given.kind ||\n            write.nullable !== given.nullable ||\n            write.way !== given.way\n`,
+        replace: `            false\n`,
       },
     ],
     tests,

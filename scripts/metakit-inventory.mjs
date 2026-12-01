@@ -146,6 +146,7 @@ const kernelClasses = {
     coreOps: apply,
     declaresNoNul: `${derived}: facts read off a Schema`,
     evalNode: reader,
+    foreignArgsWithin: laws,
     formatValue: reader,
     isCoreOpId: apply,
     isExpr: `${formation}: the judgement`,

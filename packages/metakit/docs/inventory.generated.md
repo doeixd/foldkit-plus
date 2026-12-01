@@ -169,6 +169,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SchemaInterface` | type |
 | `UnknownOperationError` | class |
 | `UnsupportedNodeError` | class |
+| `WriteRequirement` | const, type |
 | `canonicalJson` | const |
 | `canonicalizeNode` | const |
 | `decodeBundle` | const |
@@ -207,6 +208,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `coreOps` | const | formation rule: apply |
 | `declaresNoNul` | const | derived abstraction: facts read off a Schema |
 | `evalNode` | const | boundary: reader |
+| `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
 | `isExpr` | const | formation rule: the judgement |
@@ -243,6 +245,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Reader` | type |
 | `Scalar` | type |
 | `SqlRunner` | interface |
+| `SqlStatement` | interface |
 | `WriteReport` | interface |
 | `bundleVectors` | function |
 | `checkAllFoldProperties` | const |
@@ -623,6 +626,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `ClaimOptions` | interface |
 | `ColumnName` | type |
 | `RelatedFold` | type |
 | `RelationTable` | interface |
@@ -633,11 +637,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SqlFragment` | interface |
 | `SqlLowerer` | type |
 | `SqlOptions` | interface |
+| `SqlParam` | type |
 | `SqlPiece` | const, type |
 | `SqlUnsupportedError` | class |
 | `lowerNode` | const |
 | `relatedSubquery` | const |
 | `sqlOps` | const |
+| `target` | const |
 | `toCheck` | const |
 | `toUpdate` | const |
 | `toValue` | const |

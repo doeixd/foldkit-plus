@@ -22,9 +22,10 @@ export default [
     name: 'readiness asks without the policy',
     edits: [
       {
-        file: '../src/toolingAnalysis.ts',
-        find: 'totalUnder(rewritePolicy, implementations)',
-        replace: 'totalUnder(undefined, implementations)',
+        file: '../src/sql.ts',
+        find: '): ReadinessTarget => {\n  const total = totalUnder(options?.rewritePolicy, options?.implementations)\n',
+        replace:
+          '): ReadinessTarget => {\n  const total = totalUnder(undefined, options?.implementations)\n',
       },
     ],
     tests: [test],
