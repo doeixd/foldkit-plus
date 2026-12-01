@@ -24,7 +24,9 @@ import {
   lowerUpdate,
   lowerWhere,
   namingTransition,
+  totalUnder,
   updateGuard,
+  type ClaimOptions,
 } from './sqlStatements.js'
 import {
   defaultColumn,
@@ -49,6 +51,7 @@ export {
 } from './sqlLowering.js'
 export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment } from './sqlText.js'
+export type { ClaimOptions } from './sqlStatements.js'
 
 export interface SqlOptions {
   readonly dialect?: SqlDialect
@@ -155,7 +158,10 @@ const fragment = <Env>(
  * step where it does, told by a field under it that is never null otherwise;
  * a struct with no such field, or a write inside an `Option`, is
  * `SqlUnsupportedError`. An input the transition's input Schema refuses is
- * `Refused`. Where `transition` is a machine's arm, a `SqlUnsupportedError`
+ * `Refused`. A written value that calls a custom operation is refused, since
+ * SQL cannot tell where the operation refuses, unless `rewritePolicy` lets
+ * the lowering read the operation's `total` claim (`ClaimOptions`).
+ * Where `transition` is a machine's arm, a `SqlUnsupportedError`
  * names it: `the transition "ApiSpend": [metakit/sql] no sqlite lowering of …`.
  */
 export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
@@ -170,7 +176,7 @@ export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
       readonly value: NoInfer<State[K]>
     }
     readonly foreign?: ForeignLowerings
-  },
+  } & ClaimOptions,
 ): Result.Result<SqlFragment, SqlUnsupportedError | Refused> => {
   const dialect = options?.dialect ?? 'postgres'
   const key = Option.map(Option.fromUndefinedOr(options?.whereId), ({ field, value }) => ({
@@ -187,7 +193,8 @@ export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
     inline: false,
     foreign: options?.foreign,
   })
-  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect), update => {
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect, total), update => {
     const when = updateGuard(update)
     const assignments: Array<string> = []
     for (const [target, value] of update.sets) {

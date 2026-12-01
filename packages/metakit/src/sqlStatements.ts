@@ -6,6 +6,8 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import * as Expr from './expr.js'
 import type * as Node from './node.js'
+import type { ForeignImplementations } from './ops/eval.js'
+import { RewritePolicy, type ForeignRewritePolicy } from './ops/lawsForeign.js'
 import { residualizeNode } from './ops/residualize.js'
 import * as Path from './path.js'
 import {
@@ -192,6 +194,35 @@ export const namingTransition = <A, E extends SqlUnsupportedError | Refused>(
   )
 }
 
+/**
+ * What lets `toUpdate` write the result of a custom operation: its
+ * `claims.total`, read only under a rewrite policy, as every reader of a
+ * claim reads it (`Expr.ReaderOptions`).
+ */
+export interface ClaimOptions {
+  /**
+   * Lets the lowering read a custom operation's `total` claim: where it
+   * applies and every argument is known, from its value or its Schema, to be
+   * within its argument Schema, the call refuses only where an argument
+   * does, so its result can be written to a column. Absent, no claim is read,
+   * and a write of such a call is refused naming the operation and this option.
+   */
+  readonly rewritePolicy?: ForeignRewritePolicy
+  /** The implementations a `verified` policy's evidence was issued for (`Conformance.checkOperation`). */
+  readonly implementations?: ForeignImplementations
+}
+
+/**
+ * Which custom operations' `total` claim `policy` lets SQL read, for the
+ * `implementations` a `verified` policy's evidence was issued for: the gate
+ * every reader of a claim passes (`RewritePolicy.applies`), so with no policy
+ * no claim is read.
+ */
+export const totalUnder =
+  (policy: ForeignRewritePolicy | undefined, implementations: ForeignImplementations | undefined) =>
+  (op: Node.ForeignOp): boolean =>
+    RewritePolicy.applies(policy, op, 'total', implementations)
+
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
   refused.length === 0
@@ -202,11 +233,14 @@ export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
  * Lower `transition` for `input`. The input is checked against the
  * transition's input Schema first: the guard and the proofs take its rules as
  * given, so an update built from an input that breaks them is refused.
+ * `total` says which custom operations' `total` claim the caller's policy
+ * lets the lowering read (`totalUnder`).
  */
 export const lowerUpdate = <State, Input, Emit>(
   transition: Transition<State, Input, Emit>,
   input: Input,
   dialect: SqlDialect,
+  total?: (op: Node.ForeignOp) => boolean,
 ): Result.Result<LoweredUpdate, SqlUnsupportedError | Refused> => {
   if (transition.writes.length === 0) {
     return Result.fail(
@@ -219,7 +253,7 @@ export const lowerUpdate = <State, Input, Emit>(
     return Result.fail(new Refused({ why: Why.Input() }))
   }
   const residual = (node: Node.Node) => residualizeNode(node, { input })
-  const options = { dialect, rowPrefix: stateRow }
+  const options = { dialect, rowPrefix: stateRow, ...(total === undefined ? {} : { total }) }
   // A step refuses where any value it computes does (`Transition.run`): each write's,
   // each emit's condition, and the fields of an emit whose condition holds.
   const refusals: Array<Sql> = []

@@ -34,7 +34,9 @@ import {
   lowerUpdate,
   lowerWhere,
   namingTransition,
+  totalUnder,
   updateGuard,
+  type ClaimOptions,
 } from './sqlStatements.js'
 import {
   bound,
@@ -329,7 +331,10 @@ export const toUpdate = <State, Input, Emit>(
   transition: Transition<State, Input, Emit>,
   input: Input,
   table: Table,
-  options?: { readonly dialect?: SqlDialect; readonly foreign?: ForeignLowerings },
+  options?: {
+    readonly dialect?: SqlDialect
+    readonly foreign?: ForeignLowerings
+  } & ClaimOptions,
 ): Result.Result<
   { readonly set: Readonly<Record<string, SQL>>; readonly where: SQL },
   SqlUnsupportedError | Refused
@@ -340,7 +345,8 @@ export const toUpdate = <State, Input, Emit>(
     inline: false,
     foreign: options?.foreign,
   })
-  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect), update => {
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect, total), update => {
     const set: Record<string, SQL> = {}
     for (const [target, value] of update.sets) {
       const name = column(target)

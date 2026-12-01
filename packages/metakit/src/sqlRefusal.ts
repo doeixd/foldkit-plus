@@ -4,6 +4,8 @@ import { guardOf } from './fnGuard.js'
 import { isShift } from './ops/num.js'
 import { mulScaledRefusalChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
+import { argsWithinSchemas } from './ops/lawsForeign.js'
+import { baseView } from './ops/residualize.js'
 import * as Path from './path.js'
 import {
   SqlUnsupportedError,
@@ -127,7 +129,43 @@ export const knownRefusal = (
   // Report a more specific refusal from a nested absorbing position if it has one.
   const lowered = ctx.lower(operand)
   if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
-  return refuseAbsorbed(operator, operand)
+  return Option.match(unknownForeign(operand, ctx), {
+    onNone: () => refuseAbsorbed(operator, operand),
+    onSome: op =>
+      unsupported(
+        `${operator}: operand "${describeOperand(operand)}" may refuse where "${Node.foreignName(op)}" does, which SQL would read as NULL; ${totalAdvice(op, ctx)}`,
+      ),
+  })
+}
+
+/** The first call of a custom operation in `node` whose refusal the lowering cannot tell. */
+const unknownForeign = (node: Node.Node, ctx: LoweringContext): Option.Option<Node.ForeignOp> => {
+  const first = (nodes: ReadonlyArray<Node.Node>) =>
+    Option.firstSomeOf(nodes.map(each => unknownForeign(each, ctx)))
+  return Node.$match(node, {
+    Lit: () => Option.none(),
+    Path: () => Option.none(),
+    Opaque: () => Option.none(),
+    Rows: () => Option.none(),
+    If: ({ cond, then, otherwise }) => first([cond, then, otherwise]),
+    Match: ({ on, cases, otherwise }) =>
+      first([on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)]),
+    Call: call =>
+      Node.isForeign(call.op) && Option.isNone(refusalChecks(call, ctx))
+        ? Option.some(call.op)
+        : first(call.args),
+  })
+}
+
+/** How the author of `op` and its caller let SQL write its result: a `total` claim the caller's policy reads. */
+const totalAdvice = (op: Node.ForeignOp, ctx: LoweringContext): string => {
+  const policy =
+    'pass rewritePolicy: Expr.RewritePolicy.trusted, or Expr.RewritePolicy.verified(evidence) with the implementations Conformance.checkOperation checked'
+  if (op.claims?.total !== true) {
+    return `if it cannot refuse where its arguments are within their Schemas, declare claims: { total: true } on it and ${policy}`
+  }
+  if (ctx.total?.(op) !== true) return `to let SQL read its total claim, ${policy}`
+  return 'an argument of it is not known to be within its argument Schema'
 }
 
 export const absorb = (
@@ -290,7 +328,16 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
     Match: match => matchRefusal(match, ctx),
     Call: call => {
       const { op, args } = call
-      if (Node.isForeign(op)) return Option.none()
+      // A custom operation's own refusal is unknown to SQL, unless the caller's policy lets its
+      // `total` claim say it refuses only where an argument does.
+      if (Node.isForeign(op)) {
+        if (ctx.total?.(op) !== true || !argsWithinSchemas(baseView, op, args)) {
+          return Option.none()
+        }
+        return Option.map(Option.all(args.map(arg => refusalChecks(arg, ctx))), checks =>
+          checks.flat(),
+        )
+      }
       if (op.id === 'null.coalesce') {
         const first = refusalChecks(args[0]!, ctx)
         const fallback = refusedSql(args[1]!, ctx)

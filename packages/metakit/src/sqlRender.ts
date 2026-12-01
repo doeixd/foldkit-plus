@@ -76,9 +76,10 @@ const postgresType = (value: unknown, cast: ParameterCast): Option.Option<string
 /**
  * The text written before and after a bound parameter where `cast` is set:
  * on Postgres, its type from its value's kind (nothing beside it types it);
- * on SQLite, `INTEGER` around an integer operand, as SQLite's drivers bind
- * every number as `REAL` and integer arithmetic over it turns floating point
- * (`2 / ?` with 9007199254740991 is 2.2e-16, not 0).
+ * on SQLite, `INTEGER` around an integer, an operand or a custom operation's
+ * argument, as SQLite's drivers bind every number as `REAL` and integer
+ * arithmetic over it turns floating point (`2 / ?` with 9007199254740991 is
+ * 2.2e-16, not 0; a lowering's `(? + 5) / 6` of 12 is 2.83, not 2).
  */
 export const parameterCast = (
   value: unknown,
@@ -87,7 +88,7 @@ export const parameterCast = (
 ): readonly [before: string, after: string] => {
   if (cast === undefined) return ['', '']
   if (dialect === 'sqlite') {
-    return cast === 'operand' && Number.isInteger(value) ? ['CAST(', ' AS INTEGER)'] : ['', '']
+    return Number.isInteger(value) ? ['CAST(', ' AS INTEGER)'] : ['', '']
   }
   return Option.match(postgresType(value, cast), {
     onNone: () => ['', ''] as const,

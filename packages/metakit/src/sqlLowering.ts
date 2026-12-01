@@ -74,6 +74,8 @@ export const lowerNode = (
     readonly observe?: SqlObserve
     /** The SQL is a `CHECK`, which holds no subquery. */
     readonly check?: boolean
+    /** Which custom operations' `total` claim the caller's policy lets the lowering read. */
+    readonly total?: (op: Node.ForeignOp) => boolean
   },
 ): Lowered => lowerExpression(node, options, Option.none())
 
@@ -150,6 +152,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
     observe,
     ...(covered ? { covered } : {}),
     ...(options.check === true ? { check: true } : {}),
+    ...(options.total === undefined ? {} : { total: options.total }),
     rowPrefix: options.rowPrefix.segments,
     lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
     lowerCovered: (child, childObserve = 'value') => lowerAt(child, childObserve, true),

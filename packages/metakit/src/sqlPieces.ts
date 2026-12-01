@@ -65,7 +65,7 @@ export const isRelatedFold = (fold: Node.RowsFold): fold is RelatedFold => relat
  * - `'argument'`: a literal argument of a custom operation's lowering, cast
  *   `integer` while it fits 32 bits, which every function taking an integer
  *   resolves (`left(text, integer)` has no `bigint` form) and which Postgres
- *   widens where a `bigint` is taken.
+ *   widens where a `bigint` is taken; on SQLite cast `INTEGER`, as an operand is.
  */
 export type ParameterCast = 'operand' | 'argument'
 
@@ -249,6 +249,11 @@ export interface LoweringContext extends SqlContext {
     covered?: boolean,
   ) => Lowered
   readonly rowPrefix?: ReadonlyArray<string>
+  /**
+   * Whether the caller's rewrite policy lets the lowering answer from a custom
+   * operation's `total` claim (`RewritePolicy.applies`); absent, no claim is read.
+   */
+  readonly total?: (op: Node.ForeignOp) => boolean
 }
 
 export type InternalLowerer = (args: ReadonlyArray<Node.Node>, ctx: LoweringContext) => Lowered

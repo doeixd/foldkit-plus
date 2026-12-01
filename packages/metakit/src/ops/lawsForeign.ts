@@ -295,17 +295,30 @@ export const foreignCallCannotRefuse = <T>(
   foreign: ForeignImplementations,
   policy?: ForeignRewritePolicy,
 ): boolean => {
-  if (op.claims?.total !== true) return false
   const key = Node.foreignName(op)
   if (!Object.hasOwn(foreign, key)) return false
-  if (!permitsForeignRewrite(policy, op, foreign[key], 'total', foreign)) return false
-  if (op.args === undefined || op.checkArgs === undefined || args.length !== op.args.length) {
-    return false
-  }
-  return args.every(
-    (arg, i) => view.cannotRefuse(arg) && operandWithinSchema(view, op, arg, i, true),
+  return (
+    appliesClaim(policy, op, 'total', foreign) &&
+    argsWithinSchemas(view, op, args) &&
+    args.every(arg => view.cannotRefuse(arg))
   )
 }
+
+/**
+ * Whether every one of `args` is known, from its value or its Schema, to be
+ * within `op`'s argument Schema at its position (or null, which
+ * `applyForeign` handles before `checkArgs`): where `op`'s `total` claim
+ * applies, the call then refuses only where an argument does.
+ */
+export const argsWithinSchemas = <T>(
+  view: View<T>,
+  op: Node.ForeignOp,
+  args: ReadonlyArray<T>,
+): boolean =>
+  op.args !== undefined &&
+  op.checkArgs !== undefined &&
+  args.length === op.args.length &&
+  args.every((arg, i) => operandWithinSchema(view, op, arg, i, true))
 
 /**
  * Size-reducing rewrites for a declared custom operation (`ForeignOp`) from

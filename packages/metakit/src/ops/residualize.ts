@@ -37,7 +37,8 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
         Option.some(Schema.NullOr(node.op.result).ast)
       : Option.none()
 
-const baseView: View<Node.Node> = {
+/** What the laws read of a node from its shape alone: no implementation is bound. */
+export const baseView: View<Node.Node> = {
   known: node => (Node.$is('Lit')(node) ? Option.some(node.value) : Option.none()),
   kind: kindOf,
   cannotRefuse,
