@@ -181,7 +181,7 @@ describe('SQL', () => {
   it('writes the SQL its lowering gives, with the parameters in place', () => {
     const where = Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign: doubleSql }))
     // The lowering is written in parentheses of its own, whatever it writes.
-    expect(where.text).toBe('(((2 * "n")) > ?)')
+    expect(where.text).toBe('(((2 * "n")) > CAST(? AS INTEGER))')
     const found = db
       .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
       .all(...(where.params as Array<SQLInputValue>))

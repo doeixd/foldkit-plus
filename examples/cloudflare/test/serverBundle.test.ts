@@ -66,7 +66,12 @@ import { record } from '../../../scripts/perf-report.mjs'
 // lists of lists, the calendar's range) grew the lowering again. The ceiling leaves about
 // 4,000 bytes for 326d2bcbc and the refusal of a nested list's count on Postgres, which
 // came after.
-const CEILING = 4_826_000
+// +3,200 bytes on 2026-11-30: CI read 4,828,897 raw (Linux) at dd765a54b, against 4,826,000. The growth
+// is #709's SQL answers matching evaluation: the float-product guard (`sqlBuilders`), the parent guard
+// of a nested write (`sqlStatements`), the cast a literal carries (`sqlLowering`), the `Arr.has`
+// screens (`sqlOperators`) and `sqlShapes`, and remote-drizzle's `render` writing that cast (d97ccc172).
+// Ceiling: CI's reading plus about 300.
+const CEILING = 4_829_200
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.

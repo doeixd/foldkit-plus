@@ -149,7 +149,9 @@ describe('Sql.toUpdate', () => {
     const update = Result.getOrThrow(
       Sql.toUpdate('lines', Bump, {}, { whereId: { field: line => line.sku, value: 'a' } }),
     )
-    expect(update.text).toBe('UPDATE "lines" SET "qty" = $1 WHERE "sku" = $2 AND $3')
+    expect(update.text).toBe(
+      'UPDATE "lines" SET "qty" = $1::bigint WHERE "sku" = $2 AND $3::boolean',
+    )
     expect(update.params).toEqual([1, 'a', true])
   })
 })

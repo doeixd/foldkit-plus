@@ -148,6 +148,7 @@ const kernelClasses = {
     isCoreOpId: apply,
     isExpr: `${formation}: the judgement`,
     judgeNode: reader,
+    knownVerdict: reader,
     matchArm: reader,
     normalizeRead: reader,
     readsOfNode: reader,

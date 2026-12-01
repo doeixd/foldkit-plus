@@ -191,6 +191,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isCoreOpId` | const | formation rule: apply |
 | `isExpr` | const | formation rule: the judgement |
 | `judgeNode` | const | boundary: reader |
+| `knownVerdict` | const | boundary: reader |
 | `matchArm` | const | boundary: reader |
 | `normalizeRead` | const | boundary: reader |
 | `readsOfNode` | const | boundary: reader |
