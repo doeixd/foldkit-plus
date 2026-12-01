@@ -173,6 +173,25 @@ const variantRefusal = (
   )
 }
 
+/**
+ * `result` with its `SqlUnsupportedError` naming `transition` where it is a
+ * machine's arm, which carries the tag it was registered under as `name`
+ * (`Machine.make`, `compose`, `lift`): in a machine of many arms the reason
+ * then says which one SQL cannot lower, not only which term.
+ */
+export const namingTransition = <A, E extends SqlUnsupportedError | Refused>(
+  transition: object,
+  result: Result.Result<A, E>,
+): Result.Result<A, E | SqlUnsupportedError> => {
+  if (!('name' in transition) || typeof transition.name !== 'string') return result
+  const name = transition.name
+  return Result.mapError(result, (error): E | SqlUnsupportedError =>
+    error instanceof SqlUnsupportedError
+      ? new SqlUnsupportedError({ reason: `the transition "${name}": ${error.reason}` })
+      : error,
+  )
+}
+
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
   refused.length === 0

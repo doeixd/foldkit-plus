@@ -19,7 +19,13 @@ import {
   type SqlDialect,
   type SqlUnsupportedError,
 } from './sqlLowering.js'
-import { lowerCheck, lowerUpdate, lowerWhere, updateGuard } from './sqlStatements.js'
+import {
+  lowerCheck,
+  lowerUpdate,
+  lowerWhere,
+  namingTransition,
+  updateGuard,
+} from './sqlStatements.js'
 import {
   defaultColumn,
   quoteIdent,
@@ -149,7 +155,8 @@ const fragment = <Env>(
  * step where it does, told by a field under it that is never null otherwise;
  * a struct with no such field, or a write inside an `Option`, is
  * `SqlUnsupportedError`. An input the transition's input Schema refuses is
- * `Refused`.
+ * `Refused`. Where `transition` is a machine's arm, a `SqlUnsupportedError`
+ * names it: `the transition "ApiSpend": [metakit/sql] no sqlite lowering of …`.
  */
 export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
   table: string,
@@ -180,7 +187,7 @@ export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
     inline: false,
     foreign: options?.foreign,
   })
-  return Result.flatMap(lowerUpdate(transition, input, dialect), update => {
+  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect), update => {
     const when = updateGuard(update)
     const assignments: Array<string> = []
     for (const [target, value] of update.sets) {
@@ -207,4 +214,5 @@ export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
       params,
     }))
   })
+  return namingTransition(transition, lowered)
 }

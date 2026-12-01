@@ -29,7 +29,13 @@ import {
   type SqlDialect,
 } from './sqlLowering.js'
 import { unsupported } from './sqlPieces.js'
-import { lowerCheck, lowerUpdate, lowerWhere, updateGuard } from './sqlStatements.js'
+import {
+  lowerCheck,
+  lowerUpdate,
+  lowerWhere,
+  namingTransition,
+  updateGuard,
+} from './sqlStatements.js'
 import {
   bound,
   columnNames,
@@ -317,6 +323,7 @@ export const toWhere = <Env>(
  * `db.update(table).set(set).where(where)`, `set` keyed by the table's column
  * keys. `where` holds of a row only where the guard does and its step does
  * not refuse. An input the transition's input Schema refuses is `Refused`.
+ * Where `transition` is a machine's arm, a `SqlUnsupportedError` names it.
  */
 export const toUpdate = <State, Input, Emit>(
   transition: Transition<State, Input, Emit>,
@@ -333,7 +340,7 @@ export const toUpdate = <State, Input, Emit>(
     inline: false,
     foreign: options?.foreign,
   })
-  return Result.flatMap(lowerUpdate(transition, input, dialect), update => {
+  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect), update => {
     const set: Record<string, SQL> = {}
     for (const [target, value] of update.sets) {
       const name = column(target)
@@ -344,4 +351,5 @@ export const toUpdate = <State, Input, Emit>(
     }
     return Result.map(render(updateGuard(update)), where => ({ set, where }))
   })
+  return namingTransition(transition, lowered)
 }

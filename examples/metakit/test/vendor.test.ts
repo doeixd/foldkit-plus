@@ -78,9 +78,8 @@ describe('compiled for SQLite', () => {
     expect(reason).toContain('sqlite')
   })
 
-  // The refusal does not say which transition asked for the operator (#716).
-  it.fails('is refused without the lowering, naming the transition too', () => {
-    expect(refusal()).toContain('ApiSpend')
+  it('is refused without the lowering, naming the transition too (#716)', () => {
+    expect(refusal()).toContain('the transition "ApiSpend"')
   })
 
   describe('with the lowering', () => {
