@@ -40,7 +40,8 @@ export {
 } from './ops/eval.js'
 export { formatValue } from './ops/format.js'
 export * as Facts from './facts.js'
-export { judgeNode, settleNode, Settled } from './ops/judge.js'
+/** `knownVerdict` is the verdict a fully known value gives; `residualVerdict` reads it off a residual literal. */
+export { judgeNode, knownVerdict, settleNode, Settled } from './ops/judge.js'
 export { attestClaims, ClaimResult, type ClaimSamples } from './ops/lawEquations.js'
 export { readsOfNode, readsOfTerm } from './ops/reads.js'
 export { coreArity } from './ops/arity.js'

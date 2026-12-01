@@ -116,6 +116,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `isCoreOpId` | base | Says whether a string names a core operator. |
 | `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
+| `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
 | `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
 | `readsOfNode` | base | Identifies the paths a node reads. |
