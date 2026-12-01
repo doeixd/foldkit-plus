@@ -93,7 +93,9 @@ const ceilings: Record<string, number> = {
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
   // 47,280 on 2026-12-01: 7a0351818's total claim read under a policy and its refusal's advice (#717).
-  './aggregates/sql': 47400,
+  // 47,410 on 2026-12-01: the negated-literal product fix (a constant integer expression is
+  // an operand of integer arithmetic, row 79).
+  './aggregates/sql': 47500,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check

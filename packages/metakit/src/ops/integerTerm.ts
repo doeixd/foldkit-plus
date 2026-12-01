@@ -57,6 +57,16 @@ export const isIntegerLiteral = (node: Node.Node): boolean =>
   Node.$is('Lit')(node) && typeof node.value === 'number' && Number.isSafeInteger(node.value)
 
 /**
+ * An operand of integer arithmetic in SQL: an integer term, an integer literal, or a
+ * constant integer expression such as `neg(4000)`, which is no term (it reads no
+ * row) but is as much an integer as the literal it negates. A null literal is none.
+ * `isIntegerTerm` stays as it was: the guard readers take a term as an integer
+ * without asking, and the checker's counts move with what they ask.
+ */
+export const isIntegerOperand = (node: Node.Node): boolean =>
+  isIntegerTerm(node) || isIntegerLiteral(node) || (!Node.$is('Lit')(node) && isAlwaysInteger(node))
+
+/**
  * Whether `node` always evaluates to a safe integer, null, or a refusal, including
  * constant integer expressions (`9000 + 9000`) and conditional branches mixing
  * integer terms with integer literals. Used to discharge `effect/schema/isInt`

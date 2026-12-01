@@ -595,4 +595,15 @@ export default [
     ],
     tests: [test('sql-shapes')],
   },
+  {
+    name: 'the SQL shape sweep draws no integer column at the safe edge',
+    edits: [
+      {
+        file: './sql-shapes.test.ts',
+        find: 'pickEdge([null, 0, 7, -3, ...shapes.negatedFactor.values])',
+        replace: 'pickEdge([null, 0, 7, -3])',
+      },
+    ],
+    tests: [test('sql-shapes')],
+  },
 ]

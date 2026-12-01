@@ -1,7 +1,7 @@
 /** What a node can do, read from its shape: whether it can refuse, hold NUL, or be NaN. */
 import { Option, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
-import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
+import { isIntegerOperand } from './ops/integerTerm.js'
 import {
   cannotRefuse,
   isFiniteNumber,
@@ -309,7 +309,7 @@ export const mayBeNaN = (node: Node.Node): boolean =>
   })
 
 export const integerArithmetic = (args: ReadonlyArray<Node.Node>): boolean =>
-  !args.every(Node.$is('Lit')) && args.every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))
+  !args.every(Node.$is('Lit')) && args.every(isIntegerOperand)
 
 /**
  * What an operand holds, read from its Schema: a kind, `null` where it is only

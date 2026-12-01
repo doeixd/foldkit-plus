@@ -231,6 +231,7 @@ version changed; `pnpm` skips versions already in the registry.
 - `foldkit-ssr/binder`, `foldkit-bundle`: `BinderTransitionLike`'s `stateSchema` and `AnyMachine`'s `stateSchema` are typed `Schema.Codec<T, unknown, unknown, unknown>`, so a MetaKit `Transition` or `Machine` fits them again. Neither decodes the Schema.
 
 ### Fixed
+- `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: a negated or constant integer expression beside a column in `+`, `-` or `*` (`Num.mul(row.n, Num.neg(4000))`) is integer arithmetic, as the literal it negates is. It was lowered as doubles, so on Postgres the `bigint` product raised "bigint out of range" at 2^53-1 where evaluation refuses; it now gives `NULL`, as on SQLite.
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: a `SqlUnsupportedError` from `toUpdate` of a machine's arm names it (`the transition "ApiSpend": …`), so a missing lowering names the transition as well as the operator and dialect (#716).
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: a custom operation's literal integer argument is cast `INTEGER` on SQLite, as an operand is: drivers bind numbers as `REAL`, so a lowering's integer division turned floating (`(12 + 5) / 6` gave 2.83).
 - `@doeixd/metakit/abstract`: `checkTransition`'s `Unknown` names each custom operation the guard calls whose `monotone` claim the reader may not read (`intervals overlap; the guard calls the custom operation "stock.roundUp@1", …`), as the prover names it (#720).

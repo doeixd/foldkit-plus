@@ -282,6 +282,11 @@ export const shapes = {
     label: 'doubles whose product rounds to zero',
     values: [1e-200, -1e-200, 2 ** -537, 5e-324],
   },
+  /** A negated literal beside an integer column at the safe edge, a product `bigint` cannot hold. */
+  negatedFactor: {
+    label: 'a negated literal beside an integer column at the safe edge',
+    values: [MAX, -MAX],
+  },
   /** A literal past 32 bits beside a 32-bit integer column, which Postgres would type by it. */
   narrowColumn: {
     label: 'a literal past 32 bits beside a 32-bit integer column',

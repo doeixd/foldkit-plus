@@ -70,6 +70,7 @@ const Shp = Schema.Struct({
   // Row 78's shapes of a product, a narrow column and a nullable struct (#709).
   tiny: Schema.NullOr(Schema.Finite),
   narrow: Schema.NullOr(Schema.Int),
+  edge: Schema.NullOr(Schema.Int),
   child: Schema.NullOr(Schema.Struct({ n: Schema.Int })),
 })
 type Shp = typeof Shp.Type
@@ -89,7 +90,10 @@ const pickListed = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(listed() * 
 const [surrogate, surrogateInside] = shapes.loneSurrogate.values
 const shaped = seeded(seed + 2)
 const pickShaped = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(shaped() * pool.length)]!
+const edged = seeded(seed + 3)
+const pickEdge = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(edged() * pool.length)]!
 const tinies: ReadonlyArray<number> = shapes.tinyFloat.values
+const edges: ReadonlyArray<number> = shapes.negatedFactor.values
 const [, wide] = shapes.narrowColumn.values
 
 const shpRows: ReadonlyArray<Shp> = Array.from({ length: 24 }, (_, index) => ({
@@ -109,6 +113,7 @@ const shpRows: ReadonlyArray<Shp> = Array.from({ length: 24 }, (_, index) => ({
   flags: pickListed([null, [], [null, true], [false], [true, false]]),
   tiny: pickShaped([null, 1.5, ...tinies]),
   narrow: pickShaped([null, 0, 1, -7]),
+  edge: pickEdge([null, 0, 7, -3, ...shapes.negatedFactor.values]),
   child: pickShaped([null, { n: 3 }]),
 }))
 /** A row's cells by column: a struct's fields are columns of their own (`child_n`). */
@@ -287,16 +292,30 @@ const listedBools: ReadonlyArray<X<boolean | null>> = [
   Arr.has(s.flags, Null.coalesce(s.flag, false)),
   Bool.not(Arr.has(s.flags, Null.coalesce(s.flag, true))),
 ]
-/** A product of tiny doubles, and a literal past 32 bits beside an `INTEGER` column. */
+/**
+ * A negated literal beside an integer at the safe edge: evaluation refuses the
+ * product there, and Postgres must answer NULL, not raise "bigint out of range".
+ */
+const negatedInts: ReadonlyArray<X<number | null>> = [
+  Num.mul(s.edge, Num.neg(4000)),
+  Num.mul(Num.mul(s.edge, Num.neg(1)), s.edge),
+  Num.add(s.edge, Num.neg(1)),
+  Num.sub(s.edge, Num.neg(5)),
+]
+const negatedBools: ReadonlyArray<X<boolean | null>> = [Ord.lt(Num.mul(s.edge, Num.neg(4000)), 0)]
+const negatedTerms: ReadonlyArray<X<unknown>> = [...negatedInts, ...negatedBools]
+/** A product of tiny doubles, a literal past 32 bits beside an `INTEGER` column, and a negated literal beside an integer at the safe edge. */
 const shapedInts: ReadonlyArray<X<number | null>> = [
   Num.mul(s.tiny, s.tiny),
   Num.mul(s.tiny, 0.5),
   Num.rem(s.narrow, wide),
+  ...negatedInts,
 ]
 const shapedBools: ReadonlyArray<X<boolean | null>> = [
   Ord.gt(Num.mul(s.tiny, s.tiny), 0),
   Ord.lt(s.narrow, wide),
   Eq.in(s.narrow, [wide, 1]),
+  ...negatedBools,
 ]
 /** Conditionals whose arms differ in kind, which the lowerings refuse by name. */
 const [seven, sevenText] = shapes.mixedArms.arms
@@ -374,6 +393,7 @@ const pgShp = pgTable('shp', {
   flags: boolean('flags').array(),
   tiny: doublePrecision('tiny'),
   narrow: pgInteger('narrow'),
+  edge: bigint('edge', { mode: 'number' }),
   child_n: bigint('child_n', { mode: 'number' }),
 })
 const sqliteShp = sqliteTable('shp', {
@@ -393,6 +413,7 @@ const sqliteShp = sqliteTable('shp', {
   flags: sqliteText('flags'),
   tiny: real('tiny'),
   narrow: integer('narrow'),
+  edge: integer('edge'),
   child_n: integer('child_n'),
 })
 const columns: ReadonlyArray<readonly [name: string, postgres: string, sqlite: string]> = [
@@ -414,6 +435,7 @@ const columns: ReadonlyArray<readonly [name: string, postgres: string, sqlite: s
   ['tiny', 'DOUBLE PRECISION', 'REAL'],
   // A 32-bit column on Postgres, which types a bare parameter beside it as `integer`.
   ['narrow', 'INTEGER', 'INTEGER'],
+  ['edge', 'BIGINT', 'INTEGER'],
   ['child_n', 'BIGINT', 'INTEGER'],
 ]
 
@@ -468,9 +490,12 @@ const read = (raw: unknown, like: unknown) => {
 }
 const options = { foreign: implementations }
 const evaluated = (expr: X<unknown>, row: Shp) => Expr.evalResult(expr, { state: row }, options)
-/** Whether evaluation refuses `expr` on some row, so a database error is its answer. */
+/**
+ * Whether evaluation refuses `expr` on some row, so a database error is its
+ * answer; not for the negated-literal terms, which must answer NULL.
+ */
 const refusedSomewhere = (expr: X<unknown>) =>
-  shpRows.some(row => Result.isFailure(evaluated(expr, row)))
+  !negatedTerms.includes(expr) && shpRows.some(row => Result.isFailure(evaluated(expr, row)))
 /** The rows of `query`, or none where the database raised an error. */
 const rowsOf = async (query: () => Promise<ReadonlyArray<Record<string, unknown>>>) => {
   try {
@@ -718,6 +743,9 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
             drawn.drew(shapes.tinyFloat)
           }
           if (reads.includes('narrow')) drawn.drew(shapes.narrowColumn)
+          if (reads.includes('edge') && row.edge !== null && edges.includes(row.edge)) {
+            drawn.drew(shapes.negatedFactor)
+          }
           if (reads.includes('child.n') && row.child === null) drawn.drew(shapes.nullParent)
         }
       }
@@ -760,7 +788,13 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
       const drawn = counted(
         asked,
         name === 'selected' || name === 'predicates'
-          ? [...sqlShapes, ...listShapes, shapes.tinyFloat, shapes.narrowColumn]
+          ? [
+              ...sqlShapes,
+              ...listShapes,
+              shapes.tinyFloat,
+              shapes.narrowColumn,
+              shapes.negatedFactor,
+            ]
           : name === 'written'
             ? [...sqlShapes, shapes.nullParent]
             : sqlShapes,
