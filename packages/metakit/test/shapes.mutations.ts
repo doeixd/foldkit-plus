@@ -439,4 +439,32 @@ export default [
     ],
     tests: [test('conformance')],
   },
+  {
+    name: 'reader agreement reads no list known in part',
+    edits: [
+      {
+        file: './support/generate.ts',
+        find: '        mark(shapes.partialList, env.points.length > 0)\n        return Eq.is($.points, pick(pointLists))',
+        replace: '        return Eq.is($.items, $.items)',
+      },
+      {
+        file: './support/generate.ts',
+        find: '              mark(shapes.partialList, env.points.length > 0)\n              return Arr.any($.points',
+        replace: '              return Arr.any($.items',
+      },
+    ],
+    tests: [test('reader-agreement')],
+  },
+  // Found by the outside review of row 79: `{ rows: [{}] }` was read as a whole list.
+  {
+    name: 'a list known in part is read as wholly known (the reader agreement sweep)',
+    edits: [
+      {
+        file: '../src/ops/partial.ts',
+        find: 'return value.every((element, index) => isWhole(element, elementAt(index)))',
+        replace: 'return elementAt(0) !== undefined',
+      },
+    ],
+    tests: [test('reader-agreement')],
+  },
 ]

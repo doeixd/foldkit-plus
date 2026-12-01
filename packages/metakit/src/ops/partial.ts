@@ -46,14 +46,33 @@ const narrowsToVariant = (
   return pinnedByLiteral ? Option.some(only) : Option.none()
 }
 
+/** The Schema of a list's element by its index, where `ast` describes one list. */
+const elementAsts = (
+  ast: Option.Option<SchemaAST.AST>,
+): ((index: number) => Option.Option<SchemaAST.AST>) => {
+  const lists = Option.match(ast, {
+    onNone: () => [],
+    onSome: list => present(list).filter(SchemaAST.isArrays),
+  })
+  if (lists.length !== 1) return () => Option.none()
+  const { elements, rest } = lists[0]!
+  const after = rest.length === 1 ? Option.some(rest[0]!) : Option.none()
+  return index => (index < elements.length ? Option.some(elements[index]!) : after)
+}
+
 /**
  * Whether `value` is all of what `ast` describes. A partial environment may
  * hold some of a struct's fields, so a plain object is whole only against a
  * struct Schema (or a tagged-union variant pinned by its literal tag) whose
  * every declared key it holds. A missing optional key still leaves the read
- * open to a completion that supplies it.
+ * open to a completion that supplies it. A list is whole only where each of
+ * its elements is: data decoded from the wire may hold an element in part.
  */
 const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => {
+  if (Array.isArray(value)) {
+    const elementAt = elementAsts(ast)
+    return value.every((element, index) => isWhole(element, elementAt(index)))
+  }
   if (!isPlainObject(value)) return true
   if (Option.isNone(ast)) return false
   const structs = present(ast.value).filter(SchemaAST.isObjects)

@@ -4,7 +4,7 @@ import * as Interpreter from '@doeixd/metakit/interpreter'
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { sameAnswer } from '@doeixd/metakit/build'
-import { generate } from './support/generate.js'
+import { generate, type Env } from './support/generate.js'
 import { shapeCounts, shapes } from './support/shapes.js'
 
 const seed = 20261128
@@ -30,6 +30,7 @@ it('agrees across reference, prepared and residual evaluation on generated expre
     shapes.calendarEnds,
     shapes.nullContainer,
     shapes.untakenBranch,
+    shapes.partialList,
   ])
   for (const { shapes: held } of pairs) drawn.drew(...held)
   expect(drawn.missing(), inspect(drawn.report())).toEqual([])
@@ -51,10 +52,18 @@ it('agrees across reference, prepared and residual evaluation on generated expre
   }
 }, 30_000)
 
-/** The partial environment of pair `index`: each field kept or left out by a mask the seed fixes. */
-const partialOf = (index: number, env: Readonly<Record<string, unknown>>) => {
+/**
+ * The partial environment of pair `index`: each field kept or left out by a
+ * mask the seed fixes, and row 78's list known in part, each of whose
+ * elements is held without its key `n` (untyped data, as from the wire).
+ */
+const partialOf = (index: number, env: Env) => {
   const mask = Math.imul(seed + index, 0x9e3779b1) >>> 16
-  return Object.fromEntries(Object.entries(env).filter((_, field) => (mask & (1 << field)) !== 0))
+  const points = env.points.map(point => ('m' in point ? { m: point.m } : {}))
+  return Object.fromEntries([
+    ...Object.entries(env).filter((_, field) => (mask & (1 << field)) !== 0),
+    ['points', points],
+  ])
 }
 
 it('holds each True and False of Expr.judge over generated predicates to evaluation', () => {
@@ -68,6 +77,7 @@ it('holds each True and False of Expr.judge over generated predicates to evaluat
     shapes.calendarEnds,
     shapes.nullContainer,
     shapes.untakenBranch,
+    shapes.partialList,
   ])
   const failures: Array<string> = []
   const counts = { true: 0, false: 0, refused: 0 }

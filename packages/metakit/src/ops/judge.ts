@@ -22,6 +22,7 @@ import {
   callCannotRefuse,
   callKind,
   cannotRefuse,
+  casesCoverRead,
   foldCannotRefuse,
   holdsRead,
   holdsValue,
@@ -33,6 +34,7 @@ import {
   kindOfValue,
   maxAbsOfAst,
   safeBoundedSum,
+  sameKind,
 } from './kind.js'
 import {
   foreignCallCannotRefuse,
@@ -168,14 +170,14 @@ const openCall = (
 }
 
 /**
- * A choice left over (`If`, `Match`). Its kind is not kept: what is left of
- * a choice is never a read and never shown unrefused, so no rule's answer
- * turns on its kind (`lean-judge.mutations.ts`).
+ * A choice left over (`If`, `Match`), with the kind its arms share and
+ * whether it cannot be refused, as `cannotRefuse` in `kind.ts` reads the
+ * expression partial evaluation leaves.
  */
-const openChoice = (on: Leftover, arms: ReadonlyArray<unknown>): Leftover =>
+const openChoice = (on: Leftover, arms: ReadonlyArray<unknown>, unrefused: boolean): Leftover =>
   new Leftover(
-    Option.none(),
-    false,
+    sameKind(arms.map(kindOfJudged)),
+    unrefused,
     undefined,
     undefined,
     readsTogether([on, ...arms]),
@@ -244,10 +246,17 @@ const judge = (
         const taken = ifArm(branch, cond === undefined ? null : cond)
         return 'arm' in taken ? judge(taken.arm, env, foreign, rewritePolicy) : taken.value
       }
-      return openChoice(cond, [
+      const arms = [
         judge(branch.then, env, foreign, rewritePolicy),
         judge(branch.otherwise, env, foreign, rewritePolicy),
-      ])
+      ]
+      return openChoice(
+        cond,
+        arms,
+        cond.cannotRefuse &&
+          Option.exists(cond.kind, kind => kind === 'boolean') &&
+          arms.every(view.cannotRefuse),
+      )
     },
     Match: match => {
       const on = judge(match.on, env, foreign, rewritePolicy)
@@ -255,11 +264,17 @@ const judge = (
         const taken = matchArm(match, on === undefined ? null : on)
         return 'arm' in taken ? judge(taken.arm, env, foreign, rewritePolicy) : taken.value
       }
+      const cases = match.cases.map(([, arm]) => judge(arm, env, foreign, rewritePolicy))
+      const otherwise = Option.map(match.otherwise, arm => judge(arm, env, foreign, rewritePolicy))
       return openChoice(
         on,
-        [...match.cases.map(([, arm]) => arm), ...Option.toArray(match.otherwise)].map(arm =>
-          judge(arm, env, foreign, rewritePolicy),
-        ),
+        [...cases, ...Option.toArray(otherwise)],
+        on.cannotRefuse &&
+          cases.every(view.cannotRefuse) &&
+          Option.match(otherwise, {
+            onSome: view.cannotRefuse,
+            onNone: () => on.path !== undefined && casesCoverRead(match.cases, on.path),
+          }),
       )
     },
     Opaque: opaque => {

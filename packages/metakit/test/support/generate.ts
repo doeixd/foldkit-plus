@@ -28,8 +28,10 @@ const Fixture = Schema.Struct({
   nums: Schema.NullOr(Schema.Array(Schema.Int)),
   tags: Schema.NullOr(Schema.Array(Schema.String)),
   maybe: Schema.NullOr(Schema.Boolean),
+  // A list of records, which reader agreement's partial environment holds in part.
+  points: Schema.Array(Schema.Struct({ n: Schema.Int, m: Schema.optionalKey(Schema.Int) })),
 })
-type Env = typeof Fixture.Type
+export type Env = typeof Fixture.Type
 type Numeric = Expr.Expr<Env, number | null>
 type Textual = Expr.Expr<Env, string | null>
 type BooleanExpression = Expr.Expr<Env, boolean | null>
@@ -57,6 +59,7 @@ const months: ReadonlyArray<number> = shapes.calendarEnds.months
 const grids: ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>> = shapes.listOfLists.values
 const nulElements: ReadonlyArray<string> = shapes.nullContainer.elements
 const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
+const pointLists: ReadonlyArray<Env['points']> = shapes.partialList.values
 
 // Mulberry32, as in sql-parity.test.ts.
 const seeded = (seed: number) => () => {
@@ -92,6 +95,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
     nums: pick([null, [], [1, 2]]),
     tags: pick([null, [], ['a']]),
     maybe: pick([null, true, false]),
+    points: pick(pointLists),
   })
 
   // The environment and the shapes read of it, for the expression being drawn.
@@ -214,10 +218,18 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
         mark(shapes.nullContainer, env.tags === null)
         return Null.isNull(Sets.include($.tags, pick(nulElements)))
       },
+      () => {
+        mark(shapes.partialList, env.points.length > 0)
+        return Eq.is($.points, pick(pointLists))
+      },
       ...(depth > 1
         ? [
             () => Arr.any($.items, item => Ord.lt(item, numeric(depth - 2))),
             () => Arr.every($.items, item => Ord.gte(item, numeric(depth - 2))),
+            () => {
+              mark(shapes.partialList, env.points.length > 0)
+              return Arr.any($.points, point => Ord.lt(point.n, numeric(depth - 2)))
+            },
           ]
         : []),
     ])()

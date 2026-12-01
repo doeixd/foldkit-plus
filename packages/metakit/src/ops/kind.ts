@@ -276,24 +276,27 @@ const matchCannotRefuse = (
   if (!read(on)[0]) return false
   if (!cases.every(([, arm]) => read(arm)[0])) return false
   if (Option.isSome(otherwise)) return read(otherwise.value)[0]
-  const labels = new Set(cases.map(([label]) => Node.wellFormed(label)))
   if (Node.$is('Lit')(on)) {
+    const labels = new Set(cases.map(([label]) => Node.wellFormed(label)))
     return (
       on.value === null ||
       on.value === undefined ||
       (typeof on.value === 'string' && labels.has(Node.wellFormed(on.value)))
     )
   }
-  return (
-    Node.$is('Path')(on) &&
-    Option.exists(on.ast, ast =>
-      present(ast).every(
-        member =>
-          SchemaAST.isLiteral(member) &&
-          typeof member.literal === 'string' &&
-          labels.has(Node.wellFormed(member.literal)),
-      ),
-    )
+  return Node.$is('Path')(on) && casesCoverRead(cases, on)
+}
+
+/** Every value `read`'s Schema admits, null aside, is the label of one of `cases`: a match on it with no fallback takes a case. */
+export const casesCoverRead = (cases: Node.Match['cases'], read: Node.PathNode): boolean => {
+  const labels = new Set(cases.map(([label]) => Node.wellFormed(label)))
+  return Option.exists(read.ast, ast =>
+    present(ast).every(
+      member =>
+        SchemaAST.isLiteral(member) &&
+        typeof member.literal === 'string' &&
+        labels.has(Node.wellFormed(member.literal)),
+    ),
   )
 }
 
@@ -407,7 +410,7 @@ const kindOfAst = (ast: SchemaAST.AST): Option.Option<Node.ValueKind> => {
 }
 
 /** The one kind all of `kinds` are, where each is known and they agree. */
-const sameKind = (
+export const sameKind = (
   kinds: ReadonlyArray<Option.Option<Node.ValueKind>>,
 ): Option.Option<Node.ValueKind> => {
   const first = kinds[0] ?? Option.none()

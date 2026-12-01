@@ -17,7 +17,7 @@ export default [
   ),
   mutation(
     'SQLite sum binds its contribution parameters only once',
-    'params: postgres ? params : [...params, ...params]',
+    'params: postgres ? params : each(5)',
     'params',
   ),
 ]

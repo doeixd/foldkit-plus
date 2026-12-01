@@ -6,7 +6,13 @@
  *
  * - `sum` accumulates integers exactly and is refused when the final total is
  *   outside JavaScript's safe integer range. SQLite needs bounds that keep
- *   every intermediate sum within its integer accumulator.
+ *   every intermediate sum within its integer accumulator. A contribution
+ *   that is not a safe integer (a fraction or an integer past the safe range
+ *   in a column whose Schema rejects it) also refuses it, though `evaluate`
+ *   answers: `evaluate` adds such values as doubles in the order it holds the
+ *   rows, which SQL does not keep. Postgres lowers integer arithmetic over a
+ *   column in integers, so a fraction read through `$.a + 1` is rounded
+ *   before the sum sees it.
  * - `min` and `max` skip nulls; Postgres casts each to `DOUBLE PRECISION`.
  *   `sum`, `min` and `max` are refused where a value is NaN or an infinity, as
  *   `evaluate` is. SQLite holds no NaN: it stores one as NULL, which they skip.
@@ -57,7 +63,8 @@ export interface AggregateSql {
   /**
    * True (SQLite: `1`) where `evaluate` refuses the rows, false (`0`) where it
    * answers. None where nothing can refuse: no contribution, and no total
-   * past the safe range.
+   * past the safe range. A sum is also refused where a contribution is not a
+   * safe integer, whose total `evaluate` gives by the order of the rows.
    */
   readonly refused: Option.Option<SqlFragment>
 }
@@ -177,17 +184,27 @@ export const toSql = <Row>(
       return kept(
         contribution,
         ({ text, params }) => {
+          // A value its Schema rejects (a fraction, an integer past the safe range) `evaluate`
+          // adds as doubles in the order it holds the rows, and the total depends on it
+          // (`1e16 + 1 - 1e16` is 0, `1e16 - 1e16 + 1` is 1). SQL keeps no order, so the sum is
+          // refused there, as a related sum is (`sumParts` in `sqlRender.ts`).
+          const x = postgres ? `CAST(${text} AS DOUBLE PRECISION)` : text
+          const fraction = postgres ? `${x} <> trunc(${x})` : `${x} <> CAST(${x} AS INTEGER)`
+          const unsafe = `COALESCE(MAX(CASE WHEN ${fraction} OR ${x} NOT BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN 1 END), 0) = 1`
           const total = `COALESCE(SUM(CAST(${text} AS ${postgres ? 'NUMERIC' : 'INTEGER'})), 0)`
           const value = postgres ? `${total}::DOUBLE PRECISION` : total
+          // PostgreSQL reuses its numbered placeholders. SQLite binds each occurrence:
+          // `unsafe` names the contribution three times, `total` once.
+          const each = (times: number) =>
+            postgres ? [] : Array.from({ length: times }, () => params).flat()
           return {
             value: {
-              text: `(CASE WHEN ${total} BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN ${value} END)`,
-              // PostgreSQL reuses its numbered placeholders. SQLite binds each occurrence.
-              params: postgres ? params : [...params, ...params],
+              text: `(CASE WHEN NOT (${unsafe}) AND ${total} BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN ${value} END)`,
+              params: postgres ? params : each(5),
             },
             outside: {
-              text: `${total} NOT BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE}`,
-              params: postgres ? [] : params,
+              text: `(${unsafe} OR ${total} NOT BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE})`,
+              params: each(4),
             },
           }
         },
