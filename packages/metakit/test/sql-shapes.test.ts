@@ -8,7 +8,10 @@
  * Two columns are named as `json_each` names its own (`key`, `value`). Fixed
  * terms over further columns ask a literal union whose literals differ only in
  * case (in a SQLite column declared `COLLATE NOCASE`), a list holding a lone
- * surrogate, an infinite needle and a computed boolean needle (#709). Each
+ * surrogate, an infinite needle and a computed boolean needle (#709), and
+ * further ones a product of tiny doubles, a literal past 32 bits beside an
+ * `INTEGER` column, a conditional whose arms differ in kind, and a write under
+ * a struct that holds null (#709). Each
  * generated term is selected by `Sql.toValue`; each predicate filters rows by
  * `Sql.toWhere` and `Drizzle.toWhere`; a step writing a term under a predicate
  * runs through `Sql.toUpdate` and `Drizzle.toUpdate`; each term is folded by
@@ -19,7 +22,14 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
-import { bigint, boolean, doublePrecision, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import {
+  bigint,
+  boolean,
+  doublePrecision,
+  integer as pgInteger,
+  pgTable,
+  text as pgText,
+} from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
@@ -57,6 +67,10 @@ const Shp = Schema.Struct({
   f: Schema.NullOr(Schema.Number),
   flag: Schema.NullOr(Schema.Boolean),
   flags: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Boolean))),
+  // Row 78's shapes of a product, a narrow column and a nullable struct (#709).
+  tiny: Schema.NullOr(Schema.Finite),
+  narrow: Schema.NullOr(Schema.Int),
+  child: Schema.NullOr(Schema.Struct({ n: Schema.Int })),
 })
 type Shp = typeof Shp.Type
 
@@ -73,6 +87,10 @@ const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.l
 const listed = seeded(seed + 1)
 const pickListed = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(listed() * pool.length)]!
 const [surrogate, surrogateInside] = shapes.loneSurrogate.values
+const shaped = seeded(seed + 2)
+const pickShaped = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(shaped() * pool.length)]!
+const tinies: ReadonlyArray<number> = shapes.tinyFloat.values
+const [, wide] = shapes.narrowColumn.values
 
 const shpRows: ReadonlyArray<Shp> = Array.from({ length: 24 }, (_, index) => ({
   id: `s${String(index).padStart(2, '0')}`,
@@ -89,7 +107,15 @@ const shpRows: ReadonlyArray<Shp> = Array.from({ length: 24 }, (_, index) => ({
   f: pickListed([null, 0, 1, 7, ...shapes.nonFiniteNeedle.values]),
   flag: pickListed([null, true, false]),
   flags: pickListed([null, [], [null, true], [false], [true, false]]),
+  tiny: pickShaped([null, 1.5, ...tinies]),
+  narrow: pickShaped([null, 0, 1, -7]),
+  child: pickShaped([null, { n: 3 }]),
 }))
+/** A row's cells by column: a struct's fields are columns of their own (`child_n`). */
+const cells = (row: Shp): Readonly<Record<string, unknown>> => ({
+  ...row,
+  child_n: row.child?.n ?? null,
+})
 const groups = [...new Set(shpRows.map(each => each.grp))].sort()
 
 // Custom operations over the shaped columns: one of an integer, one of text.
@@ -261,27 +287,54 @@ const listedBools: ReadonlyArray<X<boolean | null>> = [
   Arr.has(s.flags, Null.coalesce(s.flag, false)),
   Bool.not(Arr.has(s.flags, Null.coalesce(s.flag, true))),
 ]
+/** A product of tiny doubles, and a literal past 32 bits beside an `INTEGER` column. */
+const shapedInts: ReadonlyArray<X<number | null>> = [
+  Num.mul(s.tiny, s.tiny),
+  Num.mul(s.tiny, 0.5),
+  Num.rem(s.narrow, wide),
+]
+const shapedBools: ReadonlyArray<X<boolean | null>> = [
+  Ord.gt(Num.mul(s.tiny, s.tiny), 0),
+  Ord.lt(s.narrow, wide),
+  Eq.in(s.narrow, [wide, 1]),
+]
+/** Conditionals whose arms differ in kind, which the lowerings refuse by name. */
+const [seven, sevenText] = shapes.mixedArms.arms
+const mixedTerms: ReadonlyArray<X<unknown>> = [
+  Expr.when(s.flag, { then: seven, else: sevenText }),
+  Expr.matchOrElse(s.tag, { a: seven }, sevenText),
+]
 const intTerms: ReadonlyArray<X<number | null>> = [
   ...ints.map(term => buildInt(term, columnsOf(s))),
   Expr.match(s.tag, { A: 1, a: 2 }),
+  ...shapedInts,
 ]
 const boolTerms: ReadonlyArray<X<boolean | null>> = [
   ...bools.map(term => buildBool(term, columnsOf(s))),
   ...listedBools,
+  ...shapedBools,
 ]
-const selected: ReadonlyArray<X<unknown>> = [...intTerms, ...boolTerms]
+const selected: ReadonlyArray<X<unknown>> = [...intTerms, ...boolTerms, ...mixedTerms]
 // A step writes an int term where a bool term holds; half have no guard. No custom call: SQL
 // refuses one in a write, which must test it for refusal.
 const plainInts = Array.from({ length: 20 }, () => int(3, false))
-const transitions = plainInts.map((term, index) =>
+const transitions = [
+  ...plainInts.map((term, index) =>
+    Transition.make({
+      state: Shp,
+      input: Schema.Struct({}),
+      when: ({ state }) =>
+        index % 2 === 0 ? Expr.lit(true) : buildBool(bools[index]!, columnsOf(state)),
+      apply: ({ state }) => [Transition.set(state.r, buildInt(term, columnsOf(state)))],
+    }),
+  ),
+  // A write under `child`, which refuses the step where it holds null: `r` is left as it was.
   Transition.make({
     state: Shp,
     input: Schema.Struct({}),
-    when: ({ state }) =>
-      index % 2 === 0 ? Expr.lit(true) : buildBool(bools[index]!, columnsOf(state)),
-    apply: ({ state }) => [Transition.set(state.r, buildInt(term, columnsOf(state)))],
+    apply: ({ state }) => [Transition.set(state.child.n, 5), Transition.set(state.r, 1)],
   }),
-)
+]
 const aggregatesOf = (term: Int) => ({
   min: Rows.min(Shp, $ => buildInt(term, columnsOf($))),
   max: Rows.max(Shp, $ => buildInt(term, columnsOf($))),
@@ -304,6 +357,9 @@ const pgShp = pgTable('shp', {
   f: doublePrecision('f'),
   flag: boolean('flag'),
   flags: boolean('flags').array(),
+  tiny: doublePrecision('tiny'),
+  narrow: pgInteger('narrow'),
+  child_n: bigint('child_n', { mode: 'number' }),
 })
 const sqliteShp = sqliteTable('shp', {
   id: sqliteText('id').primaryKey(),
@@ -320,8 +376,11 @@ const sqliteShp = sqliteTable('shp', {
   f: real('f'),
   flag: integer('flag', { mode: 'boolean' }),
   flags: sqliteText('flags'),
+  tiny: real('tiny'),
+  narrow: integer('narrow'),
+  child_n: integer('child_n'),
 })
-const columns: ReadonlyArray<readonly [keyof Shp, postgres: string, sqlite: string]> = [
+const columns: ReadonlyArray<readonly [name: string, postgres: string, sqlite: string]> = [
   ['id', 'TEXT PRIMARY KEY', 'TEXT PRIMARY KEY'],
   ['grp', 'TEXT', 'TEXT'],
   [dotted, 'BIGINT', 'INTEGER'],
@@ -337,6 +396,10 @@ const columns: ReadonlyArray<readonly [keyof Shp, postgres: string, sqlite: stri
   ['f', 'DOUBLE PRECISION', 'REAL'],
   ['flag', 'BOOLEAN', 'INTEGER'],
   ['flags', 'BOOLEAN[]', 'TEXT'],
+  ['tiny', 'DOUBLE PRECISION', 'REAL'],
+  // A 32-bit column on Postgres, which types a bare parameter beside it as `integer`.
+  ['narrow', 'INTEGER', 'INTEGER'],
+  ['child_n', 'BIGINT', 'INTEGER'],
 ]
 
 let pg: PGlite
@@ -375,7 +438,7 @@ afterAll(async () => {
 const reset = async (dialect: Sql.SqlDialect) => {
   await all(dialect, `DELETE FROM "shp"`, [])
   for (const each of shpRows) {
-    const values = columns.map(([name]) => each[name])
+    const values = columns.map(([name]) => cells(each)[name])
     await all(
       dialect,
       `INSERT INTO "shp" VALUES (${values.map((_, index) => (dialect === 'postgres' ? `$${index + 1}` : '?')).join(', ')})`,
@@ -636,6 +699,11 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
           if (reads.includes('m') && row.m === null && (pastRange(row) || controlKey(row))) {
             drawn.drew(shapes.untakenBranch)
           }
+          if (reads.includes('tiny') && row.tiny !== null && tinies.includes(row.tiny)) {
+            drawn.drew(shapes.tinyFloat)
+          }
+          if (reads.includes('narrow')) drawn.drew(shapes.narrowColumn)
+          if (reads.includes('child.n') && row.child === null) drawn.drew(shapes.nullParent)
         }
       }
       return drawn
@@ -665,6 +733,8 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
           .map(transition => [
             ...fieldsRead(transition.when.node),
             ...transition.writes.flatMap(write => fieldsRead(write.value.node)),
+            // The field a write lands in, whose parent may hold null.
+            ...transition.writes.map(write => write.target.join('.')),
           ]),
       ],
       [
@@ -674,10 +744,20 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     ] as const) {
       const drawn = counted(
         asked,
-        name === 'selected' || name === 'predicates' ? [...sqlShapes, ...listShapes] : sqlShapes,
+        name === 'selected' || name === 'predicates'
+          ? [...sqlShapes, ...listShapes, shapes.tinyFloat, shapes.narrowColumn]
+          : name === 'written'
+            ? [...sqlShapes, shapes.nullParent]
+            : sqlShapes,
       )
       expect(drawn.missing(), `${name} ${JSON.stringify(drawn.report())}`).toEqual([])
     }
+    // A conditional whose arms differ in kind is drawn among the selected terms, and refused.
+    const mixed = shapeCounts([shapes.mixedArms])
+    for (const expr of selected) {
+      if (mixedTerms.includes(expr) && !selects(expr)) mixed.drew(shapes.mixedArms)
+    }
+    expect(mixed.missing()).toEqual([])
   })
 
   it('lowers most terms, and generates refused, null and answered ones', () => {

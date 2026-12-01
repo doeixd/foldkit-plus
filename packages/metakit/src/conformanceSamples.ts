@@ -247,6 +247,25 @@ export const shapes = {
   computedBooleanNeedle: {
     label: 'a computed boolean asked for in a list',
   },
+  /** A conditional whose arms are different kinds of value, which a SQL value of one type cannot hold. */
+  mixedArms: {
+    label: 'a conditional whose arms are different kinds of value',
+    arms: [7, 'seven'],
+  },
+  /** A write to a field of a struct that holds null, which refuses the step. */
+  nullParent: {
+    label: 'a write under a struct that holds null',
+  },
+  /** Doubles whose product rounds to zero, where Postgres raises "underflow". */
+  tinyFloat: {
+    label: 'doubles whose product rounds to zero',
+    values: [1e-200, -1e-200, 2 ** -537, 5e-324],
+  },
+  /** A literal past 32 bits beside a 32-bit integer column, which Postgres would type by it. */
+  narrowColumn: {
+    label: 'a literal past 32 bits beside a 32-bit integer column',
+    values: [2 ** 31, MAX],
+  },
 } as const
 
 /** One of the `shapes`. */
