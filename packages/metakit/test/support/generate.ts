@@ -6,7 +6,8 @@ import { shapes, type Shape } from './shapes.js'
 
 const Status = Schema.Literals(['open', 'closed'])
 const [dotted, escaped, root] = shapes.delimiterKey.keys
-const Fixture = Schema.Struct({
+/** The Schema of every generated environment. */
+export const Fixture = Schema.Struct({
   int: Schema.Int,
   finite: Schema.Finite,
   number: Schema.Number,

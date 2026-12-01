@@ -15,7 +15,7 @@ import { formatValue } from './format.js'
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
 
 /** The value at `segments`: null where a step is absent, and an `Option` read as its value or null. */
-const readSegments = (env: unknown, segments: ReadonlyArray<string>): unknown => {
+export const readSegments = (env: unknown, segments: ReadonlyArray<string>): unknown => {
   let current: unknown = env
   for (const segment of segments) {
     current = readable(current)

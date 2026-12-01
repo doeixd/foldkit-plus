@@ -174,7 +174,9 @@ const ceilings: Record<string, number> = {
   // 115,427 later still: #709's SQL fixes and shapes, 85ef4ec64 and c4b8c9df4, and
   // 3165218cb, 3ce95251e and f7cbaba45.
   // 116,169 later still: 1072b688c's struct-copy goals and 64d1e3a87's structCopy shape.
-  './conformance': 116400,
+  // About 116,820 on 2026-12-01: "the safe-int-k3 corpus (W4 A4)" adds bundleVectors and
+  // slotProblem, about 650 bytes measured against the entry without them.
+  './conformance': 117100,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.

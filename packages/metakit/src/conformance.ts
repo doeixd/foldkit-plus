@@ -290,6 +290,15 @@ export const sameOutcome = <A>(left: Outcome<A>, right: Outcome<A>): boolean =>
   )
 
 export {
+  bundleVectors,
+  slotProblem,
+  type BundleOutcome,
+  type BundleVector,
+  type EmittedRecord,
+  type Scalar,
+} from './conformanceVectors.js'
+
+export {
   checkOperation,
   lawObligations,
   type OperationReport,

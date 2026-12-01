@@ -227,6 +227,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `BundleOutcome` | type |
+| `BundleVector` | interface |
+| `EmittedRecord` | interface |
 | `LoweringOptions` | interface |
 | `LoweringReport` | interface |
 | `OpFailure` | interface |
@@ -237,8 +240,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PropertyFailure` | interface |
 | `PropertyReport` | interface |
 | `Reader` | type |
+| `Scalar` | type |
 | `SqlRunner` | interface |
 | `WriteReport` | interface |
+| `bundleVectors` | function |
 | `checkAllFoldProperties` | const |
 | `checkAllLowerings` | const |
 | `checkAllOps` | const |
@@ -255,6 +260,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `residualSettled` | const |
 | `residualVerdict` | const |
 | `sameOutcome` | const |
+| `slotProblem` | const |
 
 ## `@doeixd/metakit/domain`
 
