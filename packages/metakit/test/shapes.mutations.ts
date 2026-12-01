@@ -545,8 +545,8 @@ export default [
     edits: [
       {
         file: './support/generateVariantTransitions.ts',
-        find: "const targets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'tag', 'seen', 'n']",
-        replace: "const targets: ReadonlyArray<Target> = ['tag', 'seen', 'n']",
+        find: "const fieldTargets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'tag', 'seen', 'n']",
+        replace: "const fieldTargets: ReadonlyArray<Target> = ['tag', 'seen', 'n']",
       },
     ],
     tests: [test('transition-conformance')],
@@ -556,8 +556,9 @@ export default [
     edits: [
       {
         file: './support/generateVariantTransitions.ts',
-        find: "const targets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'tag', 'seen', 'n']",
-        replace: "const targets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'seen', 'n']",
+        find: "const fieldTargets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'tag', 'seen', 'n']",
+        replace:
+          "const fieldTargets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'seen', 'n']",
       },
     ],
     tests: [test('transition-conformance')],

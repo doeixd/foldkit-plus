@@ -43,8 +43,8 @@ export default [
   edit(
     'a transition to its own phase writes the phase anyway',
     phases,
-    'leaving.every(ref => ref === outcome.to)',
-    'false',
+    'leaving.every(ref => ref === outcome.to) && Option.isNone(outcome.with)',
+    'false && Option.isNone(outcome.with)',
   ),
   edit(
     'a write that sets the phase itself is not refused',
@@ -85,8 +85,8 @@ export default [
   edit(
     'a field holding other values than string literals names phases',
     phases,
-    'if (names.length === 0 || names.length !== members.length) {',
-    'if (names.length === 0) {',
+    'if (literals.length > 0 && literals.length === members.length) {',
+    'if (literals.length > 0) {',
   ),
   edit(
     'readers accept the phases of two fields',

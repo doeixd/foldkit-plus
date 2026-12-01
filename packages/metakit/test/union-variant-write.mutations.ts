@@ -69,8 +69,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '    refusals.push(variant.success)\n',
-        replace: '',
+        find: '    refusals.push(variant.success)\n    sets.push(',
+        replace: '    sets.push(',
       },
     ],
     tests: [test],
@@ -102,8 +102,9 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '      if (info === undefined) {\n',
-        replace: '      if (info === undefined) return []\n      if (info === undefined) {\n',
+        find: '      if (info === undefined) {\n        throw new Unsupported(`a write to "${named}"',
+        replace:
+          '      if (info === undefined) return []\n      if (info === undefined) {\n        throw new Unsupported(`a write to "${named}"',
       },
     ],
     tests: [test, sweep],
