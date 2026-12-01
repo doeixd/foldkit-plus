@@ -116,6 +116,10 @@ describe('to and choose with a variant’s fields', () => {
     expect(() => from(phase.Idle).to(phase.Running)).toThrow(
       /enters Running, whose fields it does not give as with/,
     )
+    const extra = { ticks: 0, laps: 1 }
+    expect(() => from(phase.Idle).to(phase.Running, () => ({ with: extra }))).toThrow(
+      /"laps" is not a field of the value "phase" takes/,
+    )
     // @ts-expect-error Idle has no fields to give
     expect(() => from(phase.Running).to(phase.Idle, () => ({ with: {} }))).toThrow(
       /gives with for Idle, which has no fields/,
