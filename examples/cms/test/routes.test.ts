@@ -33,7 +33,8 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // Site 337,277 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // Studio 383,602 bytes after MetaKit W3 steps through 2026-11-29 (the node.ts split, Expr.lit, Rows fold descriptor).
 // Site 337,822 bytes (CI 337,714) after MetaKit's W3 step 5 splits and the #691/#692 fixes (2026-11-29/30).
-const CEILINGS = { studio: 383_900, site: 338_100 }
+// Studio 383,968 bytes in CI at 4436e66d4 (+68 over its last ceiling): the later fixes in modules the shared entry runs (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Site read 338,119 in a local run, +19 over its last ceiling (CI stopped at studio first), for the same fixes. Ceiling: CI's reading plus ~200, rounded up.
+const CEILINGS = { studio: 384_200, site: 338_400 }
 
 /** Strings only the editor's code writes: its form control's kind, its toolbar's keys. */
 const EDITOR = ['RichTextInput', 'FormattingToolbarKeys']

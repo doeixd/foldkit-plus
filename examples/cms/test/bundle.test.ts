@@ -69,7 +69,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +664 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
 // 173,210 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // +323 bytes over the last ceiling: MetaKit W3 steps since 93aeacf0d (2026-11-29: Expr.lit's PlainLiteral descriptor walk, a Rows node's fold descriptor, the node.ts split, one wellFormed/isPlainObject, frozen arms).
-const CEILING = 173_900
+// 173,922 bytes in CI at 4436e66d4 (+22 over the last ceiling): the same later fixes as the other entity pages (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Ceiling: CI's reading plus ~200, rounded up.
+const CEILING = 174_200
 
 clientBudget({
   name: 'cms',

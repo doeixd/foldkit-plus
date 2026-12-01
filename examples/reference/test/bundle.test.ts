@@ -69,7 +69,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +462 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
 // +285 bytes over the last ceiling: MetaKit W3 step 4 and decision 3 (2026-11-28: readiness in its own module, Language.complete).
 // 263,255 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
-const CEILING = 263_300
+// 263,641 bytes in CI at 4436e66d4 (+341 over the last ceiling): the later fixes in modules the page runs (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Ceiling: CI's reading plus ~200, rounded up.
+const CEILING = 263_900
 
 clientBudget({
   name: 'reference',

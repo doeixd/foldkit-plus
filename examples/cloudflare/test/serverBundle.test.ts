@@ -71,7 +71,11 @@ import { record } from '../../../scripts/perf-report.mjs'
 // of a nested write (`sqlStatements`), the cast a literal carries (`sqlLowering`), the `Arr.has`
 // screens (`sqlOperators`) and `sqlShapes`, and remote-drizzle's `render` writing that cast (d97ccc172).
 // Ceiling: CI's reading plus about 300.
-const CEILING = 4_829_200
+// +3,800 bytes on 2026-11-30 (CI read 4,833,015 raw at 4436e66d4): #709's later SQL answers (85ef4ec64 list
+// membership and text equality, 3165218cb literal typing, 3ce95251e updates, conditionals, related sums and
+// float products with the new `sqlPresence` module, d97ccc172 remote-drizzle's cast) and the fixes in
+// `path`, `ops/partial` and `ops/rows` (bcac8a9cc, b5a6bff76, 2b4ba4332). Ceiling: CI's reading plus about 300.
+const CEILING = 4_833_400
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.

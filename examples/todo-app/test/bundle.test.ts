@@ -45,7 +45,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // 177,635 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // 177,713 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
 // 177,804 bytes in CI on 2026-11-30 (+91 over the last reading): the day's MetaKit fixes that ship in the page's `update`, not measured commit by commit (list writes that refuse a literal evaluation will not read, `Transition.lift` reading an absent child as a false guard, the node-path and transition modules those commits split). No module the prover or a test needs reached the page; the build lists none. Ceiling: CI's reading plus ~200, rounded up.
-const CEILING = 178_000
+// 178,062 bytes in CI at 4436e66d4 (+258 over the last ceiling): later fixes in modules the page's `update` runs: a lifted transition carries the Schema its path is read from (bcac8a9cc: `pathRoot`, `path`, `transitionLift`), related rows known in part leave a fold open and an aggregate sum of what its Schema rejects is refused (b5a6bff76, 2b4ba4332: `ops/partial`, `ops/rows`, `ops/partialRows`). The page's build lists no prover, SQL, hashing or test module. Ceiling: CI's reading plus ~200, rounded up.
+const CEILING = 178_300
 
 clientBudget({
   name: 'todo-app',

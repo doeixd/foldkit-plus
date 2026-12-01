@@ -47,7 +47,8 @@ const CEILINGS: ReadonlyArray<readonly [port: string, ceiling: number]> = [
   // the pages without a text field moved by under 20 bytes. Their first chunks hold no mixins-ui module
   // the pages do not draw (none of bundles, choice, configure, calendar, combobox, fileUpload or
   // rowContent). Each ceiling is the reading plus about 0.5%, rounded up to 500.
-  ['auth', 158_500], // 158,428 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader)
+  // auth (158,694), form (154,540) and job-application (193,801) in CI at 4436e66d4: the later fixes in modules entity pages run (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Ceilings: CI's reading plus ~200, rounded up.
+  ['auth', 158_900], // 158,694 bytes (CI 2026-11-30)
   // counter was 115,953 on origin/main (1bbd87d15), 47 under its ceiling; 115,981 here.
   // counter +193 and kanban +171 on 2026-11-18 from themed text selection (90ab7073e), measured in
   // one tree with `defaults.ts` and `theme/oklch.ts` swapped back (115,942 and 137,346): the
@@ -57,8 +58,8 @@ const CEILINGS: ReadonlyArray<readonly [port: string, ceiling: number]> = [
   ['domains', 191_000], // 187,092 bytes
   // form +65 over 148,000 on 2026-11-19 (148,065, down from 153,234 once `expr.ts` stopped
   // pulling `jsonSchema.ts` via `Law`): `Expr.add`/`sub`/`implies`, `in:` and `Entity.transition` (#600).
-  ['form', 154_400], // 154,320 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29)
-  ['job-application', 193_600], // 193,590 bytes after MetaKit W3 B3(b) and K29 (2026-11-28)
+  ['form', 154_800], // 154,540 bytes (CI 2026-11-30)
+  ['job-application', 194_000], // 193,801 bytes (CI 2026-11-30)
   // kanban +350 on 2026-11-22: CI on Linux read 137,650 after Phase 1 (its Surface module and the
   // evaluator modules the gate fixes touched). Ceiling: CI's reading plus 300.
   ['kanban', 137_950], // 137,650 bytes
