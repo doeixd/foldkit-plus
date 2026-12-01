@@ -11,7 +11,7 @@ import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
-import { showNode } from './exprShow.js'
+import { show } from './exprShow.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
 import * as Transition from './transition.js'
@@ -316,7 +316,7 @@ export const phases = <S extends Schema.Top, Name extends string>(
             label: Option.some(
               Option.match(condition, {
                 onNone: () => 'otherwise',
-                onSome: node => `when ${showNode(node)}`,
+                onSome: node => `when ${show(wrap(node))}`,
               }),
             ),
           }

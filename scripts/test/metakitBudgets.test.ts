@@ -109,7 +109,9 @@ const ceilings: Record<string, number> = {
   // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
   // transition its path's root Schema.
   // About 700 more on 2026-12-01 from 697c7dff3 (#712), measured against the entry without it.
-  './machine': 44600,
+  // 47,399 on 2026-12-01 after 651150241 (W5 step 5.2: Machine.phases, from, to, choose and the
+  // diagram, reachability and phase table readers); the entry without them stays under 44,600.
+  './machine': 48900,
   // 28,039 bytes measured on 2026-11-29.
   './inspect': 28900,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
