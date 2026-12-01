@@ -78,11 +78,13 @@ afterAll(() => {
  */
 const ceilings: Record<string, number> = {
   // 51,330 bytes measured on 2026-11-29.
-  '.': 52900,
+  // 53,024 on 2026-12-01: 697c7dff3 refuses a write to a field the held variant lacks (#712).
+  '.': 53300,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
-  './abstract': 47300,
+  // 47,818 on 2026-12-01: 697c7dff3, the variant check and a literal held to its keys (#712).
+  './abstract': 48100,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   './domain': 32600,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
@@ -99,13 +101,15 @@ const ceilings: Record<string, number> = {
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
-  './drizzle': 49000,
+  // 49,312 on 2026-12-01: 697c7dff3's test of a row's variant in an update (#712).
+  './drizzle': 49600,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
   // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
   // transition its path's root Schema.
-  './machine': 43900,
+  // About 700 more on 2026-12-01 from 697c7dff3 (#712), measured against the entry without it.
+  './machine': 44600,
   // 28,039 bytes measured on 2026-11-29.
   './inspect': 28900,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
@@ -124,7 +128,8 @@ const ceilings: Record<string, number> = {
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
-  './policy': 50600,
+  // 51,103 on 2026-12-01: 697c7dff3, the checker's and the solver's tagged unions (#712).
+  './policy': 51400,
   // 30,347 bytes measured on 2026-11-29.
   './operation': 31300,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
@@ -153,14 +158,16 @@ const ceilings: Record<string, number> = {
   // outside review (json_each's columns, lists of lists, the calendar's range).
   // 48,511 later that day: #709's SQL fixes, 85ef4ec64 (list membership, text equality) and
   // 3165218cb, 3ce95251e (typed literals, nullable keys and parents, conditionals, float products).
-  './sql': 49000,
+  // 49,625 on 2026-12-01: 697c7dff3's test of a row's variant and a path's shared union fields (#712).
+  './sql': 49700,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
   // 67,841 later that day: 45e6084a9 checks a write into a union against its members.
   // 68,483 later still: f4a65ea68 fits a null written onto an optional key by whether it is held.
   // 68,975 later still: 1072b688c asks each field of a struct copied whole (`copyFits`).
-  './prove': 69300,
+  // 71,138 on 2026-12-01: 697c7dff3 reads a tagged union as its tag and fields (#712).
+  './prove': 71500,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -176,11 +183,13 @@ const ceilings: Record<string, number> = {
   // 116,169 later still: 1072b688c's struct-copy goals and 64d1e3a87's structCopy shape.
   // About 116,820 on 2026-12-01: "the safe-int-k3 corpus (W4 A4)" adds bundleVectors and
   // slotProblem, about 650 bytes measured against the entry without them.
-  './conformance': 117100,
+  // 119,001 on 2026-12-01: 697c7dff3, the variant check in every reader and row 78's variantField (#712).
+  './conformance': 119100,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.
-  './relation': 15500,
+  // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
+  './relation': 15600,
 }
 
 test('every entry in the package manifest has a ceiling, and no ceiling names a missing entry', () => {
