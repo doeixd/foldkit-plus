@@ -69,10 +69,19 @@ const elementNodes = (
 /** The fields a `patch` sets of an element, each from an expression over it: no other key compiles. */
 export type Patch<Env, E> = { readonly [F in keyof E]?: ExprInput<Env, Path.Read<E[F]>> }
 
-/** What `patch` and `patchWhere` set of each element they change, built over the element. */
-type PatchOf<State, Input, Supplied, E> = (
-  each: Each<NoInfer<E>>,
-) => Patch<TransitionEnv<State, Input, Supplied>, NoInfer<E>>
+/**
+ * What `patch` and `patchWhere` set of each element they change, built over the element. The
+ * callback's return is a `const` parameter `P` bounded by `PatchBound`: typed straight as a
+ * `Patch<…, E>` it is checked while `E` is still being inferred, which widens a literal
+ * (`'B'` to `string`) in a field the element's Schema holds as a literal or a union tag.
+ */
+type PatchOf<E, P> = (each: Each<NoInfer<E>>) => P
+
+/** The bound a patch's return must meet: the element's fields, each as a path reads it. */
+type PatchBound<State, Input, Supplied, E> = Patch<
+  TransitionEnv<State, Input, Supplied>,
+  NoInfer<E>
+>
 
 const write = <State, Input, E, Supplied>(
   list: List<State, Input, Supplied, E>,
@@ -279,21 +288,34 @@ const setOf = (
 }
 
 /** Each element whose key is `value` changed by `set`; every one with it, where two share it. */
-export function patch<State, Input, E, Supplied = NoSupplied>(
+export function patch<
+  State,
+  Input,
+  E,
+  const P extends PatchBound<State, Input, Supplied, E>,
+  Supplied = NoSupplied,
+>(
   list: List<State, Input, Supplied, E>,
   value: KeyValue<State, Input, Supplied, E, 'id' & keyof E>,
-  set: PatchOf<State, Input, Supplied, E>,
+  set: PatchOf<E, P>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
-export function patch<State, Input, E, K extends keyof E & string, Supplied = NoSupplied>(
+export function patch<
+  State,
+  Input,
+  E,
+  K extends keyof E & string,
+  const P extends PatchBound<State, Input, Supplied, E>,
+  Supplied = NoSupplied,
+>(
   list: List<State, Input, Supplied, E>,
   value: KeyValue<State, Input, Supplied, E, K>,
-  set: PatchOf<State, Input, Supplied, E>,
+  set: PatchOf<E, P>,
   options: KeyOption<E, K>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
-export function patch<State, Input, E, Supplied>(
+export function patch<State, Input, E, P extends PatchBound<State, Input, Supplied, E>, Supplied>(
   list: List<State, Input, Supplied, E>,
   value: unknown,
-  set: PatchOf<State, Input, Supplied, E>,
+  set: PatchOf<E, P>,
   options?: AnyKeyOption,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> {
   const key = keyName(list.node, options, 'patch')
@@ -317,10 +339,16 @@ export function patch<State, Input, E, Supplied>(
 }
 
 /** Each element that passes `test` changed by `set`. */
-export const patchWhere = <State, Input, E, Supplied = NoSupplied>(
+export const patchWhere = <
+  State,
+  Input,
+  E,
+  const P extends PatchBound<State, Input, Supplied, E>,
+  Supplied = NoSupplied,
+>(
   list: List<State, Input, Supplied, E>,
   test: Test<State, Input, Supplied, NoInfer<E>>,
-  set: PatchOf<State, Input, Supplied, E>,
+  set: PatchOf<E, P>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const binder = Node.binder()
   const passes = bodyOf(
