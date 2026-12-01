@@ -2,6 +2,8 @@ import { Match, Option } from 'effect'
 import { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 import * as Node from './node.js'
 import type { OperationImplementations } from './operation.js'
+import type { ForeignImplementations } from './ops/eval.js'
+import type { ForeignRewritePolicy } from './ops/lawsForeign.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
 import type { Expr } from './path.js'
 
@@ -34,6 +36,12 @@ export type ReadinessTarget =
       readonly _tag: 'sql'
       readonly dialect: SqlDialect
       readonly lowerings?: ForeignLowerings
+      /**
+       * What `Sql.toUpdate` is given (`ClaimOptions`): for a transition,
+       * `Tooling.explain` asks whether its `UPDATE` lowers as `toUpdate` asks it.
+       */
+      readonly rewritePolicy?: ForeignRewritePolicy
+      readonly implementations?: ForeignImplementations
     }
   | { readonly _tag: 'z3' }
   | ReadinessProfile

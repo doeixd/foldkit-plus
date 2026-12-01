@@ -92,7 +92,8 @@ const ceilings: Record<string, number> = {
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
-  './aggregates/sql': 47200,
+  // 47,280 on 2026-12-01: 7a0351818's total claim read under a policy and its refusal's advice (#717).
+  './aggregates/sql': 47400,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -102,7 +103,8 @@ const ceilings: Record<string, number> = {
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
   // 49,312 on 2026-12-01: 697c7dff3's test of a row's variant in an update (#712).
-  './drizzle': 49600,
+  // 49,831 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
+  './drizzle': 50000,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
@@ -126,7 +128,8 @@ const ceilings: Record<string, number> = {
   // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
   // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
-  './graph/readiness': 44600,
+  // 44,708 on 2026-12-01: 7a0351818's total claim in the SQL lowering it reads (#717).
+  './graph/readiness': 44800,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -153,7 +156,9 @@ const ceilings: Record<string, number> = {
   './temporal': 29400,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
-  './tooling': 45300,
+  // 59,824 on 2026-12-01: the #718 fix, Tooling.explain asks of a transition what Sql.toUpdate asks,
+  // through the same lowering (updateProblem); the index is read by agents and tools, not pages.
+  './tooling': 60000,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -162,7 +167,8 @@ const ceilings: Record<string, number> = {
   // 3165218cb, 3ce95251e (typed literals, nullable keys and parents, conditionals, float products).
   // 49,625 on 2026-12-01: 697c7dff3's test of a row's variant and a path's shared union fields (#712).
   // 49,758 later that day: the #715 fix's test of a row's tag against a tag written alone.
-  './sql': 49800,
+  // 50,091 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
+  './sql': 50300,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -187,7 +193,8 @@ const ceilings: Record<string, number> = {
   // About 116,820 on 2026-12-01: "the safe-int-k3 corpus (W4 A4)" adds bundleVectors and
   // slotProblem, about 650 bytes measured against the entry without them.
   // 119,001 on 2026-12-01: 697c7dff3, the variant check in every reader and row 78's variantField (#712).
-  './conformance': 119100,
+  // 119,387 on 2026-12-01: 7a0351818's total claim in the SQL lowering it checks through (#717).
+  './conformance': 119600,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.

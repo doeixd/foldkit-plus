@@ -18,7 +18,7 @@ export default [
     edits: [
       {
         file: '../src/sqlRender.ts',
-        find: "cast === 'operand' && Number.isInteger(value) ? ['CAST(', ' AS INTEGER)']",
+        find: "Number.isInteger(value) ? ['CAST(', ' AS INTEGER)']",
         replace: "false ? ['CAST(', ' AS INTEGER)']",
       },
     ],

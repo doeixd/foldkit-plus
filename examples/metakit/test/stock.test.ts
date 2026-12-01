@@ -6,12 +6,13 @@
  * What each reader does not support, each asserted by name below:
  *
  * - Evaluation calls `stock.roundUp@1` only with an implementation bound.
- * - SQL calls it only with a lowering for the dialect, and does not write its
- *   result into a column (a foreign call may refuse, which SQL reads as NULL; #717).
+ * - SQL calls it only with a lowering for the dialect, and writes its result
+ *   into a column only where a rewrite policy reads a `total` claim, which
+ *   `roundUp` does not declare (a foreign call may refuse, which SQL reads as NULL).
  * - The checker reads a guard that calls it as an unknown term, without saying so (#720).
  * - The prover leaves a transition that calls it undecided.
- * - The semantic index reports the prover's refusal and a missing lowering,
- *   but not the refused write (#718).
+ * - The semantic index reports the prover's refusal, a missing lowering and
+ *   the refused write, as `Sql.toUpdate` gives it.
  */
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
@@ -241,9 +242,17 @@ describe('stock: what an agent is told', () => {
     expect(byName['Ship']?.input).toMatchObject({ required: ['qty'] })
   })
 
-  it('lists no SQL refusal for a transition whose write SQL refuses (the index reads the guard, not the write; #718)', async () => {
+  it('lists the SQL refusal of a transition whose write SQL refuses, as Sql.toUpdate gives it (#718)', async () => {
     const described = await Effect.runPromise(describeStock)
     const packs = described.transitions.find(t => t.name === 'ReservePacks')
-    expect(packs?.refusedBy['sqlite']).toEqual([])
+    const written = Sql.toUpdate(
+      'items',
+      ReservePacks,
+      { qty: 7 },
+      { dialect: 'sqlite', foreign: stockSql },
+    )
+    expect(packs?.refusedBy['sqlite']).toEqual([
+      Result.isFailure(written) ? written.failure.reason : '',
+    ])
   })
 })

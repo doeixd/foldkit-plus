@@ -242,18 +242,52 @@ export const lowerUpdate = <State, Input, Emit>(
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
 ): Result.Result<LoweredUpdate, SqlUnsupportedError | Refused> => {
-  if (transition.writes.length === 0) {
-    return Result.fail(
-      new SqlUnsupportedError({
-        reason: 'cannot lower a transition with no writes to a SQL UPDATE',
-      }),
-    )
-  }
+  if (transition.writes.length === 0) return Result.fail(noWrites())
   if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
     return Result.fail(new Refused({ why: Why.Input() }))
   }
-  const residual = (node: Node.Node) => residualizeNode(node, { input })
-  const options = { dialect, rowPrefix: stateRow, ...(total === undefined ? {} : { total }) }
+  return lowerStep(transition, node => residualizeNode(node, { input }), {
+    dialect,
+    rowPrefix: stateRow,
+    ...(total === undefined ? {} : { total }),
+  })
+}
+
+const noWrites = () =>
+  new SqlUnsupportedError({ reason: 'cannot lower a transition with no writes to a SQL UPDATE' })
+
+/**
+ * Why `lowerUpdate` refuses `transition` for some input, asked by the same
+ * lowering with every path read as a column of its Schema, `input` and
+ * `supplied` included, so the answer holds of every input the Schema takes:
+ * what `Tooling.explain` reports for a SQL target. A missing lowering of a
+ * custom operation is not asked here; readiness asks it of the lowerings it holds.
+ */
+export const updateProblem = <State, Input, Emit, Supplied, InputServices>(
+  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  dialect: SqlDialect,
+  total?: (op: Node.ForeignOp) => boolean,
+): Option.Option<SqlUnsupportedError> => {
+  if (transition.writes.length === 0) return Option.some(noWrites())
+  return Result.match(
+    lowerStep(transition, node => node, {
+      dialect,
+      rowPrefix: wholeEnv,
+      ...(total === undefined ? {} : { total }),
+    }),
+    { onFailure: Option.some, onSuccess: () => Option.none() },
+  )
+}
+
+const lowerStep = <State, Input, Emit, Supplied, InputServices>(
+  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  residual: (node: Node.Node) => Node.Node,
+  options: {
+    readonly dialect: SqlDialect
+    readonly rowPrefix: Path.AnyPath
+    readonly total?: (op: Node.ForeignOp) => boolean
+  },
+): Result.Result<LoweredUpdate, SqlUnsupportedError> => {
   // A step refuses where any value it computes does (`Transition.run`): each write's,
   // each emit's condition, and the fields of an emit whose condition holds.
   const refusals: Array<Sql> = []
