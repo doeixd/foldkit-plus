@@ -1,6 +1,6 @@
 import { Option, Predicate, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { absentForms, type Absent } from '../abstract/fields.js'
+import { absentForms, type Absent } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { isInteger } from '../ops/kind.js'
 import { textChecksOf, type TextChecks } from '../ops/textChecks.js'

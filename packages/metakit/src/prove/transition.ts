@@ -3,6 +3,7 @@ import type { Slice } from '../abstract/check.js'
 import {
   afterWrites,
   checkTransitionGaps,
+  takesAbsence,
   type Unfollowable,
   type Write,
 } from '../abstract/readers.js'
@@ -14,7 +15,6 @@ import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { coalesceOp, isNullOp } from '../ops/null.js'
 import { isInteger, isPortableRead, present } from '../ops/kind.js'
 import { textChecksOf, type TextChecks } from '../ops/textChecks.js'
-import { takesAbsence } from '../abstract/fields.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'

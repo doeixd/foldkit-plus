@@ -45,7 +45,7 @@ export default [
       {
         file: '../src/prove/transition.ts',
         find: "  source.ast === target.ast ||\n  (source.sort === 'text' &&",
-        replace: "  source.ast === target.ast ||\n  (false &&",
+        replace: '  source.ast === target.ast ||\n  (false &&',
       },
     ],
     tests,
