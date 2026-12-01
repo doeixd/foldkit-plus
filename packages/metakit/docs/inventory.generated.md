@@ -713,16 +713,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DualBinary1` | interface |
 | `DualFamilies` | type |
 | `DualTernary0` | interface |
-| `Grammar` | interface |
-| `GrammarSpec` | type |
-| `GrammarViolationError` | class |
 | `LanguageCaseReport` | interface |
 | `LanguageTestCase` | interface |
 | `LanguageTestReport` | interface |
-| `Staged` | interface |
 | `dual` | function |
 | `dualLanguage` | const |
-| `grammar` | const |
 | `testCase` | const |
 | `testLanguage` | const |
 

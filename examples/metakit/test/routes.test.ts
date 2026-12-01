@@ -13,7 +13,6 @@
 import { Expr, Path, Str } from '@doeixd/metakit'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Conformance from '@doeixd/metakit/conformance'
-import * as Syntax from '@doeixd/metakit/syntax'
 import { generator } from '@doeixd/metakit/temporal'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -445,31 +444,5 @@ describe('what the language shares with MetaKit, and what it could not', () => {
     const report = Conformance.checkOperation(escape, js)
     expect(report.failures).toEqual([])
     expect(report.discharges).toEqual([])
-  })
-
-  it('grammar validates the order of path kinds and reports where it broke', () => {
-    const shape = Syntax.grammar('Start', {
-      Start: { literal: 'Literal' },
-      Literal: { literal: 'Literal', param: 'Param' },
-      Param: { literal: 'Literal', param: 'Param' },
-    })
-    expect(Result.isSuccess(shape.validate(['literal', 'param', 'param']))).toBe(true)
-    const broken = shape.validate(['param'])
-    expect(Result.isFailure(broken) && broken.failure.allowed).toEqual(['literal'])
-  })
-
-  it('grammar builds in type-state, but a path read from data loses the state', () => {
-    const shape = Syntax.grammar('Start', {
-      Start: { literal: 'Literal' },
-      Literal: { literal: 'Literal', param: 'Param' },
-      Param: { literal: 'Literal', param: 'Param' },
-    })
-    const start = shape.start<ReadonlyArray<string>>([])
-    const one = shape.step(start, 'literal', ctx => [...ctx, 'users'])
-    const two = shape.step(one, 'param', ctx => [...ctx, ':id'])
-    expect(two.context).toEqual(['users', ':id'])
-    expect(two.steps).toEqual(['literal', 'param'])
-    // @ts-expect-error a path does not begin with a parameter: the state refuses it
-    expect(() => shape.step(start, 'param', ctx => ctx)).toThrow(/not allowed in state "Start"/)
   })
 })

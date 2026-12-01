@@ -713,7 +713,7 @@ Both were checked to exist on this machine (`agy` 1.5.18, `codex-cli` 0.160.0) a
 2. **Decide each overlap in §5.** Recommendations, to be confirmed by the inventory:
    - **`Fn` and `Operation.derived` become one path.** A derived operation should accept a function with contracts, and carry them (this also fixes the root of T1). Identity without contracts, or contracts without identity, is the wrong pair of choices.
    - **`Language` stays, as an optional convenience**, if after T6 and T11 it earns its exhaustive-implementation check; `Operation.implementations` and `Language.implement` must not both be the way to build a table.
-   - **`syntax.grammar` leaves MetaKit** unless W5's non-expression language uses it. Two consumers, or it goes.
+   - **`syntax.grammar` left MetaKit** (row 4, W5 step 2; removed 2026-12-01, #723).
    - **`Language.readiness` becomes a pure function** (rule 11) and gains the profile target (W4).
 3. **Align sibling signatures** (T14) by rule 11. *Done 2026-11-29:* `nulls` and `returns` by row 2, `compose`, `readiness` and `grammar.validate` in `1da7e30da`, `c48e75062` and `a058af514`; the call shapes of an operation and a function stay as they are, by row 53.
 4. **Make entry closures match their comments** (P7). `/graph` must not reach SQL lowering: `/graph/readiness` is already its own entry, so stop re-exporting it from `/graph`. `/language` must not reach SQL lowering or `temporal` unless `.sql(...)` or obligations are used: move those behind their own imports. Add a build test per entry asserting what its closure excludes, as `scripts/test/publishedBuild.test.ts` already does for a page.
@@ -731,7 +731,7 @@ Both were checked to exist on this machine (`agy` 1.5.18, `codex-cli` 0.160.0) a
    3. **Row 58's independent slots and the survey's mechanical ones, now**: `Temporal`'s `after` and `protocol`, `Tooling`'s `dependsOn`, `Graph.modelPath` and `rowPath`'s segments, `Language.restrict` (a record of the language's own members, row 59), `checkOpSoundness`, the Drizzle columns.
    4. **Row 57 after B5 has built row 51 and judged the ways**: `Transition.remove` and `patch` may become helpers over `removeWhere` and `patchWhere` there (row 51), and `Machine.each` builds the same terms, so the key parameter is changed once, on the constructors that remain. `Relation` and `Sql.toUpdate` go in the same piece, so the selector type lands once.
    5. **After B5's fold descriptor (row 30)**: `checkFoldProperties.fold` takes the descriptor; `FoldProperties.from` stays an id (row 59).
-   6. **After row 4 (W5 step 2)**: `Grammar`'s state and action references, if `syntax.grammar` stays.
+   6. **After row 4 (W5 step 2)**: gone with `syntax.grammar` (#723).
    7. **Last**: a second sweep of the entries the first audit listed no slot for (`/abstract`, `/aggregates`, `/aggregates/sql`, `/fn`, `/inspect`, `/graph/match`, `/graph/prune`, `/language/sql`, `/operation`, `/store`, `/store/check`), then the inventory's section is rewritten to the slots that remain, each with its reason, and its count restated. Row 59 has decided three of that sweep's candidates already (`Requirement.rule`, `/graph/match`'s segment lists, the SQL `column` callback): they stay.
 
 10. **Declaration emit for composed languages** (`#645` acceptance 4, the `#640` class): a consumer project that imports a composed and a restricted `Language`, a derived operation and a `Fn` from another module under `emitDeclarationOnly`, with positive and negative type tests, kept beside `examples/metakit/test/exportExprRules.ts`. Includes T18's inline `Fn.make` case.
@@ -772,7 +772,7 @@ Breaking changes are acceptable here (the package is 0.x and unpublished), each 
 | Criterion | State | Evidence |
 |---|---|---|
 | Step 1, the inventory | met | `packages/metakit/docs/inventory.md`; `pnpm inventory:check` runs in CI (`ci.yml:91`) |
-| Steps 2 and 3, overlaps and sibling signatures | met | Rows 2, 3 and 53. `syntax.grammar` (row 4) is W5 step 2's to decide by use, and step 9's piece 6 goes with it: neither holds W3 open, since W5 needs W3 |
+| Steps 2 and 3, overlaps and sibling signatures | met | Rows 2, 3 and 53. `syntax.grammar` (row 4) left after W5 step 2 (removed 2026-12-01, #723), and step 9's piece 6 went with it: neither held W3 open, since W5 needs W3 |
 | Step 4, entry closures | met | `test/entry-closures.test.ts` |
 | Step 5, file sizes | met | No file under `src` passes 20,000 characters (counted today); the last splits are `6b0eb7a14`, `66a2cfd40`, `6a3fced0e`, `7dbab48c8` and `71ff6ad15` |
 | Step 6, process-wide state | met | No module writes to `globalThis`; each `Symbol.for` key says why on its line (`9f587c571`); rows 44 and 45, with `test/prove-copies.test.ts` |

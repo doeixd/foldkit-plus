@@ -1,5 +1,4 @@
 import { Data, Match, Result, Schema, Struct } from 'effect'
-import * as Syntax from '@doeixd/metakit/syntax'
 
 /** What a URL holds is text, so a parameter's Schema decodes from a string. */
 export type Wire = Schema.Codec<unknown, string>
@@ -74,20 +73,8 @@ export interface Route<S extends Schema.Codec<unknown, unknown> = Schema.Codec<u
   readonly many: ReadonlyArray<string>
 }
 
-// The one rule of a path's shape: a parameter cannot come first, so no route swallows every URL.
-const shape = Syntax.grammar('Start', {
-  Start: { literal: 'Literal' },
-  Literal: { literal: 'Literal', param: 'Param' },
-  Param: { literal: 'Literal', param: 'Param' },
-})
-
 const unwritable = (text: string) => text === '' || text === '.' || text === '..'
 
-const kindOf = (segment: Segment): 'literal' | 'param' =>
-  Match.valueTags(segment, {
-    Literal: () => 'literal' as const,
-    Param: () => 'param' as const,
-  })
 const fixedTexts = (segments: ReadonlyArray<Segment>) =>
   segments.filter(Segment.$is('Literal')).map(s => s.text)
 const paramKeys = (segments: ReadonlyArray<Segment>) =>
@@ -128,13 +115,9 @@ export const make = <
         `a fixed segment is not empty, "." or "..", and holds no "/" (${JSON.stringify(text)})`,
       )
   }
-  const shaped = shape.validate(segments.map(kindOf))
-  if (Result.isFailure(shaped)) {
-    const why = shaped.failure
-    refuse(
-      `a ${why.transition} segment at position ${why.stepIndex} is not allowed here; it takes ${why.allowed.join(' or ')}`,
-    )
-  }
+  // A parameter cannot come first, so no route swallows every URL.
+  if (segments[0] !== undefined && Segment.$is('Param')(segments[0]))
+    refuse('a param segment at position 0 is not allowed here; it takes literal')
   const written = paramKeys(segments)
   for (const key of names) {
     if (written.filter(k => k === key).length !== 1)

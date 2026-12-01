@@ -1,4 +1,4 @@
-import { Effect, pipe, Result, Schema } from 'effect'
+import { Effect, pipe, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Expr, Num, Ord } from '../src/index.js'
 import * as Language from '../src/language.js'
@@ -53,17 +53,6 @@ const pricingSql = OperationSql.lowerings(
   }),
 )
 
-// ---------------------------------------------------------------------------
-// Independent DSL #2: Staged Query builder grammar
-// ---------------------------------------------------------------------------
-
-const QueryGrammar = Syntax.grammar('Initial', {
-  Initial: { from: 'Source' },
-  Source: { where: 'Source', select: 'Selected' },
-  Selected: { orderBy: 'Selected', limit: 'Selected', build: 'Complete' },
-  Complete: {},
-} as const)
-
 describe('metakit/syntax (#647 P0/P1)', () => {
   it('dual preserves operand order for non-commutative ops with explicit self: 0 and self: 1', () => {
     const Cart = Schema.Struct({ subtotal: Schema.Int, bps: Schema.Int })
@@ -107,48 +96,6 @@ describe('metakit/syntax (#647 P0/P1)', () => {
       pricing: { then: ApplyDiscount },
     })
     expect(() => Syntax.dualLanguage(BadLang)).toThrow(/reserved operation name/)
-  })
-
-  it('grammar applies typed steps and validates dynamic sequences synchronously', () => {
-    const s0 = QueryGrammar.start({ table: '' as string, filters: 0, limit: 0 })
-    const s1 = QueryGrammar.step(s0, 'from', ctx => ({ ...ctx, table: 'products' }))
-    const s2 = QueryGrammar.step(s1, 'where', ctx => ({ ...ctx, filters: ctx.filters + 1 }))
-    const s3 = QueryGrammar.step(s2, 'select', ctx => ctx)
-    const s4 = QueryGrammar.step(s3, 'limit', ctx => ({ ...ctx, limit: 10 }))
-    const done = QueryGrammar.step(s4, 'build', ctx => ctx)
-
-    expect(done.state).toBe('Complete')
-    expect(done.context).toEqual({ table: 'products', filters: 1, limit: 10 })
-    expect(done.steps).toEqual(['from', 'where', 'select', 'limit', 'build'])
-
-    expect(QueryGrammar.validate(done.steps, ['Complete'])).toEqual(Result.succeed('Complete'))
-    expect(QueryGrammar.validate([])).toEqual(Result.succeed('Initial'))
-    expect(QueryGrammar.validate(['from', 'limit'])).toMatchObject({
-      failure: {
-        _tag: 'GrammarViolationError',
-        stepIndex: 1,
-        state: 'Source',
-        transition: 'limit',
-        allowed: ['select', 'where'],
-      },
-    })
-    expect(QueryGrammar.validate(['from', 'select'], ['Complete'])).toMatchObject({
-      failure: {
-        _tag: 'GrammarViolationError',
-        stepIndex: 2,
-        state: 'Selected',
-        transition: '<end>',
-        allowed: ['Complete'],
-      },
-    })
-  })
-
-  it('grammar.step throws for a disallowed transition in an unchecked call', () => {
-    const initial = QueryGrammar.start(0)
-    expect(() => {
-      // @ts-expect-error limit cannot be used in the initial state
-      QueryGrammar.step(initial, 'limit', context => context + 1)
-    }).toThrow('transition "limit" is not allowed in state "Initial"')
   })
 
   it('testLanguage runs shared artifact round-trip, fingerprint, differential JS, and readiness checks', async () => {
@@ -202,7 +149,7 @@ describe('metakit/syntax (#647 P0/P1)', () => {
     expect(report.cases[0]?.sqlReady).toEqual({ postgres: true, sqlite: true })
   })
 
-  it('testLanguage handles refusal samples cleanly and grammar validates target states at definition time', async () => {
+  it('testLanguage handles refusal samples cleanly', async () => {
     const Cart = Schema.Struct({ subtotal: Schema.Int, bps: Schema.Int })
     const report = await Effect.runPromise(
       Syntax.testLanguage({
@@ -224,11 +171,5 @@ describe('metakit/syntax (#647 P0/P1)', () => {
     )
     expect(report.passed).toBe(true)
     expect(report.failures).toEqual([])
-
-    expect(() =>
-      Syntax.grammar('Start', {
-        Start: { go: 'MissingState' },
-      } as never),
-    ).toThrow(/unknown state "MissingState"/)
   })
 })
