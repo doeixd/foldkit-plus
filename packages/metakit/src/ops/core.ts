@@ -59,9 +59,16 @@ export const wrap = <Env, A>(node: Node.Node): Expr<Env, A> =>
 export const isExpr = (value: unknown): value is Expr<never, unknown> =>
   typeof value === 'object' && value !== null && ExprTypeId in value
 
-/** A value outside MetaKit's value domain, which no reader can hold: a bigint, a symbol, a function, an `undefined` inside an array or object, or an object that is neither a plain array nor plain (a `Date`, a `Map`, a class instance, an `Array` subclass), at any depth. */
+/** A value outside MetaKit's value domain, which no reader can hold: `undefined`, a bigint, a symbol, a function, or an object that is neither a plain array nor plain (a `Date`, a `Map`, a class instance, an `Array` subclass), at any depth. */
 const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set()): boolean => {
-  if (typeof value === 'bigint' || typeof value === 'symbol' || typeof value === 'function') {
+  // `undefined` has no wire form (JSON drops it from an object and writes null in an array),
+  // and readers disagree on it: evaluation takes it as present, residualize as null (#722).
+  if (
+    value === undefined ||
+    typeof value === 'bigint' ||
+    typeof value === 'symbol' ||
+    typeof value === 'function'
+  ) {
     return true
   }
   if (typeof value !== 'object' || value === null) return false
@@ -83,8 +90,6 @@ const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set(
     if (isArray && key === 'length') return false
     if (typeof key === 'symbol') return true
     const descriptor = Object.getOwnPropertyDescriptor(value, key)!
-    // An undefined inside is no plain value: JSON drops it from an object and writes it as null in an array.
-    if ('value' in descriptor && descriptor.value === undefined) return true
     return !('value' in descriptor) || outsideDomain(descriptor.value, inside)
   })
 }

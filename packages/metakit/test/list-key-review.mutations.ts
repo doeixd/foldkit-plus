@@ -54,7 +54,7 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: "if ('value' in descriptor && descriptor.value === undefined) return true",
+        find: '    value === undefined ||\n',
         replace: '',
       },
     ],
