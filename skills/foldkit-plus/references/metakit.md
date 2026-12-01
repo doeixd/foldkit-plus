@@ -63,8 +63,41 @@ void analysis
 void proof
 ```
 
+## Write the rule in MetaKit, not around it
+
+A rule written as MetaKit terms is read by evaluation, the checkers, SQL and the description. A rule written as TypeScript around MetaKit (a loop over a list, an index into it, one expression generated per element) is read by evaluation only; every other reader sees unrelated terms, not the rule. If no operator says what the rule needs, that is a missing operator: file an issue and leave the rule unwritten.
+
+Fold a list with `Arr.any`, `every`, `count`, `sum`, `min`, `max`, `find` and `keep`. A constant list goes in through `Expr.lit`, and each element is read as a record:
+
+```ts
+import { Schema } from 'effect'
+import { Arr, Expr, Num, Path } from '@doeixd/metakit'
+
+const Slot = Schema.Struct({ hour: Schema.Int })
+const $ = Path.from(Slot)
+
+const open = [
+  { from: 9, to: 12 },
+  { from: 14, to: 17 },
+]
+
+const inOpenHours = Arr.any(Expr.lit(open), w =>
+  Expr.all(Num.gte($.hour, w.from), Num.lt($.hour, w.to)),
+)
+
+Expr.eval(inOpenHours, { hour: 10 }) // true
+Expr.eval(inOpenHours, { hour: 13 }) // false
+```
+
+`inOpenHours` is one term over the two windows, so a reader that takes the term takes the rule.
+
+- **Lists and tuples.** `Schema.Array(S)` is any length of one element type; `Schema.Tuple([A, B])` is a fixed length with a type for each position. Effect makes both one kind of Schema, so MetaKit reads both through `Arr`. A position of a tuple read inside a fold (`r[0]`) does not compile yet: hold a constant list of records, as above.
+- **Records.** The state is an Effect `Schema.Struct`; Effect owns its shape and MetaKit adds the operations. Write a struct or a tagged-union variant whole with `Transition.replace` (or `with` from `Machine.phases`), and branch on a tagged union with `Expr.matchTags`. Name a reusable rule with `Fn.make` or `Operation.derived`.
+- **A computed index.** Reading or writing a list at an index an expression names (`state.board[input.cell]`) has no operator yet. Indexing a path with an expression is a type error on a typed path.
+
 ## Mistakes to avoid
 
+- **Writing a rule in TypeScript around MetaKit.** A host-side loop, an index into a list or a record, or code that generates one expression per element hides the rule from every reader but evaluation. Write it as MetaKit terms (the folds above, `Transition.replace`, `Expr.matchTags`, `Fn.make`, `Operation.derived`); where no operator says it, file an issue instead of working around it. Do not index a path with an expression (`state.board[input.cell]`) and do not read a tuple's position inside a fold: neither compiles on a typed path, and a cast that makes the index compile reads null, not the element.
 - **Wrapping `Money.make('USD')` with `.schema`.** `Money.make('USD')` is already a `Schema.Codec<MoneyValue<'USD', 2>, number>`. Only `CalendarDay.schema`, `Text.schema` and `OrderedEnum.make(...).schema` expose `.schema`.
 - **Using `Num.sub` to assign back to a `Money` field.** `Num.sub` returns `Expr<Env, number>`, which drops the currency brand. Use `Money.add` / `Money.sub` so `Transition.set(state.balance, ...)` keeps currency and scale safety.
 - **Comparing domain brand symbols across copies of MetaKit.** `CalendarDayBrand`, `DecimalScaleBrand`, and `MoneyBrand` belong to the copy that exports them. To pass a value across copies, decode the integer with `Schema.decodeUnknownSync` using the receiver's domain Schema and the original currency and scale where applicable.
