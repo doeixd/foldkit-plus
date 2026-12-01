@@ -1,5 +1,6 @@
 import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Time } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
+import * as Relation from '@doeixd/metakit/relation'
 import { Option, Schema } from 'effect'
 import { shapes, type Shape } from './shapes.js'
 
@@ -30,6 +31,12 @@ const Fixture = Schema.Struct({
   maybe: Schema.NullOr(Schema.Boolean),
   // A list of records, which reader agreement's partial environment holds in part.
   points: Schema.Array(Schema.Struct({ n: Schema.Int, m: Schema.optionalKey(Schema.Int) })),
+  // A row holding the rows related to it, which the partial environment holds in part.
+  owner: Schema.Struct({ id: Schema.Int }),
+})
+/** The rows pointing at `owner`, held under it. */
+export const Follows = Relation.make('follows', Schema.Struct({ n: Schema.Int }), {
+  cardinality: 'many',
 })
 export type Env = typeof Fixture.Type
 type Numeric = Expr.Expr<Env, number | null>
@@ -60,6 +67,10 @@ const grids: ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>> = shapes.listOf
 const nulElements: ReadonlyArray<string> = shapes.nullContainer.elements
 const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
 const pointLists: ReadonlyArray<Env['points']> = shapes.partialList.values
+const related: ReadonlyArray<{
+  readonly rows: ReadonlyArray<{ readonly n: number }>
+  readonly whole: boolean
+}> = shapes.partialRelated.values
 
 // Mulberry32, as in sql-parity.test.ts.
 const seeded = (seed: number) => () => {
@@ -73,6 +84,11 @@ const seeded = (seed: number) => () => {
 export const generate = (seed: number, count: number): ReadonlyArray<Generated> => {
   const random = seeded(seed)
   const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+
+  const owner = (): Env['owner'] => {
+    const { rows, whole } = pick(related)
+    return Relation.withRows({ id: pick(integers) }, Follows, rows, { whole })
+  }
 
   const environment = (): Env => ({
     int: pick(integers),
@@ -96,6 +112,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
     tags: pick([null, [], ['a']]),
     maybe: pick([null, true, false]),
     points: pick(pointLists),
+    owner: owner(),
   })
 
   // The environment and the shapes read of it, for the expression being drawn.
@@ -174,6 +191,10 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
         mark(shapes.nullContainer, env.nums === null)
         return Arr.count(Sets.include($.nums, Num.div(1, child(), { rounding: 'floor' })))
       },
+      () => {
+        mark(shapes.partialRelated)
+        return Relation.count($.owner, Follows)
+      },
     ])()
   }
 
@@ -229,6 +250,11 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
             () => {
               mark(shapes.partialList, env.points.length > 0)
               return Arr.any($.points, point => Ord.lt(point.n, numeric(depth - 2)))
+            },
+            () => {
+              mark(shapes.partialRelated)
+              // A body over related rows reads no other row (`Relation.any`), so not `numeric`.
+              return Relation.any($.owner, Follows, follow => Ord.lt(follow.n, $.int))
             },
           ]
         : []),

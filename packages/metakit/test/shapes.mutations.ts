@@ -501,4 +501,43 @@ export default [
     ],
     tests: [test('transition-conformance')],
   },
+  {
+    name: 'reader agreement reads no related rows known in part',
+    edits: [
+      {
+        file: './support/generate.ts',
+        find: '        mark(shapes.partialRelated)\n        return Relation.count($.owner, Follows)',
+        replace: '        return Arr.count($.items)',
+      },
+      {
+        file: './support/generate.ts',
+        find: '              mark(shapes.partialRelated)\n',
+        replace: '',
+      },
+    ],
+    tests: [test('reader-agreement')],
+  },
+  // Found by the outside review of row 79: `{ "<follows": { whole: true } }` folded to a refusal.
+  {
+    name: 'a related-rows record known in part is read as held (the reader agreement sweep)',
+    edits: [
+      {
+        file: '../src/ops/rows.ts',
+        find: "      if (inPart && isRecord(slot) && (slot['rows'] === undefined || slot['whole'] === undefined))",
+        replace: '      if (false)',
+      },
+    ],
+    tests: [test('reader-agreement')],
+  },
+  {
+    name: 'a row counts as whole whatever related rows it holds (the reader agreement sweep)',
+    edits: [
+      {
+        file: '../src/ops/partial.ts',
+        find: '  if (!relatedWhole(value)) return false\n',
+        replace: '',
+      },
+    ],
+    tests: [test('reader-agreement')],
+  },
 ]
