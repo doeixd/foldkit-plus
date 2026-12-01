@@ -54,7 +54,10 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +500 bytes on 2026-11-30: CI and a local build both read 237,102 (+102 over 237,000), from the MetaKit
 // commits since 2026-11-28 that reach a page evaluating (the Money/Id Schema-first signatures, Machine start,
 // the SQL conformance fixes). Ceiling: the reading plus about 400.
-const CEILING = 237_500
+// +300 bytes on 2026-12-01: CI read 237,517 at 877078997 (+17), the day's MetaKit work on a page that
+// evaluates (union variant writes 697c7dff3/f2d138224, phases' machineStart 50cf591ca). Ceiling: the
+// reading plus about 300.
+const CEILING = 237_800
 
 clientBudget({
   name: 'auth',

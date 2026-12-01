@@ -111,7 +111,9 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // 3,410,340 bytes raw after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
 // 3,415,202 bytes raw after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // +7,000 bytes over the last ceiling on 2026-12-01 (CI read 3,422,415 raw at a4d12d0c7): the days since 2026-11-28 of MetaKit work in the Worker, among it union variant writes (697c7dff3, f2d138224: `variantWrite`, `transitionRun`, `sqlStatements`); not measured module by module. Ceiling: CI's reading plus ~600, rounded up.
-const CEILING = 3_423_000
+// +500 bytes on 2026-12-01 (CI read 3,423,420 raw at 877078997): the SQL fixes of #716-#721 in the Worker
+// (44afd47e0, 7a0351818, 69cfed113); not measured module by module. Ceiling: CI's reading plus ~100.
+const CEILING = 3_423_500
 
 test('the Worker bundle is at most the budgeted size', async () => {
   const report = await measureServer(resolve(import.meta.dirname, '..'))
