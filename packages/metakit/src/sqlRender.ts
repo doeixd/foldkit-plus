@@ -131,42 +131,31 @@ export const columnNames = (
 }
 
 const SAFE = String(Number.MAX_SAFE_INTEGER)
-const LARGEST = String(Number.MAX_VALUE)
 
 /**
  * A related sum as evaluation gives it (`total` in `ops/folds.ts`), over the
  * values of a derived table's column `"v"`: where every value is a safe
- * integer, their exact total, null past ±(2^53−1); otherwise their floating
- * point total, null where it is not finite. Null is how SQL writes the refusal.
+ * integer, their exact total, null past ±(2^53−1). The lowering refuses a sum
+ * of a value that may hold a fraction, whose total depends on the order of the
+ * rows; a value that is not a safe integer here breaks its Schema, and its
+ * total is null too, as no order is kept to add it in. Null is how SQL writes
+ * the refusal.
  *
  * - `wholes`: every value is a safe integer (true over none).
  * - `exact`: the exact total of those integers, null past the safe range.
- * - `past`: on SQLite, its floating point total, null where it is not finite;
- *   on Postgres, which raises where a `double precision` sum overflows, a test
- *   that the positive values alone, and the negative alone, stay within the
- *   largest double (summed scaled by 2^-64, exact for a power of two), so no
- *   partial sum can pass it. A sum that fails it is null, also where the order
- *   of the rows would have brought it back: SQL keeps no order to sum them in.
  */
 const sumParts = (() => {
   const exactOf = (whole: string): string =>
     `(CASE WHEN COALESCE(SUM(${whole}), 0) BETWEEN -${SAFE} AND ${SAFE} THEN COALESCE(SUM(${whole}), 0) END)`
   const f = 'CAST("v" AS DOUBLE PRECISION)'
-  const scale = `CAST('${2 ** 64}' AS DOUBLE PRECISION)`
-  const within = `CAST('${Number.MAX_VALUE / 2 ** 64}' AS DOUBLE PRECISION)`
-  const side = (sign: '>' | '<') =>
-    `COALESCE(SUM(CASE WHEN ${f} ${sign} 0 THEN ABS(${f}) / ${scale} END), 0) <= ${within}`
   return {
     postgres: {
       wholes: `COALESCE(SUM(CASE WHEN ${f} <> trunc(${f}) OR ${f} NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 0 END), 0) = 0`,
       exact: exactOf(`CASE WHEN ${f} BETWEEN -${SAFE} AND ${SAFE} THEN CAST(${f} AS BIGINT) END`),
-      // NaN is above every number on Postgres, so it counts as positive and fails the test.
-      past: `${side('>')} AND ${side('<')}`,
     },
     sqlite: {
       wholes: `COALESCE(SUM(CASE WHEN "v" <> CAST("v" AS INTEGER) OR "v" NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 0 END), 0) = 0`,
       exact: exactOf(`CASE WHEN "v" BETWEEN -${SAFE} AND ${SAFE} THEN CAST("v" AS INTEGER) END`),
-      past: `(CASE WHEN SUM("v") BETWEEN -${LARGEST} AND ${LARGEST} THEN SUM("v") END)`,
     },
   } as const
 })()
@@ -192,8 +181,8 @@ const finite = (() => {
  * `from` is their table, `matches` says a row points at the row asked of,
  * and an element passes only where `where` is true. Over none that passes,
  * `count` and `sum` are 0, `min` and `max` null, `any` false and `every` true.
- * A sum is held to the safe range and to finite values as evaluation holds
- * it, and `min` and `max` to finite values.
+ * A sum is held to safe integers and the safe range as evaluation holds it,
+ * and `min` and `max` to finite values.
  */
 export const relatedSubquery = <S>(
   fold: RelatedFold,
@@ -256,16 +245,9 @@ export const relatedSubquery = <S>(
       return ofValue(value => {
         // Each value once, under "v", so SQLite's `?` binds in the order the text names it.
         const values = select('', [value], ' AS "v"')
-        const { wholes, exact, past } = sumParts[parts.dialect]
-        const otherwise =
-          parts.dialect === 'postgres'
-            ? // Summed only where no partial sum can pass the largest double, at which Postgres raises.
-              [text(` WHEN ${past} THEN `), select('SUM(', [value], ')'), text(' END')]
-            : [text(` ELSE ${past} END`)]
+        const { wholes, exact } = sumParts[parts.dialect]
         return join([
-          text(`(SELECT CASE WHEN ${wholes} THEN ${exact}`),
-          ...otherwise,
-          text(' FROM '),
+          text(`(SELECT CASE WHEN ${wholes} THEN ${exact} END FROM `),
           values,
           text(' AS "__sum")'),
         ])

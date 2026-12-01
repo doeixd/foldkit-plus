@@ -22,8 +22,8 @@ export default [
   ),
   mutation(
     'the guard is dropped for a Finite term in num.add, num.sub and num.mul',
-    '          : clampSafe(\n              ctx.dialect,\n              q`(${safeOperand(ctx.dialect, left, l)} ${operator} ${safeOperand(ctx.dialect, right, r)})`,\n            ),',
-    '          : q`(${safeOperand(ctx.dialect, left, l)} ${operator} ${safeOperand(ctx.dialect, right, r)})`,',
+    'result => clampSafe(ctx.dialect, result),',
+    'result => result,',
   ),
   mutation(
     'fractional terms are routed through the integer bigint path',

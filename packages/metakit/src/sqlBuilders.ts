@@ -1,7 +1,7 @@
 /** SQL built from lowered operands: operator forms, the safe-integer clamp, refusal screens and comparisons. */
 import { Option, Result } from 'effect'
 import { addOp, mulOp, subOp } from './ops/arith.js'
-import { isIntegerLiteral } from './ops/integerTerm.js'
+import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { EARLIEST_DAY, LATEST_DAY } from './ops/time.js'
 import { LEFT, type Chunk } from './sqlMulScaled.js'
 import * as Node from './node.js'
@@ -158,6 +158,108 @@ export const wideArithmetic = (
 
 const arithmetic = { '+': addOp, '-': subOp, '*': mulOp } as const
 
+const float = (value: number): string => `CAST('${value}' AS double precision)`
+
+/**
+ * `l * r` over doubles on Postgres, which raises "underflow" where a product of
+ * two operands that are not zero rounds to zero; evaluation gives 0. The operands
+ * are written once, into a derived table. A product of an operand of at least 1,
+ * or of two of at least 2^-537, is at least the smallest subnormal and is formed
+ * as it is. Otherwise both are below 1, and scaled by 2^537 they are exact and
+ * their product `s` neither underflows nor overflows: the product rounds to zero
+ * where `s` is at most 1/2 (2^-1075, the tie that rounds to the even zero, scaled
+ * by 2^1074), and where `s` rounds to 1/2 itself Dekker's exact product (each
+ * operand split at 27 bits) tells which side the exact `s` is on. Postgres folds
+ * a constant in a branch whose condition is not, so a scaling that could
+ * overflow sits under a `CASE` whose condition is the operand's own.
+ */
+const postgresProduct = (l: Sql, r: Sql): Sql => {
+  const split = (x: string): readonly [high: string, low: string] => {
+    const high = `(${float(2 ** 27 + 1)} * ${x} - (${float(2 ** 27 + 1)} * ${x} - ${x}))`
+    return [high, `(${x} - ${high})`]
+  }
+  const [ah, al] = split('"__a"')
+  const [bh, bl] = split('"__b"')
+  const error = `((((${ah} * ${bh} - 0.5) + ${ah} * ${bl}) + ${al} * ${bh}) + ${al} * ${bl})`
+  const tiny = `abs("__l") < 1 AND abs("__r") < 1 AND (abs("__l") < ${float(2 ** -537)} OR abs("__r") < ${float(2 ** -537)})`
+  const scaled = (x: string) =>
+    `(CASE WHEN ${tiny} THEN (CASE WHEN abs(${x}) < 1 THEN abs(${x}) * ${float(2 ** 537)} END) END)`
+  return q`(SELECT CASE WHEN "__a" IS NULL THEN "__l" * "__r" WHEN "__a" * "__b" > 0.5 THEN "__l" * "__r" WHEN "__a" * "__b" < 0.5 THEN 0 WHEN ${error} > 0 THEN "__l" * "__r" ELSE 0 END FROM (SELECT "__l", "__r", ${scaled('"__l"')} AS "__a", ${scaled('"__r"')} AS "__b" FROM (SELECT CAST(${l} AS double precision) AS "__l", CAST(${r} AS double precision) AS "__r") AS "__m") AS "__m")`
+}
+
+const doubles = new Float64Array(1)
+const bits = new BigUint64Array(doubles.buffer)
+/** The double next to a double that is not negative: above it by 1, below by -1. */
+const nextTo = (x: number, by: 1n | -1n): number => {
+  doubles[0] = x
+  bits[0] = bits[0]! + by
+  return doubles[0]
+}
+
+/**
+ * The largest double whose product with `c` rounds to zero: 0 where `|c|` is
+ * above 1/2, as the smallest subnormal times it rounds up to itself. Found in
+ * JavaScript, whose product is evaluation's, from an estimate within an ulp.
+ */
+const zeroBelow = (c: number): number => {
+  const scale = Math.abs(c)
+  let x = 2 ** -1074 / scale / 2
+  while (x > 0 && x * scale !== 0) x = nextTo(x, -1n)
+  while (nextTo(x, 1n) * scale === 0) x = nextTo(x, 1n)
+  return x
+}
+
+/**
+ * `l * r` over doubles on Postgres. A term that is an integer is 0 or at least
+ * 1 in size, so its product with a double that is not zero is not zero, nor is
+ * a literal's above 1/2; a smaller literal has a size below which the product
+ * is zero, written beside it. A product of two terms takes `postgresProduct`.
+ */
+const postgresFloatProduct = (
+  ctx: LoweringContext,
+  [left, l]: readonly [Node.Node, Sql],
+  [right, r]: readonly [Node.Node, Sql],
+): Lowered => {
+  const plain = q`(${l} * ${r})`
+  if (isIntegerTerm(left) || isIntegerTerm(right)) return Result.succeed(plain)
+  const literalOf = (node: Node.Node) =>
+    Node.$is('Lit')(node) && typeof node.value === 'number'
+      ? Option.some(node.value)
+      : Option.none()
+  const factor = Option.orElse(literalOf(left), () => literalOf(right))
+  if (Option.isSome(factor)) {
+    const below = factor.value === 0 ? 0 : zeroBelow(factor.value)
+    const other = Option.isSome(literalOf(left)) ? r : l
+    return Result.succeed(
+      below === 0
+        ? plain
+        : q`(CASE WHEN abs(${other}) <= ${float(below)} THEN 0 ELSE ${plain} END)`,
+    )
+  }
+  return ctx.check === true
+    ? unsupported(
+        'num.mul of two numbers that may hold a fraction, in a CHECK: Postgres raises where the product underflows, and the test for it is a subquery, which a CHECK cannot hold',
+      )
+    : Result.succeed(postgresProduct(l, r))
+}
+
+/**
+ * `+`, `-` or `*` over doubles, a zero written as evaluation writes it: `-0`
+ * is a double's accident, and `-0 + 0` is `0`.
+ */
+const floatArithmetic = (
+  ctx: LoweringContext,
+  operator: '+' | '-' | '*',
+  left: readonly [Node.Node, Sql],
+  right: readonly [Node.Node, Sql],
+): Lowered =>
+  Result.map(
+    operator === '*' && ctx.dialect === 'postgres'
+      ? postgresFloatProduct(ctx, left, right)
+      : Result.succeed(q`(${left[1]} ${operator} ${right[1]})`),
+    result => q`(${result} + 0)`,
+  )
+
 export const writeMulScaled = (chunks: ReadonlyArray<Chunk>, left: Sql, right: Sql): Sql =>
   chunks.flatMap(chunk => (typeof chunk === 'string' ? q`${chunk}` : chunk === LEFT ? left : right))
 
@@ -197,13 +299,20 @@ export const exact =
       })
     }
     return Result.flatMap(noFractionBesideInteger(left, right), () =>
-      both(args, ctx, (l, r) =>
-        ctx.covered
-          ? q`(${l} ${operator} ${r})`
-          : clampSafe(
-              ctx.dialect,
-              q`(${safeOperand(ctx.dialect, left, l)} ${operator} ${safeOperand(ctx.dialect, right, r)})`,
-            ),
+      Result.flatMap(ctx.lower(left), l =>
+        Result.flatMap(ctx.lower(right), r =>
+          ctx.covered
+            ? floatArithmetic(ctx, operator, [left, l], [right, r])
+            : Result.map(
+                floatArithmetic(
+                  ctx,
+                  operator,
+                  [left, safeOperand(ctx.dialect, left, l)],
+                  [right, safeOperand(ctx.dialect, right, r)],
+                ),
+                result => clampSafe(ctx.dialect, result),
+              ),
+        ),
       ),
     )
   }

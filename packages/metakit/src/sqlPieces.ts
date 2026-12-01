@@ -238,6 +238,8 @@ export type SqlLowerer = (args: ReadonlyArray<Node.Node>, ctx: SqlContext) => Lo
 export interface LoweringContext extends SqlContext {
   /** The enclosing CASE already tests this term's refusal. */
   readonly covered?: boolean
+  /** The SQL is a `CHECK`, which holds no subquery. */
+  readonly check?: boolean
   readonly lowerCovered?: SqlContext['lower']
   /** Lower a body of the fold that binds `binder`, its reads of that element as columns of the related row. */
   readonly lowerEach?: (

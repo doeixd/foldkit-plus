@@ -46,8 +46,8 @@ export default [
   ),
   mutation(
     'the Match NUL guard is dropped',
-    "                      q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,\n                      { nul: true, nan: false },",
-    "                      q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,\n                      { nul: false, nan: false },",
+    'guardOperands(ctx.dialect, [[on, rawTarget]], body, { nul: true, nan: false })',
+    'guardOperands(ctx.dialect, [[on, rawTarget]], body, { nul: false, nan: false })',
   ),
   mutation(
     'the numeric order NaN guard is dropped',

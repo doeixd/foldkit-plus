@@ -61,8 +61,9 @@ const pgClamp = (value: string) =>
   `NULLIF(NULLIF(LEAST(GREATEST(${value}, -${PAST_SAFE}), ${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
 const liteClamp = (value: string) =>
   `NULLIF(NULLIF(max(min(${value}, ${PAST_SAFE}), -${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
-const pgSafe = (sum: string) => pgClamp(`(${sum})`)
-const liteSafe = (sum: string) => liteClamp(`(${sum})`)
+// `+ 0` writes a zero as evaluation does: `-0 + 0` is `0` (metakit #709).
+const pgSafe = (sum: string) => pgClamp(`((${sum}) + 0)`)
+const liteSafe = (sum: string) => liteClamp(`((${sum}) + 0)`)
 
 const compile = (
   predicate: Predicate,

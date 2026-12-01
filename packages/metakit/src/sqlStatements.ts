@@ -3,9 +3,10 @@
  * one condition, a predicate as a `WHERE`, and a transition for one input as
  * the columns it sets and its guard.
  */
-import { Option, Result, Schema } from 'effect'
+import { Option, Result, Schema, SchemaAST } from 'effect'
 import * as Expr from './expr.js'
 import type * as Node from './node.js'
+import { present } from './ops/kind.js'
 import { residualizeNode } from './ops/residualize.js'
 import * as Path from './path.js'
 import {
@@ -35,7 +36,12 @@ const text = (sql: string): SqlPiece => SqlPiece.Text({ text: sql })
 export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered => {
   const rules: Array<Sql> = []
   for (const rule of Expr.rulesOf(schema)) {
-    const lowered = lowerNode(rule.expr.node, { dialect, rowPrefix: wholeEnv, observe: 'truth' })
+    const lowered = lowerNode(rule.expr.node, {
+      dialect,
+      rowPrefix: wholeEnv,
+      observe: 'truth',
+      check: true,
+    })
     if (Result.isFailure(lowered)) return lowered
     rules.push(lowered.success)
   }
@@ -70,6 +76,90 @@ export interface LoweredUpdate {
   readonly refused: Sql
 }
 
+const mayHoldNoValue = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isOptional(ast) ||
+  SchemaAST.isNull(ast) ||
+  SchemaAST.isUndefined(ast) ||
+  (SchemaAST.isUnion(ast) && ast.types.some(mayHoldNoValue))
+
+/** The fields of the one struct `ast` is, beside null and absence. */
+const fieldsOf = (
+  ast: SchemaAST.AST,
+): Option.Option<ReadonlyArray<SchemaAST.PropertySignature>> => {
+  const members = present(ast)
+  const [only] = members
+  return members.length === 1 && only !== undefined && SchemaAST.isObjects(only)
+    ? Option.some(only.propertySignatures)
+    : Option.none()
+}
+
+/**
+ * A column of the struct at `at` that holds a value wherever the struct does:
+ * a flattened row keeps no column for the struct itself, so a null struct is
+ * told by such a field being null.
+ */
+const presence = (
+  ast: SchemaAST.AST,
+  at: ReadonlyArray<string>,
+): Option.Option<ReadonlyArray<string>> =>
+  Option.flatMap(fieldsOf(ast), fields => {
+    for (const field of fields) {
+      if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue
+      if (Option.isSome(Path.optionInner(field.type))) continue
+      const segments = [...at, field.name]
+      if (Option.isNone(fieldsOf(field.type))) return Option.some(segments)
+      const inner = presence(field.type, segments)
+      if (Option.isSome(inner)) return inner
+    }
+    return Option.none()
+  })
+
+/**
+ * The SQL true where a parent of `target` holds no value, where `Transition.run`
+ * refuses the write; refused where the Schema does not say how to tell.
+ */
+const parentRefusal = (
+  state: Option.Option<SchemaAST.AST>,
+  target: ReadonlyArray<string>,
+): Lowered => {
+  const operator = `the write of ${Path.format(target)}`
+  const checks: Array<Sql> = []
+  let ast = state
+  for (const [index, name] of target.slice(0, -1).entries()) {
+    const at = target.slice(0, index + 1)
+    ast = Option.flatMap(ast, parent =>
+      Option.flatMap(fieldsOf(parent), fields =>
+        Option.fromUndefinedOr(fields.find(field => field.name === name)?.type),
+      ),
+    )
+    if (Option.isNone(ast)) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `${operator}: the Schema does not say whether "${Path.format(at)}" may hold no value`,
+        }),
+      )
+    }
+    if (Option.isSome(Path.optionInner(ast.value))) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `${operator} is inside the Option at "${Path.format(at)}", which the step refuses`,
+        }),
+      )
+    }
+    if (!mayHoldNoValue(ast.value)) continue
+    const column = presence(ast.value, at)
+    if (Option.isNone(column)) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `${operator}: "${Path.format(at)}" may hold no value, which refuses the step, and no field under it says when it holds no value`,
+        }),
+      )
+    }
+    checks.push([SqlPiece.Column({ segments: column.value }), text(' IS NULL')])
+  }
+  return Result.succeed(joined(checks, ' OR '))
+}
+
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
   refused.length === 0
@@ -102,7 +192,11 @@ export const lowerUpdate = <State, Input, Emit>(
   // each emit's condition, and the fields of an emit whose condition holds.
   const refusals: Array<Sql> = []
   const sets: Array<readonly [ReadonlyArray<string>, Sql]> = []
+  const state = Option.map(transition.stateSchema, schema => schema.ast)
   for (const write of transition.writes) {
+    const parents = parentRefusal(state, write.target)
+    if (Result.isFailure(parents)) return Result.fail(parents.failure)
+    refusals.push(parents.success)
     const kept = lowerKept(
       residual(write.value.node),
       options,

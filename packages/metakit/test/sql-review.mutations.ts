@@ -19,29 +19,7 @@ export default [
     tests: [review, rows],
   },
   {
-    name: 'a related SQLite sum is not held to finite values',
-    edits: [
-      {
-        file: '../src/sqlRender.ts',
-        find: 'past: `(CASE WHEN SUM("v") BETWEEN -${LARGEST} AND ${LARGEST} THEN SUM("v") END)`',
-        replace: 'past: `SUM("v")`',
-      },
-    ],
-    tests: [review, rows],
-  },
-  {
-    name: 'a related Postgres sum is summed where it may overflow',
-    edits: [
-      {
-        file: '../src/sqlRender.ts',
-        find: "past: `${side('>')} AND ${side('<')}`",
-        replace: "past: 'TRUE'",
-      },
-    ],
-    tests: [review, rows],
-  },
-  {
-    name: 'a related sum of whole numbers in a finite column is not summed as integers',
+    name: 'a related sum of safe integers is not summed as integers',
     edits: [
       {
         file: '../src/sqlRender.ts',

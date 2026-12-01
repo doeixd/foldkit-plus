@@ -59,8 +59,8 @@ export default [
   edit(
     'Postgres binds a literal untyped',
     'sqlRender',
-    'onSome: type => `::${type}`',
-    "onSome: () => ''",
+    "onSome: type => ['', `::${type}`] as const,",
+    "onSome: () => ['', ''] as const,",
   ),
   edit(
     'Postgres casts a day to integer before a null month count decides',

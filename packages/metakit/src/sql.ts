@@ -102,7 +102,10 @@ export const toWhere = <Env>(
  * error the database raises. That `NULL` is an answer only where nothing uses
  * it as a value: an aggregate, an `UPDATE` and an operation that handles null
  * itself would, so there the lowering writes the test of refusal beside the
- * value, and refuses a term it cannot write that test for.
+ * value, and refuses a term it cannot write that test for. A SQL value has one
+ * type, so a conditional whose arms are different kinds of value (a number and
+ * text) is refused, and SQL keeps no order of rows, so a related `sum` of a
+ * value that may hold a fraction, whose total depends on that order, is too.
  */
 export const toValue = <Env>(
   expr: Expr.Expr<Env, unknown>,
@@ -141,8 +144,12 @@ const fragment = <Env>(
  * refuse, each row being its own step (a refused one is left as it was, as
  * `Transition.run` leaves it; ask `Transition.run` why). `whereId` narrows it
  * to the row whose key field holds a value (`{ field: state => state.id,
- * value }`), written as the column `column` names for it. An input the
- * transition's input Schema refuses is `Refused`.
+ * value }`, a null value the row whose key is null), written as the column
+ * `column` names for it. A write under a struct that may hold null refuses the
+ * step where it does, told by a field under it that is never null otherwise;
+ * a struct with no such field, or a write inside an `Option`, is
+ * `SqlUnsupportedError`. An input the transition's input Schema refuses is
+ * `Refused`.
  */
 export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
   table: string,
@@ -185,10 +192,12 @@ export const toUpdate = <State, Input, Emit, K extends keyof State & string>(
     }
     const where: Sql = Option.match(key, {
       onNone: () => when,
+      // A key that holds null is the row's key as evaluation compares it, where null equals null.
       onSome: ({ field, value }) => [
         SqlPiece.Column({ segments: [field] }),
-        SqlPiece.Text({ text: ' = ' }),
-        SqlPiece.Value({ value }),
+        ...(value === null || value === undefined
+          ? [SqlPiece.Text({ text: ' IS NULL' })]
+          : [SqlPiece.Text({ text: ' = ' }), SqlPiece.Value({ value })]),
         SqlPiece.Text({ text: ' AND ' }),
         ...when,
       ],

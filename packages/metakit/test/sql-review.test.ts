@@ -113,25 +113,15 @@ afterAll(async () => {
   lite.close()
 })
 
-describe('a related-row sum is held to the safe range and to finite values', () => {
-  const sums = {
-    'an integer column': Relation.sum(owner, Lines, each => each.n),
-    'a finite column': Relation.sum(owner, Lines, each => each.f),
-  }
+describe('a related-row sum is held to the safe range', () => {
+  const sum = Relation.sum(owner, Lines, each => each.n)
   const envOf = (id: string) => ({
     row: { id, '<Line.owner': { rows: lines.filter(line => line.owner === id), whole: true } },
   })
+  const relations = [[Lines, { table: 'lines', foreignKey: 'owner' }]] as const
 
-  it.each(
-    dialects.flatMap(dialect => Object.entries(sums).map(each => [dialect, ...each] as const)),
-  )('%s, over %s', async (dialect, _, sum) => {
-    const fragment = Result.getOrThrow(
-      Sql.toValue(sum, {
-        dialect,
-        table: 'owners',
-        relations: [[Lines, { table: 'lines', foreignKey: 'owner' }]],
-      }),
-    )
+  it.each(dialects)('%s, over an integer column', async dialect => {
+    const fragment = Result.getOrThrow(Sql.toValue(sum, { dialect, table: 'owners', relations }))
     const found = await selectAll(
       dialect,
       `SELECT "id", ${fragment.text} AS "v" FROM "owners" ORDER BY "id"`,
@@ -142,12 +132,16 @@ describe('a related-row sum is held to the safe range and to finite values', () 
   })
 
   it('holds sums the reference refuses, so an agreement is not over values alone', () => {
-    const refused = owners.filter(
-      id =>
-        reference(sums['an integer column'], envOf(id)) === null ||
-        reference(sums['a finite column'], envOf(id)) === null,
+    expect(owners.filter(id => reference(sum, envOf(id)) === null)).toEqual(['int-past'])
+  })
+
+  // Its total depends on the order of the rows, which SQL does not keep (#709).
+  it.each(dialects)('%s refuses a sum over a finite column', dialect => {
+    const lowered = Sql.toValue(
+      Relation.sum(owner, Lines, each => each.f),
+      { dialect, table: 'owners', relations },
     )
-    expect(refused).toEqual(['float-past', 'int-past', 'whole-past'])
+    expect(Result.isFailure(lowered)).toBe(true)
   })
 })
 

@@ -8,9 +8,9 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
-import { bigint, boolean, doublePrecision, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { bigint, boolean, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -126,15 +126,6 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
       each => each.open,
     ),
     2,
-  ),
-  'sum of a fraction literal over the open is above 1': Ord.gt(
-    Relation.sum(
-      row,
-      Lines,
-      () => 0.5,
-      each => each.open,
-    ),
-    1,
   ),
   'min of a literal is 4': Eq.is(
     Relation.min(row, Lines, () => 4),
@@ -316,18 +307,15 @@ describe('what SQL refuses of rows, by name', () => {
 
 /**
  * Sums at the edges, on a generator of their own: integers at ±(2^53−1),
- * which an exact total refuses past the safe range, and finite values at
- * ±1e308, two of one sign past the largest double. An owner holding two of
- * one sign and one of the other has a total that depends on the order the
- * rows are summed in, which SQL does not keep; the generator writes 0 instead
- * of the value that would make one.
+ * which an exact total refuses past the safe range. (A sum over a value that
+ * may hold a fraction is refused, its total depending on the order of the
+ * rows, which SQL does not keep: `sql-review-709b.test.ts`.)
  */
 const MAX = Number.MAX_SAFE_INTEGER
 const Edge = Schema.Struct({
   id: Schema.String,
   owner: Schema.String,
   n: Schema.NullOr(Schema.Int),
-  f: Schema.NullOr(Schema.Finite),
   open: Schema.NullOr(Schema.Boolean),
 })
 type Edge = typeof Edge.Type
@@ -336,27 +324,12 @@ const Edges = Relation.make('Edge.owner', Edge)
 const edges: ReadonlyArray<Edge> = (() => {
   const random = seeded(1207)
   const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
-  const signs = new Map<string, { above: number; below: number }>()
-  return Array.from({ length: 120 }, (_, index) => {
-    const owner = pick(owners.slice(0, 30))
-    const seen = signs.get(owner) ?? { above: 0, below: 0 }
-    const wanted = pick([null, 0, 1e308, -1e308])
-    const next =
-      wanted === 1e308
-        ? { above: seen.above + 1, below: seen.below }
-        : wanted === -1e308
-          ? { above: seen.above, below: seen.below + 1 }
-          : seen
-    const ordered = next.above === 0 || next.below === 0 || Math.max(next.above, next.below) < 2
-    if (ordered) signs.set(owner, next)
-    return {
-      id: `e${String(index).padStart(3, '0')}`,
-      owner,
-      n: pick([null, 0, 3, -2, 1, MAX, -MAX]),
-      f: ordered ? wanted : 0,
-      open: pick([null, true, false]),
-    }
-  })
+  return Array.from({ length: 120 }, (_, index) => ({
+    id: `e${String(index).padStart(3, '0')}`,
+    owner: pick(owners.slice(0, 30)),
+    n: pick([null, 0, 3, -2, 1, MAX, -MAX]),
+    open: pick([null, true, false]),
+  }))
 })()
 
 const edgeEnvOf = (id: string) => ({
@@ -377,23 +350,6 @@ const edgePredicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> =
       row,
       Edges,
       each => each.n,
-      each => each.open,
-    ),
-    0,
-  ),
-  'finite sum is positive': Ord.gt(
-    Relation.sum(row, Edges, each => each.f),
-    0,
-  ),
-  'finite sum is 0': Eq.equals(
-    Relation.sum(row, Edges, each => each.f),
-    0,
-  ),
-  'finite sum of the open is negative': Ord.lt(
-    Relation.sum(
-      row,
-      Edges,
-      each => each.f,
       each => each.open,
     ),
     0,
@@ -421,14 +377,12 @@ const pgEdges = pgTable('edges', {
   id: pgText('id').primaryKey(),
   owner: pgText('owner').notNull(),
   n: bigint('n', { mode: 'number' }),
-  f: doublePrecision('f'),
   open: boolean('open'),
 })
 const sqliteEdges = sqliteTable('edges', {
   id: sqliteText('id').primaryKey(),
   owner: sqliteText('owner').notNull(),
   n: integer('n'),
-  f: real('f'),
   open: integer('open'),
 })
 
@@ -438,28 +392,26 @@ describe('both dialects answer as Expr.eval does over sums at the edges', () => 
   beforeAll(async () => {
     pg = new PGlite()
     db = new DatabaseSync(':memory:')
-    const create = (n: string, f: string, open: string) =>
+    const create = (n: string, open: string) =>
       `CREATE TABLE "owners" ("id" TEXT PRIMARY KEY);
-      CREATE TABLE "edges" ("id" TEXT PRIMARY KEY, "owner" TEXT NOT NULL, "n" ${n}, "f" ${f}, "open" ${open})`
-    await pg.exec(create('BIGINT', 'DOUBLE PRECISION', 'BOOLEAN'))
-    db.exec(create('INTEGER', 'REAL', 'INTEGER'))
+      CREATE TABLE "edges" ("id" TEXT PRIMARY KEY, "owner" TEXT NOT NULL, "n" ${n}, "open" ${open})`
+    await pg.exec(create('BIGINT', 'BOOLEAN'))
+    db.exec(create('INTEGER', 'INTEGER'))
     for (const id of owners) {
       await pg.query(`INSERT INTO "owners" VALUES ($1)`, [id])
       db.prepare(`INSERT INTO "owners" VALUES (?)`).run(id)
     }
     for (const edge of edges) {
-      await pg.query(`INSERT INTO "edges" VALUES ($1,$2,$3,$4,$5)`, [
+      await pg.query(`INSERT INTO "edges" VALUES ($1,$2,$3,$4)`, [
         edge.id,
         edge.owner,
         edge.n,
-        edge.f,
         edge.open,
       ])
-      db.prepare(`INSERT INTO "edges" VALUES (?,?,?,?,?)`).run(
+      db.prepare(`INSERT INTO "edges" VALUES (?,?,?,?)`).run(
         edge.id,
         edge.owner,
         edge.n,
-        edge.f,
         edge.open === null ? null : edge.open ? 1 : 0,
       )
     }
@@ -509,14 +461,11 @@ describe('both dialects answer as Expr.eval does over sums at the edges', () => 
     expect(liteFound.map(each => each.id)).toEqual(edgeHeld(predicate))
   })
 
-  it('holds sums the reference refuses and sums it answers, of both columns', () => {
-    const refused = (fold: Expr.Expr<Env, number>) =>
-      owners.filter(id => Result.isFailure(Expr.evalResult(fold, edgeEnvOf(id)))).length
-    for (const column of ['n', 'f'] as const) {
-      const sum = Relation.sum(row, Edges, each => each[column])
-      expect(refused(sum)).toBeGreaterThan(0)
-      expect(refused(sum)).toBeLessThan(owners.length)
-    }
+  it('holds sums the reference refuses and sums it answers', () => {
+    const sum = Relation.sum(row, Edges, each => each.n)
+    const refused = owners.filter(id => Result.isFailure(Expr.evalResult(sum, edgeEnvOf(id))))
+    expect(refused.length).toBeGreaterThan(0)
+    expect(refused.length).toBeLessThan(owners.length)
     const flat = Object.entries(edgePredicates)
       .filter(([, predicate]) => [0, owners.length].includes(edgeHeld(predicate).length))
       .map(([name]) => name)

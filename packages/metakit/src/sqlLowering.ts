@@ -27,7 +27,8 @@ import {
   type SqlUnsupportedError,
   type LoweringContext,
 } from './sqlPieces.js'
-import { unwrapGuardBody, matchAllowNull, isNullLit } from './sqlShapes.js'
+import { isAlwaysInteger } from './ops/integerTerm.js'
+import { unwrapGuardBody, matchAllowNull, isNullLit, operandKind } from './sqlShapes.js'
 import {
   refuseAbsorbed,
   knownRefusal,
@@ -70,6 +71,8 @@ export const lowerNode = (
     readonly dialect: SqlDialect
     readonly rowPrefix: Path.AnyPath
     readonly observe?: SqlObserve
+    /** The SQL is a `CHECK`, which holds no subquery. */
+    readonly check?: boolean
   },
 ): Lowered => lowerExpression(node, options, Option.none())
 
@@ -104,6 +107,23 @@ export const lowerKept = (
     ),
   )
 
+/**
+ * Refuse a conditional whose arms are known to differ in kind (a number and
+ * text): a SQL value has one type, so Postgres refuses the `CASE` and a cast
+ * to a common type would change the value evaluation gives.
+ */
+const oneKind = (
+  operator: string,
+  arms: ReadonlyArray<Node.Node>,
+): Result.Result<void, SqlUnsupportedError> => {
+  const kinds = new Set(arms.map(operandKind).filter(kind => kind !== 'null' && kind !== 'unknown'))
+  return kinds.size > 1
+    ? unsupported(
+        `${operator}: its arms are different kinds of value (${[...kinds].join(', ')}), and a SQL value has one type`,
+      )
+    : Result.succeed(undefined)
+}
+
 const lowerExpression = (
   node: Node.Node,
   options: Parameters<typeof lowerNode>[1],
@@ -116,6 +136,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
     dialect: options.dialect,
     observe,
     ...(covered ? { covered } : {}),
+    ...(options.check === true ? { check: true } : {}),
     rowPrefix: options.rowPrefix.segments,
     lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
     lowerCovered: (child, childObserve = 'value') => lowerAt(child, childObserve, true),
@@ -172,16 +193,18 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
       },
       // A condition that is null chooses neither branch: `ELSE` would take the second.
       If: ({ cond, then, otherwise }) =>
-        Result.flatMap(ctx.lower(cond, 'value'), c =>
-          Result.flatMap(ctx.lower(then, observe), t =>
-            Result.map(ctx.lower(otherwise, observe), e =>
-              // Postgres types an all-NULL CASE as `text`, which breaks boolean/numeric callers;
-              // a bare NULL stays `unknown` and coerces to any surrounding SQL type.
-              isNullLit(then) && isNullLit(otherwise)
-                ? q`NULL`
-                : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`,
+        Result.flatMap(
+          Result.flatMap(oneKind('if', [then, otherwise]), () => ctx.lower(cond, 'value')),
+          c =>
+            Result.flatMap(ctx.lower(then, observe), t =>
+              Result.map(ctx.lower(otherwise, observe), e =>
+                // Postgres types an all-NULL CASE as `text`, which breaks boolean/numeric callers;
+                // a bare NULL stays `unknown` and coerces to any surrounding SQL type.
+                isNullLit(then) && isNullLit(otherwise)
+                  ? q`NULL`
+                  : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`,
+              ),
             ),
-          ),
         ),
       Match: matchNode => {
         const guard = guardOf(matchNode)
@@ -217,6 +240,11 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           )
         }
         const { on, cases, otherwise } = matchNode
+        const kinds = oneKind('match', [
+          ...cases.map(([, branch]) => branch),
+          ...Option.toArray(otherwise),
+        ])
+        if (Result.isFailure(kinds)) return Result.fail(kinds.failure)
         return absorb('match', Option.isSome(otherwise) ? [on] : [], ctx, inner =>
           Result.flatMap(inner.lower(on, 'value'), rawTarget => {
             const target = matchTarget(ctx, on, rawTarget)
@@ -234,23 +262,19 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
             const rest = Option.match(otherwise, {
               onNone: (): Lowered => Result.succeed([]),
               onSome: fallback =>
-                Result.map(
-                  ctx.lower(fallback, observe),
-                  f => q` ELSE ${typedArm(ctx.dialect, fallback, f)}`,
-                ),
+                Result.map(ctx.lower(fallback, observe), f => typedArm(ctx.dialect, fallback, f)),
             })
-            return Result.map(rest, e =>
-              allNull
-                ? q`NULL`
-                : ctx.covered
-                  ? q`(CASE ${target} ${joined(arms, ' ')}${e} END)`
-                  : guardOperands(
-                      ctx.dialect,
-                      [[on, rawTarget]],
-                      q`(CASE ${target} ${joined(arms, ' ')}${e} END)`,
-                      { nul: true, nan: false },
-                    ),
-            )
+            return Result.map(rest, e => {
+              if (allNull) return q`NULL`
+              // With no case the default is the answer: `CASE x ELSE … END` is not SQL.
+              const body =
+                arms.length === 0
+                  ? e
+                  : q`(CASE ${target} ${joined(arms, ' ')}${e.length === 0 ? [] : q` ELSE ${e}`} END)`
+              return ctx.covered
+                ? body
+                : guardOperands(ctx.dialect, [[on, rawTarget]], body, { nul: true, nan: false })
+            })
           }),
         )
       },
@@ -272,6 +296,13 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   const result = relatedRows(rows, rowPrefix)
   if (Result.isFailure(result)) return Result.fail(result.failure)
   const related = result.success
+  // Evaluation adds fractions in the order it holds the rows, and the total depends on it
+  // (`1e16 + 1 - 1e16` is 0, `1e16 - 1e16 + 1` is 1); a sum of safe integers is exact.
+  if (related.fold === 'sum' && Option.exists(rows.value, value => !isAlwaysInteger(value))) {
+    return unsupported(
+      'rows.sum over related rows of a value that may hold a fraction: its total depends on the order of the rows, which SQL does not keep',
+    )
+  }
   const quantified = related.fold === 'any' || related.fold === 'every'
   const each = eachContext(ctx, lowerEach, rows.binder)
   const bodyCheck = (part: Option.Option<Node.Node>, numeric = false): Lowered => {
