@@ -14,7 +14,14 @@ import {
   type PortableRowsOver,
   UnsupportedNodeError,
 } from './artifactSchema.js'
-import { checkArity, copyLiteral, makeBudget, opRefKey, resolveLimits } from './artifactWire.js'
+import {
+  checkArity,
+  checkCaseLabels,
+  copyLiteral,
+  makeBudget,
+  opRefKey,
+  resolveLimits,
+} from './artifactWire.js'
 import { Unhashable } from './hash.js'
 
 export interface EncodeOptions {
@@ -93,6 +100,10 @@ export const encodeExpr = (
             ),
           Match: ({ on, cases, otherwise }) =>
             Effect.gen(function* () {
+              yield* checkCaseLabels(
+                on,
+                cases.map(([label]) => label),
+              )
               const encodedOn = yield* inner(on)
               const encodedCases = yield* Effect.forEach(cases, ([label, branch]) =>
                 Effect.gen(function* () {
@@ -137,7 +148,10 @@ export const encodeExpr = (
               const where = Option.isSome(rows.where) ? yield* body(rows.where.value) : undefined
               const value = Option.isSome(rows.value) ? yield* body(rows.value.value) : undefined
               const set = yield* Effect.forEach(rows.set, ([field, v]) =>
-                body(v).pipe(Effect.map(ev => [field, ev] as const)),
+                budget.string(field).pipe(
+                  Effect.andThen(body(v)),
+                  Effect.map(ev => [field, ev] as const),
+                ),
               )
               if (rows.op !== undefined) {
                 recordOp({ _tag: 'Foreign', id: rows.op.id, version: rows.op.version })

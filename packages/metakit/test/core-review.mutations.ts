@@ -258,15 +258,15 @@ const transitions = [
     edges,
     'a match takes a key that is not a case',
     exprMatch,
-    'if (extra.length > 0) {',
-    'if (false) {',
+    'if (extra.length > 0) return',
+    'if (false) return',
   ),
   mutation(
     edges,
     'a match leaves a value without a case',
     exprMatch,
-    'if (missing.length > 0) {',
-    'if (false) {',
+    'if (missing.length > 0) return',
+    'if (false) return',
   ),
 ]
 

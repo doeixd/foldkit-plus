@@ -59,7 +59,7 @@ export default [
     edits: [
       {
         file: '../src/languageReadiness.ts',
-        find: `        if (target._tag === 'profile') {\n          for (const [label] of cases) {`,
+        find: `        if (Option.isSome(profile)) {\n          for (const [label] of cases) {`,
         replace: `        if (false) {\n          for (const [label] of cases) {`,
       },
     ],

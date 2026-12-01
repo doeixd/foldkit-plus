@@ -11,7 +11,9 @@
  * node that is not a predicate. A second reader shares the reference's rules
  * through `normalizeRead` (a read of `-0` is `0`), `matchArm` (the case a
  * `Match` takes), `applyForeign` (a foreign call's refusals and Schema checks)
- * and `formatValue` (a value in a refusal's detail). `coreOps` holds the
+ * and `formatValue` (a value in a refusal's detail); a decoder applies the
+ * builder's checks through `caseProblem` (a `Match`'s case labels) and
+ * `declaresNoNul` (a check that refuses text holding a NUL). `coreOps` holds the
  * descriptor of every core operator by id, `coreArity` its argument count and
  * `isCoreOpId` says whether a string names one of them.
  * `Facts` exposes what a reader can establish about a term, Schema or value.
@@ -44,6 +46,8 @@ export * as Facts from './facts.js'
 export { judgeNode, knownVerdict, settleNode, Settled } from './ops/judge.js'
 export { attestClaims, ClaimResult, type ClaimSamples } from './ops/lawEquations.js'
 export { readsOfNode, readsOfTerm } from './ops/reads.js'
+export { caseProblem } from './exprMatch.js'
+export { declaresNoNul } from './ops/kind.js'
 export { coreArity } from './ops/arity.js'
 export { coreOps, isCoreOpId } from './ops/table.js'
 export { reduceProperties } from './ops/reduceProperties.js'

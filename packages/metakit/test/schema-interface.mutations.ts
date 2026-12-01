@@ -90,9 +90,9 @@ export default [
     name: "a transition's hash leaves out what it reads",
     edits: [
       {
-        file: '../src/toolingAnalysis.ts',
-        find: '      ensures,\n      reads,\n',
-        replace: '      ensures,\n',
+        file: '../src/transitionHash.ts',
+        find: '{ when, writes, emits, ensures, reads, calls })',
+        replace: '{ when, writes, emits, ensures, calls })',
       },
     ],
     tests,

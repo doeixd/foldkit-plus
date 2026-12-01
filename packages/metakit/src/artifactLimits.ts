@@ -6,7 +6,7 @@ export interface ArtifactLimits {
   readonly maxDepth: number
   /** Maximum combined count of expression nodes and literal values. */
   readonly maxNodes: number
-  /** Maximum UTF-16 code units in a literal string, path segment, Match label, or relation name. */
+  /** Maximum UTF-16 code units in a literal string or object key, path segment, Match label, `patch` field name or relation name. */
   readonly maxStringLength: number
 }
 

@@ -109,8 +109,10 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
 | `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
+| `caseProblem` | base | Says what is wrong with a `Match`'s case labels, as `Expr.match` checks them; a decoder applies the builder's check through it. |
 | `coreArity` | base | Gives the argument count of each core operator by id. |
 | `coreOps` | base | Gives the descriptor of each core operator by id, the table every reader's table is typed against. |
+| `declaresNoNul` | base | Says whether a Schema check refuses text holding a NUL; a bundle's text slot may carry it. |
 | `evalNode` | base | Runs the reference expression evaluator. |
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
 | `isCoreOpId` | base | Says whether a string names a core operator. |
@@ -312,8 +314,10 @@ Entry source [src/build.ts](../src/build.ts).
 | `ValueOfInput` | Kernel | gives the value type of an expression or literal argument | 0 | No | Yes, conditional type over Expression |
 | `applyForeign` | Kernel | performs the reference foreign lookup and call with refusal rules | 2 · [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, reference foreign-call semantics |
 | `call` | Kernel | builds an expression from an operator descriptor and checks core arity | 0 | No | Yes, from toNode, Node call constructors, arity and wrap |
+| `caseProblem` | Kernel | says what is wrong with a `Match`'s case labels, as the builders check them | 0 | No | No, the builders' label rule |
 | `coreArity` | Kernel | gives the argument count of each core operator | 0 | No | Yes, from the core operator table |
 | `coreOps` | Kernel | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
+| `declaresNoNul` | Kernel | says whether a Schema check refuses text holding a NUL | 0 | No | Yes, from the `metakit/domain` annotation |
 | `evalNode` | Kernel | runs any raw node against a concrete environment | 3 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | No | No, reference expression evaluator |
 | `formatValue` | Kernel | writes any value into a refusal's detail | 0 | No | No, reference formatting rule |
 | `Facts` | Kernel | exposes static facts about terms, Schemas and values | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from node and Schema traversal |

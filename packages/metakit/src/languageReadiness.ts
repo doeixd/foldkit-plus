@@ -239,14 +239,17 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
   }
 
   // A profile's node kinds and operators; every other target reads every kind.
-  const admitted: ReadonlySet<Node.Node['_tag']> | undefined =
-    target._tag === 'profile' ? new Set(target.nodes) : undefined
+  const profile: Option.Option<ReadinessProfile> = Match.value(target).pipe(
+    Match.tag('profile', p => Option.some(p)),
+    Match.orElse(() => Option.none()),
+  )
+  const admitted = Option.map(profile, p => new Set<Node.Node['_tag']>(p.nodes))
   const profileOps: ReadonlySet<Node.CoreOpId> = new Set(
-    target._tag === 'profile' ? target.operators : [],
+    Option.match(profile, { onNone: () => [], onSome: p => p.operators }),
   )
 
   const visit = (node: Node.Node, at: string, rowsDepth: number): void => {
-    if (admitted !== undefined && node._tag !== 'Opaque' && !admitted.has(node._tag)) {
+    if (Option.isSome(admitted) && node._tag !== 'Opaque' && !admitted.value.has(node._tag)) {
       unsupported.push({
         path: at,
         kind: 'unsupported-node',
@@ -340,7 +343,7 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
         visit(otherwise, `${at}.otherwise`, rowsDepth)
       },
       Match: ({ on, cases, otherwise }) => {
-        if (target._tag === 'profile') {
+        if (Option.isSome(profile)) {
           for (const [label] of cases) {
             const outside = inadmissibleText(label)
             if (outside !== undefined) {

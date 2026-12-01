@@ -9,6 +9,9 @@
  * or interpreter functions, and never fabricates `Expr<Env, A>` without
  * validating wire shape, size/depth limits, operator registry & allowlist,
  * path scope, arity, and result kind against the caller's Schemas.
+ *
+ * Bundles write an expression or a transition for a reader outside
+ * JavaScript, in one profile (`docs/bundles.md`).
  */
 export {
   ArtifactDecodeError,
@@ -61,3 +64,15 @@ export {
   type SchemaInterface,
 } from './schemaInterface.js'
 export * as Hash from './hash.js'
+export {
+  BundleNode,
+  BundleRefusedError,
+  decodeBundle,
+  encodeExprBundle,
+  encodeTransitionBundle,
+  PortableBundleV1,
+  PortableExprBundleV1,
+  PortableSlot,
+  PortableTransitionBundleV1,
+  type BundleError,
+} from './bundle.js'

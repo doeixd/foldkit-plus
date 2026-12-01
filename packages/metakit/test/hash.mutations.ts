@@ -120,9 +120,9 @@ export default [
     name: 'a transition is hashed as an expression',
     edits: [
       {
-        file: '../src/toolingAnalysis.ts',
-        find: 'Artifact.Hash.digest(Artifact.Hash.domains.transition, {',
-        replace: 'Artifact.Hash.digest(Artifact.Hash.domains.expr, {',
+        file: '../src/transitionHash.ts',
+        find: 'digest(domains.transition, {',
+        replace: 'digest(domains.expr, {',
       },
     ],
     tests,

@@ -43,6 +43,7 @@ Evaluation of a node against an environment produces one of four outcomes:
 - **Wire version (`CODEC_VERSION = 1`):** Every encoded artifact carries `codecVersion: 1`. Decoders reject unknown versions with `ArtifactDecodeError` (`phase: 'version'`). Additive changes that preserve v1 decoding stay in v1; breaking wire changes bump `CODEC_VERSION` and ship an explicit migration decoder.
 - **Core operators (`Node.CoreOpId`):** Closed set of 47 operators. Existing core operator semantics do not change incompatibly; new behavior gets a new operator ID.
 - **Foreign operations (`id@version`):** Identified by `(id, version)` where `version` is a positive integer. Breaking signature or behavioral changes must increment `version`. Registries reject conflicting registrations for the same `id@version` (`DuplicateOperationError`).
+- **Bundles:** a rule written for a reader outside JavaScript, in one profile (`metakit/safe-int-k3@1`), with the values it reads as typed slots and each subterm stated once, is a bundle (`encodeExprBundle`, `encodeTransitionBundle`, `decodeBundle`). Its format is [`bundles.md`](./bundles.md).
 - **Untrusted wire inputs:** Always decode with `limits` (default `maxDepth: 64`, `maxNodes: 2048`) and an explicit `allowlist` (e.g. `{ foreign: [] }` for core-only untrusted inputs). `Opaque` nodes and non-JSON-safe literals (`NaN`, `Infinity`, `-0`, functions, symbols, class instances) are always rejected.
 
 ## 4. The calculus on one page

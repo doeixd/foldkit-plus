@@ -18,7 +18,14 @@ import {
   type ArtifactLimits,
 } from './artifactSchema.js'
 import { emptyRegistry, type OperationRegistry } from './artifactRegistry.js'
-import { checkArity, copyLiteral, makeBudget, opRefKey, resolveLimits } from './artifactWire.js'
+import {
+  checkArity,
+  checkCaseLabels,
+  copyLiteral,
+  makeBudget,
+  opRefKey,
+  resolveLimits,
+} from './artifactWire.js'
 import {
   arrayElementAst,
   inferNodeKind,
@@ -255,6 +262,10 @@ const decodeAgainstRoot = <Env, A>(
                     return [label, yield* rebuild(branch, depth + 1, bound)] as const
                   }),
                 )
+                yield* checkCaseLabels(
+                  rebuiltOn,
+                  rebuiltCases.map(([label]) => label),
+                )
                 const rebuiltOtherwise =
                   otherwise === undefined
                     ? Option.none()
@@ -372,7 +383,10 @@ const decodeAgainstRoot = <Env, A>(
                     ? Option.none()
                     : Option.some(yield* rebuild(rows.value, depth + 1, innerBound))
                 const set = yield* Effect.forEach(rows.set, ([field, v]) =>
-                  rebuild(v, depth + 1, innerBound).pipe(Effect.map(rv => [field, rv] as const)),
+                  budget.string(field).pipe(
+                    Effect.andThen(rebuild(v, depth + 1, innerBound)),
+                    Effect.map(rv => [field, rv] as const),
+                  ),
                 )
 
                 return Node.Rows({

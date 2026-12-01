@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/exprMatch.ts',
-        find: '  checkNoNulLabels(name, keys)\n  const literals = literalsOf(on)',
-        replace: '  const literals = literalsOf(on)',
+        find: '  if (nul !== undefined) return nul\n',
+        replace: '',
       },
     ],
     tests,

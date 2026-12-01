@@ -1,7 +1,6 @@
 /** The analysis `SemanticIndex` runs on each definition: its reads, readiness and fingerprint. */
 import { Effect, Match, Option } from 'effect'
 import * as Artifact from './artifact.js'
-import { hashPayload, referencesOf } from './artifactCanonical.js'
 import * as Expr from './expr.js'
 import {
   readiness,
@@ -12,8 +11,7 @@ import {
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, type Expr as ExprType } from './path.js'
-import type * as Transition from './transition.js'
-import { wayOf } from './transitionWay.js'
+import { transitionFingerprint, transitionParts } from './transitionHash.js'
 import type { DefinitionEntry, DefinitionInfo } from './toolingDefinitions.js'
 
 export const uniqueSorted = (values: Iterable<string>): ReadonlyArray<string> =>
@@ -33,26 +31,11 @@ const entrySubExprs = (
   Match.value(entry).pipe(
     Match.tags({
       Expr: ({ expr }) => [{ label: 'expr', expr }],
-      Transition: ({ transition }) => {
-        const list: Array<{ readonly label: string; readonly expr: ExprType<never, unknown> }> = [
-          { label: 'when', expr: transition.when },
-        ]
-        for (const w of transition.writes) {
-          list.push({ label: `write:${formatPath(w.target)}`, expr: w.value })
-        }
-        for (const e of transition.emits) {
-          if (Option.isSome(e.when)) {
-            list.push({ label: `emit:${e.tag}:when`, expr: wrap<never, unknown>(e.when.value) })
-          }
-          for (const [field, node] of e.fields) {
-            list.push({ label: `emit:${e.tag}:${field}`, expr: wrap<never, unknown>(node) })
-          }
-        }
-        if (Option.isSome(transition.ensures)) {
-          list.push({ label: 'ensures', expr: transition.ensures.value })
-        }
-        return list
-      },
+      Transition: ({ transition }) =>
+        transitionParts(transition).map(({ label, node }) => ({
+          label,
+          expr: wrap<never, unknown>(node),
+        })),
     }),
     Match.exhaustive,
   )
@@ -86,55 +69,6 @@ export const readinessForEntry = (
     unsupportedNodes: unsupported,
   }
 }
-
-const fingerprintTransition = (
-  transition: Transition.Transition<never, never, unknown, unknown>,
-): Effect.Effect<
-  Artifact.Hash.Digest<'transition'>,
-  Artifact.Hash.Unhashable | Artifact.EncodeError
-> =>
-  Effect.gen(function* () {
-    const when = yield* hashPayload(transition.when)
-    const writes = yield* Effect.forEach(transition.writes, w =>
-      hashPayload(w.value).pipe(
-        Effect.map(value => ({ target: w.target, way: wayOf(w)._tag, value })),
-      ),
-    )
-    const emits = yield* Effect.forEach(transition.emits, e =>
-      Effect.gen(function* () {
-        const emitWhen = Option.isSome(e.when)
-          ? yield* hashPayload(wrap<never, unknown>(e.when.value))
-          : null
-        const fields = yield* Effect.forEach(e.fields, ([field, node]) =>
-          hashPayload(wrap<never, unknown>(node)).pipe(
-            Effect.map(value => [field, value] as const),
-          ),
-        )
-        return { tag: e.tag, when: emitWhen, fields }
-      }),
-    )
-    const ensures = Option.isSome(transition.ensures)
-      ? yield* hashPayload(transition.ensures.value)
-      : null
-    // In the payload's text order: emits (each one's fields, then its guard), ensures, when, writes.
-    const { reads, calls } = yield* referencesOf([
-      ...transition.emits.flatMap(e => [
-        ...e.fields.map(([, node]) => node),
-        ...Option.toArray(e.when),
-      ]),
-      ...Option.toArray(Option.map(transition.ensures, ensured => ensured.node)),
-      transition.when.node,
-      ...transition.writes.map(w => w.value.node),
-    ])
-    return yield* Artifact.Hash.digest(Artifact.Hash.domains.transition, {
-      when,
-      writes,
-      emits,
-      ensures,
-      reads,
-      calls,
-    })
-  })
 
 /** `Option.none()` only where the definition has no hash; any other failure stays an error. */
 const unlessUnhashable = <A>(
@@ -170,7 +104,7 @@ export const analyzeEntry = (
             })),
           ),
         Transition: ({ id, transition, dependsOn, origin, description }) =>
-          unlessUnhashable(fingerprintTransition(transition)).pipe(
+          unlessUnhashable(transitionFingerprint(transition)).pipe(
             Effect.map(fp => ({
               id,
               kind: 'transition' as const,

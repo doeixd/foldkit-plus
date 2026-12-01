@@ -58,8 +58,8 @@ export default [
   edit(
     'a Match permits a case label containing a NUL',
     'exprMatch.ts',
-    '  checkNoNulLabels(name, keys)\n  const literals = literalsOf(on)',
-    '  const literals = literalsOf(on)',
+    '  if (nul !== undefined) return nul\n',
+    '',
   ),
   edit(
     'a rule holds when evaluation gives null',

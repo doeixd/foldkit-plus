@@ -1,6 +1,6 @@
 /** Limits, literal copying and arity checks shared by artifact encode, decode and canonical form. */
 import { Effect, Match } from 'effect'
-import { coreArity } from './build.js'
+import { caseProblem, coreArity } from './build.js'
 import * as Node from './node.js'
 import {
   ArtifactDecodeError,
@@ -94,6 +94,7 @@ export const copyLiteral = (
       const out: Record<string, PortableLiteral> = {}
       const record = value as Readonly<Record<string, unknown>>
       for (const key of Object.keys(record)) {
+        yield* budget.string(key)
         setOwn(out, key, yield* copyLiteral(record[key], depth + 1, budget))
       }
       return out
@@ -114,6 +115,19 @@ export const opRefKey = (ref: PortableOpRef): string =>
     }),
     Match.exhaustive,
   )
+
+/** The case labels of a `Match` on `on` as its builder checks them (`caseProblem`), the same on encode and decode. */
+export const checkCaseLabels = (
+  on: Node.Node,
+  labels: ReadonlyArray<string>,
+): Effect.Effect<void, ArtifactDecodeError> => {
+  const problem = caseProblem(on, labels, false)
+  return problem === undefined
+    ? Effect.void
+    : Effect.fail(
+        new ArtifactDecodeError({ phase: 'schema', path: 'Match.cases', detail: problem }),
+      )
+}
 
 export const checkArity = (
   op: Node.AnyOp,

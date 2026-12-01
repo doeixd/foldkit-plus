@@ -272,6 +272,8 @@ interface PortableTransitionBundleV1 {
 
 `PortableNode` is the existing type in `artifact.ts`, unchanged. Slots are sorted so that two encodings of one transition are byte-equal. The fingerprint is `sha256:` over the canonical JSON of the whole bundle, slots included.
 
+**Amended 2026-11-30 at step A3** (`metakit-PLAN.md` rows 43 and 100; the format as built is `packages/metakit/docs/bundles.md`): the fingerprint is the rule's definition hash from W4 C1–C3 (`metakit/expr@3`, `metakit/transition@3`), not a hash of the bundle, so a bundle and its rule have one name; it does not cover `slots`, which `decodeBundle` derives again from the reader's Schemas. In place of `PortableNode` trees a bundle holds `nodes`, a table stating each distinct subterm once (children by index, in canonical post-order), and every root (`node`, `when`, a write's `value`, an emit's `when` and fields, `ensures`) is an index into it. A `Path` entry carries `read`, the Schema interface the hash covers. A `Call` names its operator as a plain id (`"num.add"`). The transition bundle's `emits[].fields` is a list of `[name, index]` as proposed, and each bundle carries `fingerprint` itself.
+
 ### 6.2 Corpus
 
 ```ts
@@ -395,6 +397,8 @@ Kinds are **not** checked here: `readiness` sees no root Schema. A3 checks slot 
 **Done when:** as A1. Changelog and Jev as A1.
 
 ### A3. Bundles
+**Built 2026-11-30** with amendments (§6.1's note; `metakit-PLAN.md` rows 43 and 100): there is no `fingerprintBundle`, the bundle carries its definition hash; `encodeTransitionBundle(transition, { profile })` reads the Schemas the transition holds, and `decodeBundle(raw, { env, profile })` re-runs every encoder check; the tests are `test/a3-bundle.test.ts`.
+
 **Change** `src/artifact.ts` (add near `encodeExpr`; reuse `visit`'s node encoding, `resolveAstSegments`, `kindOfAst`, `stableStringify`, `sha256Hex`):
 
 - `encodeExprBundle(expr, { env: Schema, profile })` and `encodeTransitionBundle(transition, { profile })`, each an `Effect` failing with the existing `UnsupportedNodeError` (or a sibling error that carries the readiness report; decide by reading how `UnsupportedNodeError` is used, and keep one way).

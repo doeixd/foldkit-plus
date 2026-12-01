@@ -138,6 +138,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ArtifactFingerprint` | type |
 | `ArtifactLimitError` | class |
 | `ArtifactLimits` | interface |
+| `BundleError` | type |
+| `BundleNode` | const, type |
+| `BundleRefusedError` | class |
 | `CODEC_VERSION` | const |
 | `DEFAULT_LIMITS` | const |
 | `DecodeBaseOptions` | interface |
@@ -152,11 +155,15 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `OperationFingerprint` | type |
 | `OperationRegistry` | interface |
 | `PortableArtifactV1` | const, type |
+| `PortableBundleV1` | const, type |
+| `PortableExprBundleV1` | const, type |
 | `PortableLiteral` | const, type |
 | `PortableNode` | type |
 | `PortableNodeSchema` | const |
 | `PortableOpRef` | const, type |
 | `PortableRowsOver` | type |
+| `PortableSlot` | const, type |
+| `PortableTransitionBundleV1` | const, type |
 | `RegistrySource` | type |
 | `SchemaFingerprint` | type |
 | `SchemaInterface` | type |
@@ -164,10 +171,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `UnsupportedNodeError` | class |
 | `canonicalJson` | const |
 | `canonicalizeNode` | const |
+| `decodeBundle` | const |
 | `decodeExpr` | const |
 | `decodeForSchema` | const |
 | `emptyRegistry` | const |
 | `encodeExpr` | const |
+| `encodeExprBundle` | const |
+| `encodeTransitionBundle` | const |
 | `evidenceKey` | const |
 | `fingerprint` | const |
 | `operationFingerprint` | const |
@@ -192,8 +202,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `applyForeign` | const | boundary: a custom operation's implementation |
 | `attestClaims` | const | boundary: evidence |
 | `call` | const | formation rule: apply |
+| `caseProblem` | const | formation rule: the judgement |
 | `coreArity` | const | formation rule: apply |
 | `coreOps` | const | formation rule: apply |
+| `declaresNoNul` | const | derived abstraction: facts read off a Schema |
 | `evalNode` | const | boundary: reader |
 | `formatValue` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
