@@ -311,6 +311,8 @@ type Outcome =
 
 The file holds no commit hash and no date, so regenerating it is byte-equal. Reffect records the MetaKit commit beside its copy.
 
+**Amended 2026-12-01 at step A4** (`metakit-PLAN.md` row 103; the file is `packages/metakit/test/fixtures/safe-int-k3.corpus.json`): a refused guard is `{ step: 'guard', refused: <reason> }`, since a refused guard does not hold (§3.3) and `Transition.Why` keeps it apart from a refused write or emit, which stays `{ step: 'refused', reason }`; `reason` may also be `'unwritable'`, for a write to a target with no parent, which no call in the corpus reaches. Only `unsafe-integer` occurs in the corpus: `unmatched` needs a subject outside its literals, which is outside the profile. Each case carries `env`, the name of the Schemas its bundle decodes against in MetaKit's test, which a reader that does not decode ignores. `pnpm format` formats the file, so the test compares JSON values rather than bytes.
+
 ### 6.3 Line protocol `reffect-metakit-v1`
 
 The generated binary takes the entry name as its first argument and reads standard input, lines separated by LF.
@@ -426,6 +428,8 @@ Kinds are **not** checked here: `readiness` sees no root Schema. A3 checks slot 
 **Done when:** tests and mutations as above; Jev approves; `npx vitest run examples --project unit` is green.
 
 ### A4. The corpus
+**Built 2026-12-01** (`metakit-PLAN.md` row 103): the function is `Conformance.bundleVectors(rule, bundle, environments)`, with `slotProblem(slot, value)` for the host's check; the generator is `test/corpus/build.ts`; the tests are `test/a4-corpus.test.ts` (rebuilt and equal, every fingerprint recomputed, every call replayed from the bundle alone by evaluation and by `Interpreter.prepare`, each operator's null and refusal per position, three answers worked by hand). The corpus has 396 bundles and 7,296 calls; outcomes as §6.2's amendment.
+
 **Change:** `metakit/conformance` (`src/conformance.ts`) gains one function that, given a live expression or transition, its bundle and a list of environments, returns the vectors: slots read from each environment with `readSegments`' rule, and the outcome from `Expr.evaluate` or `Transition.step`. Vectors are derived **from** Schema-valid environments, never built from slot values, so the input check of §3.3 always sees a real input.
 
 A test-side generator (`packages/metakit/test/corpus/`) writes `packages/metakit/test/fixtures/safe-int-k3.corpus.json`:
@@ -449,6 +453,8 @@ Keep the file under 2 MB.
 **Done when:** the file is committed, the four tests pass, and you have confirmed by hand that three outcomes of your choice in the file match what you compute on paper from §3.
 
 ### A5. The SQL leg (do after A4; skip only with a stated reason)
+**Built 2026-12-01** (`metakit-PLAN.md` row 104): `test/a5-sql-replay.test.ts` runs the 393 expression bundles through `Sql.toValue` on SQLite and PGlite over their 6,774 calls inside the profile. No disagreement, no database error; one term declined at translation (a conditional whose arms differ in kind).
+
 For each expression case whose `Language.readiness` against the `sql` target is clean, lower it with the existing SQL reader and evaluate each in-profile vector in PGlite (already a dev dependency), comparing with `expected`. Before writing it, read how `test/artifact.test.ts` and `test/decimal-mul-parity.test.ts` drive the database, and reuse that setup. A disagreement is a finding to report, not something to paper over in the test.
 
 ### A6. Documents
