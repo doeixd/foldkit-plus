@@ -18,19 +18,19 @@ export default [
   ),
   edit(
     'a failed start check does not throw',
-    '../src/machine.ts',
+    '../src/machineStart.ts',
     'throw new Error(`[metakit] ${label} is not a state of the machine: ${failed}`)',
     'return value',
   ),
   edit(
     'the failure leaves out the field',
-    '../src/machine.ts',
+    '../src/machineStart.ts',
     "path?.map(String).join('.') || '(the state)'",
     "'(the state)'",
   ),
   edit(
     'startsOf gives an empty list for a machine with no start',
-    '../src/machine.ts',
+    '../src/machineStart.ts',
     `onNone: () => {
         throw new Error(
           \`[metakit] \${reader} needs a start: the machine has no start; give Machine.make a start, or pass from\`,
@@ -40,19 +40,19 @@ export default [
   ),
   edit(
     'from states are not checked',
-    '../src/machine.ts',
+    '../src/machineStart.ts',
     'checkedState(machine.stateSchema, state, `${reader} from[${index}]`)',
     'state',
   ),
   edit(
     'an empty from is accepted',
-    '../src/machine.ts',
+    '../src/machineStart.ts',
     'if (from.length === 0) {',
     'if (from.length === -1) {',
   ),
   edit(
     'the start wins over from',
-    '../src/machine.ts',
+    '../src/machineStart.ts',
     'if (from === undefined) {',
     'if (from === undefined || Option.isSome(machine.start)) {',
   ),

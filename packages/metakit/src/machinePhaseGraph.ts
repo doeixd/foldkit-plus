@@ -7,7 +7,7 @@
  */
 import { Option } from 'effect'
 import type * as Expr from './expr.js'
-import { startsOf } from './machine.js'
+import { startsOf } from './machineStart.js'
 import type { Machine } from './machineTypes.js'
 import type { Phase, PhaseEdge, PhaseEdges } from './machinePhases.js'
 import type * as Node from './node.js'
