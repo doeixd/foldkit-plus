@@ -84,7 +84,9 @@ const ceilings: Record<string, number> = {
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
   // 47,818 on 2026-12-01: 697c7dff3, the variant check and a literal held to its keys (#712).
-  './abstract': 48100,
+  // 48,137 by CI later that day at 82d87c8bf: f2d138224 refuses a tag written alone (#715), 4b08674b2
+  // names a custom operation in the checker's Unknown (#720).
+  './abstract': 48600,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   './domain': 32600,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
