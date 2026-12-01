@@ -226,6 +226,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Changed
 
+- `@doeixd/metakit/operation`: `version` is optional in `Operation.define` and `Operation.derived` and is 1 when omitted, so a first definition writes `{ id, args, returns }`; give `version: 2` when the meaning changes (#713). The descriptor, the `id@1` binding key and every hash are as before. The type parameter `V` of `define` and `derived` now follows the argument and result types, which matters only to a call that passes them explicitly.
 - `@doeixd/metakit/artifact`: `EvidenceKeyInput.fingerprint` takes any definition's hash (`Hash.Digest`), such as a transition's contract hash, where it took only an expression's `ArtifactFingerprint`.
 - `@doeixd/metakit/operation`: a derived operation's call, run through its implementation, reports the reason its body refused with (`unsafe-integer`) where it reported `failed`, as its expansion does. A refusal in `where`, an obligation or `ensures` does the same; a contract that did not hold keeps its own reason.
 - `@doeixd/metakit/build`: `attestClaims` counts an `invertible` claim as witnessed only when a sample's non-null tuple ran forward and back; a tuple holding `null` no longer witnesses it unless the operation's `nulls` is `'own'`. Evidence also records every operation the implementation may call, bound or not, so binding one later stops it applying.
@@ -235,6 +236,7 @@ version changed; `pnpm` skips versions already in the registry.
 - `foldkit-ssr/binder`, `foldkit-bundle`: `BinderTransitionLike`'s `stateSchema` and `AnyMachine`'s `stateSchema` are typed `Schema.Codec<T, unknown, unknown, unknown>`, so a MetaKit `Transition` or `Machine` fits them again. Neither decodes the Schema.
 
 ### Fixed
+- `@doeixd/metakit`, `@doeixd/metakit/build`: a literal `undefined` throws where it is built (`Expr.lit`, `toNode`, `call`), as one inside an array or object already did. It was accepted at the top, and evaluation read `null.coalesce(undefined, x)` as `x` where `Expr.residualize` gave `null` (#722). The artifact decoder already refused it.
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: a negated or constant integer expression beside a column in `+`, `-` or `*` (`Num.mul(row.n, Num.neg(4000))`) is integer arithmetic, as the literal it negates is. It was lowered as doubles, so on Postgres the `bigint` product raised "bigint out of range" at 2^53-1 where evaluation refuses; it now gives `NULL`, as on SQLite.
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: a `SqlUnsupportedError` from `toUpdate` of a machine's arm names it (`the transition "ApiSpend": …`), so a missing lowering names the transition as well as the operator and dialect (#716).
 - `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle`: a custom operation's literal integer argument is cast `INTEGER` on SQLite, as an operand is: drivers bind numbers as `REAL`, so a lowering's integer division turned floating (`(12 + 5) / 6` gave 2.83).
