@@ -12,6 +12,9 @@ import type { ForeignLowerings, SqlDialect, SqlLowering } from './operationSql.j
 
 export {
   readiness,
+  safeIntK3,
+  type ProfileNode,
+  type ReadinessProfile,
   type ReadinessReport,
   type ReadinessTarget,
   type UnsupportedReason,

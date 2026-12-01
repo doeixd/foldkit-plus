@@ -417,6 +417,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Language` | interface |
 | `LanguageConflictError` | class |
 | `LanguageOptions` | interface |
+| `ProfileNode` | type |
+| `ReadinessProfile` | interface |
 | `ReadinessReport` | interface |
 | `ReadinessTarget` | type |
 | `UnsupportedReason` | interface |
@@ -426,6 +428,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `make` | const |
 | `readiness` | const |
 | `restrict` | const |
+| `safeIntK3` | const |
 
 ## `@doeixd/metakit/language/sql`
 

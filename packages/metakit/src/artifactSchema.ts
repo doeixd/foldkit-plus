@@ -6,22 +6,7 @@ import type * as Node from './node.js'
 /** Current wire format version for portable expression artifacts. */
 export const CODEC_VERSION = 1 as const
 
-/** Bounds enforced during both encoding and decoding to guard against hostile inputs. */
-export interface ArtifactLimits {
-  /** Maximum depth from the expression root, and maximum segments per path. */
-  readonly maxDepth: number
-  /** Maximum combined count of expression nodes and literal values. */
-  readonly maxNodes: number
-  /** Maximum UTF-16 code units in a literal string, path segment, Match label, or relation name. */
-  readonly maxStringLength: number
-}
-
-/** Default resource bounds for portable artifacts. */
-export const DEFAULT_LIMITS: ArtifactLimits = {
-  maxDepth: 64,
-  maxNodes: 2048,
-  maxStringLength: 65_536,
-}
+export { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 
 // ---------------------------------------------------------------------------
 // Typed errors

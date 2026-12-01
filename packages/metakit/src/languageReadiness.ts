@@ -1,8 +1,30 @@
 import { Match, Option } from 'effect'
+import { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 import * as Node from './node.js'
 import type { OperationImplementations } from './operation.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
 import type { Expr } from './path.js'
+
+/** The node kinds a profile can admit. `Rows` and `Opaque` are outside every profile. */
+export type ProfileNode = 'Lit' | 'Path' | 'Call' | 'If' | 'Match'
+
+/**
+ * A named, bounded fragment of the language with exact semantics, which
+ * `Language.readiness` checks an expression against: the core operators and
+ * node kinds it admits and the size it allows. Its literals are a safe
+ * integer, a boolean, null or text with no NUL and no lone surrogate; a
+ * foreign call is outside it (expand derived operations first). It does not
+ * check kinds: `readiness` sees no Schema.
+ */
+export interface ReadinessProfile<Op extends Node.CoreOpId = Node.CoreOpId> {
+  readonly _tag: 'profile'
+  /** `<owner>/<name>@<version>`, as a bundle records it. */
+  readonly id: string
+  readonly operators: ReadonlyArray<Op>
+  readonly nodes: ReadonlyArray<ProfileNode>
+  /** The size bound a bundle of this profile is held to, counted as the artifact codec counts. */
+  readonly limits: ArtifactLimits
+}
 
 /** Backend target inspected by `Language.readiness`. */
 export type ReadinessTarget =
@@ -14,6 +36,71 @@ export type ReadinessTarget =
       readonly lowerings?: ForeignLowerings
     }
   | { readonly _tag: 'z3' }
+  | ReadinessProfile
+
+/**
+ * `metakit/safe-int-k3@1`: integers within ±(2^53−1) that refuse rather than
+ * wrap, booleans and text under three-valued null, over `Lit`, `Path`,
+ * `Call`, `If` and `Match`, at most 64 deep and 2,048 nodes per expression.
+ * Its 27 operators are every core operator but division, remainder, scaled
+ * multiplication, `eq.in`, `eq.among` and the list, set and time operators
+ * (`Eq.isNot` is `bool.not` over `eq.is`).
+ */
+export const safeIntK3 = {
+  _tag: 'profile',
+  id: 'metakit/safe-int-k3@1',
+  operators: [
+    'bool.and',
+    'bool.not',
+    'bool.or',
+    'eq.equals',
+    'eq.is',
+    'null.coalesce',
+    'null.isNull',
+    'num.add',
+    'num.mul',
+    'num.neg',
+    'num.sub',
+    'ord.gt',
+    'ord.gte',
+    'ord.lt',
+    'ord.lte',
+    'str.concat',
+    'str.contains',
+    'str.endsWith',
+    'str.gt',
+    'str.gte',
+    'str.len',
+    'str.lowerAscii',
+    'str.lt',
+    'str.lte',
+    'str.startsWith',
+    'str.trim',
+    'str.upperAscii',
+  ],
+  nodes: ['Lit', 'Path', 'Call', 'If', 'Match'],
+  limits: DEFAULT_LIMITS,
+} as const satisfies ReadinessProfile
+
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+
+/** Why `text` is not admissible in a profile (a NUL or a lone surrogate), or `undefined`. */
+export const inadmissibleText = (text: string): string | undefined =>
+  text.includes('\u0000')
+    ? `text ${JSON.stringify(text)} holds a NUL character`
+    : LONE_SURROGATE.test(text)
+      ? `text ${JSON.stringify(text)} holds a lone surrogate`
+      : undefined
+
+/** Why a portable literal is outside a profile, or `undefined`. */
+const outsideProfile = (value: unknown): string | undefined => {
+  if (value === null || typeof value === 'boolean') return undefined
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) ? undefined : `literal ${value} is not a safe integer`
+  }
+  if (typeof value === 'string') return inadmissibleText(value)
+  return `a ${Array.isArray(value) ? 'list' : 'record'} literal is not a scalar`
+}
 
 /** Specific node or capability gap reported by `Language.readiness`. */
 export interface UnsupportedReason {
@@ -139,12 +226,34 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
             detail: `foreign operation "${key}" is uninterpreted in Z3`,
           })
         },
+        profile: ({ id }) => {
+          unsupported.push({
+            path: at,
+            kind: 'unsupported-node',
+            detail: `foreign operation "${key}" is outside the profile ${id} (expand derived operations first)`,
+          })
+        },
       }),
       Match.exhaustive,
     )
   }
 
+  // A profile's node kinds and operators; every other target reads every kind.
+  const admitted: ReadonlySet<Node.Node['_tag']> | undefined =
+    target._tag === 'profile' ? new Set(target.nodes) : undefined
+  const profileOps: ReadonlySet<Node.CoreOpId> = new Set(
+    target._tag === 'profile' ? target.operators : [],
+  )
+
   const visit = (node: Node.Node, at: string, rowsDepth: number): void => {
+    if (admitted !== undefined && node._tag !== 'Opaque' && !admitted.has(node._tag)) {
+      unsupported.push({
+        path: at,
+        kind: 'unsupported-node',
+        detail: `a ${node._tag} node is outside the profile`,
+      })
+      return
+    }
     Node.$match(node, {
       Lit: ({ value }) => {
         const bad = checkPortableLiteral(value)
@@ -161,6 +270,9 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
             z3: () => {
               unsupported.push({ path: at, kind: 'non-portable-literal', detail: bad })
             },
+            profile: () => {
+              unsupported.push({ path: at, kind: 'non-portable-literal', detail: bad })
+            },
           })
           return
         }
@@ -172,6 +284,12 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
             const sqlBad = checkSqlLiteral(value)
             if (sqlBad !== undefined) {
               unsupported.push({ path: at, kind: 'unsupported-node', detail: sqlBad })
+            }
+          },
+          profile: () => {
+            const outside = outsideProfile(value)
+            if (outside !== undefined) {
+              unsupported.push({ path: at, kind: 'unsupported-node', detail: outside })
             }
           },
         })
@@ -203,6 +321,15 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
                 })
               }
             },
+            profile: ({ id }) => {
+              if (!profileOps.has(op.id)) {
+                unsupported.push({
+                  path: at,
+                  kind: 'unsupported-node',
+                  detail: `core operator "${op.id}" is outside the profile ${id}`,
+                })
+              }
+            },
           })
         }
         args.forEach((arg, i) => visit(arg, `${at}.args[${i}]`, rowsDepth))
@@ -213,6 +340,18 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
         visit(otherwise, `${at}.otherwise`, rowsDepth)
       },
       Match: ({ on, cases, otherwise }) => {
+        if (target._tag === 'profile') {
+          for (const [label] of cases) {
+            const outside = inadmissibleText(label)
+            if (outside !== undefined) {
+              unsupported.push({
+                path: at,
+                kind: 'unsupported-node',
+                detail: `case label ${outside}`,
+              })
+            }
+          }
+        }
         visit(on, `${at}.on`, rowsDepth)
         cases.forEach(([, branch], i) => visit(branch, `${at}.cases[${i}]`, rowsDepth))
         if (Option.isSome(otherwise)) visit(otherwise.value, `${at}.otherwise`, rowsDepth)
@@ -243,6 +382,8 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
             Match.valueTags(target, {
               js: () => undefined,
               portable: () => undefined,
+              // A profile admits no `Rows` (`ProfileNode`): `visit` reported it before descending.
+              profile: () => undefined,
               sql: () => {
                 if (rowsDepth > 0) {
                   unsupported.push({

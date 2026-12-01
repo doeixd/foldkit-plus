@@ -210,7 +210,7 @@ A third leg belongs on the MetaKit side: A5 replays the corpus through the SQL r
 
 ## 5. Profile `metakit/safe-int-k3@1`
 
-All 50 core operator ids in `ops/table.ts` are accounted for: 28 admitted, 22 refused.
+All 47 core operator ids in `ops/table.ts` are accounted for: 27 admitted, 20 refused. (Amended 2026-11-30 at step A2: the first count was 50, 28 and 22, but `Eq.isNot` is `bool.not` over `eq.is`, not an operator, and `set.*` is three operators. The constant is `Language.safeIntK3`.)
 
 | | Admitted | Refused, with the located reason |
 |---|---|---|
