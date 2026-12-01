@@ -24,7 +24,7 @@ export type PhaseNameOf<Transitions> = {
     : never
 }[keyof Transitions]
 
-type AnyPhase = Phase<unknown, string>
+type AnyPhase = Phase<unknown, string, unknown>
 type AnyEdges = PhaseEdges<unknown, unknown, string>
 
 interface Arm {
