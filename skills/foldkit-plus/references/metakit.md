@@ -74,7 +74,7 @@ import { Schema } from 'effect'
 import { Arr, Expr, Num, Path } from '@doeixd/metakit'
 
 const Slot = Schema.Struct({ hour: Schema.Int })
-const $ = Path.from(Slot)
+const slot = Path.from(Slot)
 
 const open = [
   { from: 9, to: 12 },
@@ -82,7 +82,7 @@ const open = [
 ]
 
 const inOpenHours = Arr.any(Expr.lit(open), w =>
-  Expr.all(Num.gte($.hour, w.from), Num.lt($.hour, w.to)),
+  Expr.all(Num.gte(slot.hour, w.from), Num.lt(slot.hour, w.to)),
 )
 
 Expr.eval(inOpenHours, { hour: 10 }) // true
