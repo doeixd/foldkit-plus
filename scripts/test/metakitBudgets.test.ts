@@ -88,15 +88,21 @@ const ceilings: Record<string, number> = {
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
   './aggregates': 17800,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
-  './aggregates/sql': 46500,
+  // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
+  // 2b4ba4332's refusal of a sum over a value its column refuses.
+  './aggregates/sql': 47200,
   // 40,295 bytes measured on 2026-11-29.
   './artifact': 41600,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
-  './drizzle': 48300,
+  // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
+  // presence test for a struct.
+  './drizzle': 49000,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
-  './machine': 43500,
+  // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
+  // transition its path's root Schema.
+  './machine': 43900,
   // 28,039 bytes measured on 2026-11-29.
   './inspect': 28900,
   // 48,302 bytes measured on 2026-11-29.
@@ -108,9 +114,13 @@ const ceilings: Record<string, number> = {
   // 32,048 bytes measured on 2026-11-29.
   './graph/prune': 33100,
   // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
-  './graph/readiness': 43800,
+  // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
+  // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
+  './graph/readiness': 44600,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
-  './policy': 50000,
+  // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
+  // product, a null onto an optional key, a struct copied whole).
+  './policy': 50600,
   // 30,347 bytes measured on 2026-11-29.
   './operation': 31300,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
