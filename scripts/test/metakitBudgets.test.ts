@@ -98,7 +98,9 @@ const ceilings: Record<string, number> = {
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
   // it runs and the write ways it names, and the codec's label check (K27).
-  './artifact': 55200,
+  // 55,610 on 2026-12-01 after 1405e6853 (W4 C4): the executable and contract hashes of a
+  // transition, a function, an operation and a machine, and a machine start's JSON codec.
+  './artifact': 56400,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -156,7 +158,8 @@ const ceilings: Record<string, number> = {
   './temporal': 29400,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
-  './tooling': 45300,
+  // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
+  './tooling': 47500,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the

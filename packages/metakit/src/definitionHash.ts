@@ -12,7 +12,7 @@ import {
   type CallTerms,
 } from './artifactCanonical.js'
 import type { EncodeError } from './artifactSchema.js'
-import { canonical, domains, type Digest, type Hashable, Unhashable } from './hash.js'
+import { domains, type Digest, type Hashable, Unhashable } from './hash.js'
 import * as Node from './node.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import {
@@ -172,7 +172,7 @@ const startPayload = (machine: MachineDefinition): Effect.Effect<Hashable, Unhas
   Option.match(machine.start, {
     onNone: () => Effect.succeed(null),
     onSome: start => {
-      // cast: a state Schema whose encoding needs a service fails here as a Result, never silently.
+      // cast: a machine's state Schema is typed with unknown services; its type side, which `toType` keeps, runs no transformation that could need one.
       const json = Schema.toCodecJson(Schema.toType(machine.stateSchema)) as Schema.Codec<
         unknown,
         Hashable
@@ -185,7 +185,8 @@ const startPayload = (machine: MachineDefinition): Effect.Effect<Hashable, Unhas
               detail: `the start, which does not encode: ${error.message}`,
             }),
           ),
-        onSuccess: encoded => Effect.fromResult(Result.map(canonical(encoded), () => encoded)),
+        // Canonical JSON refuses, as `'leaf'`, what the encoding leaves that is not JSON.
+        onSuccess: encoded => Effect.succeed(encoded),
       })
     },
   })

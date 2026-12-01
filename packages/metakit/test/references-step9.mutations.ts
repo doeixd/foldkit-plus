@@ -81,7 +81,7 @@ export default [
     edits: [
       {
         file: '../src/toolingDefinitions.ts',
-        find: '(options?.dependsOn ?? []).map(({ id }) => id)',
+        find: '(options?.dependsOn ?? []).map(entry => entry.id)',
         replace: '[]',
       },
     ],
@@ -92,7 +92,7 @@ export default [
     edits: [
       {
         file: '../src/toolingDefinitions.ts',
-        find: '(options?.dependsOn ?? []).map(({ id }) => id)',
+        find: '(options?.dependsOn ?? []).map(entry => entry.id)',
         replace: "(options?.dependsOn ?? []).map(() => 'Account.available')",
       },
     ],

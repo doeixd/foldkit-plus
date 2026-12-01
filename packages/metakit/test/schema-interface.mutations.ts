@@ -91,8 +91,8 @@ export default [
     edits: [
       {
         file: '../src/transitionHash.ts',
-        find: '{ when, writes, emits, ensures, reads, calls })',
-        replace: '{ when, writes, emits, ensures, calls })',
+        find: '{ when, writes, emits, reads, calls })',
+        replace: '{ when, writes, emits, calls })',
       },
     ],
     tests,

@@ -146,12 +146,15 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DecodeBaseOptions` | interface |
 | `DecodeEnvOptions` | interface |
 | `DecodeSchemaOptions` | interface |
+| `DefinitionHashes` | interface |
 | `DuplicateOperationError` | class |
 | `EncodeError` | type |
 | `EncodeOptions` | interface |
 | `EvidenceKey` | type |
 | `EvidenceKeyInput` | interface |
+| `FnDefinition` | interface |
 | `Hash` | namespace re-export |
+| `MachineDefinition` | interface |
 | `OperationFingerprint` | type |
 | `OperationRegistry` | interface |
 | `PortableArtifactV1` | const, type |
@@ -167,6 +170,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `RegistrySource` | type |
 | `SchemaFingerprint` | type |
 | `SchemaInterface` | type |
+| `TransitionDefinition` | interface |
 | `UnknownOperationError` | class |
 | `UnsupportedNodeError` | class |
 | `WriteRequirement` | const, type |
@@ -181,10 +185,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `encodeTransitionBundle` | const |
 | `evidenceKey` | const |
 | `fingerprint` | const |
+| `fnHashes` | const |
+| `machineHashes` | const |
 | `operationFingerprint` | const |
+| `operationHashes` | const |
 | `registry` | const |
 | `schemaFingerprint` | const |
 | `schemaInterface` | const |
+| `transitionHashes` | const |
 
 ## `@doeixd/metakit/build`
 
@@ -745,19 +753,22 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
-| `ChangedDefinition` | interface |
 | `DeclarationId` | type |
 | `Definition` | const |
 | `DefinitionEntry` | type |
 | `DefinitionFingerprint` | type |
 | `DefinitionInfo` | interface |
+| `DefinitionKind` | type |
 | `DefinitionOptions` | interface |
 | `DependencyReport` | interface |
 | `DuplicateDeclarationError` | class |
 | `ExplainReport` | interface |
 | `ImpactReport` | interface |
+| `Manifest` | interface |
+| `ManifestDefinition` | interface |
+| `ManifestDiff` | interface |
+| `ManifestUnhashable` | interface |
 | `Reference` | interface |
-| `SemanticDiffReport` | interface |
 | `SemanticIndex` | class |
 | `SemanticIndexService` | interface |
 | `SourceOrigin` | interface |
@@ -765,4 +776,5 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `UnknownDeclarationError` | class |
 | `layer` | const |
 | `makeIndex` | const |
+| `manifest` | const |
 | `semanticDiff` | const |

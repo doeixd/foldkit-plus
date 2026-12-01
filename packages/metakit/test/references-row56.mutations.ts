@@ -62,7 +62,7 @@ export default [
     name: 'an evidence key takes a required operation no identity names',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
+        file: '../src/artifactEvidence.ts',
         find: 'if (identity === undefined || Option.isNone(identity))',
         replace: 'if (identity !== undefined && Option.isNone(identity))',
       },

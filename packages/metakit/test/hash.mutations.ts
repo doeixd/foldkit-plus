@@ -109,7 +109,7 @@ export default [
     name: 'an evidence key is hashed as an expression',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
+        file: '../src/artifactEvidence.ts',
         find: 'digest(domains.evidence, {',
         replace: 'digest(domains.expr, {',
       },
@@ -121,8 +121,8 @@ export default [
     edits: [
       {
         file: '../src/transitionHash.ts',
-        find: 'digest(domains.transition, {',
-        replace: 'digest(domains.expr, {',
+        find: 'hashed(domains.transition, {',
+        replace: 'hashed(domains.expr, {',
       },
     ],
     tests,

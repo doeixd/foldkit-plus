@@ -90,7 +90,7 @@ export default [
     name: 'evidenceKey caches across unidentified foreign implementations',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
+        file: '../src/artifactEvidence.ts',
         find: `        const identity = identities.get(key)!
         if (Option.isNone(identity)) return Effect.succeed(Option.none())`,
         replace: `        const identity = identities.get(key)!

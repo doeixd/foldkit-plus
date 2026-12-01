@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/artifactCanonical.ts',
-        find: '    body: exprPayload(definition.body, inside),',
+        find: '    body: exprPayload(terms.body, chain),',
         replace: '    body: Effect.succeed(null),',
       },
     ],
@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/artifactCanonical.ts',
-        find: "    result: interfaceOfAst(definition.result.ast, 'the result'),",
-        replace: '    result: Effect.succeed(null),',
+        find: "      onSome: result => interfaceOfAst(result.ast, 'the result'),",
+        replace: '      onSome: () => Effect.succeed(null),',
       },
     ],
     tests,
@@ -44,8 +44,8 @@ export default [
     edits: [
       {
         file: '../src/artifactCanonical.ts',
-        find: 'digest(domains.operation, { ...parts, nulls: op.nulls })',
-        replace: 'digest(domains.operation, parts)',
+        find: 'Effect.map(parts => ({ ...parts, nulls: op.nulls })),',
+        replace: 'Effect.map(parts => parts),',
       },
     ],
     tests,
@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/artifactCanonical.ts',
-        find: '    where: Effect.forEach(definition.where, clause => exprPayload(clause, inside)),',
+        find: '    where: Effect.forEach(terms.where, clause => exprPayload(clause, chain)),',
         replace: '    where: Effect.succeed([]),',
       },
     ],
@@ -111,8 +111,8 @@ export default [
     edits: [
       {
         file: '../src/transitionHash.ts',
-        find: '{ when, writes, emits, ensures, reads, calls })',
-        replace: '{ when, writes, emits, ensures, reads })',
+        find: '{ when, writes, emits, reads, calls })',
+        replace: '{ when, writes, emits, reads })',
       },
     ],
     tests,
