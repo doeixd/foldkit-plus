@@ -9,6 +9,7 @@ import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
 import type { ReaderOptions } from './expr.js'
 import type { Transition, TransitionEnv, WriteEquation } from './transitionShape.js'
+import { variantChecks, type VariantCheck } from './variantWrite.js'
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{
@@ -72,7 +73,10 @@ export type StepResult<State, Emit> = {
  * `Result.fail(Refused)`: where `input` or `supplied` is not a value of its
  * Schema (the proofs of a transition assume each is), where `when` is not
  * true, where a written or emitted value or an emit's condition is refused,
- * or where a write targets a field inside an Option or under a missing parent.
+ * where a write targets a field inside an Option or under a missing parent,
+ * or where it writes a field of a union's variants that the variant the
+ * state holds there does not declare (`{ _tag: 'Closed' }` and a write of
+ * `phase.draft`, which only `Editing` has).
  *
  * All right-hand sides evaluate against the pre-state (simultaneous update).
  * A no-op returns the exact `state` reference it was given. A transition
@@ -140,10 +144,13 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
     if (refusal.cause instanceof Refused) return Result.fail(refusal.cause)
     return Result.fail(new Refused({ why: Why.Evaluation({ refusal }) }))
   }
+  const variants = variantsOf(transition)
   let nextState = state
   for (const [index, value] of computed.entries()) {
     const write = transition.writes[index]!
     const { target } = write
+    const variant = variantRefusal(state, target, variants[index]!)
+    if (Option.isSome(variant)) return Result.fail(variant.value)
     const written = writeAt(nextState, target, value)
     if (Result.isFailure(written)) return Result.fail(written.failure)
     if (onWrite !== undefined && !Object.is(nextState, written.success))
@@ -151,6 +158,66 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
     nextState = written.success
   }
   return Result.succeed({ state: nextState, emitted })
+}
+
+type Variants = ReadonlyArray<Result.Result<ReadonlyArray<VariantCheck>, string>>
+
+const variantMemo = new WeakMap<object, Variants>() // state: memoises what one immutable transition's writes pass through, weakly held; a second copy only computes its own
+
+/** For each write of `transition`, the unions of its state Schema it passes through (`variantChecks`); none without a state Schema. */
+const variantsOf = (transition: {
+  readonly stateSchema: Option.Option<Schema.Top>
+  readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
+}): Variants => {
+  let known = variantMemo.get(transition)
+  if (known === undefined) {
+    known = transition.writes.map(({ target }) =>
+      Option.match(transition.stateSchema, {
+        onNone: () => Result.succeed([]),
+        onSome: schema => variantChecks(schema.ast, target),
+      }),
+    )
+    variantMemo.set(transition, known)
+  }
+  return known
+}
+
+/**
+ * The refusal of a write to `target` under a union whose member, in the state
+ * `before` the step, does not declare the field written (`variantChecks`). A
+ * union that holds no value is left to `writeAt`, which refuses that too.
+ */
+const variantRefusal = (
+  before: unknown,
+  target: ReadonlyArray<string>,
+  checks: Result.Result<ReadonlyArray<VariantCheck>, string>,
+): Option.Option<Refused> => {
+  if (Result.isFailure(checks)) {
+    return Option.some(new Refused({ why: Why.Unwritable({ target, detail: checks.failure }) }))
+  }
+  for (const { at, tag, allowed } of checks.success) {
+    const held = Path.get(Path.make<unknown, unknown>(at), before)
+    if (Option.isNone(held) || held.value === null || held.value === undefined) continue
+    const union = held.value
+    const variant: unknown =
+      typeof union === 'object' && Object.hasOwn(union, tag)
+        ? (union as Readonly<Record<string, unknown>>)[tag]
+        : undefined
+    if (allowed.some(each => Object.is(each, variant))) continue
+    const owners =
+      allowed.length === 0
+        ? 'a field of no variant'
+        : `a field of the variant${allowed.length > 1 ? 's' : ''} ${allowed.map(each => JSON.stringify(each)).join(', ')} only`
+    return Option.some(
+      new Refused({
+        why: Why.Unwritable({
+          target,
+          detail: `is ${owners}, and "${Path.format(at)}" holds the variant ${JSON.stringify(variant)}: write the whole value`,
+        }),
+      }),
+    )
+  }
+  return Option.none()
 }
 
 /**

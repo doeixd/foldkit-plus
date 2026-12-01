@@ -1,0 +1,153 @@
+/**
+ * A write to a field of a union's variant that is not the one held (#712):
+ * one mutation per fix, each reverting it.
+ * `pnpm mutate packages/metakit/test/union-variant-write.mutations.ts`.
+ */
+const test = 'packages/metakit/test/union-variant-write.test.ts'
+const sweep = 'packages/metakit/test/transition-conformance.test.ts'
+
+export default [
+  {
+    name: 'Transition.run writes a field the variant held lacks',
+    edits: [
+      {
+        file: '../src/transitionRun.ts',
+        find: '    if (Option.isSome(variant)) return Result.fail(variant.value)\n',
+        replace: '',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'every variant counts as declaring the field',
+    edits: [
+      {
+        file: '../src/variantWrite.ts',
+        find: '        allowed: tags.filter((_, n) => Option.isSome(propertyOf(variants[n]!, field))),',
+        replace: '        allowed: tags,',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a union no literal field tells apart is not refused',
+    edits: [
+      {
+        file: '../src/variantWrite.ts',
+        find: '      if (Option.isNone(tagged)) {\n        return Result.fail(',
+        replace: '      if (Option.isNone(tagged)) {\n        break\n        return Result.fail(',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: "a transition's footprint leaves out the tag a write goes under",
+    edits: [
+      {
+        file: '../src/transition.ts',
+        find: '  for (const segs of variantReads(transition)) seen.set(JSON.stringify(segs), segs)\n',
+        replace: '',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'Pairs takes a write of the tag and a write it decides as independent',
+    edits: [
+      {
+        file: '../src/transitionWrites.ts',
+        find: '    ...variantReads(transition),\n',
+        replace: '',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'SQL leaves out the test of the variant',
+    edits: [
+      {
+        file: '../src/sqlStatements.ts',
+        find: '    refusals.push(variant.success)\n',
+        replace: '',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a field of a union every member declares as a literal has no Schema',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: '      map.set(name, new SchemaAST.Union(types))\n',
+        replace: '      void types\n',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'the prover does not assume the variant declares the field written',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '[tr.when.node, ...parentsPresent, ...variants]',
+        replace: '[tr.when.node, ...parentsPresent]',
+      },
+    ],
+    tests: [test, sweep],
+  },
+  {
+    name: 'the prover asks nothing of a write whose Schema it does not read',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '      if (info === undefined) {\n',
+        replace: '      if (info === undefined) return []\n      if (info === undefined) {\n',
+      },
+    ],
+    tests: [test, sweep],
+  },
+  {
+    name: 'the prover proves a write of the tag alone',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: "      if (tagOfUnion(shape, ['state', ...write.target])) {",
+        replace: '      if (false) {',
+      },
+    ],
+    tests: [test, sweep],
+  },
+  {
+    name: 'the checker takes a literal with a key its Schema does not declare',
+    edits: [
+      {
+        file: '../src/variantWrite.ts',
+        find: "      onExcessProperty: 'error',\n",
+        replace: "      onExcessProperty: 'ignore',\n",
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'the solver holds a tagged union as a token',
+    edits: [
+      {
+        file: '../src/prove/shape.ts',
+        find: '  if (present.length > 1 && readVariants(present, segments, flags, shape)) {',
+        replace: '  if (false) {',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: "a variant's field holds a value whatever the tag",
+    edits: [
+      {
+        file: '../src/prove/lowerContext.ts',
+        find: '    solver.add(z3.Or(anyOf(above), flagVar(flag).eq(z3.Not(owned))))\n',
+        replace: '    void owned\n',
+      },
+    ],
+    tests: [test],
+  },
+]

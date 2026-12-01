@@ -112,6 +112,7 @@ export const declareVariables = ({
   solver,
   shape,
   anyOf,
+  flagVar,
   codeOf,
   unsafe,
   vars,
@@ -190,4 +191,10 @@ export const declareVariables = ({
     return z3.Real.const(name)
   }
   for (const [name, info] of shape.paths) vars.set(name, declare(name, info))
+  // A field of some variants holds no value exactly where the union holds another.
+  for (const { flag, tag, tags, above } of shape.variants) {
+    const held = vars.get(tag)!
+    const owned = z3.Or(...tags.map(each => held.eq(codeOf(each))))
+    solver.add(z3.Or(anyOf(above), flagVar(flag).eq(z3.Not(owned))))
+  }
 }

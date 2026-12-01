@@ -20,6 +20,7 @@ import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import * as Transition from '../transition.js'
+import { taggedUnion, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { readName, Unsupported } from './lower.js'
 import { shapeOf, type NullWrite, type PathInfo, type Shape, type Sort } from './shape.js'
@@ -411,6 +412,16 @@ const unionFits = (info: PathInfo, value: Node.Node, shape: Shape): ReadonlyArra
   return [info.flags.length > 0 ? call(orOp, call(isNullOp, value), some) : some]
 }
 
+/** Whether `segments` name the tag of a union the solver reads as a struct (`readVariants`). */
+const tagOfUnion = (shape: Shape, segments: ReadonlyArray<string>): boolean => {
+  const parent = shape.paths.get(Path.format(segments.slice(0, -1)))
+  if (parent?.sort !== 'struct') return false
+  const members = present(parent.ast)
+  return (
+    members.length > 1 && Option.exists(taggedUnion(members), ({ tag }) => tag === segments.at(-1))
+  )
+}
+
 /** Whether `node` can be null, read off its form: an operator is null only of a null operand. */
 const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
   Node.$match(node, {
@@ -504,19 +515,37 @@ const solveTransition = <State, Input, Emit, Supplied>(
     value: write.value.node,
   }))
   const fits = (): ReadonlyArray<Node.Node> =>
-    writes.flatMap(write =>
-      Option.match(
-        Option.fromUndefinedOr(shape.paths.get(Path.format(['state', ...write.target]))),
-        {
-          onNone: () => [],
-          onSome: info => [
-            ...writtenFits(info, write.value, shape),
-            ...unionFits(info, write.value, shape),
-            ...copyFits(shape, info, write.value, shape),
-          ],
-        },
-      ),
-    )
+    writes.flatMap(write => {
+      const named = Path.format(['state', ...write.target])
+      const info = shape.paths.get(named)
+      // No goal would say what the Schema asks of a field the solver does not read.
+      if (info === undefined) {
+        throw new Unsupported(`a write to "${named}", whose Schema the solver does not read`)
+      }
+      if (tagOfUnion(shape, ['state', ...write.target])) {
+        throw new Unsupported(`a write to "${named}", which changes the variant without its fields`)
+      }
+      return [
+        ...writtenFits(info, write.value, shape),
+        ...unionFits(info, write.value, shape),
+        ...copyFits(shape, info, write.value, shape),
+      ]
+    })
+  // A write a union's variant does not declare refuses the step, which is no counterexample.
+  const variantsHeld = (): ReadonlyArray<Node.Node> =>
+    writes.flatMap(({ target }) => {
+      const checks = variantChecks(stateSchema.ast, target)
+      if (Result.isFailure(checks)) {
+        throw new Unsupported(`"${Path.format(target)}" ${checks.failure}`)
+      }
+      return checks.success.map(({ at, tag, allowed }) =>
+        call(
+          inOp,
+          Node.Path({ segments: ['state', ...at, tag], ast: Option.none() }),
+          lit(allowed),
+        ),
+      )
+    })
 
   const substituteNext = (node: Node.Node): Node.Node =>
     Node.substitutePaths(node, segments => {
@@ -531,7 +560,9 @@ const solveTransition = <State, Input, Emit, Supplied>(
     })
 
   let goals: ReadonlyArray<Node.Node>
+  let variants: ReadonlyArray<Node.Node>
   try {
+    variants = variantsHeld()
     goals = [
       ...rules.map(rule => afterWrites(rule, writes, refuseUnfollowable)),
       ...fits(),
@@ -561,7 +592,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
 
   let replayed = Option.none<Replay>()
   return Effect.map(
-    refute(slices, [tr.when.node, ...parentsPresent], goals, options, env => {
+    refute(slices, [tr.when.node, ...parentsPresent, ...variants], goals, options, env => {
       const before = at(env, ['state']) as State
       const input = at(env, ['input']) as Input
       const supplied = (at(env, ['supplied']) ?? {}) as Supplied

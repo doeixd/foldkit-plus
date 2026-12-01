@@ -25,6 +25,7 @@ import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, StatePath } from './path.js'
 import { patchedFields } from './transitionPatch.js'
+import { variantReads } from './variantWrite.js'
 import {
   pathsOf,
   targetOf,
@@ -306,7 +307,11 @@ export const readingNodes = <State, Input, Emit, Supplied>(
   ]),
 ]
 
-/** Static read and write footprints of `transition`. */
+/**
+ * Static read and write footprints of `transition`. The reads include the tag
+ * of each union a write goes under to a field some variants lack, which the
+ * step reads to refuse it on another variant.
+ */
 export const footprint = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
 ): {
@@ -330,6 +335,7 @@ export const footprint = <State, Input, Emit, Supplied>(
       if (!seen.has(k)) seen.set(k, segs)
     }
   }
+  for (const segs of variantReads(transition)) seen.set(JSON.stringify(segs), segs)
   const reads = unbounded ? Option.none() : Option.some(Array.from(seen.values()))
   return {
     reads,

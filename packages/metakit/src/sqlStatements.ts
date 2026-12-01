@@ -20,6 +20,7 @@ import {
 import { joined, q } from './sqlPieces.js'
 import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
+import { variantChecks } from './variantWrite.js'
 
 type Lowered = Result.Result<Sql, SqlUnsupportedError>
 
@@ -122,6 +123,44 @@ const parentRefusal = (
   return Result.succeed(joined(checks, ' OR '))
 }
 
+/**
+ * The SQL true where a union `target` passes through holds a variant that
+ * does not declare the field written, where `Transition.run` refuses the
+ * write (`variantChecks`): its tag column is none of the tags that do.
+ */
+const variantRefusal = (
+  state: Option.Option<SchemaAST.AST>,
+  target: ReadonlyArray<string>,
+): Lowered => {
+  if (Option.isNone(state)) return Result.succeed([])
+  const checks = variantChecks(state.value, target)
+  if (Result.isFailure(checks)) {
+    return Result.fail(
+      new SqlUnsupportedError({
+        reason: `the write of ${Path.format(target)}: "${Path.format(target)}" ${checks.failure}`,
+      }),
+    )
+  }
+  return Result.succeed(
+    joined(
+      checks.success.map(({ at, tag, allowed }) =>
+        allowed.length === 0
+          ? [text('TRUE')]
+          : [
+              SqlPiece.Column({ segments: [...at, tag] }),
+              text(' NOT IN ('),
+              ...allowed.flatMap((value, index) => [
+                ...(index === 0 ? [] : [text(', ')]),
+                SqlPiece.Value({ value }),
+              ]),
+              text(')'),
+            ],
+      ),
+      ' OR ',
+    ),
+  )
+}
+
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
   refused.length === 0
@@ -159,6 +198,9 @@ export const lowerUpdate = <State, Input, Emit>(
     const parents = parentRefusal(state, write.target)
     if (Result.isFailure(parents)) return Result.fail(parents.failure)
     refusals.push(parents.success)
+    const variant = variantRefusal(state, write.target)
+    if (Result.isFailure(variant)) return Result.fail(variant.failure)
+    refusals.push(variant.success)
     const kept = lowerKept(
       residual(write.value.node),
       options,

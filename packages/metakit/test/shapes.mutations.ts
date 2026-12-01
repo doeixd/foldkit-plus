@@ -363,7 +363,7 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '            ...unionFits(info, write.value, shape),\n',
+        find: '        ...unionFits(info, write.value, shape),\n',
         replace: '',
       },
     ],
@@ -539,6 +539,28 @@ export default [
       },
     ],
     tests: [test('reader-agreement')],
+  },
+  {
+    name: 'the transition sweep writes no field some variants lack',
+    edits: [
+      {
+        file: './support/generateVariantTransitions.ts',
+        find: "const targets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'tag', 'seen', 'n']",
+        replace: "const targets: ReadonlyArray<Target> = ['tag', 'seen', 'n']",
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
+  {
+    name: 'a write to a field the variant held lacks goes through (the transition sweep)',
+    edits: [
+      {
+        file: '../src/transitionRun.ts',
+        find: '    if (Option.isSome(variant)) return Result.fail(variant.value)\n',
+        replace: '',
+      },
+    ],
+    tests: [test('transition-conformance')],
   },
   {
     name: 'the SQL shape sweep counts no struct read whole',

@@ -9,6 +9,7 @@ import { coalesceOp } from '../ops/null.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Str from '../ops/str.js'
 import * as Path from '../path.js'
+import { takesExactly } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { flat, isPrimitive, type FieldInfo, type FieldKind } from './fields.js'
 import { abstractOf } from './rowOf.js'
@@ -168,7 +169,7 @@ export function fits(
   const acceptsNull = flat(info.ast).some(SchemaAST.isNull)
   return Node.$match(value, {
     Lit: ({ value: literal }) => {
-      if (Schema.is(Schema.make(info.ast))(literal ?? null)) return proved('concrete')
+      if (takesExactly(info.ast, literal ?? null)) return proved('concrete')
       if ((literal ?? null) !== null || !takesNullWhereAbsent(info)) return refuted()
       // A step's parents hold values (`stepState`), so it is this key's own presence that decides.
       return Option.match(

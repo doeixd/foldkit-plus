@@ -256,6 +256,15 @@ export const shapes = {
   nullParent: {
     label: 'a write under a struct that holds null',
   },
+  /**
+   * A write to a field of a tagged union's variants, run on a state holding
+   * a variant that does not declare it (`phase.draft` on `{ _tag: 'Closed' }`),
+   * which refuses the step; a path the typed accessor refuses, as from the
+   * wire (#712).
+   */
+  variantField: {
+    label: 'a write under a union to a field of another variant',
+  },
   /** A struct read as a whole, which a flattened table, keeping a column per field, has no column for. */
   structRead: {
     label: 'a record-valued path read in SQL',

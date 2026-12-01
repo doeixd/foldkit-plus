@@ -28,6 +28,7 @@ import {
 } from './support/generateTransitions.js'
 import { declined } from './support/declined.js'
 import { generateDayTransitions } from './support/generateDayTransitions.js'
+import { generateVariantTransitions } from './support/generateVariantTransitions.js'
 import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 import { under } from './support/witness.js'
 
@@ -41,9 +42,17 @@ const options: Prove.ProveOptions = { timeoutMs: 2_000 }
 
 const show = (value: unknown): string => inspect(value, { depth: 4 })
 
+/** Whether `schema` takes `value` with no key it does not declare, which `Schema.is` ignores (#712). */
+const acceptsWhole =
+  (schema: Schema.Top) =>
+  (value: unknown): boolean =>
+    Result.isSuccess(
+      Schema.decodeUnknownResult(Schema.toType(schema))(value, { onExcessProperty: 'error' }),
+    )
+
 /** Each admitted run of `g` whose step leaves a state the state Schema refuses. */
 const brokenRuns = <S, I>(g: GeneratedTransition<S, I>): ReadonlyArray<string> => {
-  const accepts = Schema.is(g.stateSchema)
+  const accepts = acceptsWhole(g.stateSchema)
   return g.runs.flatMap(([state, input]) => {
     const stepped = Transition.run(g.transition, state, input)
     if (Result.isFailure(stepped) || accepts(stepped.success)) return []
@@ -62,7 +71,7 @@ const unreplayed = <S, I>(
   if (!Schema.is(g.inputSchema)(input)) return Option.some(`its input ${show(input)} is refused`)
   const stepped = Transition.run(g.transition, state, input)
   if (Result.isFailure(stepped)) return Option.some(`the step refuses: ${stepped.failure.reason}`)
-  if (Schema.is(g.stateSchema)(stepped.success)) {
+  if (acceptsWhole(g.stateSchema)(stepped.success)) {
     return Option.some(`the step writes ${show(stepped.success)}, which the Schema accepts`)
   }
   return Option.none()
@@ -175,6 +184,26 @@ const dayShapes: ReadonlyArray<Shape> = [
 const dayCheckerDeclines = { unsupported: 102, unnamed: 4 }
 const dayProverDeclines = { ...notTime, unsupported: 23, unnamed: 1 }
 const dayProverBehindChecker = { ...notTime }
+
+/**
+ * Transitions over a tagged union (`generateVariantTransitions`), drawn apart
+ * by `variantSeed`: writes to a field some variants lack, run on states of
+ * every variant (row 78's `variantField`, #712).
+ */
+const variantSeed = 20261201
+const variantCount = 300
+const variantProved = 150
+const variantTransitions = generateVariantTransitions(variantSeed, variantCount)
+/**
+ * Row 80's ceilings for them, measured on 2026-12-01 (see the commit for the
+ * Node versions). The checker reads no field of a union, so it leaves every
+ * broken step `Unknown` (`unnamed`: no Schema for the field written). The
+ * prover's `unsupported`: a write to the tag alone, or into `draft` where the
+ * variants give it two Schemas, which it does not read as one field.
+ */
+const variantCheckerDeclines = { unsupported: 0, unnamed: 120 }
+const variantProverDeclines = { ...notTime, unsupported: 31, unnamed: 0 }
+const variantProverBehindChecker = { ...notTime }
 
 /** What `sweep` drew of the shapes that apply. */
 const shapesOf = <S, I>(
@@ -309,6 +338,37 @@ describe('transition conformance', () => {
     expect(declines.over(dayProverDeclines), show(declines.counts())).toEqual([])
     expect(behindChecker.over(dayProverBehindChecker), show(behindChecker.counts())).toEqual([])
     expect(trues).toBeGreaterThan(dayProved / 10)
+    expect(replayed).toBeGreaterThan(0)
+  }, 120_000)
+
+  it(`holds the checker and the prover to the step where a write goes under a union (seed ${variantSeed}, ${variantCount} transitions)`, async () => {
+    const drawn = shapesOf(variantTransitions, [shapes.variantField])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    // The step refuses a field the variant lacks: some steps refuse so, some take it.
+    const refusedFor = variantTransitions.flatMap(g =>
+      g.runs.flatMap(([state, input]) =>
+        Result.match(Transition.run(g.transition, state, input), {
+          onSuccess: () => [],
+          onFailure: refused => (refused.why._tag === 'Unwritable' ? [refused] : []),
+        }),
+      ),
+    )
+    expect(refusedFor.length).toBeGreaterThan(variantCount)
+    const checked = checkSweep(variantTransitions)
+    expect(
+      checked.failures,
+      report(variantSeed, 'Abstract.checkTransition', checked.failures),
+    ).toEqual([])
+    expect(checked.declines.over(variantCheckerDeclines), show(checked.declines.counts())).toEqual(
+      [],
+    )
+    const sweep = variantTransitions.slice(0, variantProved)
+    expect(shapesOf(sweep, [shapes.variantField]).missing()).toEqual([])
+    const { failures, trues, replayed, declines, behindChecker } = await proveSweep(sweep)
+    expect(failures, report(variantSeed, 'Prove.transition', failures)).toEqual([])
+    expect(declines.over(variantProverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.over(variantProverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(trues).toBeGreaterThan(variantProved / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
 

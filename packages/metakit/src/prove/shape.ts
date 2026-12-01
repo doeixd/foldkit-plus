@@ -5,6 +5,7 @@ import * as Node from '../node.js'
 import { isInteger } from '../ops/kind.js'
 import { textChecksOf, type TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'
+import { taggedUnion } from '../variantWrite.js'
 
 /** What a Schema says of each path. */
 export type Sort = 'int' | 'real' | 'bool' | 'text' | 'struct' | 'other'
@@ -55,9 +56,23 @@ export interface Absence {
   readonly always: boolean
 }
 
+/**
+ * A field of some members of a tagged union: its absence `flag` is set
+ * exactly where the union holds a value and its `tag` (a path's name) is
+ * none of `tags`, the members that declare it.
+ */
+export interface VariantField {
+  readonly flag: string
+  readonly tag: string
+  readonly tags: ReadonlyArray<string>
+  /** The union's own flags, any of which makes it hold no value. */
+  readonly above: ReadonlyArray<string>
+}
+
 export interface Shape {
   readonly paths: Map<string, PathInfo>
   readonly absences: Map<string, Absence>
+  readonly variants: Array<VariantField>
 }
 
 interface Bounds {
@@ -226,6 +241,10 @@ const readShape = (
     }
     return
   }
+  if (present.length > 1 && readVariants(present, segments, flags, shape)) {
+    info('struct')
+    return
+  }
   // `NullOr(Literals([...]))` holds its literals in a union of their own.
   const choices = present.length === 1 && SchemaAST.isUnion(inner) ? inner.types : present
   const literals = choices.flatMap(choice => Option.toArray(scalarLiteral(choice)))
@@ -294,8 +313,76 @@ const readShape = (
   return info('other')
 }
 
+const absentAtAll = (ast: SchemaAST.AST): boolean => {
+  const ways = absentForms(ast)
+  return ways.null || ways.undefined || ways.omitted || ways.none
+}
+
+/**
+ * Read the members of a union at `segments` as one struct where they are a
+ * tagged union with text tags (`taggedUnion`): its tag a text field holding
+ * one of them, a field every member declares with one Schema an ordinary
+ * field, and a field only some declare, with one Schema and no way of its own
+ * to hold no value, a field that holds none exactly where the tag is not one
+ * of theirs (`VariantField`). False, reading nothing, where any field is
+ * none of these: the solver then holds the union as a token, as before.
+ */
+const readVariants = (
+  members: ReadonlyArray<SchemaAST.AST>,
+  segments: ReadonlyArray<string>,
+  flags: ReadonlyArray<string>,
+  shape: Shape,
+): boolean => {
+  const tagged = taggedUnion(members)
+  if (Option.isNone(tagged) || tagged.value.tags.some(tag => typeof tag !== 'string')) return false
+  const { members: variants, tag, tags } = tagged.value
+  const fields = new Map<string, Array<readonly [SchemaAST.AST, string]>>()
+  for (const [index, member] of variants.entries()) {
+    for (const prop of member.propertySignatures) {
+      if (typeof prop.name !== 'string' || prop.name === tag) continue
+      const declared = fields.get(prop.name) ?? []
+      declared.push([prop.type, String(tags[index])])
+      fields.set(prop.name, declared)
+    }
+  }
+  const read: Array<() => void> = []
+  for (const [name, declared] of fields) {
+    const [[type] = []] = declared
+    if (type === undefined || declared.some(([other]) => other !== type)) return false
+    const child = [...segments, name]
+    if (declared.length === variants.length) {
+      read.push(() => readShape(type, child, flags, SchemaAST.isOptional(type), shape))
+      continue
+    }
+    if (absentAtAll(type)) return false
+    const flag = `absent:${Path.format(child)}`
+    read.push(() => {
+      shape.absences.set(flag, { segments: child, as: 'omitted', always: false })
+      shape.variants.push({
+        flag,
+        tag: Path.format([...segments, tag]),
+        tags: declared.map(([, owner]) => owner),
+        above: flags,
+      })
+      readShape(type, child, [...flags, flag], false, shape)
+    })
+  }
+  readShape(
+    new SchemaAST.Union(variants.map(member => propertyOf(member, tag))),
+    [...segments, tag],
+    flags,
+    false,
+    shape,
+  )
+  for (const each of read) each()
+  return true
+}
+
+const propertyOf = (member: SchemaAST.Objects, name: string): SchemaAST.AST =>
+  member.propertySignatures.find(prop => prop.name === name)!.type
+
 export const shapeOf = (slices: ReadonlyArray<Slice>): Shape => {
-  const shape: Shape = { paths: new Map(), absences: new Map() }
+  const shape: Shape = { paths: new Map(), absences: new Map(), variants: [] }
   for (const [under, schema] of slices) readShape(schema.ast, under, [], false, shape)
   return shape
 }

@@ -314,10 +314,47 @@ const structOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
   return present.length === 1 ? structOf(present[0]!) : Option.none()
 }
 
+/** The structs of a union a path reads fields of, through an `Option` and a null or absent alternative; empty where any member is not one. */
+const unionStructs = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Objects> => {
+  const inner = optionInner(ast)
+  if (Option.isSome(inner)) return unionStructs(inner.value)
+  if (!SchemaAST.isUnion(ast)) return []
+  const present = ast.types.filter(member => !admitsNull(member))
+  return present.every(SchemaAST.isObjects) ? present : []
+}
+
+/**
+ * The Schema of each field of a union of structs that every member declares:
+ * the one they share, or, where each declares a literal (a tag), the union of
+ * those literals. A field only some members declare has none, as a read of
+ * it may be any member's.
+ */
+const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, SchemaAST.AST> => {
+  const map = new Map<string, SchemaAST.AST>()
+  const [first, ...rest] = members
+  if (first === undefined) return map
+  for (const prop of first.propertySignatures) {
+    const name = prop.name
+    if (typeof name !== 'string') continue
+    const types = [prop.type]
+    for (const member of rest) {
+      const other = member.propertySignatures.find(each => each.name === name)
+      if (other !== undefined) types.push(other.type)
+    }
+    if (types.length !== members.length) continue
+    if (types.every(type => type === prop.type)) map.set(name, prop.type)
+    else if (types.every(type => SchemaAST.isLiteral(type) && !SchemaAST.isOptional(type))) {
+      map.set(name, new SchemaAST.Union(types))
+    }
+  }
+  return map
+}
+
 const propertyAsts = (ast: Option.Option<SchemaAST.AST>): ReadonlyMap<string, SchemaAST.AST> => {
   const map = new Map<string, SchemaAST.AST>()
-  const struct = Option.flatMap(ast, structOf)
-  if (Option.isNone(struct)) return map
+  if (Option.isNone(ast)) return map
+  const struct = structOf(ast.value)
+  if (Option.isNone(struct)) return sharedAsts(unionStructs(ast.value))
   for (const prop of struct.value.propertySignatures) {
     if (typeof prop.name === 'string') map.set(prop.name, prop.type)
   }

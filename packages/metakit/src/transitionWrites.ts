@@ -15,6 +15,7 @@ import type { CommuteCondition } from './properties.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import type { Transition, WriteEquation } from './transition.js'
 import { Way, wayOf } from './transitionWay.js'
+import { variantReads } from './variantWrite.js'
 import * as Verdict from './verdict.js'
 
 export type AnyTransition = Transition<never, never, unknown, never>
@@ -113,6 +114,7 @@ export const stateReads = (
       ]),
     ),
     ...writes.flatMap(ownReadsLeft),
+    ...variantReads(transition),
   ].flatMap(segments => (segments[0] === 'state' ? [segments.slice(1)] : []))
 
 /** The interval of an integer the transition reads, where its Schema bounds it; none otherwise. */
