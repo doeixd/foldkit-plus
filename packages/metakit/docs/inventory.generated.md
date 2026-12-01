@@ -149,6 +149,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EvidenceKey` | type |
 | `EvidenceKeyInput` | interface |
 | `Hash` | namespace re-export |
+| `OperationFingerprint` | type |
 | `OperationRegistry` | interface |
 | `PortableArtifactV1` | const, type |
 | `PortableLiteral` | const, type |
@@ -169,6 +170,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `encodeExpr` | const |
 | `evidenceKey` | const |
 | `fingerprint` | const |
+| `operationFingerprint` | const |
 | `registry` | const |
 | `schemaFingerprint` | const |
 | `schemaInterface` | const |

@@ -77,15 +77,16 @@ describe('Hash.digest', () => {
         Hash.digest(Hash.domains.transition, payload),
       ]),
     )
-    expect(expr).toBe(recompute('metakit/expr@2', '{"a":1}'))
-    expect(transition).toBe(recompute('metakit/transition@2', '{"a":1}'))
+    expect(expr).toBe(recompute('metakit/expr@3', '{"a":1}'))
+    expect(transition).toBe(recompute('metakit/transition@3', '{"a":1}'))
     expect(expr).not.toBe(transition)
   })
 
   it('names each domain by its kind and version', () => {
     expect(Object.values(Hash.domains).map(d => d.tag)).toEqual([
-      'metakit/expr@2',
-      'metakit/transition@2',
+      'metakit/expr@3',
+      'metakit/transition@3',
+      'metakit/operation@1',
       'metakit/evidence@1',
       'metakit/schema@1',
     ])
@@ -103,12 +104,12 @@ const QTY_OVER_ONE_TREE =
   '{"codecVersion":1,"node":{"_tag":"Call","args":[{"_tag":"Path","segments":["qty"]},{"_tag":"Lit","value":1}],"op":{"_tag":"Core","id":"ord.gt"}},"requiredOps":[{"_tag":"Core","id":"ord.gt"}]}'
 // The interface of `Schema.Int`, as `docs/semantics.md` ("The interface of a Schema") writes it.
 const INT = '{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]}'
-const QTY_OVER_ONE = `{"artifact":${QTY_OVER_ONE_TREE},"reads":[${INT}]}`
+const QTY_OVER_ONE = `{"artifact":${QTY_OVER_ONE_TREE},"calls":[],"reads":[${INT}]}`
 
 describe('every hash goes through the module', () => {
   it('Artifact.fingerprint is the expr hash of the canonical artifact and what each path reads', async () => {
     const fp = await Effect.runPromise(Artifact.fingerprint(qtyOverOne))
-    expect(fp).toBe(recompute('metakit/expr@2', QTY_OVER_ONE))
+    expect(fp).toBe(recompute('metakit/expr@3', QTY_OVER_ONE))
   })
 
   it('Artifact.schemaFingerprint is the schema hash of the interface', async () => {
@@ -137,7 +138,7 @@ describe('every hash goes through the module', () => {
 
   it('Interpreter.prepare carries the same fingerprint', async () => {
     const plan = await Effect.runPromise(Interpreter.prepare(qtyOverOne))
-    expect(plan.fingerprint).toEqual(Option.some(recompute('metakit/expr@2', QTY_OVER_ONE)))
+    expect(plan.fingerprint).toEqual(Option.some(recompute('metakit/expr@3', QTY_OVER_ONE)))
   })
 
   it('a transition in the SemanticIndex is the transition hash of its parts', async () => {
@@ -158,8 +159,8 @@ describe('every hash goes through the module', () => {
     expect(info.fingerprint).toEqual(
       Option.some(
         recompute(
-          'metakit/transition@2',
-          `{"emits":[],"ensures":null,"reads":[${INT},${INT}],"when":${part(bump.when)},"writes":[{"target":["n"],"value":${part(write.value)},"way":"add"}]}`,
+          'metakit/transition@3',
+          `{"calls":[],"emits":[],"ensures":null,"reads":[${INT},${INT}],"when":${part(bump.when)},"writes":[{"target":["n"],"value":${part(write.value)},"way":"add"}]}`,
         ),
       ),
     )

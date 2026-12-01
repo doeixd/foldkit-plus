@@ -160,7 +160,33 @@ export const define = <
   readonly returns: R
   readonly nulls?: N
   readonly claims?: C
-}): Operation<Id, V, Args, R, N, C> => {
+}): Operation<Id, V, Args, R, N, C> => declare(spec, undefined)
+
+/** `O`, whose descriptor carries the definition `D` where one is given. */
+type Declared<O extends AnyOperation, D> = D extends Node.ForeignDefinition
+  ? O & { readonly descriptor: O['descriptor'] & { readonly definition: D } }
+  : O
+
+/** `define`, with the definition a derived operation's descriptor carries (`Operation.derived`). */
+export const declare = <
+  const Id extends string,
+  const V extends number,
+  const Args extends ReadonlyArray<Schema.Top>,
+  R extends Schema.Top,
+  const N extends 'strict' | 'own' = 'strict',
+  const C extends Claims<Args, R> = {},
+  const D extends Node.ForeignDefinition | undefined = undefined,
+>(
+  spec: {
+    readonly id: Id & NotCore<Id>
+    readonly version: V
+    readonly args: Args
+    readonly returns: R
+    readonly nulls?: N
+    readonly claims?: C
+  },
+  definition: D,
+): Declared<Operation<Id, V, Args, R, N, C>, D> => {
   const id: string = spec.id
   const reserved = Node.RESERVED_PREFIXES.find(prefix => id.startsWith(prefix))
   if (reserved !== undefined) {
@@ -257,6 +283,7 @@ export const define = <
     checkArgs,
     checkResult,
     claims: claims as Node.ForeignClaims & C,
+    ...(definition === undefined ? {} : { definition }),
   })
 
   const build = ((...args: ReadonlyArray<ExprInput<never, unknown>>) => {
@@ -266,7 +293,7 @@ export const define = <
       )
     }
     return wrap(Node.Call({ op: descriptor, args: args.map(toNode) }))
-  }) as Operation<Id, V, Args, R, N, C>
+  }) as Declared<Operation<Id, V, Args, R, N, C>, D>
   Object.defineProperty(build, 'descriptor', {
     value: descriptor,
     enumerable: true,

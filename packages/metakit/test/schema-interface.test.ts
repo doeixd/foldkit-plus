@@ -163,9 +163,9 @@ describe('Artifact.fingerprint covers what the definition reads (K16)', () => {
       '{"_tag":"String","checks":[]}',
       '{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]}',
     ]
-    const payload = `{"artifact":${tree},"reads":[${reads.join(',')}]}`
+    const payload = `{"artifact":${tree},"calls":[],"reads":[${reads.join(',')}]}`
     const expected = `sha256:${createHash('sha256')
-      .update(`["metakit/expr@2",${payload}]`, 'utf8')
+      .update(`["metakit/expr@3",${payload}]`, 'utf8')
       .digest('hex')}`
     expect(await run(Artifact.fingerprint(expr))).toBe(expected)
   })

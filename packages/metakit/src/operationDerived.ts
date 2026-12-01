@@ -9,7 +9,7 @@ import { cannotRefuse, isFiniteNumber, present } from './ops/kind.js'
 import { isNullOp } from './ops/null.js'
 import { readsOfNode } from './ops/reads.js'
 import {
-  define,
+  declare,
   type AnyOperation,
   type Claims,
   type NotCore,
@@ -60,6 +60,9 @@ export interface DerivedOperation<
   P extends ParamSchemas,
   FR,
 > extends Operation<Id, V, Args, R, N, C> {
+  readonly descriptor: Operation<Id, V, Args, R, N, C>['descriptor'] & {
+    readonly definition: Node.ForeignDefinition
+  }
   readonly definition: Fn<P, FR>
   readonly [positionalOrder]: ReadonlyArray<string>
   readonly [expandDeferred]: DeferredExpansion
@@ -69,6 +72,7 @@ export interface DerivedOperation<
 
 /** Any `DerivedOperation`, regardless of its concrete signature. */
 export interface AnyDerivedOperation extends AnyOperation {
+  readonly descriptor: AnyOperation['descriptor'] & { readonly definition: Node.ForeignDefinition }
   readonly definition: {
     readonly body: Expr<never, unknown>
   }
@@ -150,16 +154,37 @@ export const derived = <
 
   // cast: order.map yields an array; the tuple type Args is only known by the spec's args, whose length order checks above.
   const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args
-  const op: Operation<Id, V, Args, Schema.Codec<R, unknown, unknown, unknown>, N, C> = define({
-    id: spec.id,
-    version: spec.version,
-    args: orderedSchemas,
-    returns,
-    ...(spec.nulls === undefined ? {} : { nulls: spec.nulls }),
-    ...(spec.claims === undefined
-      ? {}
-      : { claims: spec.claims as C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>> }),
-  })
+  const op = declare<
+    Id,
+    V,
+    Args,
+    Schema.Codec<R, unknown, unknown, unknown>,
+    N,
+    C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>>,
+    Node.ForeignDefinition
+  >(
+    {
+      id: spec.id,
+      version: spec.version,
+      args: orderedSchemas,
+      returns,
+      ...(spec.nulls === undefined ? {} : { nulls: spec.nulls }),
+      ...(spec.claims === undefined
+        ? {}
+        : { claims: spec.claims as C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>> }),
+    },
+    {
+      params: order.map(name => [name, definition.params[name]!] as const),
+      result: returns,
+      where: definition.whereClauses.map(clause => clause.node),
+      obligations: definition.obligations.map(({ when, expr, schema }) => ({
+        when: Option.map(when, guard => guard.node),
+        expr: expr.node,
+        schema,
+      })),
+      body: definition.body.node,
+    },
+  )
 
   // The body runs its inner operations only from the table it is evaluated
   // with, so an interpreter allowlist governs them; `implementations` brings

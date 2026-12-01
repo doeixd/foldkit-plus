@@ -1,5 +1,6 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
-import { Data, type Schema } from 'effect'
+import { Data, type Option, type Schema } from 'effect'
+import type { Node } from './nodeTree.js'
 import type { OpProperties } from './properties.js'
 
 /** The closed set of 47 primitive operators. */
@@ -227,6 +228,30 @@ export interface ForeignOp {
   readonly checkResult?: ForeignSchemaCheck
   /** What the operation declares it keeps. */
   readonly claims: ForeignClaims
+  /** A derived operation's meaning, which a hash of any call covers (`Operation.derived`). */
+  readonly definition?: ForeignDefinition
+}
+
+/**
+ * What a derived operation's definition hash covers (`Artifact.operationFingerprint`),
+ * carried on its descriptor so every call reaches it.
+ */
+export interface ForeignDefinition {
+  /** Each parameter's name and Schema, in the call's argument order. */
+  readonly params: ReadonlyArray<readonly [name: string, schema: Schema.Top]>
+  readonly result: Schema.Top
+  /** The function's `where` clauses, which a call fails on. */
+  readonly where: ReadonlyArray<Node>
+  /**
+   * The checks a composed function makes of an intermediate value, which a
+   * call fails on: where `when` holds, `expr`'s value must satisfy `schema`.
+   */
+  readonly obligations: ReadonlyArray<{
+    readonly when: Option.Option<Node>
+    readonly expr: Node
+    readonly schema: Option.Option<Schema.Top>
+  }>
+  readonly body: Node
 }
 
 /** An operator a `Call` may name: a core one, which carries its evaluator, or a foreign one. */

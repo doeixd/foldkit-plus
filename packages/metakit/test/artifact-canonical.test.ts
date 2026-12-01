@@ -32,7 +32,7 @@ it('gives a fold the golden fingerprint of its distance form', async () => {
     await Effect.runPromise(
       Artifact.fingerprint(rows({ _tag: 'Path', segments: ['selected'], bound: 0 })),
     ),
-  ).toBe('sha256:b75db59be3fbaf7932850db8c7d3b1a533803e2368bde6ffa6b33d0d848a328b')
+  ).toBe('sha256:71b6438d905d17b6640c8a0d4c3b1c03a4a63c55f08e9852e8b99a387d51244a')
 })
 
 it('writes a term with no fold as it did before binders were identities', () => {

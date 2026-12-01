@@ -24,10 +24,15 @@ const makeDomain = <const Kind extends string>(kind: Kind, version: number): Has
 
 /** Every kind MetaKit hashes. A new kind is added here, never spelled at a call site. */
 export const domains = {
-  /** An expression: its canonical portable artifact and the interface of each path it reads (`Artifact.fingerprint`). */
-  expr: makeDomain('expr', 2),
-  /** A transition: its guard, writes, emits, `ensures` and the interface of each path they read (`SemanticIndex`). */
-  transition: makeDomain('transition', 2),
+  /**
+   * An expression: its canonical portable artifact, the interface of each path
+   * it reads and the definition hash of each derived operation it calls (`Artifact.fingerprint`).
+   */
+  expr: makeDomain('expr', 3),
+  /** A transition: its guard, writes, emits, `ensures`, and what they read and call, as `expr` holds it (`SemanticIndex`). */
+  transition: makeDomain('transition', 3),
+  /** A derived operation's definition: parameters, result, null rule, `where` and body (`Artifact.operationFingerprint`). */
+  operation: makeDomain('operation', 1),
   /** An evidence key: a hash with who checked it and under what (`Artifact.evidenceKey`). */
   evidence: makeDomain('evidence', 1),
   /** A Schema's interface (`Artifact.schemaFingerprint`). */
@@ -44,11 +49,12 @@ export type Digest<Kind extends string = string> = string & { readonly [DigestKi
  * canonical JSON cannot write (`'leaf'`: a non-finite number, `-0`, a bigint,
  * a function, a symbol, `undefined` in a list, a class instance), or it reads
  * a Schema holding a check or declaration with no representation identity
- * (`'unidentified'`; `detail` names the field).
+ * (`'unidentified'`; `detail` names the field), or it calls a derived
+ * operation whose definition reaches itself (`'cycle'`; `detail` names the chain).
  * Any other failure on the way to a hash is an error of its own, never this.
  */
 export class Unhashable extends Schema.TaggedError<Unhashable>()('Unhashable', {
-  reason: Schema.Literals(['opaque', 'leaf', 'unidentified']),
+  reason: Schema.Literals(['opaque', 'leaf', 'unidentified', 'cycle']),
   detail: Schema.String,
 }) {}
 

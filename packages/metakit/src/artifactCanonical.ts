@@ -1,6 +1,6 @@
 /** Canonical encoding, `ArtifactFingerprint` and `EvidenceKey` of portable artifacts. */
 import { Effect, Match, Option, type Result } from 'effect'
-import { canonical, digest, domains, type Digest, type Unhashable } from './hash.js'
+import { canonical, digest, domains, Unhashable, type Digest } from './hash.js'
 import * as Node from './node.js'
 import { format as formatPath, type Expr } from './path.js'
 import type {
@@ -13,7 +13,14 @@ import type {
 } from './artifactSchema.js'
 import { encodeForHash, type EncodeOptions } from './artifactEncode.js'
 import { opRefKey, setOwn } from './artifactWire.js'
-import { interfaceOfRead, type SchemaFingerprint, type SchemaInterface } from './schemaInterface.js'
+import { wrap } from './ops/core.js'
+import type { AnyDerivedOperation } from './operationDerived.js'
+import {
+  interfaceOfAst,
+  interfaceOfRead,
+  type SchemaFingerprint,
+  type SchemaInterface,
+} from './schemaInterface.js'
 
 /** Content fingerprint of a canonical portable expression artifact (`sha256:<hex>`). */
 export type ArtifactFingerprint = Digest<'expr'>
@@ -116,90 +123,223 @@ const isPortableArtifact = (
 ): input is PortableArtifactV1 =>
   typeof input === 'object' && input !== null && 'codecVersion' in input && 'requiredOps' in input
 
-/** Push each Path node under `node` in the order its Path objects appear in the canonical JSON text (keys sorted). */
-const pathsInTextOrder = (node: Node.Node, out: Array<Node.PathNode>): void =>
+/** Content hash of a derived operation's definition (`sha256:<hex>`, domain `metakit/operation@1`). */
+export type OperationFingerprint = Digest<'operation'>
+
+/** The paths a payload reads and the foreign operations it calls. */
+interface Leaves {
+  readonly paths: Array<Node.PathNode>
+  readonly calls: Array<Node.ForeignOp>
+}
+
+/**
+ * Push each Path node and each foreign operation under `node` in the order its
+ * Path object or operation reference appears in the canonical JSON text (keys
+ * sorted: a call's `args` before its `op`, a fold's `op` before its `over`).
+ */
+const leavesInTextOrder = (node: Node.Node, out: Leaves): void =>
   Node.$match(node, {
     Lit: () => {},
     Opaque: () => {},
     Path: path => {
-      out.push(path)
+      out.paths.push(path)
     },
-    Call: ({ args }) => {
-      for (const arg of args) pathsInTextOrder(arg, out)
+    Call: ({ op, args }) => {
+      for (const arg of args) leavesInTextOrder(arg, out)
+      if (Node.isForeign(op)) out.calls.push(op)
     },
     If: ({ cond, then: t, otherwise }) => {
-      pathsInTextOrder(cond, out)
-      pathsInTextOrder(otherwise, out)
-      pathsInTextOrder(t, out)
+      leavesInTextOrder(cond, out)
+      leavesInTextOrder(otherwise, out)
+      leavesInTextOrder(t, out)
     },
     Match: ({ on, cases, otherwise }) => {
-      for (const [, branch] of cases) pathsInTextOrder(branch, out)
-      pathsInTextOrder(on, out)
-      if (Option.isSome(otherwise)) pathsInTextOrder(otherwise.value, out)
+      for (const [, branch] of cases) leavesInTextOrder(branch, out)
+      leavesInTextOrder(on, out)
+      if (Option.isSome(otherwise)) leavesInTextOrder(otherwise.value, out)
     },
     Rows: rows => {
+      if (rows.op !== undefined) out.calls.push(rows.op)
       Node.RowsOver.$match(rows.over, {
-        List: ({ list }) => pathsInTextOrder(list, out),
-        Related: ({ of }) => pathsInTextOrder(of, out),
+        List: ({ list }) => leavesInTextOrder(list, out),
+        Related: ({ of }) => leavesInTextOrder(of, out),
       })
-      for (const [, value] of rows.set) pathsInTextOrder(value, out)
-      if (Option.isSome(rows.value)) pathsInTextOrder(rows.value.value, out)
-      if (Option.isSome(rows.where)) pathsInTextOrder(rows.where.value, out)
+      for (const [, value] of rows.set) leavesInTextOrder(value, out)
+      if (Option.isSome(rows.value)) leavesInTextOrder(rows.value.value, out)
+      if (Option.isSome(rows.where)) leavesInTextOrder(rows.where.value, out)
     },
   })
 
-/**
- * The interface of the Schema each Path object of `nodes` reads, in the order
- * those objects appear in the canonical JSON text of the payload that holds
- * `nodes` in this order; `null` for a path that carries no Schema.
- */
-export const readsOf = (
-  nodes: ReadonlyArray<Node.Node>,
-): Effect.Effect<ReadonlyArray<SchemaInterface>, Unhashable | EncodeError> => {
-  const paths: Array<Node.PathNode> = []
-  for (const node of nodes) pathsInTextOrder(node, paths)
-  return Effect.forEach(paths, path => interfaceOfRead(path.ast, formatPath(path.segments)))
+/** What a hash holds beside a canonical artifact: what it reads and what its calls mean. */
+export interface References {
+  /** The interface of each path's Schema; `null` for a path with none. */
+  readonly reads: ReadonlyArray<SchemaInterface>
+  /** Each foreign call's `operationFingerprint`; `null` for a named leaf (no definition). */
+  readonly calls: ReadonlyArray<OperationFingerprint | null>
 }
 
-const countPaths = (node: PortableNode): number =>
-  Match.value(node).pipe(
+/**
+ * The `References` of `nodes`, each list in the order its entries appear in
+ * the canonical JSON text of the payload that holds `nodes` in this order.
+ */
+export const referencesOf = (
+  nodes: ReadonlyArray<Node.Node>,
+): Effect.Effect<References, Unhashable | EncodeError> => referencesFrom(nodes, [])
+
+// `chain` is the derived operations whose definitions are being hashed, outermost first.
+const referencesFrom = (
+  nodes: ReadonlyArray<Node.Node>,
+  chain: ReadonlyArray<Node.ForeignOp>,
+): Effect.Effect<References, Unhashable | EncodeError> => {
+  const leaves: Leaves = { paths: [], calls: [] }
+  for (const node of nodes) leavesInTextOrder(node, leaves)
+  return Effect.all({
+    reads: Effect.forEach(leaves.paths, path =>
+      interfaceOfRead(path.ast, formatPath(path.segments)),
+    ),
+    calls: Effect.forEach(
+      leaves.calls,
+      (op): Effect.Effect<OperationFingerprint | null, Unhashable | EncodeError> =>
+        op.definition === undefined
+          ? Effect.succeed(null)
+          : definitionDigest(op, op.definition, chain),
+    ),
+  })
+}
+
+/** An expression's hash payload: its canonical artifact and its `References`. */
+const exprPayload = (
+  node: Node.Node,
+  chain: ReadonlyArray<Node.ForeignOp>,
+  options?: EncodeOptions,
+) =>
+  Effect.all({
+    artifact: hashPayload(wrap<never, unknown>(node), options),
+    references: referencesFrom([node], chain),
+  }).pipe(Effect.map(({ artifact, references }) => ({ artifact, ...references })))
+
+// state: a derived operation's hash, kept once computed (a descriptor is frozen); it dies with the descriptor.
+const definitionHashes = new WeakMap<Node.ForeignOp, OperationFingerprint>()
+
+const definitionDigest = (
+  op: Node.ForeignOp,
+  definition: Node.ForeignDefinition,
+  chain: ReadonlyArray<Node.ForeignOp>,
+): Effect.Effect<OperationFingerprint, Unhashable | EncodeError> => {
+  const start = chain.indexOf(op)
+  if (start !== -1) {
+    const cycle = [...chain.slice(start), op].map(Node.foreignName).join(' -> ')
+    return Effect.fail(
+      new Unhashable({ reason: 'cycle', detail: `a definition calls itself: ${cycle}` }),
+    )
+  }
+  const known = definitionHashes.get(op)
+  if (known !== undefined) return Effect.succeed(known)
+  const inside = [...chain, op]
+  return Effect.all({
+    params: Effect.forEach(definition.params, ([name, schema]) =>
+      Effect.map(interfaceOfAst(schema.ast, name), projected => [name, projected] as const),
+    ),
+    result: interfaceOfAst(definition.result.ast, 'the result'),
+    where: Effect.forEach(definition.where, clause => exprPayload(clause, inside)),
+    obligations: Effect.forEach(definition.obligations, ({ when, expr, schema }) =>
+      Effect.all({
+        when: Option.match(when, {
+          onNone: () => Effect.succeed(null),
+          onSome: guard => exprPayload(guard, inside),
+        }),
+        expr: exprPayload(expr, inside),
+        schema: Option.match(schema, {
+          onNone: () => Effect.succeed(null),
+          onSome: checked => interfaceOfAst(checked.ast, 'an intermediate value'),
+        }),
+      }),
+    ),
+    body: exprPayload(definition.body, inside),
+  }).pipe(
+    Effect.flatMap(parts => digest(domains.operation, { ...parts, nulls: op.nulls })),
+    Effect.tap(hash => Effect.sync(() => definitionHashes.set(op, hash))),
+  )
+}
+
+/**
+ * The definition hash (`sha256:<hex>`, domain `metakit/operation@1`) of a
+ * derived operation: what decides a call's outcome. That is its parameters'
+ * names and interfaces in argument order, its result's interface, its null
+ * rule, its `where` clauses, the intermediate checks a composed function
+ * makes, and its body, each expression as `Artifact.fingerprint` holds one.
+ * A call to it holds this hash, so a changed body changes every caller's
+ * fingerprint. Its `id`, `version`, claims and `ensures` are not covered: a
+ * renamed operation keeps its hash.
+ *
+ * Fails with `Unhashable` where the definition holds what an expression's
+ * fingerprint refuses, or (`'cycle'`) calls itself through its references.
+ */
+export const operationFingerprint = (
+  op: AnyDerivedOperation,
+): Effect.Effect<OperationFingerprint, Unhashable | EncodeError> =>
+  definitionDigest(op.descriptor, op.descriptor.definition, [])
+
+/** How many paths and foreign calls an encoded node holds. */
+const countLeaves = (node: PortableNode): { readonly paths: number; readonly calls: number } => {
+  const sum = (parts: ReadonlyArray<PortableNode>, paths = 0, calls = 0) =>
+    parts.reduce(
+      (total, part) => {
+        const inner = countLeaves(part)
+        return { paths: total.paths + inner.paths, calls: total.calls + inner.calls }
+      },
+      { paths, calls },
+    )
+  return Match.value(node).pipe(
     Match.tags({
-      Lit: () => 0,
-      Path: () => 1,
-      Call: ({ args }) => args.reduce((n, arg) => n + countPaths(arg), 0),
-      If: ({ cond, then: t, otherwise }) =>
-        countPaths(cond) + countPaths(t) + countPaths(otherwise),
+      Lit: () => ({ paths: 0, calls: 0 }),
+      Path: () => ({ paths: 1, calls: 0 }),
+      Call: ({ op, args }) =>
+        sum(
+          args,
+          0,
+          Match.value(op).pipe(Match.tags({ Foreign: () => 1, Core: () => 0 }), Match.exhaustive),
+        ),
+      If: ({ cond, then: t, otherwise }) => sum([cond, t, otherwise]),
       Match: ({ on, cases, otherwise }) =>
-        countPaths(on) +
-        cases.reduce((n, [, branch]) => n + countPaths(branch), 0) +
-        (otherwise === undefined ? 0 : countPaths(otherwise)),
+        sum([
+          on,
+          ...cases.map(([, branch]) => branch),
+          ...(otherwise === undefined ? [] : [otherwise]),
+        ]),
       Rows: rows =>
-        Match.value(rows.over).pipe(
-          Match.tags({
-            List: ({ list }) => countPaths(list),
-            Related: ({ of }) => countPaths(of),
-          }),
-          Match.exhaustive,
-        ) +
-        (rows.where === undefined ? 0 : countPaths(rows.where)) +
-        (rows.value === undefined ? 0 : countPaths(rows.value)) +
-        rows.set.reduce((n, [, value]) => n + countPaths(value), 0),
+        sum(
+          [
+            Match.value(rows.over).pipe(
+              Match.tags({ List: ({ list }) => list, Related: ({ of }) => of }),
+              Match.exhaustive,
+            ),
+            ...(rows.where === undefined ? [] : [rows.where]),
+            ...(rows.value === undefined ? [] : [rows.value]),
+            ...rows.set.map(([, value]) => value),
+          ],
+          0,
+          rows.op === undefined ? 0 : 1,
+        ),
     }),
     Match.exhaustive,
   )
+}
 
 /**
  * Compute the deterministic `ArtifactFingerprint` (`sha256:<hex>`, domain
- * `metakit/expr@2`) of an `Expr` or an already-encoded `PortableArtifactV1`:
- * its canonical artifact and the interface of the Schema each path reads
+ * `metakit/expr@3`) of an `Expr` or an already-encoded `PortableArtifactV1`:
+ * its canonical artifact, the interface of the Schema each path reads
  * (`schemaInterface`), so one tree over `Schema.Int` and over `Schema.String`
- * has two fingerprints. An encoded artifact carries no Schemas, so each of its
- * paths reads as one with none.
+ * has two fingerprints, and the `operationFingerprint` of each derived
+ * operation it calls, so a changed body changes the fingerprint of every
+ * caller. An encoded artifact carries no Schemas or definitions, so each of
+ * its paths reads as one with none and each foreign call as a named leaf.
  *
  * Fails with `Unhashable` where the expression holds an `Opaque` node, a
- * literal that is not portable, or reads a Schema holding a check with no
- * representation identity, and with the encoder's other errors (a limit, an
- * arity) as themselves.
+ * literal that is not portable, reads a Schema holding a check with no
+ * representation identity, or calls a definition that reaches itself, and
+ * with the encoder's other errors (a limit, an arity) as themselves.
  *
  * A fingerprint identifies one canonical portable definition — it is neither
  * an authorization token nor a proof of correctness.
@@ -209,11 +349,15 @@ export const fingerprint = (
   options?: EncodeOptions,
 ): Effect.Effect<ArtifactFingerprint, Unhashable | EncodeError> =>
   (isPortableArtifact(input)
-    ? Effect.succeed({
-        artifact: canonicalArtifact(input),
-        reads: Array.from({ length: countPaths(input.node) }, (): SchemaInterface => null),
+    ? Effect.sync(() => {
+        const count = countLeaves(input.node)
+        return {
+          artifact: canonicalArtifact(input),
+          reads: Array.from({ length: count.paths }, (): SchemaInterface => null),
+          calls: Array.from({ length: count.calls }, (): OperationFingerprint | null => null),
+        }
       })
-    : Effect.all({ artifact: hashPayload(input, options), reads: readsOf([input.node]) })
+    : exprPayload(input.node, [], options)
   ).pipe(Effect.flatMap(payload => digest(domains.expr, payload)))
 
 /**

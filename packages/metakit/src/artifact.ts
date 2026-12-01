@@ -48,9 +48,11 @@ export {
   canonicalizeNode,
   evidenceKey,
   fingerprint,
+  operationFingerprint,
   type ArtifactFingerprint,
   type EvidenceKey,
   type EvidenceKeyInput,
+  type OperationFingerprint,
 } from './artifactCanonical.js'
 export {
   schemaFingerprint,

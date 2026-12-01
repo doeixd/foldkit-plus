@@ -69,8 +69,8 @@ export default [
     edits: [
       {
         file: '../src/artifactCanonical.ts',
-        find: 'reads: readsOf([input.node])',
-        replace: 'reads: Effect.succeed([])',
+        find: '    reads: Effect.forEach(leaves.paths, path =>',
+        replace: '    reads: Effect.forEach(leaves.paths.slice(0, 0), path =>',
       },
     ],
     tests,
@@ -80,8 +80,8 @@ export default [
     edits: [
       {
         file: '../src/artifactCanonical.ts',
-        find: '      pathsInTextOrder(otherwise, out)\n      pathsInTextOrder(t, out)\n',
-        replace: '      pathsInTextOrder(t, out)\n      pathsInTextOrder(otherwise, out)\n',
+        find: '      leavesInTextOrder(otherwise, out)\n      leavesInTextOrder(t, out)\n',
+        replace: '      leavesInTextOrder(t, out)\n      leavesInTextOrder(otherwise, out)\n',
       },
     ],
     tests,

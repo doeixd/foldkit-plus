@@ -86,8 +86,14 @@ export default [
     edits: [
       {
         file: '../src/operationDerived.ts',
-        find: '    args: orderedSchemas,',
-        replace: '    args: orderedSchemas.map(() => Schema.Number),',
+        find: '      args: orderedSchemas,',
+        replace: '      args: orderedSchemas.map(() => Schema.Number),',
+      },
+      // `Schema` is a type-only import there; without a value the run fails to load (invalid).
+      {
+        file: '../src/operationDerived.ts',
+        find: "import type { Schema } from 'effect'",
+        replace: "import { Schema } from 'effect'",
       },
     ],
     tests,

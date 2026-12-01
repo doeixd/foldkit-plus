@@ -35,6 +35,7 @@ export type {
   ClaimSide,
   CoreOpId,
   ForeignClaims,
+  ForeignDefinition,
   ForeignOp,
   ForeignOperation,
   ForeignSchemaCheck,
