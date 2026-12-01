@@ -125,7 +125,7 @@ A binder gives a value a name inside part of a term. The calculus has one: a fol
 
 ## 5. Content hashes
 
-A hash names a definition by what it says, so you can tell whether two definitions are the same one, or whether stored evidence about one still applies, without comparing them by hand. `Artifact.fingerprint` hashes an expression, `SemanticIndex` hashes a transition, `Artifact.operationFingerprint` hashes a derived operation's definition, `Artifact.schemaFingerprint` hashes a Schema's interface, and `Artifact.evidenceKey` hashes a fingerprint together with who checked it and under what. All five go through `Artifact.Hash.digest`, and this section is enough to recompute any of them outside this repository.
+A hash names a definition by what it says, so you can tell whether two definitions are the same one, or whether stored evidence about one still applies, without comparing them by hand. `Artifact.fingerprint` hashes an expression; `Artifact.transitionHashes`, `Artifact.fnHashes`, `Artifact.operationHashes` and `Artifact.machineHashes` give a transition, a function, a derived operation and a machine two hashes each (below); `Artifact.operationFingerprint` is a derived operation's first one; `Artifact.schemaFingerprint` hashes a Schema's interface; and `Artifact.evidenceKey` hashes a fingerprint together with who checked it and under what. All of them go through `Artifact.Hash.digest`, and this section is enough to recompute any of them outside this repository.
 
 ### The bytes that are hashed
 
@@ -140,8 +140,14 @@ The domain tag (`Artifact.Hash.domains`) is `metakit/<kind>@<version>`:
 | Tag | Payload |
 | --- | --- |
 | `metakit/expr@3` | `{ artifact, reads, calls }`: `artifact` is the expression's canonical artifact, `{ codecVersion, node, requiredOps }` as `encodeExpr` writes it, with `requiredOps` deduplicated and sorted by `core:<id>` or `foreign:<id>@<version>`; `reads` and `calls` are described below |
-| `metakit/transition@3` | `{ when, writes, emits, ensures, reads, calls }`: `when` is the guard's canonical artifact; each write is `{ target, way, value }` with `target` the state path's segments, `way` the shape of the write (`set`, `add`, `append`, …) and `value` its canonical artifact; each emit is `{ tag, when, fields }` with `fields` a list of `[name, artifact]`; an absent emit guard or `ensures` is `null` |
+| `metakit/transition@4` | A transition's executable hash, `{ when, writes, emits, reads, calls }`: `when` is the guard's canonical artifact; each write is `{ target, way, value }` with `target` the state path's segments, `way` the shape of the write (`set`, `add`, `append`, …) and `value` its canonical artifact; each emit is `{ tag, when, fields }` with `fields` a list of `[name, artifact]`; an absent emit guard is `null` |
+| `metakit/transition-contract@1` | `{ executable, ensures, state, input, supplied }`, described below |
 | `metakit/operation@1` | `{ params, result, nulls, where, obligations, body }` of a derived operation, described below |
+| `metakit/operation-contract@1` | `{ executable, ensures, obligations, claims }`, described below |
+| `metakit/fn@1` | `{ params, result, where, obligations, body }` of a function, described below |
+| `metakit/fn-contract@1` | `{ executable, ensures, obligations }`, described below |
+| `metakit/machine@1` | `{ arms }`, described below |
+| `metakit/machine-contract@1` | `{ executable, arms, state, start }`, described below |
 | `metakit/schema@1` | A Schema's interface, described below |
 | `metakit/evidence@1` | `{ fingerprint, reader: { id, version }, profile, schemaFingerprint, foreignIdentities, assumptions }`; `foreignIdentities` maps `id@version` to the implementation's identity; an absent option is left out |
 
@@ -167,6 +173,20 @@ A derived operation's definition hash (`Artifact.operationFingerprint(op)`, tag 
 Each expression (`where`'s entries, an obligation's `when` and `expr`, and `body`) is `{ artifact, reads, calls }`, the payload `metakit/expr@3` hashes, so a call inside a body holds the hash of what it calls in turn. The operation's `id`, `version`, claims, `ensures` and the labels of its checks are not covered: renaming an operation keeps its hash, and `ensures` is a promise about the result, which fails only where the function is wrong. A caller still writes `id@version` in its artifact, so a caller's hash changes when the version does.
 
 The descriptor every call holds carries the definition, so one expression has one hash wherever it is hashed. A definition that reaches itself through these references has none (below).
+
+### Executable and contract hashes
+
+Compiled output, such as a statement's SQL, depends only on what runs; a proof also depends on what is claimed. If both were keyed by one hash, adding a postcondition would recompile everything, or a stored proof would be reused for a changed postcondition. So a transition, a function, a derived operation and a machine each have two hashes, `{ executable, contract }`:
+
+- The **executable hash** covers what a reader runs. Key compiled output by it.
+- The **contract hash** covers the executable hash, as a string in its payload, and what is claimed about the definition and assumed when proving it. Key a proof by it.
+
+An expression claims nothing, so it has only its `metakit/expr@3` hash. Each payload:
+
+- **Transition.** The executable hash is `metakit/transition@4`, in the table above: no step evaluates `ensures`, so it is not covered, and a bundle's `fingerprint` is this hash. The contract, `metakit/transition-contract@1`, is `{ executable, ensures, state, input, supplied }`: `ensures` is `{ artifact, reads, calls }` as `metakit/expr@3` holds an expression, or `null`; `state`, `input` and `supplied` are the interfaces of the transition's three Schemas, or `null` where it has none. The Schemas are there because a proof assumes the state, the input and the supplied values are values of them.
+- **Function.** The executable hash, `metakit/fn@1`, is `{ params, result, where, obligations, body }`, written as a derived operation's (above) with two differences: `params` is sorted by name, since a function's caller names its arguments, and `result` is `null` for a function with no `.returns(schema)`. The contract, `metakit/fn-contract@1`, is `{ executable, ensures, obligations }`: `ensures` has one expression per `ensures` clause, in order, and `obligations` one list per intermediate check of a composed function, holding that check's `ensures`.
+- **Derived operation.** The executable hash is `metakit/operation@1` (above), which a call holds. The contract, `metakit/operation-contract@1`, is `{ executable, ensures, obligations, claims }`: `ensures` and `obligations` as a function's, and `claims` the operation's declared claims as `Operation.describe` writes them (`identity`, `absorbing`, `idempotent`, `commutative`, `associative`, `invertible` with its inverse as `"self"` or `id@version`, `monotone`, `total`), an absent claim left out.
+- **Machine.** The executable hash, `metakit/machine@1`, is `{ arms }`: a list of `[tag, hash]`, the transition's executable hash for each message tag, sorted by tag. A tag is hashed, since a message names its transition by it. The contract, `metakit/machine-contract@1`, is `{ executable, arms, state, start }`: `arms` holds each tag with the transition's contract hash, sorted by tag; `state` is the interface of the machine's state Schema, whose checks are its invariant; and `start` is the start state as `Schema.toCodecJson` of the state Schema's decoded side encodes it, or `null` for a machine with none.
 
 ### The interface of a Schema
 
@@ -216,6 +236,21 @@ Every other failure is its own error. An expression past the codec's limits (`Ar
 
 A hash is not an authorization token, a proof of correctness, or a cache key for a result, which also depends on the data it ran over.
 
+### The manifest
+
+`Tooling.manifest(entries)` describes a set of named definitions, built with `Tooling.Definition.expr`, `.transition`, `.fn`, `.operation` and `.machine`, as one value you can write to a file and compare with the one from another build:
+
+| Field | What it holds |
+| --- | --- |
+| `format` | `"metakit/manifest@1"` |
+| `definitions` | One entry per definition, sorted by contract hash: `kind`, `hash` (executable), `contract`, `references` and `canonical` |
+| `names` | `[name, contract]` pairs, sorted by name. Two names may give one hash |
+| `unhashable` | `{ name, reason, detail }` for each named definition with no hash, sorted by name |
+
+`canonical` holds two strings, `executable` and `contract`: the canonical JSON of `["<tag>", payload]` that each hash is the SHA-256 of, so you can check an entry without MetaKit. An expression's `contract` is its `hash`, and its two texts are one. `references` lists, sorted, the contract hash of every definition whose hash this one's payloads hold: each derived operation it calls (a machine's are its transitions'), and a machine's transitions. Every such definition is in `definitions` too; one that no entry names is named `id@version` for an operation and `<machine>.<tag>` for a machine's transition. The references come from the definitions; `dependsOn` is not read.
+
+`Tooling.semanticDiff(before, after)` compares two manifests. It matches by contract hash first: a hash whose name is gone from `after` and appears under a name new to `after` is `renamed`, and a hash under the same name on both sides is `unchanged`. A name on both sides with another hash is `affected` where only the hashes of what it refers to moved (its canonical texts are equal once every referenced hash and its own executable hash are replaced by one marker), and `changed` otherwise, so a changed operation shows every definition that calls it, directly or through others, as `affected`. A name on one side only is `added` or `removed`, and a name with no hash on either side is `unhashable`.
+
 ## 6. A step
 
 A transition is one guarded step on a state: a guard (`when`) that must be true, **writes** that each give a state field its next value, and **emits**, records the step reports. This section is what `Transition.run` and `Transition.step` do with a transition, a state and an input, in this order. A reader that runs a transition outside JavaScript, such as the host of a [bundle](./bundles.md), gives the same outcome for the same values. Every expression in a step reads the state before the step: no expression sees a write of the same step.
@@ -227,7 +262,7 @@ A transition is one guarded step on a state: a guard (`when`) that must be true,
 5. **The writes.** For each write in turn, the step checks it and then applies it. It checks against the state before the step that the write does not go to a field the variant held lacks, nor write a union's tag alone to another variant (§1, "Writing under a union"); and against the state the earlier writes left, that it does not go inside an `Option` or under a field that holds no value. A write that fails is `Unwritable`, names the target, and refuses the whole step. Since no write may go under another, the writes of one step cannot change what these checks read, so a bundle's host checks each against slots of the state before the step (each write's `requires`, [`bundles.md`](./bundles.md)).
 6. **The result.** The step gives the new state and the emitted records, each `{ _tag, …fields }`. In JavaScript, a step that changes nothing gives back the very state object it was given.
 
-A step never evaluates `ensures`: it is carried for provers. `Transition.add(target, amount)` is a write whose value is `num.add(target, amount)`, so a reader needs no case for it. `Transition.make` throws where two writes share a target or one target is under another, so the order of step 5 never decides a field's value.
+A step never evaluates `ensures`: it is for provers, and enters only the contract hash. `Transition.add(target, amount)` is a write whose value is `num.add(target, amount)`, so a reader needs no case for it. `Transition.make` throws where two writes share a target or one target is under another, so the order of step 5 never decides a field's value.
 
 ## 7. The profile `metakit/safe-int-k3@1`
 

@@ -869,10 +869,9 @@ Entry source [src/tooling.ts](../src/tooling.ts).
 
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
-| `ChangedDefinition` | Adapters and tooling | reports old/new fingerprints and reasons for a changed declaration | 0 | No | Yes, from the two DefinitionInfo records and diff results |
 | `DeclarationId` | Adapters and tooling | gives semantic index declarations a logical name type | 0 | No | Yes, a string alias |
-| `Definition` | Adapters and tooling | constructs named expression and transition index inputs | 0 | No | Yes, from expression or transition values and index metadata |
-| `DefinitionEntry` | Adapters and tooling | types expression and transition inputs to the semantic index | 0 | No | Yes, tagged union of the two definition forms |
+| `Definition` | Adapters and tooling | constructs named expression, transition, function, operation and machine inputs | 0 | No | Yes, from the definition values and index metadata |
+| `DefinitionEntry` | Adapters and tooling | types the named inputs to the semantic index and the manifest | 0 | No | Yes, tagged union of the five definition forms |
 | `DefinitionInfo` | Adapters and tooling | reports one analyzed declaration's metadata and footprint | 0 | No | Yes, from DefinitionEntry, fingerprint and static reads/writes |
 | `DefinitionOptions` | Adapters and tooling | provides dependency ids, provenance and description | 0 | No | No, declaration metadata input |
 | `DependencyReport` | Adapters and tooling | reports direct and transitive dependencies, cycles and footprints | 0 | No | Yes, from the index's declared dependency graph |
@@ -880,7 +879,8 @@ Entry source [src/tooling.ts](../src/tooling.ts).
 | `ExplainReport` | Adapters and tooling | summarizes one definition for a person or tool | 0 | No | Yes, from computed definition facts, dependencies and readiness |
 | `ImpactReport` | Adapters and tooling | reports downstream declarations affected by changes | 0 | No | Yes, from a transitive dependency query on changed declarations |
 | `Reference` | Adapters and tooling | links a declaration to a dependency or a shared field | 0 | No | Yes, from declared dependencies and matching footprints |
-| `SemanticDiffReport` | Adapters and tooling | lists additions, removals, changes and invalidation | 0 | No | Yes, from two index snapshots and dependency closure |
+| `Manifest` | Adapters and tooling | describes named definitions by hash, kind, references and canonical text, with a name table | 0 | No | Yes, from the definitions' executable and contract hashes |
+| `ManifestDiff` | Adapters and tooling | lists renamed, changed, affected, added, removed, unchanged and unhashable names | 0 | No | Yes, from two manifests |
 | `SemanticIndex` | Adapters and tooling | declares the Effect service for semantic queries | 0 | Yes, Effect context binding for the active index | Yes, from Context.Service and SemanticIndexService |
 | `SemanticIndexService` | Adapters and tooling | specifies the semantic index query interface | 0 | No | No, tooling service contract |
 | `SourceOrigin` | Adapters and tooling | captures a declaration's source URI and range | 0 | No | No, supplied source provenance |
@@ -888,7 +888,8 @@ Entry source [src/tooling.ts](../src/tooling.ts).
 | `UnknownDeclarationError` | Adapters and tooling | reports an index lookup for a missing id | 0 | No | No, typed index diagnostic |
 | `layer` | Adapters and tooling | provides a semantic index built from declarations | 0 | No | Yes, Layer.effect over makeIndex |
 | `makeIndex` | Adapters and tooling | indexes definitions and exposes dependency, explanation and impact queries | 0 | No | Yes, from definitions, read/write analysis, fingerprints and graph traversal |
-| `semanticDiff` | Adapters and tooling | compares indexed definitions and propagates invalidation | 0 | No | Yes, from comparing ids/fingerprints and querying both dependency graphs |
+| `manifest` | Adapters and tooling | lists named definitions and what they refer to as one deterministic value | 0 | No | Yes, from the definitions and their hashes |
+| `semanticDiff` | Adapters and tooling | compares two manifests, by hash first, and names what a change affects | 0 | No | Yes, from the two manifests' hashes, references and canonical texts |
 
 ## Answering readers
 
