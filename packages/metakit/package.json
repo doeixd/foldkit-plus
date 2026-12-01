@@ -162,6 +162,11 @@
       "types": "./dist/sql.d.ts",
       "import": "./dist/sql.js"
     },
+    "./sql/stored": {
+      "foldkit-plus:source": "./src/sqlStored.ts",
+      "types": "./dist/sqlStored.d.ts",
+      "import": "./dist/sqlStored.js"
+    },
     "./prove": {
       "foldkit-plus:source": "./src/prove.ts",
       "types": "./dist/prove.d.ts",

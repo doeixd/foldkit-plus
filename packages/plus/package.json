@@ -443,6 +443,11 @@
       "types": "./dist/metakit/sql.d.mts",
       "import": "./dist/metakit/sql.mjs"
     },
+    "./metakit/sql/stored": {
+      "foldkit-plus:source": "./src/metakit/sql/stored.ts",
+      "types": "./dist/metakit/sql/stored.d.mts",
+      "import": "./dist/metakit/sql/stored.mjs"
+    },
     "./metakit/prove": {
       "foldkit-plus:source": "./src/metakit/prove.ts",
       "types": "./dist/metakit/prove.d.mts",

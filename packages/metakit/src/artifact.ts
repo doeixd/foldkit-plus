@@ -55,6 +55,7 @@ export {
   type OperationFingerprint,
 } from './artifactCanonical.js'
 export { evidenceKey, type EvidenceKey, type EvidenceKeyInput } from './artifactEvidence.js'
+export { EvidenceStore } from './evidenceStore.js'
 export {
   schemaFingerprint,
   schemaInterface,

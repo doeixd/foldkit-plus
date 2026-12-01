@@ -34,6 +34,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/prove` | boundary | a reader: the solver |
 | `@doeixd/metakit/relation` | derived abstraction | folds over related rows |
 | `@doeixd/metakit/sql` | boundary | a reader: SQL checks and filters |
+| `@doeixd/metakit/sql/stored` | boundary | a reader: SQL kept under its definition hash |
 | `@doeixd/metakit/store` | domain contract | store: the guarantees a writer keeps |
 | `@doeixd/metakit/store/check` | boundary | probes of a store adapter |
 | `@doeixd/metakit/syntax` | derived abstraction | authoring helpers over languages |
@@ -152,6 +153,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EncodeOptions` | interface |
 | `EvidenceKey` | type |
 | `EvidenceKeyInput` | interface |
+| `EvidenceStore` | class |
 | `FnDefinition` | interface |
 | `Hash` | namespace re-export |
 | `MachineDefinition` | interface |
@@ -652,6 +654,18 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `relatedSubquery` | const |
 | `sqlOps` | const |
 | `target` | const |
+| `toCheck` | const |
+| `toUpdate` | const |
+| `toValue` | const |
+| `toWhere` | const |
+
+## `@doeixd/metakit/sql/stored`
+
+| Export | Kind |
+| --- | --- |
+| `StoredOptions` | interface |
+| `StoredSql` | interface |
+| `StoredSqlOptions` | type |
 | `toCheck` | const |
 | `toUpdate` | const |
 | `toValue` | const |

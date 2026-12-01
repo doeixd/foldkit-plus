@@ -54,6 +54,7 @@ const entries = [
     excludes: [...inMemory, lawChecks, /^(?:vite|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/],
   },
   { entry: './sql', excludes: [drizzle, solver, storeCheck] },
+  { entry: './sql/stored', excludes: [drizzle, solver, storeCheck] },
   { entry: './prove', excludes: [sql, drizzle, storeCheck] },
   // `checkOpLowerings` holds the SQL lowerings and the solver to evaluation, so the
   // entry reaches both by design. Drizzle and the store checker stay out.

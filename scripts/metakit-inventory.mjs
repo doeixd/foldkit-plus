@@ -66,6 +66,7 @@ const entryClasses = {
   '@doeixd/metakit/prove': [boundary, 'a reader: the solver'],
   '@doeixd/metakit/relation': [derived, 'folds over related rows'],
   '@doeixd/metakit/sql': [boundary, 'a reader: SQL checks and filters'],
+  '@doeixd/metakit/sql/stored': [boundary, 'a reader: SQL kept under its definition hash'],
   '@doeixd/metakit/store': [contract, 'store: the guarantees a writer keeps'],
   '@doeixd/metakit/store/check': [boundary, 'probes of a store adapter'],
   '@doeixd/metakit/syntax': [derived, 'authoring helpers over languages'],

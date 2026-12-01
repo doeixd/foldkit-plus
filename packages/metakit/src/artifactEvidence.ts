@@ -1,13 +1,12 @@
 /** `EvidenceKey`: a definition's hash with who checked it and under what. */
 import { Effect, Option } from 'effect'
-import type { ArtifactFingerprint } from './artifactCanonical.js'
-import { digest, domains, type Unhashable } from './hash.js'
+import { digest, domains, type Digest, type Unhashable } from './hash.js'
 import * as Node from './node.js'
 import type { SchemaFingerprint } from './schemaInterface.js'
 
 /**
  * Cache key for reader/verification evidence (`ev:sha256:<hex>`).
- * Distinct from `ArtifactFingerprint`: includes reader identity/version,
+ * Distinct from a definition's hash: includes reader identity/version,
  * backend profile, schema constraints, foreign implementation identities, and
  * proof assumptions. Never produced when a required foreign implementation has
  * no stable identity (`Option.none()`).
@@ -16,7 +15,11 @@ export type EvidenceKey = string & { readonly __brand: 'metakit/EvidenceKey' }
 
 /** Inputs that decide whether cached execution/verification evidence may be reused. */
 export interface EvidenceKeyInput {
-  readonly fingerprint: ArtifactFingerprint
+  /**
+   * The definition's hash: an expression's `ArtifactFingerprint`, or a
+   * definition's executable hash (compiled output) or contract hash (a proof).
+   */
+  readonly fingerprint: Digest
   readonly reader: { readonly id: string; readonly version: string }
   /** Optional backend profile (e.g. `'postgres'`, `'sqlite'`, `'z3-4.15'`). */
   readonly profile?: string

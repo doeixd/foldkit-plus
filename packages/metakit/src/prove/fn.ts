@@ -3,8 +3,9 @@
  * proves that for all `params` admitted by `fn.paramsSchema` satisfying `fn.where`,
  * `fn.body` never refuses, satisfies `fn.returns` (if declared), and satisfies every `fn.ensures`.
  */
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, identity, Option, Result, Schema } from 'effect'
 import type { Slice } from '../abstract/check.js'
+import { fnHashes } from '../definitionHash.js'
 import { project, ResultFit, resultFit } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
@@ -16,6 +17,7 @@ import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { Unsupported } from './lower.js'
 import { shapeOf } from './shape.js'
+import { throughStore } from './evidence.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { copyFits, neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
@@ -40,8 +42,28 @@ const substituteRoot = (node: Node.Node, rootNode: Node.Node): Node.Node =>
  * and `fn.where`: well-definedness (no refusal), `fn.returns` refinements/bounds, and `fn.ensures`.
  * Where Tier 3 cannot show a fact of a result Schema (a check it cannot read, a union member, a
  * finite number or an integer), the answer is its `Unknown`, and the solver is not asked.
+ *
+ * With an `Artifact.EvidenceStore` provided, a proof kept under its key (the
+ * function's contract hash, the solver's name, encoding and version, the
+ * prover's version and `timeoutMs`) is returned without proving again, and a
+ * new proof is kept; an `Unknown` or a refutation never is.
  */
 export const proveFn = <P extends ParamSchemas, R>(
+  fn: Fn<P, R>,
+  options?: ProveOptions,
+): Effect.Effect<Proof, SolverUnavailableError> =>
+  Effect.map(
+    throughStore(
+      { contract: Effect.map(fnHashes(fn), ({ contract }) => contract), schema: Option.none() },
+      options?.timeoutMs,
+      Effect.suspend(() => proveFnNow(fn, options)),
+      identity,
+      identity,
+    ),
+    ({ value }) => value,
+  )
+
+const proveFnNow = <P extends ParamSchemas, R>(
   fn: Fn<P, R>,
   options?: ProveOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> => {

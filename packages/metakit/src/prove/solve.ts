@@ -18,7 +18,7 @@ export class SolverUnavailableError extends Data.TaggedError('SolverUnavailableE
   }
 }
 
-const DEFAULT_TIMEOUT_MS = 10_000
+export const DEFAULT_TIMEOUT_MS = 10_000
 // Z3's floating-point theory can run far past what a proof is worth, so a goal over a finite real field is cut to this whatever `timeoutMs` asks; the verdict's reason says so.
 const FP_TIMEOUT_MS = 2_000
 
@@ -198,6 +198,12 @@ const solve = async (
 export interface SolverBackend {
   readonly name: string
   readonly encoding: string
+  /**
+   * The solver's version, which a stored proof's evidence key holds (an
+   * `EvidenceStore`): a backend without one keeps no proof, so a proof is
+   * never reused across solvers that could answer differently.
+   */
+  readonly version?: Effect.Effect<string, SolverUnavailableError>
   readonly solve: (
     problem: SolverProblem,
   ) => Effect.Effect<SolverAnswer, SolverUnavailableError, Scope.Scope>
@@ -209,9 +215,20 @@ const timedOut = (timeoutMs: number): SolverAnswer =>
 // z3-solver serializes WASM checks internally. Keep calls out of that queue so
 // an interrupted caller either cancels its own active context or never starts.
 const z3Gate = Semaphore.makeUnsafe(1) // state: the gate of the instance this copy's init() made; nothing a caller writes or names, so nothing collides; another copy gates its own instance and the two never meet
+// The package's version, read without loading Z3; the specifier is a value so neither TypeScript nor a bundler resolves the optional peer.
+const z3Package = 'z3-solver/package.json'
+const z3Version = Effect.tryPromise({
+  try: () =>
+    import(/* @vite-ignore */ z3Package, { with: { type: 'json' } }).then(
+      (module: { readonly default: { readonly version: string } }) => module.default.version,
+    ),
+  catch: cause => new SolverUnavailableError({ cause }),
+})
+
 const z3Backend: SolverBackend = {
   name: 'z3',
   encoding: 'metakit-smt-v1',
+  version: z3Version,
   solve: problem =>
     Effect.gen(function* () {
       const clock = yield* Clock.Clock

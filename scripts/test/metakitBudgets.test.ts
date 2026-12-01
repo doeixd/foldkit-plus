@@ -102,7 +102,9 @@ const ceilings: Record<string, number> = {
   // it runs and the write ways it names, and the codec's label check (K27).
   // 55,610 on 2026-12-01 after 1405e6853 (W4 C4): the executable and contract hashes of a
   // transition, a function, an operation and a machine, and a machine start's JSON codec.
-  './artifact': 56400,
+  // 58,200 on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an EvidenceStore"):
+  // `EvidenceStore` and its layers over Effect's KeyValueStore.
+  './artifact': 60000,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -174,6 +176,10 @@ const ceilings: Record<string, number> = {
   // 50,331 later that day: #719's SqlParam check and whereId literal, and Sql.target, the
   // #718 follow-up that moves the UPDATE question out of ./tooling.
   './sql': 50600,
+  // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
+  // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
+  // KeyValueStore the store is.
+  './sql/stored': 70400,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -181,7 +187,10 @@ const ceilings: Record<string, number> = {
   // 68,483 later still: f4a65ea68 fits a null written onto an optional key by whether it is held.
   // 68,975 later still: 1072b688c asks each field of a struct copied whole (`copyFits`).
   // 71,138 on 2026-12-01: 697c7dff3 reads a tagged union as its tag and fields (#712).
-  './prove': 71500,
+  // 86,641 on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an EvidenceStore"):
+  // `Prove.machine` and `Prove.fn` key a kept proof by the contract hash, so the entry carries
+  // the definition hashes (the artifact encoder, the Schema interface) and the store.
+  './prove': 89300,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.

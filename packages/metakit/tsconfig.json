@@ -33,6 +33,7 @@
       "@doeixd/metakit/prove": ["./src/prove.ts"],
       "@doeixd/metakit/relation": ["./src/relation.ts"],
       "@doeixd/metakit/sql": ["./src/sql.ts"],
+      "@doeixd/metakit/sql/stored": ["./src/sqlStored.ts"],
       "@doeixd/metakit/store": ["./src/store.ts"],
       "@doeixd/metakit/store/check": ["./src/storeCheck.ts"],
       "@doeixd/metakit/syntax": ["./src/syntax.ts"],

@@ -1,0 +1,249 @@
+/**
+ * SQL kept in an `EvidenceStore` (W4 C6): a statement is keyed by the
+ * executable hash of what it is compiled from, the compiler's identity (the
+ * package version and the SQL format), the dialect and every option that
+ * changes its text, so a changed definition, compiler or option is compiled
+ * again and never served what was kept for another.
+ */
+import { Effect, Option, Result, Schema } from 'effect'
+import { fingerprint } from './artifactCanonical.js'
+import type { EncodeError } from './artifactSchema.js'
+import { evidenceKey, type EvidenceKey, type EvidenceKeyInput } from './artifactEvidence.js'
+import { EvidenceStore, keep, PACKAGE_VERSION, recall } from './evidenceStore.js'
+import type * as Expr from './expr.js'
+import { fieldOf } from './fieldSelector.js'
+import { canonical, type Digest, type Hashable, Unhashable } from './hash.js'
+import * as Node from './node.js'
+import type { ForeignLowerings } from './operationSql.js'
+import type * as Path from './path.js'
+import { schemaFingerprint } from './schemaInterface.js'
+import { toCheck, toUpdate, toValue, toWhere, type SqlOptions } from './sql.js'
+import type { SqlDialect, SqlUnsupportedError } from './sqlLowering.js'
+import type { SqlFragment } from './sqlText.js'
+import type { Refused, Transition } from './transition.js'
+import { transitionFingerprint } from './transitionHash.js'
+
+/** Who compiles: a stored statement is served only to the same compiler. */
+export interface SqlCompiler {
+  readonly id: string
+  readonly version: string
+}
+
+/** Bump the `sql@` part where a change to the lowering could change a statement's text. */
+export const sqlCompiler: SqlCompiler = {
+  id: '@doeixd/metakit/sql',
+  version: `${PACKAGE_VERSION}+sql@1`,
+}
+
+/** A statement and whether it was taken from the store instead of compiled. */
+export interface StoredSql<A> {
+  readonly sql: A
+  readonly reused: boolean
+}
+
+/** What a stored compile adds to the options of the compile it stands for. */
+export interface StoredOptions {
+  /**
+   * An identity for each lowering in `foreign`, which the key holds: a
+   * lowering is a function whose text cannot be hashed, so change its identity
+   * when you change what it writes. A lowering with none throws.
+   */
+  readonly loweringIdentities?: ReadonlyArray<readonly [Node.ForeignOperation, string]>
+}
+
+/** `SqlOptions` without `column`, a function whose naming no key can hold. */
+export type StoredSqlOptions<D extends SqlDialect> = Omit<SqlOptions<D>, 'column'> & StoredOptions
+
+type KeyFailure = Unhashable | EncodeError
+
+const Param = Schema.Union([
+  Schema.String,
+  Schema.Number,
+  Schema.Boolean,
+  Schema.Array(Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))),
+])
+const Fragment = Schema.Struct({ text: Schema.String, params: Schema.Array(Param) })
+const Check = Schema.Struct({ text: Schema.String })
+
+const canonicalOf = (value: unknown, what: string): Effect.Effect<string, Unhashable> =>
+  // cast: canonical JSON refuses, as `'leaf'`, a value that is not JSON.
+  Effect.fromResult(canonical(value as Hashable)).pipe(
+    Effect.mapError(
+      failure => new Unhashable({ reason: failure.reason, detail: `${what}: ${failure.detail}` }),
+    ),
+  )
+
+const lowerings = (
+  foreign: ForeignLowerings | undefined,
+  identities: StoredOptions['loweringIdentities'],
+): Pick<EvidenceKeyInput, 'foreignIdentities'> => {
+  if (foreign === undefined) return {}
+  const named = Node.foreignTable(identities ?? [], 'loweringIdentities')
+  const pairs: Array<readonly [Node.ForeignOperation, Option.Option<string>]> = []
+  for (const [key, { op }] of foreign.entries) {
+    const identity = named.get(key)
+    if (identity === undefined) {
+      throw new Error(
+        `[metakit/sql/stored] the lowering of "${key}" has no identity in loweringIdentities, so a statement it writes cannot be kept`,
+      )
+    }
+    pairs.push([op, Option.some(identity)])
+  }
+  return { foreignIdentities: pairs }
+}
+
+/** The key of a statement compiled from `definition` by `compiler`. */
+const keyOf = (
+  compiler: SqlCompiler,
+  definition: Digest,
+  dialect: SqlDialect,
+  statement: string,
+  options: Readonly<Record<string, unknown>>,
+  extra: Pick<EvidenceKeyInput, 'foreignIdentities' | 'schemaFingerprint'>,
+): Effect.Effect<EvidenceKey, Unhashable> =>
+  Effect.gen(function* () {
+    const key = yield* evidenceKey({
+      fingerprint: definition,
+      reader: { id: compiler.id, version: compiler.version },
+      profile: dialect,
+      ...extra,
+      assumptions: { statement, options: yield* canonicalOf(options, statement) },
+    })
+    // Every lowering has an identity (`lowerings` throws otherwise), so a key is always made.
+    return Option.getOrThrow(key)
+  })
+
+const through = <A, E>(
+  key: EvidenceKey,
+  schema: Schema.Codec<A, unknown>,
+  compile: () => Result.Result<A, E>,
+): Effect.Effect<StoredSql<A>, E, EvidenceStore> =>
+  Effect.gen(function* () {
+    const store = yield* EvidenceStore
+    const kept = yield* recall(store, key, schema)
+    if (Option.isSome(kept)) return { sql: kept.value, reused: true }
+    const sql = yield* Effect.fromResult(compile())
+    yield* keep(store, key, schema, sql)
+    return { sql, reused: false }
+  })
+
+const dialectOf = <D extends SqlDialect>(options?: { readonly dialect?: D }): D =>
+  // cast: as `Sql`'s own: `D` is inferred from `options.dialect`, and is `postgres` where it is absent.
+  (options?.dialect ?? 'postgres') as D
+
+const fragmentKey = <D extends SqlDialect>(
+  compiler: SqlCompiler,
+  statement: 'where' | 'value',
+  expr: Expr.Expr<never, unknown>,
+  options: StoredSqlOptions<D> | undefined,
+): Effect.Effect<EvidenceKey, KeyFailure> =>
+  Effect.gen(function* () {
+    const { rowPrefix, env, table, relations } = options ?? {}
+    return yield* keyOf(
+      compiler,
+      yield* fingerprint(expr),
+      dialectOf(options),
+      statement,
+      {
+        rowPrefix: rowPrefix?.segments ?? null,
+        env: env ?? null,
+        table: table ?? null,
+        // A relation by its name, as the expression's fingerprint names it; the table is what SQL reads.
+        relations: relations?.map(([relation, table]) => [relation.name, table]) ?? null,
+      },
+      lowerings(options?.foreign, options?.loweringIdentities),
+    )
+  })
+
+// cast: `Fragment` decodes what a compile of dialect `D` wrote.
+const fragmentOf = <D extends SqlDialect>() => Fragment as Schema.Codec<SqlFragment<D>, unknown>
+
+/** The statements of `@doeixd/metakit/sql/stored`, compiled by `compiler`; a test gives another to see it compile again. */
+export const storedWith = (compiler: SqlCompiler) => ({
+  /**
+   * `Sql.toCheck`, kept under the Schema's fingerprint: a Schema whose
+   * interface (its fields, kinds and checks) is unchanged is not compiled
+   * again.
+   */
+  toCheck: <S extends Schema.Top>(
+    schema: S,
+    options?: { readonly dialect?: SqlDialect },
+  ): Effect.Effect<StoredSql<string>, SqlUnsupportedError | KeyFailure, EvidenceStore> =>
+    Effect.gen(function* () {
+      const dialect = options?.dialect ?? 'postgres'
+      const key = yield* keyOf(compiler, yield* schemaFingerprint(schema), dialect, 'check', {}, {})
+      const kept = yield* through(key, Check, () =>
+        Result.map(toCheck(schema, { dialect }), text => ({ text })),
+      )
+      return { sql: kept.sql.text, reused: kept.reused }
+    }),
+  /** `Sql.toWhere`, kept under the expression's fingerprint. */
+  toWhere: <Env, D extends SqlDialect = 'postgres'>(
+    expr: Expr.Expr<Env, boolean | null>,
+    options?: StoredSqlOptions<D>,
+  ): Effect.Effect<StoredSql<SqlFragment<D>>, SqlUnsupportedError | KeyFailure, EvidenceStore> =>
+    Effect.flatMap(fragmentKey(compiler, 'where', expr, options), key =>
+      through(key, fragmentOf<D>(), () => toWhere(expr, options)),
+    ),
+  /** `Sql.toValue`, kept under the expression's fingerprint. */
+  toValue: <Env, D extends SqlDialect = 'postgres'>(
+    expr: Expr.Expr<Env, unknown>,
+    options?: StoredSqlOptions<D>,
+  ): Effect.Effect<StoredSql<SqlFragment<D>>, SqlUnsupportedError | KeyFailure, EvidenceStore> =>
+    Effect.flatMap(fragmentKey(compiler, 'value', expr, options), key =>
+      through(key, fragmentOf<D>(), () => toValue(expr, options)),
+    ),
+  /**
+   * `Sql.toUpdate`, kept under the transition's executable hash and its state
+   * Schema's fingerprint (which a write's refusal reads), with `table`, the
+   * input and the options. `rewritePolicy` and `implementations` are not
+   * taken: a policy over implementations is a judgement no key holds.
+   */
+  toUpdate: <State, Input, Emit, K extends keyof State & string, D extends SqlDialect = 'postgres'>(
+    table: string,
+    transition: Transition<State, Input, Emit>,
+    input: Input,
+    options?: {
+      readonly dialect?: D
+      readonly whereId?: {
+        readonly field: Path.Selector<NoInfer<State>, K>
+        readonly value: NoInfer<State[K]>
+      }
+      readonly foreign?: ForeignLowerings
+    } & StoredOptions,
+  ): Effect.Effect<
+    StoredSql<SqlFragment<D>>,
+    SqlUnsupportedError | Refused | KeyFailure,
+    EvidenceStore
+  > =>
+    Effect.gen(function* () {
+      const dialect = dialectOf(options)
+      const state = yield* Option.match(transition.stateSchema, {
+        onNone: () => Effect.succeed(undefined),
+        onSome: schemaFingerprint,
+      })
+      const whereId = Option.match(Option.fromUndefinedOr(options?.whereId), {
+        onNone: () => null,
+        onSome: ({ field, value }) => ({
+          field: fieldOf(
+            Option.map(transition.stateSchema, schema => schema.ast),
+            field,
+            'SqlStored.toUpdate',
+          ),
+          value: value ?? null,
+        }),
+      })
+      const key = yield* keyOf(
+        compiler,
+        yield* transitionFingerprint(transition),
+        dialect,
+        'update',
+        { table, input: input ?? null, whereId },
+        {
+          ...lowerings(options?.foreign, options?.loweringIdentities),
+          ...(state === undefined ? {} : { schemaFingerprint: state }),
+        },
+      )
+      return yield* through(key, fragmentOf<D>(), () => toUpdate(table, transition, input, options))
+    }),
+})

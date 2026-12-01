@@ -8,6 +8,8 @@ import * as Verdict from '../verdict.js'
 import type { Proof, SolverUnavailableError } from './solve.js'
 import { proveTransition } from './transition.js'
 import { witnessReport, type WitnessReport } from './witness.js'
+import { throughStore } from './evidence.js'
+import { transitionHashes } from '../transitionHash.js'
 
 export interface MachineProofEntry<Tag extends string = string> {
   readonly tag: Tag
@@ -18,6 +20,8 @@ export interface MachineProofEntry<Tag extends string = string> {
   readonly verdict: Proof
   /** The replayed counterexample of a refuted transition. */
   readonly witness: Option.Option<WitnessReport>
+  /** Whether the proof was taken from the `EvidenceStore` in context instead of proved again. */
+  readonly reused: boolean
 }
 
 export interface MachineProofReport<Tag extends string = string> {
@@ -48,7 +52,7 @@ const formatEntry = (entry: MachineProofEntry): string => {
       : undefined
     const solver = evidence?.solver
     const source = solver === undefined ? '' : ` [${solver.backend}, ${solver.encoding}]`
-    return `PROVED (${evidence?.tier ?? 'proved'}) ${entry.tag}${pinLabel}${source}`
+    return `PROVED (${evidence?.tier ?? 'proved'}) ${entry.tag}${pinLabel}${source}${entry.reused ? ' [reused]' : ''}`
   }
   if (entry.status === 'undecided') {
     const reason = Verdict.isUnknown(entry.verdict) ? entry.verdict.reason : 'unknown'
@@ -79,6 +83,12 @@ const formatEntry = (entry: MachineProofEntry): string => {
  *   - `allowUnknown`: `[arm, reason]` pairs, each an arm of `m` left undecided for that reason.
  *
  * An arm of another machine throws. The report is keyed by tag.
+ *
+ * With an `Artifact.EvidenceStore` provided, an arm whose proof is kept under
+ * its key (the arm's contract hash, the state Schema, the solver's name,
+ * encoding and version, the prover's version and `timeoutMs`) is not proved
+ * again (`reused`), and a new proof is kept. Only a proof is kept: an arm
+ * left undecided or refuted is asked again on every run.
  */
 export const machine = <State, Transitions extends Readonly<Record<string, unknown>>>(
   m: Machine<State, Transitions>,
@@ -120,7 +130,19 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
     for (const [rawTag, rawTr] of Object.entries(m.transitions)) {
       const tag = rawTag as Tag
       const tr = rawTr as Transition.Transition<State, unknown, unknown>
-      const { verdict, replay } = yield* proveTransition(m.stateSchema, tr, options)
+      const {
+        value: { verdict, replay },
+        reused,
+      } = yield* throughStore(
+        {
+          contract: Effect.map(transitionHashes(tr), ({ contract }) => contract),
+          schema: Option.some(m.stateSchema),
+        },
+        options?.timeoutMs,
+        Effect.suspend(() => proveTransition(m.stateSchema, tr, options)),
+        ({ verdict }) => verdict,
+        proof => ({ verdict: proof, replay: Option.none() }),
+      )
       const pinned = pinnedSet.has(tag)
       const allowedReason = Option.fromUndefinedOr(allowedMap.get(tag))
       const status: MachineProofEntry<Tag>['status'] = Verdict.match(verdict, {
@@ -139,7 +161,7 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
         ok = false
       }
 
-      entries.push({ tag, status, pinned, pinBroken, allowedReason, verdict, witness })
+      entries.push({ tag, status, pinned, pinBroken, allowedReason, verdict, witness, reused })
     }
     const obligations = Temporal.obligations(m)
     return {
