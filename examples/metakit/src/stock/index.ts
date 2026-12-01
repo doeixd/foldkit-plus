@@ -7,7 +7,6 @@
  */
 import { Schema } from 'effect'
 import { Expr, Num, Ord, Transition } from '@doeixd/metakit'
-import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
@@ -35,8 +34,6 @@ export const roundUp = Operation.define({
   args: [Quantity, PackSize],
   returns: Units,
 })
-
-export const Stock = Language.make({ stock: { roundUp } })
 
 /** Reserve `qty` if the whole packs that would be picked for it are on hand. */
 export const Reserve = Transition.make({
