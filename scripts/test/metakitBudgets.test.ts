@@ -133,7 +133,9 @@ const ceilings: Record<string, number> = {
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
   // outside review (json_each's columns, lists of lists, the calendar's range).
-  './sql': 47700,
+  // 48,511 later that day: #709's SQL fixes, 85ef4ec64 (list membership, text equality) and
+  // 3165218cb, 3ce95251e (typed literals, nullable keys and parents, conditionals, float products).
+  './sql': 49000,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -150,7 +152,9 @@ const ceilings: Record<string, number> = {
   // solver's refusal of a num.mulScaled operand past the safe range.
   // 114,196 later still: 4fa770dec adds the shapes table's optionField, whose Option
   // Schemas the entry now carries, and 23258cf48 the solver's list-element goals.
-  './conformance': 114600,
+  // 115,427 later still: #709's SQL fixes and shapes, 85ef4ec64 and c4b8c9df4, and
+  // 3165218cb, 3ce95251e and f7cbaba45.
+  './conformance': 115900,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.
