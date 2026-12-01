@@ -14,6 +14,7 @@ import { operands } from '../../src/conformanceSamples.js'
 import { generate, type Env as FixtureEnv } from '../support/generate.js'
 import { shapeCounts, shapes, type Shape } from '../support/shapes.js'
 import {
+  Bump,
   canIncrement,
   envs,
   Freeze,
@@ -186,6 +187,18 @@ export const buildCorpus = Effect.gen(function* () {
       states.map(state => ({ state, input: {}, supplied: {} })),
     ),
     [{ path: 'state.status', value: 'thawed', shapes: [shapes.schemaRule] }],
+  )
+  const bump = yield* Artifact.encodeTransitionBundle(Bump, { profile })
+  add(
+    'trap/an add write that refuses under a guard that holds',
+    'bump',
+    bump,
+    Conformance.bundleVectors(
+      Bump,
+      bump,
+      states.flatMap(state => [1, -1, MAX].map(by => ({ state, input: { by }, supplied: {} }))),
+    ),
+    [],
   )
 
   // 2. One bundle per admitted operator over every awkward value in each position, and

@@ -28,14 +28,16 @@ export interface EmittedRecord {
 
 /**
  * What a reader must answer for one call: an expression's `value` or the
- * reason it is `refused`; a step's `guard` not met, its `refused` evaluation
- * (or `unwritable` target), or `ok` with each write's value and the records
- * emitted; or `outsideProfile`, a call the host refuses before running it.
+ * reason it is `refused`; a step's `guard` not met (false or null, or
+ * `refused` with the guard's refusal: a refused guard does not hold), its
+ * `refused` evaluation of a write or an emit (or `unwritable` target), or `ok`
+ * with each write's value and the records emitted; or `outsideProfile`, a call
+ * the host refuses before running it.
  */
 export type BundleOutcome =
   | { readonly value: Scalar | null }
   | { readonly refused: Node.Refusal['reason'] }
-  | { readonly step: 'guard' }
+  | { readonly step: 'guard'; readonly refused?: Node.Refusal['reason'] }
   | { readonly step: 'refused'; readonly reason: Node.Refusal['reason'] | 'unwritable' }
   | {
       readonly step: 'ok'
@@ -183,7 +185,7 @@ const stepOutcome = (
           outsideProfile: `unknown message "${tag}"`,
         }),
         Guard: (): BundleOutcome => ({ step: 'guard' }),
-        GuardRefused: ({ refusal }): BundleOutcome => ({ step: 'refused', reason: refusal.reason }),
+        GuardRefused: ({ refusal }): BundleOutcome => ({ step: 'guard', refused: refusal.reason }),
         Evaluation: ({ refusal }): BundleOutcome => ({ step: 'refused', reason: refusal.reason }),
         Unwritable: (): BundleOutcome => ({ step: 'refused', reason: 'unwritable' }),
       }),

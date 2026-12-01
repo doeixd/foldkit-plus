@@ -916,8 +916,8 @@
         {
           "slots": ["Add", null, 9007199254740991, 5, 10, "open"],
           "expected": {
-            "step": "refused",
-            "reason": "unsafe-integer"
+            "step": "guard",
+            "refused": "unsafe-integer"
           }
         },
         {
@@ -981,8 +981,8 @@
         {
           "slots": ["Add", null, 9007199254740991, 10, 10, "open"],
           "expected": {
-            "step": "refused",
-            "reason": "unsafe-integer"
+            "step": "guard",
+            "refused": "unsafe-integer"
           }
         },
         {
@@ -1078,8 +1078,8 @@
         {
           "slots": ["Add", null, 9007199254740991, 5, 10, "frozen"],
           "expected": {
-            "step": "refused",
-            "reason": "unsafe-integer"
+            "step": "guard",
+            "refused": "unsafe-integer"
           }
         },
         {
@@ -1127,15 +1127,15 @@
         {
           "slots": ["Add", null, 9007199254740991, 10, 10, "frozen"],
           "expected": {
-            "step": "refused",
-            "reason": "unsafe-integer"
+            "step": "guard",
+            "refused": "unsafe-integer"
           }
         },
         {
           "slots": ["Increment", null, null, 9007199254740991, 9007199254740991, "open"],
           "expected": {
-            "step": "refused",
-            "reason": "unsafe-integer"
+            "step": "guard",
+            "refused": "unsafe-integer"
           }
         },
         {
@@ -1194,15 +1194,15 @@
         {
           "slots": ["Add", null, 2, 9007199254740991, 9007199254740991, "open"],
           "expected": {
-            "step": "refused",
-            "reason": "unsafe-integer"
+            "step": "guard",
+            "refused": "unsafe-integer"
           }
         },
         {
           "slots": ["Add", null, 9007199254740991, 9007199254740991, 9007199254740991, "open"],
           "expected": {
-            "step": "refused",
-            "reason": "unsafe-integer"
+            "step": "guard",
+            "refused": "unsafe-integer"
           }
         },
         {
@@ -1214,8 +1214,8 @@
         {
           "slots": ["Decrement", null, null, -9007199254740991, 9007199254740991, "open"],
           "expected": {
-            "step": "refused",
-            "reason": "unsafe-integer"
+            "step": "guard",
+            "refused": "unsafe-integer"
           }
         },
         {
@@ -1452,6 +1452,334 @@
           "slots": ["thawed"],
           "expected": {
             "outsideProfile": "state.status: \"thawed\" is not one of [\"frozen\",\"open\"]"
+          }
+        }
+      ]
+    },
+    {
+      "name": "trap/an add write that refuses under a guard that holds",
+      "env": "bump",
+      "fingerprint": "sha256:02e1c367893493e125c3175349561aa44db03727bc3ba9ffe95368a098812574",
+      "bundle": {
+        "_tag": "Transition",
+        "codecVersion": 1,
+        "profile": "metakit/safe-int-k3@1",
+        "fingerprint": "sha256:02e1c367893493e125c3175349561aa44db03727bc3ba9ffe95368a098812574",
+        "slots": [
+          {
+            "path": ["input", "by"],
+            "kind": "int",
+            "nullable": false
+          },
+          {
+            "path": ["state", "count"],
+            "kind": "int",
+            "nullable": false
+          },
+          {
+            "path": ["state", "status"],
+            "kind": "text",
+            "nullable": false,
+            "literals": ["frozen", "open"]
+          }
+        ],
+        "nodes": [
+          {
+            "_tag": "Path",
+            "segments": ["state", "status"],
+            "read": {
+              "_tag": "Union",
+              "checks": [],
+              "types": [
+                {
+                  "_tag": "Literal",
+                  "checks": [],
+                  "literal": "open"
+                },
+                {
+                  "_tag": "Literal",
+                  "checks": [],
+                  "literal": "frozen"
+                }
+              ]
+            }
+          },
+          {
+            "_tag": "Lit",
+            "value": "open"
+          },
+          {
+            "_tag": "Call",
+            "op": "eq.is",
+            "args": [0, 1]
+          },
+          {
+            "_tag": "Path",
+            "segments": ["state", "count"],
+            "read": {
+              "_tag": "Number",
+              "checks": [
+                {
+                  "id": "effect/schema/isInt",
+                  "payload": null
+                }
+              ]
+            }
+          },
+          {
+            "_tag": "Path",
+            "segments": ["input", "by"],
+            "read": {
+              "_tag": "Number",
+              "checks": [
+                {
+                  "id": "effect/schema/isInt",
+                  "payload": null
+                }
+              ]
+            }
+          },
+          {
+            "_tag": "Call",
+            "op": "num.add",
+            "args": [3, 4]
+          }
+        ],
+        "when": 2,
+        "writes": [
+          {
+            "target": ["count"],
+            "kind": "int",
+            "nullable": false,
+            "way": "add",
+            "value": 5
+          }
+        ],
+        "emits": [
+          {
+            "tag": "Bumped",
+            "fields": [["to", 5]]
+          }
+        ]
+      },
+      "vectors": [
+        {
+          "slots": [1, 0, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [1],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [1]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [-1, 0, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [-1],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [-1]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [9007199254740991, 0, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [9007199254740991],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [9007199254740991]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [1, 5, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [6],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [6]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [-1, 5, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [4],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [4]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [9007199254740991, 5, "open"],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        },
+        {
+          "slots": [1, 10, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [11],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [11]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [-1, 10, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [9],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [9]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [9007199254740991, 10, "open"],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        },
+        {
+          "slots": [1, 0, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [-1, 0, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [9007199254740991, 0, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [1, 5, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [-1, 5, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [9007199254740991, 5, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [1, 10, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [-1, 10, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [9007199254740991, 10, "frozen"],
+          "expected": {
+            "step": "guard"
+          }
+        },
+        {
+          "slots": [1, 9007199254740991, "open"],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        },
+        {
+          "slots": [-1, 9007199254740991, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [9007199254740990],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [9007199254740990]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [9007199254740991, 9007199254740991, "open"],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        },
+        {
+          "slots": [1, -9007199254740991, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [-9007199254740990],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [-9007199254740990]
+              }
+            ]
+          }
+        },
+        {
+          "slots": [-1, -9007199254740991, "open"],
+          "expected": {
+            "step": "refused",
+            "reason": "unsafe-integer"
+          }
+        },
+        {
+          "slots": [9007199254740991, -9007199254740991, "open"],
+          "expected": {
+            "step": "ok",
+            "writes": [0],
+            "emitted": [
+              {
+                "tag": "Bumped",
+                "fields": [0]
+              }
+            ]
           }
         }
       ]

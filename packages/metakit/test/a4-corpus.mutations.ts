@@ -17,6 +17,30 @@ export default [
     tests,
   },
   {
+    name: 'a refused guard is recorded as a refused write',
+    edits: [
+      {
+        file: '../src/conformanceVectors.ts',
+        find: "GuardRefused: ({ refusal }): BundleOutcome => ({ step: 'guard', refused: refusal.reason }),",
+        replace:
+          "GuardRefused: ({ refusal }): BundleOutcome => ({ step: 'refused', reason: refusal.reason }),",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a refused write is recorded as a refused guard',
+    edits: [
+      {
+        file: '../src/conformanceVectors.ts',
+        find: "Evaluation: ({ refusal }): BundleOutcome => ({ step: 'refused', reason: refusal.reason }),",
+        replace:
+          "Evaluation: ({ refusal }): BundleOutcome => ({ step: 'guard', refused: refusal.reason }),",
+      },
+    ],
+    tests,
+  },
+  {
     name: "a write's value is read from the state before the step",
     edits: [
       {

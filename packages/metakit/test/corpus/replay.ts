@@ -186,7 +186,7 @@ export const replay = (
     },
     Transition: ({ when, writes, emits }): Conformance.BundleOutcome => {
       const guard = evaluate(when, env)
-      if (Node.isRefusal(guard)) return { step: 'refused', reason: guard.reason }
+      if (Node.isRefusal(guard)) return { step: 'guard', refused: guard.reason }
       if (guard !== true) return { step: 'guard' }
       const refusals: Array<Node.Refusal> = []
       const valueOf = (index: number) => {

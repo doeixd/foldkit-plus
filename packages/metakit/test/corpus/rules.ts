@@ -87,6 +87,19 @@ export const Freeze = Transition.make({
 })
 
 /**
+ * A step whose guard reads no arithmetic, so a sum past the safe range refuses
+ * its `add` write and its emit, not its guard.
+ */
+const BumpInput = Schema.Struct({ by: Schema.Int })
+export const Bump = Transition.make({
+  state: State,
+  input: BumpInput,
+  when: ({ state }) => Eq.is(state.status, 'open'),
+  apply: ({ state, input }) => [Transition.add(state.count, input.by)],
+  emits: ({ state, input }) => [Transition.emit('Bumped', { to: Num.add(state.count, input.by) })],
+})
+
+/**
  * The fields the operator and trap cases read, each nullable so a null can be
  * given in every position; `r` feeds a refusal (`num.add(r, 1)` at the
  * maximum); `value` and `key` are named as `json_each` names its own columns,
@@ -116,6 +129,7 @@ export const envs = {
   counter: counterEnv,
   updateCounter: { state: State, input: Input, supplied: Empty },
   freeze: { state: State, input: Empty, supplied: Empty },
+  bump: { state: State, input: BumpInput, supplied: Empty },
   ops: opsEnv,
   fixture: Fixture.fields,
 } as const

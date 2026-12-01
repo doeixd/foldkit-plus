@@ -131,9 +131,10 @@ describe('the safe-int-k3 corpus', () => {
         emitted: [{ tag: 'CountChanged', fields: [5, 7] }],
       }),
     )
-    // At the maximum, Add the maximum: the next count leaves the safe range in the guard.
+    // At the maximum, Add the maximum: the next count leaves the safe range in the guard,
+    // and a refused guard does not hold.
     expect(answer('counter/UpdateCounter', ['Add', null, MAX, MAX, MAX, 'open'])).toEqual(
-      Option.some({ step: 'refused', reason: 'unsafe-integer' }),
+      Option.some({ step: 'guard', refused: 'unsafe-integer' }),
     )
     // A refusal decides before false: `bool.and(false, refused)` is refused, not false.
     expect(answer('trap/bool.and(false, refused)', [null, MAX])).toEqual(
