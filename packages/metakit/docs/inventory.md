@@ -1146,3 +1146,18 @@ The earlier record's `foldkit_skill_sync` false positives (on `graph/match.ts` a
 - `language/`: `sql.ts`
 - `ops/`: `arity.ts`, `arr.ts`, `bool.ts`, `core.ts`, `divRem.ts`, `eq.ts`, `eval.ts`, `folds.ts`, `format.ts`, `integerTerm.ts`, `judge.ts`, `kind.ts`, `lawEquations.ts`, `mulScaled.ts`, `null.ts`, `num.ts`, `ord.ts`, `reads.ts`, `reduceProperties.ts`, `residualize.ts`, `sameAnswer.ts`, `set.ts`, `str.ts`, `table.ts`, `textChecks.ts`, `time.ts`, `ways.ts`
 - `prove/`: `fn.ts`, `machine.ts`, `policy.ts`, `solve.ts`, `witness.ts`
+
+## What each W5 exercise exposed
+
+Four small programs were built on published imports only (no cast, no private import) to test the API ([plan, W5](../../../docs/design/metakit-PLAN.md)). Each defect found is an issue, none was worked around, and the open ones are marked.
+
+| Exercise | Where | What it exposed |
+|---|---|---|
+| The integer language (step 1) | `examples/metakit/src/integers` | `#713` (decided, row 111: `version` is optional; the signature is a spread object): the signature, `version`, family name and reader repeated per operation. Overflow is the result Schema refusing a value, and `checkOperation` shows `associative` false for a checked `add`. |
+| The route language (step 2) | `examples/metakit/src/routes` | `#723` (open): `syntax.grammar` served one rule, and was removed (row 4). `#724` (open): `Operation.define` refuses a structured argument, so a printer over a route value is not an operation. `#725` (open): no claim says one operation undoes another, so `parse` and `print` state their law by hand. What was shared with expressions and what was not is row 40. |
+| The stock slice (step 3) | `examples/metakit/src/stock` | `#717` (a custom operation's result cannot be written to a column), `#718` (`explain` and `readiness` call a refused write supported), `#720` (the checker's `Unknown` for a custom call says "intervals overlap"): all closed. |
+| The vendor fixture (step 4) | `examples/metakit/src/vendor` | `#716` (the SQL refusal named the operator and the dialect, not the transition), `#719` (`SqlFragment.params` is `unknown[]`): both closed. |
+| Probes of phases (step 5.1) | `docs/design/metakit-PLAN.md` rows 101, 102 | `#711` (`Transition.set` refuses a literal of a later union variant), `#712` (a write to a non-current variant's field is accepted): both closed. |
+| One derived operation in two languages (step 6) | `examples/metakit/src/shared`, `pricing`, `tea` | Nothing needed a cast or a private import. `Language.compose` merged the shared families by identity, `Language.complete` refused a table missing the primitive in the type and by name, and `Artifact.operationFingerprint` gave one value that both languages hold. The table is where a primitive's meaning lives: a rounding table parts from the floor at 99 cents and 50 percent. |
+| A commutative claim bound to a non-commutative implementation (step 6) | `examples/metakit/src/vendor`, `test/vendorLaws.test.ts` | `#726` (open): `Pairs.commutes`' walk reason is the same text whether no policy, evidence for another operation or evidence for another implementation was given, and names no operation, claim or fix. Otherwise the gate held: conformance found the counterexample (`quota.merge(0, 1)` is 1, not 2), issued no evidence, and honest evidence did not apply to the weighted table. `trusted` answers `True` for the bad one, as row 21 says it will. |
+
