@@ -284,6 +284,21 @@ export const shapes = {
     label: "a whole record copied into a record whose fields check what the source's don't",
     target: Schema.Struct({ lo: Schema.Literals([0, 1]), hi: Schema.Int }),
   },
+  /**
+   * The rows related to a row, held under it as `{ rows, whole }`, which a
+   * partial environment holds without `rows`, without `whole`, or with rows
+   * missing a key: a reader of a partial environment must leave a fold over
+   * them open, not refuse it as malformed nor take the row as known.
+   */
+  partialRelated: {
+    label: 'a related-rows record known in part: rows or whole missing, or a row missing a key',
+    values: [
+      { rows: [], whole: true },
+      { rows: [{ n: 1 }], whole: true },
+      { rows: [{ n: 1 }, { n: -7 }], whole: true },
+      { rows: [{ n: 2 }], whole: false },
+    ],
+  },
 } as const
 
 /** One of the `shapes`. */
