@@ -31,7 +31,6 @@ export const NameInput = Schema.Struct({ name: Schema.String })
 
 export const formatCartLabel = Operation.define({
   id: 'domains.formatCartLabel',
-  version: 1,
   args: [Schema.Number] as const,
   returns: Schema.String,
   nulls: 'strict',
@@ -39,7 +38,6 @@ export const formatCartLabel = Operation.define({
 
 export const formatCartAnnouncement = Operation.define({
   id: 'domains.formatCartAnnouncement',
-  version: 1,
   args: [Schema.Number] as const,
   returns: Schema.String,
   nulls: 'strict',

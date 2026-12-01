@@ -8,23 +8,22 @@ export const Int32 = Schema.Int.check(
   Schema.isBetween({ minimum: -(2 ** 31), maximum: 2 ** 31 - 1 }),
 )
 
+/** The signature `add` and `mul` share: a plain object, spread into each. */
+const binary = { args: [Int32, Int32], returns: Int32 } as const
+
 export const add = Operation.define({
   id: 'int.add',
-  version: 1,
-  args: [Int32, Int32],
-  returns: Int32,
+  ...binary,
   claims: { commutative: true, identity: { value: 0, side: 'both' } },
 })
 
 export const mul = Operation.define({
   id: 'int.mul',
-  version: 1,
-  args: [Int32, Int32],
-  returns: Int32,
+  ...binary,
   claims: { commutative: true, identity: { value: 1, side: 'both' } },
 })
 
-export const neg = Operation.define({ id: 'int.neg', version: 1, args: [Int32], returns: Int32 })
+export const neg = Operation.define({ id: 'int.neg', args: [Int32], returns: Int32 })
 
 export const Integers = Language.make({ int: { add, mul, neg } })
 

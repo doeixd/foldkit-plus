@@ -6,13 +6,7 @@ import * as Path from '../src/path.js'
 
 const Mask = Schema.Int
 
-const flagsOr = Operation.define({
-  id: 'flags.or',
-  version: 1,
-  args: [Mask, Mask] as const,
-  returns: Mask,
-  nulls: 'strict',
-})
+const flagsOr = Operation.define({ id: 'flags.or', args: [Mask, Mask], returns: Mask })
 
 const Permissions = Language.make({ flags: { or: flagsOr } })
 

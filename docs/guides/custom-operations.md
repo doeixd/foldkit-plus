@@ -15,10 +15,8 @@ const Flags = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 214748364
 
 export const flagsOr = Operation.define({
   id: 'flags.or',
-  version: 1,
-  args: [Flags, Flags] as const,
+  args: [Flags, Flags],
   returns: Flags,
-  nulls: 'strict',
   claims: { commutative: true, associative: true, idempotent: true, identity: { value: 0, side: 'both' } },
 })
 
@@ -29,6 +27,8 @@ export const impls = Operation.implementations(
 
 const report = checkOperation(flagsOr, impls)
 ```
+
+The operation is named `flags.or@1`: a version is 1 unless you give one, and when you change what an operation means you give it a new name or `version: 2`, so a stored expression never runs under a meaning it was not written for.
 
 `checkOperation` samples boundary values, 200 seeded pairs, and 1,000 triples to verify every claim. If you mistakenly claim `idempotent: true` on XOR, `checkOperation` fails with the counterexample (`flags.xor(5, 5) is 0, not 5`).
 
@@ -51,7 +51,6 @@ const debit = Fn.params({ balance: Schema.Int, amount: Schema.Int })
 
 const debitOp = Operation.derived({
   id: 'ledger.debit',
-  version: 1,
   definition: debit,
   args: p => [p.balance, p.amount],
 })

@@ -144,18 +144,19 @@ export type AnyOperation = {
  * Declare a typed custom operation with Schemas and algebraic claims.
  *
  * Returns a callable function that builds `Call` expressions, with `.descriptor`
- * holding the `ForeignOp` carried in expression trees.
+ * holding the `ForeignOp` carried in expression trees. `version` is 1 when omitted;
+ * a changed meaning takes a new one.
  */
 export const define = <
   const Id extends string,
-  const V extends number,
   const Args extends ReadonlyArray<Schema.Top>,
   R extends Schema.Top,
+  const V extends number = 1,
   const N extends 'strict' | 'own' = 'strict',
   const C extends Claims<Args, R> = {},
 >(spec: {
   readonly id: Id & NotCore<Id>
-  readonly version: V
+  readonly version?: V
   readonly args: Args
   readonly returns: R
   readonly nulls?: N
@@ -170,16 +171,16 @@ type Declared<O extends AnyOperation, D> = D extends Node.ForeignDefinition
 /** `define`, with the definition a derived operation's descriptor carries (`Operation.derived`). */
 export const declare = <
   const Id extends string,
-  const V extends number,
   const Args extends ReadonlyArray<Schema.Top>,
   R extends Schema.Top,
+  const V extends number = 1,
   const N extends 'strict' | 'own' = 'strict',
   const C extends Claims<Args, R> = {},
   const D extends Node.ForeignDefinition | undefined = undefined,
 >(
   spec: {
     readonly id: Id & NotCore<Id>
-    readonly version: V
+    readonly version?: V
     readonly args: Args
     readonly returns: R
     readonly nulls?: N
@@ -199,9 +200,11 @@ export const declare = <
       `[metakit] Operation.define: "${id}" contains "@", which separates an operation id from its version; choose an id without "@".`,
     )
   }
-  if (!Number.isSafeInteger(spec.version) || spec.version < 1) {
+  // cast: an omitted version infers `V` as its default, 1.
+  const version = (spec.version ?? 1) as V
+  if (!Number.isSafeInteger(version) || version < 1) {
     throw new Error(
-      `[metakit] Operation.define: the version of "${id}" is ${String(spec.version)}; a version is a positive integer, and a changed meaning takes a new one.`,
+      `[metakit] Operation.define: the version of "${id}" is ${String(version)}; a version is a positive integer, and a changed meaning takes a new one.`,
     )
   }
   for (let index = 0; index < spec.args.length; index++) {
@@ -275,7 +278,7 @@ export const declare = <
   } = Object.freeze({
     _tag: 'Foreign',
     id: spec.id,
-    version: spec.version,
+    version,
     returns,
     nulls: (spec.nulls ?? 'strict') as N,
     args: spec.args,

@@ -11,13 +11,7 @@ import { Schema } from 'effect'
 import * as Language from '@doeixd/metakit/language'
 import * as Operation from '@doeixd/metakit/operation'
 
-const flagsOr = Operation.define({
-  id: 'flags.or',
-  version: 1,
-  args: [Schema.Int, Schema.Int],
-  returns: Schema.Int,
-  nulls: 'strict',
-})
+const flagsOr = Operation.define({ id: 'flags.or', args: [Schema.Int, Schema.Int], returns: Schema.Int })
 const Permissions = Language.make({ flags: { or: flagsOr } })
 const serverImpls = Operation.implementations(
   'server',
@@ -26,7 +20,7 @@ const serverImpls = Operation.implementations(
 const checked = Language.complete(Permissions, serverImpls)
 ```
 
-`checked` is the same table as `serverImpls`. Omit the `flagsOr` implementation and `Language.complete` reports a missing binding for `flags.or@1`. Build a partial table with `Operation.implementations` alone. To bind a function named with `Operation.derived`, list its `.implementation` so evaluation checks contracts such as `where`. [Give a checked function an operation name](./custom-operations.md#give-a-checked-function-an-operation-name).
+`checked` is the same table as `serverImpls`. Pass it to each evaluation as `{ foreign: checked }`, or once to an Effect program with `Interpreter.withForeign(checked)` from `@doeixd/metakit/interpreter`. Omit the `flagsOr` implementation and `Language.complete` reports a missing binding for `flags.or@1`. Build a partial table with `Operation.implementations` alone. To bind a function named with `Operation.derived`, list its `.implementation` so evaluation checks contracts such as `where`. [Give a checked function an operation name](./custom-operations.md#give-a-checked-function-an-operation-name).
 
 - Use `sql(language, dialect)` from `@doeixd/metakit/language/sql` to check the language's default SQL lowerings. Pass a table from `@doeixd/metakit/operation/sql` as the third argument to check that table.
 - Use `Language.describe(language)` to compare the operation signatures known to the client and server.

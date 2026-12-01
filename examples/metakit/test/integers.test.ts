@@ -1,7 +1,8 @@
-import { Result, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Path, type Expression } from '@doeixd/metakit'
 import * as Conformance from '@doeixd/metakit/conformance'
+import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Operation from '@doeixd/metakit/operation'
 import { Int32, add, affine, js, mul, neg } from '../src/integers/index.js'
 
@@ -17,6 +18,14 @@ const refused = (expr: Expression<Env, number>, env: Env) =>
 describe('the integer language', () => {
   it('evaluates in the JavaScript interpreter', () => {
     expect(Expr.evaluate(add(mul($.a, $.b), neg($.a)), { a: 6, b: 7 }, { foreign: js })).toBe(36)
+  })
+
+  it('takes the table once in an Effect program', () => {
+    const both = Effect.all([
+      Interpreter.evalExpr(add($.a, $.b), { a: 6, b: 7 }),
+      Interpreter.evalExpr(neg($.a), { a: 6, b: 7 }),
+    ])
+    expect(Effect.runSync(Effect.provide(both, Interpreter.withForeign(js)))).toEqual([13, -6])
   })
 
   it('refuses the overflow of each operation and lets the largest values through', () => {
@@ -45,7 +54,6 @@ describe('the integer language', () => {
     }
     const claimsMore = Operation.define({
       id: 'int.addAssociative',
-      version: 1,
       args: [Int32, Int32],
       returns: Int32,
       claims: { associative: true },

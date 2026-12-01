@@ -10,10 +10,12 @@ import { run } from './smallestLanguage.js'
  * completed into a table, and one expression over it evaluated. Counted from its syntax tree:
  * `lines` are the lines that hold code (no blank line, no comment-only line), `imports` the
  * import declarations, `calls` the call expressions. Measured on 2026-11-29: 25 lines, 5
- * imports, 9 calls. Checked with `tsc --extendedDiagnostics` on that file alone (no budget mechanism
- * exists in the repo): 116,980 instantiations, 46,794 types, 2026-11-29. A ceiling, not an equality: lowering it is the goal.
+ * imports, 9 calls; on 2026-12-01, once `version` defaults to 1 (#713) and the defaults
+ * `nulls: 'strict'` and `as const` are left out, 19 lines, 5 imports, 9 calls. Checked with
+ * `tsc --extendedDiagnostics` on that file alone (no budget mechanism exists in the repo):
+ * 116,980 instantiations, 46,794 types, 2026-11-29. A ceiling, not an equality: lowering it is the goal.
  */
-const ceiling = { lines: 25, imports: 5, calls: 9 }
+const ceiling = { lines: 19, imports: 5, calls: 9 }
 
 const count = (path: string) => {
   const text = readFileSync(path, 'utf8')

@@ -10,7 +10,6 @@ export const Flags = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0x
 
 export const flagsOr = Operation.define({
   id: 'flags.or',
-  version: 1,
   args: [Flags, Flags],
   returns: Flags,
   nulls: 'strict',
@@ -25,7 +24,6 @@ export const flagsOr = Operation.define({
 
 export const flagsXor = Operation.define({
   id: 'flags.xor',
-  version: 1,
   args: [Flags, Flags],
   returns: Flags,
   nulls: 'strict',
@@ -39,7 +37,6 @@ export const flagsXor = Operation.define({
 
 export const flagsAndNot = Operation.define({
   id: 'flags.andNot',
-  version: 1,
   args: [Flags, Flags],
   returns: Flags,
   nulls: 'strict',
@@ -47,7 +44,6 @@ export const flagsAndNot = Operation.define({
 
 export const flagsClamp = Operation.define({
   id: 'flags.clamp',
-  version: 1,
   args: [Flags, Flags, Flags],
   returns: Flags,
   nulls: 'strict',

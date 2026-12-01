@@ -83,20 +83,20 @@ export interface AnyDerivedOperation extends AnyOperation {
 
 /**
  * Give a function with a return Schema a versioned operation name.
- * Select every parameter once in `args` to set the positional order.
+ * Select every parameter once in `args` to set the positional order; `version` is 1 when omitted.
  * Its implementation checks the function's contracts against the evaluating table.
  */
 export const derived = <
   const Id extends string,
-  const V extends number,
   const P extends ParamSchemas,
   R,
   const Args extends ReadonlyArray<Schema.Top>,
+  const V extends number = 1,
   N extends 'strict' | 'own' = 'strict',
   const C extends object = {},
 >(spec: {
   readonly id: Id & NotCore<Id>
-  readonly version: V
+  readonly version?: V
   readonly definition: Fn<P, R>
   // Check claims after the selector has inferred the tuple.
   readonly args: (
@@ -115,11 +115,13 @@ export const derived = <
   readonly foreign?: ForeignImplementations
 }): DerivedOperation<Id, V, Args, Schema.Codec<R, unknown, unknown, unknown>, N, C, P, R> => {
   const { definition } = spec
+  // cast: an omitted version infers `V` as its default, 1.
+  const version = (spec.version ?? 1) as V
   const returns = Option.getOrThrowWith(
     definition.returnSchema,
     () =>
       new Error(
-        `[metakit] Operation.derived(${spec.id}@${spec.version}): definition needs a return Schema declared with .returns(schema)`,
+        `[metakit] Operation.derived(${spec.id}@${version}): definition needs a return Schema declared with .returns(schema)`,
       ),
   )
   const references = Object.entries(definition.params).map(
@@ -134,12 +136,12 @@ export const derived = <
     const name = namesByReference.get(ref)
     if (name === undefined) {
       throw new Error(
-        `[metakit] Operation.derived(${spec.id}@${spec.version}): args must select references from the supplied parameters`,
+        `[metakit] Operation.derived(${spec.id}@${version}): args must select references from the supplied parameters`,
       )
     }
     if (seen.has(name)) {
       throw new Error(
-        `[metakit] Operation.derived(${spec.id}@${spec.version}): duplicate parameter "${name}" in args`,
+        `[metakit] Operation.derived(${spec.id}@${version}): duplicate parameter "${name}" in args`,
       )
     }
     seen.add(name)
@@ -148,7 +150,7 @@ export const derived = <
   if (seen.size !== references.length) {
     const missing = references.map(([name]) => name).filter(name => !seen.has(name))
     throw new Error(
-      `[metakit] Operation.derived(${spec.id}@${spec.version}): args is missing parameter(s): ${missing.join(', ')}`,
+      `[metakit] Operation.derived(${spec.id}@${version}): args is missing parameter(s): ${missing.join(', ')}`,
     )
   }
 
@@ -156,16 +158,16 @@ export const derived = <
   const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args
   const op = declare<
     Id,
-    V,
     Args,
     Schema.Codec<R, unknown, unknown, unknown>,
+    V,
     N,
     C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>>,
     Node.ForeignDefinition
   >(
     {
       id: spec.id,
-      version: spec.version,
+      version,
       args: orderedSchemas,
       returns,
       ...(spec.nulls === undefined ? {} : { nulls: spec.nulls }),

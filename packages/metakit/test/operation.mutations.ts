@@ -22,8 +22,8 @@ export default [
   edit(
     'define accepts version 0',
     operationDefine,
-    'if (!Number.isSafeInteger(spec.version) || spec.version < 1) {',
-    'if (false && (!Number.isSafeInteger(spec.version) || spec.version < 1)) {',
+    'if (!Number.isSafeInteger(version) || version < 1) {',
+    'if (false && (!Number.isSafeInteger(version) || version < 1)) {',
   ),
   edit(
     'define accepts an encoded Schema',

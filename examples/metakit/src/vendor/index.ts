@@ -14,7 +14,6 @@ const Units = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000
 /** The vendor's operator: whether `amount` more units fit under a limit. */
 export const fits = Operation.define({
   id: 'quota.fits',
-  version: 1,
   args: [Units, Units, Units],
   returns: Schema.Boolean,
 })

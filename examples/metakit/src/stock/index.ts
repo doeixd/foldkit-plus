@@ -30,7 +30,6 @@ export const Item = Schema.Struct({
 /** The custom operation: a quantity rounded up to whole packs. */
 export const roundUp = Operation.define({
   id: 'stock.roundUp',
-  version: 1,
   args: [Quantity, PackSize],
   returns: Units,
 })

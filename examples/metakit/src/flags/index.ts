@@ -23,7 +23,6 @@ export const Priority = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum:
 /** Deterministic 0..99 rollout bucket from `(userId, salt)`. */
 export const bucket = Operation.define({
   id: 'rollout.bucket',
-  version: 1,
   args: [Text.schema, Text.schema],
   returns: Bucket,
   nulls: 'strict',
@@ -33,7 +32,6 @@ export const bucket = Operation.define({
 /** Semver comparison `version >= minVersion` (major.minor.patch). */
 export const semverGte = Operation.define({
   id: 'rollout.semverGte',
-  version: 1,
   args: [Text.schema, Text.schema],
   returns: Schema.Boolean,
   nulls: 'strict',
@@ -43,7 +41,6 @@ export const semverGte = Operation.define({
 /** Commutative monoid `max(a, b)` over `0..100` for combining rule priorities via `Arr.reduce`. */
 export const maxPriority = Operation.define({
   id: 'rollout.maxPriority',
-  version: 1,
   args: [Priority, Priority],
   returns: Priority,
   nulls: 'strict',

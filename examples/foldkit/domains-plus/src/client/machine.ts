@@ -21,7 +21,6 @@ import type { Model as ModelType } from './app.js'
 
 const parseDomainLabelOp = Operation.define({
   id: 'domains.parseDomainLabel',
-  version: 1,
   args: [Schema.String],
   returns: Schema.NullOr(DomainLabel),
   nulls: 'own',
