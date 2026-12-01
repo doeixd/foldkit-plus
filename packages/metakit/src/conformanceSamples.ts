@@ -266,6 +266,15 @@ export const shapes = {
     label: 'a literal past 32 bits beside a 32-bit integer column',
     values: [2 ** 31, MAX],
   },
+  /**
+   * Lists of records, whose elements a partial environment holds without a
+   * key their Schema declares (untyped data, as from the wire): a reader of a
+   * partial environment must not take such a list as known.
+   */
+  partialList: {
+    label: 'a list known in part: elements missing a key their Schema declares',
+    values: [[], [{ n: 1 }], [{ n: 1, m: 2 }, { n: -7 }]],
+  },
 } as const
 
 /** One of the `shapes`. */
