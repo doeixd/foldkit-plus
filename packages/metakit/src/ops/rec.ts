@@ -5,6 +5,17 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 
+/** A list of `[name, option]` pairs: anything else, from data, is refused, never thrown on. */
+const isFieldList = (value: unknown): value is ReadonlyArray<readonly [string, boolean]> =>
+  Array.isArray(value) &&
+  value.every(
+    field =>
+      Array.isArray(field) &&
+      field.length === 2 &&
+      typeof field[0] === 'string' &&
+      typeof field[1] === 'boolean',
+  )
+
 /**
  * `rec.make(fields, ...values)`: the record of those fields to those values,
  * each field a `[name, option]` pair as `arr.append` takes them: where
@@ -20,11 +31,11 @@ export const recordOp: Node.Op<'rec.make'> = {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused
     const [fields, ...values] = args
-    if (!Array.isArray(fields) || fields.length !== values.length) {
+    if (!isFieldList(fields) || fields.length !== values.length) {
       return Node.illTyped('rec.make', 'a field per value', fields)
     }
     return Object.fromEntries(
-      fields.map(([name, option]: readonly [string, boolean], index) => {
+      fields.map(([name, option], index) => {
         const value = values[index] ?? null
         return [name, option ? Option.fromNullOr(value) : value] as const
       }),

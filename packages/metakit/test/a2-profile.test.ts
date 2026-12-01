@@ -46,6 +46,8 @@ const REFUSED: ReadonlyArray<Node.CoreOpId> = [
   'num.div',
   'num.mulScaled',
   'num.rem',
+  // A record is no scalar: a write of one whole (`Transition.replace`) is outside the profile.
+  'rec.make',
   'set.difference',
   'set.intersect',
   'set.union',
@@ -85,7 +87,7 @@ describe('the profile metakit/safe-int-k3@1 as a readiness target', () => {
     expect(safeIntK3.limits).toMatchObject({ maxDepth: 64, maxNodes: 2048 })
   })
 
-  it('refuses exactly these 20 core operators', () => {
+  it('refuses exactly these 21 core operators', () => {
     expect([...refusedOps].sort()).toEqual(REFUSED)
   })
 

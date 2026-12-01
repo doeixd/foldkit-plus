@@ -3,6 +3,8 @@ import type { Slice } from '../abstract/check.js'
 import {
   afterWrites,
   checkTransitionGaps,
+  isRecordWrite,
+  readRecordWrite,
   takesAbsence,
   type Unfollowable,
   type Write,
@@ -20,7 +22,6 @@ import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import * as Transition from '../transition.js'
-import { isRecordWrite, readRecordWrite } from '../abstract/recordFits.js'
 import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { readName, Unsupported } from './lower.js'

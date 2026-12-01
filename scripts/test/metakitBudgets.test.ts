@@ -79,14 +79,16 @@ afterAll(() => {
 const ceilings: Record<string, number> = {
   // 51,330 bytes measured on 2026-11-29.
   // 53,024 on 2026-12-01: 697c7dff3 refuses a write to a field the held variant lacks (#712).
-  '.': 53300,
+  // 53,739 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers.
+  '.': 55400,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
   // 47,818 on 2026-12-01: 697c7dff3, the variant check and a literal held to its keys (#712).
   // 48,137 by CI later that day at 82d87c8bf: f2d138224 refuses a tag written alone (#715), 4b08674b2
   // names a custom operation in the checker's Unknown (#720).
-  './abstract': 48600,
+  // 48,842 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (the checker's record fit).
+  './abstract': 50400,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   './domain': 32600,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
@@ -112,7 +114,8 @@ const ceilings: Record<string, number> = {
   // presence test for a struct.
   // 49,312 on 2026-12-01: 697c7dff3's test of a row's variant in an update (#712).
   // 49,831 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
-  './drizzle': 50000,
+  // 50,663 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
+  './drizzle': 52200,
   // 39,765 bytes measured on 2026-11-29.
   './fn': 41000,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
@@ -177,7 +180,8 @@ const ceilings: Record<string, number> = {
   // 50,091 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
   // 50,331 later that day: #719's SqlParam check and whereId literal, and Sql.target, the
   // #718 follow-up that moves the UPDATE question out of ./tooling.
-  './sql': 50600,
+  // 51,057 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
+  './sql': 52600,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -210,7 +214,8 @@ const ceilings: Record<string, number> = {
   // slotProblem, about 650 bytes measured against the entry without them.
   // 119,001 on 2026-12-01: 697c7dff3, the variant check in every reader and row 78's variantField (#712).
   // 119,387 on 2026-12-01: 7a0351818's total claim in the SQL lowering it checks through (#717).
-  './conformance': 119600,
+  // 120,054 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers, read through the checker, the prover and SQL.
+  './conformance': 123700,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.

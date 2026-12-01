@@ -6,7 +6,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
-import { structsOf } from './abstract/recordFits.js'
+import { structsOf } from './abstract/readers.js'
 import { recordFields } from './ops/rec.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { RewritePolicy, type ForeignRewritePolicy } from './ops/lawsForeign.js'

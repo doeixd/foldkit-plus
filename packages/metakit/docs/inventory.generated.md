@@ -472,14 +472,16 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
-| `Alternative` | interface |
+| `Alternative` | type |
 | `Alternatives` | type |
 | `ArmOf` | type |
 | `Arms` | type |
 | `Composed` | type |
 | `EachLifted` | interface |
 | `EmitOf` | type |
+| `Entry` | type |
 | `From` | interface |
+| `Held` | type |
 | `InputOf` | type |
 | `InputServicesOf` | type |
 | `Intent` | interface |
@@ -489,10 +491,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Machine` | interface |
 | `MessageOf` | type |
 | `ObservedWrite` | type |
-| `Otherwise` | interface |
+| `Otherwise` | type |
 | `Phase` | interface |
 | `PhaseEdge` | interface |
 | `PhaseEdges` | interface |
+| `PhaseEnv` | type |
+| `PhaseField` | type |
+| `PhaseName` | type |
 | `PhaseNameOf` | type |
 | `PhaseRefs` | type |
 | `PhaseRow` | interface |

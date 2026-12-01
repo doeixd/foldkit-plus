@@ -79,7 +79,11 @@ import { record } from '../../../scripts/perf-report.mjs'
 // +1,900 bytes on 2026-12-01 (CI read 4,837,375 raw at 877078997): the SQL fixes of #716-#721 in the Worker's
 // lowering (44afd47e0 arm names in refusals, 7a0351818 total claims and integer-cast arguments, 69cfed113 typed
 // params, e8d1fe8d4); not measured module by module. Ceiling: CI's reading plus about 300.
-const CEILING = 4_837_700
+// +700 bytes on 2026-12-01 (CI read 4,837,825 raw at afb46ae55): W5 step 5.3's `rec.make` and
+// `Transition.replace` and their readers (dbc87e139: SQL writes a record by its columns), and the
+// field-list check that keeps `rec.make` from throwing on data, added after that reading. Ceiling:
+// CI's reading plus about 300, and about 300 for the check.
+const CEILING = 4_838_400
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.
