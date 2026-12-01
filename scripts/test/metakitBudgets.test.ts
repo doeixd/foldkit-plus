@@ -91,8 +91,9 @@ const ceilings: Record<string, number> = {
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
   './aggregates/sql': 47200,
-  // 40,295 bytes measured on 2026-11-29.
-  './artifact': 41600,
+  // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
+  // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
+  './artifact': 46700,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -105,8 +106,8 @@ const ceilings: Record<string, number> = {
   './machine': 43900,
   // 28,039 bytes measured on 2026-11-29.
   './inspect': 28900,
-  // 48,302 bytes measured on 2026-11-29.
-  './interpreter': 49800,
+  // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
+  './interpreter': 51900,
   // 33,711 bytes measured on 2026-11-29.
   './graph': 34800,
   // 3,365 bytes measured on 2026-11-29.
@@ -133,14 +134,14 @@ const ceilings: Record<string, number> = {
   './store': 6000,
   // 17,959 bytes measured on 2026-11-29.
   './store/check': 18500,
-  // 42,707 bytes measured on 2026-11-29.
-  './syntax': 44000,
+  // 42,707 bytes measured on 2026-11-29; 47,441 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
+  './syntax': 48900,
   // 54,005 bytes measured on 2026-11-29.
   './pairs': 55700,
   // 28,539 bytes measured on 2026-11-29.
   './temporal': 29400,
-  // 37,910 bytes measured on 2026-11-29.
-  './tooling': 39100,
+  // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
+  './tooling': 43300,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
