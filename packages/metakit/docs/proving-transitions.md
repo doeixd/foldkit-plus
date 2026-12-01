@@ -109,6 +109,24 @@ A transition that writes a whole struct is checked against the rules that read i
 
 To use a different solver, pass your `SolverBackend` to `Layer.succeed(Prove.Solver, backend)` and apply that layer with `Effect.provide` to `Prove.machine(...)`. The supplied backend handles escalation in place of Z3. Its `solve` runs in a scope that closes on completion or interruption. Unsatisfiable results name the backend and its encoding, and MetaKit replays candidate counterexamples.
 
+## Prove only what changed since the last run
+
+Proving every transition on every CI run spends solver time on transitions nobody touched. Provide an `Artifact.EvidenceStore` and `Prove.machine` and `Prove.fn` keep each proof under a key made from the transition's or function's contract hash (its body, its `ensures`, the Schemas it assumes and the hashes of what it calls), the solver's name, encoding and version, MetaKit's version and `timeoutMs`. A later run with the same key takes the proof from the store and marks the entry `reused`; a transition whose key changed, because it or something it calls changed, is proved again. `EvidenceStore.layerFileSystem(directory)` keeps one file per proof and reads files through Effect's `FileSystem`, which `@effect/platform-node` provides:
+
+```ts
+import { Layer } from 'effect'
+import { NodeServices } from '@effect/platform-node'
+import * as Artifact from '@doeixd/metakit/artifact'
+
+const store = Artifact.EvidenceStore.layerFileSystem('.metakit/evidence').pipe(
+  Layer.provide(NodeServices.layer),
+)
+const kept = await Effect.runPromise(Prove.machine(AccountMachine).pipe(Effect.provide(store)))
+// kept.entries[i].reused: true for a proof the store already held
+```
+
+Only a proof is kept. A transition left undecided (a timeout included) or refuted is asked again on every run, so a stored answer never stands in for a pass. A solver backend that sets no `version` keeps nothing. `EvidenceStore.layerMemory` keeps proofs for one process; `EvidenceStore.layer` takes any Effect `KeyValueStore`, so the directory can be one your CI caches between runs. On this repository's `examples/metakit`, proving its nine machines and one function took 1.7–1.9 s cold and 0.27–0.30 s warm, Z3 asked 10 times and then 3 (the arms left undecided).
+
 ## Reading a counterexample witness
 
 When a transition is refuted, `entry.witness` holds `Option.some(report)` with structured `before` (the state it started from), `input`, `after` (the state it produced, which the Schema refuses), the `violated` rules as text, and a `reproducer` string, a `Transition.run` call you can paste into a test where your transition is in scope. `report.format()` prints all five. If `Withdraw` above lost its `Num.lte(input.amount, …)` guard, it would print:

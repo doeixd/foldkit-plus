@@ -251,6 +251,24 @@ A hash is not an authorization token, a proof of correctness, or a cache key for
 
 `Tooling.semanticDiff(before, after)` compares two manifests. It matches by contract hash first: a hash whose name is gone from `after` and appears under a name new to `after` is `renamed`, and a hash under the same name on both sides is `unchanged`. A name on both sides with another hash is `affected` where only the hashes of what it refers to moved (its canonical texts are equal once every referenced hash and its own executable hash are replaced by one marker), and `changed` otherwise, so a changed operation shows every definition that calls it, directly or through others, as `affected`. A name on one side only is `added` or `removed`, and a name with no hash on either side is `unhashable`.
 
+### Kept evidence
+
+`Artifact.EvidenceStore` is an Effect service over a `KeyValueStore` (`layerMemory`, `layerFileSystem(directory)`, or `layer` over one in context). Its keys are `evidenceKey`s; what reads it and what each key covers:
+
+| Reader | `fingerprint` | `reader` | `profile` | Also in the key | What is kept |
+| --- | --- | --- | --- | --- | --- |
+| `Prove.machine`, per arm | the transition's contract hash | `@doeixd/metakit/prove`, `<package version>+prove@1` | `<solver>/<encoding>@<solver version>` | the machine's state Schema; `timeoutMs` | a `True` and the tier and solver that proved it |
+| `Prove.fn` | the function's contract hash | as above | as above | `timeoutMs` | as above |
+| `@doeixd/metakit/sql/stored` | an expression's fingerprint, a transition's executable hash, or a Schema's fingerprint for `toCheck` | `@doeixd/metakit/sql`, `<package version>+sql@1` | the dialect | the statement kind and its options as canonical JSON (`table`, the input, `whereId`, `rowPrefix`, `env`, `relations`); each lowering's identity from `loweringIdentities`; for `toUpdate`, the state Schema's fingerprint | the statement's text and parameters |
+
+A key matches only when every part of it is the same, so a changed definition, Schema, solver, compiler, dialect or option is never served what was kept for another. Nothing else is kept: an `Unknown` (a timeout included), a refutation and a SQL refusal are worked out again on every run. A proof needs a solver backend that names its `version`; without one, or for a definition with no hash, `Prove.*` proves and keeps nothing. `sql/stored` fails with `Unhashable` instead, and throws where a lowering in `foreign` has no identity. A stored value that does not decode is a miss and is written again; a store that fails to read or write is a defect.
+
+A prepared plan (`Interpreter.prepare`) is not kept. It is a tree of closures bound to the backend's implementations, which a string store cannot hold, and `prepare` already computes its evidence key: on `examples/metakit`'s 24 guard and write expressions a `prepare` took 0.65 ms, of which hashing the expression alone took 0.33 ms, so a plan read back by its key would save at most the rest.
+
+### The golden hashes
+
+`packages/metakit/test/fixtures/golden.ts` holds 36 definitions (Schemas, expressions, derived operations, functions, transitions, machines) and `golden-hashes.ts` their hashes; `c7-golden.test.ts` recomputes them. A change to the canonical form that bumps no domain version fails it. To change the form on purpose, bump the version of each domain whose payload changed (`metakit/transition@4` to `@5`), which moves every hash of that kind at once, regenerate the file, and say in the commit which domains moved.
+
 ## 6. A step
 
 A transition is one guarded step on a state: a guard (`when`) that must be true, **writes** that each give a state field its next value, and **emits**, records the step reports. This section is what `Transition.run` and `Transition.step` do with a transition, a state and an input, in this order. A reader that runs a transition outside JavaScript, such as the host of a [bundle](./bundles.md), gives the same outcome for the same values. Every expression in a step reads the state before the step: no expression sees a write of the same step.
