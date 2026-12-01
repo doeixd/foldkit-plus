@@ -134,6 +134,20 @@ describe('Transition.replace', () => {
     )
   })
 
+  it('leaves out an optional key it is not given', () => {
+    const Tagged = Schema.Struct({
+      pair: Schema.Struct({ x: Schema.Int, note: Schema.optionalKey(Schema.String) }),
+    })
+    const write = Transition.make({
+      state: Tagged,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.replace(state.pair, Tagged.fields.pair, { x: 2 })],
+    })
+    const after = Result.getOrThrow(Transition.run(write, { pair: { x: 0, note: 'n' } }, {}))
+    expect(after.pair).toEqual({ x: 2 })
+    expect(Object.hasOwn(after.pair, 'note')).toBe(false)
+  })
+
   it('throws where it is defined for a Schema that is not the target’s, a field missing or one extra', () => {
     const Other = Schema.TaggedStruct('Editing', { draft: Schema.String })
     expect(() =>
@@ -202,6 +216,22 @@ describe('the checker and the prover', () => {
     })
     expect(Verdict.isTrue(Abstract.checkTransition(PickyDialog, fits))).toBe(true)
     expect(Verdict.isTrue(await prove(PickyDialog, fits))).toBe(true)
+  })
+
+  it('do not prove a field whose check no goal says', async () => {
+    const Even = Schema.TaggedStruct('Even', { n: Schema.Int.check(Schema.isMultipleOf(2)) })
+    const EvenDialog = Schema.Struct({
+      id: Schema.Int,
+      saved: Schema.String,
+      phase: Schema.Union([Closed, Even]),
+    })
+    const write = Transition.make({
+      state: EvenDialog,
+      input: Input,
+      apply: ({ state }) => [Transition.replace(state.phase, Even, { n: state.id })],
+    })
+    expect(Verdict.isTrue(Abstract.checkTransition(EvenDialog, write))).toBe(false)
+    expect(Verdict.isTrue(await prove(EvenDialog, write))).toBe(false)
   })
 
   it('read a rule through the record: a field the variant written lacks is null', async () => {
@@ -371,6 +401,39 @@ describe('Sql.toUpdate', () => {
       }
       expect(expected(close).map(row => row[2])).toEqual([null, null, null])
       expect(expected(open).map(row => row[1])).toEqual(['Editing', 'Editing', 'Confirming'])
+    },
+  )
+
+  it.each(dialects)(
+    '%s: nulls a column the variant written lacks, where a field is computed',
+    async dialect => {
+      const Timer = Schema.Struct({
+        n: Schema.Int,
+        ph: Schema.Union([
+          Schema.TaggedStruct('Running', { ticks: Schema.Int }),
+          Schema.TaggedStruct('Paused', { ticks: Schema.Int, note: Schema.String }),
+        ]),
+      })
+      const [Running] = Timer.fields.ph.members
+      const resume = Transition.make({
+        state: Timer,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.replace(state.ph, Running, { ticks: state.n })],
+      })
+      await run(dialect, 'DROP TABLE IF EXISTS "timers"')
+      await run(
+        dialect,
+        'CREATE TABLE "timers" ("n" INTEGER, "ph__tag" TEXT, "ph_ticks" INTEGER, "ph_note" TEXT)',
+      )
+      await run(dialect, `INSERT INTO "timers" VALUES (7, 'Paused', 2, 'why')`)
+      const update = Result.getOrThrow(Sql.toUpdate('timers', resume, {}, { dialect }))
+      await run(dialect, update.text, update.params)
+      const [row] = await run(dialect, 'SELECT "ph__tag", "ph_ticks", "ph_note" FROM "timers"')
+      expect([row?.['ph__tag'], row?.['ph_ticks'], row?.['ph_note']]).toEqual(['Running', 7, null])
+      const stepped = Result.getOrThrow(
+        Transition.run(resume, { n: 7, ph: { _tag: 'Paused', ticks: 2, note: 'why' } }, {}),
+      )
+      expect(stepped.ph).toEqual({ _tag: 'Running', ticks: 7 })
     },
   )
 

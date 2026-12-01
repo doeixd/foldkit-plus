@@ -275,6 +275,17 @@ export const shapes = {
   variantTag: {
     label: "a union's tag written alone",
   },
+  /**
+   * A tagged union's variant written whole (`Transition.replace`), alone or
+   * as a branch of a conditional, from fields some of which its member
+   * refuses (a literal outside its set, a field read from a variant that lacks
+   * it, so null), run on states of every variant: a reader must hold each
+   * field to the member the record is a value of, and a conditional to the
+   * branch it takes.
+   */
+  variantReplace: {
+    label: "a union's variant written whole, from fields its member may refuse",
+  },
   /** A struct read as a whole, which a flattened table, keeping a column per field, has no column for. */
   structRead: {
     label: 'a record-valued path read in SQL',

@@ -208,6 +208,29 @@ const variantCheckerDeclines = { unsupported: 0, unnamed: 57 }
 const variantProverDeclines = { ...notTime, unsupported: 6, unnamed: 0 }
 const variantProverBehindChecker = { ...notTime }
 
+/**
+ * The same union, where a draw may also write `ph` whole (`Transition.replace`,
+ * alone or as a conditional of two), drawn apart by `replaceSeed` so the
+ * sweep above keeps its draws (row 78's `variantReplace`, W5 step 5.3).
+ */
+const replaceShapes = [shapes.variantReplace]
+const replaceSeed = 20261315
+const replaceCount = 300
+const replaceProved = 150
+const replaceTransitions = generateVariantTransitions(replaceSeed, replaceCount, { replace: true })
+/**
+ * Row 80's ceilings for them, measured on 2026-12-01 on Node 22.23 and 26.5,
+ * the same on both. The checker holds no field of a union's variants, so a
+ * field read from one (`ph.draft` copied into the record) or a conditional
+ * whose branch may not fit leaves the step `Unknown` (`unnamed`). The
+ * prover's `unsupported`: a union whose variants give `draft` two Schemas,
+ * which the solver does not read, so neither a guard on its tag nor a write
+ * of `ph.draft` (which this sweep draws too).
+ */
+const replaceCheckerDeclines = { unsupported: 0, unnamed: 73 }
+const replaceProverDeclines = { ...notTime, unsupported: 2, unnamed: 0 }
+const replaceProverBehindChecker = { ...notTime }
+
 /** What `sweep` drew of the shapes that apply. */
 const shapesOf = <S, I>(
   sweep: ReadonlyArray<GeneratedTransition<S, I>>,
@@ -380,6 +403,30 @@ describe('transition conformance', () => {
     expect(declines.over(variantProverDeclines), show(declines.counts())).toEqual([])
     expect(behindChecker.over(variantProverBehindChecker), show(behindChecker.counts())).toEqual([])
     expect(trues).toBeGreaterThan(variantProved / 10)
+    expect(replayed).toBeGreaterThan(0)
+  }, 120_000)
+
+  it(`holds the checker and the prover to the step where a variant is written whole (seed ${replaceSeed}, ${replaceCount} transitions)`, async () => {
+    const drawn = shapesOf(replaceTransitions, replaceShapes)
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    // Some steps write a variant its member refuses: the sweep can fail.
+    expect(replaceTransitions.filter(g => brokenRuns(g).length > 0).length).toBeGreaterThan(10)
+    const checked = checkSweep(replaceTransitions)
+    expect(
+      checked.failures,
+      report(replaceSeed, 'Abstract.checkTransition', checked.failures),
+    ).toEqual([])
+    expect(checked.declines.over(replaceCheckerDeclines), show(checked.declines.counts())).toEqual(
+      [],
+    )
+    expect(checked.trues).toBeGreaterThan(replaceCount / 10)
+    const sweep = replaceTransitions.slice(0, replaceProved)
+    expect(shapesOf(sweep, replaceShapes).missing()).toEqual([])
+    const { failures, trues, replayed, declines, behindChecker } = await proveSweep(sweep)
+    expect(failures, report(replaceSeed, 'Prove.transition', failures)).toEqual([])
+    expect(declines.over(replaceProverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.over(replaceProverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(trues).toBeGreaterThan(replaceProved / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
 

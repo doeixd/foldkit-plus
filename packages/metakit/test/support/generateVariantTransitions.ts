@@ -7,7 +7,9 @@
  * tag (alone, it changes the variant or keeps it), to `seen`
  * and to a plain field, under guards on the tag or none, run on states of
  * every variant. The two variants declare `draft` with one Schema, or now and
- * then with two, which no reader can model as one field.
+ * then with two, which no reader can model as one field. With `replace`, a
+ * draw may write `ph` whole instead (row 78's `variantReplace`): one
+ * variant from fields, some its member refuses, or a conditional of two.
  */
 import { Bool, Eq, Expr, Num, Ord } from '@doeixd/metakit'
 import { Path, Transition } from '@doeixd/metakit'
@@ -61,20 +63,22 @@ interface Drafts {
   readonly confirming: Choice<string>
 }
 
-const stateSchemaOf = ({ editing, confirming }: Drafts): Schema.Codec<VariantState> =>
-  Schema.Struct({
-    n: Schema.Int,
-    t: Schema.String,
-    ph: Schema.Union([
-      Schema.TaggedStruct('Closed', { seen: Schema.Boolean }),
-      Schema.TaggedStruct('Editing', { seen: Schema.Boolean, draft: editing.schema }),
-      Schema.TaggedStruct('Confirming', {
-        seen: Schema.Boolean,
-        draft: confirming.schema,
-        round: Schema.Literals([1, 2]),
-      }),
-    ]),
-  })
+/** The variants of `ph`, for drafts of the Schemas `drafts` gives. */
+const variantsOf = ({ editing, confirming }: Drafts) =>
+  [
+    Schema.TaggedStruct('Closed', { seen: Schema.Boolean }),
+    Schema.TaggedStruct('Editing', { seen: Schema.Boolean, draft: editing.schema }),
+    Schema.TaggedStruct('Confirming', {
+      seen: Schema.Boolean,
+      draft: confirming.schema,
+      round: Schema.Literals([1, 2]),
+    }),
+  ] as const
+
+type Variants = ReturnType<typeof variantsOf>
+
+const stateSchemaOf = (variants: Variants): Schema.Codec<VariantState> =>
+  Schema.Struct({ n: Schema.Int, t: Schema.String, ph: Schema.Union(variants) })
 
 /**
  * A field of `ph` some variants lack, reached as a Proxy reads any name: the
@@ -92,12 +96,53 @@ const guardOf = ({ pick }: Random, paths: Paths): Expr.Expr<Env, boolean> =>
     () => Bool.and(Eq.is(paths.state.ph._tag, pick(tags)), Ord.gt(paths.state.n, 0)),
   ])()
 
-type Target = 'draft' | 'round' | 'tag' | 'seen' | 'n'
-const targets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'tag', 'seen', 'n']
+type Target = 'draft' | 'round' | 'tag' | 'seen' | 'n' | 'replace'
+const fieldTargets: ReadonlyArray<Target> = ['draft', 'draft', 'round', 'tag', 'seen', 'n']
 
-const writeOf = (random: Random, paths: Paths, target: Target): Write => {
+/**
+ * A value its field's type may refuse, as data from the wire carries one: the
+ * cast is the subject of this sweep, a value the types would stop.
+ */
+const loose = (value: Expr.Expr<Env, unknown>): Expr.Expr<Env, never> =>
+  value as Expr.Expr<Env, never>
+
+/** One variant of `ph` written whole, from fields drawn so that its member may refuse some. */
+const replaceOf = ({ pick, random }: Random, paths: Paths, variants: Variants): Write => {
+  const [closed, editing, confirming] = variants
+  const draft = () =>
+    loose(
+      pick<() => Expr.Expr<Env, string | null>>([
+        () => paths.input.s,
+        () => paths.state.t,
+        () => Expr.lit(pick(texts)),
+        // The draft of the variant held: null where it is `Closed`, which no variant takes.
+        () => untyped<string | null>(paths, 'draft'),
+      ])(),
+    )
+  const seen = () => Expr.lit(random() < 0.5)
+  const one = () =>
+    pick([
+      () => Transition.replace(paths.state.ph, closed, { seen: seen() }),
+      () => Transition.replace(paths.state.ph, editing, { seen: seen(), draft: draft() }),
+      () =>
+        Transition.replace(paths.state.ph, confirming, {
+          seen: seen(),
+          draft: draft(),
+          round: loose(Expr.lit(pick([1, 2, 3]))),
+        }),
+    ])()
+  if (random() < 0.6) return one()
+  return Transition.set(
+    paths.state.ph,
+    Expr.when(Eq.is(paths.state.ph._tag, pick(tags)), { then: one().value, else: one().value }),
+  )
+}
+
+const writeOf = (random: Random, paths: Paths, target: Target, variants: Variants): Write => {
   const { pick } = random
   switch (target) {
+    case 'replace':
+      return replaceOf(random, paths, variants)
     case 'draft': {
       const draft = untyped<string | null>(paths, 'draft')
       return Transition.set(
@@ -138,7 +183,11 @@ const phasesOf = (drafts: Drafts): ReadonlyArray<Phase> => [
 export const generateVariantTransitions = (
   seed: number,
   count: number,
+  options?: { readonly replace?: boolean },
 ): ReadonlyArray<GeneratedTransition<VariantState, VariantInput>> => {
+  // Without `replace` the draws are those of the sweeps measured before it.
+  const targets: ReadonlyArray<Target> =
+    options?.replace === true ? [...fieldTargets, 'replace', 'replace', 'replace'] : fieldTargets
   const random = randomOf(seed)
   const { pick } = random
   const inputSchema: Schema.Codec<VariantInput> = Schema.Struct({ s: Schema.String })
@@ -148,15 +197,19 @@ export const generateVariantTransitions = (
       editing,
       confirming: random.random() < 0.25 ? pick(draftSchemas) : editing,
     }
-    const stateSchema = stateSchemaOf(drafts)
+    const variants = variantsOf(drafts)
+    const stateSchema = stateSchemaOf(variants)
     const first = pick(targets)
-    const written =
-      random.random() < 0.4 ? [first, pick(targets.filter(t => t !== first))] : [first]
+    // A whole `ph` meets every other write under it, so it goes beside `n` alone.
+    const others = targets.filter(t =>
+      first === 'replace' ? t === 'n' : t !== first && t !== 'replace',
+    )
+    const written = random.random() < 0.4 ? [first, pick(others)] : [first]
     const transition = Transition.make({
       state: stateSchema,
       input: inputSchema,
       when: paths => guardOf(random, paths),
-      apply: paths => written.map(target => writeOf(random, paths, target)),
+      apply: paths => written.map(target => writeOf(random, paths, target, variants)),
     })
     const runs = phasesOf(drafts).flatMap((ph, n) =>
       [0, 1].map(
@@ -186,6 +239,7 @@ export const generateVariantTransitions = (
       shapes: new Set([
         ...(drew ? [shapes.variantField] : []),
         ...(tagAlone ? [shapes.variantTag] : []),
+        ...(written.includes('replace') ? [shapes.variantReplace] : []),
       ]),
       guardShapes: new Set(),
     }
