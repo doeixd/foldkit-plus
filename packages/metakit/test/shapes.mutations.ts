@@ -404,6 +404,29 @@ export default [
     ],
     tests: [test('prove-union-write')],
   },
+  {
+    name: 'the transition sweep writes no null onto the optional key o',
+    edits: [
+      {
+        file: './support/generateTransitions.ts',
+        find: '      // At depth 2, nn copied where it is null, onto a key the state may hold; it draws\n      // nothing more, so the transitions after it keep their draws.\n      if (depth !== 2)',
+        replace: '      if (true)',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
+  // `o := nn` into optionalKey(Int), from { o: 5 } with nn null, writes { o: null }.
+  {
+    name: 'null written onto an optional key fits whether the state holds the key or not',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: '  return byWrite[info.nullWrite]()',
+        replace: '  return info.flags.length > 0 || byWrite[info.nullWrite]()',
+      },
+    ],
+    tests: [test('transition-conformance')],
+  },
   // Found by drawing the past-range shape: num.mulScaled(0, -(2^60), 0) is refused by evaluation.
   {
     name: 'the solver reads num.mulScaled of an operand past the safe range as answering',

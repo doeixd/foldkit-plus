@@ -152,6 +152,14 @@ export function refusedCases(
   })
 }
 
+/**
+ * Whether `info` is an optional key that takes neither null nor undefined:
+ * null written onto it where it is absent leaves it out (`writeAt`), and onto
+ * it where held stays and is refused. One that takes undefined may hold it.
+ */
+const takesNullWhereAbsent = (info: FieldInfo): boolean =>
+  SchemaAST.isOptional(info.ast) && !flat(info.ast).some(SchemaAST.isUndefined)
+
 export function fits(
   this: AbstractState,
   value: Node.Node,
@@ -159,8 +167,21 @@ export function fits(
 ): Verdict.Verdict<never> {
   const acceptsNull = flat(info.ast).some(SchemaAST.isNull)
   return Node.$match(value, {
-    Lit: ({ value: literal }) =>
-      Schema.is(Schema.make(info.ast))(literal ?? null) ? proved('concrete') : refuted(),
+    Lit: ({ value: literal }) => {
+      if (Schema.is(Schema.make(info.ast))(literal ?? null)) return proved('concrete')
+      if ((literal ?? null) !== null || !takesNullWhereAbsent(info)) return refuted()
+      // A step's parents hold values (`stepState`), so it is this key's own presence that decides.
+      return Option.match(
+        this.nullness(Node.Path({ segments: info.segments, ast: Option.none() })),
+        {
+          onNone: () =>
+            Verdict.Unknown(
+              `null written onto the optional key "${Path.format(info.segments)}" fits only where the key is absent`,
+            ),
+          onSome: absent => (absent ? proved('zone') : refuted()),
+        },
+      )
+    },
     Opaque: ({ name }) =>
       Verdict.Unknown(`opaque term "${name}"`, Option.some({ kind: 'opaque', detail: name })),
     // The prover bounds a fold's value but not its type, so neither shows it fits.

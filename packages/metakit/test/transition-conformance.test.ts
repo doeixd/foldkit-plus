@@ -91,13 +91,20 @@ const unreplayed = <S, I>(
  * - `budget`: the solver's time ran out. It is not counted (row 80): it moves
  *   with the machine. On seed 20261130 `Prove.fn` gave 1, and one run one
  *   fewer `unnamed`, a goal near its time budget.
+ *
+ * Writing null onto `o` at depth 2 (row 78's `nullOntoHeldKey`) breaks more
+ * steps, re-measured the same on Node 22 and 26: the checker leaves a null
+ * written onto an optional key `unnamed` (whether the key is held is the
+ * solver's), and the other branch keeps its kinds, so seed 20261130 rose from
+ * 718 and 126 (prover 74 and 8) and seed 20261214 from 80 and 38 (prover 36
+ * and 7); the prover's new `unnamed` are counterexamples that break a filter.
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
-const checkerDeclines = { unsupported: 718, unnamed: 126 }
-const proverDeclines = { ...notTime, unsupported: 74, unnamed: 8 }
+const checkerDeclines = { unsupported: 745, unnamed: 152 }
+const proverDeclines = { ...notTime, unsupported: 77, unnamed: 9 }
 const proverBehindChecker = { ...notTime }
-const constantCheckerDeclines = { unsupported: 80, unnamed: 38 }
-const constantProverDeclines = { ...notTime, unsupported: 36, unnamed: 7 }
+const constantCheckerDeclines = { unsupported: 92, unnamed: 42 }
+const constantProverDeclines = { ...notTime, unsupported: 40, unnamed: 8 }
 const constantProverBehindChecker = { ...notTime }
 const fnDeclines = { ...notTime, unsupported: 53, unnamed: 3 }
 const constantFnDeclines = { ...notTime, unsupported: 14, unnamed: 7 }
@@ -128,6 +135,7 @@ const transitionShapes: ReadonlyArray<Shape> = [
   shapes.pastSafeRange,
   shapes.untakenBranch,
   shapes.schemaRule,
+  shapes.nullOntoHeldKey,
 ]
 
 /**

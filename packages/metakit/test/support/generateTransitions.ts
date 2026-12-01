@@ -9,8 +9,9 @@
  * on a union, on a struct and on the whole state, `NullOr` and an optional key.
  * Beside them, row 78's shapes: a key holding a dot beside the field `q` of
  * `p`, Schemas past the safe range, text holding a control character,
- * constants a field's rule refuses, and conditions that are null with such
- * constants in both branches. Each generated transition and machine names
+ * constants a field's rule refuses, conditions that are null with such
+ * constants in both branches, and null written onto the optional key `o`
+ * where the state may hold it. Each generated transition and machine names
  * the shapes it drew.
  */
 import {
@@ -371,8 +372,17 @@ const writeOf: WriteOf = (random, $, target, depth) => {
       return Transition.set($.state.x, number())
     case 'r.lo':
       return Transition.set($.state.r.lo, number())
-    case 'o':
-      return Transition.set($.state.o, number())
+    case 'o': {
+      const value = number()
+      // At depth 2, nn copied where it is null, onto a key the state may hold; it draws
+      // nothing more, so the transitions after it keep their draws.
+      if (depth !== 2) return Transition.set($.state.o, value)
+      mark(shapes.nullOntoHeldKey)
+      return Transition.set(
+        $.state.o,
+        Expr.when(Null.isNull($.state.nn), { then: $.state.nn, else: value }),
+      )
+    }
     case dotted:
       mark(shapes.delimiterKey)
       return Transition.set($.state[dotted], number())
@@ -445,8 +455,16 @@ export const constantWriteOf: WriteOf = (random, $, target, depth) => {
       return Transition.set($.state.x, number())
     case 'r.lo':
       return Transition.set($.state.r.lo, number())
-    case 'o':
-      return Transition.set($.state.o, number())
+    case 'o': {
+      const value = number()
+      // At depth 2, a literal null where nn is null, as `writeOf` copies nn.
+      if (depth !== 2) return Transition.set($.state.o, value)
+      mark(shapes.nullOntoHeldKey)
+      return Transition.set(
+        $.state.o,
+        Expr.when(Null.isNull($.state.nn), { then: Expr.lit(null), else: value }),
+      )
+    }
     case dotted:
       mark(shapes.delimiterKey)
       return Transition.set($.state[dotted], number())

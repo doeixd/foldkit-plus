@@ -99,8 +99,8 @@ export default [
   mutation(
     'a written value is not held to a bound declared inside NullOr',
     proveTransition,
-    'if (info.flags.length > 0) return fits.map(fit => call(orOp, isNull, fit))',
-    'if (info.flags.length > 0) return []',
+    'if (whereNull === true) return fits.map(fit => call(orOp, isNull, fit))',
+    'if (whereNull === true) return []',
     proveTests,
   ),
   mutation(

@@ -14,6 +14,13 @@ export interface PathInfo {
   readonly ast: SchemaAST.AST
   /** The flags any of which makes a read of this path null: its ancestors' and its own. */
   readonly flags: ReadonlyArray<string>
+  /**
+   * What a write of null here leaves (`writeAt`): `fits` where the Schema takes
+   * null or stores an `Option`; `whereAbsent` on an optional key that takes
+   * neither null nor undefined, where null written onto an absent key leaves
+   * it out and onto a held one stays and is refused; `refused` otherwise.
+   */
+  readonly nullWrite: NullWrite
   readonly literals: ReadonlyArray<string | number | boolean>
   /** Inclusive bounds and exclusive ones, each the tightest declared. */
   readonly min: Option.Option<number>
@@ -35,6 +42,8 @@ export interface PathInfo {
   /** Exact literal elements when the array's element Schema is a finite literal union. */
   readonly setLiterals?: ReadonlyArray<string | number>
 }
+
+export type NullWrite = 'fits' | 'whereAbsent' | 'refused'
 
 /** A path that may read as null, and what a witness writes there: null, undefined, omitted, or Option.none(). */
 export interface Absence {
@@ -176,6 +185,10 @@ const readShape = (
       always: present.length === 0,
     })
   }
+  let nullWrite: NullWrite = 'refused'
+  if (admitsNull || isOption) nullWrite = 'fits'
+  // An optional key that takes undefined may hold it, and null written onto a held key stays.
+  else if (optional && !admitsUndefined) nullWrite = 'whereAbsent'
   const inner = present.length === 1 ? present[0]! : current
   const info = (sort: Sort, more?: Partial<PathInfo>): void => {
     shape.paths.set(name, {
@@ -183,6 +196,7 @@ const readShape = (
       sort,
       ast: inner,
       flags,
+      nullWrite,
       literals: [],
       ...noBounds,
       nan: false,

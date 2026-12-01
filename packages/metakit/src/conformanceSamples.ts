@@ -203,6 +203,14 @@ export const shapes = {
       Schema.Option(Schema.Struct({ x: Schema.Int })),
     ],
   },
+  /**
+   * Null written onto an optional key that takes no null: where the state
+   * holds the key the null stays and the Schema refuses it; only an absent
+   * key is left out.
+   */
+  nullOntoHeldKey: {
+    label: 'a null written onto an optional key the state holds',
+  },
   /** A value that breaks each kind of rule a Schema states, beside the Schema. */
   schemaRule: {
     label: 'a value breaking each kind of rule a Schema states',

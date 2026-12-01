@@ -21,7 +21,7 @@ import type { ProveOptions } from '../prove.js'
 import * as Transition from '../transition.js'
 import * as Verdict from '../verdict.js'
 import { readName, Unsupported } from './lower.js'
-import { shapeOf, type PathInfo, type Shape, type Sort } from './shape.js'
+import { shapeOf, type NullWrite, type PathInfo, type Shape, type Sort } from './shape.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, holdsOf, type Replay } from './witness.js'
 
@@ -131,20 +131,53 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
 }
 
 /**
- * What the state Schema asks of a written field beyond its rules: a field
- * that may not be null is not, and a bound or a set of literals declared
- * inside `NullOr` or `optional` (which no rule reads) holds of what is written.
+ * A term over the state before the step, true where null written at `info`
+ * leaves a state its Schema takes (`PathInfo.nullWrite`): always where the
+ * field takes null, where an optional key is absent (`writeAt` leaves it
+ * out), and where a parent holds no value (the step refuses the write).
+ */
+const nullFits = (info: PathInfo, shape: Shape): boolean | Node.Node => {
+  const absent = (segments: ReadonlyArray<string>) =>
+    call(isNullOp, Node.Path({ segments, ast: Option.none() }))
+  const parent = info.segments.slice(0, -1)
+  const parentMayBeAbsent =
+    info.segments.length > 0 && (shape.paths.get(Path.format(parent))?.flags.length ?? 0) > 0
+  const byWrite: Readonly<Record<NullWrite, () => boolean | Node.Node>> = {
+    fits: () => true,
+    whereAbsent: () => absent(info.segments),
+    refused: () => parentMayBeAbsent && absent(parent),
+  }
+  return byWrite[info.nullWrite]()
+}
+
+/** `fits`, each asked of a value that is not null, and null written only where it fits (`nullFits`). */
+const guardNull = (
+  info: PathInfo,
+  value: Node.Node,
+  shape: Shape,
+  fits: ReadonlyArray<Node.Node>,
+): ReadonlyArray<Node.Node> => {
+  const isNull = call(isNullOp, value)
+  const whereNull = nullFits(info, shape)
+  if (whereNull === true) return fits.map(fit => call(orOp, isNull, fit))
+  if (!mayBeNull(value, shape)) return fits
+  if (whereNull === false) return [call(notOp, isNull), ...fits]
+  return [call(orOp, call(notOp, isNull), whereNull), ...fits.map(fit => call(orOp, isNull, fit))]
+}
+
+/**
+ * What the state Schema asks of a written field beyond its rules: null is
+ * written only where it leaves a state the Schema takes (`nullFits`), and a
+ * bound or a set of literals declared inside `NullOr` or `optional` (which no
+ * rule reads) holds of what is written.
  */
 export const writtenFits = (
   info: PathInfo,
   value: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
-  const isNull = call(isNullOp, value)
   if (present(info.ast).some(SchemaAST.isArrays) && !admitsEveryValue(info.ast)) {
-    const goals = listFits(info.ast, value, shape)
-    if (info.flags.length > 0) return goals.map(goal => call(orOp, isNull, goal))
-    return mayBeNull(value, shape) ? [call(notOp, isNull), ...goals] : goals
+    return guardNull(info, value, shape, listFits(info.ast, value, shape))
   }
   const bound = (op: Node.Op, limit: Option.Option<number>): ReadonlyArray<Node.Node> =>
     Option.match(limit, { onNone: () => [], onSome: at => [call(op, value, lit(at))] })
@@ -158,8 +191,7 @@ export const writtenFits = (
       ? [call(inOp, value, lit(info.literals))]
       : []),
   ]
-  if (info.flags.length > 0) return fits.map(fit => call(orOp, isNull, fit))
-  return mayBeNull(value, shape) ? [call(notOp, isNull), ...fits] : fits
+  return guardNull(info, value, shape, fits)
 }
 
 /** The number checks `writtenFits` says as goals; a member with any other check is not said. */

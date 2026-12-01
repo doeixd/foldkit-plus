@@ -129,9 +129,11 @@ const shapeAtom = <Env>(
  * (row 63), so most goals that some state breaks and others keep are left to
  * the prover. `unnamed`: its intervals cannot tell, or an operand may be null,
  * NaN or past the safe range. `unsupported`: a Schema check it does not read.
+ * `checkGoal`'s `unnamed` rose from 2,994 (the same on Node 22 and 26) once
+ * the transitions' writes onto `o` at depth 2 may be null (`nullOntoHeldKey`).
  */
 const invariantDeclines = { unnamed: 3536, unsupported: 3 }
-const goalDeclines = { unnamed: 2994, unsupported: 7 }
+const goalDeclines = { unnamed: 2997, unsupported: 7 }
 
 /** `base`, or a fifth of the time `base` joined with an atom of one of `goalShapes`, and the shape it drew. */
 const withShape = <Env>(
