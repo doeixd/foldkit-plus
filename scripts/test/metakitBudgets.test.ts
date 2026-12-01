@@ -80,7 +80,9 @@ const ceilings: Record<string, number> = {
   // 51,330 bytes measured on 2026-11-29.
   '.': 52900,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
-  './abstract': 46900,
+  // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
+  // checks a struct copy's fields hold none only as the target's take.
+  './abstract': 47300,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   './domain': 32600,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
@@ -141,7 +143,8 @@ const ceilings: Record<string, number> = {
   // bounds a solve's wall-clock time, its wait for the gate included.
   // 67,841 later that day: 45e6084a9 checks a write into a union against its members.
   // 68,483 later still: f4a65ea68 fits a null written onto an optional key by whether it is held.
-  './prove': 68900,
+  // 68,975 later still: 1072b688c asks each field of a struct copied whole (`copyFits`).
+  './prove': 69300,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -154,7 +157,8 @@ const ceilings: Record<string, number> = {
   // Schemas the entry now carries, and 23258cf48 the solver's list-element goals.
   // 115,427 later still: #709's SQL fixes and shapes, 85ef4ec64 and c4b8c9df4, and
   // 3165218cb, 3ce95251e and f7cbaba45.
-  './conformance': 115900,
+  // 116,169 later still: 1072b688c's struct-copy goals and 64d1e3a87's structCopy shape.
+  './conformance': 116400,
   // 40,171 bytes measured on 2026-11-29.
   './build': 41400,
   // 14,965 bytes measured on 2026-11-29.
