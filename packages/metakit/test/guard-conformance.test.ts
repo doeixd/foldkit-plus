@@ -71,8 +71,10 @@ const transitions = generateTransitions(seed, count)
  * Row 80's ceiling: guards false or refused on a whole environment that `can`
  * left `Unknown`, by kind, on this seed. `missing-env`: the state leaves the
  * optional key `o` out, which evaluation reads as null and `can` as not given.
+ * It rose from 74 to 97 (the same on Node 22 and 26) once `r` and `r2` draw
+ * `shapes.structCopy` as a fourth Schema (64d1e3a87), which moves the draws.
  */
-const canDeclines = { 'missing-env': 74 }
+const canDeclines = { 'missing-env': 97 }
 
 /**
  * Row 78's shapes the guards draw; the day guards below draw a list of lists,

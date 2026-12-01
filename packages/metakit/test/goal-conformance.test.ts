@@ -131,9 +131,13 @@ const shapeAtom = <Env>(
  * NaN or past the safe range. `unsupported`: a Schema check it does not read.
  * `checkGoal`'s `unnamed` rose from 2,994 (the same on Node 22 and 26) once
  * the transitions' writes onto `o` at depth 2 may be null (`nullOntoHeldKey`).
+ * Once `r` and `r2` draw `shapes.structCopy` as a fourth Schema (64d1e3a87),
+ * which moves the draws, they are re-measured, the same on Node 22 and 26:
+ * `checkInvariant` 3,516 and 5 (from 3,536 and 3), `checkGoal` 3,027 and 8
+ * (from 2,997 and 7).
  */
-const invariantDeclines = { unnamed: 3536, unsupported: 3 }
-const goalDeclines = { unnamed: 2997, unsupported: 7 }
+const invariantDeclines = { unnamed: 3516, unsupported: 5 }
+const goalDeclines = { unnamed: 3027, unsupported: 8 }
 
 /** `base`, or a fifth of the time `base` joined with an atom of one of `goalShapes`, and the shape it drew. */
 const withShape = <Env>(
