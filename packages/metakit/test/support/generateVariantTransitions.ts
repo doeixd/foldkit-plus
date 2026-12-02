@@ -16,13 +16,13 @@ import { Path, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Schema } from 'effect'
 import {
-  admitted,
   choice,
   randomOf,
   type Choice,
   type GeneratedTransition,
   type Random,
 } from './generateTransitions.js'
+import { valuesForSchema } from '../../src/conformanceValues.js'
 import { shapes } from './shapes.js'
 
 export type Phase =
@@ -49,8 +49,6 @@ type Env = Transition.TransitionEnv<VariantState, VariantInput, NoSupplied>
 type Paths = Transition.TransitionPaths<VariantState, VariantInput, NoSupplied>
 type Write = Transition.WriteEquation<VariantState, VariantInput, unknown, NoSupplied>
 
-const tags = ['Closed', 'Editing', 'Confirming'] as const
-const texts = ['', 'a', 'b', 'z', 'abc']
 const draftSchemas: ReadonlyArray<Choice<string>> = [
   choice('String', Schema.String),
   choice('Literals(a, b)', Schema.Literals(['a', 'b'])),
@@ -77,6 +75,9 @@ const variantsOf = ({ editing, confirming }: Drafts) =>
 
 type Variants = ReturnType<typeof variantsOf>
 
+const tagsOf = (variants: Variants): ReadonlyArray<Phase['_tag']> =>
+  variants.map(variant => variant.fields._tag.schema.literal)
+
 const stateSchemaOf = (variants: Variants): Schema.Codec<VariantState> =>
   Schema.Struct({ n: Schema.Int, t: Schema.String, ph: Schema.Union(variants) })
 
@@ -87,7 +88,11 @@ const stateSchemaOf = (variants: Variants): Schema.Codec<VariantState> =>
 const untyped = <A>(paths: Paths, field: 'draft' | 'round'): Path.StatePath<Env, A> =>
   (paths.state.ph as unknown as Readonly<Record<typeof field, Path.StatePath<Env, A>>>)[field]
 
-const guardOf = ({ pick }: Random, paths: Paths): Expr.Expr<Env, boolean> =>
+const guardOf = (
+  { pick }: Random,
+  paths: Paths,
+  tags: ReadonlyArray<Phase['_tag']>,
+): Expr.Expr<Env, boolean> =>
   pick<() => Expr.Expr<Env, boolean>>([
     () => Expr.lit(true),
     () => Eq.is(paths.state.ph._tag, pick(tags)),
@@ -107,14 +112,20 @@ const loose = (value: Expr.Expr<Env, unknown>): Expr.Expr<Env, never> =>
   value as Expr.Expr<Env, never>
 
 /** One variant of `ph` written whole, from fields drawn so that its member may refuse some. */
-const replaceOf = ({ pick, random }: Random, paths: Paths, variants: Variants): Write => {
+const replaceOf = (
+  { pick, random }: Random,
+  paths: Paths,
+  variants: Variants,
+  tags: ReadonlyArray<Phase['_tag']>,
+  draftTexts: ReadonlyArray<string>,
+): Write => {
   const [closed, editing, confirming] = variants
   const draft = () =>
     loose(
       pick<() => Expr.Expr<Env, string | null>>([
         () => paths.input.s,
         () => paths.state.t,
-        () => Expr.lit(pick(texts)),
+        () => Expr.lit(pick(draftTexts)),
         // The draft of the variant held: null where it is `Closed`, which no variant takes.
         () => untyped<string | null>(paths, 'draft'),
       ])(),
@@ -138,11 +149,18 @@ const replaceOf = ({ pick, random }: Random, paths: Paths, variants: Variants): 
   )
 }
 
-const writeOf = (random: Random, paths: Paths, target: Target, variants: Variants): Write => {
+const writeOf = (
+  random: Random,
+  paths: Paths,
+  target: Target,
+  variants: Variants,
+  tags: ReadonlyArray<Phase['_tag']>,
+  draftTexts: ReadonlyArray<string>,
+): Write => {
   const { pick } = random
   switch (target) {
     case 'replace':
-      return replaceOf(random, paths, variants)
+      return replaceOf(random, paths, variants, tags, draftTexts)
     case 'draft': {
       const draft = untyped<string | null>(paths, 'draft')
       return Transition.set(
@@ -150,8 +168,8 @@ const writeOf = (random: Random, paths: Paths, target: Target, variants: Variant
         pick<() => Expr.Expr<Env, string | null>>([
           () => paths.input.s,
           () => paths.state.t,
-          () => Expr.lit(pick(texts)),
-          () => Expr.when(Eq.is(draft, 'a'), { then: 'b', else: pick(texts) }),
+          () => Expr.lit(pick(draftTexts)),
+          () => Expr.when(Eq.is(draft, 'a'), { then: 'b', else: pick(draftTexts) }),
         ])(),
       )
     }
@@ -166,19 +184,6 @@ const writeOf = (random: Random, paths: Paths, target: Target, variants: Variant
   }
 }
 
-/** Every phase the Schemas admit, over the texts above. */
-const phasesOf = (drafts: Drafts): ReadonlyArray<Phase> => [
-  ...[true, false].map(seen => ({ _tag: 'Closed' as const, seen })),
-  ...admitted(drafts.editing.schema, texts).map(draft => ({
-    _tag: 'Editing' as const,
-    seen: false,
-    draft,
-  })),
-  ...admitted(drafts.confirming.schema, texts).flatMap(draft =>
-    ([1, 2] as const).map(round => ({ _tag: 'Confirming' as const, seen: true, draft, round })),
-  ),
-]
-
 /** `count` transitions drawn by `seed`, each with one or two writes into or beside the union. */
 export const generateVariantTransitions = (
   seed: number,
@@ -191,6 +196,10 @@ export const generateVariantTransitions = (
   const random = randomOf(seed)
   const { pick } = random
   const inputSchema: Schema.Codec<VariantInput> = Schema.Struct({ s: Schema.String })
+  const draftLiterals = valuesForSchema(
+    Schema.Union(draftSchemas.map(entry => entry.schema)),
+    { seed, count: 4 },
+  ).values
   return Array.from({ length: count }, (_, index) => {
     const editing = pick(draftSchemas)
     const drafts: Drafts = {
@@ -198,6 +207,7 @@ export const generateVariantTransitions = (
       confirming: random.random() < 0.25 ? pick(draftSchemas) : editing,
     }
     const variants = variantsOf(drafts)
+    const tags = tagsOf(variants)
     const stateSchema = stateSchemaOf(variants)
     const first = pick(targets)
     // A whole `ph` meets every other write under it, so it goes beside `n` alone.
@@ -208,18 +218,13 @@ export const generateVariantTransitions = (
     const transition = Transition.make({
       state: stateSchema,
       input: inputSchema,
-      when: paths => guardOf(random, paths),
-      apply: paths => written.map(target => writeOf(random, paths, target, variants)),
+      when: paths => guardOf(random, paths, tags),
+      apply: paths =>
+        written.map(target => writeOf(random, paths, target, variants, tags, draftLiterals)),
     })
-    const runs = phasesOf(drafts).flatMap((ph, n) =>
-      [0, 1].map(
-        k =>
-          [
-            { n: k, t: texts[n % texts.length]!, ph },
-            { s: texts[(n + k) % texts.length]! },
-          ] as const,
-      ),
-    )
+    const states = valuesForSchema(stateSchema, { seed: seed + index * 2, count: 16 }).values
+    const inputs = valuesForSchema(inputSchema, { seed: seed + index * 2 + 1, count: 8 }).values
+    const runs = states.map((state, n) => [state, inputs[n % inputs.length]!] as const)
     const label = [
       `#${index}`,
       `state { ph.Editing.draft: ${drafts.editing.label}, ph.Confirming.draft: ${drafts.confirming.label} }`,

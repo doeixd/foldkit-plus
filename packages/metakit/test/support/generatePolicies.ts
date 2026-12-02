@@ -19,18 +19,16 @@ import { Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, type Path } from '@doeixd/me
 import * as Policy from '@doeixd/metakit/policy'
 import { Option, Schema } from 'effect'
 import {
-  admitted,
-  awkwardNumbers,
   choice,
   nullableSchemas,
   numberSchemas,
   randomOf,
   Small,
-  texts,
   textSchemas,
   type Choice,
   type Random,
 } from './generateTransitions.js'
+import { valuesForSchema } from '../../src/conformanceValues.js'
 import { shapes, type Shape } from './shapes.js'
 
 const dotted = shapes.delimiterKey.keys[0]
@@ -81,7 +79,6 @@ const kindSchemas: ReadonlyArray<Choice<Row['k']>> = [
   choice('Literals filtered not closed', Schema.Literals(kinds).check(NotClosed)),
 ]
 const roleSchema = Schema.Literals(roles)
-const MAX = Number.MAX_SAFE_INTEGER
 const listSchemas: ReadonlyArray<Choice<ReadonlyArray<number> | null>> = [
   choice('NullOr(Array(Int))', Schema.NullOr(Schema.Array(Schema.Int))),
   choice('NullOr(Array(Int 0..10))', Schema.NullOr(Schema.Array(Small))),
@@ -98,11 +95,6 @@ const bigSchemas: ReadonlyArray<Choice<number>> = [
   choice('Int', Schema.Int),
 ]
 const [OptionInt, OptionFromNull] = shapes.optionField.schemas
-/** None, and some of each integer of the awkward numbers. */
-const options: ReadonlyArray<Option.Option<number>> = [
-  Option.none(),
-  ...admitted(Schema.Int, awkwardNumbers).map(n => Option.some(n)),
-]
 /** Text holding a NUL or a control character, which only a branch not taken may hold. */
 const oddTexts: ReadonlyArray<string> = [...shapes.untakenBranch.branches, 'x']
 
@@ -321,23 +313,7 @@ const drawRowSchema = ({ random, pick }: Random) => {
     ? struct.pipe(Expr.refine($ => Ord.gte($.a, 0)))
     : struct
   const label = `row { a: ${a.label}, b: ${b.label}, t: ${t.label}, k: ${k.label}, nn: ${nn.label}, o?: ${o.label}, xs: ${xs.label}, "p.q": ${dottedField.label}, p.q: ${q.label}, big: ${big.label}${refined ? ', refined a >= 0' : ''} }`
-  const pools = {
-    a: admitted(a.schema, awkwardNumbers),
-    b: admitted(b.schema, awkwardNumbers),
-    t: admitted(t.schema, [...texts, ...oddTexts]),
-    k: admitted(k.schema, kinds),
-    nn: admitted(nn.schema, [null, ...awkwardNumbers]),
-    o: admitted(o.schema, awkwardNumbers),
-    xs: admitted(xs.schema, [null, [], [0], [3, 1], [MAX]]),
-    ts: [null, [], ['x'], ['\u0001']],
-    nb: [null, true, false],
-    [dotted]: admitted(dottedField.schema, awkwardNumbers),
-    p: admitted(q.schema, awkwardNumbers).map(value => ({ q: value })),
-    big: admitted(big.schema, [...pastSafe, 1e300, 0, 5]),
-    op: options,
-    opn: options,
-  }
-  return { schema, label, pools, refuses: (text: string) => !Schema.is(t.schema)(text) }
+  return { schema, label, refuses: (text: string) => !Schema.is(t.schema)(text) }
 }
 
 const drawPrincipalSchema = ({ random, pick }: Random) => {
@@ -349,86 +325,43 @@ const drawPrincipalSchema = ({ random, pick }: Random) => {
     ? struct.pipe(Expr.refine($ => Ord.gt($.level, 0)))
     : struct
   const label = `principal { level: ${level.label}, id: ${id.label}${refined ? ', refined level > 0' : ''} }`
-  const pools = {
-    level: admitted(level.schema, awkwardNumbers),
-    role: roles,
-    id: admitted(id.schema, texts),
-  }
-  return { schema, label, pools }
+  return { schema, label }
 }
 
 export type GeneratedPolicy = ReturnType<typeof generatePolicies>[number]
 
 /**
- * Environments both Schemas admit: for each field, one environment per value
- * of that field its Schema admits, the other fields drawn; then `extra` drawn.
+ * Environments both Schemas admit: schema-driven draws and row-78 injections
+ * from `valuesForSchema`, paired and extended with `extra` draws that
+ * sometimes share a text between `row.t` and `principal.id`.
  */
 const envsOf = (
-  { random, pick }: Random,
+  seed: number,
   row: ReturnType<typeof drawRowSchema>,
   principal: ReturnType<typeof drawPrincipalSchema>,
   extra: number,
 ): ReadonlyArray<Env> => {
-  const drawRow = (): Row => {
-    const { o, ...rest } = {
-      a: pick(row.pools.a),
-      b: pick(row.pools.b),
-      t: pick(row.pools.t),
-      k: pick(row.pools.k),
-      nn: pick(row.pools.nn),
-      o: pick(row.pools.o),
-      xs: pick(row.pools.xs),
-      ts: pick(row.pools.ts),
-      nb: pick(row.pools.nb),
-      [dotted]: pick(row.pools[dotted]),
-      p: pick(row.pools.p),
-      big: pick(row.pools.big),
-      op: pick(row.pools.op),
-      opn: pick(row.pools.opn),
-    }
-    return random() < 0.3 ? rest : { ...rest, o }
-  }
-  const drawPrincipal = (): Principal => ({
-    level: pick(principal.pools.level),
-    role: pick(principal.pools.role),
-    id: pick(principal.pools.id),
-  })
+  const rows = valuesForSchema(row.schema, { seed, count: 16 }).values
+  const principals = valuesForSchema(principal.schema, { seed: seed + 1, count: 16 }).values
+  if (rows.length === 0 || principals.length === 0) return []
+  const { random, pick } = randomOf(seed + 2)
+  const principalAccepts = Schema.is(principal.schema)
   const envs: Array<Env> = []
-  for (const key of [
-    'a',
-    'b',
-    't',
-    'k',
-    'nn',
-    'o',
-    'xs',
-    'ts',
-    'nb',
-    dotted,
-    'p',
-    'big',
-    'op',
-    'opn',
-  ] as const) {
-    for (const value of row.pools[key]) {
-      envs.push({ row: { ...drawRow(), [key]: value }, principal: drawPrincipal() })
-    }
-  }
-  for (const key of ['level', 'role', 'id'] as const) {
-    for (const value of principal.pools[key]) {
-      envs.push({ row: drawRow(), principal: { ...drawPrincipal(), [key]: value } })
-    }
+  const pairs = Math.max(rows.length, principals.length)
+  for (let i = 0; i < pairs; i++) {
+    envs.push({
+      row: rows[i % rows.length]!,
+      principal: principals[i % principals.length]!,
+    })
   }
   // The row and the principal share a text, so a rule comparing them is sometimes true.
   for (let n = 0; n < extra; n++) {
-    const drawn = { row: drawRow(), principal: drawPrincipal() }
-    envs.push(
-      random() < 0.3 ? { ...drawn, principal: { ...drawn.principal, id: drawn.row.t } } : drawn,
-    )
+    const r = pick(rows)
+    const p = pick(principals)
+    const shared = random() < 0.3 ? { ...p, id: r.t } : p
+    envs.push({ row: r, principal: principalAccepts(shared) ? shared : p })
   }
-  const rowAccepts = Schema.is(row.schema)
-  const principalAccepts = Schema.is(principal.schema)
-  return envs.filter(env => rowAccepts(env.row) && principalAccepts(env.principal))
+  return envs
 }
 
 /** `count` policies drawn by `seed`, each with its rules `From`, `To` and `Dead`. */
@@ -458,6 +391,6 @@ export const generatePolicies = (seed: number, count: number) => {
       `Dead ${Expr.show(Dead)}`,
     ].join('\n')
     // `shapes`: the shapes of row 78 its rules drew.
-    return { index, policy, label, envs: envsOf(random, row, principal, 30), shapes: held }
+    return { index, policy, label, envs: envsOf(seed + index * 3, row, principal, 30), shapes: held }
   })
 }

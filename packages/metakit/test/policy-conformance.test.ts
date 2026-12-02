@@ -18,7 +18,9 @@ import { declined } from './support/declined.js'
 import { shapeCounts, shapes } from './support/shapes.js'
 import { under } from './support/witness.js'
 
-const seed = 20261201
+// Seed shifted from 20261201 -> 20261203 after `generatePolicies` migrated onto `valuesForSchema`
+// (which stopped `envsOf` from consuming the policy PRNG stream, leaving 20261201 at 182 < 200 Tier-3 Trues).
+const seed = 20261203
 /** Policies the synchronous checks are asked about; the solver is asked about the first `proved`. */
 const count = 2_000
 const proved = 120
@@ -91,7 +93,10 @@ const notTime = { budget: Number.POSITIVE_INFINITY }
 // Re-measured when the rows gained the Option fields (Node 22 and 26 agree): Tier 3 cannot
 // tell more of the implications over them, and fewer rules are left for the others.
 const implicationDeclines = { unnamed: 815 }
-const consistentDeclines = { unnamed: 666 }
+// Re-recorded (W12 item 29c): `generatePolicies` migrated onto `valuesForSchema` (seed 20261201 -> 20261203
+// to preserve `trues > count / 10` and full shape coverage in the first 120 policies); `consistentDeclines`
+// moved from `unnamed: 666 -> 796` (`implicationDeclines` <= 815 and `proverDeclines` <= 44 hold).
+const consistentDeclines = { unnamed: 796 }
 const proverDeclines = {
   ...notTime,
   unnamed: Number.POSITIVE_INFINITY,

@@ -13,8 +13,9 @@ import { checkOperation } from '@doeixd/metakit/conformance'
 import * as Machine from '@doeixd/metakit/machine'
 import { Text } from '@doeixd/metakit/domain'
 import * as Operation from '@doeixd/metakit/operation'
-import { Option, Schema } from 'effect'
+import { Schema } from 'effect'
 import { randomOf, Small, type Random } from './generateTransitions.js'
+import { valuesForSchema } from '../../src/conformanceValues.js'
 import { shapes as row78, type Shape as Row78Shape } from './shapes.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
@@ -522,35 +523,11 @@ const childOf = (random: Random, Row: Schemas['Row']) => {
   ])()
 }
 
-/** Sorted or not, with duplicates or not: `include` and `exclude` take any list. */
-const setOf = <A>({ random, pick }: Random, pool: ReadonlyArray<A>): ReadonlyArray<A> =>
-  Array.from({ length: pick([0, 1, 2, 3]) }, () => pick(pool))
+const statesOf = (seed: number, State: Schemas['State'], count: number): ReadonlyArray<ListState> =>
+  valuesForSchema(State, { seed, count }).values
 
-const statesOf = (random: Random, State: Schemas['State'], count: number) => {
-  const { pick } = random
-  const draw = (): ListState => ({
-    n: pick([0, 1, 2, -1, MAX]),
-    flags: pick([0, 1, 2, 3, 5, 0x7fff_ffff]),
-    tags: setOf(random, texts),
-    nums: setOf(random, numbers),
-    mixed: setOf<number | string>(random, [1, 2, '1', 'a']),
-    rows: Array.from({ length: pick([0, 1, 2, 3, 4]) }, (_, n) => ({
-      id: pick([...ids, 'a\u0000b']),
-      k: random.random() < 0.3 ? Option.none() : Option.some(pick(['a', 'b', 'a\u0000b'])),
-      v: pick([0, 1, 7, 11, n]),
-      w: pick(['', 'a', 'ab', 'abc', 'a\u0000b']),
-      b: random.random() < 0.5,
-    })),
-  })
-  return Array.from({ length: count }, draw).filter(Schema.is(State))
-}
-
-const inputsOf = ({ pick }: Random, count: number): ReadonlyArray<ListInput> =>
-  Array.from({ length: count }, () => ({
-    i: pick([0, 1, 2, 3, -1, 7, MAX]),
-    s: pick(texts),
-    id: pick(ids),
-  }))
+const inputsOf = (seed: number, count: number): ReadonlyArray<ListInput> =>
+  valuesForSchema(InputSchema, { seed, count }).values
 
 /**
  * `count` machines drawn by `seed`, each of two to four arms of one or two
@@ -643,8 +620,8 @@ export const generateListMachines = (seed: number, count: number): ReadonlyArray
       machine,
       arms,
       label,
-      states: statesOf(random, State, 24),
-      inputs: inputsOf(random, 12),
+      states: statesOf(seed + index * 2, State, 24),
+      inputs: inputsOf(seed + index * 2 + 1, 12),
       row78: held78,
     }
   })

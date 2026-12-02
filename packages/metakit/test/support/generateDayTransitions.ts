@@ -13,7 +13,6 @@ import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Sets, Time, Transition } fro
 import type { NoSupplied } from '@doeixd/metakit'
 import { Option, Schema } from 'effect'
 import {
-  admitted,
   choice,
   machineOf,
   randomOf,
@@ -23,6 +22,7 @@ import {
   type GeneratedTransition,
   type Random,
 } from './generateTransitions.js'
+import { valuesForSchema } from '../../src/conformanceValues.js'
 import { fieldsRead, shapes, type Shape } from './shapes.js'
 
 type Grid = ReadonlyArray<ReadonlyArray<number>>
@@ -92,17 +92,6 @@ const inputSchemas: ReadonlyArray<Choice<number>> = [
   choice('Finite', Schema.Finite),
   choice('Number', Schema.Number),
 ]
-
-const MAX = Number.MAX_SAFE_INTEGER
-const pools = {
-  day: [...days, 0, 31, -1, 10],
-  months: [...months, 0, 1, -1, 12],
-  n: [0, 1, -1, 2, 10, 11, 0.5, MAX, -MAX],
-  grid: [...grids, [[1, 2, 3]], [[11]]],
-  xs: [null, [], ['a'], ['ab', 'c'], ['a\u0000b'], ['abc']],
-  t: ['', 'a', 'b', 'ab', 'abc', 'a\u0000b'],
-  i: [0, 1, -1, 12, 0.5, NaN, Infinity, ...months],
-}
 
 interface DaySchemas {
   readonly day: Choice<number>
@@ -244,7 +233,7 @@ const writeOf = (random: Random, $: Paths, target: Target, reads: Reads, depth: 
       reads.grid = true
       return pick<() => Write>([
         () => Transition.append($.state.grid, pick<ReadonlyArray<number>>([[], [1], [11]])),
-        () => Transition.set($.state.grid, Expr.lit(pick(pools.grid))),
+        () => Transition.set($.state.grid, Expr.lit(pick(grids))),
         () => Transition.set($.state.grid, Expr.lit([[1], [2], [3]])),
       ])()
     case 'xs':
@@ -258,35 +247,32 @@ const writeOf = (random: Random, $: Paths, target: Target, reads: Reads, depth: 
   }
 }
 
-/** States the state Schema admits: one per admitted value of each field, the others drawn, then `extra` drawn. */
+/**
+ * States the state Schema admits: Schema-driven values from `valuesForSchema`,
+ * plus calendar-end days/months and ragged grids where the Schema admits them.
+ */
 const statesOf = (
-  { pick }: Random,
-  chosen: DaySchemas,
   stateSchema: Schema.Codec<DayState>,
-  extra: number,
+  seed: number,
+  count: number,
 ): ReadonlyArray<DayState> => {
-  const fieldPools = {
-    day: admitted(chosen.day.schema, pools.day),
-    months: admitted(chosen.months.schema, pools.months),
-    n: admitted(chosen.n.schema, pools.n),
-    grid: admitted(chosen.grid.schema, pools.grid),
-    xs: admitted(chosen.xs.schema, pools.xs),
-    t: admitted(chosen.t.schema, pools.t),
+  const isState = Schema.is(stateSchema)
+  const drawn = [...valuesForSchema(stateSchema, { seed, count }).values]
+  const base = drawn[0]
+  if (base === undefined) return drawn
+  for (const day of days) {
+    const candidate: DayState = { ...base, day }
+    if (isState(candidate)) drawn.push(candidate)
   }
-  const draw = (): DayState => ({
-    day: pick(fieldPools.day),
-    months: pick(fieldPools.months),
-    n: pick(fieldPools.n),
-    grid: pick(fieldPools.grid),
-    xs: pick(fieldPools.xs),
-    t: pick(fieldPools.t),
-  })
-  const states: Array<DayState> = []
-  for (const key of keys) {
-    for (const value of fieldPools[key]) states.push({ ...draw(), [key]: value })
+  for (const month of months) {
+    const candidate: DayState = { ...base, months: month }
+    if (isState(candidate)) drawn.push(candidate)
   }
-  for (let n = 0; n < extra; n++) states.push(draw())
-  return states.filter(Schema.is(stateSchema))
+  for (const grid of grids) {
+    const candidate: DayState = { ...base, grid }
+    if (isState(candidate)) drawn.push(candidate)
+  }
+  return drawn
 }
 
 /** The shapes `transitions` hold over `states` and the field Schemas. */
@@ -326,11 +312,13 @@ const shapesOf = (
   return held
 }
 
-const inputsOf = (schema: Schema.Codec<DayInput>): ReadonlyArray<DayInput> =>
-  admitted(
-    schema,
-    pools.i.map(i => ({ i })),
-  )
+const inputsOf = (schema: Schema.Codec<DayInput>, seed: number): ReadonlyArray<DayInput> => {
+  const isInput = Schema.is(schema)
+  return [
+    ...valuesForSchema(schema, { seed, count: 12 }).values,
+    ...months.map(i => ({ i })).filter(isInput),
+  ]
+}
 
 /** One transition over `chosen`'s state: one or two writes and, mostly, a guard; `reads` gathers what it reads. */
 const transitionOf = (
@@ -379,8 +367,8 @@ export const generateDayTransitions = (
     const inputSchema: Schema.Codec<DayInput> = Schema.Struct({ i: inputChoice.schema })
     const [reads, guardReads] = [noReads(), noReads()]
     const transition = transitionOf(random, stateSchema, inputSchema, reads, guardReads)
-    const states = statesOf(random, chosen, stateSchema, 20)
-    const inputs = inputsOf(inputSchema)
+    const states = statesOf(stateSchema, seed + index * 2, 16)
+    const inputs = inputsOf(inputSchema, seed + index * 2 + 1)
     const label = [
       `#${index}`,
       `state { ${describeSchemas(chosen)} }`,
@@ -414,9 +402,14 @@ export const generateDayMachines = (
     const arms = Array.from({ length: pick([2, 3, 4]) }, (_, n) => {
       const inputSchema: Schema.Codec<DayInput> = Schema.Struct({ i: pick(inputSchemas).schema })
       const transition = transitionOf(random, stateSchema, inputSchema, reads, reads)
-      return { tag: `a${n}`, transition, inputSchema, inputs: inputsOf(inputSchema) }
+      return {
+        tag: `a${n}`,
+        transition,
+        inputSchema,
+        inputs: inputsOf(inputSchema, seed + index * 8 + n + 1),
+      }
     })
-    const states = statesOf(random, chosen, stateSchema, 20)
+    const states = statesOf(stateSchema, seed + index * 8, 16)
     const start = random.random() < 0.5 ? Option.fromUndefinedOr(states[0]) : Option.none()
     const machine = machineOf(
       stateSchema,

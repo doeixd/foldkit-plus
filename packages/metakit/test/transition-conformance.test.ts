@@ -127,7 +127,9 @@ const constantCheckerDeclines = { unsupported: 87, unnamed: 49 }
 const constantProverDeclines = { ...notTime, unsupported: 39, unnamed: 7, opaque: 1 }
 const constantProverBehindChecker = { ...notTime }
 const fnDeclines = { ...notTime, unsupported: 53, unnamed: 3 }
-const constantFnDeclines = { ...notTime, unsupported: 14, unnamed: 7 }
+// Re-recorded (W12 item 28b/d): schemaChecks / readCheck classifies one more unmodeled check
+// (`isMultipleOf`) as `unsupported` (14 -> 15; `unnamed` 7 unchanged).
+const constantFnDeclines = { ...notTime, unsupported: 15, unnamed: 7 }
 
 const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
   `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
@@ -204,8 +206,12 @@ const variantTransitions = generateVariantTransitions(variantSeed, variantCount)
  * `unsupported`: a write into `draft` where the variants give it two Schemas,
  * which it does not read as one field.
  */
-const variantCheckerDeclines = { unsupported: 0, unnamed: 57 }
-const variantProverDeclines = { ...notTime, unsupported: 6, unnamed: 0 }
+// Re-recorded (W12 item 29c): `generateVariantTransitions` migrated onto `valuesForSchema`,
+// shifting sampled states/inputs so 4 more broken union-field steps are witnessed (`unnamed` 57 -> 61).
+const variantCheckerDeclines = { unsupported: 0, unnamed: 61 }
+// Re-recorded (W12 item 29c): `generateVariantTransitions` migrated onto `valuesForSchema`,
+// shifting sampled states/inputs so 1 more broken union-field step is witnessed (`unsupported` 6 -> 7).
+const variantProverDeclines = { ...notTime, unsupported: 7, unnamed: 0 }
 const variantProverBehindChecker = { ...notTime }
 
 /**
@@ -227,8 +233,12 @@ const replaceTransitions = generateVariantTransitions(replaceSeed, replaceCount,
  * which the solver does not read, so neither a guard on its tag nor a write
  * of `ph.draft` (which this sweep draws too).
  */
-const replaceCheckerDeclines = { unsupported: 0, unnamed: 73 }
-const replaceProverDeclines = { ...notTime, unsupported: 2, unnamed: 0 }
+// Re-recorded (W12 item 29c): `generateVariantTransitions` migrated onto `valuesForSchema`,
+// shifting sampled states/inputs so 6 more broken whole-variant steps are witnessed (`unnamed` 73 -> 79).
+const replaceCheckerDeclines = { unsupported: 0, unnamed: 79 }
+// Re-recorded (W12 item 29c): `generateVariantTransitions` migrated onto `valuesForSchema`,
+// shifting sampled states/inputs so 2 more broken whole-variant steps are witnessed (`unsupported` 2 -> 4).
+const replaceProverDeclines = { ...notTime, unsupported: 4, unnamed: 0 }
 const replaceProverBehindChecker = { ...notTime }
 
 /** What `sweep` drew of the shapes that apply. */

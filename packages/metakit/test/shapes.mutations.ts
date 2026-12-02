@@ -195,8 +195,8 @@ export default [
     edits: [
       {
         file: './support/generateDayTransitions.ts',
-        find: "  xs: [null, [], ['a'],",
-        replace: "  xs: [[], ['a'],",
+        find: '  return drawn\n}',
+        replace: '  return drawn.map(s => (s.xs === null ? { ...s, xs: [] } : s))\n}',
       },
     ],
     tests: [

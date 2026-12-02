@@ -185,7 +185,9 @@ const constantCount = 60
  * (Node 22 gave 7 `unnamed`).
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
-const machineDeclines = { ...notTime, unsupported: 140, unnamed: 13, opaque: 2 }
+// Re-recorded (W12 item 28b/d): `schemaChecks` / `readCheck` and Z3 counterexample selection
+// shifted 1 arm to `unnamed` (13 -> 14; `unsupported` 140 and `opaque` 2 unchanged).
+const machineDeclines = { ...notTime, unsupported: 140, unnamed: 14, opaque: 2 }
 const constantMachineDeclines = { ...notTime, unsupported: 38, unnamed: 8, opaque: 1 }
 
 /** Machines over a day, a count of months, a list of lists and a list that may be null, drawn apart by `daySeed`. */
@@ -203,7 +205,9 @@ const dayMachineShapes: ReadonlyArray<Shape> = [
  * 26. `unsupported`: a write into a list whose checks or elements' checks no
  * goal says, or a `Time` step the checker's intervals cannot bound.
  */
-const dayMachineDeclines = { ...notTime, unsupported: 32 }
+// Re-recorded (W12 item 29c): `generateDayTransitions` migrated onto `valuesForSchema`,
+// shifting sampled states/inputs (`unsupported` 32 -> 20, `unnamed` 0 -> 1).
+const dayMachineDeclines = { ...notTime, unsupported: 20, unnamed: 1 }
 
 describe('machine conformance', () => {
   it(`holds Prove.machine to runs over days, lists of lists and null lists (seed ${daySeed}, ${dayCount} machines)`, async () => {
