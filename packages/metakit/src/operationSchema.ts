@@ -1,44 +1,68 @@
-import type { Schema } from 'effect'
-import { SchemaAST } from 'effect'
+import { Option, type Schema, SchemaAST } from 'effect'
+import { CheckMeaning, readCheck } from './build.js'
 import * as Node from './node.js'
 import type { AnyOperation } from './operationDefine.js'
 
-const collectChecks = (check: SchemaAST.Check<unknown>, out: Array<string>): void => {
-  const rep = check.annotations?.representation as
-    | { readonly id?: string; readonly payload?: Record<string, unknown> }
-    | undefined
-  if (rep?.id === 'effect/schema/isBetween' && rep.payload !== undefined) {
-    out.push(
-      `a value between ${String(rep.payload['minimum'])} and ${String(rep.payload['maximum'])}`,
-    )
-    return
+const SELF = Node.Path({ segments: [], ast: Option.none() })
+
+const boundLiteral = (node: Node.Node): string | undefined =>
+  Node.$is('Call')(node) &&
+  node.args.length === 2 &&
+  node.args[0] === SELF &&
+  Node.$is('Lit')(node.args[1]!)
+    ? String(node.args[1]!.value)
+    : undefined
+
+const describeTerm = (expr: Node.Node): string | undefined => {
+  if (!Node.$is('Call')(expr)) return undefined
+  if (expr.op.id === 'bool.and' && expr.args.length === 2) {
+    const lo = boundLiteral(expr.args[0]!)
+    const hi = boundLiteral(expr.args[1]!)
+    return lo !== undefined && hi !== undefined ? `a value between ${lo} and ${hi}` : undefined
   }
-  if (rep?.id === 'effect/schema/isGreaterThanOrEqualTo' && rep.payload !== undefined) {
-    out.push(`a value >= ${String(rep.payload['minimum'])}`)
-    return
+  const bound = boundLiteral(expr)
+  if (bound === undefined) return undefined
+  switch (expr.op.id) {
+    case 'ord.gte':
+      return `a value >= ${bound}`
+    case 'ord.gt':
+      return `a value > ${bound}`
+    case 'ord.lte':
+      return `a value <= ${bound}`
+    case 'ord.lt':
+      return `a value < ${bound}`
+    default:
+      return undefined
   }
-  if (rep?.id === 'effect/schema/isGreaterThan' && rep.payload !== undefined) {
-    out.push(`a value > ${String(rep.payload['minimum'])}`)
-    return
-  }
-  if (rep?.id === 'effect/schema/isLessThanOrEqualTo' && rep.payload !== undefined) {
-    out.push(`a value <= ${String(rep.payload['maximum'])}`)
-    return
-  }
-  if (rep?.id === 'effect/schema/isLessThan' && rep.payload !== undefined) {
-    out.push(`a value < ${String(rep.payload['maximum'])}`)
-    return
-  }
-  if (rep?.id === 'effect/schema/isInt') {
-    out.push('an integer')
-    return
-  }
-  if (rep?.id === 'effect/schema/isFinite') {
-    out.push('a finite number')
-    return
-  }
-  if (check._tag === 'FilterGroup') {
-    for (const inner of check.checks) collectChecks(inner, out)
+}
+
+const collectChecks = (
+  check: SchemaAST.Check<unknown>,
+  ast: SchemaAST.AST,
+  out: Array<string>,
+): void => {
+  const handled = CheckMeaning.$match(readCheck(check, SELF, ast), {
+    Kind: ({ kind }) => {
+      if (kind === 'int') {
+        out.push('an integer')
+        return true
+      }
+      if (kind === 'finite') {
+        out.push('a finite number')
+        return true
+      }
+      return false
+    },
+    Term: ({ expr }) => {
+      const description = describeTerm(expr)
+      if (description === undefined) return false
+      out.push(description)
+      return true
+    },
+    Refused: () => false,
+  })
+  if (!handled && check._tag === 'FilterGroup') {
+    for (const inner of check.checks) collectChecks(inner, ast, out)
   }
 }
 
@@ -50,7 +74,7 @@ const describeAst = (ast: SchemaAST.AST): string => {
       : undefined
   if (checks !== undefined) {
     const parts: Array<string> = []
-    for (const check of checks) collectChecks(check, parts)
+    for (const check of checks) collectChecks(check, ast, parts)
     if (parts.length > 0) return parts.join(', ')
   }
   if (SchemaAST.isNumber(ast)) return 'a number'

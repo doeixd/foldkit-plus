@@ -9,6 +9,7 @@ import {
   type Unfollowable,
   type Write,
 } from '../abstract/readers.js'
+import { CheckMeaning, readCheck } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
@@ -165,6 +166,45 @@ const guardNull = (
   return [call(orOp, call(notOp, isNull), whereNull), ...fits.map(fit => call(orOp, isNull, fit))]
 }
 
+const unmodelledTextCheckId = (ast: SchemaAST.AST): string | undefined => {
+  const find = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): string | undefined => {
+    for (const check of checks) {
+      if (check._tag === 'FilterGroup') {
+        const inner = find(check.checks)
+        if (inner !== undefined) return inner
+        continue
+      }
+      const meaning = readCheck(check, SELF, ast)
+      if (CheckMeaning.$is('Kind')(meaning) && meaning.kind === 'noNul') continue
+      if (
+        CheckMeaning.$is('Refused')(meaning) &&
+        (meaning.id === 'effect/schema/isMinLength' ||
+          meaning.id === 'effect/schema/isMaxLength' ||
+          meaning.id === 'effect/schema/isBetweenLength')
+      ) {
+        continue
+      }
+      return meaning.id
+    }
+    return undefined
+  }
+  return find(ast.checks ?? [])
+}
+
+const textFitsNamed = (info: PathInfo, value: Node.Node): ReadonlyArray<Node.Node> => {
+  try {
+    return textFits(info.text, value)
+  } catch (error) {
+    if (error instanceof Unsupported && !info.text.modelled) {
+      const id = unmodelledTextCheckId(info.ast)
+      if (id !== undefined) {
+        throw new Unsupported(`a check on text (${id}) the solver does not model`)
+      }
+    }
+    throw error
+  }
+}
+
 /**
  * What the state Schema asks of a written field beyond its rules: null is
  * written only where it leaves a state the Schema takes (`nullFits`), and a
@@ -186,7 +226,7 @@ export const writtenFits = (
     ...bound(lteOp, info.max),
     ...bound(gtOp, info.exclusiveMin),
     ...bound(ltOp, info.exclusiveMax),
-    ...(info.sort === 'text' ? textFits(info.text, value) : []),
+    ...(info.sort === 'text' ? textFitsNamed(info, value) : []),
     ...(info.literals.length > 0 && info.sort !== 'other'
       ? [call(inOp, value, lit(info.literals))]
       : []),
@@ -277,22 +317,44 @@ export const copyFits = (
   return goals
 }
 
-/** The number checks `writtenFits` says as goals; a member with any other check is not said. */
-const SAID_NUMBER_CHECKS: ReadonlySet<string> = new Set([
-  'effect/schema/isInt',
-  'effect/schema/isFinite',
-  'effect/schema/isGreaterThanOrEqualTo',
-  'effect/schema/isGreaterThan',
-  'effect/schema/isLessThanOrEqualTo',
-  'effect/schema/isLessThan',
-  'effect/schema/isBetween',
-]) // state: a fixed set read once, never written
+const SELF = Node.Path({ segments: [], ast: Option.none() })
 
-const saysEveryCheck = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): boolean =>
+const isSimpleNumericBound = (node: Node.Node): boolean =>
+  Node.$is('Call')(node) &&
+  node.args.length === 2 &&
+  node.args[0] === SELF &&
+  Node.$is('Lit')(node.args[1]!) &&
+  (node.op.id === 'ord.gte' ||
+    node.op.id === 'ord.gt' ||
+    node.op.id === 'ord.lte' ||
+    node.op.id === 'ord.lt')
+
+/**
+ * Whether `expr` is one of the numeric bounds `writtenFits` says as goals
+ * (`isGreaterThan`, `isGreaterThanOrEqualTo`, `isLessThan`, `isLessThanOrEqualTo`,
+ * or `isBetween`). Other terms (such as `isMultipleOf`) are not modeled by `shape.ts`.
+ */
+const isSaidNumericBound = (expr: Node.Node): boolean =>
+  isSimpleNumericBound(expr) ||
+  (Node.$is('Call')(expr) &&
+    expr.op.id === 'bool.and' &&
+    expr.args.length === 2 &&
+    isSimpleNumericBound(expr.args[0]!) &&
+    isSimpleNumericBound(expr.args[1]!))
+
+/** Whether every check in `checks` is one `writtenFits` says as a goal. */
+const saysEveryCheck = (
+  ast: SchemaAST.AST,
+  checks: ReadonlyArray<SchemaAST.Check<unknown>>,
+): boolean =>
   checks.every(check => {
-    const id = check.annotations?.representation?.id
-    if (id !== undefined && SAID_NUMBER_CHECKS.has(id)) return true
-    return check._tag === 'FilterGroup' && saysEveryCheck(check.checks)
+    const said = CheckMeaning.$match(readCheck(check, SELF, ast), {
+      Kind: ({ kind }) => kind === 'int' || kind === 'finite',
+      Term: ({ expr }) => isSaidNumericBound(expr),
+      Refused: () => false,
+    })
+    if (said) return true
+    return check._tag === 'FilterGroup' && saysEveryCheck(ast, check.checks)
   })
 
 /**
@@ -307,7 +369,7 @@ const sayable = (member: SchemaAST.AST, kind: Node.ValueKind, value: Node.Node):
   if (kind === 'text') return SchemaAST.isString(member) && textChecksOf(member).modelled
   return (
     SchemaAST.isNumber(member) &&
-    saysEveryCheck(member.checks ?? []) &&
+    saysEveryCheck(member, member.checks ?? []) &&
     (!isInteger(member) || isAlwaysInteger(value))
   )
 }
@@ -427,7 +489,7 @@ const unionFits = (info: PathInfo, value: Node.Node, shape: Shape): ReadonlyArra
 const saysChecksOf = (ast: SchemaAST.AST): boolean => {
   const inner = Path.optionInner(ast)
   if (Option.isSome(inner)) return (ast.checks ?? []).length === 0 && saysChecksOf(inner.value)
-  if (SchemaAST.isNumber(ast)) return saysEveryCheck(ast.checks ?? [])
+  if (SchemaAST.isNumber(ast)) return saysEveryCheck(ast, ast.checks ?? [])
   if (SchemaAST.isString(ast) || SchemaAST.isArrays(ast)) return true
   if (SchemaAST.isUnion(ast))
     return (ast.checks ?? []).length === 0 && ast.types.every(saysChecksOf)
