@@ -74,7 +74,9 @@ const transitions = generateTransitions(seed, count)
  * It rose from 74 to 97 (the same on Node 22 and 26) once `r` and `r2` draw
  * `shapes.structCopy` as a fourth Schema (64d1e3a87), which moves the draws.
  */
-const canDeclines = { 'missing-env': 97 }
+// Re-recorded (W12 item 29c): generateTransitions migrated onto valuesForSchema,
+// drawing more optional-key states (`missing-env` 97 -> 298).
+const canDeclines = { 'missing-env': 298 }
 
 /**
  * Row 78's shapes the guards draw; the day guards below draw a list of lists,

@@ -2,6 +2,7 @@ import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Time } from '@doe
 import { Text } from '@doeixd/metakit/domain'
 import * as Relation from '@doeixd/metakit/relation'
 import { Option, Schema } from 'effect'
+import { valuesForSchema } from '../../src/conformanceValues.js'
 import { shapes, type Shape } from './shapes.js'
 
 const Status = Schema.Literals(['open', 'closed'])
@@ -53,15 +54,8 @@ type Generated = {
 }
 
 const $ = Path.forSchema(Fixture)
-const max = Number.MAX_SAFE_INTEGER
-const integers = [0, -0, 1, -1, 2, -7, max, -max]
-const finiteNumbers = [...integers, 0.5, -2.25]
 const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
-const numbers = [...finiteNumbers, ...pastSafe, NaN]
-const texts = ['', 'a', ' A ', 'b', '🚀', '\uD800', '�']
 const controls: ReadonlyArray<string> = shapes.controlText.values
-const strings = [...texts, ...controls, '\u0000', 'a\u0000b']
-const flags = [true, false]
 const days: ReadonlyArray<number> = shapes.calendarEnds.days
 const months: ReadonlyArray<number> = shapes.calendarEnds.months
 const grids: ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>> = shapes.listOfLists.values
@@ -86,35 +80,28 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
   const random = seeded(seed)
   const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
 
-  const owner = (): Env['owner'] => {
-    const { rows, whole } = pick(related)
-    return Relation.withRows({ id: pick(integers) }, Follows, rows, { whole })
-  }
+  const drawnEnvs = valuesForSchema(Fixture, { seed, count: Math.min(count, 64) }).values
+  const base = drawnEnvs[0]!
+  const envPool: ReadonlyArray<Env> = [
+    ...drawnEnvs,
+    ...days.map(day => ({ ...base, day })),
+    ...months.map(month => ({ ...base, months: month })),
+    ...grids.map(grid => ({ ...base, grid })),
+    ...pointLists.map(points => ({ ...base, points })),
+  ]
+  const finiteLiterals = valuesForSchema(Schema.Finite, { seed: seed + 1, count: 16 }).values
+  const textLiterals = valuesForSchema(Text.schema, { seed: seed + 2, count: 16 }).values
 
-  const environment = (): Env => ({
-    int: pick(integers),
-    finite: pick(finiteNumbers),
-    number: pick(numbers),
-    text: pick(texts),
-    string: pick(strings),
-    flag: pick(flags),
-    nullable: pick([null, ...integers]),
-    ...(random() < 0.5 ? {} : { optional: pick(integers) }),
-    status: pick(Status.literals),
-    items: Array.from({ length: Math.floor(random() * 5) }, () => pick(integers)),
-    [dotted]: pick(integers),
-    [escaped]: pick(integers),
-    [root]: pick(integers),
-    p: { q: pick(integers) },
-    grid: pick(grids),
-    day: pick([...days, 0, 31]),
-    months: pick([...months, 0, 1]),
-    nums: pick([null, [], [1, 2]]),
-    tags: pick([null, [], ['a']]),
-    maybe: pick([null, true, false]),
-    points: pick(pointLists),
-    owner: owner(),
-  })
+  const environment = (): Env => {
+    const picked = pick(envPool)
+    const { rows } = pick(related)
+    // A full environment holds the complete relation (`whole: true`); partial
+    // environments (`whole: false`) are derived by `partialOf` in reader-agreement.
+    return {
+      ...picked,
+      owner: Relation.withRows(picked.owner, Follows, rows, { whole: true }),
+    }
+  }
 
   // The environment and the shapes read of it, for the expression being drawn.
   let env: Env = environment()
@@ -133,7 +120,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       },
       () => $.nullable,
       () => $.optional,
-      () => Expr.lit(pick(finiteNumbers)),
+      () => Expr.lit(pick(finiteLiterals)),
       () => {
         mark(shapes.pastSafeRange)
         return Expr.lit(pick(pastSafe))
@@ -150,7 +137,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
         mark(shapes.controlText, controls.includes(env.string))
         return $.string
       },
-      () => Expr.lit(pick(texts)),
+      () => Expr.lit(pick(textLiterals)),
       () => {
         mark(shapes.controlText)
         return Expr.lit(pick(controls))
@@ -216,7 +203,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
   }
 
   const predicate = (depth: number): BooleanExpression => {
-    if (depth === 0) return pick<BooleanExpression>([$.flag, Expr.lit(pick(flags))])
+    if (depth === 0) return pick<BooleanExpression>([$.flag, Expr.lit(pick([true, false]))])
     const child = () => predicate(depth - 1)
     const number = () => numeric(depth - 1)
     const text = () => textual(depth - 1)

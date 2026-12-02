@@ -34,6 +34,7 @@ import type { NoSupplied } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Machine from '@doeixd/metakit/machine'
 import { Option, Schema } from 'effect'
+import { valuesForSchema } from '../../src/conformanceValues.js'
 import { shapes, type Shape } from './shapes.js'
 
 /** The key holding a dot, beside the field `q` of `p`. */
@@ -148,23 +149,12 @@ const inputSchemas: ReadonlyArray<Choice<number>> = [
   choice('Number', Schema.Number),
 ]
 
-/** The values a field of each type is drawn from; each is kept only where its Schema admits it. */
+/** The values a field of each type is drawn from; kept exported for sibling conformance tests. */
 const numbers = [0, -0, 1, -1, 2, 3, 6, 7, 10, 11, -7, 0.5, -2.25, 1e200, MAX, -MAX]
 export const awkwardNumbers = [...numbers, NaN, Infinity, -Infinity]
 export const texts = ['', 'a', 'ab', 'abc', 'abcd', ' ab ', 'a\u0000b', '🚀🚀']
 const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
 const controls: ReadonlyArray<string> = shapes.controlText.values
-/** What a state's fields are drawn from: the pools above and row 78's values. */
-const stateNumbers = [...awkwardNumbers, ...pastSafe]
-const stateTexts = [...texts, ...controls]
-const ranges: ReadonlyArray<Range> = [
-  { lo: 0, hi: 0 },
-  { lo: 1, hi: 5 },
-  { lo: 5, hi: 1 },
-  { lo: 10, hi: 10 },
-  { lo: -MAX, hi: MAX },
-  { lo: MAX, hi: MAX },
-]
 
 // Mulberry32, as in generate.ts.
 const seeded = (seed: number) => () => {
@@ -596,76 +586,33 @@ export const admitted = <A>(
   pool: ReadonlyArray<unknown>,
 ): ReadonlyArray<A> => pool.filter(Schema.is(schema))
 
-/** The inputs of a pool `schema` admits. */
-const inputsOf = (schema: Schema.Codec<Input>): ReadonlyArray<Input> =>
-  admitted(
-    schema,
-    awkwardNumbers.map(i => ({ i })),
-  )
+/** The inputs `schema` admits, drawn from `valuesForSchema`. */
+const inputsOf = (schema: Schema.Codec<Input>, seed: number): ReadonlyArray<Input> =>
+  valuesForSchema(schema, { seed, count: 16 }).values
 
 /**
- * States the state Schema admits: for each field, one state per value of
- * that field its Schema admits, the other fields drawn; then `extra` drawn
- * states. Each comes with an input its Schema admits.
+ * States the state Schema admits, paired with inputs the input Schema admits,
+ * both drawn from `valuesForSchema`.
  */
 const runsOf = (
-  random: Random,
-  chosen: StateSchemas,
   stateSchema: Schema.Codec<State>,
   inputSchema: Schema.Codec<Input>,
-  extra: number,
+  seed: number,
+  count: number,
 ): ReadonlyArray<readonly [State, Input]> => {
-  const inputs = inputsOf(inputSchema)
-  return statesOf(random, chosen, stateSchema, extra).map(
+  const inputs = inputsOf(inputSchema, seed + 1)
+  return statesOf(stateSchema, seed, count).map(
     (state, n) => [state, inputs[n % inputs.length]!] as const,
   )
 }
 
 /** `runsOf`'s states, without the inputs. */
 const statesOf = (
-  { random, pick }: Random,
-  chosen: StateSchemas,
   stateSchema: Schema.Codec<State>,
-  extra: number,
+  seed: number,
+  count: number,
 ): ReadonlyArray<State> => {
-  const pools = {
-    n0: admitted(chosen.n0.schema, awkwardNumbers),
-    n1: admitted(chosen.n1.schema, awkwardNumbers),
-    x: admitted(chosen.x.schema, stateNumbers),
-    t: admitted(chosen.t.schema, stateTexts),
-    s: admitted(chosen.s.schema, stateTexts),
-    mix: admitted(chosen.mix.schema, [...awkwardNumbers, ...texts]),
-    nn: admitted(chosen.nn.schema, [null, ...awkwardNumbers]),
-    r: admitted(chosen.r.schema, ranges),
-    r2: admitted(chosen.r2.schema, ranges),
-    o: admitted(chosen.o.schema, awkwardNumbers),
-    [dotted]: admitted(chosen.dotted.schema, awkwardNumbers),
-    p: admitted(chosen.q.schema, awkwardNumbers).map(q => ({ q })),
-  }
-  const draw = (): State => {
-    const { o, ...rest } = {
-      n0: pick(pools.n0),
-      n1: pick(pools.n1),
-      x: pick(pools.x),
-      t: pick(pools.t),
-      s: pick(pools.s),
-      mix: pick(pools.mix),
-      nn: pick(pools.nn),
-      r: pick(pools.r),
-      r2: pick(pools.r2),
-      o: pick(pools.o),
-      [dotted]: pick(pools[dotted]),
-      p: pick(pools.p),
-    }
-    return random() < 0.3 ? rest : { ...rest, o }
-  }
-  const states: Array<State> = []
-  const keys = ['n0', 'n1', 'x', 't', 's', 'mix', 'nn', 'r', 'r2', 'o', dotted, 'p'] as const
-  for (const key of keys) {
-    for (const value of pools[key]) states.push({ ...draw(), [key]: value })
-  }
-  for (let n = 0; n < extra; n++) states.push(draw())
-  const kept = states.filter(Schema.is(stateSchema))
+  const kept = valuesForSchema(stateSchema, { seed, count }).values
   mark(
     shapes.controlText,
     kept.some(state => controls.includes(state.t) || controls.includes(state.s)),
@@ -714,7 +661,7 @@ export const generateTransitions = (
       inputSchema,
       transition,
       label,
-      runs: runsOf(random, chosen, stateSchema, inputSchema, 20),
+      runs: runsOf(stateSchema, inputSchema, seed + index * 2, 20),
       shapes: taken(),
       guardShapes: guards(),
     }
@@ -837,9 +784,14 @@ export const generateMachines = (
       })
       markBrokenRules(chosen, transition)
       markStructCopy(chosen, transition)
-      return { tag: `a${n}`, transition, inputSchema, inputs: inputsOf(inputSchema) }
+      return {
+        tag: `a${n}`,
+        transition,
+        inputSchema,
+        inputs: inputsOf(inputSchema, seed + index * 10 + n + 1),
+      }
     })
-    const states = statesOf(random, chosen, stateSchema, 20)
+    const states = statesOf(stateSchema, seed + index * 10, 20)
     const start = random.random() < 0.5 ? Option.fromUndefinedOr(states[0]) : Option.none()
     const machine = machineOf(
       stateSchema,
@@ -937,12 +889,10 @@ export const generateFns = (
       ...(where ? [`where a < ${bound}`] : []),
       `returns ${result.label}`,
     ].join('\n')
-    const as = admitted(a.schema, awkwardNumbers)
-    const bs = admitted(b.schema, awkwardNumbers)
-    const runs = [
-      ...as.map(value => ({ a: value, b: pick(bs) })),
-      ...bs.map(value => ({ a: pick(as), b: value })),
-    ]
+    const runs = valuesForSchema(Schema.Struct({ a: a.schema, b: b.schema }), {
+      seed: seed + index,
+      count: 16,
+    }).values
     return { index, fn, label, runs }
   })
 }
@@ -1071,28 +1021,25 @@ export const generateShapeFns = (seed: number, count: number): ReadonlyArray<Gen
       ...(where ? [`where a < ${bound}`] : []),
       `returns ${result.label}`,
     ].join('\n')
-    const pools = {
-      a: admitted(a.schema, [...stateNumbers, ...days, ...monthCounts]),
-      n: admitted(n.schema, [null, ...awkwardNumbers, ...monthCounts]),
-      t: admitted(t.schema, stateTexts),
-      grid: [...grids, [[1, 2, 3]]],
-      xs: [null, [], ['a'], ['ab', 'a\u0000b']],
-      [dotted]: admitted(keyed.schema, awkwardNumbers),
-      w: admitted(IntRange, ranges),
+    const paramsSchema = Schema.Struct(params)
+    const isParams = Schema.is(paramsSchema)
+    const drawn = [...valuesForSchema(paramsSchema, { seed: seed + index, count: 16 }).values]
+    const base = drawn[0]
+    if (base !== undefined) {
+      for (const day of [...days, ...monthCounts]) {
+        const candidate = { ...base, a: day }
+        if (isParams(candidate)) drawn.push(candidate)
+      }
+      for (const month of monthCounts) {
+        const candidate = { ...base, n: month }
+        if (isParams(candidate)) drawn.push(candidate)
+      }
+      for (const grid of grids) {
+        const candidate = { ...base, grid }
+        if (isParams(candidate)) drawn.push(candidate)
+      }
     }
-    const draw = (): ShapeFnValues => ({
-      a: pick(pools.a),
-      n: pick(pools.n),
-      t: pick(pools.t),
-      grid: pick(pools.grid),
-      xs: pick(pools.xs),
-      [dotted]: pick(pools[dotted]),
-      w: pick(pools.w),
-    })
-    const keys = ['a', 'n', 't', 'grid', 'xs', dotted, 'w'] as const
-    const runs = keys.flatMap(key =>
-      pools[key].map((value): ShapeFnValues => ({ ...draw(), [key]: value })),
-    )
+    const runs = drawn
     return { index, fn, label, runs, shapes: taken() }
   })
 }

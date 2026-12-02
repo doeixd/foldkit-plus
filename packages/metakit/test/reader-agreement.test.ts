@@ -169,7 +169,8 @@ const ownerInPart = (index: number, env: Env) => {
     { rows },
     { whole: record.get('whole') },
     { rows: Array.isArray(rows) ? rows.map(() => ({})) : rows, whole: record.get('whole') },
-  ][index % 3]
+    { rows: Array.isArray(rows) ? rows.slice(0, 1) : rows, whole: false },
+  ][index % 4]
   return { ...(index % 2 === 0 ? { id: env.owner.id } : {}), [segment]: held }
 }
 

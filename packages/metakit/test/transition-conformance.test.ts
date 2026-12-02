@@ -121,15 +121,19 @@ const unreplayed = <S, I>(
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
 const checkerDeclines = { unsupported: 674, unnamed: 171 }
-const proverDeclines = { ...notTime, unsupported: 68, unnamed: 7, opaque: 1 }
+// Re-recorded (W12 item 29c): generateTransitions migrated onto valuesForSchema
+// (`unsupported` 68 -> 54, `unnamed` 7 -> 8).
+const proverDeclines = { ...notTime, unsupported: 54, unnamed: 8, opaque: 1 }
 const proverBehindChecker = { ...notTime }
 const constantCheckerDeclines = { unsupported: 87, unnamed: 49 }
 const constantProverDeclines = { ...notTime, unsupported: 39, unnamed: 7, opaque: 1 }
 const constantProverBehindChecker = { ...notTime }
-const fnDeclines = { ...notTime, unsupported: 53, unnamed: 3 }
-// Re-recorded (W12 item 28b/d): schemaChecks / readCheck classifies one more unmodeled check
-// (`isMultipleOf`) as `unsupported` (14 -> 15; `unnamed` 7 unchanged).
-const constantFnDeclines = { ...notTime, unsupported: 15, unnamed: 7 }
+// Re-recorded (W12 item 29c): generateTransitions migrated onto valuesForSchema
+// (`unsupported` 53 -> 58, `unnamed` 3 -> 2).
+const fnDeclines = { ...notTime, unsupported: 58, unnamed: 2 }
+// Re-recorded (W12 item 28b/d + 29c): schemaChecks + valuesForSchema
+// (`unsupported` 15 -> 13, `unnamed` 7 -> 10).
+const constantFnDeclines = { ...notTime, unsupported: 13, unnamed: 10 }
 
 const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
   `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
@@ -615,7 +619,9 @@ const fnShapes = [
  * `structCopy`) move the functions drawn, from 3, 52 and 2 to 6, 50 and 5,
  * on Node 22 and 26 (the fix it found, 1072b688c, moved none on the old draws).
  */
-const shapeFnDeclines = { ...notTime, refused: 6, unsupported: 50, unnamed: 5 }
+// Re-recorded (W12 item 29c): generateTransitions migrated onto valuesForSchema
+// (`refused` 6 -> 3, `unsupported` 50 -> 53, `unnamed` 5 -> 4).
+const shapeFnDeclines = { ...notTime, refused: 3, unsupported: 53, unnamed: 4 }
 
 describe('function conformance', () => {
   it(`holds each True and witnessed False of Prove.fn to the call (seed ${seed}, ${fns} functions)`, async () => {
