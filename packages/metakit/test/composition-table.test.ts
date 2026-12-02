@@ -373,6 +373,59 @@ describe('composition table: Fn combinators', () => {
     expect(Result.isFailure(lower(OperationSql.lowerings()))).toBe(true)
     expect(Result.isSuccess(lower(addLowerings))).toBe(true)
   })
+
+  // T21 (#702): a call is strict even where the second function ignores its
+  // parameter and the parameter's Schema states no rule and admits null.
+  const refusingFirst = Fn.params({ x: Schema.Int })
+    .returns(Schema.NullOr(Schema.Boolean))
+    .body(({ x }) => Ord.gt(Num.add(x, Number.MAX_SAFE_INTEGER), 0))
+  const ignoresNullable = Fn.params({ flag: Schema.NullOr(Schema.Boolean) })
+    .returns(Schema.Int)
+    .body(() => 1)
+  const ignoresUnknown = Fn.params({ flag: Schema.Unknown })
+    .returns(Schema.Int)
+    .body(() => 1)
+
+  const strictRows = [
+    {
+      name: 'Fn.compose keeps refusal when second ignores NullOr(Boolean) param',
+      fn: Fn.compose(refusingFirst, ignoresNullable),
+      nested: ignoresNullable({ flag: refusingFirst({ x: xOpen }) }),
+    },
+    {
+      name: 'Fn.compose keeps refusal when second ignores Unknown param',
+      fn: Fn.compose(refusingFirst, ignoresUnknown),
+      nested: ignoresUnknown({ flag: refusingFirst({ x: xOpen }) }),
+    },
+    {
+      name: 'Fn.contramap keeps refusal when second ignores NullOr(Boolean) param',
+      fn: Fn.contramap(ignoresNullable, { x: Schema.Int }, ({ x }) => ({
+        flag: Ord.gt(Num.add(x, Number.MAX_SAFE_INTEGER), 0),
+      })),
+      nested: ignoresNullable({ flag: Ord.gt(Num.add(xOpen, Number.MAX_SAFE_INTEGER), 0) }),
+    },
+    {
+      name: 'Fn.contramap keeps refusal when second ignores Unknown param',
+      fn: Fn.contramap(ignoresUnknown, { x: Schema.Int }, ({ x }) => ({
+        flag: Ord.gt(Num.add(x, Number.MAX_SAFE_INTEGER), 0),
+      })),
+      nested: ignoresUnknown({ flag: Ord.gt(Num.add(xOpen, Number.MAX_SAFE_INTEGER), 0) }),
+    },
+  ]
+
+  it.each(strictRows)('$name', ({ fn, nested }) => {
+    expect(fn.runChecked({ x: 0 })).toEqual(Result.succeed(1))
+    expect(Expr.evalResult(fn({ x: xOpen }), { x: 0 })).toEqual(Result.succeed(1))
+    expect(Expr.evalResult(nested, { x: 0 })).toEqual(Result.succeed(1))
+
+    expect(fn.runChecked({ x: 1 })).toMatchObject({ failure: { phase: 'body' } })
+    expect(Expr.evalResult(fn({ x: xOpen }), { x: 1 })).toMatchObject({
+      failure: { reason: 'unsafe-integer' },
+    })
+    expect(Expr.evalResult(nested, { x: 1 })).toMatchObject({
+      failure: { reason: 'unsafe-integer' },
+    })
+  })
 })
 
 // ---------------------------------------------------------------------------
