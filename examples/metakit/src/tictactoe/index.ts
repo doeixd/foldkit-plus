@@ -1,41 +1,30 @@
 /**
- * Tic-tac-toe on MetaKit (W5): a board of nine cells held as one list, whose
- * turn it is, and a phase (playing, won, drawn) with the winner where there
- * is one. Every rule is written as MetaKit terms, so each reader sees it.
- *
- * What is here: the state and its rules (a Schema whose invariants fold the
- * board), the phases, and `Reset`. What is not here yet, because MetaKit
- * cannot say it, is `Play { player, cell }`. It needs two things, each a
- * GitHub issue, and none is worked around with TypeScript that loops over
- * indexes (that would hide the rule from the prover, SQL and the description):
- *
- * - read the board at the index an expression names: `Arr.at(board, input.cell)`
- *   (the empty-cell guard) and, in the win test, `Arr.at(board, line[0])` for each
- *   triple `line` of the constant list of eight lines (#727);
- * - write the board at that index: `Transition.setAt(state.board, input.cell, mover)`
- *   and the same as a value, `Arr.with(board, input.cell, mover)`, for the board as
- *   the move would leave it, which the win and draw tests read (#728).
- *
- * The Z3 reader also lowers no fold over a list, so the prover leaves every
- * transition `undecided` by name until it does (#729).
- *
- * With those, `Play` is a `choose` from `Playing` into `Won`, `Drawn` or
- * `Playing`: the win test is `Arr.any(lines, line => every cell of line equals
- * the mover)`, the draw test `Arr.every(after, cell => cell != empty)`.
+ * Tic-tac-toe on MetaKit: a board of nine cells held as a fixed tuple, whose
+ * turn it is, and a phase (Playing, Won, Drawn) with the winner where there
+ * is one. Every rule — the state invariants, the empty-cell guard, the win
+ * test over the eight winning lines, the draw test, and the turn flip — is
+ * written as MetaKit terms, so every reader sees it.
  */
 import { Schema } from 'effect'
-import { Arr, Bool, Eq, Expr, Num, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, For, Num, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 
 export const Mark = { Empty: 'empty', X: 'X', O: 'O' } as const
 export const Player = Schema.Literals([Mark.X, Mark.O])
 export const Cell = Schema.Literals([Mark.Empty, Mark.X, Mark.O])
 
+export type PlayerValue = typeof Player.Type
+export type CellValue = typeof Cell.Type
+
 /** The cell a move names: 0 to 8, row by row. */
 export const CellIndex = Schema.Literals([0, 1, 2, 3, 4, 5, 6, 7, 8])
+export type CellIndexValue = typeof CellIndex.Type
+
+export const BoardSchema = Schema.Tuple([Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell])
+export type Board = typeof BoardSchema.Type
 
 /** The eight lines that win (three rows, three columns, two diagonals), as indexes into the board. */
-export const lines: ReadonlyArray<readonly [number, number, number]> = [
+export const LINES = [
   [0, 1, 2],
   [3, 4, 5],
   [6, 7, 8],
@@ -44,18 +33,41 @@ export const lines: ReadonlyArray<readonly [number, number, number]> = [
   [2, 5, 8],
   [0, 4, 8],
   [2, 4, 6],
+] as const satisfies ReadonlyArray<readonly [CellIndexValue, CellIndexValue, CellIndexValue]>
+
+export const emptyBoard: Board = [
+  Mark.Empty,
+  Mark.Empty,
+  Mark.Empty,
+  Mark.Empty,
+  Mark.Empty,
+  Mark.Empty,
+  Mark.Empty,
+  Mark.Empty,
+  Mark.Empty,
 ]
 
-export const emptyBoard = Array.from({ length: 9 }, () => Mark.Empty)
-
 const Fields = Schema.Struct({
-  board: Schema.Array(Cell).check(Schema.isMinLength(9), Schema.isMaxLength(9)),
+  board: BoardSchema,
   turn: Player,
   winner: Schema.Literals(['none', Mark.X, Mark.O]),
   phase: Schema.Literals(['Playing', 'Won', 'Drawn']),
 })
 
 export const { phase, from } = Machine.phases(Fields, state => state.phase)
+
+/** Whether `mover` holds all three cells of any winning line on `board`. */
+export const hasWon = <Env>(
+  board: Expr.Expr<Env, Board>,
+  mover: Expr.Expr<Env, PlayerValue>,
+): Expr.Expr<Env, boolean> =>
+  For.any(LINES, ({ each: line }) =>
+    For.every(line, ({ each: i }) => Eq.is(Arr.at(board, i), mover)),
+  )
+
+/** Whether every cell on `board` is occupied. */
+export const isFull = <Env>(board: Expr.Expr<Env, Board>): Expr.Expr<Env, boolean> =>
+  Arr.every(board, cell => Bool.not(Eq.is(cell, Mark.Empty)))
 
 /**
  * Three rules, each a fold over the board or a comparison: a game has a
@@ -67,18 +79,12 @@ export const TicTacToe = Fields.pipe(
   Expr.refine($ => Eq.is(Eq.is($.phase, phase.Won.name), Bool.not(Eq.is($.winner, 'none'))), {
     message: 'a game has a winner exactly when it is won',
   }),
-  Expr.refine(
-    $ =>
-      Expr.implies(
-        Eq.is($.phase, phase.Drawn.name),
-        Arr.every($.board, cell => Bool.not(Eq.is(cell, Mark.Empty))),
-      ),
-    { message: 'a drawn game has an empty cell' },
-  ),
+  Expr.refine($ => Expr.implies(Eq.is($.phase, phase.Drawn.name), isFull($.board)), {
+    message: 'a drawn game has an empty cell',
+  }),
   Expr.refine(
     $ => {
-      const held = (player: typeof Mark.X | typeof Mark.O) =>
-        Arr.count($.board, cell => Eq.is(cell, player))
+      const held = (player: PlayerValue) => Arr.count($.board, cell => Eq.is(cell, player))
       return Bool.and(
         Expr.implies(Eq.is($.turn, Mark.X), Eq.is(held(Mark.X), held(Mark.O))),
         Expr.implies(Eq.is($.turn, Mark.O), Eq.is(held(Mark.X), Num.add(held(Mark.O), 1))),
@@ -87,6 +93,38 @@ export const TicTacToe = Fields.pipe(
     { message: 'the counts of X and O do not match whose turn it is' },
   ),
 )
+
+export const PlayInput = Schema.Struct({
+  cell: CellIndex,
+})
+
+/** Place the current player's mark on an empty cell, entering Won, Drawn, or Playing. */
+export const Play = from(phase.Playing)
+  .input(PlayInput)
+  .choose(({ state, input }) => {
+    const emptyCell = Eq.is(Arr.at(state.board, input.cell), Mark.Empty)
+    const after = Arr.with(state.board, input.cell, state.turn)
+    const nextTurn = Expr.when(Eq.is(state.turn, Mark.X), { then: Mark.O, else: Mark.X })
+    const place = Transition.setAt(state.board, input.cell, state.turn)
+    const flipTurn = Transition.set(state.turn, nextTurn)
+    return [
+      {
+        when: Bool.and(emptyCell, hasWon(after, state.turn)),
+        to: phase.Won,
+        writes: [place, Transition.set(state.winner, state.turn), flipTurn],
+      },
+      {
+        when: Bool.and(emptyCell, isFull(after)),
+        to: phase.Drawn,
+        writes: [place, flipTurn],
+      },
+      {
+        when: emptyCell,
+        to: phase.Playing,
+        writes: [place, flipTurn],
+      },
+    ]
+  })
 
 /** A new game from any phase: an empty board and X to move. */
 export const Reset = from(phase.Playing, phase.Won, phase.Drawn).to(phase.Playing, ({ state }) => [
@@ -98,5 +136,5 @@ export const Reset = from(phase.Playing, phase.Won, phase.Drawn).to(phase.Playin
 export const TicTacToeMachine = Machine.make({
   state: TicTacToe,
   start: { board: emptyBoard, turn: Mark.X, winner: 'none', phase: phase.Playing.name },
-  transitions: { Reset },
+  transitions: { Play, Reset },
 })
