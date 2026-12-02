@@ -76,6 +76,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `transitionRun.ts` | kernel |
 | `transitionShape.ts` | kernel |
 | `transitionWay.ts` | kernel |
+| `unionDiscriminant.ts` | kernel |
 | `verdict.ts` | kernel |
 
 Row 32 keeps the `Opaque` node kind in `node.ts` and its transition constructor in `transitionOpaque.ts` in the kernel. Row 33 places the twenty-two interval and zone checker modules under `abstract/` outside the kernel as a reader built on the base; they have their own entry, `@doeixd/metakit/abstract`, and `.` no longer exports them. Row 64 gives that reader, and `prove/`, two doors: the published face, and an unpublished `readers.ts` for this package's own readers, which no entry may re-export (see [the entry](#doeixdmetakitabstract)). [Decision register](../../../docs/design/metakit-PLAN.md#93-register)
