@@ -80,7 +80,8 @@ const ceilings: Record<string, number> = {
   // 51,330 bytes measured on 2026-11-29.
   // 53,024 on 2026-12-01: 697c7dff3 refuses a write to a field the held variant lacks (#712).
   // 53,739 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers.
-  '.': 55400,
+  // 59,135 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  '.': 61000,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -88,11 +89,14 @@ const ceilings: Record<string, number> = {
   // 48,137 by CI later that day at 82d87c8bf: f2d138224 refuses a tag written alone (#715), 4b08674b2
   // names a custom operation in the checker's Unknown (#720).
   // 48,842 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (the checker's record fit).
-  './abstract': 50400,
+  // 53,945 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './abstract': 55600,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
-  './domain': 32600,
+  // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
+  './domain': 33700,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
-  './aggregates': 17800,
+  // 18,367 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './aggregates': 19000,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -100,7 +104,8 @@ const ceilings: Record<string, number> = {
   // 47,410 on 2026-12-01: the negated-literal product fix (a constant integer expression is
   // an operand of integer arithmetic, row 79).
   // 47,564 by CI at f7e7c61eb: 9808972e8 and 1078757d2, arr.at and arr.with in the lowering (#727, #728).
-  './aggregates/sql': 48100,
+  // 48,478 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './aggregates/sql': 50000,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -109,28 +114,34 @@ const ceilings: Record<string, number> = {
   // transition, a function, an operation and a machine, and a machine start's JSON codec.
   // 58,200 on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an EvidenceStore"):
   // `EvidenceStore` and its layers over Effect's KeyValueStore.
-  './artifact': 60000,
+  // 62,183 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './artifact': 64100,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
   // 49,312 on 2026-12-01: 697c7dff3's test of a row's variant in an update (#712).
   // 49,831 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
   // 50,663 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
-  './drizzle': 52200,
+  // 55,461 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './drizzle': 57200,
   // 39,765 bytes measured on 2026-11-29.
-  './fn': 41000,
+  // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './fn': 44800,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
   // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
   // transition its path's root Schema.
   // About 700 more on 2026-12-01 from 697c7dff3 (#712), measured against the entry without it.
   // 47,399 on 2026-12-01 after 651150241 (W5 step 5.2: Machine.phases, from, to, choose and the
   // diagram, reachability and phase table readers); the entry without them stays under 44,600.
-  './machine': 48900,
+  // 51,916 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './machine': 53500,
   // 28,039 bytes measured on 2026-11-29.
-  './inspect': 28900,
+  // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './inspect': 31600,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
-  './interpreter': 53500,
+  // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './interpreter': 55300,
   // 33,711 bytes measured on 2026-11-29.
   './graph': 34800,
   // 3,365 bytes measured on 2026-11-29.
@@ -142,18 +153,22 @@ const ceilings: Record<string, number> = {
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
   // 44,708 on 2026-12-01: 7a0351818's total claim in the SQL lowering it reads (#717).
   // 44,986 by CI at f7e7c61eb: 9808972e8 and 1078757d2, arr.at and arr.with (#727, #728).
-  './graph/readiness': 45600,
+  // 45,801 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './graph/readiness': 47200,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
   // 51,103 on 2026-12-01: 697c7dff3, the checker's and the solver's tagged unions (#712).
-  './policy': 51400,
+  // 53,623 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './policy': 55300,
   // 30,347 bytes measured on 2026-11-29.
-  './operation': 31300,
+  // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './operation': 35300,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
   './operation/sql': 18300,
   // 27,804 bytes measured on 2026-11-29.
-  './language': 28700,
+  // 32,203 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './language': 33200,
   // 5,940 bytes measured on 2026-11-30 (17,104 on 2026-11-29; lowered to keep the drop).
   './language/sql': 6200,
   // 5,804 bytes measured on 2026-11-29.
@@ -162,15 +177,19 @@ const ceilings: Record<string, number> = {
   './store/check': 18500,
   // 42,707 bytes measured on 2026-11-29; 47,441 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 49,173 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
-  './syntax': 50700,
+  // 52,929 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './syntax': 54600,
   // 54,005 bytes measured on 2026-11-29.
-  './pairs': 55700,
+  // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './pairs': 63200,
   // 28,539 bytes measured on 2026-11-29.
-  './temporal': 29400,
+  // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  './temporal': 30900,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
-  './tooling': 47500,
+  // 51,042 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './tooling': 52600,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -183,11 +202,13 @@ const ceilings: Record<string, number> = {
   // 50,331 later that day: #719's SqlParam check and whereId literal, and Sql.target, the
   // #718 follow-up that moves the UPDATE question out of ./tooling.
   // 51,057 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
-  './sql': 52600,
+  // 55,651 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './sql': 57400,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
-  './sql/stored': 70400,
+  // 73,976 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './sql/stored': 76200,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -198,7 +219,8 @@ const ceilings: Record<string, number> = {
   // 86,641 on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an EvidenceStore"):
   // `Prove.machine` and `Prove.fn` key a kept proof by the contract hash, so the entry carries
   // the definition hashes (the artifact encoder, the Schema interface) and the store.
-  './prove': 89300,
+  // 94,780 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730 (Z3 bounded list folds).
+  './prove': 97700,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -217,12 +239,15 @@ const ceilings: Record<string, number> = {
   // 119,001 on 2026-12-01: 697c7dff3, the variant check in every reader and row 78's variantField (#712).
   // 119,387 on 2026-12-01: 7a0351818's total claim in the SQL lowering it checks through (#717).
   // 120,054 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers, read through the checker, the prover and SQL.
-  './conformance': 123700,
+  // 128,736 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `valuesForSchema`, `unionDiscriminant`, #724) and #729/#730.
+  './conformance': 132600,
   // 40,171 bytes measured on 2026-11-29.
-  './build': 41400,
+  // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  './build': 47600,
   // 14,965 bytes measured on 2026-11-29.
   // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
-  './relation': 15600,
+  // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
+  './relation': 17300,
 }
 
 test('every entry in the package manifest has a ceiling, and no ceiling names a missing entry', () => {
