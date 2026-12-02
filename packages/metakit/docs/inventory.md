@@ -101,6 +101,10 @@ The generated list shows the export kinds for both entries. A namespace export m
 
 | Export | Status | Reason |
 | --- | --- | --- |
+| `AbsenceForms` | base | Records which absence representations a Schema AST admits (`null`, `undefined`, `omitted`, `none`). |
+| `AbsenceInfo` | base | Canonical absence classification of a Schema AST from `absenceOf`, including `nullWrite` policy and unwrapped `inner` AST. |
+| `CheckKind` | base | Kind classification (`int`, `finite`, `noNul`) for Schema checks that narrow a field's type rather than adding a term. |
+| `CheckMeaning` | base | Tagged union (`Kind`, `Term`, `Refused`) returned by `readCheck` for every Effect Schema check representation ID. |
 | `ClaimResult` | base | Gives the outcome of checking a declared claim. |
 | `ClaimSamples` | base | Supplies the argument tuples on which to check each declared claim. |
 | `EnvOfInput` | base | The environment an argument needs: the expression's own, or none for a literal. |
@@ -108,9 +112,12 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `Facts` | base | Shared static facts about terms, Schemas and values. |
 | `ForeignImplementation` | base | Types a supplied implementation for one foreign operation. |
 | `ForeignImplementations` | base | Types the table a reader receives for foreign calls. |
+| `KNOWN_CHECK_IDS` | base | Immutable set of all Effect and MetaKit Schema check representation IDs registered in `schemaChecks`. |
 | `NullOf` | base | Adds `null` to a result type when the argument may be null. |
+| `NullWritePolicy` | base | Whether writing `null` to a Schema field fits (`fits`), fits only when absent (`whereAbsent`), or is refused (`refused`). |
 | `Settled` | base | Represents the result of partial evaluation, including an unknown result. |
 | `ValueOfInput` | base | The value type of an argument: the expression's result, or the literal's own. |
+| `absenceOf` | base | Single kernel classifier answering how a Schema AST holds no value and what a `null` write leaves. |
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
 | `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
@@ -127,6 +134,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
 | `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
+| `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
 | `readSegments` | base | Reads the value at a path's segments as the reference reader does: null where a step is absent, an `Option` as its value or null. A bundle's vectors read slots and writes through it. |
 | `readsOfNode` | base | Identifies the paths a node reads. |
 | `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |
