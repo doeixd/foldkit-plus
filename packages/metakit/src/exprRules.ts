@@ -90,12 +90,17 @@ export const rulesOfExact = <S extends Schema.Top>(schema: S): ExactRules<S['Typ
 
 /**
  * Read every rule attached to `schema`, with where it sits and its message:
- * each `Expr.refine` and each built-in Effect numeric bound (`isGreaterThan`,
- * `isGreaterThanOrEqualTo`, `isLessThan`, `isLessThanOrEqualTo`, and
- * `isBetween`, which gives one rule per side), on the schema itself, on
- * nested struct properties, and under `Schema.optional`, `Schema.optionalKey`,
- * and `Schema.NullOr` (guarded with `Null.isNull(at) || rule` so absent or
- * null values pass). Checks on multi-branch non-nullish unions are not read.
+ * each `Expr.refine` and each built-in Effect check lowered by `SCHEMA_CHECKS`
+ * — numeric bounds (`isGreaterThan`, `isGreaterThanOrEqualTo`, `isLessThan`,
+ * `isLessThanOrEqualTo`, `isBetween`, which gives one rule per side),
+ * `isMultipleOf` (on integer Schemas), text prefix/suffix/substring
+ * (`isStartingWith`, `isEndingWith`, `isIncluding`), array lengths
+ * (`isMinLength`, `isMaxLength`, `isBetweenLength`), and string code-point
+ * lengths (`isMinCodePoints`, `isMaxCodePoints`, `isBetweenCodePoints`) — on
+ * the schema itself, on nested struct properties, and under `Schema.optional`,
+ * `Schema.optionalKey`, `Schema.NullOr`, and `Schema.Option` (guarded with
+ * `Null.isNull(at) || rule` so absent or null values pass). Checks on
+ * multi-branch non-nullish unions are not read.
  */
 export const rulesOf = <S extends Schema.Top>(schema: S): ReadonlyArray<Refinement<S['Type']>> =>
   rulesOfExact(schema).rules

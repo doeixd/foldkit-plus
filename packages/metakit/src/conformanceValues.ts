@@ -33,7 +33,7 @@ const DEFAULT_SEED = 1
 const DEFAULT_COUNT = 24
 const DEFAULT_SIZE = 10
 
-/** Deterministic structural key distinguishing `-0`, `NaN`, infinities, `Option`, arrays and structs. */
+/** Deterministic structural key distinguishing `-0`, `NaN`, infinities, `Option`, `Date`, `RegExp`, `Set`, `Map`, arrays and structs. */
 const valueKey = (value: unknown): string => {
   if (value === null) return 'null'
   if (typeof value === 'number') {
@@ -48,6 +48,17 @@ const valueKey = (value: unknown): string => {
       onNone: () => 'opt:none',
       onSome: inner => `opt:some(${valueKey(inner)})`,
     })
+  }
+  if (value instanceof Date) {
+    return `date:${Number.isNaN(value.getTime()) ? 'NaN' : value.getTime()}`
+  }
+  if (value instanceof RegExp) return `re:${value.source}/${value.flags}`
+  if (value instanceof Set) {
+    return `set:[${Array.from(value, valueKey).sort().join(',')}]`
+  }
+  if (value instanceof Map) {
+    const entries = Array.from(value.entries(), ([k, v]) => `${valueKey(k)}=>${valueKey(v)}`).sort()
+    return `map:{${entries.join(',')}}`
   }
   if (Array.isArray(value)) return `[${value.map(valueKey).join(',')}]`
   const record = value as Record<string, unknown>
@@ -106,14 +117,17 @@ const minLengthOf = (ast: SchemaAST.AST): number => {
   let minLen = 0
   const visit = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
     for (const check of checks) {
+      const rep = check.annotations?.representation
+      if (Predicate.isObject(rep) && Predicate.isObject(rep.payload)) {
+        const payload = rep.payload as Record<string, unknown>
+        for (const key of ['minLength', 'minCodePoints', 'minimum'] as const) {
+          const min = payload[key]
+          if (typeof min === 'number' && Number.isFinite(min) && min > minLen) minLen = min
+        }
+      }
       if (check._tag === 'FilterGroup') {
         visit(check.checks)
-        continue
       }
-      const rep = check.annotations?.representation
-      if (!Predicate.isObject(rep) || !Predicate.isObject(rep.payload)) continue
-      const min = (rep.payload as Record<string, unknown>)['minLength']
-      if (typeof min === 'number' && min > minLen) minLen = min
     }
   }
   visit(checksOf(ast))
@@ -393,7 +407,7 @@ export const valuesForSchema = <A, E>(
     }
     if (!seenValues.has(key)) {
       seenValues.add(key)
-      values.push(candidate.value as A)
+      values.push(candidate.value)
     }
   }
 

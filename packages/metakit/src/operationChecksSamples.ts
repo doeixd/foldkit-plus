@@ -73,21 +73,21 @@ const rangeEndsOf = (schema: Schema.Top): ReadonlyArray<number> => {
         if (rep?.payload === undefined || rep.payload === null || typeof rep.payload !== 'object')
           continue
         const min = rep.payload['minimum']
+        const exMin = rep.payload['exclusiveMinimum']
         const max = rep.payload['maximum']
+        const exMax = rep.payload['exclusiveMaximum']
         if (typeof min === 'number') {
           ends.push(
-            rep.id === 'effect/schema/isGreaterThan' || rep.payload['exclusiveMinimum']
-              ? stepIn(min, 1)
-              : min,
+            rep.id === 'effect/schema/isGreaterThan' || exMin === true ? stepIn(min, 1) : min,
           )
         }
+        if (typeof exMin === 'number') ends.push(stepIn(exMin, 1))
         if (typeof max === 'number') {
           ends.push(
-            rep.id === 'effect/schema/isLessThan' || rep.payload['exclusiveMaximum']
-              ? stepIn(max, -1)
-              : max,
+            rep.id === 'effect/schema/isLessThan' || exMax === true ? stepIn(max, -1) : max,
           )
         }
+        if (typeof exMax === 'number') ends.push(stepIn(exMax, -1))
       }
     }
     visit(checks)

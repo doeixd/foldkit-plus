@@ -84,6 +84,7 @@ const numericBound =
       : CheckMeaning.Term({ id, expr: call(op, [subject, lit(value)]) })
   }
 
+// Lowered `str.*` terms assume well-formed NUL-free text (matching SQLite/Postgres drivers).
 const textTest =
   (op: Node.Op, key: string): CheckHandler =>
   (id, payload, subject) => {
@@ -95,6 +96,12 @@ const textTest =
       return CheckMeaning.Refused({
         id,
         reason: `${id}: text containing a NUL character is not portable across readers`,
+      })
+    }
+    if (Node.wellFormed(value) !== value) {
+      return CheckMeaning.Refused({
+        id,
+        reason: `${id}: text containing a lone surrogate is not portable across readers`,
       })
     }
     return CheckMeaning.Term({ id, expr: call(op, [subject, lit(value)]) })
@@ -150,6 +157,7 @@ const lengthCheck =
     })
   }
 
+// Lowered `str.*` terms (`str.len`) assume well-formed NUL-free text.
 const codePointCheck =
   (mode: 'min' | 'max' | 'between', key: string): CheckHandler =>
   (id, payload, subject) =>

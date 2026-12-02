@@ -139,4 +139,31 @@ describe('valuesForSchema', () => {
     expect(Option.isSome(failedSamples.arbitraryError)).toBe(true)
     expect(failedSamples.seeded).toEqual(failedSamples.hand)
   })
+
+  test('preserves distinct Date, Set, and Map values without collapsing to "{}"', () => {
+    const dates = valuesForSchema(Schema.Date, { seed: 1, count: 10 })
+    expect(dates.arbitraryError).toEqual(Option.none())
+    expect(dates.values.length).toBeGreaterThan(1)
+
+    const sets = valuesForSchema(Schema.ReadonlySet(Schema.Int), { seed: 1, count: 10 })
+    expect(sets.arbitraryError).toEqual(Option.none())
+    expect(sets.values.length).toBeGreaterThan(1)
+
+    const maps = valuesForSchema(Schema.ReadonlyMap(Schema.String, Schema.Int), {
+      seed: 1,
+      count: 10,
+    })
+    expect(maps.arbitraryError).toEqual(Option.none())
+    expect(maps.values.length).toBeGreaterThan(1)
+  })
+
+  test('operationChecksSamples.sampleArg includes stepped bounds for exclusiveMinimum/exclusiveMaximum', () => {
+    const gtTen = Schema.Int.check(Schema.isGreaterThan(10))
+    const gtSamples = sampleArg(gtTen, 1, 'strict')
+    expect(gtSamples.hand).toContain(11)
+
+    const ltTen = Schema.Int.check(Schema.isLessThan(10))
+    const ltSamples = sampleArg(ltTen, 1, 'strict')
+    expect(ltSamples.hand).toContain(9)
+  })
 })

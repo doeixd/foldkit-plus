@@ -345,6 +345,26 @@ describe('schemaChecks', () => {
       ])
     })
 
+    it('refuses text test with lone surrogate in literal', () => {
+      const start = Schema.String.check(Schema.isStartingWith('\uD800'))
+      expectRefused(readCheck(lastCheck(start), SELF, start.ast), [
+        'effect/schema/isStartingWith',
+        'lone surrogate',
+      ])
+
+      const end = Schema.String.check(Schema.isEndingWith('\uDC00'))
+      expectRefused(readCheck(lastCheck(end), SELF, end.ast), [
+        'effect/schema/isEndingWith',
+        'lone surrogate',
+      ])
+
+      const inc = Schema.String.check(Schema.isIncluding('\uD800'))
+      expectRefused(readCheck(lastCheck(inc), SELF, inc.ast), [
+        'effect/schema/isIncluding',
+        'lone surrogate',
+      ])
+    })
+
     it('refuses an unknown custom filter without representation', () => {
       const custom = Schema.makeFilter<string>(s => s.length > 0, { expected: 'non-blank' })
       const schema = Schema.String.check(custom)
