@@ -5,8 +5,9 @@
  * brand and `node` field), so paths drop straight into expressions while
  * `Transition.set` requires a path from the transition's state accessor.
  */
-import { Option, Pipeable, Predicate, SchemaAST } from 'effect'
+import { Option, Pipeable, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
+import { absenceOf, optionInner } from './absence.js'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
 
@@ -299,14 +300,7 @@ type AccessorFields<Env, A, Writable extends boolean> = [NonNullable<A>] extends
       }
     : unknown
 
-/** The value's Schema, where `ast` declares an Effect `Option` (`Schema.Option`, `Schema.OptionFromNullOr`). */
-export const optionInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
-  SchemaAST.isDeclaration(ast) &&
-  Predicate.isObject(ast.annotations?.representation) &&
-  ast.annotations.representation['id'] === 'effect/schema/Option' &&
-  ast.typeParameters.length === 1
-    ? Option.some(ast.typeParameters[0]!)
-    : Option.none()
+export { optionInner }
 
 const admitsNull = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isNull(ast) ||
@@ -451,6 +445,20 @@ const rootedAccessor = <Env, A>(
   element: Element | undefined,
   root: Option.Option<Schema.Top>,
 ): PathAccessor<Env, A> => {
+  if (Option.isSome(ast)) {
+    const absence = absenceOf(ast.value)
+    // An `Option` of a nullable value or another `Option`: two absences collapse into one null in expressions.
+    if (absence.isNullableOption) {
+      throw new Error(
+        `[metakit] Path: "${format(segments)}" is an Option of a value that may be null, which a path cannot tell from none`,
+      )
+    }
+    if (absence.isNestedOption) {
+      throw new Error(
+        `[metakit] Path: "${format(segments)}" is a nested Option (Option of an Option), whose two absences collapse into one null in expressions`,
+      )
+    }
+  }
   const base = make<Env, A>(segments, ast, element?.binder)
   const props = propertyAsts(ast)
   const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
@@ -495,12 +503,6 @@ const rootedAccessor = <Env, A>(
           )
         }
         const childAst = Option.fromUndefinedOr(props.get(prop))
-        // An `Option` of a nullable value: its none and its some of null would read alike.
-        if (Option.exists(Option.flatMap(childAst, optionInner), admitsNull)) {
-          throw new Error(
-            `[metakit] Path: "${prop}" is an Option of a value that may be null, which a path cannot tell from none`,
-          )
-        }
         child = rootedAccessor<Env, unknown>([...segments, prop], childAst, element, root)
         children.set(prop, child)
       }
