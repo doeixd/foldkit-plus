@@ -1,7 +1,7 @@
 import { Option, Predicate, Schema, SchemaAST } from 'effect'
+import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger, isText, present } from '../ops/kind.js'
-import { optionInner } from '../path.js'
 import * as Interval from './interval.js'
 import type { Slice } from './unordered.js'
 
@@ -85,9 +85,6 @@ const boundOf = (
 export const isPrimitive = (value: unknown): value is string | number | boolean =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
 
-export const flat = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
-  SchemaAST.isUnion(ast) ? ast.types.flatMap(flat) : [ast]
-
 /** The ways a field holds no value, each of which a read sees as null. */
 export interface Absent {
   readonly null: boolean
@@ -99,12 +96,7 @@ export interface Absent {
 }
 
 /** The ways a field of Schema `ast` (a property's type) holds no value itself. */
-export const absentForms = (ast: SchemaAST.AST): Absent => ({
-  null: flat(ast).some(SchemaAST.isNull),
-  undefined: flat(ast).some(SchemaAST.isUndefined),
-  omitted: SchemaAST.isOptional(ast),
-  none: Option.isSome(optionInner(ast)),
-})
+export const absentForms = (ast: SchemaAST.AST): Absent => absenceOf(ast).forms
 
 /**
  * Whether every way `source` holds no value is one `target` takes, and both
@@ -129,12 +121,12 @@ export const collectFields = (
   underOptional = false,
   absent = absentForms(ast),
 ): void => {
-  const optional = underOptional || SchemaAST.isOptional(ast)
+  const absence = absenceOf(ast)
+  const optional = underOptional || absence.forms.omitted
   // A path reads an `Option` as its value or null, and a write of null stores a none.
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) {
+  if (absence.isOption) {
     collectFields(
-      Schema.NullOr(Schema.make(inner.value)).ast,
+      Schema.NullOr(Schema.make(absence.inner)).ast,
       prefix,
       fields,
       under,
@@ -143,8 +135,8 @@ export const collectFields = (
     )
     return
   }
-  const members = present(ast)
-  const nullable = under || members.length !== flat(ast).length || optional
+  const members = present(absence.inner)
+  const nullable = under || absence.mayBeAbsent || optional
   const base: FieldInfo = {
     segments: prefix,
     ast,

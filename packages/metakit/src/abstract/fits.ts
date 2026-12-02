@@ -1,5 +1,6 @@
 /** `AbstractState.fits`, kept apart from the class: `this` is the state. */
 import { Array as Arr, Option, Schema, SchemaAST } from 'effect'
+import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { addOp, mulOp, negOp, subOp } from '../ops/arith.js'
@@ -11,7 +12,7 @@ import * as Str from '../ops/str.js'
 import * as Path from '../path.js'
 import { takesExactly } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
-import { flat, isPrimitive, type FieldInfo, type FieldKind } from './fields.js'
+import { isPrimitive, type FieldInfo, type FieldKind } from './fields.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
 import { agree, kleeneAnd, proved, refuted, show } from './support.js'
@@ -153,24 +154,17 @@ export function refusedCases(
   })
 }
 
-/**
- * Whether `info` is an optional key that takes neither null nor undefined:
- * null written onto it where it is absent leaves it out (`writeAt`), and onto
- * it where held stays and is refused. One that takes undefined may hold it.
- */
-const takesNullWhereAbsent = (info: FieldInfo): boolean =>
-  SchemaAST.isOptional(info.ast) && !flat(info.ast).some(SchemaAST.isUndefined)
-
 export function fits(
   this: AbstractState,
   value: Node.Node,
   info: FieldInfo,
 ): Verdict.Verdict<never> {
-  const acceptsNull = flat(info.ast).some(SchemaAST.isNull)
+  const absence = absenceOf(info.ast)
+  const acceptsNull = absence.nullWrite === 'fits'
   return Node.$match(value, {
     Lit: ({ value: literal }) => {
       if (takesExactly(info.ast, literal ?? null)) return proved('concrete')
-      if ((literal ?? null) !== null || !takesNullWhereAbsent(info)) return refuted()
+      if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()
       // A step's parents hold values (`stepState`), so it is this key's own presence that decides.
       return Option.match(
         this.nullness(Node.Path({ segments: info.segments, ast: Option.none() })),

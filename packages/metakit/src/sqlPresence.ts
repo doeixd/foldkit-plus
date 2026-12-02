@@ -4,16 +4,13 @@
  * null where the struct holds a value stands in for it.
  */
 import { Option, Result, SchemaAST } from 'effect'
+import { absenceOf } from './build.js'
 import * as Node from './node.js'
 import { present } from './ops/kind.js'
 import * as Path from './path.js'
 import { unsupported, type SqlUnsupportedError } from './sqlPieces.js'
 
-export const mayHoldNoValue = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isOptional(ast) ||
-  SchemaAST.isNull(ast) ||
-  SchemaAST.isUndefined(ast) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(mayHoldNoValue))
+export const mayHoldNoValue = (ast: SchemaAST.AST): boolean => absenceOf(ast).mayBeAbsent
 
 /** The fields of the one struct `ast` is, beside null and absence. */
 export const fieldsOf = (
@@ -38,7 +35,6 @@ export const presence = (
   Option.flatMap(fieldsOf(ast), fields => {
     for (const field of fields) {
       if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue
-      if (Option.isSome(Path.optionInner(field.type))) continue
       const segments = [...at, field.name]
       if (Option.isNone(fieldsOf(field.type))) return Option.some(segments)
       const inner = presence(field.type, segments)
@@ -54,7 +50,7 @@ export const presence = (
 export const nullTestOf = (node: Node.Node): Result.Result<Node.Node, SqlUnsupportedError> => {
   if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return Result.succeed(node)
   const ast = node.ast.value
-  if (Option.isSome(Path.optionInner(ast)) || Option.isNone(fieldsOf(ast))) {
+  if (absenceOf(ast).isOption || Option.isNone(fieldsOf(ast))) {
     return Result.succeed(node)
   }
   return Option.match(presence(ast, node.segments), {
