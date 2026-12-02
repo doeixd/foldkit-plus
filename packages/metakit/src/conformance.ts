@@ -305,3 +305,9 @@ export {
   type OperationReport,
   type ParityRunner,
 } from './operationChecks.js'
+
+export {
+  valuesForSchema,
+  type ValuesOptions,
+  type ValuesReport,
+} from './conformanceValues.js'
