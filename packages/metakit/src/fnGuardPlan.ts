@@ -1,4 +1,5 @@
 import { Option, Schema, SchemaAST } from 'effect'
+import { CheckMeaning, readCheck } from './build.js'
 import { rulesOfExact, type UnreadCheck } from './expr.js'
 import * as Node from './node.js'
 import { bodyOf, rowsOver } from './ops/arr.js'
@@ -31,10 +32,30 @@ export const allowNull = (value: Node.Node, condition: Node.Node): Node.Node =>
     otherwise: condition,
   })
 
-export const isIntId = 'effect/schema/isInt'
+const emptySubject = Node.Path({ segments: [], ast: Option.none() })
+
+export const isIntId: string = CheckMeaning.$match(
+  readCheck(Schema.isInt(), emptySubject, Schema.Number.ast),
+  {
+    Kind: ({ id }) => id,
+    Term: ({ id }) => id,
+    Refused: ({ id }) => id,
+  },
+)
+
+const isIntRepresentation = (id: string): boolean => {
+  const filter = Schema.makeFilter(() => true, {
+    representation: { id },
+  } as Schema.Annotations.Filter)
+  return CheckMeaning.$match(readCheck(filter, emptySubject, Schema.Unknown.ast), {
+    Kind: ({ kind }) => kind === 'int',
+    Term: () => false,
+    Refused: () => false,
+  })
+}
 
 export const isIntCheck = (check: UnreadCheck): boolean =>
-  Option.exists(check.id, id => id === isIntId)
+  Option.exists(check.id, isIntRepresentation)
 
 interface GuardTerms {
   readonly project: (rule: Node.Node, target: Node.Node) => Node.Node

@@ -6,7 +6,7 @@
  */
 import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { applyForeign, type ForeignImplementations } from '../build.js'
+import { applyForeign, CheckMeaning, readCheck, type ForeignImplementations } from '../build.js'
 import { RewritePolicy, type ForeignRewritePolicy } from '../ops/laws.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
@@ -39,15 +39,24 @@ const foreignPredicate: PredicateOp = {
 
 const foreignValue: ValueOp = { _tag: 'Value', unportable: true, valued: () => false }
 
-const CONVEX_NUMERIC_CHECKS: ReadonlySet<string> = new Set([
-  'effect/schema/isInt',
-  'effect/schema/isFinite',
-  'effect/schema/isGreaterThan',
-  'effect/schema/isGreaterThanOrEqualTo',
-  'effect/schema/isLessThan',
-  'effect/schema/isLessThanOrEqualTo',
-  'effect/schema/isBetween',
-])
+const isBoundComparison = (node: Node.Node): boolean =>
+  Node.$is('Call')(node) &&
+  !Node.isForeign(node.op) &&
+  (node.op.id === 'ord.gt' ||
+    node.op.id === 'ord.gte' ||
+    node.op.id === 'ord.lt' ||
+    node.op.id === 'ord.lte') &&
+  node.args.length === 2 &&
+  Node.$is('Path')(node.args[0]!) &&
+  Node.$is('Lit')(node.args[1]!)
+
+const isConvexNumericBound = (node: Node.Node): boolean =>
+  isBoundComparison(node) ||
+  (Node.$is('Call')(node) &&
+    !Node.isForeign(node.op) &&
+    node.op.id === 'bool.and' &&
+    node.args.length > 0 &&
+    node.args.every(isConvexNumericBound))
 
 const flatChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
@@ -63,13 +72,21 @@ const numericArgShape = (
   ast: SchemaAST.AST,
 ): { readonly convex: boolean; readonly isInt: boolean } => {
   if (!SchemaAST.isNumber(ast)) return { convex: false, isInt: false }
-  const checks = flatChecks(ast.checks)
-  const convex = checks.every(check => {
-    const id = check.annotations?.representation?.id
-    return id !== undefined && CONVEX_NUMERIC_CHECKS.has(id)
-  })
-  const isInt = checks.some(
-    check => check.annotations?.representation?.id === 'effect/schema/isInt',
+  const self = Node.Path({ segments: [], ast: Option.some(ast) })
+  const meanings = flatChecks(ast.checks).map(check => readCheck(check, self, ast))
+  const convex = meanings.every(meaning =>
+    CheckMeaning.$match(meaning, {
+      Kind: ({ kind }) => kind === 'int' || kind === 'finite',
+      Term: ({ expr }) => isConvexNumericBound(expr),
+      Refused: () => false,
+    }),
+  )
+  const isInt = meanings.some(meaning =>
+    CheckMeaning.$match(meaning, {
+      Kind: ({ kind }) => kind === 'int',
+      Term: () => false,
+      Refused: () => false,
+    }),
   )
   return { convex, isInt }
 }
