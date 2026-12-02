@@ -141,4 +141,16 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'the checker leaves a refused string literal Unknown (day sweep ceiling)',
+    edits: [
+      {
+        file: '../src/abstract/fits.ts',
+        find: "      if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()",
+        replace:
+          "      if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return typeof literal === 'string' ? Verdict.Unknown('string literal unchecked') : refuted()",
+      },
+    ],
+    tests,
+  },
 ]

@@ -41,4 +41,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'can: arr.isEmpty is left Unknown even on a whole environment (day sweep ceiling)',
+    edits: [
+      {
+        file: '../src/ops/judge.ts',
+        find: '      if (known) return Node.apply(op, judged)',
+        replace: "      if (known && op.id !== 'arr.isEmpty') return Node.apply(op, judged)",
+      },
+    ],
+    tests,
+  },
 ]
