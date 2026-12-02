@@ -1,6 +1,7 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
 import { Data, type Option, type Schema } from 'effect'
 import type { Node } from './nodeTree.js'
+import { isPlainObject } from './plain.js'
 import type { OpProperties } from './properties.js'
 
 /** The closed set of 50 primitive operators. */
@@ -107,13 +108,68 @@ const REPLACEMENT = String.fromCharCode(0xfffd)
 /** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD. */
 export const wellFormed = (text: string): string => text.replace(LONE_SURROGATE, REPLACEMENT)
 
+const textIdentityInner = (value: unknown, seen: Set<object>): unknown => {
+  if (typeof value === 'string') return wellFormed(value)
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return value
+    seen.add(value)
+    let out: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i]
+      const next = textIdentityInner(item, seen)
+      if (next !== item && out === undefined) out = value.slice()
+      if (out !== undefined) out[i] = next
+    }
+    seen.delete(value)
+    return out ?? value
+  }
+  if (isPlainObject(value)) {
+    if (seen.has(value)) return value
+    seen.add(value)
+    let out: Record<string, unknown> | undefined
+    for (const key of Object.keys(value)) {
+      const item = value[key]
+      const next = textIdentityInner(item, seen)
+      if (next !== item) {
+        if (out === undefined) {
+          out = (
+            Object.getPrototypeOf(value) === null ? Object.create(null) : {}
+          ) as Record<string, unknown>
+          for (const k of Object.keys(value)) {
+            Object.defineProperty(out, k, {
+              value: value[k],
+              enumerable: true,
+              writable: true,
+              configurable: true,
+            })
+          }
+        }
+        Object.defineProperty(out, key, {
+          value: next,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
+      }
+    }
+    seen.delete(value)
+    return out ?? value
+  }
+  return value
+}
+
 /**
  * A value as every reader compares it: text as a database holds it
- * (`wellFormed`), so `'\uD800'` and `'�'` are one text to equality, a
- * `Match`, the checker and the solver alike; any other value as it is.
+ * (`wellFormed`), so `'\uD800'` and `'\uFFFD'` are one text to equality, a
+ * `Match`, the checker and the solver alike; arrays and plain objects are
+ * normalized recursively, returning the input unchanged when nothing differs.
  */
-export const textIdentity = (value: unknown): unknown =>
-  typeof value === 'string' ? wellFormed(value) : value
+export const textIdentity = (value: unknown): unknown => {
+  if (typeof value === 'string') return wellFormed(value)
+  if (value === null || typeof value !== 'object') return value
+  return textIdentityInner(value, new Set())
+}
 
 /** Whether one of `values` (or a nested array candidate) is text holding a NUL character. */
 export const holdsNul = (values: ReadonlyArray<unknown>): boolean =>
@@ -133,20 +189,44 @@ export const unportable = (at: string): Refusal =>
 export const unordered = (at: string): Refusal =>
   new Refusal({ reason: 'non-finite', at, detail: 'NaN has no order and no equal' })
 
-/**
- * The refusal of an operand an equality refuses whatever the others hold:
- * text holding a NUL, or NaN; candidates are looked into.
- */
-export const refusedForEquality = (at: string, value: unknown): Refusal | undefined => {
+const refusedForEqualityInner = (
+  at: string,
+  value: unknown,
+  seen: Set<object>,
+): Refusal | undefined => {
+  if (typeof value === 'string') return value.includes('\u0000') ? unportable(at) : undefined
+  if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined
+  if (value === null || typeof value !== 'object') return undefined
   if (Array.isArray(value)) {
+    if (seen.has(value)) return undefined
+    seen.add(value)
     for (const item of value) {
-      const refused = refusedForEquality(at, item)
+      const refused = refusedForEqualityInner(at, item, seen)
       if (refused !== undefined) return refused
     }
     return undefined
   }
+  if (isPlainObject(value)) {
+    if (seen.has(value)) return undefined
+    seen.add(value)
+    for (const key of Object.keys(value)) {
+      const refused = refusedForEqualityInner(at, value[key], seen)
+      if (refused !== undefined) return refused
+    }
+    return undefined
+  }
+  return undefined
+}
+
+/**
+ * The refusal of an operand an equality refuses whatever the others hold:
+ * text holding a NUL, or NaN; candidates, arrays and plain objects are looked into.
+ */
+export const refusedForEquality = (at: string, value: unknown): Refusal | undefined => {
   if (typeof value === 'string') return value.includes('\u0000') ? unportable(at) : undefined
-  return Number.isNaN(value) ? unordered(at) : undefined
+  if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined
+  if (value === null || typeof value !== 'object') return undefined
+  return refusedForEqualityInner(at, value, new Set())
 }
 /** What an operator's result is, which decides the properties that may return an operand of it. */
 export type ValueKind = 'number' | 'boolean' | 'text'

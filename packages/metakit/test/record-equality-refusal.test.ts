@@ -1,0 +1,187 @@
+import { Result, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Eq, Expr, Path } from '../src/index.js'
+import * as Node from '../src/node.js'
+
+const expectRefusal = (
+  result: Result.Result<unknown, Node.Refusal>,
+  reason: Node.Refusal['reason'],
+) => {
+  expect(Result.isFailure(result)).toBe(true)
+  if (Result.isFailure(result)) {
+    expect(result.failure.reason).toBe(reason)
+  }
+}
+
+const expectValue = (result: Result.Result<unknown, Node.Refusal>, expected: unknown) => {
+  expect(Result.isSuccess(result)).toBe(true)
+  if (Result.isSuccess(result)) {
+    expect(result.success).toBe(expected)
+  }
+}
+
+describe('record equality refusal and normalization', () => {
+  const Pair = Schema.Struct({
+    left: Schema.Unknown,
+    right: Schema.Unknown,
+  })
+  const $ = Path.forSchema(Pair)
+
+  const ops = [
+    ['Eq.is', Eq.is($.left, $.right)],
+    ['Eq.equals', Eq.equals($.left, $.right)],
+  ] as const
+
+  for (const [label, expr] of ops) {
+    describe(label, () => {
+      it('refuses records holding NaN (identical ref, distinct equal, distinct unequal, nested, in arrays)', () => {
+        const nanRec = { x: Number.NaN }
+        const nanNested = { inner: { x: Number.NaN } }
+        const nanArr = [{ x: Number.NaN }]
+        const cases: ReadonlyArray<readonly [unknown, unknown]> = [
+          [nanRec, nanRec],
+          [{ x: Number.NaN }, { x: Number.NaN }],
+          [{ x: Number.NaN }, { x: 1 }],
+          [{ x: 1 }, { x: Number.NaN }],
+          [nanNested, nanNested],
+          [{ inner: { x: Number.NaN } }, { inner: { x: 0 } }],
+          [nanArr, nanArr],
+          [[{ x: Number.NaN }], [{ x: 1 }]],
+          [{ items: [1, Number.NaN] }, { items: [1, 2] }],
+        ]
+        for (const [left, right] of cases) {
+          expectRefusal(Expr.evalResult(expr, { left, right }), 'non-finite')
+        }
+      })
+
+      it('refuses records holding NUL (identical ref, distinct, nested, in arrays)', () => {
+        const nulRec = { s: 'a\u0000' }
+        const nulNested = { inner: { s: 'a\u0000' } }
+        const nulArr = [{ s: 'a\u0000' }]
+        const cases: ReadonlyArray<readonly [unknown, unknown]> = [
+          [nulRec, nulRec],
+          [{ s: 'a\u0000' }, { s: 'a\u0000' }],
+          [{ s: 'a\u0000' }, { s: 'a' }],
+          [{ s: 'a' }, { s: 'a\u0000' }],
+          [nulNested, nulNested],
+          [{ inner: { s: 'a\u0000' } }, { inner: { s: 'a' } }],
+          [nulArr, nulArr],
+          [[{ s: 'a\u0000' }], [{ s: 'a' }]],
+          [{ items: ['ok', 'a\u0000'] }, { items: ['ok', 'a'] }],
+        ]
+        for (const [left, right] of cases) {
+          expectRefusal(Expr.evalResult(expr, { left, right }), 'unportable')
+        }
+      })
+
+      it('normalizes lone surrogates inside records and nested structures', () => {
+        const cases: ReadonlyArray<readonly [unknown, unknown]> = [
+          [{ s: '\uD800' }, { s: '\uFFFD' }],
+          [{ inner: { s: '\uD800' } }, { inner: { s: '\uFFFD' } }],
+          [[{ s: '\uD800' }], [{ s: '\uFFFD' }]],
+          [{ items: ['\uD800', 'ok'] }, { items: ['\uFFFD', 'ok'] }],
+        ]
+        for (const [left, right] of cases) {
+          expectValue(Expr.evalResult(expr, { left, right }), true)
+        }
+      })
+
+      it('treats -0 and 0 as equal inside records and nested structures', () => {
+        const cases: ReadonlyArray<readonly [unknown, unknown]> = [
+          [{ n: -0 }, { n: 0 }],
+          [{ inner: { n: -0 } }, { inner: { n: 0 } }],
+          [[{ n: -0 }], [{ n: 0 }]],
+        ]
+        for (const [left, right] of cases) {
+          expectValue(Expr.evalResult(expr, { left, right }), true)
+        }
+      })
+
+      it('compares normal equal and unequal records structurally', () => {
+        expectValue(Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { a: 1, b: 'x' } }), true)
+        expectValue(Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { b: 'x', a: 1 } }), true)
+        expectValue(
+          Expr.evalResult(expr, {
+            left: { inner: { a: [1, 'two'] } },
+            right: { inner: { a: [1, 'two'] } },
+          }),
+          true,
+        )
+        expectValue(Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { a: 1, b: 'y' } }), false)
+        expectValue(Expr.evalResult(expr, { left: { a: 1 }, right: { a: 1, b: 2 } }), false)
+        expectValue(Expr.evalResult(expr, { left: { a: 1 }, right: { b: 1 } }), false)
+        expectValue(Expr.evalResult(expr, { left: { a: undefined }, right: {} }), false)
+      })
+    })
+  }
+
+  describe('Node.refusedForEquality', () => {
+    it('refuses plain objects holding NaN or NUL', () => {
+      expect(Node.refusedForEquality('eq.is', { x: Number.NaN })?.reason).toBe('non-finite')
+      expect(Node.refusedForEquality('eq.is', { inner: { x: Number.NaN } })?.reason).toBe(
+        'non-finite',
+      )
+      expect(Node.refusedForEquality('eq.is', { s: 'a\u0000' })?.reason).toBe('unportable')
+      expect(Node.refusedForEquality('eq.is', { inner: { s: 'a\u0000' } })?.reason).toBe(
+        'unportable',
+      )
+      const nullProto = Object.assign(Object.create(null) as Record<string, unknown>, {
+        s: 'a\u0000',
+      })
+      expect(Node.refusedForEquality('eq.is', nullProto)?.reason).toBe('unportable')
+      expect(Node.refusedForEquality('eq.is', { a: 1, b: 'ok' })).toBeUndefined()
+    })
+
+    it('handles cyclic plain objects and arrays without stack overflow', () => {
+      const cleanCycle: Record<string, unknown> = { a: 1 }
+      cleanCycle.self = cleanCycle
+      expect(Node.refusedForEquality('eq.is', cleanCycle)).toBeUndefined()
+
+      const nanCycle: Record<string, unknown> = { a: 1 }
+      nanCycle.self = nanCycle
+      nanCycle.bad = Number.NaN
+      expect(Node.refusedForEquality('eq.is', nanCycle)?.reason).toBe('non-finite')
+
+      const nulCycle: Record<string, unknown> = { a: 1 }
+      nulCycle.self = nulCycle
+      nulCycle.bad = 'a\u0000'
+      expect(Node.refusedForEquality('eq.is', nulCycle)?.reason).toBe('unportable')
+
+      const arrayCycle: Array<unknown> = [1]
+      arrayCycle.push(arrayCycle)
+      expect(Node.refusedForEquality('eq.is', arrayCycle)).toBeUndefined()
+    })
+  })
+
+  describe('Node.textIdentity', () => {
+    it('returns clean plain objects and arrays unchanged by reference', () => {
+      const rec = { a: 1, b: 'ok', c: [1, 'two'] }
+      expect(Node.textIdentity(rec)).toBe(rec)
+    })
+
+    it('normalizes shared non-cyclic sub-objects and null-prototype objects', () => {
+      const shared = { s: '\uD800' }
+      const dag = { a: shared, b: shared }
+      expect(Node.textIdentity(dag)).toEqual({ a: { s: '\uFFFD' }, b: { s: '\uFFFD' } })
+
+      const nullProto = Object.assign(Object.create(null) as Record<string, unknown>, {
+        s: '\uD800',
+      })
+      const normalized = Node.textIdentity(nullProto) as Record<string, unknown>
+      expect(Object.getPrototypeOf(normalized)).toBeNull()
+      expect(normalized.s).toBe('\uFFFD')
+    })
+
+    it('handles cyclic plain objects and arrays without stack overflow', () => {
+      const recCycle: Record<string, unknown> = { s: '\uD800' }
+      recCycle.self = recCycle
+      const out = Node.textIdentity(recCycle) as Record<string, unknown>
+      expect(out.s).toBe('\uFFFD')
+
+      const arrCycle: Array<unknown> = ['\uD800']
+      arrCycle.push(arrCycle)
+      const outArr = Node.textIdentity(arrCycle) as Array<unknown>
+      expect(outArr[0]).toBe('\uFFFD')
+    })
+  })
+})
