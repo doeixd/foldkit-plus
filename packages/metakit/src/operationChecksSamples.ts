@@ -1,6 +1,6 @@
 /** Sampling of argument Schemas for the generated law checks of `checkOperation`. */
-import { Effect, Schema, SchemaAST } from 'effect'
-import * as Arbitrary from 'effect/Arbitrary'
+import { Option, Schema, SchemaAST } from 'effect'
+import { sampleArbitrary } from './conformanceValues.js'
 import * as Node from './node.js'
 import { present } from './ops/kind.js'
 
@@ -99,6 +99,8 @@ export interface ArgSamples {
   readonly hand: ReadonlyArray<unknown>
   readonly seeded: ReadonlyArray<unknown>
   readonly outside: ReadonlyArray<unknown>
+  /** Set when `Arbitrary.schema` or `Arbitrary.sampleEffect` failed and `seeded` fell back to `hand`. */
+  readonly arbitraryError: Option.Option<string>
 }
 
 export const sampleArg = (
@@ -133,14 +135,9 @@ export const sampleArg = (
     else outside.push(val)
   }
 
-  let seeded: ReadonlyArray<unknown> = []
-  try {
-    const arb = Arbitrary.schema(schema)
-    seeded = Effect.runSync(Arbitrary.sampleEffect(arb, { count: 200, seed, size: 12 })).filter(
-      val => (admitNull && val === null) || is(val),
-    )
-  } catch {
-    seeded = hand
-  }
-  return { hand, seeded, outside }
+  const sampled = sampleArbitrary<unknown>(schema, { count: 200, seed, size: 12 })
+  const seeded = Option.isSome(sampled.error)
+    ? hand
+    : sampled.values.filter(val => (admitNull && val === null) || is(val))
+  return { hand, seeded, outside, arbitraryError: sampled.error }
 }
