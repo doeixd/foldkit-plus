@@ -2,15 +2,15 @@
  * Rules attached to a Schema: `Expr.refine` writes one, `Expr.rulesOf`
  * and `Expr.rulesOfExact` read them back.
  */
-import { Match, Option, Predicate, Schema, SchemaAST } from 'effect'
+import { Match, Option, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { evalNode } from './ops/eval.js'
 import { isNullOp } from './ops/null.js'
-import { gtOp, gteOp, ltOp, lteOp } from './ops/ord.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
+import { CheckMeaning, readCheck } from './schemaChecks.js'
 
 /** Annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
 export const REFINEMENT_ANNOTATION_KEY = 'metakit/expr' as const
@@ -111,83 +111,64 @@ interface RuleNode {
   readonly message: Option.Option<string>
 }
 
-const boundNodes = (
-  representation: { readonly id: string; readonly payload: Schema.Json },
-  self: Node.Node,
-): ReadonlyArray<Node.Node> => {
-  const { id, payload } = representation
-  const fields: Readonly<Record<string, unknown>> = Predicate.isObject(payload) ? payload : {}
-  const bound = (op: Node.Op, key: string): ReadonlyArray<Node.Node> => {
-    const value = fields[key]
-    return typeof value === 'number' ? [Node.Call({ op, args: [self, Node.Lit({ value })] })] : []
-  }
-  const flag = (key: string): boolean => fields[key] === true
-  switch (id) {
-    case 'effect/schema/isGreaterThanOrEqualTo':
-      return bound(gteOp, 'minimum')
-    case 'effect/schema/isGreaterThan':
-      return bound(gtOp, 'exclusiveMinimum')
-    case 'effect/schema/isLessThanOrEqualTo':
-      return bound(lteOp, 'maximum')
-    case 'effect/schema/isLessThan':
-      return bound(ltOp, 'exclusiveMaximum')
-    case 'effect/schema/isBetween':
-      return [
-        ...bound(flag('exclusiveMinimum') ? gtOp : gteOp, 'minimum'),
-        ...bound(flag('exclusiveMaximum') ? ltOp : lteOp, 'maximum'),
-      ]
-    default:
-      return []
-  }
-}
+const splitAnd = (node: Node.Node): ReadonlyArray<Node.Node> =>
+  Node.$is('Call')(node) && node.op.id === 'bool.and' ? node.args.flatMap(splitAnd) : [node]
 
 const collectChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>>,
   at: ReadonlyArray<string>,
+  ast: SchemaAST.AST,
   groupMessage: Option.Option<string>,
   out: Array<RuleNode>,
   unread: Array<UnreadCheck>,
 ): void => {
-  const self = Node.Path({ segments: at, ast: Option.none() })
+  const self = Node.Path({ segments: at, ast: Option.some(ast) })
   for (const check of checks) {
     const ann = check.annotations
     const message = Option.orElse(Option.fromUndefinedOr(ann?.message), () => groupMessage)
-    let read = false
-    if (ann !== undefined) {
-      if (REFINEMENT_ANNOTATION_KEY in ann) {
-        out.push({
-          at,
-          node: Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at),
-          message,
-        })
-        read = true
-      }
-      if (ann.representation !== undefined) {
-        const nodes = boundNodes(ann.representation, self)
-        for (const node of nodes) out.push({ at, node, message })
-        if (nodes.length > 0) read = true
-      }
+    if (ann !== undefined && REFINEMENT_ANNOTATION_KEY in ann) {
+      out.push({
+        at,
+        node: Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at),
+        message,
+      })
+      continue
     }
     Match.valueTags(check, {
       FilterGroup: group => {
-        collectChecks(group.checks, at, message, out, unread)
+        if (ann?.representation !== undefined) {
+          const handled = CheckMeaning.$match(readCheck(check, self, ast), {
+            Term: ({ expr }) => {
+              for (const node of splitAnd(expr)) out.push({ at, node, message })
+              return true
+            },
+            Kind: () => false,
+            Refused: () => false,
+          })
+          if (handled) return
+        }
+        collectChecks(group.checks, at, ast, message, out, unread)
       },
       Filter: () => {
-        if (!read) {
-          const repId = ann?.representation?.id
-          const describe =
-            repId ??
-            (typeof ann?.expected === 'string'
-              ? ann.expected
-              : typeof ann?.title === 'string'
-                ? ann.title
-                : 'filter')
-          unread.push({
-            at,
-            id: Option.fromUndefinedOr(repId),
-            describe,
-          })
-        }
+        CheckMeaning.$match(readCheck(check, self, ast), {
+          Term: ({ expr }) => {
+            for (const node of splitAnd(expr)) out.push({ at, node, message })
+          },
+          Kind: ({ id }) => {
+            unread.push({
+              at,
+              id: Option.some(id),
+              describe: id,
+            })
+          },
+          Refused: ({ id, reason }) => {
+            unread.push({
+              at,
+              id: ann?.representation?.id === undefined ? Option.none() : Option.some(id),
+              describe: reason,
+            })
+          },
+        })
       },
     })
   }
@@ -278,7 +259,7 @@ const collectAstRefinements = (
     }
   }
   if (ast.checks !== undefined) {
-    collectChecks(ast.checks, at, Option.none(), out, unread)
+    collectChecks(ast.checks, at, ast, Option.none(), out, unread)
   }
   return { rules: out, unread }
 }

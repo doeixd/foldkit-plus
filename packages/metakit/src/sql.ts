@@ -21,7 +21,7 @@ import {
   type SqlUnsupportedError,
 } from './sqlLowering.js'
 import {
-  lowerCheck,
+  lowerCheckExact,
   lowerUpdate,
   lowerWhere,
   namingTransition,
@@ -107,6 +107,34 @@ export const target = (
   }
 }
 
+/** Rendered SQL `CHECK (...)` clause alongside every Schema check that could not be lowered into it. */
+export interface SqlCheck {
+  readonly sql: string
+  readonly omitted: ReadonlyArray<Expr.UnreadCheck>
+}
+
+/**
+ * Every rule of `schema` as a SQL `CHECK (...)` clause, plus `omitted`:
+ * every Schema check `Expr.rulesOfExact` could not express as an `Expr`
+ * (such as `effect/schema/isPattern` or `effect/schema/isMaxLength` on strings).
+ * The check fails where a rule is unknown of a null, as the Schema refuses
+ * that value. Literals are written into the text, since DDL takes no parameters.
+ */
+export const toCheckExact = <S extends Schema.Top>(
+  schema: S,
+  options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
+): Result.Result<SqlCheck, SqlUnsupportedError> => {
+  const dialect = options?.dialect ?? 'postgres'
+  const { render } = renderer({
+    dialect,
+    column: options?.column ?? defaultColumn,
+    inline: true,
+  })
+  return Result.flatMap(lowerCheckExact(schema, dialect), ({ sql, omitted }) =>
+    Result.map(render(sql), clause => ({ sql: `CHECK (${clause})`, omitted })),
+  )
+}
+
 /**
  * Every rule of `schema` as a SQL `CHECK (...)` clause. The check fails where
  * a rule is unknown of a null, as the Schema refuses that value. Literals are
@@ -115,18 +143,8 @@ export const target = (
 export const toCheck = <S extends Schema.Top>(
   schema: S,
   options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
-): Result.Result<string, SqlUnsupportedError> => {
-  const dialect = options?.dialect ?? 'postgres'
-  const { render } = renderer({
-    dialect,
-    column: options?.column ?? defaultColumn,
-    inline: true,
-  })
-  return Result.map(
-    Result.flatMap(lowerCheck(schema, dialect), sql => render(sql)),
-    text => `CHECK (${text})`,
-  )
-}
+): Result.Result<string, SqlUnsupportedError> =>
+  Result.map(toCheckExact(schema, options), ({ sql }) => sql)
 
 /**
  * A boolean `Expr` as a parameterized SQL `WHERE` predicate. Only true keeps

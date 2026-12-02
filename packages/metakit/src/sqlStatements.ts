@@ -33,27 +33,45 @@ const stateRow = Path.of<{ readonly state: object }>().state
 
 const text = (sql: string): SqlPiece => SqlPiece.Text({ text: sql })
 
+/** A lowered Schema `CHECK` alongside every check `Expr.rulesOfExact` left unread. */
+export interface LoweredCheckExact {
+  readonly sql: Sql
+  readonly omitted: ReadonlyArray<Expr.UnreadCheck>
+}
+
 /**
  * Every rule of `schema` as one condition that holds only when each rule is
- * true: a rule that is unknown of a null fails the check, as the Schema
- * refuses the value.
+ * true, plus `omitted` for every check `Expr.rulesOfExact` could not express
+ * as an `Expr`.
  */
-export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered => {
+export const lowerCheckExact = (
+  schema: Schema.Top,
+  dialect: SqlDialect,
+): Result.Result<LoweredCheckExact, SqlUnsupportedError> => {
+  const { rules: schemaRules, unread } = Expr.rulesOfExact(schema)
   const rules: Array<Sql> = []
-  for (const rule of Expr.rulesOf(schema)) {
+  for (const rule of schemaRules) {
     const lowered = lowerNode(rule.expr.node, {
       dialect,
       rowPrefix: wholeEnv,
       observe: 'truth',
       check: true,
     })
-    if (Result.isFailure(lowered)) return lowered
+    if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
     rules.push(lowered.success)
   }
-  if (rules.length === 0) return Result.succeed([text('TRUE')])
+  if (rules.length === 0) return Result.succeed({ sql: [text('TRUE')], omitted: unread })
   const all = rules.flatMap((rule, index) => (index === 0 ? rule : [text(' AND '), ...rule]))
-  return Result.succeed([text('('), ...all, text(') IS TRUE')])
+  return Result.succeed({ sql: [text('('), ...all, text(') IS TRUE')], omitted: unread })
 }
+
+/**
+ * Every rule of `schema` as one condition that holds only when each rule is
+ * true: a rule that is unknown of a null fails the check, as the Schema
+ * refuses the value.
+ */
+export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered =>
+  Result.map(lowerCheckExact(schema, dialect), ({ sql }) => sql)
 
 export const lowerWhere = <Env>(
   expr: Expr.Expr<Env, unknown>,
