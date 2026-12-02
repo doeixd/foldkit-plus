@@ -325,7 +325,7 @@ export default [
     name: 'the solver asks nothing of a list field’s elements',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: 'if (present(info.ast).some(SchemaAST.isArrays) && !admitsEveryValue(info.ast)) {',
         replace: 'if (false) {',
       },
@@ -336,7 +336,7 @@ export default [
     name: 'the solver says an element fits an integer list without its integer check',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: '      if (!said) throw undecided()\n',
         replace: '',
       },
@@ -374,7 +374,7 @@ export default [
     name: 'the solver takes a union member without asking its goals',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: 'return [goals.length === 0 ? lit(true) : goals.reduce((all, goal) => call(andOp, all, goal))]',
         replace: 'return [lit(true)]',
       },
@@ -385,7 +385,7 @@ export default [
     name: 'a set of literals of one kind is asked of its members, whose kind a coalesce of null hides',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: " || (info.literals.length > 0 && info.sort !== 'other')) return []",
         replace: ') return []',
       },
@@ -397,7 +397,7 @@ export default [
     name: 'a number that may be a fraction is said to fit an integer member',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: '(!isInteger(member) || isAlwaysInteger(value))',
         replace: 'true',
       },
@@ -420,7 +420,7 @@ export default [
     name: 'null written onto an optional key fits whether the state holds the key or not',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: '  return byWrite[info.nullWrite]()',
         replace: '  return info.flags.length > 0 || byWrite[info.nullWrite]()',
       },

@@ -10,7 +10,7 @@ export default [
     name: 'the prover lets null onto an optional key fit where the key is held',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: '    whereAbsent: () => call(isNullOp, Node.Path({ segments: info.segments, ast: Option.none() })),',
         replace: '    whereAbsent: () => true,',
       },
@@ -33,7 +33,7 @@ export default [
     name: 'the prover lets null onto a required key fit',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: '    refused: () => false,',
         replace: '    refused: () => true,',
       },

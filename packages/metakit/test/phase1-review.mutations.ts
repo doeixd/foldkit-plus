@@ -26,14 +26,14 @@ export default [
   ),
   mutation(
     'a coalesce is taken never to be null',
-    '../src/prove/transition.ts',
+    '../src/prove/fits.ts',
     "if (op.id === 'null.coalesce') return args.every(arg => mayBeNull(arg, shape))",
     "if (op.id === 'null.coalesce') return false",
   ),
   {
     ...mutation(
       'a coalesce is null when one operand may be',
-      '../src/prove/transition.ts',
+      '../src/prove/fits.ts',
       "if (op.id === 'null.coalesce') return args.every(arg => mayBeNull(arg, shape))",
       "if (op.id === 'null.coalesce') return args.some(arg => mayBeNull(arg, shape))",
     ),

@@ -23,7 +23,7 @@ export default [
     name: "the prover gives up on a transition the checker refutes, where the checker's gap stands",
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: 'if (gap !== undefined && !Verdict.isFalse(tier3.verdict)) return synchronous(gap)',
         replace: 'if (gap !== undefined) return synchronous(gap)',
       },
@@ -34,7 +34,7 @@ export default [
     name: 'the prover leaves a literal written into a checked list Unknown',
     edits: [
       {
-        file: '../src/prove/transition.ts',
+        file: '../src/prove/fits.ts',
         find: '    Lit: ({ value: written }) => [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))],',
         replace: '    Lit: () => {\n      throw undecided()\n    },',
       },
