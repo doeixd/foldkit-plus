@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/absence.ts',
-        find: "  ast.annotations.representation['id'] === 'effect/schema/Option' &&",
-        replace: "  ast.annotations.representation['id'] === 'effect/schema/NotOption' &&",
+        find: "  current.annotations.representation['id'] === 'effect/schema/Option' &&",
+        replace: "  current.annotations.representation['id'] === 'effect/schema/NotOption' &&",
       },
     ],
     tests,
@@ -76,7 +76,7 @@ export default [
     edits: [
       {
         file: '../src/absence.ts',
-        find: '    forms.none || forms.null',
+        find: '    forms.null || (isOption && !forms.undefined && !isNestedOption)',
         replace: '    forms.null',
       },
     ],

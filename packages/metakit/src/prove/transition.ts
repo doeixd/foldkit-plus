@@ -9,7 +9,7 @@ import {
   type Unfollowable,
   type Write,
 } from '../abstract/readers.js'
-import { CheckMeaning, readCheck } from '../build.js'
+import { CheckMeaning, declaresNoNul, readCheck } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
@@ -174,6 +174,7 @@ const unmodelledTextCheckId = (ast: SchemaAST.AST): string | undefined => {
         if (inner !== undefined) return inner
         continue
       }
+      if (declaresNoNul(check)) continue
       const meaning = readCheck(check, SELF, ast)
       if (CheckMeaning.$is('Kind')(meaning) && meaning.kind === 'noNul') continue
       if (

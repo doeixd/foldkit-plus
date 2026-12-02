@@ -20,6 +20,7 @@ const Record = Schema.Struct({
   option: Schema.Option(Schema.Int),
   optionFromNullOr: Schema.OptionFromNullOr(Schema.Int),
   optionalNullOr: Schema.optional(Schema.NullOr(Schema.Int)),
+  optionalOption: Schema.optional(Schema.Option(Schema.Int)),
   optionalKeyOption: Schema.optionalKey(Schema.Option(Schema.Int)),
   nestedOption: Schema.Option(Schema.Option(Schema.Int)),
   nullableOption: Schema.Option(Schema.NullOr(Schema.Int)),
@@ -109,6 +110,16 @@ const cases: ReadonlyArray<Case> = [
     isNullableOption: false,
   },
   {
+    name: 'Schema.optional(Schema.Option(...))',
+    ast: fieldAst(Record, 'optionalOption'),
+    mayBeAbsent: true,
+    forms: { null: false, undefined: true, omitted: true, none: true },
+    nullWrite: 'refused',
+    isOption: true,
+    isNestedOption: false,
+    isNullableOption: false,
+  },
+  {
     name: 'Schema.optionalKey(Schema.Option(...))',
     ast: fieldAst(Record, 'optionalKeyOption'),
     mayBeAbsent: true,
@@ -123,7 +134,7 @@ const cases: ReadonlyArray<Case> = [
     ast: fieldAst(Record, 'nestedOption'),
     mayBeAbsent: true,
     forms: { null: false, undefined: false, omitted: false, none: true },
-    nullWrite: 'fits',
+    nullWrite: 'refused',
     isOption: true,
     isNestedOption: true,
     isNullableOption: false,
@@ -206,6 +217,7 @@ describe('absenceOf', () => {
     expect(info.mayBeAbsent).toBe(true)
     expect(info.forms.none).toBe(true)
     expect(info.isOption).toBe(false)
+    expect(info.nullWrite).toBe('refused')
   })
 })
 

@@ -135,7 +135,7 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
   }
   const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none
   const nullWrite: NullWritePolicy =
-    forms.none || forms.null
+    forms.null || (isOption && !forms.undefined && !isNestedOption)
       ? 'fits'
       : forms.omitted && !forms.undefined
         ? 'whereAbsent'

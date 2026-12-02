@@ -119,23 +119,29 @@ export const collectFields = (
   fields: Map<string, FieldInfo>,
   under = false,
   underOptional = false,
-  absent = absentForms(ast),
+  absent?: Absent,
 ): void => {
   const absence = absenceOf(ast)
+  const effectiveAbsent = absent ?? absence.forms
   const optional = underOptional || absence.forms.omitted
-  // A path reads an `Option` as its value or null, and a write of null stores a none.
-  if (absence.isOption) {
+  // A direct `Option` reads as its value or null, and a write of null stores a none.
+  const directOption =
+    absence.isOption &&
+    !absence.isNestedOption &&
+    !absence.forms.null &&
+    !absence.forms.undefined &&
+    !absence.forms.omitted
+  if (directOption) {
     collectFields(
       Schema.NullOr(Schema.make(absence.inner)).ast,
       prefix,
       fields,
       under,
       optional,
-      absent,
+      effectiveAbsent,
     )
     return
   }
-  const members = present(absence.inner)
   const nullable = under || absence.mayBeAbsent || optional
   const base: FieldInfo = {
     segments: prefix,
@@ -146,13 +152,18 @@ export const collectFields = (
     nulFree: false,
     nullable,
     optional,
-    absent,
+    absent: effectiveAbsent,
     interval: Interval.top,
     literals: Option.none(),
   }
   const set = (info: Partial<FieldInfo>): void => {
     fields.set(pathKey(prefix), { ...base, ...info })
   }
+  if (absence.isOption) {
+    set({})
+    return
+  }
+  const members = present(absence.inner)
   const only = members.length === 1 ? members[0]! : undefined
   if (only !== undefined && SchemaAST.isObjects(only)) {
     set({ kind: 'struct' })

@@ -7,6 +7,10 @@ const SELF = Node.Path({ segments: [], ast: Option.none() })
 
 const boundLiteral = (node: Node.Node): string | undefined =>
   Node.$is('Call')(node) &&
+  (node.op.id === 'ord.gt' ||
+    node.op.id === 'ord.gte' ||
+    node.op.id === 'ord.lt' ||
+    node.op.id === 'ord.lte') &&
   node.args.length === 2 &&
   node.args[0] === SELF &&
   Node.$is('Lit')(node.args[1]!)

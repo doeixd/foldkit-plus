@@ -23,18 +23,16 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
   const byName = (name: string) =>
     [...fields.values()].find(f => f.segments.length === 1 && f.segments[0] === name)
 
-  it('classifies Schema.optional(Schema.Option(Schema.Int)) as a nullable int, not other', () => {
+  it('keeps Schema.optional(Schema.Option(Schema.Int)) as other rather than unwrapping to number', () => {
     const info = byName('optInt')
     expect(info).toBeDefined()
-    expect(info?.kind).toBe('number')
-    expect(info?.isInt).toBe(true)
-    expect(info?.finite).toBe(true)
+    expect(info?.kind).toBe('other')
     expect(info?.nullable).toBe(true)
     expect(info?.optional).toBe(true)
     expect(info?.absent).toEqual({ null: false, undefined: true, omitted: true, none: true })
   })
 
-  it('classifies Schema.suspend(() => Schema.Option(Schema.Int)) as a nullable int, not other', () => {
+  it('classifies Schema.suspend(() => Schema.Option(Schema.Int)) as a directOption nullable int', () => {
     const info = byName('suspendedOptInt')
     expect(info).toBeDefined()
     expect(info?.kind).toBe('number')
@@ -45,14 +43,8 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
     expect(info?.absent).toEqual({ null: false, undefined: false, omitted: false, none: true })
   })
 
-  it('proves invariants on optional(Option(Int)) and suspend(() => Option(Int))', () => {
+  it('proves invariants on directOption suspend(() => Option(Int))', () => {
     const $ = Path.from(OptionFields)
-    expect(
-      Abstract.checkInvariant(
-        OptionFields,
-        Expr.implies(Bool.not(Null.isNull($.optInt)), Ord.gte($.optInt, 0)),
-      )._tag,
-    ).toBe('True')
     expect(
       Abstract.checkInvariant(
         OptionFields,
@@ -60,34 +52,94 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
       )._tag,
     ).toBe('True')
     // Without ruling out null, the comparison may be null rather than true.
-    expect(Abstract.checkInvariant(OptionFields, Ord.gte($.optInt, 0))._tag).not.toBe('True')
     expect(Abstract.checkInvariant(OptionFields, Ord.gte($.suspendedOptInt, 0))._tag).not.toBe(
       'True',
     )
   })
 
-  it('applies nullWrite policy consistently in fits for optional(Option), optionalKey, and optional', () => {
+  it('applies nullWrite policy consistently in fits for directOption, optionalKey, and optional', () => {
+    const DirectFields = Schema.Struct({
+      suspendedOptInt: Schema.suspend(() => Schema.Option(NonNegInt)),
+      optionalKeyInt: Schema.optionalKey(Schema.Int),
+      optionalInt: Schema.optional(Schema.Int),
+    })
+
+    const ClearSuspendedOptInt = Transition.make({
+      state: DirectFields,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.suspendedOptInt, null)],
+    })
+    expect(Abstract.checkTransition(DirectFields, ClearSuspendedOptInt)._tag).toBe('True')
+
+    const ClearOptionalKeyWhenAbsent = Transition.make({
+      state: DirectFields,
+      input: Schema.Struct({}),
+      when: ({ state }) => Null.isNull(state.optionalKeyInt),
+      apply: ({ state }) => [Transition.set(state.optionalKeyInt, null)],
+    })
+    expect(Abstract.checkTransition(DirectFields, ClearOptionalKeyWhenAbsent)._tag).toBe('True')
+
+    const ClearOptionalInt = Transition.make({
+      state: DirectFields,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.optionalInt, null)],
+    })
+    expect(Abstract.checkTransition(DirectFields, ClearOptionalInt)._tag).toBe('False')
+  })
+
+  it('does not return True for writes to non-direct Option combinations', () => {
+    // (a) Schema.optional(Schema.Option(NonNegInt)) with null or 5
     const ClearOptInt = Transition.make({
       state: OptionFields,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.optInt, null)],
     })
-    expect(Abstract.checkTransition(OptionFields, ClearOptInt)._tag).toBe('True')
+    expect(Abstract.checkTransition(OptionFields, ClearOptInt)._tag).not.toBe('True')
 
-    const ClearOptionalKeyWhenAbsent = Transition.make({
+    const SetOptInt = Transition.make({
       state: OptionFields,
       input: Schema.Struct({}),
-      when: ({ state }) => Null.isNull(state.optionalKeyInt),
-      apply: ({ state }) => [Transition.set(state.optionalKeyInt, null)],
+      apply: ({ state }) => [Transition.set(state.optInt, 5)],
     })
-    expect(Abstract.checkTransition(OptionFields, ClearOptionalKeyWhenAbsent)._tag).toBe('True')
+    expect(Abstract.checkTransition(OptionFields, SetOptInt)._tag).not.toBe('True')
 
-    const ClearOptionalInt = Transition.make({
-      state: OptionFields,
-      input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.optionalInt, null)],
+    // (b) Schema.Union([Schema.Option(Schema.Int), Schema.String]) with NullOr(String)
+    const UnionState = Schema.Struct({
+      x: Schema.Union([Schema.Option(Schema.Int), Schema.String]),
     })
-    expect(Abstract.checkTransition(OptionFields, ClearOptionalInt)._tag).toBe('False')
+    const WriteUnion = Transition.make({
+      state: UnionState,
+      input: Schema.Struct({ s: Schema.NullOr(Schema.String) }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.s as never)],
+    })
+    expect(Abstract.checkTransition(UnionState, WriteUnion)._tag).not.toBe('True')
+
+    // (c) Schema.NullOr(Schema.Option(Schema.Int)) with 5, and Schema.Option(Schema.Option(Schema.Int))
+    const NullOrOptionState = Schema.Struct({
+      nullOpt: Schema.NullOr(Schema.Option(Schema.Int)),
+    })
+    const WriteNullOrOption = Transition.make({
+      state: NullOrOptionState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.nullOpt, 5 as never)],
+    })
+    expect(Abstract.checkTransition(NullOrOptionState, WriteNullOrOption)._tag).not.toBe('True')
+
+    const NestedState = Schema.Struct({
+      nested: Schema.Option(Schema.Option(Schema.Int)),
+    })
+    const nestedFields = Abstract.fieldsOf([[[], NestedState]])
+    const nestedInfo = [...nestedFields.values()].find(
+      f => f.segments.length === 1 && f.segments[0] === 'nested',
+    )
+    expect(nestedInfo?.kind).toBe('other')
+    expect(() =>
+      Transition.make({
+        state: NestedState,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.nested, 5 as never)],
+      }),
+    ).toThrow(/nested Option/i)
   })
 })
 
