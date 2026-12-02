@@ -1,5 +1,5 @@
 import { Option, type Schema, SchemaAST } from 'effect'
-import { CheckMeaning, readCheck } from './build.js'
+import { absenceOf, CheckMeaning, readCheck } from './build.js'
 import * as Node from './node.js'
 import type { AnyOperation } from './operationDefine.js'
 
@@ -85,8 +85,30 @@ const describeAst = (ast: SchemaAST.AST): string => {
   if (SchemaAST.isBoolean(ast)) return 'a boolean'
   if (SchemaAST.isString(ast)) return 'text'
   if (SchemaAST.isNull(ast)) return 'null'
+  if (SchemaAST.isUndefined(ast)) return 'undefined'
+  if (SchemaAST.isAny(ast)) return 'any'
+  if (SchemaAST.isUnknown(ast)) return 'unknown'
+  if (SchemaAST.isLiteral(ast)) return JSON.stringify(ast.literal)
   const id = ast.annotations?.identifier
   if (typeof id === 'string') return `a ${id}`
+  if (SchemaAST.isObjects(ast)) {
+    if (ast.indexSignatures.length > 0) {
+      return ast.indexSignatures
+        .map(sig => `Record<${describeAst(sig.parameter)}, ${describeAst(sig.type)}>`)
+        .join(' & ')
+    }
+    return `{ ${ast.propertySignatures.map(p => `${String(p.name)}: ${describeAst(p.type)}`).join(', ')} }`
+  }
+  if (SchemaAST.isArrays(ast)) {
+    if (ast.elements.length === 0 && ast.rest.length === 1) {
+      return `an array of ${describeAst(ast.rest[0]!)}`
+    }
+    return `[${[...ast.elements.map(describeAst), ...ast.rest.map(r => `...${describeAst(r)}[]`)].join(', ')}]`
+  }
+  if (SchemaAST.isDeclaration(ast)) {
+    const abs = absenceOf(ast)
+    if (abs.isOption) return `Option<${describeAst(abs.inner)}>`
+  }
   return ast._tag
 }
 
@@ -134,18 +156,71 @@ export const unsupportedSchema = (schema: Schema.Top, id: string, label: string)
   )
 }
 
-export const scalarArgument = (ast: SchemaAST.AST): boolean =>
+const flattenUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
+  SchemaAST.isUnion(ast) ? ast.types.flatMap(flattenUnion) : [ast]
+
+const scalarOnly = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isUnion(ast)
     ? ast.types.some(member => !SchemaAST.isNull(member)) &&
-      ast.types.every(member => SchemaAST.isNull(member) || scalarArgument(member))
+      ast.types.every(member => SchemaAST.isNull(member) || scalarOnly(member))
     : scalarKindOf(ast) !== undefined
 
-export const resultKind = (schema: Schema.Top, id: string): Node.ValueKind => {
-  const kind = scalarKindOf(storedSchema(schema, id, 'result'))
-  if (kind === undefined) {
-    return unsupportedSchema(schema, id, 'result')
+const isTaggedStruct = (ast: SchemaAST.Objects): boolean =>
+  ast.propertySignatures.some(
+    prop =>
+      prop.name === '_tag' &&
+      !SchemaAST.isOptional(prop.type) &&
+      SchemaAST.isLiteral(prop.type) &&
+      (typeof prop.type.literal === 'string' ||
+        typeof prop.type.literal === 'number' ||
+        typeof prop.type.literal === 'boolean'),
+  )
+
+const admittedField = (ast: SchemaAST.AST): boolean => {
+  const abs = absenceOf(ast)
+  if (abs.isNestedOption || abs.isNullableOption) return false
+  if (abs.isOption) return admittedField(abs.inner)
+  if (abs.mayBeAbsent && abs.inner !== ast) {
+    if (encodingName(ast) !== undefined) return false
+    return admittedField(abs.inner)
   }
-  return kind
+  if (encodingName(ast) !== undefined) return false
+  if (scalarOnly(ast) || recordAst(ast)) return true
+  if (SchemaAST.isArrays(ast)) {
+    return ast.elements.every(admittedField) && ast.rest.every(admittedField)
+  }
+  return false
+}
+
+const admittedStruct = (ast: SchemaAST.Objects): boolean =>
+  encodingName(ast) === undefined &&
+  ast.indexSignatures.length === 0 &&
+  ast.propertySignatures.every(prop => typeof prop.name === 'string' && admittedField(prop.type))
+
+const recordAst = (ast: SchemaAST.AST): boolean => {
+  if (SchemaAST.isObjects(ast)) return admittedStruct(ast)
+  if (SchemaAST.isUnion(ast)) {
+    const nonNull = flattenUnion(ast).filter(member => !SchemaAST.isNull(member))
+    if (nonNull.length === 0) return false
+    if (!nonNull.every(member => SchemaAST.isObjects(member) && admittedStruct(member))) {
+      return false
+    }
+    return (
+      nonNull.length === 1 ||
+      nonNull.every(member => SchemaAST.isObjects(member) && isTaggedStruct(member))
+    )
+  }
+  return false
+}
+
+export const scalarArgument = (ast: SchemaAST.AST): boolean => scalarOnly(ast) || recordAst(ast)
+
+export const resultKind = (schema: Schema.Top, id: string): Node.ForeignOp['returns'] => {
+  const ast = storedSchema(schema, id, 'result')
+  const kind = scalarKindOf(ast)
+  if (kind !== undefined) return kind
+  if (recordAst(ast)) return 'object'
+  return unsupportedSchema(schema, id, 'result')
 }
 
 const freezeClaimValue = <T>(value: T): T => {

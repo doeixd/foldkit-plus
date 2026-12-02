@@ -321,7 +321,7 @@ export interface ForeignOp {
   readonly id: string
   readonly version: number
   /** What a result that is neither null nor a refusal is. */
-  readonly returns: ValueKind
+  readonly returns: ValueKind | 'object'
   /** `strict`: a null argument gives null, and a refused one the refusal, before an implementation runs. */
   readonly nulls: 'strict' | 'own'
   /** Argument Schemas when declared through `Operation.define`. */

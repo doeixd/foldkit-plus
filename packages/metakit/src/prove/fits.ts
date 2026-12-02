@@ -340,7 +340,11 @@ const writtenKind = (node: Node.Node, shape: Shape): Option.Option<Node.ValueKin
           : Option.fromUndefinedOr(sortKinds[info.sort]),
       ),
     Call: ({ op, args }) =>
-      op.returns === 'operand' ? sameKind(args.map(read)) : Option.some(op.returns),
+      op.returns === 'operand'
+        ? sameKind(args.map(read))
+        : op.returns === 'object'
+          ? Option.none()
+          : Option.some(op.returns),
     If: ({ then, otherwise }) => sameKind([read(then), read(otherwise)]),
     Match: ({ cases, otherwise }) =>
       sameKind([

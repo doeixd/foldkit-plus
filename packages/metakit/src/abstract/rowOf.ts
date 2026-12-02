@@ -201,10 +201,11 @@ export const abstractOf = (
   ) {
     return monotoneForeignTerm(op, foreign, op.claims.monotone, op.checkArgs)
   }
-  const rows: Readonly<Record<Node.ValueKind, AbstractOp>> = {
+  const rows: Readonly<Record<Node.ForeignOp['returns'], AbstractOp>> = {
     number: foreignTerm,
     boolean: foreignPredicate,
     text: foreignValue,
+    object: foreignValue,
   }
   return rows[op.returns]
 }

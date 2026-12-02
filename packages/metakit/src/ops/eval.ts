@@ -10,6 +10,7 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
+import { isPlainObject } from '../plain.js'
 import { formatValue } from './format.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
@@ -92,14 +93,16 @@ export type { ForeignImplementation, ForeignImplementations } from '../node.js'
 
 const none: Node.ForeignImplementations = {}
 
-const kindOfValue = (value: unknown): Node.ValueKind | 'other' =>
+const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
   typeof value === 'number'
     ? 'number'
     : typeof value === 'boolean'
       ? 'boolean'
       : typeof value === 'string'
         ? 'text'
-        : 'other'
+        : isPlainObject(value)
+          ? 'object'
+          : 'other'
 
 /**
  * A foreign call over argument values: refused where no implementation of

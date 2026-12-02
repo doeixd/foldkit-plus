@@ -309,7 +309,7 @@ export const declare = <
 export interface OperationDescription {
   readonly id: string
   readonly version: number
-  readonly returns: Node.ValueKind
+  readonly returns: Node.ForeignOp['returns']
   readonly nulls: 'strict' | 'own'
   readonly args: ReadonlyArray<string>
   readonly result: string

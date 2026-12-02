@@ -433,7 +433,11 @@ export const callKind = (
   op: Node.AnyOp,
   operands: ReadonlyArray<Option.Option<Node.ValueKind>>,
 ): Option.Option<Node.ValueKind> =>
-  op.returns === 'operand' ? sameKind(operands) : Option.some(op.returns)
+  op.returns === 'operand'
+    ? sameKind(operands)
+    : op.returns === 'object'
+      ? Option.none()
+      : Option.some(op.returns)
 
 /** The kind of `node`'s value where it is neither null nor refused; none when unknown. */
 export const kindOf = (node: Node.Node): Option.Option<Node.ValueKind> => kindOfFrom(node, kindOf)
@@ -455,7 +459,9 @@ const kindOfFrom = (
     Opaque: () => Option.none(),
     Rows: ({ fold: { id: fold }, op }) => {
       if (fold === 'any' || fold === 'every') return Option.some('boolean' as const)
-      if (fold === 'reduce') return op === undefined ? Option.none() : Option.some(op.returns)
+      if (fold === 'reduce') {
+        return op === undefined || op.returns === 'object' ? Option.none() : Option.some(op.returns)
+      }
       // `min` and `max` of no element are null, which a kind does not rule out.
       return fold === 'count' || fold === 'sum' || fold === 'min' || fold === 'max'
         ? Option.some('number' as const)

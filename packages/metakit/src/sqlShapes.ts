@@ -354,7 +354,11 @@ export const operandKind = (node: Node.Node): OperandKind =>
     Lit: ({ value }) => ofValue(value),
     Path: ({ ast }) => Option.match(ast, { onNone: (): OperandKind => 'unknown', onSome: ofAst }),
     Call: ({ op, args }) =>
-      op.returns === 'operand' ? joinKinds(args.map(operandKind)) : op.returns,
+      op.returns === 'operand'
+        ? joinKinds(args.map(operandKind))
+        : op.returns === 'object'
+          ? 'unknown'
+          : op.returns,
     If: ({ then, otherwise }) => joinKinds([operandKind(then), operandKind(otherwise)]),
     Match: ({ cases, otherwise }) =>
       joinKinds([
@@ -368,7 +372,9 @@ export const operandKind = (node: Node.Node): OperandKind =>
       if (fold === 'min' || fold === 'max') {
         return Option.match(value, { onNone: (): OperandKind => 'unknown', onSome: operandKind })
       }
-      return fold === 'reduce' && op !== undefined ? op.returns : 'unknown'
+      return fold === 'reduce' && op !== undefined && op.returns !== 'object'
+        ? op.returns
+        : 'unknown'
     },
   })
 
