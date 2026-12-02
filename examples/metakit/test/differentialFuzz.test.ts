@@ -2,7 +2,7 @@
  * Bug-Hunting Sweep 3: Seeded 4-way differential fuzzer & edge-case torture suite.
  *
  * Generates 200 random expression trees (including nested `If`, `Match`, `Num`,
- * `Str`, `Time`, `Eq`, `Null`, and nested `Arr` folds) and asserts exact
+ * `Str`, `Time`, `Eq`, `Opt`, and nested `Arr` folds) and asserts exact
  * soundness across:
  *   1. `Expr.evalResult(expr, fullEnv)`
  *   2. `Expr.evalResult(Expr.residualize(expr, partialEnv), fullEnv)`
@@ -11,7 +11,7 @@
  */
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Str, Time, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Str, Time, Verdict } from '@doeixd/metakit'
 import { CalendarDay, Text } from '@doeixd/metakit/domain'
 import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
@@ -130,7 +130,7 @@ const buildRandomPredicates = (
             pick(next, [Expr.lit(-2), Expr.lit(0), Expr.lit(3), p.k]),
           )
         if (kind === 3) return Num.neg(genNum(depth - 1))
-        if (kind === 4) return Null.coalesce(genNum(depth - 1), genNum(depth - 1))
+        if (kind === 4) return Opt.getOrElse(genNum(depth - 1), genNum(depth - 1))
         if (kind === 5)
           return Num.div(
             genNum(depth - 1),
@@ -159,7 +159,7 @@ const buildRandomPredicates = (
         if (kind === 0) return Str.lowerAscii(genStr(depth - 1))
         if (kind === 1) return Str.upperAscii(genStr(depth - 1))
         if (kind === 2) return Str.trim(genStr(depth - 1))
-        return Null.coalesce(genStr(depth - 1), genStr(depth - 1))
+        return Opt.getOrElse(genStr(depth - 1), genStr(depth - 1))
       }
 
       const genBool = (depth: number): Expr.Expr<Env, boolean | null> => {
@@ -171,12 +171,12 @@ const buildRandomPredicates = (
           if (leaf === 3) return Ord.gte(genNum(1), genNum(1))
           if (leaf === 4) return Eq.is(row.tag, p.tag)
           if (leaf === 5) return Eq.equals(genNum(1), genNum(1))
-          if (leaf === 6) return Null.isNull(pick(next, [row.a, row.s, p.k, p.s]))
+          if (leaf === 6) return Opt.isNone(pick(next, [row.a, row.s, p.k, p.s]))
           if (leaf === 7)
             return Str.contains(genStr(1), pick(next, [Expr.lit('a'), Expr.lit(''), p.s]))
           if (leaf === 8) return Time.overlaps(row.d1, row.d2, p.d, Time.addDays(p.d, 10))
           if (leaf === 9) return Eq.among(row.tag, ['x', 'y', null])
-          return Expr.matchOrElse(row.tag, { x: true, y: false }, Null.isNull(row.a))
+          return Expr.matchOrElse(row.tag, { x: true, y: false }, Opt.isNone(row.a))
         }
         const kind = Math.floor(next() * 5)
         if (kind === 0) return Bool.and(genBool(depth - 1), genBool(depth - 1))
@@ -292,7 +292,7 @@ describe('Bug-Hunting Sweep 3: 200-tree 4-way differential fuzzer', () => {
     const rule = Expr.in({ c: Cat }, ({ c }) =>
       Arr.every(c.xs, x =>
         Arr.any(c.ys, y =>
-          Bool.and(Eq.is(x.id, y.id), Num.gte(Null.coalesce(x.v, 0), Num.add(y.min, c.threshold))),
+          Bool.and(Eq.is(x.id, y.id), Num.gte(Opt.getOrElse(x.v, 0), Num.add(y.min, c.threshold))),
         ),
       ),
     )

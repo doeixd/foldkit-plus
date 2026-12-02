@@ -10,7 +10,7 @@
  * 6. Security policy theorems (separation of duties + cross-tenant escalation counterexample)
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Path, Str, Time, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Path, Str, Time, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { CalendarDay, Money, Text } from '@doeixd/metakit/domain'
 import * as Machine from '@doeixd/metakit/machine'
@@ -162,7 +162,7 @@ describe('Bug-Hunting Sweep 7: Theorem Proving & Formal Verification', () => {
         await Effect.runPromise(
           Prove.invariant(
             DivPair,
-            Null.isNull(Num.div($.a, 0, { rounding: 'floor', onZero: 'null' })),
+            Opt.isNone(Num.div($.a, 0, { rounding: 'floor', onZero: 'null' })),
           ),
         ),
       ),

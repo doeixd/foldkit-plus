@@ -5,7 +5,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Domain, Id, OrderedEnum, Ordinal } from '@doeixd/metakit/domain'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
@@ -108,7 +108,7 @@ describe('Domain.Ordinal & OrderedEnum extensions', () => {
         await Effect.runPromise(
           Prove.invariant(
             Pair,
-            Expr.implies(Eq.isNot($.a, Stage.max), Null.isNotNull(Stage.next($.a))),
+            Expr.implies(Eq.isNot($.a, Stage.max), Opt.isSome(Stage.next($.a))),
           ),
         ),
       ),
@@ -120,7 +120,7 @@ describe('Domain.Ordinal & OrderedEnum extensions', () => {
       input: Schema.Struct({}),
       when: ({ state }) => Eq.isNot(state.stage, Stage.max),
       apply: ({ state }) => [
-        Transition.set(state.stage, Null.coalesce(Stage.next(state.stage), Stage.max)),
+        Transition.set(state.stage, Opt.getOrElse(Stage.next(state.stage), Stage.max)),
       ],
     })
     expect(Verdict.isTrue(await Effect.runPromise(Prove.transition(Doc, Advance)))).toBe(true)
@@ -131,7 +131,7 @@ describe('Domain.Ordinal & OrderedEnum extensions', () => {
             Pair,
             Expr.implies(
               Eq.isNot($.a, Stage.max),
-              Stage.gt(Null.coalesce(Stage.next($.a), Stage.max), $.a),
+              Stage.gt(Opt.getOrElse(Stage.next($.a), Stage.max), $.a),
             ),
           ),
         ),

@@ -6,7 +6,7 @@
  */
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Ord, Str, Time } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Ord, Str, Time } from '@doeixd/metakit'
 import { CalendarDay, Text } from '@doeixd/metakit/domain'
 import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
@@ -92,11 +92,11 @@ const predicates: ReadonlyArray<
   ],
   ['eq.in', Expr.in({ row: Row, p: Param }, ({ row }) => Eq.oneOf(row.s, ['Alpha', 'gamma']))],
   ['eq.among', Expr.in({ row: Row, p: Param }, ({ row }) => Eq.among(row.a, [10, null]))],
-  ['null.isNull (col)', Expr.in({ row: Row, p: Param }, ({ row }) => Null.isNull(row.a))],
-  ['null.isNull (param)', Expr.in({ row: Row, p: Param }, ({ p }) => Null.isNull(p.pNum))],
+  ['null.isNull (col)', Expr.in({ row: Row, p: Param }, ({ row }) => Opt.isNone(row.a))],
+  ['null.isNull (param)', Expr.in({ row: Row, p: Param }, ({ p }) => Opt.isNone(p.pNum))],
   [
     'null.coalesce (col, param)',
-    Expr.in({ row: Row, p: Param }, ({ row, p }) => Eq.is(Null.coalesce(row.a, p.pNum), 3)),
+    Expr.in({ row: Row, p: Param }, ({ row, p }) => Eq.is(Opt.getOrElse(row.a, p.pNum), 3)),
   ],
   [
     'ord.lt/lte/gt/gte',

@@ -11,7 +11,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Ord, Str, Time } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Ord, Str, Time } from '@doeixd/metakit'
 import { CalendarDay, Text } from '@doeixd/metakit/domain'
 import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
@@ -138,7 +138,7 @@ const cases: ReadonlyArray<readonly [string, Expr.Expr<{ readonly row: Row }, bo
   ['among empty', Expr.in({ row: Row }, ({ row }) => Eq.among(row.a, []))],
   [
     'isNull(coalesce(a, b))',
-    Expr.in({ row: Row }, ({ row }) => Null.isNull(Null.coalesce(row.a, row.b))),
+    Expr.in({ row: Row }, ({ row }) => Opt.isNone(Opt.getOrElse(row.a, row.b))),
   ],
   [
     'ord + bool + str.lt',

@@ -10,7 +10,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Aggregates from '@doeixd/metakit/aggregates'
 import * as AggregatesSql from '@doeixd/metakit/aggregates/sql'
@@ -39,7 +39,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
       Verdict.isTrue(
         Abstract.checkInvariant(
           Model,
-          Expr.implies(Null.isNotNull($.optInt), Num.gte($.optInt, 0)),
+          Expr.implies(Opt.isSome($.optInt), Num.gte($.optInt, 0)),
         ),
       ),
     ).toBe(true)
@@ -47,7 +47,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
       Verdict.isTrue(
         Abstract.checkInvariant(
           Model,
-          Expr.implies(Null.isNotNull($.optNullInt), Num.gte($.optNullInt, 10)),
+          Expr.implies(Opt.isSome($.optNullInt), Num.gte($.optNullInt, 10)),
         ),
       ),
     ).toBe(true)
@@ -55,14 +55,14 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
       Verdict.isTrue(
         Abstract.checkInvariant(
           Model,
-          Expr.implies(Null.isNotNull($.nestedNull), Num.lte($.nestedNull, 20)),
+          Expr.implies(Opt.isSome($.nestedNull), Num.lte($.nestedNull, 20)),
         ),
       ),
     ).toBe(true)
 
     // Tier 4 Z3 should prove guarded bounds and refute unguarded bounds (null counterexample!)
     const z3Opt = await Effect.runPromise(
-      Prove.invariant(Model, Expr.any(Null.isNull($.optInt), Num.lte($.optInt, 100))),
+      Prove.invariant(Model, Expr.any(Opt.isNone($.optInt), Num.lte($.optInt, 100))),
     )
     expect(Verdict.isTrue(z3Opt)).toBe(true)
 
@@ -70,7 +70,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
     expect(Verdict.isFalse(z3Unguarded)).toBe(true)
 
     const z3Nested = await Effect.runPromise(
-      Prove.invariant(Model, Expr.any(Null.isNull($.nestedNull), Num.gte($.nestedNull, 1))),
+      Prove.invariant(Model, Expr.any(Opt.isNone($.nestedNull), Num.gte($.nestedNull, 1))),
     )
     expect(Verdict.isTrue(z3Nested)).toBe(true)
 
@@ -89,7 +89,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
     type Entry = typeof Entry.Type
 
     const aggSum = Aggregates.sum(Entry, $ => $.amount)
-    const aggCount = Aggregates.count(Entry, $ => Bool.and($.active, Null.isNotNull($.amount)))
+    const aggCount = Aggregates.count(Entry, $ => Bool.and($.active, Opt.isSome($.amount)))
     const aggMin = Aggregates.min(Entry, $ => $.amount)
     const aggMax = Aggregates.max(Entry, $ => $.amount)
     const aggAny = Aggregates.any(Entry, $ => $.active)

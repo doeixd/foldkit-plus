@@ -8,7 +8,7 @@ import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
 import { boolean, integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { Option, Result, Schema } from 'effect'
-import { Eq, Expr, Null, Num, Path, Str, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Num, Opt, Path, Str, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Inspect from '@doeixd/metakit/inspect'
@@ -197,7 +197,7 @@ describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integratio
     const $ = Path.from(User)
     expect(
       Verdict.isTrue(
-        Abstract.checkInvariant(User, Expr.implies(Null.isNotNull($.score), Num.gte($.score, 0))),
+        Abstract.checkInvariant(User, Expr.implies(Opt.isSome($.score), Num.gte($.score, 0))),
       ),
     ).toBe(true)
     expect(Eq.is($.id, 'u1')).toBeDefined()

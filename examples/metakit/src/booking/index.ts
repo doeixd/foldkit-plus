@@ -9,7 +9,7 @@
  * - `queryReadiness` (`@doeixd/metakit/graph/readiness`)
  */
 import { Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Str, Time } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Str, Time } from '@doeixd/metakit'
 import { CalendarDay, Money } from '@doeixd/metakit/domain'
 import * as Policy from '@doeixd/metakit/policy'
 import * as Relation from '@doeixd/metakit/relation'
@@ -100,7 +100,7 @@ export const CancellationPolicy = Policy.make({
       anyRefund: Expr.all(isConfirmed, Num.gte(daysNotice, 1)),
       /** Deliberately unreachable tier: requires both >= 7 days notice and < 3 days notice. */
       impossibleTier: Expr.all(isConfirmed, Num.gte(daysNotice, 7), Num.lt(daysNotice, 3)),
-      hasPromo: Expr.all(isConfirmed, Null.isNotNull(row.promoCode)),
+      hasPromo: Expr.all(isConfirmed, Opt.isSome(row.promoCode)),
     }
   },
 })

@@ -4,7 +4,7 @@
  * `OrderedEnum`, `Time`, and `Money.mul`.
  */
 import { Effect, Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Path, Time, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Path, Time, Transition, Verdict } from '@doeixd/metakit'
 import { CalendarDay, Money, OrderedEnum } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
@@ -31,7 +31,7 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
         AttachChild: Transition.make({
           state: Parent,
           input: Schema.Struct({}),
-          when: ({ state }) => Null.isNull(state.child),
+          when: ({ state }) => Opt.isNone(state.child),
           apply: ({ state }) => [Transition.set(state.child, Expr.lit({ count: 0 }))],
         }),
       },

@@ -22,7 +22,7 @@
  *   (`Transition.opaque`).
  */
 import { Schema } from 'effect'
-import { Arr, Bool, Eq, Null, Str, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Opt, Str, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import type { MirrorRestored } from 'foldkit-mirror'
 import type { Url } from 'foldkit/url'
@@ -105,7 +105,7 @@ export const transitions = {
       Transition.set(state.editDraft, ''),
     ],
     emits: ({ state }) => [
-      Transition.emit('Focus', { id: state.editingId }, { when: Null.isNotNull(state.editingId) }),
+      Transition.emit('Focus', { id: state.editingId }, { when: Opt.isSome(state.editingId) }),
     ],
   }),
   EditingStarted: Transition.make({
@@ -115,7 +115,7 @@ export const transitions = {
       Transition.set(state.editingId, input.id),
       Transition.set(
         state.editDraft,
-        Null.coalesce(
+        Opt.getOrElse(
           Arr.find(
             state.todos,
             todo => Eq.is(todo.id, input.id),
@@ -178,7 +178,7 @@ export const transitions = {
   UndoRequested: Transition.make({
     state: Model,
     input: Message.UndoRequested,
-    when: ({ state }) => Null.isNotNull(state.undo),
+    when: ({ state }) => Opt.isSome(state.undo),
     apply: ({ state }) => [Transition.set(state.undo, null)],
     emits: ({ state }) => [
       Transition.emit('Restore', { todo: state.undo }),

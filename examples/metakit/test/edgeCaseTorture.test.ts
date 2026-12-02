@@ -9,7 +9,7 @@
  * - `Inspect.toJsonSchema` & `Expr.rulesOf` on `Schema.Option`, `Schema.optional(Schema.NullOr(...))`
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { Arr, Bool, Eq, Expr, Null, Num, Path, Str, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Num, Opt, Path, Str, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { Text } from '@doeixd/metakit/domain'
 import * as Inspect from '@doeixd/metakit/inspect'
@@ -24,7 +24,7 @@ describe('Bug-Hunting Sweep 4: Soundness & adversarial edge cases', () => {
       valueOf: Schema.optional(Schema.Int),
     })
     const rule = Expr.in({ row: Obj }, ({ row }) =>
-      Expr.all(Null.isNull(row.constructor), Null.isNull(row.toString), Null.isNull(row.valueOf)),
+      Expr.all(Opt.isNone(row.constructor), Opt.isNone(row.toString), Opt.isNone(row.valueOf)),
     )
     const empty = {} as typeof Obj.Type
     expect(Expr.holds(rule, { row: empty })).toBe(true)
@@ -96,7 +96,7 @@ describe('Bug-Hunting Sweep 4: Soundness & adversarial edge cases', () => {
 
     // Nested Arr.find inside Arr.keep
     const nonZeroGroups = Expr.in({ n: Nested }, ({ n }) =>
-      Arr.keep(n.groups, g => Null.isNotNull(Arr.find(g.scores, s => Num.gt(s, 0)))),
+      Arr.keep(n.groups, g => Opt.isSome(Arr.find(g.scores, s => Num.gt(s, 0)))),
     )
     const kept = Expr.eval(nonZeroGroups, {
       n: {
