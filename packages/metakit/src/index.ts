@@ -24,6 +24,7 @@ export * as Num from './ops/num.js'
 export * as Time from './ops/time.js'
 export * as Str from './ops/str.js'
 export * as Arr from './ops/arr.js'
+export * as For from './ops/for.js'
 export * as Sets from './ops/set.js'
 // The folds a `Rows` node holds (`Node.Fold`), each with its own reading, and
 // `folds`, each by id, for a reader that rebuilds a node from its id (a decoder).

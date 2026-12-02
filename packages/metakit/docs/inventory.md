@@ -38,6 +38,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/eq.ts` | kernel |
 | `ops/eval.ts` | kernel |
 | `ops/folds.ts` | kernel |
+| `ops/for.ts` | kernel |
 | `ops/format.ts` | kernel |
 | `ops/integerTerm.ts` | kernel |
 | `ops/judge.ts` | kernel |
@@ -89,7 +90,7 @@ Counted by lines holding `as never` or `as unknown as` under `packages/metakit/s
 
 ### Names exported by `.`
 
-- Namespaces `Arr`, `Bool`, `Eq`, `Expr`, `Node`, `Null`, `Num`, `Opt`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
+- Namespaces `Arr`, `Bool`, `Eq`, `Expr`, `For`, `Node`, `Null`, `Num`, `Opt`, `Ord`, `Path`, `Sets`, `Str`, `Time`, `Transition`, `Verdict`.
 - Types `CommuteCondition`, `Direction`, `Domain`, `EnvOf`, `Expression`, `FoldProperties`, `IdempotentCondition`, `NoSupplied`, `OpProperties`, `PathAccessor`, `SchemaOf`, `Side`, `TransitionDef`, `WayOfWriting`, `WriteProperties`.
 - Values `addWrites`, `combineWrites`, `foldProperties`, `foldPropertiesOf`, `opProperties`, `reduceProperties`, `setWrites`, `writeProperties`.
 - The ten folds a Rows node holds (the Node.Fold descriptor, row 30): `anyFold`, `everyFold`, `countFold`, `sumFold`, `minFold`, `maxFold`, `reduceFold`, `findFold`, `keepFold`, `patchFold`, and `folds`, the ten by id, for a reader that rebuilds a node from its id (the artifact decoder, conformance). Each holds its id and its own reading, so a page carries the folds it builds; they are exported here and not from the build entry, because the root entry already carries every fold's code through the Arr namespace.
