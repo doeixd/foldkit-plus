@@ -5,7 +5,7 @@
  * part over an index the list does not hold, as JavaScript's `at` and `with`
  * do: the read is null there, the write is refused.
  */
-import { Option, SchemaAST } from 'effect'
+import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { optionInner, readable, type Expr, type Read } from '../path.js'
 import {
@@ -218,16 +218,32 @@ const checkPosition = (list: Node.Node, index: unknown, name: string): void => {
  * index that is not a safe integer. `Arr.at(state.board, input.cell)`. Over a
  * tuple a literal index reads that position, typed as it is.
  */
-export const at = <
-  L extends ExprInput<never, ReadonlyArray<unknown> | null>,
-  I extends IndexFor<L>,
->(
-  list: L,
-  index: I,
-): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>> => {
-  checkPosition(toNode(list), index, 'Arr.at')
-  return call(atOp, [list, index])
-}
+export const at: {
+  <const I extends ExprInput<never, number | null>>(
+    index: I,
+  ): <L extends ExprInput<never, ReadonlyArray<unknown> | null>>(
+    list: L & (I extends IndexFor<L> ? unknown : never),
+  ) => Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>>
+  <
+    L extends ExprInput<never, ReadonlyArray<unknown> | null>,
+    I extends IndexFor<L>,
+  >(
+    list: L,
+    index: I,
+  ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>>
+} = Function.dual(
+  2,
+  <
+    L extends ExprInput<never, ReadonlyArray<unknown> | null>,
+    I extends IndexFor<L>,
+  >(
+    list: L,
+    index: I,
+  ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>> => {
+    checkPosition(toNode(list), index, 'Arr.at')
+    return call(atOp, [list, index])
+  },
+)
 
 /**
  * The call `arr.with(list, index, value)`, built by `name`. Throws where
@@ -257,13 +273,40 @@ export const withCall = (
  * not a safe integer; null where the list or the index is. Over a tuple the
  * value must fit every position the index may name.
  */
-export const withAt = <
-  L extends ExprInput<never, ReadonlyArray<unknown> | null>,
-  I extends IndexFor<L>,
-  V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>,
->(
-  list: L,
-  index: I,
-  value: V,
-): Expr<EnvOfInput<L> & EnvOfInput<I> & EnvOfInput<V>, Held<L> | NullOf<L> | NullOf<I>> =>
-  wrap(withCall(toNode(list), index, value, 'Arr.with'))
+export const withAt: {
+  <
+    const I extends ExprInput<never, number | null>,
+    const V extends ExprInput<never, unknown>,
+  >(
+    index: I,
+    value: V,
+  ): <L extends ExprInput<never, ReadonlyArray<unknown> | null>>(
+    list: L &
+      (I extends IndexFor<L>
+        ? V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>
+          ? unknown
+          : never
+        : never),
+  ) => Expr<EnvOfInput<L> & EnvOfInput<I> & EnvOfInput<V>, Held<L> | NullOf<L> | NullOf<I>>
+  <
+    L extends ExprInput<never, ReadonlyArray<unknown> | null>,
+    I extends IndexFor<L>,
+    V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>,
+  >(
+    list: L,
+    index: I,
+    value: V,
+  ): Expr<EnvOfInput<L> & EnvOfInput<I> & EnvOfInput<V>, Held<L> | NullOf<L> | NullOf<I>>
+} = Function.dual(
+  3,
+  <
+    L extends ExprInput<never, ReadonlyArray<unknown> | null>,
+    I extends IndexFor<L>,
+    V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>,
+  >(
+    list: L,
+    index: I,
+    value: V,
+  ): Expr<EnvOfInput<L> & EnvOfInput<I> & EnvOfInput<V>, Held<L> | NullOf<L> | NullOf<I>> =>
+    wrap(withCall(toNode(list), index, value, 'Arr.with')),
+)
