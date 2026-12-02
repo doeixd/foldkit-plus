@@ -17,6 +17,8 @@ import {
 } from './core.js'
 import { coalesce, isNull } from './null.js'
 
+export { coalesceOp, isNullOp } from './null.js'
+
 const nullLit: Node.Node = Node.Lit({ value: null })
 
 /** True when `value` is absent (`null`). Never null itself; a refusal propagates. */

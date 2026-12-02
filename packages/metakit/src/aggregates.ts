@@ -38,7 +38,7 @@ import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { evalNode } from './ops/eval.js'
 import { anyFold, countFold, everyFold, maxFold, minFold, sumFold } from './ops/folds.js'
 import * as Num from './ops/num.js'
-import * as Null from './ops/null.js'
+import * as Opt from './ops/opt.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
 import { foldProperties } from './properties.js'
@@ -285,10 +285,10 @@ const groupAggregate = <Row, A extends number>(
     },
     replaceTotal: (total, before, after) =>
       exactTotal(fold, [total, -valueOf(before), valueOf(after)]) as A,
-    symbolicInsertDelta: Null.coalesce(liftNumber('row'), missing),
+    symbolicInsertDelta: Opt.getOrElse(liftNumber('row'), missing),
     symbolicUpdateDelta: Num.sub(
-      Null.coalesce(liftNumber('after'), missing),
-      Null.coalesce(liftNumber('before'), missing),
+      Opt.getOrElse(liftNumber('after'), missing),
+      Opt.getOrElse(liftNumber('before'), missing),
     ),
   }
 }

@@ -17,7 +17,7 @@
  * - an insert is `set` of `present` to true, and a delete to false.
  */
 import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
-import { Bool, Eq, Expr, Node, Null, Num, Path, Transition } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Num, Opt, Path, Transition } from '@doeixd/metakit'
 import type { ExprContext } from './context.js'
 import { matchContext, viewerIdOf } from './context.js'
 import type { OneRelation } from './expr/operand.js'
@@ -193,7 +193,7 @@ const build = (write: AnyWrite): WriteTransition => {
     const before = rowOf(field)
     if (!holdsNull(field.schema as Schema.Top)) {
       return Node.If({
-        cond: Node.Call({ op: Null.isNullOp, args: [given] }),
+        cond: Node.Call({ op: Opt.isNullOp, args: [given] }),
         then: before,
         otherwise: given,
       })
@@ -242,7 +242,7 @@ const build = (write: AnyWrite): WriteTransition => {
         // An amount left out moves nothing.
         const amount = mayBeLeftOut(inputFields[key]!)
           ? Node.If({
-              cond: Node.Call({ op: Null.isNullOp, args: [given] }),
+              cond: Node.Call({ op: Opt.isNullOp, args: [given] }),
               then: Node.Lit({ value: 0 }),
               otherwise: given,
             })
