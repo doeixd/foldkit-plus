@@ -23,7 +23,7 @@ export default [
     name: "the prover gives up on a transition the checker refutes, where the checker's gap stands",
     edits: [
       {
-        file: '../src/prove/fits.ts',
+        file: '../src/prove/transition.ts',
         find: 'if (gap !== undefined && !Verdict.isFalse(tier3.verdict)) return synchronous(gap)',
         replace: 'if (gap !== undefined) return synchronous(gap)',
       },

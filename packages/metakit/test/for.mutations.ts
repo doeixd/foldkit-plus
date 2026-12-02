@@ -54,7 +54,7 @@ export default [
     edits: [
       {
         file: '../src/ops/for.ts',
-        find: '  if (members.length !== 1 || !SchemaAST.isObjects(members[0]!)) {',
+        find: '  if (!SchemaAST.isObjects(rawAst) || rawAst.indexSignatures.length > 0) {',
         replace: '  if (false) {',
       },
     ],

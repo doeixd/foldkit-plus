@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "  return Result.succeed([text('('), ...all, text(') IS TRUE')])",
-        replace: "  return Result.succeed([text('('), ...all, text(')')])",
+        find: "  return Result.succeed({ sql: [text('('), ...all, text(') IS TRUE')], omitted: unread })",
+        replace: "  return Result.succeed({ sql: [text('('), ...all, text(')')], omitted: unread })",
       },
     ],
     tests,

@@ -44,8 +44,9 @@ export default [
     edits: [
       {
         file: '../src/nodeOps.ts',
-        find: '  if (isPlainObject(value)) {\n    if (seen.has(value)) return value\n',
-        replace: '  if (false && isPlainObject(value)) {\n    if (seen.has(value)) return value\n',
+        find: '  if (isPlainObject(value)) {\n    seen.add(value)\n    let out: Record<string, unknown> | undefined\n',
+        replace:
+          '  if (false && isPlainObject(value)) {\n    seen.add(value)\n    let out: Record<string, unknown> | undefined\n',
       },
     ],
     tests: [test],
@@ -55,18 +56,19 @@ export default [
     edits: [
       {
         file: '../src/nodeOps.ts',
-        find: '  if (Array.isArray(value)) {\n    if (seen.has(value)) return value\n',
-        replace: '  if (false && Array.isArray(value)) {\n    if (seen.has(value)) return value\n',
+        find: '  if (Array.isArray(value)) {\n    seen.add(value)\n    let out: Array<unknown> | undefined\n',
+        replace:
+          '  if (false && Array.isArray(value)) {\n    seen.add(value)\n    let out: Array<unknown> | undefined\n',
       },
     ],
     tests: [test],
   },
   {
-    name: 'textIdentity does not release seen after visiting a plain object',
+    name: 'textIdentity does not release seen or memoize after visiting a plain object',
     edits: [
       {
         file: '../src/nodeOps.ts',
-        find: '    seen.delete(value)\n    return out ?? value\n  }\n  return value\n}\n',
+        find: '    seen.delete(value)\n    const result = out ?? value\n    memo.set(value, result)\n    return result\n  }\n  return value\n}\n',
         replace: '    return out ?? value\n  }\n  return value\n}\n',
       },
     ],

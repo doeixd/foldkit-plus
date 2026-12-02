@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: '  SchemaAST.isOptional(info.ast) && !flat(info.ast).some(SchemaAST.isUndefined)',
-        replace: '  false',
+        find: "if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()",
+        replace: 'if (true) return refuted()',
       },
     ],
     tests,

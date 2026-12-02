@@ -58,7 +58,7 @@ export default [
     edits: [
       {
         file: machine,
-        find: "Transition.emit('Focus', { id: state.editingId }, { when: Null.isNotNull(state.editingId) }),",
+        find: "Transition.emit('Focus', { id: state.editingId }, { when: Opt.isSome(state.editingId) }),",
         replace: '',
       },
     ],

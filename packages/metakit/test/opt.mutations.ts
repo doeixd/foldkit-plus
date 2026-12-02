@@ -47,7 +47,7 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '    return wrap(\n      Node.If({\n        cond: isSome(value).node,\n        then: toNode(f(present)),\n        otherwise: nullLit,\n      }),\n    )',
+        find: '    return wrap(\n      Node.If({\n        cond: isSome(present).node,\n        then: toNode(f(present)),\n        otherwise: nullLit,\n      }),\n    )',
         replace: '    return wrap(toNode(f(present)))',
       },
     ],
@@ -58,9 +58,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '        cond: isSome(value).node,\n        then: toNode(f(present)),\n        otherwise: nullLit,',
+        find: '        cond: isSome(present).node,\n        then: toNode(f(present)),\n        otherwise: nullLit,',
         replace:
-          '        cond: isSome(value).node,\n        then: nullLit,\n        otherwise: toNode(f(present)),',
+          '        cond: isSome(present).node,\n        then: nullLit,\n        otherwise: toNode(f(present)),',
       },
     ],
     tests,
@@ -70,9 +70,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '        cond: isSome(value).node,\n        then: toNode(branches.onSome(present)),\n        otherwise: toNode(branches.onNone()),',
+        find: '        cond: isSome(present).node,\n        then: toNode(branches.onSome(present)),\n        otherwise: toNode(branches.onNone()),',
         replace:
-          '        cond: isSome(value).node,\n        then: toNode(branches.onNone()),\n        otherwise: toNode(branches.onSome(present)),',
+          '        cond: isSome(present).node,\n        then: toNode(branches.onNone()),\n        otherwise: toNode(branches.onSome(present)),',
       },
     ],
     tests,
@@ -82,7 +82,7 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '      Node.If({\n        cond: isSome(value).node,\n        then: Node.If({\n          cond: toNode(predicate(present)),\n          then: valueNode,\n          otherwise: nullLit,\n        }),\n        otherwise: nullLit,\n      }),',
+        find: '      Node.If({\n        cond: isSome(present).node,\n        then: Node.If({\n          cond: toNode(predicate(present)),\n          then: valueNode,\n          otherwise: nullLit,\n        }),\n        otherwise: nullLit,\n      }),',
         replace:
           '      Node.If({\n        cond: toNode(predicate(present)),\n        then: valueNode,\n        otherwise: nullLit,\n      }),',
       },

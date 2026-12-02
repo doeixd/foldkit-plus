@@ -32,8 +32,16 @@ export default [
   {
     name: "reader agreement draws no day or month count at the calendar's ends",
     edits: [
-      { file: './support/generate.ts', find: 'pick([...days, 0, 31])', replace: 'pick([0, 31])' },
-      { file: './support/generate.ts', find: 'pick([...months, 0, 1])', replace: 'pick([0, 1])' },
+      {
+        file: './support/generate.ts',
+        find: '    ...days.map(day => ({ ...base, day })),',
+        replace: '    ...[].map(day => ({ ...base, day })),',
+      },
+      {
+        file: './support/generate.ts',
+        find: '    ...months.map(month => ({ ...base, months: month })),',
+        replace: '    ...[].map(month => ({ ...base, months: month })),',
+      },
     ],
     tests: [test('reader-agreement')],
   },

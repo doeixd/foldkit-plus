@@ -434,14 +434,14 @@ const options = [
     optionTests,
     'a path to an Option of a nullable value is made',
     '../src/path.ts',
-    'if (Option.exists(Option.flatMap(childAst, optionInner), admitsNull)) {',
+    'if (absence.isNullableOption) {',
     'if (false) {',
   ),
   mutation(
     optionTests,
     'the checker reads an Option field as the Option',
     '../src/abstract/fields.ts',
-    'if (Option.isSome(inner)) {\n    collectFields(',
+    'if (directOption) {\n    collectFields(',
     'if (false) {\n    collectFields(',
   ),
 ]

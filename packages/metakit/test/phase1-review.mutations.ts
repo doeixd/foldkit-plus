@@ -43,8 +43,8 @@ export default [
   mutation(
     'eq text equality leaves a lone surrogate as it is',
     '../src/nodeOps.ts',
-    "typeof value === 'string' ? wellFormed(value) : value",
-    'value',
+    "export const textIdentity = (value: unknown): unknown => {\n  if (typeof value === 'string') return wellFormed(value)",
+    "export const textIdentity = (value: unknown): unknown => {\n  if (typeof value === 'string') return value",
   ),
   mutation(
     'equal to NaN marks the term valued',

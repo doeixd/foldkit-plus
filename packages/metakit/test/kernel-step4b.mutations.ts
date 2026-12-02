@@ -92,13 +92,18 @@ export default [
     "  refuses: value => Node.refusedForEquality('eq.equals', value),\n",
     '',
   ),
-  mutation(
-    step,
-    'an equality takes NaN',
-    '../src/nodeOps.ts',
-    'return Number.isNaN(value) ? unordered(at) : undefined',
-    'return undefined',
-  ),
+  {
+    name: 'an equality takes NaN',
+    edits: [
+      {
+        file: '../src/nodeOps.ts',
+        find: "if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined",
+        replace: "if (typeof value === 'number') return undefined",
+        all: true,
+      },
+    ],
+    tests: step,
+  },
   mutation(
     step,
     'the checker takes a comparison of a number that may be NaN as not refused',
