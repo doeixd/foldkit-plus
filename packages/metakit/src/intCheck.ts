@@ -1,14 +1,8 @@
-import { Option, Schema, type SchemaAST } from 'effect'
-import { CheckMeaning, readCheck } from './build.js'
-import * as Node from './node.js'
+import type { SchemaAST } from 'effect'
 
-const SELF = Node.Path({ segments: [], ast: Option.none() })
-
+// Zero-value-import leaf: imported by `./aggregates`, which must stay under its
+// bundle ceiling without pulling in `effect/Schema` or `./build`.
 /** Whether `check` is Effect's `isInt`, or a group that holds it (`Schema.Int` is such a group). */
-export const isIntCheck = (check: SchemaAST.Check<unknown>): boolean => {
-  const meaning = readCheck(check, SELF, Schema.Number.ast)
-  return (
-    (CheckMeaning.$is('Kind')(meaning) && meaning.kind === 'int') ||
-    (check._tag === 'FilterGroup' && check.checks.some(isIntCheck))
-  )
-}
+export const isIntCheck = (check: SchemaAST.Check<unknown>): boolean =>
+  check.annotations?.representation?.id === 'effect/schema/isInt' ||
+  (check._tag === 'FilterGroup' && check.checks.some(isIntCheck))
