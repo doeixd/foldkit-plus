@@ -1,5 +1,5 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
-import { Data, type Option, type Schema } from 'effect'
+import { Data, Option, type Schema } from 'effect'
 import type { Node } from './nodeTree.js'
 import { isPlainObject } from './plain.js'
 import type { OpProperties } from './properties.js'
@@ -108,29 +108,44 @@ const REPLACEMENT = String.fromCharCode(0xfffd)
 /** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD. */
 export const wellFormed = (text: string): string => text.replace(LONE_SURROGATE, REPLACEMENT)
 
-const textIdentityInner = (value: unknown, seen: Set<object>): unknown => {
+const textIdentityInner = (
+  value: unknown,
+  seen: Set<object>,
+  memo: Map<object, unknown>,
+): unknown => {
   if (typeof value === 'string') return wellFormed(value)
   if (value === null || typeof value !== 'object') return value
+  if (memo.has(value)) return memo.get(value)
+  if (seen.has(value)) return value
+  if (Option.isOption(value)) {
+    if (Option.isNone(value)) return value
+    seen.add(value)
+    const next = textIdentityInner(value.value, seen, memo)
+    seen.delete(value)
+    const result = next === value.value ? value : Option.some(next)
+    memo.set(value, result)
+    return result
+  }
   if (Array.isArray(value)) {
-    if (seen.has(value)) return value
     seen.add(value)
     let out: Array<unknown> | undefined
     for (let i = 0; i < value.length; i++) {
       const item = value[i]
-      const next = textIdentityInner(item, seen)
+      const next = textIdentityInner(item, seen, memo)
       if (next !== item && out === undefined) out = value.slice()
       if (out !== undefined) out[i] = next
     }
     seen.delete(value)
-    return out ?? value
+    const result = out ?? value
+    memo.set(value, result)
+    return result
   }
   if (isPlainObject(value)) {
-    if (seen.has(value)) return value
     seen.add(value)
     let out: Record<string, unknown> | undefined
     for (const key of Object.keys(value)) {
       const item = value[key]
-      const next = textIdentityInner(item, seen)
+      const next = textIdentityInner(item, seen, memo)
       if (next !== item) {
         if (out === undefined) {
           out = (
@@ -154,7 +169,9 @@ const textIdentityInner = (value: unknown, seen: Set<object>): unknown => {
       }
     }
     seen.delete(value)
-    return out ?? value
+    const result = out ?? value
+    memo.set(value, result)
+    return result
   }
   return value
 }
@@ -162,13 +179,14 @@ const textIdentityInner = (value: unknown, seen: Set<object>): unknown => {
 /**
  * A value as every reader compares it: text as a database holds it
  * (`wellFormed`), so `'\uD800'` and `'\uFFFD'` are one text to equality, a
- * `Match`, the checker and the solver alike; arrays and plain objects are
- * normalized recursively, returning the input unchanged when nothing differs.
+ * `Match`, the checker and the solver alike; arrays, `Option.some` values and
+ * plain objects are normalized recursively, returning the input unchanged when
+ * nothing differs.
  */
 export const textIdentity = (value: unknown): unknown => {
   if (typeof value === 'string') return wellFormed(value)
   if (value === null || typeof value !== 'object') return value
-  return textIdentityInner(value, new Set())
+  return textIdentityInner(value, new Set(), new Map())
 }
 
 /** Whether one of `values` (or a nested array candidate) is text holding a NUL character. */
@@ -197,6 +215,11 @@ const refusedForEqualityInner = (
   if (typeof value === 'string') return value.includes('\u0000') ? unportable(at) : undefined
   if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined
   if (value === null || typeof value !== 'object') return undefined
+  if (Option.isOption(value)) {
+    if (Option.isNone(value) || seen.has(value)) return undefined
+    seen.add(value)
+    return refusedForEqualityInner(at, value.value, seen)
+  }
   if (Array.isArray(value)) {
     if (seen.has(value)) return undefined
     seen.add(value)

@@ -127,9 +127,9 @@ export function compose<Outer, Mid, Inner>(
   )
 }
 
-/** True for a path whose Schema declares it an `Option` (`Schema.Option`, `Schema.OptionFromNullOr`). */
+/** True for a path whose Schema declares it an `Option` (`Schema.Option`, `Schema.OptionFromNullOr`, including optional/nullable wrappers). */
 const optionPath = <Env, A>(path: Path<Env, A>): boolean =>
-  Option.exists(path.ast, ast => Option.isSome(optionInner(ast)))
+  Option.exists(path.ast, ast => absenceOf(ast).isOption)
 
 /**
  * Read the value at `path` from `env`, or `Option.none()` if any segment is

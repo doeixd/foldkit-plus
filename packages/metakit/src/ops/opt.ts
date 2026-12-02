@@ -58,9 +58,9 @@ export const getOrElse: {
 
 /** Apply `f` to `value` when present; otherwise `null`. `f` receives a non-null `Expr`. */
 export const map: {
-  <Env, A, R extends ExprInput<never, unknown>>(
-    f: (value: Expr<Env, NonNullable<A>>) => R,
-  ): (value: Expr<Env, A>) => Expr<Env & EnvOfInput<R>, ValueOfInput<R> | null>
+  <Env, A extends {}, R extends ExprInput<never, unknown>>(
+    f: (value: Expr<Env, A>) => R,
+  ): (value: Expr<Env, A | null>) => Expr<Env & EnvOfInput<R>, ValueOfInput<R> | null>
   <I extends ExprInput<never, unknown>, R extends ExprInput<never, unknown>>(
     value: I,
     f: (value: Expr<EnvOfInput<I>, NonNullable<ValueOfInput<I>>>) => R,
@@ -74,7 +74,7 @@ export const map: {
     const present = wrap<EnvOfInput<I>, NonNullable<ValueOfInput<I>>>(toNode(value))
     return wrap(
       Node.If({
-        cond: isSome(value).node,
+        cond: isSome(present).node,
         then: toNode(f(present)),
         otherwise: nullLit,
       }),
@@ -86,14 +86,14 @@ export const map: {
 export const match: {
   <
     Env,
-    A,
+    A extends {},
     N extends ExprInput<never, unknown>,
     S extends ExprInput<never, unknown>,
   >(branches: {
     readonly onNone: () => N
-    readonly onSome: (value: Expr<Env, NonNullable<A>>) => S
+    readonly onSome: (value: Expr<Env, A>) => S
   }): (
-    value: Expr<Env, A>,
+    value: Expr<Env, A | null>,
   ) => Expr<Env & EnvOfInput<N> & EnvOfInput<S>, ValueOfInput<N> | ValueOfInput<S>>
   <
     I extends ExprInput<never, unknown>,
@@ -122,7 +122,7 @@ export const match: {
     const present = wrap<EnvOfInput<I>, NonNullable<ValueOfInput<I>>>(toNode(value))
     return wrap(
       Node.If({
-        cond: isSome(value).node,
+        cond: isSome(present).node,
         then: toNode(branches.onSome(present)),
         otherwise: toNode(branches.onNone()),
       }),
@@ -132,9 +132,9 @@ export const match: {
 
 /** Keep `value` when present and `predicate` holds (true); otherwise `null`. */
 export const filter: {
-  <Env, A, P extends ExprInput<never, boolean | null>>(
-    predicate: (value: Expr<Env, NonNullable<A>>) => P,
-  ): (value: Expr<Env, A>) => Expr<Env & EnvOfInput<P>, NonNullable<A> | null>
+  <Env, A extends {}, P extends ExprInput<never, boolean | null>>(
+    predicate: (value: Expr<Env, A>) => P,
+  ): (value: Expr<Env, A | null>) => Expr<Env & EnvOfInput<P>, A | null>
   <I extends ExprInput<never, unknown>, P extends ExprInput<never, boolean | null>>(
     value: I,
     predicate: (value: Expr<EnvOfInput<I>, NonNullable<ValueOfInput<I>>>) => P,
@@ -149,7 +149,7 @@ export const filter: {
     const present = wrap<EnvOfInput<I>, NonNullable<ValueOfInput<I>>>(valueNode)
     return wrap(
       Node.If({
-        cond: isSome(value).node,
+        cond: isSome(present).node,
         then: Node.If({
           cond: toNode(predicate(present)),
           then: valueNode,

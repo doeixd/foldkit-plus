@@ -180,6 +180,33 @@ describe('absenceOf', () => {
     expect(info.nullWrite).toBe('fits')
     expect(SchemaAST.isNull(info.inner)).toBe(true)
   })
+
+  it('unwraps Schema.suspend around Option and inside Option', () => {
+    const suspendedOption = Schema.suspend(() => Schema.Option(Schema.Int))
+    const optInfo = absenceOf(suspendedOption.ast)
+    expect(optInfo.mayBeAbsent).toBe(true)
+    expect(optInfo.isOption).toBe(true)
+    expect(optInfo.forms).toEqual({ null: false, undefined: false, omitted: false, none: true })
+    expect(optInfo.nullWrite).toBe('fits')
+    expect(SchemaAST.isNumber(optInfo.inner)).toBe(true)
+
+    const optionOfSuspendedNullOr = Schema.Option(
+      Schema.suspend(() => Schema.NullOr(Schema.Int)),
+    )
+    const nullInfo = absenceOf(optionOfSuspendedNullOr.ast)
+    expect(nullInfo.mayBeAbsent).toBe(true)
+    expect(nullInfo.isOption).toBe(true)
+    expect(nullInfo.isNullableOption).toBe(true)
+    expect(SchemaAST.isNumber(nullInfo.inner)).toBe(true)
+  })
+
+  it('detects Union members containing Option', () => {
+    const unionSchema = Schema.Union([Schema.Option(Schema.Int), Schema.String])
+    const info = absenceOf(unionSchema.ast)
+    expect(info.mayBeAbsent).toBe(true)
+    expect(info.forms.none).toBe(true)
+    expect(info.isOption).toBe(false)
+  })
 })
 
 describe('optionInner', () => {
@@ -234,5 +261,19 @@ describe('Path.forSchema Option refusals', () => {
       deep: Schema.optionalKey(Schema.Option(Schema.Option(Schema.Int))),
     })
     expect(() => Path.forSchema(S).deep).toThrow(/"deep".*nested Option/i)
+  })
+
+  it('wraps Path.set values in Option on Schema.optional(Schema.Option(Schema.Int))', () => {
+    const S = Schema.Struct({
+      opt: Schema.optional(Schema.Option(Schema.Int)),
+    })
+    const $ = Path.forSchema(S)
+    const setSome = Path.set($.opt, {}, 42)
+    expect(setSome).toEqual({ opt: Option.some(42) })
+    expect(Schema.is(S)(setSome)).toBe(true)
+
+    const setNone = Path.set($.opt, { opt: Option.some(42) }, null)
+    expect(setNone).toEqual({ opt: Option.none() })
+    expect(Schema.is(S)(setNone)).toBe(true)
   })
 })

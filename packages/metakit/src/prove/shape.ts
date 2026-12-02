@@ -60,6 +60,8 @@ export interface PathInfo {
 export interface BoundedList {
   readonly min: number
   readonly max: number
+  /** Position-absence flags for optional positions (`min <= index < max`): true iff `count <= index`. */
+  readonly positionFlags: ReadonlyArray<readonly [index: number, flag: string]>
 }
 
 export interface ListElement {
@@ -113,12 +115,23 @@ const lengthChecks = (
  * most `MAX_POSITIONS`: a tuple's is its positions, a rest's its checks'. A
  * list with elements after its rest is not read.
  */
-const listBounds = (list: SchemaAST.Arrays): Option.Option<BoundedList> => {
+const listBounds = (
+  list: SchemaAST.Arrays,
+  segments: ReadonlyArray<string>,
+  trackPositions: boolean,
+): Option.Option<BoundedList> => {
   if (list.rest.length > 1) return Option.none()
   const required = list.elements.filter(element => !SchemaAST.isOptional(element)).length
   const into = { min: required, max: list.rest.length === 0 ? list.elements.length : Infinity }
   lengthChecks(list.checks ?? [], into)
-  return into.max <= MAX_POSITIONS ? Option.some(into) : Option.none()
+  if (into.max > MAX_POSITIONS) return Option.none()
+  const positionFlags: Array<readonly [index: number, flag: string]> = []
+  if (trackPositions) {
+    for (let index = into.min; index < into.max; index++) {
+      positionFlags.push([index, `pos:${Path.format(positionSegments(segments, index))}`])
+    }
+  }
+  return Option.some({ ...into, positionFlags })
 }
 
 export type NullWrite = 'fits' | 'whereAbsent' | 'refused'
@@ -364,17 +377,26 @@ const readShape = (
   }
   if (SchemaAST.isArrays(inner)) {
     // A list inside a bounded list's element is not unrolled again: positions would multiply.
-    const bounds = element === undefined ? listBounds(inner) : Option.none()
+    const setReading = setReadingOf(inner)
+    // Scalar `Schema.Array`s use `setElement` (which `lowerOpsSets.agree` checks via flag count)
+    // and expose no direct tuple-index paths; track position flags for tuples and non-set lists.
+    const trackPositions = setReading.setElement === undefined
+    const bounds =
+      element === undefined ? listBounds(inner, segments, trackPositions) : Option.none()
     info('other', {
-      ...setReadingOf(inner),
+      ...setReading,
       ...Option.match(bounds, { onNone: () => ({}), onSome: positions => ({ positions }) }),
     })
     if (Option.isSome(bounds)) {
       for (let index = 0; index < bounds.value.max; index++) {
+        const posFlag =
+          trackPositions && index >= bounds.value.min
+            ? `pos:${Path.format(positionSegments(segments, index))}`
+            : undefined
         readShape(
           inner.elements[index] ?? inner.rest[0]!,
           positionSegments(segments, index),
-          flags,
+          posFlag === undefined ? flags : [...flags, posFlag],
           false,
           shape,
           { list: name, index },

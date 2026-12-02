@@ -1,4 +1,4 @@
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Path } from '../src/index.js'
 import * as Node from '../src/node.js'
@@ -48,6 +48,8 @@ describe('record equality refusal and normalization', () => {
           [nanArr, nanArr],
           [[{ x: Number.NaN }], [{ x: 1 }]],
           [{ items: [1, Number.NaN] }, { items: [1, 2] }],
+          [{ x: Option.some(Number.NaN) }, { x: Option.some(Number.NaN) }],
+          [{ x: Option.some(Number.NaN) }, { x: Option.some(1) }],
         ]
         for (const [left, right] of cases) {
           expectRefusal(Expr.evalResult(expr, { left, right }), 'non-finite')
@@ -68,6 +70,8 @@ describe('record equality refusal and normalization', () => {
           [nulArr, nulArr],
           [[{ s: 'a\u0000' }], [{ s: 'a' }]],
           [{ items: ['ok', 'a\u0000'] }, { items: ['ok', 'a'] }],
+          [{ x: Option.some('a\u0000b') }, { x: Option.some('a\u0000b') }],
+          [{ x: Option.some('a\u0000b') }, { x: Option.some('ab') }],
         ]
         for (const [left, right] of cases) {
           expectRefusal(Expr.evalResult(expr, { left, right }), 'unportable')
@@ -80,6 +84,7 @@ describe('record equality refusal and normalization', () => {
           [{ inner: { s: '\uD800' } }, { inner: { s: '\uFFFD' } }],
           [[{ s: '\uD800' }], [{ s: '\uFFFD' }]],
           [{ items: ['\uD800', 'ok'] }, { items: ['\uFFFD', 'ok'] }],
+          [{ x: Option.some('\uD800') }, { x: Option.some('\uFFFD') }],
         ]
         for (const [left, right] of cases) {
           expectValue(Expr.evalResult(expr, { left, right }), true)
@@ -182,6 +187,20 @@ describe('record equality refusal and normalization', () => {
       arrCycle.push(arrCycle)
       const outArr = Node.textIdentity(arrCycle) as Array<unknown>
       expect(outArr[0]).toBe('\uFFFD')
+    })
+
+    it('memoizes deep shared DAGs in linear time', () => {
+      let node: Record<string, unknown> = { s: '\uD800' }
+      for (let i = 0; i < 40; i++) {
+        node = { left: node, right: node }
+      }
+      const out = Node.textIdentity(node) as Record<string, unknown>
+      expect(out.left).toBe(out.right)
+      let leaf = out
+      for (let i = 0; i < 40; i++) {
+        leaf = leaf.left as Record<string, unknown>
+      }
+      expect(leaf.s).toBe('\uFFFD')
     })
   })
 })

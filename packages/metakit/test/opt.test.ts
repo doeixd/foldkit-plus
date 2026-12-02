@@ -5,8 +5,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, test } from 'vitest'
-import { Bool, Eq, Expr, Num, Ord, Path, Str } from '@doeixd/metakit'
-import * as Opt from '../src/ops/opt.js'
+import { Bool, Eq, Expr, Num, Opt, Ord, Path, Str } from '@doeixd/metakit'
 
 const Row = Schema.Struct({
   n: Schema.NullOr(Schema.Int),

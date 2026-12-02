@@ -4,8 +4,7 @@
  */
 import { Schema } from 'effect'
 import { expectTypeOf } from 'vitest'
-import { Bool, Eq, Expr, Num, Ord, Path, Str } from '@doeixd/metakit'
-import * as Opt from '../src/ops/opt.js'
+import { Bool, Eq, Expr, Num, Opt, Ord, Path, Str } from '@doeixd/metakit'
 
 const State = Schema.Struct({
   nullableNum: Schema.NullOr(Schema.Int),
@@ -126,6 +125,28 @@ const pipeline = $.optNum.pipe(
   Opt.getOrElse(0),
 )
 expectTypeOf(pipeline).toEqualTypeOf<Expr.Expr<State, number>>()
+
+// Standalone data-last helpers infer outside .pipe(...)
+const standaloneMap = Opt.map((v: Expr.Expr<State, number>) => Num.add(v, 1))
+expectTypeOf(standaloneMap).toEqualTypeOf<
+  (value: Expr.Expr<State, number | null>) => Expr.Expr<State, number | null>
+>()
+expectTypeOf(standaloneMap($.nullableNum)).toEqualTypeOf<Expr.Expr<State, number | null>>()
+
+const standaloneMatch = Opt.match({
+  onNone: () => 'missing',
+  onSome: (v: Expr.Expr<State, number>) => Eq.is(v, 0),
+})
+expectTypeOf(standaloneMatch).toEqualTypeOf<
+  (value: Expr.Expr<State, number | null>) => Expr.Expr<State, string | boolean>
+>()
+expectTypeOf(standaloneMatch($.optNum)).toEqualTypeOf<Expr.Expr<State, string | boolean>>()
+
+const standaloneFilter = Opt.filter((v: Expr.Expr<State, number>) => Ord.gt(v, 0))
+expectTypeOf(standaloneFilter).toEqualTypeOf<
+  (value: Expr.Expr<State, number | null>) => Expr.Expr<State, number | null>
+>()
+expectTypeOf(standaloneFilter($.nullableNum)).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 // Negative tests (each on its own line)
 

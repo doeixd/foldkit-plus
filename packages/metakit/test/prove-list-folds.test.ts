@@ -7,7 +7,7 @@
  */
 import { Effect, Layer, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 
 const run = Effect.runPromise
@@ -250,6 +250,16 @@ describe('a tuple', () => {
       ),
     ).toBe(true)
     expect(t.slice(1).every(x => x <= 10)).toBe(true)
+  }, 30_000)
+
+  it('refutes non-nullability of an optional tuple element with a shorter tuple', async () => {
+    const OptionalPair = Schema.Struct({
+      t: Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.Int)]),
+    })
+    const opt = Path.forSchema(OptionalPair)
+    const verdict = await run(Prove.invariant(OptionalPair, Bool.not(Null.isNull(opt.t[1]))))
+    const t = witnessList(verdict, OptionalPair, 't')
+    expect(t).toHaveLength(1)
   }, 30_000)
 })
 

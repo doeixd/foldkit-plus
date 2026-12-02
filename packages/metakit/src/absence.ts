@@ -32,25 +32,66 @@ export interface AbsenceInfo {
   readonly nullWrite: NullWritePolicy
 }
 
+const unwrapSuspend = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): readonly [SchemaAST.AST, ReadonlySet<SchemaAST.AST>] => {
+  let current = ast
+  let nextSeen = seen
+  while (SchemaAST.isSuspend(current)) {
+    if (nextSeen.has(current)) return [current, nextSeen]
+    if (nextSeen === seen) nextSeen = new Set(seen)
+    ;(nextSeen as Set<SchemaAST.AST>).add(current)
+    current = current.thunk()
+  }
+  return [current, nextSeen]
+}
+
 /** The value's Schema, where `ast` declares an Effect `Option` (`Schema.Option`, `Schema.OptionFromNullOr`). */
-export const optionInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
-  SchemaAST.isDeclaration(ast) &&
-  Predicate.isObject(ast.annotations?.representation) &&
-  ast.annotations.representation['id'] === 'effect/schema/Option' &&
-  ast.typeParameters.length === 1
-    ? Option.some(ast.typeParameters[0]!)
+export const optionInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+  const [current] = unwrapSuspend(ast)
+  return SchemaAST.isDeclaration(current) &&
+    Predicate.isObject(current.annotations?.representation) &&
+    current.annotations.representation['id'] === 'effect/schema/Option' &&
+    current.typeParameters.length === 1
+    ? Option.some(current.typeParameters[0]!)
     : Option.none()
+}
 
-const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
-  SchemaAST.isUnion(ast) ? ast.types.flatMap(flatUnion) : [ast]
+const flatUnion = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): ReadonlyArray<SchemaAST.AST> => {
+  const [current, nextSeen] = unwrapSuspend(ast, seen)
+  return SchemaAST.isUnion(current)
+    ? current.types.flatMap(member => flatUnion(member, nextSeen))
+    : [current]
+}
 
-const admitsNullOrUndefined = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNull(ast) ||
-  SchemaAST.isUndefined(ast) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(admitsNullOrUndefined))
+const admitsNullOrUndefined = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): boolean => {
+  const [current, nextSeen] = unwrapSuspend(ast, seen)
+  return (
+    SchemaAST.isNull(current) ||
+    SchemaAST.isUndefined(current) ||
+    (SchemaAST.isUnion(current) &&
+      current.types.some(member => admitsNullOrUndefined(member, nextSeen)))
+  )
+}
 
-const containsOption = (ast: SchemaAST.AST): boolean =>
-  Option.isSome(optionInner(ast)) || (SchemaAST.isUnion(ast) && ast.types.some(containsOption))
+const containsOption = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): boolean => {
+  const [current, nextSeen] = unwrapSuspend(ast, seen)
+  return (
+    Option.isSome(optionInner(current)) ||
+    (SchemaAST.isUnion(current) &&
+      current.types.some(member => containsOption(member, nextSeen)))
+  )
+}
 
 const stripNullish = (ast: SchemaAST.AST): SchemaAST.AST => {
   const members = flatUnion(ast)
@@ -90,7 +131,7 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
     null: admitsNull,
     undefined: admitsUndefined,
     omitted,
-    none: isOption,
+    none: isOption || containsOption(current),
   }
   const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none
   const nullWrite: NullWritePolicy =

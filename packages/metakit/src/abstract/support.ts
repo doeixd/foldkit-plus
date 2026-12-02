@@ -22,7 +22,10 @@ export const withinTime = <A>(ms: number, run: () => A): Option.Option<A> => {
   try {
     return Option.some(run())
   } catch (error) {
-    if (error instanceof OutOfTime) return Option.none()
+    if (error instanceof OutOfTime) {
+      if (Date.now() > outer) throw error
+      return Option.none()
+    }
     throw error
   } finally {
     deadline = outer

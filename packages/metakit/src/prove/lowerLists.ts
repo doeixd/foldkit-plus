@@ -13,12 +13,16 @@ export const countOf = (ctx: LowerCtx, info: PathInfo): ZArith =>
  * within its bounds, where the list holds a value.
  */
 export const boundCounts = (ctx: LowerCtx): void => {
-  const { z3, solver, shape, anyOf } = ctx
+  const { z3, solver, shape, anyOf, flagVar } = ctx
   for (const info of shape.paths.values()) {
     if (info.positions === undefined) continue
     const count = countOf(ctx, info)
     const within = z3.And(count.ge(info.positions.min), count.le(info.positions.max))
-    solver.add(info.flags.length === 0 ? within : z3.Or(anyOf(info.flags), within))
+    const pos = info.positions.positionFlags.map(([index, flag]) =>
+      flagVar(flag).eq(count.le(index)),
+    )
+    const all = pos.length === 0 ? within : z3.And(within, ...pos)
+    solver.add(info.flags.length === 0 ? all : z3.Or(anyOf(info.flags), all))
   }
 }
 
