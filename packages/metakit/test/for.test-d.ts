@@ -118,5 +118,14 @@ describe('For type inference', () => {
 
     // @ts-expect-error For.fields requires a struct path, not a scalar
     For.fields(state.limit)
+
+    const recPath = Path.from(Schema.Record(Schema.String, Schema.Int))
+    // @ts-expect-error For.fields rejects Schema.Record with index signature
+    For.fields(recPath)
+
+    const FlagState = Schema.Struct({ flag: Schema.Boolean })
+    const flagState = Path.from(FlagState)
+    const mixed = For.every([0, 1] as const, ({ each }) => (each === 0 ? flagState.flag : true))
+    expectTypeOf(mixed).toEqualTypeOf<Expr.Expr<{ readonly flag: boolean }, boolean>>()
   })
 })

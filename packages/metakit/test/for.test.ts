@@ -324,7 +324,7 @@ describe('For compile-time iteration', () => {
       ).toBe(true)
     })
 
-    it('throws in For.fields when given a non-struct path', () => {
+    it('throws in For.fields when given a non-struct, Record, or nullable struct path', () => {
       const Scalar = Schema.Struct({ n: Schema.Int })
       const s = Path.from(Scalar)
       expect(() =>
@@ -334,6 +334,30 @@ describe('For compile-time iteration', () => {
 
       const untyped = Path.of<{ readonly a: number }>()
       expect(() => For.fields(untyped)).toThrow(/Schema\.Struct/)
+
+      const RecPath = Path.from(Schema.Record(Schema.String, Schema.Int))
+      expect(() =>
+        // @ts-expect-error testing runtime refusal of Schema.Record
+        For.fields(RecPath),
+      ).toThrow(/Schema\.Struct/)
+
+      const Nullable = Path.from(Schema.Struct({ inner: Schema.NullOr(Schema.Struct({ a: Schema.Int })) }))
+      expect(() =>
+        // @ts-expect-error testing runtime refusal of nullable struct path
+        For.fields(Nullable.inner),
+      ).toThrow(/Schema\.Struct/)
+    })
+
+    it('1-element For preserves inner For origin without creating a WeakMap cycle', () => {
+      const state = Path.from(Game)
+      const inner = For.every([0, 1] as const, ({ each }) => Eq.is(Arr.at(state.board, each), 'X'))
+      const outer = For.any([0] as const, () => inner)
+      expect(outer.node).not.toBe(inner.node)
+      expect(Node.key(outer.node)).toBe(Node.key(inner.node))
+      const innerOrigin = For.originOf(inner.node)
+      const outerOrigin = For.originOf(outer.node)
+      expect(Option.isSome(innerOrigin) && innerOrigin.value.combination).toBe('every')
+      expect(Option.isSome(outerOrigin) && outerOrigin.value.combination).toBe('any')
     })
   })
 })

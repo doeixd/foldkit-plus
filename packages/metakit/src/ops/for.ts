@@ -22,6 +22,7 @@ import {
   type EnvOfInput,
   type ExprInput,
   type NullOf,
+  type UnionToIntersection,
   type ValueOfInput,
 } from './core.js'
 import { present } from './kind.js'
@@ -182,14 +183,20 @@ export type ForEnv<S> = S extends ForRange<number, number>
       ? Env
       : unknown
 
-/** Constrain `For.fields` to paths whose value is a non-array struct object. */
+/** Constrain `For.fields` to paths whose value is a non-array, non-index-signature struct. */
 type StructPath<P> = P extends Path.Path<infer Env, infer A>
   ? [A] extends [ReadonlyArray<unknown>]
     ? never
     : [A] extends [Readonly<Record<string, unknown>>]
-      ? Path.Path<Env, A>
+      ? string extends keyof A
+        ? never
+        : Path.Path<Env, A>
       : never
   : never
+
+/** Intersect all required environments when a `For` body returns a union of `Expr`s or literals. */
+type InputEnv<R> = R extends Expr<infer Env, unknown> ? Env : never
+type BodyEnv<R> = [InputEnv<R>] extends [never] ? unknown : UnionToIntersection<InputEnv<R>>
 
 const isForRange = (value: unknown): value is ForRange<number, number> =>
   typeof value === 'object' && value !== null && ForRangeTypeId in value
@@ -235,18 +242,19 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
 ): P extends Path.Path<infer Env, infer A extends Readonly<Record<string, unknown>>>
   ? ForFields<Env, A>
   : never => {
-  if (!Path.isPath(recordPath) || Option.isNone(recordPath.ast)) {
+  const path: Path.Path<never, Readonly<Record<string, unknown>>> = recordPath
+  if (!Path.isPath(path) || Option.isNone(path.ast)) {
     throw new Error(
       '[metakit] For.fields: expected a Path whose Schema is a Schema.Struct; got a value with no struct Schema',
     )
   }
-  const members = present(recordPath.ast.value)
-  if (members.length !== 1 || !SchemaAST.isObjects(members[0]!)) {
+  const rawAst = path.ast.value
+  if (!SchemaAST.isObjects(rawAst) || rawAst.indexSignatures.length > 0) {
     throw new Error(
-      `[metakit] For.fields: "${Path.format(recordPath.segments)}" is not a Schema.Struct`,
+      `[metakit] For.fields: "${Path.format(path.segments)}" is not a Schema.Struct`,
     )
   }
-  const structAst = members[0]!
+  const structAst = rawAst
   const entries: Array<{
     readonly name: string
     readonly each: Path.PathAccessor<never, unknown>
@@ -254,7 +262,7 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   for (const prop of structAst.propertySignatures) {
     if (typeof prop.name !== 'string') continue
     const childAst = Option.some(prop.type)
-    const childPath = Path.compose(recordPath, Path.field(prop.name, childAst))
+    const childPath = Path.compose(path, Path.field(prop.name, childAst))
     entries.push({
       name: prop.name,
       each: Path.reroot<never, unknown>(childPath, childAst),
@@ -263,9 +271,9 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   const result: ForFields<never, Readonly<Record<string, unknown>>> = Object.freeze({
     // cast: phantom brand carrying Env and A only at the type level
     [ForFieldsTypeId]: undefined as never,
-    path: recordPath,
+    path,
     entries: Object.freeze(entries),
-    label: `fields(${Path.format(recordPath.segments)})`,
+    label: `fields(${Path.format(path.segments)})`,
   })
   // cast: P is already constrained to Path<Env, A>, matching the conditional return type
   return result as never
@@ -394,13 +402,17 @@ const expand = (
     entries.push({ key: item.key, node })
     nodes.push(node)
   }
-  const root = combine(nodes)
-  const count = countNodesBounded(root, DEFAULT_LIMITS.maxNodes)
+  const combined = combine(nodes)
+  const count = countNodesBounded(combined, DEFAULT_LIMITS.maxNodes)
   if (count > DEFAULT_LIMITS.maxNodes) {
     throw new Error(
       `[metakit] For.${combination}: expansion over ${resolved.label} exceeds the ${DEFAULT_LIMITS.maxNodes}-node limit (at least ${count} nodes)`,
     )
   }
+  // A 1-element expansion returns the body's own node; clone it so recording the outer origin
+  // neither clobbers an inner `For`'s origin nor creates a WeakMap cycle.
+  const root: Node.Node =
+    nodes.length === 1 && combined === nodes[0] ? { ...combined } : combined
   origins.set(root, {
     combination,
     sourceLabel: resolved.label,
@@ -413,7 +425,7 @@ const expand = (
 export const every = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & EnvOfInput<R>, boolean | NullOf<R>> =>
+): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R>> =>
   wrap(
     expand(
       'every',
@@ -427,7 +439,7 @@ export const every = <const S extends ForSource, R extends ExprInput<never, bool
 export const any = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & EnvOfInput<R>, boolean | NullOf<R>> =>
+): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R>> =>
   wrap(
     expand(
       'any',
@@ -441,7 +453,7 @@ export const any = <const S extends ForSource, R extends ExprInput<never, boolea
 export const count = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & EnvOfInput<R>, number | NullOf<R>> =>
+): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R>> =>
   wrap(
     expand(
       'count',
@@ -466,7 +478,7 @@ export const count = <const S extends ForSource, R extends ExprInput<never, bool
 export const sum = <const S extends ForSource, R extends ExprInput<never, number | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & EnvOfInput<R>, number | NullOf<R>> =>
+): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R>> =>
   wrap(
     expand(
       'sum',
@@ -480,7 +492,7 @@ export const sum = <const S extends ForSource, R extends ExprInput<never, number
 export const first = <const S extends ForSource, R extends ExprInput<never, unknown>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & EnvOfInput<R>, ValueOfInput<R> | null> =>
+): Expr<ForEnv<S> & BodyEnv<R>, ValueOfInput<R> | null> =>
   wrap(
     expand(
       'first',
