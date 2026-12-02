@@ -98,10 +98,14 @@ const optionSchemas: ReadonlyArray<Choice<Option.Option<number>>> = [
   choice('Option(Int)', Schema.Option(Schema.Int)),
   choice('Option(Int 0..10)', Schema.Option(Small)),
 ]
+const boundedList = choice(
+  'Array(Int) maxLength 2',
+  Schema.Array(Schema.Int).check(Schema.isMaxLength(2)),
+)
 const listSchemas: ReadonlyArray<Choice<ReadonlyArray<number>>> = [
   choice('Array(Int)', Schema.Array(Schema.Int)),
   choice('Array(Int 0..10)', Schema.Array(Small)),
-  choice('Array(Int) maxLength 2', Schema.Array(Schema.Int).check(Schema.isMaxLength(2))),
+  boundedList,
 ]
 const totalSchemas: ReadonlyArray<Choice<number>> = [
   choice('Int', Schema.Int),
@@ -154,6 +158,7 @@ const goalShapes = [
   row78.untakenBranch,
   row78.optionField,
   row78.schemaRule,
+  row78.boundedFold,
 ]
 const [, , OptionRecord] = row78.optionField.schemas
 
@@ -169,9 +174,10 @@ const [, , OptionRecord] = row78.optionField.schemas
  * solver's time, is not counted (row 80): it moves with the machine.
  */
 const notTime = { budget: Number.POSITIVE_INFINITY }
-// Re-measured when the state gained a record held as an Option: unnamed 19 on Node 26, 20 on
-// Node 22 (the higher is held).
-const proverDeclines = { ...notTime, unsupported: 97, unnamed: 20, refused: 1 }
+// Re-measured when the solver came to unroll a fold over a list whose Schema bounds its length
+// (#729) and the goals drew row 78's `boundedFold`: unsupported 98, unnamed 9 and refused 0 on
+// Node 22 and on Node 26. The new shape's folds over an unbounded `xs` are unsupported by name.
+const proverDeclines = { ...notTime, unsupported: 98, unnamed: 9 }
 const proverBehindChecker = { ...notTime }
 
 type Goal = Expr.Expr<State, boolean | null>
@@ -193,6 +199,8 @@ interface GeneratedMachine {
   readonly label: string
   /** Admitted states: sampled, then what each arm leaves from them that the Schema admits. */
   readonly states: ReadonlyArray<State>
+  /** Whether `xs`'s Schema bounds its length, so a fold over it is row 78's `boundedFold`. */
+  readonly boundedXs: boolean
 }
 
 /** A number: a field, a constant, or a conditional of them with a constant branch. */
@@ -415,7 +423,7 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
     // Every third start is stepped: the steps add states the sampling does not draw, and each is checked against every True.
     const stepped = starts.filter((_, k) => k % 3 === 0)
     const states = [...starts, ...arms.flatMap(arm => stepped.flatMap(arm.afters))]
-    return { stateSchema, label, states }
+    return { stateSchema, label, states, boundedXs: xs === boundedList }
   })
 }
 
@@ -455,6 +463,37 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
         )
       case row78.optionField:
         return pick([Null.isNull($.rec), Null.isNotNull($.rec)])
+      case row78.boundedFold:
+        return pick<() => Goal>([
+          () => Arr.every($.xs, x => Ord.gte(x, bound())),
+          () => Arr.any($.xs, x => Ord.lt(x, bound())),
+          () =>
+            Ord.gte(
+              Arr.count($.xs, x => Ord.gt(x, bound())),
+              pick([0, 1, 2]),
+            ),
+          () =>
+            Ord.lte(
+              Arr.sum($.xs, x => x),
+              bound(),
+            ),
+          () =>
+            Ord.gte(
+              Null.coalesce(
+                Arr.min($.xs, x => x),
+                bound(),
+              ),
+              bound(),
+            ),
+          () =>
+            Ord.lte(
+              Null.coalesce(
+                Arr.max($.xs, x => x),
+                bound(),
+              ),
+              bound(),
+            ),
+        ])()
       default:
         return Eq.equals($.m, numberRange.breaks)
     }
@@ -627,7 +666,12 @@ const sweep = async (drawn: number, count: number) => {
     const ruleBroken = sample !== undefined && !accepts({ ...sample, m: numberRange.breaks })
     for (let k = 0; k < goalsPer; k++) {
       const { goal, shapes, drawn: held } = goalOf(random, $, random.pick([1, 2, 3]))
-      for (const shape of held) if (shape !== row78.schemaRule || ruleBroken) shaped.drew(shape)
+      for (const shape of held) {
+        if (shape === row78.schemaRule && !ruleBroken) continue
+        // Over a list with no bound the fold is the solver's `Unknown`, which the ceiling counts.
+        if (shape === row78.boundedFold && !g.boundedXs) continue
+        shaped.drew(shape)
+      }
       const verdict = await Effect.runPromise(Prove.invariant(g.stateSchema, goal, options))
       const named = `${g.label}\ngoal ${Expr.show(goal)}`
       if (Verdict.isUnknown(verdict)) {

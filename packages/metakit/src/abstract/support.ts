@@ -6,6 +6,34 @@ import * as Verdict from '../verdict.js'
 
 export const MAX_SPLITS = 8
 
+/** Thrown by `checkTime` once the deadline `withinTime` set has passed. */
+class OutOfTime extends Error {}
+
+let deadline = Infinity // state: when the innermost `withinTime` on the stack of one synchronous call ends; restored as each returns
+
+/**
+ * `run`, unless it is still running `ms` milliseconds from now: then none. The checker is
+ * synchronous, so a caller's bound (`ProveOptions.timeoutMs`) reaches it only through the
+ * `checkTime` its propagation and case splits call.
+ */
+export const withinTime = <A>(ms: number, run: () => A): Option.Option<A> => {
+  const outer = deadline
+  deadline = Math.min(outer, Date.now() + ms)
+  try {
+    return Option.some(run())
+  } catch (error) {
+    if (error instanceof OutOfTime) return Option.none()
+    throw error
+  } finally {
+    deadline = outer
+  }
+}
+
+/** Stop the check under way where its `withinTime` deadline has passed. */
+export const checkTime = (): void => {
+  if (Date.now() > deadline) throw new OutOfTime()
+}
+
 export const proved = (tier: Verdict.ProofTier): Verdict.Verdict<never> =>
   Verdict.True(Option.some(Verdict.Proved(tier)))
 

@@ -127,7 +127,7 @@ export default [
     edits: [
       {
         file: '../src/prove/shape.ts',
-        find: '  if (present.length > 1 && readVariants(present, segments, flags, shape)) {',
+        find: '  if (present.length > 1 && readVariants(present, segments, flags, shape, element)) {',
         replace: '  if (false) {',
       },
     ],

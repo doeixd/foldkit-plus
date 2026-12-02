@@ -15,7 +15,7 @@ import {
   withCandidate,
 } from './matches.js'
 import type { AbstractState } from './state.js'
-import { MAX_SPLITS, agree, numberOf, proved, refuted, show } from './support.js'
+import { MAX_SPLITS, agree, checkTime, numberOf, proved, refuted, show } from './support.js'
 import { notNaN, refusesNaN } from './values.js'
 import { ZERO } from './zone.js'
 
@@ -89,6 +89,7 @@ export function assumeLeq(
 
 export function propagate(this: AbstractState): boolean {
   for (let round = 0; round < MAX_ROUNDS; round++) {
+    checkTime()
     if (!this.zone.close()) return false
     let changed = false
 

@@ -1,17 +1,20 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { lowerListFold } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { Unsupported, type Term } from './lowerTypes.js'
 
 /**
  * A count, `any` or `every` over the rows a relation reaches, read as integers the model chooses
- * within the relation's cardinality. Any other fold is undecided.
+ * within the relation's cardinality; a fold over a list, unrolled over its elements
+ * (`lowerListFold`). Any other fold is undecided.
  */
 export const lowerRows = (
-  { z3, solver, strict, lengths, opaque }: LowerCtx,
+  ctx: LowerCtx,
   lower: (node: Node.Node) => Term,
   rows: Extract<Node.Node, { readonly _tag: 'Rows' }>,
 ): Term => {
+  const { z3, solver, strict, lengths, opaque } = ctx
   const over = rows.over
   if (
     Node.RowsOver.$is('Related')(over) &&
@@ -47,5 +50,6 @@ export const lowerRows = (
     if (rows.fold.id === 'any') return strict('bool', [ofTerm], matching.ge(1))
     return strict('bool', [ofTerm], matching.eq(total))
   }
+  if (Node.RowsOver.$is('List')(over)) return lowerListFold(ctx, lower, rows, over.list)
   throw new Unsupported(`the fold rows.${rows.fold.id}`)
 }

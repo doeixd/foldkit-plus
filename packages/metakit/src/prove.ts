@@ -9,10 +9,10 @@
  * more is undecided. Whatever the solver assigns is replayed through the
  * Schemas and the evaluator before it is called a counterexample.
  */
-import { Effect, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import * as AbstractCheck from './abstract/check.js'
 import * as Expr from './expr.js'
-import { refute, SolverUnavailableError, type Proof } from './prove/solve.js'
+import { beforeSolver, refute, SolverUnavailableError, type Proof } from './prove/solve.js'
 import { proveTransition } from './prove/transition.js'
 import { holdsOf } from './prove/witness.js'
 import type * as Transition from './transition.js'
@@ -40,8 +40,9 @@ export type { WitnessReport } from './prove/witness.js'
 
 export interface ProveOptions {
   /**
-   * How long one proof waits for the solver, in milliseconds, a wait for
-   * another proof's turn included; when it passes the answer is `Unknown`.
+   * How long one proof takes, in milliseconds: the synchronous checks before
+   * the solver, a wait for another proof's turn and the solver's own time;
+   * when it passes the answer is `Unknown`.
    * Default 10,000. A check over a floating-point (finite real) field stops
    * at 2 s whatever this is.
    */
@@ -58,19 +59,23 @@ export const invariant = <S extends Schema.Top>(
   schema: S,
   goal: Expr.Expr<S['Type'], boolean | null>,
   options?: ProveOptions,
-): Effect.Effect<Proof, SolverUnavailableError> => {
-  const tier3 = AbstractCheck.checkInvariant(schema, goal)
-  if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
-  const solved = Effect.map(
-    refute([[[], schema]], [], [goal.node], options, env => !holdsOf(goal.node, env)),
-    ({ verdict }) => verdict,
-  )
-  if (!Verdict.isFalse(tier3)) return solved
-  return solved.pipe(
-    Effect.map(found => (Verdict.isFalse(found) ? found : tier3)),
-    Effect.catchTag('SolverUnavailableError', () => Effect.succeed(tier3)),
-  )
-}
+): Effect.Effect<Proof, SolverUnavailableError> =>
+  // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
+  Effect.suspend(() => {
+    const checked = beforeSolver(options, () => AbstractCheck.checkInvariant(schema, goal))
+    if (Result.isFailure(checked)) return Effect.succeed(checked.failure)
+    const { value: tier3, spentMs } = checked.success
+    if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
+    const solved = Effect.map(
+      refute([[[], schema]], [], [goal.node], options, env => !holdsOf(goal.node, env), spentMs),
+      ({ verdict }) => verdict,
+    )
+    if (!Verdict.isFalse(tier3)) return solved
+    return solved.pipe(
+      Effect.map(found => (Verdict.isFalse(found) ? found : tier3)),
+      Effect.catchTag('SolverUnavailableError', () => Effect.succeed(tier3)),
+    )
+  })
 
 /**
  * Prove that `transition` leaves every state `stateSchema` accepts, under an

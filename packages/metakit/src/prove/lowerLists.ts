@@ -1,0 +1,242 @@
+import { Option } from 'effect'
+import * as Node from '../node.js'
+import type { LowerCtx } from './lowerTerms.js'
+import { readName, Unsupported, type Term, type ZArith, type ZBool } from './lowerTypes.js'
+import { MAX_POSITIONS, positionSegments, type PathInfo } from './shape.js'
+
+/** A list's count as the solver holds it, the one `arr.count` reads (`measure`). */
+export const countOf = (ctx: LowerCtx, info: PathInfo): ZArith =>
+  ctx.measure('arrCount', Node.Path({ segments: info.segments, ast: Option.none() }))
+
+/**
+ * The count of each list whose Schema bounds its length (`BoundedList`) lies
+ * within its bounds, where the list holds a value.
+ */
+export const boundCounts = (ctx: LowerCtx): void => {
+  const { z3, solver, shape, anyOf } = ctx
+  for (const info of shape.paths.values()) {
+    if (info.positions === undefined) continue
+    const count = countOf(ctx, info)
+    const within = z3.And(count.ge(info.positions.min), count.le(info.positions.max))
+    solver.add(info.flags.length === 0 ? within : z3.Or(anyOf(info.flags), within))
+  }
+}
+
+/** One element a fold reads: whether the list holds it, and what a read of it through the binder is. */
+interface Element {
+  readonly held: ZBool
+  readonly read: (path: Node.PathNode) => Node.Node
+}
+
+const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> => {
+  if (value === null || typeof value !== 'object') return false
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/** The value at `segments` inside a literal element, as a bound read gives it: null where none is held. */
+const inside = (value: unknown, segments: ReadonlyArray<string>): unknown => {
+  let current = value
+  for (const segment of segments) {
+    if (current === null || current === undefined) return null
+    if (!isPlainRecord(current) && !Array.isArray(current)) {
+      throw new Unsupported('a read inside a literal element that holds no fields')
+    }
+    current = Object.hasOwn(current, segment)
+      ? (current as Readonly<Record<string, unknown>>)[segment]
+      : null
+  }
+  return current ?? null
+}
+
+/**
+ * The elements of the list a fold reads: each of a literal list, or each
+ * position of a list whose Schema bounds its length, held where the count
+ * passes it. A list with no such bound is never read at an assumed length:
+ * the fold is undecided, by name.
+ */
+const elementsOf = (ctx: LowerCtx, fold: string, list: Node.Node): ReadonlyArray<Element> => {
+  const { z3 } = ctx
+  if (Node.$is('Lit')(list) && Array.isArray(list.value)) {
+    return list.value.map(value => ({
+      held: z3.Bool.val(true),
+      read: path => Node.Lit({ value: inside(value, path.segments) }),
+    }))
+  }
+  if (Node.$is('Path')(list)) {
+    const name = readName(list)
+    const info = ctx.shape.paths.get(name)
+    if (info?.positions === undefined) {
+      throw new Unsupported(
+        `the fold rows.${fold} over "${name}", whose Schema sets no greatest length of ${MAX_POSITIONS} or less (a tuple, or isMaxLength)`,
+      )
+    }
+    const count = countOf(ctx, info)
+    return Array.from({ length: info.positions.max }, (_, index) => ({
+      held: count.gt(index),
+      read: path =>
+        Node.Path({
+          segments: [...positionSegments(list.segments, index), ...path.segments],
+          ast: Option.none(),
+        }),
+    }))
+  }
+  throw new Unsupported(`the fold rows.${fold} over a list the solver holds no elements of`)
+}
+
+/** `node` with each read of `binder`'s element given by `read`; a subterm shared stays shared. */
+const bind = (
+  node: Node.Node,
+  binder: Node.Binder,
+  read: (path: Node.PathNode) => Node.Node,
+): Node.Node => {
+  const memo = new Map<Node.Node, Node.Node>()
+  const visit = (current: Node.Node): Node.Node => {
+    const known = memo.get(current)
+    if (known !== undefined) return known
+    const bound = Node.$match(current, {
+      Lit: lit => lit,
+      Path: path => (path.bound === binder ? read(path) : path),
+      Call: ({ op, args }) => Node.Call({ op, args: args.map(visit) }),
+      If: ({ cond, then, otherwise }) =>
+        Node.If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
+      Match: ({ on, cases, otherwise }) =>
+        Node.Match({
+          on: visit(on),
+          cases: cases.map(([value, arm]) => [value, visit(arm)] as const),
+          otherwise: Option.map(otherwise, visit),
+        }),
+      Opaque: opaque => opaque,
+      Rows: rows => Node.mapRows(rows, visit, visit),
+    })
+    memo.set(current, bound)
+    return bound
+  }
+  return visit(node)
+}
+
+/** The folds read element by element; `reduce` and the folds that give a list or an element are not. */
+const unrolled: ReadonlySet<Node.RowsFold> = new Set(['any', 'every', 'count', 'sum', 'min', 'max']) // state: a fixed set read once, never written
+
+/** What a fold gives over its elements before its source's null and refusal: a value, null, or refused. */
+interface Folded {
+  readonly value: Term['value']
+  readonly isNull: ZBool
+  readonly refused: ZBool
+  readonly kind: Term['kind']
+}
+
+/**
+ * A fold over a list (`RowsOver.List`) unrolled over its elements, as
+ * `ops/folds.ts` evaluates it: an element passes only where its test is
+ * true; `any` is true once one passes and `every` false once one does not,
+ * a refused test refusing only where that leaves no answer; `count`, `sum`,
+ * `min` and `max` are refused by any refusal they meet; `sum` adds integers
+ * exactly, refused past the safe range, and `sum`, `min` and `max` skip a
+ * null value. A null list gives null. Any other fold is undecided.
+ */
+export const lowerListFold = (
+  ctx: LowerCtx,
+  lower: (node: Node.Node) => Term,
+  rows: Extract<Node.Node, { readonly _tag: 'Rows' }>,
+  list: Node.Node,
+): Term => {
+  const { z3, holds, never, number, aligned, unsafe } = ctx
+  const fold = rows.fold.id
+  if (!unrolled.has(fold)) throw new Unsupported(`the fold rows.${fold}`)
+  const source = lower(list)
+  const each = elementsOf(ctx, fold, list).map(({ held, read }) => {
+    const at = (node: Node.Node) => lower(bind(node, rows.binder, read))
+    const test = Option.map(rows.where, at)
+    return {
+      held,
+      passes: Option.match(test, { onNone: () => held, onSome: t => z3.And(held, holds(t)) }),
+      fails: Option.match(test, {
+        onNone: () => never,
+        onSome: t => z3.And(held, z3.Not(t.refused), z3.Not(holds(t))),
+      }),
+      refused: Option.match(test, { onNone: () => never, onSome: t => z3.And(held, t.refused) }),
+      value: Option.map(rows.value, at),
+    }
+  })
+  const anyOf = (bools: ReadonlyArray<ZBool>): ZBool =>
+    bools.length === 0 ? never : z3.Or(...bools)
+  const testRefused = anyOf(each.map(element => element.refused))
+  const values = (): ReadonlyArray<{ readonly passes: ZBool; readonly term: Term }> =>
+    each.map(({ passes, value }) => {
+      const term = Option.getOrThrowWith(value, () => new Unsupported(`rows.${fold} with no value`))
+      if (term.kind !== 'num' && term.kind !== 'null') {
+        throw new Unsupported(`rows.${fold} of a ${term.kind}`)
+      }
+      if (z3.isFP(term.value)) throw new Unsupported(`rows.${fold} of floating-point values`)
+      return { passes, term }
+    })
+  const folded = ((): Folded => {
+    switch (fold) {
+      case 'any':
+      case 'every': {
+        const decisive = fold === 'any' ? each.map(e => e.passes) : each.map(e => e.fails)
+        const settled = anyOf(decisive)
+        const refused = z3.And(z3.Not(settled), testRefused)
+        return {
+          value: fold === 'any' ? settled : z3.Not(settled),
+          isNull: never,
+          refused,
+          kind: 'bool',
+        }
+      }
+      case 'count':
+        return {
+          value: each.reduce<ZArith>(
+            (total, { passes }) => total.add(z3.If(passes, z3.Int.val(1), z3.Int.val(0))),
+            z3.Int.val(0),
+          ),
+          isNull: never,
+          refused: testRefused,
+          kind: 'num',
+        }
+      case 'sum': {
+        const read = values()
+        let total: ZArith = z3.Int.val(0)
+        for (const { passes, term } of read) {
+          const value = number(term)
+          if (!z3.isInt(value)) throw new Unsupported('rows.sum of values that may be fractions')
+          total = total.add(z3.If(z3.And(passes, z3.Not(term.isNull)), value, z3.Int.val(0)))
+        }
+        const refused = z3.Or(
+          testRefused,
+          anyOf(read.map(({ passes, term }) => z3.And(passes, term.refused))),
+        )
+        return { value: total, isNull: never, refused: z3.Or(refused, unsafe(total)), kind: 'num' }
+      }
+      case 'min':
+      case 'max': {
+        const read = values()
+        // The least (or greatest) value of a passing element that holds one, and whether one does.
+        let best: ZArith = z3.Int.val(0)
+        let found: ZBool = never
+        for (const { passes, term } of read) {
+          const counted = z3.And(passes, z3.Not(term.isNull), z3.Not(term.refused))
+          const [value, prior] = aligned(number(term), best)
+          const better = fold === 'min' ? value.lt(prior) : value.gt(prior)
+          best = z3.If(z3.And(counted, z3.Or(z3.Not(found), better)), value, prior) as ZArith
+          found = z3.Or(found, counted)
+        }
+        const refused = z3.Or(
+          testRefused,
+          anyOf(read.map(({ passes, term }) => z3.And(passes, term.refused))),
+        )
+        return { value: best, isNull: z3.And(z3.Not(refused), z3.Not(found)), refused, kind: 'num' }
+      }
+      default:
+        throw new Unsupported(`the fold rows.${fold}`)
+    }
+  })()
+  // A refused list is the answer, then a null one; then what the fold gave.
+  return {
+    value: folded.value,
+    isNull: z3.And(z3.Not(source.refused), z3.Or(source.isNull, folded.isNull)),
+    refused: z3.Or(source.refused, z3.And(z3.Not(source.isNull), folded.refused)),
+    kind: folded.kind,
+  }
+}

@@ -218,9 +218,12 @@ describe('nested list folds: Checker (Abstract.checkInvariant)', () => {
 })
 
 describe('nested list folds: Prover (metakit/prove)', () => {
+  // `research` has no greatest length, so the solver holds none of its elements (#729).
+  const unbounded =
+    'the fold rows.every over "research", whose Schema sets no greatest length of 64 or less (a tuple, or isMaxLength)'
   const expectedUnknown = Verdict.Unknown(
-    'z3 lowering unsupported: the fold rows.every',
-    Option.some({ kind: 'unsupported', detail: 'the fold rows.every' }),
+    `z3 lowering unsupported: ${unbounded}`,
+    Option.some({ kind: 'unsupported', detail: unbounded }),
   )
 
   it('Prove.invariant refuses the cross-list nested fold as Unknown in Z3, naming rows.every both as goal and as Schema refinement', async () => {

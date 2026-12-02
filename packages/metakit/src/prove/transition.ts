@@ -26,7 +26,7 @@ import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { readName, Unsupported } from './lower.js'
 import { shapeOf, type NullWrite, type PathInfo, type Shape, type Sort } from './shape.js'
-import { refute, type Proof, type SolverUnavailableError } from './solve.js'
+import { beforeSolver, refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, holdsOf, type Replay } from './witness.js'
 
 /** The prover's policy for a read it cannot follow after the writes: the proof is undecided. */
@@ -235,9 +235,11 @@ export const copyFits = (
   if (shape.paths.get(Path.format(value.segments))?.absent.none !== root.absent.none) throw unlike()
   const goals: Array<Node.Node> = []
   for (const info of target.paths.values()) {
+    // A list's elements are the list's to answer for, below.
     if (
       info.segments.length <= root.segments.length ||
-      !Path.isPrefix(root.segments, info.segments)
+      !Path.isPrefix(root.segments, info.segments) ||
+      info.element !== undefined
     ) {
       continue
     }
@@ -525,28 +527,35 @@ export const proveTransition = <State, Input, Emit, Supplied>(
 ): Effect.Effect<
   { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
   SolverUnavailableError
-> => {
-  const slices: Array<Slice> = [[['state'], stateSchema]]
-  if (Option.isSome(tr.inputSchema)) slices.push([['input'], tr.inputSchema.value])
-  // A supplied value is any its Schema admits: the proof holds for every time and id.
-  if (Option.isSome(tr.suppliedSchema)) slices.push([['supplied'], tr.suppliedSchema.value])
-  const ensuresOpt = tr.ensures
-  const tier3 = checkTransitionGaps(stateSchema, tr)
-  const synchronous = (verdict: Proof) => Effect.succeed({ verdict, replay: Option.none<Replay>() })
-  if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3.verdict)) return synchronous(tier3.verdict)
-  // What Tier 3 could not show of the state Schema the solver reads no better: its `True` would prove past it.
-  const [gap] = tier3.gaps
-  if (gap !== undefined && !Verdict.isFalse(tier3.verdict)) return synchronous(gap)
-  const solved = solveTransition(stateSchema, tr, slices, tier3.refused, options)
-  if (!Verdict.isFalse(tier3.verdict)) return solved
-  // A decided `False` stands; the solver is asked only for a witness of it.
-  return solved.pipe(
-    Effect.map(found =>
-      Verdict.isFalse(found.verdict) ? found : { ...found, verdict: tier3.verdict },
-    ),
-    Effect.catchTag('SolverUnavailableError', () => synchronous(tier3.verdict)),
-  )
-}
+> =>
+  // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
+  Effect.suspend(() => {
+    const slices: Array<Slice> = [[['state'], stateSchema]]
+    if (Option.isSome(tr.inputSchema)) slices.push([['input'], tr.inputSchema.value])
+    // A supplied value is any its Schema admits: the proof holds for every time and id.
+    if (Option.isSome(tr.suppliedSchema)) slices.push([['supplied'], tr.suppliedSchema.value])
+    const ensuresOpt = tr.ensures
+    const synchronous = (verdict: Proof) =>
+      Effect.succeed({ verdict, replay: Option.none<Replay>() })
+    const checked = beforeSolver(options, () => checkTransitionGaps(stateSchema, tr))
+    if (Result.isFailure(checked)) return synchronous(checked.failure)
+    const { value: tier3, spentMs } = checked.success
+    if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3.verdict)) {
+      return synchronous(tier3.verdict)
+    }
+    // What Tier 3 could not show of the state Schema the solver reads no better: its `True` would prove past it.
+    const [gap] = tier3.gaps
+    if (gap !== undefined && !Verdict.isFalse(tier3.verdict)) return synchronous(gap)
+    const solved = solveTransition(stateSchema, tr, slices, tier3.refused, options, spentMs)
+    if (!Verdict.isFalse(tier3.verdict)) return solved
+    // A decided `False` stands; the solver is asked only for a witness of it.
+    return solved.pipe(
+      Effect.map(found =>
+        Verdict.isFalse(found.verdict) ? found : { ...found, verdict: tier3.verdict },
+      ),
+      Effect.catchTag('SolverUnavailableError', () => synchronous(tier3.verdict)),
+    )
+  })
 
 /**
  * The goal that `refused`, a term true where a value takes a case Tier 3
@@ -567,6 +576,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
   slices: ReadonlyArray<Slice>,
   refused: ReadonlyArray<Node.Node>,
   options: ProveOptions | undefined,
+  spentMs: number,
 ): Effect.Effect<
   { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
   SolverUnavailableError
@@ -660,26 +670,33 @@ const solveTransition = <State, Input, Emit, Supplied>(
 
   let replayed = Option.none<Replay>()
   return Effect.map(
-    refute(slices, [tr.when.node, ...parentsPresent, ...variants], goals, options, env => {
-      const before = at(env, ['state']) as State
-      const input = at(env, ['input']) as Input
-      const supplied = (at(env, ['supplied']) ?? {}) as Supplied
-      const stepped = Transition.run(
-        tr as Transition.Transition<State, Input, Emit, unknown>,
-        before,
-        input,
-        supplied,
-      )
-      if (Result.isFailure(stepped)) return false
-      const schemaOk = Schema.is(stateSchema)(stepped.success)
-      const ensuresOk = Option.match(ensuresOpt, {
-        onNone: () => true,
-        onSome: e => holdsOf(e.node, { state: before, input, supplied, next: stepped.success }),
-      })
-      if (schemaOk && ensuresOk) return false
-      replayed = Option.some({ before, input, after: stepped.success })
-      return true
-    }),
+    refute(
+      slices,
+      [tr.when.node, ...parentsPresent, ...variants],
+      goals,
+      options,
+      env => {
+        const before = at(env, ['state']) as State
+        const input = at(env, ['input']) as Input
+        const supplied = (at(env, ['supplied']) ?? {}) as Supplied
+        const stepped = Transition.run(
+          tr as Transition.Transition<State, Input, Emit, unknown>,
+          before,
+          input,
+          supplied,
+        )
+        if (Result.isFailure(stepped)) return false
+        const schemaOk = Schema.is(stateSchema)(stepped.success)
+        const ensuresOk = Option.match(ensuresOpt, {
+          onNone: () => true,
+          onSome: e => holdsOf(e.node, { state: before, input, supplied, next: stepped.success }),
+        })
+        if (schemaOk && ensuresOk) return false
+        replayed = Option.some({ before, input, after: stepped.success })
+        return true
+      },
+      spentMs,
+    ),
     ({ verdict }) => ({ verdict, replay: replayed }),
   )
 }

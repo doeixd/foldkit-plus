@@ -1,8 +1,20 @@
-import { Clock, Context, Data, Effect, Fiber, Layer, Option, Semaphore, type Scope } from 'effect'
+import {
+  Clock,
+  Context,
+  Data,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Result,
+  Semaphore,
+  type Scope,
+} from 'effect'
 import type { Solver as Z3Solver } from 'z3-solver'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import type { Slice } from '../abstract/check.js'
+import { withinTime } from '../abstract/readers.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { lowering, Unsupported, type Term, type Z3 } from './lower.js'
@@ -71,6 +83,8 @@ export interface SolverProblem {
   readonly goals: ReadonlyArray<Node.Node>
   /** How long the caller waits, from the call: a backend answers within it (the built-in one answers `Undecided` when it passes). */
   readonly timeoutMs: number
+  /** What of `timeoutMs` the caller's synchronous checks spent before the solver was asked; 0 where absent. */
+  readonly spentMs?: number
 }
 
 export type SolverAnswer = Data.TaggedEnum<{
@@ -209,8 +223,33 @@ export interface SolverBackend {
   ) => Effect.Effect<SolverAnswer, SolverUnavailableError, Scope.Scope>
 }
 
+const timedOutReason = (timeoutMs: number): string => `no answer within the ${timeoutMs}ms timeout`
+
 const timedOut = (timeoutMs: number): SolverAnswer =>
-  undecided(`no answer within the ${timeoutMs}ms timeout`, 'budget', 'timeout')
+  undecided(timedOutReason(timeoutMs), 'budget', 'timeout')
+
+/**
+ * `run`, the synchronous checks a proof makes before the solver, within the caller's
+ * `timeoutMs` (`withinTime`), and the milliseconds it spent, which the solver's share leaves
+ * out (`SolverProblem.spentMs`); past the bound, the proof's `Unknown` for time.
+ */
+export const beforeSolver = <A>(
+  options: ProveOptions | undefined,
+  run: () => A,
+): Result.Result<{ readonly value: A; readonly spentMs: number }, Proof> => {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const startedAt = Date.now()
+  return Option.match(withinTime(timeoutMs, run), {
+    onNone: () =>
+      Result.fail(
+        Verdict.Unknown(
+          timedOutReason(timeoutMs),
+          Option.some({ kind: 'budget', detail: 'timeout' }),
+        ),
+      ),
+    onSome: value => Result.succeed({ value, spentMs: Date.now() - startedAt }),
+  })
+}
 
 // z3-solver serializes WASM checks internally. Keep calls out of that queue so
 // an interrupted caller either cancels its own active context or never starts.
@@ -234,8 +273,9 @@ const z3Backend: SolverBackend = {
       const clock = yield* Clock.Clock
       const now = () => clock.currentTimeMillisUnsafe()
       let found: Option.Option<SolverAnswer> = Option.none()
+      const spentMs = problem.spentMs ?? 0
       const session: Session = {
-        startedAt: now(),
+        startedAt: now() - spentMs,
         now,
         found: answer => {
           found = Option.some(answer)
@@ -286,7 +326,7 @@ const z3Backend: SolverBackend = {
       // The bound starts before the gate, so a wait for another solve's turn counts against it.
       return yield* Fiber.join(owned).pipe(
         Effect.timeoutOrElse({
-          duration: problem.timeoutMs,
+          duration: Math.max(0, problem.timeoutMs - spentMs),
           // A counterexample read before the last ask still stands.
           orElse: () => Effect.succeed(Option.getOrElse(found, () => timedOut(problem.timeoutMs))),
         }),
@@ -319,6 +359,8 @@ export const refute = (
   goals: ReadonlyArray<Node.Node>,
   options: ProveOptions | undefined,
   reproduces: (env: unknown) => boolean,
+  /** What of `timeoutMs` the checks before this one spent (`beforeSolver`). */
+  spentMs = 0,
 ): Effect.Effect<
   { readonly verdict: Proof; readonly env: Option.Option<unknown> },
   SolverUnavailableError
@@ -334,6 +376,7 @@ export const refute = (
         given: [...rules, ...given],
         goals,
         timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        spentMs,
       }),
     )
     return SolverAnswer.$match(solved, {

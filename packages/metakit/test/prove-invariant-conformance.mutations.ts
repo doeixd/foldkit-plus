@@ -44,8 +44,20 @@ export default [
   edit(
     'a witness names null for each field it read',
     'prove/witness',
-    'if (!inside(info.segments)) flat[name] = read(info.segments)',
-    'if (!inside(info.segments)) flat[name] = null',
+    'flat[name] = read(info.segments)',
+    'flat[name] = null',
+  ),
+  edit(
+    "row 78's boundedFold: every position of a bounded list is held, whatever its count",
+    'prove/lowerLists',
+    'held: count.gt(index),',
+    'held: z3.Bool.val(true),',
+  ),
+  edit(
+    "row 78's boundedFold: a test that is null does not fail every",
+    'prove/lowerLists',
+    'onSome: t => z3.And(held, z3.Not(t.refused), z3.Not(holds(t))),',
+    'onSome: t => z3.And(held, z3.Not(t.refused), z3.Not(t.isNull), z3.Not(ctx.bool(t))),',
   ),
   edit(
     'a conjunction is True for Tier 3 where its left side is',

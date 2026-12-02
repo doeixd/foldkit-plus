@@ -1,6 +1,7 @@
 import type { Solver } from 'z3-solver'
 import type { Shape } from './shape.js'
 import { baseContext, declareVariables } from './lowerContext.js'
+import { boundCounts } from './lowerLists.js'
 import { nodeLowering } from './lowerNode.js'
 import { coreRows } from './lowerOpsCore.js'
 import { numberRows } from './lowerOpsNum.js'
@@ -32,6 +33,7 @@ export const lowering = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => {
   const base = baseContext(z3, solver, shape)
   declareVariables(base)
   const ctx = termContext(base)
+  boundCounts(ctx)
   const { flagVar, vars, nanReads, holds, flagVars, codeTexts, codeOf, opaque, lengths, present } =
     ctx
 

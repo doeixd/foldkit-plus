@@ -53,7 +53,18 @@ const opKey = (op: AnyOp): string => (isForeign(op) ? foreignName(op) : op.id)
  * one key wherever they sit; a read whose binder is outside `node` is
  * `^#id`, a value of this process, as an opaque node's key is.
  */
-export const key = (node: Node): string => keyWithin(node, [])
+export const key = (node: Node): string => {
+  let known = keys.get(node)
+  if (known === undefined) {
+    known = keyWithin(node, [])
+    keys.set(node, known)
+  }
+  return known
+}
+
+// A node is never changed once built, so its key is read once: the checkers ask it of the same
+// large terms in every round of a propagation.
+const keys = new WeakMap<Node, string>() // state: each node's key, weakly held; a node is immutable, so a stored key is the one a fresh read would give
 
 /** `node`'s key as a part of a term whose folds around it bind `scope`, innermost last. */
 export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {

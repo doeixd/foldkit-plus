@@ -289,6 +289,15 @@ export const shapes = {
     label: "a union's variant written whole, from fields its member may refuse",
   },
   /**
+   * A fold over a list whose Schema bounds its length (`isMaxLength`, a
+   * tuple), held at fewer elements than the bound and at it: a reader that
+   * holds an element at each position must read only the ones the list
+   * holds (#729).
+   */
+  boundedFold: {
+    label: 'a fold over a list whose Schema bounds its length, shorter than the bound and at it',
+  },
+  /**
    * A list read or written at an index an expression gives (`Arr.at`,
    * `Arr.with`, `Transition.setAt`): the first and last element, past the
    * end, negative, `-0`, a fraction, past the safe range, not finite, null

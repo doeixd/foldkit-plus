@@ -1,6 +1,9 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import * as Path from '../path.js'
+import { countOf } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
+import { positionSegments, type PathInfo } from './shape.js'
 import {
   listWrite,
   readName,
@@ -18,7 +21,7 @@ import {
  * them. `sets` holds the set a path reads, for the model to read back.
  */
 export const setReading = (ctx: LowerCtx) => {
-  const { z3, solver, shape, never, flagVar, unsafe, codeOf } = ctx
+  const { z3, solver, shape, never, flagVar, unsafe, codeOf, vars } = ctx
   const { strict, measure, opaque, length } = ctx
 
   const intSort = z3.Int.sort()
@@ -35,6 +38,39 @@ export const setReading = (ctx: LowerCtx) => {
   const tagSet = (set: ZSet, elemSort: 'int' | 'text' | 'any'): ZSet => {
     setElemSorts.set(set, elemSort)
     return set
+  }
+
+  /**
+   * The members of a list whose Schema bounds its length are its held elements
+   * (`lowerLists`), so a fold and `has` read one list. An element that may be
+   * null leaves the two apart, which proves nothing extra: each is free.
+   */
+  const agree = (info: PathInfo, set: ZSet): void => {
+    if (info.positions === undefined) return
+    const elements = Array.from({ length: info.positions.max }, (_, index) => {
+      const name = Path.format(positionSegments(info.segments, index))
+      return [shape.paths.get(name), vars.get(name)] as const
+    })
+    if (elements.some(([element]) => element?.flags.length !== info.flags.length)) return
+    const values = elements.map(([, value]) => {
+      if (value === undefined || !z3.isArith(value)) {
+        throw new Unsupported(`the elements of "${Path.format(info.segments)}"`)
+      }
+      return value
+    })
+    const count = countOf(ctx, info)
+    // A position past the count adds the first element again, which is held wherever any is.
+    const [first] = values
+    const members = values.reduce<ZSet>(
+      (acc, value, index) =>
+        z3.SetAdd(acc, index === 0 ? value : (z3.If(count.gt(index), value, first!) as ZArith)),
+      emptySet,
+    )
+    const same = z3.And(
+      z3.Implies(count.eq(0), set.eq(emptySet)),
+      z3.Implies(count.gt(0), set.eq(members)),
+    )
+    solver.add(info.flags.length === 0 ? same : z3.Or(ctx.anyOf(info.flags), same))
   }
 
   const trySetOf = (term: Term, node: Node.Node): Option.Option<SetTerm> => {
@@ -75,6 +111,7 @@ export const setReading = (ctx: LowerCtx) => {
           set = z3.Set.const(`set:${name}`, intSort)
           sets.set(name, set)
           setElemSorts.set(set, info.setElement)
+          agree(info, set)
         }
         const bad = info.setValid === true ? never : flagVar(`setBad:${name}`)
         return Option.some({ set, bad, elemSort: info.setElement })

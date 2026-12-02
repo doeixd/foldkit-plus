@@ -51,8 +51,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/state.ts',
-        find: '      if (splitting.has(node)) {',
-        replace: '      if (false) {',
+        find: '      if (splitting.has(node) || propagatingBranch > 0) {',
+        replace: '      if (propagatingBranch > 0) {',
       },
     ],
     tests,

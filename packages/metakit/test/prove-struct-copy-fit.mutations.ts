@@ -99,8 +99,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '    refute(slices, [tr.when.node, ...parentsPresent, ...variants], goals,',
-        replace: '    refute(slices, [tr.when.node, ...variants], goals,',
+        find: '      [tr.when.node, ...parentsPresent, ...variants],',
+        replace: '      [tr.when.node, ...variants],',
       },
     ],
     tests,

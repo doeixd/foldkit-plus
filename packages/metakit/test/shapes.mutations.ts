@@ -291,9 +291,9 @@ export default [
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: 'if (!inside(info.segments)) flat[name] = read(info.segments)',
+        find: 'flat[name] = read(info.segments)',
         replace:
-          'if (!inside(info.segments)) flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
+          'flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
       },
     ],
     tests: [test('policy-conformance')],

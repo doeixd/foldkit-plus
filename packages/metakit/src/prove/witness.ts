@@ -80,7 +80,23 @@ export const readModel = (
     }
     return Option.some(items)
   }
+  // A list whose Schema bounds its length holds as many elements as its count, each written at its
+  // position after it (`PathInfo.element`), so the witness is a list the Schema admits.
+  const counts = new Map<string, number>()
+  const countOf = (list: string): number => {
+    let known = counts.get(list)
+    if (known === undefined) {
+      const segments = shape.paths.get(list)!.segments
+      const count = lengths.get(
+        `arrCount:${Node.key(Node.Path({ segments, ast: Option.none() }))}`,
+      )!
+      known = Number(model.eval(count, true).toString())
+      counts.set(list, known)
+    }
+    return known
+  }
   const valueOf = (name: string, info: PathInfo): Option.Option<unknown> => {
+    if (info.positions !== undefined) return Option.some([])
     if (info.setElement !== undefined) return readSet(name, info)
     const assigned = model.eval(vars.get(name)!, true)
     switch (info.sort) {
@@ -123,6 +139,8 @@ export const readModel = (
   const named: Array<readonly [string, PathInfo]> = []
   const wrapped: Array<ReadonlyArray<string>> = []
   for (const [name, info] of byDepth) {
+    const element = info.element
+    if (element !== undefined && element.index >= countOf(element.list)) continue
     const flags = info.flags.filter(flag => absent.has(flag))
     if (flags.length > 0) {
       const own = shape.absences.get(`absent:${name}`)
@@ -152,8 +170,9 @@ export const readModel = (
   // Each value is what the Schema admits there, an Option as an Option, so the witness replays
   // through the Schemas; a field inside an Option is named by the Option, whole.
   const flat: Record<string, unknown> = {}
+  // A list's elements are named by the list, whole.
   for (const [name, info] of named) {
-    if (!inside(info.segments)) flat[name] = read(info.segments)
+    if (!inside(info.segments) && info.element === undefined) flat[name] = read(info.segments)
   }
   return { env, flat }
 }

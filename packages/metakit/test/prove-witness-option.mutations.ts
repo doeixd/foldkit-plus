@@ -13,8 +13,8 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'the witness holds what evaluation reads, null or the bare value, not the Option',
-    'if (!inside(info.segments)) flat[name] = read(info.segments)',
-    'if (!inside(info.segments)) flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
+    'flat[name] = read(info.segments)',
+    'flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
   ),
   edit(
     'a field inside an Option is named on its own too',

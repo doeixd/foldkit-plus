@@ -45,6 +45,80 @@ export interface PathInfo {
   readonly setValid?: boolean
   /** Exact literal elements when the array's element Schema is a finite literal union. */
   readonly setLiterals?: ReadonlyArray<string | number>
+  /** A list whose Schema bounds its length (`BoundedList`): the solver holds an element at each position. */
+  readonly positions?: BoundedList
+  /** The bounded list this path is an element of, or lies inside an element of, and at which index. */
+  readonly element?: ListElement
+}
+
+/**
+ * A list whose Schema bounds its length to at most `MAX_POSITIONS`: a tuple,
+ * or an array whose `isMaxLength` (or `isBetweenLength`) says so. Its length
+ * lies in `min..max`, and position `i` is the path `<list>.<i>`, read by the
+ * Schema of that position (a tuple's own, or the rest's).
+ */
+export interface BoundedList {
+  readonly min: number
+  readonly max: number
+}
+
+export interface ListElement {
+  readonly list: string
+  readonly index: number
+}
+
+/** The most positions the solver holds for one list; a longer bound is left as an unbounded list. */
+export const MAX_POSITIONS = 64
+
+/** The position `index` of the list whose path is `segments`. */
+export const positionSegments = (
+  segments: ReadonlyArray<string>,
+  index: number,
+): ReadonlyArray<string> => [...segments, String(index)]
+
+/** What the checks on a list say of its length: the tightest least and greatest. */
+const lengthChecks = (
+  checks: ReadonlyArray<SchemaAST.Check<unknown>>,
+  into: { min: number; max: number },
+): void => {
+  for (const check of checks) {
+    const representation = check.annotations?.representation
+    const payload: Readonly<Record<string, unknown>> = Predicate.isObject(representation?.payload)
+      ? representation.payload
+      : {}
+    const atLeast = (value: unknown) => {
+      if (typeof value === 'number') into.min = Math.max(into.min, value)
+    }
+    const atMost = (value: unknown) => {
+      if (typeof value === 'number') into.max = Math.min(into.max, value)
+    }
+    switch (representation?.id) {
+      case 'effect/schema/isMinLength':
+        atLeast(payload['minLength'])
+        break
+      case 'effect/schema/isMaxLength':
+        atMost(payload['maxLength'])
+        break
+      case 'effect/schema/isBetweenLength':
+        atLeast(payload['minimum'])
+        atMost(payload['maximum'])
+        break
+    }
+    if (check._tag === 'FilterGroup') lengthChecks(check.checks, into)
+  }
+}
+
+/**
+ * The bounds of a list's length, where its Schema gives a greatest one of at
+ * most `MAX_POSITIONS`: a tuple's is its positions, a rest's its checks'. A
+ * list with elements after its rest is not read.
+ */
+const listBounds = (list: SchemaAST.Arrays): Option.Option<BoundedList> => {
+  if (list.rest.length > 1) return Option.none()
+  const required = list.elements.filter(element => !SchemaAST.isOptional(element)).length
+  const into = { min: required, max: list.rest.length === 0 ? list.elements.length : Infinity }
+  lengthChecks(list.checks ?? [], into)
+  return into.max <= MAX_POSITIONS ? Option.some(into) : Option.none()
 }
 
 export type NullWrite = 'fits' | 'whereAbsent' | 'refused'
@@ -153,6 +227,7 @@ const readShape = (
   above: ReadonlyArray<string>,
   optional: boolean,
   shape: Shape,
+  element?: ListElement,
 ): void => {
   const name = Path.format(segments)
   const absent = absentForms(ast)
@@ -223,6 +298,7 @@ const readShape = (
       finite: false,
       text: { minLength: 0, maxLength: Infinity, nulFree: false, modelled: true },
       ...(isOption ? { isOption: true } : {}),
+      ...(element === undefined ? {} : { element }),
       ...more,
     })
   }
@@ -236,12 +312,13 @@ const readShape = (
           flags,
           SchemaAST.isOptional(property.type),
           shape,
+          element,
         )
       }
     }
     return
   }
-  if (present.length > 1 && readVariants(present, segments, flags, shape)) {
+  if (present.length > 1 && readVariants(present, segments, flags, shape, element)) {
     info('struct')
     return
   }
@@ -285,32 +362,51 @@ const readShape = (
   if (SchemaAST.isString(inner)) {
     return info('text', { text: textChecksOf(inner) })
   }
-  if (SchemaAST.isArrays(inner) && inner.elements.length === 0 && inner.rest.length === 1) {
-    const elem = inner.rest[0]!
-    if (isInteger(elem)) {
-      return info('other', { setElement: 'int', setValid: true })
-    }
-    if (SchemaAST.isString(elem)) {
-      return info('other', { setElement: 'text', setValid: textChecksOf(elem).nulFree })
-    }
-    const elemChoices = SchemaAST.isUnion(elem) ? elem.types : [elem]
-    const elemLits = elemChoices.flatMap(choice => Option.toArray(scalarLiteral(choice)))
-    if (elemChoices.length > 0 && elemLits.length === elemChoices.length) {
-      if (elemLits.every(lit => typeof lit === 'string')) {
-        return info('other', {
-          setElement: 'text',
-          setValid: !Node.holdsNul(elemLits),
-          setLiterals: elemLits,
-        })
-      }
-      if (
-        elemLits.every((lit): lit is number => typeof lit === 'number' && Number.isSafeInteger(lit))
-      ) {
-        return info('other', { setElement: 'int', setValid: true, setLiterals: elemLits })
+  if (SchemaAST.isArrays(inner)) {
+    // A list inside a bounded list's element is not unrolled again: positions would multiply.
+    const bounds = element === undefined ? listBounds(inner) : Option.none()
+    info('other', {
+      ...setReadingOf(inner),
+      ...Option.match(bounds, { onNone: () => ({}), onSome: positions => ({ positions }) }),
+    })
+    if (Option.isSome(bounds)) {
+      for (let index = 0; index < bounds.value.max; index++) {
+        readShape(
+          inner.elements[index] ?? inner.rest[0]!,
+          positionSegments(segments, index),
+          flags,
+          false,
+          shape,
+          { list: name, index },
+        )
       }
     }
+    return
   }
   return info('other')
+}
+
+/** How the solver reads a list of scalars as a set of its members (`setReading`), where it does. */
+const setReadingOf = (list: SchemaAST.Arrays): Partial<PathInfo> => {
+  if (list.elements.length > 0 || list.rest.length !== 1) return {}
+  const elem = list.rest[0]!
+  if (isInteger(elem)) return { setElement: 'int', setValid: true }
+  if (SchemaAST.isString(elem)) {
+    return { setElement: 'text', setValid: textChecksOf(elem).nulFree }
+  }
+  const elemChoices = SchemaAST.isUnion(elem) ? elem.types : [elem]
+  const elemLits = elemChoices.flatMap(choice => Option.toArray(scalarLiteral(choice)))
+  if (elemChoices.length > 0 && elemLits.length === elemChoices.length) {
+    if (elemLits.every(lit => typeof lit === 'string')) {
+      return { setElement: 'text', setValid: !Node.holdsNul(elemLits), setLiterals: elemLits }
+    }
+    if (
+      elemLits.every((lit): lit is number => typeof lit === 'number' && Number.isSafeInteger(lit))
+    ) {
+      return { setElement: 'int', setValid: true, setLiterals: elemLits }
+    }
+  }
+  return {}
 }
 
 const absentAtAll = (ast: SchemaAST.AST): boolean => {
@@ -332,6 +428,7 @@ const readVariants = (
   segments: ReadonlyArray<string>,
   flags: ReadonlyArray<string>,
   shape: Shape,
+  element: ListElement | undefined,
 ): boolean => {
   const tagged = taggedUnion(members)
   if (Option.isNone(tagged) || tagged.value.tags.some(tag => typeof tag !== 'string')) return false
@@ -351,7 +448,7 @@ const readVariants = (
     if (type === undefined || declared.some(([other]) => other !== type)) return false
     const child = [...segments, name]
     if (declared.length === variants.length) {
-      read.push(() => readShape(type, child, flags, SchemaAST.isOptional(type), shape))
+      read.push(() => readShape(type, child, flags, SchemaAST.isOptional(type), shape, element))
       continue
     }
     if (absentAtAll(type)) return false
@@ -364,7 +461,7 @@ const readVariants = (
         tags: declared.map(([, owner]) => owner),
         above: flags,
       })
-      readShape(type, child, [...flags, flag], false, shape)
+      readShape(type, child, [...flags, flag], false, shape, element)
     })
   }
   readShape(
@@ -373,6 +470,7 @@ const readVariants = (
     flags,
     false,
     shape,
+    element,
   )
   for (const each of read) each()
   return true

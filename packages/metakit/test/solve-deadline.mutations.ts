@@ -7,7 +7,11 @@ const mutation = (name: string, find: string, replace: string) => ({
 })
 
 export default [
-  mutation('no wall-clock bound', 'duration: problem.timeoutMs,', 'duration: Infinity,'),
+  mutation(
+    'no wall-clock bound',
+    'duration: Math.max(0, problem.timeoutMs - spentMs),',
+    'duration: Infinity,',
+  ),
   mutation(
     'Z3 is given the whole budget after the gate',
     'const startedAt = capped ? now() : session.startedAt',

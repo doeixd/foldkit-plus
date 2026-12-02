@@ -19,6 +19,7 @@ import { hasValue, notRefused, portable } from './values.js'
 import { Zone, ZERO } from './zone.js'
 
 const splitting = new Set<Node.Node>() // state: the `If` nodes `evalInterval` is splitting, on the stack of one synchronous call; emptied as each returns, so no call sees another's
+let propagatingBranch = 0 // state: how many split branches are propagating on the stack of one synchronous call; back to 0 as each returns
 
 /**
  * Relational abstract state: Zone DBM, equality and inequality facts, which
@@ -328,19 +329,29 @@ export class AbstractState {
       if (Verdict.isFalse(cond)) return this.evalInterval(node.otherwise)
       // A branch's propagation bounds every term the state holds, this `If` among them when a term
       // contains it; splitting it again there never ends. Inside its own split, both branches unnarrowed.
-      if (splitting.has(node)) {
+      // Nor does a branch's propagation split another `If` the state holds: each such split
+      // propagates again and splits the next, so a sum of n conditionals took n! rounds (#730).
+      if (splitting.has(node) || propagatingBranch > 0) {
         return Interval.join(this.evalInterval(node.then), this.evalInterval(node.otherwise))
       }
       // Narrow each branch with its guard for tighter bounds (e.g. abs(x) >= 0).
       splitting.add(node)
+      const settled = (branch: AbstractState): boolean => {
+        propagatingBranch++
+        try {
+          return branch.propagate()
+        } finally {
+          propagatingBranch--
+        }
+      }
       try {
         const taken = this.clone()
         taken.assume(node.cond)
         const skipped = this.clone()
         skipped.refute(node.cond)
         return Interval.join(
-          taken.propagate() ? taken.evalInterval(node.then) : Interval.bottom,
-          skipped.propagate() ? skipped.evalInterval(node.otherwise) : Interval.bottom,
+          settled(taken) ? taken.evalInterval(node.then) : Interval.bottom,
+          settled(skipped) ? skipped.evalInterval(node.otherwise) : Interval.bottom,
         )
       } finally {
         splitting.delete(node)
