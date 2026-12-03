@@ -41,6 +41,18 @@ export {
   type PositionFor,
   type ValueAt,
 } from './arrIndex.js'
+export {
+  byKey,
+  declaredKeyOf,
+  declaredKeyOfAst,
+  declaredKeyOfNode,
+  UNIQUE_BY_ANNOTATION_KEY,
+  uniqueBy,
+  type KeyedArray,
+  type KeyedArraySchema,
+  type KeyedBy,
+  type KeyNameOf,
+} from './arrKeyed.js'
 
 /** An array operand; where it may be null, so may the result. */
 export type NullableItems = ExprInput<never, ReadonlyArray<unknown> | null>

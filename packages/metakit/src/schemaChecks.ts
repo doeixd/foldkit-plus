@@ -287,6 +287,9 @@ export const SCHEMA_CHECKS: Readonly<Record<string, CheckHandler>> = {
   // MetaKit domain checks (refused as composite domain rules)
   'metakit/ordinal': refused('base-62 character-set validation has no portable pattern operator'),
   'metakit/id': refused('composite identifier check combines prefix, UTF-16 length, and NUL rules'),
+  'metakit/uniqueBy': refused(
+    'uniqueness across elements of a list is checked at the Schema boundary and not expressed as a scalar term',
+  ),
 }
 
 /** Set of all check representation IDs registered in `SCHEMA_CHECKS`. */

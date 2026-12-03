@@ -24,6 +24,7 @@ import {
   type Each,
 } from './ops/arr.js'
 import { withCall, type PositionFor, type ValueAt } from './ops/arrIndex.js'
+import { declaredKeyOfNode, type KeyedBy } from './ops/arrKeyed.js'
 import { anyFold, keepFold, patchFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isExpr, toNode, wrap, type ExprInput, type NoInferEach } from './ops/core.js'
@@ -116,10 +117,19 @@ type KeyValue<State, Input, Supplied, E, K extends keyof E> = ExprInput<
 // Each is a Proxy over the element, so a field of it is read by name at run time.
 const eachField = (each: Each<unknown>, key: string): Each<unknown> => Reflect.get(each, key)
 
-const keyName = (list: Node.Node, options: AnyKeyOption | undefined, name: string): string =>
-  options?.key === undefined
-    ? 'id'
-    : declaredFieldOf(elementAst(list), options.key, `Transition.${name}`)
+const keyName = (list: Node.Node, options: AnyKeyOption | undefined, name: string): string => {
+  const declared = declaredKeyOfNode(list)
+  if (options?.key === undefined) {
+    return Option.getOrElse(declared, () => 'id')
+  }
+  const given = declaredFieldOf(elementAst(list), options.key, `Transition.${name}`)
+  if (Option.isSome(declared) && declared.value !== given) {
+    throw new Error(
+      `[metakit] Transition.${name}: the list declares key "${declared.value}" with Arr.uniqueBy; cannot override with "${given}"`,
+    )
+  }
+  return given
+}
 
 /** The path of the key field of the element `binder` holds. */
 const keyOf = (binder: Node.Binder, key: string): Node.Node =>
@@ -240,9 +250,18 @@ const removal = <State, Input, E, Supplied>(
  * The list without the elements whose key is `value`; every one with it, where
  * two share it. A helper: `removeWhere(list, each => Eq.is(key(each), value))`.
  */
-export function remove<State, Input, E, Supplied = NoSupplied>(
-  list: List<State, Input, Supplied, E>,
-  value: KeyValue<State, Input, Supplied, E, 'id' & keyof E>,
+export function remove<
+  State,
+  Input,
+  E,
+  K extends keyof E & string = never,
+  Supplied = NoSupplied,
+>(
+  list: StatePath<
+    TransitionEnv<State, Input, Supplied>,
+    ReadonlyArray<E> & { readonly [KeyedBy]?: K }
+  >,
+  value: KeyValue<State, Input, Supplied, E, [K] extends [never] ? 'id' & keyof E : K>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
 export function remove<State, Input, E, K extends keyof E & string, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
@@ -294,10 +313,14 @@ export function patch<
   Input,
   E,
   const P extends PatchBound<State, Input, Supplied, E>,
+  K extends keyof E & string = never,
   Supplied = NoSupplied,
 >(
-  list: List<State, Input, Supplied, E>,
-  value: KeyValue<State, Input, Supplied, E, 'id' & keyof E>,
+  list: StatePath<
+    TransitionEnv<State, Input, Supplied>,
+    ReadonlyArray<E> & { readonly [KeyedBy]?: K }
+  >,
+  value: KeyValue<State, Input, Supplied, E, [K] extends [never] ? 'id' & keyof E : K>,
   set: PatchOf<E, P>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
 export function patch<
@@ -415,9 +438,18 @@ export const setAt = <
  * `[0, length of that list]`). Commutes with nothing; idempotent (a block
  * already at `toIndex`, or no match, keeps the list's identity).
  */
-export function move<State, Input, E, Supplied = NoSupplied>(
-  list: List<State, Input, Supplied, E>,
-  value: KeyValue<State, Input, Supplied, E, 'id' & keyof E>,
+export function move<
+  State,
+  Input,
+  E,
+  K extends keyof E & string = never,
+  Supplied = NoSupplied,
+>(
+  list: StatePath<
+    TransitionEnv<State, Input, Supplied>,
+    ReadonlyArray<E> & { readonly [KeyedBy]?: K }
+  >,
+  value: KeyValue<State, Input, Supplied, E, [K] extends [never] ? 'id' & keyof E : K>,
   toIndex: ExprInput<TransitionEnv<State, Input, Supplied>, number>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied>
 export function move<State, Input, E, K extends keyof E & string, Supplied = NoSupplied>(

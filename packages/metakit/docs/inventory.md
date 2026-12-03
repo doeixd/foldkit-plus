@@ -32,6 +32,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/arith.ts` | kernel |
 | `ops/arr.ts` | kernel |
 | `ops/arrIndex.ts` | kernel |
+| `ops/arrKeyed.ts` | kernel |
 | `ops/arrOps.ts` | kernel |
 | `ops/bool.ts` | kernel |
 | `ops/core.ts` | kernel |
