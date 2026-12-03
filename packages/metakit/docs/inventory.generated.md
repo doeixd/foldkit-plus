@@ -55,15 +55,18 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Expr` | namespace re-export | formation rule: introduce, choose; and the readers |
 | `Expression` | interface | formation rule: the judgement |
 | `FoldProperties` | interface | boundary: laws a reader may rewrite by |
+| `For` | namespace re-export | derived abstraction: iteration over a fixed shape |
 | `IdempotentCondition` | type | domain contract: transition |
 | `NoSupplied` | type | domain contract: transition |
 | `Node` | namespace re-export | formation rule: the node kinds |
 | `Null` | namespace re-export | formation rule: apply |
 | `Num` | namespace re-export | formation rule: apply |
 | `OpProperties` | interface | boundary: laws a reader may rewrite by |
+| `Opt` | namespace re-export | derived abstraction: operations on presence and absence |
 | `Ord` | namespace re-export | formation rule: apply |
 | `Path` | namespace re-export | formation rule: refer |
 | `PathAccessor` | type | formation rule: refer |
+| `Rec` | namespace re-export | formation rule: apply, with derived record helpers |
 | `SchemaOf` | type | derived abstraction: the Schemas a term is typed by |
 | `Sets` | namespace re-export | formation rule: apply |
 | `Side` | type | boundary: laws a reader may rewrite by |
@@ -200,16 +203,27 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind | Class |
 | --- | --- | --- |
+| `AbsenceForms` | interface | derived abstraction: absence read off a Schema |
+| `AbsenceInfo` | interface | derived abstraction: absence read off a Schema |
+| `CheckKind` | type | derived abstraction: checks read off a Schema |
+| `CheckMeaning` | const, type | derived abstraction: checks read off a Schema |
 | `ClaimResult` | const, type | boundary: evidence |
 | `ClaimSamples` | interface | boundary: evidence |
+| `DiscriminantKey` | type | derived abstraction: tagged variants read off a Schema |
+| `DiscriminatedUnion` | interface | derived abstraction: tagged variants read off a Schema |
 | `EnvOfInput` | type | formation rule: apply |
 | `ExprInput` | type | formation rule: apply |
 | `Facts` | namespace re-export | derived abstraction: facts read off a term |
 | `ForeignImplementation` | interface | boundary: a custom operation's implementation |
 | `ForeignImplementations` | type | boundary: a custom operation's implementation |
+| `HeldForm` | const, type | boundary: reader |
+| `KNOWN_CHECK_IDS` | const | derived abstraction: checks read off a Schema |
 | `NullOf` | type | formation rule: apply |
+| `NullWritePolicy` | type | derived abstraction: absence read off a Schema |
 | `Settled` | const, type | boundary: reader |
+| `UnionVariant` | interface | derived abstraction: tagged variants read off a Schema |
 | `ValueOfInput` | type | formation rule: apply |
+| `absenceOf` | const | derived abstraction: absence read off a Schema |
 | `applyForeign` | const | boundary: a custom operation's implementation |
 | `attestClaims` | const | boundary: evidence |
 | `call` | const | formation rule: apply |
@@ -217,15 +231,20 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `coreArity` | const | formation rule: apply |
 | `coreOps` | const | formation rule: apply |
 | `declaresNoNul` | const | derived abstraction: facts read off a Schema |
+| `discriminantOf` | const | derived abstraction: tagged variants read off a Schema |
+| `discriminantOfSchema` | const | derived abstraction: tagged variants read off a Schema |
 | `evalNode` | const | boundary: reader |
 | `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
+| `heldFormOf` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
 | `isExpr` | const | formation rule: the judgement |
 | `judgeNode` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
 | `matchArm` | const | boundary: reader |
 | `normalizeRead` | const | boundary: reader |
+| `readCheck` | const | derived abstraction: checks read off a Schema |
+| `readHeldValue` | const | boundary: reader |
 | `readSegments` | const | boundary: reader |
 | `readsOfNode` | const | boundary: reader |
 | `readsOfTerm` | const | boundary: reader |
@@ -256,6 +275,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Scalar` | type |
 | `SqlRunner` | interface |
 | `SqlStatement` | interface |
+| `ValuesOptions` | interface |
+| `ValuesReport` | interface |
 | `WriteReport` | interface |
 | `bundleVectors` | function |
 | `checkAllFoldProperties` | const |
@@ -275,6 +296,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `residualVerdict` | const |
 | `sameOutcome` | const |
 | `slotProblem` | const |
+| `valuesForSchema` | const |
 
 ## `@doeixd/metakit/domain`
 
@@ -647,6 +669,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `RelationTable` | interface |
 | `RelationTables` | type |
 | `Sql` | type |
+| `SqlCheck` | interface |
 | `SqlContext` | interface |
 | `SqlDialect` | type |
 | `SqlFragment` | interface |
@@ -660,6 +683,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `sqlOps` | const |
 | `target` | const |
 | `toCheck` | const |
+| `toCheckExact` | const |
 | `toUpdate` | const |
 | `toValue` | const |
 | `toWhere` | const |
