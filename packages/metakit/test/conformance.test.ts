@@ -77,7 +77,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
 
   it('covers every primitive', () => {
     expect(reports.map(report => report.op)).toEqual(Object.keys(coreOps))
-    expect(reports).toHaveLength(50)
+    expect(reports).toHaveLength(51)
   })
 
   it.each(reports)(
@@ -299,9 +299,8 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       [...byOp.values()]
         .filter(report => (report.checkedBy[reader] ?? 0) === 0)
         .map(report => report.op)
-    // SQL refuses the list writes whole, an element at a computed index, and a record as a
-    // value (it writes one only by its columns).
-    const listWrites = [
+    // SQL refuses whole collection values, computed indexes, and fields of record expressions.
+    const unsupportedSql = [
       'arr.append',
       'arr.include',
       'arr.exclude',
@@ -312,9 +311,10 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'set.intersect',
       'set.difference',
       'rec.make',
+      'rec.get',
     ]
-    expect(unread('postgres')).toEqual(listWrites)
-    expect(unread('sqlite')).toEqual(listWrites)
+    expect(unread('postgres')).toEqual(unsupportedSql)
+    expect(unread('sqlite')).toEqual(unsupportedSql)
     // The solver models text and lists by length and count alone, and leaves the rest of
     // these undecided in the twenty-four choices drawn by seed 1.
     expect(unread('solver')).toEqual([
@@ -336,6 +336,7 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'arr.at',
       'arr.with',
       'rec.make',
+      'rec.get',
     ])
   })
 })
