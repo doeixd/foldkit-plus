@@ -32,10 +32,7 @@ const entries = [
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
     entry: './graph/match',
-    // `pathRoot.ts` is part of `path.ts`: the Schema a path built by `Path.from` is read from.
-    excludes: [
-      /^(?!(?:graph\/match\.ts|path(?:Root)?\.ts|node(?:Ops|Tree|Key|Paths)?\.ts|plain\.ts|effect(?:\/Option)?)$)/,
-    ],
+    excludes: [/^(?!(?:graph\/match\.ts|pathSegments\.ts|effect\/Option)$)/],
   },
   { entry: './graph/prune', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   { entry: './graph/readiness', excludes: [drizzle, solver, storeCheck] },

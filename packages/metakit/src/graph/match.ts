@@ -2,15 +2,13 @@
  * Minimal path-matching helpers (`@doeixd/metakit/graph/match`).
  *
  * Browser code such as `foldkit-surface/writes` can match written paths
- * against read paths at view-definition time. The MetaKit dependencies are
- * `path.ts` and its node representation, with no partial evaluation or SQL.
+ * against read paths at view-definition time using the kernel's path segment comparisons.
  */
 import * as Option from 'effect/Option'
-import * as Path from '../path.js'
+import { meets as pathsOverlap } from '../pathSegments.js'
 
 /** True when `a` and `b` overlap in either direction (`a` is a prefix of `b` or `b` of `a`). */
-export const pathsOverlap = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
-  Path.isPrefix(a, b) || Path.isPrefix(b, a)
+export { pathsOverlap }
 
 /**
  * Deduplicate and minimize a list of paths: `['account']` subsumes

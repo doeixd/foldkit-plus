@@ -244,12 +244,13 @@ export default [
     tests: proveTests,
   },
   {
-    name: 'Graph.analyze drops reverse Path.isPrefix overlap (child write -> parent read)',
+    name: 'Graph.analyze drops reverse path overlap (child write -> parent read)',
     edits: [
       {
         file: graph,
-        find: 'Path.isPrefix(a, b) || Path.isPrefix(b, a)',
-        replace: 'Path.isPrefix(b, a)',
+        find: "import { meets as pathsOverlap } from '../pathSegments.js'",
+        replace:
+          "import { isPrefix } from '../pathSegments.js'\nconst pathsOverlap = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) => isPrefix(b, a)",
       },
     ],
     tests: graphTests,
