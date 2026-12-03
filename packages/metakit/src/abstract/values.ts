@@ -3,8 +3,9 @@
  * text with a NUL: two of its methods, whose bodies are kept here to keep
  * each file reviewable, as `entail.ts` keeps others.
  */
-import { Match, Option } from 'effect'
+import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { isFiniteNumber, isText, present } from '../ops/kind.js'
 import { countBounds, refusesNothing } from './lists.js'
 import { resolveMatchArm } from './matches.js'
 import { abstractOf } from './rowOf.js'
@@ -83,6 +84,38 @@ export const refusesNaN: ReadonlySet<string> = new Set([
   'eq.among',
 ])
 
+/** Whether every value of `ast` (recursing into structs and arrays) is free of NaN. */
+const astNotNaN = (ast: SchemaAST.AST): boolean =>
+  present(ast).every(
+    member =>
+      SchemaAST.isBoolean(member) ||
+      SchemaAST.isString(member) ||
+      isFiniteNumber(member) ||
+      (SchemaAST.isLiteral(member) && !Number.isNaN(member.literal)) ||
+      (SchemaAST.isObjects(member) &&
+        member.indexSignatures.length === 0 &&
+        member.propertySignatures.every(prop => astNotNaN(prop.type))) ||
+      (SchemaAST.isArrays(member) &&
+        member.elements.every(astNotNaN) &&
+        member.rest.every(astNotNaN)),
+  )
+
+/** Whether every value of `ast` (recursing into structs and arrays) holds no NUL text. */
+const astPortable = (ast: SchemaAST.AST): boolean =>
+  present(ast).every(
+    member =>
+      SchemaAST.isNumber(member) ||
+      SchemaAST.isBoolean(member) ||
+      isText(member) ||
+      (SchemaAST.isLiteral(member) && !Node.holdsNul([member.literal])) ||
+      (SchemaAST.isObjects(member) &&
+        member.indexSignatures.length === 0 &&
+        member.propertySignatures.every(prop => astPortable(prop.type))) ||
+      (SchemaAST.isArrays(member) &&
+        member.elements.every(astPortable) &&
+        member.rest.every(astPortable)),
+  )
+
 /** Whether `node` is never NaN: not a number, a finite one, or what an operation gave. */
 export function notNaN(this: AbstractState, node: Node.Node): boolean {
   return Node.$match(node, {
@@ -93,7 +126,7 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
         info =>
           info.kind === 'boolean' ||
           info.kind === 'text' ||
-          info.kind === 'struct' ||
+          (info.kind === 'struct' && astNotNaN(info.ast)) ||
           (info.kind === 'number' && info.finite) ||
           (info.kind === 'literal' &&
             !Option.exists(info.literals, lits => lits.some(item => Number.isNaN(item)))),
@@ -102,8 +135,12 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
         const iv = this.zone.intervalOf(id)
         return Number.isFinite(iv.lo) || Number.isFinite(iv.hi)
       }),
-    // A number an operation gives is finite or refused (asked of separately); `coalesce` gives an operand.
-    Call: ({ op, args }) => op.returns !== 'operand' || args.every(arg => notNaN.call(this, arg)),
+    // A number an operation gives is finite or refused (asked of separately); `coalesce` gives an operand,
+    // while `rec.get` and `arr.at` extract from a container that may hold NaN.
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at')
+        ? false
+        : op.returns !== 'operand' || args.every(arg => notNaN.call(this, arg)),
     If: ({ then: thenNode, otherwise }) =>
       notNaN.call(this, thenNode) && notNaN.call(this, otherwise),
     Match: ({ cases, otherwise }) =>
@@ -148,11 +185,14 @@ export function portable(this: AbstractState, node: Node.Node): boolean {
         onSome: info =>
           info.kind === 'number' ||
           info.kind === 'boolean' ||
-          info.kind === 'struct' ||
+          (info.kind === 'struct' && astPortable(info.ast)) ||
           (info.kind === 'text' && info.nulFree) ||
           (info.kind === 'literal' && !Node.holdsNul(Option.getOrElse(info.literals, () => []))),
       }),
-    Call: ({ op, args }) => op.returns !== 'operand' || args.every(arg => this.portable(arg)),
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at')
+        ? false
+        : op.returns !== 'operand' || args.every(arg => this.portable(arg)),
     If: ({ then, otherwise }) => this.portable(then) && this.portable(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.every(([, arm]) => this.portable(arm)) &&

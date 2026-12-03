@@ -432,12 +432,14 @@ export const kindOfValue = (value: unknown): Option.Option<Node.ValueKind> => {
 export const callKind = (
   op: Node.AnyOp,
   operands: ReadonlyArray<Option.Option<Node.ValueKind>>,
-): Option.Option<Node.ValueKind> =>
-  op.returns === 'operand'
+): Option.Option<Node.ValueKind> => {
+  if (!Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at')) return Option.none()
+  return op.returns === 'operand'
     ? sameKind(operands)
     : op.returns === 'object'
       ? Option.none()
       : Option.some(op.returns)
+}
 
 /** The kind of `node`'s value where it is neither null nor refused; none when unknown. */
 export const kindOf = (node: Node.Node): Option.Option<Node.ValueKind> => kindOfFrom(node, kindOf)

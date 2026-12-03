@@ -54,6 +54,7 @@ export const coreArity: Readonly<Record<Node.CoreOpId, number>> = {
   'arr.with': 3,
   // The field list alone; each field's value follows it, as in `arr.append`'s record form.
   'rec.make': 1,
+  'rec.get': 2,
   'set.union': 2,
   'set.intersect': 2,
   'set.difference': 2,

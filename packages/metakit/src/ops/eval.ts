@@ -104,6 +104,29 @@ const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
           ? 'object'
           : 'other'
 
+const firstNonFinite = (value: unknown, seen: Set<object>): number | undefined => {
+  if (typeof value === 'number') return Number.isFinite(value) ? undefined : value
+  if (value === null || typeof value !== 'object') return undefined
+  if (seen.has(value)) return undefined
+  seen.add(value)
+  if (Option.isOption(value))
+    return Option.isSome(value) ? firstNonFinite(value.value, seen) : undefined
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const bad = firstNonFinite(item, seen)
+      if (bad !== undefined) return bad
+    }
+    return undefined
+  }
+  if (isPlainObject(value)) {
+    for (const key of Object.keys(value)) {
+      const bad = firstNonFinite(value[key], seen)
+      if (bad !== undefined) return bad
+    }
+  }
+  return undefined
+}
+
 /**
  * A foreign call over argument values: refused where no implementation of
  * its id and version is given (`unsupported`), where the one given throws
@@ -148,6 +171,12 @@ export const applyForeign = (
     if (kindOfValue(result) !== op.returns) return Node.illTyped(op.id, `a ${op.returns}`, result)
     if (typeof result === 'number' && !Number.isFinite(result)) {
       return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${result}` })
+    }
+    if (op.returns === 'object') {
+      const bad = firstNonFinite(result, new Set())
+      if (bad !== undefined) {
+        return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${bad}` })
+      }
     }
     if (op.checkResult !== undefined && !op.checkResult.is(result)) {
       return new Node.Refusal({

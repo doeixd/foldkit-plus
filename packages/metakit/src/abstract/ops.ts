@@ -495,6 +495,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'arr.at': { _tag: 'Value', unportable: false, valued: () => false },
   'arr.with': { _tag: 'Value', unportable: false },
   'rec.make': { _tag: 'Value', unportable: false },
+  // Null when the field is absent or Option.none(), so its operands' values do not guarantee non-null.
+  'rec.get': { _tag: 'Value', unportable: false, valued: () => false },
   'set.union': text,
   'set.intersect': text,
   'set.difference': text,

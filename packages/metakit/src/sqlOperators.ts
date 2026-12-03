@@ -596,6 +596,10 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     unsupported(
       'rec.make: a record is held in no column; SQL writes one only where a write replaces a struct or a variant whole',
     ),
+  'rec.get': () =>
+    unsupported(
+      'rec.get: a field read off a record expression is not lowered to SQL; read a struct path directly or evaluate in memory',
+    ),
   'set.union': () => listWrite('set.union'),
   'set.intersect': () => listWrite('set.intersect'),
   'set.difference': () => listWrite('set.difference'),

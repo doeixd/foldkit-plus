@@ -100,6 +100,8 @@ export const inferNodeKind = (node: Node.Node): InferredKind =>
     Call: ({ op, args }): InferredKind => {
       if (Node.isForeign(op)) return op.returns
       if (op.id === 'rec.make') return 'object'
+      // A field's kind is its struct field's, which no kind here names.
+      if (op.id === 'rec.get') return 'unknown'
       // An element's kind is its list's, which no kind here names; the list written is a list.
       if (op.id === 'arr.at') return 'unknown'
       if (op.id === 'arr.with') return 'array'

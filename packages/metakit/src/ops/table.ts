@@ -15,6 +15,7 @@ import * as Null from './null.js'
 import * as Num from './num.js'
 import * as Ord from './ord.js'
 import * as Rec from './rec.js'
+import * as RecGet from './recGet.js'
 import * as Sets from './set.js'
 import * as Str from './str.js'
 import * as Time from './time.js'
@@ -71,6 +72,7 @@ export const coreOps: { readonly [Id in Node.CoreOpId]: Node.Op<Id> } = {
   'set.intersect': Sets.intersectOp,
   'set.difference': Sets.differenceOp,
   'rec.make': Rec.recordOp,
+  'rec.get': RecGet.recGetOp,
 }
 
 /** True when `id` names a closed-set core operator. */

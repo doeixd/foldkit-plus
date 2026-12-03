@@ -375,5 +375,81 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
         returns: Schema.Int,
       }),
     ).toThrow(/Operation\.define: argument 1 of "bad\.nestedOption"/)
+
+    interface CyclicNode {
+      readonly label: string
+      readonly next?: CyclicNode
+    }
+    const Cyclic: Schema.Schema<CyclicNode> = Schema.Struct({
+      label: Schema.String,
+      next: Schema.optionalKey(Schema.suspend(() => Cyclic)),
+    })
+    expect(() =>
+      Operation.define({
+        id: 'bad.cyclicStruct',
+        args: [Cyclic],
+        returns: Schema.Int,
+      }),
+    ).toThrow(/Operation\.define: argument 1 of "bad\.cyclicStruct"/)
+
+    const DuplicateTagUnion = Schema.Union([
+      Schema.TaggedStruct('Same', { a: Schema.Int }),
+      Schema.TaggedStruct('Same', { b: Schema.String }),
+    ])
+    expect(() =>
+      Operation.define({
+        id: 'bad.dupTagUnion',
+        args: [DuplicateTagUnion],
+        returns: Schema.Int,
+      }),
+    ).toThrow(/Operation\.define: argument 1 of "bad\.dupTagUnion"/)
+  })
+
+  it('refuses NUL strings and non-finite numbers nested inside struct returns, and round-trips through Artifact', async () => {
+    const Named = Schema.Struct({ name: Schema.String, score: Schema.Number })
+    const makeNamed = Operation.define({
+      id: 'geom.makeNamed',
+      version: 1,
+      args: [Schema.String],
+      returns: Named,
+      nulls: 'strict',
+    })
+    const State = Schema.Struct({ input: Schema.String })
+    const $ = Path.from(State)
+    const call = makeNamed($.input)
+
+    const nulResult = Expr.evalResult(
+      call,
+      { input: 'x' },
+      { foreign: { 'geom.makeNamed@1': { run: () => ({ name: 'a\u0000b', score: 1 }) } } },
+    )
+    expect(Result.isFailure(nulResult)).toBe(true)
+    if (Result.isFailure(nulResult)) {
+      expect(nulResult.failure.reason).toBe('unportable')
+    }
+
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const nonFinite = Expr.evalResult(
+        call,
+        { input: 'x' },
+        { foreign: { 'geom.makeNamed@1': { run: () => ({ name: 'ok', score: bad }) } } },
+      )
+      expect(Result.isFailure(nonFinite)).toBe(true)
+      if (Result.isFailure(nonFinite)) {
+        expect(nonFinite.failure.reason).toBe('non-finite')
+      }
+    }
+
+    const encoded = await Effect.runPromise(Artifact.encodeExpr(call))
+    const reg = await Effect.runPromise(Artifact.registry(makeNamed))
+    const decoded = await Effect.runPromise(
+      Artifact.decodeForSchema(encoded, { schema: State, result: Named, registry: reg }),
+    )
+    const res = Expr.evalResult(
+      decoded,
+      { input: 'ok' },
+      { foreign: { 'geom.makeNamed@1': { run: ([s]) => ({ name: String(s), score: 42 }) } } },
+    )
+    expect(res).toEqual(Result.succeed({ name: 'ok', score: 42 }))
   })
 })

@@ -1,9 +1,10 @@
 /**
- * `rec.make` and the `Rec` namespace (`make`, `with`, `pick`, `omit`, `merge`,
- * `schemaOf`): typed record construction and transformation over Effect
- * `Schema.Struct`s.
+ * `rec.make`, `rec.get` and the `Rec` namespace (`make`, `get`, `with`, `pick`,
+ * `omit`, `merge`, `schemaOf`): typed record construction, field reading, and
+ * transformation over Effect `Schema.Struct`s.
  */
-import { Function, Option, Schema, SchemaAST, Struct } from 'effect'
+import { Function, Option, SchemaAST, Struct } from 'effect'
+import type { Schema } from 'effect'
 import { fieldsOf } from '../fieldSelector.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -12,14 +13,21 @@ import { rootOf } from '../pathRoot.js'
 import * as Bool from './bool.js'
 import { toNode, wrap, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
+import {
+  asStructSchema,
+  carriedSchema,
+  schemaOf,
+  structAstOf,
+  structFromAst,
+  structFromRoot,
+  withRecordSchema,
+  type StructSchema,
+} from './recSchema.js'
+
+export { get, recGetOp } from './recGet.js'
+export { schemaOf }
 
 const nullLit: Node.Node = Node.Lit({ value: null })
-
-type StructSchema = Schema.Struct<Schema.Struct.Fields>
-
-const RecordSchemaKey: unique symbol = Symbol.for('metakit/Rec.schema')
-
-type RecordCarrier = { readonly [RecordSchemaKey]?: StructSchema }
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
   x: infer I,
@@ -142,75 +150,6 @@ export const recordFields = (
   )
 }
 
-const isStructSchema = (value: unknown): value is StructSchema =>
-  typeof value === 'object' &&
-  value !== null &&
-  'fields' in value &&
-  typeof (value as { readonly fields: unknown }).fields === 'object' &&
-  (value as { readonly fields: unknown }).fields !== null &&
-  'mapFields' in value &&
-  typeof (value as { readonly mapFields: unknown }).mapFields === 'function'
-
-const structFromAst = (ast: SchemaAST.Objects): StructSchema =>
-  Schema.Struct(
-    Object.fromEntries(
-      ast.propertySignatures.flatMap(prop =>
-        typeof prop.name === 'string' ? [[prop.name, Schema.make(prop.type)] as const] : [],
-      ),
-    ),
-  )
-
-const asStructSchema = (schema: Schema.Top, ast: SchemaAST.Objects): StructSchema =>
-  isStructSchema(schema) ? schema : structFromAst(ast)
-
-const unwrapSchema = (schema: unknown): unknown => {
-  let current = schema
-  for (let depth = 0; depth < 8; depth++) {
-    if (typeof current !== 'object' || current === null) return undefined
-    if (isStructSchema(current)) return current
-    const obj = current as {
-      readonly schema?: unknown
-      readonly value?: unknown
-      readonly members?: unknown
-    }
-    if (typeof obj.schema === 'object' && obj.schema !== null) {
-      current = obj.schema
-      continue
-    }
-    if (typeof obj.value === 'object' && obj.value !== null) {
-      current = obj.value
-      continue
-    }
-    if (Array.isArray(obj.members)) {
-      const members = (obj.members as ReadonlyArray<Schema.Top>).filter(
-        member => !SchemaAST.isNull(member.ast) && !SchemaAST.isUndefined(member.ast),
-      )
-      if (members.length === 1) {
-        current = members[0]
-        continue
-      }
-    }
-    return undefined
-  }
-  return undefined
-}
-
-const structFromRoot = (
-  root: Schema.Top,
-  segments: ReadonlyArray<string>,
-): Option.Option<StructSchema> => {
-  let current: unknown = root
-  for (const segment of segments) {
-    const struct = unwrapSchema(current)
-    if (!isStructSchema(struct) || !Object.hasOwn(struct.fields, segment)) {
-      return Option.none()
-    }
-    current = struct.fields[segment]
-  }
-  const final = unwrapSchema(current)
-  return isStructSchema(final) ? Option.some(final) : Option.none()
-}
-
 const mayBeAbsent = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isOptional(ast) ||
   SchemaAST.isNull(ast) ||
@@ -218,38 +157,11 @@ const mayBeAbsent = (ast: SchemaAST.AST): boolean =>
   Option.isSome(Path.optionInner(ast)) ||
   (SchemaAST.isUnion(ast) && ast.types.some(mayBeAbsent))
 
-const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
-  const inner = Path.optionInner(ast)
-  if (Option.isSome(inner)) return structAstOf(inner.value)
-  if (SchemaAST.isObjects(ast)) return Option.some(ast)
-  if (!SchemaAST.isUnion(ast)) return Option.none()
-  const present = ast.types.filter(
-    member => !SchemaAST.isNull(member) && !SchemaAST.isUndefined(member),
-  )
-  return present.length === 1 ? structAstOf(present[0]!) : Option.none()
-}
-
 const declaredNames = (ast: SchemaAST.Objects): ReadonlySet<string> =>
   new Set(ast.propertySignatures.flatMap(prop => (typeof prop.name === 'string' ? [prop.name] : [])))
 
 const literalOf = (ast: SchemaAST.AST): Option.Option<unknown> =>
   SchemaAST.isLiteral(ast) && !SchemaAST.isOptional(ast) ? Option.some(ast.literal) : Option.none()
-
-const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> =>
-  Object.assign(expr, { [RecordSchemaKey]: struct })
-
-/** The `Schema.Struct` carried by a `Rec` expression or a struct `Path`, when known. */
-export const schemaOf = (record: Expr<never, unknown>): Option.Option<StructSchema> => {
-  const carried = (record as RecordCarrier)[RecordSchemaKey]
-  if (carried !== undefined) return Option.some(carried)
-  if (!Path.isPath(record) || Option.isNone(record.ast)) return Option.none()
-  const ast = structAstOf(record.ast.value)
-  if (Option.isNone(ast)) return Option.none()
-  return Option.orElse(
-    Option.flatMap(rootOf(record), root => structFromRoot(root, record.segments)),
-    () => Option.some(structFromAst(ast.value)),
-  )
-}
 
 interface RecordInfo {
   readonly struct: StructSchema
@@ -299,7 +211,7 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
   if (Option.isNone(extracted)) {
     throw new Error(`[metakit] ${caller}: expected a struct path or record expression`)
   }
-  const struct = (record as RecordCarrier)[RecordSchemaKey]
+  const struct = carriedSchema(record)
   if (struct === undefined) {
     throw new Error(`[metakit] ${caller}: record expression has no Schema`)
   }

@@ -9,6 +9,7 @@ import { SAFE } from './interval.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
 import { noCandidate } from './support.js'
+import { notNaN } from './values.js'
 
 /** Record that `node` evaluates to true. */
 export function assume(this: AbstractState, node: Node.Node): void {
@@ -106,7 +107,16 @@ export function markNotNull(this: AbstractState, node: Node.Node): void {
       if (this.nullFacts.get(pk) === true) this.markBottom()
       else this.nullFacts.set(pk, false)
     },
-    Call: call => this.markValued(call),
+    Call: call => {
+      if (
+        !Node.isForeign(call.op) &&
+        (call.op.id === 'rec.get' || call.op.id === 'arr.at' || call.op.id === 'null.coalesce') &&
+        !notNaN.call(this, call)
+      ) {
+        return
+      }
+      this.markValued(call)
+    },
     If: () => {},
     Match: () => {},
     Opaque: () => {},

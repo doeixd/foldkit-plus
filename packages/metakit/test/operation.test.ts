@@ -128,7 +128,7 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
         nulls: 'strict',
       }),
     ).toThrow(
-      '[metakit] Operation.define: "num.half" is under the core prefix "num."; choose an id outside bool., eq., null., ord., num., time., str., arr., set., rows.',
+      '[metakit] Operation.define: "num.half" is under the core prefix "num."; choose an id outside bool., eq., null., ord., num., time., str., arr., set., rec., rows.',
     )
 
     expect(() =>
@@ -152,7 +152,7 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
         nulls: 'strict',
       }),
     ).toThrow(
-      /\[metakit\] Operation\.define: argument 1 of "geo\.near" holds .*; an operation takes and gives numbers, booleans and text\./,
+      /\[metakit\] Operation\.define: argument 1 of "geo\.near" holds .*; an operation takes and gives numbers, booleans, text, structs, or tagged unions\./,
     )
 
     expect(() =>

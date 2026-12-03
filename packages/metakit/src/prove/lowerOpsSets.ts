@@ -246,6 +246,7 @@ export const setReading = (ctx: LowerCtx) => {
     'arr.at': () => listWrite('arr.at'),
     'arr.with': () => listWrite('arr.with'),
     'rec.make': () => listWrite('rec.make'),
+    'rec.get': () => listWrite('rec.get'),
     'set.union': ([a, b], [na, nb]) => {
       const sa = requireSet('set.union', a!, na!)
       const sb = requireSet('set.union', b!, nb!)

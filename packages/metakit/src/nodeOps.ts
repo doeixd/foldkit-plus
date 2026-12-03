@@ -56,6 +56,7 @@ export type CoreOpId =
   | 'set.intersect'
   | 'set.difference'
   | 'rec.make'
+  | 'rec.get'
 
 export type OpId = CoreOpId
 
@@ -189,11 +190,24 @@ export const textIdentity = (value: unknown): unknown => {
   return textIdentityInner(value, new Set(), new Map())
 }
 
-/** Whether one of `values` (or a nested array candidate) is text holding a NUL character. */
+const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
+  if (typeof value === 'string') return value.includes('\u0000')
+  if (value === null || typeof value !== 'object') return false
+  if (seen.has(value)) return false
+  seen.add(value)
+  if (Option.isOption(value)) return Option.isSome(value) && valueHoldsNul(value.value, seen)
+  if (Array.isArray(value)) return value.some(item => valueHoldsNul(item, seen))
+  if (isPlainObject(value)) {
+    for (const key of Object.keys(value)) {
+      if (valueHoldsNul(value[key], seen)) return true
+    }
+  }
+  return false
+}
+
+/** Whether one of `values` (or a nested array/plain-object candidate) is text holding a NUL character. */
 export const holdsNul = (values: ReadonlyArray<unknown>): boolean =>
-  values.some(value =>
-    Array.isArray(value) ? holdsNul(value) : typeof value === 'string' && value.includes('\u0000'),
-  )
+  values.some(value => valueHoldsNul(value, new Set()))
 
 /** The refusal of text holding a NUL character, which every text, equality and `Match` operation gives. */
 export const unportable = (at: string): Refusal =>
@@ -382,6 +396,7 @@ export const RESERVED_PREFIXES = [
   'str.',
   'arr.',
   'set.',
+  'rec.',
   'rows.',
 ] as const
 

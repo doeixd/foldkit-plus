@@ -70,8 +70,11 @@ const collectChecks = (
   }
 }
 
-const describeAst = (ast: SchemaAST.AST): string => {
-  if (SchemaAST.isUnion(ast)) return ast.types.map(describeAst).join(' | ')
+const describeAst = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST> = new Set()): string => {
+  if (seen.has(ast)) return '...'
+  const next = new Set(seen)
+  next.add(ast)
+  if (SchemaAST.isUnion(ast)) return ast.types.map(t => describeAst(t, next)).join(' | ')
   const checks =
     'checks' in ast
       ? (ast.checks as ReadonlyArray<SchemaAST.Check<unknown>> | undefined)
@@ -94,20 +97,20 @@ const describeAst = (ast: SchemaAST.AST): string => {
   if (SchemaAST.isObjects(ast)) {
     if (ast.indexSignatures.length > 0) {
       return ast.indexSignatures
-        .map(sig => `Record<${describeAst(sig.parameter)}, ${describeAst(sig.type)}>`)
+        .map(sig => `Record<${describeAst(sig.parameter, next)}, ${describeAst(sig.type, next)}>`)
         .join(' & ')
     }
-    return `{ ${ast.propertySignatures.map(p => `${String(p.name)}: ${describeAst(p.type)}`).join(', ')} }`
+    return `{ ${ast.propertySignatures.map(p => `${String(p.name)}: ${describeAst(p.type, next)}`).join(', ')} }`
   }
   if (SchemaAST.isArrays(ast)) {
     if (ast.elements.length === 0 && ast.rest.length === 1) {
-      return `an array of ${describeAst(ast.rest[0]!)}`
+      return `an array of ${describeAst(ast.rest[0]!, next)}`
     }
-    return `[${[...ast.elements.map(describeAst), ...ast.rest.map(r => `...${describeAst(r)}[]`)].join(', ')}]`
+    return `[${[...ast.elements.map(e => describeAst(e, next)), ...ast.rest.map(r => `...${describeAst(r, next)}[]`)].join(', ')}]`
   }
   if (SchemaAST.isDeclaration(ast)) {
     const abs = absenceOf(ast)
-    if (abs.isOption) return `Option<${describeAst(abs.inner)}>`
+    if (abs.isOption) return `Option<${describeAst(abs.inner, next)}>`
   }
   return ast._tag
 }
@@ -152,7 +155,7 @@ export const storedSchema = (schema: Schema.Top, id: string, label: string): Sch
 
 export const unsupportedSchema = (schema: Schema.Top, id: string, label: string): never => {
   throw new Error(
-    `[metakit] Operation.define: ${label} of "${id}" holds ${describeSchema(schema)}; an operation takes and gives numbers, booleans and text.`,
+    `[metakit] Operation.define: ${label} of "${id}" holds ${describeSchema(schema)}; an operation takes and gives numbers, booleans, text, structs, or tagged unions.`,
   )
 }
 
@@ -165,50 +168,86 @@ const scalarOnly = (ast: SchemaAST.AST): boolean =>
       ast.types.every(member => SchemaAST.isNull(member) || scalarOnly(member))
     : scalarKindOf(ast) !== undefined
 
-const isTaggedStruct = (ast: SchemaAST.Objects): boolean =>
-  ast.propertySignatures.some(
-    prop =>
+const tagLiteralOf = (ast: SchemaAST.Objects): string | number | boolean | undefined => {
+  for (const prop of ast.propertySignatures) {
+    if (
       prop.name === '_tag' &&
       !SchemaAST.isOptional(prop.type) &&
       SchemaAST.isLiteral(prop.type) &&
       (typeof prop.type.literal === 'string' ||
         typeof prop.type.literal === 'number' ||
-        typeof prop.type.literal === 'boolean'),
-  )
+        typeof prop.type.literal === 'boolean')
+    ) {
+      return prop.type.literal
+    }
+  }
+  return undefined
+}
 
-const admittedField = (ast: SchemaAST.AST): boolean => {
+const admittedField = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): boolean => {
+  if (seen.has(ast)) return false
+  const next = new Set(seen)
+  next.add(ast)
   const abs = absenceOf(ast)
   if (abs.isNestedOption || abs.isNullableOption) return false
-  if (abs.isOption) return admittedField(abs.inner)
+  if (abs.isOption) return admittedField(abs.inner, next)
   if (abs.mayBeAbsent && abs.inner !== ast) {
     if (encodingName(ast) !== undefined) return false
-    return admittedField(abs.inner)
+    return admittedField(abs.inner, next)
   }
   if (encodingName(ast) !== undefined) return false
-  if (scalarOnly(ast) || recordAst(ast)) return true
+  if (scalarOnly(ast) || recordAst(ast, seen)) return true
   if (SchemaAST.isArrays(ast)) {
-    return ast.elements.every(admittedField) && ast.rest.every(admittedField)
+    return (
+      ast.elements.every(e => admittedField(e, next)) &&
+      ast.rest.every(r => admittedField(r, next))
+    )
   }
   return false
 }
 
-const admittedStruct = (ast: SchemaAST.Objects): boolean =>
-  encodingName(ast) === undefined &&
-  ast.indexSignatures.length === 0 &&
-  ast.propertySignatures.every(prop => typeof prop.name === 'string' && admittedField(prop.type))
+const admittedStruct = (
+  ast: SchemaAST.Objects,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): boolean => {
+  if (seen.has(ast)) return false
+  const next = new Set(seen)
+  next.add(ast)
+  return (
+    encodingName(ast) === undefined &&
+    ast.indexSignatures.length === 0 &&
+    ast.propertySignatures.every(
+      prop => typeof prop.name === 'string' && admittedField(prop.type, next),
+    )
+  )
+}
 
-const recordAst = (ast: SchemaAST.AST): boolean => {
-  if (SchemaAST.isObjects(ast)) return admittedStruct(ast)
+const recordAst = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): boolean => {
+  if (SchemaAST.isObjects(ast)) return admittedStruct(ast, seen)
   if (SchemaAST.isUnion(ast)) {
+    if (seen.has(ast)) return false
+    const next = new Set(seen)
+    next.add(ast)
     const nonNull = flattenUnion(ast).filter(member => !SchemaAST.isNull(member))
     if (nonNull.length === 0) return false
-    if (!nonNull.every(member => SchemaAST.isObjects(member) && admittedStruct(member))) {
+    if (!nonNull.every(member => SchemaAST.isObjects(member) && admittedStruct(member, next))) {
       return false
     }
-    return (
-      nonNull.length === 1 ||
-      nonNull.every(member => SchemaAST.isObjects(member) && isTaggedStruct(member))
-    )
+    if (nonNull.length === 1) return true
+    const tags = new Set<string | number | boolean>()
+    for (const member of nonNull) {
+      if (!SchemaAST.isObjects(member)) return false
+      const tag = tagLiteralOf(member)
+      if (tag === undefined || tags.has(tag)) return false
+      tags.add(tag)
+    }
+    return true
   }
   return false
 }

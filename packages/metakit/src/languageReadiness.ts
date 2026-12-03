@@ -163,6 +163,7 @@ const SQL_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([
   'arr.at',
   'arr.with',
   'rec.make',
+  'rec.get',
   'set.union',
   'set.intersect',
   'set.difference',
@@ -176,6 +177,7 @@ const Z3_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([
   'arr.at',
   'arr.with',
   'rec.make',
+  'rec.get',
 ])
 
 const SQL_UNSUPPORTED_RELATED_FOLDS = new Set<Node.RowsFold>(['find', 'keep', 'patch'])

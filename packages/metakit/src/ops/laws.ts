@@ -83,6 +83,7 @@ export const opLaws: { readonly [Id in Node.CoreOpId]: OpLaws } = {
   'arr.at': {},
   'arr.with': {},
   'rec.make': {},
+  'rec.get': {},
   'set.union': {},
   'set.intersect': {},
   'set.difference': {},

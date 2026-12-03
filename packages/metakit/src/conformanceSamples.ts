@@ -20,6 +20,8 @@ type Operand =
   | 'onZero'
   | 'day'
   | 'calendar'
+  | 'record'
+  | 'fieldName'
 
 /** Each primitive's operands. */
 export const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> = {
@@ -71,6 +73,7 @@ export const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> =
   'arr.with': ['items', 'number', 'value'],
   // The field list: a list of no fields is the empty record, any other a refusal.
   'rec.make': ['items'],
+  'rec.get': ['record', 'fieldName'],
   'set.union': ['items', 'items'],
   'set.intersect': ['items', 'items'],
   'set.difference': ['items', 'items'],
@@ -499,6 +502,53 @@ export const samples: Readonly<Record<Operand, ReadonlyArray<Sample>>> = {
     halfFloat,
     nan,
     nullInteger,
+  ],
+  record: [
+    field(
+      'struct { x: 1, opt: Some("a"), nil: null }',
+      { x: 1, opt: Option.some('a'), nil: null },
+      Schema.Struct({
+        x: Schema.Int,
+        opt: Schema.Option(Schema.String),
+        nil: Schema.NullOr(Schema.Int),
+      }),
+    ),
+    field(
+      'struct { x: -0, opt: None, nil: 2 }',
+      { x: -0, opt: Option.none(), nil: 2 },
+      Schema.Struct({
+        x: Schema.Number,
+        opt: Schema.Option(Schema.String),
+        nil: Schema.NullOr(Schema.Int),
+      }),
+    ),
+    field(
+      'struct { x: NaN, opt: Some("a\\u0000b"), nil: Infinity }',
+      { x: NaN, opt: Option.some('a\u0000b'), nil: Infinity },
+      Schema.Struct({
+        x: Schema.Number,
+        opt: Schema.Option(Schema.String),
+        nil: Schema.Number,
+      }),
+    ),
+    field('null struct', null, Schema.NullOr(Schema.Struct({ x: Schema.Int }))),
+    {
+      label: 'absent struct',
+      value: null,
+      absent: true,
+      schema: Option.some(Schema.optionalKey(Schema.Struct({ x: Schema.Int }))),
+      column: Option.none(),
+    },
+    field('number where record expected', 42, Schema.Int, 'integer'),
+  ],
+  fieldName: [
+    literal('x'),
+    literal('opt'),
+    literal('nil'),
+    literal('missing'),
+    literal('constructor'),
+    literal(null),
+    literal(42),
   ],
 }
 
