@@ -11,13 +11,15 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Machine from '@doeixd/metakit/machine'
 
 // Text without a NUL, which every text comparison refuses: so the prover can decide each step.
-export const Closed = Schema.TaggedStruct('Closed', {})
-export const Editing = Schema.TaggedStruct('Editing', { draft: Text.schema })
-export const Confirming = Schema.TaggedStruct('Confirming', { draft: Text.schema })
+export const Phase = Schema.TaggedUnion({
+  Closed: {},
+  Editing: { draft: Text.schema },
+  Confirming: { draft: Text.schema },
+})
 
 export const DialogFields = Schema.Struct({
   saved: Text.schema,
-  phase: Schema.Union([Closed, Editing, Confirming]),
+  phase: Phase,
 })
 
 // The phases come from the fields, so the invariant below can name them.
@@ -55,6 +57,6 @@ export const Save = from(phase.Editing, phase.Confirming).to(phase.Closed, ({ st
 
 export const DialogMachine = Machine.make({
   state: Dialog,
-  start: { saved: '', phase: { _tag: phase.Closed.name } },
+  start: { saved: '', phase: Phase.cases.Closed.make({}) },
   transitions: { Open, Edit, RequestClose, KeepEditing, Discard, Save },
 })

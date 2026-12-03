@@ -6,12 +6,12 @@ import { Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
-import { Dialog, DialogMachine, from, phase } from '../src/dialogVariants/index.js'
+import { Dialog, DialogMachine, Phase, from, phase } from '../src/dialogVariants/index.js'
 
 type State = typeof Dialog.Type
 type Message = Machine.MessageOf<typeof DialogMachine.transitions>
 
-const closed: State = { saved: 'hello', phase: { _tag: 'Closed' } }
+const closed: State = { saved: 'hello', phase: Phase.cases.Closed.make({}) }
 const run = (state: State, ...messages: ReadonlyArray<Message>) =>
   messages.reduce((current, message) => DialogMachine.update(current, message)[0], state)
 const open: Message = { _tag: 'Open', input: {} }
@@ -22,24 +22,23 @@ describe('the dialog of plan §5.2 with phases that carry their fields', () => {
   it('closes at once when nothing changed, and asks first when the draft did', () => {
     expect(run(closed, open)).toEqual({
       saved: 'hello',
-      phase: { _tag: 'Editing', draft: 'hello' },
+      phase: Phase.cases.Editing.make({ draft: 'hello' }),
     })
     expect(run(closed, open, requestClose)).toEqual(closed)
     const asking = run(closed, open, edit('hello, world'), requestClose)
     expect(asking).toEqual({
       saved: 'hello',
-      phase: { _tag: 'Confirming', draft: 'hello, world' },
+      phase: Phase.cases.Confirming.make({ draft: 'hello, world' }),
     })
     // Leaving a phase drops its draft: nothing resets it by hand.
     expect(run(asking, { _tag: 'Discard', input: {} })).toEqual(closed)
     expect(run(asking, { _tag: 'Save', input: {} })).toEqual({
       saved: 'hello, world',
-      phase: { _tag: 'Closed' },
+      phase: Phase.cases.Closed.make({}),
     })
-    expect(run(asking, { _tag: 'KeepEditing', input: {} }).phase).toEqual({
-      _tag: 'Editing',
-      draft: 'hello, world',
-    })
+    expect(run(asking, { _tag: 'KeepEditing', input: {} }).phase).toEqual(
+      Phase.cases.Editing.make({ draft: 'hello, world' }),
+    )
   })
 
   it('refuses a message its phase does not take', () => {
@@ -48,9 +47,15 @@ describe('the dialog of plan §5.2 with phases that carry their fields', () => {
   })
 
   it('holds its phase-scoped invariant: a dialog asks only of a draft that differs', () => {
-    expect(Schema.is(Dialog)({ saved: 'a', phase: { _tag: 'Confirming', draft: 'b' } })).toBe(true)
-    expect(Schema.is(Dialog)({ saved: 'a', phase: { _tag: 'Confirming', draft: 'a' } })).toBe(false)
-    expect(Schema.is(Dialog)({ saved: 'a', phase: { _tag: 'Editing', draft: 'a' } })).toBe(true)
+    expect(
+      Schema.is(Dialog)({ saved: 'a', phase: Phase.cases.Confirming.make({ draft: 'b' }) }),
+    ).toBe(true)
+    expect(
+      Schema.is(Dialog)({ saved: 'a', phase: Phase.cases.Confirming.make({ draft: 'a' }) }),
+    ).toBe(false)
+    expect(Schema.is(Dialog)({ saved: 'a', phase: Phase.cases.Editing.make({ draft: 'a' }) })).toBe(
+      true,
+    )
   })
 
   it('generates its state diagram', () => {
@@ -119,9 +124,9 @@ describe('the dialog in SQL', () => {
   const dialects = ['postgres', 'sqlite'] as const
   const rows: ReadonlyArray<readonly [number, State]> = [
     [1, closed],
-    [2, { saved: 'hello', phase: { _tag: 'Editing', draft: 'hello' } }],
-    [3, { saved: 'hello', phase: { _tag: 'Editing', draft: 'changed' } }],
-    [4, { saved: 'hello', phase: { _tag: 'Confirming', draft: 'changed' } }],
+    [2, { saved: 'hello', phase: Phase.cases.Editing.make({ draft: 'hello' }) }],
+    [3, { saved: 'hello', phase: Phase.cases.Editing.make({ draft: 'changed' }) }],
+    [4, { saved: 'hello', phase: Phase.cases.Confirming.make({ draft: 'changed' }) }],
   ]
   const exec = async (
     dialect: Sql.SqlDialect,
@@ -181,7 +186,10 @@ describe('the dialog in SQL', () => {
     async dialect => {
       await reset(dialect)
       await expect(
-        insert(dialect, 9, { saved: 'same', phase: { _tag: 'Confirming', draft: 'same' } }),
+        insert(dialect, 9, {
+          saved: 'same',
+          phase: Phase.cases.Confirming.make({ draft: 'same' }),
+        }),
       ).rejects.toThrow()
       expect(await read(dialect)).toHaveLength(rows.length)
     },

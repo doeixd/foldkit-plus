@@ -10,16 +10,16 @@
 import { Schema } from 'effect'
 import { Eq, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
-import { Closed, Dialog, DialogFields, from, phase, within } from '../src/dialogVariants/index.js'
+import { Dialog, DialogFields, Phase, from, phase, within } from '../src/dialogVariants/index.js'
 
 // A closed dialog holds no draft: the impossible state is not a value of the Schema's type.
 export const impossible: typeof Dialog.Type = {
   saved: '',
   // @ts-expect-error a Closed phase has no draft
-  phase: { _tag: 'Closed', draft: 'x' },
+  phase: { _tag: phase.Closed.name, draft: 'x' },
 }
 // @ts-expect-error an Editing phase needs its draft
-export const draftless: typeof Dialog.Type = { saved: '', phase: { _tag: 'Editing' } }
+export const draftless: typeof Dialog.Type = { saved: '', phase: { _tag: phase.Editing.name } }
 
 // Inside a transition from Editing, the variant's draft is a typed path, read and written.
 export const Typed = from(phase.Editing).to(phase.Editing, ({ variant, state }) => [
@@ -60,7 +60,9 @@ export const IntoClosed = from(phase.Editing).to(phase.Closed, () => ({ with: {}
 export const Misspelt = from(phase.Editng)
 
 // A phase of another state's phases is refused.
-const Other = Schema.Struct({ phase: Schema.Union([Closed, Schema.TaggedStruct('Done', {})]) })
+const Other = Schema.Struct({
+  phase: Schema.Union([Phase.cases.Closed, Schema.TaggedStruct('Done', {})]),
+})
 const other = Machine.phases(Other, state => state.phase)
 // @ts-expect-error a phase of another state
 export const Foreign = from(other.phase.Closed)
