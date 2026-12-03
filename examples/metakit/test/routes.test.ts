@@ -429,7 +429,7 @@ describe('what the language shares with MetaKit, and what it could not', () => {
     expect(Result.isFailure(refused)).toBe(true)
   })
 
-  it('an Operation cannot take a route value: it takes numbers, booleans and text', () => {
+  it('an Operation rejects a route schema whose nested fields carry encodings', () => {
     expect(() =>
       Operation.define({
         id: 'route.href',
@@ -437,7 +437,7 @@ describe('what the language shares with MetaKit, and what it could not', () => {
         args: [App.schema],
         returns: Schema.String,
       }),
-    ).toThrow(/an operation takes and gives numbers, booleans and text/)
+    ).toThrow(/an operation takes and gives numbers, booleans, text, structs, or tagged unions/)
   })
 
   it('checkOperation has nothing to check: no claim says parse undoes print', () => {
