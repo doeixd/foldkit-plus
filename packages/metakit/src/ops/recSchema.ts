@@ -36,6 +36,21 @@ export const structFromAst = (ast: SchemaAST.Objects): StructSchema =>
 export const asStructSchema = (schema: Schema.Top, ast: SchemaAST.Objects): StructSchema =>
   isStructSchema(schema) ? schema : structFromAst(ast)
 
+const preservesFields = (outer: unknown, inner: unknown): boolean => {
+  if (!isObjectLike(outer) || !('ast' in outer) || !isObjectLike(inner) || !('ast' in inner)) {
+    return true
+  }
+  const outerAst = (outer as Schema.Top).ast
+  const innerAst = (inner as Schema.Top).ast
+  if (!SchemaAST.isObjects(outerAst) || !SchemaAST.isObjects(innerAst)) return true
+  if (outerAst.propertySignatures.length !== innerAst.propertySignatures.length) return false
+  return outerAst.propertySignatures.every(
+    (prop, index) =>
+      innerAst.propertySignatures[index]?.name === prop.name &&
+      innerAst.propertySignatures[index]?.type === prop.type,
+  )
+}
+
 export const unwrapSchema = (schema: unknown): unknown => {
   let current = schema
   for (let depth = 0; depth < 8; depth++) {
@@ -47,6 +62,7 @@ export const unwrapSchema = (schema: unknown): unknown => {
       readonly members?: unknown
     }
     if (isObjectLike(obj.schema)) {
+      if (!preservesFields(current, obj.schema)) return undefined
       current = obj.schema
       continue
     }

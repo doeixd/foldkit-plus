@@ -1,6 +1,6 @@
 /**
  * Record-valued grid example on MetaKit: a cursor and pieces on an 8x8 board,
- * exercising `Rec` (`make`, `with`, `pick`, `omit`, `merge`), `Eq.is` on
+ * exercising `Rec` (`make`, `get`, `with`, `pick`, `omit`, `merge`), `Eq.is` on
  * positions, and `Arr.at` / `Arr.any` over the list of pieces with zero type
  * annotations and zero casts.
  */
@@ -54,6 +54,17 @@ export const pieceAt = Expr.in({ state: GridState, input: SelectInput }, ({ stat
   Arr.at(state.pieces, input.index),
 )
 
+/** Position of the piece at `input.index`, or `null` when out of bounds (data-first `Rec.get`). */
+export const piecePosAt = Expr.in({ state: GridState, input: SelectInput }, ({ state, input }) =>
+  Rec.get(Arr.at(state.pieces, input.index), p => p.pos),
+)
+
+/** Position of the piece at `input.index`, or `null` when out of bounds (piped `Rec.get`). */
+export const piecePosAtPiped = Expr.in(
+  { state: GridState, input: SelectInput },
+  ({ state, input }) => Arr.at(state.pieces, input.index).pipe(Rec.get(p => p.pos)),
+)
+
 /** Cursor moved by `(dRow, dCol)` using data-first `Rec.with`. */
 export const movedCursorDataFirst = Expr.in(
   { state: GridState, input: MoveInput },
@@ -75,6 +86,12 @@ export const movedCursorPiped = Expr.in(
 )
 
 const piecePath = Path.from(Piece)
+
+/** Position of a piece (data-first `Rec.get`). */
+export const piecePos = Rec.get(piecePath, p => p.pos)
+
+/** Position of a piece (piped `Rec.get`). */
+export const piecePosPiped = piecePath.pipe(Rec.get(p => p.pos))
 
 /** Projection keeping only `{ id, pos }` of a piece (data-first `Rec.pick`). */
 export const pieceCoords = Rec.pick(piecePath, p => [p.id, p.pos])

@@ -19,6 +19,10 @@ import {
   pieceCoords,
   pieceCoordsPiped,
   PieceFlagPatch,
+  piecePos,
+  piecePosAt,
+  piecePosAtPiped,
+  piecePosPiped,
   pieceWithFlag,
   pieceWithFlagPiped,
   pieceWithoutActive,
@@ -41,6 +45,14 @@ expectTypeOf(cursorAtOrigin).toEqualTypeOf<Expr.Expr<GridStateValue, boolean>>()
 
 expectTypeOf(pieceAt).toEqualTypeOf<
   Expr.Expr<{ readonly state: GridStateValue; readonly input: SelectInputValue }, PieceValue | null>
+>()
+expectTypeOf(piecePos).toEqualTypeOf<Expr.Expr<PieceValue, PosValue>>()
+expectTypeOf(piecePosPiped).toEqualTypeOf<Expr.Expr<PieceValue, PosValue>>()
+expectTypeOf(piecePosAt).toEqualTypeOf<
+  Expr.Expr<{ readonly state: GridStateValue; readonly input: SelectInputValue }, PosValue | null>
+>()
+expectTypeOf(piecePosAtPiped).toEqualTypeOf<
+  Expr.Expr<{ readonly state: GridStateValue; readonly input: SelectInputValue }, PosValue | null>
 >()
 
 expectTypeOf(movedCursorDataFirst).toEqualTypeOf<
@@ -138,4 +150,21 @@ piece.pipe(
     // @ts-expect-error field `missing` does not exist on Piece (piped Rec.omit)
     p.missing,
   ]),
+)
+
+Rec.get(piece, p =>
+  // @ts-expect-error field `missing` does not exist on Piece (data-first Rec.get)
+  p.missing,
+)
+
+piece.pipe(
+  Rec.get(p =>
+    // @ts-expect-error field `missing` does not exist on Piece (piped Rec.get)
+    p.missing,
+  ),
+)
+
+Rec.get(pieceAt, p =>
+  // @ts-expect-error field `missing` does not exist on Piece (Rec.get over Arr.at)
+  p.missing,
 )

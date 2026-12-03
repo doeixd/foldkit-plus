@@ -57,10 +57,10 @@ const Fields = Schema.Struct({
 export const { phase, from } = Machine.phases(Fields, state => state.phase)
 
 /** Whether `mover` holds all three cells of any winning line on `board`. */
-export const hasWon = <Env>(
+const hasWon = <Env>(
   board: Expr.Expr<Env, Board>,
   mover: Expr.Expr<Env, PlayerValue>,
-): Expr.Expr<Env, boolean> =>
+) =>
   For.any(LINES, ({ each: line }) =>
     For.every(line, ({ each: i }) => Eq.is(Arr.at(board, i), mover)),
   )

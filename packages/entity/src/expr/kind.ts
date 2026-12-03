@@ -46,7 +46,7 @@ export const kindOf = (node: Node.Node): Kind =>
       Option.match(originTagged(node, 'Call'), {
         onSome: ({ operator }) => kindOfAst(Schema.toEncoded(operator.output).ast),
         onNone: () => {
-          if (op.returns !== 'operand') return op.returns
+          if (op.returns !== 'operand') return op.returns === 'object' ? 'other' : op.returns
           const [first] = args.map(kindOf).filter(kind => kind !== 'null')
           return first ?? 'null'
         },

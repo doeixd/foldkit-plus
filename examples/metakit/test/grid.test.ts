@@ -1,6 +1,6 @@
 /**
  * Tests for the record-valued grid example (`examples/metakit/src/grid`):
- * `MoveCursor`, `SelectPiece`, `GridMachine`, `Rec.make`/`with`/`pick`/`omit`/`merge`
+ * `MoveCursor`, `SelectPiece`, `GridMachine`, `Rec.make`/`get`/`with`/`pick`/`omit`/`merge`
  * in both data-first and `.pipe(...)` forms, `Eq.is` on positions, `Arr.at` /
  * `Arr.any`, and `Artifact.schemaFingerprint` on a `Rec.pick`-derived Schema.
  */
@@ -20,6 +20,10 @@ import {
   pieceAt,
   pieceCoords,
   pieceCoordsPiped,
+  piecePos,
+  piecePosAt,
+  piecePosAtPiped,
+  piecePosPiped,
   pieceWithFlag,
   pieceWithFlagPiped,
   pieceWithoutActive,
@@ -99,6 +103,25 @@ describe('grid example — Rec operations (data-first and .pipe)', () => {
     const movedState = { ...initialGridState, cursor: { row: 5, col: 5 } }
     expect(Result.getOrThrow(Expr.evalResult(cursorAtOrigin, movedState))).toBe(false)
     expect(Result.getOrThrow(Expr.evalResult(hasPieceAtCursor, movedState))).toBe(false)
+  })
+
+  it('evaluates Rec.get in both data-first and .pipe forms, including over Arr.at', () => {
+    expect(Result.getOrThrow(Expr.evalResult(piecePos, samplePiece))).toEqual({ row: 3, col: 4 })
+    expect(Result.getOrThrow(Expr.evalResult(piecePosPiped, samplePiece))).toEqual({
+      row: 3,
+      col: 4,
+    })
+
+    const at0 = { state: initialGridState, input: { index: 0 } }
+    const at1 = { state: initialGridState, input: { index: 1 } }
+    const outOfBounds = { state: initialGridState, input: { index: 9 } }
+
+    expect(Result.getOrThrow(Expr.evalResult(piecePosAt, at0))).toEqual({ row: 0, col: 0 })
+    expect(Result.getOrThrow(Expr.evalResult(piecePosAtPiped, at0))).toEqual({ row: 0, col: 0 })
+    expect(Result.getOrThrow(Expr.evalResult(piecePosAt, at1))).toEqual({ row: 1, col: 2 })
+    expect(Result.getOrThrow(Expr.evalResult(piecePosAtPiped, at1))).toEqual({ row: 1, col: 2 })
+    expect(Result.getOrThrow(Expr.evalResult(piecePosAt, outOfBounds))).toBeNull()
+    expect(Result.getOrThrow(Expr.evalResult(piecePosAtPiped, outOfBounds))).toBeNull()
   })
 
   it('evaluates Rec.with in both data-first and .pipe forms', () => {
