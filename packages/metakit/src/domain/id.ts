@@ -63,6 +63,7 @@ export const make = <const Entity extends string>(
         },
       },
       expected: `${entity} identifier`,
+      toJsonSchema: () => [{}, true],
     } as Schema.Annotations.Filter,
   )
   let base: Schema.String = Schema.String.check(Schema.isMinLength(minLen))

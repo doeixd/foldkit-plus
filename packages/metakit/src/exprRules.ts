@@ -2,7 +2,7 @@
  * Rules attached to a Schema: `Expr.refine` writes one, `Expr.rulesOf`
  * and `Expr.rulesOfExact` read them back.
  */
-import { Match, Option, Schema, SchemaAST } from 'effect'
+import { Match, Option, Schema, SchemaAST, type SchemaRepresentation } from 'effect'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
@@ -32,6 +32,7 @@ export const refine =
     const exprNode = toNode(build(Path.forSchema(schema)))
     const annotations: Record<string, unknown> = {
       [REFINEMENT_ANNOTATION_KEY]: exprNode,
+      toJsonSchema: jsonSchemaForRefine(exprNode),
     }
     if (options?.message !== undefined) {
       annotations['message'] = options.message
@@ -118,6 +119,91 @@ interface RuleNode {
 
 const splitAnd = (node: Node.Node): ReadonlyArray<Node.Node> =>
   Node.$is('Call')(node) && node.op.id === 'bool.and' ? node.args.flatMap(splitAnd) : [node]
+
+type NumericBoundKey = 'minimum' | 'exclusiveMinimum' | 'maximum' | 'exclusiveMaximum'
+
+const isRootPath = (node: Node.Node): boolean =>
+  Node.$is('Path')(node) && node.bound === undefined && node.segments.length === 0
+
+const finiteLiteral = (node: Node.Node): number | undefined =>
+  Node.$is('Lit')(node) && typeof node.value === 'number' && Number.isFinite(node.value)
+    ? node.value
+    : undefined
+
+const boundFromCompare = (node: Node.Node): readonly [NumericBoundKey, number] | undefined => {
+  if (!Node.$is('Call')(node) || node.args.length !== 2) return undefined
+  const [left, right] = node.args
+  if (left === undefined || right === undefined) return undefined
+  const opId = node.op.id
+  if (isRootPath(left)) {
+    const value = finiteLiteral(right)
+    if (value === undefined) return undefined
+    if (opId === 'ord.gte') return ['minimum', value]
+    if (opId === 'ord.gt') return ['exclusiveMinimum', value]
+    if (opId === 'ord.lte') return ['maximum', value]
+    if (opId === 'ord.lt') return ['exclusiveMaximum', value]
+    return undefined
+  }
+  if (isRootPath(right)) {
+    const value = finiteLiteral(left)
+    if (value === undefined) return undefined
+    if (opId === 'ord.lte') return ['minimum', value]
+    if (opId === 'ord.lt') return ['exclusiveMinimum', value]
+    if (opId === 'ord.gte') return ['maximum', value]
+    if (opId === 'ord.gt') return ['exclusiveMaximum', value]
+    return undefined
+  }
+  return undefined
+}
+
+const jsonSchemaForRefine = (exprNode: Node.Node): SchemaRepresentation.ToJsonSchema.Check => {
+  let minimum: number | undefined
+  let exclusiveMinimum: number | undefined
+  let maximum: number | undefined
+  let exclusiveMaximum: number | undefined
+  let exact = true
+
+  for (const conjunct of splitAnd(exprNode)) {
+    const bound = boundFromCompare(conjunct)
+    if (bound === undefined) {
+      exact = false
+      continue
+    }
+    const [key, value] = bound
+    if (key === 'minimum') {
+      minimum = minimum === undefined ? value : Math.max(minimum, value)
+    } else if (key === 'exclusiveMinimum') {
+      exclusiveMinimum = exclusiveMinimum === undefined ? value : Math.max(exclusiveMinimum, value)
+    } else if (key === 'maximum') {
+      maximum = maximum === undefined ? value : Math.min(maximum, value)
+    } else {
+      exclusiveMaximum = exclusiveMaximum === undefined ? value : Math.min(exclusiveMaximum, value)
+    }
+  }
+
+  if (minimum !== undefined && exclusiveMinimum !== undefined) {
+    if (exclusiveMinimum >= minimum) minimum = undefined
+    else exclusiveMinimum = undefined
+  }
+  if (maximum !== undefined && exclusiveMaximum !== undefined) {
+    if (exclusiveMaximum <= maximum) maximum = undefined
+    else exclusiveMaximum = undefined
+  }
+
+  const bounds: Record<string, number> = {}
+  if (minimum !== undefined) bounds['minimum'] = minimum
+  if (exclusiveMinimum !== undefined) bounds['exclusiveMinimum'] = exclusiveMinimum
+  if (maximum !== undefined) bounds['maximum'] = maximum
+  if (exclusiveMaximum !== undefined) bounds['exclusiveMaximum'] = exclusiveMaximum
+
+  return ({ type }) => {
+    if (type !== undefined && type !== 'number' && type !== 'integer') {
+      return [{}, true]
+    }
+    const fragment = { ...bounds }
+    return exact && (type === 'number' || type === 'integer') ? fragment : [fragment, true]
+  }
+}
 
 const collectChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>>,

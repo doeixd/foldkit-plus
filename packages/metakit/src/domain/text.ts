@@ -17,6 +17,7 @@ export const schema: Schema.String = Schema.String.check(
       // Its identity in Effect's `SchemaRepresentation`, so a Schema holding it has a hash.
       representation: { id: 'metakit/text/noNul', payload: null },
       expected: 'text without a NUL character',
+      toJsonSchema: () => [{}, true],
     } as Schema.Annotations.Filter,
   ),
 )
