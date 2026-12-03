@@ -12,21 +12,29 @@ describe('T12: Inspect.fn return schemas, struct fields, obligation ensures, and
 
     const info = Inspect.fn(f)
     expect(info.returnsJsonSchema).toEqual(
-      Option.some({ type: 'integer', minimum: 0, title: 'Count' }),
+      Option.some({
+        type: 'integer',
+        minimum: 0,
+        maximum: Number.MAX_SAFE_INTEGER,
+        title: 'Count',
+      }),
     )
 
     const nullable = Fn.params({ s: Schema.NullOr(Schema.String) })
       .returns(Schema.NullOr(Schema.String))
       .body(({ s }) => s)
     expect(Inspect.fn(nullable).returnsJsonSchema).toEqual(
-      Option.some({ type: ['string', 'null'] }),
+      Option.some({ anyOf: [{ type: 'string' }, { type: 'null' }] }),
     )
 
     const arr = Fn.params({ xs: Schema.Array(Schema.Int) })
       .returns(Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))))
       .body(({ xs }) => xs)
     expect(Inspect.fn(arr).returnsJsonSchema).toEqual(
-      Option.some({ type: 'array', items: { type: 'integer', minimum: 0 } }),
+      Option.some({
+        type: 'array',
+        items: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+      }),
     )
   })
 
@@ -49,7 +57,7 @@ describe('T12: Inspect.fn return schemas, struct fields, obligation ensures, and
       Option.some({
         type: 'object',
         properties: {
-          total: { type: 'integer', minimum: 0 },
+          total: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
           label: { type: 'string' },
           note: { type: 'string' },
         },

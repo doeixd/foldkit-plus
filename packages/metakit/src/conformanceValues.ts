@@ -71,6 +71,64 @@ const valueKey = (value: unknown): string => {
 const checksOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Check<unknown>> =>
   'checks' in ast && Array.isArray(ast.checks) ? ast.checks : []
 
+const directExamplesOfAst = (ast: SchemaAST.AST): ReadonlyArray<unknown> => {
+  const out: Array<unknown> = []
+  const visitChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
+    for (let i = checks.length - 1; i >= 0; i--) {
+      const check = checks[i]!
+      const ex = check.annotations?.examples
+      if (Array.isArray(ex)) out.push(...ex)
+      if (check._tag === 'FilterGroup') visitChecks(check.checks)
+    }
+  }
+  visitChecks(checksOf(ast))
+  const direct = ast.annotations?.examples
+  if (Array.isArray(direct)) out.push(...direct)
+  return out
+}
+
+const examplesOfAst = (ast: SchemaAST.AST): ReadonlyArray<unknown> => {
+  const direct = directExamplesOfAst(ast)
+  const inner = optionInner(ast)
+  if (Option.isSome(inner)) {
+    return [...direct, ...examplesOfAst(inner.value).map(Option.some)]
+  }
+  if (SchemaAST.isUnion(ast)) {
+    const present = ast.types.filter(t => !SchemaAST.isNull(t) && !SchemaAST.isUndefined(t))
+    if (present.length === 1) {
+      return [...direct, ...examplesOfAst(present[0]!)]
+    }
+  }
+  return direct
+}
+
+const structFieldExamples = (
+  ast: SchemaAST.AST,
+  fallbackBase: unknown,
+): ReadonlyArray<unknown> => {
+  if (!SchemaAST.isObjects(ast)) return []
+  const fieldExamples: Array<readonly [string, ReadonlyArray<unknown>]> = []
+  for (const prop of ast.propertySignatures) {
+    if (typeof prop.name !== 'string') continue
+    const validEx = examplesOfAst(prop.type).filter(Schema.is(Schema.make(prop.type)))
+    if (validEx.length > 0) fieldExamples.push([prop.name, validEx])
+  }
+  if (fieldExamples.length === 0) return []
+  const baseObj: Record<string, unknown> =
+    fallbackBase !== null && typeof fallbackBase === 'object' && !Array.isArray(fallbackBase)
+      ? { ...(fallbackBase as Record<string, unknown>) }
+      : (synthesizeBase(ast, 0) as Record<string, unknown>)
+  const combined: Record<string, unknown> = { ...baseObj }
+  for (const [name, ex] of fieldExamples) combined[name] = ex[0]
+  const out: Array<unknown> = [combined]
+  for (const [name, ex] of fieldExamples) {
+    for (let i = 1; i < ex.length; i++) {
+      out.push({ ...combined, [name]: ex[i] })
+    }
+  }
+  return out
+}
+
 const stepIn = (bound: number, dir: 1 | -1, isInt: boolean): number =>
   isInt ? bound + dir : bound + dir * Math.max(Number.MIN_VALUE, Math.abs(bound) * Number.EPSILON * 2)
 
@@ -361,10 +419,11 @@ export const sampleArbitrary = <A>(
 }
 
 /**
- * Generate deterministic values admitted by `schema`: seeded `Arbitrary.schema`
- * draws combined with AST-directed adversarial injections counted in `drawnShapes`.
- * Any failure from `Arbitrary.schema` or `Arbitrary.sampleEffect` is reported in
- * `arbitraryError` rather than swallowed.
+ * Generate deterministic values admitted by `schema`: valid `examples`
+ * annotations (on the schema or its struct fields) are drawn first, followed by
+ * seeded `Arbitrary.schema` draws and AST-directed adversarial injections
+ * counted in `drawnShapes`. Any failure from `Arbitrary.schema` or
+ * `Arbitrary.sampleEffect` is reported in `arbitraryError` rather than swallowed.
  */
 export const valuesForSchema = <A, E>(
   schema: Schema.Codec<A, E>,
@@ -383,13 +442,18 @@ export const valuesForSchema = <A, E>(
 
   const values: Array<A> = []
   const seenValues = new Set<string>()
-  for (const val of sampled.values) {
-    if (!is(val)) continue
-    const key = valueKey(val)
-    if (seenValues.has(key)) continue
+  const pushValid = (candidate: unknown): void => {
+    if (!is(candidate)) return
+    const key = valueKey(candidate)
+    if (seenValues.has(key)) return
     seenValues.add(key)
-    values.push(val)
+    values.push(candidate)
   }
+
+  for (const example of examplesOfAst(schema.ast)) pushValid(example)
+  const sampleBase = sampled.values.find(is)
+  for (const example of structFieldExamples(schema.ast, sampleBase)) pushValid(example)
+  for (const val of sampled.values) pushValid(val)
 
   const baseValue: unknown = values.length > 0 ? values[0] : undefined
   const injected = generateInjections(schema.ast, baseValue, 0)

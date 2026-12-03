@@ -6,7 +6,7 @@
  * directly — no interpreter interface in between.
  */
 import { Match, Option, Schema, SchemaAST } from 'effect'
-import { domainOfAst, type DomainMetadata } from './domain/annotation.js'
+import { DOMAIN_ANNOTATION_KEY, domainOfAst, type DomainMetadata } from './domain/annotation.js'
 import * as Expr from './expr.js'
 import { isIntCheck } from './intCheck.js'
 import type { Fn, FnSpec, ParamSchemas } from './fn.js'
@@ -39,6 +39,7 @@ export interface FieldSpec {
   readonly domain: Option.Option<DomainMetadata>
   readonly title: Option.Option<string>
   readonly description: Option.Option<string>
+  readonly examples: Option.Option<ReadonlyArray<unknown>>
 }
 
 type Bounds = Pick<FieldSpec, 'min' | 'max' | 'exclusiveMin' | 'exclusiveMax'>
@@ -154,21 +155,47 @@ const stringAnnotation = (
   ast: SchemaAST.AST,
   key: 'title' | 'description',
 ): Option.Option<string> => {
-  if (ast.checks !== undefined) {
-    for (let i = ast.checks.length - 1; i >= 0; i--) {
-      const value = ast.checks[i]!.annotations?.[key]
+  const fromChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): Option.Option<string> => {
+    for (let i = checks.length - 1; i >= 0; i--) {
+      const check = checks[i]!
+      const value = check.annotations?.[key]
       if (typeof value === 'string') return Option.some(value)
+      if (check._tag === 'FilterGroup') {
+        const nested = fromChecks(check.checks)
+        if (Option.isSome(nested)) return nested
+      }
     }
+    return Option.none()
+  }
+  if (ast.checks !== undefined) {
+    const found = fromChecks(ast.checks)
+    if (Option.isSome(found)) return found
   }
   const direct = ast.annotations?.[key]
   return typeof direct === 'string' ? Option.some(direct) : Option.none()
 }
 
-/** A field's spec, the AST left once `null` and `undefined` are taken out, and its path. */
-interface Field {
-  readonly spec: FieldSpec
-  readonly inner: SchemaAST.AST
-  readonly at: ReadonlyArray<string>
+const examplesAnnotation = (ast: SchemaAST.AST): Option.Option<ReadonlyArray<unknown>> => {
+  const fromChecks = (
+    checks: ReadonlyArray<SchemaAST.Check<unknown>>,
+  ): Option.Option<ReadonlyArray<unknown>> => {
+    for (let i = checks.length - 1; i >= 0; i--) {
+      const check = checks[i]!
+      const value = check.annotations?.examples
+      if (Array.isArray(value) && value.length > 0) return Option.some(value)
+      if (check._tag === 'FilterGroup') {
+        const nested = fromChecks(check.checks)
+        if (Option.isSome(nested)) return nested
+      }
+    }
+    return Option.none()
+  }
+  if (ast.checks !== undefined) {
+    const found = fromChecks(ast.checks)
+    if (Option.isSome(found)) return found
+  }
+  const direct = ast.annotations?.examples
+  return Array.isArray(direct) && direct.length > 0 ? Option.some(direct) : Option.none()
 }
 
 const unwrapNullish = (
@@ -206,7 +233,7 @@ const readField = (
   optional: boolean,
   rules: ReadonlyArray<Node.Node>,
   at: ReadonlyArray<string>,
-): Field => {
+): FieldSpec => {
   const { inner, nullable, members } = unwrapNullish(ast)
   const literals = members.flatMap(member => Option.toArray(scalarLiteral(member)))
   const isEnum = members.length > 0 && literals.length === members.length
@@ -214,140 +241,230 @@ const readField = (
   const ownRules = ruleNodes(Schema.make<Schema.Top>(inner))
   const bounds = tightest(boundsAt(boundsAt(unbounded, ownRules, []), rules, at))
   return {
-    spec: {
-      name,
-      kind: isEnum ? 'enum' : members.length === 1 ? kindOf(inner) : 'unknown',
-      optional,
-      nullable,
-      ...bounds,
-      literals: isEnum ? Option.some(literals) : Option.none(),
-      domain: Option.orElse(domainOfAst(ast), () => domainOfAst(inner)),
-      title: Option.orElse(stringAnnotation(ast, 'title'), () => stringAnnotation(inner, 'title')),
-      description: Option.orElse(stringAnnotation(ast, 'description'), () =>
-        stringAnnotation(inner, 'description'),
-      ),
-    },
-    inner,
-    at,
+    name,
+    kind: isEnum ? 'enum' : members.length === 1 ? kindOf(inner) : 'unknown',
+    optional,
+    nullable,
+    ...bounds,
+    literals: isEnum ? Option.some(literals) : Option.none(),
+    domain: Option.orElse(domainOfAst(ast), () => domainOfAst(inner)),
+    title: Option.orElse(stringAnnotation(ast, 'title'), () => stringAnnotation(inner, 'title')),
+    description: Option.orElse(stringAnnotation(ast, 'description'), () =>
+      stringAnnotation(inner, 'description'),
+    ),
+    examples: Option.orElse(examplesAnnotation(ast), () => examplesAnnotation(inner)),
   }
 }
-
-const fieldsOf = (
-  ast: SchemaAST.AST,
-  rules: ReadonlyArray<Node.Node>,
-  at: ReadonlyArray<string>,
-): ReadonlyArray<Field> =>
-  SchemaAST.isObjects(ast)
-    ? ast.propertySignatures.flatMap(prop =>
-        typeof prop.name === 'string'
-          ? [
-              readField(prop.name, prop.type, SchemaAST.isOptional(prop.type), rules, [
-                ...at,
-                prop.name,
-              ]),
-            ]
-          : [],
-      )
-    : [readField('$', ast, false, rules, at)]
 
 /**
  * Extract per-field kind, optionality, nullability, tightest bounds, enum
- * literals, and domain metadata from a struct Schema (a non-struct Schema reads
- * as one field named `$`).
+ * literals, domain metadata, and title/description/examples annotations from a
+ * struct Schema (a non-struct Schema reads as one field named `$`).
  */
-export const fieldSpecs = <S extends Schema.Top>(schema: S): ReadonlyArray<FieldSpec> =>
-  fieldsOf(schema.ast, ruleNodes(schema), []).map(field => field.spec)
+export const fieldSpecs = <S extends Schema.Top>(schema: S): ReadonlyArray<FieldSpec> => {
+  const rules = ruleNodes(schema)
+  return SchemaAST.isObjects(schema.ast)
+    ? schema.ast.propertySignatures.flatMap(prop =>
+        typeof prop.name === 'string'
+          ? [readField(prop.name, prop.type, SchemaAST.isOptional(prop.type), rules, [prop.name])]
+          : [],
+      )
+    : [readField('$', schema.ast, false, rules, [])]
+}
 
-const objectJson = (
-  fields: ReadonlyArray<Field>,
-  rules: ReadonlyArray<Node.Node>,
-): Record<string, unknown> => ({
-  type: 'object',
-  properties: Object.fromEntries(fields.map(field => [field.spec.name, fieldJson(field, rules)])),
-  required: fields.filter(field => !field.spec.optional).map(field => field.spec.name),
-  additionalProperties: false,
-})
+const JSON_SCHEMA_DOMAIN_KEY = 'x-metakit-domain' as const
 
-const enumType = (literals: ReadonlyArray<string | number | boolean>): string =>
-  literals.every(v => typeof v === 'number')
-    ? 'number'
-    : literals.every(v => typeof v === 'boolean')
-      ? 'boolean'
-      : 'string'
+const jsonSchemaOptions = {
+  onExcessProperty: 'error' as const,
+  includeAnnotationKey: (key: string): boolean =>
+    key === DOMAIN_ANNOTATION_KEY || key === JSON_SCHEMA_DOMAIN_KEY,
+}
 
-/** The field's shape; an unknown kind claims no `type`. */
-const shapeJson = (field: Field, rules: ReadonlyArray<Node.Node>): Record<string, unknown> => {
-  const { spec, inner } = field
-  const typed = (type: string) => ({ type: spec.nullable ? [type, 'null'] : type })
-  switch (spec.kind) {
-    case 'unknown':
-      return {}
-    case 'enum': {
-      const literals = Option.getOrElse(spec.literals, () => [])
-      // JSON Schema's `enum` is checked beside `type`: without `null` here no null validates.
-      return { ...typed(enumType(literals)), enum: spec.nullable ? [...literals, null] : literals }
+const SCHEMA_MAP_KEYS = new Set([
+  'properties',
+  '$defs',
+  'definitions',
+  'patternProperties',
+  'dependentSchemas',
+])
+const SCHEMA_ARRAY_KEYS = new Set(['anyOf', 'oneOf', 'allOf', 'prefixItems'])
+const SCHEMA_VALUE_KEYS = new Set([
+  'items',
+  'additionalProperties',
+  'not',
+  'if',
+  'then',
+  'else',
+  'contains',
+  'propertyNames',
+  'unevaluatedItems',
+  'unevaluatedProperties',
+])
+
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+}
+
+const normalizeSchemaMap = (value: unknown): unknown => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
+  const out: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(value)) {
+    setOwn(out, key, normalizeSchemaNode(entry))
+  }
+  return out
+}
+
+const normalizeSchemaNode = (value: unknown): unknown => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
+  const record = value as Record<string, unknown>
+  const hasExplicitDomain = Object.hasOwn(record, JSON_SCHEMA_DOMAIN_KEY)
+  const out: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(record)) {
+    if (key === DOMAIN_ANNOTATION_KEY) {
+      if (!hasExplicitDomain) setOwn(out, JSON_SCHEMA_DOMAIN_KEY, entry)
+      continue
     }
-    case 'array': {
-      // Only a homogeneous array (`Schema.Array`) has one item shape to state.
-      const item =
-        SchemaAST.isArrays(inner) && inner.elements.length === 0 && inner.rest.length === 1
-          ? Option.some(inner.rest[0]!)
-          : Option.none()
-      return Option.match(item, {
-        onNone: () => typed('array'),
-        onSome: ast => ({
-          ...typed('array'),
-          items: fieldJson(readField('', ast, false, [], []), []),
-        }),
-      })
+    if (SCHEMA_MAP_KEYS.has(key)) {
+      setOwn(out, key, normalizeSchemaMap(entry))
+    } else if (SCHEMA_ARRAY_KEYS.has(key) && Array.isArray(entry)) {
+      setOwn(out, key, entry.map(normalizeSchemaNode))
+    } else if (SCHEMA_VALUE_KEYS.has(key)) {
+      setOwn(out, key, normalizeSchemaNode(entry))
+    } else {
+      setOwn(out, key, entry)
     }
-    case 'object':
-      // A record's keys are open, so only a struct without index signatures lists its properties.
-      return SchemaAST.isObjects(inner) && inner.indexSignatures.length === 0
-        ? { ...objectJson(fieldsOf(inner, rules, field.at), rules), ...typed('object') }
-        : typed('object')
-    case 'integer':
-    case 'number':
-    case 'string':
-    case 'boolean':
-      return typed(spec.kind)
+  }
+  if (!Object.hasOwn(out, JSON_SCHEMA_DOMAIN_KEY) && Array.isArray(out['allOf'])) {
+    for (const branch of out['allOf']) {
+      if (
+        branch !== null &&
+        typeof branch === 'object' &&
+        Object.hasOwn(branch, JSON_SCHEMA_DOMAIN_KEY)
+      ) {
+        setOwn(
+          out,
+          JSON_SCHEMA_DOMAIN_KEY,
+          (branch as Record<string, unknown>)[JSON_SCHEMA_DOMAIN_KEY],
+        )
+      }
+    }
+  }
+  return out
+}
+
+const readJsonBounds = (node: Record<string, unknown>): Bounds => {
+  let acc = unbounded
+  const absorb = (obj: Record<string, unknown>): void => {
+    if (typeof obj['minimum'] === 'number') acc = addBound(acc, 'ord.gte', obj['minimum'])
+    if (typeof obj['exclusiveMinimum'] === 'number')
+      acc = addBound(acc, 'ord.gt', obj['exclusiveMinimum'])
+    if (typeof obj['maximum'] === 'number') acc = addBound(acc, 'ord.lte', obj['maximum'])
+    if (typeof obj['exclusiveMaximum'] === 'number')
+      acc = addBound(acc, 'ord.lt', obj['exclusiveMaximum'])
+  }
+  absorb(node)
+  if (Array.isArray(node['allOf'])) {
+    for (const branch of node['allOf']) {
+      if (branch !== null && typeof branch === 'object') absorb(branch as Record<string, unknown>)
+    }
+  }
+  return acc
+}
+
+const tightenNumericNode = (node: Record<string, unknown>, extra: Bounds): void => {
+  const hasLow = Option.isSome(extra.min) || Option.isSome(extra.exclusiveMin)
+  const hasHigh = Option.isSome(extra.max) || Option.isSome(extra.exclusiveMax)
+  if (!hasLow && !hasHigh) return
+  if (node['type'] === 'integer' || node['type'] === 'number') {
+    let combined = readJsonBounds(node)
+    if (Option.isSome(extra.min)) combined = addBound(combined, 'ord.gte', extra.min.value)
+    if (Option.isSome(extra.exclusiveMin))
+      combined = addBound(combined, 'ord.gt', extra.exclusiveMin.value)
+    if (Option.isSome(extra.max)) combined = addBound(combined, 'ord.lte', extra.max.value)
+    if (Option.isSome(extra.exclusiveMax))
+      combined = addBound(combined, 'ord.lt', extra.exclusiveMax.value)
+    const merged = tightest(combined)
+    if (hasLow) {
+      delete node['minimum']
+      delete node['exclusiveMinimum']
+      if (Option.isSome(merged.min)) setOwn(node, 'minimum', merged.min.value)
+      if (Option.isSome(merged.exclusiveMin))
+        setOwn(node, 'exclusiveMinimum', merged.exclusiveMin.value)
+    }
+    if (hasHigh) {
+      delete node['maximum']
+      delete node['exclusiveMaximum']
+      if (Option.isSome(merged.max)) setOwn(node, 'maximum', merged.max.value)
+      if (Option.isSome(merged.exclusiveMax))
+        setOwn(node, 'exclusiveMaximum', merged.exclusiveMax.value)
+    }
+    return
+  }
+  if (Array.isArray(node['anyOf'])) {
+    for (const branch of node['anyOf']) {
+      if (branch !== null && typeof branch === 'object') {
+        tightenNumericNode(branch as Record<string, unknown>, extra)
+      }
+    }
   }
 }
 
-const fieldJson = (field: Field, rules: ReadonlyArray<Node.Node>): Record<string, unknown> => {
-  const { spec } = field
-  const json = shapeJson(field, rules)
-  if (Option.isSome(spec.min)) json['minimum'] = spec.min.value
-  if (Option.isSome(spec.max)) json['maximum'] = spec.max.value
-  if (Option.isSome(spec.exclusiveMin)) json['exclusiveMinimum'] = spec.exclusiveMin.value
-  if (Option.isSome(spec.exclusiveMax)) json['exclusiveMaximum'] = spec.exclusiveMax.value
-  if (Option.isSome(spec.domain)) json['x-metakit-domain'] = spec.domain.value
-  if (Option.isSome(spec.title)) json['title'] = spec.title.value
-  if (Option.isSome(spec.description)) json['description'] = spec.description.value
-  return json
+const applyStructBounds = (
+  node: Record<string, unknown>,
+  ast: SchemaAST.AST,
+  rules: ReadonlyArray<Node.Node>,
+  at: ReadonlyArray<string>,
+): void => {
+  if (!SchemaAST.isObjects(ast)) return
+  const props = node['properties']
+  if (props === null || typeof props !== 'object' || Array.isArray(props)) return
+  const propMap = props as Record<string, unknown>
+  for (const prop of ast.propertySignatures) {
+    if (typeof prop.name !== 'string' || !Object.hasOwn(propMap, prop.name)) continue
+    const propNode = propMap[prop.name]
+    if (propNode === null || typeof propNode !== 'object' || Array.isArray(propNode)) continue
+    const path = [...at, prop.name]
+    const extra = tightest(boundsAt(unbounded, rules, path))
+    tightenNumericNode(propNode as Record<string, unknown>, extra)
+    const inner = unwrapNullish(prop.type).inner
+    if (SchemaAST.isObjects(inner)) {
+      const target = propNode as Record<string, unknown>
+      if (target['type'] === 'object') {
+        applyStructBounds(target, inner, rules, path)
+      } else if (Array.isArray(target['anyOf'])) {
+        for (const branch of target['anyOf']) {
+          if (branch !== null && typeof branch === 'object') {
+            applyStructBounds(branch as Record<string, unknown>, inner, rules, path)
+          }
+        }
+      }
+    }
+  }
 }
 
 /**
- * Generate a JSON Schema object enriched with `Expr.refine` bounds,
- * `title`/`description` annotations, and `@doeixd/metakit/domain` metadata
- * (`x-metakit-domain`). Arrays state their item shape and nested structs their
- * properties; `required` lists only keys that may not be left out.
+ * Generate a JSON Schema Draft 2020-12 object via Effect's
+ * `Schema.toJsonSchemaDocument`, preserving `Expr.refine` numeric bounds
+ * (including struct-level per-field bounds tightened against Effect's bounds),
+ * `title`/`description`/`examples` annotations, `@doeixd/metakit/domain`
+ * metadata (`x-metakit-domain`), and `$defs` when referenced definitions exist.
  */
 export const toJsonSchema = <S extends Schema.Top>(
   schema: S,
 ): Readonly<Record<string, unknown>> => {
+  const doc = Schema.toJsonSchemaDocument(schema, jsonSchemaOptions)
+  const root = normalizeSchemaNode(doc.schema) as Record<string, unknown>
   const rules = ruleNodes(schema)
-  const json = objectJson(fieldsOf(schema.ast, rules, []), rules)
-  const title = stringAnnotation(schema.ast, 'title')
-  const description = stringAnnotation(schema.ast, 'description')
-  if (Option.isSome(title)) json['title'] = title.value
-  if (Option.isSome(description)) json['description'] = description.value
-  return json
-}
-
-const valueJsonSchema = (schema: Schema.Top): Readonly<Record<string, unknown>> => {
-  const rules = ruleNodes(schema)
-  return fieldJson(readField('$', schema.ast, false, rules, []), rules)
+  if (rules.length > 0) applyStructBounds(root, schema.ast, rules, [])
+  if (Object.keys(doc.definitions).length > 0) {
+    return { ...root, $defs: normalizeSchemaMap(doc.definitions) }
+  }
+  return root
 }
 
 /** Inspected metadata for a `@doeixd/metakit/fn` `Fn` or `FnSpec` (forms, docs, agent tools). */
@@ -376,7 +493,7 @@ export const fn = <P extends ParamSchemas, R>(target: Fn<P, R> | FnSpec<P, R>): 
     params: fieldSpecs(target.paramsSchema),
     paramsJsonSchema: toJsonSchema(target.paramsSchema),
     returns: Option.map(target.returnSchema, s => fieldSpecs(s)),
-    returnsJsonSchema: Option.map(target.returnSchema, valueJsonSchema),
+    returnsJsonSchema: Option.map(target.returnSchema, toJsonSchema),
     whereCount: target.whereClauses.length,
     hasEnsures: ensuresCount > 0,
     ensuresCount,

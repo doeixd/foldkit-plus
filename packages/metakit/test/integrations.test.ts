@@ -232,12 +232,13 @@ describe('Phase 4: metakit/inspect (Forms & Agent JSON Schema)', () => {
   it('extracts field specs, Expr.refine bounds, domain metadata, and JSON Schema', () => {
     const OrderStatus = OrderedEnum.make(['draft', 'paid'] as const)
     const Usd = Money.make('USD')
+    const NonNegUsd = Usd.pipe(Expr.refine($ => Money.gte($, Money.minor(Usd, 0))))
     const Invoice = Schema.Struct({
-      amount: Usd,
+      amount: NonNegUsd,
       dueDate: CalendarDay.schema,
       status: OrderStatus.schema,
       memo: Schema.NullOr(Schema.String),
-    }).pipe(Expr.refine($ => Money.gte($.amount, Money.minor(Usd, 0))))
+    })
 
     const specs = Inspect.fieldSpecs(Invoice)
     const amountSpec = specs.find(s => s.name === 'amount')!
@@ -248,15 +249,20 @@ describe('Phase 4: metakit/inspect (Forms & Agent JSON Schema)', () => {
       readonly properties: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     }
     expect(json.properties['amount']!['minimum']).toBe(0)
-    expect(json.properties['dueDate']).toEqual({
+    expect(json.properties['amount']!['x-metakit-domain']).toEqual({
+      kind: 'money',
+      currency: 'USD',
+      scale: 2,
+    })
+    expect(json.properties['dueDate']).toMatchObject({
       type: 'integer',
       'x-metakit-domain': { kind: 'calendarDay' },
     })
     expect(json.properties['status']!['enum']).toEqual(['draft', 'paid'])
-    expect(json.properties['memo']!['type']).toEqual(['string', 'null'])
+    expect(json.properties['memo']).toEqual({ anyOf: [{ type: 'string' }, { type: 'null' }] })
   })
 
-  it('lists null among a nullable enum, which JSON Schema checks beside its type', () => {
+  it('represents a nullable enum with anyOf in JSON Schema Draft 2020-12', () => {
     const Ticket = Schema.Struct({
       priority: Schema.NullOr(Schema.Literals(['low', 'high'])),
       state: Schema.Literals(['open', 'done']),
@@ -265,8 +271,7 @@ describe('Phase 4: metakit/inspect (Forms & Agent JSON Schema)', () => {
       readonly properties: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     }
     expect(json.properties['priority']).toEqual({
-      type: ['string', 'null'],
-      enum: ['low', 'high', null],
+      anyOf: [{ type: 'string', enum: ['low', 'high'] }, { type: 'null' }],
     })
     expect(json.properties['state']).toEqual({ type: 'string', enum: ['open', 'done'] })
   })

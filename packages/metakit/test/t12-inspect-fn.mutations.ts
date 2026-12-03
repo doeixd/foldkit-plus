@@ -6,8 +6,9 @@ export default [
     edits: [
       {
         file: '../src/inspect.ts',
-        find: '    returnsJsonSchema: Option.map(target.returnSchema, valueJsonSchema),',
-        replace: '    returnsJsonSchema: Option.map(target.returnSchema, s => toJsonSchema(s)),',
+        find: '    returnsJsonSchema: Option.map(target.returnSchema, toJsonSchema),',
+        replace:
+          '    returnsJsonSchema: Option.map(target.returnSchema, s => ({ type: "object", properties: { $: toJsonSchema(s) }, required: ["$"], additionalProperties: false })),',
       },
     ],
     tests,

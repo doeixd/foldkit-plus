@@ -166,4 +166,26 @@ describe('valuesForSchema', () => {
     const ltSamples = sampleArg(ltTen, 1, 'strict')
     expect(ltSamples.hand).toContain(9)
   })
+
+  test('draws valid Schema examples first before Arbitrary draws and skips invalid examples', () => {
+    const NonNeg = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+      examples: [-5, 42, 7, 42],
+    })
+    const report = valuesForSchema(NonNeg, { seed: 1, count: 6 })
+    expect(report.values.slice(0, 2)).toEqual([42, 7])
+    expect(report.values.every(Schema.is(NonNeg))).toBe(true)
+
+    const Direct = Schema.String.annotate({ examples: ['first-ex', 'second-ex'] })
+    const directReport = valuesForSchema(Direct, { seed: 1, count: 4 })
+    expect(directReport.values.slice(0, 2)).toEqual(['first-ex', 'second-ex'])
+
+    const Form = Schema.Struct({
+      code: Schema.String.annotate({ examples: ['ALPHA', 'BETA'] }),
+      qty: NonNeg,
+    })
+    const formReport = valuesForSchema(Form, { seed: 1, count: 4 })
+    expect(formReport.values[0]).toEqual({ code: 'ALPHA', qty: 42 })
+    expect(formReport.values.slice(0, 3).map(v => v.code)).toContain('BETA')
+    expect(formReport.values.slice(0, 3).map(v => v.qty)).toContain(7)
+  })
 })
