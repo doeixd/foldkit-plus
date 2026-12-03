@@ -77,6 +77,7 @@ describe('Machine.phases over a tagged union', () => {
         Schema.TaggedStruct('A', { n: Schema.Int }),
       ]),
     })
+    // @ts-expect-error duplicate _tag is rejected at compile time
     expect(() => Machine.phases(Twice, state => state.phase)).toThrow(/names no phases/)
   })
 })

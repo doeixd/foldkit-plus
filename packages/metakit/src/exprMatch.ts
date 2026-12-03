@@ -3,6 +3,7 @@
  * `Expr.matchTags`, `Expr.matchTagsExhaustive`).
  */
 import { Option, Schema, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
 import * as Node from './node.js'
 import {
   toNode,
@@ -16,6 +17,7 @@ import { present } from './ops/kind.js'
 import { showNode } from './exprShow.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'
+import { discriminantOf, type DiscriminantKey } from './unionDiscriminant.js'
 
 /** The string literals `on` may hold, where it is a path whose Schema is a union of them. */
 const literalsOf = (on: Node.Node): Option.Option<ReadonlyArray<string>> => {
@@ -144,53 +146,30 @@ export const matchOrElse = <
 }
 
 const taggedVariantsOf = (
+  name: 'matchTagsExhaustive' | 'matchTags',
+  on: Node.PathNode,
   ast: Option.Option<SchemaAST.AST>,
 ): {
+  readonly discriminant: string
   readonly variants: ReadonlyMap<string, SchemaAST.Objects>
   readonly tagAst: Option.Option<SchemaAST.AST>
   readonly nullable: boolean
 } => {
-  const variants = new Map<string, SchemaAST.Objects>()
-  let nullable = false
-  let allLiteralTagged = true
-  const collect = (node: SchemaAST.AST): void => {
-    const inner = Path.optionInner(node)
-    if (Option.isSome(inner)) {
-      nullable = true
-      collect(inner.value)
-      return
-    }
-    if (SchemaAST.isNull(node) || SchemaAST.isUndefined(node)) {
-      nullable = true
-      return
-    }
-    if (SchemaAST.isUnion(node)) {
-      for (const member of node.types) collect(member)
-      return
-    }
-    if (!SchemaAST.isObjects(node)) {
-      allLiteralTagged = false
-      return
-    }
-    const tagProp = node.propertySignatures.find(p => p.name === '_tag')
-    if (
-      tagProp !== undefined &&
-      SchemaAST.isLiteral(tagProp.type) &&
-      typeof tagProp.type.literal === 'string'
-    ) {
-      variants.set(tagProp.type.literal, node)
-    } else {
-      allLiteralTagged = false
-    }
+  if (Option.isNone(ast)) {
+    return { discriminant: '_tag', variants: new Map(), tagAst: Option.none(), nullable: false }
   }
-  if (Option.isSome(ast)) collect(ast.value)
-  if (!allLiteralTagged || variants.size === 0) {
-    return { variants: new Map(), tagAst: Option.none(), nullable }
+  const nullable = absenceOf(ast.value).mayBeAbsent
+  const found = discriminantOf(ast.value)
+  if (Option.isNone(found)) {
+    throw new Error(
+      `[metakit] Expr.${name}: ${showNode(on)} is not a discriminated union of structs`,
+    )
   }
-  const keys = [...variants.keys()]
-  const litSchema = Schema.Literals(keys)
+  const { discriminant, variants: list } = found.value
+  const variants = new Map(list.map(({ tag, ast: memberAst }) => [tag, memberAst]))
+  const litSchema = Schema.Literals(list.map(({ tag }) => tag))
   const tagAst = Option.some(nullable ? Schema.NullOr(litSchema).ast : litSchema.ast)
-  return { variants, tagAst, nullable }
+  return { discriminant, variants, tagAst, nullable }
 }
 
 const checkTagCases = (
@@ -223,7 +202,7 @@ const buildTagMatch = <Env>(
   >,
   otherwise: Option.Option<ExprInput<never, unknown>>,
 ): Node.Node => {
-  const { variants, tagAst, nullable } = taggedVariantsOf(on.ast)
+  const { discriminant, variants, tagAst, nullable } = taggedVariantsOf(name, on.node, on.ast)
   const exhaustive = Option.isNone(otherwise)
   if (exhaustive && nullable) {
     throw new Error(
@@ -244,7 +223,7 @@ const buildTagMatch = <Env>(
     exhaustive,
   )
   const tagNode = Node.Path({
-    segments: [...on.segments, '_tag'],
+    segments: [...on.segments, discriminant],
     ast: tagAst,
     ...(on.node.bound === undefined ? {} : { bound: on.node.bound }),
   })
@@ -258,28 +237,40 @@ const buildTagMatch = <Env>(
   })
 }
 
+type TagOf<U> = DiscriminantKey<U> extends infer D extends keyof U ? U[D] & string : never
+
+type VariantOf<U, Tag extends string> =
+  DiscriminantKey<U> extends infer D extends string
+    ? Extract<U, { readonly [K in D]: Tag }>
+    : never
+
 /**
- * Exhaustive tagged-union `Match` over a `Path` to a union of `Schema.TaggedStruct`s.
+ * Exhaustive tagged-union `Match` over a `Path` to a union of discriminated structs
+ * (`_tag` or a unique string-literal discriminant such as `kind`).
  * Each branch receives a narrowed `PathAccessor` for that variant's payload fields
- * and lowers directly to `Node.Match` over `subject._tag`, so JS eval, `prepare`,
+ * and lowers directly to `Node.Match` over `subject.<discriminant>`, so JS eval, `prepare`,
  * `residualize`, `judge`, `reads`, `Artifact`, and `Fn` all work without a second AST.
  */
 export const matchTagsExhaustive = <
   Env,
-  U extends { readonly _tag: string },
-  const Cases extends {
-    readonly [Tag in U['_tag']]: (
-      variant: PathAccessor<Env, Extract<U, { readonly _tag: Tag }>>,
-    ) => ExprInput<never, unknown>
-  },
+  U extends object,
+  const R extends Readonly<Record<string, ExprInput<never, unknown>>>,
 >(
   on: PathType<Env, U>,
-  cases: Cases & { readonly [P in Exclude<keyof Cases, U['_tag']>]: never },
-): ExprType<
-  Env & UnionToIntersection<EnvOfInput<ReturnType<Cases[keyof Cases]>>>,
-  ValueOfInput<ReturnType<Cases[keyof Cases]>>
-> =>
-  // cast: Cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
+  cases: {
+    readonly [Tag in TagOf<U>]: (
+      variant: PathAccessor<Env, VariantOf<U, Tag>>,
+    ) => ExprInput<never, unknown>
+  } & {
+    readonly [P in keyof R]: string extends P
+      ? (...args: never[]) => R[P]
+      : P extends TagOf<U>
+        ? (...args: never[]) => R[P]
+        : never
+  },
+  ..._discriminant: [DiscriminantKey<U>] extends [never] ? [never] : []
+): ExprType<Env & UnionToIntersection<EnvOfInput<R[keyof R]>>, ValueOfInput<R[keyof R]>> =>
+  // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
   wrap(buildTagMatch('matchTagsExhaustive', on, cases as never, Option.none()))
 
 /**
@@ -288,22 +279,27 @@ export const matchTagsExhaustive = <
  */
 export const matchTags = <
   Env,
-  U extends { readonly _tag: string } | null,
-  const Cases extends {
-    readonly [Tag in Exclude<U, null>['_tag']]?: (
-      variant: PathAccessor<Env, Extract<Exclude<U, null>, { readonly _tag: Tag }>>,
-    ) => ExprInput<never, unknown>
-  },
+  U extends object | null,
+  const R extends Readonly<Record<string, ExprInput<never, unknown>>>,
   const Fallback extends ExprInput<never, unknown>,
 >(
   on: PathType<Env, U>,
-  cases: Cases & { readonly [P in Exclude<keyof Cases, Exclude<U, null>['_tag']>]: never },
+  cases: {
+    readonly [Tag in TagOf<Exclude<U, null>>]?: (
+      variant: PathAccessor<Env, VariantOf<Exclude<U, null>, Tag>>,
+    ) => ExprInput<never, unknown>
+  } & {
+    readonly [P in keyof R]?: string extends P
+      ? (...args: never[]) => R[P]
+      : P extends TagOf<Exclude<U, null>>
+        ? (...args: never[]) => R[P]
+        : never
+  },
   otherwise: Fallback,
+  ..._discriminant: [DiscriminantKey<Exclude<U, null>>] extends [never] ? [never] : []
 ): ExprType<
-  Env &
-    UnionToIntersection<EnvOfInput<ReturnType<Exclude<Cases[keyof Cases], undefined>>>> &
-    EnvOfInput<Fallback>,
-  ValueOfInput<ReturnType<Exclude<Cases[keyof Cases], undefined>>> | ValueOfInput<Fallback>
+  Env & UnionToIntersection<EnvOfInput<Exclude<R[keyof R], undefined>>> & EnvOfInput<Fallback>,
+  ValueOfInput<Exclude<R[keyof R], undefined>> | ValueOfInput<Fallback>
 > =>
-  // cast: Cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
+  // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
   wrap(buildTagMatch('matchTags', on, cases as never, Option.some(otherwise)))

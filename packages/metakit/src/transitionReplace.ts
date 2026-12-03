@@ -4,6 +4,7 @@
  * union holds is such a write (`docs/semantics.md`, "Writing under a union").
  */
 import { Option, SchemaAST, type Schema } from 'effect'
+import type { DiscriminantKey } from './build.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { present } from './ops/kind.js'
@@ -19,11 +20,11 @@ import {
 
 /**
  * The fields `replace` takes for a value of `M`: an expression per field,
- * each as a path reads it, the tag left out (the member's Schema gives it),
- * and an optional key optional.
+ * each as a path reads it, the discriminant left out (the member's Schema
+ * gives it), and an optional key optional.
  */
-export type ReplaceFields<Env, M> = {
-  readonly [K in keyof M as K extends '_tag' ? never : K]: ExprInput<Env, NoInfer<Path.Read<M[K]>>>
+export type ReplaceFields<Env, M, Disc extends PropertyKey = never> = {
+  readonly [K in keyof M as K extends Disc ? never : K]: ExprInput<Env, NoInfer<Path.Read<M[K]>>>
 }
 
 const literalOf = (ast: SchemaAST.AST): Option.Option<unknown> =>
@@ -42,7 +43,11 @@ const literalOf = (ast: SchemaAST.AST): Option.Option<unknown> =>
 export const replace = <State, Input, V, M extends NonNullable<V>, Supplied = NoSupplied>(
   target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
   member: Schema.Top & { readonly Type: M },
-  fields: ReplaceFields<TransitionEnv<State, Input, Supplied>, M>,
+  fields: ReplaceFields<
+    TransitionEnv<State, Input, Supplied>,
+    M,
+    DiscriminantKey<NonNullable<V>>
+  >,
 ): WriteEquation<State, Input, V, Supplied> => {
   const at = targetOf(target, 'replace')
   const where = Path.format(at)

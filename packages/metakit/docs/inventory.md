@@ -21,6 +21,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `exprRules.ts` | kernel |
 | `exprShow.ts` | kernel |
 | `facts.ts` | kernel |
+| `heldForms.ts` | kernel |
 | `index.ts` | kernel |
 | `node.ts` | kernel |
 | `nodeKey.ts` | kernel |
@@ -56,6 +57,9 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/partial.ts` | kernel |
 | `ops/partialRows.ts` | kernel |
 | `ops/reads.ts` | kernel |
+| `ops/rec.ts` | kernel |
+| `ops/recGet.ts` | kernel |
+| `ops/recSchema.ts` | kernel |
 | `ops/residualize.ts` | kernel |
 | `ops/rows.ts` | kernel |
 | `ops/sameAnswer.ts` | kernel |
@@ -108,6 +112,8 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `CheckMeaning` | base | Tagged union (`Kind`, `Term`, `Refused`) returned by `readCheck` for every Effect Schema check representation ID. |
 | `ClaimResult` | base | Gives the outcome of checking a declared claim. |
 | `ClaimSamples` | base | Supplies the argument tuples on which to check each declared claim. |
+| `DiscriminatedUnion` | base | Describes the discriminant field and tagged variants of a discriminated union Schema AST. |
+| `DiscriminantKey` | base | Type-level counterpart to `discriminantOf`: infers the unique string-literal discriminant key (preferring `_tag`) of a union of 2+ structs. |
 | `EnvOfInput` | base | The environment an argument needs: the expression's own, or none for a literal. |
 | `ExprInput` | base | Types arguments that can become expressions. |
 | `Facts` | base | Shared static facts about terms, Schemas and values. |
@@ -117,6 +123,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `NullOf` | base | Adds `null` to a result type when the argument may be null. |
 | `NullWritePolicy` | base | Whether writing `null` to a Schema field fits (`fits`), fits only when absent (`whereAbsent`), or is refused (`refused`). |
 | `Settled` | base | Represents the result of partial evaluation, including an unknown result. |
+| `UnionVariant` | base | Describes one tagged variant (`tag`, `ast`) inside a `DiscriminatedUnion`. |
 | `ValueOfInput` | base | The value type of an argument: the expression's result, or the literal's own. |
 | `absenceOf` | base | Single kernel classifier answering how a Schema AST holds no value and what a `null` write leaves. |
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
@@ -126,6 +133,8 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `coreArity` | base | Gives the argument count of each core operator by id. |
 | `coreOps` | base | Gives the descriptor of each core operator by id, the table every reader's table is typed against. |
 | `declaresNoNul` | base | Says whether a Schema check refuses text holding a NUL; a bundle's text slot may carry it. |
+| `discriminantOf` | base | Finds the unique string-literal discriminant key (preferring `_tag`) and variants of a union Schema AST. |
+| `discriminantOfSchema` | base | Convenience wrapper calling `discriminantOf(schema.ast)`. |
 | `evalNode` | base | Runs the reference expression evaluator. |
 | `foreignArgsWithin` | base | Says whether each argument of a custom operation's call is known to be within its argument Schema; SQL reads a `total` claim only where it is. |
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |

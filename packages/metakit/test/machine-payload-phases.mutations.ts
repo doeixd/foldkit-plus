@@ -118,9 +118,9 @@ export default [
   ),
   edit(
     'phases: two variants with one tag are taken',
-    '../src/machinePhases.ts',
-    'new Set(variants.map(([name]) => name)).size !== variants.length',
-    'false',
+    '../src/unionDiscriminant.ts',
+    'if (Option.isNone(literal) || seenTags.has(literal.value)) return Option.none()',
+    'if (Option.isNone(literal)) return Option.none()',
     [phases],
   ),
   edit(

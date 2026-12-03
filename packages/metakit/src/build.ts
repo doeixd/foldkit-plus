@@ -36,6 +36,13 @@ export {
   type CheckKind,
 } from './schemaChecks.js'
 export {
+  discriminantOf,
+  discriminantOfSchema,
+  type DiscriminatedUnion,
+  type DiscriminantKey,
+  type UnionVariant,
+} from './unionDiscriminant.js'
+export {
   isExpr,
   toNode,
   wrap,

@@ -10,6 +10,7 @@
  * `Machine.reachability` and `Machine.phaseTable` read.
  */
 import { Option, Schema, SchemaAST } from 'effect'
+import { absenceOf, discriminantOf } from './build.js'
 import type {
   From,
   Held,
@@ -41,41 +42,42 @@ type ServicesOf<I extends Schema.Top> = I['DecodingServices'] | I['EncodingServi
 const noInput = /*#__PURE__*/ Schema.Struct({})
 
 /**
- * The phases of a field of Schema `ast`: its string literals, or the tags of
- * a union of tagged structs with each variant's Schema; a throw where it is
- * neither.
+ * The phases of a field of Schema `ast`: its string literals, or the variants of
+ * a discriminated union of structs with its discriminant key and each variant's
+ * Schema; a throw where it is neither.
  */
 const phasesOf = (
   ast: Option.Option<SchemaAST.AST>,
   where: string,
-): ReadonlyArray<readonly [name: string, variant: Option.Option<SchemaAST.Objects>]> => {
+): {
+  readonly discriminant: Option.Option<string>
+  readonly phases: ReadonlyArray<readonly [name: string, variant: Option.Option<SchemaAST.Objects>]>
+} => {
+  if (Option.exists(ast, node => absenceOf(node).mayBeAbsent)) {
+    throw new Error(
+      `[metakit] Machine.phases: "${where}" may be absent (nullable or optional), so it cannot name a machine's phase`,
+    )
+  }
   const members = Option.match(ast, { onNone: () => [], onSome: present })
   const literals = members.flatMap(member =>
     SchemaAST.isLiteral(member) && typeof member.literal === 'string' ? [member.literal] : [],
   )
   if (literals.length > 0 && literals.length === members.length) {
-    return literals.map(name => [name, Option.none()] as const)
+    return {
+      discriminant: Option.none(),
+      phases: literals.map(name => [name, Option.none()] as const),
+    }
   }
-  const variants = members.flatMap(member => {
-    if (!SchemaAST.isObjects(member)) return []
-    const tag = member.propertySignatures.find(property => property.name === '_tag')?.type
-    return tag !== undefined &&
-      SchemaAST.isLiteral(tag) &&
-      !SchemaAST.isOptional(tag) &&
-      typeof tag.literal === 'string'
-      ? [[tag.literal, Option.some(member)] as const]
-      : []
-  })
-  if (
-    variants.length === 0 ||
-    variants.length !== members.length ||
-    new Set(variants.map(([name]) => name)).size !== variants.length
-  ) {
+  const union = Option.flatMap(ast, discriminantOf)
+  if (Option.isNone(union)) {
     throw new Error(
-      `[metakit] Machine.phases: "${where}" is not a union of string literals (Schema.Literals([...])) nor of structs each with its own _tag (Schema.TaggedStruct), so it names no phases`,
+      `[metakit] Machine.phases: "${where}" is not a union of string literals (Schema.Literals([...])) nor of structs each with its own _tag (Schema.TaggedStruct) or discriminant, so it names no phases`,
     )
   }
-  return variants
+  return {
+    discriminant: Option.some(union.value.discriminant),
+    phases: union.value.variants.map(({ tag, ast: memberAst }) => [tag, Option.some(memberAst)] as const),
+  }
 }
 
 /** The accessor at `segments` below `root`. */
@@ -127,17 +129,21 @@ const entryOf = (
  */
 export const phases = <S extends Schema.Top, P extends PhaseField>(
   state: S,
-  select: (state: PathAccessor<S['Type'], S['Type']>) => Path.Path<S['Type'], P>,
+  select: (
+    state: PathAccessor<S['Type'], S['Type']>,
+  ) => Path.Path<S['Type'], P> & ([PhaseName<P>] extends [never] ? never : unknown),
 ): Phases<S, P> => {
   type State = S['Type']
   type Name = PhaseName<P>
   const selected = select(Path.forSchema(state))
   const field = selected.segments
   const where = Path.format(field)
-  const found = phasesOf(selected.ast, where)
-  const tagged = found.some(([, variant]) => Option.isSome(variant))
-  // The path that holds a phase's name: the field, or the tag of the union in it.
-  const path = tagged ? [...field, '_tag'] : field
+  const { discriminant, phases: found } = phasesOf(selected.ast, where)
+  // The path that holds a phase's name: the field, or the discriminant of the union in it.
+  const path = Option.match(discriminant, {
+    onNone: () => field,
+    onSome: key => [...field, key],
+  })
   const all: ReadonlyArray<AnyPhase<State>> = Object.freeze(
     found.map(([name]) => Object.freeze({ _tag: 'Phase' as const, name })),
   )
@@ -281,8 +287,9 @@ export const phases = <S extends Schema.Top, P extends PhaseField>(
     bare: boolean,
     role: string,
   ): void => {
+    const discKey = Option.getOrElse(discriminant, () => '_tag')
     const carries = Option.exists(variantOf.get(outcome.to)!, variant =>
-      variant.propertySignatures.some(property => property.name !== '_tag'),
+      variant.propertySignatures.some(property => property.name !== discKey),
     )
     const stays = leaving.every(ref => ref === outcome.to)
     if (carries && bare && !stays) {

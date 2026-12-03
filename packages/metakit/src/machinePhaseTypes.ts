@@ -4,6 +4,7 @@
  * are given and give back. `machinePhases.ts` builds them.
  */
 import type { Option, Schema } from 'effect'
+import type { DiscriminantKey } from './build.js'
 import type { ExprInput } from './ops/core.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
 import type * as Transition from './transition.js'
@@ -30,21 +31,24 @@ export interface Phase<State, Name extends string, Value = Name> {
   readonly _value?: () => Value
 }
 
-/** What a phase field may hold: string literals, or tagged structs. */
-export type PhaseField = string | { readonly _tag: string }
+/** The discriminant key of a struct union `P`, or `never` for string literals or undiscriminated structs. */
+export type PhaseDiscriminant<P> = [P] extends [string] ? never : DiscriminantKey<P>
 
-/** The name of each phase a field holding `P` has: a literal, or a variant's tag. */
-export type PhaseName<P> = P extends string
+/** What a phase field may hold: string literals, or discriminated structs. */
+export type PhaseField = string | object
+
+/** The name of each phase a field holding `P` has: a literal, or a variant's discriminant value. */
+export type PhaseName<P> = [P] extends [string]
   ? P
-  : P extends { readonly _tag: infer Tag extends string }
-    ? Tag
+  : PhaseDiscriminant<P> extends infer D extends keyof P
+    ? P[D] & string
     : never
 
 /** What a field holding `P` holds in the phases named `N`: those literals, or those variants. */
-export type Held<P, N> = P extends string
+export type Held<P, N> = [P] extends [string]
   ? Extract<P, N>
-  : P extends { readonly _tag: N }
-    ? P
+  : PhaseDiscriminant<P> extends infer D extends string
+    ? Extract<P, { readonly [K in D]: N }>
     : never
 
 /** One reference per phase of a field holding `P`, keyed by its name. */
@@ -93,8 +97,12 @@ export type PhaseEnv<State, Input, H> = TransitionPaths<State, Input, NoSupplied
   readonly variant: PathAccessor<TransitionEnv<State, Input>, H, true>
 }
 
-/** Whether a phase whose field holds `V` has fields of its own: a variant that has any. */
-type Carries<V> = V extends string ? false : [keyof Omit<V, '_tag'>] extends [never] ? false : true
+/** Whether a phase whose field holds `V` has fields of its own: a variant that has any besides its discriminant. */
+type Carries<V, D extends PropertyKey> = [V] extends [string]
+  ? false
+  : [keyof Omit<V, D>] extends [never]
+    ? false
+    : true
 
 /**
  * How a transition from the phases `L` into `N` gives `N`'s fields:
@@ -102,7 +110,7 @@ type Carries<V> = V extends string ? false : [keyof Omit<V, '_tag'>] extends [ne
  * only `N` (without them it keeps the variant as it is), `none` otherwise.
  */
 type Gives<P, L extends string, N extends string> =
-  Carries<Held<P, N>> extends true
+  Carries<Held<P, N>, PhaseDiscriminant<P>> extends true
     ? [L] extends [N]
       ? [N] extends [L]
         ? 'optional'
@@ -112,7 +120,8 @@ type Gives<P, L extends string, N extends string> =
 
 type Fields<State, Input, P, N extends string> = ReplaceFields<
   TransitionEnv<State, Input>,
-  Held<P, N>
+  Held<P, N>,
+  PhaseDiscriminant<P>
 >
 
 /**

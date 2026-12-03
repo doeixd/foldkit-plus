@@ -190,6 +190,13 @@ describe('discriminantOf / discriminantOfSchema', () => {
         Schema.Struct({ other: Schema.Literal('b'), y: Schema.String }),
       ]),
     ],
+    [
+      'union where a member discriminant is Schema.Literals with multiple values',
+      Schema.Union([
+        Schema.Struct({ kind: Schema.Literals(['a', 'b']), x: Schema.Int }),
+        Schema.Struct({ kind: Schema.Literal('c'), y: Schema.String }),
+      ]),
+    ],
   ] as const)('returns Option.none() for %s', (_label, schema) => {
     expect(Option.isNone(discriminantOfSchema(schema))).toBe(true)
   })
