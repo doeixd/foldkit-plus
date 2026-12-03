@@ -67,8 +67,10 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       // null disjunction) and B is not refused where A is true.
       if (!Verdict.isUnknown(direct) || !state.hasValue(a) || !state.notRefused(b)) return direct
       const otherwise = state.clone()
+      const droppedBefore = state.dropped.length
       otherwise.refute(a)
       const rest = otherwise.entails(b, 1)
+      state.dropped.length = droppedBefore
       return Verdict.isTrue(rest) ? rest : direct
     },
     assume: (args, state) => {
