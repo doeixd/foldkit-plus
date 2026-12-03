@@ -33,8 +33,8 @@ export default [
   ),
   rule(
     'isBetween ignores an exclusive minimum',
-    '../src/schemaChecks.ts',
-    "payload['exclusiveMinimum'] === true ? gtOp : gteOp",
-    'gteOp',
+    '../src/schemaNumericChecks.ts',
+    "exclusiveMin: payload['exclusiveMinimum'] === true,",
+    'exclusiveMin: false,',
   ),
 ]

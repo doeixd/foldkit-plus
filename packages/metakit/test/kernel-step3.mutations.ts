@@ -175,7 +175,7 @@ export default [
   mutation(
     rowsTests,
     'a `*` segment matches no other segment',
-    path,
+    '../src/pathSegments.ts',
     'a === b || a === EVERY || b === EVERY',
     'a === b',
   ),
