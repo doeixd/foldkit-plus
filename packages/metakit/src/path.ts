@@ -5,7 +5,7 @@
  * brand and `node` field), so paths drop straight into expressions while
  * `Transition.set` requires a path from the transition's state accessor.
  */
-import { Option, Pipeable, SchemaAST } from 'effect'
+import { Equal, Hash, Inspectable, Option, Pipeable, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import { absenceOf, optionInner } from './absence.js'
 import * as Node from './node.js'
@@ -20,7 +20,8 @@ declare const StatePathTypeId: unique symbol
  * `Env` is contravariant (phantom) so an expression over `{ row }` widens into
  * `{ row, principal }` without adapters.
  */
-export interface Expr<in Env, out A> extends Pipeable.Pipeable {
+export interface Expr<in Env, out A>
+  extends Pipeable.Pipeable, Equal.Equal, Inspectable.Inspectable {
   readonly [ExprTypeId]: {
     readonly env: (env: Env) => void
     readonly out: () => A
@@ -69,13 +70,24 @@ const pathProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {
     return Pipeable.pipeArguments(this, arguments)
   },
+  [Equal.symbol](this: { readonly node: Node.Node }, that: unknown): boolean {
+    return (
+      typeof that === 'object' &&
+      that !== null &&
+      ExprTypeId in that &&
+      Node.key(this.node) === Node.key((that as Expr<never, unknown>).node)
+    )
+  },
+  [Hash.symbol](this: { readonly node: Node.Node }): number {
+    return Hash.string(Node.key(this.node))
+  },
   toJSON(this: { readonly segments: ReadonlyArray<string> }) {
     return { _id: 'metakit/Path', path: format(this.segments) }
   },
   toString(this: { readonly segments: ReadonlyArray<string> }) {
     return `Path(${format(this.segments)})`
   },
-  [Symbol.for('nodejs.util.inspect.custom')](this: { readonly segments: ReadonlyArray<string> }) {
+  [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {
     return `Path(${format(this.segments)})`
   },
 }))()
@@ -489,6 +501,8 @@ const rootedAccessor = <Env, A>(
       if (
         typeof prop === 'symbol' ||
         Object.hasOwn(obj, prop) ||
+        prop === Equal.symbol ||
+        prop === Hash.symbol ||
         ((prop === 'pipe' || prop === 'toString' || prop === 'toJSON') && !props.has(prop))
       ) {
         return Reflect.get(obj, prop, receiver)

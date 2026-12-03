@@ -2,7 +2,7 @@
  * Internal helpers for wrapping `Node`s into typed `Expr<Env, A>` values and
  * accepting either an `Expr<Env, A>` or a plain literal `A` at call sites.
  */
-import { Pipeable } from 'effect'
+import { Equal, Hash, Inspectable, Pipeable } from 'effect'
 import * as Node from '../node.js'
 import { ExprTypeId, type Expr } from '../path.js'
 
@@ -10,13 +10,19 @@ const exprProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {
     return Pipeable.pipeArguments(this, arguments)
   },
+  [Equal.symbol](this: { readonly node: Node.Node }, that: unknown): boolean {
+    return isExpr(that) && Node.key(this.node) === Node.key(that.node)
+  },
+  [Hash.symbol](this: { readonly node: Node.Node }): number {
+    return Hash.string(Node.key(this.node))
+  },
   toJSON(this: { readonly node: Node.Node }) {
     return { _id: 'metakit/Expr', expr: Node.key(this.node) }
   },
   toString(this: { readonly node: Node.Node }) {
     return `Expr(${Node.key(this.node)})`
   },
-  [Symbol.for('nodejs.util.inspect.custom')](this: { readonly node: Node.Node }) {
+  [Inspectable.NodeInspectSymbol](this: { readonly node: Node.Node }) {
     return `Expr(${Node.key(this.node)})`
   },
 }))()
