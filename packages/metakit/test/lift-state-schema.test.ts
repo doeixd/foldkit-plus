@@ -12,7 +12,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Null, Num, Path, Transition } from '@doeixd/metakit'
+import { Opt, Num, Path, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -146,7 +146,7 @@ describe('a write lifted along a path with no Schema is refused', () => {
 describe('whether a struct holds a value is read from a field under it', () => {
   it('a field never null where the struct holds a value', () => {
     const { row } = Path.forEnv({ row: Outer })
-    const lowered = Result.getOrThrow(Sql.toValue(Null.isNull(row.child)))
+    const lowered = Result.getOrThrow(Sql.toValue(Opt.isNone(row.child)))
     expect(lowered.text).toBe('("child_n" IS NULL)')
   })
 
@@ -155,7 +155,7 @@ describe('whether a struct holds a value is read from a field under it', () => {
       child: Schema.NullOr(Schema.Struct({ m: Schema.NullOr(Schema.Int) })),
     })
     const { row } = Path.forEnv({ row: Loose })
-    const lowered = Sql.toValue(Null.isNull(row.child))
+    const lowered = Sql.toValue(Opt.isNone(row.child))
     expect(
       Result.isFailure(lowered) &&
         lowered.failure._tag === 'SqlUnsupportedError' &&

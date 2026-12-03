@@ -10,7 +10,7 @@ import {
   Bool,
   Eq,
   Expr,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -41,10 +41,10 @@ describe('what may be null', () => {
   const $ = Path.forSchema(State)
 
   it.each([
-    ['a nullable array', Null.isNotNull($.tags), 'tags'],
-    ['a nullable struct', Null.isNotNull($.profile), 'profile'],
-    ['a nullable union', Null.isNotNull($.either), 'either'],
-    ['a value that may be undefined', Null.isNotNull($.later), 'later'],
+    ['a nullable array', Opt.isSome($.tags), 'tags'],
+    ['a nullable struct', Opt.isSome($.profile), 'profile'],
+    ['a nullable union', Opt.isSome($.either), 'either'],
+    ['a value that may be undefined', Opt.isSome($.later), 'later'],
   ])(
     'is %s: a proof that it is not null is refuted by the null',
     async (_, goal, key) => {
@@ -69,7 +69,7 @@ describe('what may be null', () => {
     const verdict = await run(Prove.invariant(State, Ord.gte(age, 0)))
     expect(Verdict.isFalse(verdict)).toBe(true)
     expect(Option.getOrThrow(witnessOf(verdict))['profile.age']).toBeUndefined()
-    const guarded = Expr.any(Null.isNull($.profile), Ord.gte(age, 0))
+    const guarded = Expr.any(Opt.isNone($.profile), Ord.gte(age, 0))
     expect(Verdict.isTrue(await run(Prove.invariant(State, guarded)))).toBe(true)
   }, 30_000)
 
@@ -77,12 +77,12 @@ describe('what may be null', () => {
     const skipped = Path.make<typeof State.Type, number>(['skipped'])
     const either = Expr.any(Ord.gt(skipped, 0), Ord.lte(skipped, 0))
     expect(Verdict.isFalse(await run(Prove.invariant(State, either)))).toBe(true)
-    const present = Expr.any(Null.isNull($.skipped), either)
+    const present = Expr.any(Opt.isNone($.skipped), either)
     expect(Verdict.isTrue(await run(Prove.invariant(State, present)))).toBe(true)
   }, 30_000)
 
   it('is not a required field of a required struct', async () => {
-    expect(Verdict.isTrue(await run(Prove.invariant(State, Null.isNotNull($.name))))).toBe(true)
+    expect(Verdict.isTrue(await run(Prove.invariant(State, Opt.isSome($.name))))).toBe(true)
   }, 30_000)
 })
 
@@ -308,10 +308,10 @@ describe('a hypothesis the prover may not drop', () => {
   ] as const)(
     'is that %s over a null list is null where its element refuses: evaluation refuses first',
     async (_, write) => {
-      const goal = Null.isNull(write(lists.xs, Num.div(1, lists.d, { rounding: 'floor' })))
+      const goal = Opt.isNone(write(lists.xs, Num.div(1, lists.d, { rounding: 'floor' })))
       expect(Result.isFailure(Expr.evalResult(goal, { xs: null, d: 0 }))).toBe(true)
       const verdict = await run(
-        Prove.policy(Lists, goal, { hypotheses: [Null.isNull(lists.xs), Eq.is(lists.d, 0)] }),
+        Prove.policy(Lists, goal, { hypotheses: [Opt.isNone(lists.xs), Eq.is(lists.d, 0)] }),
       )
       expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ xs: null, d: 0 })
     },
@@ -324,10 +324,10 @@ describe('a hypothesis the prover may not drop', () => {
   ] as const)(
     'is that %s of text holding a NUL over a null list is null, which evaluation answers before the text',
     async (_, write) => {
-      const isNull = Null.isNull(write(texts.xs, '\u0000'))
+      const isNull = Opt.isNone(write(texts.xs, '\u0000'))
       expect(Expr.evalResult(isNull, { xs: null })).toEqual(Result.succeed(true))
       const verdict = await run(
-        Prove.policy(Texts, Expr.lit(false), { hypotheses: [isNull, Null.isNull(texts.xs)] }),
+        Prove.policy(Texts, Expr.lit(false), { hypotheses: [isNull, Opt.isNone(texts.xs)] }),
       )
       expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ xs: null })
     },

@@ -13,7 +13,7 @@
 import { inspect } from 'node:util'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Time } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Sets, Time } from '@doeixd/metakit'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts } from './support/generateTransitions.js'
@@ -67,7 +67,7 @@ const queriesOf = (random: ReturnType<typeof randomOf>) => {
       const leaf = pick<() => Expr.Expr<Env, number>>([
         () => row.a,
         () => row.b,
-        () => Null.coalesce(row.nn, 0),
+        () => Opt.getOrElse(row.nn, 0),
         () => params.p,
         () => params.q,
         () => Expr.lit(constant()),
@@ -90,7 +90,7 @@ const queriesOf = (random: ReturnType<typeof randomOf>) => {
         () => Eq.is(params.all, true),
         () => Eq.equals(row.t, params.s),
         () => Ord.gt(row.nn, params.p),
-        () => Null.isNull(row.nn),
+        () => Opt.isNone(row.nn),
         () => {
           held.add(shapes.delimiterKey)
           return Ord.lt(row[dotted], pick([row.p.q, params.p]))
@@ -109,12 +109,12 @@ const queriesOf = (random: ReturnType<typeof randomOf>) => {
         },
         () => {
           held.add(shapes.nullContainer)
-          return Null.isNull(Sets.include(row.xs, pick(nulElements)))
+          return Opt.isNone(Sets.include(row.xs, pick(nulElements)))
         },
         () => {
           held.add(shapes.untakenBranch)
           return Eq.is(
-            Null.coalesce(
+            Opt.getOrElse(
               Expr.when(Ord.gt(row.nn, params.p), { then: pick(branches), else: pick(branches) }),
               'ab',
             ),

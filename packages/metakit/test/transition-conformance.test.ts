@@ -11,7 +11,7 @@
 import { inspect } from 'node:util'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Ord, Sets, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Num, Ord, Sets, Transition, Verdict } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Fn from '@doeixd/metakit/fn'
@@ -677,7 +677,7 @@ describe('the sweep found', () => {
           Num.neg(
             Expr.when(Eq.equals(state.n, input.i), {
               then: state.n,
-              else: Null.coalesce(state.nn, 0),
+              else: Opt.getOrElse(state.nn, 0),
             }),
           ),
         ),
@@ -751,7 +751,7 @@ describe('the sweep found', () => {
     const Over = Transition.make({
       state: State,
       input: Schema.Struct({}),
-      when: ({ state }) => Null.isNull(state.o),
+      when: ({ state }) => Opt.isNone(state.o),
       apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
     })
     const verdict = await Effect.runPromise(Prove.transition(State, Over, options))

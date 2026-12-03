@@ -12,7 +12,7 @@ import { drizzle } from 'drizzle-orm/node-sqlite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Bool, Eq, Expr, Null, Num, Ord, Path } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Opt, Num, Ord, Path } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
@@ -140,7 +140,7 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
     >([
       [each => Num.add(each.n, added), []],
       [each => Num.add(each.n, each[dotted]), [shapes.delimiterKey]],
-      [each => Num.add(each.n, Null.coalesce(each.value, added)), [shapes.targetColumn]],
+      [each => Num.add(each.n, Opt.getOrElse(each.value, added)), [shapes.targetColumn]],
     ])
     const [filter, filtered] = pick<
       readonly [(each: PartPaths) => Expr.Expr<unknown, boolean | null>, ReadonlyArray<Shape>]
@@ -151,7 +151,7 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
         each =>
           Bool.not(
             Eq.is(
-              Null.coalesce(
+              Opt.getOrElse(
                 Expr.when(Ord.gt(each.value, 0), { then: control, else: pick(controls) }),
                 'ab',
               ),

@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Path } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Path } from '@doeixd/metakit'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -77,9 +77,9 @@ const reasonOf = (lowered: Result.Result<unknown, { readonly reason: string }>):
 describe('a struct-valued path in SQL (#710)', () => {
   describe.each(dialects)('%s', dialect => {
     it.each([
-      ['isNull of a struct', Null.isNull(row.child)],
-      ['isNotNull of a struct', Null.isNotNull(row.child)],
-      ['isNotNull of a nested struct', Null.isNotNull(row.outer.inner)],
+      ['isNull of a struct', Opt.isNone(row.child)],
+      ['isNotNull of a struct', Opt.isSome(row.child)],
+      ['isNotNull of a nested struct', Opt.isSome(row.outer.inner)],
       ['a field of a struct that may be null', Eq.is(row.child.n, 1)],
     ])('answers %s as evaluation does', async (_name, expr) => {
       const lowered = Result.getOrThrow(Sql.toWhere(expr, { dialect }))
@@ -94,10 +94,10 @@ describe('a struct-valued path in SQL (#710)', () => {
       ['Eq.isNot of two structs', Eq.isNot(row.child, row.other)],
       ['equality of a struct and a record literal', Eq.is(row.child, { n: 1 })],
       ['equality of nested structs', Eq.is(row.outer.inner, row.outer.inner)],
-      ['a struct as a coalesce operand', Null.isNull(Null.coalesce(row.child, row.other))],
+      ['a struct as a coalesce operand', Opt.isNone(Opt.getOrElse(row.child, row.other))],
       [
         'a struct as an arm',
-        Null.isNull(Expr.when(Eq.is(row.id, 1), { then: row.child, else: row.other })),
+        Opt.isNone(Expr.when(Eq.is(row.id, 1), { then: row.child, else: row.other })),
       ],
     ])('refuses %s by name', (_name, expr) => {
       const lowered = Sql.toWhere(expr, { dialect })
@@ -136,7 +136,7 @@ describe('a struct of a related row (#710)', () => {
   it.each(dialects)('%s: a struct read in a body refuses, a field of it lowers', dialect => {
     const whole = Sql.toValue(
       Relation.count(owner, Parts, each =>
-        Null.isNull(Expr.when(Eq.is(each.box.w, 1), { then: each.box, else: each.box })),
+        Opt.isNone(Expr.when(Eq.is(each.box.w, 1), { then: each.box, else: each.box })),
       ),
       { dialect, ...options },
     )

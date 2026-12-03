@@ -13,7 +13,7 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Str } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Str } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
@@ -139,11 +139,11 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
     Eq.oneOf(Expr.when(Eq.is(row.m, 5), { then: null, else: row.m }), [null, 3]),
   ),
 
-  'null.isNull number': over(row => Null.isNull(row.n)),
-  'null.isNull text': over(row => Null.isNull(row.s)),
-  'null.isNull array': over(row => Null.isNull(row.tags)),
-  'null.isNull of a sum': over(row => Null.isNull(Num.add(row.n, row.m))),
-  'null.isNotNull': over(row => Null.isNotNull(row.b)),
+  'null.isNull number': over(row => Opt.isNone(row.n)),
+  'null.isNull text': over(row => Opt.isNone(row.s)),
+  'null.isNull array': over(row => Opt.isNone(row.tags)),
+  'null.isNull of a sum': over(row => Opt.isNone(Num.add(row.n, row.m))),
+  'null.isNotNull': over(row => Opt.isSome(row.b)),
 
   'ord.lt columns': over(row => Ord.lt(row.n, row.m)),
   'ord.lte columns': over(row => Ord.lte(row.n, row.m)),
@@ -193,10 +193,10 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
   'eq.among text': over(row => Eq.among(row.s, ['a%', 'x', "O'Brien", ''])),
   'eq.among of a sum': over(row => Eq.among(Num.add(row.m, 1), [1, 4, null])),
 
-  'null.coalesce columns': over((_, maybe) => Eq.is(Null.coalesce(maybe.n, maybe.m), 3)),
-  'null.coalesce to a number': over((_, maybe) => Ord.gt(Null.coalesce(maybe.n, 0), 0)),
-  'null.coalesce to text': over((_, maybe) => Eq.is(Null.coalesce(maybe.s, maybe.t), 'x')),
-  'null.coalesce of booleans': over((_, maybe) => Eq.is(Null.coalesce(maybe.b, maybe.c), true)),
+  'null.coalesce columns': over((_, maybe) => Eq.is(Opt.getOrElse(maybe.n, maybe.m), 3)),
+  'null.coalesce to a number': over((_, maybe) => Ord.gt(Opt.getOrElse(maybe.n, 0), 0)),
+  'null.coalesce to text': over((_, maybe) => Eq.is(Opt.getOrElse(maybe.s, maybe.t), 'x')),
+  'null.coalesce of booleans': over((_, maybe) => Eq.is(Opt.getOrElse(maybe.b, maybe.c), true)),
 
   'str.lowerAscii columns': over(row => Eq.equals(Str.lowerAscii(row.s), Str.lowerAscii(row.t))),
   'str.lowerAscii to a literal': over(row => Eq.is(Str.lowerAscii(row.s), 'abc')),

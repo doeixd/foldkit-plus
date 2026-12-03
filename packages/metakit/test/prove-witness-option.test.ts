@@ -8,7 +8,7 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Expr from '../src/expr.js'
 import * as Eq from '../src/ops/eq.js'
-import * as Null from '../src/ops/null.js'
+import * as Opt from '../src/ops/opt.js'
 import * as Path from '../src/path.js'
 import * as Policy from '../src/policy.js'
 import * as Prove from '../src/prove.js'
@@ -70,7 +70,7 @@ const policyOf = (row: (typeof rows)[number]['row'], from: 'none' | 'five') =>
     row,
     principal: Principal,
     rules: $ => ({
-      From: from === 'none' ? Null.isNull($.row.o) : Eq.is($.row.o, 5),
+      From: from === 'none' ? Opt.isNone($.row.o) : Eq.is($.row.o, 5),
       To: Eq.is($.row.n, -1),
     }),
   })
@@ -134,17 +134,17 @@ describe('the other provers give an Option field the same shape', () => {
   it.each([
     {
       label: 'an Option field none',
-      goal: Null.isNotNull(s.o),
+      goal: Opt.isSome(s.o),
       held: (state: typeof State.Type) => Option.isNone(state.o),
     },
     {
       label: 'an Option record none',
-      goal: Null.isNotNull(s.r),
+      goal: Opt.isSome(s.r),
       held: (state: typeof State.Type) => Option.isNone(state.r),
     },
     {
       label: 'an Option record some',
-      goal: Null.isNull(s.r),
+      goal: Opt.isNone(s.r),
       held: (state: typeof State.Type) => Option.isSome(state.r),
     },
   ])(
@@ -166,7 +166,7 @@ describe('the other provers give an Option field the same shape', () => {
     const copy = Transition.make({
       state: State,
       input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.n, Null.coalesce(state.o, 0))],
+      apply: ({ state }) => [Transition.set(state.n, Opt.getOrElse(state.o, 0))],
     })
     const witness = witnessOf(await Effect.runPromise(Prove.transition(State, copy, options)))
     const before = admitted(State, under(witness, 'state'))

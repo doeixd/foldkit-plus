@@ -13,7 +13,7 @@
 import { inspect } from 'node:util'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Null, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import {
   dotted,
@@ -54,7 +54,7 @@ const goalOf = <Env>(
       () => Ord.lt(pick(numbers), bound()),
       () => Eq.equals(pick(numbers), bound()),
       () => Ord.lte(pick(numbers), pick(numbers)),
-      () => Null.isNull(nullable),
+      () => Opt.isNone(nullable),
     ])()
   if (depth <= 0 || random() < 0.2) return atom()
   const child = () => goalOf({ random, pick }, numbers, nullable, depth - 1)
@@ -104,7 +104,7 @@ const shapeAtom = <Env>(
     case shapes.untakenBranch:
       return [
         Eq.is(
-          Null.coalesce(
+          Opt.getOrElse(
             Expr.when(Ord.gt($.nn, 0), { then: pick(branches), else: pick(branches) }),
             'ab',
           ),
@@ -181,7 +181,7 @@ describe('goal conformance', { timeout: 60_000 }, () => {
     const random = randomOf(seed)
     for (const g of asked) {
       const $ = Path.from(g.stateSchema)
-      const numbers = [$.n0, $.n1, $.x, $.r.lo, Null.coalesce($.o, 1)]
+      const numbers = [$.n0, $.n1, $.x, $.r.lo, Opt.getOrElse($.o, 1)]
       const [goal, shape] = withShape(
         random,
         $,
@@ -236,7 +236,7 @@ goal ${Expr.show(goal)}`,
         $.next.n1,
         $.next.x,
         $.next.r.lo,
-        Null.coalesce($.next.o, 1),
+        Opt.getOrElse($.next.o, 1),
       ]
       const [goal, shape] = withShape(
         random,

@@ -8,7 +8,7 @@ import {
   Bool,
   Eq,
   Expr,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -44,7 +44,7 @@ export const canIncrement = Expr.in(counterEnv, ({ state }) =>
   Bool.and(Eq.is(state.status, 'open'), Ord.lt(state.count, state.limit)),
 )
 export const noteLen = Expr.in(counterEnv, ({ state }) =>
-  Null.coalesce(Str.len(Str.trim(state.note)), 0),
+  Opt.getOrElse(Str.len(Str.trim(state.note)), 0),
 )
 
 export const UpdateCounter = Transition.make({

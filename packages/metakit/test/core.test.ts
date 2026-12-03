@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { Text } from '@doeixd/metakit/domain'
 
@@ -137,7 +137,7 @@ describe('Expr evaluation, derived ops, and opaque terms', () => {
         Ord.between(Num.clamp(model.balance, 0, 50), 0, 50),
         Eq.is(Num.abs(Num.neg(model.reserved)), model.reserved),
         Eq.is(Num.min(model.balance, model.reserved), model.reserved),
-        Null.isNotNull(model.id),
+        Opt.isSome(model.id),
       ),
     )
     expect(Expr.eval(Derived, { model: acct })).toBe(true)
@@ -204,7 +204,7 @@ describe('Partial evaluation (residualize & judge)', () => {
       ownerId: Schema.NullOr(Schema.String),
       label: Schema.NullOr(Schema.String),
     })
-    const HasNoOwner = Expr.in({ row: NullableRow }, ({ row }) => Null.isNull(row.ownerId))
+    const HasNoOwner = Expr.in({ row: NullableRow }, ({ row }) => Opt.isNone(row.ownerId))
     const OwnerIsNull = Expr.in({ row: NullableRow }, ({ row }) => Eq.is(row.ownerId, null))
 
     // Known null is NOT Unknown: both fold to True
@@ -357,8 +357,8 @@ describe('Tier 3 synchronous Abstract checker (Interval + Zone)', () => {
     expect(Verdict.isTrue(Abstract.checkInvariant(Disj, Ord.gte(Path.forSchema(Disj).x, 5)))).toBe(
       true,
     )
-    // Non-nullable Schema field proves Null.isNotNull synchronously
-    expect(Verdict.isTrue(Abstract.checkInvariant(Account, Null.isNotNull($.id)))).toBe(true)
+    // Non-nullable Schema field proves Opt.isSome synchronously
+    expect(Verdict.isTrue(Abstract.checkInvariant(Account, Opt.isSome($.id)))).toBe(true)
     // Contradictory disjunction (x >= 0 AND (x < 0 || x < -1)) is vacuously True
     const Unsat = Schema.Struct({ x: Schema.Int }).pipe(
       Expr.refine(s => Expr.all(Ord.gte(s.x, 0), Expr.any(Ord.lt(s.x, 0), Ord.lt(s.x, -1)))),

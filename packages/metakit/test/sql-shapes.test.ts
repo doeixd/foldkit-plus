@@ -34,7 +34,7 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Sets, Str, Transition } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import * as Drizzle from '@doeixd/metakit/drizzle'
@@ -225,7 +225,7 @@ const buildInt = <E>(term: Int, $: Columns<E>): Expr.Expr<E, number | null> => {
     case 'keyLen':
       return Str.len($.key)
     case 'untaken':
-      return Null.coalesce(Expr.when(Ord.gt($.m, 0), { then: $.value, else: Num.neg($.value) }), 0)
+      return Opt.getOrElse(Expr.when(Ord.gt($.m, 0), { then: $.value, else: Num.neg($.value) }), 0)
     case 'held':
       return Expr.when(Arr.has($.nums, $.value), { then: 1, else: 0 })
     case 'add':
@@ -233,7 +233,7 @@ const buildInt = <E>(term: Int, $: Columns<E>): Expr.Expr<E, number | null> => {
     case 'twice':
       return twice(buildInt(term.of, $))
     case 'width':
-      return width(Null.coalesce($.key, 'x'))
+      return width(Opt.getOrElse($.key, 'x'))
   }
 }
 const buildBool = <E>(term: Bool, $: Columns<E>): Expr.Expr<E, boolean | null> => {
@@ -246,7 +246,7 @@ const buildBool = <E>(term: Bool, $: Columns<E>): Expr.Expr<E, boolean | null> =
       return Arr.has($.nums, $.value)
     case 'untakenIs':
       return Eq.is(
-        Null.coalesce(Expr.when(Ord.gt($.m, 0), { then: untakenText, else: $.key }), 'ab'),
+        Opt.getOrElse(Expr.when(Ord.gt($.m, 0), { then: untakenText, else: $.key }), 'ab'),
         $.key,
       )
     case 'valueLt':
@@ -289,8 +289,8 @@ const listedBools: ReadonlyArray<X<boolean | null>> = [
   Bool.not(Arr.has(s.strs, '￾')),
   Arr.has(s.nums, s.f),
   Bool.not(Arr.has(s.nums, s.f)),
-  Arr.has(s.flags, Null.coalesce(s.flag, false)),
-  Bool.not(Arr.has(s.flags, Null.coalesce(s.flag, true))),
+  Arr.has(s.flags, Opt.getOrElse(s.flag, false)),
+  Bool.not(Arr.has(s.flags, Opt.getOrElse(s.flag, true))),
 ]
 /**
  * A negated literal beside an integer at the safe edge: evaluation refuses the
@@ -329,8 +329,8 @@ const structTerms: ReadonlyArray<X<unknown>> = [
   Expr.when(s.flag, { then: s.child, else: s.child }),
 ]
 const structBools: ReadonlyArray<X<boolean | null>> = [
-  Null.isNull(s.child),
-  Null.isNotNull(s.child),
+  Opt.isNone(s.child),
+  Opt.isSome(s.child),
 ]
 const intTerms: ReadonlyArray<X<number | null>> = [
   ...ints.map(term => buildInt(term, columnsOf(s))),

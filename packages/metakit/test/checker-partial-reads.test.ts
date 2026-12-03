@@ -6,7 +6,7 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Policy from '@doeixd/metakit/policy'
 
@@ -45,7 +45,7 @@ describe('the checker does not refute past an assumption it reads in part', () =
       profile: Schema.NullOr(
         Schema.Struct({ age: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
       ),
-    }).pipe(Expr.refine($ => Null.isNull($.profile)))
+    }).pipe(Expr.refine($ => Opt.isNone($.profile)))
     const Age = Transition.make({
       state: State,
       input: Schema.Struct({}),

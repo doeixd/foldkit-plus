@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Abstract from '../src/abstract/check.js'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Transition, Verdict } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Transition, Verdict } from '../src/index.js'
 import * as Prove from '../src/prove.js'
 import * as Sql from '../src/sql.js'
 
@@ -106,13 +106,13 @@ describe('Phase 1 Leftover 2: Soundness (Bout 1.5)', () => {
     )
     expect(Verdict.isTrue(withInf)).toBe(false)
 
-    // M1: If (min/max/abs) and Null.coalesce work over Schema.Finite (ZFP).
+    // M1: If (min/max/abs) and Opt.getOrElse work over Schema.Finite (ZFP).
     const NullableFinite = Schema.Struct({
       x: Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1e100 }))),
     })
     const $nf = Path.forSchema(NullableFinite)
     const coalesced = await Effect.runPromise(
-      Prove.invariant(NullableFinite, Ord.gte(Null.coalesce($nf.x, 0), 0)),
+      Prove.invariant(NullableFinite, Ord.gte(Opt.getOrElse($nf.x, 0), 0)),
     )
     expect(Verdict.isTrue(coalesced)).toBe(true)
     const absFinite = await Effect.runPromise(
@@ -122,7 +122,7 @@ describe('Phase 1 Leftover 2: Soundness (Bout 1.5)', () => {
 
     // H2: NullOr-level refinement rejecting null MUST NOT be bypassed in SQL CHECK or Z3.
     const NonNullViaRefine = Schema.Struct({
-      x: Schema.NullOr(Schema.Int).pipe(Expr.refine(x => Bool.not(Null.isNull(x)))),
+      x: Schema.NullOr(Schema.Int).pipe(Expr.refine(x => Bool.not(Opt.isNone(x)))),
     })
     const nonNullSql = Sql.toCheck(NonNullViaRefine, { dialect: 'sqlite' })
     expect(Result.isSuccess(nonNullSql)).toBe(true)
@@ -138,7 +138,7 @@ describe('Phase 1 Leftover 2: Soundness (Bout 1.5)', () => {
     }
     const $nn = Path.forSchema(NonNullViaRefine)
     const z3NonNull = await Effect.runPromise(
-      Prove.invariant(NonNullViaRefine, Bool.not(Null.isNull($nn.x))),
+      Prove.invariant(NonNullViaRefine, Bool.not(Opt.isNone($nn.x))),
     )
     expect(Verdict.isTrue(z3NonNull)).toBe(true)
 

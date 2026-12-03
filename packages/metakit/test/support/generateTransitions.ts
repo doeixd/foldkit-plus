@@ -21,7 +21,7 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -249,14 +249,14 @@ const numericOf = ({ pick }: Random, $: Paths) => {
         mark(shapes.delimiterKey)
         return pick([$.state[dotted], $.state.p.q])
       },
-      () => Null.coalesce($.state.nn, 0),
-      () => Null.coalesce($.state.o, 1),
+      () => Opt.getOrElse($.state.nn, 0),
+      () => Opt.getOrElse($.state.o, 1),
       () => Expr.lit(pick([0, 1, 2, -1, 3, 0.5])),
       () => {
         // Null where nn is null, so neither branch past the safe range is taken.
         mark(shapes.untakenBranch)
         mark(shapes.pastSafeRange)
-        return Null.coalesce(
+        return Opt.getOrElse(
           Expr.when(Ord.gt($.state.nn, 0), { then: pick(pastSafe), else: pick(pastSafe) }),
           pick([0, 1]),
         )
@@ -269,7 +269,7 @@ const numericOf = ({ pick }: Random, $: Paths) => {
       () => Ord.lt(number(), number()),
       () => Ord.gte(number(), 0),
       () => Eq.equals(number(), number()),
-      () => Null.isNull($.state.nn),
+      () => Opt.isNone($.state.nn),
       () => {
         mark(shapes.controlText)
         return Eq.is($.state.t, pick(controls))
@@ -303,7 +303,7 @@ const numericOf = ({ pick }: Random, $: Paths) => {
         () => {
           mark(shapes.untakenBranch)
           const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
-          return Null.coalesce(
+          return Opt.getOrElse(
             Expr.when(Ord.gt($.state.nn, 0), { then: pick(branches), else: pick(branches) }),
             'ab',
           )
@@ -373,7 +373,7 @@ const writeOf: WriteOf = (random, $, target, depth) => {
       mark(shapes.nullOntoHeldKey)
       return Transition.set(
         $.state.o,
-        Expr.when(Null.isNull($.state.nn), { then: $.state.nn, else: value }),
+        Expr.when(Opt.isNone($.state.nn), { then: $.state.nn, else: value }),
       )
     }
     case dotted:
@@ -455,7 +455,7 @@ export const constantWriteOf: WriteOf = (random, $, target, depth) => {
       mark(shapes.nullOntoHeldKey)
       return Transition.set(
         $.state.o,
-        Expr.when(Null.isNull($.state.nn), { then: Expr.lit(null), else: value }),
+        Expr.when(Opt.isNone($.state.nn), { then: Expr.lit(null), else: value }),
       )
     }
     case dotted:
@@ -968,7 +968,7 @@ export const generateShapeFns = (seed: number, count: number): ReadonlyArray<Gen
         'a branch past the safe range under n > 0',
         shapes.untakenBranch,
         p =>
-          Null.coalesce(
+          Opt.getOrElse(
             Expr.when(Ord.gt(p.n, 0), { then: pick(pastSafe), else: pick(pastSafe) }),
             pick([0, 1]),
           ),
@@ -977,13 +977,13 @@ export const generateShapeFns = (seed: number, count: number): ReadonlyArray<Gen
       [
         'addMonths(a, n ?? 0)',
         shapes.calendarEnds,
-        p => Null.coalesce(Time.addMonths(p.a, Null.coalesce(p.n, 0)), 0),
+        p => Opt.getOrElse(Time.addMonths(p.a, Opt.getOrElse(p.n, 0)), 0),
       ],
       ['count(grid)', shapes.listOfLists, p => Arr.count(p.grid)],
       [
         'count(include(xs, a NUL))',
         shapes.nullContainer,
-        p => Null.coalesce(Arr.count(Sets.include(p.xs, pick(nulElements))), -1),
+        p => Opt.getOrElse(Arr.count(Sets.include(p.xs, pick(nulElements))), -1),
       ],
       ['w.lo, of w returned as Struct(Literals(0, 1), Int)', shapes.structCopy, p => p.w.lo],
     ]

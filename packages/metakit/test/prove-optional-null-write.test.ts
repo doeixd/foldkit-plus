@@ -6,7 +6,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Null, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Opt, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
@@ -88,7 +88,7 @@ describe('null written onto an optional key', () => {
         state: State,
         input: Input,
         when: ({ state, input }) =>
-          guard === 'absent' ? Null.isNull(state.o) : Bool.not(Null.isNull(input.x)),
+          guard === 'absent' ? Opt.isNone(state.o) : Bool.not(Opt.isNone(input.x)),
         apply: ({ state, input }) => [Transition.set(state.o, input.x)],
       })
       expect((await Effect.runPromise(Prove.transition(State, guarded)))._tag).toBe('True')
@@ -101,7 +101,7 @@ describe('null written onto an optional key', () => {
       state: State,
       input: Schema.Struct({}),
       when: ({ state }) =>
-        ({ absent: Null.isNull(state.o), held: Bool.not(Null.isNull(state.o)), either: true })[
+        ({ absent: Opt.isNone(state.o), held: Bool.not(Opt.isNone(state.o)), either: true })[
           when
         ],
       apply: ({ state }) => [Transition.set(state.o, null)],
@@ -126,7 +126,7 @@ describe('null written onto an optional key', () => {
     const copy = Transition.make({
       state: Undefinable,
       input: Input,
-      when: ({ state }) => Null.isNull(state.o),
+      when: ({ state }) => Opt.isNone(state.o),
       apply: ({ state, input }) => [Transition.set(state.o, input.x)],
     })
     expect(Transition.run(copy, { o: undefined }, { x: null })).toEqual(Result.succeed({ o: null }))

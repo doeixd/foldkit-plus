@@ -15,7 +15,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Str, Time, type Path } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Str, Time, type Path } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts, type Random } from './support/generateTransitions.js'
@@ -58,8 +58,8 @@ const predicatesOf = ({ pick }: Random, $: Path.PathAccessor<Row, Row>) => {
     pick<() => Numeric>([
       () => $.a,
       () => $.b,
-      () => Null.coalesce($.nn, 0),
-      () => Null.coalesce($.o, 1),
+      () => Opt.getOrElse($.nn, 0),
+      () => Opt.getOrElse($.o, 1),
       () => $[dotted],
       () => $[named],
       () => Expr.lit(constant()),
@@ -83,7 +83,7 @@ const predicatesOf = ({ pick }: Random, $: Path.PathAccessor<Row, Row>) => {
       () => Ord.lt(number(), constant()),
       () => Eq.equals(number(), number()),
       () => Ord.gt($.nn, constant()),
-      () => Null.isNull($.nn),
+      () => Opt.isNone($.nn),
       () => Eq.is($.t, pick(['', 'ab', 'abc'])),
       () => Ord.lte(Str.len($.t), pick([0, 2, 3])),
       () => Eq.equals(Str.trim($.t), pick(['', 'ab'])),
@@ -109,7 +109,7 @@ const shapedRuleOf = ({ pick }: Random, $: Path.PathAccessor<Row, Row>): Predica
     // SQL writes no text holding a NUL, so the branches hold control characters.
     () =>
       Eq.is(
-        Null.coalesce(
+        Opt.getOrElse(
           Expr.when(Ord.gt($.nn, 0), { then: pick(controls), else: pick(controls) }),
           'ab',
         ),

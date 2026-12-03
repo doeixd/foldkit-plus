@@ -7,7 +7,7 @@
  */
 import { Effect, Layer, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 
 const run = Effect.runPromise
@@ -257,7 +257,7 @@ describe('a tuple', () => {
       t: Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.Int)]),
     })
     const opt = Path.forSchema(OptionalPair)
-    const verdict = await run(Prove.invariant(OptionalPair, Bool.not(Null.isNull(opt.t[1]))))
+    const verdict = await run(Prove.invariant(OptionalPair, Bool.not(Opt.isNone(opt.t[1]))))
     const t = witnessList(verdict, OptionalPair, 't')
     expect(t).toHaveLength(1)
   }, 30_000)

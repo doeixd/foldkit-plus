@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Path, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Opt, Num, Path, Verdict } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
@@ -136,7 +136,7 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       rules: ({ row }) => ({
         Zeroed: Expr.all(Num.gte(compared, 0), Num.lte(compared, 0)),
         Zero: Eq.is(row.x, 0),
-        Empty: Null.isNull(row.x),
+        Empty: Opt.isNone(row.x),
       }),
     })
     const env = { row: { x: null }, principal: { userId: 'u', role: 'guest' as const } }

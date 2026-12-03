@@ -3,7 +3,7 @@
  * `abstract/fields.ts`, `abstract/fits.ts`, and `sqlPresence.ts`.
  */
 import { Result, Schema } from 'effect'
-import { Bool, Expr, Null, Ord, Path, Transition } from '@doeixd/metakit'
+import { Bool, Expr, Opt, Ord, Path, Transition } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
@@ -48,7 +48,7 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
     expect(
       Abstract.checkInvariant(
         OptionFields,
-        Expr.implies(Bool.not(Null.isNull($.suspendedOptInt)), Ord.gte($.suspendedOptInt, 0)),
+        Expr.implies(Bool.not(Opt.isNone($.suspendedOptInt)), Ord.gte($.suspendedOptInt, 0)),
       )._tag,
     ).toBe('True')
     // Without ruling out null, the comparison may be null rather than true.
@@ -74,7 +74,7 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
     const ClearOptionalKeyWhenAbsent = Transition.make({
       state: DirectFields,
       input: Schema.Struct({}),
-      when: ({ state }) => Null.isNull(state.optionalKeyInt),
+      when: ({ state }) => Opt.isNone(state.optionalKeyInt),
       apply: ({ state }) => [Transition.set(state.optionalKeyInt, null)],
     })
     expect(Abstract.checkTransition(DirectFields, ClearOptionalKeyWhenAbsent)._tag).toBe('True')
@@ -159,7 +159,7 @@ describe('Sql presence and Option fields', () => {
         }),
       ),
     })
-    const pred = Expr.in({ row: WithRequired }, ({ row }) => Null.isNull(row.meta))
+    const pred = Expr.in({ row: WithRequired }, ({ row }) => Opt.isNone(row.meta))
     const where = Sql.toWhere(pred)
     expect(Result.isSuccess(where)).toBe(true)
     if (Result.isSuccess(where)) {
@@ -174,7 +174,7 @@ describe('Sql presence and Option fields', () => {
         }),
       ),
     })
-    const unsupportedPred = Expr.in({ row: OnlyOption }, ({ row }) => Null.isNull(row.meta))
+    const unsupportedPred = Expr.in({ row: OnlyOption }, ({ row }) => Opt.isNone(row.meta))
     const unsupportedWhere = Sql.toWhere(unsupportedPred)
     expect(Result.isFailure(unsupportedWhere)).toBe(true)
     if (Result.isFailure(unsupportedWhere)) {
@@ -194,7 +194,7 @@ describe('Sql presence and Option fields', () => {
     const SetCount = Transition.make({
       state: StateWithMeta,
       input: Schema.Struct({ n: Schema.Int }),
-      when: ({ state }) => Bool.not(Null.isNull(state.meta)),
+      when: ({ state }) => Bool.not(Opt.isNone(state.meta)),
       apply: ({ state, input }) => [Transition.set(state.meta.count, input.n)],
     })
     const upd = Sql.toUpdate('items', SetCount, { n: 5 })

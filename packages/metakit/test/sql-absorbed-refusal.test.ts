@@ -3,7 +3,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Null, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Opt, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
@@ -136,29 +136,29 @@ const absorbingCases: ReadonlyArray<
     Bool.or(Ord.gt(Num.div(Num.mul(r.n, r.n), 2, { rounding: 'floor' }), 0), Ord.gt(r.n, 0)),
   ],
   ['not(and(big, n < 0))', Bool.not(Bool.and(big, Ord.lt(r.n, 0)))],
-  ['coalesce(big, true)', Null.coalesce(big, true)],
-  ['isNull(coalesce(flag, big))', Null.isNull(Null.coalesce(r.flag, big))],
+  ['coalesce(big, true)', Opt.getOrElse(big, true)],
+  ['isNull(coalesce(flag, big))', Opt.isNone(Opt.getOrElse(r.flag, big))],
   [
     'coalesce keeps a present flag despite its refused fallback',
-    Eq.is(Null.coalesce(r.flag, big), true),
+    Eq.is(Opt.getOrElse(r.flag, big), true),
   ],
   [
     'fallback Match over refused subject',
     Expr.matchOrElse(guardedStr({ n: r.n }), { ok: false }, true),
   ],
   [
-    'Eq.is(Null.coalesce(bounded(x), 0), 0)',
-    Operation.expandDerived(Eq.is(Null.coalesce(boundedOp(r.n), 0), 0), [boundedOp]),
+    'Eq.is(Opt.getOrElse(bounded(x), 0), 0)',
+    Operation.expandDerived(Eq.is(Opt.getOrElse(boundedOp(r.n), 0), 0), [boundedOp]),
   ],
   [
-    'Eq.is(Null.coalesce(bounded(x), 0), 8) rejects the failed guard’s body',
-    Operation.expandDerived(Eq.is(Null.coalesce(boundedOp(r.n), 0), 8), [boundedOp]),
+    'Eq.is(Opt.getOrElse(bounded(x), 0), 8) rejects the failed guard’s body',
+    Operation.expandDerived(Eq.is(Opt.getOrElse(boundedOp(r.n), 0), 8), [boundedOp]),
   ],
   ['Eq.is(bounded(x), null)', Operation.expandDerived(Eq.is(boundedOp(r.n), null), [boundedOp])],
   ['Eq.isNot(n * n, 0)', Eq.isNot(Num.mul(r.n, r.n), 0)],
   ['Eq.in(n * n, [null, 0, 1])', Eq.in(Num.mul(r.n, r.n), [null, 0, 1])],
-  ['Null.isNull(Num.mul(x, 0))', Null.isNull(Num.mul(r.x, 0))],
-  ['Null.isNull(Num.mul(x, null))', Null.isNull(Num.mul(r.x, null))],
+  ['Opt.isNone(Num.mul(x, 0))', Opt.isNone(Num.mul(r.x, 0))],
+  ['Opt.isNone(Num.mul(x, null))', Opt.isNone(Num.mul(r.x, null))],
   [
     'not(any(items, item.n * item.n > 0))',
     Bool.not(Relation.any(r, Items, item => Ord.gt(Num.mul(item.n, item.n), 0))),
@@ -218,8 +218,8 @@ const allowedCases: ReadonlyArray<
     'Expr.when(big, { then: n > 0, else: false })',
     Expr.when(big, { then: Ord.gt(r.n, 0), else: false }),
   ],
-  ['coalesce over a bounded column', Ord.gt(Null.coalesce(r.b, 0), 0)],
-  ['coalesce with refusable fallback', Null.coalesce(r.flag, big)],
+  ['coalesce over a bounded column', Ord.gt(Opt.getOrElse(r.b, 0), 0)],
+  ['coalesce with refusable fallback', Opt.getOrElse(r.flag, big)],
   ['guarded call whose where may refuse', Ord.gt(guardedWhereMayRefuse({ n: r.n }), 0)],
   [
     'positive any with refusable test',
@@ -235,7 +235,7 @@ describe('SQL refusal at absorbing positions', () => {
   it.each<Sql.SqlDialect>(['postgres', 'sqlite'])(
     'names a foreign call under coalesce on %s',
     dialect => {
-      const expr = Eq.is(Null.coalesce(addForeign(r.n, 1), 0), 0)
+      const expr = Eq.is(Opt.getOrElse(addForeign(r.n, 1), 0), 0)
       const error = Result.getOrThrow(Result.flip(Sql.toWhere(expr, relationOpts(dialect))))
       expect(error).toBeInstanceOf(Sql.SqlUnsupportedError)
       expect(error.reason).toContain('null.coalesce')

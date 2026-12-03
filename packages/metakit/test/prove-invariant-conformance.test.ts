@@ -20,7 +20,7 @@ import {
   Bool,
   Eq,
   Expr,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -452,17 +452,17 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
       case row78.calendarEnds:
         return Ord.gt(Time.addMonths(pick(days), pick(months)), $.n)
       case row78.nullContainer:
-        return Null.isNull(Sets.include($.nx, Num.div(1, $.n, { rounding: 'floor' })))
+        return Opt.isNone(Sets.include($.nx, Num.div(1, $.n, { rounding: 'floor' })))
       case row78.untakenBranch:
         return Eq.is(
-          Null.coalesce(
+          Opt.getOrElse(
             Expr.when(Ord.gt($.nn, 0), { then: pick(nulTexts), else: pick(nulTexts) }),
             'ab',
           ),
           $.t,
         )
       case row78.optionField:
-        return pick([Null.isNull($.rec), Null.isNotNull($.rec)])
+        return pick([Opt.isNone($.rec), Opt.isSome($.rec)])
       case row78.boundedFold:
         return pick<() => Goal>([
           () => Arr.every($.xs, x => Ord.gte(x, bound())),
@@ -479,7 +479,7 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
             ),
           () =>
             Ord.gte(
-              Null.coalesce(
+              Opt.getOrElse(
                 Arr.min($.xs, x => x),
                 bound(),
               ),
@@ -487,7 +487,7 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
             ),
           () =>
             Ord.lte(
-              Null.coalesce(
+              Opt.getOrElse(
                 Arr.max($.xs, x => x),
                 bound(),
               ),
@@ -512,11 +512,11 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
       () => $.n,
       () => $.m,
       () => $.nn,
-      () => Null.coalesce($.nn, bound()),
-      () => Null.coalesce($.o, bound()),
+      () => Opt.getOrElse($.nn, bound()),
+      () => Opt.getOrElse($.o, bound()),
       () => {
         shapes.add('option')
-        return pick([$.opt, Null.coalesce($.opt, bound())])
+        return pick([$.opt, Opt.getOrElse($.opt, bound())])
       },
       () => {
         shapes.add('list')
@@ -538,12 +538,12 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
       () => Ord.gt(number(), bound()),
       () => Ord.lt(number(), number()),
       () => Eq.equals(number(), bound()),
-      () => Null.isNull($.nn),
+      () => Opt.isNone($.nn),
       () => {
         shapes.add('option')
-        return pick([Null.isNull($.opt), Null.isNotNull($.opt)])
+        return pick([Opt.isNone($.opt), Opt.isSome($.opt)])
       },
-      () => Null.isNotNull($.o),
+      () => Opt.isSome($.o),
       () => {
         shapes.add('list')
         return pick<() => Goal>([

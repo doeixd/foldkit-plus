@@ -12,7 +12,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
 import * as Sql from '@doeixd/metakit/sql'
 
 const MAX = Number.MAX_SAFE_INTEGER
@@ -91,7 +91,7 @@ type X<A> = Expr.Expr<{ readonly row: Row }, A>
 
 /** Each case by the item of #709 it holds. */
 const values: ReadonlyArray<readonly [item: string, expr: X<unknown>]> = [
-  ['1: a boolean needle from coalesce', Arr.has(row.bs, Null.coalesce(row.flag, false))],
+  ['1: a boolean needle from coalesce', Arr.has(row.bs, Opt.getOrElse(row.flag, false))],
   ['1: a boolean needle from a column', Arr.has(row.bs, row.flag)],
   ['2: a NUL in a list element', Arr.has(row.ss, 'ok')],
   ['2: a NUL in a list element, negated', Bool.not(Arr.has(row.ss, 'ok'))],
@@ -114,7 +114,7 @@ const values: ReadonlyArray<readonly [item: string, expr: X<unknown>]> = [
 ]
 /** The boolean cases, which a filter is asked too. */
 const predicates: ReadonlyArray<readonly [item: string, expr: X<boolean | null>]> = [
-  ['1: a boolean needle from coalesce', Arr.has(row.bs, Null.coalesce(row.flag, false))],
+  ['1: a boolean needle from coalesce', Arr.has(row.bs, Opt.getOrElse(row.flag, false))],
   ['2: a NUL in a list element, negated', Bool.not(Arr.has(row.ss, 'ok'))],
   ['10: a NUL in a template-literal column', Str.startsWith(row.tpl, 'x')],
   ['10: a NUL in a template-literal column, negated', Bool.not(Str.startsWith(row.tpl, 'x'))],

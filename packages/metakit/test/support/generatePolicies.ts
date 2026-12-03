@@ -15,7 +15,7 @@
  * field `q` of `p`; and literal Schemas past the safe range. Each is one of
  * row 78's shapes (`shapes`), and each policy names the shapes its rules drew.
  */
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, type Path } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Sets, type Path } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
 import { Option, Schema } from 'effect'
 import {
@@ -115,8 +115,8 @@ const rulesOf = (
       () => row.a,
       () => row.b,
       () => principal.level,
-      () => Null.coalesce(row.nn, 0),
-      () => Null.coalesce(row.o, 1),
+      () => Opt.getOrElse(row.nn, 0),
+      () => Opt.getOrElse(row.o, 1),
       () => Expr.lit(constant()),
     ])()
   const numeric = (depth: number): Numeric => {
@@ -152,16 +152,16 @@ const rulesOf = (
         mark(shapes.schemaRule, refuses(text))
         return Eq.is(row.t, text)
       },
-      () => Null.isNull(row.nn),
-      () => Null.coalesce(Ord.gt(row.nn, constant()), false),
+      () => Opt.isNone(row.nn),
+      () => Opt.getOrElse(Ord.gt(row.nn, constant()), false),
       // A set write over a list that may be null, of an element that may refuse.
       () => {
         mark(shapes.nullContainer)
-        return Null.isNull(pick([Sets.include, Sets.exclude])(row.xs, refusable()))
+        return Opt.isNone(pick([Sets.include, Sets.exclude])(row.xs, refusable()))
       },
       () => {
         mark(shapes.nullContainer)
-        return Null.coalesce(
+        return Opt.getOrElse(
           Arr.has(pick([Sets.include, Sets.exclude])(row.xs, refusable()), pick([0, 3])),
           false,
         )
@@ -181,7 +181,7 @@ const rulesOf = (
       },
       () => {
         mark(shapes.nullContainer)
-        return Null.isNull(pick([Sets.include, Sets.exclude])(row.ts, pick(oddTexts)))
+        return Opt.isNone(pick([Sets.include, Sets.exclude])(row.ts, pick(oddTexts)))
       },
       // The key "p.q" and the field q of p are two fields.
       () => {
@@ -201,9 +201,9 @@ const rulesOf = (
         return Eq.equals(row.big, pick([...pastSafe, 0]))
       },
       // Fields held as an Option, read as null where none: a witness must give them back as an Option.
-      () => pick([Null.isNull, Null.isNotNull])(optional()),
+      () => pick([Opt.isNone, Opt.isSome])(optional()),
       () =>
-        Null.coalesce(
+        Opt.getOrElse(
           pick<() => Expr.Expr<Env, boolean | null>>([
             () => Eq.is(optional(), pick([0, 1, 3])),
             () => pick([Ord.gt, Ord.lte])(optional(), constant()),
@@ -244,8 +244,8 @@ const rulesOf = (
       () => {
         mark(shapes.nullContainer)
         return {
-          From: Null.isNull(row.xs),
-          To: Null.isNull(pick([Sets.include, Sets.exclude])(row.xs, refusable())),
+          From: Opt.isNone(row.xs),
+          To: Opt.isNone(pick([Sets.include, Sets.exclude])(row.xs, refusable())),
         }
       },
       // `From` holds where `nb` is null, though both its branches hold a NUL; `To` does not hold there.
@@ -256,7 +256,7 @@ const rulesOf = (
             Expr.when(row.nb, { then: '\u0000x', else: pick(['a\u0000', '\u0000\u0001']) }),
             null,
           ),
-          To: Null.isNotNull(row.nb),
+          To: Opt.isSome(row.nb),
         }
       },
     ])()

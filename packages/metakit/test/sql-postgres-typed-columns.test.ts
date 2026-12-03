@@ -6,7 +6,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Path, Transition } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Path, Transition } from '@doeixd/metakit'
 import * as Sql from '@doeixd/metakit/sql'
 
 const Row = Schema.Struct({ id: Schema.String, mood: Schema.String, n: Schema.Int })
@@ -74,7 +74,7 @@ describe('Postgres parameters beside a column', () => {
 
   // A number or boolean is cast wherever it is (#709); text only where no column types it.
   it('casts the text of a call over literals alone, and not text beside a column', async () => {
-    const alone = Result.getOrThrow(Sql.toWhere(Null.isNull(Expr.lit('x'))))
+    const alone = Result.getOrThrow(Sql.toWhere(Opt.isNone(Expr.lit('x'))))
     expect(alone.text).toContain('$1::text')
     expect((await pg.query(`SELECT ${alone.text} AS v`, [...alone.params])).rows).toEqual([
       { v: false },

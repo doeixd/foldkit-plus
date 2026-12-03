@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Null, Path } from '../src/index.js'
+import { Expr, Opt, Path } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { Id, Money, Text } from '../src/domain.js'
 
@@ -84,8 +84,8 @@ describe('Artifact.schemaInterface', () => {
   it('writes an Expr.refine rule as its artifact, so two rules have two hashes', async () => {
     const atLeast = (n: number) =>
       Schema.Struct({ lo: Schema.Int, hi: Schema.Int }).pipe(
-        Expr.refine($ => Null.isNull($.lo)),
-        Expr.refine($ => Null.isNull(n === 0 ? $.lo : $.hi)),
+        Expr.refine($ => Opt.isNone($.lo)),
+        Expr.refine($ => Opt.isNone(n === 0 ? $.lo : $.hi)),
       )
     expect(await hashOf(atLeast(0))).not.toBe(await hashOf(atLeast(1)))
     expect(await hashOf(atLeast(1))).toBe(await hashOf(atLeast(1)))
@@ -130,20 +130,20 @@ describe('Artifact.schemaInterface', () => {
 describe('Artifact.fingerprint covers what the definition reads (K16)', () => {
   it('gives one tree over Int and over String two fingerprints', async () => {
     const over = (x: Schema.Top) =>
-      run(Artifact.fingerprint(Expr.in({ x }, ({ x }) => Null.isNull(x))))
+      run(Artifact.fingerprint(Expr.in({ x }, ({ x }) => Opt.isNone(x))))
     expect(await over(Schema.Int)).not.toBe(await over(Schema.String))
     expect(await over(Schema.Int)).toBe(await over(Schema.Int.annotate({ title: 'X' })))
   })
 
   it('ignores a field the definition does not read', async () => {
     const over = (y: Schema.Top) =>
-      run(Artifact.fingerprint(Expr.in({ x: Schema.Int, y }, ({ x }) => Null.isNull(x))))
+      run(Artifact.fingerprint(Expr.in({ x: Schema.Int, y }, ({ x }) => Opt.isNone(x))))
     expect(await over(Schema.Int)).toBe(await over(Schema.String))
   })
 
   it('reads a path with no Schema as one, as an encoded artifact does', async () => {
-    const untyped = Null.isNull(Path.of<{ readonly x: number }>().x)
-    const typed = Expr.in({ x: Schema.Int }, ({ x }) => Null.isNull(x))
+    const untyped = Opt.isNone(Path.of<{ readonly x: number }>().x)
+    const typed = Expr.in({ x: Schema.Int }, ({ x }) => Opt.isNone(x))
     const encoded = await run(Artifact.encodeExpr(typed))
     expect(await run(Artifact.fingerprint(encoded))).toBe(await run(Artifact.fingerprint(untyped)))
     expect(await run(Artifact.fingerprint(typed))).not.toBe(
@@ -172,7 +172,7 @@ describe('Artifact.fingerprint covers what the definition reads (K16)', () => {
 
   it('has no hash for a definition reading a field with an unidentified check', async () => {
     const expr = Expr.in({ row: Schema.Struct({ price: positive }) }, ({ row }) =>
-      Null.isNull(row.price),
+      Opt.isNone(row.price),
     )
     expect(await failureOf(Artifact.fingerprint(expr))).toMatchObject({
       reason: 'unidentified',

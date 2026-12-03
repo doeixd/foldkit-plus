@@ -9,7 +9,7 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -84,8 +84,8 @@ describe('null-strict evaluation', () => {
     ['null is 3', Eq.is($.n, 3), { n: null }, false],
     ['null is not 3', Eq.isNot($.n, 3), { n: null }, true],
     ['null in [3]', Eq.in($.n, [3]), { n: null }, false],
-    ['isNull(null)', Null.isNull($.n), { n: null }, true],
-    ['isNull(3)', Null.isNull($.n), {}, false],
+    ['isNull(null)', Opt.isNone($.n), { n: null }, true],
+    ['isNull(3)', Opt.isNone($.n), {}, false],
     ['min(-1, null)', Num.min(-1, $.n), { n: null }, null],
     ['min(null, -1)', Num.min($.n, -1), { n: null }, null],
     ['max(null, 1)', Num.max($.n, 1), { n: null }, null],
@@ -103,7 +103,7 @@ describe('null-strict evaluation', () => {
     const absent: Row = JSON.parse(JSON.stringify(rest))
     expect(outcome($.n, absent)).toBeNull()
     expect(outcome(Ord.lte($.n, $.n), absent)).toBeNull()
-    expect(outcome(Null.isNull($.n), absent)).toBe(true)
+    expect(outcome(Opt.isNone($.n), absent)).toBe(true)
   })
 
   it.each<[string, Expr.Expr<Row, unknown>, Row, string]>([

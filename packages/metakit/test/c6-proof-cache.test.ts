@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { Effect, Layer, Option, Schema } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Null, Num, Ord, Verdict } from '../src/index.js'
+import { Opt, Num, Ord, Verdict } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
 import * as Machine from '../src/machine.js'
@@ -37,8 +37,8 @@ const counterOf = (options: { readonly rate?: number; readonly floor?: number } 
     apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
     ensures: ({ state, next }) =>
       Ord.gte(
-        Null.coalesce(tax(next.n), 0),
-        Num.add(Null.coalesce(tax(state.n), 0), options.floor ?? 0),
+        Opt.getOrElse(tax(next.n), 0),
+        Num.add(Opt.getOrElse(tax(state.n), 0), options.floor ?? 0),
       ),
   })
   const Step = Transition.make({

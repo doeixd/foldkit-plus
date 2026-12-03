@@ -18,7 +18,7 @@
  * started` are the four C4 pinned (`1405e6853`), with the same hashes.
  */
 import { Effect, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Ord, Path, Str } from '../../src/index.js'
+import { Bool, Eq, Expr, Opt, Num, Ord, Path, Str } from '../../src/index.js'
 import * as Artifact from '../../src/artifact.js'
 import { Id, Money, Text } from '../../src/domain.js'
 import * as Fn from '../../src/fn.js'
@@ -68,7 +68,7 @@ const tax = Operation.derived({
 const total = Operation.derived({
   id: 'golden.total',
   version: 1,
-  definition: Fn.make({ y: Schema.Int }, ({ y }) => Num.add(y, Null.coalesce(tax(y), 0))).returns(
+  definition: Fn.make({ y: Schema.Int }, ({ y }) => Num.add(y, Opt.getOrElse(tax(y), 0))).returns(
     Schema.Int,
   ),
   args: p => [p.y],
@@ -105,7 +105,7 @@ const affine = Fn.make({ x: Schema.Int }, ({ x }) => Num.add(Num.mul(x, 3), 7))
 const greeting = Fn.make({ name: Schema.String }, ({ name }) =>
   Str.concat('hello ', Str.trim(name)),
 ).returns(Schema.String)
-const viaTotal = Fn.make({ z: Schema.Int }, ({ z }) => Null.coalesce(total(z), 0)).returns(
+const viaTotal = Fn.make({ z: Schema.Int }, ({ z }) => Opt.getOrElse(total(z), 0)).returns(
   Schema.Int,
 )
 
@@ -135,7 +135,7 @@ const reset = Transition.make({
 const taxed = Transition.make({
   state: Counter,
   input: NoInput,
-  apply: ({ state }) => [Transition.set(state.n, Null.coalesce(tax(state.n), 0))],
+  apply: ({ state }) => [Transition.set(state.n, Opt.getOrElse(tax(state.n), 0))],
 })
 const update = Transition.make({
   state: State,
@@ -213,7 +213,7 @@ export const goldens: ReadonlyArray<readonly [string, Effect.Effect<Golden, unkn
     'expr null and text',
     one(
       Artifact.fingerprint(
-        Expr.in(env, ({ state }) => Null.coalesce(Str.len(Str.trim(state.note)), 0)),
+        Expr.in(env, ({ state }) => Opt.getOrElse(Str.len(Str.trim(state.note)), 0)),
       ),
     ),
   ],

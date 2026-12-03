@@ -16,7 +16,7 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Bool, Expr, Null, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Bool, Expr, Opt, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -172,7 +172,7 @@ const conditionNames = Object.keys(conditions) as ReadonlyArray<keyof typeof con
 const holding = (name: keyof typeof conditions): ReadonlyArray<string> =>
   rows.filter(row => Expr.holds(conditions[name], { row: asState(row) })).map(row => row.id)
 
-const nullness = Expr.in({ row: State }, ({ row }) => Null.isNull(Num.add(row.a, row.b)))
+const nullness = Expr.in({ row: State }, ({ row }) => Opt.isNone(Num.add(row.a, row.b)))
 const holdingNullness = rows
   .filter(row => Expr.holds(nullness, { row: asState(row) }))
   .map(row => row.id)

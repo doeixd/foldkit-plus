@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Null, Num, Ord, type Expression } from '../src/index.js'
+import { Expr, Opt, Num, Ord, type Expression } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { wrap } from '../src/build.js'
 import * as Fn from '../src/fn.js'
@@ -57,7 +57,7 @@ const totalOf = (tax: Tax) =>
   Operation.derived({
     id: 'test.total',
     version: 1,
-    definition: Fn.make({ y: Schema.Int }, ({ y }) => Num.add(y, Null.coalesce(tax(y), 0))).returns(
+    definition: Fn.make({ y: Schema.Int }, ({ y }) => Num.add(y, Opt.getOrElse(tax(y), 0))).returns(
       Schema.Int,
     ),
     args: p => [p.y],
@@ -73,7 +73,7 @@ const callers = async (tax: Tax) => {
     state: Counter,
     input: Schema.Struct({}),
     when: ({ state }) => Ord.lt(state.n, 9),
-    apply: ({ state }) => [Transition.set(state.n, Null.coalesce(tax(state.n), 0))],
+    apply: ({ state }) => [Transition.set(state.n, Opt.getOrElse(tax(state.n), 0))],
   })
   const index = await run(Tooling.makeIndex([Tooling.Definition.transition('Counter.bump', bump)]))
   const info = await run(index.definition('Counter.bump'))

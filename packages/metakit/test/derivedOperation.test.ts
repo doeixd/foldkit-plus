@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Null, Num, Ord, Path, Verdict } from '../src/index.js'
+import { Expr, Opt, Num, Ord, Path, Verdict } from '../src/index.js'
 import * as Node from '../src/node.js'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
@@ -49,7 +49,7 @@ it('preserves argument and result refusals under expansion and coalesce', () => 
   }
   for (const { expr, value } of [
     { expr: BoundedAdd(1, 2), value: 3 },
-    { expr: Null.coalesce(1, badResult), value: 1 },
+    { expr: Opt.getOrElse(1, badResult), value: 1 },
     { expr: BoundedAdd(null, -1), value: null },
   ]) {
     expect(Expr.evalResult(expr, {}, { foreign })).toEqual(Result.succeed(value))
@@ -143,7 +143,7 @@ it('lowers expanded result and argument guards to SQL in both dialects', async (
     for (const { expr, selectedIds } of [
       { expr: Ord.gt(BoundedAdd($.a, $.b), 0), selectedIds: ['good'] },
       {
-        expr: Ord.gt(Null.coalesce(1, BoundedAdd($.a, $.b)), 0),
+        expr: Ord.gt(Opt.getOrElse(1, BoundedAdd($.a, $.b)), 0),
         selectedIds: ['badArg', 'badResult', 'good', 'nullArg'],
       },
     ]) {

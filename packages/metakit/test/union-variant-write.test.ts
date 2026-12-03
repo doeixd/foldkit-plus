@@ -16,7 +16,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Null, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Machine from '@doeixd/metakit/machine'
@@ -231,7 +231,7 @@ describe('Prove.transition', () => {
       apply: ({ state }) => [
         Transition.set(
           state.id,
-          Expr.when(Null.isNull(draftOf<typeof Flagged.Type>(state.phase)), { then: 1, else: 2 }),
+          Expr.when(Opt.isNone(draftOf<typeof Flagged.Type>(state.phase)), { then: 1, else: 2 }),
         ),
       ],
     })

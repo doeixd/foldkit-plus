@@ -15,7 +15,7 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Expr, Null, Num, Path, Transition } from '@doeixd/metakit'
+import { Expr, Opt, Num, Path, Transition } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -166,7 +166,7 @@ describe('what the fixtures are', () => {
 
 const nullness = Expr.in(
   { row: Schema.Struct({ a: Schema.NullOr(Schema.Int), b: Schema.NullOr(Schema.Int) }) },
-  ({ row }) => Null.isNull(Num.mulScaled(row.a, row.b, { shift: 2 })),
+  ({ row }) => Opt.isNone(Num.mulScaled(row.a, row.b, { shift: 2 })),
 )
 const holdingNullness = rows
   .filter(row => Expr.holds(nullness, { row: { a: numberOf(row.a), b: numberOf(row.b) } }))

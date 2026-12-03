@@ -6,7 +6,7 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Expr, Node, Null, Num, Ord, Path } from '@doeixd/metakit'
+import { Arr, Bool, Expr, Node, Opt, Num, Ord, Path } from '@doeixd/metakit'
 import { evalNode, type ForeignImplementations, sameAnswer, wrap } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Operation from '@doeixd/metakit/operation'
@@ -147,7 +147,7 @@ describe('the derivation catalog', () => {
   describe('a guard', () => {
     const cond = Ord.gt($.a, 0)
     const body = Num.add($.a, 1)
-    const check: Expr.Expr<Env, string> = Expr.when(Null.coalesce(cond, false), {
+    const check: Expr.Expr<Env, string> = Expr.when(Opt.getOrElse(cond, false), {
       then: 'ok',
       else: 'positive',
     })

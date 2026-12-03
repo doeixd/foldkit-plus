@@ -1,4 +1,4 @@
-import { Eq, Expr, Node, Null, Ord, Path } from '@doeixd/metakit'
+import { Eq, Expr, Node, Opt, Ord, Path } from '@doeixd/metakit'
 import { coreOps, evalNode } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
 import { lowerNode, SqlPiece } from '@doeixd/metakit/sql'
@@ -162,7 +162,7 @@ test('a projection off a computed argument names the parameter, not the projecte
   const Positive = Schema.Int.check(Schema.isGreaterThan(0))
   const f = Fn.make({ p: Schema.Struct({ x: Positive }) }, ({ p }) => p.x)
   const row = Path.from(Schema.Struct({ q: Schema.NullOr(Schema.Struct({ x: Schema.Int })) }))
-  const computed = Null.coalesce(row.q, Expr.lit({ x: 1 }))
+  const computed = Opt.getOrElse(row.q, Expr.lit({ x: 1 }))
   const result = f.deferred({ p: computed })
   expect(reasonOf(result)).toEqual(
     Fn.Unstated.Projection({

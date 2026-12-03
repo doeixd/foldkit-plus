@@ -14,7 +14,7 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -201,7 +201,7 @@ describe('a refusal decides before null and is not absorbed', () => {
     const Maybe = Schema.Struct({ k: Schema.Int, x: Schema.NullOr(Schema.Number) })
     const m = Path.forSchema(Maybe)
     // `coalesce` gives its operand back, NaN included.
-    const coalesced = Bool.or(Eq.is(m.k, m.k), Ord.gt(Null.coalesce(m.x, 0), 0))
+    const coalesced = Bool.or(Eq.is(m.k, m.k), Ord.gt(Opt.getOrElse(m.x, 0), 0))
     expect(Result.isFailure(Expr.evalResult(coalesced, { k: 1, x: NaN }))).toBe(true)
     expect(Verdict.isTrue(Abstract.checkInvariant(Maybe, coalesced))).toBe(false)
     // Where k > 0 fails, k + MAX <= MAX holds; where it holds, the sum is refused.

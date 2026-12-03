@@ -66,7 +66,7 @@ export default [
     edits: [
       {
         file: './support/generateTransitions.ts',
-        find: '        mark(shapes.untakenBranch)\n        mark(shapes.pastSafeRange)\n        return Null.coalesce(\n          Expr.when(Ord.gt($.state.nn, 0), { then: pick(pastSafe), else: pick(pastSafe) }),\n          pick([0, 1]),\n        )',
+        find: '        mark(shapes.untakenBranch)\n        mark(shapes.pastSafeRange)\n        return Opt.getOrElse(\n          Expr.when(Ord.gt($.state.nn, 0), { then: pick(pastSafe), else: pick(pastSafe) }),\n          pick([0, 1]),\n        )',
         replace: '        return Expr.lit(pick([0, 1]))',
       },
     ],

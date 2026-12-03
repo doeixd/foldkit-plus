@@ -1,4 +1,4 @@
-import { Expr, Node, Null, Path } from '@doeixd/metakit'
+import { Expr, Node, Opt, Path } from '@doeixd/metakit'
 import { call, settleNode, Settled } from '@doeixd/metakit/build'
 import { Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
@@ -58,12 +58,12 @@ it('returns an unmatched refusal when a BigInt is known to the partial readers',
 it.each([{ args: [] }, { args: [null] }, { args: [null, 7, 8] }])(
   'rejects coalesce with $args.length arguments at construction',
   ({ args }) => {
-    expect(() => call(Null.coalesceOp, args)).toThrow(
+    expect(() => call(Opt.coalesceOp, args)).toThrow(
       `null.coalesce expects 2 arguments, got ${args.length}`,
     )
   },
 )
 
 it('evaluates coalesce built with two arguments', () => {
-  expect(Expr.evaluate(call(Null.coalesceOp, [null, 7]), {})).toBe(7)
+  expect(Expr.evaluate(call(Opt.coalesceOp, [null, 7]), {})).toBe(7)
 })

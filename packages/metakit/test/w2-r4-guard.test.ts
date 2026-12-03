@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Path } from '../src/index.js'
+import { Eq, Expr, Opt, Num, Path } from '../src/index.js'
 import * as Fn from '../src/fn.js'
 import * as Sql from '../src/sql.js'
 
@@ -25,7 +25,7 @@ describe('W2 r4 finding B: omitted optional-key argument in guarded Fn call', ()
   })
 
   it('reads an omitted optional-key parameter as null in body', () => {
-    const readOpt = Fn.make({ a: Schema.optionalKey(Schema.Int) }, ({ a }) => Null.coalesce(a, 0))
+    const readOpt = Fn.make({ a: Schema.optionalKey(Schema.Int) }, ({ a }) => Opt.getOrElse(a, 0))
     expect(readOpt.runChecked({})).toEqual(Result.succeed(0))
     expect(Expr.evalResult(readOpt({}), {})).toEqual(readOpt.runChecked({}))
   })

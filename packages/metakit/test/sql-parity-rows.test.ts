@@ -19,7 +19,7 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -80,7 +80,7 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
   'any open': Relation.any(row, Lines, each => each.open),
   'any of a comparison': Relation.any(row, Lines, each => Ord.gt(each.amount, 2)),
   'every open': Relation.every(row, Lines, each => each.open),
-  'every with an amount': Relation.every(row, Lines, each => Null.isNotNull(each.amount)),
+  'every with an amount': Relation.every(row, Lines, each => Opt.isSome(each.amount)),
   'count is 2': Eq.is(Relation.count(row, Lines), 2),
   'count is 0': Eq.is(Relation.count(row, Lines), 0),
   'count of the open is 1': Eq.is(
@@ -108,7 +108,7 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
     Relation.min(row, Lines, each => each.amount),
     0,
   ),
-  'min is null': Null.isNull(Relation.min(row, Lines, each => each.amount)),
+  'min is null': Opt.isNone(Relation.min(row, Lines, each => each.amount)),
   'max of the open is 7': Eq.is(
     Relation.max(
       row,
@@ -897,7 +897,7 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
       case 'trim':
         return Str.trim(inner())
       case 'coalesce':
-        return Null.coalesce(inner(), random() < 0.5 ? textLit() : inner())
+        return Opt.getOrElse(inner(), random() < 0.5 ? textLit() : inner())
       case 'when':
         return Expr.when(bool(depth - 1, false), { then: inner(), else: textLit() })
       case 'match':
@@ -919,7 +919,7 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
       case 'len':
         return Str.len(text(depth - 1, false))
       case 'coalesce':
-        return Null.coalesce(inner(), pick([0, 7]))
+        return Opt.getOrElse(inner(), pick([0, 7]))
       case 'when':
         return Expr.when(bool(depth - 1, false), { then: inner(), else: pick([0, 2]) })
       case 'call':
@@ -1006,7 +1006,7 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
       case 'affix':
         return pick([Str.startsWith, Str.endsWith, Str.contains])(text(depth - 1, calls), textLit())
       case 'isNull':
-        return Null.isNull(random() < 0.5 ? operand() : int(depth - 1, false))
+        return Opt.isNone(random() < 0.5 ? operand() : int(depth - 1, false))
       case 'money':
         return random() < 0.5
           ? Money.gt(money(depth - 1), Money.minor(Usd, 0))
@@ -1036,22 +1036,22 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
   const writeTo = (target: (typeof targets)[number]): Write => {
     switch (target) {
       case 'name':
-        return { target, value: Null.coalesce(text(2, false), textLit()) }
+        return { target, value: Opt.getOrElse(text(2, false), textLit()) }
       case 'note':
       case 'tag':
         return { target, value: random() < 0.2 ? Expr.lit(null) : text(2, false) }
       case 'flag':
-        return { target, value: Null.coalesce(bool(2, false), boolLit()) }
+        return { target, value: Opt.getOrElse(bool(2, false), boolLit()) }
       case 'maybe':
         return { target, value: random() < 0.2 ? Expr.lit(null) : bool(2, false) }
       case 'kind':
-        return { target, value: Null.coalesce(kind(2), 'draft') }
+        return { target, value: Opt.getOrElse(kind(2), 'draft') }
       case 'n':
         return { target, value: random() < 0.15 ? Expr.lit(null) : int(2, false) }
       case 'price':
         return {
           target,
-          value: Null.coalesce(
+          value: Opt.getOrElse(
             Expr.when(bool(1, false), { then: money(2), else: s.price }),
             s.price,
           ),

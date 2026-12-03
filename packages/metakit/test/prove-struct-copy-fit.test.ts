@@ -10,7 +10,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Null, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Opt, Transition, Verdict } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Prove from '@doeixd/metakit/prove'
@@ -233,7 +233,7 @@ describe('a struct copied whole', () => {
     const transition = Transition.make({
       state,
       input: Schema.Struct({}),
-      when: ({ state }) => Bool.not(Null.isNull(state.s.a)),
+      when: ({ state }) => Bool.not(Opt.isNone(state.s.a)),
       apply: ({ state }) => [Transition.set(state.r, state.s)],
     })
     const verdict = await Effect.runPromise(Prove.transition(state, transition, options))

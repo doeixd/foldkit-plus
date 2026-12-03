@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Transition } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Num, Transition } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 
 const options = { timeoutMs: 20_000 }
@@ -30,7 +30,7 @@ describe('Prove.transition of a computed write into a union field', () => {
         apply: ({ state }) => [
           Transition.set(
             state.stage,
-            Null.coalesce(
+            Opt.getOrElse(
               Expr.when(Eq.is(state.stage, 'draft'), {
                 then: Expr.lit(then),
                 else: Expr.lit(null),

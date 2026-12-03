@@ -8,7 +8,7 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Path,
   Str,
   Transition,
@@ -132,9 +132,9 @@ const amongNull: Expr.Expr<typeof Row.Type, boolean | null> = Eq.among(row.m, [1
 const amongNotNull: Expr.Expr<typeof Row.Type, boolean> = Eq.among(row.m, [1, null])
 // @ts-expect-error a candidate of another type
 void Eq.among(row.m, ['1'])
-const coalesced: Expr.Expr<typeof Row.Type, string> = Null.coalesce(row.s, '')
+const coalesced: Expr.Expr<typeof Row.Type, string> = Opt.getOrElse(row.s, '')
 // @ts-expect-error a fallback of another type
-void Null.coalesce(row.s, 1)
+void Opt.getOrElse(row.s, 1)
 const folded: Expr.Expr<typeof Row.Type, string | null> = Str.lowerAscii(Str.trim(row.s))
 const ordered: Expr.Expr<typeof Row.Type, boolean | null> = Str.lt(row.s, 'm')
 // @ts-expect-error text order takes text

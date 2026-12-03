@@ -1,4 +1,4 @@
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Time } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Sets, Str, Time } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Relation from '@doeixd/metakit/relation'
 import { Option, Schema } from 'effect'
@@ -153,7 +153,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       () => Num.sub(child(), child()),
       () => Num.mul(child(), pick([0, 1, 2])),
       () => Num.neg(child()),
-      () => Null.coalesce(child(), child()),
+      () => Opt.getOrElse(child(), child()),
       () => Str.len(textual(depth - 1)),
       () => Arr.count($.items),
       () => Expr.when(predicate(depth - 1), { then: child(), else: child() }),
@@ -216,7 +216,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       () => Bool.and(child(), child()),
       () => Bool.or(child(), child()),
       () => Bool.not(child()),
-      () => Null.isNull(number()),
+      () => Opt.isNone(number()),
       () => Str.contains(text(), text()),
       () => Expr.when(child(), { then: child(), else: child() }),
       () => {
@@ -225,7 +225,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       },
       () => {
         mark(shapes.nullContainer, env.tags === null)
-        return Null.isNull(Sets.include($.tags, pick(nulElements)))
+        return Opt.isNone(Sets.include($.tags, pick(nulElements)))
       },
       () => {
         mark(shapes.partialList, env.points.length > 0)

@@ -2,7 +2,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Ord, Path } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Num, Ord, Path } from '@doeixd/metakit'
 import { coreOps } from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
 import * as Prove from '@doeixd/metakit/prove'
@@ -109,7 +109,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
         Eq.is(row.status, 'open'),
         Expr.any(Eq.is(principal.role, 'admin'), Eq.is(row.id, principal.userId)),
         Ord.between(Num.clamp(row.balance, 0, 50), 0, 50),
-        Expr.any(Null.isNull(row.note), Null.isNotNull(row.note)),
+        Expr.any(Opt.isNone(row.note), Opt.isSome(row.note)),
       ),
     )
 

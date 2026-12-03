@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Path, Transition } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Path, Transition } from '../src/index.js'
 import { Abstract } from '../src/abstract.js'
 import { Zone } from '../src/abstract/zone.js'
 import * as Machine from '../src/machine.js'
@@ -147,11 +147,11 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
   })
 
   it('L2: Judge normalizes undefined on Lit and Opaque to null', () => {
-    const litIsNull = Node.Call({ op: Null.isNullOp, args: [Node.Lit({ value: undefined })] })
+    const litIsNull = Node.Call({ op: Opt.isNullOp, args: [Node.Lit({ value: undefined })] })
     expect(Judge.judgeNode(litIsNull, {}, {})._tag).toBe('True')
 
     const opaqueIsNull = Node.Call({
-      op: Null.isNullOp,
+      op: Opt.isNullOp,
       args: [Node.Opaque({ name: 'undef', reads: Option.some([]), run: () => undefined })],
     })
     expect(Judge.judgeNode(opaqueIsNull, {}, {})._tag).toBe('True')

@@ -1,6 +1,6 @@
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Node, Null, Num, Ord, Path, Str, type Expression } from '@doeixd/metakit'
+import { Arr, Expr, Node, Opt, Num, Ord, Path, Str, type Expression } from '@doeixd/metakit'
 import * as Build from '@doeixd/metakit/build'
 import * as Language from '@doeixd/metakit/language'
 import * as Operation from '@doeixd/metakit/operation'
@@ -169,14 +169,14 @@ describe('the profile metakit/safe-int-k3@1 as a readiness target', () => {
     },
     {
       name: 'a list literal',
-      expr: Null.isNull(Expr.lit([1, 2])),
+      expr: Opt.isNone(Expr.lit([1, 2])),
       path: '$.args[0]',
       kind: 'unsupported-node',
       detail: /a list literal is not a scalar/,
     },
     {
       name: 'a non-finite literal, as not portable',
-      expr: Null.isNull(Expr.fromNode<unknown, number>(Node.Lit({ value: Number.NaN }))),
+      expr: Opt.isNone(Expr.fromNode<unknown, number>(Node.Lit({ value: Number.NaN }))),
       path: '$.args[0]',
       kind: 'non-portable-literal',
       detail: /non-finite/,
@@ -205,7 +205,7 @@ describe('the profile metakit/safe-int-k3@1 as a readiness target', () => {
   it('admits each scalar a profile allows: a safe integer at either end, a boolean, null and text', () => {
     const expr = Expr.in(Env, ({ n, s, status }) =>
       Expr.when(Ord.lt(Num.add(n, Number.MAX_SAFE_INTEGER), -Number.MAX_SAFE_INTEGER), {
-        then: Null.coalesce(Str.concat(s, '\u{1F600} É'), null),
+        then: Opt.getOrElse(Str.concat(s, '\u{1F600} É'), null),
         else: Expr.matchOrElse(status, { open: 'a', frozen: 'b' }, 'c'),
       }),
     )

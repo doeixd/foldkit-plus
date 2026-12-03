@@ -15,7 +15,7 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Path,
   Transition,
   Verdict,
@@ -322,7 +322,7 @@ describe('the static readers', () => {
     const game = Path.forSchema(Game)
     const goals = [
       [Eq.is(Arr.at(game.board, 0), 'empty'), 'arr.at'],
-      [Null.isNull(Arr.with(game.board, 0, 'X')), 'arr.with'],
+      [Opt.isNone(Arr.with(game.board, 0, 'X')), 'arr.with'],
     ] as const
     for (const [goal, op] of goals) {
       const verdict = await Effect.runPromise(Prove.invariant(Game, goal, { timeoutMs: 10_000 }))
@@ -358,7 +358,7 @@ describe('the static readers', () => {
         drawn.drew(shapes.computedIndex)
         const reads = [
           Sql.toValue(Arr.at(row.list, index), { dialect, rowPrefix: row }),
-          Sql.toWhere(Null.isNull(Arr.at(row.list, row.at)), { dialect, rowPrefix: row }),
+          Sql.toWhere(Opt.isNone(Arr.at(row.list, row.at)), { dialect, rowPrefix: row }),
           Sql.toValue(Arr.with(row.list, row.at, index === null ? 0 : 1), {
             dialect,
             rowPrefix: row,

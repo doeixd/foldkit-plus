@@ -1,5 +1,5 @@
 import { Option, Result, Schema } from 'effect'
-import { Eq, Expr, Null, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
@@ -158,7 +158,7 @@ describe('metakit/graph', () => {
         then: Num.sub($.balance, $.reserved),
         else: 0,
       }),
-      hasDiscount: Null.isNotNull($.discount),
+      hasDiscount: Opt.isSome($.discount),
       rawDiscount: $.discount,
       liveStatus: $.status,
     }

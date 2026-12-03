@@ -1,6 +1,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 
@@ -148,16 +148,16 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
     expect(Verdict.isFalse(verdict)).toBe(true)
   }, 30_000)
 
-  it('proves null.isNull / Null.isNotNull and derived Num.clamp in Z3', async () => {
+  it('proves null.isNull / Opt.isSome and derived Num.clamp in Z3', async () => {
     const Modal = Schema.Struct({
       open: Schema.Boolean,
       editingId: Schema.NullOr(Schema.String),
       score: Schema.Int,
-    }).pipe(Expr.refine($ => Expr.implies($.open, Null.isNotNull($.editingId))))
+    }).pipe(Expr.refine($ => Expr.implies($.open, Opt.isSome($.editingId))))
     const $ = Path.forSchema(Modal)
     // If editingId is null, modal cannot be open
     const v1 = await Effect.runPromise(
-      Prove.invariant(Modal, Expr.implies(Null.isNull($.editingId), Expr.not($.open))),
+      Prove.invariant(Modal, Expr.implies(Opt.isNone($.editingId), Expr.not($.open))),
     )
     expect(Verdict.isTrue(v1)).toBe(true)
     // Derived Num.clamp(score, 0, 100) is always between 0 and 100

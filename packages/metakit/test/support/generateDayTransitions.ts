@@ -9,7 +9,7 @@
  * back written into a field the step reads, and constants a field's rule
  * refuses (a list longer than its bound, text longer than its bound).
  */
-import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Sets, Time, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Sets, Time, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Option, Schema } from 'effect'
 import {
@@ -165,7 +165,7 @@ const termsOf = ({ pick }: Random, $: Paths, reads: Reads) => {
       () => time(Time.startOfMonth($.state.day)),
       () => time(Time.daysBetween($.state.day, child())),
       () => Num.add(child(), child()),
-      () => Null.coalesce(Arr.count(withNul()), -1),
+      () => Opt.getOrElse(Arr.count(withNul()), -1),
     ])()
   }
   const predicate = (depth: number): Predicate =>
@@ -174,7 +174,7 @@ const termsOf = ({ pick }: Random, $: Paths, reads: Reads) => {
         reads.grid = true
         return Arr.isEmpty($.state.grid)
       },
-      () => Null.isNull(withNul()),
+      () => Opt.isNone(withNul()),
       () => {
         reads.nulIntoXs = true
         return Arr.has($.state.xs, pick(nulElements))
@@ -195,7 +195,7 @@ type Target = (typeof keys)[number]
 const writeOf = (random: Random, $: Paths, target: Target, reads: Reads, depth: number): Write => {
   const { pick } = random
   const { numeric, count, withNul, time } = termsOf(random, $, reads)
-  const nonNull = (term: Numeric, fallback: number) => Null.coalesce(term, fallback)
+  const nonNull = (term: Numeric, fallback: number) => Opt.getOrElse(term, fallback)
   switch (target) {
     case 'day':
       return Transition.set(

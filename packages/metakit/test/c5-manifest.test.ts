@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Null, Num, Ord } from '../src/index.js'
+import { Expr, Opt, Num, Ord } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
 import * as Machine from '../src/machine.js'
@@ -38,7 +38,7 @@ const totalOf = (tax: Tax) =>
   Operation.derived({
     id: 'test.total',
     version: 1,
-    definition: Fn.make({ y: Schema.Int }, ({ y }) => Num.add(y, Null.coalesce(tax(y), 0))).returns(
+    definition: Fn.make({ y: Schema.Int }, ({ y }) => Num.add(y, Opt.getOrElse(tax(y), 0))).returns(
       Schema.Int,
     ),
     args: p => [p.y],
@@ -49,13 +49,13 @@ const bumpOf = (tax: Tax, ensures: boolean = false) =>
     ? Transition.make({
         state: Counter,
         input: NoInput,
-        apply: ({ state }) => [Transition.set(state.n, Null.coalesce(tax(state.n), 0))],
+        apply: ({ state }) => [Transition.set(state.n, Opt.getOrElse(tax(state.n), 0))],
         ensures: ({ next }) => Ord.gte(next.n, 0),
       })
     : Transition.make({
         state: Counter,
         input: NoInput,
-        apply: ({ state }) => [Transition.set(state.n, Null.coalesce(tax(state.n), 0))],
+        apply: ({ state }) => [Transition.set(state.n, Opt.getOrElse(tax(state.n), 0))],
       })
 
 const Reset = Transition.make({
@@ -278,7 +278,7 @@ describe('semanticDiff', () => {
       entry.id === 'Rule.direct'
         ? Definition.expr(
             'Rule.direct',
-            Expr.in(Row, ({ p }) => Num.add(Null.coalesce(tax(p), 0), 1)),
+            Expr.in(Row, ({ p }) => Num.add(Opt.getOrElse(tax(p), 0), 1)),
           )
         : entry,
     )

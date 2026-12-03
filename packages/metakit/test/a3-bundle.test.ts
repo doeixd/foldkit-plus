@@ -5,7 +5,7 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -46,7 +46,7 @@ const remaining = Expr.in(env, ({ state }) => Num.sub(state.limit, state.count))
 const canIncrement = Expr.in(env, ({ state }) =>
   Bool.and(Eq.is(state.status, 'open'), Ord.lt(state.count, state.limit)),
 )
-const noteLen = Expr.in(env, ({ state }) => Null.coalesce(Str.len(Str.trim(state.note)), 0))
+const noteLen = Expr.in(env, ({ state }) => Opt.getOrElse(Str.len(Str.trim(state.note)), 0))
 
 const UpdateCounter = Transition.make({
   state: State,
@@ -289,7 +289,7 @@ describe('what the fingerprint covers', () => {
 describe('slots', () => {
   /** `isNull(<read>)` over `fields`, the path built bare so any Schema can stand behind it. */
   const isNullOf = (read: ReadonlyArray<string>) =>
-    Null.isNull(Expr.fromNode<unknown, unknown>(Node.Path({ segments: read, ast: Option.none() })))
+    Opt.isNone(Expr.fromNode<unknown, unknown>(Node.Path({ segments: read, ast: Option.none() })))
   const slotsOver = async (fields: Readonly<Record<string, Schema.Top>>, read: Array<string>) =>
     (await run(Artifact.encodeExprBundle(isNullOf(read), { env: fields, profile }))).slots
 

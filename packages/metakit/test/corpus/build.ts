@@ -5,7 +5,7 @@
  * rebuilds it and fails where it differs (`UPDATE_CORPUS=1` writes it).
  */
 import { Effect, Option, Result } from 'effect'
-import { Bool, Eq, Expr, Node, Null, Num, Ord, Path, Str, type Expression } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Opt, Num, Ord, Path, Str, type Expression } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Build from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
@@ -325,8 +325,8 @@ export const buildCorpus = Effect.gen(function* () {
     ['bool.or(true, refused)', Bool.or(true, refusing(ops.b0)), [row({ r: MAX })]],
     ['eq.is(null, null)', Eq.is(ops.i0, ops.i1), [row({}), row({ i0: 1 })]],
     ['eq.equals(null, null)', Eq.equals(ops.i0, ops.i1), [row({}), row({ i0: 1 })]],
-    ['null.coalesce(1, refused)', Null.coalesce(1, Num.add(ops.r, 1)), [row({ r: MAX })]],
-    ['null.coalesce(refused, 1)', Null.coalesce(Num.add(ops.r, 1), 1), [row({ r: MAX })]],
+    ['null.coalesce(1, refused)', Opt.getOrElse(1, Num.add(ops.r, 1)), [row({ r: MAX })]],
+    ['null.coalesce(refused, 1)', Opt.getOrElse(Num.add(ops.r, 1), 1), [row({ r: MAX })]],
     [
       'if with a refusing untaken arm',
       Expr.when(ops.b0, { then: ops.i0, else: Num.add(ops.r, 1) }),

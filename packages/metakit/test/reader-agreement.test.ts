@@ -1,5 +1,5 @@
 import { inspect } from 'node:util'
-import { Arr, Eq, Expr, Node, Null, Num, Path, Verdict } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Opt, Num, Path, Verdict } from '@doeixd/metakit'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
@@ -74,7 +74,7 @@ it("agrees across readers on a list read and written at a computed index (row 78
   const predicates = (): Expr.Expr<Env, boolean | null> =>
     pick<() => Expr.Expr<Env, boolean | null>>([
       () => Eq.is(Arr.at($.list, index()), $.value),
-      () => Null.isNull(Arr.at($.list, index())),
+      () => Opt.isNone(Arr.at($.list, index())),
       () => Eq.equals(Arr.count(Arr.with($.list, index(), 0)), 2),
     ])()
   const terms = (): readonly [
@@ -85,7 +85,7 @@ it("agrees across readers on a list read and written at a computed index (row 78
       () => [Arr.at($.list, index()), Option.none()],
       () => [Arr.with($.list, index(), $.value), Option.none()],
       () => [Arr.at(Arr.with($.list, index(), $.value), index()), Option.none()],
-      () => [Null.coalesce(Arr.at($.list, index()), $.value), Option.none()],
+      () => [Opt.getOrElse(Arr.at($.list, index()), $.value), Option.none()],
       () => {
         const asked = predicates()
         return [asked, Option.some(asked)]

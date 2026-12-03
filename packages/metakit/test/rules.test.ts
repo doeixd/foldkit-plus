@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Null, Num, Path, Str, Verdict } from '@doeixd/metakit'
+import { Expr, Opt, Num, Path, Str, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -128,7 +128,7 @@ describe('Expr.rulesOf', () => {
     const $ = Path.from(Score)
     const verdict = Abstract.checkInvariant(
       Score,
-      Expr.implies(Null.isNotNull($.score), Num.gte($.score, 0)),
+      Expr.implies(Opt.isSome($.score), Num.gte($.score, 0)),
     )
     expect(Verdict.isTrue(verdict)).toBe(true)
   })

@@ -7,7 +7,7 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -188,9 +188,9 @@ describe('Own-null operators handle null explicitly', () => {
   })
 
   it('handles null explicitly in null.isNull and null.coalesce', () => {
-    expect(Expr.evaluate(Null.isNull(null), {})).toBe(true)
-    expect(Expr.evaluate(Null.isNull(0), {})).toBe(false)
-    expect(Expr.evaluate(Null.coalesce(Expr.lit<number | null>(null), 7), {})).toBe(7)
+    expect(Expr.evaluate(Opt.isNone(null), {})).toBe(true)
+    expect(Expr.evaluate(Opt.isNone(0), {})).toBe(false)
+    expect(Expr.evaluate(Opt.getOrElse(Expr.lit<number | null>(null), 7), {})).toBe(7)
   })
 
   it('handles null explicitly in eq.in and eq.among (SQL-compatible membership)', () => {
@@ -230,7 +230,7 @@ describe('Own-null operators handle null explicitly', () => {
     },
     {
       operator: 'null.isNull',
-      expr: Null.isNull(refusedNumber),
+      expr: Opt.isNone(refusedNumber),
       reason: 'unsafe-integer',
       at: 'num.add',
     },
@@ -246,19 +246,19 @@ describe('Own-null operators handle null explicitly', () => {
   })
 
   it('coalesce(1, <refused>) is 1, and a needed fallback can refuse', () => {
-    expect(Expr.evaluate(Null.coalesce(1, refusedNumber), {})).toBe(1)
+    expect(Expr.evaluate(Opt.getOrElse(1, refusedNumber), {})).toBe(1)
     const failure = Expr.evalResult(refusedNumber, {})
     expect(Result.isFailure(failure)).toBe(true)
     expect(
-      Expr.evalResult(Null.coalesce(Expr.lit<number | null>(null), refusedNumber), {}),
+      Expr.evalResult(Opt.getOrElse(Expr.lit<number | null>(null), refusedNumber), {}),
     ).toEqual(failure)
-    expect(Expr.evalResult(Null.coalesce(refusedNumber, 1), {})).toEqual(failure)
+    expect(Expr.evalResult(Opt.getOrElse(refusedNumber, 1), {})).toEqual(failure)
   })
 
   it('null.coalesce answers its first operand where it has a value, whatever the fallback is', () => {
     const fallback = Expr.opaque({}, () => 99)
     const { value } = Path.forEnv({ value: Schema.NullOr(Schema.Number) })
-    const coalesced = Null.coalesce(value, fallback)
+    const coalesced = Opt.getOrElse(value, fallback)
     expect(Expr.evaluate(coalesced, { value: 7 })).toBe(7)
     expect(Expr.evaluate(coalesced, { value: null })).toBe(99)
   })
@@ -986,7 +986,7 @@ describe('§4 each node kind', () => {
     it('with no refusal, a strict operator gives null for any null argument, and an own-null operator handles null itself', () => {
       expect(Expr.evalResult(Num.add(null, 1), {})).toEqual(Result.succeed(null))
       expect(Expr.evaluate(Eq.is(null, null), {})).toBe(true)
-      expect(Expr.evaluate(Null.coalesce(Expr.lit<number | null>(null), 1), {})).toBe(1)
+      expect(Expr.evaluate(Opt.getOrElse(Expr.lit<number | null>(null), 1), {})).toBe(1)
     })
 
     const ownCalls: Array<unknown> = []
