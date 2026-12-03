@@ -73,10 +73,10 @@ export default [
     edits: [
       {
         file: '../src/aggregates.ts',
-        find: `    symbolicInsertDelta: Null.coalesce(liftNumber('row'), missing),
+        find: `    symbolicInsertDelta: Opt.getOrElse(liftNumber('row'), missing),
     symbolicUpdateDelta: Num.sub(
-      Null.coalesce(liftNumber('after'), missing),
-      Null.coalesce(liftNumber('before'), missing),
+      Opt.getOrElse(liftNumber('after'), missing),
+      Opt.getOrElse(liftNumber('before'), missing),
     ),`,
         replace: `    symbolicInsertDelta: liftNumber('row') as never,
     symbolicUpdateDelta: Num.sub(liftNumber('after') as never, liftNumber('before') as never),`,

@@ -18,8 +18,8 @@ export default [
   edit(
     'recordAst admits untagged struct unions',
     operationSchema,
-    '      nonNull.every(member => SchemaAST.isObjects(member) && isTaggedStruct(member))',
-    '      true',
+    '      const tag = tagLiteralOf(member)\n      if (tag === undefined || tags.has(tag)) return false',
+    '      const tag = tagLiteralOf(member)\n      if (tag === undefined) continue\n      if (tags.has(tag)) return false',
   ),
   edit(
     'admittedField allows nested or nullable Option fields',
@@ -30,8 +30,8 @@ export default [
   edit(
     'admittedField allows transformed fields inside structs',
     operationSchema,
-    '  if (encodingName(ast) !== undefined) return false\n  if (scalarOnly(ast) || recordAst(ast)) return true',
-    '  if (false && encodingName(ast) !== undefined) return false\n  if (scalarOnly(ast) || recordAst(ast)) return true',
+    '  if (encodingName(ast) !== undefined) return false\n  if (scalarOnly(ast) || recordAst(ast, seen)) return true',
+    '  if (false && encodingName(ast) !== undefined) return false\n  if (scalarOnly(ast) || recordAst(ast, seen)) return true',
   ),
   edit(
     'resultKind rejects struct/union return Schemas',

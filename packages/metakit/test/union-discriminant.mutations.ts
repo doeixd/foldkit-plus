@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/unionDiscriminant.ts',
-        find: '  if (members.length === 0) return Option.none()',
-        replace: '  // dropped empty union guard',
+        find: '  if (members.length < 2) return Option.none()',
+        replace: '  if (members.length === 1) return Option.none()',
       },
     ],
     tests,

@@ -15,8 +15,8 @@ export default [
   mutation(
     'holdsNul does not look inside an array candidate',
     '../src/nodeOps.ts',
-    "Array.isArray(value) ? holdsNul(value) : typeof value === 'string' && value.includes('\\u0000'),",
-    "typeof value === 'string' && value.includes('\\u0000'),",
+    '  if (Array.isArray(value)) return value.some(item => valueHoldsNul(item, seen))',
+    '  if (Array.isArray(value)) return false',
   ),
   mutation(
     'the NUL flag of a coalesce is that of both operands, taken or not',
