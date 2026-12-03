@@ -119,6 +119,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `Facts` | base | Shared static facts about terms, Schemas and values. |
 | `ForeignImplementation` | base | Types a supplied implementation for one foreign operation. |
 | `ForeignImplementations` | base | Types the table a reader receives for foreign calls. |
+| `HeldForm` | base | Tagged union of Effect host value forms (`Option`, `Timestamp`, `Duration`, `BigDecimal`, `Set`, `Refused`) recognized by the kernel. |
 | `KNOWN_CHECK_IDS` | base | Immutable set of all Effect and MetaKit Schema check representation IDs registered in `schemaChecks`. |
 | `NullOf` | base | Adds `null` to a result type when the argument may be null. |
 | `NullWritePolicy` | base | Whether writing `null` to a Schema field fits (`fits`), fits only when absent (`whereAbsent`), or is refused (`refused`). |
@@ -138,6 +139,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `evalNode` | base | Runs the reference expression evaluator. |
 | `foreignArgsWithin` | base | Says whether each argument of a custom operation's call is known to be within its argument Schema; SQL reads a `total` claim only where it is. |
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
+| `heldFormOf` | base | Looks up the kernel `HeldForm` for a Schema AST (`Option.none()` for ordinary scalars, structs, arrays, and unions). |
 | `isCoreOpId` | base | Says whether a string names a core operator. |
 | `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
@@ -145,6 +147,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
 | `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
+| `readHeldValue` | base | Converts an Effect host value of a `HeldForm` to its exact scalar or list representation without rounding. |
 | `readSegments` | base | Reads the value at a path's segments as the reference reader does: null where a step is absent, an `Option` as its value or null. A bundle's vectors read slots and writes through it. |
 | `readsOfNode` | base | Identifies the paths a node reads. |
 | `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |

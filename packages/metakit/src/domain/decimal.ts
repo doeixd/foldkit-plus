@@ -4,7 +4,7 @@
  * half-even integer rounding, and symbolic arithmetic lowering to `num.*`,
  * `ord.*` and `eq.*`.
  */
-import { Option, Result, Schema } from 'effect'
+import { type BigDecimal, Option, Result, Schema } from 'effect'
 import type { EnvOfInput, ExprInput, ValueOfInput } from '../build.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
@@ -35,6 +35,20 @@ export const make = <const S extends number = 2>(options?: {
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'decimal', scale },
   } as Schema.Annotations.Annotations) as Schema.Codec<DecimalValue<S>, number>
+}
+
+/**
+ * Construct a `BigDecimal` codec backed by exact safe-integer units at `scale`
+ * (default `2`), refusing any value with more fractional digits than `scale`
+ * or outside the safe integer range without rounding.
+ */
+export const fromBigDecimal = (options?: {
+  readonly scale?: number
+}): Schema.Codec<BigDecimal.BigDecimal, number> => {
+  const scale = options?.scale ?? 2
+  Fixed.assertScale(scale, 'Decimal.fromBigDecimal')
+  const normalizedScale = scale === 0 ? 0 : scale
+  return Fixed.fromBigDecimalCodec(normalizedScale, { kind: 'decimal', scale: normalizedScale })
 }
 
 /** Construct a typed `DecimalValue<S>` from a safe integer unit count (default `scale: 2`). */

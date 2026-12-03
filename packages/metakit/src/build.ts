@@ -29,6 +29,7 @@ export {
   type AbsenceInfo,
   type NullWritePolicy,
 } from './absence.js'
+export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
 export {
   CheckMeaning,
   KNOWN_CHECK_IDS,

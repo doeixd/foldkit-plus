@@ -6,7 +6,7 @@
  * arithmetic without JS float drift. Currency & scale mismatches are compile
  * errors. `Money` shares its implementation and its operations with `Decimal`.
  */
-import { Option, Result, Schema } from 'effect'
+import { type BigDecimal, Option, Result, Schema } from 'effect'
 import * as Node from '../node.js'
 import { toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../build.js'
 import type { Expr } from '../path.js'
@@ -45,6 +45,28 @@ export const make = <const C extends string, const S extends number = 2>(
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'money', currency: code, scale },
   } as Schema.Annotations.Annotations) as Schema.Codec<MoneyValue<C, S>, number>
+}
+
+/**
+ * Construct a `BigDecimal` codec for currency `C` backed by exact safe-integer
+ * minor units at `scale` (default `2`), refusing any value with more fractional
+ * digits than `scale` or outside the safe integer range without rounding.
+ */
+export const fromBigDecimal = (
+  code: string,
+  options?: { readonly scale?: number },
+): Schema.Codec<BigDecimal.BigDecimal, number> => {
+  if (code.trim().length === 0) {
+    throw new Error('[metakit] Money.fromBigDecimal requires a non-empty currency code')
+  }
+  const scale = options?.scale ?? 2
+  Fixed.assertScale(scale, 'Money.fromBigDecimal')
+  const normalizedScale = scale === 0 ? 0 : scale
+  return Fixed.fromBigDecimalCodec(normalizedScale, {
+    kind: 'money',
+    currency: code,
+    scale: normalizedScale,
+  })
 }
 
 /** The currency and scale a `Money.make` Schema carries; throws for a Schema that has none. */
