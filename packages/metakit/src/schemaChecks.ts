@@ -7,7 +7,8 @@
  * - `Term`: lowers to a `Node.Node` predicate over core operators,
  * - `Refused`: named refusal with the reason MetaKit's operators do not match.
  */
-import { Data, Option, Predicate, SchemaAST } from 'effect'
+import { Data, Option, SchemaAST } from 'effect'
+import { isIntCheck } from './intCheck.js'
 import * as Node from './node.js'
 import { countOp } from './ops/arrOps.js'
 import { andOp } from './ops/bool.js'
@@ -16,6 +17,7 @@ import { isOp } from './ops/eq.js'
 import { gtOp, gteOp, ltOp, lteOp } from './ops/ord.js'
 import { containsOp, endsWithOp, lenOp, startsWithOp } from './ops/str.js'
 import { optionInner } from './path.js'
+import { checkFields, finiteNum, NUMERIC_CHECKS, NumericCheck } from './schemaNumericChecks.js'
 
 /** Value sort refined by a `Kind` check. */
 export type CheckKind = 'int' | 'finite' | 'noNul'
@@ -27,7 +29,7 @@ export type CheckMeaning = Data.TaggedEnum<{
   readonly Refused: { readonly id: string; readonly reason: string }
 }>
 
-export const CheckMeaning = Data.taggedEnum<CheckMeaning>()
+export const CheckMeaning = /* @__PURE__ */ Data.taggedEnum<CheckMeaning>()
 
 /** Handler for one registered check representation ID. */
 export type CheckHandler = (
@@ -40,11 +42,6 @@ export type CheckHandler = (
 const call = (op: Node.Op, args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
-const finiteNum = (payload: Readonly<Record<string, unknown>>, key: string): number | undefined => {
-  const value = payload[key]
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
 const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   if (SchemaAST.isUnion(ast)) return ast.types.flatMap(presentMembers)
   const inner = optionInner(ast)
@@ -52,37 +49,32 @@ const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   return SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast) ? [] : [ast]
 }
 
-const hasCheckId = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-  target: string,
-): boolean =>
-  (checks ?? []).some(
-    check =>
-      check.annotations?.representation?.id === target ||
-      (check._tag === 'FilterGroup' && hasCheckId(check.checks, target)),
-  )
-
 const isIntAst = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNumber(ast) && hasCheckId(ast.checks, 'effect/schema/isInt')
+  SchemaAST.isNumber(ast) && (ast.checks?.some(isIntCheck) ?? false)
 
-const kind =
-  (checkKind: CheckKind): CheckHandler =>
-  id =>
-    CheckMeaning.Kind({ id, kind: checkKind })
+const orderOps = { '>': gtOp, '>=': gteOp, '<': ltOp, '<=': lteOp } as const
+
+const compileNumeric: CheckHandler = (id, payload, subject) => {
+  const term = (expr: Node.Node) => CheckMeaning.Term({ id, expr })
+  const bound = (op: Node.Op, value: number) => call(op, [subject, lit(value)])
+  return NumericCheck.$match(NUMERIC_CHECKS[id]!(payload), {
+    Kind: ({ kind }) => CheckMeaning.Kind({ id, kind }),
+    Bound: ({ comparison, value }) => term(bound(orderOps[comparison], value)),
+    Between: ({ min, max, exclusiveMin, exclusiveMax }) =>
+      term(
+        call(andOp, [
+          bound(exclusiveMin ? gtOp : gteOp, min),
+          bound(exclusiveMax ? ltOp : lteOp, max),
+        ]),
+      ),
+    Refused: ({ reason }) => CheckMeaning.Refused({ id, reason: `${id}: ${reason}` }),
+  })
+}
 
 const refused =
   (detail: string): CheckHandler =>
   id =>
     CheckMeaning.Refused({ id, reason: `${id}: ${detail}` })
-
-const numericBound =
-  (op: Node.Op, key: string): CheckHandler =>
-  (id, payload, subject) => {
-    const value = finiteNum(payload, key)
-    return value === undefined
-      ? CheckMeaning.Refused({ id, reason: `${id}: expected finite numeric "${key}" in payload` })
-      : CheckMeaning.Term({ id, expr: call(op, [subject, lit(value)]) })
-  }
 
 // Lowered `str.*` terms assume well-formed NUL-free text (matching SQLite/Postgres drivers).
 const textTest =
@@ -177,32 +169,9 @@ const PROPS_REASON = 'dynamic object property-count and key-schema checks have n
 
 /** Table mapping every known Effect 4.1.4 and MetaKit check representation ID to its handler. */
 export const SCHEMA_CHECKS: Readonly<Record<string, CheckHandler>> = {
-  // Kind checks
-  'effect/schema/isInt': kind('int'),
-  'effect/schema/isFinite': kind('finite'),
-  'metakit/text/noNul': kind('noNul'),
+  ...Object.fromEntries(Object.keys(NUMERIC_CHECKS).map(id => [id, compileNumeric])),
+  'metakit/text/noNul': id => CheckMeaning.Kind({ id, kind: 'noNul' }),
 
-  // Numeric bounds
-  'effect/schema/isGreaterThan': numericBound(gtOp, 'exclusiveMinimum'),
-  'effect/schema/isGreaterThanOrEqualTo': numericBound(gteOp, 'minimum'),
-  'effect/schema/isLessThan': numericBound(ltOp, 'exclusiveMaximum'),
-  'effect/schema/isLessThanOrEqualTo': numericBound(lteOp, 'maximum'),
-  'effect/schema/isBetween': (id, payload, subject) => {
-    const min = finiteNum(payload, 'minimum')
-    const max = finiteNum(payload, 'maximum')
-    if (min === undefined || max === undefined) {
-      return CheckMeaning.Refused({
-        id,
-        reason: `${id}: expected finite numeric "minimum" and "maximum" in payload`,
-      })
-    }
-    const loOp = payload['exclusiveMinimum'] === true ? gtOp : gteOp
-    const hiOp = payload['exclusiveMaximum'] === true ? ltOp : lteOp
-    return CheckMeaning.Term({
-      id,
-      expr: call(andOp, [call(loOp, [subject, lit(min)]), call(hiOp, [subject, lit(max)])]),
-    })
-  },
   'effect/schema/isMultipleOf': (id, payload, subject, ast) => {
     const divisor = payload['divisor']
     if (typeof divisor !== 'number' || !Number.isSafeInteger(divisor) || divisor <= 0) {
@@ -333,6 +302,5 @@ export const readCheck = (
     })
   }
   const handler = SCHEMA_CHECKS[id]!
-  const fields: Readonly<Record<string, unknown>> = Predicate.isObject(payload) ? payload : {}
-  return handler(id, fields, subject, ast)
+  return handler(id, checkFields(payload), subject, ast)
 }

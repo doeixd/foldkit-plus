@@ -320,3 +320,17 @@ test('a page that builds a Machine holds no module that names a write’s way', 
   expect(modules.some(({ id }) => id.includes('/dist/machine.js'))).toBe(true)
   expect(modules.filter(({ id }) => id.includes('/dist/transitionWay.'))).toEqual([])
 }, 120_000)
+
+test('operation diagnostics ship numeric checks without the Schema check compiler', async () => {
+  const page = [
+    `import { Schema } from 'effect'`,
+    `import { define } from 'pkg'`,
+    `const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))`,
+    `export const increment = define({ id: 'counter.increment', args: [Count], returns: Count })`,
+  ].join('\n')
+  const entry = join(dirname(index), manifest.exports['./operation']!.import.replace('./dist/', ''))
+  const { modules } = await measure(root, page, entry)
+  // Manual mutation: a readCheck call in operationSchema makes the published build retain the compiler.
+  expect(modules.filter(({ id }) => id.endsWith('/dist/schemaChecks.js'))).toEqual([])
+  expect(modules.some(({ id }) => id.endsWith('/dist/schemaNumericChecks.js'))).toBe(true)
+}, 120_000)

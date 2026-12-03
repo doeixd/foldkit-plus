@@ -20,9 +20,9 @@ export default [
     name: 'isBetween ignores exclusiveMinimum',
     edits: [
       {
-        file: '../src/schemaChecks.ts',
-        find: `const loOp = payload['exclusiveMinimum'] === true ? gtOp : gteOp`,
-        replace: `const loOp = gteOp`,
+        file: '../src/schemaNumericChecks.ts',
+        find: `exclusiveMin: payload['exclusiveMinimum'] === true,`,
+        replace: 'exclusiveMin: false,',
       },
     ],
     tests,
@@ -31,9 +31,9 @@ export default [
     name: 'isBetween ignores exclusiveMaximum',
     edits: [
       {
-        file: '../src/schemaChecks.ts',
-        find: `const hiOp = payload['exclusiveMaximum'] === true ? ltOp : lteOp`,
-        replace: `const hiOp = lteOp`,
+        file: '../src/schemaNumericChecks.ts',
+        find: `exclusiveMax: payload['exclusiveMaximum'] === true,`,
+        replace: 'exclusiveMax: false,',
       },
     ],
     tests,
@@ -42,9 +42,9 @@ export default [
     name: 'isGreaterThan uses inclusive gteOp',
     edits: [
       {
-        file: '../src/schemaChecks.ts',
-        find: `'effect/schema/isGreaterThan': numericBound(gtOp, 'exclusiveMinimum'),`,
-        replace: `'effect/schema/isGreaterThan': numericBound(gteOp, 'exclusiveMinimum'),`,
+        file: '../src/schemaNumericChecks.ts',
+        find: `numericBound('>', 'exclusiveMinimum')`,
+        replace: `numericBound('>=', 'exclusiveMinimum')`,
       },
     ],
     tests,

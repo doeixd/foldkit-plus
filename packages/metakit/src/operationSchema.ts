@@ -1,72 +1,22 @@
 import { Option, type Schema, SchemaAST } from 'effect'
-import { absenceOf, CheckMeaning, readCheck } from './build.js'
-import * as Node from './node.js'
+import { absenceOf } from './build.js'
+import type * as Node from './node.js'
 import type { AnyOperation } from './operationDefine.js'
+import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 
-const SELF = Node.Path({ segments: [], ast: Option.none() })
-
-const boundLiteral = (node: Node.Node): string | undefined =>
-  Node.$is('Call')(node) &&
-  (node.op.id === 'ord.gt' ||
-    node.op.id === 'ord.gte' ||
-    node.op.id === 'ord.lt' ||
-    node.op.id === 'ord.lte') &&
-  node.args.length === 2 &&
-  node.args[0] === SELF &&
-  Node.$is('Lit')(node.args[1]!)
-    ? String(node.args[1]!.value)
-    : undefined
-
-const describeTerm = (expr: Node.Node): string | undefined => {
-  if (!Node.$is('Call')(expr)) return undefined
-  if (expr.op.id === 'bool.and' && expr.args.length === 2) {
-    const lo = boundLiteral(expr.args[0]!)
-    const hi = boundLiteral(expr.args[1]!)
-    return lo !== undefined && hi !== undefined ? `a value between ${lo} and ${hi}` : undefined
-  }
-  const bound = boundLiteral(expr)
-  if (bound === undefined) return undefined
-  switch (expr.op.id) {
-    case 'ord.gte':
-      return `a value >= ${bound}`
-    case 'ord.gt':
-      return `a value > ${bound}`
-    case 'ord.lte':
-      return `a value <= ${bound}`
-    case 'ord.lt':
-      return `a value < ${bound}`
-    default:
-      return undefined
-  }
-}
-
-const collectChecks = (
-  check: SchemaAST.Check<unknown>,
-  ast: SchemaAST.AST,
-  out: Array<string>,
-): void => {
-  const handled = CheckMeaning.$match(readCheck(check, SELF, ast), {
-    Kind: ({ kind }) => {
-      if (kind === 'int') {
-        out.push('an integer')
-        return true
-      }
-      if (kind === 'finite') {
-        out.push('a finite number')
-        return true
-      }
-      return false
-    },
-    Term: ({ expr }) => {
-      const description = describeTerm(expr)
-      if (description === undefined) return false
-      out.push(description)
-      return true
-    },
-    Refused: () => false,
-  })
-  if (!handled && check._tag === 'FilterGroup') {
-    for (const inner of check.checks) collectChecks(inner, ast, out)
+const collectChecks = (check: SchemaAST.Check<unknown>, out: Array<string>): void => {
+  const description = Option.flatMap(
+    readNumericCheck(check),
+    NumericCheck.$match({
+      Kind: ({ kind }) => Option.some(kind === 'int' ? 'an integer' : 'a finite number'),
+      Bound: ({ comparison, value }) => Option.some(`a value ${comparison} ${value}`),
+      Between: ({ min, max }) => Option.some(`a value between ${min} and ${max}`),
+      Refused: () => Option.none<string>(),
+    }),
+  )
+  if (Option.isSome(description)) out.push(description.value)
+  else if (check._tag === 'FilterGroup') {
+    for (const inner of check.checks) collectChecks(inner, out)
   }
 }
 
@@ -81,7 +31,7 @@ const describeAst = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST> = new 
       : undefined
   if (checks !== undefined) {
     const parts: Array<string> = []
-    for (const check of checks) collectChecks(check, ast, parts)
+    for (const check of checks) collectChecks(check, parts)
     if (parts.length > 0) return parts.join(', ')
   }
   if (SchemaAST.isNumber(ast)) return 'a number'
