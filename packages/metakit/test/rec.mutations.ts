@@ -65,11 +65,8 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: `    name =>
-      Object.hasOwn(changes, name)
-        ? Option.some(toNode(changes[name] as ExprInput<never, unknown>))
-        : Option.fromUndefinedOr(info.fields.get(name)),`,
-        replace: '    name => Option.fromUndefinedOr(info.fields.get(name)),',
+        find: 'Object.hasOwn(changes, name)',
+        replace: 'false',
       },
     ],
     tests,
@@ -79,10 +76,9 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: `  const extra = Object.keys(changes).find(name => !declared.has(name))
-  if (extra !== undefined) {
-    throw new Error(\`[metakit] Rec.with: "\${extra}" is not a field of this record\`)
-  }`,
+        find: `if (extra !== undefined) {
+      throw new Error(\`[metakit] Rec.with: "\${extra}" is not a field of this record\`)
+    }`,
         replace: '',
       },
     ],
@@ -130,14 +126,12 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: `    name =>
-      right.fields.has(name)
-        ? Option.some(right.fields.get(name)!)
-        : Option.fromUndefinedOr(left.fields.get(name)),`,
-        replace: `    name =>
-      left.fields.has(name)
-        ? Option.some(left.fields.get(name)!)
-        : Option.fromUndefinedOr(right.fields.get(name)),`,
+        find: `right.fields.has(name)
+          ? Option.some(right.fields.get(name)!)
+          : Option.fromUndefinedOr(left.fields.get(name)),`,
+        replace: `left.fields.has(name)
+          ? Option.some(left.fields.get(name)!)
+          : Option.fromUndefinedOr(right.fields.get(name)),`,
       },
     ],
     tests,
@@ -147,11 +141,11 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: `        onSome: rightCond =>
-          Option.some(
-            Bool.and(wrap<unknown, boolean>(leftCond), wrap<unknown, boolean>(rightCond)).node,
-          ),`,
-        replace: '        onSome: () => Option.some(leftCond),',
+        find: `onSome: rightCond =>
+            Option.some(
+              Bool.and(wrap<unknown, boolean>(leftCond), wrap<unknown, boolean>(rightCond)).node,
+            ),`,
+        replace: 'onSome: () => Option.some(leftCond),',
       },
     ],
     tests,

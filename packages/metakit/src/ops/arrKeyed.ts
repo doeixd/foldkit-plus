@@ -210,7 +210,7 @@ export const byKey: {
     list: L,
     keyValue: V,
   ): Expr<EnvOfInput<L> & EnvOfInput<V>, ElementOf<L> | null>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   (list: NullableItems, keyValue: ExprInput<never, unknown>): Expr<unknown, unknown> => {
     const source = toNode(list)

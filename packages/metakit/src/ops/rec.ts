@@ -303,24 +303,27 @@ const with_: {
     record: Expr<Env, R>,
     changes: C & ExactKeys<C, WithFields<NonNullable<R>>>,
   ): Expr<Env & EnvOfValues<C[keyof C]>, R>
-} = Function.dual(2, (record: Expr<never, object | null>, changes: Record<string, unknown>) => {
-  const info = inspectRecord(record, 'Rec.with')
-  const declared = declaredNames(info.ast)
-  const extra = Object.keys(changes).find(name => !declared.has(name))
-  if (extra !== undefined) {
-    throw new Error(`[metakit] Rec.with: "${extra}" is not a field of this record`)
-  }
-  const node = buildRecNode(
-    info.ast,
-    name =>
-      Object.hasOwn(changes, name)
-        ? Option.some(toNode(changes[name] as ExprInput<never, unknown>))
-        : Option.fromUndefinedOr(info.fields.get(name)),
-    info.presentCond,
-    'Rec.with',
-  )
-  return withRecordSchema(wrap(node), info.struct)
-})
+} = /* @__PURE__ */ Function.dual(
+  2,
+  (record: Expr<never, object | null>, changes: Record<string, unknown>) => {
+    const info = inspectRecord(record, 'Rec.with')
+    const declared = declaredNames(info.ast)
+    const extra = Object.keys(changes).find(name => !declared.has(name))
+    if (extra !== undefined) {
+      throw new Error(`[metakit] Rec.with: "${extra}" is not a field of this record`)
+    }
+    const node = buildRecNode(
+      info.ast,
+      name =>
+        Object.hasOwn(changes, name)
+          ? Option.some(toNode(changes[name] as ExprInput<never, unknown>))
+          : Option.fromUndefinedOr(info.fields.get(name)),
+      info.presentCond,
+      'Rec.with',
+    )
+    return withRecordSchema(wrap(node), info.struct)
+  },
+)
 
 export { with_ as with }
 
@@ -369,13 +372,15 @@ export const pick: {
     Env,
     Pick<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
   >
-} = Function.dual(2, (record: Expr<never, object | null>, select: (record: never) => unknown) =>
-  projectRecord(
-    record,
-    select,
-    (struct, names) => struct.mapFields(Struct.pick(names as ReadonlyArray<never>)),
-    'Rec.pick',
-  ),
+} = /* @__PURE__ */ Function.dual(
+  2,
+  (record: Expr<never, object | null>, select: (record: never) => unknown) =>
+    projectRecord(
+      record,
+      select,
+      (struct, names) => struct.mapFields(Struct.pick(names as ReadonlyArray<never>)),
+      'Rec.pick',
+    ),
 )
 
 /** Drop selected fields from a record (`Schema.mapFields(Struct.omit(...))`). */
@@ -395,13 +400,15 @@ export const omit: {
     Env,
     Omit<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
   >
-} = Function.dual(2, (record: Expr<never, object | null>, select: (record: never) => unknown) =>
-  projectRecord(
-    record,
-    select,
-    (struct, names) => struct.mapFields(Struct.omit(names as ReadonlyArray<never>)),
-    'Rec.omit',
-  ),
+} = /* @__PURE__ */ Function.dual(
+  2,
+  (record: Expr<never, object | null>, select: (record: never) => unknown) =>
+    projectRecord(
+      record,
+      select,
+      (struct, names) => struct.mapFields(Struct.omit(names as ReadonlyArray<never>)),
+      'Rec.omit',
+    ),
 )
 
 /** Combine two records with the right record's fields winning (`Schema.mapFields(Struct.assign(...))`). */
@@ -418,33 +425,36 @@ export const merge: {
     self: Expr<EnvA, A>,
     other: Expr<EnvB, B>,
   ): Expr<EnvA & EnvB, Merged<NonNullable<A>, NonNullable<B>> | (null extends A | B ? null : never)>
-} = Function.dual(2, (self: Expr<never, object | null>, other: Expr<never, object | null>) => {
-  const left = inspectRecord(self, 'Rec.merge')
-  const right = inspectRecord(other, 'Rec.merge')
-  const mergedSchema = left.struct.mapFields(Struct.assign(right.struct.fields))
-  const mergedAst = Option.getOrThrowWith(
-    structAstOf(mergedSchema.ast),
-    () => new Error('[metakit] Rec.merge: derived Schema is not a struct'),
-  )
-  const presentCond: Option.Option<Node.Node> = Option.match(left.presentCond, {
-    onNone: () => right.presentCond,
-    onSome: leftCond =>
-      Option.match(right.presentCond, {
-        onNone: () => Option.some(leftCond),
-        onSome: rightCond =>
-          Option.some(
-            Bool.and(wrap<unknown, boolean>(leftCond), wrap<unknown, boolean>(rightCond)).node,
-          ),
-      }),
-  })
-  const node = buildRecNode(
-    mergedAst,
-    name =>
-      right.fields.has(name)
-        ? Option.some(right.fields.get(name)!)
-        : Option.fromUndefinedOr(left.fields.get(name)),
-    presentCond,
-    'Rec.merge',
-  )
-  return withRecordSchema(wrap(node), mergedSchema)
-})
+} = /* @__PURE__ */ Function.dual(
+  2,
+  (self: Expr<never, object | null>, other: Expr<never, object | null>) => {
+    const left = inspectRecord(self, 'Rec.merge')
+    const right = inspectRecord(other, 'Rec.merge')
+    const mergedSchema = left.struct.mapFields(Struct.assign(right.struct.fields))
+    const mergedAst = Option.getOrThrowWith(
+      structAstOf(mergedSchema.ast),
+      () => new Error('[metakit] Rec.merge: derived Schema is not a struct'),
+    )
+    const presentCond: Option.Option<Node.Node> = Option.match(left.presentCond, {
+      onNone: () => right.presentCond,
+      onSome: leftCond =>
+        Option.match(right.presentCond, {
+          onNone: () => Option.some(leftCond),
+          onSome: rightCond =>
+            Option.some(
+              Bool.and(wrap<unknown, boolean>(leftCond), wrap<unknown, boolean>(rightCond)).node,
+            ),
+        }),
+    })
+    const node = buildRecNode(
+      mergedAst,
+      name =>
+        right.fields.has(name)
+          ? Option.some(right.fields.get(name)!)
+          : Option.fromUndefinedOr(left.fields.get(name)),
+      presentCond,
+      'Rec.merge',
+    )
+    return withRecordSchema(wrap(node), mergedSchema)
+  },
+)

@@ -203,7 +203,7 @@ export const any: {
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
   ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
@@ -221,7 +221,7 @@ export const every: {
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
   ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
@@ -241,7 +241,7 @@ export const count: {
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
   ): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L>>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   isDataFirst,
   (list: NullableItems, test?: (each: Each<unknown>) => unknown): Expr<unknown, unknown> =>
     test === undefined ? call(countOp, [list]) : wrap(fold(countFold)(list, { test })),
@@ -364,7 +364,7 @@ export const reduce: {
     EnvOfInput<L> & EnvOfInput<V> & EnvOfInput<T>,
     Schema.Schema.Type<O['descriptor']['result']> | NullOf<L>
   >
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   isDataFirst,
   <
     L extends NullableItems,
@@ -432,7 +432,7 @@ export const find: {
     EnvOfInput<L> & EnvOfInput<R> & EnvOfInput<V>,
     Exclude<V extends ExprInput<never, infer A> ? A : never, null> | null
   >
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   isDataFirst,
   (
     list: NullableItems,
@@ -452,7 +452,7 @@ export const keep: {
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
   ): Expr<EnvOfInput<L> & EnvOfInput<R>, ReadonlyArray<ElementOf<L>> | NullOf<L>>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
@@ -477,7 +477,7 @@ export const has: {
     items: L,
     value: V,
   ): Expr<EnvOfInput<L> & EnvOfInput<V>, boolean | NullOf<L> | NullOf<V>>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   <L extends NullableItems, V extends ExprInput<never, number | string | boolean | null>>(
     items: L,
