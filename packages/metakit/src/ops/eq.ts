@@ -146,3 +146,4 @@ export const inSet = <X extends ExprInput<never, unknown>>(
 ): Expr<EnvOfInput<X>, boolean> => call(inOp, [value, candidates])
 
 export { inSet as in, inSet as oneOf }
+export { equivalence } from './traits.js'

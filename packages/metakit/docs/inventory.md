@@ -68,6 +68,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/table.ts` | kernel |
 | `ops/textChecks.ts` | kernel |
 | `ops/time.ts` | kernel |
+| `ops/traits.ts` | kernel |
 | `ops/ways.ts` | kernel |
 | `path.ts` | kernel |
 | `plain.ts` | kernel |
