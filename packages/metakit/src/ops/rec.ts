@@ -45,11 +45,10 @@ type AnyFieldOf<E> = Path.Fields<E>[keyof Path.Fields<E>]
 
 /** Fields accepted by `Rec.make`: an `ExprInput` per field, omitting `_tag` when it is a single literal. */
 export type MakeFields<M> = {
-  readonly [K in keyof M as K extends '_tag'
-    ? string extends M[K]
-      ? K
-      : never
-    : K]: ExprInput<never, Path.Read<M[K]>>
+  readonly [K in keyof M as K extends '_tag' ? (string extends M[K] ? K : never) : K]: ExprInput<
+    never,
+    Path.Read<M[K]>
+  >
 }
 
 /** Partial field updates accepted by `Rec.with`. */
@@ -158,7 +157,9 @@ const mayBeAbsent = (ast: SchemaAST.AST): boolean =>
   (SchemaAST.isUnion(ast) && ast.types.some(mayBeAbsent))
 
 const declaredNames = (ast: SchemaAST.Objects): ReadonlySet<string> =>
-  new Set(ast.propertySignatures.flatMap(prop => (typeof prop.name === 'string' ? [prop.name] : [])))
+  new Set(
+    ast.propertySignatures.flatMap(prop => (typeof prop.name === 'string' ? [prop.name] : [])),
+  )
 
 const literalOf = (ast: SchemaAST.AST): Option.Option<unknown> =>
   SchemaAST.isLiteral(ast) && !SchemaAST.isOptional(ast) ? Option.some(ast.literal) : Option.none()
@@ -357,11 +358,17 @@ export const pick: {
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
   ): (
     record: Expr<Env, R>,
-  ) => Expr<Env, Pick<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)>
+  ) => Expr<
+    Env,
+    Pick<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
+  >
   <Env, R extends object | null, F extends AnyFieldOf<NonNullable<R>>>(
     record: Expr<Env, R>,
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
-  ): Expr<Env, Pick<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)>
+  ): Expr<
+    Env,
+    Pick<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
+  >
 } = Function.dual(2, (record: Expr<never, object | null>, select: (record: never) => unknown) =>
   projectRecord(
     record,
@@ -377,11 +384,17 @@ export const omit: {
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
   ): (
     record: Expr<Env, R>,
-  ) => Expr<Env, Omit<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)>
+  ) => Expr<
+    Env,
+    Omit<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
+  >
   <Env, R extends object | null, F extends AnyFieldOf<NonNullable<R>>>(
     record: Expr<Env, R>,
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
-  ): Expr<Env, Omit<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)>
+  ): Expr<
+    Env,
+    Omit<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
+  >
 } = Function.dual(2, (record: Expr<never, object | null>, select: (record: never) => unknown) =>
   projectRecord(
     record,
@@ -404,10 +417,7 @@ export const merge: {
   <EnvA, A extends object | null, EnvB, B extends object | null>(
     self: Expr<EnvA, A>,
     other: Expr<EnvB, B>,
-  ): Expr<
-    EnvA & EnvB,
-    Merged<NonNullable<A>, NonNullable<B>> | (null extends A | B ? null : never)
-  >
+  ): Expr<EnvA & EnvB, Merged<NonNullable<A>, NonNullable<B>> | (null extends A | B ? null : never)>
 } = Function.dual(2, (self: Expr<never, object | null>, other: Expr<never, object | null>) => {
   const left = inspectRecord(self, 'Rec.merge')
   const right = inspectRecord(other, 'Rec.merge')

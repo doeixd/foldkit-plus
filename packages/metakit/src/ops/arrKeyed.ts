@@ -9,13 +9,7 @@ import { declaredFieldOf } from '../fieldSelector.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import {
-  toNode,
-  wrap,
-  type EnvOfInput,
-  type ExprInput,
-  type ValueOfInput,
-} from './core.js'
+import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
 import { structAstOf, structFromAst, withRecordSchema } from './recSchema.js'
@@ -154,10 +148,7 @@ const rejectOpaque = (node: Node.Node): void =>
  * records the declared key on the Schema AST so `Arr.byKey` and keyed writes
  * read it without repeating the selector.
  */
-export const uniqueBy = <
-  S extends Schema.Top,
-  K extends keyof S['Type'] & string,
->(
+export const uniqueBy = <S extends Schema.Top, K extends keyof S['Type'] & string>(
   elementSchema: S,
   keySelector: Path.Selector<S['Type'], K>,
 ): KeyedArraySchema<S, K> => {

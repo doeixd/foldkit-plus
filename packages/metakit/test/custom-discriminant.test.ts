@@ -173,14 +173,10 @@ describe('custom discriminant unions (kind)', () => {
     ).state
     expect(started).toEqual({ base: 9, status: { kind: 'active', count: 9 } })
 
-    const bumped = Result.getOrThrow(
-      machine.dispatch(started, { _tag: 'Bump', input: {} }),
-    ).state
+    const bumped = Result.getOrThrow(machine.dispatch(started, { _tag: 'Bump', input: {} })).state
     expect(bumped).toEqual({ base: 9, status: { kind: 'active', count: 10 } })
 
-    const finished = Result.getOrThrow(
-      machine.dispatch(bumped, { _tag: 'Bump', input: {} }),
-    ).state
+    const finished = Result.getOrThrow(machine.dispatch(bumped, { _tag: 'Bump', input: {} })).state
     expect(finished).toEqual({ base: 9, status: { kind: 'idle' } })
 
     const Bounded = State.pipe(

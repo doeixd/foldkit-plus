@@ -342,7 +342,10 @@ describe('Inspect.toJsonSchema', () => {
     }).pipe(
       Expr.refine($ =>
         Bool.and(
-          Bool.and(Money.gt($.amount, Money.minor(Usd, 0)), Money.lte($.amount, Money.minor(Usd, 100_000))),
+          Bool.and(
+            Money.gt($.amount, Money.minor(Usd, 0)),
+            Money.lte($.amount, Money.minor(Usd, 100_000)),
+          ),
           Ord.lte($.loose, 1e20),
         ),
       ),

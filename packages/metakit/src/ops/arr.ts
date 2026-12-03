@@ -198,9 +198,7 @@ type InferredNull<N> = undefined extends N ? never : N
 export const any: {
   <E, R extends ExprInput<never, boolean | null>, Env, N extends null | undefined = never>(
     test: (each: Each<E>) => R,
-  ): (
-    list: Expr<Env, ReadonlyArray<E> | N>,
-  ) => Expr<Env & EnvOfInput<R>, boolean | InferredNull<N>>
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EnvOfInput<R>, boolean | InferredNull<N>>
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
@@ -218,9 +216,7 @@ export const any: {
 export const every: {
   <E, R extends ExprInput<never, boolean | null>, Env, N extends null | undefined = never>(
     test: (each: Each<E>) => R,
-  ): (
-    list: Expr<Env, ReadonlyArray<E> | N>,
-  ) => Expr<Env & EnvOfInput<R>, boolean | InferredNull<N>>
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EnvOfInput<R>, boolean | InferredNull<N>>
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
@@ -239,9 +235,7 @@ export const count: {
   (): <A extends NullableItems>(items: A) => Expr<EnvOfInput<A>, number | NullOf<A>>
   <E, R extends ExprInput<never, boolean | null>, Env, N extends null | undefined = never>(
     test: (each: Each<E>) => R,
-  ): (
-    list: Expr<Env, ReadonlyArray<E> | N>,
-  ) => Expr<Env & EnvOfInput<R>, number | InferredNull<N>>
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EnvOfInput<R>, number | InferredNull<N>>
   <A extends NullableItems>(items: A): Expr<EnvOfInput<A>, number | NullOf<A>>
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
@@ -413,12 +407,7 @@ export const find: {
   <E, R extends ExprInput<never, boolean | null>, Env>(
     test: (each: Each<E>) => R,
   ): (list: Expr<Env, ReadonlyArray<E> | null>) => Expr<Env & EnvOfInput<R>, E | null>
-  <
-    E,
-    R extends ExprInput<never, boolean | null>,
-    V extends ExprInput<never, unknown>,
-    Env,
-  >(
+  <E, R extends ExprInput<never, boolean | null>, V extends ExprInput<never, unknown>, Env>(
     test: (each: Each<E>) => R,
     value: (each: Each<E>) => V,
   ): (
@@ -484,19 +473,13 @@ export const has: {
   ): <L extends NullableItems>(
     items: L,
   ) => Expr<EnvOfInput<L> & EnvOfInput<V>, boolean | NullOf<L> | NullOf<V>>
-  <
-    L extends NullableItems,
-    V extends ExprInput<never, number | string | boolean | null>,
-  >(
+  <L extends NullableItems, V extends ExprInput<never, number | string | boolean | null>>(
     items: L,
     value: V,
   ): Expr<EnvOfInput<L> & EnvOfInput<V>, boolean | NullOf<L> | NullOf<V>>
 } = Function.dual(
   2,
-  <
-    L extends NullableItems,
-    V extends ExprInput<never, number | string | boolean | null>,
-  >(
+  <L extends NullableItems, V extends ExprInput<never, number | string | boolean | null>>(
     items: L,
     value: V,
   ): Expr<EnvOfInput<L> & EnvOfInput<V>, boolean | NullOf<L> | NullOf<V>> =>

@@ -105,22 +105,13 @@ describe('discriminantOf / discriminantOfSchema', () => {
     expect(Option.isNone(discriminantOf(cyclicAst))).toBe(true)
 
     const cyclicMember: SchemaAST.AST = new SchemaAST.Suspend(() => cyclicMember)
-    const unionWithCycle = new SchemaAST.Union([
-      Schema.TaggedStruct('A', {}).ast,
-      cyclicMember,
-    ])
+    const unionWithCycle = new SchemaAST.Union([Schema.TaggedStruct('A', {}).ast, cyclicMember])
     expect(Option.isNone(discriminantOf(unionWithCycle))).toBe(true)
   })
 
   it.each([
-    [
-      'non-union struct',
-      Schema.TaggedStruct('Only', { x: Schema.Int }),
-    ],
-    [
-      'empty union',
-      Schema.make(new SchemaAST.Union([])),
-    ],
+    ['non-union struct', Schema.TaggedStruct('Only', { x: Schema.Int })],
+    ['empty union', Schema.make(new SchemaAST.Union([]))],
     [
       'single-member union',
       Schema.make(new SchemaAST.Union([Schema.TaggedStruct('Only', {}).ast])),
@@ -169,10 +160,7 @@ describe('discriminantOf / discriminantOfSchema', () => {
     ],
     [
       'union with non-struct member',
-      Schema.Union([
-        Schema.TaggedStruct('A', { x: Schema.Int }),
-        Schema.String,
-      ]),
+      Schema.Union([Schema.TaggedStruct('A', { x: Schema.Int }), Schema.String]),
     ],
     [
       'union with struct having an index signature',

@@ -76,7 +76,9 @@ const phasesOf = (
   }
   return {
     discriminant: Option.some(union.value.discriminant),
-    phases: union.value.variants.map(({ tag, ast: memberAst }) => [tag, Option.some(memberAst)] as const),
+    phases: union.value.variants.map(
+      ({ tag, ast: memberAst }) => [tag, Option.some(memberAst)] as const,
+    ),
   }
 }
 

@@ -49,9 +49,7 @@ expectTypeOf(Opt.getOrElse($.nullableNum, $.threshold)).toEqualTypeOf<
 expectTypeOf($.nullableNum.pipe(Opt.getOrElse($.threshold))).toEqualTypeOf<
   Expr.Expr<State, number | null>
 >()
-expectTypeOf(Opt.getOrElse($.status, 'open')).toEqualTypeOf<
-  Expr.Expr<State, 'open' | 'closed'>
->()
+expectTypeOf(Opt.getOrElse($.status, 'open')).toEqualTypeOf<Expr.Expr<State, 'open' | 'closed'>>()
 expectTypeOf($.status.pipe(Opt.getOrElse('open'))).toEqualTypeOf<
   Expr.Expr<State, 'open' | 'closed'>
 >()

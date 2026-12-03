@@ -44,7 +44,8 @@ export default [
       {
         file: '../src/ops/for.ts',
         find: '    for (let value = source.start, index = 0; value <= source.end; value++, index++) {',
-        replace: '    for (let value = source.start, index = 0; value < source.end; value++, index++) {',
+        replace:
+          '    for (let value = source.start, index = 0; value < source.end; value++, index++) {',
       },
     ],
     tests,
@@ -109,8 +110,8 @@ export default [
     edits: [
       {
         file: '../src/ops/for.ts',
-        find: 'nodes => balanced(Bool.andOp, true, nodes),',
-        replace: 'nodes => balanced(Bool.andOp, false, nodes),',
+        find: 'balanced(Bool.andOp, true, nodes)',
+        replace: 'balanced(Bool.andOp, false, nodes)',
       },
     ],
     tests,
@@ -120,8 +121,8 @@ export default [
     edits: [
       {
         file: '../src/ops/for.ts',
-        find: 'nodes => balanced(Bool.orOp, false, nodes),',
-        replace: 'nodes => balanced(Bool.orOp, true, nodes),',
+        find: 'balanced(Bool.orOp, false, nodes)',
+        replace: 'balanced(Bool.orOp, true, nodes)',
       },
     ],
     tests,
@@ -131,8 +132,8 @@ export default [
     edits: [
       {
         file: '../src/ops/for.ts',
-        find: '              then: Node.Lit({ value: 1 }),\n              otherwise: Node.Lit({ value: 0 }),',
-        replace: '              then: Node.Lit({ value: 0 }),\n              otherwise: Node.Lit({ value: 1 }),',
+        find: 'then: Node.Lit({ value: 1 }),\n            otherwise: Node.Lit({ value: 0 }),',
+        replace: 'then: Node.Lit({ value: 0 }),\n            otherwise: Node.Lit({ value: 1 }),',
       },
     ],
     tests,
@@ -142,8 +143,8 @@ export default [
     edits: [
       {
         file: '../src/ops/for.ts',
-        find: 'nodes => balanced(Num.addOp, 0, nodes),',
-        replace: 'nodes => balanced(Num.addOp, 1, nodes),',
+        find: 'balanced(Num.addOp, 0, nodes)',
+        replace: 'balanced(Num.addOp, 1, nodes)',
       },
     ],
     tests,
@@ -153,8 +154,8 @@ export default [
     edits: [
       {
         file: '../src/ops/for.ts',
-        find: 'nodes => balanced(Null.coalesceOp, null, nodes),',
-        replace: 'nodes => balanced(Null.coalesceOp, null, [...nodes].reverse()),',
+        find: 'balanced(Null.coalesceOp, null, nodes)',
+        replace: 'balanced(Null.coalesceOp, null, [...nodes].reverse())',
       },
     ],
     tests,

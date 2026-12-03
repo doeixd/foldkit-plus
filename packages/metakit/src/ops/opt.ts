@@ -8,13 +8,7 @@ import { Function } from 'effect'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import * as Bool from './bool.js'
-import {
-  toNode,
-  wrap,
-  type EnvOfInput,
-  type ExprInput,
-  type ValueOfInput,
-} from './core.js'
+import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { coalesce, isNull } from './null.js'
 
 export { coalesceOp, isNullOp } from './null.js'
@@ -52,10 +46,10 @@ export const getOrElse: {
     value: I,
     fallback: B,
   ): Expr<EnvOfInput<I> & EnvOfInput<B>, NonNullable<ValueOfInput<I>> | ValueOfInput<B>> =>
-    coalesce(value, fallback as ExprInput<never, NoInfer<Exclude<ValueOfInput<I>, null>> | null>) as Expr<
-      EnvOfInput<I> & EnvOfInput<B>,
-      NonNullable<ValueOfInput<I>> | ValueOfInput<B>
-    >,
+    coalesce(
+      value,
+      fallback as ExprInput<never, NoInfer<Exclude<ValueOfInput<I>, null>> | null>,
+    ) as Expr<EnvOfInput<I> & EnvOfInput<B>, NonNullable<ValueOfInput<I>> | ValueOfInput<B>>,
 )
 
 /** Apply `f` to `value` when present; otherwise `null`. `f` receives a non-null `Expr`. */

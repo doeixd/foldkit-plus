@@ -101,9 +101,7 @@ describe('null written onto an optional key', () => {
       state: State,
       input: Schema.Struct({}),
       when: ({ state }) =>
-        ({ absent: Opt.isNone(state.o), held: Bool.not(Opt.isNone(state.o)), either: true })[
-          when
-        ],
+        ({ absent: Opt.isNone(state.o), held: Bool.not(Opt.isNone(state.o)), either: true })[when],
       apply: ({ state }) => [Transition.set(state.o, null)],
     })
 

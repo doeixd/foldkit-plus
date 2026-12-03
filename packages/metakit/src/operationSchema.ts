@@ -202,8 +202,7 @@ const admittedField = (
   if (scalarOnly(ast) || recordAst(ast, seen)) return true
   if (SchemaAST.isArrays(ast)) {
     return (
-      ast.elements.every(e => admittedField(e, next)) &&
-      ast.rest.every(r => admittedField(r, next))
+      ast.elements.every(e => admittedField(e, next)) && ast.rest.every(r => admittedField(r, next))
     )
   }
   return false
@@ -225,10 +224,7 @@ const admittedStruct = (
   )
 }
 
-const recordAst = (
-  ast: SchemaAST.AST,
-  seen: ReadonlySet<SchemaAST.AST> = new Set(),
-): boolean => {
+const recordAst = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST> = new Set()): boolean => {
   if (SchemaAST.isObjects(ast)) return admittedStruct(ast, seen)
   if (SchemaAST.isUnion(ast)) {
     if (seen.has(ast)) return false

@@ -7,7 +7,10 @@ import { Decimal, Domain, Money } from '@doeixd/metakit/domain'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 
-const expectEncodeFail = (schema: Schema.Codec<BigDecimal.BigDecimal, number>, bd: BigDecimal.BigDecimal) => {
+const expectEncodeFail = (
+  schema: Schema.Codec<BigDecimal.BigDecimal, number>,
+  bd: BigDecimal.BigDecimal,
+) => {
   expect(() => Schema.encodeSync(schema)(bd)).toThrow()
 }
 
@@ -108,8 +111,14 @@ describe('Decimal.fromBigDecimal and Money.fromBigDecimal', () => {
   it('has identical Artifact.schemaInterface on Schema.toEncoded as Money.make and Decimal.make', async () => {
     const pairs: ReadonlyArray<readonly [Schema.Top, Schema.Top]> = [
       [Schema.toEncoded(Money.fromBigDecimal('USD')), Money.make('USD')],
-      [Schema.toEncoded(Money.fromBigDecimal('JPY', { scale: 0 })), Money.make('JPY', { scale: 0 })],
-      [Schema.toEncoded(Money.fromBigDecimal('KWD', { scale: 3 })), Money.make('KWD', { scale: 3 })],
+      [
+        Schema.toEncoded(Money.fromBigDecimal('JPY', { scale: 0 })),
+        Money.make('JPY', { scale: 0 }),
+      ],
+      [
+        Schema.toEncoded(Money.fromBigDecimal('KWD', { scale: 3 })),
+        Money.make('KWD', { scale: 3 }),
+      ],
       [Schema.toEncoded(Decimal.fromBigDecimal()), Decimal.make()],
       [Schema.toEncoded(Decimal.fromBigDecimal({ scale: 4 })), Decimal.make({ scale: 4 })],
     ]
@@ -133,9 +142,7 @@ describe('Decimal.fromBigDecimal and Money.fromBigDecimal', () => {
     expect(Domain.domainOf(Schema.toEncoded(Dec2))).toEqual(
       Option.some({ kind: 'decimal', scale: 2 }),
     )
-    expect(Domain.domainOf(Usd)).toEqual(
-      Option.some({ kind: 'money', currency: 'USD', scale: 2 }),
-    )
+    expect(Domain.domainOf(Usd)).toEqual(Option.some({ kind: 'money', currency: 'USD', scale: 2 }))
     expect(Domain.domainOf(Schema.toEncoded(Usd))).toEqual(
       Option.some({ kind: 'money', currency: 'USD', scale: 2 }),
     )

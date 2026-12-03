@@ -131,7 +131,9 @@ describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted 
     for (const dialect of ['sqlite', 'postgres'] as const) {
       const check = Result.getOrThrow(Sql.toCheckExact(Unlowered, { dialect }))
       expect(check.sql).toBe('CHECK (TRUE)')
-      expect(check.omitted.map(item => ({ at: item.at, id: Option.getOrUndefined(item.id) }))).toEqual([
+      expect(
+        check.omitted.map(item => ({ at: item.at, id: Option.getOrUndefined(item.id) })),
+      ).toEqual([
         { at: ['slug'], id: 'effect/schema/isPattern' },
         { at: ['label'], id: 'effect/schema/isMaxLength' },
       ])

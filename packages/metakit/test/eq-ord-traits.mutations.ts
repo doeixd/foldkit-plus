@@ -11,7 +11,8 @@ export default [
       {
         file: '../src/ops/traits.ts',
         find: '  const left = Node.textIdentity(a === undefined ? null : a)\n  const right = Node.textIdentity(b === undefined ? null : b)',
-        replace: '  const left = a === undefined ? null : a\n  const right = b === undefined ? null : b',
+        replace:
+          '  const left = a === undefined ? null : a\n  const right = b === undefined ? null : b',
       },
     ],
     tests,
@@ -88,7 +89,8 @@ export default [
       {
         file: '../src/ops/traits.ts',
         find: "    if (!isFiniteNumber(ast)) {\n      throw new Error(\n        '[metakit] Eq.equivalence: number schema admits NaN or non-finite values; use Schema.Finite or Schema.Int.',",
-        replace: "    if (false && !isFiniteNumber(ast)) {\n      throw new Error(\n        '[metakit] Eq.equivalence: number schema admits NaN or non-finite values; use Schema.Finite or Schema.Int.',",
+        replace:
+          "    if (false && !isFiniteNumber(ast)) {\n      throw new Error(\n        '[metakit] Eq.equivalence: number schema admits NaN or non-finite values; use Schema.Finite or Schema.Int.',",
       },
     ],
     tests,
@@ -99,7 +101,8 @@ export default [
       {
         file: '../src/ops/traits.ts',
         find: "    if (!isText(ast)) {\n      throw new Error(\n        '[metakit] Eq.equivalence: string schema admits text holding a NUL character; use Text.schema.',",
-        replace: "    if (false && !isText(ast)) {\n      throw new Error(\n        '[metakit] Eq.equivalence: string schema admits text holding a NUL character; use Text.schema.',",
+        replace:
+          "    if (false && !isText(ast)) {\n      throw new Error(\n        '[metakit] Eq.equivalence: string schema admits text holding a NUL character; use Text.schema.',",
       },
     ],
     tests,
@@ -110,7 +113,8 @@ export default [
       {
         file: '../src/ops/traits.ts',
         find: "      if (literal.includes('\\u0000')) {\n        throw new Error(\n          '[metakit] Eq.equivalence: string literal holds a NUL character, which Eq.is refuses.',",
-        replace: "      if (false && literal.includes('\\u0000')) {\n        throw new Error(\n          '[metakit] Eq.equivalence: string literal holds a NUL character, which Eq.is refuses.',",
+        replace:
+          "      if (false && literal.includes('\\u0000')) {\n        throw new Error(\n          '[metakit] Eq.equivalence: string literal holds a NUL character, which Eq.is refuses.',",
       },
     ],
     tests,
@@ -154,7 +158,8 @@ export default [
       {
         file: '../src/ops/traits.ts',
         find: "    if (!isFiniteNumber(ast)) {\n      throw new Error(\n        '[metakit] Ord.order: number schema admits NaN or non-finite values; use Schema.Finite or Schema.Int.',",
-        replace: "    if (false && !isFiniteNumber(ast)) {\n      throw new Error(\n        '[metakit] Ord.order: number schema admits NaN or non-finite values; use Schema.Finite or Schema.Int.',",
+        replace:
+          "    if (false && !isFiniteNumber(ast)) {\n      throw new Error(\n        '[metakit] Ord.order: number schema admits NaN or non-finite values; use Schema.Finite or Schema.Int.',",
       },
     ],
     tests,
@@ -165,7 +170,8 @@ export default [
       {
         file: '../src/ops/traits.ts',
         find: "    if (!isText(ast)) {\n      throw new Error(\n        '[metakit] Ord.order: string schema admits text holding a NUL character; use Text.schema.',",
-        replace: "    if (false && !isText(ast)) {\n      throw new Error(\n        '[metakit] Ord.order: string schema admits text holding a NUL character; use Text.schema.',",
+        replace:
+          "    if (false && !isText(ast)) {\n      throw new Error(\n        '[metakit] Ord.order: string schema admits text holding a NUL character; use Text.schema.',",
       },
     ],
     tests,

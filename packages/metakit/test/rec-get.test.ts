@@ -94,41 +94,112 @@ describe('Rec.get concrete evaluation', () => {
     expect(Result.getOrThrow(Expr.evalResult(optInner.pipe(Rec.get(p => p.row)), sample))).toBe(13)
 
     // Unknown field on propagated nested struct is rejected at definition time.
-    expect(() =>
-      inner.pipe(Rec.get(((p: Record<string, never>) => p['nope']) as never)),
-    ).toThrow(/has no field "nope"/)
+    expect(() => inner.pipe(Rec.get(((p: Record<string, never>) => p['nope']) as never))).toThrow(
+      /has no field "nope"/,
+    )
   })
 
   it('unwraps Option fields (Some and None), NullOr, optionalKey, and normalizes -0', () => {
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get($.opt, r => r.note), sample))).toBe('hello')
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get($.opt, r => r.nullable), sample))).toBe(99)
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get($.opt, r => r.label), sample))).toBe('tagged')
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get($.opt, r => r.note),
+          sample,
+        ),
+      ),
+    ).toBe('hello')
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get($.opt, r => r.nullable),
+          sample,
+        ),
+      ),
+    ).toBe(99)
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get($.opt, r => r.label),
+          sample,
+        ),
+      ),
+    ).toBe('tagged')
 
-    const score = Result.getOrThrow(Expr.evalResult(Rec.get($.opt, r => r.score), sample))
+    const score = Result.getOrThrow(
+      Expr.evalResult(
+        Rec.get($.opt, r => r.score),
+        sample,
+      ),
+    )
     expect(Object.is(score, 0)).toBe(true)
 
     const emptyOpt: State = {
       ...sample,
       opt: { id: 2, note: Option.none(), nullable: null, score: 0 },
     }
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get($.opt, r => r.note), emptyOpt))).toBeNull()
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get($.opt, r => r.nullable), emptyOpt))).toBeNull()
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get($.opt, r => r.label), emptyOpt))).toBeNull()
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get($.opt, r => r.note),
+          emptyOpt,
+        ),
+      ),
+    ).toBeNull()
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get($.opt, r => r.nullable),
+          emptyOpt,
+        ),
+      ),
+    ).toBeNull()
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get($.opt, r => r.label),
+          emptyOpt,
+        ),
+      ),
+    ).toBeNull()
   })
 
   it('returns null when the record operand is null or Option.none()', () => {
     const nullState: State = { ...sample, maybePos: null, optPos: Option.none() }
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get($.maybePos, r => r.row), nullState))).toBeNull()
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get($.optPos, r => r.col), nullState))).toBeNull()
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get($.maybePos, r => r.row),
+          nullState,
+        ),
+      ),
+    ).toBeNull()
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get($.optPos, r => r.col),
+          nullState,
+        ),
+      ),
+    ).toBeNull()
   })
 
   it('reads fields over Rec.make and preserves refusals from sibling fields', () => {
     const built = Rec.make(Pos, { row: Num.add($.pos.row, $.step), col: 42 })
-    expect(Result.getOrThrow(Expr.evalResult(Rec.get(built, r => r.row), sample))).toBe(5)
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          Rec.get(built, r => r.row),
+          sample,
+        ),
+      ),
+    ).toBe(5)
     expect(Result.getOrThrow(Expr.evalResult(built.pipe(Rec.get(r => r.col)), sample))).toBe(42)
 
     const refusing = Rec.make(Pos, { row: 1, col: Num.add(Number.MAX_SAFE_INTEGER, $.step) })
-    const res = Expr.evalResult(Rec.get(refusing, r => r.row), sample)
+    const res = Expr.evalResult(
+      Rec.get(refusing, r => r.row),
+      sample,
+    )
     expect(Result.isFailure(res)).toBe(true)
   })
 
@@ -199,7 +270,10 @@ describe('Rec.get concrete evaluation', () => {
 
 describe('Rec.get readers', () => {
   it('Sql.toWhere refuses rec.get by name', () => {
-    const pred = Eq.is(Rec.get($.pos, r => r.row), 2)
+    const pred = Eq.is(
+      Rec.get($.pos, r => r.row),
+      2,
+    )
     for (const dialect of ['postgres', 'sqlite'] as const) {
       const lowered = Sql.toWhere(pred, { dialect })
       expect(Result.isFailure(lowered)).toBe(true)
@@ -224,7 +298,10 @@ describe('Rec.get readers', () => {
   })
 
   it('Artifact round-trips rec.get and safeIntK3 does not admit rec.get', async () => {
-    const expr = Eq.is(Rec.get($.pos, r => r.row), 2)
+    const expr = Eq.is(
+      Rec.get($.pos, r => r.row),
+      2,
+    )
     const decoded = await Effect.runPromise(
       Artifact.encodeExpr(expr).pipe(
         Effect.flatMap(wire =>
@@ -233,9 +310,9 @@ describe('Rec.get readers', () => {
       ),
     )
     expect(Result.getOrThrow(Expr.evalResult(decoded, sample))).toBe(true)
-    expect(Result.getOrThrow(Expr.evalResult(decoded, { ...sample, pos: { row: 9, col: 5 } }))).toBe(
-      false,
-    )
+    expect(
+      Result.getOrThrow(Expr.evalResult(decoded, { ...sample, pos: { row: 9, col: 5 } })),
+    ).toBe(false)
 
     const report = Language.readiness(expr, Language.safeIntK3)
     expect(report.supported).toBe(false)

@@ -119,7 +119,8 @@ export default [
       {
         file: '../src/ops/rec.ts',
         find: '    (struct, names) => struct.mapFields(Struct.omit(names as ReadonlyArray<never>)),',
-        replace: '    (struct, names) => struct.mapFields(Struct.pick(names as ReadonlyArray<never>)),',
+        replace:
+          '    (struct, names) => struct.mapFields(Struct.pick(names as ReadonlyArray<never>)),',
       },
     ],
     tests,

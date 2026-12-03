@@ -220,7 +220,7 @@ export default [
       {
         file: '../src/heldForms.ts',
         find: "    if (Node.holdsNul([value])) return Result.fail(Node.unportable('held.set'))",
-        replace: '    if (false) return Result.fail(Node.unportable(\'held.set\'))',
+        replace: "    if (false) return Result.fail(Node.unportable('held.set'))",
       },
     ],
     tests,

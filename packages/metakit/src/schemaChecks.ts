@@ -130,7 +130,10 @@ const measureBound = (
   }
   const bound = finiteNum(payload, key)
   if (bound === undefined) {
-    return CheckMeaning.Refused({ id, reason: `${id}: expected finite numeric "${key}" in payload` })
+    return CheckMeaning.Refused({
+      id,
+      reason: `${id}: expected finite numeric "${key}" in payload`,
+    })
   }
   return CheckMeaning.Term({
     id,
@@ -251,8 +254,12 @@ export const SCHEMA_CHECKS: Readonly<Record<string, CheckHandler>> = {
   'effect/schema/isLowercased': refused(CASE_REASON),
   'effect/schema/isCapitalized': refused(CASE_REASON),
   'effect/schema/isUncapitalized': refused(CASE_REASON),
-  'effect/schema/isStringFinite': refused('parsing finite numbers from strings has no core operator'),
-  'effect/schema/isStringBigInt': refused('parsing BigInt values from strings has no core operator'),
+  'effect/schema/isStringFinite': refused(
+    'parsing finite numbers from strings has no core operator',
+  ),
+  'effect/schema/isStringBigInt': refused(
+    'parsing BigInt values from strings has no core operator',
+  ),
   'effect/schema/isStringSymbol': refused('Symbol format validation has no core operator'),
 
   // Date bounds (refused)

@@ -397,7 +397,9 @@ describe('timeoutMs bounds the checks before the solver (#730)', () => {
       encoding: 'test',
       solve: () => {
         solverCalled = true
-        return Effect.succeed(Prove.SolverAnswer.Undecided({ reason: 'recording', obligation: Option.none() }))
+        return Effect.succeed(
+          Prove.SolverAnswer.Undecided({ reason: 'recording', obligation: Option.none() }),
+        )
       },
     })
     const started = Date.now()

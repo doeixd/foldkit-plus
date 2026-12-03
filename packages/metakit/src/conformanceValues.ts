@@ -102,10 +102,7 @@ const examplesOfAst = (ast: SchemaAST.AST): ReadonlyArray<unknown> => {
   return direct
 }
 
-const structFieldExamples = (
-  ast: SchemaAST.AST,
-  fallbackBase: unknown,
-): ReadonlyArray<unknown> => {
+const structFieldExamples = (ast: SchemaAST.AST, fallbackBase: unknown): ReadonlyArray<unknown> => {
   if (!SchemaAST.isObjects(ast)) return []
   const fieldExamples: Array<readonly [string, ReadonlyArray<unknown>]> = []
   for (const prop of ast.propertySignatures) {
@@ -130,7 +127,9 @@ const structFieldExamples = (
 }
 
 const stepIn = (bound: number, dir: 1 | -1, isInt: boolean): number =>
-  isInt ? bound + dir : bound + dir * Math.max(Number.MIN_VALUE, Math.abs(bound) * Number.EPSILON * 2)
+  isInt
+    ? bound + dir
+    : bound + dir * Math.max(Number.MIN_VALUE, Math.abs(bound) * Number.EPSILON * 2)
 
 /** Numeric boundary values read from standard check annotations on `ast`. */
 const numericCheckBounds = (ast: SchemaAST.AST): ReadonlyArray<number> => {
@@ -151,17 +150,13 @@ const numericCheckBounds = (ast: SchemaAST.AST): ReadonlyArray<number> => {
       const exMax = payload['exclusiveMaximum']
       if (typeof min === 'number') {
         bounds.push(
-          rep.id === 'effect/schema/isGreaterThan' || exMin === true
-            ? stepIn(min, 1, isInt)
-            : min,
+          rep.id === 'effect/schema/isGreaterThan' || exMin === true ? stepIn(min, 1, isInt) : min,
         )
       }
       if (typeof exMin === 'number') bounds.push(stepIn(exMin, 1, isInt))
       if (typeof max === 'number') {
         bounds.push(
-          rep.id === 'effect/schema/isLessThan' || exMax === true
-            ? stepIn(max, -1, isInt)
-            : max,
+          rep.id === 'effect/schema/isLessThan' || exMax === true ? stepIn(max, -1, isInt) : max,
         )
       }
       if (typeof exMax === 'number') bounds.push(stepIn(exMax, -1, isInt))
@@ -318,9 +313,7 @@ const generateInjections = (
       const memberBase = baseValue !== undefined && memberIs(baseValue) ? baseValue : undefined
       const memberCandidates = generateInjections(member, memberBase, depth + 1)
       for (const c of memberCandidates) {
-        out.push(
-          isMultiVariant ? { value: c.value, shapes: ['unionVariant', ...c.shapes] } : c,
-        )
+        out.push(isMultiVariant ? { value: c.value, shapes: ['unionVariant', ...c.shapes] } : c)
       }
     }
     return out
@@ -357,7 +350,8 @@ const generateInjections = (
       }
     }
     if (ast.rest.length > 0) {
-      const restBase = baseTuple.length > ast.elements.length ? baseTuple[ast.elements.length] : undefined
+      const restBase =
+        baseTuple.length > ast.elements.length ? baseTuple[ast.elements.length] : undefined
       for (const rc of generateInjections(ast.rest[0]!, restBase, depth + 1)) {
         out.push({
           value: [...baseTuple.slice(0, ast.elements.length), rc.value],

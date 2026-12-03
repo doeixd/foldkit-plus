@@ -81,8 +81,11 @@ Rec.get($.pos, r => r.nope)
 // @ts-expect-error nonexistent field in Rec.get (data-last)
 $.pos.pipe(Rec.get(r => r.nope))
 
-// @ts-expect-error nonexistent field on nested Rec.get result
-$.outer.pipe(Rec.get(o => o.pos), Rec.get(p => p.nope))
+$.outer.pipe(
+  Rec.get(o => o.pos),
+  // @ts-expect-error nonexistent field on nested Rec.get result
+  Rec.get(p => p.nope),
+)
 
 // @ts-expect-error non-object Expr passed to Rec.get
 Rec.get($.index, r => r)

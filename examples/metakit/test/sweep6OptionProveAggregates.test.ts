@@ -37,10 +37,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
     // Tier 3 Abstract should prove guarded bounds on all 3 numeric option/nullable shapes
     expect(
       Verdict.isTrue(
-        Abstract.checkInvariant(
-          Model,
-          Expr.implies(Opt.isSome($.optInt), Num.gte($.optInt, 0)),
-        ),
+        Abstract.checkInvariant(Model, Expr.implies(Opt.isSome($.optInt), Num.gte($.optInt, 0))),
       ),
     ).toBe(true)
     expect(

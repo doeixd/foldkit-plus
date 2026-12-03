@@ -23,19 +23,9 @@ import { call as callNode, type ExprInput } from './ops/core.js'
 import { coreArity } from './ops/arity.js'
 import type { Expr } from './path.js'
 
-export {
-  absenceOf,
-  type AbsenceForms,
-  type AbsenceInfo,
-  type NullWritePolicy,
-} from './absence.js'
+export { absenceOf, type AbsenceForms, type AbsenceInfo, type NullWritePolicy } from './absence.js'
 export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
-export {
-  CheckMeaning,
-  KNOWN_CHECK_IDS,
-  readCheck,
-  type CheckKind,
-} from './schemaChecks.js'
+export { CheckMeaning, KNOWN_CHECK_IDS, readCheck, type CheckKind } from './schemaChecks.js'
 export {
   discriminantOf,
   discriminantOfSchema,

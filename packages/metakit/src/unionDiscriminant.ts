@@ -25,11 +25,7 @@ type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) exten
   ? I
   : never
 
-type IsUnion<U> = [U] extends [never]
-  ? false
-  : [U] extends [UnionToIntersection<U>]
-    ? false
-    : true
+type IsUnion<U> = [U] extends [never] ? false : [U] extends [UnionToIntersection<U>] ? false : true
 
 type IsSingleStringLiteral<T> = [T] extends [string]
   ? string extends T
@@ -49,11 +45,7 @@ type IsDistinctAt<All, K extends keyof All, Each extends All = All> = Each exten
 
 type IsValidDiscriminant<U, K extends keyof U> = [IsDistinctAt<U, K>] extends [true] ? true : false
 
-type UniqueKey<K extends string> = [K] extends [never]
-  ? never
-  : IsUnion<K> extends true
-    ? never
-    : K
+type UniqueKey<K extends string> = [K] extends [never] ? never : IsUnion<K> extends true ? never : K
 
 type ValidDiscriminantKeys<U> = {
   [K in keyof U & string]: IsValidDiscriminant<U, K> extends true ? K : never
@@ -64,13 +56,14 @@ type ValidDiscriminantKeys<U> = {
  * prefers `'_tag'` when it is a required, pairwise-distinct string literal on
  * every member; otherwise returns the unique key that is, or `never`.
  */
-export type DiscriminantKey<U> = IsUnion<U> extends true
-  ? ValidDiscriminantKeys<U> extends infer Keys extends string
-    ? '_tag' extends Keys
-      ? '_tag'
-      : UniqueKey<Keys>
+export type DiscriminantKey<U> =
+  IsUnion<U> extends true
+    ? ValidDiscriminantKeys<U> extends infer Keys extends string
+      ? '_tag' extends Keys
+        ? '_tag'
+        : UniqueKey<Keys>
+      : never
     : never
-  : never
 
 const unwrapSuspend = (
   ast: SchemaAST.AST,

@@ -12,7 +12,8 @@ export default [
       {
         file: '../src/nodeOps.ts',
         find: '  if (isPlainObject(value)) {\n    if (seen.has(value)) return undefined\n',
-        replace: '  if (false && isPlainObject(value)) {\n    if (seen.has(value)) return undefined\n',
+        replace:
+          '  if (false && isPlainObject(value)) {\n    if (seen.has(value)) return undefined\n',
       },
     ],
     tests: [test],

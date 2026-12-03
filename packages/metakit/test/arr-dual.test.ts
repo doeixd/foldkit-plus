@@ -323,10 +323,31 @@ describe('Arr dual data-first vs .pipe(...) data-last', () => {
 
   it('data-first handles plain array and null literals via isDataFirst', () => {
     expect(Expr.evaluate(Arr.count([1, 2, 3]), {})).toBe(3)
-    expect(Expr.evaluate(Arr.count([1, 2, 3], n => Ord.gt(n, 1)), {})).toBe(2)
+    expect(
+      Expr.evaluate(
+        Arr.count([1, 2, 3], n => Ord.gt(n, 1)),
+        {},
+      ),
+    ).toBe(2)
     expect(Expr.evaluate(Arr.count(null), {})).toBe(null)
-    expect(Expr.evaluate(Arr.sum([1, 2, 3], n => n), {})).toBe(6)
-    expect(Expr.evaluate(Arr.find([1, 2, 3], n => Ord.gt(n, 1)), {})).toBe(2)
-    expect(Expr.evaluate(Arr.reduce([1, 2, 3], addOp, n => n), {}, { foreign })).toBe(6)
+    expect(
+      Expr.evaluate(
+        Arr.sum([1, 2, 3], n => n),
+        {},
+      ),
+    ).toBe(6)
+    expect(
+      Expr.evaluate(
+        Arr.find([1, 2, 3], n => Ord.gt(n, 1)),
+        {},
+      ),
+    ).toBe(2)
+    expect(
+      Expr.evaluate(
+        Arr.reduce([1, 2, 3], addOp, n => n),
+        {},
+        { foreign },
+      ),
+    ).toBe(6)
   })
 })

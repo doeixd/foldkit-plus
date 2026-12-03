@@ -117,14 +117,11 @@ describe('Arr.uniqueBy', () => {
   })
 
   it('throws at build time for a non-struct element schema or undeclared field', () => {
+    expect(() => Arr.uniqueBy(Schema.String as never, ((each: unknown) => each) as never)).toThrow(
+      /must be a struct/,
+    )
     expect(() =>
-      Arr.uniqueBy(Schema.String as never, ((each: unknown) => each) as never),
-    ).toThrow(/must be a struct/)
-    expect(() =>
-      Arr.uniqueBy(
-        Item,
-        ((each: unknown) => (each as { missing: unknown }).missing) as never,
-      ),
+      Arr.uniqueBy(Item, ((each: unknown) => (each as { missing: unknown }).missing) as never),
     ).toThrow(/no field "missing"/)
   })
 

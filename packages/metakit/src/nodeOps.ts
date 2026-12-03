@@ -149,9 +149,10 @@ const textIdentityInner = (
       const next = textIdentityInner(item, seen, memo)
       if (next !== item) {
         if (out === undefined) {
-          out = (
-            Object.getPrototypeOf(value) === null ? Object.create(null) : {}
-          ) as Record<string, unknown>
+          out = (Object.getPrototypeOf(value) === null ? Object.create(null) : {}) as Record<
+            string,
+            unknown
+          >
           for (const k of Object.keys(value)) {
             Object.defineProperty(out, k, {
               value: value[k],

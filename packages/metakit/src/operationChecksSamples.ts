@@ -83,9 +83,7 @@ const rangeEndsOf = (schema: Schema.Top): ReadonlyArray<number> => {
         }
         if (typeof exMin === 'number') ends.push(stepIn(exMin, 1))
         if (typeof max === 'number') {
-          ends.push(
-            rep.id === 'effect/schema/isLessThan' || exMax === true ? stepIn(max, -1) : max,
-          )
+          ends.push(rep.id === 'effect/schema/isLessThan' || exMax === true ? stepIn(max, -1) : max)
         }
         if (typeof exMax === 'number') ends.push(stepIn(exMax, -1))
       }

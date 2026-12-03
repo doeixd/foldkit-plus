@@ -88,8 +88,7 @@ const containsOption = (
   const [current, nextSeen] = unwrapSuspend(ast, seen)
   return (
     Option.isSome(optionInner(current)) ||
-    (SchemaAST.isUnion(current) &&
-      current.types.some(member => containsOption(member, nextSeen)))
+    (SchemaAST.isUnion(current) && current.types.some(member => containsOption(member, nextSeen)))
   )
 }
 

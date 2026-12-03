@@ -328,10 +328,7 @@ const structTerms: ReadonlyArray<X<unknown>> = [
   s.child,
   Expr.when(s.flag, { then: s.child, else: s.child }),
 ]
-const structBools: ReadonlyArray<X<boolean | null>> = [
-  Opt.isNone(s.child),
-  Opt.isSome(s.child),
-]
+const structBools: ReadonlyArray<X<boolean | null>> = [Opt.isNone(s.child), Opt.isSome(s.child)]
 const intTerms: ReadonlyArray<X<number | null>> = [
   ...ints.map(term => buildInt(term, columnsOf(s))),
   Expr.match(s.tag, { A: 1, a: 2 }),

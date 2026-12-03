@@ -147,52 +147,56 @@ export type ForSource =
   | Expr<never, ReadonlyArray<unknown> | null>
 
 /** Reject `Schema.Array` and `Schema.TupleWithRest` expressions at the type level. */
-type CheckSource<S> = S extends ForRange<number, number>
-  ? S
-  : S extends ForFields<never, Readonly<Record<string, unknown>>>
+type CheckSource<S> =
+  S extends ForRange<number, number>
     ? S
-    : S extends Expr<never, infer A>
-      ? NonNullable<A> extends ReadonlyArray<unknown>
-        ? number extends NonNullable<A>['length']
-          ? never
-          : S
-        : never
-      : S extends ReadonlyArray<unknown>
-        ? S
-        : never
+    : S extends ForFields<never, Readonly<Record<string, unknown>>>
+      ? S
+      : S extends Expr<never, infer A>
+        ? NonNullable<A> extends ReadonlyArray<unknown>
+          ? number extends NonNullable<A>['length']
+            ? never
+            : S
+          : never
+        : S extends ReadonlyArray<unknown>
+          ? S
+          : never
 
 /** The argument passed to a `For` body for each position of `S`. */
-export type ForEntry<S> = S extends ForRange<infer Start, infer End>
-  ? BuildRange<Start, End>
-  : S extends ForFields<infer Env, infer A>
-    ? FieldsEntries<Env, A>
-    : S extends Expr<infer Env, infer A>
-      ? NonNullable<A> extends ReadonlyArray<unknown>
-        ? TupleExprEntries<Env, NonNullable<A>, null extends A ? null : never>
-        : never
-      : S extends ReadonlyArray<unknown>
-        ? ConstantEntries<S>
-        : never
+export type ForEntry<S> =
+  S extends ForRange<infer Start, infer End>
+    ? BuildRange<Start, End>
+    : S extends ForFields<infer Env, infer A>
+      ? FieldsEntries<Env, A>
+      : S extends Expr<infer Env, infer A>
+        ? NonNullable<A> extends ReadonlyArray<unknown>
+          ? TupleExprEntries<Env, NonNullable<A>, null extends A ? null : never>
+          : never
+        : S extends ReadonlyArray<unknown>
+          ? ConstantEntries<S>
+          : never
 
 /** The environment required by iterating `S`. */
-export type ForEnv<S> = S extends ForRange<number, number>
-  ? unknown
-  : S extends ForFields<infer Env, Readonly<Record<string, unknown>>>
-    ? Env
-    : S extends Expr<infer Env, unknown>
+export type ForEnv<S> =
+  S extends ForRange<number, number>
+    ? unknown
+    : S extends ForFields<infer Env, Readonly<Record<string, unknown>>>
       ? Env
-      : unknown
+      : S extends Expr<infer Env, unknown>
+        ? Env
+        : unknown
 
 /** Constrain `For.fields` to paths whose value is a non-array, non-index-signature struct. */
-type StructPath<P> = P extends Path.Path<infer Env, infer A>
-  ? [A] extends [ReadonlyArray<unknown>]
-    ? never
-    : [A] extends [Readonly<Record<string, unknown>>]
-      ? string extends keyof A
-        ? never
-        : Path.Path<Env, A>
-      : never
-  : never
+type StructPath<P> =
+  P extends Path.Path<infer Env, infer A>
+    ? [A] extends [ReadonlyArray<unknown>]
+      ? never
+      : [A] extends [Readonly<Record<string, unknown>>]
+        ? string extends keyof A
+          ? never
+          : Path.Path<Env, A>
+        : never
+    : never
 
 /** Intersect all required environments when a `For` body returns a union of `Expr`s or literals. */
 type InputEnv<R> = R extends Expr<infer Env, unknown> ? Env : never
@@ -250,9 +254,7 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   }
   const rawAst = path.ast.value
   if (!SchemaAST.isObjects(rawAst) || rawAst.indexSignatures.length > 0) {
-    throw new Error(
-      `[metakit] For.fields: "${Path.format(path.segments)}" is not a Schema.Struct`,
-    )
+    throw new Error(`[metakit] For.fields: "${Path.format(path.segments)}" is not a Schema.Struct`)
   }
   const structAst = rawAst
   const entries: Array<{
@@ -411,8 +413,7 @@ const expand = (
   }
   // A 1-element expansion returns the body's own node; clone it so recording the outer origin
   // neither clobbers an inner `For`'s origin nor creates a WeakMap cycle.
-  const root: Node.Node =
-    nodes.length === 1 && combined === nodes[0] ? { ...combined } : combined
+  const root: Node.Node = nodes.length === 1 && combined === nodes[0] ? { ...combined } : combined
   origins.set(root, {
     combination,
     sourceLabel: resolved.label,
@@ -427,11 +428,8 @@ export const every = <const S extends ForSource, R extends ExprInput<never, bool
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R>> =>
   wrap(
-    expand(
-      'every',
-      source,
-      body as (entry: unknown) => ExprInput<never, unknown>,
-      nodes => balanced(Bool.andOp, true, nodes),
+    expand('every', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
+      balanced(Bool.andOp, true, nodes),
     ),
   )
 
@@ -441,11 +439,8 @@ export const any = <const S extends ForSource, R extends ExprInput<never, boolea
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R>> =>
   wrap(
-    expand(
-      'any',
-      source,
-      body as (entry: unknown) => ExprInput<never, unknown>,
-      nodes => balanced(Bool.orOp, false, nodes),
+    expand('any', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
+      balanced(Bool.orOp, false, nodes),
     ),
   )
 
@@ -455,22 +450,18 @@ export const count = <const S extends ForSource, R extends ExprInput<never, bool
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R>> =>
   wrap(
-    expand(
-      'count',
-      source,
-      body as (entry: unknown) => ExprInput<never, unknown>,
-      nodes =>
-        balanced(
-          Num.addOp,
-          0,
-          nodes.map(cond =>
-            Node.If({
-              cond,
-              then: Node.Lit({ value: 1 }),
-              otherwise: Node.Lit({ value: 0 }),
-            }),
-          ),
+    expand('count', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
+      balanced(
+        Num.addOp,
+        0,
+        nodes.map(cond =>
+          Node.If({
+            cond,
+            then: Node.Lit({ value: 1 }),
+            otherwise: Node.Lit({ value: 0 }),
+          }),
         ),
+      ),
     ),
   )
 
@@ -480,11 +471,8 @@ export const sum = <const S extends ForSource, R extends ExprInput<never, number
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R>> =>
   wrap(
-    expand(
-      'sum',
-      source,
-      body as (entry: unknown) => ExprInput<never, unknown>,
-      nodes => balanced(Num.addOp, 0, nodes),
+    expand('sum', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
+      balanced(Num.addOp, 0, nodes),
     ),
   )
 
@@ -494,10 +482,7 @@ export const first = <const S extends ForSource, R extends ExprInput<never, unkn
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & BodyEnv<R>, ValueOfInput<R> | null> =>
   wrap(
-    expand(
-      'first',
-      source,
-      body as (entry: unknown) => ExprInput<never, unknown>,
-      nodes => balanced(Null.coalesceOp, null, nodes),
+    expand('first', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
+      balanced(Null.coalesceOp, null, nodes),
     ),
   )

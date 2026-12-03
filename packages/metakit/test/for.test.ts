@@ -39,12 +39,14 @@ describe('For compile-time iteration', () => {
     )
 
     const handWin = Expr.any(
-      ...LINES.map(line =>
-        Expr.all(...line.map(i => Eq.is(Arr.at(state.board, i), state.mover))),
-      ),
+      ...LINES.map(line => Expr.all(...line.map(i => Eq.is(Arr.at(state.board, i), state.mover)))),
     )
 
-    const boards: ReadonlyArray<{ readonly label: string; readonly game: GameValue; readonly expected: boolean }> = [
+    const boards: ReadonlyArray<{
+      readonly label: string
+      readonly game: GameValue
+      readonly expected: boolean
+    }> = [
       {
         label: 'empty board',
         game: {
@@ -139,8 +141,18 @@ describe('For compile-time iteration', () => {
   describe('combinations across all sources', () => {
     it('supports For.every and For.any over constant tables, tuples, ranges, and fields', () => {
       const state = Path.from(Game)
-      expect(Expr.eval(For.every([] as const, () => false), {})).toBe(true)
-      expect(Expr.eval(For.any([] as const, () => true), {})).toBe(false)
+      expect(
+        Expr.eval(
+          For.every([] as const, () => false),
+          {},
+        ),
+      ).toBe(true)
+      expect(
+        Expr.eval(
+          For.any([] as const, () => true),
+          {},
+        ),
+      ).toBe(false)
 
       const anyXInFirstRow = For.any(For.range(0, 2), ({ each: i }) =>
         Eq.is(Arr.at(state.board, i), 'X'),
@@ -189,7 +201,12 @@ describe('For compile-time iteration', () => {
           mover: 'X',
         }),
       ).toBe(3)
-      expect(Expr.eval(For.count([] as const, () => true), {})).toBe(0)
+      expect(
+        Expr.eval(
+          For.count([] as const, () => true),
+          {},
+        ),
+      ).toBe(0)
 
       const evens = For.count(For.range(1, 5), ({ each }) => Eq.is(Num.rem(each, 2), 0))
       expect(Expr.eval(evens, {})).toBe(2)
@@ -202,9 +219,24 @@ describe('For compile-time iteration', () => {
     })
 
     it('supports For.sum over ranges, tuples, and For.fields (including empty)', () => {
-      expect(Expr.eval(For.sum([] as const, () => 10), {})).toBe(0)
-      expect(Expr.eval(For.sum(For.range(1, 4), ({ each }) => each), {})).toBe(10)
-      expect(Expr.eval(For.sum(For.range(5, 5), ({ each }) => each), {})).toBe(5)
+      expect(
+        Expr.eval(
+          For.sum([] as const, () => 10),
+          {},
+        ),
+      ).toBe(0)
+      expect(
+        Expr.eval(
+          For.sum(For.range(1, 4), ({ each }) => each),
+          {},
+        ),
+      ).toBe(10)
+      expect(
+        Expr.eval(
+          For.sum(For.range(5, 5), ({ each }) => each),
+          {},
+        ),
+      ).toBe(5)
 
       const Vec3 = Schema.Struct({ x: Schema.Int, y: Schema.Int, z: Schema.Int })
       const vec = Path.from(Vec3)
@@ -221,7 +253,12 @@ describe('For compile-time iteration', () => {
 
       const Tuple3 = Schema.Struct({ nums: Schema.Tuple([Schema.Int, Schema.Int, Schema.Int]) })
       const t = Path.from(Tuple3)
-      expect(Expr.eval(For.sum(t.nums, ({ each }) => each), { nums: [4, 5, 6] })).toBe(15)
+      expect(
+        Expr.eval(
+          For.sum(t.nums, ({ each }) => each),
+          { nums: [4, 5, 6] },
+        ),
+      ).toBe(15)
     })
 
     it('supports For.fields with heterogeneous field types', () => {
@@ -236,7 +273,12 @@ describe('For compile-time iteration', () => {
     })
 
     it('supports For.first returning the first non-null result or null', () => {
-      expect(Expr.eval(For.first([] as const, () => 1), {})).toBe(null)
+      expect(
+        Expr.eval(
+          For.first([] as const, () => 1),
+          {},
+        ),
+      ).toBe(null)
 
       const state = Path.from(Game)
       const winningLine = For.first(LINES, ({ each: line, index }) =>
@@ -304,9 +346,7 @@ describe('For compile-time iteration', () => {
       const state = Path.from(Game)
       // 600 iterations * 5 nodes per Eq.is(Arr.at(...), ...) > 2048 nodes
       expect(() =>
-        For.every(For.range(0, 599), ({ each }) =>
-          Eq.is(Num.add(each, 1), Num.add(each, 1)),
-        ),
+        For.every(For.range(0, 599), ({ each }) => Eq.is(Num.add(each, 1), Num.add(each, 1))),
       ).toThrow(/range\(0\.\.599\).*2048/)
 
       const hugeTable = Array.from({ length: 2100 }, (_, i) => i)
@@ -341,7 +381,9 @@ describe('For compile-time iteration', () => {
         For.fields(RecPath),
       ).toThrow(/Schema\.Struct/)
 
-      const Nullable = Path.from(Schema.Struct({ inner: Schema.NullOr(Schema.Struct({ a: Schema.Int })) }))
+      const Nullable = Path.from(
+        Schema.Struct({ inner: Schema.NullOr(Schema.Struct({ a: Schema.Int })) }),
+      )
       expect(() =>
         // @ts-expect-error testing runtime refusal of nullable struct path
         For.fields(Nullable.inner),

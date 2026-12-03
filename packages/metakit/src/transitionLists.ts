@@ -250,13 +250,7 @@ const removal = <State, Input, E, Supplied>(
  * The list without the elements whose key is `value`; every one with it, where
  * two share it. A helper: `removeWhere(list, each => Eq.is(key(each), value))`.
  */
-export function remove<
-  State,
-  Input,
-  E,
-  K extends keyof E & string = never,
-  Supplied = NoSupplied,
->(
+export function remove<State, Input, E, K extends keyof E & string = never, Supplied = NoSupplied>(
   list: StatePath<
     TransitionEnv<State, Input, Supplied>,
     ReadonlyArray<E> & { readonly [KeyedBy]?: K }
@@ -438,13 +432,7 @@ export const setAt = <
  * `[0, length of that list]`). Commutes with nothing; idempotent (a block
  * already at `toIndex`, or no match, keeps the list's identity).
  */
-export function move<
-  State,
-  Input,
-  E,
-  K extends keyof E & string = never,
-  Supplied = NoSupplied,
->(
+export function move<State, Input, E, K extends keyof E & string = never, Supplied = NoSupplied>(
   list: StatePath<
     TransitionEnv<State, Input, Supplied>,
     ReadonlyArray<E> & { readonly [KeyedBy]?: K }

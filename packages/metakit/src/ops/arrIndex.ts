@@ -224,19 +224,13 @@ export const at: {
   ): <L extends ExprInput<never, ReadonlyArray<unknown> | null>>(
     list: L & (I extends IndexFor<L> ? unknown : never),
   ) => Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>>
-  <
-    L extends ExprInput<never, ReadonlyArray<unknown> | null>,
-    I extends IndexFor<L>,
-  >(
+  <L extends ExprInput<never, ReadonlyArray<unknown> | null>, I extends IndexFor<L>>(
     list: L,
     index: I,
   ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>>
 } = Function.dual(
   2,
-  <
-    L extends ExprInput<never, ReadonlyArray<unknown> | null>,
-    I extends IndexFor<L>,
-  >(
+  <L extends ExprInput<never, ReadonlyArray<unknown> | null>, I extends IndexFor<L>>(
     list: L,
     index: I,
   ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>> => {
@@ -274,10 +268,7 @@ export const withCall = (
  * value must fit every position the index may name.
  */
 export const withAt: {
-  <
-    const I extends ExprInput<never, number | null>,
-    const V extends ExprInput<never, unknown>,
-  >(
+  <const I extends ExprInput<never, number | null>, const V extends ExprInput<never, unknown>>(
     index: I,
     value: V,
   ): <L extends ExprInput<never, ReadonlyArray<unknown> | null>>(

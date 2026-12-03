@@ -391,6 +391,12 @@ export const generatePolicies = (seed: number, count: number) => {
       `Dead ${Expr.show(Dead)}`,
     ].join('\n')
     // `shapes`: the shapes of row 78 its rules drew.
-    return { index, policy, label, envs: envsOf(seed + index * 3, row, principal, 30), shapes: held }
+    return {
+      index,
+      policy,
+      label,
+      envs: envsOf(seed + index * 3, row, principal, 30),
+      shapes: held,
+    }
   })
 }

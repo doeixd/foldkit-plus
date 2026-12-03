@@ -47,11 +47,7 @@ describe('For type inference', () => {
     })
     const state = Path.from(Mixed)
     const ok = For.every(state.pair, ({ each, index }) =>
-      index === 0
-        ? Eq.is(each, 'ok')
-        : index === 1
-          ? Num.gte(each, 0)
-          : Eq.is(each, true),
+      index === 0 ? Eq.is(each, 'ok') : index === 1 ? Num.gte(each, 0) : Eq.is(each, true),
     )
     expectTypeOf(ok).toEqualTypeOf<Expr.Expr<Schema.Schema.Type<typeof Mixed>, boolean>>()
   })

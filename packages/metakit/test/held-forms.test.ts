@@ -171,11 +171,7 @@ describe('readHeldValue', () => {
     expect(expectOk(tsOpt, Option.some(DateTime.makeUnsafe(1_700_000_000_000)))).toBe(
       1_700_000_000_000,
     )
-    expectRefusal(
-      tsOpt,
-      Option.some(DateTime.makeZonedUnsafe(0, { timeZone: 'UTC' })),
-      'ill-typed',
-    )
+    expectRefusal(tsOpt, Option.some(DateTime.makeZonedUnsafe(0, { timeZone: 'UTC' })), 'ill-typed')
 
     const durOpt = expectForm(Schema.Option(Schema.Duration))
     expectRefusal(durOpt, Option.some(Duration.infinity), 'non-finite')
@@ -327,13 +323,9 @@ describe('readHeldValue', () => {
 
     // Nested held form inside ReadonlySet
     const rsTs = expectForm(Schema.ReadonlySet(Schema.DateTimeUtc))
-    expect(
-      expectOk(rsTs, new Set([DateTime.makeUnsafe(2000), DateTime.makeUnsafe(1000)])),
-    ).toEqual([1000, 2000])
-    expectRefusal(
-      rsTs,
-      new Set([DateTime.makeZonedUnsafe(0, { timeZone: 'UTC' })]),
-      'ill-typed',
+    expect(expectOk(rsTs, new Set([DateTime.makeUnsafe(2000), DateTime.makeUnsafe(1000)]))).toEqual(
+      [1000, 2000],
     )
+    expectRefusal(rsTs, new Set([DateTime.makeZonedUnsafe(0, { timeZone: 'UTC' })]), 'ill-typed')
   })
 })

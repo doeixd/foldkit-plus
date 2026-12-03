@@ -255,14 +255,23 @@ describe('Opt refusal propagation and short-circuiting', () => {
     const someEnv = rowOf({ n: 5, divisor: 0 })
 
     // When n is null, map/filter/onSome body is not evaluated.
-    expect(Expr.evalResult(Opt.map($.n, v => Num.div(v, $.divisor, refuseZero)), zeroEnv)).toEqual(
-      Result.succeed(null),
-    )
     expect(
-      Expr.evalResult(Opt.filter($.n, v => Ord.gt(Num.div(v, $.divisor, refuseZero), 0)), zeroEnv),
+      Expr.evalResult(
+        Opt.map($.n, v => Num.div(v, $.divisor, refuseZero)),
+        zeroEnv,
+      ),
     ).toEqual(Result.succeed(null))
     expect(
-      Expr.evalResult(Opt.filter($.n, () => Ord.gt(Num.div(1, $.divisor, refuseZero), 0)), zeroEnv),
+      Expr.evalResult(
+        Opt.filter($.n, v => Ord.gt(Num.div(v, $.divisor, refuseZero), 0)),
+        zeroEnv,
+      ),
+    ).toEqual(Result.succeed(null))
+    expect(
+      Expr.evalResult(
+        Opt.filter($.n, () => Ord.gt(Num.div(1, $.divisor, refuseZero), 0)),
+        zeroEnv,
+      ),
     ).toEqual(Result.succeed(null))
     expect(
       Expr.evalResult(
@@ -289,7 +298,10 @@ describe('Opt refusal propagation and short-circuiting', () => {
 
     expect(
       Result.isFailure(
-        Expr.evalResult(Opt.map($.n, v => Num.div(v, $.divisor, refuseZero)), someEnv),
+        Expr.evalResult(
+          Opt.map($.n, v => Num.div(v, $.divisor, refuseZero)),
+          someEnv,
+        ),
       ),
     ).toBe(true)
     expect(

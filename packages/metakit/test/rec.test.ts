@@ -207,13 +207,15 @@ describe('Rec.pick', () => {
       id: 7,
       name: 'beta',
     })
-    expect(Result.getOrThrow(Expr.evalResult(fromNull, { ...sampleState, maybeItem: null }))).toBeNull()
+    expect(
+      Result.getOrThrow(Expr.evalResult(fromNull, { ...sampleState, maybeItem: null })),
+    ).toBeNull()
   })
 
   it('throws on unknown, duplicate, or empty field selection', () => {
-    expect(() =>
-      Rec.pick($.item, ((r: Record<string, never>) => [r['nope']]) as never),
-    ).toThrow(/has no field "nope"/)
+    expect(() => Rec.pick($.item, ((r: Record<string, never>) => [r['nope']]) as never)).toThrow(
+      /has no field "nope"/,
+    )
     expect(() => Rec.pick($.item, r => [r.id, r.id])).toThrow(/twice/)
     expect(() => Rec.pick($.item, () => [])).toThrow(/selector/)
   })
@@ -256,13 +258,15 @@ describe('Rec.omit', () => {
       id: 7,
       name: 'beta',
     })
-    expect(Result.getOrThrow(Expr.evalResult(fromNull, { ...sampleState, maybeItem: null }))).toBeNull()
+    expect(
+      Result.getOrThrow(Expr.evalResult(fromNull, { ...sampleState, maybeItem: null })),
+    ).toBeNull()
   })
 
   it('throws on unknown field', () => {
-    expect(() =>
-      Rec.omit($.item, ((r: Record<string, never>) => [r['nope']]) as never),
-    ).toThrow(/has no field "nope"/)
+    expect(() => Rec.omit($.item, ((r: Record<string, never>) => [r['nope']]) as never)).toThrow(
+      /has no field "nope"/,
+    )
   })
 })
 

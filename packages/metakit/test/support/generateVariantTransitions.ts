@@ -196,10 +196,10 @@ export const generateVariantTransitions = (
   const random = randomOf(seed)
   const { pick } = random
   const inputSchema: Schema.Codec<VariantInput> = Schema.Struct({ s: Schema.String })
-  const draftLiterals = valuesForSchema(
-    Schema.Union(draftSchemas.map(entry => entry.schema)),
-    { seed, count: 4 },
-  ).values
+  const draftLiterals = valuesForSchema(Schema.Union(draftSchemas.map(entry => entry.schema)), {
+    seed,
+    count: 4,
+  }).values
   return Array.from({ length: count }, (_, index) => {
     const editing = pick(draftSchemas)
     const drafts: Drafts = {

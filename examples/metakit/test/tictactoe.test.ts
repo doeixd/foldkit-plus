@@ -191,36 +191,37 @@ describe('tictactoe: For.every agrees with Arr.every over the 9-cell board', () 
 })
 
 describe('tictactoe: the prover', () => {
-  it(
-    'checks start, proves Reset with Z3, and names why Play is undecided',
-    async () => {
-      const report = await Effect.runPromise(
-        Prove.machine(TicTacToeMachine, {
-          allowUnknown: [
-            [
-              TicTacToeMachine.transitions.Play,
-              'write into a list whose element checks the solver does not model',
-            ],
+  it('checks start, proves Reset with Z3, and names why Play is undecided', async () => {
+    const report = await Effect.runPromise(
+      Prove.machine(TicTacToeMachine, {
+        allowUnknown: [
+          [
+            TicTacToeMachine.transitions.Play,
+            'write into a list whose element checks the solver does not model',
           ],
-        }),
-      )
-      expect(report.startChecked).toBe(true)
-      expect(report.ok).toBe(true)
-      const byTag = new Map(report.entries.map(e => [e.tag, e.status]))
-      expect(byTag.get('Reset')).toBe('proved')
-      expect(byTag.get('Play')).toBe('undecided')
-      expect(report.format()).toContain('PROVED (z3) Reset')
-      expect(report.format()).toContain('Play: a write into a list')
-    },
-    60_000,
-  )
+        ],
+      }),
+    )
+    expect(report.startChecked).toBe(true)
+    expect(report.ok).toBe(true)
+    const byTag = new Map(report.entries.map(e => [e.tag, e.status]))
+    expect(byTag.get('Reset')).toBe('proved')
+    expect(byTag.get('Play')).toBe('undecided')
+    expect(report.format()).toContain('PROVED (z3) Reset')
+    expect(report.format()).toContain('Play: a write into a list')
+  }, 60_000)
 })
 
 describe('tictactoe: Sql.toUpdate on node:sqlite', () => {
   it('executes Reset UPDATE on SQLite and matches evaluation, and reports Play refusal by name', () => {
-    const resetSql = Sql.toUpdate('games', TicTacToeMachine.transitions.Reset, {}, {
-      dialect: 'sqlite',
-    })
+    const resetSql = Sql.toUpdate(
+      'games',
+      TicTacToeMachine.transitions.Reset,
+      {},
+      {
+        dialect: 'sqlite',
+      },
+    )
     expect(Result.isSuccess(resetSql)).toBe(true)
     const { text, params } = Result.getOrThrow(resetSql)
 
@@ -259,9 +260,14 @@ describe('tictactoe: Sql.toUpdate on node:sqlite', () => {
       db.close()
     }
 
-    const playSql = Sql.toUpdate('games', TicTacToeMachine.transitions.Play, { cell: 4 }, {
-      dialect: 'sqlite',
-    })
+    const playSql = Sql.toUpdate(
+      'games',
+      TicTacToeMachine.transitions.Play,
+      { cell: 4 },
+      {
+        dialect: 'sqlite',
+      },
+    )
     expect(Result.isFailure(playSql)).toBe(true)
     if (Result.isFailure(playSql)) {
       const err = playSql.failure

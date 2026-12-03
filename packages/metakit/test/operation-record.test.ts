@@ -111,7 +111,10 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
 
     const badArg = Expr.evalResult(
       shiftPoint($.origin, 1, 1),
-      { origin: { x: 1.5, y: 2 } as unknown as Schema.Schema.Type<typeof Point>, route: { _tag: 'Home' } },
+      {
+        origin: { x: 1.5, y: 2 } as unknown as Schema.Schema.Type<typeof Point>,
+        route: { _tag: 'Home' },
+      },
       { foreign: impls },
     )
     expect(Result.isFailure(badArg)).toBe(true)
@@ -122,7 +125,10 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
 
     const badUnionArg = Expr.evalResult(
       routeHref($.route),
-      { origin: { x: 0, y: 0 }, route: { _tag: 'Unknown' } as unknown as Schema.Schema.Type<typeof Route> },
+      {
+        origin: { x: 0, y: 0 },
+        route: { _tag: 'Unknown' } as unknown as Schema.Schema.Type<typeof Route>,
+      },
       { foreign: impls },
     )
     expect(Result.isFailure(badUnionArg)).toBe(true)
@@ -214,8 +220,16 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
       args: [RouteV2],
       returns: Schema.String,
     })
-    expect(Option.isNone(Operation.compare(Operation.describe(routeHref), Operation.describe(routeHref)))).toBe(true)
-    expect(Option.isSome(Operation.compare(Operation.describe(routeHref), Operation.describe(routeHrefAlt)))).toBe(true)
+    expect(
+      Option.isNone(
+        Operation.compare(Operation.describe(routeHref), Operation.describe(routeHref)),
+      ),
+    ).toBe(true)
+    expect(
+      Option.isSome(
+        Operation.compare(Operation.describe(routeHref), Operation.describe(routeHrefAlt)),
+      ),
+    ).toBe(true)
 
     // Artifact.operationFingerprint on a derived operation over a struct
     const swapPointFn = Fn.make({ p: Point }, ({ p }) =>

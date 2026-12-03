@@ -103,8 +103,14 @@ describe('record equality refusal and normalization', () => {
       })
 
       it('compares normal equal and unequal records structurally', () => {
-        expectValue(Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { a: 1, b: 'x' } }), true)
-        expectValue(Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { b: 'x', a: 1 } }), true)
+        expectValue(
+          Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { a: 1, b: 'x' } }),
+          true,
+        )
+        expectValue(
+          Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { b: 'x', a: 1 } }),
+          true,
+        )
         expectValue(
           Expr.evalResult(expr, {
             left: { inner: { a: [1, 'two'] } },
@@ -112,7 +118,10 @@ describe('record equality refusal and normalization', () => {
           }),
           true,
         )
-        expectValue(Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { a: 1, b: 'y' } }), false)
+        expectValue(
+          Expr.evalResult(expr, { left: { a: 1, b: 'x' }, right: { a: 1, b: 'y' } }),
+          false,
+        )
         expectValue(Expr.evalResult(expr, { left: { a: 1 }, right: { a: 1, b: 2 } }), false)
         expectValue(Expr.evalResult(expr, { left: { a: 1 }, right: { b: 1 } }), false)
         expectValue(Expr.evalResult(expr, { left: { a: undefined }, right: {} }), false)

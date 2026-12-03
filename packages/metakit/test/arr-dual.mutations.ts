@@ -70,9 +70,9 @@ export default [
     edits: [
       {
         file: '../src/ops/arrIndex.ts',
-        find: '} = Function.dual(\n  2,\n  <\n    L extends ExprInput<never, ReadonlyArray<unknown> | null>,\n    I extends IndexFor<L>,\n  >(\n    list: L,\n    index: I,\n  ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>> => {',
+        find: '} = Function.dual(\n  2,\n  <L extends ExprInput<never, ReadonlyArray<unknown> | null>, I extends IndexFor<L>>(',
         replace:
-          '} = Function.dual(\n  3,\n  <\n    L extends ExprInput<never, ReadonlyArray<unknown> | null>,\n    I extends IndexFor<L>,\n  >(\n    list: L,\n    index: I,\n  ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>> => {',
+          '} = Function.dual(\n  3,\n  <L extends ExprInput<never, ReadonlyArray<unknown> | null>, I extends IndexFor<L>>(',
       },
     ],
     tests,

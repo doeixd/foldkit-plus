@@ -164,9 +164,9 @@ describe('the checker', () => {
   it('takes coalesce of a nullable number and a value to have a value', () => {
     const goal = Opt.isSome(Opt.getOrElse($.n, 0))
     expect(Verdict.isTrue(Abstract.checkInvariant(Row, goal))).toBe(true)
-    expect(
-      Verdict.isTrue(Abstract.checkInvariant(Row, Opt.isSome(Opt.getOrElse($.n, $.m)))),
-    ).toBe(false)
+    expect(Verdict.isTrue(Abstract.checkInvariant(Row, Opt.isSome(Opt.getOrElse($.n, $.m))))).toBe(
+      false,
+    )
   })
 
   it('orders literal text, and text that holds no NUL at itself', () => {

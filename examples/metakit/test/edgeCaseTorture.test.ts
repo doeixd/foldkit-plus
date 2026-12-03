@@ -18,17 +18,23 @@ import { describe, expect, it } from 'vitest'
 
 describe('Bug-Hunting Sweep 4: Soundness & adversarial edge cases', () => {
   it('never reads Object.prototype properties for missing fields named constructor/toString/valueOf', () => {
+    const toStringKey = 'toString'
     const Obj = Schema.Struct({
       constructor: Schema.optional(Schema.String),
-      toString: Schema.optional(Schema.String),
+      [toStringKey]: Schema.optional(Schema.String),
       valueOf: Schema.optional(Schema.Int),
     })
+    const toStringField = Path.field<typeof Obj.Type, typeof toStringKey>(toStringKey)
     const rule = Expr.in({ row: Obj }, ({ row }) =>
-      Expr.all(Opt.isNone(row.constructor), Opt.isNone(row.toString), Opt.isNone(row.valueOf)),
+      Expr.all(
+        Opt.isNone(row.constructor),
+        Opt.isNone(Path.compose(row, toStringField)),
+        Opt.isNone(row.valueOf),
+      ),
     )
     const empty = {} as typeof Obj.Type
     expect(Expr.holds(rule, { row: empty })).toBe(true)
-    expect(Path.get(Path.from(Obj).toString, empty)).toEqual(Option.none())
+    expect(Path.get(toStringField, empty)).toEqual(Option.none())
   })
 
   it('refuses to prove x + 1 > x on unbounded Schema.Int (overflows at MAX_SAFE_INTEGER)', async () => {

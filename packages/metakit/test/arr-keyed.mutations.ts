@@ -54,11 +54,7 @@ export default [
     "if (Option.isNone(declared)) {\n      throw new Error('[metakit] Arr.byKey: the list has no key declared with Arr.uniqueBy')\n    }",
     'if (Option.isNone(declared)) return wrap(Node.Lit({ value: null }))',
   ),
-  edit(
-    'byKey: allows opaque term in key value',
-    'rejectOpaque(valueNode)',
-    'void valueNode',
-  ),
+  edit('byKey: allows opaque term in key value', 'rejectOpaque(valueNode)', 'void valueNode'),
   edit(
     'transitionLists: ignores declared key when options.key is omitted',
     "if (options?.key === undefined) {\n    return Option.getOrElse(declared, () => 'id')\n  }",

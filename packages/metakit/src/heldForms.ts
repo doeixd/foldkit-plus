@@ -156,9 +156,7 @@ export const heldFormOf = (ast: SchemaAST.AST): Option.Option<HeldForm> => {
       return Option.some(HeldForm.BigDecimal({ scale: declaredDecimalScale(current, wrappers) }))
     case 'effect/schema/ReadonlySet':
       return current.typeParameters.length === 1
-        ? Option.some(
-            HeldForm.Set({ kind: 'ReadonlySet', element: current.typeParameters[0]! }),
-          )
+        ? Option.some(HeldForm.Set({ kind: 'ReadonlySet', element: current.typeParameters[0]! }))
         : Option.none()
     case 'effect/schema/HashSet':
       return current.typeParameters.length === 1
@@ -196,7 +194,8 @@ export const heldFormOf = (ast: SchemaAST.AST): Option.Option<HeldForm> => {
       return Option.some(
         HeldForm.Refused({
           name: 'Rational',
-          reason: 'unbounded rational numbers have no exact SQL representation; use fixed-scale Decimal',
+          reason:
+            'unbounded rational numbers have no exact SQL representation; use fixed-scale Decimal',
         }),
       )
     default:

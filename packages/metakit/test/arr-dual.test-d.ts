@@ -57,13 +57,9 @@ expectTypeOf($.nums.pipe(Arr.at($.index))).toEqualTypeOf<Expr.Expr<State, number
 expectTypeOf($.pair.pipe(Arr.at(0))).toEqualTypeOf<Expr.Expr<State, string>>()
 expectTypeOf($.pair.pipe(Arr.at(1))).toEqualTypeOf<Expr.Expr<State, number>>()
 expectTypeOf($.pair.pipe(Arr.at($.pairIndex))).toEqualTypeOf<Expr.Expr<State, string | number>>()
-expectTypeOf($.pair.pipe(Arr.at($.index))).toEqualTypeOf<
-  Expr.Expr<State, string | number | null>
->()
+expectTypeOf($.pair.pipe(Arr.at($.index))).toEqualTypeOf<Expr.Expr<State, string | number | null>>()
 expectTypeOf($.head.pipe(Arr.at(0))).toEqualTypeOf<Expr.Expr<State, string>>()
-expectTypeOf($.board.pipe(Arr.at(input.cell))).toEqualTypeOf<
-  Expr.Expr<State & Input, Cell>
->()
+expectTypeOf($.board.pipe(Arr.at(input.cell))).toEqualTypeOf<Expr.Expr<State & Input, Cell>>()
 
 // with: data-first and data-last, list and tuple
 expectTypeOf(Arr.with($.board, input.cell, 'X')).toEqualTypeOf<
@@ -89,9 +85,7 @@ expectTypeOf($.items.pipe(Arr.any(each => Eq.is(each.done, true)))).toEqualTypeO
 expectTypeOf($.maybeItems.pipe(Arr.any(each => Eq.is(each.done, true)))).toEqualTypeOf<
   Expr.Expr<State, boolean | null>
 >()
-expectTypeOf($.nums.pipe(Arr.every(n => Ord.gt(n, 0)))).toEqualTypeOf<
-  Expr.Expr<State, boolean>
->()
+expectTypeOf($.nums.pipe(Arr.every(n => Ord.gt(n, 0)))).toEqualTypeOf<Expr.Expr<State, boolean>>()
 expectTypeOf($.nums.pipe(Arr.every(n => Ord.gt(n, input.threshold)))).toEqualTypeOf<
   Expr.Expr<State & Input, boolean>
 >()
@@ -115,29 +109,49 @@ expectTypeOf($.items.pipe(Arr.sum(each => each.price))).toEqualTypeOf<Expr.Expr<
 expectTypeOf($.maybeItems.pipe(Arr.sum(each => each.price))).toEqualTypeOf<
   Expr.Expr<State, number | null>
 >()
-expectTypeOf($.items.pipe(Arr.sum(each => each.price, each => each.done))).toEqualTypeOf<
-  Expr.Expr<State, number>
->()
+expectTypeOf(
+  $.items.pipe(
+    Arr.sum(
+      each => each.price,
+      each => each.done,
+    ),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number>>()
 expectTypeOf($.items.pipe(Arr.min(each => each.price))).toEqualTypeOf<
   Expr.Expr<State, number | null>
 >()
-expectTypeOf($.items.pipe(Arr.min(each => each.price, each => each.done))).toEqualTypeOf<
-  Expr.Expr<State, number | null>
->()
+expectTypeOf(
+  $.items.pipe(
+    Arr.min(
+      each => each.price,
+      each => each.done,
+    ),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number | null>>()
 expectTypeOf($.items.pipe(Arr.max(each => each.price))).toEqualTypeOf<
   Expr.Expr<State, number | null>
 >()
-expectTypeOf($.items.pipe(Arr.max(each => each.price, each => each.active))).toEqualTypeOf<
-  Expr.Expr<State, number | null>
->()
+expectTypeOf(
+  $.items.pipe(
+    Arr.max(
+      each => each.price,
+      each => each.active,
+    ),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 // find: data-last with test only and with projection
 expectTypeOf($.items.pipe(Arr.find(each => each.active))).toEqualTypeOf<
   Expr.Expr<State, Item | null>
 >()
-expectTypeOf($.items.pipe(Arr.find(each => each.active, each => each.id))).toEqualTypeOf<
-  Expr.Expr<State, string | null>
->()
+expectTypeOf(
+  $.items.pipe(
+    Arr.find(
+      each => each.active,
+      each => each.id,
+    ),
+  ),
+).toEqualTypeOf<Expr.Expr<State, string | null>>()
 
 // keep: data-last, non-nullable and nullable, chained
 expectTypeOf($.items.pipe(Arr.keep(each => each.done))).toEqualTypeOf<
@@ -161,7 +175,13 @@ expectTypeOf($.maybeItems.pipe(Arr.reduce(addOp, each => each.price))).toEqualTy
   Expr.Expr<State, number | null>
 >()
 expectTypeOf(
-  $.items.pipe(Arr.reduce(addOp, each => each.price, each => each.done)),
+  $.items.pipe(
+    Arr.reduce(
+      addOp,
+      each => each.price,
+      each => each.done,
+    ),
+  ),
 ).toEqualTypeOf<Expr.Expr<State, number>>()
 
 // isEmpty / nonEmpty / has: pipeable
@@ -198,8 +218,13 @@ $.nums.pipe(Arr.every(n => n))
 // @ts-expect-error non-numeric value in data-last Arr.sum
 $.items.pipe(Arr.sum(each => each.id))
 
-// @ts-expect-error non-boolean filter in data-last Arr.sum
-$.items.pipe(Arr.sum(each => each.price, each => each.id))
+$.items.pipe(
+  Arr.sum(
+    // @ts-expect-error non-boolean filter in data-last Arr.sum
+    each => each.price,
+    each => each.id,
+  ),
+)
 
 // @ts-expect-error unknown property on element in data-last Arr.find
 $.items.pipe(Arr.find(each => each.nonexistent))

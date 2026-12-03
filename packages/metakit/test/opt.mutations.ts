@@ -35,9 +35,8 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '    coalesce(value, fallback as ExprInput<never, NoInfer<Exclude<ValueOfInput<I>, null>> | null>) as Expr<\n      EnvOfInput<I> & EnvOfInput<B>,\n      NonNullable<ValueOfInput<I>> | ValueOfInput<B>\n    >,',
-        replace:
-          '    wrap(toNode(value)) as Expr<\n      EnvOfInput<I> & EnvOfInput<B>,\n      NonNullable<ValueOfInput<I>> | ValueOfInput<B>\n    >,',
+        find: 'coalesce(\n      value,\n      fallback as ExprInput<never, NoInfer<Exclude<ValueOfInput<I>, null>> | null>,\n    )',
+        replace: 'wrap(toNode(value))',
       },
     ],
     tests,

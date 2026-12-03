@@ -201,9 +201,7 @@ describe('absenceOf', () => {
     expect(optInfo.nullWrite).toBe('fits')
     expect(SchemaAST.isNumber(optInfo.inner)).toBe(true)
 
-    const optionOfSuspendedNullOr = Schema.Option(
-      Schema.suspend(() => Schema.NullOr(Schema.Int)),
-    )
+    const optionOfSuspendedNullOr = Schema.Option(Schema.suspend(() => Schema.NullOr(Schema.Int)))
     const nullInfo = absenceOf(optionOfSuspendedNullOr.ast)
     expect(nullInfo.mayBeAbsent).toBe(true)
     expect(nullInfo.isOption).toBe(true)

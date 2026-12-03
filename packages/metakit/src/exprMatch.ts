@@ -240,9 +240,7 @@ const buildTagMatch = <Env>(
 type TagOf<U> = DiscriminantKey<U> extends infer D extends keyof U ? U[D] & string : never
 
 type VariantOf<U, Tag extends string> =
-  DiscriminantKey<U> extends infer D extends string
-    ? Extract<U, { readonly [K in D]: Tag }>
-    : never
+  DiscriminantKey<U> extends infer D extends string ? Extract<U, { readonly [K in D]: Tag }> : never
 
 /**
  * Exhaustive tagged-union `Match` over a `Path` to a union of discriminated structs

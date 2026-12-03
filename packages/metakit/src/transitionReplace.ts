@@ -43,11 +43,7 @@ const literalOf = (ast: SchemaAST.AST): Option.Option<unknown> =>
 export const replace = <State, Input, V, M extends NonNullable<V>, Supplied = NoSupplied>(
   target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
   member: Schema.Top & { readonly Type: M },
-  fields: ReplaceFields<
-    TransitionEnv<State, Input, Supplied>,
-    M,
-    DiscriminantKey<NonNullable<V>>
-  >,
+  fields: ReplaceFields<TransitionEnv<State, Input, Supplied>, M, DiscriminantKey<NonNullable<V>>>,
 ): WriteEquation<State, Input, V, Supplied> => {
   const at = targetOf(target, 'replace')
   const where = Path.format(at)
