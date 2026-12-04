@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 24". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** No commit names it. Not yet checked.
+**Status (2026-12-04).** Not started. No change laws, operators, engine probe, kept-state test or named pipeline. Audited by reading at HEAD, nothing run.
 
 Item 24 is what `#705` adds. Its thesis: a query, a derived value and a binding are one kind of thing, a value kept up to date from the changes that reach it, from the database to the page. Items 1 to 3, 14, 15 and 21 held the analysis and the single derived value. What was not held: what a change is, as a value with laws; which terms give a collection, each keeping its result from changes; and whether an engine that exists should run them. Checking it against the source found T22 (`#706`) and `#707`. Where the rest of it sits is row 90, and what is not taken is row 94.
 

@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 29". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. Schema-drawn values are built (`3f8515452` to `9c537fac2`). Not met: `generate.ts` still builds pools by hand, and no sweep was found to fail on a shape drawn zero times. K35 (`#735`) came from this change. Audited by reading at HEAD, nothing run.
 
 (row 124).
 - **(a) Probe.** `Arbitrary.schema` over each fixture Schema, each example's state Schema and each domain Schema: which it compiles, and that one seed gives one draw twice. What each of the six generator files draws by hand that a Schema could give.

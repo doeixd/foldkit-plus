@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 27". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. `absenceOf` and `Opt` are built (`cc567748f` to `f904d5978`). Not met: `Null` is still exported (`index.ts`), `semantics.md` has no absence table or `Opt` laws, `Option.isOption` is tested in nine files outside `absence.ts` with no boundary test, no changelog entry. Audited by reading at HEAD, nothing run.
 
 (row 122).
 - **(a) Probe and inventory.** Every place in `src` that asks how a field holds no value (`Option.isOption`, `SchemaAST.isOptional`, `optionInner`, the prover's `absent` and `nullWrite`, the checker's fields); what SQL's shapes do with a bare `Schema.Option` on a stored side; what a null written onto a `Schema.optional` key stores; every caller of `Null` in the repository.

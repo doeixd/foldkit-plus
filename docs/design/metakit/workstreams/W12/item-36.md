@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 36". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Added 2026-12-04 (row 138). Not started.
+**Status (2026-12-04).** Not started. Added 2026-12-04 (row 138). Audited by reading at HEAD, nothing run.
 
 Item 36 is what `#725` and `#726` ask. W5 step 2 found both while building the route language, and rows 40 and 117 left them without a home.
 

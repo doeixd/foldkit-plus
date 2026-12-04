@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 20". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** No commit names it. Not yet checked.
+**Status (2026-12-04).** Not started. `residualize` and `judge` exist; no fact source, receipt or Schema assumption. Audited by reading at HEAD, nothing run.
 
 Item 20 is what `#681` adds. Its thesis: prove before the program runs that work is not needed, instead of doing needed work faster. Most of it was held (items 1 to 3, 7, 13, 14, row 42); what was not is below, and what is not taken is rows 48 and 49 and `#681`'s row in §10.
 

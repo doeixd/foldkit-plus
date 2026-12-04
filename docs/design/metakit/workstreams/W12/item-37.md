@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 37". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Inventory taken. Nothing built.
+**Status (2026-12-04).** Inventory taken (472 casts in `src`, in nine families); nothing built.
 
 The final audit (W10) lists every cast with its justification. That is too late and asks the wrong question: a cast on a public boundary is a type promise nothing enforces, and the time to remove it is while the API can still change shape. This item moves the work forward and changes its aim from justifying casts to designing them out. Added 2026-12-04 from an inventory of `packages/metakit/src` taken that day by reading, with a script that strips comments and strings; about thirty sites were read in full and the group sizes are approximate.
 

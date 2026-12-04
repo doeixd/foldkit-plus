@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 30". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. `Arr.uniqueBy`, `Arr.byKey` and declared-key writes are built (`7585b2d93`); sets are a held form. Not met: no example, and the prover reads the declared key as an unread check, so nothing holds the assumption (rule 24). Audited by reading at HEAD, nothing run.
 
 (row 125).
 - **(a) Probe.** What a `Set` and a `HashSet` at a path read and write today, in each reader; the codecs of `Schema.ReadonlyMap` and `Schema.HashMap`; what `Transition.insert`, `patchWhere` and `removeWhere` do with two elements of one key.

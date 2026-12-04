@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 33". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. `inspect.ts` uses Effect's `toJsonSchemaDocument` (`9779aaf45`, `765a7844d`). Not met: no changelog entry; the test of a title and examples in a witness and a refusal was not found. Audited by reading at HEAD, nothing run.
 
 (row 128).
 - **(a) Probe.** Today's `Inspect.toJsonSchema` and Effect's `toJsonSchemaDocument`, side by side, for every Schema the examples describe; what Effect's gives for a declaration with no JSON codec and for the domain Schemas.

@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 35". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. `For.every`, `any`, `count`, `sum`, `first`, `fields` and `range` are built (`48c0cacf4`, `5e9cdea62`, `6e821dc9e`). Not met: no `For.fold` or `For.tuple`, the printer does not show the iteration, `semantics.md` has no sentence for it. Audited by reading at HEAD, nothing run.
 
 (row 131). A section of item 25's design note, with an admission under §4.3 for each function as a helper.
 - **(a) Probe.** The type tests of the body's argument: a union of pairs narrowed by a literal `index` or `name` in a destructured parameter, over a tuple of mixed types, a struct, a constant table and a range. The node count of tic-tac-toe's win rule expanded, against K7's bound.

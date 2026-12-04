@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 23". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** No commit names it. Not yet checked.
+**Status (2026-12-04).** In progress. Built: K30 (`45a811d37`, `node-sharing.test.ts`) and T21's refusal rows (`bf76e760d`). Not built: the five rewrites made one, the laws as sentences of `semantics.md` with generated tests, the type tests, part (c). Audited by reading at HEAD, nothing run.
 
 Item 23 is what `#701` adds. Its thesis: a term means something only in an environment, and moving it to another is substitution, which has laws. The calculus already substitutes in three ways (§5.0), with binders as identities (row 41) and contracts kept by a call (row 21), so most of the RFC's first two phases was held. What was not: the laws are written nowhere and tested nowhere, each rewrite of a term's reads is written by hand, and checking the RFC against the source found three defects (T21, K30, K31). Where the rest of it sits is row 85, and what is not taken is rows 86 and 89.
 

@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 25". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. `Rec`, both forms and records as operation arguments are built (`22a389894` to `3856e0835`). Not met: the design note `metakit-records-DESIGN.md` does not exist, rows 114 to 117 are not amended with the probes, no changelog entry, no record shapes found in the sweeps. Not checkable by reading: the byte and instantiation measurements. Audited by reading at HEAD, nothing run.
 
 Item 25 is what the maintainer asked for on 2026-12-01: "we probably need built-in structs/records, and utils around using them / crafting them — all type-safe, inferred, and pipeable/extensible." What prompted it is the tic-tac-toe example (`examples/metakit/src/tictactoe`, `a9fa32ad3`): it could not read or write its board at the cell a move names (`#727`, `#728`), and the prover folds no list (`#729`), so an author reaches for a TypeScript loop over indexes, and then the prover, SQL and the description see what the loop produced and not the rule. The aim: a rule about records and lists is written inside the language. Item 17 held the ask from `#648` with no shape; rows 114 to 117 decide it, and this item builds it.
 

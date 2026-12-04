@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 16". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** No commit names it. Not yet checked.
+**Status (2026-12-04).** Not started. `temporalWalk.ts` walks steps an author supplies; nothing is generated from a machine's edges, shrunk or replayed. Audited by reading at HEAD, nothing run.
 
 (`metakit-AIMS.md`, aim 3). The aim: "deriving statecharts, dependency graphs, and model-based tests" (`docs/blog/2026-11-28-beyond-components.md:306`); `#612`, 2026-11-28 15:05 ("scenario generation from bounded reachable traces"); `#612` body §10 (a full-state reference "over generated reachable traces"). Entity has `Walk` and `Scenario`; nothing generates message sequences from a MetaKit machine's own edges and guards. It needs the start state (W5 step 5, row 38) and is the oracle items 13 and 14 test against, so it comes before them. *Done when:* a seeded generator yields admitted and refused sequences for the §5.2 dialog, covers every edge of its phase-by-message table or names the edge it could not reach, and shrinks a failing sequence. A refuted arm of `Prove.machine` exports as a scenario that replays through `evaluateStep` and fails there (`#739` P0; row 137): a counterexample that does not replay is not a witness (rule 24).
 

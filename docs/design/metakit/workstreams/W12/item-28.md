@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 28". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. The checks table and `Sql.toCheck`'s `omitted` are built (`a8d100446` to `16792950c`). Not met: no boundary test, and raw Effect check ids are still compared in seven files outside the table. Audited by reading at HEAD, nothing run.
 
 (row 123).
 - **(a) Probe.** `Sql.toCheck` on a Schema checked with `isMultipleOf`, `isMaxLength` and `isPattern`: what the `CHECK` holds and what it reports. A wrong or silent answer is an issue and a shape of row 78 first (rule 24). The count of `Unknown` by check id in each sweep, before.

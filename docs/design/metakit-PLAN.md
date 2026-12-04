@@ -214,7 +214,7 @@ The state column was written on 2026-12-04 from each file's status notes and fro
 | [W9. Tooling](./metakit/workstreams/W9.md) | No status note. |
 | [W11. Build common things, and fix what building them shows](./metakit/workstreams/W11.md) | Not started. `docs/design/metakit-DOGFOOD.md` does not exist. |
 | [W10. The full audit](./metakit/workstreams/W10.md) | Not started. `docs/design/metakit-AUDIT.md` does not exist. |
-| [W12. Asks the issues make that no workstream held](./metakit/workstreams/W12.md) | No status note. Commits of 2026-12-01 to 2026-12-03 name items 25 and 27 to 35; none has been checked against its "done when". |
+| [W12. Asks the issues make that no workstream held](./metakit/workstreams/W12.md) | Audited 2026-12-04 by reading: of 37 items none is done, 23 have no code, and items 25 and 27 to 35 have code that fails clauses of its done-when. The index lists each item's state and the unmet clauses that matter most. |
 
 ---
 

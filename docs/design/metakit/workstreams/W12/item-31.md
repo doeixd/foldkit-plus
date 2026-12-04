@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 31". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. The held forms and `fromBigDecimal` are built (`edb810e9e`, `e45c6539f`). Not met: no example holding a `BigDecimal` and a `DateTime.Utc`; refusal shapes not found in the sweeps. Audited by reading at HEAD, nothing run.
 
 (row 126).
 - **(a) Probe.** `DateTime.Utc`'s and `Duration`'s held values and their exact ranges, read from `DateTime.ts` and `Duration.ts`; that a `BigDecimal` normalises to units at a scale without loss where the check holds; what today's path does with each host value.

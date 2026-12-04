@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 34". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Commits of 2026-12-01 to 2026-12-03 name it. Not yet checked against its done-when.
+**Status (2026-12-04).** In progress. `Equal`, `Hash` and `Inspectable` on `Expr` and `Path`, and `Eq.equivalence` and `Ord.order`, are built (`cf1b50882`, `014083936`). Not met: nothing on transitions or definitions, no `Brand` in the domain Schemas, no 243-object check, no ceiling measurement. P18 came from part (e). Audited by reading at HEAD, nothing run.
 
 (rows 129 and 130).
 - **(a) Probe.** What `Equal.equals` and `Hash.hash` answer, cost and throw today for two equal expressions, two paths, a fold's element read after its body returned, two transitions; whether `operationDefine.ts:396` calls equal Schemas built apart different; what a node with a prototype does to the codec, `structuredClone` and each test for a plain object; entry bytes and instantiation counts before.

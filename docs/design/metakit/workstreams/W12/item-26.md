@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 26". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** No commit names it. Not yet checked.
+**Status (2026-12-04).** Not started. The inventory of part (a) is not written. Audited by reading at HEAD, nothing run.
 
 (maintainer, 2026-12-01: "the entities we already have should be records?"; row 119). An Entity's row is already a value of a `Schema.Struct`, so there is one record notion and nothing to convert. What is Entity's own is its layer of expression wrappers and the stored-form reading. Two parts, in two stages:
 - **(a) The inventory, in stage 1** (after item 25; no code in Entity but item 25's test). Written from `packages/entity/src/expr/`, `refine.ts`, `invariant.ts`, `write.ts`, `writeTransition.ts` and `variants.ts`, and from who imports each (Guard, Remote, the Drizzle and SQLite bindings): which wrappers restate a MetaKit constructor and could be that constructor over a record; which hold something Entity owns (relations, collation, stored-form typing, derived members, Selections); which of Entity's public exports change if the first kind go. It also says whether row 113's column rule for a union is built from Entity's variant CHECK. The result amends row 119.
