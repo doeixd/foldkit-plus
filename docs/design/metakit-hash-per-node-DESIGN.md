@@ -1,0 +1,103 @@
+# A hash per node: the design of W12 item 38
+
+**Status:** design note, 2026-12-04, by the coordinating session. It is part (a) of [W12 item 38](./metakit/workstreams/W12/item-38.md) and follows [decision row 140](./metakit/decisions/140.md), which has the measurements. Written from `packages/metakit/docs/semantics.md` §5 (the present format, read whole), rows 41 to 43 and 97 to 100, and the probe's record. Not read for it: `artifactCanonical.ts`, `bundle.ts` and `artifactEncode.ts` themselves. Nothing was run. Where it says "today", the source is `semantics.md` unless a file is named.
+
+## The problem
+
+A content hash names a definition by what it says, so that stored evidence about it (a proof, compiled SQL) can be found again and is never served for a different definition.
+
+Today an expression is hashed as one piece of text: its whole tree, written out. A subterm used twice is written twice. A function with contracts is put into its caller's tree when called, so composing such functions multiplies the tree: three deep is 9,103 nodes of which 184 are distinct, and the codec's bound is 2,048. Ordinary composed code has no hash, cannot be encoded and cannot be put in a bundle.
+
+Three things make the present form heavier than it looks:
+
+- The payload is three parallel pieces, `{ artifact, reads, calls }`. `reads` lists the Schema interface of every path in the order the paths appear in the text, and `calls` the definition hash of every called operation in the order the calls appear. A reader must walk the text to pair them up.
+- A bundle already states each distinct subterm once, in a table (row 43). So one rule has two forms, a table on the wire and a tree for its hash, and whoever checks a bundle's hash must expand the table back into the tree.
+- A call of a plain operation contributes nothing but its name to the hash, which is defect K38: two operations of one name and different argument types hash alike.
+
+## The idea
+
+**A node's hash is the hash of that node alone, with each child replaced by the child's hash.** Nothing else is needed, and the three problems above go with it:
+
+- A subterm is hashed once however often it is used, so cost and size follow the distinct nodes.
+- A path's node carries its own Schema interface and a call's node carries what it calls. `reads` and `calls` disappear as separate lists.
+- The table a bundle carries is the list of nodes that were hashed. The wire form and the hashed form are one.
+
+Definitions already work this way one level up: a call of a derived operation holds that operation's definition hash, so a changed body changes every caller's hash. This carries the same rule down to every node.
+
+## The rule
+
+The canonical JSON rules of `semantics.md` §5 are unchanged, as is the outer shape `sha256( utf8( canonical( [tag, payload] ) ) )`.
+
+**The tag** for a node is `metakit/expr@4`. A node is an expression, so an expression's fingerprint is its root node's hash, and there is no separate wrapper.
+
+**The payload** is the node's own encoding, as the codec writes one node today, with these differences:
+
+| Node | Payload |
+|---|---|
+| Any node with children | Each child is written as that child's hash string, where today it is the child's nested object |
+| `Path` | Gains `read`: the interface of the Schema the path reads (`Artifact.schemaInterface`, unchanged), or `null` where the path carries none. A bound read keeps its distance to its fold (`bound`, row 41) |
+| `Call` of a derived operation | Gains `calls`: the operation's definition hash, as today's `calls` entry held |
+| `Call` of a plain operation, and a fold's operation | Gains `calls`: the hash of the operation's signature, which is the interfaces of its argument Schemas in order and of its result Schema, under the tag `metakit/signature@1`. This is K38's fix: today the entry is `null` |
+| `Lit`, and every other leaf | As today |
+
+A path of an already-encoded artifact, which holds no Schemas, has `read: null`, and a call in one has `calls: null`, as today.
+
+**What follows from the rule, stated so nobody has to derive it:**
+
+- *Identity is of the encoding, not of the object.* Two separately built copies of a term have one hash. One TypeScript object used at two distances from its fold is two encodings (`"bound":0` and `"bound":1`) and two hashes. A subterm that reads no fold outside itself has one hash wherever it sits. The probe showed each of these.
+- *An expression and a transition still never share a hash*, since their tags differ.
+- *A cycle is impossible within a term*, since a child is hashed before its parent. A cycle through derived operations is refused as today (`reason: 'cycle'`).
+
+## The other definitions
+
+Each payload keeps its shape and loses its nested trees. Wherever a payload held an expression as `{ artifact, reads, calls }`, it holds the expression's root hash, a string.
+
+| Tag | Payload |
+|---|---|
+| `metakit/transition@5` | `{ when, writes, emits }`: `when` a hash; each write `{ target, way, value }` with `value` a hash; each emit `{ tag, when, fields }` with hashes. `reads` and `calls` are gone |
+| `metakit/operation@2` | `{ params, result, nulls, where, obligations, body }` with a hash for each expression |
+| `metakit/fn@2` | As an operation's, with a function's two differences as today |
+| The four contract tags, `metakit/machine`, `metakit/schema`, `metakit/evidence` | Unchanged in shape. A contract holds its executable hash as a string already. Their hashes move because what they refer to moved, so each takes a new version |
+
+## The one form on the wire
+
+An artifact is `{ codecVersion, nodes }`. `nodes` is a list in which every node comes after its children, built by a left-to-right walk that adds a node when it finishes it unless an equal entry is already there. The root is the last entry. In the list a child is written as its index, which is short; a hash is computed from an entry by replacing each index with the hash of the entry it names. This is the table a bundle carries today (row 43), now also what `encodeExpr` writes.
+
+`requiredOps` is no longer stored: it is the operations the entries name, and a reader that wants the list reads it off the table.
+
+Decode rebuilds the table from the root and refuses any other (an entry twice, unused, or out of order), as a bundle's decode does today, so one term has one artifact, byte for byte.
+
+**The bound** counts entries. A literal counts once (K37). A term is refused for size as soon as the walk's count passes the bound, before any Schema interface is computed (K36).
+
+## Cost, and the one thing to measure before building
+
+The probe computed 243 digests over 32 kB in 1.8 ms for a term the tree form hashes as 5.3 MB in 395 ms, and found small terms (one to nine nodes) within twice the tree form's time.
+
+**What it did not measure is the browser.** `Artifact.Hash.digest` uses `crypto.subtle.digest`, which is asynchronous: each digest is a round trip to another thread. One digest per node, awaited in turn, may cost far more per digest there than under Node. Two things keep that in hand, and the first step of the build is to measure whether they do:
+
+1. **A node's hash is kept with the node**, as `Node.key` already is (a cache keyed by the node object). An expression is hashed once in its life, so `Interpreter.prepare`, which computes a hash on every call today, pays once.
+2. **Nodes are hashed a level at a time**: all nodes whose children are done are digested together and awaited once, so the number of round trips is the term's depth, not its size.
+
+If a browser measurement of the ten small terms and of row 42's term still shows the per-node form more than twice the tree form on small terms, the fallback is a synchronous SHA-256 in the package, weighed against its bytes under §4.4. That is decided from the number and recorded in row 140.
+
+## What changes for a caller
+
+- Every stored hash is invalid: every golden hash, the corpus of `metakit/safe-int-k3@1`, every evidence key. The changelog says so. They are rebuilt once, by rows 103's and 110's procedure, and the only differences read should be hashes: no answer changes.
+- `Artifact.fingerprint` returns the same kind of value. A term that was refused for size and is now within the bound gains a hash.
+- An artifact written before this change does not decode. `codecVersion` goes up, and the artifact versioning policy (`semantics.md` §3) says what a reader does with an older one.
+- Row 139's generic operations (item 40) use the same `calls` entry: an instantiation's signature hash is what tells `larger(Qty)` from `larger(Name)`.
+
+## Left to its own decision
+
+**Evidence kept by subterm** (item 38, part (e)). With a hash per node, a proof could be kept against the subterm it is about, so the proof of a guard shared by ten transitions is found ten times. This note makes it possible and does not build it: it needs a consumer and a measurement of how often a subterm's proof is reused (§4.3).
+
+## Order of the build
+
+1. Measure the browser cost, as above. Stop and report if the fallback is needed.
+2. The rule as sentences of `semantics.md` §5, replacing the present ones, each with its test (rule 19).
+3. The node hash with its cache, and `encodeExpr` and decode on the table. The tree encoder stays only if the printer needs it.
+4. The definition payloads, the new versions of every tag, K36 and K37.
+5. The `calls` entry of a plain operation (K38), with item 40's part (c).
+6. The golden hashes and the corpus, rebuilt and read.
+
+Steps 3 to 5 are ordinary work for a builder under §8.0 of the plan, one step per brief, with the root `pnpm typecheck` in each commit since exported types change.
