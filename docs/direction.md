@@ -97,6 +97,8 @@ The design consequence for the successor: routing, declared data, the server and
 
 **Where it stands.** Merged to `main` on 2026-11-28 after eight days of work: 31,000 lines, 29 entry points, used by 16 packages here. Two independent reviews for the plan found defects of the kind a foundation cannot have: a reader that answers where the evaluator refuses, a guarantee dropped by composition, two definitions sharing a fingerprint.
 
+**Where it stands on 2026-12-04.** The plan was split into a map and parts that day and every workstream was audited against the code by reading. None is done by the plan's own standard, which asks for a finished green CI run and an independent review. The kernel and toolkit fixes, the reader tests, the content hashes, the bundles, the corpus and the two small languages are built (workstreams W1, W2, W4, W5); W1 and W3 have named gaps; and of the forty items that hold what the successor needs (W12: incremental maintenance, footprints, change plans, the resume slice, kept collections) none is finished and most have no code. Two decisions that day change the foundation: a definition's hash becomes a hash per node, and an operation may be generic in a Schema. The map's table and its "What is next" list are the current account; this paragraph will go stale and they will not.
+
 **The plan.** [`docs/design/metakit-PLAN.md`](./design/metakit-PLAN.md) is the whole of it: goals, history, rules, a ledger of defects, ten workstreams and a final audit. [`docs/design/598-612-metakit-reffect-adapter-PLAN.md`](./design/598-612-metakit-reffect-adapter-PLAN.md) is the step-level detail for its portable contract and native target.
 
 **When stage 1 is done enough to build on.** Not when every workstream is finished, but when these hold:

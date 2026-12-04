@@ -6,7 +6,7 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 
 The final audit (W10) lists every cast with its justification. That is too late and asks the wrong question: a cast on a public boundary is a type promise nothing enforces, and the time to remove it is while the API can still change shape. This item moves the work forward and changes its aim from justifying casts to designing them out. Added 2026-12-04 from an inventory of `packages/metakit/src` taken that day by reading, with a script that strips comments and strings; about thirty sites were read in full and the group sizes are approximate.
 
-**The count, corrected.** W10's baseline of 892 casts was a plain search that also counted prose, `as const` and import renames. Counted properly there are 472 casts in `src` on 434 lines, in 113 of 241 files: 19 `as unknown as`, 10 `as never`, no `any`. Only 57 carry a comment saying why. The tests hold 187 more and `examples/metakit/test` 13, against the rule that a test or an example never casts.
+**The count, corrected.** W10's baseline of 892 casts was a plain search that also counted prose, `as const` and import renames. Counted properly there are 472 casts in `src` on 434 lines, in 113 of 241 files: 19 `as unknown as`, 10 `as never`, no `any`. Only 57 carry a comment saying why. The tests hold 187 more and `examples/metakit/test` 13, against the rule that a test or an example never casts. The count is `node scripts/metakit-casts.mjs packages/metakit/src`, which prints the totals and the files with the most casts; its non-null count is a pattern match and reads high.
 
 **The families, in the order to take them.** One design change usually removes a family.
 
