@@ -57,7 +57,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +300 bytes on 2026-12-01: CI read 237,517 at 877078997 (+17), the day's MetaKit work on a page that
 // evaluates (union variant writes 697c7dff3/f2d138224, phases' machineStart 50cf591ca). Ceiling: the
 // reading plus about 300.
-const CEILING = 237_800
+// 2026-12-04: 237,800 to 238,100 (238,072 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+const CEILING = 238_100
 
 clientBudget({
   name: 'auth',

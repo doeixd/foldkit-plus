@@ -47,7 +47,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // 177,804 bytes in CI on 2026-11-30 (+91 over the last reading): the day's MetaKit fixes that ship in the page's `update`, not measured commit by commit (list writes that refuse a literal evaluation will not read, `Transition.lift` reading an absent child as a false guard, the node-path and transition modules those commits split). No module the prover or a test needs reached the page; the build lists none. Ceiling: CI's reading plus ~200, rounded up.
 // 178,062 bytes in CI at 4436e66d4 (+258 over the last ceiling): later fixes in modules the page's `update` runs: a lifted transition carries the Schema its path is read from (bcac8a9cc: `pathRoot`, `path`, `transitionLift`), related rows known in part leave a fold open and an aggregate sum of what its Schema rejects is refused (b5a6bff76, 2b4ba4332: `ops/partial`, `ops/rows`, `ops/partialRows`). The page's build lists no prover, SQL, hashing or test module. Ceiling: CI's reading plus ~200, rounded up.
 // 178,824 bytes in CI at a4d12d0c7 (+762 over the last reading): 2026-12-01's MetaKit fixes in the page's `update` (697c7dff3, f2d138224: the new `variantWrite`, 1.6 kB minified, about 450 brotli, and its checks in `transitionRun`, memoised per transition; `path`; `machineStart`, 246 bytes minified, split out of `machine` to break an import cycle). Ceiling: CI's reading plus ~400, rounded up.
-const CEILING = 179_200
+// 2026-12-04: 179,200 to 180,200 (180,159 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+const CEILING = 180_200
 
 clientBudget({
   name: 'todo-app',

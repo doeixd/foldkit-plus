@@ -64,7 +64,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +370 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
 // 231,135 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
 // +216 bytes over the last ceiling: MetaKit W3 steps since 93aeacf0d (2026-11-29: Expr.lit's PlainLiteral descriptor walk, a Rows node's fold descriptor, the node.ts split, one wellFormed/isPlainObject, frozen arms).
-const CEILING = 231_800
+// 2026-12-04: 231,800 to 232,200 (232,148 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+const CEILING = 232_200
 
 clientBudget({
   name: 'entity',

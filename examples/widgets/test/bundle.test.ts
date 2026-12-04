@@ -42,7 +42,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // 164,314 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
 // 164,653 bytes in CI on 2026-11-30 (+339 over the last reading): the same MetaKit fixes as todo-app's, not measured commit by commit (list writes, `Transition.lift`'s absent child, the split node-path and transition modules), which the start chunk's `@doeixd/metakit` share carries; the prover stays out of the page. Ceiling: CI's reading plus ~150, rounded up.
 // 165,816 bytes in CI at a4d12d0c7 (+1,163 over the last reading): the same MetaKit work as todo-app's, 2026-12-01 (697c7dff3, f2d138224: `variantWrite` and the checks in `transitionRun`; `path`), and whatever the start chunk's other packages grew since 2026-11-30. Ceiling: CI's reading plus ~400, rounded up.
-const CEILING = 166_200
+// 2026-12-04: 166,200 to 167,000 (166,961 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+const CEILING = 167_000
 
 clientBudget({
   name: 'widgets',

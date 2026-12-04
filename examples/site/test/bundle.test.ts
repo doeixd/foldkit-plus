@@ -78,7 +78,8 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // Gallery 468,715 bytes in CI at 877078997 (+915 over its last ceiling): the days of MetaKit work since
 // 2026-11-29 in modules the gallery's previews evaluate (union variant writes, phases, partial reads); not
 // measured module by module. Ceiling: CI's reading plus ~400.
-const CEILINGS = { shell: 196_000, gallery: 469_100 }
+// 2026-12-04: shell 196,000 to 196,600 (196,507 measured) and gallery 469,100 to 469,500 (469,454 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+const CEILINGS = { shell: 196_600, gallery: 469_500 }
 
 /** Strings only the previews' state writes: the ids its widgets are initialised with. */
 const PREVIEWS = ['preview-heading', 'preview-trip']

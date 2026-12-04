@@ -34,7 +34,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // 153,955 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
 // 154,038 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
 // 154,564 bytes in CI at a4d12d0c7 (+464 over the last ceiling): 2026-12-01's MetaKit fixes in modules the page runs (697c7dff3, f2d138224: `variantWrite` and the variant checks in `transitionRun`; `path`). Ceiling: CI's reading plus ~400, rounded up.
-const CEILING = 155_000
+// 2026-12-04: 155,000 to 155,600 (155,598 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+const CEILING = 155_600
 
 clientBudget({
   name: 'design-system',

@@ -39,7 +39,8 @@ const CEILINGS: ReadonlyArray<readonly [port: string, ceiling: number]> = [
   // evaluator and judge grew with Sets, Domain.Id/Ordinal and Pipeable/Inspectable (+1.2 kB brotli
   // on entity pages), and foldkit-remote gained IVM coverage/reparenting fixes and Effect Clock/Random
   // integration (+0.7 kB on api-cache). Ceilings: CI's reading plus ~400, rounded up.
-  ['api-cache', 212_500], // 212,107 bytes after MetaKit W3 steps through 2026-11-29 (the node.ts split, Expr.lit, Rows fold descriptor)
+  // api-cache 2026-12-04: 212,500 to 212,700 (212,664 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+  ['api-cache', 212_700], // 212,107 bytes after MetaKit W3 steps through 2026-11-29 (the node.ts split, Expr.lit, Rows fold descriptor)
   // 2026-11-18: auth, form, routing, shopping-cart, weather and websocket-chat each grew past their
   // ceiling: 151,886, 147,400, 135,620, 122,513, 126,693 and 129,129. The six draw Input, Textarea
   // or Field, and the Input recipe (`recipes/field.ts`) gained the grouped start and end sides and
@@ -48,7 +49,8 @@ const CEILINGS: ReadonlyArray<readonly [port: string, ceiling: number]> = [
   // the pages do not draw (none of bundles, choice, configure, calendar, combobox, fileUpload or
   // rowContent). Each ceiling is the reading plus about 0.5%, rounded up to 500.
   // auth (158,694), form (154,540) and job-application (193,801) in CI at 4436e66d4: the later fixes in modules entity pages run (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Ceilings: CI's reading plus ~200, rounded up.
-  ['auth', 158_900], // 158,694 bytes (CI 2026-11-30)
+  // auth 2026-12-04: 158,900 to 159,300 (159,300 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+  ['auth', 159_300], // 158,694 bytes (CI 2026-11-30)
   // counter was 115,953 on origin/main (1bbd87d15), 47 under its ceiling; 115,981 here.
   // counter +193 and kanban +171 on 2026-11-18 from themed text selection (90ab7073e), measured in
   // one tree with `defaults.ts` and `theme/oklch.ts` swapped back (115,942 and 137,346): the
@@ -58,8 +60,10 @@ const CEILINGS: ReadonlyArray<readonly [port: string, ceiling: number]> = [
   ['domains', 191_000], // 187,092 bytes
   // form +65 over 148,000 on 2026-11-19 (148,065, down from 153,234 once `expr.ts` stopped
   // pulling `jsonSchema.ts` via `Law`): `Expr.add`/`sub`/`implies`, `in:` and `Entity.transition` (#600).
-  ['form', 154_800], // 154,540 bytes (CI 2026-11-30)
-  ['job-application', 194_000], // 193,801 bytes (CI 2026-11-30)
+  // form 2026-12-04: 154,800 to 155,100 (155,071 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+  ['form', 155_100], // 154,540 bytes (CI 2026-11-30)
+  // job-application 2026-12-04: 194,000 to 194,400 (194,355 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+  ['job-application', 194_400], // 193,801 bytes (CI 2026-11-30)
   // kanban +350 on 2026-11-22: CI on Linux read 137,650 after Phase 1 (its Surface module and the
   // evaluator modules the gate fixes touched). Ceiling: CI's reading plus 300.
   ['kanban', 137_950], // 137,650 bytes
