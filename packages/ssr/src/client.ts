@@ -100,7 +100,7 @@ const BUILD_ATTRIBUTE = 'data-foldkit-build'
  * (the loader followed it), and answers each event the loader held from the
  * markers, once. A page that does not resume releases them to the browser.
  */
-const hydrate = <Model, Fields extends Schema.Struct.Fields, Message = any>(
+export const hydrate = <Model, Fields extends Schema.Struct.Fields, Message = any>(
   config: ResumableConfig<Model, Message>,
   plan: ResumePlan<Model, Fields>,
   options: {
@@ -657,12 +657,14 @@ export const Resume = { builder, view, bindings, listen }
 /** The browser's part of `SSR`: the same functions, without the server's. */
 export const SSR = { plan, resume, hydrate, static: staticRegion, unbound, serving }
 
+export { builder as resumeBuilder } from './resumable.js'
 export {
   META_ATTRIBUTE,
   RESUME_ATTRIBUTE,
   STATIC_ATTRIBUTE,
   ResumeRefused,
   metaMarkup,
+  plan,
   type Loadable,
   type Meta,
   type PlanSurface,

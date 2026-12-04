@@ -66,7 +66,7 @@ import {
 import { type EncodedBinding } from './listen.js'
 import { FALLBACK_DEPTH_FIELD, FALLBACK_FIELD, KEEP_ATTRIBUTE, UNPLACED_KEEP } from './resumable.js'
 import { requestContext } from './requestContext.js'
-import { SSR as Client } from './client.js'
+import { hydrate } from './client.js'
 import {
   PROTOCOL,
   allowedTags,
@@ -1436,7 +1436,7 @@ const generate = <
  * owns here: the entry carries it in the rendered root, and the host's
  * document renderer, wrapped in `SSR.headed`, moves it before `</head>`.
  */
-const entry = <Model, Fields extends Schema.Struct.Fields, Message = any>(
+export const entry = <Model, Fields extends Schema.Struct.Fields, Message = any>(
   config: ResumableConfig<Model, Message>,
   plan: ResumePlan<Model, Fields>,
   options: {
@@ -2346,7 +2346,7 @@ export const SSR = {
   resume,
   render,
   page,
-  hydrate: Client.hydrate,
+  hydrate,
   inspect,
   static: staticRegion,
   unbound,
@@ -2377,6 +2377,7 @@ export const ssrCacheConfig: Config.Config<{
   }))()
 
 export type { RequestContext } from './requestContext.js'
+export { keptDocuments } from './pageCache.js'
 
 export {
   FOLDKIT_APP_ATTRIBUTE,
