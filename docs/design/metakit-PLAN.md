@@ -250,4 +250,4 @@ Two things stay with the maintainer, because they cannot be undone or are his to
 
 Decisions the plan already knows it will need. Each is decided by §9.1 when its workstream reaches it; add rows as questions arise.
 
-The register is [`metakit/decisions/`](./metakit/decisions/README.md): 139 rows, one file each, with an index of every question and its outcome. A new decision is a new numbered file and a line in that index.
+The register is [`metakit/decisions/`](./metakit/decisions/README.md): 141 rows, one file each, with an index of every question and its outcome. A new decision is a new numbered file and a line in that index.
