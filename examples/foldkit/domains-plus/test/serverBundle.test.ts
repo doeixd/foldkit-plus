@@ -119,6 +119,12 @@ const CEILING = 3_424_000
 
 test('the Worker bundle is at most the budgeted size', async () => {
   const report = await measureServer(resolve(import.meta.dirname, '..'))
+  // Reading hydrate through the client SSR object in packages/ssr/src/index.ts
+  // keeps Foldkit's browser runtime even when the Worker fits the byte ceiling.
+  const browser = report.files.filter(
+    file => file.startsWith('foldkit/runtime/') || file.startsWith('foldkit/devTools/'),
+  )
+  expect(browser, 'the Worker bundles Foldkit browser runtime modules').toEqual([])
   record({ kind: 'size', name: 'domains-plus Worker bundle', value: report.bytes, budget: CEILING })
   const message = `${formatServerReport(report)}\n\nbudget: ${CEILING} bytes`
   expect(report.bytes, message).toBeLessThanOrEqual(CEILING)

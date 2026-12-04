@@ -72,6 +72,8 @@ test('the search page loads at most the budgeted brotli JavaScript', async () =>
   // `style.ts` ships as data (#420): nothing compiles a Style or calls a recipe here.
   expect(report.included).not.toContainEqual(expect.stringContaining('foldkit-mixins/styleRules'))
   expect(report.included).not.toContainEqual(expect.stringContaining('foldkit-mixins-ui/recipes/'))
+  // The search page uses the JSON transport and shares its wire Schemas with RPC.
+  expect(report.included).not.toContainEqual(expect.stringMatching(/^effect\/rpc\//))
   record({
     kind: 'size',
     name: 'domains-plus client JS, brotli',
