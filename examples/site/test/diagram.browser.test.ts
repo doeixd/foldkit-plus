@@ -81,8 +81,11 @@ test('a keyboard reaches a diagram that scrolls, and it is named', async () => {
   expect(pre.tabIndex).toBe(0)
   expect(pre.getAttribute('role')).toBe('region')
   expect(pre.getAttribute('aria-label')).toBe('Diagram')
+  const hidden = getComputedStyle(pre).scrollbarColor
+  expect(hidden).toBe('rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)')
   pre.focus()
   expect(document.activeElement).toBe(pre)
+  expect(getComputedStyle(pre).scrollbarColor).not.toBe(hidden)
 })
 
 test('its rows are one height apart, tight enough for strokes to meet, in a size that holds', async () => {
