@@ -51,38 +51,43 @@ const sqlTable = DrizzleOperators.make(
   DrizzleOperators.implement(add, ({ args: [left, right] }) => sql`(${left} + ${right})`),
 )
 
-const Fields = Entity.define(
-  'Part',
-  Schema.Struct({
-    id: Schema.String,
-    name: Schema.String,
-    label: Schema.String,
-    score: Schema.Int,
-    revision: Schema.Int,
-  }),
-).pipe(
-  Entity.annotateMembers({
-    name: Collation.of(Collation.binary),
-    label: Collation.of(Collation.binary),
-  }),
-)
-const Part = Fields.pipe(
-  Entity.invariant('notBanned', ({ after }) => Expr.not(Expr.eq(after.label, 'banned')), {
-    message: 'That label is banned',
-    path: ['label'],
-  }),
-  // Orders the computed label under its collation, which each dialect writes its own way.
-  Entity.invariant('beforeX', ({ after }) => Expr.lt(after.label, 'x'), {
-    message: 'Labels sort before x',
-    path: ['label'],
-  }),
-)
+// A function: declaring an invariant adds it to the Entity it is given, so `Ordered`
+// needs an Entity of its own or `Part` would carry its invariant too.
+const fields = () =>
+  Entity.define(
+    'Part',
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      label: Schema.String,
+      score: Schema.Int,
+      revision: Schema.Int,
+    }),
+  ).pipe(
+    Entity.annotateMembers({
+      name: Collation.of(Collation.binary),
+      label: Collation.of(Collation.binary),
+    }),
+  )
+const part = () =>
+  fields().pipe(
+    Entity.invariant('notBanned', ({ after }) => Expr.not(Expr.eq(after.label, 'banned')), {
+      message: 'That label is banned',
+      path: ['label'],
+    }),
+    // Orders the computed label under its collation, which each dialect writes its own way.
+    Entity.invariant('beforeX', ({ after }) => Expr.lt(after.label, 'x'), {
+      message: 'Labels sort before x',
+      path: ['label'],
+    }),
+  )
+const Part = part()
 /**
  * The same with the computed value second, beside a stored field. Its own
  * Entity: an invariant reading `name` would make every miss of `Part` read it,
  * hiding whether a miss reads what its computation reads.
  */
-const Ordered = Part.pipe(
+const Ordered = part().pipe(
   Entity.invariant('afterName', ({ after }) => Expr.lte(after.name, after.label), {
     message: 'Labels sort after the name',
     path: ['label'],
