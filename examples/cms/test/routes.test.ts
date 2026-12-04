@@ -35,7 +35,10 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // Site 337,822 bytes (CI 337,714) after MetaKit's W3 step 5 splits and the #691/#692 fixes (2026-11-29/30).
 // Studio 383,968 bytes in CI at 4436e66d4 (+68 over its last ceiling): the later fixes in modules the shared entry runs (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Site read 338,119 in a local run, +19 over its last ceiling (CI stopped at studio first), for the same fixes. Ceiling: CI's reading plus ~200, rounded up.
 // 2026-12-04: studio 384,200 to 385,500 (385,476 measured) and site 338,400 to 339,600 (339,520 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
-const CEILINGS = { studio: 385_500, site: 339_600 }
+// 2026-12-04: CI's build reads the studio at 385,543 where a local one reads 385,476; the ceiling follows
+// CI's. The site read 339,520 locally and CI stopped before reading it; its ceiling allows the 250 bytes
+// CI has read above a local build on the other examples.
+const CEILINGS = { studio: 385_600, site: 339_800 }
 
 /** Strings only the editor's code writes: its form control's kind, its toolbar's keys. */
 const EDITOR = ['RichTextInput', 'FormattingToolbarKeys']

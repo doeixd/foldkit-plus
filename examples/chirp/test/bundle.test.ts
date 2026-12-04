@@ -81,7 +81,8 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // 256,603 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
 // 256,992 bytes in CI at a4d12d0c7 (+192 over the last ceiling): 2026-12-01's MetaKit fixes in modules the page's writes run (697c7dff3, f2d138224: `variantWrite`, 1.6 kB minified, and the variant checks in `transitionRun`, memoised per transition; `path`). Ceiling: CI's reading plus ~400, rounded up.
 // 2026-12-04: 257,400 to 257,700 (257,686 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
-const CEILING = 257_700
+// 2026-12-04: CI's build reads 257,916 where a local one reads 257,686; the ceiling follows CI's.
+const CEILING = 258_000
 
 clientBudget({
   name: 'chirp',

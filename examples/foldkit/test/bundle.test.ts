@@ -40,7 +40,8 @@ const CEILINGS: ReadonlyArray<readonly [port: string, ceiling: number]> = [
   // on entity pages), and foldkit-remote gained IVM coverage/reparenting fixes and Effect Clock/Random
   // integration (+0.7 kB on api-cache). Ceilings: CI's reading plus ~400, rounded up.
   // api-cache 2026-12-04: 212,500 to 212,700 (212,664 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
-  ['api-cache', 212_700], // 212,107 bytes after MetaKit W3 steps through 2026-11-29 (the node.ts split, Expr.lit, Rows fold descriptor)
+  // 2026-12-04: CI's build reads 212,828 where a local one reads 212,664; the ceiling follows CI's.
+  ['api-cache', 212_900], // 212,107 bytes after MetaKit W3 steps through 2026-11-29 (the node.ts split, Expr.lit, Rows fold descriptor)
   // 2026-11-18: auth, form, routing, shopping-cart, weather and websocket-chat each grew past their
   // ceiling: 151,886, 147,400, 135,620, 122,513, 126,693 and 129,129. The six draw Input, Textarea
   // or Field, and the Input recipe (`recipes/field.ts`) gained the grouped start and end sides and
