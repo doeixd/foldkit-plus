@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 40". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Decided (row 139) and probed, with a prototype over public imports in `packages/metakit/.r139/`. Nothing built.
+**Status (2026-12-04).** Decided (row 139) and probed, with a prototype over public imports (its record is [`probes/r139-results.md`](../../probes/r139-results.md); the prototype's files are in the untracked folder `packages/metakit/.r139/`). Nothing built.
 
 The kernel's operators are generic (`eq.is` over any comparable type) and a custom operation has one fixed tuple of argument Schemas, so an author who wants one operation over several types mints an id per type by building a string, and nothing says those are one operation under one law. Row 139 admits `over`, with the measurements.
 
