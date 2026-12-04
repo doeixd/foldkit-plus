@@ -210,7 +210,7 @@ The state column was written on 2026-12-04 from each file's status notes and fro
 | [W4. The portable contract](./metakit/workstreams/W4.md) | Status notes of 2026-11-30 and 2026-12-01 record C1 to C7 and A2 to A6 as built. |
 | [W5. Two small languages and the flagship slice](./metakit/workstreams/W5.md) | Status notes of 2026-12-01 record steps 1 to 4, 5.1 to 5.3 and 6 as built. |
 | [W6. Targets](./metakit/workstreams/W6.md) | Not started. |
-| [W7. The successor spike](./metakit/workstreams/W7.md) | Not started. `docs/design/successor-PLAN.md` does not exist. |
+| [W7. The successor spike](./metakit/workstreams/W7.md) | A sketch exists (2026-12-04, [`successor-SKETCH.md`](./successor-SKETCH.md)), a draft for the maintainer. Step 1, the plan, is not started; `docs/design/successor-PLAN.md` does not exist. |
 | [W8. Documents, skill and release](./metakit/workstreams/W8.md) | No status note. |
 | [W9. Tooling](./metakit/workstreams/W9.md) | No status note. |
 | [W11. Build common things, and fix what building them shows](./metakit/workstreams/W11.md) | Not started. `docs/design/metakit-DOGFOOD.md` does not exist. |

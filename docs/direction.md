@@ -328,6 +328,8 @@ Decisions for this direction are made the way the MetaKit plan records (its §9.
 4. Whether the first application is the keyed cart of `#612` or `domains-plus`, where measurements already exist.
 5. Which Effect UI ideas to adopt outright: the `Scene` and `Story` test style, headless parts, `Query` services.
 
+On 2026-12-04 a design sketch, [`docs/design/successor-SKETCH.md`](./design/successor-SKETCH.md), proposed answers to questions 2, 3 and 4 (rows 14, 35 and 17 of the MetaKit plan's register). They are proposals until the successor plan adopts them.
+
 ## What this page rests on
 
 - The maintainer's statement of direction, 2026-11-28.
