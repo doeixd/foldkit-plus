@@ -9,7 +9,7 @@ import type { Html, HtmlBuilder } from 'foldkit/html'
 import * as Runtime from 'foldkit/runtime'
 import { Style } from 'foldkit-mixins'
 import { afterEach, expect, test, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 
 import { codeBlock } from '../src/content/render.js'
 import { stylesheet } from '../src/style.js'
@@ -81,6 +81,11 @@ test('a keyboard reaches a diagram that scrolls, and it is named', async () => {
   expect(pre.tabIndex).toBe(0)
   expect(pre.getAttribute('role')).toBe('region')
   expect(pre.getAttribute('aria-label')).toBe('Diagram')
+  // An earlier test in the same browser may have left the pointer over the block.
+  const away = document.createElement('div')
+  away.style.cssText = 'position: fixed; inset: auto 0 0 0; height: 20px'
+  document.body.appendChild(away)
+  await userEvent.hover(away)
   const hidden = getComputedStyle(pre).scrollbarColor
   expect(hidden).toBe('rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)')
   pre.focus()
