@@ -1,6 +1,6 @@
 /**
  * The seven kinds of node every MetaKit expression is made of, and the closed
- * set of 50 primitive operators (`CoreOpId`).
+ * set of 51 primitive operators (`CoreOpId`).
  *
  * Every reader's table (`sqlOps`, `abstractOps`, `smtOps`, `opProperties`) is
  * typed by `CoreOpId`, and `coreOps` (from `@doeixd/metakit/build`) holds the operator

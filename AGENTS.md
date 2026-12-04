@@ -104,6 +104,7 @@ When re-reading the bout's diff, check each of these deliberately:
 - **Tests.** They must be able to fail (see "Tests").
 - **Security hardening.** Untrusted input crosses a validation boundary before anything else; capability and authorization checks cannot be skipped; failures do not leak internals.
 - **Performance.** Work done once at definition time rather than per call; no accidental O(n) lookups or repeated derivation in a hot path.
+- **Design.** Is the feature designed well? Compose well? Flexible? Tame Complexity? Informed by theory?
 
 Fix what the review finds in a follow-up commit rather than letting it sit.
 
