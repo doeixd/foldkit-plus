@@ -6,6 +6,8 @@ Severity: **High** a wrong answer, a lost guarantee or an unsound type; **Medium
 
 Issues: every High and Medium entry that is Read or Reported has its issue beside its Id (filed 2026-11-28, W0 step 6). A Probe entry gets an issue once its probe shows the defect (W1, W2), so no untested claim is filed as a defect. The Low entries are tracked together in #671.
 
+**Read the status column with care (2026-12-04).** It says how a defect was first known (Read, Reported, Probe, Probed) and was not updated when the defect was fixed: only K34 and T16 say "Fixed". Whether an entry is fixed is in the status notes of W1 (K1 to K31) and W2 (T1 to T22) and in its issue's state. An audit on 2026-12-04 found a test for each of K1 to K15, K19, K20, K22 to K24, K26, K27, K29 to K31 and K34, and for T1 to T13, T21 and T22; none for K25, K28, T18, T19 or T20. Open as of that day: K32, K33 (fix uncommitted), K35 to K39, T23, P16 to P19. A column that says fixed, with the commit, is owed and is part of W1's close.
+
 ## 6.1 Kernel
 
 | Id | Sev | Status | Defect | Smallest fix |
