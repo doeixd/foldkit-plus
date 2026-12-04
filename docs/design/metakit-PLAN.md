@@ -201,6 +201,15 @@ Both were checked to exist on this machine (`agy` 1.5.18, `codex-cli` 0.160.0) a
 
 The state column was written on 2026-12-04 from each file's status notes and from the tree; nothing was run for it. When a workstream's state changes, add a dated status note to its file and change its line here.
 
+**What is next, in order** (coordinator, 2026-12-04; §7 gives the reasons for each "before"). Replace this list when it is worked through.
+
+1. **A finished green CI run on the branch** (rule 25). The last finished run was red on 2026-12-03. Then W3 closes on row 132's three conditions: the bundle saving attributed to modules (P18), the `/build` conversion finished in `packages/entity`, and the `ord` and `str` descriptor names settled.
+2. **W12 item 38, the hash per node**, with K36 and K37, and in the same new version of the canonical form item 40's part (c), which is K38's fix. Its part (a), the format's rule as sentences, is written first and by the coordinator. Nothing else that records a hash is started before it.
+3. **Beside it, on other files: the unmet clauses of the items that already have code**, the ones a correctness claim rests on first: item 30 (the prover assumes a declared key that no test holds), item 27 (the boundary test, the absence table, `Null` removed), item 28 (the boundary test, raw check ids outside the table), K35 (the decline ceilings). Then items 25, 29, 31, 33, 34 and 35, and a changelog entry for each of items 25 and 27 to 35. This is ordinary work for the builders of §8.0.
+4. **W12 item 39's three probes**, the cost of a keyed write on a large list first: if a step is linear in the list, the successor's first gate fails whatever the renderer does.
+5. **The chain the successor's slice waits on**: item 2 (footprints), item 20 (a term under what is known), then items 3 and 21 with items 1 and 24, and item 14. K32 is settled before item 21. Items 36, 37 and the rest of 40 fit beside these where their files are free.
+6. **W7 step 1, the successor plan**, once the maintainer has read the sketch and its five proposed rows are adopted or changed.
+
 | Workstream | State |
 |---|---|
 | [W0. Truth and stability](./metakit/workstreams/W0.md) | No status note. W1 and W2, which need it, closed on 2026-11-28. |
