@@ -9,7 +9,7 @@ import { Match, Option, Schema } from 'effect'
 import { Query, type Dependencies } from 'foldkit-entity'
 import type { ActiveSurface, Projection, SurfaceSource } from 'foldkit-surface'
 import { askedOf, covers, resolvedOf } from './active.js'
-import type { ModelOfDomain, QueryProjection, RemoteDomain } from './index.js'
+import type { ModelOfDomain, QueryProjection, ClientDomain } from './index.js'
 import { innerOf } from './inner.js'
 import { Reach, reaches } from './reaches.js'
 import { liveStatus } from './live.js'
@@ -128,7 +128,7 @@ export interface ExplainOptions<AppModel> {
     | undefined
 }
 
-type AnyDomain = RemoteDomain<any, any, any, any, any>
+type AnyDomain = ClientDomain<any, any, any, any, any>
 
 /**
  * What a query read is and what it currently is, as one serializable value —

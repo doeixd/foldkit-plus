@@ -9,7 +9,7 @@ import { Effect, Option, Result, Schema } from 'effect'
 import type { AnyEntity } from 'foldkit-entity'
 import { RemoteClient, remoteError } from './client.js'
 import { innerOf } from './inner.js'
-import type { RemoteDomain } from './index.js'
+import type { ClientDomain } from './index.js'
 import { Refusal, type MutationDescriptor } from './mutationDescriptor.js'
 import { stableStringify, type QueryRef } from './query.js'
 import { belongsEncoded } from './matching.js'
@@ -95,7 +95,7 @@ const nothingCompared = (mutation: string): never => {
  * and that agreement is no evidence.
  */
 const check = <AppModel>(
-  Data: RemoteDomain<AppModel, any, any, any, any>,
+  Data: ClientDomain<AppModel, any, any, any, any>,
   config: LawConfig<AppModel>,
 ): Effect.Effect<LawReport, unknown, RemoteClient> =>
   Effect.gen(function* () {

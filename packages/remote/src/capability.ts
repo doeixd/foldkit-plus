@@ -15,7 +15,7 @@ import type { availableOf, capabilityOf } from './canOf.js'
 import type { Asked, NamedProjection } from './active.js'
 import type { HeldConnection } from './impact.js'
 import type {
-  BoundRemote,
+  RemoteBinding,
   DomainMutateOptions,
   LiveDependencies,
   LiveOptions,
@@ -181,7 +181,7 @@ export interface LayerCapability {
 
 /** What the write capability reads of the domain it is bound to. */
 export interface WriteContext<AppModel, Store extends RemoteModel> {
-  readonly bound: BoundRemote<AppModel, Store>
+  readonly bound: RemoteBinding<AppModel, Store>
   /** Who reads, whom a declared write predicts each `Derived.exists` for. */
   readonly viewerOf: (model: AppModel) => Option.Option<EntityRef>
   /** How each reader `subscriptions` names resolves for a Model: what an answer must carry. */

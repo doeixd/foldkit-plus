@@ -211,8 +211,8 @@ const wiredUpdate = wiring.update(model => ({ model }))
 ```
 
 `Remote.Model` is a Submodel, not a second store. `Data` is the bound domain API.
-Every entity/query/mutation used through `Data` must be registered in
-`Remote.make` (unregistered descriptors are type errors). `wiring` is the one
+Register every entity, query and mutation used through `Data` when creating
+the domain. Unregistered descriptors are type errors. `wiring` is the one
 list for this integration: routing, Subscriptions, and the contract derive from
 it, and `RemoteClient` joins the assembly's services. One assembly holds at
 most one Remote domain.
@@ -228,7 +228,11 @@ A transport failure becomes the call's Remote error, not a defect.
 - JSON over HTTP: `Remote.clientLayer(Remote.http('/remote', { headers }))`,
   answered by `RemoteServer.answer(handlers, body)`; `Remote.json(send)` for a
   worker or a server in the page (`send(request, signal)`: stop on abort).
-  Neither carries live data.
+  Use `Remote.makeDomain` with the same `model`, `entities`, `queries` and
+  `mutations` as `Remote.make` so the bundle can omit the Effect RPC group.
+  For live changes use `httpWithLive` from `foldkit-remote/live` with the
+  same domain. Use `Remote.make` for a bound `Data.rpc` or `Remote.define`
+  for an unbound definition with `.rpc`.
 - Every transport takes `Remote.clientLayer(client, { timeout, maxIdsPerEntity,
   maxBodyBytes, window })`. `timeout`: a call past it fails
   `RemoteUnreachable`; a read/list is retried like a failed read, a durable

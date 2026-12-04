@@ -3363,7 +3363,10 @@ export const RemoteServer = {
    * entity/query/mutation fails at startup rather than returning nothing at
    * call time.
    */
-  validate: (domain: RemoteDescriptor, server: ServerDefinition<any, any>): void => {
+  validate: (
+    domain: Pick<RemoteDescriptor, 'registry'>,
+    server: ServerDefinition<any, any>,
+  ): void => {
     const assertDeclared = (
       kind: string,
       declared: ReadonlyMap<string, unknown>,

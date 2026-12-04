@@ -14,7 +14,7 @@ import type { Equivalence } from 'effect'
 import type * as Update from 'foldkit/update'
 import type { ActiveSurface, Projection, SurfaceSource } from 'foldkit-surface'
 import { RemoteClient } from './client.js'
-import type { EntityLike, RemoteDomain, SubscriptionsOptions } from './index.js'
+import type { EntityLike, ClientDomain, SubscriptionsOptions } from './index.js'
 import type { PredictionMismatch, RemoteDiagnostic } from './diagnostics.js'
 import type { RemoteMessage } from './model.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
@@ -294,7 +294,7 @@ const stopped = (at: number): Clock.Clock => {
  * and each regression of `reads` that `regresses` does not name.
  */
 const disagreementsOf = <AppModel, Message>(
-  Data: RemoteDomain<AppModel, any, any, any, any>,
+  Data: ClientDomain<AppModel, any, any, any, any>,
   start: AppModel,
   history: ReadonlyArray<{ readonly message: Message; readonly model: AppModel }>,
   reads: NamedReads<AppModel>,
@@ -351,7 +351,7 @@ const failOn = <Message>(where: string, found: Disagreements<Message>): void => 
  * over it could not see the server disagree with one. A domain that registers
  * no mutation predicts nothing an answer settles, so it needs no verifying.
  */
-const requireVerified = (where: string, Data: RemoteDomain<any, any, any, any, any>): void => {
+const requireVerified = (where: string, Data: ClientDomain<any, any, any, any, any>): void => {
   if (!Data.verifiesPredictions && Data.registry.mutations.size > 0)
     throw new Error(
       `${where}: this domain does not verify its predictions, so it cannot see ` +
@@ -361,7 +361,7 @@ const requireVerified = (where: string, Data: RemoteDomain<any, any, any, any, a
 }
 
 const run = async <AppModel, Message, Reads extends NamedReads<AppModel> = Record<never, never>>(
-  Data: RemoteDomain<AppModel, any, any, any, any>,
+  Data: ClientDomain<AppModel, any, any, any, any>,
   config: TraceConfig<AppModel, Message, Reads>,
 ): Promise<Trace<AppModel, Message>> => {
   requireVerified('Trace.run', Data)
@@ -623,7 +623,7 @@ const record = <
   Return extends { readonly model: AppModel },
   Reads extends NamedReads<AppModel> = Record<never, never>,
 >(
-  Data: RemoteDomain<AppModel, any, any, any, any>,
+  Data: ClientDomain<AppModel, any, any, any, any>,
   update: (model: AppModel, message: Message) => Return,
   options: {
     readonly reads?: Reads

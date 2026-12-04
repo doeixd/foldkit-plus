@@ -5,7 +5,7 @@
  */
 import { Match, Option } from 'effect'
 import { hasNext, hasPrevious, isGapped } from '../connection.js'
-import type { ModelOfDomain, QueryProjection, Registered, RemoteDomain } from '../index.js'
+import type { ModelOfDomain, QueryProjection, Registered, ClientDomain } from '../index.js'
 import type { QueryDescriptor } from '../query.js'
 import type { QueryNames } from '../registered.js'
 import type { EntityKey } from '../store.js'
@@ -24,7 +24,7 @@ import {
 export { join, reduce }
 export type { JoinDefinition, JoinedRows, ReduceDefinition, ReduceOptions }
 
-type AnyDomain = RemoteDomain<any, any, any, any, any>
+type AnyDomain = ClientDomain<any, any, any, any, any>
 
 /** The counted rows in the loaded connection's order. */
 export interface ListDefinition {

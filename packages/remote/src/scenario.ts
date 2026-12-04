@@ -23,7 +23,7 @@ import {
 import { Evidence } from 'foldkit-metadata'
 import { RemoteClient } from './client.js'
 import { Law } from './law.js'
-import type { RemoteDomain } from './index.js'
+import type { ClientDomain } from './index.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import { stableStringify } from './query.js'
 import { REMOTE_PROTOCOL_VERSION } from './wire.js'
@@ -205,7 +205,7 @@ const describeMismatch = ({ backend, step, expected, actual }: ScenarioStep): st
 
 /** What `Scenario.remote` is made from. */
 export interface RemoteRunnerOptions<AppModel, Principal> {
-  readonly data: RemoteDomain<AppModel, any, any, any, any>
+  readonly data: ClientDomain<AppModel, any, any, any, any>
   /** The application's Model before the client holds anything. */
   readonly model: AppModel
   /**
