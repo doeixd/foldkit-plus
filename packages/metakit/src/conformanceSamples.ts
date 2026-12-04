@@ -144,6 +144,11 @@ export const shapes = {
     label: 'text holding a control character other than NUL',
     values: ['\u0001', 'a\u007f', '\u001fb', '\u0001\u007f'],
   },
+  /** A Match subject whose record holds text containing a NUL. */
+  matchRecordNul: {
+    label: 'a Match subject with a NUL in a record field',
+    values: ['\u0000', 'a\u0000b'],
+  },
   /** Integers past ±(2^53−1), and Schemas that admit or bound only such. */
   pastSafeRange: {
     label: 'an integer literal and a Schema bound past the safe range',

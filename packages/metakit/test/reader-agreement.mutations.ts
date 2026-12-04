@@ -40,16 +40,24 @@ export default [
     tests,
   },
   {
-    name: 'prepared Match skips the NUL screen',
+    name: 'prepared Match skips the NUL screen for strings',
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: `          if (Array.isArray(target) || (typeof target === 'string' && target.includes('\\u0000'))) {
-            const taken = matchArm(match, target)
-            if ('value' in taken) return taken.value
-          }
-`,
-        replace: '',
+        find: "          if (typeof target === 'string' && !target.includes('\\u0000')) {",
+        replace: "          if (typeof target === 'string') {",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'prepared Match skips the NUL screen for records',
+    edits: [
+      {
+        file: '../src/interpreterPrepare.ts',
+        find: '          } else {\n            const taken = matchArm(match, target)',
+        replace:
+          "          } else if (target === null || Array.isArray(target) || typeof target === 'string') {\n            const taken = matchArm(match, target)",
       },
     ],
     tests,

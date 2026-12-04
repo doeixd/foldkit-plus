@@ -147,17 +147,15 @@ const compileNode = (
         return (env: unknown) => {
           const target = onFn(env)
           if (Node.isRefusal(target)) return target
-          if (Array.isArray(target) || (typeof target === 'string' && target.includes('\u0000'))) {
+          if (typeof target === 'string' && !target.includes('\u0000')) {
+            const hit = table.get(Node.wellFormed(target))
+            if (hit !== undefined) return hit(env)
+          } else {
             const taken = matchArm(match, target)
             if ('value' in taken) return taken.value
-          }
-          const held = Node.textIdentity(target)
-          if (typeof held === 'string') {
-            const hit = table.get(held)
-            if (hit !== undefined) return hit(env)
+            // For these subjects the only branch matchArm can select is the fallback.
           }
           if (elseFn !== undefined) return elseFn(env)
-          if (target === null) return null
           return new Node.Refusal({
             reason: 'unmatched',
             at: 'match',

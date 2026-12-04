@@ -24,10 +24,10 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: `          if (target === null) return null
+        find: `          if (elseFn !== undefined) return elseFn(env)
           return new Node.Refusal({
             reason: 'unmatched',`,
-        replace: `          if (target === null) return null
+        replace: `          if (elseFn !== undefined) return elseFn(env)
           return null
           return new Node.Refusal({
             reason: 'unmatched',`,

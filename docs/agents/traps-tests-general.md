@@ -29,6 +29,8 @@ Read before writing or reviewing any test, fixture, seeded walk or race test.
 
 ## What a test must actually check
 
+- **Put awkward values inside containers as well as at the top level.**
+  A top-level NUL test passed while `Interpreter.prepare` took a `Match` fallback for a record containing the same text (#742). Compare the prepared answer with reference evaluation on both shapes.
 - **A routing test that checks who may claim proves nothing about delivery.**
   `Bundle.assemble` allowed a shared tag and its tests stopped there; routing took the first claimant, so a second URL mirror never read the URL and the application never saw its own `UrlChanged`. Assert what each claimant and the parent receive.
 - **`Surface.at` is a `SurfaceSource` too.**

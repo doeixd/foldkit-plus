@@ -18,6 +18,56 @@ it('prepared Match refuses a NUL subject before taking its fallback', async () =
   expect(prepared.evaluateSync(env)).toMatchObject({ reason: 'unportable', at: 'match' })
 })
 
+it('prepared Match agrees with the reference on a record subject', async () => {
+  const Subject = Schema.Struct({ direct: Schema.String, optional: Schema.Option(Schema.String) })
+  const Env = Schema.Struct({ subject: Subject })
+  const { subject } = Path.forSchema(Env)
+  const expr = Expr.fromNode<typeof Env.Type, number>(
+    Node.Match({ on: subject.node, cases: [], otherwise: Option.some(Expr.lit(0).node) }),
+  )
+  const prepared = await Effect.runPromise(Interpreter.prepare(expr))
+  const clean = { direct: 'clean', optional: Option.none<string>() }
+  expect(prepared.evaluateSync({ subject: clean })).toBe(0)
+
+  // Generated: a Match over the record, alone or under an operator, in a record holding
+  // or lacking NUL text, held to the reference.
+  type Env = typeof Env.Type
+  const shape = shapes.matchRecordNul
+  const drawn = shapeCounts([shape])
+  const random = mulberry32(seed)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const nulTexts: ReadonlyArray<string> = shape.values
+  const text = () => pick(['clean', '', ...nulTexts])
+  const match = (fallback: Expr.Expr<Env, number>) =>
+    Expr.fromNode<Env, number>(
+      Node.Match({ on: subject.node, cases: [], otherwise: Option.some(fallback.node) }),
+    )
+  for (let n = 0; n < 200; n++) {
+    const record = { direct: text(), optional: pick([Option.none<string>(), Option.some(text())]) }
+    const held = [record.direct, ...Option.toArray(record.optional)].some(each =>
+      nulTexts.includes(each),
+    )
+    const fallback = pick([Expr.lit(0), Expr.lit(7)])
+    const generated = pick([
+      match(fallback),
+      Num.add(match(fallback), 1),
+      Expr.when(Expr.lit(true), { then: match(fallback), else: fallback }),
+    ])
+    const env = { subject: record }
+    if (held) drawn.drew(shape)
+    const reference = Result.merge(Expr.evalResult(generated, env))
+    if (held) expect(reference).toMatchObject({ reason: 'unportable', at: 'match' })
+    expect(
+      sameAnswer(
+        reference,
+        (await Effect.runPromise(Interpreter.prepare(generated))).evaluateSync(env),
+      ),
+      `${Expr.show(generated)} over ${inspect(env)}`,
+    ).toBe(true)
+  }
+  expect(drawn.missing()).toEqual([])
+})
+
 it('agrees across reference, prepared and residual evaluation on generated expressions', async () => {
   const pairs = generate(seed, 2_000)
   // Row 78: a reader-agreement term holds no SQL column and reads no Schema, so the
