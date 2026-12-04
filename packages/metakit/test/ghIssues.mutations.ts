@@ -18,8 +18,9 @@ export default [
     edits: [
       {
         file: '../src/inspect.ts',
-        find: 'if (ast.checks !== undefined) {',
-        replace: 'if (false && ast.checks !== undefined) {',
+        find: '  if (ast.checks !== undefined) {\n    const found = fromChecks(ast.checks)\n    if (Option.isSome(found)) return found\n  }\n  const direct = ast.annotations?.[key]',
+        replace:
+          '  if (false && ast.checks !== undefined) {\n    const found = fromChecks(ast.checks)\n    if (Option.isSome(found)) return found\n  }\n  const direct = ast.annotations?.[key]',
       },
     ],
     tests: ['packages/metakit/test/inspect.test.ts'],

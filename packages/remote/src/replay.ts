@@ -25,13 +25,12 @@ import { Equal, Option } from 'effect'
 import {
   addWrites,
   combineWrites,
-  Expr,
   Node,
   setWrites,
   type WayOfWriting,
   type WriteProperties,
 } from '@doeixd/metakit'
-import { applyForeign } from '@doeixd/metakit/build'
+import { applyForeign, RewritePolicy, type ForeignRewritePolicy } from '@doeixd/metakit/build'
 import { implementationsMeta, type OperationImplementations } from '@doeixd/metakit/operation'
 import { noKept, type Kept, type KeptField } from './kept.js'
 import type { EntityLayer } from './optimistic.js'
@@ -163,7 +162,7 @@ export type ReplayForeign = OperationImplementations
  */
 export interface ReplayOptions {
   readonly foreign: ReplayForeign
-  readonly rewritePolicy?: Expr.ForeignRewritePolicy
+  readonly rewritePolicy?: ForeignRewritePolicy
 }
 
 /** Apply one custom `combine` operation through `applyForeign` so null rules and Schema checks hold. */
@@ -236,8 +235,8 @@ const replayed = (
       // The claims say so, and the policy lets this page answer from them for its implementation.
       if (
         op.claims.associative !== true ||
-        !Expr.RewritePolicy.applies(rewritePolicy, op, 'commutative', foreign) ||
-        !Expr.RewritePolicy.applies(rewritePolicy, op, 'associative', foreign)
+        !RewritePolicy.applies(rewritePolicy, op, 'commutative', foreign) ||
+        !RewritePolicy.applies(rewritePolicy, op, 'associative', foreign)
       )
         return Option.none()
       const next = applyForeign(op, [current, combined.value], foreign)

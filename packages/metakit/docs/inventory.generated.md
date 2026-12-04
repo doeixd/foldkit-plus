@@ -216,14 +216,17 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Facts` | namespace re-export | derived abstraction: facts read off a term |
 | `ForeignImplementation` | interface | boundary: a custom operation's implementation |
 | `ForeignImplementations` | type | boundary: a custom operation's implementation |
+| `ForeignRewritePolicy` | type | boundary: laws a reader may rewrite by |
 | `HeldForm` | const, type | boundary: reader |
 | `KNOWN_CHECK_IDS` | const | derived abstraction: checks read off a Schema |
 | `NullOf` | type | formation rule: apply |
 | `NullWritePolicy` | type | derived abstraction: absence read off a Schema |
+| `RewritePolicy` | const | boundary: laws a reader may rewrite by |
 | `Settled` | const, type | boundary: reader |
 | `UnionVariant` | interface | derived abstraction: tagged variants read off a Schema |
 | `ValueOfInput` | type | formation rule: apply |
 | `absenceOf` | const | derived abstraction: absence read off a Schema |
+| `amongOp` | const | formation rule: apply |
 | `applyForeign` | const | boundary: a custom operation's implementation |
 | `attestClaims` | const | boundary: evidence |
 | `call` | const | formation rule: apply |
@@ -233,14 +236,20 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `declaresNoNul` | const | derived abstraction: facts read off a Schema |
 | `discriminantOf` | const | derived abstraction: tagged variants read off a Schema |
 | `discriminantOfSchema` | const | derived abstraction: tagged variants read off a Schema |
+| `equalsOp` | const | formation rule: apply |
 | `evalNode` | const | boundary: reader |
 | `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
+| `gtOp` | const | formation rule: apply |
+| `gteOp` | const | formation rule: apply |
 | `heldFormOf` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
 | `isExpr` | const | formation rule: the judgement |
+| `isNullOp` | const | formation rule: apply |
 | `judgeNode` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
+| `ltOp` | const | formation rule: apply |
+| `lteOp` | const | formation rule: apply |
 | `matchArm` | const | boundary: reader |
 | `normalizeRead` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |

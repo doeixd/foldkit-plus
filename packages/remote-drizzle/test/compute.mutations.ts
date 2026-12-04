@@ -87,7 +87,7 @@ export default [
   edit(
     'commuting writes skip the commutativity claim',
     writerFile,
-    "      MetakitExpr.RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&",
+    "      RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&",
     '',
     drizzleTests,
   ),
@@ -101,7 +101,7 @@ export default [
   edit(
     'commuting writes read the claims with no policy (K29)',
     writerFile,
-    "      MetakitExpr.RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&\n      MetakitExpr.RewritePolicy.applies(options.rewritePolicy, op, 'associative')",
+    "      RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&\n      RewritePolicy.applies(options.rewritePolicy, op, 'associative')",
     '      op.claims.commutative === true && op.claims.associative === true',
     drizzleTests,
   ),

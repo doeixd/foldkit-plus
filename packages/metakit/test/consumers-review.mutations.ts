@@ -43,8 +43,8 @@ export default [
   mutation(
     'a nullable enum lists no null',
     inspect,
-    'enum: spec.nullable ? [...literals, null] : literals',
-    'enum: literals',
+    '      if (current.types.some(SchemaAST.isNull)) nullable = true',
+    '      if (false) nullable = true',
     integrationTests,
   ),
   mutation(

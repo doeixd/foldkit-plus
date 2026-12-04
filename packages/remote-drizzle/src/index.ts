@@ -49,8 +49,8 @@ import {
   type Invariant,
   type WriteAssignment,
 } from 'foldkit-entity'
-import { Expr as MetakitExpr, Node } from '@doeixd/metakit'
-import { wrap } from '@doeixd/metakit/build'
+import { Node } from '@doeixd/metakit'
+import { RewritePolicy, wrap, type ForeignRewritePolicy } from '@doeixd/metakit/build'
 import { foreignOpOf } from 'foldkit-entity/lowering'
 import type { ConnectionSpec, NormalizedPatch, QueryDescriptor } from 'foldkit-remote'
 import { Diagnostics, Entity } from 'foldkit-remote'
@@ -1423,11 +1423,11 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
      * What lets the writer answer from an operator's `commutative` and
      * `associative` claims, to let `field := op(field, amount)` land in any
      * order (`EntityWriter.commutes`). With none it applies no claim, and such
-     * a write is ordered like any other. `MetakitExpr.RewritePolicy.trusted`
+     * a write is ordered like any other. `RewritePolicy.trusted`
      * applies them as declared; no evidence names this binding's memory
      * implementation of an operator yet, so `verified` applies none.
      */
-    readonly rewritePolicy?: MetakitExpr.ForeignRewritePolicy | undefined
+    readonly rewritePolicy?: ForeignRewritePolicy | undefined
   } = {},
 ): EntityWriter<P, DrizzleDatabase> => {
   const ledger = options.ledger
@@ -1615,8 +1615,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       return false
     const op = foreignOpOf(operator)
     return (
-      MetakitExpr.RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&
-      MetakitExpr.RewritePolicy.applies(options.rewritePolicy, op, 'associative')
+      RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&
+      RewritePolicy.applies(options.rewritePolicy, op, 'associative')
     )
   }
 

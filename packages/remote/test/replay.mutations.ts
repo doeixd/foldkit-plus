@@ -87,7 +87,7 @@ export default [
     edits: [
       {
         file: replay,
-        find: "        !Expr.RewritePolicy.applies(rewritePolicy, op, 'commutative', foreign) ||\n        !Expr.RewritePolicy.applies(rewritePolicy, op, 'associative', foreign)",
+        find: "        !RewritePolicy.applies(rewritePolicy, op, 'commutative', foreign) ||\n        !RewritePolicy.applies(rewritePolicy, op, 'associative', foreign)",
         replace: '        op.claims.commutative !== true',
       },
     ],

@@ -2,7 +2,8 @@
  * What a conjunction fixes by field (`Judge.pins`): how a holder knows it
  * holds every row an exists' filter counts.
  */
-import { Bool, Eq, Node } from '@doeixd/metakit'
+import { Bool, Node } from '@doeixd/metakit'
+import { equalsOp } from '@doeixd/metakit/build'
 import { Option } from 'effect'
 import { viewerIdOf, type ExprContext } from './context.js'
 import { chained } from './expr/logic.js'
@@ -31,7 +32,7 @@ const fieldKey = (node: Node.Node): Option.Option<string> =>
 
 /** An `eq` of a field of the row and something else, the field first. */
 const fieldAndSide = (node: Node.Node): Option.Option<readonly [string, Node.Node]> => {
-  if (!Node.$is('Call')(node) || node.op !== Eq.equalsOp) return Option.none()
+  if (!Node.$is('Call')(node) || node.op !== equalsOp) return Option.none()
   const [left, right] = node.args as readonly [Node.Node, Node.Node]
   return Option.orElse(
     Option.map(fieldKey(left), key => [key, right] as const),
