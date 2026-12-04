@@ -2,7 +2,7 @@
 
 Before changing an export, check what it contributes, which files use it and what state it carries. The [generated export list](./inventory.generated.md) records names and declaration kinds. See the [overlap evidence](#overlap-evidence) for the APIs under review and the [string-reference audit](#string-references-in-public-inputs) for inputs that name a definition. The [primitive review](#primitive-review-b5) says which operators, folds and ways of writing every reader must implement, and [answering readers](#answering-readers) which test holds each reader to the reference.
 
-The **Kernel** defines expressions, transitions and their reference evaluators. The **Standard library** builds on that API. **Adapters and tooling** connect MetaKit to targets such as SQL or provide optional authoring and analysis tools. These are the layers in [the MetaKit plan, §5](../../../docs/design/metakit-PLAN.md#5-architecture-three-layers).
+The **Kernel** defines expressions, transitions and their reference evaluators. The **Standard library** builds on that API. **Adapters and tooling** connect MetaKit to targets such as SQL or provide optional authoring and analysis tools. These are the layers in [the MetaKit plan, §5](../../../docs/design/metakit/architecture.md#5-architecture-three-layers).
 
 Each count covers distinct non-test files under `packages/` or `examples/` that name the export through `@doeixd/metakit` or the corresponding `foldkit-plus/metakit` entry. The scan used `rg` to find candidates and TypeScript syntax to identify import bindings, namespace member accesses, type imports and explicit re-exports. A wrapper that explicitly re-exports a name counts as one file. Whole-entry forwarding by [Foldkit Plus](../../plus/src/metakit) and consumers reached only through a relative import are outside these counts.
 
@@ -10,7 +10,7 @@ The run-time state column identifies state such as caches, registries and contex
 
 ## The base
 
-The kernel defines typed paths into Effect Schemas, inspectable expressions, guarded transitions, and verdicts for readers that reason about those expressions and transitions. The table lists the source modules that implement them today. [MetaKit plan §5.0](../../../docs/design/metakit-PLAN.md#50-the-base-four-primitives)
+The kernel defines typed paths into Effect Schemas, inspectable expressions, guarded transitions, and verdicts for readers that reason about those expressions and transitions. The table lists the source modules that implement them today. [MetaKit plan §5.0](../../../docs/design/metakit/architecture.md#50-the-base-one-primitive-and-two-shapes)
 
 | Module under `src` | Membership |
 | --- | --- |
@@ -971,7 +971,7 @@ Counts here use the public import paths defined above.
 
 **The test that decides** (plan §9.3 row 59): a slot takes a reference where a person writes the name of a thing they hold the value of; a string stays where the library fills it from its own report, the wire, or a table's keys. The last column says which clause keeps each string: **wire** (decoded, on the wire or asked from outside the program), **report** (the library's own output handed on), **table** (a key of a kernel table or a name inside its own definition), **open set** (the caller's own names, for which MetaKit defines no value), **record** (a record literal keyed by the member, checked by type), **mint** (a constructor that makes the reference), **database** (a name in the target database), **label** (text for a report) and **callback** (a function the library hands segments to).
 
-The count includes selectors used to decode external data and refer to database objects. Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data, ordinary payload fields, the fields of a raw `Node` (`segments`, the `set` fields of `Rows`, the cases of `Match`, which are the term and not a reference to a declaration) and the prefix `Machine.attach` and `lazyChild` give a mounted child (it names a new mount, and prefixes the child's tags) are outside the count. [Toolkit defect T17](../../../docs/design/metakit-PLAN.md#62-toolkit)
+The count includes selectors used to decode external data and refer to database objects. Declaration names in general, diagnostic text, discriminator vocabularies, row IDs used as data, ordinary payload fields, the fields of a raw `Node` (`segments`, the `set` fields of `Rows`, the cases of `Match`, which are the term and not a reference to a declaration) and the prefix `Machine.attach` and `lazyChild` give a mounted child (it names a new mount, and prefixes the child's tags) are outside the count. [Toolkit defect T17](../../../docs/design/metakit/ledger.md#62-toolkit)
 
 Four slots that were listed here as unclear under rule 22 are decided and built (plan §9.3 row 67): `Money.minor`, `Money.parse` and `Money.format` take the `Money.make` Schema first and read the currency and the scale from it, and `Id.value` takes the `Id.make` Schema and checks `raw` against all of it. They are no longer strings, so they are in neither the count nor the unclear list.
 
