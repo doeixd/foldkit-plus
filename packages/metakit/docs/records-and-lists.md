@@ -38,7 +38,7 @@ A tic-tac-toe board is a 9-cell `Schema.Tuple` with eight constant winning lines
 
 In the transition below, `Machine.phases` maps a literal `phase` field into typed phase references and a `from` builder; `.input` declares the move payload, and `.choose` picks the first branch whose `when` condition holds. Inside the branch, `Bool.and` and `Bool.not` combine predicates, `Expr.when` picks between two values, `Transition.set` writes a field, and `Transition.setAt` writes one list element:
 
-```ts
+```ts standalone
 import { Schema } from 'effect'
 import { Arr, Bool, Eq, Expr, For, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
@@ -102,7 +102,7 @@ The complete [tic-tac-toe machine](../../../examples/metakit/src/tictactoe/index
 
 `Rec` constructs and transforms `Schema.Struct` expressions without dropping their Schema. `Expr.in` builds an expression over named environment slices, and `Num.add` performs safe-integer addition. This example builds an origin coordinate, updates two fields with `.pipe(Rec.with(...))`, and projects a subset of fields with `Rec.pick`:
 
-```ts
+```ts standalone
 import { Schema } from 'effect'
 import { Expr, Num, Path, Rec } from '@doeixd/metakit'
 

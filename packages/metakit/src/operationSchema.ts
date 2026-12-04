@@ -1,4 +1,4 @@
-import { Option, type Schema, SchemaAST } from 'effect'
+import { Match, Option, type Schema, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import type * as Node from './node.js'
 import type { AnyOperation } from './operationDefine.js'
@@ -15,9 +15,13 @@ const collectChecks = (check: SchemaAST.Check<unknown>, out: Array<string>): voi
     }),
   )
   if (Option.isSome(description)) out.push(description.value)
-  else if (check._tag === 'FilterGroup') {
-    for (const inner of check.checks) collectChecks(inner, out)
-  }
+  else
+    Match.valueTags(check, {
+      FilterGroup: group => {
+        for (const inner of group.checks) collectChecks(inner, out)
+      },
+      Filter: () => {},
+    })
 }
 
 const describeAst = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST> = new Set()): string => {
