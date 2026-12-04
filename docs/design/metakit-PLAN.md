@@ -226,7 +226,7 @@ The maintainer's instruction (2026-11-28): whenever this plan needs a decision, 
 
 1. **Record it first**, as a row in §9.3 with status *open*: the question in one sentence, where it came up (a step, a defect, a builder's report), and what is blocked on it.
 2. **A builder never decides.** If Gemini or Codex meets a choice the brief did not settle, it stops and reports the choice; it does not pick one and carry on. Say this in every brief.
-3. **Fable researches**: reads the source and the designs in §3.2 (a settled decision is not reopened without new evidence), probes what can be probed, and looks up what the databases, Effect or the upstream project actually do. A decision made from memory of how a library behaves is not researched.
+3. **Fable researches**: reads the source and the designs in §3.2 (a settled decision is not reopened by restating an option it rejected; it is reopened by new evidence, or by a design shown to be better by the measures of `AGENTS.md`, "What a delegated judgement aims for", whatever it breaks), probes what can be probed, and looks up what the databases, Effect or the upstream project actually do. A decision made from memory of how a library behaves is not researched.
 4. **Fable decides and writes it down** in the same row: the decision, the alternatives rejected and why, the evidence (file and line, a probe's output, a source link), and what would change it. Then the work continues. No list of options is handed back.
 5. **A decision that shapes a published API** also gets a line in the changelog and, where it is large, a design note.
 

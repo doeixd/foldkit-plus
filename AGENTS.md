@@ -58,6 +58,24 @@ A low-stakes subagent still follows every rule here. Its brief carries the git r
 
 Run subagents in parallel only on disjoint files, and say in each brief what the others are editing. Never let two of them run Wrangler (or anything that refreshes the Cloudflare login) at once.
 
+### What a delegated judgement aims for
+
+When a decision goes to Fable or to another model (an API's shape, a design note, a row of a plan's decision register, a review of a design), the brief says what "best" means here. Put these in it:
+
+- **Aim for the best design, not the smallest change.** The project has no users to keep whole and is looking for the best design it can reach. A breaking change, a settled decision reconsidered, or a refactor across many packages is an acceptable price for a better result. Do not shrink an answer to fit the code as it stands, and do not offer a compromise because the right design is a lot of work: give the right design, and say what it breaks, what it moves and roughly how large the change is, so the work can be scheduled.
+- **What better means:**
+  - **Powerful and capable:** it does more, and makes more things possible, with fewer concepts.
+  - **Elegant:** one idea explains it. Special cases, flags and a second way to do the same thing are signs the idea is not found yet.
+  - **Synergistic:** it composes with what the project already has and makes those parts more useful (a rule written once is read by evaluation, SQL, the prover and a form). It is designed with the rest of the project in view, not as a feature beside it.
+  - **Flexible:** it bends to uses nobody has written yet, by being made of small parts that combine, not by options.
+  - **Functional:** values and pure functions; effects at the edge, as typed Effects; data that can be read as well as run.
+  - **Great types, inference and DX:** a call site infers with no annotation and no cast, a mistake is an error on the line it was made, things are referred to by typed reference, and the smallest example is small.
+  - **At home in Effect:** it uses Effect's Schema, traits, Layers, data types and conventions wherever their meaning is ours, so Effect code and ours work together with no adapter, and it says exactly where our meaning parts from Effect's and why.
+- **A better design is a reason to reopen a decision.** A recorded decision is not reopened by restating an option it already rejected for the reason it rejected it. It is reopened when a design is shown to be better by these measures; the record then says what changed and what the old decision got wrong.
+- **Boldness is not licence.** A larger change is checked harder: read the source and probe before building on a claim, keep every guarantee the old design gave or say which one goes and why, and hold the result to the same tests, mutations and reviews. The order of the stages (`docs/direction.md`) says when a thing is built; this section says what is built.
+
+The same applies to the coordinating session's own decisions.
+
 ### A brief that does not make its agent wait
 
 On 2026-11-18 the agents of one long effort spent most of their time waiting on commands: each ran the whole check list for every commit, cold, one command at a time. A brief sets the checks by these rules:
