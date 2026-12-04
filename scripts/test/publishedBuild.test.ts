@@ -244,7 +244,8 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  * read at the top of metakit's `src/verdict.ts`, each turned the guard row red.
  */
 const ON_A_PAGE: ReadonlyArray<RegExp> = [
-  /^(node(Key|Ops|Paths|Tree)?|plain|verdict|path)$/,
+  // `absenceShape` is what `path` asks of a Schema (is it an `Option`, of what); `absence` adds the write policy and stays off.
+  /^(node(Key|Ops|Paths|Tree)?|plain|verdict|path|absenceShape)$/,
   /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,

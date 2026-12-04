@@ -1,7 +1,8 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Path from '../src/path.js'
-import { absenceOf, optionInner, readAbsent } from '../src/absence.js'
+import { absenceOf, readAbsent } from '../src/absence.js'
+import { optionInner } from '../src/absenceShape.js'
 import type { AbsenceForms, NullWritePolicy } from '../src/absence.js'
 
 const fieldAst = (schema: Schema.Struct<Schema.Struct.Fields>, name: string): SchemaAST.AST => {

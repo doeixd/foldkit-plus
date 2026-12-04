@@ -15,6 +15,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | Module under `src` | Membership |
 | --- | --- |
 | `absence.ts` | kernel |
+| `absenceShape.ts` | kernel |
 | `build.ts` | kernel |
 | `expr.ts` | kernel |
 | `exprMatch.ts` | kernel |

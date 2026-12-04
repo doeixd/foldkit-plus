@@ -7,7 +7,7 @@
  */
 import { Equal, Hash, Inspectable, Option, Pipeable, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
-import { absenceOf, optionInner } from './absence.js'
+import { optionInner, optionShape } from './absenceShape.js'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
 
@@ -143,7 +143,7 @@ export function compose<Outer, Mid, Inner>(
 
 /** True for a path whose Schema declares it an `Option` (`Schema.Option`, `Schema.OptionFromNullOr`, including optional/nullable wrappers). */
 const optionPath = <Env, A>(path: Path<Env, A>): boolean =>
-  Option.exists(path.ast, ast => absenceOf(ast).isOption)
+  Option.exists(path.ast, ast => optionShape(ast).isOption)
 
 /**
  * Read the value at `path` from `env`, or `Option.none()` if any segment is
@@ -437,7 +437,7 @@ const rootedAccessor = <Env, A>(
   root: Option.Option<Schema.Top>,
 ): PathAccessor<Env, A> => {
   if (Option.isSome(ast)) {
-    const absence = absenceOf(ast.value)
+    const absence = optionShape(ast.value)
     // An `Option` of a nullable value or another `Option`: two absences collapse into one null in expressions.
     if (absence.isNullableOption) {
       throw new Error(

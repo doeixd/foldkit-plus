@@ -15,7 +15,8 @@ import {
   Result,
   SchemaAST,
 } from 'effect'
-import { absenceOf, optionInner, readAbsent, type AbsenceInfo } from './absence.js'
+import { absenceOf, readAbsent, type AbsenceInfo } from './absence.js'
+import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
 
 /** Earliest valid JavaScript `Date` / `DateTime.Utc` timestamp in epoch milliseconds. */

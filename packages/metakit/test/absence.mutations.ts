@@ -9,7 +9,7 @@ export default [
     name: 'optionInner fails to recognise Option declarations',
     edits: [
       {
-        file: '../src/absence.ts',
+        file: '../src/absenceShape.ts',
         find: "  current.annotations.representation['id'] === 'effect/schema/Option' &&",
         replace: "  current.annotations.representation['id'] === 'effect/schema/NotOption' &&",
       },
@@ -86,7 +86,7 @@ export default [
     name: 'absenceOf drops isNullableOption detection',
     edits: [
       {
-        file: '../src/absence.ts',
+        file: '../src/absenceShape.ts',
         find: '      if (admitsNullOrUndefined(opt.value)) isNullableOption = true',
         replace: '      // dropped',
       },
@@ -97,7 +97,7 @@ export default [
     name: 'absenceOf drops isNestedOption detection',
     edits: [
       {
-        file: '../src/absence.ts',
+        file: '../src/absenceShape.ts',
         find: '      if (containsOption(opt.value)) isNestedOption = true',
         replace: '      // dropped',
       },
@@ -108,7 +108,7 @@ export default [
     name: 'absenceOf does not strip Null from multi-member union inner',
     edits: [
       {
-        file: '../src/absence.ts',
+        file: '../src/absenceShape.ts',
         find: '  if (present.length > 1 && present.length < members.length) return new SchemaAST.Union(present)',
         replace: '  // dropped',
       },

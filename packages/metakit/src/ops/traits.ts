@@ -10,7 +10,8 @@
  */
 import { Equal, Option, SchemaAST } from 'effect'
 import type { Equivalence, Order, Ordering, Schema } from 'effect'
-import { absenceOf, optionInner } from '../absence.js'
+import { absenceOf } from '../absence.js'
+import { optionInner } from '../absenceShape.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isText } from './kind.js'
 
