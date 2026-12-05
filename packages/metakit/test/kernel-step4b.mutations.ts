@@ -205,7 +205,7 @@ export default [
   mutation(
     step,
     'every string is Text',
-    kind,
+    '../src/schemaAdmits.ts',
     'export const isText = (ast: SchemaAST.AST): boolean =>\n  SchemaAST.isString(ast) &&',
     'export const isText = (ast: SchemaAST.AST): boolean =>\n  SchemaAST.isString(ast) ||',
   ),

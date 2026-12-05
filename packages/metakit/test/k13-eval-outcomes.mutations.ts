@@ -42,7 +42,7 @@ export default [
     name: 'the call builder accepts the wrong arity',
     edits: [
       {
-        file: '../src/build.ts',
+        file: '../src/ops/arity.ts',
         find: 'if (args.length !== expected)',
         replace: 'if (false)',
       },
