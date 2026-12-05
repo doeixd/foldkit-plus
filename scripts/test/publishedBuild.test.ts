@@ -273,7 +273,7 @@ const metakitKeptOffAPage = (id: string) => {
 test.each([
   ['form', `import { Form } from 'pkg'\nexport const used = Form.make`, 'form.js'],
   ['guard', `import { Guards } from 'pkg'\nexport const used = Guards.attach`, 'attach.js'],
-  ['sync', `import { Sync } from 'pkg'\nexport const used = Sync.forApplication`, 'index.js'],
+  ['sync', `import { Sync } from 'pkg'\nexport const used = Sync.forApplication`, 'make.js'],
   ['agent', `import { Agent } from 'pkg'\nexport const used = Agent.forApplication`, 'index.mjs'],
   [
     'mixins-form',
