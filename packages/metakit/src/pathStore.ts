@@ -1,13 +1,71 @@
 /**
  * Reading and writing a value by its segments, with nothing of a Schema: the
  * storage half of `Path.get` and `Path.set`, which the step calls directly so
- * a page that only steps keeps no reader of a path's Schema.
+ * a page that only steps keeps no reader of a path's Schema. And what
+ * evaluation reads of a value held other than as it reads it: an `Option` as
+ * its value or null, a held list as its rows.
  */
 import { Option } from 'effect'
+import { isRefusal, type Refusal } from './nodeOps.js'
 
 /** What evaluation reads of a held value: an `Option`'s value, or null for none. */
 export const readable = (value: unknown): unknown =>
   Option.isOption(value) ? Option.getOrNull(value) : value
+
+export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: a list held by one copy of the package is read by another only through this shared key
+
+/**
+ * A list held as something other than an array, which evaluation reads in
+ * place. The value carries what a reader asks of it (rule 27), so the
+ * evaluator imports nothing of the value's own module (rule 26): a page that
+ * holds no such list keeps none of it. `Keyed` (`@doeixd/metakit/keyed`) is
+ * the one there is: a list whose rows are found by a declared key. Every
+ * write returns the list it was given where it changes nothing.
+ */
+export interface HeldList {
+  readonly [HeldListId]: true
+  /** The number of rows. */
+  readonly size: number
+  /** The field each row is found by. */
+  readonly keyField: string
+  /** The rows in order, as an array: the same array each time it is asked of one value. */
+  readonly toArray: () => ReadonlyArray<unknown>
+  /** The row at `index`, counted from 0, where there is one. */
+  readonly at: (index: number) => Option.Option<unknown>
+  /** `value` as the list compares keys, where it is a key a row may hold and not null: none for null, NaN, text holding a NUL, or a value that is no scalar. */
+  readonly keyOf: (value: unknown) => Option.Option<unknown>
+  /** The row whose key is `key` (as `keyOf` gives it). */
+  readonly get: (key: unknown) => Option.Option<unknown>
+  /** The list with the row whose key is `key` replaced by `row`; refused where `row` takes a key another row holds. */
+  readonly replace: (key: unknown, row: unknown) => HeldList | Refusal
+  /** The list without the row whose key is `key`. */
+  readonly remove: (key: unknown) => HeldList
+  /** The list with `row` at the end; refused where a row holds its key. */
+  readonly append: (row: unknown) => HeldList | Refusal
+  /** The list with the row at `index` (one it holds) replaced by `row`; refused where `row` takes a key another row holds. */
+  readonly setAt: (index: number, row: unknown) => HeldList | Refusal
+  /** The list with the row whose key is `key` moved to `index` of the list without it (clamped to its ends). */
+  readonly move: (key: unknown, index: number) => HeldList
+  /** A list of the same key holding `rows` in order; refused where two hold one key. */
+  readonly rebuild: (rows: ReadonlyArray<unknown>) => HeldList | Refusal
+}
+
+export const isHeldList = (value: unknown): value is HeldList =>
+  typeof value === 'object' && value !== null && HeldListId in value
+
+/** The rows of a list value in order: an array as it is, a held list's rows; none for any other value. */
+export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>
+  Array.isArray(value)
+    ? Option.some(value)
+    : isHeldList(value)
+      ? Option.some(value.toArray())
+      : Option.none()
+
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+
+/** The row of `list` a path segment names: an index counted from 0, as an array's element is named; none for any other segment. */
+export const rowAtSegment = (list: HeldList, segment: string): Option.Option<unknown> =>
+  ARRAY_INDEX.test(segment) ? list.at(Number(segment)) : Option.none()
 
 /**
  * The value at `segments` under `from`, or none where a segment is missing.
@@ -25,6 +83,12 @@ export const readAt = (
       if (Option.isNone(current)) return Option.some(null)
       current = current.value
     }
+    if (isHeldList(current)) {
+      const row = rowAtSegment(current, segment)
+      if (Option.isNone(row)) return row
+      current = row.value
+      continue
+    }
     if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
       return Option.none()
     }
@@ -33,9 +97,12 @@ export const readAt = (
   return Option.some(logical && Option.isOption(current) ? readable(current) : current)
 }
 
-const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-
-/** `env` with `stored` at `segments` (at least one), copied along the spine; an array stays one. */
+/**
+ * `env` with `stored` at `segments` (at least one), copied along the spine; an
+ * array stays one, and a held list stays one, its row replaced at the index a
+ * segment names. Throws the refusal of a row that would take a key another
+ * row of a held list holds.
+ */
 export const storeAt = (
   segments: ReadonlyArray<string>,
   env: unknown,
@@ -43,6 +110,17 @@ export const storeAt = (
 ): unknown => {
   const updateAt = (current: unknown, index: number): unknown => {
     const key = segments[index]!
+    if (isHeldList(current)) {
+      const row = rowAtSegment(current, key)
+      if (Option.isSome(row)) {
+        const next = current.setAt(
+          Number(key),
+          index === segments.length - 1 ? stored : updateAt(row.value, index + 1),
+        )
+        if (isRefusal(next)) throw next
+        return next
+      }
+    }
     const base =
       current !== null && typeof current === 'object' ? (current as Record<string, unknown>) : {}
     const existingChild = Object.hasOwn(base, key) ? base[key] : undefined

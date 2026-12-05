@@ -10,28 +10,38 @@ const edit = (name: string, find: string, replace: string, file = keyedFile) => 
 
 export default [
   edit(
-    'uniqueBy: accepts non-struct element schema',
-    "if (Option.isNone(Path.declaredFields(element))) {\n    throw new Error('[metakit] Arr.uniqueBy: element schema must be a struct')\n  }",
+    'keyed: accepts non-struct element schema',
+    "if (Option.isNone(Path.declaredFields(element))) {\n    throw new Error('[metakit] Arr.keyed: the row Schema must be a struct')\n  }",
     'void element',
   ),
   edit(
-    'uniqueBy: allows duplicate primitive keys',
-    'if (seenPrimitives.has(normalized)) {\n            return `duplicate key ${String(normalized)} on field "${key}"`\n          }',
-    'if (false) { return `duplicate` }',
+    'keyed: accepts a key that is no scalar',
+    'if (!Option.exists(schemaOf(row.ast).field(key), read => scalarKey(read.ast))) {',
+    'if (false) {',
   ),
   edit(
-    'uniqueBy: skips normalizing readable Option keys',
-    'const readable = Path.readable(raw)',
-    'const readable = raw',
+    'keyed: allows duplicate keys at decode',
+    'if (seen.has(held)) return `duplicate key ${String(held)} on field "${key}"`',
+    '',
   ),
   edit(
-    'uniqueBy: skips refusedForEquality screening for NaN and NUL keys',
-    "const refused = Node.refusedForEquality('arr.uniqueBy', normalized)\n        if (refused !== undefined) return refused.detail",
-    'void normalized',
+    'keyed: skips normalizing readable Option keys',
+    'const normalized = Node.textIdentity(Path.readable(raw) ?? null)',
+    'const normalized = Node.textIdentity(raw ?? null)',
   ),
   edit(
-    'uniqueBy: omits toJsonSchema annotation so trailing annotations are lost',
-    'toJsonSchema: () => [{}, true],',
+    'keyed: skips refusedForEquality screening for NaN and NUL keys',
+    "const refused = Node.refusedForEquality('arr.keyed', held)\n          if (refused !== undefined) return refused.detail",
+    'void held',
+  ),
+  edit(
+    'keyed: decodes to the array, not a Keyed list',
+    'decode: SchemaGetter.transformEffect(fromRows),\n      encode: SchemaGetter.transform(held => held.toArray()),\n    }),\n  ) as unknown',
+    'decode: SchemaGetter.transform(rows => rows),\n      encode: SchemaGetter.transform(held => held.toArray()),\n    }),\n  ) as unknown',
+  ),
+  edit(
+    'declaredKeyOfAst: does not read a keyed declaration',
+    'if (SchemaAST.isDeclaration(ast)) return fieldOf(ast.annotations?.[KEYED_ANNOTATION_KEY])',
     '',
   ),
   edit(
@@ -50,8 +60,8 @@ export default [
     'if (SchemaAST.isUnion(ast)) return Option.none()',
   ),
   edit(
-    'byKey: does not throw when list has no Arr.uniqueBy key',
-    "if (Option.isNone(declared)) {\n      throw new Error('[metakit] Arr.byKey: the list has no key declared with Arr.uniqueBy')\n    }",
+    'byKey: does not throw when list has no Arr.keyed key',
+    "if (Option.isNone(declared)) {\n      throw new Error('[metakit] Arr.byKey: the list has no key declared with Arr.keyed')\n    }",
     'if (Option.isNone(declared)) return wrap(Node.Lit({ value: null }))',
   ),
   edit('byKey: allows opaque term in key value', 'rejectOpaque(valueNode)', 'void valueNode'),

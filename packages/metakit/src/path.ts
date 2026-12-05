@@ -7,6 +7,7 @@
  */
 import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
+import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
 import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
@@ -249,10 +250,13 @@ export const format = (segments: ReadonlyArray<string>): string =>
 
 /** What a path reads: an `Option` reads as its value or null, and an absent/undefined field reads as null. */
 export type Read<A> = [Exclude<A, undefined>] extends [Option.Option<infer T>]
-  ? T | null
+  ? Listed<T> | null
   : undefined extends A
-    ? Exclude<A, undefined> | null
-    : A
+    ? Listed<Exclude<A, undefined>> | null
+    : Listed<A>
+
+/** A keyed list as a reader reads it: the list of its rows, its key in the type. */
+type Listed<A> = A extends Keyed<infer Row, infer K> ? KeyedArray<Row, K> : A
 
 /** `null` where a read of `A` may give null: a null, an absent key, or a none. */
 type NullIn<A> = null extends A ? null : undefined extends A ? null : never

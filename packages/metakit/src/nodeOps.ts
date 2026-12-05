@@ -65,8 +65,9 @@ export type OpId = CoreOpId
  * was not of the operator's type (`ill-typed`), a `Match` met a value none
  * of its cases names (`unmatched`), a text, equality or `Match` operation met
  * text holding a NUL character, which Postgres cannot store (`unportable`), a
- * foreign operation had no implementation (`unsupported`), or the one given
- * threw (`failed`). A refusal is not a value: it decides before null, and an
+ * foreign operation had no implementation (`unsupported`), the one given
+ * threw (`failed`), or a write would give two rows of a keyed list one key
+ * (`duplicate-key`). A refusal is not a value: it decides before null, and an
  * operator given a refused operand is refused, as a database refuses a
  * statement it cannot run before any operator answers. Only what needs an
  * operand conditionally passes one by: `null.coalesce` answers its first
@@ -83,6 +84,7 @@ export class Refusal extends Data.TaggedError('Refusal')<{
     | 'unportable'
     | 'unsupported'
     | 'failed'
+    | 'duplicate-key'
   /** The operator id, or `if` or `match`. */
   readonly at: string
   readonly detail: string

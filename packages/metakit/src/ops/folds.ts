@@ -16,7 +16,8 @@ import { Option } from 'effect'
 import { Absent } from '../absent.js'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
-import { applyForeign } from './eval.js'
+import { isHeldList, type HeldList } from '../pathStore.js'
+import { applyForeign, type ForeignImplementations } from './eval.js'
 import { partialRows } from './partialRows.js'
 import {
   type Answers,
@@ -30,23 +31,150 @@ import {
   passesOf,
 } from './rows.js'
 
-/** The fold named `id` that combines its elements' answers with `combine`. */
-const fold = (id: Node.RowsFold, combine: Combine): Node.Fold => ({
+/**
+ * A test that pins a list's key: `is(each.k, v)`, or a conjunction holding
+ * one, where `v` reads no row (`Node.unbound`). On a list whose keys are
+ * unique only the row whose key is `v` can pass it, whatever the list is held
+ * as. `negated` where the test is that pin's negation (`not(is(each.k, v))`,
+ * or `not(is(is(each.k, v), true))` as `Transition.remove` writes it), which
+ * every row but that one passes.
+ */
+interface Pin {
+  readonly field: string
+  readonly value: Node.Node
+  readonly negated: boolean
+}
+
+const callOf = (node: Node.Node, id: Node.CoreOpId): ReadonlyArray<Node.Node> | undefined =>
+  Node.$is('Call')(node) && node.op.id === id ? node.args : undefined
+
+const keyFieldOf = (node: Node.Node, binder: Node.Binder): string | undefined =>
+  Node.$is('Path')(node) && node.bound === binder && node.segments.length === 1
+    ? node.segments[0]
+    : undefined
+
+const pinned = (test: Node.Node, binder: Node.Binder): Omit<Pin, 'negated'> | undefined => {
+  const is = callOf(test, 'eq.is')
+  if (is !== undefined && is.length === 2) {
+    const [left, right] = is as readonly [Node.Node, Node.Node]
+    const field = keyFieldOf(left, binder)
+    if (field !== undefined && Option.isNone(Node.unbound(right))) return { field, value: right }
+    const flipped = keyFieldOf(right, binder)
+    if (flipped !== undefined && Option.isNone(Node.unbound(left)))
+      return { field: flipped, value: left }
+    return undefined
+  }
+  const conjuncts = callOf(test, 'bool.and')
+  if (conjuncts === undefined) return undefined
+  for (const conjunct of conjuncts) {
+    const found = pinned(conjunct, binder)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+const pins = new WeakMap<Node.Rows, Option.Option<Pin>>() // state: each node's pin, read once; a node never changes
+
+/** The pin of `rows`'s test, recognised once per node. */
+const pinOf = (rows: Node.Rows): Option.Option<Pin> => {
+  const known = pins.get(rows)
+  if (known !== undefined) return known
+  const found = Option.flatMap(rows.where, test => {
+    const inner = callOf(test, 'bool.not')
+    if (inner === undefined || inner.length !== 1)
+      return Option.fromUndefinedOr(pinned(test, rows.binder)).pipe(
+        Option.map(pin => ({ ...pin, negated: false })),
+      )
+    const compared = callOf(inner[0]!, 'eq.is')
+    const operand =
+      compared !== undefined &&
+      compared.length === 2 &&
+      Node.$is('Lit')(compared[1]!) &&
+      compared[1].value === true
+        ? compared[0]!
+        : inner[0]!
+    return Option.fromUndefinedOr(pinned(operand, rows.binder)).pipe(
+      Option.map(pin => ({ ...pin, negated: true })),
+    )
+  })
+  pins.set(rows, found)
+  return found
+}
+
+/**
+ * `rows` over a held list whose key its test pins, answered from the one row
+ * at the pinned key, found through the list's index, and none where the fold
+ * must read every row: the test pins no key, or another field, or the pinned
+ * value is null or no key a row may hold (where `eq.is` decides it row by
+ * row). Every other row fails the test: its key is a valid key unequal to the
+ * pinned one, so `is` is false and so is a conjunction holding it.
+ */
+const probe = (
+  rows: Node.Rows,
+  list: HeldList,
+  env: unknown,
+  run: (node: Node.Node, env: unknown) => unknown,
+  foreign: ForeignImplementations,
+  combine: Combine,
+  fromPinned: FromPinned,
+): Option.Option<unknown> => {
+  const pin = pinOf(rows)
+  if (Option.isNone(pin) || pin.value.field !== list.keyField) return Option.none()
+  const key = list.keyOf(run(pin.value.value, env))
+  if (Option.isNone(key)) return Option.none()
+  const one = Option.toArray(list.get(key.value))
+  const result = combine(rows, one, answersBy(rows, one, env, run), foreign)
+  return fromPinned({ result, one, list, key: key.value, negated: pin.value.negated })
+}
+
+/**
+ * What a fold gives over a held list from its answer over the one row its
+ * test pins (`one`, empty where no row holds the key), or none where it must
+ * read every row.
+ */
+type FromPinned = (pinned: {
+  readonly result: unknown
+  readonly one: ReadonlyArray<unknown>
+  readonly list: HeldList
+  readonly key: unknown
+  readonly negated: boolean
+}) => Option.Option<unknown>
+
+/** A fold that reads only the rows that pass: its answer over the pinned row is its answer. */
+const selecting: FromPinned = ({ result, negated }) =>
+  negated ? Option.none() : Option.some(result)
+
+/** The fold named `id` that combines its elements' answers with `combine`, and reads a pinned held list by `fromPinned`; `writes` where it gives a list of them. */
+const fold = (
+  id: Node.RowsFold,
+  combine: Combine,
+  fromPinned: FromPinned = selecting,
+  writes = false,
+): Node.Fold => ({
   id,
-  evaluate: (rows, source, env, run, foreign) =>
-    Elements.$match(elementsOf(rows, source), {
+  evaluate: (rows, source, env, run, foreign) => {
+    if (isHeldList(source)) {
+      const probed = probe(rows, source, env, run, foreign ?? {}, combine, fromPinned)
+      if (Option.isSome(probed)) return probed.value
+    }
+    return Elements.$match(elementsOf(rows, source), {
       Value: ({ value }) => value,
       // An absent key reads as null, and so do related rows a row does not hold.
       Absent: () => null,
-      Held: ({ elements, whole }) =>
-        whole
-          ? combine(rows, elements, answersBy(rows, elements, env, run), foreign ?? {})
-          : new Node.Refusal({
-              reason: 'unsupported',
-              at: at(rows),
-              detail: 'the environment holds some of the related rows, and evaluation needs all',
-            }),
-    }),
+      Held: ({ elements, whole }) => {
+        if (!whole)
+          return new Node.Refusal({
+            reason: 'unsupported',
+            at: at(rows),
+            detail: 'the environment holds some of the related rows, and evaluation needs all',
+          })
+        const result = combine(rows, elements, answersBy(rows, elements, env, run), foreign ?? {})
+        // A list held other than as an array stays so: unchanged it is the list given, changed it is rebuilt.
+        if (!writes || !isHeldList(source) || !Array.isArray(result)) return result
+        return result === elements ? source : source.rebuild(result)
+      },
+    })
+  },
   judge: (rows, partialEnv, reader, lookup, foreign) =>
     partialRows(combine, rows, partialEnv, reader, lookup, foreign),
 })
@@ -175,7 +303,13 @@ const writeFields = (
 
 export const anyFold: Node.Fold = /* @__PURE__ */ fold('any', /* @__PURE__ */ quantifier(true))
 
-export const everyFold: Node.Fold = /* @__PURE__ */ fold('every', /* @__PURE__ */ quantifier(false))
+// Every other row fails the pinned test, so `every` is false wherever there is one.
+export const everyFold: Node.Fold = /* @__PURE__ */ fold(
+  'every',
+  /* @__PURE__ */ quantifier(false),
+  ({ result, one, list, negated }) =>
+    negated ? Option.none() : Option.some(list.size > one.length ? false : result),
+)
 
 export const countFold: Node.Fold = /* @__PURE__ */ fold('count', (rows, elements, answers) => {
   let count = 0
@@ -236,43 +370,67 @@ export const findFold: Node.Fold = /* @__PURE__ */ fold(
     }) ?? null,
 )
 
-export const keepFold: Node.Fold = /* @__PURE__ */ fold('keep', (rows, elements, answers) => {
-  const kept: Array<unknown> = []
-  return (
-    eachPassing(rows, elements, answers, index => {
-      kept.push(elements[index])
-      return undefined
-    }) ??
-    // Nothing left out: the list it was given, so a no-op keeps its identity.
-    (kept.length === elements.length ? elements : kept)
-  )
-})
+export const keepFold: Node.Fold = /* @__PURE__ */ fold(
+  'keep',
+  (rows, elements, answers) => {
+    const kept: Array<unknown> = []
+    return (
+      eachPassing(rows, elements, answers, index => {
+        kept.push(elements[index])
+        return undefined
+      }) ??
+      // Nothing left out: the list it was given, so a no-op keeps its identity.
+      (kept.length === elements.length ? elements : kept)
+    )
+  },
+  ({ result, one, list, key, negated }) => {
+    if (Node.isRefusal(result)) return Option.some(result)
+    // Kept by the negation: every other row stays, and the pinned one where it passes.
+    if (negated) return Option.some(result === one ? list : list.remove(key))
+    return Option.some(
+      result === one && list.size === one.length
+        ? list
+        : list.rebuild(result as ReadonlyArray<unknown>),
+    )
+  },
+  true,
+)
 
-export const patchFold: Node.Fold = /* @__PURE__ */ fold('patch', (rows, elements, answers) => {
-  const passes = passesOf(rows, answers)
-  let changed = false
-  const out: Array<unknown> = []
-  for (const index of indicesOf(elements)) {
-    const element = elements[index]
-    const passed = passes(index)
-    if (Node.isRefusal(passed)) return passed
-    if (!passed) {
-      out.push(element)
-      continue
+export const patchFold: Node.Fold = /* @__PURE__ */ fold(
+  'patch',
+  (rows, elements, answers) => {
+    const passes = passesOf(rows, answers)
+    let changed = false
+    const out: Array<unknown> = []
+    for (const index of indicesOf(elements)) {
+      const element = elements[index]
+      const passed = passes(index)
+      if (Node.isRefusal(passed)) return passed
+      if (!passed) {
+        out.push(element)
+        continue
+      }
+      if (!isRecord(element)) return Node.illTyped(at(rows), 'a record', element)
+      const entries: Array<readonly [string, unknown]> = []
+      for (const [field] of rows.set) {
+        const value = answers.set(index, field)
+        if (Node.isRefusal(value)) return value
+        entries.push([field, value === undefined ? null : value])
+      }
+      const next = writeFields(element, entries)
+      changed ||= next !== element
+      out.push(next)
     }
-    if (!isRecord(element)) return Node.illTyped(at(rows), 'a record', element)
-    const entries: Array<readonly [string, unknown]> = []
-    for (const [field] of rows.set) {
-      const value = answers.set(index, field)
-      if (Node.isRefusal(value)) return value
-      entries.push([field, value === undefined ? null : value])
-    }
-    const next = writeFields(element, entries)
-    changed ||= next !== element
-    out.push(next)
-  }
-  return changed ? out : elements
-})
+    return changed ? out : elements
+  },
+  ({ result, one, list, key, negated }) => {
+    if (negated) return Option.none()
+    if (Node.isRefusal(result)) return Option.some(result)
+    if (result === one) return Option.some(list)
+    return Option.some(list.replace(key, (result as ReadonlyArray<unknown>)[0]))
+  },
+  true,
+)
 
 /** Every fold by its id: for a reader that rebuilds a node from its id alone (the codec). */
 export const folds: { readonly [Id in Node.RowsFold]: Node.Fold } = {

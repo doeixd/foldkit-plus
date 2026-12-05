@@ -27,6 +27,7 @@
       "@doeixd/metakit/graph/readiness": ["../../../packages/metakit/src/graph/readiness.ts"],
       "@doeixd/metakit/inspect": ["../../../packages/metakit/src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["../../../packages/metakit/src/interpreter.ts"],
+      "@doeixd/metakit/keyed": ["../../../packages/metakit/src/keyed.ts"],
       "@doeixd/metakit/language": ["../../../packages/metakit/src/language.ts"],
       "@doeixd/metakit/language/sql": ["../../../packages/metakit/src/language/sql.ts"],
       "@doeixd/metakit/machine": ["../../../packages/metakit/src/machine.ts"],

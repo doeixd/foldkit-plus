@@ -46,12 +46,13 @@ export {
   declaredKeyOf,
   declaredKeyOfAst,
   declaredKeyOfNode,
-  UNIQUE_BY_ANNOTATION_KEY,
-  uniqueBy,
+  KEYED_ANNOTATION_KEY,
+  keyed,
   type KeyedArray,
-  type KeyedArraySchema,
   type KeyedBy,
+  type KeyedSchema,
   type KeyNameOf,
+  type ScalarKeyOf,
 } from './arrKeyed.js'
 
 /** An array operand; where it may be null, so may the result. */

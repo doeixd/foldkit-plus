@@ -115,18 +115,40 @@ const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   return admitsNull(ast) ? [] : [ast]
 }
 
+/** The annotation and representation identity of a list declared with `Arr.keyed`. */
+export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
+
+/**
+ * What a reader of a path reads of a field's Schema: a list declared with
+ * `Arr.keyed`, which the state holds as a `Keyed`, is read as the list of its
+ * rows with the key on its uniqueness check, so every reader of a list reads
+ * it as one; a nullable one stays nullable.
+ */
+export const readerAst = (ast: SchemaAST.AST): SchemaAST.AST => {
+  if (SchemaAST.isDeclaration(ast)) {
+    const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
+    return typeof keyed === 'object' && keyed !== null && 'list' in keyed
+      ? // cast: `Arr.keyed` stores the AST of its list under this key
+        (keyed.list as SchemaAST.AST)
+      : ast
+  }
+  if (!SchemaAST.isUnion(ast)) return ast
+  const types = ast.types.map(readerAst)
+  return types.every((type, index) => type === ast.types[index]) ? ast : new SchemaAST.Union(types)
+}
+
 const propertyAsts = (ast: SchemaAST.AST): ReadonlyMap<string, SchemaAST.AST> => {
   const map = new Map<string, SchemaAST.AST>()
   // A tuple's fixed positions, each by its index, as JavaScript names an array's element.
   const tuples = presentMembers(ast).filter(SchemaAST.isArrays)
   if (tuples.length === 1) {
-    tuples[0]!.elements.forEach((element, index) => map.set(String(index), element))
+    tuples[0]!.elements.forEach((element, index) => map.set(String(index), readerAst(element)))
     return map
   }
   const struct = structOf(ast)
   if (Option.isNone(struct)) return sharedAsts(unionStructs(ast))
   for (const prop of struct.value.propertySignatures) {
-    if (typeof prop.name === 'string') map.set(prop.name, prop.type)
+    if (typeof prop.name === 'string') map.set(prop.name, readerAst(prop.type))
   }
   return map
 }

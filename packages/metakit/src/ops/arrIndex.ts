@@ -7,6 +7,7 @@
  */
 import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { isHeldList } from '../pathStore.js'
 import { optionInner, readable, type Expr, type Read } from '../path.js'
 import {
   call,
@@ -54,12 +55,11 @@ export const atOp: Node.Op<'arr.at'> = {
   nulls: 'strict',
   refuses: value => badIndex('arr.at', value),
   evaluate: ([list, index]) => {
-    if (!Array.isArray(list)) return Node.illTyped('arr.at', 'an array', list)
+    if (!Array.isArray(list) && !isHeldList(list)) return Node.illTyped('arr.at', 'an array', list)
     if (typeof index !== 'number') return Node.illTyped('arr.at', 'an integer index', index)
     // `+ 0`: -0 names the first element, as 0 does.
     const at = index + 0
-    if (at < 0 || at >= list.length) return null
-    const element: unknown = list[at]
+    const element: unknown = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
     return element === undefined ? null : readable(element)
   },
   properties: {},
@@ -84,16 +84,21 @@ export const withOp: Node.Op<'arr.with'> = {
     const bad = badIndex('arr.with', list) ?? badIndex('arr.with', index)
     if (bad !== undefined) return bad
     if (list === null || index === null) return null
-    if (!Array.isArray(list)) return Node.illTyped('arr.with', 'an array', list)
+    if (!Array.isArray(list) && !isHeldList(list)) {
+      return Node.illTyped('arr.with', 'an array', list)
+    }
     if (typeof index !== 'number') return Node.illTyped('arr.with', 'an integer index', index)
     const at = index + 0
-    if (at < 0 || at >= list.length) {
+    const length = Array.isArray(list) ? list.length : list.size
+    if (at < 0 || at >= length) {
       return new Node.Refusal({
         reason: 'ill-typed',
         at: 'arr.with',
-        detail: `index ${at} names no element of a list of ${list.length}`,
+        detail: `index ${at} names no element of a list of ${length}`,
       })
     }
+    // A held list refuses a row that takes a key another row holds (`duplicate-key`).
+    if (!Array.isArray(list)) return list.setAt(at, value)
     if (Object.is(list[at], value)) return list
     const written = [...list]
     written[at] = value

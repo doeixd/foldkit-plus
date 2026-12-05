@@ -7,6 +7,7 @@
 import { Data, Option } from 'effect'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
+import { rowsOf } from '../pathStore.js'
 import type { ForeignImplementations } from './eval.js'
 
 /** The environment a body reads for one element: `env` with the element under `binder`'s slot. */
@@ -47,9 +48,10 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
   if (Node.isRefusal(source)) return Elements.Value({ value: source })
   return Node.RowsOver.$match(rows.over, {
     List: () =>
-      Array.isArray(source)
-        ? Elements.Held({ elements: source, whole: true })
-        : Elements.Value({ value: Node.illTyped(at(rows), 'a list', source) }),
+      Option.match(rowsOf(source), {
+        onNone: () => Elements.Value({ value: Node.illTyped(at(rows), 'a list', source) }),
+        onSome: elements => Elements.Held({ elements, whole: true }),
+      }),
     Related: ({ relation }) => {
       const row = readable(source)
       const segment = Node.relatedSegment(relation)

@@ -10,6 +10,7 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
+import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { formatValue } from './format.js'
 
@@ -20,6 +21,10 @@ export const readSegments = (env: unknown, segments: ReadonlyArray<string>): unk
   let current: unknown = env
   for (const segment of segments) {
     current = readable(current)
+    if (isHeldList(current)) {
+      current = Option.getOrNull(rowAtSegment(current, segment))
+      continue
+    }
     if (
       current === null ||
       current === undefined ||

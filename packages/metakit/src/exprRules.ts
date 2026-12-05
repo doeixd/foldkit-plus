@@ -10,6 +10,7 @@ import { evalNode } from './ops/eval.js'
 import { isNullOp } from './ops/null.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
+import { readerAst } from './pathSchema.js'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
 
 /** Annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
@@ -292,9 +293,11 @@ const guardNullable = (node: Node.Node, at: ReadonlyArray<string>): Node.Node =>
       })
 
 const collectAstRefinements = (
-  ast: SchemaAST.AST,
+  schemaAst: SchemaAST.AST,
   at: ReadonlyArray<string>,
 ): { readonly rules: ReadonlyArray<RuleNode>; readonly unread: ReadonlyArray<UnreadCheck> } => {
+  // A keyed list is read as the list of its rows, as a path to it reads it.
+  const ast = readerAst(schemaAst)
   const out: Array<RuleNode> = []
   const unread: Array<UnreadCheck> = []
   if (SchemaAST.isObjects(ast)) {

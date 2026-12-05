@@ -125,7 +125,7 @@ const keyName = (list: Node.Node, options: AnyKeyOption | undefined, name: strin
   const given = declaredFieldOf(elementAst(list), options.key, `Transition.${name}`)
   if (Option.isSome(declared) && declared.value !== given) {
     throw new Error(
-      `[metakit] Transition.${name}: the list declares key "${declared.value}" with Arr.uniqueBy; cannot override with "${given}"`,
+      `[metakit] Transition.${name}: the list declares key "${declared.value}" with Arr.keyed; cannot override with "${given}"`,
     )
   }
   return given

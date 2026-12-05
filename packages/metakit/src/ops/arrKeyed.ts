@@ -1,42 +1,45 @@
 /**
- * Keyed lists of records: `Arr.uniqueBy` declares a list Schema whose elements
- * carry a unique key field (selected by a typed field selector, never a magic
- * string), and `Arr.byKey` looks up an element by its declared key using
- * `Arr.find` + `Eq.is` with no new core operator.
+ * Keyed lists of records: `Arr.keyed` declares a list Schema whose rows carry
+ * a unique key field (selected by a typed field selector, never a magic
+ * string) and are held as a `Keyed` value, and `Arr.byKey` looks up a row by
+ * its declared key using `Arr.find` + `Eq.is` with no new core operator.
  */
-import { Equal, Function, Option, Schema, SchemaAST } from 'effect'
+import {
+  Effect,
+  Function,
+  Option,
+  Predicate,
+  Schema,
+  SchemaAST,
+  SchemaGetter,
+  SchemaIssue,
+  SchemaParser,
+} from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
+import { isKeyed, keyedFromRows, type Keyed, type KeyedBy } from '../keyedList.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
+import { KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
 import { structAstOf, structFromAst, withRecordSchema } from './recSchema.js'
 import type { ElementOf, NullableItems } from './arr.js'
 
-/** Annotation key and representation identity for `Arr.uniqueBy`. */
-export const UNIQUE_BY_ANNOTATION_KEY = 'metakit/uniqueBy' as const
+export { KEYED_ANNOTATION_KEY }
+export type { KeyedArray, KeyedBy } from '../keyedList.js'
 
-/** Phantom symbol carrying the declared key field name on a keyed list's type. */
-export declare const KeyedBy: unique symbol
+/** The fields of `E` a keyed list may be keyed by: those a path reads as a scalar (text, a number, a boolean) or null. */
+export type ScalarKeyOf<E> = {
+  readonly [F in keyof E & string]: Path.Read<E[F]> extends string | number | boolean | null
+    ? F
+    : never
+}[keyof E & string]
 
-/**
- * A readonly array of `E` declared unique by field `K` via `Arr.uniqueBy`.
- *
- * The brand property is optional so plain array literals remain assignable to
- * a keyed list's runtime value while expressions and paths preserve `K`.
- */
-export type KeyedArray<E, K extends string = string> = ReadonlyArray<E> & {
-  readonly [KeyedBy]?: K
-}
-
-/** A Schema for a list of `S` elements uniquely keyed by field `K`. */
-export type KeyedArraySchema<
-  S extends Schema.Top,
-  K extends keyof S['Type'] & string,
-> = Schema.Codec<
-  KeyedArray<S['Type'], K>,
+/** A Schema for a list of `S` rows uniquely keyed by field `K`, held as a `Keyed` and encoded as the array. */
+export type KeyedSchema<S extends Schema.Top, K extends keyof S['Type'] & string> = Schema.Codec<
+  Keyed<S['Type'], K>,
   ReadonlyArray<S['Encoded']>,
   S['DecodingServices'],
   S['EncodingServices']
@@ -57,32 +60,37 @@ type KeyValueFor<L> = [KeyNameOf<L>] extends [never]
   ? never
   : Path.Read<ElementOf<L>[KeyNameOf<L> & keyof ElementOf<L>]> | null
 
-const findUniqueByCheck = (
+/** The key field a `metakit/keyed` annotation or representation payload names. */
+const fieldOf = (meta: unknown): Option.Option<string> =>
+  Predicate.isObject(meta) && typeof meta['field'] === 'string'
+    ? Option.some(meta['field'])
+    : Option.none()
+
+/** The key field a check of the list a path reads names (`Arr.keyed`'s uniqueness check). */
+const keyOfChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
 ): Option.Option<string> => {
   if (checks === undefined) return Option.none()
   for (let i = checks.length - 1; i >= 0; i--) {
     const check = checks[i]!
-    const ann = check.annotations as Readonly<Record<string, unknown>> | undefined
-    if (ann !== undefined && UNIQUE_BY_ANNOTATION_KEY in ann) {
-      const meta = ann[UNIQUE_BY_ANNOTATION_KEY] as { readonly field?: unknown } | undefined
-      if (typeof meta?.field === 'string') return Option.some(meta.field)
-    }
-    const repr = ann?.['representation'] as
-      | { readonly id?: unknown; readonly payload?: { readonly field?: unknown } }
-      | undefined
-    if (repr?.id === UNIQUE_BY_ANNOTATION_KEY && typeof repr.payload?.field === 'string') {
-      return Option.some(repr.payload.field)
+    const repr = check.annotations?.['representation']
+    if (Predicate.isObject(repr) && repr['id'] === KEYED_ANNOTATION_KEY) {
+      const found = fieldOf(repr['payload'])
+      if (Option.isSome(found)) return found
     }
     if (check._tag === 'FilterGroup') {
-      const nested = findUniqueByCheck(check.checks)
+      const nested = keyOfChecks(check.checks)
       if (Option.isSome(nested)) return nested
     }
   }
   return Option.none()
 }
 
-/** Read the key field declared by `Arr.uniqueBy` on a `SchemaAST.AST`, unwrapping `Option` and nullish unions. */
+/**
+ * Read the key field declared by `Arr.keyed` on a `SchemaAST.AST`: the
+ * Schema's own (a keyed declaration) or the list a path reads of it,
+ * unwrapping `Option` and nullish unions.
+ */
 export const declaredKeyOfAst = (ast: SchemaAST.AST): Option.Option<string> => {
   const inner = Path.optionInner(ast)
   if (Option.isSome(inner)) return declaredKeyOfAst(inner.value)
@@ -92,14 +100,15 @@ export const declaredKeyOfAst = (ast: SchemaAST.AST): Option.Option<string> => {
     )
     return present.length === 1 ? declaredKeyOfAst(present[0]!) : Option.none()
   }
-  return findUniqueByCheck(ast.checks)
+  if (SchemaAST.isDeclaration(ast)) return fieldOf(ast.annotations?.[KEYED_ANNOTATION_KEY])
+  return keyOfChecks(ast.checks)
 }
 
-/** Read the key field declared by `Arr.uniqueBy` on a `Schema`, if present. */
+/** Read the key field declared by `Arr.keyed` on a `Schema`, if present. */
 export const declaredKeyOf = (schema: Schema.Top): Option.Option<string> =>
   declaredKeyOfAst(schema.ast)
 
-/** Read the key field declared by `Arr.uniqueBy` on a `Node.Node` (via its Path AST), if present. */
+/** Read the key field declared by `Arr.keyed` on a `Node.Node` (via its Path AST), if present. */
 export const declaredKeyOfNode = (node: Node.Node): Option.Option<string> =>
   Node.$is('Path')(node) && Option.isSome(node.ast)
     ? declaredKeyOfAst(node.ast.value)
@@ -140,63 +149,144 @@ const rejectOpaque = (node: Node.Node): void =>
     },
   })
 
-/**
- * Declare a keyed list `Schema` whose elements of `elementSchema` have unique
- * values on the field selected by `keySelector` (e.g. `Arr.uniqueBy(Todo, each => each.id)`).
- *
- * Enforces key uniqueness at `Schema.is` / `Schema.decodeUnknownSync` and
- * records the declared key on the Schema AST so `Arr.byKey` and keyed writes
- * read it without repeating the selector.
- */
-export const uniqueBy = <S extends Schema.Top, K extends keyof S['Type'] & string>(
-  elementSchema: S,
-  keySelector: Path.Selector<S['Type'], K>,
-): KeyedArraySchema<S, K> => {
-  const element = Option.some(elementSchema.ast)
-  if (Option.isNone(Path.declaredFields(element))) {
-    throw new Error('[metakit] Arr.uniqueBy: element schema must be a struct')
-  }
-  const key = declaredFieldOf(element, keySelector as (each: never) => unknown, 'Arr.uniqueBy')
-  const filter = Schema.makeFilter<ReadonlyArray<S['Type']>>(
-    items => {
-      const seenPrimitives = new Set<unknown>()
-      const seenObjects: Array<unknown> = []
-      for (const item of items) {
-        const raw =
-          item !== null && typeof item === 'object' && Object.hasOwn(item, key)
-            ? (item as Record<string, unknown>)[key]
-            : undefined
-        const readable = Path.readable(raw)
-        const normalized = Node.textIdentity(readable === undefined ? null : readable)
-        const refused = Node.refusedForEquality('arr.uniqueBy', normalized)
-        if (refused !== undefined) return refused.detail
-        if (normalized === null || typeof normalized !== 'object') {
-          if (seenPrimitives.has(normalized)) {
-            return `duplicate key ${String(normalized)} on field "${key}"`
-          }
-          seenPrimitives.add(normalized)
-        } else {
-          if (seenObjects.some(prev => Equal.equals(prev, normalized))) {
-            return `duplicate key on field "${key}"`
-          }
-          seenObjects.push(normalized)
+/** Whether a key field's Schema reads as a scalar or null: text, a number, a boolean, a literal, or a union or `Option` of them. */
+const scalarKey = (ast: SchemaAST.AST): boolean => {
+  const inner = Path.optionInner(ast)
+  if (Option.isSome(inner)) return scalarKey(inner.value)
+  if (SchemaAST.isUnion(ast)) return ast.types.every(scalarKey)
+  return (
+    SchemaAST.isString(ast) ||
+    SchemaAST.isNumber(ast) ||
+    SchemaAST.isBoolean(ast) ||
+    SchemaAST.isTemplateLiteral(ast) ||
+    SchemaAST.isEnum(ast) ||
+    SchemaAST.isNull(ast) ||
+    SchemaAST.isUndefined(ast) ||
+    (SchemaAST.isLiteral(ast) && typeof ast.literal !== 'bigint')
+  )
+}
+
+/** A row's key as `eq.is` compares it: an `Option` as its value or null, text well-formed, -0 as 0. */
+const keyOfRow = (row: unknown, key: string): unknown => {
+  const raw =
+    row !== null && typeof row === 'object' && Object.hasOwn(row, key)
+      ? (row as Readonly<Record<string, unknown>>)[key]
+      : undefined
+  const normalized = Node.textIdentity(Path.readable(raw) ?? null)
+  return typeof normalized === 'number' ? normalized + 0 : normalized
+}
+
+/** The list of rows a keyed list encodes to and a reader of a path reads, with the key on its uniqueness check. */
+const listOf = <S extends Schema.Top>(row: S, key: string) =>
+  Schema.Array(row).check(
+    Schema.makeFilter<ReadonlyArray<S['Type']>>(
+      rows => {
+        const seen = new Set<unknown>()
+        for (const each of rows) {
+          const held = keyOfRow(each, key)
+          const refused = Node.refusedForEquality('arr.keyed', held)
+          if (refused !== undefined) return refused.detail
+          if (seen.has(held)) return `duplicate key ${String(held)} on field "${key}"`
+          seen.add(held)
         }
+        return undefined
+      },
+      {
+        representation: { id: KEYED_ANNOTATION_KEY, payload: { field: key } },
+        expected: `an array of records with unique "${key}"`,
+        toJsonSchema: () => [{}, true],
+        arbitraryConstraint: { uniqueBy: (each: S['Type']) => keyOfRow(each, key) },
+      },
+    ),
+  )
+
+/**
+ * Declare a keyed list: rows of `row` whose field `keySelector` picks
+ * (`Arr.keyed(Line, each => each.id)`) holds a value no other row holds.
+ * The state holds it as a `Keyed`, so a write of one row by its key costs
+ * O(log n); it encodes, as JSON or a stored row, to the array of its rows,
+ * and decodes from one, refusing a key two rows hold. `Keyed.empty(Lines)`
+ * and `Keyed.make(Lines, rows)` (`@doeixd/metakit/keyed`) build a value.
+ * `Arr.byKey` and the keyed writes of `Transition` read the key from it.
+ *
+ * Throws where `row` is not a struct, or the key field does not read as text,
+ * a number, a boolean or null.
+ */
+export const keyed = <S extends Schema.Top, K extends ScalarKeyOf<S['Type']>>(
+  row: S,
+  keySelector: Path.Selector<S['Type'], K>,
+): KeyedSchema<S, K> => {
+  const element = Option.some(row.ast)
+  if (Option.isNone(Path.declaredFields(element))) {
+    throw new Error('[metakit] Arr.keyed: the row Schema must be a struct')
+  }
+  // cast: the selector picks a field by name, which `declaredFieldOf` checks against the struct
+  const key = declaredFieldOf(element, keySelector as (each: never) => unknown, 'Arr.keyed') as K
+  if (!Option.exists(schemaOf(row.ast).field(key), read => scalarKey(read.ast))) {
+    throw new Error(
+      `[metakit] Arr.keyed: the key field "${key}" must read as text, a number, a boolean or null`,
+    )
+  }
+  const list = listOf(row, key)
+  const rowType = Schema.toType(row)
+  const fromRows = (
+    rows: ReadonlyArray<S['Type']>,
+  ): Effect.Effect<Keyed<S['Type'], K>, SchemaIssue.Issue> => {
+    const made = keyedFromRows(key, rows)
+    return Node.isRefusal(made)
+      ? Effect.fail(new SchemaIssue.InvalidValue({ message: made.detail }, rows))
+      : Effect.succeed(made)
+  }
+  const declaration = Schema.declareConstructor<Keyed<S['Type'], K>>()(
+    [rowType],
+    ([rowCodec]) => {
+      const rows = Schema.Array(rowCodec)
+      return (input, ast, options) => {
+        if (!isKeyed(input) || input.keyField !== key) {
+          return Effect.fail(new SchemaIssue.InvalidType(ast, Option.some(input), options))
+        }
+        const held = input.toArray()
+        return Effect.flatMap(
+          SchemaParser.decodeUnknownEffect(rows)(held, options),
+          // cast: the declaration's rows are `S['Type']`, which a keyed list of key `K` holds
+          decoded =>
+            decoded.every((each, index) => each === held[index])
+              ? Effect.succeed(input as Keyed<S['Type'], K>)
+              : fromRows(decoded),
+        )
       }
-      return undefined
     },
     {
-      [UNIQUE_BY_ANNOTATION_KEY]: { field: key },
-      representation: { id: UNIQUE_BY_ANNOTATION_KEY, payload: { field: key } },
-      expected: `array of records with unique "${key}"`,
-      toJsonSchema: () => [{}, true],
-    } as Schema.Annotations.Filter,
+      representation: { id: KEYED_ANNOTATION_KEY, payload: { field: key } },
+      // What a reader of a path to the list reads: `pathSchema.ts`.
+      [KEYED_ANNOTATION_KEY]: { field: key, list: list.ast },
+      expected: `a keyed list by "${key}"`,
+      toEquivalence:
+        ([value]) =>
+        (a, b) => {
+          const left = a.toArray()
+          const right = b.toArray()
+          return left.length === right.length && left.every((each, i) => value(each, right[i]))
+        },
+      // A list of rows with unique keys, drawn by the uniqueness check's `uniqueBy`, held as a `Keyed`.
+      toCodecArbitrary: ({ typeParameters: [value] }) =>
+        Schema.link<Keyed<S['Type'], K>>()(listOf(value, key), {
+          decode: SchemaGetter.transformEffect(fromRows),
+          encode: SchemaGetter.transform(held => held.toArray()),
+        }),
+    },
   )
-  // cast: phantom `[KeyedBy]` brand exists only in the type; `Schema.Array.check` returns unbranded `Schema.$Array`
-  return Schema.Array(elementSchema).check(filter) as unknown as KeyedArraySchema<S, K>
+  // cast: `decodeTo` keeps the declaration's `Keyed` type and the array's encoded side; the codec's type names them so
+  return list.pipe(
+    Schema.decodeTo(declaration, {
+      decode: SchemaGetter.transformEffect(fromRows),
+      encode: SchemaGetter.transform(held => held.toArray()),
+    }),
+  ) as unknown as KeyedSchema<S, K>
 }
 
 /**
- * Look up the element of a keyed list (`Arr.uniqueBy`) whose declared key
+ * Look up the element of a keyed list (`Arr.keyed`) whose declared key
  * equals `keyValue`: returns `null` when no element matches or when `list` is
  * `null`. Lowers directly to `Arr.find` + `Eq.is` with no new core operator.
  */
@@ -216,7 +306,7 @@ export const byKey: {
     const source = toNode(list)
     const declared = declaredKeyOfNode(source)
     if (Option.isNone(declared)) {
-      throw new Error('[metakit] Arr.byKey: the list has no key declared with Arr.uniqueBy')
+      throw new Error('[metakit] Arr.byKey: the list has no key declared with Arr.keyed')
     }
     const key = declared.value
     const element = listElementAst(source)

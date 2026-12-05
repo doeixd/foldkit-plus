@@ -115,7 +115,7 @@ describe('schemaChecks', () => {
     expect(KNOWN_CHECK_IDS.has('metakit/text/noNul')).toBe(true)
     expect(KNOWN_CHECK_IDS.has('metakit/ordinal')).toBe(true)
     expect(KNOWN_CHECK_IDS.has('metakit/id')).toBe(true)
-    expect(KNOWN_CHECK_IDS.has('metakit/uniqueBy')).toBe(true)
+    expect(KNOWN_CHECK_IDS.has('metakit/keyed')).toBe(true)
     expect(KNOWN_CHECK_IDS.size).toBe(Object.keys(SCHEMA_CHECKS).length)
   })
 

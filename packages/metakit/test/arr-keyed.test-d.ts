@@ -2,15 +2,18 @@ import { Schema } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
 import { Arr, Path, Transition } from '@doeixd/metakit'
 import type { Expression } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 
 const Item = Schema.Struct({
   sku: Schema.String,
   name: Schema.String,
   qty: Schema.Number,
+  tags: Schema.Array(Schema.String),
 })
 type ItemType = typeof Item.Type
 
-const KeyedItems = Arr.uniqueBy(Item, each => each.sku)
+const KeyedItems = Arr.keyed(Item, each => each.sku)
+const ByName = Arr.keyed(Item, each => each.name)
 
 const State = Schema.Struct({
   items: KeyedItems,
@@ -23,7 +26,14 @@ type StateType = typeof State.Type
 
 const $ = Path.forSchema(State)
 
-describe('Arr.uniqueBy & Arr.byKey types', () => {
+describe('Arr.keyed & Arr.byKey types', () => {
+  it('holds a Keyed list in the state, and a path reads it as a list keyed by its field', () => {
+    expectTypeOf<StateType['items']>().toEqualTypeOf<Keyed.Keyed<ItemType, 'sku'>>()
+    expectTypeOf<typeof KeyedItems.Encoded>().toEqualTypeOf<ReadonlyArray<typeof Item.Encoded>>()
+    expectTypeOf(Keyed.empty(KeyedItems)).toEqualTypeOf<Keyed.Keyed<ItemType, 'sku'>>()
+    expectTypeOf(Keyed.toArray(Keyed.empty(KeyedItems))).toEqualTypeOf<ReadonlyArray<ItemType>>()
+  })
+
   it('infers KeyNameOf and Expr<Env, Element | null> for data-first and data-last byKey', () => {
     expectTypeOf<Arr.KeyNameOf<typeof $.items>>().toEqualTypeOf<'sku'>()
     expectTypeOf<Arr.KeyNameOf<typeof $.nullableItems>>().toEqualTypeOf<'sku'>()
@@ -45,7 +55,7 @@ describe('Arr.uniqueBy & Arr.byKey types', () => {
     expectTypeOf(nullable).toEqualTypeOf<Expression<StateType, ItemType | null>>()
   })
 
-  it('rejects wrong key value types, unkeyed lists, and non-existent key fields', () => {
+  it('rejects wrong key value types, unkeyed lists, and key fields that are missing or no scalar', () => {
     // @ts-expect-error key field sku is string, not number
     Arr.byKey($.items, 123)
 
@@ -55,14 +65,25 @@ describe('Arr.uniqueBy & Arr.byKey types', () => {
     // @ts-expect-error data-last rejects wrong key value type
     $.items.pipe(Arr.byKey(123))
 
-    // @ts-expect-error plain Schema.Array has no declared Arr.uniqueBy key
+    // @ts-expect-error plain Schema.Array has no declared Arr.keyed key
     Arr.byKey($.plainItems, 'A')
 
-    // @ts-expect-error data-last rejects plain Schema.Array without Arr.uniqueBy
+    // @ts-expect-error data-last rejects plain Schema.Array without Arr.keyed
     $.plainItems.pipe(Arr.byKey('A'))
 
     // @ts-expect-error non-existent field on Item
-    Arr.uniqueBy(Item, each => each.doesNotExist)
+    Arr.keyed(Item, each => each.doesNotExist)
+
+    // @ts-expect-error a list field is no scalar key
+    Arr.keyed(Item, each => each.tags)
+  })
+
+  it('keeps a Keyed list of one key apart from one of another', () => {
+    const bySku: Keyed.Keyed<ItemType, 'sku'> = Keyed.empty(KeyedItems)
+    // @ts-expect-error a list keyed by name is not one keyed by sku
+    const wrong: Keyed.Keyed<ItemType, 'sku'> = Keyed.empty(ByName)
+    void bySku
+    void wrong
   })
 
   it('infers declared key type for Transition.remove, patch, and move without { key }', () => {

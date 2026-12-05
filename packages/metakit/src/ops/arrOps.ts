@@ -7,14 +7,22 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
+import { isHeldList, rowsOf } from '../pathStore.js'
 import { byCodePoint, wellFormed } from './str.js'
+
+/** The number of rows of a list, an array's or a held list's, or the refusal of any other value. */
+const lengthOf = (id: Node.CoreOpId, items: unknown): number | Node.Refusal =>
+  Array.isArray(items)
+    ? items.length
+    : isHeldList(items)
+      ? items.size
+      : Node.illTyped(id, 'an array', items)
 
 export const countOp: Node.Op<'arr.count'> = {
   id: 'arr.count',
   returns: 'number',
   nulls: 'strict',
-  evaluate: ([items]) =>
-    Array.isArray(items) ? items.length : Node.illTyped('arr.count', 'an array', items),
+  evaluate: ([items]) => lengthOf('arr.count', items),
   properties: {},
 }
 
@@ -22,8 +30,10 @@ export const isEmptyOp: Node.Op<'arr.isEmpty'> = {
   id: 'arr.isEmpty',
   returns: 'boolean',
   nulls: 'strict',
-  evaluate: ([items]) =>
-    Array.isArray(items) ? items.length === 0 : Node.illTyped('arr.isEmpty', 'an array', items),
+  evaluate: ([items]) => {
+    const length = lengthOf('arr.isEmpty', items)
+    return Node.isRefusal(length) ? length : length === 0
+  },
   properties: {},
 }
 
@@ -47,12 +57,13 @@ export const hasOp: Node.Op<'arr.has'> = {
   returns: 'boolean',
   nulls: 'strict',
   refuses: value => (Node.holdsNul([value]) ? Node.unportable('arr.has') : undefined),
-  evaluate: ([items, rawNeedle]) => {
-    if (!Array.isArray(items)) return Node.illTyped('arr.has', 'an array', items)
+  evaluate: ([held, rawNeedle]) => {
+    const rows = rowsOf(held)
+    if (Option.isNone(rows)) return Node.illTyped('arr.has', 'an array', held)
     const needle = normalizeHasScalar(rawNeedle)
     if (Node.isRefusal(needle)) return needle
     let found = false
-    for (const item of items) {
+    for (const item of rows.value) {
       if (item === null || item === undefined) continue
       if (typeof item === 'string' && Node.holdsNul([item])) return Node.unportable('arr.has')
       if (typeof item === 'number' && !Number.isFinite(item)) {
@@ -96,17 +107,24 @@ export const appendOp: Node.Op<'arr.append'> = {
     if (refused !== undefined) return refused
     const [list, ...rest] = args
     if (list === null) return null
-    if (!Array.isArray(list)) return Node.illTyped('arr.append', 'an array', list)
-    if (rest.length === 1) return [...list, rest[0]]
-    const [fields, ...values] = rest
-    if (!Array.isArray(fields) || fields.length !== values.length) {
-      return Node.illTyped('arr.append', 'a field per value', fields)
+    if (!Array.isArray(list) && !isHeldList(list)) {
+      return Node.illTyped('arr.append', 'an array', list)
     }
-    const record = fields.map(([name, option]: readonly [string, boolean], index) => {
-      const value = values[index] ?? null
-      return [name, option ? Option.fromNullOr(value) : value] as const
-    })
-    return [...list, Object.fromEntries(record)]
+    let element = rest[0]
+    if (rest.length !== 1) {
+      const [fields, ...values] = rest
+      if (!Array.isArray(fields) || fields.length !== values.length) {
+        return Node.illTyped('arr.append', 'a field per value', fields)
+      }
+      element = Object.fromEntries(
+        fields.map(([name, option]: readonly [string, boolean], index) => {
+          const value = values[index] ?? null
+          return [name, option ? Option.fromNullOr(value) : value] as const
+        }),
+      )
+    }
+    // A held list refuses an element whose key a row holds (`duplicate-key`).
+    return Array.isArray(list) ? [...list, element] : list.append(element)
   },
   properties: {},
 }
@@ -215,12 +233,14 @@ export const moveOp: Node.Op<'arr.move'> = {
   evaluate: args => {
     const refused = refusedOf(args)
     if (refused !== undefined) return refused
-    const [list, keyField, keyValue, toIndex] = args
-    if (list === null) return null
-    if (!Array.isArray(list)) return Node.illTyped('arr.move', 'an array', list)
+    const [held, keyField, keyValue, toIndex] = args
+    if (held === null) return null
+    const rows = rowsOf(held)
+    if (Option.isNone(rows)) return Node.illTyped('arr.move', 'an array', held)
+    const list = rows.value
     if (typeof keyField !== 'string')
       return Node.illTyped('arr.move', 'a string key field', keyField)
-    if (keyValue === null) return list
+    if (keyValue === null) return held
     if (typeof keyValue === 'string' && Node.holdsNul([keyValue])) {
       return Node.unportable('arr.move')
     }
@@ -234,7 +254,12 @@ export const moveOp: Node.Op<'arr.move'> = {
     if (typeof toIndex !== 'number' || !Number.isInteger(toIndex)) {
       return Node.illTyped('arr.move', 'an integer index', toIndex)
     }
-    if (list.length === 0) return list
+    // A held list found by this field moves the one row by its index.
+    if (isHeldList(held) && held.keyField === keyField) {
+      const key = held.keyOf(keyValue)
+      if (Option.isSome(key)) return held.move(key.value, toIndex)
+    }
+    if (list.length === 0) return held
     const normKey =
       typeof keyValue === 'string'
         ? wellFormed(keyValue)
@@ -275,13 +300,13 @@ export const moveOp: Node.Op<'arr.move'> = {
         rest.push(item)
       }
     }
-    if (matched.length === 0) return list
+    if (matched.length === 0) return held
     const target = Math.max(0, Math.min(rest.length, toIndex))
     const next = [...rest.slice(0, target), ...matched, ...rest.slice(target)]
     if (next.length === list.length && next.every((item, i) => item === list[i])) {
-      return list
+      return held
     }
-    return next
+    return isHeldList(held) ? held.rebuild(next) : next
   },
   properties: {},
 }
