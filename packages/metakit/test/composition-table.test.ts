@@ -37,6 +37,8 @@ import * as LanguageSql from '../src/language/sql.js'
 import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
 import * as OperationSql from '../src/operationSql.js'
+import { Id } from '../src/domain.js'
+import * as Key from '../src/key.js'
 import * as Prove from '../src/prove.js'
 import * as Sql from '../src/sql.js'
 import * as Transition from '../src/transition.js'
@@ -991,5 +993,36 @@ describe('composition table: Machine.lift, Machine.each, Transition.lift', () =>
         written.failure._tag === 'SqlUnsupportedError' &&
         written.failure.reason,
     ).toContain('may refuse')
+  })
+})
+
+// A key's contracts (identity laws 1, 2 and 4) under the two ways a key Schema is built from
+// others: a tuple or struct of parts, and `Id.make`'s brand.
+describe('composition table: a key built of parts, and Id.make', () => {
+  const Part = Id.make('Part')
+  const parts = [
+    ['a tuple', Schema.Tuple([Part, Schema.Int])],
+    ['a struct', Schema.Struct({ part: Part, n: Schema.Int })],
+    ['Id.make of a tuple', Id.make('Whole', Schema.Tuple([Part, Schema.Int]))],
+  ] as const
+
+  it.each(parts)(
+    '%s keeps admission: a refused part refuses the whole, by its path',
+    (_label, key) => {
+      expect(Result.isSuccess(Key.admit(key))).toBe(true)
+      const broken = Key.admit(Id.make('Broken', Schema.Tuple([Part, Schema.Finite])))
+      expect(
+        Result.isFailure(broken) && broken.failure.refusals.map(r => [r.at, r.reason]),
+      ).toEqual([[[1], 'not-safe-integer']])
+    },
+  )
+
+  it('Id.make keeps its key’s equality and encoding: a branded key is written as its parts', () => {
+    const Whole = Id.make('Whole', Schema.Tuple([Part, Schema.Int]))
+    const plain = Schema.Tuple([Part, Schema.Int])
+    const key = Id.value(Whole, ['p1', -0])
+    expect(Key.encode(Whole)(key)).toBe(Key.encode(plain)([Id.value(Part, 'p1'), 0]))
+    expect(Key.equivalence(Whole)(key, Id.value(Whole, ['p1', 0]))).toBe(true)
+    expect(Result.isFailure(Key.decode(Whole)('["",1]'))).toBe(true)
   })
 })
