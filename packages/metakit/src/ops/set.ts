@@ -104,6 +104,7 @@ export const unionOp: Node.Op<'set.union'> = {
     const [a, b] = pair
     return canonicalize([...a, ...b])
   },
+  properties: {},
 }
 
 export const intersectOp: Node.Op<'set.intersect'> = {
@@ -118,6 +119,7 @@ export const intersectOp: Node.Op<'set.intersect'> = {
     const inB = new Set(b)
     return canonicalize(a.filter(x => inB.has(x)))
   },
+  properties: {},
 }
 
 export const differenceOp: Node.Op<'set.difference'> = {
@@ -132,6 +134,7 @@ export const differenceOp: Node.Op<'set.difference'> = {
     const inB = new Set(b)
     return canonicalize(a.filter(x => !inB.has(x)))
   },
+  properties: {},
 }
 
 /** Companion set operand: allows empty `[]` alongside any scalar set while catching mixed scalar kinds. */

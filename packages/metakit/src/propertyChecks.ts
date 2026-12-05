@@ -1,5 +1,5 @@
 /**
- * One check per declared property, generated from `opProperties` and run
+ * One check per declared property, generated from an operator's `properties` and run
  * against the evaluator over the values that trip readers up: null, a
  * refusal, NaN and the infinities, zero, the ends of the safe range, a
  * fraction, the empty text, an astral character, a lone surrogate and a NUL.
@@ -101,7 +101,7 @@ const placed = (side: Side, x: unknown, value: unknown): ReadonlyArray<ReadonlyA
 
 /**
  * Check each property `properties` declares of `op` against `op`'s evaluator.
- * `opProperties[op.id]` is the table's declaration; a test passes another to
+ * `op.properties` is the descriptor's declaration; a test passes another to
  * show that a false one is caught.
  */
 export const checkProperties = (

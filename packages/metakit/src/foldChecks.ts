@@ -9,7 +9,7 @@ import * as Node from './node.js'
 import { andOp, orOp } from './ops/bool.js'
 import { evalNode } from './ops/eval.js'
 import { addOp, subOp } from './ops/num.js'
-import { opProperties, type Domain, type FoldProperties } from './properties.js'
+import type { Domain, FoldProperties } from './properties.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import type { PropertyFailure, PropertyReport } from './propertyChecks.js'
 
@@ -118,8 +118,8 @@ export const checkFoldProperties = (
   const combined = Option.flatMap(Option.fromUndefinedOr(coreFrom), id =>
     Option.fromUndefinedOr(operations[id]),
   )
-  const undone = Option.flatMap(Option.fromUndefinedOr(coreFrom), id =>
-    Option.flatMap(Option.fromUndefinedOr(opProperties[id].invertible), ({ inverse }) =>
+  const undone = Option.flatMap(combined, op =>
+    Option.flatMap(Option.fromUndefinedOr(op.properties.invertible), ({ inverse }) =>
       Option.fromUndefinedOr(operations[inverse]),
     ),
   )

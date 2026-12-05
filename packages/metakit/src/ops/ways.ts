@@ -3,21 +3,10 @@
  * `properties.ts`, so a page that replays a pending write over a newer value
  * (`foldkit-remote`'s `replay.ts`) loads the rows it reads (`setWrites`,
  * `addWrites`) alone, without the operation and fold tables or what derives
- * them. `properties.ts` re-exports it and takes `num.add`'s row from here.
+ * them. `properties.ts` re-exports it. `add` derives from `num.add`'s
+ * properties, on its descriptor.
  */
-import type { OpProperties } from '../properties.js'
-
-/**
- * What `num.add` keeps beyond what evaluation reads: the ways of writing
- * derive from it, so it is declared beside them.
- */
-export const added: Pick<OpProperties, 'commutative' | 'associative' | 'invertible' | 'monotone'> =
-  {
-    commutative: true,
-    associative: { over: 'integers', unlessRefused: true },
-    invertible: { inverse: 'num.sub', over: 'integers' },
-    monotone: ['up', 'up'],
-  }
+import { addOp } from './arith.js'
 
 /** How a transition changes one path. */
 export type WayOfWriting =
@@ -93,7 +82,9 @@ export const setWrites: WriteProperties = { commutes: { set: 'same-literal' } }
 /** Two `add`s commute where `num.add` is commutative and associative, over the integers it is associative over. */
 export const addWrites: WriteProperties = {
   commutes:
-    added.commutative === true && added.associative !== undefined ? { add: 'in-range' } : {},
+    addOp.properties.commutative === true && addOp.properties.associative !== undefined
+      ? { add: 'in-range' }
+      : {},
 }
 
 /** Two `combine`s commute where both name one operation claiming commutative and total associative. */

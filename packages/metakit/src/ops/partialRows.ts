@@ -20,8 +20,8 @@ export interface FoldLaws {
 
 /**
  * `any` and `every` absorb on true and false respectively, stated directly so
- * `partialRows` does not pull `opLaws` (`ops/laws.ts`) onto a page that runs a
- * list fold without judging.
+ * `partialRows` does not pull `bool.or` and `bool.and` (whose `absorbing` it
+ * repeats) onto a page that runs a list fold without them.
  */
 export const foldLaws: { readonly any: FoldLaws; readonly every: FoldLaws } = {
   any: { absorbing: { value: true, result: true }, monotone: 'up' },

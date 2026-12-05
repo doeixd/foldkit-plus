@@ -3,7 +3,6 @@ import { Data, Option } from 'effect'
 import * as Node from '../node.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
 import { astWithin } from './lawsSchema.js'
-import type { Rewrite, View } from './laws.js'
 
 /** Assurance level backing a foreign algebraic claim rewrite. */
 export type EvidenceAssurance = 'claim' | 'tested' | 'proven' | 'builtin'
@@ -263,7 +262,7 @@ const appliesClaim = (
 }
 
 const operandWithinSchema = <T>(
-  view: View<T>,
+  view: Node.View<T>,
   op: Node.ForeignOp,
   operand: T,
   index: number,
@@ -289,7 +288,7 @@ const operandWithinSchema = <T>(
  * before checking `checkArgs`).
  */
 export const foreignCallCannotRefuse = <T>(
-  view: View<T>,
+  view: Node.View<T>,
   op: Node.ForeignOp,
   args: ReadonlyArray<T>,
   foreign: ForeignImplementations,
@@ -311,7 +310,7 @@ export const foreignCallCannotRefuse = <T>(
  * applies, the call then refuses only where an argument does.
  */
 export const argsWithinSchemas = <T>(
-  view: View<T>,
+  view: Node.View<T>,
   op: Node.ForeignOp,
   args: ReadonlyArray<T>,
 ): boolean =>
@@ -331,13 +330,13 @@ export const argsWithinSchemas = <T>(
  * gated on matching `ForeignRewriteEvidence` bound to `boundImpl`.
  */
 export const rewriteForeign = <T>(
-  view: View<T>,
+  view: Node.View<T>,
   op: Node.ForeignOp,
   args: ReadonlyArray<T>,
   boundImpl?: ForeignImplementation,
   policy?: ForeignRewritePolicy,
   foreign?: ForeignImplementations,
-): Option.Option<Rewrite<T>> => {
+): Option.Option<Node.Rewrite<T>> => {
   const { claims, args: argSchemas, checkArgs } = op
   if (claims === undefined || argSchemas === undefined || checkArgs === undefined) {
     return Option.none()

@@ -34,6 +34,8 @@ const orderOp = <Id extends 'ord.lt' | 'ord.lte' | 'ord.gt' | 'ord.gte'>(
   nulls: 'strict',
   refuses: nan(id),
   evaluate: comparison(id, decide),
+  properties: {},
+  total: { over: 'number' },
 })
 
 // Pure: a page that names no order keeps none.

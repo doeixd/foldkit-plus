@@ -15,6 +15,7 @@ export const countOp: Node.Op<'arr.count'> = {
   nulls: 'strict',
   evaluate: ([items]) =>
     Array.isArray(items) ? items.length : Node.illTyped('arr.count', 'an array', items),
+  properties: {},
 }
 
 export const isEmptyOp: Node.Op<'arr.isEmpty'> = {
@@ -23,6 +24,7 @@ export const isEmptyOp: Node.Op<'arr.isEmpty'> = {
   nulls: 'strict',
   evaluate: ([items]) =>
     Array.isArray(items) ? items.length === 0 : Node.illTyped('arr.isEmpty', 'an array', items),
+  properties: {},
 }
 
 const normalizeHasScalar = (value: unknown): number | string | boolean | Node.Refusal => {
@@ -70,6 +72,7 @@ export const hasOp: Node.Op<'arr.has'> = {
     }
     return found
   },
+  properties: {},
 }
 
 /** A refusal among `args`, which every list operation passes on first. */
@@ -105,6 +108,7 @@ export const appendOp: Node.Op<'arr.append'> = {
     })
     return [...list, Object.fromEntries(record)]
   },
+  properties: {},
 }
 
 /** A scalar a set may hold, or the refusal of anything else: a finite number or text without a NUL. */
@@ -190,6 +194,7 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
     }
     return canonical
   },
+  properties: {},
 })
 
 // Pure: a page that names neither keeps neither, nor what orders a set.
@@ -278,4 +283,5 @@ export const moveOp: Node.Op<'arr.move'> = {
     }
     return next
   },
+  properties: {},
 }

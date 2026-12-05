@@ -5,12 +5,13 @@ export default [
     name: 'residual multiplication treats zero as the identity',
     edits: [
       {
-        file: '../src/ops/laws.ts',
-        find: "  'num.mul': { identity: { value: 1, side: 'both' } },",
-        replace: "  'num.mul': { identity: { value: 0, side: 'both' } },",
+        file: '../src/ops/arith.ts',
+        find: "properties: { identity: { value: 1, side: 'both' } },",
+        replace: "properties: { identity: { value: 0, side: 'both' } },",
       },
     ],
-    tests,
+    // No agreement case multiplies; the property check holds every declared identity to the evaluator.
+    tests: [...tests, 'packages/metakit/test/properties.test.ts'],
   },
   {
     name: 'reference ord.lt compares its arguments in reverse',

@@ -26,7 +26,7 @@ import { kindOf } from './ops/kind.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import { checkFoldProperties } from './foldChecks.js'
 import { folds } from './ops/folds.js'
-import { foldProperties, opProperties, writeProperties } from './properties.js'
+import { foldProperties, writeProperties } from './properties.js'
 import { checkProperties, type PropertyReport } from './propertyChecks.js'
 import { checkWriteProperties, type WriteReport } from './writeChecks.js'
 import {
@@ -218,10 +218,10 @@ export const checkOpSoundness = (op: Node.Op): OpReport => {
 export const checkAllOps = (): ReadonlyArray<OpReport> =>
   Object.values(coreOps).map(checkOpSoundness)
 
-/** `checkProperties` of every primitive, against what `opProperties` declares of it. */
+/** `checkProperties` of every primitive, against what its descriptor declares of it. */
 export const checkAllProperties = (): ReadonlyArray<PropertyReport> =>
   Struct.keys(coreOps).map(id =>
-    checkProperties(coreOps[id], opProperties[id], {
+    checkProperties(coreOps[id], coreOps[id].properties, {
       arity: operands[id].length,
       resolve: other => coreOps[other],
     }),

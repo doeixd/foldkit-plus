@@ -95,6 +95,7 @@ export const recordOp: Node.Op<'rec.make'> = {
       }),
     )
   },
+  properties: {},
 }
 
 /**

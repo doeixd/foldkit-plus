@@ -3,7 +3,7 @@
  * generated checks, each in the direction of a wrong answer:
  *   `pnpm mutate packages/metakit/test/kernel-step1.mutations.ts`
  */
-const properties = '../src/properties.ts'
+const arith = '../src/ops/arith.ts'
 const propertyChecks = '../src/propertyChecks.ts'
 const interval = '../src/abstract/interval.ts'
 const laws = '../src/ops/laws.ts'
@@ -22,28 +22,28 @@ const table = [
   mutation(
     propertyTests,
     'subtraction is declared commutative',
-    properties,
-    "'num.sub': { monotone: ['up', 'down'] },",
-    "'num.sub': { monotone: ['up', 'down'], commutative: true },",
+    arith,
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'] },",
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'], commutative: true },",
   ),
   mutation(
     propertyTests,
     'subtraction is declared monotone up in what it takes away',
-    properties,
-    "'num.sub': { monotone: ['up', 'down'] },",
-    "'num.sub': { monotone: ['up', 'up'] },",
+    arith,
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'] },",
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'up'] },",
   ),
   mutation(
     propertyTests,
     'addition declares no direction, so the checker bounds it by nothing',
-    '../src/ops/ways.ts',
+    arith,
     "monotone: ['up', 'up'],",
     '',
   ),
   mutation(
     propertyTests,
     'or declares false absorbing',
-    laws,
+    '../src/ops/bool.ts',
     "absorbing: { value: true, result: true, side: 'both', unlessRefused: true },",
     "absorbing: { value: false, result: false, side: 'both', unlessRefused: true },",
   ),
@@ -452,16 +452,16 @@ const coalesce = [
   mutation(
     kernelOps,
     'a known non-null first argument no longer decides coalesce',
-    laws,
-    'if (Option.isSome(first) && first.value !== null)',
-    'if (false)',
+    '../src/ops/null.ts',
+    'Option.filter(view.known(args[0]!), first => first !== null)',
+    'Option.none()',
   ),
   mutation(
     kernelOps,
     'a known null first argument decides coalesce',
-    laws,
-    'if (Option.isSome(first) && first.value !== null)',
-    'if (Option.isSome(first))',
+    '../src/ops/null.ts',
+    'Option.filter(view.known(args[0]!), first => first !== null)',
+    'view.known(args[0]!)',
   ),
 ]
 

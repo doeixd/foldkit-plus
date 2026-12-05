@@ -1,5 +1,6 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import * as Arith from '../ops/arith.js'
 import * as Arr from '../ops/arr.js'
 export type { AbstractOp, PredicateOp, TermOp, ValueOp } from './opsTypes.js'
 import * as Eq from '../ops/eq.js'
@@ -277,16 +278,16 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'ord.gte': comparison(descending, false),
   'num.add': arithmetic(
     'add',
-    monotone('num.add', ([a, b], toward) => Interval.directedAdd(a!, b!, toward)),
+    monotone(Arith.addOp, ([a, b], toward) => Interval.directedAdd(a!, b!, toward)),
   ),
   'num.sub': arithmetic(
     'sub',
-    monotone('num.sub', ([a, b], toward) => Interval.directedAdd(a!, -b!, toward)),
+    monotone(Arith.subOp, ([a, b], toward) => Interval.directedAdd(a!, -b!, toward)),
   ),
   'num.mul': arithmetic('none', args => Interval.mul(args[0]!, args[1]!)),
   'num.neg': arithmetic(
     'none',
-    monotone('num.neg', ([a]) => -a!),
+    monotone(Arith.negOp, ([a]) => -a!),
   ),
   'num.mulScaled': { ...arithmetic('none', MulScaled.forward), unrefused: MulScaled.unrefused },
   'num.div': {
@@ -334,7 +335,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'time.addDays': {
     ...arithmetic(
       'add',
-      monotone('time.addDays', ([a, b], toward) => Interval.directedAdd(a!, b!, toward)),
+      monotone(Time.addDaysOp, ([a, b], toward) => Interval.directedAdd(a!, b!, toward)),
     ),
     integral: ([a, b]) => a === true && b === true,
     unrefused: ([a, b], [aInt, bInt]) =>
@@ -376,7 +377,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'time.daysBetween': {
     ...arithmetic(
       'sub',
-      monotone('time.daysBetween', ([a, b], toward) => Interval.directedAdd(a!, -b!, toward)),
+      monotone(Time.daysBetweenOp, ([a, b], toward) => Interval.directedAdd(a!, -b!, toward)),
     ),
     integral: ([a, b]) => a === true && b === true,
     unrefused: ([a, b], [aInt, bInt]) =>

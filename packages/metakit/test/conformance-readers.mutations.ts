@@ -22,9 +22,9 @@ export default [
   ),
   edit(
     'a known null first operand decides null.coalesce',
-    'ops/laws',
-    'if (Option.isSome(first) && first.value !== null) return Option.some({ value: first.value })',
-    'if (Option.isSome(first)) return Option.some({ value: first.value })',
+    'ops/null',
+    'Option.filter(view.known(args[0]!), first => first !== null)',
+    'view.known(args[0]!)',
   ),
   edit(
     'a known null decides a strict call beside an operand that may refuse',
@@ -43,7 +43,7 @@ export default [
   },
   edit(
     'Kleene and absorbs a known false whatever the other operand',
-    'ops/laws',
+    'ops/bool',
     "absorbing: { value: false, result: false, side: 'both', unlessRefused: true },",
     "absorbing: { value: false, result: null, side: 'both', unlessRefused: true },",
   ),

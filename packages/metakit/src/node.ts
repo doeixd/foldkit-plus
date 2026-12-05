@@ -42,7 +42,9 @@ export type {
   MonotoneDirection,
   Op,
   OpId,
+  Rewrite,
   ValueKind,
+  View,
 } from './nodeOps.js'
 export {
   $is,

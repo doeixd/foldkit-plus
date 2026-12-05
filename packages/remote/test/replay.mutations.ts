@@ -24,8 +24,8 @@ export default [
   edit(
     'an add is declared to commute with nothing, so its answer is read again',
     ways,
-    "? { add: 'in-range' } : {},",
-    '? {} : {},',
+    "? { add: 'in-range' }",
+    '? {}',
   ),
   edit(
     'a way replays on a condition over the two values',

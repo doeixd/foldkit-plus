@@ -28,6 +28,7 @@ const oldIsNot: Node.Op<'eq.is'> = {
     args.find(Node.isRefusal) ??
     Node.refusedForEquality('eq.isNot', args) ??
     !sameValue(args[0], args[1]),
+  properties: {},
 }
 
 const scalarOf = (value: unknown): number | string | Node.Refusal => {
@@ -77,6 +78,7 @@ const oldSetPredicate = (decide: (a: ReadonlyArray<unknown>, inB: Set<unknown>) 
       if (Node.isRefusal(pair)) return pair
       return decide(pair[0], new Set(pair[1]))
     },
+    properties: {},
   }) satisfies Node.Op<'set.difference'>
 
 const oldSubset = oldSetPredicate((a, inB) => a.every(x => inB.has(x)))

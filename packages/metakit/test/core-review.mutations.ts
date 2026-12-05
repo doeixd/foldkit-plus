@@ -76,9 +76,9 @@ const checker = [
   mutation(
     nullStrict,
     'subtraction declares zero a left identity',
-    laws,
-    "'num.sub': { identity: { value: 0, side: 'right' } },",
-    "'num.sub': { identity: { value: 0, side: 'both' } },",
+    '../src/ops/arith.ts',
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'] },",
+    "properties: { identity: { value: 0, side: 'both' }, monotone: ['up', 'down'] },",
   ),
   mutation(
     soundness,

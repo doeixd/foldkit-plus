@@ -119,6 +119,7 @@ export const divOp: Node.Op<'num.div'> = {
     if (!isOnZero(onZero)) return Node.illTyped('num.div', 'an onZero policy', onZero)
     return divInt(a, b, mode, onZero)
   },
+  properties: {},
 }
 
 export const remOp: Node.Op<'num.rem'> = {
@@ -145,6 +146,7 @@ export const remOp: Node.Op<'num.rem'> = {
     const r = Number(BigInt(a) % BigInt(b))
     return r === 0 ? 0 : r
   },
+  properties: {},
 }
 
 /**

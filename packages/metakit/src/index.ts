@@ -45,7 +45,6 @@ export {
 export {
   foldProperties,
   foldPropertiesOf,
-  opProperties,
   reduceProperties,
   type Direction,
   type Domain,
@@ -53,6 +52,7 @@ export {
   type OpProperties,
   type Side,
 } from './properties.js'
+export { opProperties } from './opProperties.js'
 // From its own module, so a page reading it loads no other table.
 export {
   addWrites,

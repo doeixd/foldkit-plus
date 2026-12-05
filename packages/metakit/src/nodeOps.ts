@@ -1,5 +1,5 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
-import { Data, Option, type Schema } from 'effect'
+import { Data, Option, type Schema, type SchemaAST } from 'effect'
 import type { Node } from './nodeTree.js'
 import { isPlainObject } from './plain.js'
 import type { OpProperties } from './properties.js'
@@ -270,9 +270,39 @@ export const refusedForEquality = (at: string, value: unknown): Refusal | undefi
 export type ValueKind = 'number' | 'boolean' | 'text'
 
 /**
- * An operator's descriptor: its id and its in-memory evaluator. A `Call`
- * holds the descriptor itself, so a page that uses one operator ships only
- * that operator's evaluator. What it keeps is in `opProperties`.
+ * What a reader shows of an operand it has partly evaluated: the value it is
+ * known to hold, and what its residual would be: its kind, whether it cannot
+ * be refused (`cannotRefuse`), whether it is a read, a read holding neither
+ * NUL text nor NaN (`isPortableRead`), a call of one argument, or the same
+ * term as another. Each reader of a partly known environment (`judgeNode`,
+ * `residualizeNode`) gives one, so a rule is written once for both.
+ */
+export interface View<T> {
+  readonly known: (operand: T) => Option.Option<unknown>
+  readonly kind: (operand: T) => Option.Option<ValueKind>
+  readonly cannotRefuse: (operand: T) => boolean
+  readonly isRead: (operand: T) => boolean
+  readonly isPortableRead: (operand: T) => boolean
+  /** A number it holds is within ±(2^53−1) (`isSafeRead`). */
+  readonly safe: (operand: T) => boolean
+  readonly unary: (operand: T) => { readonly id: string; readonly arg: T } | undefined
+  readonly same: (left: T, right: T) => boolean
+  /** Static Schema AST of an open operand (a path or a custom call's result), where known. */
+  readonly ast?: (operand: T) => Option.Option<SchemaAST.AST>
+}
+
+/** What a rule makes of a call: a value, one of its operands (or an operand's own), or a call of another operation over the operand and a literal. */
+export type Rewrite<T> =
+  | { readonly value: unknown }
+  | { readonly operand: T }
+  | { readonly call: Op; readonly operand: T; readonly literal: unknown }
+
+/**
+ * An operator's descriptor: everything known of it, so a reader holds the
+ * facts of the operators it meets and no others. A `Call` holds the
+ * descriptor itself, so a page that uses one operator ships that operator's
+ * evaluator and laws alone. A reader that needs every operator assembles its
+ * table from `coreOps` where it runs (`opProperties`).
  */
 export interface Op<Id extends CoreOpId = CoreOpId> {
   /** Absent: what tells a core operator from a `ForeignOp`. */
@@ -294,6 +324,28 @@ export interface Op<Id extends CoreOpId = CoreOpId> {
   readonly refuses?: (value: unknown) => Refusal | undefined
   /** The operator on argument values. It never throws: it returns a `Refusal`. */
   readonly evaluate: (args: ReadonlyArray<unknown>) => unknown
+  /**
+   * What the operator keeps, each confirmed against `evaluate` by
+   * `@doeixd/metakit/conformance`: partial evaluation rewrites by `identity`,
+   * `absorbing`, `idempotent`, `reflexive` and `involution`; the checker
+   * reads `monotone`. `{}` where it keeps none a reader uses.
+   */
+  readonly properties: OpProperties
+  /**
+   * Present where the operator refuses only for its operands' values: a call
+   * whose operands cannot be refused, each of kind `over` where one is named,
+   * cannot be refused (no result past a range). Absent where a result can be
+   * refused whatever the operands (an overflow), or where that is not shown.
+   * The guard of every rewrite that drops such a call. A custom operation
+   * says the same with its `total` claim.
+   */
+  readonly total?: { readonly over?: ValueKind }
+  /**
+   * The operator's own partial-evaluation rule, tried before its
+   * `properties`: a rewrite no property states (`eq.in` over one known
+   * candidate is `eq.is`; a known first operand decides `null.coalesce`).
+   */
+  readonly partial?: <T>(view: View<T>, args: ReadonlyArray<T>) => Option.Option<Rewrite<T>>
 }
 
 /** Side an identity or absorbing element applies on. */

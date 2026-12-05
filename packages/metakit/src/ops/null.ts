@@ -1,6 +1,7 @@
 /**
  * Nullability primitives (`null.isNull`, `null.coalesce`) and derived helper (`Null.isNotNull`).
  */
+import { Option } from 'effect'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import * as Bool from './bool.js'
@@ -11,6 +12,8 @@ export const isNullOp: Node.Op<'null.isNull'> = {
   returns: 'boolean',
   nulls: 'own',
   evaluate: ([value]) => (Node.isRefusal(value) ? value : value === null),
+  properties: {},
+  total: {},
 }
 
 /**
@@ -22,6 +25,16 @@ export const coalesceOp: Node.Op<'null.coalesce'> = {
   returns: 'operand',
   nulls: 'own',
   evaluate: ([value, fallback]) => (value === null ? fallback : value),
+  properties: { identity: { value: null, side: 'both' }, idempotent: true },
+  total: {},
+  // A known non-null first operand decides, whatever the fallback holds or refuses.
+  partial: (view, args) =>
+    args.length === 2
+      ? Option.map(
+          Option.filter(view.known(args[0]!), first => first !== null),
+          value => ({ value }),
+        )
+      : Option.none(),
 }
 
 /** True when `value` is null, which an absent key also reads as. Never null itself. */

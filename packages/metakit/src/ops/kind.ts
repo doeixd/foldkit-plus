@@ -127,36 +127,6 @@ const admitsNoRefusable = (ast: SchemaAST.AST): boolean =>
       (SchemaAST.isLiteral(member) && admitted(member.literal)),
   )
 
-/** The kind every operand of a core operation must be of for it to refuse nothing more. */
-const operandKinds: Partial<Record<Node.CoreOpId, Node.ValueKind>> = {
-  'bool.and': 'boolean',
-  'bool.or': 'boolean',
-  'bool.not': 'boolean',
-  'ord.lt': 'number',
-  'ord.lte': 'number',
-  'ord.gt': 'number',
-  'ord.gte': 'number',
-  'str.lt': 'text',
-  'str.lte': 'text',
-  'str.gt': 'text',
-  'str.gte': 'text',
-  'str.len': 'text',
-  'str.startsWith': 'text',
-  'str.contains': 'text',
-  'str.lowerAscii': 'text',
-  'str.trim': 'text',
-}
-
-/** The core operations whose only refusals are of their operands' values (no result past a range). */
-const REFUSES_OPERANDS_ONLY: ReadonlyArray<Node.CoreOpId> = [
-  ...(Object.keys(operandKinds) as ReadonlyArray<Node.CoreOpId>),
-  'eq.is',
-  'eq.equals',
-  'null.isNull',
-  'null.coalesce',
-]
-const refusesOperandsOnly: ReadonlySet<Node.CoreOpId> = new Set(REFUSES_OPERANDS_ONLY) // state: a fixed set read once, never written; a second copy builds the same one
-
 /**
  * Whether evaluation can never refuse `node`, nor give a value an operation
  * refuses for itself (text holding a NUL, NaN), judged from the expression
@@ -385,15 +355,15 @@ export const safeBoundedSum = (
 
 /**
  * `cannotRefuse` of a call, from whether each operand cannot be refused and
- * its kind: a core operation that refuses only for its operands' values,
- * over operands of its kind that cannot be refused.
+ * its kind: a core operation that refuses only for its operands' values
+ * (`total`), over operands of its kind that cannot be refused.
  */
 export const callCannotRefuse = (
   op: Node.AnyOp,
   operands: ReadonlyArray<OperandFacts>,
 ): boolean => {
-  if (Node.isForeign(op) || !refusesOperandsOnly.has(op.id)) return false
-  const kind = operandKinds[op.id]
+  if (Node.isForeign(op) || op.total === undefined) return false
+  const kind = op.total.over
   return operands.every(
     ([unrefused, each]) =>
       unrefused && (kind === undefined || Option.exists(each, operand => operand === kind)),

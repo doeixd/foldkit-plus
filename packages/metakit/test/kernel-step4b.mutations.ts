@@ -52,8 +52,8 @@ export default [
   mutation(
     step,
     'partial evaluation takes a value that may be refused as among no candidate',
-    laws,
-    'list.length === 0 && (view.isRead(left) || view.cannotRefuse(left))',
+    '../src/ops/eq.ts',
+    'list.length === 0 && (view.isRead(value) || view.cannotRefuse(value))',
     'list.length === 0',
   ),
   mutation(

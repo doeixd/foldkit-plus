@@ -1,6 +1,5 @@
 /** Builders of the rows `abstractOps` holds for arithmetic, comparison and text operators. */
 import * as Node from '../node.js'
-import { opProperties } from '../properties.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
 import { proved, refuted } from './support.js'
@@ -40,14 +39,14 @@ export const arithmetic = (relation: TermOp['relation'], forward: TermOp['forwar
 })
 
 /**
- * The interval of an operation the table declares monotone, from its ends;
- * an operation declared nothing of is bounded by nothing.
+ * The interval of an operation its descriptor declares monotone, from its
+ * ends; an operation declared nothing of is bounded by nothing.
  */
 export const monotone = (
-  id: Node.CoreOpId,
+  op: Node.Op,
   at: (ends: ReadonlyArray<number>, toward: -1 | 1) => number,
 ): TermOp['forward'] => {
-  const directions = opProperties[id].monotone
+  const directions = op.properties.monotone
   return directions === undefined ? () => Interval.top : Interval.monotone(directions, at)
 }
 

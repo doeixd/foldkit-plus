@@ -39,9 +39,9 @@ export default [
     name: 'str.upperAscii drops idempotent law',
     edits: [
       {
-        file: '../src/ops/laws.ts',
-        find: "'str.upperAscii': { idempotent: true },",
-        replace: "'str.upperAscii': {},",
+        file: '../src/ops/str.ts',
+        find: 'letter.toUpperCase()),\n  ),\n  properties: { idempotent: true },',
+        replace: 'letter.toUpperCase()),\n  ),\n  properties: {},',
       },
     ],
     tests,

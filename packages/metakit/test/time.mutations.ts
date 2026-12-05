@@ -36,9 +36,9 @@ export default [
     name: 'startOfMonth drops idempotent law',
     edits: [
       {
-        file: '../src/ops/laws.ts',
-        find: "'time.startOfMonth': { idempotent: true },",
-        replace: "'time.startOfMonth': {},",
+        file: '../src/ops/time.ts',
+        find: "properties: { idempotent: true, monotone: ['up'] },",
+        replace: "properties: { monotone: ['up'] },",
       },
     ],
     tests: ['packages/metakit/test/time.test.ts'],

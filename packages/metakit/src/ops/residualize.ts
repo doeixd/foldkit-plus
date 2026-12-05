@@ -6,7 +6,7 @@
  * (`laws.ts`) without building what is left.
  *
  * A call whose arguments are all known is evaluated; otherwise each
- * operator's row of `opLaws` shrinks it. A law is applied only where it holds
+ * operator's own rule and properties (its descriptor) shrink it. A law is applied only where it holds
  * for every value evaluation can meet, null and a refusal included, so the
  * residual evaluates as the expression does on every completion of the
  * environment.
@@ -26,7 +26,6 @@ import {
   rewrite,
   rewriteForeign,
   type ForeignRewritePolicy,
-  type View,
 } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
 
@@ -38,7 +37,7 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
         Option.some(Schema.NullOr(node.op.result).ast)
       : Option.none()
 
-const baseView: View<Node.Node> = {
+const baseView: Node.View<Node.Node> = {
   known: node => (Node.$is('Lit')(node) ? Option.some(node.value) : Option.none()),
   kind: kindOf,
   cannotRefuse,
@@ -67,7 +66,7 @@ export const foreignArgsWithin = (op: Node.ForeignOp, args: ReadonlyArray<Node.N
 const viewFor = (
   foreign: ForeignImplementations,
   rewritePolicy?: ForeignRewritePolicy,
-): View<Node.Node> => {
+): Node.View<Node.Node> => {
   const nodeCannotRefuse = (node: Node.Node): boolean =>
     !Node.$is('Call')(node)
       ? cannotRefuse(node)
@@ -78,7 +77,7 @@ const viewFor = (
             node.op,
             node.args.map(arg => [nodeCannotRefuse(arg), kindOf(arg)] as const),
           )
-  const residualView: View<Node.Node> = { ...baseView, cannotRefuse: nodeCannotRefuse }
+  const residualView: Node.View<Node.Node> = { ...baseView, cannotRefuse: nodeCannotRefuse }
   return residualView
 }
 

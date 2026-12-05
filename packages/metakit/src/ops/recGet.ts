@@ -42,6 +42,7 @@ export const recGetOp: Node.Op<'rec.get'> = {
     if (value === undefined) return null
     return Object.is(value, -0) ? 0 : value
   },
+  properties: {},
 }
 
 /** Read a single field from a record expression (data-first or `.pipe`). */

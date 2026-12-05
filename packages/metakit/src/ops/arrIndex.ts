@@ -62,6 +62,7 @@ export const atOp: Node.Op<'arr.at'> = {
     const element: unknown = list[at]
     return element === undefined ? null : readable(element)
   },
+  properties: {},
 }
 
 /**
@@ -98,6 +99,7 @@ export const withOp: Node.Op<'arr.with'> = {
     written[at] = value
     return written
   },
+  properties: {},
 }
 
 /** The list or tuple a list operand holds. */

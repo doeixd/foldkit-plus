@@ -225,11 +225,28 @@ test('MetaKit source modules have an acyclic value-import graph', () => {
   expect({ unexpected, stale }).toEqual({ unexpected: [], stale: [] })
 })
 
-test.each(['index.ts', 'build.ts'])('%s does not reach the abstract checker', entry => {
-  const graph = buildGraph(loadSources())
+const reachableFrom = (graph: ReadonlyMap<string, ReadonlyArray<string>>, entry: string) => {
   const reachable = new Set([entry])
   for (const file of reachable) {
     for (const dependency of graph.get(file) ?? []) reachable.add(dependency)
   }
+  return reachable
+}
+
+test.each(['index.ts', 'build.ts'])('%s does not reach the abstract checker', entry => {
+  const reachable = reachableFrom(buildGraph(loadSources()), entry)
   expect([...reachable].filter(file => file.startsWith('abstract/'))).toEqual([])
 })
+
+// Rule 27: what is known of an operator is on its descriptor, so a reader
+// holds the operators of the terms it is given and imports none of them.
+// The operator modules are the ones the table of every operator imports.
+test.each(['ops/judge.ts', 'ops/residualize.ts', 'ops/eval.ts'])(
+  '%s reaches no operator and no table of every operator',
+  entry => {
+    const graph = buildGraph(loadSources())
+    const operators = new Set(['ops/table.ts', 'opProperties.ts', ...graph.get('ops/table.ts')!])
+    const reached = [...reachableFrom(graph, entry)].filter(file => operators.has(file))
+    expect(reached).toEqual([])
+  },
+)

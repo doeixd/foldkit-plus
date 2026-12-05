@@ -42,7 +42,6 @@ import {
   rewrite,
   rewriteForeign,
   type ForeignRewritePolicy,
-  type View,
 } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
 import { readsOfRows, type Read } from './reads.js'
@@ -110,7 +109,7 @@ const same = (left: unknown, right: unknown): boolean =>
       same(left.unary.arg, right.unary.arg))
 
 /** A part as the laws see it. */
-const view: View<unknown> = {
+const view: Node.View<unknown> = {
   known: judged => (isLeftover(judged) ? Option.none() : Option.some(judged)),
   kind: kindOfJudged,
   cannotRefuse: judged => (isLeftover(judged) ? judged.cannotRefuse : admitted(judged)),
