@@ -80,6 +80,7 @@ describe('the dialog of plan §5.2 with phases that carry their fields', () => {
       start: [phase.Closed],
       unreachable: [],
       deadEnds: [],
+      children: [],
     })
   })
 

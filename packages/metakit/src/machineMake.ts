@@ -6,10 +6,12 @@
  * both.
  */
 import { Option, Pipeable, Schema } from 'effect'
+import * as Node from './node.js'
 import {
   armOf,
   armsOf,
   placed,
+  placementOf,
   type AnyTransition,
   type Arms,
   type InputOf,
@@ -113,6 +115,55 @@ export function make(
   return 'states' in config ? makeStates(config, makeOver) : makeOver(config)
 }
 
+const isPrefix = (prefix: ReadonlyArray<string>, path: ReadonlyArray<string>): boolean =>
+  prefix.length <= path.length && prefix.every((segment, index) => path[index] === segment)
+
+/**
+ * One writer per part of the model: a write inside a placed child's part is
+ * refused unless the arm is that child's own, lifted. Inside means below the
+ * place, or, for a child over each row of a list, a patch of the rows'
+ * fields at the place; replacing a child whole, and adding or removing rows,
+ * is the parent's, as entering a state that holds a child starts it.
+ */
+const oneWriter = (arms: Readonly<Record<string, object>>): void => {
+  const places = Object.values(arms).flatMap(arm => Option.toArray(placementOf(arm)))
+  for (const [tag, arm] of Object.entries(arms)) {
+    const own = placementOf(arm)
+    const writes = (arm as { readonly writes?: ReadonlyArray<WriteEquationLike> }).writes ?? []
+    for (const write of writes) {
+      const inside = places.find(
+        place =>
+          !Option.exists(
+            own,
+            mine => mine.machine === place.machine && sameAt(mine.at, place.at),
+          ) &&
+          isPrefix(place.at, write.target) &&
+          (write.target.length > place.at.length || (place.each && patchesRows(write.value.node))),
+      )
+      if (inside !== undefined) {
+        const where = Option.match(inside.state, {
+          onNone: () => '',
+          onSome: state => ` of state ${state}`,
+        })
+        throw new Error(
+          `[metakit] Machine.make: transition "${tag}" writes "${Path.format(write.target)}", inside the child "${Path.format(inside.at)}"${where}, which only that child's own transitions write; run the child's transition instead`,
+        )
+      }
+    }
+  }
+}
+
+interface WriteEquationLike {
+  readonly target: ReadonlyArray<string>
+  readonly value: { readonly node: Node.Node }
+}
+
+const sameAt = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
+  left.length === right.length && isPrefix(left, right)
+
+/** Whether a written list's value changes the fields of its rows (a patch), not which rows it holds. */
+const patchesRows = (node: Node.Node): boolean => Node.$is('Rows')(node) && node.fold.id === 'patch'
+
 const makeOver = <
   S extends Schema.Top,
   Given extends Readonly<Record<string, AnyTransition<S['Type']>>>,
@@ -124,6 +175,7 @@ const makeOver = <
   type State = S['Type']
   type Transitions = Arms<Given>
   const arms = armsOf(config.transitions)
+  oneWriter(arms)
   const stateSchema = config.state as Schema.Codec<State, unknown, unknown, unknown>
   const start = Option.map(Option.fromUndefinedOr(config.start), value =>
     checkedState(stateSchema, value as State, 'Machine.make start'),
