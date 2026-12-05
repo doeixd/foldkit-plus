@@ -13,7 +13,6 @@ export {
   define,
   type AnyGenericOperation,
   type AnyOperation,
-  type Claims,
   type EnvOfAll,
   type GenericOperation,
   type GenericSignature,
@@ -22,8 +21,8 @@ export {
   type Operation,
   type Shape,
   type Signature,
-  type StoredClaims,
 } from './operationDefine.js'
+export type { Claims, StoredClaims } from './operationClaims.js'
 export { compare, describe, validate, type OperationDescription } from './operationSchema.js'
 export {
   IMPLEMENTATIONS_META,

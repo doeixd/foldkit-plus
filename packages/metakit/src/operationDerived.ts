@@ -8,13 +8,8 @@ import type { ForeignImplementations } from './ops/eval.js'
 import { cannotRefuse, isFiniteNumber, present } from './ops/kind.js'
 import { isNullOp } from './ops/null.js'
 import { readsOfNode } from './ops/reads.js'
-import {
-  declare,
-  type AnyOperation,
-  type Claims,
-  type NotCore,
-  type Operation,
-} from './operationDefine.js'
+import type { Claims } from './operationClaims.js'
+import { declare, type AnyOperation, type NotCore, type Operation } from './operationDefine.js'
 import type { Implementation } from './operationImplementations.js'
 import type { Expr } from './path.js'
 
