@@ -269,6 +269,7 @@ export const roles = {
   'pathSchema.ts': 'value',
   'pathSegments.ts': 'shared',
   'pathStore.ts': 'shared',
+  'place.ts': 'value',
   'plain.ts': 'shared',
   'policy.ts': 'entry',
   'policyChecks.ts': 'reader',

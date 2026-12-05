@@ -16,24 +16,13 @@ import * as Node from './node.js'
 import { pinOf } from './keyedPin.js'
 import { declaredKeyOfNode } from './ops/arrKeyed.js'
 import { EVERY } from './pathSegments.js'
+import { Dynamic, type Place, type Segment } from './place.js'
 import { readsTargetOf } from './transitionPatch.js'
 import type { Transition } from './transitionShape.js'
 import { Check } from './valueCheck.js'
 import { variantReads } from './variantWrite.js'
 
-/** A segment found by a term: the elements whose key `field` equals `value`, or the element at `index`. */
-export type Dynamic = Data.TaggedEnum<{
-  Key: { readonly field: string; readonly value: Node.Node }
-  At: { readonly index: Node.Node }
-}>
-
-export const Dynamic = /* @__PURE__ */ Data.taggedEnum<Dynamic>()
-
-/** One step of a place: a field, every element (`Path.EVERY`), or an element a term finds. */
-export type Segment = string | Dynamic
-
-/** A place in the environment, from its root (`state`, `input`, `supplied` for a transition). */
-export type Place = ReadonlyArray<Segment>
+export { Dynamic, type Place, type Segment }
 
 /** What is read: places read on every step taken, places that may be, and none for `may` where anything may be. */
 export interface Reads {

@@ -43,6 +43,11 @@ export default [
     'each([taken])',
   ),
   edit(
+    'a false condition takes the arm it does not choose',
+    'if (Option.contains(cond, false)) return arm(branch.otherwise, branch.cond)',
+    'if (Option.contains(cond, false)) return arm(branch.then, branch.cond)',
+  ),
+  edit(
     'a pinned any is a part whole',
     "if (rows.fold.id !== 'any' || Option.isNone(rows.where)",
     'if (true || Option.isNone(rows.where)',
@@ -64,7 +69,7 @@ export default [
   ),
   edit(
     'a read gives no value',
-    '({ place, value: lookupRead(env, path) })',
+    '({ place, value: settle(path, env) })',
     '({ place, value: Option.none() })',
   ),
 ]

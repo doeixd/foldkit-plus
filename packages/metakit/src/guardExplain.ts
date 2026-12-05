@@ -17,17 +17,14 @@
  */
 import { Option } from 'effect'
 import type * as Expr from './expr.js'
-import { Dynamic, type Place, type Segment } from './footprint.js'
 import { pinOf } from './keyedPin.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
-import { ifArm, matchArm } from './ops/eval.js'
+import { matchArm } from './ops/eval.js'
 import { Settled, judgeNode, settleNode } from './ops/judge.js'
-import { lookupPartial, lookupRead } from './ops/partial.js'
-import { withEach } from './ops/rows.js'
 import type { Expr as Expression } from './path.js'
 import { isHeldList } from './pathStore.js'
-import { isPlainObject } from './plain.js'
+import { Dynamic, type Place, type Segment } from './place.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 import type * as Verdict from './verdict.js'
 
@@ -74,12 +71,17 @@ const sameOutcome = (left: Option.Option<unknown>, right: Option.Option<unknown>
  * declares. A read of an element no fold in scope binds is one a fold inside
  * `node` makes, and names no place.
  */
-const readsIn = (node: Node.Node, env: unknown, scope: Scope): ReadonlyArray<Reading> => {
-  const inner = (part: Node.Node) => readsIn(part, env, scope)
+const readsIn = (
+  node: Node.Node,
+  env: unknown,
+  scope: Scope,
+  settle: Settle,
+): ReadonlyArray<Reading> => {
+  const inner = (part: Node.Node) => readsIn(part, env, scope, settle)
   return Node.$match(node, {
     Lit: () => [],
     Path: path =>
-      Option.toArray(placeOf(path, scope)).map(place => ({ place, value: lookupRead(env, path) })),
+      Option.toArray(placeOf(path, scope)).map(place => ({ place, value: settle(path, env) })),
     Call: ({ args }) => args.flatMap(inner),
     If: ({ cond, then, otherwise }) => [cond, then, otherwise].flatMap(inner),
     Match: ({ on, cases, otherwise }) => [
@@ -90,7 +92,7 @@ const readsIn = (node: Node.Node, env: unknown, scope: Scope): ReadonlyArray<Rea
     Opaque: opaque =>
       Option.getOrElse(opaque.reads, () => []).map(segments => ({
         place: segments,
-        value: lookupPartial(env, segments, Option.none()),
+        value: settle(Node.Path({ segments, ast: Option.none() }), env),
       })),
     Rows: rows => [inner(Node.rowsSource(rows.over)), ...Node.rowsBody(rows).map(inner)].flat(),
   })
@@ -144,7 +146,7 @@ const explainNode = <Env>(
 ): ReadonlyArray<Part<Env>> => {
   const value = settle(node, env)
   const whole = (): ReadonlyArray<Part<Env>> => [
-    { term: wrap<Env, unknown>(node), value, reads: once(readsIn(node, env, scope)) },
+    { term: wrap<Env, unknown>(node), value, reads: once(readsIn(node, env, scope, settle)) },
   ]
   const each = (nodes: ReadonlyArray<Node.Node>): ReadonlyArray<Part<Env>> =>
     nodes.flatMap(part => explainNode<Env>(part, env, scope, settle))
@@ -161,14 +163,13 @@ const explainNode = <Env>(
       // A law may decide a connective no single part does (`x and x`): it is a part whole.
       return chosen.length === 0 ? whole() : each(chosen)
     },
-    If: branch =>
-      Option.match(settle(branch.cond, env), {
-        onNone: () => each([branch.cond]),
-        onSome: cond => {
-          const taken = ifArm(branch, cond)
-          return 'arm' in taken ? arm(taken.arm, branch.cond) : each([branch.cond])
-        },
-      }),
+    If: branch => {
+      // A condition that is not a boolean (open, null, refused) decides the choice itself.
+      const cond = settle(branch.cond, env)
+      if (Option.contains(cond, true)) return arm(branch.then, branch.cond)
+      if (Option.contains(cond, false)) return arm(branch.otherwise, branch.cond)
+      return each([branch.cond])
+    },
     Match: match =>
       Option.match(settle(match.on, env), {
         onNone: () => each([match.on]),
@@ -223,7 +224,7 @@ const pinnedRow = (
       ([listPlace, list, key]) =>
         Option.map(rowAt(list, pin.field, key), element => ({
           test,
-          rowEnv: withEach(env, element, rows.binder),
+          rowEnv: Object.assign({}, env, { [rows.binder.slot]: element }),
           rowScope: new Map(scope).set(rows.binder, [
             ...listPlace,
             Dynamic.Key({ field: pin.field, value: Node.Lit({ value: key }) }),
@@ -240,7 +241,13 @@ const rowAt = (list: unknown, field: string, key: unknown): Option.Option<unknow
     return Option.flatMap(list.keyOf(key), found => list.get(found))
   }
   if (!Array.isArray(list)) return Option.none()
-  const found = list.filter(each => isPlainObject(each) && each[field] === key)
+  const found = list.filter(
+    each =>
+      typeof each === 'object' &&
+      each !== null &&
+      Object.hasOwn(each, field) &&
+      Reflect.get(each, field) === key,
+  )
   return found.length === 1 ? Option.some(found[0]) : Option.none()
 }
 
