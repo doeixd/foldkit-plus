@@ -24,6 +24,7 @@ export const checks = {
   icons: { script: 'icons:check', inputs: [...code, 'scripts/icons.mjs', '.oxfmtrc.jsonc', 'package.json'] },
   tags: { script: 'tags:check', inputs: [...code, ...config, 'scripts/tags-check.mjs', 'scripts/programs.mjs'] },
   rtl: { script: 'rtl:check', inputs: [...code, 'scripts/rtl-check.mjs'] },
+  namespaces: { script: 'namespaces:check', inputs: [...code, 'scripts/namespaces-check.mjs'] },
   writes: { script: 'writes:check', inputs: [...code, ...config, 'scripts/writes-check.mjs', 'scripts/programs.mjs'] },
   evidence: { script: 'evidence:check', inputs: [...code, 'scripts', 'scripts/evidence-check.mjs'] },
   mutate: { script: 'mutate:check', inputs: [...code, 'scripts', ...config] },

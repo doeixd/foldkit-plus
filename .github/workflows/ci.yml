@@ -98,6 +98,9 @@ jobs:
       # No physical left/right in a style without a `// physical:` reason.
       - run: pnpm rtl:check
 
+      # No exported object literal of functions: a namespace is a module (rule 29).
+      - run: pnpm namespaces:check
+
       # No `ModelRef`/`WritableProjection` write outside the packages that own
       # those seams without a `// write: infrastructure — <why>` reason.
       - run: pnpm writes:check
