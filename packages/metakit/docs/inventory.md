@@ -324,23 +324,21 @@ Entry source [src/artifact.ts](../src/artifact.ts).
 | `EvidenceKeyInput` | Adapters and tooling | declares the artifact, reader and assumptions that affect the evidence digest | 0 | No | No, evidence identity contract |
 | `Hash` | Adapters and tooling | the one hashing module: canonical JSON, domain tags, SHA-256 and the typed no-hash reason | 0 | No | No, the hashing format |
 | `OperationRegistry` | Adapters and tooling | exposes read-only operation lookup by id and version | 0 | No | Yes, from operation definitions indexed by identity |
-| `PortableArtifactV1` | Adapters and tooling | validates and types the version-one envelope | 0 | No | Yes, from the wire node Schema, operator references and version choice |
+| `PortableArtifact` | Adapters and tooling | validates and types the version-two envelope: the node table | 0 | No | Yes, from ArtifactEntry and the version choice |
+| `ArtifactEntry` | Adapters and tooling | validates and types one node of the table: its own fields, children by index, a path's read and a call's meaning | 0 | No | Yes, from tagged Effect Schemas over indices |
 | `PortableLiteral` | Adapters and tooling | validates and types recursive wire literal values | 0 | No | Yes, from Effect Schema's literal, list and record combinators |
-| `PortableNode` | Adapters and tooling | types the wire-safe projection of expression nodes | 0 | No | No, portable wire representation |
-| `PortableNodeSchema` | Adapters and tooling | validates recursive portable nodes at the wire boundary | 0 | No | Yes, from the portable node shape using Effect Schema |
 | `PortableOpRef` | Adapters and tooling | validates and types core and versioned foreign references | 0 | No | Yes, from tagged Effect Schemas for the two wire references |
-| `PortableRowsOver` | Adapters and tooling | types list and relation sources on the wire | 0 | No | Yes, from the portable forms of the two Rows sources |
 | `RegistrySource` | Adapters and tooling | accepts an operation or a collection exposed by a language | 0 | No | Yes, from AnyOperation and the operations field of Language |
 | `UnknownOperationError` | Adapters and tooling | distinguishes unknown, unregistered and disallowed operators | 0 | No | No, typed codec diagnostic |
 | `UnsupportedNodeError` | Adapters and tooling | identifies a node or literal the wire format cannot carry | 0 | No | No, typed codec diagnostic |
-| `canonicalJson` | Adapters and tooling | writes deterministic JSON with canonical nodes and operator refs | 0 | No | Yes, from canonicalizeNode, reference ordering and Hash.canonical |
-| `canonicalizeNode` | Adapters and tooling | normalizes literal key order | 0 | No | Yes, from a walk of PortableNode |
+| `canonicalJson` | Adapters and tooling | writes an artifact's canonical JSON | 0 | No | Yes, Hash.canonical of the artifact |
 | `decodeExpr` | Adapters and tooling | validates a wire expression against named Schema slices | 0 | No | Yes, from decodeForSchema with the slices assembled as a struct |
 | `decodeForSchema` | Adapters and tooling | rebuilds a validated portable expression against input and output Schemas | 0 | No | Yes, from the wire Schemas, registry, node builders and boundary checks |
 | `emptyRegistry` | Adapters and tooling | provides a lookup with zero foreign operations | 0 | No | Yes, from registry with no definitions |
 | `encodeExpr` | Adapters and tooling | validates and serializes inspectable expressions as portable data | 0 | No | Yes, from a Node walk, wire constructors and budget checks |
 | `evidenceKey` | Adapters and tooling | hashes reader context and stable implementation identities | 0 | No | Yes, from evidence inputs and Hash.digest |
-| `fingerprint` | Adapters and tooling | hashes the canonical wire form | 0 | No | Yes, from encodeExpr and Hash.digest || `registry` | Adapters and tooling | indexes operations and rejects incompatible duplicate identities | 0 | No | Yes, from Operation identities and signature comparison |
+| `fingerprint` | Adapters and tooling | hashes an expression or an artifact: its root node's hash | 0 | No | Yes, from the node table and Hash.digest |
+| `registry` | Adapters and tooling | indexes operations and rejects incompatible duplicate identities | 0 | No | Yes, from Operation identities and signature comparison |
 
 ## `@doeixd/metakit/build`
 
