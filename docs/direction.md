@@ -7,8 +7,8 @@
 Foldkit, the framework this repository extended, has been turned into Effect UI. The maintainer does not want to build on that implementation, so the project takes its own route, in three stages:
 
 1. **MetaKit.** A framework for building small typed languages and correct software in TypeScript and Effect. A rule or a state change is written once, as data, and read by many consumers: evaluation, SQL, a prover, a form, a native target.
-2. **A successor to Foldkit and Effect UI**, built on MetaKit and Effect. Its aims: correct software, with transitions that are checked rather than hoped; performance that is the best in its class; pages that resume instead of hydrating; views kept up to date incrementally; sync; and TypeScript that infers well.
-3. **Foldkit Plus rebuilt on the successor.** Every package in this repository that depends on upstream Foldkit moves onto the successor.
+2. **MetaKit UI, a successor to Foldkit and Effect UI**, built on MetaKit and Effect. Its aims: correct software, with transitions that are checked rather than hoped; performance that is the best in its class; pages that resume instead of hydrating; views kept up to date incrementally; sync; and TypeScript that infers well.
+3. **Foldkit Plus rebuilt on the successor.** Every package in this repository that depends on upstream Foldkit moves onto MetaKit UI. Upstream Foldkit will never be updated (decided 2026-12-05): `foldkit` stays at 0.170.0 until nothing here depends on it, and no upgrade waits for a Foldkit release; where its peer range lags (Effect), the range is widened here.
 
 Each stage is the foundation of the next, and each must be sound before the next is built on it.
 
@@ -110,7 +110,7 @@ The design consequence for the successor: routing, declared data, the server and
 
 The successor needs four things from MetaKit that are not finished: named phases (plan §5.2), a write that replaces a struct, content-addressed definitions (§5.1), and incremental maintenance of derived values with stated laws. The first three are in the plan. The fourth exists for Remote (`packages/remote/src/maintained/`) and must be generalised.
 
-## Stage 2: the successor
+## Stage 2: the successor, MetaKit UI
 
 **The design on record** is issue `#612`, "Foldkit successor and Foldkit Plus rebase on MetaKit with fine-grained rendering and resumability". Its frame stands: a **Block** is what an author writes, a **Machine** executes, a **Surface** presents, a **Layer** provides services, and a **commit** is the one atomic change observers see.
 
