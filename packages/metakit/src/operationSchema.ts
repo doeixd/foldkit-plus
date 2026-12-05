@@ -8,6 +8,7 @@ import { Equal, Match, Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import * as Node from './node.js'
 import { valueKind, type AnyOperation } from './operationDefine.js'
+import { readerAst } from './path.js'
 import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 
 const collectChecks = (check: SchemaAST.Check<unknown>, out: Array<string>): void => {
@@ -30,7 +31,12 @@ const collectChecks = (check: SchemaAST.Check<unknown>, out: Array<string>): voi
     })
 }
 
-const describeAst = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST> = new Set()): string => {
+const describeAst = (
+  declared: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): string => {
+  // A keyed list is described as the list of its rows, as a path to it reads it.
+  const ast = readerAst(declared)
   if (seen.has(ast)) return '...'
   const next = new Set(seen)
   next.add(ast)

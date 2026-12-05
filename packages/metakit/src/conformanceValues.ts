@@ -6,7 +6,7 @@ import { Effect, Option, Predicate, Result, Schema, SchemaAST } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
 import { Facts } from './build.js'
 import { shapes } from './conformanceShapes.js'
-import { optionInner } from './path.js'
+import { isHeldList, keyedListOf, optionInner } from './path.js'
 
 /** Options for {@link valuesForSchema}. */
 export interface ValuesOptions {
@@ -187,9 +187,17 @@ const minLengthOf = (ast: SchemaAST.AST): number => {
   return minLen
 }
 
+/** The value a keyed list's Schema decodes from `rows`: none where the rows are no list it admits (a key two rows hold). */
+const heldOf = (ast: SchemaAST.AST, rows: unknown): Option.Option<unknown> =>
+  Schema.decodeUnknownOption(Schema.make<Schema.Codec<unknown>>(ast))(rows)
+
 /** Synthesize a simple deterministic fallback value for `ast` when no sampled base is available. */
 const synthesizeBase = (ast: SchemaAST.AST, depth: number): unknown => {
   if (depth > MAX_DEPTH) return undefined
+  const held = keyedListOf(ast)
+  if (Option.isSome(held)) {
+    return Option.getOrUndefined(heldOf(ast, synthesizeBase(held.value.list, depth + 1)))
+  }
   const inner = optionInner(ast)
   if (Option.isSome(inner)) return Option.none()
   if (SchemaAST.isLiteral(ast)) return ast.literal
@@ -266,6 +274,18 @@ const generateInjections = (
   depth: number,
 ): ReadonlyArray<Candidate> => {
   if (depth > MAX_DEPTH) return []
+
+  // A keyed list is a list of rows held as a `Keyed`: the list's candidates, each one decoded.
+  const held = keyedListOf(ast)
+  if (Option.isSome(held)) {
+    const rows = isHeldList(baseValue) ? baseValue.toArray() : undefined
+    return generateInjections(held.value.list, rows, depth).flatMap(candidate =>
+      Option.match(heldOf(ast, candidate.value), {
+        onNone: () => [],
+        onSome: value => [{ value, shapes: candidate.shapes }],
+      }),
+    )
+  }
 
   const inner = optionInner(ast)
   if (Option.isSome(inner)) {

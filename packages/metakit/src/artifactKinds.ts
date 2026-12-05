@@ -1,9 +1,11 @@
 /** Schema AST path resolution and static result-kind checking for artifact decode. */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
-import { optionInner } from './path.js'
+import { optionInner, readerAst } from './path.js'
 
-const unwrapNullable = (ast: SchemaAST.AST): SchemaAST.AST => {
+const unwrapNullable = (declared: SchemaAST.AST): SchemaAST.AST => {
+  // A keyed list is read as the list of its rows, as a path to it reads it.
+  const ast = readerAst(declared)
   const opt = optionInner(ast)
   if (Option.isSome(opt)) return unwrapNullable(opt.value)
   if (!SchemaAST.isUnion(ast)) return ast

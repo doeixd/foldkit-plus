@@ -118,19 +118,29 @@ const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
 /** The annotation and representation identity of a list declared with `Arr.keyed`. */
 export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
 
+/** The key field and the list AST of a declaration made by `Arr.keyed`; none for any other AST. */
+export const keyedListOf = (
+  ast: SchemaAST.AST,
+): Option.Option<{ readonly field: string; readonly list: SchemaAST.Arrays }> => {
+  const keyed: unknown = SchemaAST.isDeclaration(ast)
+    ? ast.annotations?.[KEYED_ANNOTATION_KEY]
+    : undefined
+  return typeof keyed === 'object' && keyed !== null && 'list' in keyed && 'field' in keyed
+    ? // cast: `Arr.keyed` stores its key field and the AST of its list under this key
+      Option.some(keyed as { readonly field: string; readonly list: SchemaAST.Arrays })
+    : Option.none()
+}
+
 /**
- * What a reader of a path reads of a field's Schema: a list declared with
+ * What a reader of a Schema's AST reads at a node: a list declared with
  * `Arr.keyed`, which the state holds as a `Keyed`, is read as the list of its
  * rows with the key on its uniqueness check, so every reader of a list reads
- * it as one; a nullable one stays nullable.
+ * it as one; a nullable one stays nullable. A reader that walks an AST calls
+ * it on each node it inspects; a path's readers call it through `propertyAsts`.
  */
 export const readerAst = (ast: SchemaAST.AST): SchemaAST.AST => {
   if (SchemaAST.isDeclaration(ast)) {
-    const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
-    return typeof keyed === 'object' && keyed !== null && 'list' in keyed
-      ? // cast: `Arr.keyed` stores the AST of its list under this key
-        (keyed.list as SchemaAST.AST)
-      : ast
+    return Option.match(keyedListOf(ast), { onNone: () => ast, onSome: ({ list }) => list })
   }
   if (!SchemaAST.isUnion(ast)) return ast
   const types = ast.types.map(readerAst)

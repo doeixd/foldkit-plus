@@ -6,6 +6,7 @@
  * imports nothing of Effect's Schema.
  */
 import { Data, Option } from 'effect'
+import { isHeldList } from './pathStore.js'
 
 /**
  * A rule a number, a text or a list obeys, as Effect's Schema identifies it.
@@ -75,9 +76,13 @@ export interface StructOf<Test> {
   readonly fields: ReadonlyArray<FieldOf<Test>>
 }
 
-/** An array: its fixed `elements`, then `rest` (the first for every element between, the others the last ones), and its length rules. */
+/**
+ * An array: its fixed `elements`, then `rest` (the first for every element between, the others the last ones), and its length rules.
+ * With `keyed`, the list of a keyed list (`Arr.keyed`) held by that key field: a `Keyed` of it, and no array.
+ */
 export interface ListOf<Test> {
   readonly _tag: 'List'
+  readonly keyed?: string
   readonly elements: ReadonlyArray<ElementOf<Test>>
   readonly rest: ReadonlyArray<CheckOf<Test>>
   readonly rules: ReadonlyArray<Rule>
@@ -235,7 +240,10 @@ const admitters: Admitters = {
       )
     )
   },
-  List: (check, value) => Array.isArray(value) && admitsList(check, value),
+  List: (check, value) =>
+    check.keyed === undefined
+      ? Array.isArray(value) && admitsList(check, value)
+      : isHeldList(value) && value.keyField === check.keyed && admitsList(check, value.toArray()),
   Union: (check, value) => check.members.some(member => admits(member, value)),
   Option: (check, value) =>
     Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value)),

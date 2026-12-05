@@ -24,6 +24,16 @@ const placeholder = (ast: SchemaAST.AST): Option.Option<unknown> => {
   return Option.none()
 }
 
+/** `rows` as the list `info` holds: the `Keyed` its Schema decodes from them, where it is a keyed list. */
+const heldAs = (info: PathInfo, rows: Option.Option<unknown>): Option.Option<unknown> => {
+  const { held } = info
+  return held === undefined
+    ? rows
+    : Option.flatMap(rows, each =>
+        Schema.decodeUnknownOption(Schema.make<Schema.Codec<unknown>>(held))(each),
+      )
+}
+
 /** Text of `length` code points for the solver's `code`, distinct from other codes where it has room. */
 const witnessText = (code: string, length: Option.Option<number>): string =>
   Option.match(length, {
@@ -121,7 +131,7 @@ export const readModel = (
       case 'struct':
         return Option.some({})
       case 'other':
-        return placeholder(info.ast)
+        return heldAs(info, placeholder(info.ast))
     }
   }
 

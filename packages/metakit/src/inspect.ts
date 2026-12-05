@@ -11,7 +11,7 @@ import * as Expr from './expr.js'
 import { isIntCheck } from './intCheck.js'
 import type { Fn, FnSpec, ParamSchemas } from './fn.js'
 import * as Node from './node.js'
-import { optionInner } from './path.js'
+import { optionInner, readerAst } from './path.js'
 
 export interface FieldSpec {
   readonly name: string
@@ -208,6 +208,8 @@ const unwrapNullish = (
   let nullable = false
   let current = ast
   while (true) {
+    // A keyed list is read as the list of its rows, as a path to it reads it.
+    current = readerAst(current)
     const opt = optionInner(current)
     if (Option.isSome(opt)) {
       nullable = true

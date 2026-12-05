@@ -37,6 +37,8 @@ export interface PathInfo {
   readonly finite: boolean
   /** What the checks on text ask of it (none for any other sort); `nulFree` of `Text.schema`. */
   readonly text: TextChecks
+  /** The declaration of a list the state holds as a `Keyed` (`Arr.keyed`), whose list `ast` is. */
+  readonly held?: SchemaAST.AST
   /** True when the Schema stores this field as an Effect `Option`. */
   readonly isOption?: boolean
   /** Element kind when this path is a scalar array (`Schema.Array(Int | Text | Literals)`). */
@@ -245,6 +247,8 @@ const readShape = (
   const name = Path.format(segments)
   const absent = absentForms(ast)
   let current = ast
+  // The declaration of a keyed list, which `current` then is the list of.
+  let held: SchemaAST.AST | undefined
   let admitsNull = false
   let admitsUndefined = false
   let isOption = false
@@ -279,6 +283,12 @@ const readShape = (
       present = nonNull
       break
     }
+    // A keyed list is read as the list of its rows, as a path to it reads it.
+    const keyed = Path.keyedListOf(current)
+    if (Option.isSome(keyed)) {
+      held = current
+      current = keyed.value.list
+    }
     present = [current]
     break
   }
@@ -311,6 +321,7 @@ const readShape = (
       finite: false,
       text: { minLength: 0, maxLength: Infinity, nulFree: false, modelled: true },
       ...(isOption ? { isOption: true } : {}),
+      ...(held === undefined ? {} : { held }),
       ...(element === undefined ? {} : { element }),
       ...more,
     })

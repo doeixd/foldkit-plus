@@ -12,7 +12,7 @@ import { present as presentAst } from './ops/kind.js'
 import { isNullOp } from './ops/null.js'
 import { lteOp } from './ops/ord.js'
 import { startsWithOp } from './ops/str.js'
-import { optionInner } from './path.js'
+import { KEYED_ANNOTATION_KEY, optionInner, readerAst } from './path.js'
 
 const selfAt = (segments: ReadonlyArray<string>): Node.Node =>
   Node.Path({ segments, ast: Option.none() })
@@ -370,12 +370,17 @@ const shapeConditions = (
   return unsupported(`${ast._tag} shape`)
 }
 
-const planAst = (ast: SchemaAST.AST, taggedMember = false): GuardPlan => {
+const planAst = (declared: SchemaAST.AST, taggedMember = false): GuardPlan => {
+  // A keyed list is planned as the list of its rows, as a path to it reads it.
+  const ast = readerAst(declared)
   // Read only this node's refinements here. Each child has its own target
   // and null policy, including an array element bound by its fold.
   const own = new SchemaAST.Unknown(undefined, ast.checks)
   const exact = rulesOfExact(Schema.make<Schema.Top>(own))
-  const unread = exact.unread.find(check => !isIntCheck(check))
+  // A keyed list's key check holds of any `Keyed`, which only a keyed list's value is, so it asks nothing of a call.
+  const unread = exact.unread.find(
+    check => !isIntCheck(check) && !Option.contains(check.id, KEYED_ANNOTATION_KEY),
+  )
   const integer = exact.unread.some(isIntCheck)
   const shape = shapeConditions(ast, integer, taggedMember)
   return {

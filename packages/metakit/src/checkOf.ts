@@ -6,6 +6,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { KEYED_ANNOTATION_KEY, keyedListOf } from './pathSchema.js'
 import { flatChecks } from './flatChecks.js'
 import { checkFields, finiteNum, NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 import { Check, Rule } from './valueCheck.js'
@@ -93,8 +94,34 @@ const read = (ast: SchemaAST.AST): Check => {
   return made
 }
 
+/**
+ * A list as a `Check.List`; `keyed` names the key field of a keyed list's list, whose uniqueness
+ * check the `Keyed` holds by construction and which therefore states no rule.
+ */
+const readList = (ast: SchemaAST.Arrays, keyed: Option.Option<string>): Check => {
+  if (ast.rest.some(SchemaAST.isOptional)) return tested(ast)
+  const checks = flatChecks(ast.checks).filter(
+    check => check.annotations?.representation?.id !== KEYED_ANNOTATION_KEY,
+  )
+  return Option.match(rulesOf(checks, 'list'), {
+    onNone: () => tested(ast),
+    onSome: rules =>
+      Check.List({
+        ...Option.match(keyed, { onNone: () => ({}), onSome: field => ({ keyed: field }) }),
+        elements: ast.elements.map(element => ({
+          check: read(element),
+          optional: SchemaAST.isOptional(element),
+        })),
+        rest: ast.rest.map(read),
+        rules,
+      }),
+  })
+}
+
 const readNew = (ast: SchemaAST.AST): Check => {
   if (SchemaAST.isDeclaration(ast)) {
+    const keyed = keyedListOf(ast)
+    if (Option.isSome(keyed)) return readList(keyed.value.list, Option.some(keyed.value.field))
     return Option.match(optionInner(ast), {
       onNone: () => tested(ast),
       onSome: inner => unchecked(ast, () => Check.Option({ value: read(inner) })),
@@ -141,21 +168,7 @@ const readNew = (ast: SchemaAST.AST): Check => {
       }),
     )
   }
-  if (SchemaAST.isArrays(ast)) {
-    if (ast.rest.some(SchemaAST.isOptional)) return tested(ast)
-    return Option.match(rulesOf(ast.checks, 'list'), {
-      onNone: () => tested(ast),
-      onSome: rules =>
-        Check.List({
-          elements: ast.elements.map(element => ({
-            check: read(element),
-            optional: SchemaAST.isOptional(element),
-          })),
-          rest: ast.rest.map(read),
-          rules,
-        }),
-    })
-  }
+  if (SchemaAST.isArrays(ast)) return readList(ast, Option.none())
   if (SchemaAST.isUnion(ast) && ast.options?.mode !== 'oneOf') {
     return unchecked(ast, () => Check.Union({ members: ast.types.map(read) }))
   }
