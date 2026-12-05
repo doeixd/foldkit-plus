@@ -16,6 +16,7 @@ import { Expr as MetaExpr, Verdict } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { GuardCheck } from '../src/check.js'
 import { Condition, Guards, type RuleFor } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const NUL = '\u0000'
@@ -62,7 +63,7 @@ const G = Guards.declare(
   }),
   { key: user => user.id, unguarded: 'deny' },
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 const ada = Option.some<User>({ id: 'ada' })
 
 const row = { id: 'i1', ownerId: 'ada', title: 'open', stock: 1, revision: 1, team: 'Team:t1' }
@@ -189,7 +190,7 @@ describe('a principal’s field no reader agrees on', () => {
     }),
     { key: user => user.id, unguarded: 'deny' },
   )
-  const RankedPolicy = Ranked.implement({})
+  const RankedPolicy = GuardPolicy.implement(Ranked, {})
 
   it.each([Number.NaN, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY])(
     'refuses %s, which SQL cannot compile, as memory does',

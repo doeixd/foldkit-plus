@@ -14,6 +14,7 @@ import { Entity, Expr } from 'foldkit-entity'
 import { Form } from 'foldkit-form'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Diagnostics, Mutation, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
 import { DrizzleDatabase, bind, databaseLayer } from 'foldkit-remote-drizzle'
 import { RemoteServer, RemoteServerError, type LiveHub } from 'foldkit-remote-server'
@@ -76,7 +77,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAuthor: (principal, { interaction }) =>
     Option.exists(
       principal,

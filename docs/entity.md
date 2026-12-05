@@ -226,6 +226,7 @@ The server maps Entity fields to Drizzle table columns and hands everything else
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Option } from 'effect'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { GuardServer } from 'foldkit-guard/server'
 import { bind, checkConstraints, query, source, writer, type DrizzleDatabase } from 'foldkit-remote-drizzle'
 import { RemoteServer } from 'foldkit-remote-server'
@@ -245,7 +246,7 @@ const reviews = sqliteTable('reviews', {
   productId: text('product_id').notNull(),
 })
 
-const Policy = Shop.implement({})
+const Policy = GuardPolicy.implement(Shop, {})
 
 const Db = bind(
   { Product, Review: Catalog.Review },

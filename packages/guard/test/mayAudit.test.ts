@@ -15,6 +15,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards, MaySchema } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['admin', 'member']) })
@@ -66,7 +67,7 @@ const Todo = Related.Todo.pipe(
 )
 const Project = Related.Project.pipe(Guards.attach(G, { row: { Read: [Guards.anyone] } }))
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 const visible = GuardDrizzle.visible(Policy, [Todo, Project])

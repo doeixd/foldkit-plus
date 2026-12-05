@@ -2,7 +2,7 @@
 
 Checked against `foldkit-guard` 0.14.0.
 
-A guard set is declared once, implemented on the server, attached to
+A guard set is declared once, implemented on the server (`/policy`), attached to
 Entities, and enforced by each seam through a subpath: reads and writes
 (`/server`, `/drizzle`), Sync edits (`/sync`), agents (`/agent`), uploads (`/media`). The design
 and its reasons are
@@ -16,8 +16,9 @@ enforced; authentication (who is asking) stays the application's, handed in
 through `G.Principal`.
 
 - **Principal guard**: `guard.principal()`. A name whose body only the server
-  has (`G.implement({ isAdmin: principal => … })`), so its logic never ships
-  to the client. Asked of the principal alone.
+  has (`GuardPolicy.implement(G, { isAdmin: principal => … })`, from
+  `foldkit-guard/policy`), so its logic never ships to the client, and a page
+  that declares the set carries no evaluator. Asked of the principal alone.
 - **Row guard**: `guard.row(Entity, p => Expr…)`. A predicate over one
   Entity's fields, with the principal's fields as inputs (`p.id` is the input
   `principal.id`). Data, so the SQL compiler and `evaluate` both run it. A
@@ -42,6 +43,7 @@ const TodoFields = Entity.define(
 import { Option, Schema } from 'effect'
 import { Expr } from 'foldkit-entity'
 import { Guards, Interaction } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 
 const User = Schema.Struct({
   id: Schema.String,
@@ -63,7 +65,7 @@ export const G = Guards.declare(
 )
 
 // Server only: a body for every principal guard, and nothing else.
-export const Policy = G.implement({
+export const Policy = GuardPolicy.implement(G, {
   signedIn: principal => Option.isSome(principal),
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
@@ -90,8 +92,11 @@ export const Todo = TodoFields.pipe(
 
 - The principal is a `Schema.Struct`; its fields are what row guards read.
   `Expr.in(field, p.projectIds)` is how a membership it carries reads.
-- `G.implement(bodies)` must give a body to every principal guard and nothing
-  else (a type error, and refused at runtime too).
+- `GuardPolicy.implement(G, bodies)` must give a body to every principal guard
+  and nothing else (a type error on the missing or extra key, and refused at
+  runtime too). It takes the set `Guards.declare` returned, not a copy of it.
+  A body that returns an Effect needing services makes them the Policy's
+  requirement, which `Policy.provide` supplies.
 - `unguarded` is required: `'deny'` refuses a surface with no rule, `'allow'`
   lets anyone.
 - `policy.decide(guard, { principal, interaction, row })` is an
@@ -216,7 +221,7 @@ attached rules on every request.
   joined by and/or, plus inherited Reads); `Condition.holds(condition, values,
   Policy.inputOf(principal), inherit, Policy.operators)` runs it over stored
   values, the row guards' primitive operators by the policy's table
-  (`G.implement(bodies, { operators })`, `Operators.kernel` by default). It
+  (`GuardPolicy.implement(G, bodies, { operators })`, `Operators.kernel` by default). It
   is true only where metakit judges the whole condition true: a guard that is
   refused (text holding a NUL, NaN, a sum past the safe integer range), that
   one row cannot judge, or that reads a principal's field holding a NUL or a

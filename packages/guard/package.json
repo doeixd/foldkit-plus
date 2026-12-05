@@ -29,6 +29,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./policy": {
+      "foldkit-plus:source": "./src/policy.ts",
+      "types": "./dist/policy.d.ts",
+      "import": "./dist/policy.js"
+    },
     "./server": {
       "foldkit-plus:source": "./src/server.ts",
       "types": "./dist/server.d.ts",

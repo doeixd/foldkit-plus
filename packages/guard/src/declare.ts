@@ -1,71 +1,27 @@
 /**
- * `Guards.declare`: one application's guard set, and the server's `Policy`
- * its `implement` builds.
+ * `Guards.declare`: one application's guard set. Its principal guards'
+ * bodies are the server's, given to `GuardPolicy.implement`.
  */
-import { Context, Effect, Match, Option, Schema } from 'effect'
-import {
-  Expr,
-  Operators,
-  Query,
-  type AnyEntity,
-  type EntityRef,
-  type ExprContext,
-  type InputExpr,
-  type MemoryOperators,
-  type Predicate,
-} from 'foldkit-entity'
-import { enforced } from './attach.js'
-import { Condition, deciding, readingOfGuard, readsPrincipal } from './condition.js'
+import { Context, Match, Option, Schema } from 'effect'
+import { Expr, Query, type AnyEntity, type InputExpr, type Predicate } from 'foldkit-entity'
+import { readingOfGuard } from './condition.js'
+import { record } from './declared.js'
 import type {
   AnyGuard,
-  Body,
   Builders,
   GuardSet,
   Placeholders,
-  Policy,
   PrincipalOf,
   PrincipalSpec,
   RowGuard,
   RowSpec,
 } from './index.js'
-import { providedFrom } from './origin.js'
 
 type AnySpec = PrincipalSpec | RowSpec<AnyEntity>
 
 /** Names a guard set reserves for itself, which no guard may take. */
-const reserved = [
-  'name',
-  'schema',
-  'Principal',
-  'key',
-  'unguarded',
-  'inputOf',
-  'implement',
-] as const
+const reserved = ['name', 'schema', 'Principal', 'key', 'unguarded', 'inputOf'] as const
 type Reserved = (typeof reserved)[number]
-
-/** `policy` with `context` provided to every body it runs. */
-const provided = <User, R, Provided extends R>(
-  policy: Policy<User, R>,
-  context: Context.Context<Provided>,
-): Policy<User, Exclude<R, Provided>> => {
-  const run = <A>(effect: Effect.Effect<A, never, R>) => Effect.provide(effect, context)
-  const next: Policy<User, Exclude<R, Provided>> = {
-    ...policy,
-    decide: (guard, request) => run(policy.decide(guard, request)),
-    readable: (entity, principal) => run(policy.readable(entity, principal)),
-    readMembers: (entity, principal, members) =>
-      run(policy.readMembers(entity, principal, members)),
-    writable: (entity, principal, interaction) =>
-      run(policy.writable(entity, principal, interaction)),
-    writeMembers: (entity, principal, members, interaction) =>
-      run(policy.writeMembers(entity, principal, members, interaction)),
-    linkable: (entity, principal, relation, interaction) =>
-      run(policy.linkable(entity, principal, relation, interaction)),
-    provide: more => provided(next, more),
-  }
-  return providedFrom(next, policy)
-}
 
 const placeholdersOf = <User>(fields: Schema.Struct.Fields): Placeholders<User> =>
   // Built as entries, so a field named `__proto__` is a key of its own, not the prototype.
@@ -168,9 +124,6 @@ export const declare = <
       },
     })
   }
-  const principalNames = Object.keys(guards).filter(
-    guard => guards[guard]!._tag === 'PrincipalGuard',
-  )
   const encoders = Object.fromEntries(
     Object.entries(principal.fields).map(([field, schema]) => [
       field,
@@ -185,124 +138,7 @@ export const declare = <
     return input
   }
 
-  const viewerOf = (user: Option.Option<User>): Option.Option<EntityRef> =>
-    Option.flatMap(Option.fromUndefinedOr(options.viewer), entity =>
-      Option.map(user, each => ({ entity: entity.name, id: options.key(each) })),
-    )
-  // A rule reads who asks, never a time.
-  const contextOf = (user: Option.Option<User>): ExprContext => ({
-    viewer: viewerOf(user),
-    now: Option.none(),
-  })
-
-  const isPrincipal = Schema.is(Schema.Option(principal))
-  // Every claim as JSON keeps it, a set, a number past JSON's or a date
-  // included: two principals that differ in one never share a key.
-  const asJson = Schema.encodeSync(
-    Schema.toCodecJson(principal) as unknown as Schema.Codec<unknown, unknown>,
-  )
-
-  const implement = <R>(
-    bodies: Readonly<Record<string, Body<User, R>>>,
-    implementation: { readonly operators?: MemoryOperators | undefined } = {},
-  ): Policy<User, R> => {
-    const operators = implementation.operators ?? Operators.kernel
-    const missing = principalNames.filter(guard => !Object.hasOwn(bodies, guard))
-    const extra = Object.keys(bodies).filter(guard => !principalNames.includes(guard))
-    if (missing.length > 0 || extra.length > 0) {
-      throw new Error(
-        `[foldkit-guard] ${name}.implement: ${[
-          missing.length > 0 ? `no body for ${missing.join(', ')}` : '',
-          extra.length > 0 ? `${extra.join(', ')} is not a principal guard` : '',
-        ]
-          .filter(part => part !== '')
-          .join('; ')}`,
-      )
-    }
-    const decide: Policy<User, R>['decide'] = (guard, { principal, interaction, row }) => {
-      if (guard.set !== name) {
-        return Effect.die(
-          new Error(`[foldkit-guard] ${name}: "${guard.name}" belongs to ${guard.set}`),
-        )
-      }
-      return Match.valueTags(guard, {
-        PrincipalGuard: ({ name: body }) => {
-          const decided = bodies[body]!(principal, { interaction })
-          return Effect.isEffect(decided) ? decided : Effect.succeed(decided)
-        },
-        RowGuard: rowGuard =>
-          Effect.succeed(
-            row !== undefined &&
-              // A visitor has no fields: only a guard over the row alone can hold.
-              !(Option.isNone(principal) && readsPrincipal(rowGuard)) &&
-              Condition.holds(
-                Object.freeze({
-                  _tag: 'Row' as const,
-                  guard: rowGuard,
-                  context: contextOf(principal),
-                }),
-                row,
-                Option.match(principal, { onNone: () => ({}), onSome: inputOf }),
-                () => false,
-                operators,
-              ),
-          ),
-      })
-    }
-    const decidingFor = (
-      entity: AnyEntity,
-      principal: Option.Option<User>,
-      interaction: string,
-    ) => {
-      Option.map(enforced(entity), ({ set }) => {
-        if (set !== name) {
-          throw new Error(`[foldkit-guard] ${name}: ${entity.name} carries the guards of ${set}`)
-        }
-      })
-      return deciding(
-        guard =>
-          Effect.map(decide(guard, { principal, interaction }), decision => decision === true),
-        Option.isNone(principal),
-        interaction,
-        contextOf(principal),
-      )
-    }
-    const policy: Policy<User, R> = {
-      set: name,
-      operators,
-      decide,
-      readable: (entity, principal) =>
-        Effect.map(
-          decidingFor(entity, principal, 'Read').row(entity),
-          ({ condition }) => condition,
-        ),
-      readMembers: (entity, principal, members) =>
-        decidingFor(entity, principal, 'Read').members(entity, members),
-      writable: (entity, principal, interaction) =>
-        decidingFor(entity, principal, interaction).row(entity),
-      writeMembers: (entity, principal, members, interaction) =>
-        decidingFor(entity, principal, interaction).members(entity, members),
-      linkable: (entity, principal, relation, interaction) =>
-        decidingFor(entity, principal, interaction).relation(entity, relation),
-      inputOf: principal =>
-        Option.match(principal, { onNone: () => ({}), onSome: user => inputOf(user) }),
-      viewer: viewerOf,
-      key: options.key,
-      // Prefixed, so no user's key is the visitor's. Not `declare`'s `key`
-      // alone: a re-read shared under it would read a newer request as an
-      // older one's claims.
-      keyOf: principal =>
-        Option.match(principal, {
-          onNone: () => 'visitor',
-          onSome: user => `user:${JSON.stringify(asJson(user))}`,
-        }),
-      isPrincipal,
-      provide: context => provided(policy, context),
-    }
-    return policy
-  }
-
-  return Object.freeze({
+  const set = Object.freeze({
     ...guards,
     name,
     schema: principal as unknown as Schema.Codec<User, unknown>,
@@ -312,6 +148,10 @@ export const declare = <
     key: options.key,
     unguarded: options.unguarded,
     inputOf,
-    implement,
   }) as unknown as GuardSet<Name, User, S>
+  return record(set, {
+    principal: principal as unknown as Schema.Struct<Schema.Struct.Fields>,
+    viewer: Option.fromUndefinedOr(options.viewer),
+    principalGuards: Object.keys(guards).filter(guard => guards[guard]!._tag === 'PrincipalGuard'),
+  })
 }

@@ -3,7 +3,8 @@
  *
  * A guard set names its guards once, in shared code the client imports too.
  * A **principal guard** is declared by name and implemented only on the
- * server (`G.implement`), so its logic never ships. A **row guard** is an
+ * server (`GuardPolicy.implement` of `foldkit-guard/policy`), so its logic
+ * never ships. A **row guard** is an
  * `Expr` over one Entity's fields with the principal's fields as inputs: data,
  * which the SQL compiler and metakit's evaluator both run. See `guard-DESIGN.md`.
  */
@@ -87,9 +88,6 @@ export type AnyGuard<User> = PrincipalGuard<User> | RowGuard<User, AnyEntity>
 type GuardOf<User, Set extends string, S> =
   S extends RowSpec<infer E> ? RowGuard<User, E, Set> : PrincipalGuard<User, Set>
 
-/** The keys of a spec record that are principal guards: what `implement` must supply. */
-type PrincipalKeys<S> = { [K in keyof S]: S[K] extends PrincipalSpec ? K : never }[keyof S]
-
 /** A principal guard's body, on the server. */
 export type Body<User, R = never> = (
   principal: Option.Option<User>,
@@ -115,24 +113,15 @@ export type GuardSet<Name extends string, User, S> = {
   readonly unguarded: 'allow' | 'deny'
   /** The principal's fields as row guards' inputs, encoded as stored values are. */
   readonly inputOf: (user: User) => Readonly<Record<string, unknown>>
-  /**
-   * The bodies of the principal guards: every one, and nothing else. `operators`
-   * runs the row guards' primitive operators in memory; `Operators.kernel` when
-   * not given.
-   */
-  readonly implement: <R = never>(
-    bodies: { readonly [K in PrincipalKeys<S>]: Body<User, R> },
-    options?: { readonly operators?: MemoryOperators | undefined },
-  ) => Policy<User, R>
 }
 
-/** The server's half of a guard set: every principal guard's body. */
+/** The server's half of a guard set, as `GuardPolicy.implement` builds it: every principal guard's body. */
 export interface Policy<User, R = never> {
   readonly set: string
   /**
    * How a row guard's primitive operators are run in memory: by `decide`,
    * `Condition.holds` and every guarded server judging a row. Given to
-   * `implement`; `Operators.kernel` when not.
+   * `GuardPolicy.implement`; `Operators.kernel` when not.
    */
   readonly operators: MemoryOperators
   /**

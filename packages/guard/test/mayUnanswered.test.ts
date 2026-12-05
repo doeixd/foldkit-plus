@@ -25,6 +25,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { GuardAgent } from '../src/agent.js'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards, Interaction, May, MaySchema, type MayAnswer } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const Fields = {
@@ -68,7 +69,7 @@ const Note = Related.Note.pipe(
   }),
   Guards.may,
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 const said = (row: MayAnswer['row'], more: Partial<MayAnswer> = {}): MayAnswer => ({
   row,

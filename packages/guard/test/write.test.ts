@@ -13,7 +13,8 @@ import { bind, databaseLayer, source, writer, type DrizzleDatabase } from 'foldk
 import { RemoteServer, type EntityWriter, type MutationSource } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
-import { Guards, Interaction, type Policy as GuardPolicy } from '../src/index.js'
+import { Guards, Interaction, type Policy as PolicyOf } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({
@@ -110,7 +111,7 @@ const Note = NoteFields.pipe(
 const asker = (principal: Option.Option<User>) =>
   Option.map(principal, user => ({ entity: 'User', id: user.id }))
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
   isEditor: principal => Option.exists(principal, user => user.role === 'editor'),
   isViewer: principal => Option.exists(principal, user => user.role === 'viewer'),
@@ -566,7 +567,7 @@ describe('GuardServer.validate over writes', () => {
   })
 
   it("refuses a write with no rule, which unguarded: 'allow' lets anyone make, until it says so", () => {
-    const serving = (policy: GuardPolicy<User>, note: typeof Note) => () =>
+    const serving = (policy: PolicyOf<User>, note: typeof Note) => () =>
       GuardServer.validate(policy, {
         entities: [note],
         domain: Data,
@@ -588,13 +589,15 @@ describe('GuardServer.validate over writes', () => {
       key: user => user.id,
       unguarded: 'deny',
     })
-    expect(serving(Shut.implement({}), NoteFields.pipe(Guards.attach(Shut, {})))).not.toThrow()
+    expect(
+      serving(GuardPolicy.implement(Shut, {}), NoteFields.pipe(Guards.attach(Shut, {}))),
+    ).not.toThrow()
   })
 
   it('refuses one through a bare writer, or a writer guarded by another Policy or Entity', () => {
     const message = 'write EditTodo writes Todo without its write rules'
     expect(check(writer(Db.Todo))).toThrow(message)
-    const Other = G.implement({
+    const Other = GuardPolicy.implement(G, {
       isAdmin: () => false,
       isEditor: () => false,
       isViewer: () => false,

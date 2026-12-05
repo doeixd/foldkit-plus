@@ -228,6 +228,11 @@
       "types": "./dist/guard.d.mts",
       "import": "./dist/guard.mjs"
     },
+    "./guard/policy": {
+      "foldkit-plus:source": "./src/guard/policy.ts",
+      "types": "./dist/guard/policy.d.mts",
+      "import": "./dist/guard/policy.mjs"
+    },
     "./guard/server": {
       "foldkit-plus:source": "./src/guard/server.ts",
       "types": "./dist/guard/server.d.mts",

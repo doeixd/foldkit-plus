@@ -87,7 +87,7 @@ export default [
   ),
   edit(
     'Policy.decide lets a visitor pass a rule over the principal',
-    '../src/declare.ts',
+    '../src/policy.ts',
     '!(Option.isNone(principal) && readsPrincipal(rowGuard)) &&',
     '',
   ),

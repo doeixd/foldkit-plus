@@ -21,6 +21,7 @@ import { RemoteServer, type EntityWriter } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['member', 'viewer']) })
@@ -60,7 +61,7 @@ const Todo = Fields.pipe(
     },
   }),
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isViewer: principal => Option.exists(principal, user => user.role === 'viewer'),
 })
 const Db = bind(

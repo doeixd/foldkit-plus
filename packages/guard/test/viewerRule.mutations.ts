@@ -18,8 +18,8 @@ export default [
   ),
   edit(
     'the viewer is not the principal’s key',
-    '../src/declare.ts',
-    'Option.map(user, each => ({ entity: entity.name, id: options.key(each) })),',
+    '../src/policy.ts',
+    'Option.map(user, each => ({ entity: entity.name, id: key(each) })),',
     "Option.map(user, () => ({ entity: entity.name, id: 'nobody' })),",
   ),
   edit(

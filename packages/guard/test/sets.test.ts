@@ -17,6 +17,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String })
@@ -75,7 +76,7 @@ const Like = Ruled.pipe(
   Guards.attach(G, { row: { Read: [G.isLiker], Create: [G.isLiker] } }),
   Entity.sets({ accountId: Expr.viewer(UserRow), createdAt: Expr.now }, { on: 'create' }),
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 const LikePost = Mutation.write(
   'LikePost',
@@ -240,7 +241,7 @@ describe('a field the context sets on an update, under a guard', () => {
     Guards.attach(N, { row: { Update: [N.dated] } }),
     Entity.sets({ editedAt: Expr.now }, { on: 'write' }),
   )
-  const NotesPolicy = N.implement({})
+  const NotesPolicy = GuardPolicy.implement(N, {})
   const Notes = bind(
     { Note },
     { Note: { table: notes, visible: GuardDrizzle.visible(NotesPolicy, [Note]).Note } },

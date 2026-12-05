@@ -23,6 +23,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { Condition } from '../src/condition.js'
 
 postgres()
@@ -66,7 +67,7 @@ const Note = Related.Note.pipe(
   }),
   Guards.may,
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 const Retitle = Mutation.write(
   'Retitle',
@@ -321,7 +322,7 @@ describe('a write rule over a path ending in an exists', () => {
     { key: user => user.id, unguarded: 'allow', viewer: Linked.Member },
   )
   const Doc = Linked.Doc.pipe(Guards.attach(D, { row: { Update: [D.seated] } }))
-  const DocPolicy = D.implement({})
+  const DocPolicy = GuardPolicy.implement(D, {})
   const Rehome = Mutation.write(
     'Rehome',
     Write.update(
@@ -445,7 +446,7 @@ describe.each(['SQLite', 'Postgres'])('a write rule over a path from the viewer,
   )
   // Only a lead whose team is in acme changes a member, themselves included.
   const Member = Linked.Member.pipe(Guards.attach(M, { row: { Update: [M.leadInAcme] } }))
-  const MemberPolicy = M.implement({})
+  const MemberPolicy = GuardPolicy.implement(M, {})
   const Transfer = Mutation.write(
     'Transfer',
     Write.update(

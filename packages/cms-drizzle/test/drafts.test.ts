@@ -17,6 +17,7 @@ import { RemoteServer, RemoteServerError } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import {
   CmsServer,
   Transaction,
@@ -69,7 +70,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   // A reviewer is an author for reading the work, and for nothing else.
   isAuthor: (principal, { interaction }) =>
     Option.exists(principal, ({ role }) => role !== 'reviewer' || interaction === 'Read'),

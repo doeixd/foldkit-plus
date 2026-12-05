@@ -109,6 +109,7 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Schema } from 'effect'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Mutation } from 'foldkit-remote'
 import { bind, writer } from 'foldkit-remote-drizzle'
 const User = Schema.Struct({ id: Schema.String })
@@ -134,7 +135,7 @@ const Shop = Guards.declare(
 const Product = ProductFields.pipe(
   Guards.attach(Shop, { row: { Read: [Shop.isOwner], Update: [Shop.isOwner] } }),
 )
-const Policy = Shop.implement({})
+const Policy = GuardPolicy.implement(Shop, {})
 const products = sqliteTable('products', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull(),

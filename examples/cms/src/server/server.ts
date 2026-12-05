@@ -18,6 +18,7 @@ import {
 import { Cms } from 'foldkit-cms'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import {
   DrizzleDatabase,
   bind,
@@ -67,7 +68,7 @@ export const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-export const Policy = G.implement({
+export const Policy = GuardPolicy.implement(G, {
   isAuthor: Option.isSome,
   isEditor: principal => Option.exists(principal, author => author.role === 'editor'),
 })

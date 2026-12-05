@@ -475,6 +475,7 @@ missing so clients know to refresh a session.
 <!-- docs-check standalone
 import { Effect, Option, Schema } from 'effect'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['admin', 'editor']) })
 type User = typeof User.Type
 const G = Guards.declare(
@@ -483,7 +484,7 @@ const G = Guards.declare(
   guard => ({ isEditor: guard.principal() }),
   { key: user => user.id, unguarded: 'deny' },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isEditor: principal => Option.exists(principal, user => user.role === 'editor'),
 })
 declare const resolve: (request: Request) => Effect.Effect<Option.Option<User>>
