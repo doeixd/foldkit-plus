@@ -241,7 +241,9 @@ export const roles = {
   'pathSegments.ts': 'shared',
   'pathStore.ts': 'shared',
   'plain.ts': 'shared',
-  'policy.ts': 'value',
+  'policy.ts': 'entry',
+  'policyChecks.ts': 'reader',
+  'policyMake.ts': 'value',
   'properties.ts': 'value',
   'propertyChecks.ts': 'reader',
   'prove.ts': 'reader',
@@ -337,11 +339,7 @@ export const debt: Readonly<Record<string, string>> = {
   'exprRules.ts → ops/eval.ts': '`Expr.refine` makes the Schema check by evaluating the rule',
   'fnBuild.ts → fnRun.ts': 'a built function’s callable is its checked run',
   'machineEach.ts → ops/eval.ts': '`Machine.each` steps a child by evaluating its key and guard',
-  'policy.ts → abstract/check.ts':
-    '`Policy.checkImplication` and `checkConsistent` sit in the module of `Policy.make`',
-  'policy.ts → abstract/readers.ts':
-    '`Policy.checkImplication` and `checkConsistent` sit in the module of `Policy.make`',
-  'policy.ts → exprRead.ts': 'a policy’s `allow` and `can` evaluate and judge its rule',
+  'policyMake.ts → exprRead.ts': 'a policy’s `allow` and `can` evaluate and judge its rule',
   'transition.ts → can.ts': '`Transition.can` sits in the module of `Transition.make`',
   'transition.ts → transitionRun.ts':
     '`Transition.step` and `run` sit in the module of `Transition.make`',

@@ -37,13 +37,13 @@ const unordered = (name: string, file: string, find: string, replace: string) =>
 export default [
   policy(
     'the Zone proves an implication over a number that may be NaN',
-    '../src/policy.ts',
+    '../src/policyChecks.ts',
     'return ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])',
     'return verdict',
   ),
   policy(
     'the Zone calls dead a rule that NaN passes',
-    '../src/policy.ts',
+    '../src/policyChecks.ts',
     'ordered(Verdict.False<never>(), slicesOf(policy), [target.node])',
     'Verdict.False<never>()',
   ),
@@ -126,7 +126,7 @@ export default [
     name: 'a policy implication is refuted without showing the update is reachable',
     edits: [
       {
-        file: '../src/policy.ts',
+        file: '../src/policyChecks.ts',
         find: 'if (Verdict.isFalse(verdict))',
         replace: 'if (false)',
       },

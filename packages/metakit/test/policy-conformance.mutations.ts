@@ -6,7 +6,7 @@ export default [
     name: 'Policy.checkImplication asks whether From entails itself',
     edits: [
       {
-        file: '../src/policy.ts',
+        file: '../src/policyChecks.ts',
         find: '  const verdict = state.entails(toRule.node)\n',
         replace: '  const verdict = state.entails(fromRule.node)\n',
       },
@@ -17,7 +17,7 @@ export default [
     name: 'Policy.checkConsistent calls a rule dead where its facts propagate',
     edits: [
       {
-        file: '../src/policy.ts',
+        file: '../src/policyChecks.ts',
         find: '  if (!state.propagate()) {',
         replace: '  if (state.propagate()) {',
       },
