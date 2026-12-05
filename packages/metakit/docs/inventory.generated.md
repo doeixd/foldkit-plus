@@ -962,6 +962,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Fields` | type |
 | `HeldList` | interface |
 | `HeldListId` | const |
+| `KEYED_ANNOTATION_KEY` | const |
 | `Path` | interface |
 | `PathAccessor` | type |
 | `PathTypeId` | const |
@@ -981,11 +982,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isHeldList` | const |
 | `isPath` | const |
 | `isPrefix` | const |
+| `keyedListOf` | const |
 | `make` | const |
 | `meets` | const |
 | `of` | const |
 | `optionInner` | const |
 | `readable` | const |
+| `readerAst` | const |
 | `reroot` | const |
 | `root` | const |
 | `sameSegment` | const |
