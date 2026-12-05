@@ -131,6 +131,9 @@ test("the ten-deep root's declaration prints under the root's typescript 7, with
           declarationMap: false,
           rootDir: packageDir,
           outDir: join(out, 'out'),
+          // The project sits in a temporary folder outside the workspace, where the package's
+          // ambient `types` (node) cannot be resolved; the fixture's declaration needs none.
+          types: [],
         },
         files: [join(fixturesDir, 'stateTree.ts')],
         include: [],
