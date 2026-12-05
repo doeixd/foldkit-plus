@@ -85,7 +85,10 @@ import { record } from '../../../scripts/perf-report.mjs'
 // CI's reading plus about 300, and about 300 for the check.
 // +600 bytes on 2026-12-01 (CI read 4,838,668 raw at f7e7c61eb): arr.at, arr.with and setAt in the
 // Worker's evaluator and SQL lowering (9808972e8, 1078757d2; #727, #728). Ceiling: CI's reading plus about 300.
-const CEILING = 4_839_000
+// +5,100 bytes on 2026-12-05 (CI read 4,843,757 raw at 1060237e0): Effect 4.2.0, and with it
+// @effect/sql-d1 4.2.0 and workers-types 5.20261203.1 (492cc386e), plus the reader moves of W12
+// item 41 (b). Ceiling: CI's reading plus about 300.
+const CEILING = 4_844_100
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.
