@@ -8,7 +8,8 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 
 const Child = Schema.Struct({
@@ -16,7 +17,8 @@ const Child = Schema.Struct({
   n: Schema.Number,
   meta: Schema.Struct({ m: Schema.Number }),
 })
-const Outer = Schema.Struct({ items: Schema.Array(Child) })
+const Items = Arr.keyed(Child, each => each.id)
+const Outer = Schema.Struct({ items: Items })
 type Outer = typeof Outer.Type
 
 const Positive = Schema.Struct({ v: Schema.Number }).check(Schema.makeFilter(input => input.v > 0))
@@ -37,7 +39,7 @@ const child = Machine.make({
       apply: $ => [Transition.set($.state.n, 7)],
       emits: $ => [Transition.emit('Saw', { n: $.state.n })],
     }),
-    // A write under a field of the element: the lifted step runs the child's step per element.
+    // A write under a field of the element: the lifted patch takes the field from the child's step on the row.
     SetM: Transition.make({
       state: Child,
       input: Positive,
@@ -56,14 +58,17 @@ const child = Machine.make({
 const app = Machine.compose({
   state: Outer,
   transitions: {},
-  children: { '': Machine.each(Path.from(Outer).items, each => each.id, child) },
+  children: { '': Machine.each(Path.from(Outer).items, child) },
 })
 
 const item = (id: string, n: number) => ({ id, n, meta: { m: 0 } })
+const outer = (...rows: ReadonlyArray<ReturnType<typeof item>>): Outer => ({
+  items: Keyed.make(Items, rows),
+})
 
 describe('Machine.each keeps the child input checks', () => {
   it.each(['SetN', 'SetM'] as const)('%s refuses an input the child refuses', tag => {
-    const state: Outer = { items: [item('a', 1)] }
+    const state = outer(item('a', 1))
     const lifted = Machine.dispatch(app, state, { _tag: tag, input: { id: 'a', v: -5 } })
     expect(Result.isFailure(lifted)).toBe(true)
     const accepted = Machine.dispatch(app, state, { _tag: tag, input: { id: 'a', v: 5 } })
@@ -71,7 +76,7 @@ describe('Machine.each keeps the child input checks', () => {
   })
 
   it('checks the key and the child input in the lifted input Schema', () => {
-    const lifted = Machine.each(Path.from(Outer).items, each => each.id, child).transitions.SetN
+    const lifted = Machine.each(Path.from(Outer).items, child).transitions.SetN
     const accepts = Schema.is(Option.getOrThrow(lifted.inputSchema))
     expect(accepts({ id: 'a', v: 5 })).toBe(true)
     expect(accepts({ id: 3, v: 5 })).toBe(false)
@@ -91,7 +96,7 @@ describe('Machine.each keeps the child input checks', () => {
         }),
       },
     })
-    expect(() => Machine.each(Path.from(Outer).items, each => each.id, Bare)).toThrow(
+    expect(() => Machine.each(Path.from(Outer).items, Bare)).toThrow(
       /input of transition "Bare" is not a plain struct/,
     )
   })
@@ -99,7 +104,7 @@ describe('Machine.each keeps the child input checks', () => {
 
 describe('Machine.each addresses an element by Eq.is', () => {
   it.each(['Bump', 'BumpM'] as const)('%s matches a lone surrogate to U+FFFD', tag => {
-    const state: Outer = { items: [item('�', 1)] }
+    const state = outer(item('�', 1))
     const stepped = Result.getOrThrow(
       Machine.dispatch(app, state, { _tag: tag, input: { id: '\uD800' } }),
     )
@@ -110,12 +115,12 @@ describe('Machine.each addresses an element by Eq.is', () => {
 
 describe('Machine.each asks the guard only of the addressed element', () => {
   it.each(['Bump', 'BumpM'] as const)('%s on "a" ignores a guard refused on "b"', tag => {
-    const state: Outer = { items: [item('a', 1), item('b', Number.MAX_SAFE_INTEGER)] }
+    const state = outer(item('a', 1), item('b', Number.MAX_SAFE_INTEGER))
     const stepped = Result.getOrThrow(
       Machine.dispatch(app, state, { _tag: tag, input: { id: 'a' } }),
     )
     expect(stepped.emitted).toEqual([{ _tag: 'Saw', n: 1 }])
-    expect(stepped.state.items[1]).toBe(state.items[1])
+    expect(Keyed.toArray(stepped.state.items)[1]).toBe(Keyed.toArray(state.items)[1])
   })
 })
 
@@ -166,7 +171,8 @@ describe('a step writes absence as absence', () => {
 
   it('an opaque child of Machine.each deletes the key of the addressed element', () => {
     const Element = Schema.Struct({ id: Schema.String, o: Schema.optionalKey(Schema.Number) })
-    const OptionalList = Schema.Struct({ items: Schema.Array(Element) })
+    const Elements = Arr.keyed(Element, each => each.id)
+    const OptionalList = Schema.Struct({ items: Elements })
     const DropChild = Machine.make({
       state: Element,
       transitions: {
@@ -183,21 +189,21 @@ describe('a step writes absence as absence', () => {
     const lifted = Machine.compose({
       state: OptionalList,
       transitions: {},
-      children: { '': Machine.each(Path.from(OptionalList).items, each => each.id, DropChild) },
+      children: { '': Machine.each(Path.from(OptionalList).items, DropChild) },
     })
     const stepped = Result.getOrThrow(
       Machine.dispatch(
         lifted,
         {
-          items: [
+          items: Keyed.make(Elements, [
             { id: 'a', o: 1 },
             { id: 'b', o: 2 },
-          ],
+          ]),
         },
         { _tag: 'Drop', input: { id: 'a' } },
       ),
     )
-    expect(stepped.state).toEqual({ items: [{ id: 'a' }, { id: 'b', o: 2 }] })
+    expect(Keyed.toArray(stepped.state.items)).toEqual([{ id: 'a' }, { id: 'b', o: 2 }])
     expect(Schema.is(OptionalList)(stepped.state)).toBe(true)
   })
 })

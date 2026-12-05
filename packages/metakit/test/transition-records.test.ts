@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Path, Transition } from '@doeixd/metakit'
+import { Arr, Path, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Language from '@doeixd/metakit/language'
@@ -87,10 +87,9 @@ describe('a transition records what its step reads, when it is assembled', () =>
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.n, 1)],
     })
-    const List = Schema.Struct({ items: Schema.Array(Item) })
+    const List = Schema.Struct({ items: Arr.keyed(Item, item => item.sku) })
     const each = Machine.each(
       Path.from(List).items,
-      item => item.sku,
       Machine.make({ state: Item, transitions: { Bump } }),
     )
     const lifted = each.transitions.Bump

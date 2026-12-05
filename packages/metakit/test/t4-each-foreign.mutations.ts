@@ -10,20 +10,6 @@ const evalNodeImport = {
 
 export default [
   {
-    name: 'findMatchedElement drops foreign implementations when evaluating child guard',
-    edits: [
-      {
-        file: '../src/machineEach.ts',
-        find: `      if (matched !== true) continue
-      const guard = evaluate(transition.when.node, {`,
-        replace: `      if (matched !== true) continue
-      const guard = evalNode(transition.when.node, {`,
-      },
-      evalNodeImport,
-    ],
-    tests,
-  },
-  {
     name: 'rewriteEmitNode drops foreign implementations when evaluating child emit',
     edits: [
       {
@@ -38,72 +24,24 @@ export default [
     tests,
   },
   {
-    name: 'Machine.each write loop drops foreign implementations when evaluating child guard',
+    name: 'Machine.each drops foreign implementations when stepping the child on a row',
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: `                      if (matched !== true) {
-                        next.push(item)
-                        continue
-                      }
-                      const guard = evaluate(transition.when.node, {`,
-        replace: `                      if (matched !== true) {
-                        next.push(item)
-                        continue
-                      }
-                      const guard = evalNode(transition.when.node, {`,
+        find: 'const next = stepWith(evaluate, transition,',
+        replace: 'const next = stepWith((node, env) => evalNode(node, env), transition,',
       },
       evalNodeImport,
     ],
     tests,
   },
   {
-    name: 'Machine.each write loop drops foreign implementations when calling stepWith',
+    name: "Machine.each treats a refusal of the child's step on the row as no change",
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: `                      const stepped = stepWith(
-                        evaluate,`,
-        replace: `                      const stepped = stepWith(
-                        (node, env) => evalNode(node, env),`,
-      },
-      evalNodeImport,
-    ],
-    tests,
-  },
-  {
-    name: 'Machine.each makes the guard opaque wherever a write is nested',
-    edits: [
-      {
-        file: '../src/machineEach.ts',
-        find: `    boolean | null
-  > = hasRows(transition.when.node)`,
-        replace: `    boolean | null
-  > = nestedRowsOrPaths`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'findMatchedElement treats a refused child guard as no match',
-    edits: [
-      {
-        file: '../src/machineEach.ts',
-        find: `      if (Node.isRefusal(guard)) return guard
-      if (guard === true) return Option.some(item)`,
-        replace: `      if (guard === true) return Option.some(item)`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Machine.each write loop treats a refused child guard as no match',
-    edits: [
-      {
-        file: '../src/machineEach.ts',
-        find: `                      if (Node.isRefusal(guard)) return guard
-                      if (guard !== true) {`,
-        replace: `                      if (guard !== true) {`,
+        find: 'if (Node.isRefusal(row)) return row',
+        replace: 'if (Node.isRefusal(row)) return null',
       },
     ],
     tests,

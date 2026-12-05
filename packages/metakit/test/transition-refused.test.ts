@@ -1,6 +1,7 @@
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -81,16 +82,13 @@ const unknownMessage = () =>
   // @ts-expect-error Exercise the runtime check for a tag from outside the message union.
   Machine.dispatch(machine, { ready: true }, { _tag: 'Missing', input: {} })
 
-const List = Schema.Struct({ items: Schema.Array(Item) })
+const Items = Arr.keyed(Item, each => each.id)
+const List = Schema.Struct({ items: Items })
 const each = Machine.compose({
   state: List,
   transitions: {},
   children: {
-    '': Machine.each(
-      Path.from(List).items,
-      each => each.id,
-      Machine.make({ state: Item, transitions: { Rename } }),
-    ),
+    '': Machine.each(Path.from(List).items, Machine.make({ state: Item, transitions: { Rename } })),
   },
 })
 
@@ -196,7 +194,12 @@ it.each<
   ],
   [
     'nested child refusal',
-    () => Machine.dispatch(each, { items: [{ id: 'x' }] }, { _tag: 'Rename', input: { id: 'x' } }),
+    () =>
+      Machine.dispatch(
+        each,
+        { items: Keyed.make(Items, [{ id: 'x' }]) },
+        { _tag: 'Rename', input: { id: 'x' } },
+      ),
     () => unwritable(missingParent),
     `"profile.name" ${missingParent}`,
   ],

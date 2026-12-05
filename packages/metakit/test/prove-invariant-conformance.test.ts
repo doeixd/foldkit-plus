@@ -31,6 +31,7 @@ import {
 } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import type { NoSupplied } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import {
@@ -72,7 +73,7 @@ interface State {
   readonly opt: Option.Option<number>
   readonly xs: ReadonlyArray<number>
   readonly tags: ReadonlyArray<Tag>
-  readonly items: ReadonlyArray<Item>
+  readonly items: Keyed.Keyed<Item, 'id'>
   readonly flag: boolean
   readonly status: 'open' | 'closed'
   // Row 78's shapes: a key holding a dot beside the field q of p, text, a list of lists and
@@ -198,7 +199,7 @@ interface GeneratedArm {
 }
 
 interface GeneratedMachine {
-  readonly stateSchema: Schema.Codec<State>
+  readonly stateSchema: Schema.Codec<State, unknown>
   readonly label: string
   /** Admitted states: sampled, then what each arm leaves from them that the Schema admits. */
   readonly states: ReadonlyArray<State>
@@ -226,7 +227,7 @@ const numberOf = ({ random, pick }: Random, $: Paths): Expr.Expr<Env, number> =>
 /** The arms a machine draws from: writes of each field, list writes, and `Machine.each` over `items`. */
 const armsOf = (
   random: Random,
-  stateSchema: Schema.Codec<State>,
+  stateSchema: Schema.Codec<State, unknown>,
   itemSchema: Schema.Codec<Item>,
   amount: Choice<number>,
 ): ReadonlyArray<GeneratedArm> => {
@@ -268,7 +269,6 @@ const armsOf = (
   })
   const each = Machine.each(
     Path.from(stateSchema).items,
-    item => item.id,
     Machine.make({ state: itemSchema, transitions: { Add, Done } }),
   ).transitions
   const amounts = admitted(amount.schema, awkwardNumbers)
@@ -327,6 +327,7 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       total: total.schema,
       done: Schema.Boolean,
     })
+    const Items = Arr.keyed(itemSchema, each => each.id)
     const struct = Schema.Struct({
       n: n.schema,
       m: m.schema,
@@ -335,7 +336,7 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       opt: opt.schema,
       xs: xs.schema,
       tags: Tags,
-      items: Schema.Array(itemSchema),
+      items: Items,
       flag: Schema.Boolean,
       status: Status,
       [dotted]: Schema.Int,
@@ -345,7 +346,7 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       nx: Schema.NullOr(Schema.Array(Schema.Int)),
       rec: OptionRecord,
     })
-    const stateSchema: Schema.Codec<State> = whole ? struct.check(NotThree) : struct
+    const stateSchema: Schema.Codec<State, unknown> = whole ? struct.check(NotThree) : struct
     const pools = {
       n: admitted(n.schema, awkwardNumbers),
       m: admitted(m.schema, awkwardNumbers),
@@ -357,11 +358,14 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
       ]),
       xs: admitted(xs.schema, lists),
       tags: tagLists,
+      // A keyed list holds one row per id: the pool's first row of each id, and the rest one by one.
       items: [
         [],
         ...admitted(itemSchema, itemPool).map(item => [item]),
-        admitted(itemSchema, itemPool),
-      ],
+        admitted(itemSchema, itemPool).filter(
+          (item, at, all) => all.findIndex(other => other.id === item.id) === at,
+        ),
+      ].map(rows => Keyed.make(Items, rows)),
       flag: [true, false],
       status: Status.literals,
       [dotted]: [0, 3, -1, MAX],

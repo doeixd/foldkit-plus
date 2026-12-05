@@ -1,5 +1,6 @@
 import { Arr, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Interpreter from '@doeixd/metakit/interpreter'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import { Effect, Layer, Result, Schema } from 'effect'
@@ -11,17 +12,21 @@ const Item = Schema.Struct({
 })
 type Item = typeof Item.Type
 
+const Items = Arr.keyed(Item, each => each.id)
 const Box = Schema.Struct({
-  items: Schema.Array(Item),
+  items: Items,
 })
 type Box = typeof Box.Type
+const box = (...rows: ReadonlyArray<Item>): Box => ({ items: Keyed.make(Items, rows) })
+const first = (state: Box) => Keyed.toArray(state.items)[0]
 
 const FlatItem = Schema.Struct({
   id: Schema.String,
   count: Schema.Int,
 })
+const FlatItems = Arr.keyed(FlatItem, each => each.id)
 const FlatBox = Schema.Struct({
-  items: Schema.Array(FlatItem),
+  items: FlatItems,
 })
 
 const Wrapper = Schema.Struct({
@@ -100,7 +105,7 @@ const ParentMachine = Machine.compose({
   state: Box,
   transitions: {},
   children: {
-    '': Machine.each(Path.from(Box).items, each => each.id, ChildMachine),
+    '': Machine.each(Path.from(Box).items, ChildMachine),
   },
 })
 
@@ -121,7 +126,7 @@ const FlatParentMachine = Machine.compose({
   state: FlatBox,
   transitions: {},
   children: {
-    '': Machine.each(Path.from(FlatBox).items, each => each.id, FlatChildMachine),
+    '': Machine.each(Path.from(FlatBox).items, FlatChildMachine),
   },
 })
 
@@ -155,12 +160,7 @@ const evalRefusalOf = (why: Transition.Why) =>
     Unwritable: () => undefined,
   })
 
-const startState: Box = {
-  items: [
-    { id: 'a', meta: { count: 2 } },
-    { id: 'b', meta: { count: 0 } },
-  ],
-}
+const startState = box({ id: 'a', meta: { count: 2 } }, { id: 'b', meta: { count: 0 } })
 
 describe('Machine.each foreign implementations and refused child guards (T4, #663)', () => {
   it('steps and emits a nested-path child whose guard, write, and emit use foreign ops', () => {
@@ -172,12 +172,10 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     )
     expect(Result.isSuccess(res)).toBe(true)
     if (Result.isSuccess(res)) {
-      expect(res.success.state).toEqual({
-        items: [
-          { id: 'a', meta: { count: 5 } },
-          { id: 'b', meta: { count: 0 } },
-        ],
-      })
+      expect(Keyed.toArray(res.success.state.items)).toEqual([
+        { id: 'a', meta: { count: 5 } },
+        { id: 'b', meta: { count: 0 } },
+      ])
       expect(res.success.emitted).toEqual([{ _tag: 'Advanced', tag: 'n:2' }])
     }
 
@@ -190,7 +188,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     )
     expect(Result.isSuccess(viaStep)).toBe(true)
     if (Result.isSuccess(viaStep)) {
-      expect(viaStep.success.state.items[0]?.meta.count).toBe(5)
+      expect(first(viaStep.success.state)?.meta.count).toBe(5)
       expect(viaStep.success.emitted).toEqual([{ _tag: 'Advanced', tag: 'n:2' }])
     }
   })
@@ -198,13 +196,13 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
   it('runs a flat child emit with the caller foreign implementations', () => {
     const res = Machine.dispatch(
       FlatParentMachine,
-      { items: [{ id: 'a', count: 2 }] },
+      { items: Keyed.make(FlatItems, [{ id: 'a', count: 2 }]) },
       { _tag: 'Bump', input: { id: 'a', delta: 4 } },
       { foreign },
     )
     expect(Result.isSuccess(res)).toBe(true)
     if (Result.isSuccess(res)) {
-      expect(res.success.state).toEqual({ items: [{ id: 'a', count: 6 }] })
+      expect(Keyed.toArray(res.success.state.items)).toEqual([{ id: 'a', count: 6 }])
       expect(res.success.emitted).toEqual([{ _tag: 'Bumped', tag: 'n:2' }])
     }
   })
@@ -224,9 +222,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
   })
 
   it('propagates a child guard refusal instead of treating it as no match', () => {
-    const overflowing: Box = {
-      items: [{ id: 'a', meta: { count: Number.MAX_SAFE_INTEGER } }],
-    }
+    const overflowing = box({ id: 'a', meta: { count: Number.MAX_SAFE_INTEGER } })
     const res = Machine.dispatch(ParentMachine, overflowing, {
       _tag: 'CheckedAdd',
       input: { id: 'a', delta: 1 },
@@ -238,7 +234,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
       expect(refusal?.reason).toBe('unsafe-integer')
     }
 
-    // A child guard with rows is asked through the opaque guard, which propagates it too.
+    // A child guard with rows propagates it too.
     const rowsRes = Machine.dispatch(ParentMachine, overflowing, {
       _tag: 'RowsCheckedAdd',
       input: { id: 'a', deltas: [1] },
@@ -246,24 +242,6 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     expect(Result.isFailure(rowsRes)).toBe(true)
     if (Result.isFailure(rowsRes)) {
       expect(guardRefusalOf(rowsRes.failure.why)?.reason).toBe('unsafe-integer')
-    }
-
-    // Duplicate keys: first passes `when`, second refuses during the write loop.
-    const dupes: Box = {
-      items: [
-        { id: 'a', meta: { count: 1 } },
-        { id: 'a', meta: { count: Number.MAX_SAFE_INTEGER } },
-      ],
-    }
-    const dupRes = Machine.dispatch(ParentMachine, dupes, {
-      _tag: 'CheckedAdd',
-      input: { id: 'a', delta: 1 },
-    })
-    expect(Result.isFailure(dupRes)).toBe(true)
-    if (Result.isFailure(dupRes)) {
-      const refusal = evalRefusalOf(dupRes.failure.why)
-      expect(refusal).toBeDefined()
-      expect(refusal?.reason).toBe('unsafe-integer')
     }
   })
 
@@ -274,7 +252,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
         Effect.provide(full),
       ),
     )
-    expect(allowed.state.items[0]?.meta.count).toBe(5)
+    expect(first(allowed.state)?.meta.count).toBe(5)
     expect(allowed.emitted).toEqual([{ _tag: 'Advanced', tag: 'n:2' }])
 
     // Exclude the guard op: refused as unsupported.
@@ -371,7 +349,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     )
     expect(Result.isSuccess(lifted)).toBe(true)
     if (Result.isSuccess(lifted)) {
-      expect(lifted.success.state.box.items[0]?.meta.count).toBe(5)
+      expect(first(lifted.success.state.box)?.meta.count).toBe(5)
       expect(lifted.success.emitted).toEqual([{ _tag: 'Advanced', tag: 'n:2' }])
     }
   })

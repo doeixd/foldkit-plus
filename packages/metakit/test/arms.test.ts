@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { Path, Transition } from '@doeixd/metakit'
+import { Arr, Path, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import { describe, expect, it } from 'vitest'
 
@@ -32,10 +32,10 @@ describe('a machine names its arms', () => {
 
   it('names a composed arm by its prefixed tag, and the child keeps its own', () => {
     const child = Machine.make({ state: Counter, transitions: { Add } })
-    const Board = Schema.Struct({ left: Counter, items: Schema.Array(Counter) })
+    const Board = Schema.Struct({ left: Counter, items: Arr.keyed(Counter, each => each.id) })
     const $ = Path.from(Board)
     const lifted = Machine.lift($.left, child)
-    const each = Machine.each($.items, each => each.id, child)
+    const each = Machine.each($.items, child)
     expect(lifted.transitions.Add.name).toBe('Add')
     expect(each.transitions.Add.name).toBe('Add')
     const board = Machine.compose({

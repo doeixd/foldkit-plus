@@ -4,7 +4,7 @@
  * whose Message does not fit the transition's input does not compile.
  */
 import { Context, Effect, Schema, SchemaGetter } from 'effect'
-import { Path, Transition } from '@doeixd/metakit'
+import { Arr, Path, Transition } from '@doeixd/metakit'
 import type { Money } from '@doeixd/metakit/domain'
 import * as Machine from '@doeixd/metakit/machine'
 import { expectTypeOf, test } from 'vitest'
@@ -102,7 +102,7 @@ test('a Message that does not fit the input does not compile', () => {
 
 test('a machine built with Machine.each makes tools', () => {
   const Item = Schema.Struct({ id: Schema.String, title: Schema.String })
-  const Cart = Schema.Struct({ items: Schema.Array(Item) })
+  const Cart = Schema.Struct({ items: Arr.keyed(Item, each => each.id) })
   const ItemMachine = Machine.make({
     state: Item,
     transitions: {
@@ -116,7 +116,7 @@ test('a machine built with Machine.each makes tools', () => {
   const CartMachine = Machine.compose({
     state: Cart,
     transitions: {},
-    children: { '': Machine.each(Path.from(Cart).items, each => each.id, ItemMachine) },
+    children: { '': Machine.each(Path.from(Cart).items, ItemMachine) },
   })
   const CartTools = machineTools({
     agent: Agent.forModel<typeof Cart.Type, Caller>(),

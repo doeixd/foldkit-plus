@@ -1,5 +1,5 @@
 import { Option, Schema } from 'effect'
-import { Bool, Eq, Expr, Node, Num, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Num, Path, Transition, Verdict } from '@doeixd/metakit'
 import { wrap } from '@doeixd/metakit/build'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
@@ -201,20 +201,22 @@ it('reads the way of the value and requires the first operand to read the target
   expect(Transition.wayOf(other.writes[0]!)).toEqual(Transition.Way.set())
 })
 
-it('reads the conditional patch from Machine.each as patchWhere', () => {
+it('reads the write of Machine.each as a patch at the input key, its guard left to when', () => {
   const Rename = Transition.make({
     state: Item,
     input: Input,
     when: ({ state }) => state.done,
     apply: ({ state, input }) => [Transition.set(state.title, input.title)],
   })
+  const Keyed = Schema.Struct({ items: Arr.keyed(Item, each => each.id) })
   const each = Machine.each(
-    Path.from(State).items,
-    each => each.id,
+    Path.from(Keyed).items,
     Machine.make({ state: Item, transitions: { Rename } }),
   )
   expect(Transition.wayOf(each.transitions.Rename.writes[0]!)).toMatchObject({
-    _tag: 'patchWhere',
+    _tag: 'patch',
+    key: 'id',
+    value: path('input', 'id'),
     set: [['title', path('input', 'title')]],
   })
 })

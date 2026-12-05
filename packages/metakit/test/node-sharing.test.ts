@@ -10,6 +10,7 @@ import { Option, Result, Schema } from 'effect'
 import { Arr, Bool, Expr, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { wrap } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import { describe, expect, it } from 'vitest'
 import { afterWrites } from '../src/abstract/afterWrites.js'
@@ -121,8 +122,9 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
   })
 
   it('Machine.each moves a shared guard as one graph', () => {
-    const List = Schema.Struct({ items: Schema.Array(Child) })
-    const each = Machine.each(Path.forSchema(List).items, item => item.id, child).transitions.Bump
+    const Items = Arr.keyed(Child, item => item.id)
+    const List = Schema.Struct({ items: Items })
+    const each = Machine.each(Path.forSchema(List).items, child).transitions.Bump
     const guard = each.when.node
     if (!Node.$is('Rows')(guard) || Option.isNone(guard.where)) {
       throw new Error('a flat child is lifted as a fold over the list')
@@ -130,8 +132,16 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
     const element = guard.where.value
     if (!Node.$is('If')(element)) throw new Error('the element guard is a choice')
     expect(distinct(element.then)).toBe(distinct(Bump.when.node))
-    expect(Transition.run(each, { items: [{ id: 'a', n: 41 }] }, { id: 'a', by: 1 })).toEqual(
-      Result.succeed({ items: [{ id: 'a', n: 42 }] }),
+    const run = Transition.run(
+      each,
+      { items: Keyed.make(Items, [{ id: 'a', n: 41 }]) },
+      {
+        id: 'a',
+        by: 1,
+      },
+    )
+    expect(Result.map(run, ({ items }) => Keyed.toArray(items))).toEqual(
+      Result.succeed([{ id: 'a', n: 42 }]),
     )
   })
 
@@ -210,7 +220,8 @@ describe('a memo never carries an answer across scopes (#703)', () => {
   })
 
   it('one child lifted by Machine.each over two lists reads each its own element', () => {
-    const Both = Schema.Struct({ left: Schema.Array(Child), right: Schema.Array(Child) })
+    const Items = Arr.keyed(Child, item => item.id)
+    const Both = Schema.Struct({ left: Items, right: Items })
     const $ = Path.forSchema(Both)
     // A child whose guard and write both read its state, which each lift binds to its own element.
     const Grow = Transition.make({
@@ -220,14 +231,19 @@ describe('a memo never carries an answer across scopes (#703)', () => {
       apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
     })
     const plain = Machine.make({ state: Child, transitions: { Grow } })
-    const left = Machine.each($.left, item => item.id, plain).transitions.Grow
-    const right = Machine.each($.right, item => item.id, plain).transitions.Grow
-    const state = { left: [{ id: 'a', n: 1 }], right: [{ id: 'a', n: 10 }] }
-    expect(Transition.run(left, state, { id: 'a', by: 1 })).toEqual(
-      Result.succeed({ left: [{ id: 'a', n: 2 }], right: [{ id: 'a', n: 10 }] }),
+    const left = Machine.each($.left, plain).transitions.Grow
+    const right = Machine.each($.right, plain).transitions.Grow
+    const state = {
+      left: Keyed.make(Items, [{ id: 'a', n: 1 }]),
+      right: Keyed.make(Items, [{ id: 'a', n: 10 }]),
+    }
+    const rows = (run: Result.Result<typeof state, unknown>) =>
+      Result.map(run, both => [Keyed.toArray(both.left), Keyed.toArray(both.right)])
+    expect(rows(Transition.run(left, state, { id: 'a', by: 1 }))).toEqual(
+      Result.succeed([[{ id: 'a', n: 2 }], [{ id: 'a', n: 10 }]]),
     )
-    expect(Transition.run(right, state, { id: 'a', by: 1 })).toEqual(
-      Result.succeed({ left: [{ id: 'a', n: 1 }], right: [{ id: 'a', n: 11 }] }),
+    expect(rows(Transition.run(right, state, { id: 'a', by: 1 }))).toEqual(
+      Result.succeed([[{ id: 'a', n: 1 }], [{ id: 'a', n: 11 }]]),
     )
   })
 })

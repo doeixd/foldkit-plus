@@ -15,12 +15,12 @@ export default [
     tests,
   },
   {
-    name: 'each addresses an element by === instead of Eq.is',
+    name: 'each finds the emitted row by the key as given, not as Eq.is reads it',
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '): unknown => evaluate(matchesKey, { ...outer, [binder.slot]: item })',
-        replace: '): unknown => (item as Record<string, unknown>)[key] === outer.input[key]',
+        find: 'Option.flatMap(current.keyOf(outer.input[key]), found => current.get(found))',
+        replace: 'current.get(outer.input[key])',
       },
     ],
     tests,
@@ -36,7 +36,9 @@ export default [
     cond: toElement(transition.when.node),`,
       },
     ],
-    tests,
+    // \`any\` holds where one row passes, whatever another refuses, so the guard asked of
+    // every row shows in the rows a step reads, which the agreement test counts.
+    tests: [...tests, 'packages/metakit/test/each-agreement.test.ts'],
   },
   {
     name: 'an opaque write gives null for a key its body deleted',

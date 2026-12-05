@@ -27,7 +27,8 @@
  */
 import { Effect, Exit, Layer, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Node, Num, Ord, Path } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Node, Num, Ord, Path } from '../src/index.js'
+import * as Keyed from '../src/keyed.js'
 import * as Conformance from '../src/conformance.js'
 import * as Fn from '../src/fn.js'
 import * as Interpreter from '../src/interpreter.js'
@@ -834,7 +835,9 @@ const SetUnderForeign = Transition.make({
 type ChildStep = typeof BumpForeign
 
 const Outer = Schema.Struct({ child: Counter })
-const OuterList = Schema.Struct({ items: Schema.Array(Counter) })
+const Counters = Arr.keyed(Counter, each => each.id)
+const OuterList = Schema.Struct({ items: Counters })
+const counters = (n: number) => ({ items: Keyed.make(Counters, [{ id: 'a', n }]) })
 
 /** How one lift runs a child step on a child holding `n`, given `by`. */
 interface Lift {
@@ -857,8 +860,7 @@ const once = (tr: ChildStep) => Machine.make({ state: Counter, transitions: { tr
 const liftedAt = (tr: ChildStep) => Transition.lift(Path.from(Outer).child, tr)
 const machineLiftedAt = (tr: ChildStep) =>
   Machine.lift(Path.from(Outer).child, once(tr)).transitions.tr
-const eachAt = (tr: ChildStep) =>
-  Machine.each(Path.from(OuterList).items, each => each.id, once(tr)).transitions.tr
+const eachAt = (tr: ChildStep) => Machine.each(Path.from(OuterList).items, once(tr)).transitions.tr
 
 const outerLift = (
   name: string,
@@ -882,31 +884,22 @@ const lifts: ReadonlyArray<Lift> = [
     name: 'Machine.each',
     step: (tr, n, by, options) =>
       Result.map(
-        Transition.step(
-          eachAt(tr),
-          { items: [{ id: 'a', n }] },
-          { by, id: 'a' },
-          undefined,
-          options,
-        ),
-        ({ state }) => state.items[0]!.n,
+        Transition.step(eachAt(tr), counters(n), { by, id: 'a' }, undefined, options),
+        ({ state }) => Keyed.toArray(state.items)[0]!.n,
       ),
     sandboxStep: (tr, allowed) =>
-      sandboxed(
-        allowed,
-        honest,
-        Interpreter.step(eachAt(tr), { items: [{ id: 'a', n: 5 }] }, { by: 5, id: 'a' }),
-      ),
+      sandboxed(allowed, honest, Interpreter.step(eachAt(tr), counters(5), { by: 5, id: 'a' })),
     prove: tr => Effect.runPromise(Prove.transition(OuterList, eachAt(tr))),
   },
 ]
 
 /**
- * A child writing a nested field, which `Machine.each` runs through its
- * opaque step rather than a `rows` patch: its guard and write call `add`.
+ * A child writing a nested field, which `Machine.each` patches with the field
+ * of the child's own step on the row: its guard and write call `add`.
  */
 const Tally = Schema.Struct({ id: Schema.String, meta: Schema.Struct({ hits: Flags }) })
-const Tallies = Schema.Struct({ items: Schema.Array(Tally) })
+const TallyList = Arr.keyed(Tally, each => each.id)
+const Tallies = Schema.Struct({ items: TallyList })
 const Hit = Transition.make({
   state: Tally,
   input: ByInput,
@@ -915,10 +908,9 @@ const Hit = Transition.make({
 })
 const hit = Machine.each(
   Path.from(Tallies).items,
-  each => each.id,
   Machine.make({ state: Tally, transitions: { Hit } }),
 ).transitions.Hit
-const tallies = { items: [{ id: 'a', meta: { hits: 5 } }] }
+const tallies = { items: Keyed.make(TallyList, [{ id: 'a', meta: { hits: 5 } }]) }
 
 describe('composition table: Machine.lift, Machine.each, Transition.lift', () => {
   it.each(lifts)('$name keeps precondition', ({ step }) => {
@@ -947,8 +939,8 @@ describe('composition table: Machine.lift, Machine.each, Transition.lift', () =>
     expect(eachAt(BumpPlain).ensures).toEqual(Option.none())
     expect(
       Result.map(
-        Transition.step(eachAt(BumpPlain), { items: [{ id: 'a', n: 5 }] }, { by: 5, id: 'a' }),
-        ({ state }) => state.items[0]!.n,
+        Transition.step(eachAt(BumpPlain), counters(5), { by: 5, id: 'a' }),
+        ({ state }) => Keyed.toArray(state.items)[0]!.n,
       ),
     ).toEqual(Result.succeed(10))
   })
@@ -957,7 +949,7 @@ describe('composition table: Machine.lift, Machine.each, Transition.lift', () =>
     const step = (options?: Expr.ReaderOptions) =>
       Result.map(
         Transition.step(hit, tallies, { by: 5, id: 'a' }, undefined, options),
-        ({ state }) => state.items[0]!.meta.hits,
+        ({ state }) => Keyed.toArray(state.items)[0]!.meta.hits,
       )
     expect(step({ foreign: honest })).toEqual(Result.succeed(10))
     expect(Result.isFailure(step())).toBe(true)

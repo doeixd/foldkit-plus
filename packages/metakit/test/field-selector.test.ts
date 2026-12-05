@@ -1,12 +1,13 @@
 /**
  * A field selector names a key by the field it returns: list writes find
- * elements by it, `Machine.each` adds it to its input, a relation stores its
+ * elements by it, `Machine.each` adds the one `Arr.keyed` declares to its input, a relation stores its
  * name for `/sql`, and `Sql.toUpdate` writes it as the key column. Anything
  * but one field of the element it is handed throws where it is declared.
  */
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Path, Transition } from '@doeixd/metakit'
+import { Arr, Path, Transition } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
@@ -65,25 +66,29 @@ describe('a list write keyed by a selected field', () => {
     expect(() => Transition.remove(state.lines, input.sku, { key: l => l.sku.length })).toThrow(
       message,
     )
+    const otherRoot = () =>
+      // @ts-expect-error a path of another root, one segment long like a field
+      Transition.remove(state.lines, input.sku, { key: () => Path.from(Order).lines })
+    expect(otherRoot).toThrow(message)
   })
 })
 
 describe('Machine.each', () => {
-  it('names the input field the selector returns and finds the element by it', () => {
+  it('names the input field the list declares by its selector and finds the element by it', () => {
     const Bump = Transition.make({
       state: Line,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.qty, 7)],
     })
+    const Lines = Arr.keyed(Line, line => line.sku)
     const each = Machine.each(
-      Path.from(Order).lines,
-      line => line.sku,
+      Path.from(Schema.Struct({ lines: Lines })).lines,
       Machine.make({ state: Line, transitions: { Bump } }),
     )
     const stepped = Result.getOrThrow(
-      Transition.step(each.transitions.Bump, { lines }, { sku: 'a' }),
+      Transition.step(each.transitions.Bump, { lines: Keyed.make(Lines, lines) }, { sku: 'a' }),
     )
-    expect(stepped.state.lines).toEqual([
+    expect(Keyed.toArray(stepped.state.lines)).toEqual([
       { sku: 'a', qty: 7 },
       { sku: 'b', qty: 2 },
     ])

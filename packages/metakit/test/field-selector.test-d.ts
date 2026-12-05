@@ -1,12 +1,14 @@
 /**
  * A field selector (`each => each.sku`) names the key of a list write, of
- * `Machine.each`, of a relation and of `Sql.toUpdate`: its value type and the
- * name `Machine.each` adds to its input are read from what it returns, and a
+ * `Arr.keyed` (which `Machine.each` reads), of a relation and of
+ * `Sql.toUpdate`: its value type and the name `Machine.each` adds to its
+ * input are read from what it returns, and a
  * misspelt or nested field is an error on its line (row 57).
  */
 import { Schema } from 'effect'
 import { expectTypeOf } from 'vitest'
-import { Path, Transition } from '@doeixd/metakit'
+import { Arr, Path, Transition } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
@@ -43,8 +45,11 @@ const Rename = Transition.make({
   apply: ({ state, input }) => [Transition.set(state.qty, input.qty)],
 })
 const LineMachine = Machine.make({ state: Line, transitions: { Rename } })
-const each = Machine.each(Path.from(Order).lines, line => line.sku, LineMachine)
-const order = { lines: [], total: 0 }
+// `Machine.each` reads the key the list declares with its selector.
+const Lines = Arr.keyed(Line, line => line.sku)
+const KeyedOrder = Schema.Struct({ lines: Lines, total: Schema.Int })
+const each = Machine.each(Path.from(KeyedOrder).lines, LineMachine)
+const order = { lines: Keyed.empty(Lines), total: 0 }
 // The input gains `sku`, of the selected field's type.
 Transition.step(each.transitions.Rename, order, { qty: 1, sku: 'a' })
 // @ts-expect-error the sku is text
@@ -53,9 +58,9 @@ Transition.step(each.transitions.Rename, order, { qty: 1, sku: 1 })
 Transition.step(each.transitions.Rename, order, { qty: 1 })
 expectTypeOf(each.transitions.Rename.name).toEqualTypeOf<'Rename'>()
 // @ts-expect-error `skuu` is no field of a line
-Machine.each(Path.from(Order).lines, line => line.skuu, LineMachine)
+Arr.keyed(Line, line => line.skuu)
 // @ts-expect-error a field under a field is not a key
-Machine.each(Path.from(Order).lines, line => line.address.zip, LineMachine)
+Arr.keyed(Line, line => line.address.zip)
 
 const Author = Schema.Struct({ id: Schema.String, tenant: Schema.String })
 const Post = Schema.Struct({ id: Schema.String, authorId: Schema.String, tenant: Schema.String })

@@ -4,6 +4,7 @@ import * as Artifact from '../src/artifact.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Expr from '../src/expr.js'
 import * as Machine from '../src/machine.js'
+import * as Arr from '../src/ops/arr.js'
 import * as Num from '../src/ops/num.js'
 import * as Path from '../src/path.js'
 import * as Prove from '../src/prove.js'
@@ -15,7 +16,7 @@ const Balance = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 })
 const Amount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))
 const Child = Schema.Struct({ id: Schema.String, balance: Balance })
 const Outer = Schema.Struct({ child: Child, other: Schema.Int })
-const OuterList = Schema.Struct({ items: Schema.Array(Child) })
+const OuterList = Schema.Struct({ items: Arr.keyed(Child, each => each.id) })
 
 const Deposit = Transition.make({
   state: Child,
@@ -64,7 +65,7 @@ describe('K15: Transition.lift carries ensures and Transition.ensures is always 
     expect(opaqueTr.ensures).toEqual(Option.none())
 
     const childMachine = Machine.make({ state: Child, transitions: { DepositNoEnsures } })
-    const eachLifted = Machine.each(Path.from(OuterList).items, each => each.id, childMachine)
+    const eachLifted = Machine.each(Path.from(OuterList).items, childMachine)
     expect(eachLifted.transitions.DepositNoEnsures.ensures).toEqual(Option.none())
   })
 

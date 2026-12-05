@@ -7,7 +7,7 @@
  * list's elements by `Machine.each`. Each arm names the shapes it was drawn
  * with, so the sweep can count what it exercised.
  */
-import { Bool, Eq, Expr, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
 import type { NoSupplied, PathAccessor } from '@doeixd/metakit'
 import { checkOperation } from '@doeixd/metakit/conformance'
 import * as Machine from '@doeixd/metakit/machine'
@@ -101,6 +101,8 @@ const schemasOf = (v: Schema.Codec<number>, w: Schema.Codec<string>, num: Schema
     // A set of both kinds: an include of `1` and of `'1'` refuses whichever meets the other kind.
     mixed: Schema.Array(Schema.Union([Schema.Int, Schema.String])),
     rows: Schema.Array(Row),
+    // The rows `Machine.each` places a machine over: a list keyed by `id`, held as a `Keyed`.
+    cells: Arr.keyed(Row, each => each.id),
   })
   return { Row, State }
 }
@@ -589,8 +591,7 @@ export const generateListMachines = (seed: number, count: number): ReadonlyArray
       random.random() < 0.4
         ? Object.entries(
             Machine.each(
-              Path.from(State).rows,
-              each => each.id,
+              Path.from(State).cells,
               Machine.make({
                 state: Row,
                 transitions: Object.fromEntries(

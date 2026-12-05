@@ -148,9 +148,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '                        evaluate,\n                        transition,',
-        replace:
-          '                        (node, env) => evalNode(node, env),\n                        transition,',
+        find: 'const next = stepWith(evaluate, transition,',
+        replace: 'const next = stepWith((node, env) => evalNode(node, env), transition,',
       },
       {
         file: '../src/machineEach.ts',

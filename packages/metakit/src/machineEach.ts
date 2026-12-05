@@ -1,9 +1,11 @@
 /**
- * `Machine.each`: a child Machine's transitions lifted over the elements of a keyed list.
+ * `Machine.each`: a child Machine's transitions lifted over the rows of a list
+ * declared with `Arr.keyed`, each step addressing one row by its key.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
+import { Absent } from './absent.js'
 import type * as Expr from './expr.js'
-import { fieldOf } from './fieldSelector.js'
+import type { KeyedArray } from './keyedList.js'
 import {
   armOf,
   type InputOf,
@@ -14,6 +16,7 @@ import {
 } from './machineTypes.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
+import { declaredKeyOfAst, declaredKeyOfNode } from './ops/arrKeyed.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import { anyFold, patchFold } from './ops/folds.js'
@@ -41,6 +44,11 @@ export interface EachLifted<
     > & { readonly name: K }
   }
 }
+
+/** What a list with no declared key is told where `Machine.each` is called: the brand names the fix. */
+type KeyedList<K> = [K] extends [never]
+  ? { readonly 'Machine.each places a machine over a list declared with Arr.keyed': never }
+  : unknown
 
 /**
  * A child's node read on one element of the list at `listSegments`: a read
@@ -121,18 +129,6 @@ const stateToEach = (
   return visit
 }
 
-const hasRows = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: () => false,
-    Path: () => false,
-    Opaque: () => false,
-    Rows: () => true,
-    Call: ({ args }) => args.some(hasRows),
-    If: ({ cond, then, otherwise }) => hasRows(cond) || hasRows(then) || hasRows(otherwise),
-    Match: ({ on, cases, otherwise }) =>
-      hasRows(on) || cases.some(([, b]) => hasRows(b)) || Option.exists(otherwise, hasRows),
-  })
-
 const keyPropertyOf = (
   ast: SchemaAST.AST,
   key: string,
@@ -156,6 +152,7 @@ const isServiceFreeScalar = (ast: SchemaAST.AST): boolean => {
     SchemaAST.isString(unwrapped) ||
     SchemaAST.isNumber(unwrapped) ||
     SchemaAST.isBigInt(unwrapped) ||
+    SchemaAST.isBoolean(unwrapped) ||
     SchemaAST.isLiteral(unwrapped) ||
     SchemaAST.isEnum(unwrapped) ||
     SchemaAST.isTemplateLiteral(unwrapped)
@@ -216,6 +213,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   list: Path.Path<Outer, ReadonlyArray<Child>>,
   key: K,
   keyAst: SchemaAST.AST,
+  rowAst: SchemaAST.AST,
   transition: Transition.Transition<Child, unknown, unknown, unknown>,
   tag: string,
 ): Transition.Transition<Outer, unknown, unknown, unknown> => {
@@ -235,36 +233,18 @@ const liftEachTransition = <Outer, Child, K extends string>(
   )
 
   /**
-   * Whether `item` is addressed by the input's key: the same `Eq.is` the
-   * list-patch shape below evaluates, so lone surrogates compare as U+FFFD
-   * in both shapes and a key holding a NUL is refused in both. Each opaque
-   * term below reads through the `evaluate` of the reader running it.
+   * The row the input's key addresses, found through the keyed list's index:
+   * an emitted field reads it once `when` has held, so it is there and the
+   * child's guard holds on it (`when` has refused a key the index cannot
+   * hold: null, NaN, text holding a NUL).
    */
-  const matchElement = (
+  const addressed = (
     outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,
-    item: unknown,
-    evaluate: Node.Evaluate,
-  ): unknown => evaluate(matchesKey, { ...outer, [binder.slot]: item })
-
-  const findMatchedElement = (
-    outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,
-    evaluate: Node.Evaluate,
-  ): Option.Option<Child> | Node.Refusal => {
-    const current = Path.get(list, outer.state)
-    if (Option.isNone(current) || !Array.isArray(current.value)) return Option.none()
-    for (const item of current.value) {
-      const matched = matchElement(outer, item, evaluate)
-      if (Node.isRefusal(matched)) return matched
-      if (matched !== true) continue
-      const guard = evaluate(transition.when.node, {
-        state: item,
-        input: outer.input,
-        supplied: outer.supplied,
-      })
-      if (Node.isRefusal(guard)) return guard
-      if (guard === true) return Option.some(item)
-    }
-    return Option.none()
+  ): Option.Option<unknown> => {
+    const current = Option.getOrNull(Path.get(list, outer.state)) as unknown
+    return Path.isHeldList(current)
+      ? Option.flatMap(current.keyOf(outer.input[key]), found => current.get(found))
+      : Option.none()
   }
 
   const rewriteEmitNode = (node: Node.Node): Node.Node => {
@@ -276,9 +256,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
       reads: rewriteFootprintReads(nodeReads, list.segments, key),
       run: (env, _foreign, evaluate) => {
         const outer = env as Transition.TransitionEnv<Outer, Record<string, unknown>>
-        const matched = findMatchedElement(outer, evaluate)
-        if (Node.isRefusal(matched)) return matched
-        return Option.match(matched, {
+        return Option.match(addressed(outer), {
           onNone: () => null,
           onSome: item =>
             evaluate(node, { state: item, input: outer.input, supplied: outer.supplied }),
@@ -293,116 +271,90 @@ const liftEachTransition = <Outer, Child, K extends string>(
     when: Option.map(entry.when, rewriteEmitNode),
   }))
 
-  const nestedRowsOrPaths =
-    hasRows(transition.when.node) ||
-    transition.writes.some(w => w.target.length > 1 || hasRows(w.value.node))
-
-  // The child's guard is asked only of an addressed element: `and` would pass
-  // on a refusal of the guard on another element and refuse the whole step.
+  // The child's guard is asked only of the addressed row: `and` would pass on
+  // a refusal of the guard on another row and refuse the whole step. A held
+  // list reads the key this test pins and asks the guard of that row alone.
   const elementCond = Node.If({
     cond: matchesKey,
     then: toElement(transition.when.node),
     otherwise: Node.Lit({ value: false }),
   })
 
-  // The guard is opaque only where it holds rows of its own: an opaque read of
-  // the list has no Schema to tell its elements whole, so `can` and the
-  // residual leave it open even over a list known whole.
-  const when: Expr.Expr<
-    Transition.TransitionEnv<Outer, unknown, unknown>,
-    boolean | null
-  > = hasRows(transition.when.node)
-    ? wrap(
-        Node.Opaque({
-          name: `Machine.each.when(${Path.format(list.segments)})`,
-          reads: liftedReads,
-          run: (env, _foreign, evaluate) => {
-            const matched = findMatchedElement(
-              env as Transition.TransitionEnv<Outer, Record<string, unknown>>,
-              evaluate,
-            )
-            return Node.isRefusal(matched) ? matched : Option.isSome(matched)
-          },
-        }),
-      )
-    : wrap(rowsOver(anyFold, listNode, { where: elementCond, binder }))
+  const when: Expr.Expr<Transition.TransitionEnv<Outer, unknown, unknown>, boolean | null> = wrap(
+    rowsOver(anyFold, listNode, { where: elementCond, binder }),
+  )
 
+  /**
+   * The child stepped on the row `env` holds, once for the row's environment
+   * however many fields read it (a fold builds one environment per row): a
+   * field the child writes below its top (`state.meta.note`), or one holding
+   * a keyed list, is read off the row the child's own step gives, so every
+   * check of the child's write holds as it does in the child.
+   */
+  const stepped = new WeakMap<object, Readonly<Record<string, unknown>> | Node.Refusal>()
+  const stepRow = (
+    env: object,
+    evaluate: Node.Evaluate,
+  ): Readonly<Record<string, unknown>> | Node.Refusal => {
+    const already = stepped.get(env)
+    if (already !== undefined) return already
+    const { input, supplied } = env as Transition.TransitionEnv<Outer, unknown, unknown>
+    const row = Option.getOrNull(Node.held(env, binder)) as Child
+    const next = stepWith(evaluate, transition, row, input, supplied)
+    const result = Result.isFailure(next)
+      ? // Expression readers propagate a Node.Refusal. The step recovers its child failure.
+        Object.assign(
+          new Node.Refusal({ reason: 'failed', at: 'Machine.each', detail: next.failure.reason }),
+          { cause: next.failure },
+        )
+      : (next.success.state as Readonly<Record<string, unknown>>)
+    stepped.set(env, result)
+    return result
+  }
+
+  /** What the patch sets of field `field`: its new value as the child's step left it, or `Absent` where the step deleted it. */
+  const steppedField = (field: string): Node.Node =>
+    Node.Opaque({
+      name: `Machine.each(${Path.format(list.segments)}).${field}`,
+      reads: liftedReads,
+      run: (env, _foreign, evaluate) => {
+        const row = stepRow(env as object, evaluate)
+        if (Node.isRefusal(row)) return row
+        return Object.hasOwn(row, field) ? Path.readable(row[field]) : Absent
+      },
+    })
+
+  // One field per top segment the child writes: a single write of the field
+  // itself is read on the row as the child writes it; one below it, a second
+  // write of it, or one to a keyed list (which the child's step rebuilds as
+  // that list) is the field of the child's stepped row.
+  const fields = new Map<string, Node.Node>()
+  for (const write of transition.writes) {
+    const field = write.target[0]!
+    const own =
+      write.target.length === 1 &&
+      !fields.has(field) &&
+      !Option.exists(keyPropertyOf(rowAst, field), property =>
+        Option.isSome(declaredKeyOfAst(property.type)),
+      )
+    fields.set(field, own ? toElement(write.value.node) : steppedField(field))
+  }
+
+  // A patch at the input's key, as `Transition.patch` writes one: a held list
+  // replaces the row at that key, and `Machine.stepObserved` reports the
+  // fields of that row the step changed. `when` has asked the child's guard.
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
-    transition.writes.length === 0
+    fields.size === 0
       ? []
-      : !nestedRowsOrPaths
-        ? (() => {
-            const fields = transition.writes.map(
-              w => [w.target[0]!, toElement(w.value.node)] as const,
-            )
-            return [
-              {
-                _tag: 'WriteEquation' as const,
-                target: list.segments,
-                value: wrap(
-                  rowsOver(patchFold, listNode, { where: elementCond, set: fields, binder }),
-                ),
-              },
-            ]
-          })()
-        : [
-            {
-              _tag: 'WriteEquation' as const,
-              target: list.segments,
-              value: wrap(
-                Node.Opaque({
-                  name: `Machine.each(${Path.format(list.segments)})`,
-                  reads: liftedReads,
-                  run: (env, _foreign, evaluate) => {
-                    const outer = env as Transition.TransitionEnv<Outer, Record<string, unknown>>
-                    const current = Path.get(list, outer.state)
-                    if (Option.isNone(current) || !Array.isArray(current.value)) return null
-                    let changed = false
-                    const next: Array<unknown> = []
-                    for (const item of current.value) {
-                      const matched = matchElement(outer, item, evaluate)
-                      if (Node.isRefusal(matched)) return matched
-                      if (matched !== true) {
-                        next.push(item)
-                        continue
-                      }
-                      const guard = evaluate(transition.when.node, {
-                        state: item,
-                        input: outer.input,
-                        supplied: outer.supplied,
-                      })
-                      if (Node.isRefusal(guard)) return guard
-                      if (guard !== true) {
-                        next.push(item)
-                        continue
-                      }
-                      const stepped = stepWith(
-                        evaluate,
-                        transition,
-                        item,
-                        outer.input,
-                        outer.supplied,
-                      )
-                      if (Result.isFailure(stepped)) {
-                        // Expression readers propagate a Node.Refusal. The step recovers its child failure.
-                        return Object.assign(
-                          new Node.Refusal({
-                            reason: 'failed',
-                            at: 'Machine.each',
-                            detail: stepped.failure.reason,
-                          }),
-                          { cause: stepped.failure },
-                        )
-                      }
-                      if (stepped.success.state !== item) changed = true
-                      next.push(stepped.success.state)
-                    }
-                    return changed ? next : current.value
-                  },
-                }),
-              ),
-            },
-          ]
+      : [
+          {
+            _tag: 'WriteEquation' as const,
+            target: list.segments,
+            value: wrap(
+              rowsOver(patchFold, listNode, { where: matchesKey, set: [...fields], binder }),
+            ),
+          },
+        ]
 
   return assemble<Outer, unknown, unknown, unknown>({
     stateSchema: Option.none(),
@@ -416,35 +368,42 @@ const liftEachTransition = <Outer, Child, K extends string>(
 }
 
 /**
- * Lift every transition of a child `machine` over a keyed list `list`: with
- * `each => each.sku`, each transition's input gains `{ sku: Child['sku'] }`,
- * targeting the element(s) whose `sku` field equals that input value by
- * `Eq.is`, and keeping every check of the child's input. Refuses at
- * definition time if the selector returns anything but one field of the
- * element, if a child transition's input is not a plain `Schema.Struct`, or
- * if a child transition has `ensures`: a postcondition is not lifted over the
- * element yet, and is not dropped.
+ * Lift every transition of a child `machine` over the rows of `list`, a list
+ * declared with `Arr.keyed(Row, each => each.sku)`: each transition's input
+ * gains `{ sku: Row['sku'] }`, and a step changes the row whose key is that
+ * value, where the child's guard holds on it. A held list finds the row
+ * through its index, so a step costs the child's step and the lookup, and
+ * writes as `Transition.patch(list, input.sku, …)` would. Refuses at
+ * definition time a list with no declared key, a key that is not a plain
+ * scalar, a child transition whose input is not a plain `Schema.Struct`, and
+ * one with `ensures`: a postcondition is not lifted over the row yet, and is
+ * not dropped.
  */
 export const each = <
   Outer,
   Child,
-  K extends keyof Child & string,
   Transitions extends Readonly<Record<string, unknown>>,
+  K extends keyof Child & string = never,
 >(
-  list: Path.Path<Outer, ReadonlyArray<Child>>,
-  select: Path.Selector<NoInfer<Child>, K>,
+  list: Path.Path<Outer, KeyedArray<Child, K>> & KeyedList<K>,
   child: Machine<Child, Transitions>,
 ): EachLifted<Outer, K, Child[K], Transitions> => {
-  const key = fieldOf(Option.some(child.stateSchema.ast), select, 'Machine.each') as K
+  const key = Option.getOrThrowWith(
+    declaredKeyOfNode(list.node),
+    () =>
+      new Error(
+        `[metakit] Machine.each: the list "${Path.format(list.segments)}" declares no key; declare it with Arr.keyed(Row, each => each.id), so a step finds its row by the key.`,
+      ),
+  ) as K
   const keyProp = keyPropertyOf(child.stateSchema.ast, key)
   if (Option.isNone(keyProp)) {
     throw new Error(
-      `[metakit] Machine.each: the element of "${Path.format(list.segments)}" has no key field "${key}"; give the field each element is identified by.`,
+      `[metakit] Machine.each: the child's state has no field "${key}", the key "${Path.format(list.segments)}" declares; place a machine whose state is the list's row.`,
     )
   }
   if (!isServiceFreeScalar(keyProp.value.type)) {
     throw new Error(
-      `[metakit] Machine.each: the key field "${key}" of "${Path.format(list.segments)}" must be a plain string, number, bigint, literal, enum or template literal Schema, or a union of those, with no transformation, because the lifted input decodes it and a transformation could need a service; key the list by a plain string or number field.`,
+      `[metakit] Machine.each: the key field "${key}" of "${Path.format(list.segments)}" must be a plain string, number, bigint, boolean, literal, enum or template literal Schema, or a union of those, with no transformation, because the lifted input decodes it and a transformation could need a service; key the list by a plain string or number field.`,
     )
   }
   for (const [tag, transition] of Object.entries(child.transitions)) {
@@ -465,6 +424,7 @@ export const each = <
             list,
             key,
             keyProp.value.type,
+            child.stateSchema.ast,
             transition as Transition.Transition<Child, unknown, unknown, unknown>,
             tag,
           ),

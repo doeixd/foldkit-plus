@@ -4,7 +4,6 @@
  */
 const selector = '../src/fieldSelector.ts'
 const tests = ['packages/metakit/test/field-selector.test.ts']
-const each = ['packages/metakit/test/eachMove.test.ts']
 
 const mutation = (
   name: string,
@@ -20,7 +19,6 @@ export default [
     selector,
     ' && part.node.bound === binder',
     '',
-    each,
   ),
   mutation('a field under a field passes', selector, 'part.segments.length === 1 &&', ''),
   mutation('an empty tuple passes', selector, 'parts.length === 0 || ', ''),
@@ -44,10 +42,10 @@ export default [
     'if (false) {',
   ),
   mutation(
-    'Machine.each keys by id whatever it selects',
+    'Machine.each keys by id whatever the list declares',
     '../src/machineEach.ts',
-    "const key = fieldOf(Option.some(child.stateSchema.ast), select, 'Machine.each') as K",
-    "const key = 'id' as K",
+    '    declaredKeyOfNode(list.node),',
+    "    Option.some('id'),",
   ),
   mutation(
     'Sql.toUpdate writes the key column as id',

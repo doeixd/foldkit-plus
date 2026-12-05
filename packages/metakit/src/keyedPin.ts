@@ -9,9 +9,10 @@ import * as Node from './node.js'
 import { cannotRefuse } from './ops/kind.js'
 
 /**
- * A test that pins a list's key: `is(each.k, v)`, or a conjunction holding
+ * A test that pins a list's key: `is(each.k, v)`, a conjunction holding
  * one whose other conjuncts cannot refuse (`Kind.cannotRefuse`: one that may
- * would refuse the scan on another row, where `false and x` is refused), where
+ * would refuse the scan on another row, where `false and x` is refused), or
+ * `if(pin, x, false)`, which asks `x` of no other row (`Machine.each`'s guard), where
  * `v` reads no row (`Node.unbound`). On a list whose keys are unique only the
  * row whose key is `v` can pass it, whatever the list is held as. `negated`
  * where the test is that pin's negation (`not(is(each.k, v))`, or
@@ -43,6 +44,11 @@ const pinned = (test: Node.Node, binder: Node.Binder): Omit<Pin, 'negated'> | un
       return { field: flipped, value: left }
     return undefined
   }
+  // `if pin then x else false` asks `x` of the pinned row alone, so `x` may refuse.
+  if (Node.$is('If')(test))
+    return Node.$is('Lit')(test.otherwise) && test.otherwise.value === false
+      ? pinned(test.cond, binder)
+      : undefined
   const conjuncts = callOf(test, 'bool.and')
   if (conjuncts === undefined) return undefined
   for (const conjunct of conjuncts) {
