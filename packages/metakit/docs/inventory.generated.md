@@ -859,6 +859,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `implement` | const |
 | `implementations` | const |
 | `implementationsMeta` | const |
+| `validate` | const |
 
 ## `@doeixd/metakit/operation/sql`
 
@@ -957,6 +958,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `root` | const |
 | `sameSegment` | const |
 | `set` | const |
+| `underOption` | const |
 
 ## `@doeixd/metakit/policy`
 
