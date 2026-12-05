@@ -582,6 +582,7 @@ const loaded = Result.getOrThrow(load(definition, [isOp, addOp]))
 console.log(step(loaded, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
       'absent',
+      'artifactOpRef',
       'interpreterLoad',
       'nodeKey',
       'nodeOps',
