@@ -306,7 +306,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `UnionVariant` | interface | derived abstraction: tagged variants read off a Schema |
 | `ValueOfInput` | type | formation rule: apply |
 | `absenceOf` | const | derived abstraction: absence read off a Schema |
-| `amongOp` | const | formation rule: apply |
 | `applyForeign` | const | boundary: a custom operation's implementation |
 | `attestClaims` | const | boundary: evidence |
 | `call` | const | formation rule: apply |
@@ -316,20 +315,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `declaresNoNul` | const | derived abstraction: facts read off a Schema |
 | `discriminantOf` | const | derived abstraction: tagged variants read off a Schema |
 | `discriminantOfSchema` | const | derived abstraction: tagged variants read off a Schema |
-| `equalsOp` | const | formation rule: apply |
 | `evalNode` | const | boundary: reader |
 | `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
-| `gtOp` | const | formation rule: apply |
-| `gteOp` | const | formation rule: apply |
 | `heldFormOf` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
 | `isExpr` | const | formation rule: the judgement |
-| `isNullOp` | const | formation rule: apply |
 | `judgeNode` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
-| `ltOp` | const | formation rule: apply |
-| `lteOp` | const | formation rule: apply |
 | `matchArm` | const | boundary: reader |
 | `normalizeRead` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
@@ -1014,14 +1007,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Merged` | type |
 | `WithFields` | type |
 | `get` | const |
+| `getOp` | const |
 | `make` | const |
+| `makeOp` | const |
 | `memberOfRecord` | const |
 | `merge` | const |
 | `omit` | const |
 | `pick` | const |
-| `recGetOp` | const |
 | `recordFields` | const |
-| `recordOp` | const |
 | `schemaOf` | const |
 | `with` | const |
 
