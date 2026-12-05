@@ -369,6 +369,11 @@ const ceilings: Record<string, number> = {
   './sets': 17100,
   // 3,339 on 2026-12-05, plus 3%: the index of definitions without the plugin (W12 item 41 f).
   './loadables': 3500,
+  // 25,135 on 2026-12-05, plus 3%: lowering and, in the process, the step it lowers (W12 item 13).
+  // A page built with `loadables()` imports `./lowered` in its place.
+  './compile': 25900,
+  // 4,052 on 2026-12-05, plus 3%: every runtime function a lowered step may call (W12 item 13).
+  './lowered': 4200,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -510,8 +515,94 @@ export const Add = Transition.make({
 })
 `
 
+/**
+ * W12 item 13 and gate G28: item 41 (g)'s counter and cart, and the `step` use's `Add`, in a
+ * definitions module each, as `Compile` lowers them and as `Interpreter.load` loads them.
+ * `loadables()` writes each export's page module, saved as `<file>` for the uses to import.
+ */
+const g28Definitions = `import { Schema } from 'effect'
+import * as Compile from '@doeixd/metakit/compile'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
+const Counter = Schema.Struct({ count: Schema.Int })
+const increment = Transition.make({
+  state: Counter,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+})
+export const IncrementLoaded = increment
+export const IncrementLowered = Compile.transition(increment)
+const Item = Schema.Struct({
+  id: Schema.String,
+  sku: Schema.String,
+  qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })),
+})
+const Cart = Schema.Struct({
+  items: Schema.Array(Item),
+  checkout: Schema.Struct({ step: Schema.Literals(['idle', 'paying']) }),
+})
+export const AddItemLowered = Compile.transition(
+  Transition.make({
+    state: Cart,
+    input: Item,
+    when: ({ state }) => Eq.is(state.checkout.step, 'idle'),
+    apply: ({ state, input }) => [Transition.insert(state.items, input)],
+  }),
+)
+export const AddLowered = Compile.transition(
+  Transition.make({
+    state: Schema.Struct({ count: Schema.Int, last: Schema.Int, status: Schema.String }),
+    input: Schema.Struct({ by: Schema.Int }),
+    when: ({ state }) => Eq.is(state.status, 'open'),
+    apply: ({ state, input }) => [
+      Transition.set(state.count, Num.add(state.count, input.by)),
+      Transition.set(state.last, input.by),
+    ],
+  }),
+)
+`
+
+/** What `loadables()` writes for each of `exports` of `source`, saved as `<export>.mjs`. */
+const writeFromPlugin = async (name: string, source: string, exports: ReadonlyArray<string>) => {
+  const file = join(root, `${name}.loadable.mjs`)
+  writeFileSync(file, source)
+  const plugin: typeof import('../../packages/metakit/src/vite.js') = await import(
+    pathToFileURL(join(dirname(index), 'vite.js')).href
+  )
+  const server = await createServer({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    appType: 'custom',
+    plugins: [plugin.loadables()],
+    resolve: { alias: subpathAliases() },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+  })
+  try {
+    const container = server.environments.client.pluginContainer
+    const reexports = String(await container.load(file.replaceAll('\\', '/')))
+    for (const exported of exports) {
+      const specifier = new RegExp(`export \\{ default as ${exported} \\} from "([^"]+)"`).exec(
+        reexports,
+      )?.[1]
+      const resolved = specifier === undefined ? null : await container.resolveId(specifier)
+      if (resolved === null) throw new Error(`loadables() wrote no module for ${exported}`)
+      writeFileSync(join(root, `${exported}.mjs`), String(await container.load(resolved.id)))
+    }
+  } finally {
+    await server.close()
+  }
+}
+
 /** What `loadables()` writes for `Add` of `counterDefinitions`, saved where the `load` use imports it. */
 const writeLoaded = async () => {
+  await writeFromPlugin('g28', g28Definitions, [
+    'IncrementLoaded',
+    'IncrementLowered',
+    'AddItemLowered',
+    'AddLowered',
+  ])
   const file = join(root, 'counter.loadable.mjs')
   writeFileSync(file, counterDefinitions)
   const plugin: typeof import('../../packages/metakit/src/vite.js') = await import(
@@ -807,6 +898,61 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 33,072 / 43,846 later that day, written by `loadables()` where it was written by hand.
     ceilings: { rolldown: 33_210, esbuild: 44_130 },
   },
+  // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
+  // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
+  counterLoaded: {
+    source: `import Increment from './IncrementLoaded.mjs'
+import { step } from '@doeixd/metakit/transition'
+console.log(step(Increment, { count: 0 }, {}))`,
+    modules: [
+      'absent',
+      'artifactOpRef',
+      'interpreterLoad',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eval',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/nonFinite',
+      'path',
+      'pathStore',
+      'plain',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionStep',
+      'valueCheck',
+    ],
+    // 31,515 / 42,298 on 2026-12-05 (Brotli 10,291 / 13,867), plus 2%.
+    ceilings: { rolldown: 32_150, esbuild: 43_150 },
+  },
+  // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
+  // holds the printed step and the runtime functions it calls, and no Effect.
+  counterLowered: {
+    source: `import Increment from './IncrementLowered.mjs'
+console.log(Increment({ count: 0 }, {}))`,
+    modules: ['loweredBase', 'loweredOps', 'loweredStep'],
+    // 2,156 / 2,249 on 2026-12-05 (Brotli 1,016 / 1,035), plus 2%: against 102,975 as it is.
+    ceilings: { rolldown: 2_200, esbuild: 2_300 },
+  },
+  cartLowered: {
+    source: `import AddItem from './AddItemLowered.mjs'
+console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
+    modules: ['loweredBase', 'loweredOps', 'loweredRows', 'loweredStep'],
+    // 4,271 / 4,406 on 2026-12-05 (Brotli 1,713 / 1,771), plus 2%: against 113,254 as it is.
+    ceilings: { rolldown: 4_360, esbuild: 4_500 },
+  },
+  // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
+  stepLowered: {
+    source: `import Add from './AddLowered.mjs'
+console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
+    modules: ['loweredBase', 'loweredOps', 'loweredStep'],
+    // 3,815 / 3,934 on 2026-12-05 (Brotli 1,571 / 1,628), plus 2%: against `load`'s 32,990.
+    ceilings: { rolldown: 3_900, esbuild: 4_020 },
+  },
   machine: {
     source: `import { Schema } from 'effect'
 import * as Machine from '@doeixd/metakit/machine'
@@ -1023,6 +1169,10 @@ type Reading = {
   readonly schema: ReadonlyArray<string>
   /** Whether the build keeps Effect's `HashMap`, which a keyed list's index is. */
   readonly hashMap: boolean
+  /** The Brotli bytes of the same output, what a page pays over the wire (gate G28's measure). */
+  readonly brotli: number
+  /** Whether the build keeps any module of Effect. */
+  readonly effect: boolean
 }
 
 /** The module a kept file is of the built package, by its path under `dist`; none for Effect's. */
@@ -1038,8 +1188,13 @@ const effectSchemaModule = (id: string): ReadonlyArray<string> => {
   return found === undefined ? [] : [found]
 }
 
-const readingOf = (bytes: number, ids: ReadonlyArray<string>): Reading => ({
-  bytes,
+const readingOf = (
+  code: ReadonlyArray<Uint8Array | string>,
+  ids: ReadonlyArray<string>,
+): Reading => ({
+  bytes: code.reduce((total, each) => total + Buffer.byteLength(each), 0),
+  brotli: code.reduce((total, each) => total + brotliCompressSync(Buffer.from(each)).length, 0),
+  effect: ids.some(id => /\/effect\/dist\//.test(id.replaceAll('\\', '/'))),
   modules: [...new Set(ids.flatMap(metakitModule))].sort(),
   schema: [...new Set(ids.flatMap(effectSchemaModule))].sort(),
   hashMap: ids.some(id =>
@@ -1068,7 +1223,7 @@ const inRolldown = async (source: string): Promise<Reading> => {
     .flatMap(built => ('output' in built ? built.output : []))
     .flatMap(chunk => (chunk.type === 'chunk' ? [chunk] : []))
   return readingOf(
-    chunks.reduce((total, chunk) => total + Buffer.byteLength(chunk.code), 0),
+    chunks.map(chunk => chunk.code),
     chunks.flatMap(chunk =>
       Object.entries(chunk.modules).flatMap(([id, rendered]) =>
         rendered.renderedLength > 0 ? [id] : [],
@@ -1094,7 +1249,7 @@ const inEsbuild = async (source: string): Promise<Reading> => {
   })
   const [output] = Object.values(result.metafile.outputs)
   return readingOf(
-    result.outputFiles.reduce((total, file) => total + file.contents.byteLength, 0),
+    result.outputFiles.map(file => file.contents),
     Object.entries(output?.inputs ?? {}).flatMap(([id, input]) =>
       input.bytesInOutput > 0 ? [id] : [],
     ),
@@ -1148,7 +1303,63 @@ test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bun
 )
 
 // Rule 5 of W12 item 41, a step holds no Schema: the uses here keep no module of Effect's Schema.
-const withoutSchema = ['path', 'stepAlone', 'load']
+const withoutSchema = ['path', 'stepAlone', 'load', 'counterLoaded']
+
+// Gate G28 (W12 item 13): a lowered step keeps no module of Effect, and of MetaKit only the
+// runtime its printed module imports (`@doeixd/metakit/lowered`): no evaluator, no interpreter.
+const lowered = ['counterLowered', 'cartLowered', 'stepLowered']
+const g28Forms = [
+  'counter',
+  'counterLoaded',
+  'counterLowered',
+  'cart',
+  'cartLowered',
+  'step',
+  'load',
+  'stepLowered',
+]
+
+test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, keeps no Effect and no MetaKit module but the lowered runtime',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.effect, `${name} in ${bundler} keeps a module of Effect`).toBe(false)
+    expect(kept.modules.filter(module => !/^lowered\w*$/.test(module))).toEqual([])
+  },
+  120_000,
+)
+
+// The resume bar (row 37): the first press, a lowered step with everything it imports, is
+// under 20 kB of Brotli. Each figure here is far under it; the bar is held, not the figure.
+test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, is under the 20 kB Brotli bar for a first press',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.brotli, `${name} in ${bundler}: ${kept.brotli} bytes of Brotli`).toBeLessThan(
+      20_000,
+    )
+  },
+  120_000,
+)
+
+// G28's table, written to the file `G28` names: minified and Brotli bytes, whether Effect is kept,
+// and the MetaKit modules of each form.
+const g28Table = process.env['G28']
+test.runIf(g28Table !== undefined)(
+  'G28: the counter and the cart in each form',
+  async () => {
+    const rows: Array<string> = []
+    for (const name of g28Forms)
+      for (const bundler of bundlers) {
+        const kept = await reading(name, bundler)
+        rows.push(
+          `${name} ${bundler} min=${kept.bytes} br=${kept.brotli} effect=${kept.effect} schema=${kept.schema.length} modules=${kept.modules.join(',')}`,
+        )
+      }
+    writeFileSync(g28Table!, rows.join('\n'))
+  },
+  600_000,
+)
 
 test.each(withoutSchema.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
   'the use $name, built by $bundler, keeps no module of Effect’s Schema',
