@@ -92,7 +92,8 @@ const ceilings: Record<string, number> = {
   // names a custom operation in the checker's Unknown (#720).
   // 48,842 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (the checker's record fit).
   // 53,945 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  './abstract': 55600,
+  // 51,351 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './abstract': 52900,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -108,7 +109,8 @@ const ceilings: Record<string, number> = {
   // an operand of integer arithmetic, row 79).
   // 47,564 by CI at f7e7c61eb: 9808972e8 and 1078757d2, arr.at and arr.with in the lowering (#727, #728).
   // 48,478 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
-  './aggregates/sql': 50000,
+  // 47,186 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './aggregates/sql': 48700,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -126,7 +128,8 @@ const ceilings: Record<string, number> = {
   // 49,831 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
   // 50,663 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
   // 55,461 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  './drizzle': 57200,
+  // 52,707 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './drizzle': 54300,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   './fn': 44800,
@@ -137,7 +140,8 @@ const ceilings: Record<string, number> = {
   // 47,399 on 2026-12-01 after 651150241 (W5 step 5.2: Machine.phases, from, to, choose and the
   // diagram, reachability and phase table readers); the entry without them stays under 44,600.
   // 51,916 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  './machine': 53500,
+  // 49,050 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './machine': 50600,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -145,26 +149,31 @@ const ceilings: Record<string, number> = {
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
-  './interpreter': 55300,
+  // 52,094 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './interpreter': 53700,
   // 33,711 bytes measured on 2026-11-29.
-  './graph': 34800,
+  // 32,739 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './graph': 33800,
   // 3,365 bytes measured on 2026-11-29.
   './graph/match': 3500,
   // 32,048 bytes measured on 2026-11-29.
-  './graph/prune': 33100,
+  // 30,974 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './graph/prune': 32000,
   // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
   // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
   // 44,708 on 2026-12-01: 7a0351818's total claim in the SQL lowering it reads (#717).
   // 44,986 by CI at f7e7c61eb: 9808972e8 and 1078757d2, arr.at and arr.with (#727, #728).
   // 45,801 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
-  './graph/readiness': 47200,
+  // 44,571 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './graph/readiness': 46000,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
   // 51,103 on 2026-12-01: 697c7dff3, the checker's and the solver's tagged unions (#712).
   // 53,623 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  './policy': 55300,
+  // 53,250 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './policy': 54900,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   './operation': 35300,
@@ -185,7 +194,8 @@ const ceilings: Record<string, number> = {
   './syntax': 54600,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  './pairs': 63200,
+  // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './pairs': 58000,
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   './temporal': 30900,
@@ -207,12 +217,14 @@ const ceilings: Record<string, number> = {
   // #718 follow-up that moves the UPDATE question out of ./tooling.
   // 51,057 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
   // 55,651 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  './sql': 57400,
+  // 53,554 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './sql': 55200,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
   // 73,976 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  './sql/stored': 76200,
+  // 72,428 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './sql/stored': 74600,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -224,7 +236,8 @@ const ceilings: Record<string, number> = {
   // `Prove.machine` and `Prove.fn` key a kept proof by the contract hash, so the entry carries
   // the definition hashes (the artifact encoder, the Schema interface) and the store.
   // 94,780 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730 (Z3 bounded list folds).
-  './prove': 97700,
+  // 92,764 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './prove': 95600,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -244,7 +257,8 @@ const ceilings: Record<string, number> = {
   // 119,387 on 2026-12-01: 7a0351818's total claim in the SQL lowering it checks through (#717).
   // 120,054 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers, read through the checker, the prover and SQL.
   // 128,736 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `valuesForSchema`, `unionDiscriminant`, #724) and #729/#730.
-  './conformance': 132600,
+  // 128,638 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './conformance': 132500,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
@@ -258,7 +272,8 @@ const ceilings: Record<string, number> = {
   './verdict': 3800,
   './path': 13100,
   './expr': 42700,
-  './transition': 46800,
+  // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  './transition': 45400,
   './bool': 6600,
   './eq': 13500,
   // null and opt: 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
@@ -524,6 +539,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'absenceShape',
       'domain/annotation',
       'expr',
+      'flatChecks',
       'nodeKey',
       'nodeOps',
       'nodeTree',
@@ -536,8 +552,6 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'ops/judge',
       'ops/kind',
       'ops/laws',
-      'ops/lawsForeign',
-      'ops/lawsSchema',
       'ops/ord',
       'ops/partial',
       'ops/reads',
@@ -548,7 +562,9 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'verdict',
     ],
     esbuildLacks: ['ops/calendarRange'],
-    ceilings: { rolldown: 106_700, esbuild: 373_860 },
+    // 101,159 / 362,924 on 2026-12-04, lowered to it plus 2%: a rewrite policy carries its claim
+    // readers, so a judge given none keeps neither `ops/lawsForeign` nor `ops/lawsSchema` (W12 item 41 c).
+    ceilings: { rolldown: 103_190, esbuild: 370_190 },
   },
   operation: {
     source: `import { Schema } from 'effect'
