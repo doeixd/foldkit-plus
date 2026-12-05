@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { posix } from 'node:path'
 import ts from 'typescript-6'
 import { expect, test } from 'vitest'
+import { debt, roles, type Role } from './support/valuesAndReaders.js'
 
 const packageDir = new URL('../', import.meta.url)
 const srcDir = new URL('src/', packageDir)
@@ -250,6 +251,45 @@ test.each(['ops/judge.ts', 'ops/residualize.ts', 'ops/eval.ts'])(
     expect(reached).toEqual([])
   },
 )
+
+// Rule 26: values never import readers. Each module's role is declared in
+// `support/valuesAndReaders.ts`; a module with none fails, and so does an
+// edge from a value to a reader that its debt list does not hold, or an
+// entry of that list whose edge is gone.
+const declaresNothing = (statement: ts.Statement): boolean =>
+  ts.isImportDeclaration(statement) ||
+  ts.isExportDeclaration(statement) ||
+  ts.isTypeAliasDeclaration(statement) ||
+  ts.isInterfaceDeclaration(statement)
+
+test('every module has a role, and no value imports a reader outside the debt list', () => {
+  const sources = loadSources()
+  const graph = buildGraph(sources)
+  const declared: ReadonlyMap<string, Role> = new Map(Object.entries(roles))
+  const unclassified = [...graph.keys()].filter(file => !declared.has(file)).sort()
+  const gone = [...declared.keys()].filter(file => !graph.has(file)).sort()
+  expect({ unclassified, gone }).toEqual({ unclassified: [], gone: [] })
+
+  const definitionSide = (role: Role | undefined) => role === 'value' || role === 'shared'
+  const edges = new Set(
+    [...graph].flatMap(([from, targets]) =>
+      definitionSide(declared.get(from))
+        ? targets.filter(to => !definitionSide(declared.get(to))).map(to => `${from} → ${to}`)
+        : [],
+    ),
+  )
+  const declaring = [...sources]
+    .filter(([file]) => declared.get(file) === 'entry')
+    .filter(([, source]) => source.statements.some(statement => !declaresNothing(statement)))
+    .map(([file]) => file)
+  expect(declaring, 'An entry declares nothing of its own').toEqual([])
+
+  const listed = Object.keys(debt)
+  expect(listed, 'Sorted debt list').toEqual([...listed].sort())
+  const unexpected = [...edges].filter(edge => !(edge in debt)).sort()
+  const stale = listed.filter(edge => !edges.has(edge))
+  expect({ unexpected, stale }).toEqual({ unexpected: [], stale: [] })
+})
 
 // A rewrite policy carries the reader of its claims: the judge and partial
 // evaluation call what the policy holds, so a page that passes none holds
