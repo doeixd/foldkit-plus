@@ -9,6 +9,18 @@ const tests = ['scripts/test/metakitBudgets.test.ts']
 
 export default [
   {
+    name: 'the step fixture also declares a keyed list',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "import * as Eq from '@doeixd/metakit/eq'\nimport * as Num from '@doeixd/metakit/num'",
+        replace:
+          "import * as Eq from '@doeixd/metakit/eq'\nimport * as Arr from '@doeixd/metakit/arr'\nimport * as Num from '@doeixd/metakit/num'\nconsole.log(Arr.keyed(Schema.Struct({ id: Schema.String }), each => each.id))",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the load fixture is also given an operator its definition does not call',
     edits: [
       {

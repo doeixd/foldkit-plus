@@ -85,7 +85,9 @@ const ceilings: Record<string, number> = {
   // 61,814 on 2026-12-03: W12 items 25b/30c/32/34b/c/e (`rec.get`, `Arr.uniqueBy`/`Arr.byKey`, custom discriminants, `Equal`/`Hash` on `Expr`, `Eq.equivalence`/`Ord.order`).
   // 63,891 on 2026-12-04: a transition records what its step reads of the Schemas (`checkOf`,
   // `admits`, `Transition.assemble`, W12 item 41 i), with what landed since 2026-12-03.
-  '.': 65900,
+  // 69,416 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
+  // `HashMap`), and the folds read a pinned key through it (W12 item 42).
+  '.': 71500,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -102,7 +104,8 @@ const ceilings: Record<string, number> = {
   './domain': 36600,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
   // 18,367 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
-  './aggregates': 19000,
+  // 19,078 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list (W12 item 42).
+  './aggregates': 19700,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -149,7 +152,9 @@ const ceilings: Record<string, number> = {
   // diagram, reachability and phase table readers); the entry without them stays under 44,600.
   // 51,916 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 49,050 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
-  './machine': 50600,
+  // 51,400 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list, and `stepObserved`
+  // reads a keyed patch at its key (W12 item 42).
+  './machine': 53000,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -159,6 +164,8 @@ const ceilings: Record<string, number> = {
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 52,094 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   './interpreter': 53700,
+  // 10,301 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's `HashMap`.
+  './keyed': 10700,
   // 33,711 bytes measured on 2026-11-29.
   // 32,739 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   './graph': 33800,
@@ -201,7 +208,8 @@ const ceilings: Record<string, number> = {
   // 52,929 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 56,144 on 2026-12-05, plus 3%: W12 item 38 (a hash per node): `artifactTable` (7,378 minified bytes), `artifactEntry` (5,548),
   // `artifactCalls` (3,053) and `hashSha256` (2,560) join what `artifactDecode` (10,013) already kept; `Expr.fingerprint` hashes each node.
-  './syntax': 57900,
+  // 57,920 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list (W12 item 42).
+  './syntax': 59700,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
@@ -297,10 +305,14 @@ const ceilings: Record<string, number> = {
   './num': 8300,
   './time': 7500,
   './str': 8000,
-  './arr': 33800,
-  './for': 15200,
+  // 38,610 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
+  // `HashMap`, W12 item 42), and the folds read a pinned key through it.
+  './arr': 39800,
+  // 15,212 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list (W12 item 42).
+  './for': 15700,
   './rec': 29700,
-  './sets': 16000,
+  // 16,477 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list (W12 item 42).
+  './sets': 17000,
 }
 
 test('every entry in the package manifest has a ceiling, and no ceiling names a missing entry', () => {
@@ -333,7 +345,9 @@ const coldStepCeiling = 35_391
 // from the Schemas (`checkOf`, `valueCheck`, `transitionAssemble`; W12 item 41 i), where the step
 // used `Schema.is`, which the decode beside it already loads. Part (f)'s trusted loader hands a
 // page a built definition and takes the building out.
-const coldStepShareCeiling = 10_304
+// 10,308 on 2026-12-05, plus 3%: the step reads a list held as a table through what the value
+// carries (`HeldList` in `pathStore`) and rebuilds one an array is written over (W12 item 42).
+const coldStepShareCeiling = 10_618
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -673,6 +687,63 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
     ceilings: { rolldown: 113_620, esbuild: 379_880 },
   },
+  // A keyed write: the list held as a table (W12 item 42), its index Effect's `HashMap`.
+  keyedStep: {
+    source: `import { Schema } from 'effect'
+import * as Arr from '@doeixd/metakit/arr'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Transition from '@doeixd/metakit/transition'
+const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int })
+const Lines = Arr.keyed(Line, each => each.id)
+const State = Schema.Struct({ lines: Lines })
+const SetQty = Transition.make({
+  state: State,
+  input: Schema.Struct({ id: Schema.String, qty: Schema.Int }),
+  apply: ({ state, input }) => [Transition.patch(state.lines, input.id, () => ({ qty: input.qty }))],
+})
+console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 1 }]) }, { id: 'a', qty: 2 }))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'checkOf',
+      'fieldSelector',
+      'flatChecks',
+      'intCheck',
+      'keyedList',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arr',
+      'ops/arrKeyed',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/folds',
+      'ops/format',
+      'ops/kind',
+      'ops/partialRows',
+      'ops/rows',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathSegments',
+      'pathStore',
+      'plain',
+      'schemaNumericChecks',
+      'transition',
+      'transitionAssemble',
+      'transitionLists',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionShape',
+      'valueCheck',
+      'variantWrite',
+    ],
+    // 127,882 / 432,891 on 2026-12-05, plus 2%: `step`'s modules, the keyed list (`keyedList`,
+    // with Effect's `HashMap`), the Schema that declares it (`ops/arrKeyed`) and the folds.
+    ceilings: { rolldown: 130_440, esbuild: 441_550 },
+  },
   judge: {
     source: `import * as Bool from '@doeixd/metakit/bool'
 import * as Eq from '@doeixd/metakit/eq'
@@ -749,6 +820,8 @@ type Reading = {
   readonly modules: ReadonlyArray<string>
   /** The modules of Effect's Schema family the build keeps (`Schema`, `SchemaAST`, `internal/schema/*`, ...). */
   readonly schema: ReadonlyArray<string>
+  /** Whether the build keeps Effect's `HashMap`, which a keyed list's index is. */
+  readonly hashMap: boolean
 }
 
 /** The module a kept file is of the built package, by its path under `dist`; none for Effect's. */
@@ -768,6 +841,9 @@ const readingOf = (bytes: number, ids: ReadonlyArray<string>): Reading => ({
   bytes,
   modules: [...new Set(ids.flatMap(metakitModule))].sort(),
   schema: [...new Set(ids.flatMap(effectSchemaModule))].sort(),
+  hashMap: ids.some(id =>
+    /\/effect\/dist\/(HashMap|internal\/hashMap)\.js$/.test(id.replaceAll('\\', '/')),
+  ),
 })
 
 // An application build, not `measure`'s library one: a library build of an ES module leaves its whitespace in.
@@ -878,6 +954,35 @@ test.each(withoutSchema.flatMap(name => bundlers.map(bundler => ({ name, bundler
   async ({ name, bundler }) => {
     const kept = await reading(name, bundler)
     expect(kept.schema, `${name} in ${bundler} keeps ${kept.schema.join(', ')}`).toEqual([])
+  },
+  120_000,
+)
+
+// Rule 14 for a keyed list (W12 item 42): the evaluator reads a held list through what the value
+// carries, so a page with no keyed list keeps neither its module nor Effect's `HashMap`, and one
+// that steps a keyed write keeps both.
+test.each(
+  Object.keys(uses)
+    .filter(name => name !== 'keyedStep')
+    .flatMap(name => bundlers.map(bundler => ({ name, bundler }))),
+)(
+  'the use $name, built by $bundler, keeps no module of a keyed list and no HashMap',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual([])
+    // esbuild keeps `HashMap` wherever it keeps Effect's Schema, which imports it; Rolldown cuts it.
+    if (bundler === 'rolldown' || kept.schema.length === 0)
+      expect(kept.hashMap, `${name} in ${bundler} keeps HashMap`).toBe(false)
+  },
+  120_000,
+)
+
+test.each(bundlers)(
+  'the use keyedStep, built by %s, keeps the keyed list and HashMap',
+  async bundler => {
+    const kept = await reading('keyedStep', bundler)
+    expect(kept.modules).toContain('keyedList')
+    expect(kept.hashMap).toBe(true)
   },
   120_000,
 )
