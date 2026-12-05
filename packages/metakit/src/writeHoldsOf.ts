@@ -12,13 +12,15 @@ import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
 import type { VariantTag } from './transitionShape.js'
 import type { Holds } from './writeHolds.js'
 
-const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => (SchemaAST.isSuspend(ast) ? ast.thunk() : ast)
-
-/** The members of `ast` that hold a value: through a union, without null and undefined. */
+/**
+ * The members of `ast` that can hold a keyed list: its structs and
+ * declarations, through a union; a null or a scalar beside them holds none,
+ * and `hold` leaves any value that is not a record as it is.
+ */
 const members = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  const at = unwrap(ast)
+  const at = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (SchemaAST.isUnion(at)) return at.types.flatMap(members)
-  return SchemaAST.isNull(at) || SchemaAST.isUndefined(at) ? [] : [at]
+  return SchemaAST.isObjects(at) || SchemaAST.isDeclaration(at) ? [at] : []
 }
 
 /** The function `Arr.keyed` annotates its declaration with, which holds rows by their key. */
@@ -77,7 +79,7 @@ const holdsAt = (ast: SchemaAST.AST): Option.Option<Holds> => {
     if (Option.isSome(keyed)) return Option.some({ _tag: 'Keyed', keyed: keyed.value })
   }
   const structs = present.filter(SchemaAST.isObjects)
-  if (structs.length === 0 || structs.length !== present.length) return Option.none()
+  if (structs.length === 0) return Option.none()
   if (structs.length === 1) return fieldsOf(structs[0]!)
   return Option.flatMap(tagOf(structs), tag => {
     const held = structs.flatMap(member =>
@@ -85,12 +87,12 @@ const holdsAt = (ast: SchemaAST.AST): Option.Option<Holds> => {
         Option.flatMap(
           Option.fromUndefinedOr(member.propertySignatures.find(property => property.name === tag)),
           literalOf,
-        ).pipe(Option.flatMap(value => Option.map(fieldsOf(member), holds => [value, holds] as const))),
+        ).pipe(
+          Option.flatMap(value => Option.map(fieldsOf(member), holds => [value, holds] as const)),
+        ),
       ),
     )
-    return held.length === 0
-      ? Option.none()
-      : Option.some({ _tag: 'Variants', tag, members: held })
+    return held.length === 0 ? Option.none() : Option.some({ _tag: 'Variants', tag, members: held })
   })
 }
 
