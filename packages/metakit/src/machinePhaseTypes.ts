@@ -3,6 +3,7 @@
  * the edges a transition built with `from` records, and what its callbacks
  * are given and give back. `machinePhases.ts` builds them.
  */
+import { Data } from 'effect'
 import type { Option, Schema } from 'effect'
 import type { DiscriminantKey } from './build.js'
 import type { ExprInput } from './ops/core.js'
@@ -62,9 +63,27 @@ export interface PhaseEdge<State, Input, Name extends string> {
   readonly to: Phase<State, Name, unknown>
   /** Its `from`, its own condition, and the negation of every earlier alternative's: at most one edge of a transition holds. */
   readonly when: ExprType<TransitionEnv<State, Input>, boolean | null>
-  /** The condition as text for a diagram (`when …`, `otherwise`); none for an edge built with `to`. */
-  readonly label: Option.Option<string>
+  /** Which alternative the edge is, as a diagram names it. */
+  readonly taken: Taken<TransitionEnv<State, Input>>
 }
+
+/**
+ * How an edge of a phase transition was given: with `to` (taken wherever
+ * its transition is), as an alternative `when` its own `condition` holds,
+ * or as the `otherwise` alternative. A reader prints the condition
+ * (`Expr.show`); the edge holds the term.
+ */
+export type Taken<Env> = Data.TaggedEnum<{
+  To: {}
+  When: { readonly condition: ExprType<Env, boolean | null> }
+  Otherwise: {}
+}>
+
+interface TakenDefinition extends Data.TaggedEnum.WithGenerics<1> {
+  readonly taggedEnum: Taken<this['A']>
+}
+
+export const Taken = Data.taggedEnum<TakenDefinition>()
 
 /** What a transition built with `from` records of its phases. */
 export interface PhaseEdges<State, Input, Name extends string> {

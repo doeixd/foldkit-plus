@@ -43,6 +43,7 @@ export {
   type Phases,
   type PhaseTransition,
 } from './machinePhases.js'
+export { Taken } from './machinePhaseTypes.js'
 export {
   diagram,
   phaseTable,

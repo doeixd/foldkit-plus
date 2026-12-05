@@ -724,6 +724,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Reachability` | interface |
 | `SharedTags` | type |
 | `SuppliedOf` | type |
+| `Taken` | const, type |
 | `affordances` | const |
 | `attach` | const |
 | `compose` | const |

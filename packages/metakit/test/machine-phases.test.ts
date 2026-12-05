@@ -117,6 +117,21 @@ describe('choose', () => {
     expect(edges.filter(edge => Expr.evaluate(edge.when, closed))).toHaveLength(0)
   })
 
+  it('holds how each edge was given, with an alternative’s own condition as a term', () => {
+    const given = (taken: (typeof Submit.phaseEdges.edges)[number]['taken']) =>
+      Machine.Taken.$match(taken, {
+        To: () => 'to',
+        When: ({ condition }) => `when ${Expr.show(condition)}`,
+        Otherwise: () => 'otherwise',
+      })
+    expect(Submit.phaseEdges.edges.map(edge => given(edge.taken))).toEqual([
+      'when (state.count >= 10)',
+      'when (state.count >= 5)',
+      'otherwise',
+    ])
+    expect(Bump.phaseEdges.edges.map(edge => given(edge.taken))).toEqual(['to'])
+  })
+
   it('is refused where no condition holds and there is no otherwise', () => {
     const Strict = from(phase.Open).choose(({ state }) => [
       { when: Num.gte(state.count, 10), to: phase.Done },

@@ -7,6 +7,8 @@
  */
 import { Option } from 'effect'
 import type * as Expr from './expr.js'
+import { show } from './exprShow.js'
+import { Taken } from './machinePhaseTypes.js'
 import { startsOf } from './machineStart.js'
 import type { Machine } from './machineTypes.js'
 import type { Phase, PhaseEdge, PhaseEdges } from './machinePhases.js'
@@ -114,9 +116,10 @@ export const diagram = <State, Transitions extends Readonly<Record<string, unkno
   }
   for (const arm of graph.arms) {
     for (const edge of Option.getOrElse(arm.edges, () => [])) {
-      const label = Option.match(edge.label, {
-        onNone: () => arm.tag,
-        onSome: text => `${arm.tag} ${text}`,
+      const label = Taken.$match(edge.taken, {
+        To: () => arm.tag,
+        When: ({ condition }) => `${arm.tag} when ${show(condition)}`,
+        Otherwise: () => `${arm.tag} otherwise`,
       })
       for (const from of edge.from) lines.push(`  ${id(from)} --> ${id(edge.to)}: ${label}`)
     }

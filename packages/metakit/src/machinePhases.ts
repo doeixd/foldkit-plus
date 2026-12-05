@@ -24,12 +24,12 @@ import type {
   Phases,
   PhaseTransition,
 } from './machinePhaseTypes.js'
+import { Taken } from './machinePhaseTypes.js'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
 import { present } from './schemaAdmits.js'
-import { show } from './exprShow.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
 import * as Transition from './transition.js'
@@ -109,7 +109,7 @@ interface Outcome<State> {
     readonly target: ReadonlyArray<string>
     readonly value: { readonly node: Node.Node }
   }>
-  readonly label: Option.Option<string>
+  readonly taken: Taken<unknown>
 }
 
 /** What `to`'s `apply` and an alternative give, read apart: the variant's fields, and the writes. */
@@ -209,7 +209,7 @@ export const phases = <S extends Schema.Top, P extends PhaseField>(
           ...Option.toArray(outcome.condition),
         ]),
       ),
-      label: outcome.label,
+      taken: outcome.taken,
     }))
     // Disjoint by order: the last outcome is taken wherever the guard holds and no earlier one is.
     const guard =
@@ -319,7 +319,7 @@ export const phases = <S extends Schema.Top, P extends PhaseField>(
         | ((env: PhaseEnv<State, I['Type'], Held<P, L>>) => unknown)
         | undefined
       const given = entryOf(callback?.(envOf<I, L>(input, leaving)))
-      const outcome = { condition: Option.none(), to: target, label: Option.none(), ...given }
+      const outcome = { condition: Option.none(), to: target, taken: Taken.To(), ...given }
       entered(leaving, outcome, given.bare, 'the transition')
       return build(input, leaving, [outcome])
     },
@@ -345,12 +345,10 @@ export const phases = <S extends Schema.Top, P extends PhaseField>(
             to: alternative.to,
             with: Option.fromUndefinedOr(alternative.with),
             writes: alternative.writes ?? [],
-            label: Option.some(
-              Option.match(condition, {
-                onNone: () => 'otherwise',
-                onSome: node => `when ${show(wrap(node))}`,
-              }),
-            ),
+            taken: Option.match(condition, {
+              onNone: () => Taken.Otherwise(),
+              onSome: node => Taken.When({ condition: wrap<unknown, boolean | null>(node) }),
+            }),
           }
           entered(leaving, outcome, Option.isNone(outcome.with), `alternative ${index + 1}`)
           return outcome
