@@ -246,7 +246,10 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  */
 const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // `absenceShape` is what `path` asks of a Schema (is it an `Option`, of what); `absence` adds the write policy and stays off.
-  /^(node(Key|Ops|Paths|Tree)?|plain|verdict|path|absenceShape)$/,
+  // `pathStore` is how `path` reads and writes a stored value by its segments; `flatChecks` opens a
+  // Schema's check groups, which `ops/laws` reads. Both were `path` and `ops/lawsSchema` code before
+  // W12 item 41 moved them to modules of their own, so a page keeps them as it kept those.
+  /^(node(Key|Ops|Paths|Tree)?|plain|verdict|path|pathStore|flatChecks|absenceShape)$/,
   /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,
