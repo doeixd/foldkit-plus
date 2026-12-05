@@ -953,6 +953,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ExprTypeId` | const |
 | `Field` | interface |
 | `Fields` | type |
+| `HeldList` | interface |
+| `HeldListId` | const |
 | `Path` | interface |
 | `PathAccessor` | type |
 | `PathTypeId` | const |
@@ -969,6 +971,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `format` | const |
 | `from` | const |
 | `get` | const |
+| `isHeldList` | const |
 | `isPath` | const |
 | `isPrefix` | const |
 | `make` | const |
