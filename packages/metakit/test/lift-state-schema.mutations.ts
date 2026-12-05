@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: '      rootOf(path),\n',
-        replace: '      Option.none(),\n',
+        find: 'Option.map(rootOf(path), schema => schema as Schema.Codec<Outer, unknown, unknown, unknown>),',
+        replace: 'Option.none(),',
       },
     ],
     tests,

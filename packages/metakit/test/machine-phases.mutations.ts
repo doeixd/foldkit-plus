@@ -109,14 +109,14 @@ export default [
   edit(
     'the diagram leaves out the condition of an alternative',
     graph,
-    'When: ({ condition }) => `${arm.tag} when ${show(condition)}`,',
-    'When: () => arm.tag,',
+    'When: ({ condition }) => `${tag} when ${show(condition)}`,',
+    'When: () => tag,',
   ),
   edit(
     'the diagram leaves out that an alternative is the otherwise',
     graph,
-    'Otherwise: () => `${arm.tag} otherwise`,',
-    'Otherwise: () => arm.tag,',
+    'Otherwise: () => `${tag} otherwise`,',
+    'Otherwise: () => tag,',
   ),
   edit(
     'the diagram uses a name that is no Mermaid id',

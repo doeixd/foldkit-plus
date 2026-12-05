@@ -36,7 +36,7 @@ export default [
     name: "a child's transition is not asked which state its parent is in",
     edits: [
       {
-        file: '../src/machineEach.ts',
+        file: make,
         find: '              Node.Lit({ value: state }),\n            ],\n          }),\n          then: transition.when.node,',
         replace:
           "              Node.Path({ segments: ['state', '_tag'], ast: Option.none() }),\n            ],\n          }),\n          then: transition.when.node,",

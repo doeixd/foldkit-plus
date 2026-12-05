@@ -14,7 +14,14 @@ export default [
   },
   {
     name: 'arms are not frozen',
-    edits: [{ file: '../src/machineTypes.ts', find: 'Object.freeze(', replace: 'Object(' }],
+    edits: [
+      {
+        file: '../src/machineTypes.ts',
+        find: '    : Object.freeze(\n        Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name }),',
+        replace:
+          '    : Object(\n        Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name }),',
+      },
+    ],
     tests,
   },
 ]

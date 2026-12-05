@@ -6,9 +6,9 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'variantRefusal(state, target, value, write.variant)',
+        find: 'variantRefusal(state, target, computedValue, write.variant)',
         replace:
-          'variantRefusal(state, target, value, Result.succeed({ checks: [], tagWrite: Option.none() }))',
+          'variantRefusal(state, target, computedValue, Result.succeed({ checks: [], tagWrite: Option.none() }))',
       },
     ],
     tests,
