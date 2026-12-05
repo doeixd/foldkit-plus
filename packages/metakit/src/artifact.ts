@@ -80,3 +80,4 @@ export {
 } from './bundleSchema.js'
 export { encodeExprBundle, encodeTransitionBundle } from './bundle.js'
 export { decodeBundle } from './bundleDecode.js'
+export { decodeLoadable, encodeLoadable, requiredOperators } from './bundleLoadable.js'

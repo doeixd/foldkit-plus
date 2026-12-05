@@ -27,3 +27,4 @@ export {
 } from './interpreterLayers.js'
 export { allow, evalExpr, foreign, judge, residualize, run, runFn, step } from './interpreterRun.js'
 export { prepare, type PreparedPlan, type PrepareOptions } from './interpreterPrepare.js'
+export { load, MissingOperator, type Loadable } from './interpreterLoad.js'

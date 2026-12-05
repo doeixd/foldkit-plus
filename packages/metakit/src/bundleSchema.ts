@@ -93,7 +93,11 @@ export type PortableBundle = typeof PortableBundle.Type
 /** A write as a bundle states it. */
 export type BundleWrite = PortableTransitionBundle['writes'][number]
 
-/** Why a bundle refuses a definition; the first four are `readiness`'s kinds. */
+/**
+ * Why a bundle refuses a definition; the first four are `readiness`'s kinds.
+ * `accepts`: a loadable definition's input or supplied Schema has a check
+ * with no plain-data form (`Artifact.encodeLoadable`).
+ */
 const BundleRefusalReason = Schema.Literals([
   'opaque',
   'non-portable-literal',
@@ -102,6 +106,7 @@ const BundleRefusalReason = Schema.Literals([
   'slot',
   'write',
   'fingerprint',
+  'accepts',
 ])
 
 /**

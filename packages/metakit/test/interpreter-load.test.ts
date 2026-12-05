@@ -1,0 +1,145 @@
+/**
+ * W12 item 41 (f): `Interpreter.load` makes a `Transition` of a loadable
+ * definition with the operators it is given and refuses any other by name;
+ * a definition the build wrote and one decoded from a received bundle load
+ * the same way and step as the transition they came from.
+ * `pnpm mutate packages/metakit/test/interpreter-load.mutations.ts`.
+ */
+import { Effect, Result, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Eq, Num, Transition } from '@doeixd/metakit'
+import * as Artifact from '@doeixd/metakit/artifact'
+import * as Interpreter from '@doeixd/metakit/interpreter'
+import * as Language from '@doeixd/metakit/language'
+
+const profile = Language.safeIntK3
+const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
+
+const Counter = Schema.Struct({ count: Schema.Int, last: Schema.Int, status: Schema.String })
+const By = Schema.Struct({ by: Schema.Int })
+const Add = Transition.make({
+  state: Counter,
+  input: By,
+  when: ({ state }) => Eq.is(state.status, 'open'),
+  apply: ({ state, input }) => [
+    Transition.set(state.count, Num.add(state.count, input.by)),
+    Transition.set(state.last, input.by),
+  ],
+  emits: ({ state, input }) => [
+    Transition.emit('Added', { to: Num.add(state.count, input.by) }, { when: Eq.is(input.by, 2) }),
+  ],
+})
+const env = { state: Counter, input: By, supplied: Schema.Struct({}) }
+const operators = [Eq.isOp, Num.addOp]
+
+const states = [
+  { count: 0, last: 0, status: 'open' },
+  { count: 5, last: 1, status: 'closed' },
+  { count: Number.MAX_SAFE_INTEGER, last: 0, status: 'open' },
+]
+const inputs = [{ by: 1 }, { by: 2 }, { by: 1.5 }]
+
+/** The step's outcome as plain data: the next state and records, or why it refused. */
+const outcome = (result: ReturnType<typeof Transition.step>) =>
+  Result.match(result, {
+    onSuccess: ({ state, emitted }) => ({ state, emitted }),
+    onFailure: refused => ({ refused: refused.why._tag }),
+  })
+
+/** Every state and input stepped by `loaded` and by `Add`. */
+const agreesWithAdd = (
+  loaded: Transition.Transition<typeof Counter.Type, typeof By.Type, unknown, {}>,
+) => {
+  for (const state of states) {
+    for (const input of inputs) {
+      expect(outcome(Transition.step(loaded, state, input))).toEqual(
+        outcome(Transition.step(Add, state, input)),
+      )
+    }
+  }
+}
+
+describe('a definition the build wrote', () => {
+  it('loads with its operators and steps as the transition it came from', async () => {
+    // As a build writes it into a module, and the page reads it back.
+    const written = structuredClone(await run(Artifact.encodeLoadable(Add, { profile })))
+    agreesWithAdd(Result.getOrThrow(Interpreter.load(written, operators)))
+  })
+
+  it('refuses, by name, an operator the load was not given', async () => {
+    const written = await run(Artifact.encodeLoadable(Add, { profile }))
+    expect(Interpreter.load(written, [Num.addOp])).toEqual(
+      Result.fail(new Interpreter.MissingOperator({ op: 'eq.is' })),
+    )
+  })
+
+  it('lists exactly the operators its table calls, each once', async () => {
+    const written = await run(Artifact.encodeLoadable(Add, { profile }))
+    expect(Artifact.requiredOperators(written.bundle)).toEqual(['eq.is', 'num.add'])
+  })
+
+  it('is refused at build time where an input check has no plain-data form', async () => {
+    // Identified, so the bundle's interface holds it, but no rule of a `Check` states it; the
+    // step never reads `note`, so no slot refuses it first.
+    const Even = Schema.Int.check(Schema.isMultipleOf(2))
+    const Halve = Transition.make({
+      state: Counter,
+      input: Schema.Struct({ by: Schema.Int, note: Even }),
+      apply: ({ state, input }) => [Transition.set(state.last, input.by)],
+    })
+    const error = await run(Effect.flip(Artifact.encodeLoadable(Halve, { profile })))
+    expect(error).toMatchObject({
+      _tag: 'BundleRefusedError',
+      refusals: [{ at: 'input', reason: 'accepts' }],
+    })
+  })
+})
+
+describe('a definition received from elsewhere', () => {
+  it('is decoded and checked, then loads and steps the same way', async () => {
+    const sent = JSON.parse(
+      JSON.stringify(await run(Artifact.encodeTransitionBundle(Add, { profile }))),
+    )
+    const received = await run(Artifact.decodeLoadable(sent, { env, profile }))
+    agreesWithAdd(Result.getOrThrow(Interpreter.load(received, operators)))
+  })
+})
+
+const Phase = Schema.Union([
+  Schema.TaggedStruct('Closed', {}),
+  Schema.TaggedStruct('Editing', { draft: Schema.String }),
+])
+const Doc = Schema.Struct({ phase: Phase, inner: Schema.NullOr(Schema.Struct({ n: Schema.Int })) })
+const Text = Schema.Struct({ text: Schema.String })
+const Reopen = Transition.make({
+  state: Doc,
+  input: Text,
+  apply: ({ state }) => [Transition.set(state.phase._tag, 'Editing')],
+})
+const BumpInner = Transition.make({
+  state: Doc,
+  input: Text,
+  apply: ({ state }) => [Transition.set(state.inner.n, Num.add(state.inner.n, 1))],
+})
+const docs: ReadonlyArray<typeof Doc.Type> = [
+  { phase: { _tag: 'Closed' }, inner: null },
+  { phase: { _tag: 'Editing', draft: 'x' }, inner: { n: 1 } },
+]
+
+describe('what a write requires of the state', () => {
+  it.each([
+    { name: 'a tag written alone keeps the tag', transition: Reopen },
+    { name: 'a record above the target holds a value', transition: BumpInner },
+  ])('$name, loaded, refuses where the transition does', async ({ transition }) => {
+    const written = structuredClone(await run(Artifact.encodeLoadable(transition, { profile })))
+    const loaded = Result.getOrThrow(Interpreter.load(written, [Num.addOp]))
+    for (const doc of docs) {
+      expect(outcome(Transition.step(loaded, doc, { text: 't' }))).toEqual(
+        outcome(Transition.step(transition, doc, { text: 't' })),
+      )
+    }
+    expect(docs.map(doc => outcome(Transition.step(loaded, doc, { text: 't' })))).toContainEqual({
+      refused: 'Unwritable',
+    })
+  })
+})
