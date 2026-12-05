@@ -31,7 +31,10 @@
  */
 import { Option, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
-import * as Expr from './expr.js'
+import type * as Expr from './expr.js'
+import { evaluate as evaluateTerm } from './exprRead.js'
+import { show } from './exprShow.js'
+import { lift, lit, when } from './exprTerms.js'
 import { isIntCheck } from './intCheck.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
@@ -241,7 +244,7 @@ const groupAggregate = <Row, A extends number>(
   }
   if (domains.includes('integers') && !isIntegerValued(contribution.node)) {
     throw new Error(
-      `[metakit] Rows.${fold} needs an integer-valued contribution (a Schema.Int, Money or Decimal field, integer literals, and + - * over them), got ${Expr.show(contribution)}: its O(1) deltas are exact only over integers`,
+      `[metakit] Rows.${fold} needs an integer-valued contribution (a Schema.Int, Money or Decimal field, integer literals, and + - * over them), got ${show(contribution)}: its O(1) deltas are exact only over integers`,
     )
   }
   const zero = identity.value as A
@@ -250,11 +253,11 @@ const groupAggregate = <Row, A extends number>(
   const missing = zero as number
   // SQL `SUM` skips a null; a missing contribution moves nothing.
   const valueOf = (row: Row): A => {
-    const value = Expr.eval(contribution, row)
+    const value = evaluateTerm(contribution, row)
     return isMissing(value) ? zero : value
   }
   const liftTo = <Key extends string>(key: Key) =>
-    Expr.lift(Path.field<{ readonly [K in Key]: Row }, Key>(key), contribution)
+    lift(Path.field<{ readonly [K in Key]: Row }, Key>(key), contribution)
   // The interface promises a number; `A` here is the generic contribution type,
   // whose `null` handling is settled by `null.coalesce` below.
   const liftNumber = <Key extends string>(key: Key) =>
@@ -327,8 +330,8 @@ export const count = <S extends Schema.Top>(
       ? Option.none<Expr.Expr<Row, boolean>>()
       : Option.some(wrap<Row, boolean>(toNode(predicate(Path.forSchema(rowSchema)))))
   const contribution: Expr.Expr<Row, number> = Option.match(pred, {
-    onNone: () => Expr.lit(1),
-    onSome: p => Expr.when(p, { then: 1, else: 0 }),
+    onNone: () => lit(1),
+    onSome: p => when(p, { then: 1, else: 0 }),
   })
   const evaluate = kernelFold(
     countFold,

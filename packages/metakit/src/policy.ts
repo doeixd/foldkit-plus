@@ -13,7 +13,9 @@
 import { Option, Pipeable, Result, type Schema } from 'effect'
 import { fieldsOf, type Slice } from './abstract/check.js'
 import { AbstractState, ordered } from './abstract/readers.js'
-import * as Expr from './expr.js'
+import type * as Expr from './expr.js'
+import { evalResult, judge } from './exprRead.js'
+import { refinementsOf } from './exprRules.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
@@ -139,12 +141,12 @@ export const make = <
       rules,
       // A rule allows only where it is true: not where it is null, and not where it is refused.
       allow: (rule: RuleOf<Named>, env: PolicyEnv<Row, Principal>) =>
-        Result.match(Expr.evalResult(ruleOf(policy, rule, 'Policy.allow'), env), {
+        Result.match(evalResult(ruleOf(policy, rule, 'Policy.allow'), env), {
           onSuccess: value => value === true,
           onFailure: () => false,
         }),
       can: (rule: RuleOf<Named>, partial: Expr.PartialEnv<PolicyEnv<Row, Principal>>) =>
-        Expr.judge(ruleOf(policy, rule, 'Policy.can'), partial),
+        judge(ruleOf(policy, rule, 'Policy.can'), partial),
     },
   )
   return policy
@@ -172,8 +174,8 @@ export const checkImplication = <
   const toRule = ruleOf(policy, to, 'Policy.checkImplication')
   const fields = fieldsOf(slicesOf(policy))
   const hypotheses: Array<Node.Node> = [
-    ...Expr.refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
-    ...Expr.refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
+    ...refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
+    ...refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
     fromRule.node,
   ]
   const state = new AbstractState([...hypotheses, toRule.node], fields)
@@ -216,8 +218,8 @@ export const checkConsistent = <
   const target = ruleOf(policy, rule, 'Policy.checkConsistent')
   const fields = fieldsOf(slicesOf(policy))
   const hypotheses: Array<Node.Node> = [
-    ...Expr.refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
-    ...Expr.refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
+    ...refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
+    ...refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
     target.node,
   ]
   const state = new AbstractState(hypotheses, fields)
@@ -228,8 +230,8 @@ export const checkConsistent = <
   }
   const notTarget = Bool.not(target)
   const baseHypotheses: Array<Node.Node> = [
-    ...Expr.refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
-    ...Expr.refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
+    ...refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
+    ...refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
   ]
   const base = new AbstractState([...baseHypotheses, notTarget.node], fields)
   for (const h of baseHypotheses) base.assume(h)

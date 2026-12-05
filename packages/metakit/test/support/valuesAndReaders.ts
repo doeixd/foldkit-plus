@@ -99,10 +99,12 @@ export const roles = {
   'domain/text.ts': 'value',
   'drizzle.ts': 'reader',
   'evidenceStore.ts': 'reader',
-  'expr.ts': 'value',
+  'expr.ts': 'entry',
   'exprMatch.ts': 'value',
+  'exprRead.ts': 'reader',
   'exprRules.ts': 'value',
   'exprShow.ts': 'reader',
+  'exprTerms.ts': 'value',
   'facts.ts': 'reader',
   'fieldSelector.ts': 'value',
   'flatChecks.ts': 'shared',
@@ -311,13 +313,9 @@ export const roles = {
  * edge that goes leaves this list too, so it only shrinks.
  */
 export const debt: Readonly<Record<string, string>> = {
+  'aggregates.ts → exprRead.ts': 'a group aggregate evaluates its contribution per row',
+  'aggregates.ts → exprShow.ts': 'an aggregate prints the contribution it refuses in its error',
   'aggregates.ts → ops/eval.ts': 'an aggregate evaluates its body per row in memory',
-  'expr.ts → exprShow.ts': '`Expr.show` sits in the module of the constructors',
-  'expr.ts → ops/eval.ts':
-    '`Expr.eval`, `evalResult` and `holds` sit in the module of the constructors',
-  'expr.ts → ops/judge.ts': '`Expr.judge` sits in the module of the constructors',
-  'expr.ts → ops/residualize.ts': '`Expr.residualize` sits in the module of the constructors',
-  'expr.ts → ops/rewritePolicy.ts': '`Expr.RewritePolicy` sits in the module of the constructors',
   'exprMatch.ts → exprShow.ts': 'a `Match` builder prints the term it refuses in its error',
   'exprRules.ts → ops/eval.ts': '`Expr.refine` makes the Schema check by evaluating the rule',
   'fnBuild.ts → fnRun.ts': 'a built function’s callable is its checked run',
@@ -346,6 +344,7 @@ export const debt: Readonly<Record<string, string>> = {
     '`Policy.checkImplication` and `checkConsistent` sit in the module of `Policy.make`',
   'policy.ts → abstract/readers.ts':
     '`Policy.checkImplication` and `checkConsistent` sit in the module of `Policy.make`',
+  'policy.ts → exprRead.ts': 'a policy’s `allow` and `can` evaluate and judge its rule',
   'properties.ts → ops/partialRows.ts':
     'the fold properties are read from the partial reader’s laws',
   'properties.ts → ops/reduceProperties.ts': '`reduceProperties` is re-exported beside the tables',

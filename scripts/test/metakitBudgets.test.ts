@@ -497,7 +497,7 @@ console.log(Path.of().segments)`,
   literal: {
     source: `import * as Expr from '@doeixd/metakit/expr'
 console.log(Expr.lit(1))`,
-    modules: ['expr', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
+    modules: ['exprTerms', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
     ceilings: { rolldown: 16_110, esbuild: 25_650 },
   },
   compare: {
@@ -505,7 +505,8 @@ console.log(Expr.lit(1))`,
 import * as Ord from '@doeixd/metakit/ord'
 console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     modules: [
-      'expr',
+      'exprRead',
+      'exprTerms',
       'nodeKey',
       'nodeOps',
       'nodeText',
@@ -773,7 +774,8 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     modules: [
       'absenceShape',
       'domain/annotation',
-      'expr',
+      'exprRead',
+      'exprTerms',
       'flatChecks',
       'nodeKey',
       'nodeOps',
@@ -811,7 +813,7 @@ import * as Operation from '@doeixd/metakit/operation'
 const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns: Schema.Int })
 console.log(double(Expr.lit(2)))`,
     modules: [
-      'expr',
+      'exprTerms',
       'nodeKey',
       'nodeOps',
       'nodeTree',

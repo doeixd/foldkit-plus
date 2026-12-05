@@ -1,4 +1,4 @@
-const file = '../src/expr.ts'
+const file = '../src/exprTerms.ts'
 const tests = ['packages/metakit/test/k10-balanced-bools.test.ts']
 
 export default [

@@ -3,7 +3,7 @@
  * states each parameter, `where`, obligation, `returns` and `ensures` check as a guard condition.
  */
 import { Option, SchemaAST, Schema } from 'effect'
-import * as Expr from './expr.js'
+import { rulesOfExact } from './exprRules.js'
 import { guard, type GuardCondition } from './fnGuard.js'
 import {
   allowNull,
@@ -68,9 +68,7 @@ const integerValued = (node: Node.Node): boolean =>
   (Node.$is('Call')(node) &&
     Node.isForeign(node.op) &&
     node.op.result !== undefined &&
-    Expr.rulesOfExact(node.op.result).unread.some(
-      check => check.at.length === 0 && isIntCheck(check),
-    ))
+    rulesOfExact(node.op.result).unread.some(check => check.at.length === 0 && isIntCheck(check)))
 
 export const guardedInteger = (value: Node.Node): ReadonlyArray<Node.Node> =>
   integerValued(value) ? [] : integerConditions(value)

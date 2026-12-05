@@ -1,6 +1,6 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
-import { rulesOfExact, type UnreadCheck } from './expr.js'
+import { rulesOfExact, type UnreadCheck } from './exprRules.js'
 import * as Node from './node.js'
 import { bodyOf, rowsOver } from './ops/arr.js'
 import { everyFold } from './ops/folds.js'

@@ -3,7 +3,7 @@
  * conformance, each in the direction of a wrong answer:
  *   `pnpm mutate packages/metakit/test/core-review.mutations.ts`
  */
-const expr = '../src/expr.ts'
+const expr = '../src/exprRead.ts'
 const exprRules = '../src/exprRules.ts'
 const exprMatch = '../src/exprMatch.ts'
 const transition = '../src/transition.ts'

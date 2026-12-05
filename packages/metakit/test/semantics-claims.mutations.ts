@@ -63,7 +63,7 @@ export default [
   ),
   edit(
     'a rule holds when evaluation gives null',
-    'expr.ts',
+    'exprRead.ts',
     '): boolean => evalNode(expr.node, env, options?.foreign) === true',
     '): boolean => {\n  const value = evalNode(expr.node, env, options?.foreign)\n  return value === true || value === null\n}',
   ),
