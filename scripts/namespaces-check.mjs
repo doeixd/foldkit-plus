@@ -26,6 +26,12 @@
  * an uppercase import counts only through the other members; a literal built
  * by a call (`make({ ... })`) or a class with statics is not read.
  *
+ * Also found, in packages' and examples' `src`: a module namespace
+ * destructured (`const { foldAscii } = Collation`), which builds the
+ * namespace object a member read never needs (`destructuredNamespaces`).
+ * Not read: a namespace passed whole as a value (`f(Collation)`), assigned to
+ * a name, or destructured through a member (`const { a } = X.Y`).
+ *
  *   node scripts/namespaces-check.mjs   list findings; exit 1 if there are any
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -260,6 +266,73 @@ export const namespaceFindings = (text, fileName = 'file.ts') => {
     }))
 }
 
+/**
+ * The names a file exports as a module namespace: `export * as X from '…'`,
+ * or `import * as X from '…'` exported by name (`export { X }`).
+ */
+export const namespaceExports = (text, fileName = 'file.ts') => {
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true)
+  const starImports = new Set()
+  const names = []
+  for (const statement of source.statements) {
+    const bindings = ts.isImportDeclaration(statement)
+      ? statement.importClause?.namedBindings
+      : undefined
+    if (bindings !== undefined && ts.isNamespaceImport(bindings))
+      starImports.add(bindings.name.text)
+    if (!ts.isExportDeclaration(statement) || statement.exportClause === undefined) continue
+    if (ts.isNamespaceExport(statement.exportClause)) names.push(statement.exportClause.name.text)
+    else if (statement.moduleSpecifier === undefined)
+      for (const element of statement.exportClause.elements)
+        if (starImports.has((element.propertyName ?? element.name).text))
+          names.push(element.name.text)
+  }
+  return names
+}
+
+/**
+ * Each destructuring of a module namespace in a file: `const { a } = X`
+ * where `X` is bound by `import * as X`, or imported by name and one of
+ * `namespaces` (the names some package exports as a namespace). Rolldown
+ * reads `X.a` as a static reference, but a destructured namespace is a value:
+ * it builds the namespace object with its `__exportAll` runtime helper, which
+ * keeps every member of `X` and ties every chunk building one to the chunk
+ * Rolldown puts that helper in, a lazy one included (an authoring page's
+ * start loaded Remote and Entity for it, 217.3 kB against 152.3).
+ */
+export const destructuredNamespaces = (text, fileName = 'file.ts', namespaces = new Set()) => {
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true)
+  const bound = new Set()
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause === undefined) continue
+    if (statement.importClause.isTypeOnly) continue
+    const bindings = statement.importClause.namedBindings
+    if (bindings === undefined) continue
+    if (ts.isNamespaceImport(bindings)) bound.add(bindings.name.text)
+    else
+      for (const element of bindings.elements)
+        if (!element.isTypeOnly && namespaces.has((element.propertyName ?? element.name).text))
+          bound.add(element.name.text)
+  }
+  const found = []
+  const visit = node => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isObjectBindingPattern(node.name) &&
+      node.initializer !== undefined &&
+      ts.isIdentifier(unwrap(node.initializer)) &&
+      bound.has(unwrap(node.initializer).text)
+    )
+      found.push({
+        name: unwrap(node.initializer).text,
+        line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+      })
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
 const walk = path =>
   statSync(path).isDirectory()
     ? readdirSync(path).flatMap(entry => walk(join(path, entry)))
@@ -285,20 +358,48 @@ export const problemsOf = (found, lists) => {
   return problems
 }
 
-/** Every finding under `root`'s `packages/*\/src`, and its problems against the two lists. */
-export const check = root => {
-  const sources = readdirSync(join(root, 'packages'), { withFileTypes: true })
-    .filter(entry => entry.isDirectory())
-    .map(entry => join(root, 'packages', entry.name, 'src'))
+const sourceFiles = dirs =>
+  dirs
     .filter(existsSync)
+    .flatMap(walk)
+    .filter(file => /\.(?:ts|tsx)$/.test(file) && !file.endsWith('.d.ts'))
+
+const srcDirs = (root, parent) =>
+  readdirSync(join(root, parent), { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => join(root, parent, entry.name, 'src'))
+
+/**
+ * Every finding under `root`'s `packages/*\/src`, and its problems against the
+ * two lists; and every destructured namespace there and in the examples'
+ * `src`, each a problem.
+ */
+export const check = root => {
+  const packageFiles = sourceFiles(srcDirs(root, 'packages'))
+  const exampleFiles = sourceFiles([
+    ...srcDirs(root, 'examples'),
+    ...srcDirs(root, 'examples/foldkit'),
+  ])
   const found = new Map()
-  for (const file of sources.flatMap(walk)) {
-    if (!/\.(?:ts|tsx)$/.test(file) || file.endsWith('.d.ts')) continue
+  const namespaces = new Set()
+  const texts = new Map()
+  for (const file of packageFiles) {
+    const text = readFileSync(file, 'utf8')
+    texts.set(file, text)
     const path = relative(root, file).replaceAll('\\', '/')
-    for (const { name, line } of namespaceFindings(readFileSync(file, 'utf8'), file))
-      found.set(`${path}:${name}`, line)
+    for (const { name, line } of namespaceFindings(text, file)) found.set(`${path}:${name}`, line)
+    for (const name of namespaceExports(text, file)) namespaces.add(name)
   }
-  return { found, problems: problemsOf(found, { allowed, debt }) }
+  const destructured = []
+  for (const file of [...packageFiles, ...exampleFiles]) {
+    const text = texts.get(file) ?? readFileSync(file, 'utf8')
+    const path = relative(root, file).replaceAll('\\', '/')
+    for (const { name, line } of destructuredNamespaces(text, file, namespaces))
+      destructured.push(
+        `${path}:${line}  ${name}  a destructured namespace: read it by member (${name}.member)`,
+      )
+  }
+  return { found, problems: [...problemsOf(found, { allowed, debt }), ...destructured] }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -306,7 +407,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   for (const problem of problems) console.log(problem)
   if (problems.length > 0) {
     console.error(
-      `\n${problems.length} problems. Make the namespace a module of named exports re-exported with \`export * as\`, or list a value in \`allowed\` with why (see scripts/namespaces-check.mjs).`,
+      `\n${problems.length} problems. Make the namespace a module of named exports re-exported with \`export * as\`, or list a value in \`allowed\` with why; read a namespace by member, never destructured (see scripts/namespaces-check.mjs).`,
     )
     process.exit(1)
   }

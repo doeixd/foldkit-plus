@@ -3,11 +3,70 @@
  * `pnpm namespaces:check`: an exported object literal of functions is found,
  * a value that names its type and a literal of data are not. The found
  * shapes are the ones foldkit-guard, foldkit-form and foldkit-entity held
- * before rule 29.
+ * before rule 29. A destructured module namespace is found; a member read is not.
  */
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
-import { check, namespaceFindings, problemsOf } from '../namespaces-check.mjs'
+import {
+  check,
+  destructuredNamespaces,
+  namespaceExports,
+  namespaceFindings,
+  problemsOf,
+} from '../namespaces-check.mjs'
+
+test.each([
+  ['a namespace re-export', `export * as Collation from './collationMembers.js'`, ['Collation']],
+  [
+    'a star import exported by name',
+    `import * as Behaviors from './behaviors/index.js'\nexport { Behaviors as B }`,
+    ['B'],
+  ],
+  ['a named export of a value', `import { a } from './a.js'\nexport { a }`, []],
+  ['a star import kept to the module', `import * as Inner from './inner.js'`, []],
+])('namespaceExports reads %s', (_, source, expected) => {
+  expect(namespaceExports(source)).toEqual(expected)
+})
+
+const destructured = (source: string) =>
+  destructuredNamespaces(source, 'file.ts', new Set(['Collation', 'Behaviors'])).map(
+    ({ name, line }: { name: string; line: number }) => `${name}:${line}`,
+  )
+
+test.each([
+  [
+    'a named namespace import',
+    `import { Collation } from './collation.js'\n\nconst { foldAscii } = Collation`,
+    ['Collation:3'],
+  ],
+  [
+    'a star import',
+    `import * as RichText from 'r'\nconst { Replicated } = RichText`,
+    ['RichText:2'],
+  ],
+  [
+    'an aliased import, inside a function',
+    `import { Behaviors as B } from 'm'\nconst f = () => {\n  const { Keys } = B\n}`,
+    ['B:3'],
+  ],
+  [
+    'through parentheses and as',
+    `import { Behaviors } from 'm'\nconst { Keys } = (Behaviors as typeof Behaviors)`,
+    ['Behaviors:2'],
+  ],
+])('finds %s destructured', (_, source, expected) => {
+  expect(destructured(source)).toEqual(expected)
+})
+
+test.each([
+  ['a member read', `import { Collation } from './c.js'\nconst f = Collation.foldAscii`],
+  ['a value import of another name', `import { Blog } from './domain.js'\nconst { Post } = Blog`],
+  ['a type-only import', `import type { Collation } from './c.js'\nconst { a } = Collation`],
+  ['a local value', `const Collation = { a: 1 }\nconst { a } = Collation`],
+  ['a member destructured', `import * as R from 'r'\nconst { a } = R.Inner`],
+])('passes %s', (_, source) => {
+  expect(destructured(source)).toEqual([])
+})
 
 const names = (source: string) =>
   namespaceFindings(source).map(({ name }: { name: string }) => name)

@@ -76,4 +76,49 @@ export default [
     edits: [{ file, find: '...lists.debt]', replace: ']' }],
     tests,
   },
+  {
+    name: 'a star import exported by name is not a namespace export',
+    edits: [
+      {
+        file,
+        find: '        if (starImports.has((element.propertyName ?? element.name).text))\n',
+        replace: '        if (false)\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a star import is not a bound namespace',
+    edits: [
+      {
+        file,
+        find: '    if (ts.isNamespaceImport(bindings)) bound.add(bindings.name.text)\n    else',
+        replace: '    if (ts.isNamespaceImport(bindings)) void bindings\n    else',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'every named import is a namespace',
+    edits: [
+      {
+        file,
+        find: '!element.isTypeOnly && namespaces.has((element.propertyName ?? element.name).text)',
+        replace: '!element.isTypeOnly',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a destructuring inside a function is not read',
+    edits: [
+      {
+        file,
+        find: '    ts.forEachChild(node, visit)\n  }\n  visit(source)',
+        replace:
+          '    if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit)\n  }\n  visit(source)',
+      },
+    ],
+    tests,
+  },
 ]
