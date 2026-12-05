@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 42". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-05).** Decided (row 143) and probed; the design is [`metakit-keyed-list-DESIGN.md`](../../../metakit-keyed-list-DESIGN.md), which holds the measurements (sources in the untracked folder `packages/metakit/.r39k/`). Built but for (e) and two named gaps: see "Built" at the end.
+**Status (2026-12-05).** Decided (row 143) and probed; the design is [`metakit-keyed-list-DESIGN.md`](../../../metakit-keyed-list-DESIGN.md), which holds the measurements (sources in the untracked folder `packages/metakit/.r39k/`). Built but for (e) and two named gaps: see "Built" at the end. *Amended 2026-12-05 (W12 item 13, `2fee13c6d`):* the index is no longer Effect's `HashMap`. The table moved to `keyedTable.ts`, which imports nothing: the B-tree as built here, with each leaf also keeping its row's key, and a small hash array mapped trie of its own for the index. `Keyed` extends `KeyedTable` with the interpreter's parts (`HeldList`, `Equal`, `Hash`), and a compiled page steps the same table, so the structure has one implementation. Where the parts below name `HashMap`, read the trie.
 
 Item 39's probe measured a keyed write linear in the list: 350 to 480 ms to change one row of 100,000, where gate G4 allows twice the time at 1,000 (4 ms), and every row's key read. Row 143 holds a list declared with `Arr.keyed` as a `Keyed` value, Effect's `HashMap` from key to order key and a persistent B-tree of rows by order key, and has the evaluator answer a fold whose test pins the declared key from the row at that key. No node changes. Seven parts:
 
