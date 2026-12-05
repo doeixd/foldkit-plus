@@ -522,14 +522,16 @@ export const Add = Transition.make({
  */
 const g28Definitions = `import { Schema } from 'effect'
 import * as Compile from '@doeixd/metakit/compile'
-import * as Eq from '@doeixd/metakit/eq'
 import * as Num from '@doeixd/metakit/num'
+import * as Eq from '@doeixd/metakit/eq'
 import * as Transition from '@doeixd/metakit/transition'
 const Counter = Schema.Struct({ count: Schema.Int })
 const increment = Transition.make({
   state: Counter,
   input: Schema.Struct({}),
-  apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+  apply: ({ state }) => [
+    Transition.set(state.count, Num.add(state.count, 1)),
+  ],
 })
 export const IncrementLoaded = increment
 export const IncrementLowered = Compile.transition(increment)
@@ -547,7 +549,9 @@ export const AddItemLowered = Compile.transition(
     state: Cart,
     input: Item,
     when: ({ state }) => Eq.is(state.checkout.step, 'idle'),
-    apply: ({ state, input }) => [Transition.insert(state.items, input)],
+    apply: ({ state, input }) => [
+      Transition.insert(state.items, input),
+    ],
   }),
 )
 export const AddLowered = Compile.transition(
