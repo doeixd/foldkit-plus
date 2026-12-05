@@ -8,7 +8,11 @@ export default [
   {
     name: 'the sheet is built again on every read',
     edits: [
-      { file: '../src/appMembers.ts', find: 'sheet ??= stylesheet(', replace: 'sheet = stylesheet(' },
+      {
+        file: '../src/appMembers.ts',
+        find: 'sheet ??= stylesheet(',
+        replace: 'sheet = stylesheet(',
+      },
     ],
     tests,
   },

@@ -421,14 +421,14 @@ test('a page keeps no metakit for a Surface without declared writes, and no writ
   }
   const holds = (ids: ReadonlyArray<string>, file: RegExp) => ids.some(id => file.test(id))
   const metakit = /\/metakit\/(src|dist)\//
-  const writes = /\/writes\.(js|ts)$/
+  const writes = /\/writesCore\.(js|ts)$/
   const check = /\/writesCheck\.(js|ts)$/
 
   for (const ids of await kept(
     'index',
     `import { Surface } from 'pkg'\nexport const used = Surface.rootView`,
   )) {
-    expect(holds(ids, /\/(dist\/index\.js|src\/index\.ts)$/)).toBe(true)
+    expect(holds(ids, /\/(dist\/core\.js|src\/core\.ts)$/)).toBe(true)
     expect(ids.filter(id => metakit.test(id) || writes.test(id) || check.test(id))).toEqual([])
   }
   for (const ids of await kept(
