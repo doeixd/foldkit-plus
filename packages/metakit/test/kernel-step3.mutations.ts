@@ -144,8 +144,8 @@ export default [
     rowsTests,
     'evaluation folds related rows held only in part',
     folds,
-    '        whole\n          ? combine(',
-    '        true\n          ? combine(',
+    '        if (!whole)',
+    '        if (false)',
   ),
 
   // Partial evaluation.

@@ -7,7 +7,7 @@ const mutation = (name: string, find: string, replace: string, file = 'transitio
 export default [
   mutation(
     'a keyed patch reports the whole list',
-    'patch: ({ key, set }) => observePatch(path, key, set, before, after),',
+    'patch: ({ key, set, value }) =>\n      observePatch(path, key, set, before, after, () => valueOf(value)),',
     'patch: subtree,',
   ),
   mutation(
