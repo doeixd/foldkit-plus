@@ -93,7 +93,9 @@ const ceilings: Record<string, number> = {
   // `admits`, `Transition.assemble`, W12 item 41 i), with what landed since 2026-12-03.
   // 69,416 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
   // `HashMap`), and the folds read a pinned key through it (W12 item 42).
-  '.': 71500,
+  // 71,539 on 2026-12-05 (CI, at 0f0e08381), plus 3%: a keyed list's length bound and the
+  // prover's append rule (W12 item 30), `Opt`'s operators in `ops/optOps`, and footprints (item 2).
+  '.': 73700,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
