@@ -16,13 +16,13 @@ export default [
         file: aggregates,
         find: 'Every: ({ expr }) => kernelFold(everyFold, { where: expr.node }),',
         replace:
-          'Every: ({ expr }) => (rows: ReadonlyArray<unknown>) => rows.reduce((acc: boolean, row) => acc && evaluateTerm(expr, row) === true, true),',
+          'Every: ({ expr }) => (rows: ReadonlyArray<unknown>) => rows.reduce((acc: boolean, row) => acc && evalNode(expr.node, row) === true, true),',
       },
       {
         file: aggregates,
         find: 'Any: ({ expr }) => kernelFold(anyFold, { where: expr.node }),',
         replace:
-          'Any: ({ expr }) => (rows: ReadonlyArray<unknown>) => rows.reduce((acc: boolean, row) => acc || evaluateTerm(expr, row) === true, false),',
+          'Any: ({ expr }) => (rows: ReadonlyArray<unknown>) => rows.reduce((acc: boolean, row) => acc || evalNode(expr.node, row) === true, false),',
       },
     ],
     tests,
@@ -34,13 +34,13 @@ export default [
         file: aggregates,
         find: 'const of = kernelFold(minFold, { value: expr.node })\n      return (rows: ReadonlyArray<unknown>) => Option.fromNullOr(of(rows))',
         replace:
-          'return (rows: ReadonlyArray<unknown>) => rows.reduce((acc: Option.Option<number>, row) => { const v = evaluateTerm(expr, row) as number | null; return isMissing(v) ? acc : Option.isNone(acc) || Number.isNaN(v) || v < acc.value ? Option.some(v) : acc }, Option.none<number>())',
+          'return (rows: ReadonlyArray<unknown>) => rows.reduce((acc: Option.Option<number>, row) => { const v = evalNode(expr.node, row) as number | null; return isMissing(v) ? acc : Option.isNone(acc) || Number.isNaN(v) || v < acc.value ? Option.some(v) : acc }, Option.none<number>())',
       },
       {
         file: aggregates,
         find: 'const of = kernelFold(maxFold, { value: expr.node })\n      return (rows: ReadonlyArray<unknown>) => Option.fromNullOr(of(rows))',
         replace:
-          'return (rows: ReadonlyArray<unknown>) => rows.reduce((acc: Option.Option<number>, row) => { const v = evaluateTerm(expr, row) as number | null; return isMissing(v) ? acc : Option.isNone(acc) || Number.isNaN(v) || v > acc.value ? Option.some(v) : acc }, Option.none<number>())',
+          'return (rows: ReadonlyArray<unknown>) => rows.reduce((acc: Option.Option<number>, row) => { const v = evalNode(expr.node, row) as number | null; return isMissing(v) ? acc : Option.isNone(acc) || Number.isNaN(v) || v > acc.value ? Option.some(v) : acc }, Option.none<number>())',
       },
     ],
     tests,
@@ -52,7 +52,7 @@ export default [
         file: aggregates,
         find: 'Sum: ({ contribution }) => kernelFold(sumFold, { value: contribution.node }),',
         replace:
-          'Sum: ({ contribution }) => (rows: ReadonlyArray<unknown>) => Number(rows.reduce<bigint>((acc, row) => acc + BigInt((evaluateTerm(contribution, row) as number | null) ?? 0), 0n)),',
+          'Sum: ({ contribution }) => (rows: ReadonlyArray<unknown>) => Number(rows.reduce<bigint>((acc, row) => acc + BigInt((evalNode(contribution.node, row) as number | null) ?? 0), 0n)),',
       },
     ],
     tests,

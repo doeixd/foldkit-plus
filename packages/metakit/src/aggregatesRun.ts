@@ -7,7 +7,6 @@
 import { Match, Option } from 'effect'
 import type { Any, Count, Every, Max, Min, Sum } from './aggregatesMake.js'
 import type * as Expr from './expr.js'
-import { evaluate as evaluateTerm } from './exprRead.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import { anyFold, countFold, everyFold, maxFold, minFold, sumFold } from './ops/folds.js'
@@ -152,8 +151,10 @@ const exactTotal = (
 
 // SQL `SUM` skips a null; a missing contribution moves nothing.
 const contributionOf = <Row, A extends number>(aggregate: Group<Row, A>, row: Row): A => {
-  const value = evaluateTerm(aggregate.contribution, row)
-  return isMissing(value) ? aggregate.identity : value
+  const value = evalNode(aggregate.contribution.node, row)
+  if (Node.isRefusal(value)) throw value
+  // cast: a contribution that is not refused is a value of its own type, or null
+  return isMissing(value) ? aggregate.identity : (value as A)
 }
 
 /**

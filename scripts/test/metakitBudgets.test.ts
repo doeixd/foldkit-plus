@@ -106,7 +106,9 @@ const ceilings: Record<string, number> = {
   './domain': 36600,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
   // 18,367 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
-  './aggregates': 19000,
+  // 19,218 on 2026-12-05, plus 2%: the readers are named exports of `aggregatesRun` beside the
+  // builders, and each aggregate's fold is cached by the aggregate (W12 item 41 b).
+  './aggregates': 19600,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -164,7 +166,9 @@ const ceilings: Record<string, number> = {
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 52,094 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
-  './interpreter': 53700,
+  // 54,612 on 2026-12-05, plus 2%: every reader that runs an opaque term hands it its evaluate,
+  // and a machine's dispatch and a function's checked run are reader functions (W12 item 41 b).
+  './interpreter': 55700,
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   './keyed': 17700,
@@ -193,7 +197,9 @@ const ceilings: Record<string, number> = {
   './policy': 54900,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
-  './operation': 35300,
+  // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
+  // which caches the checked runner by function (W12 item 41 b).
+  './operation': 36500,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
   './operation/sql': 18300,
   // 27,804 bytes measured on 2026-11-29.
@@ -214,7 +220,9 @@ const ceilings: Record<string, number> = {
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
-  './pairs': 58000,
+  // 58,707 on 2026-12-05, plus 2%: the walk dispatches through `Machine.dispatch`, and the
+  // step is `stepWith` handed evaluation (W12 item 41 b).
+  './pairs': 59900,
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   './temporal': 30900,
@@ -256,7 +264,8 @@ const ceilings: Record<string, number> = {
   // the definition hashes (the artifact encoder, the Schema interface) and the store.
   // 94,780 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730 (Z3 bounded list folds).
   // 92,764 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
-  './prove': 95600,
+  // 95,819 on 2026-12-05, plus 2%: as `./pairs`, with `Fn.runChecked` for `Prove.fn`'s witness (W12 item 41 b).
+  './prove': 97800,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -377,7 +386,7 @@ test('the cold step floor: decoding one stored state and running one transition 
   ].join('\n')
   const { brotli, modules } = await measure(root, page, index)
   const schema = await measure(root, schemaOnly, index)
-  expect(modules.some(({ id }) => id.includes('/dist/transition.js'))).toBe(true)
+  expect(modules.some(({ id }) => id.includes('/dist/transitionMake.js'))).toBe(true)
   expect(modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
   expect(schema.modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
   // Naming a write's way is tooling's job; a page that only steps never loads it (row 51).
@@ -564,11 +573,12 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'plain',
       'schemaAdmits',
       'schemaNumericChecks',
-      'transition',
       'transitionAssemble',
+      'transitionMake',
       'transitionRecorded',
       'transitionRun',
       'transitionShape',
+      'transitionStep',
       'valueCheck',
       'variantWrite',
     ],
@@ -613,11 +623,12 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'plain',
       'schemaAdmits',
       'schemaNumericChecks',
-      'transition',
       'transitionAssemble',
+      'transitionMake',
       'transitionRecorded',
       'transitionRun',
       'transitionShape',
+      'transitionStep',
       'valueCheck',
       'variantWrite',
     ],
@@ -677,12 +688,13 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'plain',
       'schemaAdmits',
       'schemaNumericChecks',
-      'transition',
       'transitionAssemble',
       'transitionLists',
+      'transitionMake',
       'transitionRecorded',
       'transitionRun',
       'transitionShape',
+      'transitionStep',
       'valueCheck',
       'variantWrite',
     ],
@@ -707,12 +719,15 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'pathStore',
       'plain',
       'transitionRun',
+      'transitionStep',
       'valueCheck',
     ],
     // 25,498 / 33,484 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: the step reads its transition's records (`admits`,
     // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
     // Item 41's measurement of this shape before the records was 86,829 in Rolldown.
-    ceilings: { rolldown: 26_010, esbuild: 34_160 },
+    // 26,061 in Rolldown on 2026-12-05: the step is `transitionStep`'s `stepWith`, handed
+    // evaluation by `transitionRun` (W12 item 41 b); the ceiling is that plus 2%.
+    ceilings: { rolldown: 26_590, esbuild: 34_160 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -741,6 +756,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'plain',
       'transitionRecorded',
       'transitionRun',
+      'transitionStep',
       'valueCheck',
     ],
     // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
@@ -804,13 +820,14 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'plain',
       'schemaAdmits',
       'schemaNumericChecks',
-      'transition',
       'transitionAssemble',
       'transitionLift',
+      'transitionMake',
       'transitionPatch',
       'transitionRecorded',
       'transitionRun',
       'transitionShape',
+      'transitionStep',
       'valueCheck',
       'variantWrite',
     ],
@@ -866,12 +883,13 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'plain',
       'schemaAdmits',
       'schemaNumericChecks',
-      'transition',
       'transitionAssemble',
       'transitionLists',
+      'transitionMake',
       'transitionRecorded',
       'transitionRun',
       'transitionShape',
+      'transitionStep',
       'valueCheck',
       'variantWrite',
     ],

@@ -473,8 +473,12 @@ test.each([
     expect(built.some(id => id.endsWith(`/dist/${kept}.js`))).toBe(true)
     expect(source.some(id => id.endsWith(`/remote/src/${kept}.ts`))).toBe(true)
     const maintained = /\/(dist|remote\/src)\/maintained\//
+    // The maintained entry folds an aggregate through its readers (`Rows.evaluate`, the deltas),
+    // which are a module of their own since a value no longer carries its runner (W12 item 41 b).
+    const aggregateReaders = /\/metakit\/(src|dist)\/aggregatesRun\.(js|ts)$/
     const forbidden = (id: string) =>
-      metakitKeptOffAPage(id) || (file === 'index' && maintained.test(id))
+      (metakitKeptOffAPage(id) && !(file !== 'index' && aggregateReaders.test(id))) ||
+      (file === 'index' && maintained.test(id))
     expect([...built, ...source].filter(forbidden)).toEqual([])
   },
   120_000,
@@ -543,7 +547,12 @@ test.each([
     `import { fieldSpecs } from 'pkg'\nexport const used = fieldSpecs`,
     'inspect',
   ],
-  ['aggregates', 'aggregates', `import { sum } from 'pkg'\nexport const used = sum`, 'aggregates'],
+  [
+    'aggregates',
+    'aggregates',
+    `import { evaluate, sum } from 'pkg'\nexport const used = [sum, evaluate]`,
+    'aggregatesRun',
+  ],
   [
     'graph/match',
     'graph/match',
@@ -587,7 +596,7 @@ test('a page running transitions keeps no judge unless it asks what a partial st
       `const State = Schema.Struct({ n: Schema.Int, todos: Schema.Array(Schema.Struct({ id: Schema.String, done: Schema.Boolean })) })`,
       `const Added = Transition.make({ state: State, input: Schema.Struct({ id: Schema.String }), apply: ({ state, input }) => [Transition.add(state.n, 1), Transition.patch(state.todos, input.id, todo => ({ done: Bool.not(todo.done) }))], emits: ({ input }) => [Transition.emit('Added', { id: input.id })] })`,
       `const machine = Machine.make({ state: State, transitions: { Added } })`,
-      `export const used = [machine.update, machine.footprints, Transition.footprint(Added)${asked}]`,
+      `export const used = [Machine.update, machine.footprints, Transition.footprint(Added)${asked}]`,
     ].join('\n')
   const kept = async (source: string, entries: readonly [string, string]) =>
     (
@@ -606,7 +615,8 @@ test('a page running transitions keeps no judge unless it asks what a partial st
   const residualize = /\/ops\/residualize\.(js|ts)$/
   for (const entries of [built, source]) {
     const running = await kept(page(''), entries)
-    expect(running.some(id => /\/transition\.(js|ts)$/.test(id))).toBe(true)
+    expect(running.some(id => /\/transitionMake\.(js|ts)$/.test(id))).toBe(true)
+    expect(running.some(id => /\/machineRun\.(js|ts)$/.test(id))).toBe(true)
     expect(
       running.filter(id => residualize.test(id) || /\/(can|ops\/judge)\.(js|ts)$/.test(id)),
     ).toEqual([])
