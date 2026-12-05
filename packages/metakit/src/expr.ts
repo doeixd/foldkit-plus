@@ -10,7 +10,7 @@
  *   `Expr.lift` operate on any `Expr`.
  *
  * The constructors are `exprTerms.ts` and the readers `exprRead.ts`; this
- * module only groups them (rule 26: a value imports no reader).
+ * module only groups them, so building a term reaches no reader.
  */
 export type { Expr } from './path.js'
 export type { EnvOfInput, ExprInput } from './ops/core.js'

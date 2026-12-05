@@ -2,7 +2,7 @@
  * What a Schema admits, read off its AST: the members that hold a value, a
  * finite number, a safe integer, text with no NUL. Builders read these when
  * a definition is built and readers when they judge one, so they sit apart
- * from the kind readers of `ops/kind.ts` (rule 26: a value imports no reader).
+ * from the kind readers of `ops/kind.ts`, so building a definition reaches no reader.
  */
 import { Option, Predicate, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'

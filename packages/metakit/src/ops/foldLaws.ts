@@ -2,7 +2,8 @@
  * The laws of `any` and `every` that decide either before every element is
  * known: a fact of the two folds, apart from both readers of it (partial
  * evaluation's `partialRows` and the property table in `properties.ts`), so
- * the table imports no reader and the reader no table (rules 26 and 27).
+ * the table imports no reader, and no module a page keeps lists every
+ * operator's facts.
  */
 import type { Direction } from '../properties.js'
 

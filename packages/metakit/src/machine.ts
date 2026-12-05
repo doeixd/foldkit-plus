@@ -8,7 +8,7 @@
  * `Transition`s without breaking types.
  *
  * Building a machine is `machineMake.ts`; this module only groups it with
- * the readers of one (rule 26: a value imports no reader).
+ * the readers of one, so building a machine reaches no reader.
  */
 export { affordances, intent, type Intent } from './can.js'
 export {

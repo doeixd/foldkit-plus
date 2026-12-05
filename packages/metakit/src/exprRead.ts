@@ -1,7 +1,8 @@
 /**
  * The readers of an expression (`Expr.eval`, `evalResult`, `holds`,
  * `residualize`, `judge`), apart from its constructors in `exprTerms.ts`
- * (rule 26). `expr.ts` groups both as the `Expr` namespace.
+ * so building a term reaches none of them. `expr.ts` groups both as the
+ * `Expr` namespace.
  */
 import { Result } from 'effect'
 import * as Node from './node.js'

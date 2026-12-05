@@ -2,7 +2,7 @@
  * Building a machine (`Machine.make`, `lift`, `lazyChild`, `compose`,
  * `attach`), apart from the readers the `Machine` namespace also groups
  * (`intent`, `affordances`, the phase diagram, `stepObserved`), so building
- * one reaches no reader (rule 26). `machine.ts` groups both.
+ * one reaches no reader. `machine.ts` groups both.
  */
 import { Option, Pipeable, Result, Schema } from 'effect'
 import {

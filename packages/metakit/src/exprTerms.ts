@@ -2,8 +2,8 @@
  * The constructors of an expression (`Expr.lit`, `all`, `any`, `not`,
  * `implies`, `when`, `opaque`, `in`, `lift`) and its read footprint
  * (`Expr.reads`, a walk of its shape): what a term is made of, apart from
- * the readers `exprRead.ts` holds, so building a term reaches no reader
- * (rule 26). `expr.ts` groups both as the `Expr` namespace.
+ * the readers `exprRead.ts` holds, so building a term reaches no reader.
+ * `expr.ts` groups both as the `Expr` namespace.
  */
 import { Option, Schema } from 'effect'
 import * as Node from './node.js'
