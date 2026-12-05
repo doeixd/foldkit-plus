@@ -113,7 +113,7 @@ const nothing = {
 describe('the manifest', () => {
   it('gives each name a contract hash, and lists what the named definitions refer to', async () => {
     const m = await run(Tooling.manifest(entriesOf(taxOf())))
-    expect(m.format).toBe('metakit/manifest@1')
+    expect(m.format).toBe('metakit/manifest@2')
     expect(m.names.map(([name]) => name)).toEqual([
       'Counter',
       'Counter.Reset',

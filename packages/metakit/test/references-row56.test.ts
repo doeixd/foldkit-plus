@@ -100,7 +100,7 @@ describe('foreign identities', () => {
   it('give the evidence key the record form gave', async () => {
     // Pinned from `evidenceKey` before the list form, with
     // `foreignIdentities: { 'app.double@1': Option.some('v1'), 'app.double@2': Option.some('v2') }`,
-    // and repinned when evidence keys took the domain tag `metakit/evidence@1` (W4 C1).
+    // repinned when evidence keys took the domain tag `metakit/evidence@1` (W4 C1), and at `@2` (W12 item 38).
     const key = await Effect.runPromise(
       evidenceKey({
         fingerprint,
@@ -150,4 +150,4 @@ describe('foreign identities', () => {
   })
 })
 
-const PINNED_KEY = 'ev:sha256:38a517de50511dcbc0ba4de63198868b3e1dc3861a61df310a891bc416b6551c'
+const PINNED_KEY = 'ev:sha256:99dfff300773e256d052354d7e325c0bfd9056391391b5b7378351d941e01a1e'

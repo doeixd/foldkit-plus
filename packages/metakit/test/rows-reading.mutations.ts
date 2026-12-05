@@ -85,7 +85,7 @@ export default [
     name: 'artifact encodeExpr writes the descriptor in place of its id',
     edits: [
       {
-        file: '../src/artifactEncode.ts',
+        file: '../src/artifactTable.ts',
         find: '                fold: rows.fold.id,',
         replace: '                fold: rows.fold as never,',
       },
@@ -97,7 +97,7 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: '                  fold: folds[rows.fold],',
+        find: '          fold: folds[rows.fold],',
         replace: '                  fold: folds.every,',
       },
     ],

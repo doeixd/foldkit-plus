@@ -61,7 +61,7 @@ export default [
     name: 'the bundle encoder ignores a write variant record',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleSlots.ts',
         find: 'if (Result.isFailure(walked)) return Result.fail(`"${formatPath(target)}" ${walked.failure}`)',
         replace: 'if (Result.isFailure(walked)) return Result.succeed([])',
       },
@@ -72,7 +72,7 @@ export default [
     name: 'a decoded bundle is held to no variant its env gives',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleDecode.ts',
         find: 'variant: variantOf(Option.some(state.ast), w.target),',
         replace: 'variant: Result.succeed({ checks: [], tagWrite: Option.none() }),',
       },

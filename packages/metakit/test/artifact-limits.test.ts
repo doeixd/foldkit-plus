@@ -7,10 +7,10 @@ import { wrap } from '../src/ops/core.js'
 import { addOp } from '../src/ops/num.js'
 import { countFold } from '../src/ops/folds.js'
 
-const wire = (
-  node: Artifact.PortableNode,
-  requiredOps: Artifact.PortableArtifactV1['requiredOps'] = [],
-): Artifact.PortableArtifactV1 => ({ codecVersion: 1, node, requiredOps })
+const wire = (...nodes: ReadonlyArray<Artifact.ArtifactEntry>): Artifact.PortableArtifact => ({
+  codecVersion: Artifact.CODEC_VERSION,
+  nodes,
+})
 
 const options = { env: {}, result: Schema.Unknown }
 const list = Array.from({ length: 40_000 }, (_, index) => index)
@@ -26,13 +26,14 @@ it('counts values in a 40,000-element literal list against the default node limi
     _tag: 'ArtifactLimitError',
     kind: 'nodes',
     limit: 2048,
-    actual: 2049,
+    actual: 40_001,
   })
 })
 
+// The literal once and each of its values once (K37): 40,001.
 it('round-trips a 40,000-element literal list at its exact node budget', async () => {
   const expr = wrap(Node.Lit({ value: list }))
-  const limits = { maxNodes: 40_002 }
+  const limits = { maxNodes: 40_001 }
   const encoded = await Effect.runPromise(Artifact.encodeExpr(expr, { limits }))
   const decoded = await Effect.runPromise(Artifact.decodeExpr(encoded, { ...options, limits }))
   expect(decoded.node).toEqual(expr.node)
@@ -47,8 +48,8 @@ it('refuses a wire literal nested 100 levels deep at the first depth over the li
 it.each([
   {
     kind: 'nodes',
-    limits: { maxNodes: 4 },
-    limit: 4,
+    limits: { maxNodes: 3 },
+    limit: 3,
     at: { a: false, b: null },
     over: { a: [false], b: null },
   },
@@ -74,7 +75,7 @@ it.each([
 it('bounds path segments independently of expression depth and node count', async () => {
   const segments = Array.from({ length: 100 }, () => 'a')
   const root = segments.reduceRight<Schema.Top>(schema => Schema.Struct({ a: schema }), Schema.Int)
-  const raw = wire({ _tag: 'Path', segments })
+  const raw = wire({ _tag: 'Path', segments, read: null })
   const expr = wrap(Node.Path({ segments, ast: Option.none() }))
   const limits = { maxNodes: 1, maxDepth: 100 }
   const decodeOptions = { schema: root, result: Schema.Int, limits }
@@ -93,26 +94,26 @@ it('bounds path segments independently of expression depth and node count', asyn
 
 const long = 'x'.repeat(70_000)
 const zero = Node.Lit({ value: 0 })
-const wireZero: Artifact.PortableNode = { _tag: 'Lit', value: 0 }
+const wireZero: Artifact.ArtifactEntry = { _tag: 'Lit', value: 0 }
 const stringFixtures: ReadonlyArray<{
   name: string
   node: Node.Node
-  portable: Artifact.PortableNode
+  portable: ReadonlyArray<Artifact.ArtifactEntry>
 }> = [
   {
     name: 'literal string',
     node: Node.Lit({ value: long }),
-    portable: { _tag: 'Lit', value: long },
+    portable: [{ _tag: 'Lit', value: long }],
   },
   {
     name: 'path segment',
     node: Node.Path({ segments: [long], ast: Option.none() }),
-    portable: { _tag: 'Path', segments: [long] },
+    portable: [{ _tag: 'Path', segments: [long], read: null }],
   },
   {
     name: 'Match label',
     node: Node.Match({ on: zero, cases: [[long, zero]], otherwise: Option.none() }),
-    portable: { _tag: 'Match', on: wireZero, cases: [[long, wireZero]] },
+    portable: [wireZero, { _tag: 'Match', on: 0, cases: [[long, 0]] }],
   },
   {
     name: 'relation name',
@@ -124,12 +125,10 @@ const stringFixtures: ReadonlyArray<{
       set: [],
       binder: Node.binder(),
     }),
-    portable: {
-      _tag: 'Rows',
-      fold: 'count',
-      over: { _tag: 'Related', of: wireZero, relation: long },
-      set: [],
-    },
+    portable: [
+      wireZero,
+      { _tag: 'Rows', fold: 'count', over: { _tag: 'Related', of: 0, relation: long }, set: [] },
+    ],
   },
 ]
 
@@ -139,7 +138,7 @@ it.each(stringFixtures)(
     const expected = { _tag: 'ArtifactLimitError', kind: 'string', limit: 65_536, actual: 70_000 }
     const decodeOptions = { ...options, env: { [long]: Schema.Int } }
     expect.soft(await failure(Artifact.encodeExpr(wrap(node)))).toMatchObject(expected)
-    expect(await failure(Artifact.decodeExpr(wire(portable), decodeOptions))).toMatchObject(
+    expect(await failure(Artifact.decodeExpr(wire(...portable), decodeOptions))).toMatchObject(
       expected,
     )
   },
@@ -180,7 +179,11 @@ it.each(calls)(
       detail: `${kind} operator "${name}" expects ${arity} argument(s), got 0`,
     }
     const registry = await Effect.runPromise(Artifact.registry(Increment))
-    const raw = wire({ _tag: 'Call', op: ref, args: [] }, [ref])
+    const raw = wire(
+      ref._tag === 'Foreign'
+        ? { _tag: 'Call', op: ref, args: [], calls: null }
+        : { _tag: 'Call', op: ref, args: [] },
+    )
     expect(await failure(Artifact.decodeExpr(raw, { ...options, registry }))).toMatchObject(
       expected,
     )

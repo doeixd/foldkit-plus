@@ -12,7 +12,7 @@ export default [
     name: 'a write states no requirement',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleSlots.ts',
         find: '  return Result.succeed(required)\n',
         replace: '  return Result.succeed([])\n',
       },
@@ -23,7 +23,7 @@ export default [
     name: 'a record above the target is not required to hold a value',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleSlots.ts',
         find: "    required.push({ _tag: 'Present', slot: slot.value })\n",
         replace: '',
       },
@@ -34,7 +34,7 @@ export default [
     name: 'a tag written alone is not required to keep the tag',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleSlots.ts',
         find: "    required.push({ _tag: 'KeepsTag', slot: ['state', ...at, tag] })\n",
         replace: '',
       },
@@ -45,7 +45,7 @@ export default [
     name: 'a union is not required to hold a variant declaring the field',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleSlots.ts',
         find: "    required.push({ _tag: 'Variant', slot: ['state', ...at, tag], allowed: tags })\n",
         replace: '',
       },
@@ -67,7 +67,7 @@ export default [
     name: 'a presence field may itself be null',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleSlots.ts',
         find: "      if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue\n",
         replace: "      if (typeof field.name !== 'string') continue\n",
       },
@@ -78,7 +78,7 @@ export default [
     name: 'decoding takes requirements its env does not give',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleDecode.ts',
         find: '          return requires === JSON.stringify(given.requires ?? [])\n',
         replace: '          return true\n',
       },

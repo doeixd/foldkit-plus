@@ -163,7 +163,7 @@ describe('the five CounterAccount bundles', () => {
       ).toEqual(bundle)
     }
     const roundTrip = async (
-      bundle: Artifact.PortableTransitionBundleV1,
+      bundle: Artifact.PortableTransitionBundle,
       hash: string,
       input: Schema.Top,
     ) => {
@@ -196,7 +196,8 @@ describe('the five CounterAccount bundles', () => {
     expect(JSON.stringify(again)).toBe(JSON.stringify(bundle))
     const paths = bundle.nodes
       .filter(
-        (entry): entry is Extract<Artifact.BundleNode, { _tag: 'Path' }> => entry._tag === 'Path',
+        (entry): entry is Extract<Artifact.ArtifactEntry, { _tag: 'Path' }> =>
+          entry._tag === 'Path',
       )
       .map(entry => entry.segments.join('.'))
     // `state.count`, read in the guard, the write, the emit and each case, is one entry.
@@ -435,8 +436,8 @@ describe('decoding applies the build checks', () => {
 
   it('refuses an operator outside the profile as encoding would, at the same place', async () => {
     const raw = await encoded()
-    const sub = raw.nodes.findIndex((entry: { op?: string }) => entry.op === 'num.sub')
-    raw.nodes[sub].op = 'time.daysBetween'
+    const sub = raw.nodes.findIndex((entry: { op?: { id: string } }) => entry.op?.id === 'num.sub')
+    raw.nodes[sub].op = { _tag: 'Core', id: 'time.daysBetween' }
     const byDecode = await decodeFailure(raw)
     const outside = Expr.in(env, ({ state }) =>
       Build.call<Env, number>(Build.coreOps['time.daysBetween'], [state.limit, state.count]),
@@ -508,7 +509,7 @@ describe('decoding applies the build checks', () => {
 })
 
 describe('one size bound, counted the same both ways (K7)', () => {
-  // `count + 1 + 1 + …`: each `+` is a node, each literal two (the node and its value), the path one.
+  // `count + 1 + 1 + …`: each `+` is an entry, the path one, and the literal `1` one entry, counted once (K37).
   const sum = (terms: number) => {
     let expr: Expression<Env, number> = Expr.in(env, ({ state }) => state.count)
     for (let i = 0; i < terms; i++) expr = Num.add(expr, 1)
@@ -516,10 +517,10 @@ describe('one size bound, counted the same both ways (K7)', () => {
   }
   const small = (maxNodes: number) => ({ ...profile, limits: { ...profile.limits, maxNodes } })
 
-  it('admits a tree at the limit and refuses one past it, encoding and decoding alike', async () => {
-    // 1 + 3n nodes for n additions: 10 at n = 3.
-    const atLimit = sum(3)
-    const past = sum(4)
+  it('admits a table at the limit and refuses one past it, encoding and decoding alike', async () => {
+    // 2 + n entries for n additions: 10 at n = 8.
+    const atLimit = sum(8)
+    const past = sum(9)
     await run(Artifact.encodeExprBundle(atLimit, { env, profile: small(10) }))
     // Each side stops counting at the first node past the limit, so both report 11.
     const byEncode = await failureOf(Artifact.encodeExprBundle(past, { env, profile: small(10) }))
@@ -536,23 +537,24 @@ describe('one size bound, counted the same both ways (K7)', () => {
     await run(Artifact.decodeBundle(narrow, { env, profile: small(10) }))
   })
 
-  it('counts a shared entry at every use, as the tree the hash covers', async () => {
+  it('counts a shared entry once, as the table states it and the hash covers it', async () => {
     const leaf = Expr.in(env, ({ state }) => Num.add(state.count, 1))
     const twice = Num.add(leaf, leaf)
     const bundle = await run(Artifact.encodeExprBundle(twice, { env, profile }))
     expect(bundle.nodes).toHaveLength(4)
-    // The tree: 1 + 2 * (1 + 1 + 2) = 9 nodes.
-    await run(Artifact.decodeBundle(bundle, { env, profile: small(9) }))
+    // The tree it stands for is 7 nodes; the table, 4 entries.
+    await run(Artifact.decodeBundle(bundle, { env, profile: small(4) }))
     expect(
-      await failureOf(Artifact.decodeBundle(bundle, { env, profile: small(8) })),
+      await failureOf(Artifact.decodeBundle(bundle, { env, profile: small(3) })),
     ).toMatchObject({
       kind: 'nodes',
-      actual: 9,
+      actual: 4,
     })
     expect(
-      await failureOf(Artifact.encodeExprBundle(twice, { env, profile: small(8) })),
+      await failureOf(Artifact.encodeExprBundle(twice, { env, profile: small(3) })),
     ).toMatchObject({
       kind: 'nodes',
+      actual: 4,
     })
   })
 
@@ -598,22 +600,22 @@ describe('the artifact codec applies the build label checks (K27)', () => {
       _tag: 'ArtifactDecodeError',
       detail: expect.stringMatching(/holds a NUL/),
     })
-    const wire = {
-      codecVersion: 1,
-      node: {
-        _tag: 'Match',
-        on: { _tag: 'Path', segments: ['s'] },
-        cases: [['a\u0000', { _tag: 'Lit', value: 1 }]],
-        otherwise: { _tag: 'Lit', value: 0 },
-      },
-      requiredOps: [],
-    }
+    const match = (label: string) => ({
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Path', segments: ['s'], read: null },
+        { _tag: 'Lit', value: 1 },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Match', on: 0, cases: [[label, 1]], otherwise: 2 },
+      ],
+    })
+    const wire = match('a\u0000')
     expect(
       await failureOf(
         Artifact.decodeExpr(wire, { env: { s: Schema.String }, result: Schema.Number }),
       ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', detail: expect.stringMatching(/holds a NUL/) })
-    const labelled = { ...wire, node: { ...wire.node, cases: [['a', { _tag: 'Lit', value: 1 }]] } }
+    const labelled = match('a')
     await run(Artifact.decodeExpr(labelled, { env: { s: Schema.String }, result: Schema.Number }))
   })
 })

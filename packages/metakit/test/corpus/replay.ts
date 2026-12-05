@@ -48,40 +48,52 @@ export type FileCase = CorpusFile['cases'][number]
 export const readCorpus = (): CorpusFile =>
   Schema.decodeUnknownSync(CorpusFile)(JSON.parse(readFileSync(corpusPath, 'utf8')))
 
-/** Root `index` of the table as the artifact codec's tree (`docs/bundles.md`, "The fingerprint", step 1). */
-const treeOf = (
-  nodes: ReadonlyArray<Artifact.BundleNode>,
+/**
+ * Root `index` of a bundle's table as an artifact: the entries it reaches, in
+ * the order a left-to-right walk first finishes them, each child renumbered.
+ */
+const artifactOf = (
+  nodes: ReadonlyArray<Artifact.ArtifactEntry>,
   index: number,
-  ops: Set<string>,
-): Artifact.PortableNode =>
-  Match.valueTags(nodes[index]!, {
-    Lit: ({ value }): Artifact.PortableNode => ({ _tag: 'Lit', value }),
-    Path: ({ segments }): Artifact.PortableNode => ({ _tag: 'Path', segments }),
-    Call: ({ op, args }): Artifact.PortableNode => {
-      ops.add(op)
-      return {
-        _tag: 'Call',
-        op: { _tag: 'Core', id: op },
-        args: args.map(arg => treeOf(nodes, arg, ops)),
-      }
-    },
-    If: ({ cond, then, otherwise }): Artifact.PortableNode => ({
-      _tag: 'If',
-      cond: treeOf(nodes, cond, ops),
-      then: treeOf(nodes, then, ops),
-      otherwise: treeOf(nodes, otherwise, ops),
-    }),
-    Match: ({ on, cases, otherwise }): Artifact.PortableNode => ({
-      _tag: 'Match',
-      on: treeOf(nodes, on, ops),
-      cases: cases.map(([label, arm]) => [label, treeOf(nodes, arm, ops)] as const),
-      ...(otherwise === undefined ? {} : { otherwise: treeOf(nodes, otherwise, ops) }),
-    }),
-  })
+): Artifact.PortableArtifact => {
+  const out: Array<Artifact.ArtifactEntry> = []
+  const renamed = new Map<number, number>()
+  const visit = (at: number): number => {
+    const known = renamed.get(at)
+    if (known !== undefined) return known
+    const entry: Artifact.ArtifactEntry = Match.valueTags(nodes[at]!, {
+      Lit: lit => lit,
+      Path: path => path,
+      Call: call => ({ ...call, args: call.args.map(visit) }),
+      If: ({ cond, then, otherwise }) => {
+        const [c, t, o] = [visit(cond), visit(then), visit(otherwise)]
+        return { _tag: 'If' as const, cond: c, then: t, otherwise: o }
+      },
+      Match: ({ on, cases, otherwise }) => {
+        const onIndex = visit(on)
+        const arms = cases.map(([label, arm]) => [label, visit(arm)] as const)
+        return {
+          _tag: 'Match' as const,
+          on: onIndex,
+          cases: arms,
+          ...(otherwise === undefined ? {} : { otherwise: visit(otherwise) }),
+        }
+      },
+      Rows: () => {
+        throw new Error('a bundle holds no fold')
+      },
+    })
+    renamed.set(at, out.length)
+    out.push(entry)
+    return out.length - 1
+  }
+  visit(index)
+  return { codecVersion: Artifact.CODEC_VERSION, nodes: out }
+}
 
 /** Each root of `bundle` as a live expression, decoded by the artifact codec from the table alone. */
 export const liveRoots = (
-  bundle: Artifact.PortableBundleV1,
+  bundle: Artifact.PortableBundle,
   env: Readonly<Record<string, Schema.Top>>,
 ) => {
   const roots = Match.valueTags(bundle, {
@@ -95,20 +107,17 @@ export const liveRoots = (
       ]),
     ],
   })
-  return Effect.forEach(roots, index => {
-    const ops = new Set<string>()
-    const node = treeOf(bundle.nodes, index, ops)
-    const requiredOps = [...ops].sort().map(id => ({ _tag: 'Core' as const, id }))
-    return Effect.map(
-      Artifact.decodeExpr({ codecVersion: 1, node, requiredOps }, { env, result: Schema.Unknown }),
+  return Effect.forEach(roots, index =>
+    Effect.map(
+      Artifact.decodeExpr(artifactOf(bundle.nodes, index), { env, result: Schema.Unknown }),
       expr => [index, Build.wrap<unknown, unknown>(expr.node)] as const,
-    )
-  }).pipe(Effect.map(entries => new Map(entries)))
+    ),
+  ).pipe(Effect.map(entries => new Map(entries)))
 }
 
 export interface DecodedCase {
   readonly file: FileCase
-  readonly bundle: Artifact.PortableBundleV1
+  readonly bundle: Artifact.PortableBundle
   /** Each root's live expression, by its index in the table. */
   readonly roots: ReadonlyMap<number, ReturnType<typeof Build.wrap<unknown, unknown>>>
 }
@@ -124,7 +133,7 @@ export const decodeCase = (file: FileCase) =>
 
 /** The environment a host builds from slot values: each value at its slot's path. */
 export const envOfSlots = (
-  bundle: Artifact.PortableBundleV1,
+  bundle: Artifact.PortableBundle,
   slots: ReadonlyArray<unknown>,
 ): Readonly<Record<string, unknown>> => {
   const env: Record<string, unknown> = {}
@@ -143,7 +152,7 @@ export const envOfSlots = (
 }
 
 /** The shapes of row 78 a bundle's slots hold: a key a reader names fields with, a column name of `json_each`, literals differing only in case. */
-export const slotShapes = (bundle: Artifact.PortableBundleV1): ReadonlyArray<Shape> =>
+export const slotShapes = (bundle: Artifact.PortableBundle): ReadonlyArray<Shape> =>
   bundle.slots.flatMap(slot => [
     ...(slot.path.some(segment => shapes.delimiterKey.keys.some(key => key === segment))
       ? [shapes.delimiterKey]
@@ -172,7 +181,7 @@ export type Evaluate = (index: number, env: unknown) => unknown
  * emit's condition and fields; the first refusal is the answer).
  */
 export const replay = (
-  bundle: Artifact.PortableBundleV1,
+  bundle: Artifact.PortableBundle,
   slots: ReadonlyArray<unknown>,
   evaluate: Evaluate,
 ): Conformance.BundleOutcome => {

@@ -10,7 +10,7 @@ export default [
     name: 'encodeExpr allows Opaque nodes instead of failing',
     edits: [
       {
-        file: '../src/artifactEncode.ts',
+        file: '../src/artifactTable.ts',
         find: `          Opaque: ({ name }) =>
             Effect.fail(
               new UnsupportedNodeError({
@@ -18,7 +18,7 @@ export default [
                 detail: \`opaque node "\${name}" cannot be serialized as a portable artifact\`,
               }),
             ),`,
-        replace: `          Opaque: () => Effect.succeed({ _tag: 'Lit' as const, value: null }),`,
+        replace: `          Opaque: () => Effect.succeed({ _tag: 'Lit' as const, value: null } satisfies ArtifactEntry),`,
       },
     ],
     tests,
@@ -78,10 +78,10 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: `                const resolved = resolveRootSegment(segments)
-                if (Option.isNone(resolved)) {`,
-        replace: `                const resolved = resolveRootSegment(segments)
-                if (false && Option.isNone(resolved)) {`,
+        find: `            const resolved = resolveRootSegment(segments)
+            if (Option.isNone(resolved)) {`,
+        replace: `            const resolved = resolveRootSegment(segments)
+            if (false && Option.isNone(resolved)) {`,
       },
     ],
     tests,

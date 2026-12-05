@@ -47,7 +47,7 @@ export interface CorpusCase {
   /** The key of `envs` the bundle is read against. */
   readonly env: EnvName
   readonly fingerprint: string
-  readonly bundle: Artifact.PortableBundleV1
+  readonly bundle: Artifact.PortableBundle
   readonly vectors: ReadonlyArray<Conformance.BundleVector>
 }
 
@@ -70,7 +70,7 @@ export const corpusShapes: ReadonlyArray<Shape> = [
  * written here is outside the profile.
  */
 const breakSlot = (
-  bundle: Artifact.PortableBundleV1,
+  bundle: Artifact.PortableBundle,
   base: Conformance.BundleVector,
   path: string,
   value: unknown,
@@ -96,7 +96,7 @@ export const buildCorpus = Effect.gen(function* () {
   const add = (
     name: string,
     env: EnvName,
-    bundle: Artifact.PortableBundleV1,
+    bundle: Artifact.PortableBundle,
     vectors: ReadonlyArray<Conformance.BundleVector>,
     broken: ReadonlyArray<Broken>,
   ) => {

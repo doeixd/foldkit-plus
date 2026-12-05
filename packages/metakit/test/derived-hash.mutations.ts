@@ -4,26 +4,21 @@
  * that a test fails for every one.
  */
 const tests = ['packages/metakit/test/derived-hash.test.ts']
+const file = '../src/artifactCalls.ts'
 
 export default [
   {
     name: 'the body is not in the operation hash',
-    edits: [
-      {
-        file: '../src/artifactCanonical.ts',
-        find: '    body: exprPayload(terms.body, chain),',
-        replace: '    body: Effect.succeed(null),',
-      },
-    ],
+    edits: [{ file, find: '      body: take(),', replace: '      body: (take(), null),' }],
     tests,
   },
   {
     name: 'the parameter interfaces are not in the operation hash',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
+        file,
         find: 'Effect.map(interfaceOfAst(schema.ast, name), projected => [name, projected] as const),',
-        replace: 'Effect.succeed([name, null] as const),',
+        replace: 'Effect.map(interfaceOfAst(schema.ast, name), () => [name, null] as const),',
       },
     ],
     tests,
@@ -32,9 +27,9 @@ export default [
     name: 'the result interface is not in the operation hash',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
-        find: "      onSome: result => interfaceOfAst(result.ast, 'the result'),",
-        replace: '      onSome: () => Effect.succeed(null),',
+        file,
+        find: "result: yield* orNull(terms.result, result => interfaceOfAst(result.ast, 'the result')),",
+        replace: 'result: null,',
       },
     ],
     tests,
@@ -43,9 +38,9 @@ export default [
     name: 'the null rule is not in the operation hash',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
+        file,
         find: 'Effect.map(parts => ({ ...parts, nulls: op.nulls })),',
-        replace: 'Effect.map(parts => parts),',
+        replace: "Effect.map(parts => ({ ...parts, nulls: 'strict' })),",
       },
     ],
     tests,
@@ -54,9 +49,9 @@ export default [
     name: 'the where clauses are not in the operation hash',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
-        find: '    where: Effect.forEach(terms.where, clause => exprPayload(clause, chain)),',
-        replace: '    where: Effect.succeed([]),',
+        file,
+        find: '    const where = terms.where.map(take)',
+        replace: '    const where = terms.where.map(take).map(() => null)',
       },
     ],
     tests,
@@ -65,65 +60,47 @@ export default [
     name: "a composed function's intermediate Schema checks are not in the operation hash",
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
-        find: "onSome: checked => interfaceOfAst(checked.ast, 'an intermediate value'),",
-        replace: 'onSome: () => Effect.succeed(null),',
+        file,
+        find: "interfaceOfAst(checked.ast, 'an intermediate value'),",
+        replace: 'Effect.succeed(null),',
       },
     ],
     tests,
   },
   {
     name: 'a reference is followed without the cycle check',
-    edits: [
-      {
-        file: '../src/artifactCanonical.ts',
-        find: '  if (start !== -1) {',
-        replace: '  if (start !== -1 && chain.length < 0) {',
-      },
-    ],
+    edits: [{ file, find: '  if (start !== -1) {', replace: '  if (false) {' }],
     tests,
   },
   {
     name: 'a call holds no definition hash (K17)',
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
-        find: '        op.definition === undefined',
-        replace: '        op.definition === undefined || chain.length >= 0',
+        file,
+        find: '  if (op.definition !== undefined) return definitionDigest(op, op.definition, chain)\n',
+        replace: '',
       },
     ],
     tests,
   },
   {
-    name: "a call's op is listed before its args",
+    name: "a primitive's call holds no signature hash (K38)",
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
-        find: '      for (const arg of args) leavesInTextOrder(arg, out)\n      if (Node.isForeign(op)) out.calls.push(op)',
-        replace:
-          '      if (Node.isForeign(op)) out.calls.push(op)\n      for (const arg of args) leavesInTextOrder(arg, out)',
+        file,
+        find: '  if (op.args !== undefined) return signatureDigest(op, op.args)\n',
+        replace: '',
       },
     ],
     tests,
   },
   {
-    name: "a transition's hash leaves out what it calls",
+    name: 'an artifact carries no meaning for a call',
     edits: [
       {
-        file: '../src/transitionHash.ts',
-        find: '{ when, writes, emits, reads, calls })',
-        replace: '{ when, writes, emits, reads })',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'an encoded artifact writes no leaf per foreign call',
-    edits: [
-      {
-        file: '../src/artifactCanonical.ts',
-        find: 'Match.tags({ Foreign: () => 1, Core: () => 0 })',
-        replace: 'Match.tags({ Foreign: () => 0, Core: () => 0 })',
+        file: '../src/artifactTable.ts',
+        find: '              const calls = yield* readers.calls(op, chain)',
+        replace: '              const calls = null',
       },
     ],
     tests,

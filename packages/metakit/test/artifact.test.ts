@@ -88,7 +88,9 @@ describe('metakit/artifact (#645 P0)', () => {
     const encoded = await Effect.runPromise(Artifact.encodeExpr(expr))
     expect(encoded.codecVersion).toBe(Artifact.CODEC_VERSION)
     expect(
-      encoded.requiredOps.some(op => op._tag === 'Foreign' && op.id === 'billing.applyFee'),
+      encoded.nodes.some(
+        e => e._tag === 'Call' && e.op._tag === 'Foreign' && e.op.id === 'billing.applyFee',
+      ),
     ).toBe(true)
 
     // Survives JSON wire serialization cleanly.
@@ -221,9 +223,8 @@ describe('metakit/artifact (#645 P0)', () => {
       Effect.flip(
         Artifact.decodeForSchema(
           {
-            codecVersion: 1,
-            node: { _tag: 'Path', segments: ['nonExistentField'] },
-            requiredOps: [],
+            codecVersion: Artifact.CODEC_VERSION,
+            nodes: [{ _tag: 'Path', segments: ['nonExistentField'], read: null }],
           },
           { schema: Actor, result: Schema.Int },
         ),
@@ -237,13 +238,11 @@ describe('metakit/artifact (#645 P0)', () => {
       Effect.flip(
         Artifact.decodeForSchema(
           {
-            codecVersion: 1,
-            node: {
-              _tag: 'Call',
-              op: { _tag: 'Core', id: 'num.add' },
-              args: [{ _tag: 'Lit', value: 1 }],
-            },
-            requiredOps: [],
+            codecVersion: Artifact.CODEC_VERSION,
+            nodes: [
+              { _tag: 'Lit', value: 1 },
+              { _tag: 'Call', op: { _tag: 'Core', id: 'num.add' }, args: [0] },
+            ],
           },
           { schema: Actor, result: Schema.Number },
         ),
@@ -256,11 +255,7 @@ describe('metakit/artifact (#645 P0)', () => {
     const badType = await Effect.runPromise(
       Effect.flip(
         Artifact.decodeForSchema(
-          {
-            codecVersion: 1,
-            node: { _tag: 'Lit', value: 'hello' },
-            requiredOps: [],
-          },
+          { codecVersion: Artifact.CODEC_VERSION, nodes: [{ _tag: 'Lit', value: 'hello' }] },
           { schema: Actor, result: Schema.Boolean },
         ),
       ),
@@ -572,42 +567,37 @@ describe('metakit/artifact & language (#645 P1)', () => {
   })
 
   it('hardens decode (requiredOps, mixed If, -0, __proto__, compatibleOps) and Language checks (compose, readiness)', async () => {
-    // 1. Forged requiredOps rejected
+    // 1. A table that is not the one its root gives (an entry twice) rejected
     const forged = await Effect.runPromise(
       Effect.flip(
         Artifact.decodeForSchema(
           {
-            codecVersion: 1,
-            node: {
-              _tag: 'Call',
-              op: { _tag: 'Core', id: 'num.add' },
-              args: [
-                { _tag: 'Lit', value: 1 },
-                { _tag: 'Lit', value: 2 },
-              ],
-            },
-            requiredOps: [],
+            codecVersion: Artifact.CODEC_VERSION,
+            nodes: [
+              { _tag: 'Lit', value: 1 },
+              { _tag: 'Lit', value: 1 },
+              { _tag: 'Call', op: { _tag: 'Core', id: 'num.add' }, args: [0, 1] },
+            ],
           },
           { schema: Actor, result: Schema.Number },
         ),
       ),
     )
     expect(forged._tag).toBe('ArtifactDecodeError')
-    if (forged._tag === 'ArtifactDecodeError') expect(forged.path).toBe('$.requiredOps')
+    if (forged._tag === 'ArtifactDecodeError') expect(forged.path).toBe('$.nodes')
 
     // 2. Mixed-kind If rejected against single-kind result Schema
     const mixedIf = await Effect.runPromise(
       Effect.flip(
         Artifact.decodeForSchema(
           {
-            codecVersion: 1,
-            node: {
-              _tag: 'If',
-              cond: { _tag: 'Lit', value: true },
-              then: { _tag: 'Lit', value: 'hello' },
-              otherwise: { _tag: 'Lit', value: 1 },
-            },
-            requiredOps: [],
+            codecVersion: Artifact.CODEC_VERSION,
+            nodes: [
+              { _tag: 'Lit', value: true },
+              { _tag: 'Lit', value: 'hello' },
+              { _tag: 'Lit', value: 1 },
+              { _tag: 'If', cond: 0, then: 1, otherwise: 2 },
+            ],
           },
           { schema: Actor, result: Schema.Boolean },
         ),
@@ -620,11 +610,7 @@ describe('metakit/artifact & language (#645 P1)', () => {
     const negZero = await Effect.runPromise(
       Effect.flip(
         Artifact.decodeForSchema(
-          {
-            codecVersion: 1,
-            node: { _tag: 'Lit', value: -0 },
-            requiredOps: [],
-          },
+          { codecVersion: Artifact.CODEC_VERSION, nodes: [{ _tag: 'Lit', value: -0 }] },
           { schema: Actor, result: Schema.Number },
         ),
       ),
@@ -638,7 +624,10 @@ describe('metakit/artifact & language (#645 P1)', () => {
     const encodedProto = await Effect.runPromise(Artifact.encodeExpr(protoExpr))
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined()
     expect(
-      Object.hasOwn((encodedProto.node as { value: Record<string, unknown> }).value, '__proto__'),
+      Object.hasOwn(
+        (encodedProto.nodes.at(-1) as { value: Record<string, unknown> }).value,
+        '__proto__',
+      ),
     ).toBe(true)
 
     // 5. compatibleOps rejects same id@version with same arity but different arg Schema

@@ -3,7 +3,6 @@
  * machine's executable and contract hashes (`docs/semantics.md`,
  * "Executable and contract hashes").
  */
-import { createHash } from 'node:crypto'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Num, Ord, type Expression } from '../src/index.js'
@@ -13,14 +12,10 @@ import * as Language from '../src/language.js'
 import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
 import * as Transition from '../src/transition.js'
+// The rule of `docs/semantics.md` ("Content hashes"), written again without the module.
+import { recompute, rootHash } from './support/nodeHash.js'
 
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect)
-
-// The rule of `docs/semantics.md` ("Content hashes"), written again without the module.
-const recompute = (tag: string, canonicalPayload: string): string =>
-  `sha256:${createHash('sha256')
-    .update(`[${JSON.stringify(tag)},${canonicalPayload}]`, 'utf8')
-    .digest('hex')}`
 
 const text = async (schema: Schema.Top) =>
   Result.getOrThrow(Artifact.Hash.canonical(await run(Artifact.schemaInterface(schema))))
@@ -67,7 +62,8 @@ describe('a transition', () => {
     expect(one!.contract).not.toBe(two!.contract)
   })
 
-  it('changes only its contract hash when the input Schema a proof assumes changes', async () => {
+  // W12 item 38 (f): a step refuses an input that is not of its Schema, so the executable hash covers it.
+  it('changes both hashes when the input Schema its step refuses on changes', async () => {
     const narrow = Transition.make({
       state: Counter,
       input: Schema.Struct({ why: Schema.Literal('tick') }),
@@ -77,7 +73,7 @@ describe('a transition', () => {
     const [wide, tight] = await run(
       Effect.forEach([bumpOf(), narrow], t => Artifact.transitionHashes(t)),
     )
-    expect(tight!.executable).toBe(wide!.executable)
+    expect(tight!.executable).not.toBe(wide!.executable)
     expect(tight!.contract).not.toBe(wide!.contract)
   })
 
@@ -87,7 +83,7 @@ describe('a transition', () => {
     const empty = await text(NoInput)
     expect(hashes.contract).toBe(
       recompute(
-        'metakit/transition-contract@1',
+        'metakit/transition-contract@2',
         `{"ensures":null,"executable":"${hashes.executable}","input":${empty},"state":${state},"supplied":${empty}}`,
       ),
     )
@@ -145,15 +141,14 @@ describe('a function', () => {
   it('writes its executable payload as documented: parameters sorted by name, result, where, body', async () => {
     const fn = clampOf()
     const INT = await text(Schema.Int)
-    const tree = async (expr: Expression<never, unknown>) =>
-      Result.getOrThrow(Artifact.canonicalJson(await run(Artifact.encodeExpr(expr))))
-    const where = `{"artifact":${await tree(fn.whereClauses[0]!)},"calls":[],"reads":[${INT}]}`
-    // `Num.min` is an `If` reading `x` and `cap` twice each.
-    const body = `{"artifact":${await tree(fn.body)},"calls":[],"reads":[${Array(4).fill(INT).join(',')}]}`
+    const node = async (expr: Expression<never, unknown>) =>
+      rootHash(await run(Artifact.encodeExpr(expr)))
+    const where = await node(fn.whereClauses[0]!)
+    const body = await node(fn.body)
     expect((await run(Artifact.fnHashes(fn))).executable).toBe(
       recompute(
-        'metakit/fn@1',
-        `{"body":${body},"obligations":[],"params":[["cap",${INT}],["x",${INT}]],"result":${INT},"where":[${where}]}`,
+        'metakit/fn@2',
+        `{"body":"${body}","obligations":[],"params":[["cap",${INT}],["x",${INT}]],"result":${INT},"where":["${where}"]}`,
       ),
     )
   })
@@ -245,7 +240,7 @@ describe('a machine', () => {
     const reset = await run(Artifact.transitionHashes(machine.transitions.Reset))
     expect(hashes.executable).toBe(
       recompute(
-        'metakit/machine@1',
+        'metakit/machine@2',
         `{"arms":[["Inc","${inc.executable}"],["Reset","${reset.executable}"]]}`,
       ),
     )

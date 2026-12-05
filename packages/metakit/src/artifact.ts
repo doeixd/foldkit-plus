@@ -2,8 +2,9 @@
  * Portable semantic artifacts (`@doeixd/metakit/artifact`).
  *
  * Encodes and decodes the portable subset of MetaKit `Expr` nodes as versioned
- * Effect `Schema` values: paths, JSON-safe literals, bound `Rows` variables,
- * core/foreign calls by stable `(id, version)`, conditionals, and matches.
+ * Effect `Schema` values: a table of nodes, each distinct node once, holding
+ * paths, JSON-safe literals, bound `Rows` variables, core/foreign calls by
+ * stable `(id, version)`, conditionals, and matches.
  *
  * Never serializes JavaScript closures (`Opaque`), raw `SchemaAST` internals,
  * or interpreter functions, and never fabricates `Expr<Env, A>` without
@@ -19,12 +20,10 @@ export {
   CODEC_VERSION,
   DEFAULT_LIMITS,
   DuplicateOperationError,
-  PortableArtifactV1,
+  ArtifactEntry,
+  PortableArtifact,
   PortableLiteral,
-  type PortableNode,
-  PortableNodeSchema,
   PortableOpRef,
-  type PortableRowsOver,
   UnknownOperationError,
   UnsupportedNodeError,
   type ArtifactError,
@@ -46,14 +45,8 @@ export {
   type DecodeEnvOptions,
   type DecodeSchemaOptions,
 } from './artifactDecode.js'
-export {
-  canonicalJson,
-  canonicalizeNode,
-  fingerprint,
-  operationFingerprint,
-  type ArtifactFingerprint,
-  type OperationFingerprint,
-} from './artifactCanonical.js'
+export { canonicalJson, fingerprint, type ArtifactFingerprint } from './artifactCanonical.js'
+export { operationFingerprint, type OperationFingerprint } from './artifactCalls.js'
 export { evidenceKey, type EvidenceKey, type EvidenceKeyInput } from './artifactEvidence.js'
 export { EvidenceStore } from './evidenceStore.js'
 export {
@@ -76,15 +69,13 @@ export {
   type MachineDefinition,
 } from './definitionHash.js'
 export {
-  BundleNode,
   BundleRefusedError,
-  decodeBundle,
-  encodeExprBundle,
-  encodeTransitionBundle,
-  PortableBundleV1,
-  PortableExprBundleV1,
+  PortableBundle,
+  PortableExprBundle,
   PortableSlot,
-  PortableTransitionBundleV1,
+  PortableTransitionBundle,
   WriteRequirement,
   type BundleError,
-} from './bundle.js'
+} from './bundleSchema.js'
+export { encodeExprBundle, encodeTransitionBundle } from './bundle.js'
+export { decodeBundle } from './bundleDecode.js'

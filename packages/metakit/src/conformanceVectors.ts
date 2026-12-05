@@ -5,11 +5,11 @@
  */
 import { Match, Option, Result } from 'effect'
 import type {
-  PortableBundleV1,
-  PortableExprBundleV1,
+  PortableBundle,
+  PortableExprBundle,
   PortableSlot,
-  PortableTransitionBundleV1,
-} from './bundle.js'
+  PortableTransitionBundle,
+} from './bundleSchema.js'
 import { inadmissibleText } from './languageReadiness.js'
 import * as Node from './node.js'
 import { evalNode, readSegments } from './ops/eval.js'
@@ -92,7 +92,7 @@ const scalar = (value: unknown, what: string): Scalar | null => {
 }
 
 /** The slots' values read from `env` as evaluation reads a path, or the first a host refuses. */
-const readSlots = (bundle: PortableBundleV1, env: unknown) => {
+const readSlots = (bundle: PortableBundle, env: unknown) => {
   const slots = bundle.slots.map(slot => readSegments(env, slot.path))
   const problem = Option.firstSomeOf(bundle.slots.map((slot, i) => slotProblem(slot, slots[i])))
   return { slots, problem }
@@ -122,17 +122,17 @@ const recordOf = (record: unknown): EmittedRecord => {
  */
 export function bundleVectors<Env>(
   rule: Expr<Env, unknown>,
-  bundle: PortableExprBundleV1,
+  bundle: PortableExprBundle,
   environments: ReadonlyArray<Env>,
 ): ReadonlyArray<BundleVector>
 export function bundleVectors<State, Input, Emit, Supplied>(
   rule: Transition<State, Input, Emit, Supplied>,
-  bundle: PortableTransitionBundleV1,
+  bundle: PortableTransitionBundle,
   environments: ReadonlyArray<TransitionEnv<State, Input, Supplied>>,
 ): ReadonlyArray<BundleVector>
 export function bundleVectors(
   rule: Expr<unknown, unknown> | Transition<unknown, unknown, unknown, unknown>,
-  bundle: PortableBundleV1,
+  bundle: PortableBundle,
   environments: ReadonlyArray<unknown>,
 ): ReadonlyArray<BundleVector> {
   return environments.map(env => {
@@ -153,7 +153,7 @@ const exprOutcome = (rule: Expr<unknown, unknown>, env: unknown): BundleOutcome 
     : { value: scalar(answer, 'the value') }
 }
 
-const writesOf = (bundle: PortableBundleV1) =>
+const writesOf = (bundle: PortableBundle) =>
   Match.valueTags(bundle, {
     Expr: () => [],
     Transition: ({ writes }) => writes.map(write => write.target),

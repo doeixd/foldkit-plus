@@ -66,7 +66,7 @@ export default [
     name: 'decoding a bundle skips the fingerprint check',
     edits: [
       {
-        file: '../src/bundle.ts',
+        file: '../src/bundleDecode.ts',
         find: 'if (recomputed !== bundle.fingerprint) {',
         replace: 'if (false) {',
       },

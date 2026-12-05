@@ -8,7 +8,7 @@ import {
   type ReadinessTarget,
   type UnsupportedReason,
 } from './languageReadiness.js'
-import { descriptorFingerprint } from './artifactCanonical.js'
+import { descriptorFingerprint } from './artifactCalls.js'
 import { armsOf, fnExecutable, machineExecutable } from './definitionHash.js'
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'

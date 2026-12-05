@@ -81,26 +81,21 @@ export default [
     edits: [
       {
         file,
-        find: "const mask = (text: string) => hashes.reduce((out, hash) => out.replaceAll(hash, '#'), text)",
-        replace: 'const mask = (text: string) => text',
+        find: ".map(text => text.replace(/sha256:[0-9a-f]{64}/g, '#'))",
+        replace: '.map(text => text)',
       },
     ],
     tests,
   },
   {
-    name: "a reference's contract hash is not masked",
+    name: "a definition's nodes are not compared, so a change inside one reads as affected",
     edits: [
       {
         file,
-        find: '...definition.references.flatMap(ref => [ref, byContract.get(ref)!.hash]),',
-        replace: '...definition.references.flatMap(ref => [byContract.get(ref)!.hash]),',
+        find: '[definition.canonical.executable, definition.canonical.contract, ...definition.canonical.nodes]',
+        replace: '[definition.canonical.executable, definition.canonical.contract]',
       },
     ],
-    tests,
-  },
-  {
-    name: "a definition's own executable hash is not masked in its contract",
-    edits: [{ file, find: '    definition.hash,\n', replace: '' }],
     tests,
   },
   {

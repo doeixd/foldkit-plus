@@ -7,10 +7,10 @@ import { Effect, Option, Result, Schema } from 'effect'
 import {
   callPayload,
   descriptorFingerprint,
-  exprPayload,
   operationPayload,
   type CallTerms,
-} from './artifactCanonical.js'
+} from './artifactCalls.js'
+import { rootHashes } from './artifactCalls.js'
 import type { EncodeError } from './artifactSchema.js'
 import { domains, type Digest, type Hashable, Unhashable } from './hash.js'
 import * as Node from './node.js'
@@ -59,10 +59,8 @@ const ensuresPayload = (
   obligations: ReadonlyArray<ReadonlyArray<Node.Node>>,
 ) =>
   Effect.all({
-    ensures: Effect.forEach(ensures, clause => exprPayload(clause)),
-    obligations: Effect.forEach(obligations, clauses =>
-      Effect.forEach(clauses, clause => exprPayload(clause)),
-    ),
+    ensures: rootHashes(ensures),
+    obligations: Effect.forEach(obligations, clauses => rootHashes(clauses)),
   })
 
 const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -80,7 +78,7 @@ const fnTerms = (fn: FnDefinition): CallTerms => ({
   body: fn.body.node,
 })
 
-/** The executable payload and hash of a function (`metakit/fn@1`). */
+/** The executable payload and hash of a function (`metakit/fn@2`). */
 export const fnExecutable = (fn: FnDefinition): Effect.Effect<Hashed<'fn'>, Failure> =>
   Effect.flatMap(callPayload(fnTerms(fn), []), parts => hashed(domains.fn, parts))
 
@@ -99,10 +97,10 @@ export const fnContract = (
 
 /**
  * A function's executable and contract hashes. The executable hash
- * (`metakit/fn@1`) covers what decides a call: its parameters' names and
+ * (`metakit/fn@2`) covers what decides a call: its parameters' names and
  * interfaces (by name), its result's interface (`null` where it declares
  * none), its `where` clauses, the intermediate checks a composed function
- * makes, and its body. The contract hash (`metakit/fn-contract@1`) adds its
+ * makes, and its body. The contract hash (`metakit/fn-contract@2`) adds its
  * `ensures` and each intermediate check's. No label is covered.
  */
 export const fnHashes = (fn: FnDefinition): Effect.Effect<DefinitionHashes<'fn'>, Failure> =>
@@ -127,7 +125,7 @@ const claimsPayload = (claims: Node.ForeignClaims): Hashable => ({
         },
 })
 
-/** The executable payload and hash of a derived operation (`metakit/operation@1`). */
+/** The executable payload and hash of a derived operation (`metakit/operation@2`). */
 export const operationExecutable = (
   op: DerivedDescriptor,
 ): Effect.Effect<Hashed<'operation'>, Failure> =>
@@ -153,8 +151,8 @@ export const operationContract = (
 
 /**
  * A derived operation's executable and contract hashes. The executable hash is
- * `operationFingerprint`'s (`metakit/operation@1`), which every call of it
- * holds. The contract hash (`metakit/operation-contract@1`) adds its function's
+ * `operationFingerprint`'s (`metakit/operation@2`), which every call of it
+ * holds. The contract hash (`metakit/operation-contract@2`) adds its function's
  * `ensures`, each intermediate check's, and its declared claims (an inverse
  * named by `id@version`).
  */
@@ -197,7 +195,7 @@ export const armsOf = (
 ): ReadonlyArray<readonly [tag: string, TransitionDefinition]> =>
   Object.entries(machine.transitions).sort(([a], [b]) => byCodeUnits(a, b))
 
-/** The executable payload and hash of a machine (`metakit/machine@1`). */
+/** The executable payload and hash of a machine (`metakit/machine@2`). */
 export const machineExecutable = (
   machine: MachineDefinition,
 ): Effect.Effect<Hashed<'machine'>, Failure> =>
@@ -228,9 +226,9 @@ export const machineContract = (
 
 /**
  * A machine's executable and contract hashes. The executable hash
- * (`metakit/machine@1`) is each message tag with its transition's executable
+ * (`metakit/machine@2`) is each message tag with its transition's executable
  * hash, sorted by tag: a message's tag is part of what it means, as a field's
- * name is. The contract hash (`metakit/machine-contract@1`) covers the
+ * name is. The contract hash (`metakit/machine-contract@2`) covers the
  * executable hash, each tag with its transition's contract hash, the
  * interface of the state Schema (its invariant) and the start, as its JSON
  * encoding (`null` where there is none).

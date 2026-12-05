@@ -1,10 +1,12 @@
 /** Wire schemas, limits and errors of portable artifacts (`@doeixd/metakit/artifact`). */
 import { Schema } from 'effect'
 import type { Unhashable } from './hash.js'
-import type * as Node from './node.js'
 
-/** Current wire format version for portable expression artifacts. */
-export const CODEC_VERSION = 1 as const
+/**
+ * Current wire format version for portable expression artifacts. Version 2 is
+ * the node table: each distinct node once, children by index.
+ */
+export const CODEC_VERSION = 2 as const
 
 export { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 
@@ -71,7 +73,16 @@ export type ArtifactError =
   | UnknownOperationError
   | ArtifactDecodeError
 
-export type EncodeError = UnsupportedNodeError | ArtifactLimitError | ArtifactDecodeError
+/**
+ * Why an expression has no artifact. `Unhashable` where a path reads a Schema
+ * with no interface or a call's definition reaches itself, since an artifact
+ * carries what its hash covers.
+ */
+export type EncodeError =
+  | UnsupportedNodeError
+  | ArtifactLimitError
+  | ArtifactDecodeError
+  | Unhashable
 
 // ---------------------------------------------------------------------------
 // Portable wire schemas
@@ -127,101 +138,67 @@ const RowsFoldSchema = Schema.Literals([
 
 const CardinalitySchema = Schema.Literals(['one', 'optional', 'many'])
 
-export type PortableRowsOver =
-  | { readonly _tag: 'List'; readonly list: PortableNode }
-  | {
-      readonly _tag: 'Related'
-      readonly of: PortableNode
-      readonly relation: string
-      readonly cardinality?: 'one' | 'optional' | 'many'
-    }
+/** A child: the index of an earlier entry of the same table. */
+const Index = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
-export type PortableNode =
-  | { readonly _tag: 'Lit'; readonly value: PortableLiteral }
-  | {
-      readonly _tag: 'Path'
-      readonly segments: ReadonlyArray<string>
-      /** For a read of a fold's element: the folds between this read and that fold. */
-      readonly bound?: number
-    }
-  | {
-      readonly _tag: 'Call'
-      readonly op: PortableOpRef
-      readonly args: ReadonlyArray<PortableNode>
-    }
-  | {
-      readonly _tag: 'If'
-      readonly cond: PortableNode
-      readonly then: PortableNode
-      readonly otherwise: PortableNode
-    }
-  | {
-      readonly _tag: 'Match'
-      readonly on: PortableNode
-      readonly cases: ReadonlyArray<readonly [string, PortableNode]>
-      readonly otherwise?: PortableNode
-    }
-  | {
-      readonly _tag: 'Rows'
-      readonly fold: Node.RowsFold
-      readonly over: PortableRowsOver
-      readonly where?: PortableNode
-      readonly value?: PortableNode
-      readonly set: ReadonlyArray<readonly [string, PortableNode]>
-      readonly op?: { readonly id: string; readonly version: number }
-    }
+/** What a call means beyond its name: a derived operation's definition hash, a declared signature's hash, or `null`. */
+const Calls = Schema.NullOr(Schema.String)
 
-const portableRowsOverSchema = <N extends Schema.Top>(node: N) =>
-  Schema.Union([
-    Schema.TaggedStruct('List', { list: node }),
-    Schema.TaggedStruct('Related', {
-      of: node,
-      relation: Schema.String,
-      cardinality: Schema.optionalKey(CardinalitySchema),
-    }),
-  ])
+/**
+ * One node of an artifact, a bundle or a hash: the node's own fields, each
+ * child as the index of an earlier entry. A `Path` holds `read`, the interface
+ * of the Schema it reads (`Artifact.schemaInterface`, `null` for none); a call
+ * of a foreign operation, and a fold with an operation, hold `calls`. The
+ * entry's hash is the hash of the entry with each index replaced by the hash
+ * of the entry it names (`docs/semantics.md`, "Content hashes").
+ */
+export const ArtifactEntry = Schema.Union([
+  Schema.TaggedStruct('Lit', { value: PortableLiteral }),
+  Schema.TaggedStruct('Path', {
+    segments: Schema.Array(Schema.String),
+    /** For a read of a fold's element: the folds between this read and that fold. */
+    bound: Schema.optionalKey(Distance),
+    read: PortableLiteral,
+  }),
+  Schema.TaggedStruct('Call', {
+    op: PortableOpRef,
+    args: Schema.Array(Index),
+    /** Present exactly when `op` is foreign. */
+    calls: Schema.optionalKey(Calls),
+  }),
+  Schema.TaggedStruct('If', { cond: Index, then: Index, otherwise: Index }),
+  Schema.TaggedStruct('Match', {
+    on: Index,
+    cases: Schema.Array(Schema.Tuple([Schema.String, Index])),
+    otherwise: Schema.optionalKey(Index),
+  }),
+  Schema.TaggedStruct('Rows', {
+    fold: RowsFoldSchema,
+    over: Schema.Union([
+      Schema.TaggedStruct('List', { list: Index }),
+      Schema.TaggedStruct('Related', {
+        of: Index,
+        relation: Schema.String,
+        cardinality: Schema.optionalKey(CardinalitySchema),
+      }),
+    ]),
+    where: Schema.optionalKey(Index),
+    value: Schema.optionalKey(Index),
+    set: Schema.Array(Schema.Tuple([Schema.String, Index])),
+    op: Schema.optionalKey(Schema.Struct({ id: Schema.String, version: PositiveVersion })),
+    /** Present exactly when `op` is. */
+    calls: Schema.optionalKey(Calls),
+  }),
+])
+export type ArtifactEntry = typeof ArtifactEntry.Type
 
-export const portableNodeSchema = <N extends Schema.Top, L extends Schema.Top>(
-  node: N,
-  literal: L,
-) =>
-  Schema.Union([
-    Schema.TaggedStruct('Lit', { value: literal }),
-    Schema.TaggedStruct('Path', {
-      segments: Schema.Array(Schema.String),
-      bound: Schema.optionalKey(Distance),
-    }),
-    Schema.TaggedStruct('Call', { op: PortableOpRef, args: Schema.Array(node) }),
-    Schema.TaggedStruct('If', {
-      cond: node,
-      then: node,
-      otherwise: node,
-    }),
-    Schema.TaggedStruct('Match', {
-      on: node,
-      cases: Schema.Array(Schema.Tuple([Schema.String, node])),
-      otherwise: Schema.optionalKey(node),
-    }),
-    Schema.TaggedStruct('Rows', {
-      fold: RowsFoldSchema,
-      over: portableRowsOverSchema(node),
-      where: Schema.optionalKey(node),
-      value: Schema.optionalKey(node),
-      set: Schema.Array(Schema.Tuple([Schema.String, node])),
-      op: Schema.optionalKey(Schema.Struct({ id: Schema.String, version: PositiveVersion })),
-    }),
-  ])
-
-export const PortableNodeSchema: Schema.Codec<PortableNode> = Schema.suspend(() =>
-  portableNodeSchema(PortableNodeSchema, PortableLiteral),
-)
-
-export const portableArtifactSchema = <N extends Schema.Top>(node: N) =>
-  Schema.Struct({
-    codecVersion: Schema.Literal(CODEC_VERSION),
-    node,
-    requiredOps: Schema.Array(PortableOpRef),
-  })
-
-export const PortableArtifactV1 = portableArtifactSchema(PortableNodeSchema)
-export type PortableArtifactV1 = Schema.Schema.Type<typeof PortableArtifactV1>
+/**
+ * A portable expression: its node table, every entry after its children and
+ * each distinct node once, the root last. One expression has one artifact,
+ * byte for byte.
+ */
+export const PortableArtifact = Schema.Struct({
+  codecVersion: Schema.Literal(CODEC_VERSION),
+  nodes: Schema.Array(ArtifactEntry),
+})
+export type PortableArtifact = typeof PortableArtifact.Type

@@ -26,30 +26,33 @@ const makeDomain = <const Kind extends string>(kind: Kind, version: number): Has
 /** Every kind MetaKit hashes. A new kind is added here, never spelled at a call site. */
 export const domains = {
   /**
-   * An expression: its canonical portable artifact, the interface of each path
-   * it reads and the definition hash of each derived operation it calls (`Artifact.fingerprint`).
+   * A node of an expression: its own fields, its children's hashes, a path's
+   * interface and what a foreign call means. An expression's hash is its
+   * root node's (`Artifact.fingerprint`).
    */
-  expr: makeDomain('expr', 3),
-  /** A transition's executable hash: its guard, writes, emits, and what they read and call, as `expr` holds it. */
-  transition: makeDomain('transition', 4),
+  expr: makeDomain('expr', 4),
+  /** A transition's executable hash: its guard, writes and emits as node hashes, and the interfaces of the input and supplied values its step refuses on. */
+  transition: makeDomain('transition', 5),
   /** A transition's contract hash: its executable hash, `ensures`, and the Schemas of its state, input and supplied values. */
-  transitionContract: makeDomain('transition-contract', 1),
+  transitionContract: makeDomain('transition-contract', 2),
   /** A derived operation's definition: parameters, result, null rule, `where` and body (`Artifact.operationFingerprint`). */
-  operation: makeDomain('operation', 1),
+  operation: makeDomain('operation', 2),
   /** A derived operation's contract hash: its definition hash, its function's `ensures` and its claims. */
-  operationContract: makeDomain('operation-contract', 1),
+  operationContract: makeDomain('operation-contract', 2),
   /** A function's executable hash: parameters, result, `where`, intermediate checks and body. */
-  fn: makeDomain('fn', 1),
+  fn: makeDomain('fn', 2),
   /** A function's contract hash: its executable hash and its `ensures`. */
-  fnContract: makeDomain('fn-contract', 1),
+  fnContract: makeDomain('fn-contract', 2),
   /** A machine's executable hash: each message tag with its transition's executable hash. */
-  machine: makeDomain('machine', 1),
+  machine: makeDomain('machine', 2),
   /** A machine's contract hash: its executable hash, each transition's contract hash, its state Schema and its start. */
-  machineContract: makeDomain('machine-contract', 1),
+  machineContract: makeDomain('machine-contract', 2),
   /** An evidence key: a hash with who checked it and under what (`Artifact.evidenceKey`). */
-  evidence: makeDomain('evidence', 1),
+  evidence: makeDomain('evidence', 2),
   /** A Schema's interface (`Artifact.schemaFingerprint`). */
-  schema: makeDomain('schema', 1),
+  schema: makeDomain('schema', 2),
+  /** A primitive operation's declared signature: its argument and result Schemas' interfaces, which a call of it holds. */
+  signature: makeDomain('signature', 1),
 } as const
 
 declare const DigestKind: unique symbol

@@ -83,7 +83,7 @@ describe('the safe-int-k3 corpus', () => {
       const tampered = {
         ...each,
         bundle: {
-          ...Schema.decodeUnknownSync(Artifact.PortableBundleV1)(each.bundle),
+          ...Schema.decodeUnknownSync(Artifact.PortableBundle)(each.bundle),
           fingerprint: `sha256:${'0'.repeat(64)}`,
         },
       }

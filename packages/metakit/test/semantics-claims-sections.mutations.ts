@@ -54,7 +54,7 @@ export default [
   edit(
     'a decoder accepts any codec version',
     'artifactDecode.ts',
-    '(raw as { readonly codecVersion: unknown }).codecVersion !== CODEC_VERSION',
+    '      raw.codecVersion !== CODEC_VERSION',
     'false',
     [readers],
   ),
@@ -74,10 +74,31 @@ export default [
   ),
   // §5: content hashes.
   edit(
+    "a node's child is hashed as its index, not its hash",
+    'artifactEntry.ts',
+    'mapChildren(entry, index => hashes[index]!),',
+    'mapChildren(entry, index => index),',
+    [hashes],
+  ),
+  edit(
+    'entries are told apart by object, so separate builds of one subterm are two entries',
+    'artifactTable.ts',
+    '        const known = byKey.get(key)',
+    '        const known: number | undefined = undefined',
+    [hashes],
+  ),
+  edit(
+    'an open subterm is one entry whatever its distance to the fold it reads',
+    'artifactTable.ts',
+    "  if (free.size === 0) return ''",
+    "  if (free.size >= 0) return ''",
+    [hashes],
+  ),
+  edit(
     'the expression domain is version 4',
     'hash.ts',
-    "expr: makeDomain('expr', 3),",
     "expr: makeDomain('expr', 4),",
+    "expr: makeDomain('expr', 5),",
     [hashes],
   ),
   edit(

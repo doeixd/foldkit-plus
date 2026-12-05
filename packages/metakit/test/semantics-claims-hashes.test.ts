@@ -10,6 +10,7 @@ import { KeyValueStore } from 'effect/persistence'
 import { describe, expect, it } from 'vitest'
 import {
   Arr,
+  Bool,
   Expr,
   Node,
   Num,
@@ -30,6 +31,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Tooling from '@doeixd/metakit/tooling'
 import { goldens } from './fixtures/golden.js'
+import { nodeTexts, rootHash } from './support/nodeHash.js'
 
 const { Hash } = Artifact
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect)
@@ -61,8 +63,9 @@ describe('§5 content hashes: what a hash is for', () => {
 
   it('Artifact.fingerprint hashes an expression, and goes through Artifact.Hash.digest', async () => {
     const expr = rule(1)
-    const payload = `{"artifact":${await tree(expr)},"calls":[],"reads":[${INT}]}`
-    expect(await run(Artifact.fingerprint(expr))).toBe(recompute('metakit/expr@3', payload))
+    expect(await run(Artifact.fingerprint(expr))).toBe(
+      rootHash(await run(Artifact.encodeExpr(expr))),
+    )
   })
 
   it('transitionHashes, fnHashes, operationHashes and machineHashes give two hashes each', async () => {
@@ -99,7 +102,7 @@ describe('§5 content hashes: what a hash is for', () => {
 
   it('Artifact.schemaFingerprint hashes a Schema interface', async () => {
     expect(await run(Artifact.schemaFingerprint(Schema.Int))).toBe(
-      recompute('metakit/schema@1', INT),
+      recompute('metakit/schema@2', INT),
     )
   })
 
@@ -118,7 +121,7 @@ describe('§5 content hashes: what a hash is for', () => {
     expect(key).toEqual(
       Option.some(
         `ev:${recompute(
-          'metakit/evidence@1',
+          'metakit/evidence@2',
           `{"assumptions":{"t":1},"fingerprint":"${fingerprint}","foreignIdentities":{},"profile":"p","reader":{"id":"r","version":"1"},"schemaFingerprint":"${schemaFingerprint}"}`,
         )}`,
       ),
@@ -138,7 +141,7 @@ describe('§5 content hashes: what a hash is for', () => {
     expect(key).toEqual(
       Option.some(
         `ev:${recompute(
-          'metakit/evidence@1',
+          'metakit/evidence@2',
           `{"fingerprint":"${fingerprint}","foreignIdentities":{"a.b@1":"impl-1"},"reader":{"id":"r","version":"1"}}`,
         )}`,
       ),
@@ -150,7 +153,7 @@ describe('§5 the bytes that are hashed', () => {
   it('a hash is sha256: followed by the 64 lowercase hex digits of the SHA-256 of the UTF-8 bytes of the canonical JSON of [tag, payload]', async () => {
     const digest = await run(Hash.digest(Hash.domains.expr, { é: '€' }))
     expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/)
-    expect(digest).toBe(sha('["metakit/expr@3",{"é":"€"}]'))
+    expect(digest).toBe(sha('["metakit/expr@4",{"é":"€"}]'))
   })
 
   it('an evidence key puts ev: in front', async () => {
@@ -163,19 +166,20 @@ describe('§5 the bytes that are hashed', () => {
     expect(Option.getOrThrow(key)).toMatch(/^ev:sha256:[0-9a-f]{64}$/)
   })
 
-  it('the domain tag (Artifact.Hash.domains) is metakit/<kind>@<version>, one for each of the eleven payloads', () => {
+  it('the domain tag (Artifact.Hash.domains) is metakit/<kind>@<version>, one for each of the twelve payloads', () => {
     expect(Object.values(Hash.domains).map(domain => domain.tag)).toEqual([
-      'metakit/expr@3',
-      'metakit/transition@4',
-      'metakit/transition-contract@1',
-      'metakit/operation@1',
-      'metakit/operation-contract@1',
-      'metakit/fn@1',
-      'metakit/fn-contract@1',
-      'metakit/machine@1',
-      'metakit/machine-contract@1',
-      'metakit/evidence@1',
-      'metakit/schema@1',
+      'metakit/expr@4',
+      'metakit/transition@5',
+      'metakit/transition-contract@2',
+      'metakit/operation@2',
+      'metakit/operation-contract@2',
+      'metakit/fn@2',
+      'metakit/fn-contract@2',
+      'metakit/machine@2',
+      'metakit/machine-contract@2',
+      'metakit/evidence@2',
+      'metakit/schema@2',
+      'metakit/signature@1',
     ])
   })
 
@@ -187,39 +191,126 @@ describe('§5 the bytes that are hashed', () => {
   })
 })
 
-describe('§5 what a definition reads', () => {
-  it('without the types it reads, one tree over an integer field and over a text field would share a hash, so reads holds them', async () => {
-    const over = (x: Schema.Top) =>
-      run(Artifact.fingerprint(Expr.in({ x }, ({ x }) => Opt.isNone(x))))
-    expect(await over(Schema.Int)).not.toBe(await over(Schema.String))
-  })
+describe("§5 a node's hash", () => {
+  const Item = Schema.Struct({ q: Schema.Int })
+  const Env = { xs: Schema.Array(Item), ys: Schema.Array(Item), n: Schema.Int }
 
-  it('reads: one entry for each Path object in the payload, in the order those objects appear in the canonical JSON text; keys sorted, an If lists cond, otherwise, then', async () => {
-    const expr = Expr.in(
-      { flag: Schema.Boolean, a: Schema.Int, b: Schema.String },
-      ({ flag, a, b }) => Expr.when(flag, { then: a, else: b }),
-    )
-    const reads = ['{"_tag":"Boolean","checks":[]}', '{"_tag":"String","checks":[]}', INT]
+  it("a node's hash is the hash of its kind and its own fields, with each child written as that child's hash", async () => {
+    const expr = Expr.in(Env, ({ n }) => Ord.gt(n, 1))
+    const path = recompute('metakit/expr@4', `{"_tag":"Path","read":${INT},"segments":["n"]}`)
+    const one = recompute('metakit/expr@4', '{"_tag":"Lit","value":1}')
     expect(await run(Artifact.fingerprint(expr))).toBe(
       recompute(
-        'metakit/expr@3',
-        `{"artifact":${await tree(expr)},"calls":[],"reads":[${reads.join(',')}]}`,
+        'metakit/expr@4',
+        `{"_tag":"Call","args":["${path}","${one}"],"op":{"_tag":"Core","id":"ord.gt"}}`,
       ),
     )
   })
 
-  it('an entry is null for a path built with Path.of<T>(), or any path of an already-encoded artifact', async () => {
+  it('a subterm used twice is hashed once, and the size bound counts each distinct node once', async () => {
+    let term = Expr.in(Env, ({ n }) => n)
+    for (let i = 0; i < 40; i++) term = Num.add(term, term)
+    // 2^40 nodes as a tree; 41 entries in the table.
+    const artifact = await run(
+      Artifact.encodeExpr(term, { limits: { maxNodes: 41, maxDepth: 64 } }),
+    )
+    expect(artifact.nodes).toHaveLength(41)
+    expect(await run(Artifact.fingerprint(term))).toBe(rootHash(artifact))
+  })
+
+  it("the node's payload is its entry in the node table, the form encodeExpr writes; in the payload hashed each child is that entry's hash", async () => {
+    const expr = Expr.in(Env, ({ xs }) => Arr.any(xs, x => Ord.gt(x.q, 0)))
+    const artifact = await run(Artifact.encodeExpr(expr))
+    expect(artifact.nodes.at(-1)).toMatchObject({
+      _tag: 'Rows',
+      fold: 'any',
+      over: { _tag: 'List' },
+    })
+    expect(await run(Artifact.fingerprint(expr))).toBe(rootHash(artifact))
+  })
+
+  it('identity is of the encoding, not of the object: two separate builds have one hash, and a build with shared objects hashes as one without', async () => {
+    const build = () => {
+      const leaf = Expr.in(Env, ({ n }) => Num.add(n, 1))
+      return {
+        shared: Num.mul(leaf, leaf),
+        apart: Num.mul(
+          leaf,
+          Expr.in(Env, ({ n }) => Num.add(n, 1)),
+        ),
+      }
+    }
+    const [a, b] = [build(), build()]
+    const hashes = await Promise.all(
+      [a.shared, b.shared, a.apart, b.apart].map(e => run(Artifact.fingerprint(e))),
+    )
+    expect(new Set(hashes).size).toBe(1)
+    // Sharing in the table is of equal encodings: the copy built apart is one entry too.
+    expect((await run(Artifact.encodeExpr(a.apart))).nodes).toEqual(
+      (await run(Artifact.encodeExpr(a.shared))).nodes,
+    )
+  })
+
+  it('a closed subterm has one hash wherever it sits; an open one is written with its distance, so one object at two distances is two entries', async () => {
+    const closed = Expr.in(Env, ({ ys }) => Arr.any(ys, y => Ord.gt(y.q, 0)))
+    const inside = Expr.in(Env, ({ xs, ys }) =>
+      Arr.every(xs, () => Arr.any(ys, y => Ord.gt(y.q, 0))),
+    )
+    const table = await run(Artifact.encodeExpr(inside))
+    expect(nodeTexts(table.nodes).map(n => n.hash)).toContain(
+      await run(Artifact.fingerprint(closed)),
+    )
+
+    let open: Expression<never, unknown> | undefined
+    const twice = Expr.in(Env, ({ xs, ys }) =>
+      Arr.any(xs, x => {
+        const q = Ord.gt(x.q, 0)
+        open = q
+        return Bool.and(
+          q,
+          Arr.every(ys, () => q),
+        )
+      }),
+    )
+    const entries = (await run(Artifact.encodeExpr(twice))).nodes
+    const reads = entries.filter(e => e._tag === 'Path' && e.segments.join('.') === 'q')
+    expect(reads.map(e => (e._tag === 'Path' ? e.bound : undefined)).sort()).toEqual([0, 1])
+    expect(open).toBeDefined()
+  })
+
+  it('the bound counts entries: a term is refused for size as soon as its distinct entries pass maxNodes, before the rest is encoded', async () => {
+    let term = Expr.in(Env, ({ n }) => n)
+    for (let i = 1; i <= 10; i++) term = Num.add(term, i)
+    // The path, then each literal and its sum: 21 entries.
+    expect(await failureOf(Artifact.encodeExpr(term, { limits: { maxNodes: 20 } }))).toMatchObject({
+      _tag: 'ArtifactLimitError',
+      kind: 'nodes',
+      limit: 20,
+      actual: 21,
+    })
+    await run(Artifact.encodeExpr(term, { limits: { maxNodes: 21 } }))
+  })
+
+  it('an expression and a transition still never share a hash, since their tags differ', async () => {
+    const payload = { a: 1 }
+    expect(await run(Hash.digest(Hash.domains.expr, payload))).not.toBe(
+      await run(Hash.digest(Hash.domains.transition, payload)),
+    )
+  })
+})
+
+describe('§5 what a definition reads', () => {
+  it("without the types it reads, one tree over an integer field and over a text field would share a hash, so a path's node holds read", async () => {
+    const over = (x: Schema.Top) =>
+      run(Artifact.fingerprint(Expr.in({ x }, ({ x }) => Opt.isNone(x))))
+    expect(await over(Schema.Int)).not.toBe(await over(Schema.String))
+    const artifact = await run(Artifact.encodeExpr(Expr.in({ x: Schema.Int }, ({ x }) => x)))
+    expect(artifact.nodes[0]).toEqual({ _tag: 'Path', segments: ['x'], read: JSON.parse(INT) })
+  })
+
+  it('read is null for a path that carries none (one built with Path.of<T>())', async () => {
     const untyped = Opt.isNone(Path.of<{ readonly x: number }>().x)
-    const typed = Expr.in({ x: Schema.Int }, ({ x }) => Opt.isNone(x))
-    const encoded = await run(Artifact.encodeExpr(typed))
-    const payload = (reads: string) =>
-      `{"artifact":${canonical(encoded)},"calls":[],"reads":[${reads}]}`
-    expect(await run(Artifact.fingerprint(untyped))).toBe(
-      recompute('metakit/expr@3', payload('null')),
-    )
-    expect(await run(Artifact.fingerprint(encoded))).toBe(
-      recompute('metakit/expr@3', payload('null')),
-    )
+    expect((await run(Artifact.encodeExpr(untyped))).nodes[0]).toMatchObject({ read: null })
   })
 
   it('a field the definition does not read never enters its hash', async () => {
@@ -228,7 +319,18 @@ describe('§5 what a definition reads', () => {
     expect(await over(Schema.Int)).toBe(await over(Schema.String))
   })
 
-  it("a transition's payload holds reads too", async () => {
+  it("an artifact carries each path's read, so it has the expression's own fingerprint, and a path whose Schema has no interface has no artifact", async () => {
+    const typed = Expr.in({ x: Schema.Int }, ({ x }) => Opt.isNone(x))
+    expect(await run(Artifact.fingerprint(await run(Artifact.encodeExpr(typed))))).toBe(
+      await run(Artifact.fingerprint(typed)),
+    )
+    const positive = Schema.Number.check(Schema.makeFilter((n: number) => n > 0))
+    expect(
+      await failureOf(Artifact.encodeExpr(Expr.in({ x: positive }, ({ x }) => Opt.isNone(x)))),
+    ).toMatchObject({ _tag: 'Unhashable', reason: 'unidentified' })
+  })
+
+  it("a transition's nodes hold reads too", async () => {
     const bump = Transition.make({
       state: Counter,
       input: NoInput,
@@ -276,63 +378,62 @@ describe('§5 what a definition calls', () => {
   }
   const Row = { p: Schema.Int }
   const callerOf = (tax: ReturnType<typeof taxOf>) => Expr.in(Row, ({ p }) => tax(p))
+  const P = recompute('metakit/expr@4', `{"_tag":"Path","read":${INT},"segments":["p"]}`)
+  const foreignCall = (id: string, calls: string, arg: string) =>
+    recompute(
+      'metakit/expr@4',
+      `{"_tag":"Call","args":["${arg}"],"calls":${calls},"op":{"_tag":"Foreign","id":"${id}","version":1}}`,
+    )
 
-  it('if only the name were hashed a changed body would keep every caller hash, so calls holds the called operation definition hash', async () => {
+  it('if only the name were hashed a changed body would keep every caller hash, so a foreign call node holds calls', async () => {
     expect(await run(Artifact.fingerprint(callerOf(taxOf(2))))).not.toBe(
       await run(Artifact.fingerprint(callerOf(taxOf(3)))),
     )
   })
 
-  it('calls: an entry is the called operation definition hash, or null for a primitive operation (Operation.define)', async () => {
+  it('for a derived operation, calls is its definition hash', async () => {
     const tax = taxOf(2)
     const taxHash = await run(Artifact.operationFingerprint(tax))
-    const caller = callerOf(tax)
-    expect(await run(Artifact.fingerprint(caller))).toBe(
-      recompute(
-        'metakit/expr@3',
-        `{"artifact":${await tree(caller)},"calls":["${taxHash}"],"reads":[${INT}]}`,
-      ),
-    )
-    const Prim = Operation.define({
-      id: 'sem.prim',
-      version: 1,
-      args: [Schema.Int],
-      returns: Schema.Int,
-    })
-    const prim = Expr.in(Row, ({ p }) => Prim(p))
-    expect(await run(Artifact.fingerprint(prim))).toBe(
-      recompute(
-        'metakit/expr@3',
-        `{"artifact":${await tree(prim)},"calls":[null],"reads":[${INT}]}`,
-      ),
+    expect(await run(Artifact.fingerprint(callerOf(tax)))).toBe(
+      foreignCall('sem.tax', `"${taxHash}"`, P),
     )
   })
 
-  it("calls are listed in the order their operation appears in the canonical text: a call's args come before its op, so f(g(x)) lists g, then f", async () => {
-    const g = taxOf(2)
-    const fDefinition = Fn.params({ y: Schema.Int })
-      .returns(Schema.Int)
-      .body(({ y }) => Num.add(y, 1))
-    const f = Operation.derived({
-      id: 'sem.f',
-      version: 1,
-      definition: fDefinition,
-      args: p => [p.y],
-    })
-    const caller = Expr.in(Row, ({ p }) => f(g(p)))
-    const [gHash, fHash] = [
-      await run(Artifact.operationFingerprint(g)),
-      await run(Artifact.operationFingerprint(f)),
-    ]
-    expect(await run(Artifact.fingerprint(caller))).toBe(
-      recompute(
-        'metakit/expr@3',
-        `{"artifact":${await tree(caller)},"calls":["${gHash}","${fHash}"],"reads":[${INT}]}`,
-      ),
+  it('for a primitive that declares its Schemas, calls is the hash of its signature { args, result } (metakit/signature@1)', async () => {
+    const primitive = (arg: Schema.Top) =>
+      Operation.define({ id: 'sem.prim', version: 1, args: [arg], returns: Schema.Int })
+    const prim = primitive(Schema.Int)
+    const signature = recompute('metakit/signature@1', `{"args":[${INT}],"result":${INT}}`)
+    expect(await run(Artifact.fingerprint(Expr.in(Row, ({ p }) => prim(p))))).toBe(
+      foreignCall('sem.prim', `"${signature}"`, P),
+    )
+    // Two operations of one name over different types no longer share a hash (K38).
+    const wide = primitive(Schema.Number)
+    expect(await run(Artifact.fingerprint(Expr.in(Row, ({ p }) => wide(p))))).not.toBe(
+      foreignCall('sem.prim', `"${signature}"`, P),
     )
   })
 
-  it("a fold's op comes before its over, and each fold's op is a call entry", async () => {
+  it('calls is null for an operation that declares neither', async () => {
+    const bare: Node.ForeignOp = {
+      _tag: 'Foreign',
+      id: 'sem.bare',
+      version: 1,
+      returns: 'number',
+      nulls: 'strict',
+      claims: {},
+    }
+    const expr = Expr.fromNode(Node.Call({ op: bare, args: [Node.Lit({ value: 1 })] }))
+    const one = recompute('metakit/expr@4', '{"_tag":"Lit","value":1}')
+    expect(await run(Artifact.fingerprint(expr))).toBe(foreignCall('sem.bare', 'null', one))
+  })
+
+  it('a call of a core operator holds no calls', async () => {
+    const artifact = await run(Artifact.encodeExpr(Expr.in(Row, ({ p }) => Num.add(p, 1))))
+    expect('calls' in artifact.nodes.at(-1)!).toBe(false)
+  })
+
+  it("a fold's operation is held the same way, on the fold's own node", async () => {
     const Plus = Operation.define({
       id: 'sem.plus',
       version: 1,
@@ -343,23 +444,12 @@ describe('§5 what a definition calls', () => {
     const folded = Expr.in({ xs: Schema.Array(Schema.Int) }, ({ xs }) =>
       Arr.reduce(xs, Plus, x => x),
     )
-    const text = await tree(folded)
-    expect(text.indexOf('"op"')).toBeLessThan(text.indexOf('"over"'))
-    const list = await interfaceText(Schema.Array(Schema.Int))
-    expect(await run(Artifact.fingerprint(folded))).toBe(
-      recompute('metakit/expr@3', `{"artifact":${text},"calls":[null],"reads":[${list},${INT}]}`),
-    )
-  })
-
-  it('any call in an already-encoded artifact is null, as its paths are, since an artifact carries no definitions', async () => {
-    const caller = callerOf(taxOf(2))
-    const encoded = await run(Artifact.encodeExpr(caller))
-    expect(await run(Artifact.fingerprint(encoded))).toBe(
-      recompute(
-        'metakit/expr@3',
-        `{"artifact":${canonical(encoded)},"calls":[null],"reads":[null]}`,
-      ),
-    )
+    const signature = recompute('metakit/signature@1', `{"args":[${INT},${INT}],"result":${INT}}`)
+    expect((await run(Artifact.encodeExpr(folded))).nodes.at(-1)).toMatchObject({
+      _tag: 'Rows',
+      op: { id: 'sem.plus', version: 1 },
+      calls: signature,
+    })
   })
 
   describe("a derived operation's definition hash covers { params, result, nulls, where, obligations, body }", () => {
@@ -432,7 +522,7 @@ describe('§5 what a definition calls', () => {
       )
     })
 
-    it('each expression is { artifact, reads, calls }, the payload metakit/expr@3 hashes, so a call inside a body holds the hash of what it calls in turn', async () => {
+    it("each expression is its root node's hash, so a call inside a body holds the hash of what it calls in turn", async () => {
       const outer = (rate: number) =>
         Operation.derived({
           id: 'sem.outer',
@@ -524,20 +614,20 @@ describe('§5 executable and contract hashes', () => {
     const hashes = await run(Artifact.transitionHashes(bumpOf()))
     expect(hashes.contract).toBe(
       recompute(
-        'metakit/transition-contract@1',
+        'metakit/transition-contract@2',
         `{"ensures":null,"executable":"${hashes.executable}","input":${await interfaceText(NoInput)},"state":${await interfaceText(Counter)},"supplied":${await interfaceText(NoInput)}}`,
       ),
     )
   })
 
-  it('an expression claims nothing, so it has only its metakit/expr@3 hash: its manifest contract is its hash', async () => {
+  it('an expression claims nothing, so it has only its metakit/expr@4 hash: its manifest contract is its hash', async () => {
     const m = await run(Tooling.manifest([Tooling.Definition.expr('One', Expr.lit(1))]))
     expect(m.definitions[0]!.contract).toBe(m.definitions[0]!.hash)
     expect(m.definitions[0]!.hash).toBe(await run(Artifact.fingerprint(Expr.lit(1))))
   })
 
   describe('transition', () => {
-    it('the executable hash is metakit/transition@4: { when, writes, emits, reads, calls }, each write { target, way, value }, each emit { tag, when, fields }, an absent emit guard null', async () => {
+    it('the executable hash is metakit/transition@5: { when, writes, emits, input, supplied }, each expression its node hash, each write { target, way, value }, each emit { tag, when, fields }, an absent emit guard null', async () => {
       const t = Transition.make({
         state: Counter,
         input: NoInput,
@@ -545,19 +635,16 @@ describe('§5 executable and contract hashes', () => {
         emits: ({ state }) => [Transition.emit('Added', { was: state.n })],
       })
       const part = async (node: Node.Node) =>
-        Result.getOrThrow(
-          Artifact.canonicalJson(
-            await run(Artifact.encodeExpr(Expr.fromNode<never, unknown>(node))),
-          ),
-        )
+        rootHash(await run(Artifact.encodeExpr(Expr.fromNode<never, unknown>(node))))
       const when = await part(t.when.node)
       const value = await part(t.writes[0]!.value.node)
       const field = await part(t.emits[0]!.fields[0]![1])
+      const empty = await interfaceText(NoInput)
       const hashes = await run(Artifact.transitionHashes(t))
       expect(hashes.executable).toBe(
         recompute(
-          'metakit/transition@4',
-          `{"calls":[],"emits":[{"fields":[["was",${field}]],"tag":"Added","when":null}],"reads":[${[INT, INT].join(',')}],"when":${when},"writes":[{"target":["n"],"value":${value},"way":"add"}]}`,
+          'metakit/transition@5',
+          `{"emits":[{"fields":[["was","${field}"]],"tag":"Added","when":null}],"input":${empty},"supplied":${empty},"when":"${when}","writes":[{"target":["n"],"value":"${value}","way":"add"}]}`,
         ),
       )
     })
@@ -573,7 +660,7 @@ describe('§5 executable and contract hashes', () => {
       )
     })
 
-    it('the contract ensures is { artifact, reads, calls } as metakit/expr@3 holds an expression, or null', async () => {
+    it('the contract ensures is the node hash of the expression, or null', async () => {
       const t = bumpOf('grows')
       const hashes = await run(Artifact.transitionHashes(t))
       expect(hashes.contract).not.toBe(
@@ -581,7 +668,7 @@ describe('§5 executable and contract hashes', () => {
       )
     })
 
-    it('state, input and supplied are the interfaces of the three Schemas, or null where it has none; a proof assumes the values are values of them', async () => {
+    it('state, input and supplied are the interfaces of the three Schemas, or null where it has none; a proof assumes the values are values of them, and a step refuses an input that is not of its Schema, so the executable hash holds input and supplied too', async () => {
       const narrow = Transition.make({
         state: Counter,
         input: Schema.Struct({ why: Schema.Literal('tick') }),
@@ -592,7 +679,7 @@ describe('§5 executable and contract hashes', () => {
         await run(Artifact.transitionHashes(bumpOf())),
         await run(Artifact.transitionHashes(narrow)),
       ]
-      expect(tight.executable).toBe(wide.executable)
+      expect(tight.executable).not.toBe(wide.executable)
       expect(tight.contract).not.toBe(wide.contract)
     })
   })
@@ -621,12 +708,11 @@ describe('§5 executable and contract hashes', () => {
         .returns(Schema.Int)
         .body(({ x }) => Num.add(x, 1))
       const hashes = await run(Artifact.fnHashes(bare))
-      const bodyOf = async (fn: typeof bare) =>
-        `{"artifact":${await tree(fn.body)},"calls":[],"reads":[${INT}]}`
+      const bodyOf = async (fn: typeof bare) => rootHash(await run(Artifact.encodeExpr(fn.body)))
       expect(hashes.executable).toBe(
         recompute(
-          'metakit/fn@1',
-          `{"body":${await bodyOf(bare)},"obligations":[],"params":[["x",${INT}]],"result":null,"where":[]}`,
+          'metakit/fn@2',
+          `{"body":"${await bodyOf(bare)}","obligations":[],"params":[["x",${INT}]],"result":null,"where":[]}`,
         ),
       )
       expect((await run(Artifact.fnHashes(typed))).executable).not.toBe(hashes.executable)
@@ -640,7 +726,7 @@ describe('§5 executable and contract hashes', () => {
       expect(withClaim.executable).toBe(plain.executable)
       expect(plain.contract).toBe(
         recompute(
-          'metakit/fn-contract@1',
+          'metakit/fn-contract@2',
           `{"ensures":[],"executable":"${plain.executable}","obligations":[]}`,
         ),
       )
@@ -669,7 +755,7 @@ describe('§5 executable and contract hashes', () => {
         ...(claims ? { claims: { monotone: ['up'] } as const } : {}),
       })
 
-    it('the executable hash is metakit/operation@1, which a call holds', async () => {
+    it('the executable hash is metakit/operation@2, which a call holds', async () => {
       const op = scale(false)
       expect((await run(Artifact.operationHashes(op))).executable).toBe(
         await run(Artifact.operationFingerprint(op)),
@@ -680,7 +766,7 @@ describe('§5 executable and contract hashes', () => {
       const bare = await run(Artifact.operationHashes(scale(false)))
       expect(bare.contract).toBe(
         recompute(
-          'metakit/operation-contract@1',
+          'metakit/operation-contract@2',
           `{"claims":{},"ensures":[],"executable":"${bare.executable}","obligations":[]}`,
         ),
       )
@@ -703,7 +789,7 @@ describe('§5 executable and contract hashes', () => {
         ...(start === undefined ? {} : { start: { n: start } }),
       })
 
-    it('the executable hash is metakit/machine@1: { arms }, a list of [tag, hash] of the transition executable hash for each message tag, sorted by tag', async () => {
+    it('the executable hash is metakit/machine@2: { arms }, a list of [tag, hash] of the transition executable hash for each message tag, sorted by tag', async () => {
       const machine = machineOf()
       const [bump, reset] = [
         await run(Artifact.transitionHashes(bumpOf())),
@@ -711,7 +797,7 @@ describe('§5 executable and contract hashes', () => {
       ]
       expect((await run(Artifact.machineHashes(machine))).executable).toBe(
         recompute(
-          'metakit/machine@1',
+          'metakit/machine@2',
           `{"arms":[["Bump","${bump.executable}"],["Reset","${reset.executable}"]]}`,
         ),
       )
@@ -726,14 +812,14 @@ describe('§5 executable and contract hashes', () => {
       ]
       expect(hashes.contract).toBe(
         recompute(
-          'metakit/machine-contract@1',
+          'metakit/machine-contract@2',
           `{"arms":[["Bump","${bump.contract}"],["Reset","${reset.contract}"]],"executable":"${hashes.executable}","start":{"n":3},"state":${await interfaceText(Counter)}}`,
         ),
       )
       const none = await run(Artifact.machineHashes(machineOf()))
       expect(none.contract).toBe(
         recompute(
-          'metakit/machine-contract@1',
+          'metakit/machine-contract@2',
           `{"arms":[["Bump","${bump.contract}"],["Reset","${reset.contract}"]],"executable":"${none.executable}","start":null,"state":${await interfaceText(Counter)}}`,
         ),
       )
@@ -906,13 +992,15 @@ describe('§5 the interface of a Schema', () => {
     }
   })
 
-  it('an Expr.refine rule is { rule, domain } with rule the rule portable artifact', async () => {
+  it("an Expr.refine rule is { rule, domain } with rule the rule's portable artifact, holding no interfaces", async () => {
     const refined = Schema.Struct({ a: Schema.Int }).pipe(Expr.refine($ => Ord.gt($.a, 0)))
     const { checks } = (await interfaceOf(refined)) as {
       checks: ReadonlyArray<Record<string, unknown>>
     }
     expect(checks[0]).toHaveProperty('rule')
-    expect((checks[0]!['rule'] as { codecVersion: number }).codecVersion).toBe(1)
+    const rule = checks[0]!['rule'] as Artifact.PortableArtifact
+    expect(rule.codecVersion).toBe(2)
+    expect(rule.nodes[0]).toEqual({ _tag: 'Path', segments: ['a'], read: null })
   })
 
   it('a check group with no identity is { group, domain } with group its checks', async () => {
@@ -1141,7 +1229,7 @@ describe('§5 the manifest', () => {
   it('Tooling.manifest describes a set of named definitions as one value: format, definitions, names, unhashable', async () => {
     const m = await run(Tooling.manifest(entries(taxOf(2))))
     expect(Object.keys(m).sort()).toEqual(['definitions', 'format', 'names', 'unhashable'])
-    expect(m.format).toBe('metakit/manifest@1')
+    expect(m.format).toBe('metakit/manifest@2')
   })
 
   it('definitions: one entry per definition, sorted by contract hash, with kind, hash, contract, references and canonical', async () => {
@@ -1186,6 +1274,26 @@ describe('§5 the manifest', () => {
       expect(sha(d.canonical.executable)).toBe(d.hash)
       expect(sha(d.canonical.contract)).toBe(d.contract)
     }
+  })
+
+  it("canonical.nodes holds that text for each node of the definition's expressions, children before parents, so every node hash a payload holds can be checked", async () => {
+    const m = await run(Tooling.manifest(entries(taxOf(2))))
+    for (const d of m.definitions) {
+      const known = new Set<string>()
+      for (const text of d.canonical.nodes) {
+        for (const child of text.match(/sha256:[0-9a-f]{64}/g) ?? []) {
+          // A child before its parent; any other hash a node holds is what a call means.
+          if (!text.includes(`"calls":"${child}"`)) expect(known.has(child)).toBe(true)
+        }
+        known.add(sha(text))
+      }
+      const held = d.canonical.executable.match(/sha256:[0-9a-f]{64}/g) ?? []
+      if (d.kind === 'expr') expect(known.has(d.hash)).toBe(true)
+      if (d.kind === 'operation') expect(held.every(hash => known.has(hash))).toBe(true)
+    }
+    expect(m.definitions.every(d => d.kind === 'machine' || d.canonical.nodes.length > 0)).toBe(
+      true,
+    )
   })
 
   it('an expression contract is its hash, and its two texts are one', async () => {

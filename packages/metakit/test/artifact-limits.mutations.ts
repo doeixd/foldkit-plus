@@ -2,17 +2,34 @@ const tests = ['packages/metakit/test/artifact-limits.test.ts']
 
 export default [
   {
-    name: 'encoding does not count literal values as nodes',
+    name: 'encoding counts a literal once, not each value inside it',
     edits: [
       {
-        file: '../src/artifactEncode.ts',
-        find: `          Lit: ({ value }) =>
-            copyLiteral(value, depth, budget).pipe(`,
-        replace: `          Lit: ({ value }) =>
-            copyLiteral(value, depth, {
-              ...budget,
-              node: level => checkLimit('depth', resolveLimits(options?.limits).maxDepth, level),
-            }).pipe(`,
+        file: '../src/artifactTable.ts',
+        find: '        size += literal?.size ?? 1',
+        replace: '        size += 1',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'decoding counts a literal once, not each value inside it',
+    edits: [
+      {
+        file: '../src/artifactEntry.ts',
+        find: '    size += literal?.size ?? 1',
+        replace: '    size += 1',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a literal counts twice (K37)',
+    edits: [
+      {
+        file: '../src/artifactTable.ts',
+        find: '        size += literal?.size ?? 1',
+        replace: '        size += (literal?.size ?? 0) + 1',
       },
     ],
     tests,
@@ -22,9 +39,8 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: 'const budget = makeBudget(resolveLimits(options.limits))',
-        replace:
-          'const budget = makeBudget({ ...resolveLimits(options.limits), maxStringLength: Infinity })',
+        find: '    yield* boundStrings(nodes, limits.maxStringLength)\n',
+        replace: '',
       },
     ],
     tests,
@@ -33,7 +49,7 @@ export default [
     name: 'encoding accepts calls with the wrong arity',
     edits: [
       {
-        file: '../src/artifactEncode.ts',
+        file: '../src/artifactTable.ts',
         find: 'yield* checkArity(op, args)',
         replace: '',
       },

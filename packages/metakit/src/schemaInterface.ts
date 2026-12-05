@@ -6,13 +6,12 @@
  * `docs/semantics.md` ("The interface of a Schema").
  */
 import { Effect, Match, Option, type Schema, SchemaAST, SchemaRepresentation } from 'effect'
-import { encodeForHash } from './artifactEncode.js'
-import type { EncodeError } from './artifactSchema.js'
+import { noHash, noReads, tableWith } from './artifactTable.js'
+import { CODEC_VERSION, type EncodeError } from './artifactSchema.js'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
 import { REFINEMENT_ANNOTATION_KEY } from './exprRules.js'
 import { digest, domains, type Digest, type Hashable, Unhashable } from './hash.js'
 import type * as Node from './node.js'
-import { wrap } from './ops/core.js'
 
 /** The canonical interface of a Schema, as `schemaInterface` writes it. */
 export type SchemaInterface = Hashable
@@ -81,11 +80,15 @@ const projectCheck = (
           ),
         )
       }
+      // A rule's artifact holds no interfaces: it reads the value it refines, whose interface holds the rule.
       // cast: `Expr.refine` stores its rule's `Node` under this key (`exprRules.ts`).
-      return Effect.map(encodeForHash(wrap<never, unknown>(rule as Node.Node)), artifact => ({
-        rule: artifact,
-        domain,
-      }))
+      return tableWith([rule as Node.Node], noReads).pipe(
+        Effect.catchTag('UnsupportedNodeError', error => Effect.fail(noHash(error))),
+        Effect.map(table => ({
+          rule: { codecVersion: CODEC_VERSION, nodes: table.entries },
+          domain,
+        })),
+      )
     },
   })
 }

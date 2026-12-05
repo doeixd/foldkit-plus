@@ -31,10 +31,7 @@ export const labels = [
 
 /** Files with a label in a comment that other work owns, each with who. */
 export const debt = {
-  'bundle.ts': 'item 38 splits and rewrites it',
   'path.ts': 'the K25 and K28 work rewrites its ancestor record',
-  'artifactSchema.ts': 'item 38 rewrites the artifact modules',
-  'hashSha256.ts': 'item 38 writes it',
   'operationSchema.ts': 'item 41 (d) rewrites it',
 }
 

@@ -65,34 +65,12 @@ export default [
     tests,
   },
   {
-    name: 'a fingerprint leaves out what its paths read',
+    name: "a path's node holds no read",
     edits: [
       {
-        file: '../src/artifactCanonical.ts',
-        find: '    reads: Effect.forEach(leaves.paths, path =>',
-        replace: '    reads: Effect.forEach(leaves.paths.slice(0, 0), path =>',
-      },
-    ],
-    tests,
-  },
-  {
-    name: "an If's reads are listed in evaluation order, not text order",
-    edits: [
-      {
-        file: '../src/artifactCanonical.ts',
-        find: '      leavesInTextOrder(otherwise, out)\n      leavesInTextOrder(t, out)\n',
-        replace: '      leavesInTextOrder(t, out)\n      leavesInTextOrder(otherwise, out)\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: "a transition's hash leaves out what it reads",
-    edits: [
-      {
-        file: '../src/transitionHash.ts',
-        find: '{ when, writes, emits, reads, calls })',
-        replace: '{ when, writes, emits, calls })',
+        file: '../src/artifactTable.ts',
+        find: '              const read = yield* Effect.flatMap(readers.read(path), jsonOf)',
+        replace: '              const read = null',
       },
     ],
     tests,

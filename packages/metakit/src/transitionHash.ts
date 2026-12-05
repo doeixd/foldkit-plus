@@ -1,12 +1,13 @@
 /**
  * A transition's parts and its two hashes: the executable hash
- * (`metakit/transition@4`), shared by `SemanticIndex` and bundles, and the
- * contract hash (`metakit/transition-contract@1`).
+ * (`metakit/transition@5`), shared by `SemanticIndex` and bundles, and the
+ * contract hash (`metakit/transition-contract@2`).
  */
 import { Effect, Option, type Schema } from 'effect'
-import { exprPayload, hashPayload, referencesOf } from './artifactCanonical.js'
+import { exprHash } from './artifactCanonical.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
+import { rootHashes } from './artifactCalls.js'
 import {
   digest,
   domains,
@@ -79,9 +80,6 @@ export const transitionParts = (transition: TransitionTerms): ReadonlyArray<Tran
 export const wayOfTerm = (write: TransitionTerms['writes'][number]): Way['_tag'] =>
   wayOf({ target: write.target, value: wrap(write.value.node) })._tag
 
-const artifactOf = (node: Node.Node, options?: EncodeOptions) =>
-  hashPayload(wrap<never, unknown>(node), options)
-
 /** `digest`, keeping the payload. */
 export const hashed = <Kind extends string>(
   domain: HashDomain<Kind>,
@@ -89,55 +87,86 @@ export const hashed = <Kind extends string>(
 ): Effect.Effect<Hashed<Kind>, Unhashable> =>
   Effect.map(digest(domain, payload), hash => ({ tag: domain.tag, payload, hash }))
 
-/** The executable payload and hash of a transition (`metakit/transition@4`). */
-export const transitionExecutable = (
-  transition: TransitionTerms,
-  options?: EncodeOptions,
-): Effect.Effect<Hashed<'transition'>, Unhashable | EncodeError> =>
-  Effect.gen(function* () {
-    const when = yield* artifactOf(transition.when.node, options)
-    const writes = yield* Effect.forEach(transition.writes, w =>
-      artifactOf(w.value.node, options).pipe(
-        Effect.map(value => ({ target: w.target, way: wayOfTerm(w), value })),
-      ),
-    )
-    const emits = yield* Effect.forEach(transition.emits, e =>
-      Effect.gen(function* () {
-        const emitWhen = Option.isSome(e.when) ? yield* artifactOf(e.when.value, options) : null
-        const fields = yield* Effect.forEach(e.fields, ([field, node]) =>
-          artifactOf(node, options).pipe(Effect.map(value => [field, value] as const)),
-        )
-        return { tag: e.tag, when: emitWhen, fields }
-      }),
-    )
-    // In the payload's text order: emits (each one's fields, then its guard), when, writes.
-    const { reads, calls } = yield* referencesOf([
-      ...transition.emits.flatMap(e => [
-        ...e.fields.map(([, node]) => node),
-        ...Option.toArray(e.when),
-      ]),
-      transition.when.node,
-      ...transition.writes.map(w => w.value.node),
-    ])
-    return yield* hashed(domains.transition, { when, writes, emits, reads, calls })
-  })
-
-/**
- * A transition's executable hash: its guard, writes (target, way, value),
- * emits, and what they read and call, as `Artifact.fingerprint` holds them
- * for an expression. `ensures` is not covered: no step evaluates it.
- */
-export const transitionFingerprint = (
-  transition: TransitionTerms,
-  options?: EncodeOptions,
-): Effect.Effect<Digest<'transition'>, Unhashable | EncodeError> =>
-  Effect.map(transitionExecutable(transition, options), ({ hash }) => hash)
-
 const schemaPayload = (schema: Option.Option<Schema.Top>, where: string) =>
   Option.match(schema, {
     onNone: () => Effect.succeed(null),
     onSome: known => interfaceOfAst(known.ast, where),
   })
+
+/** What a transition's executable hash reads: its terms and the Schemas its step refuses a value on. */
+export interface TransitionExecutableTerms extends TransitionTerms {
+  readonly inputSchema: Option.Option<Schema.Top>
+  readonly suppliedSchema: Option.Option<Schema.Top>
+}
+
+/**
+ * The executable payload of a transition (`metakit/transition@5`), given the
+ * hash of each of its parts in `transitionParts` order (without `ensures`)
+ * and the interfaces of its input and supplied Schemas. A bundle's decoder
+ * builds it from the bundle's table, as `transitionExecutable` does from the
+ * transition.
+ */
+export const executablePayload = (
+  transition: {
+    readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
+    readonly emits: ReadonlyArray<{
+      readonly tag: string
+      readonly when: Option.Option<unknown>
+      readonly fields: ReadonlyArray<readonly [string, unknown]>
+    }>
+  },
+  ways: ReadonlyArray<Way['_tag']>,
+  hashes: ReadonlyArray<string>,
+  accepts: { readonly input: Hashable; readonly supplied: Hashable },
+): Hashable => {
+  let next = 0
+  const take = () => hashes[next++]!
+  const when = take()
+  const writes = transition.writes.map((w, i) => ({
+    target: w.target,
+    way: ways[i]!,
+    value: take(),
+  }))
+  const emits = transition.emits.map(e => ({
+    tag: e.tag,
+    when: Option.isSome(e.when) ? take() : null,
+    fields: e.fields.map(([field]) => [field, take()] as const),
+  }))
+  return { when, writes, emits, ...accepts }
+}
+
+/** The executable payload and hash of a transition (`metakit/transition@5`). */
+export const transitionExecutable = (
+  transition: TransitionExecutableTerms,
+  options?: EncodeOptions,
+): Effect.Effect<Hashed<'transition'>, EncodeError> =>
+  Effect.gen(function* () {
+    const parts = transitionParts({ ...transition, ensures: Option.none() })
+    const hashes = yield* rootHashes(
+      parts.map(part => part.node),
+      options,
+    )
+    const accepts = {
+      input: yield* schemaPayload(transition.inputSchema, 'input'),
+      supplied: yield* schemaPayload(transition.suppliedSchema, 'supplied'),
+    }
+    return yield* hashed(
+      domains.transition,
+      executablePayload(transition, transition.writes.map(wayOfTerm), hashes, accepts),
+    )
+  })
+
+/**
+ * A transition's executable hash: its guard, writes (target, way, value) and
+ * emits, each expression as its node hash, and the interfaces of its input
+ * and supplied Schemas, which its step refuses a value on. `ensures` is not
+ * covered: no step evaluates it.
+ */
+export const transitionFingerprint = (
+  transition: TransitionExecutableTerms,
+  options?: EncodeOptions,
+): Effect.Effect<Digest<'transition'>, EncodeError> =>
+  Effect.map(transitionExecutable(transition, options), ({ hash }) => hash)
 
 /** The contract payload and hash of a transition whose executable hash is `executable`. */
 export const transitionContract = (
@@ -147,7 +176,7 @@ export const transitionContract = (
   Effect.all({
     ensures: Option.match(transition.ensures, {
       onNone: () => Effect.succeed(null),
-      onSome: ensured => exprPayload(ensured.node),
+      onSome: ensured => exprHash(ensured.node),
     }),
     state: schemaPayload(transition.stateSchema, 'state'),
     input: schemaPayload(transition.inputSchema, 'input'),
@@ -156,10 +185,10 @@ export const transitionContract = (
 
 /**
  * A transition's executable and contract hashes. The executable hash
- * (`metakit/transition@4`) covers its guard, writes and emits, and the
- * interface of each path they read and the hash of each derived operation
- * they call; a bundle's `fingerprint` is this hash. The contract hash
- * (`metakit/transition-contract@1`) covers the executable hash, `ensures`, and
+ * (`metakit/transition@5`) covers its guard, writes and emits as node hashes
+ * (each path's interface and each call's meaning among them) and the
+ * interfaces of its input and supplied Schemas; a bundle's `fingerprint` is
+ * this hash. The contract hash (`metakit/transition-contract@2`) covers the executable hash, `ensures`, and
  * the interfaces of the state, input and supplied Schemas a proof assumes.
  *
  * Fails with `Unhashable` where either holds what has no hash (an `Opaque`

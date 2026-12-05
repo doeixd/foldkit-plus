@@ -1,6 +1,6 @@
 # A hash per node: the design of W12 item 38
 
-**Status:** design note, 2026-12-04, by the coordinating session. It is part (a) of [W12 item 38](./metakit/workstreams/W12/item-38.md) and follows [decision row 140](./metakit/decisions/140.md), which has the measurements. Written from `packages/metakit/docs/semantics.md` §5 (the present format, read whole), rows 41 to 43 and 97 to 100, and the probe's record. Not read for it: `artifactCanonical.ts`, `bundle.ts` and `artifactEncode.ts` themselves. Nothing was run. Where it says "today", the source is `semantics.md` unless a file is named.
+**Status:** design note, 2026-12-04, by the coordinating session; built 2026-12-05 (steps 1 to 6, with part (f)), with the four departures recorded in "As built" at the end. It is part (a) of [W12 item 38](./metakit/workstreams/W12/item-38.md) and follows [decision row 140](./metakit/decisions/140.md), which has the measurements. Written from `packages/metakit/docs/semantics.md` §5 (the present format, read whole), rows 41 to 43 and 97 to 100, and the probe's record. Not read for it: `artifactCanonical.ts`, `bundle.ts` and `artifactEncode.ts` themselves. Nothing was run. Where it says "today", the source is `semantics.md` unless a file is named.
 
 ## The problem
 
@@ -127,3 +127,14 @@ If a browser measurement of the ten small terms and of row 42's term still shows
 6. The golden hashes and the corpus, rebuilt and read.
 
 Steps 3 to 5 are ordinary work for a builder under §8.0 of the plan, one step per brief, with the root `pnpm typecheck` in each commit since exported types change.
+
+## As built (2026-12-05)
+
+Built in one change of format, so every hash moved once. Where the build parts from the note above:
+
+1. **SHA-256 is the package's own and synchronous** (step 1's measurement, above), so a node's hash is a plain function of the node and nothing is hashed a level at a time.
+2. **The artifact carries `read` and `calls`.** The note had an encoded artifact hold no Schemas (`read: null`). That makes two tables: an artifact's entries, told apart without their reads, and the hash's, told apart with them, so two paths of one name over two Schemas would be one artifact entry and two hash entries. One table needs the reads in it. So an artifact's path entry holds its interface and a foreign call what it means, an artifact has its expression's fingerprint, and `encodeExpr` fails with `Unhashable` for a path reading a Schema with no interface. A decoder hashes the carried facts and does not check them against its `env` or registry (a check it could add: refuse an artifact whose reads are not its env's).
+3. **A refine rule's artifact holds no interfaces.** A rule reads the value it refines, whose interface is the one that holds the rule; its artifact is written with `read: null` and `calls: null` (`noReads` in `artifactTable.ts`), which also keeps the module graph acyclic.
+4. **A core operator's call holds no `calls`**: its meaning is fixed by its id (§3). A foreign primitive with no declared Schemas holds `calls: null`.
+
+The manifest gains `canonical.nodes` (`metakit/manifest@2`), and `semanticDiff` tells "affected" from "changed" by comparing every node's text with each hash masked, since a root's text now holds its children's hashes. A transition bundle carries `input` and `supplied`, the interfaces its executable hash covers (part (f)). `bundle.ts` is split into the format (`bundleSchema.ts`), the slots and writes (`bundleSlots.ts`), encoding (`bundle.ts`) and decoding (`bundleDecode.ts`); the table, its hashes and its checks are `artifactEntry.ts`, `artifactTable.ts` and `artifactCalls.ts`, shared by artifacts, bundles and every definition hash.

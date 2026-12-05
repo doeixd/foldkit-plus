@@ -30,14 +30,11 @@ describe('a literal undefined', () => {
     const wire = await Effect.runPromise(Artifact.encodeExpr(coalesceNull))
     const withValue = (value: unknown) => ({
       ...wire,
-      node: {
-        _tag: 'Call',
-        op: { _tag: 'Core', id: 'null.coalesce' },
-        args: [
-          { _tag: 'Lit', value },
-          { _tag: 'Path', segments: ['x'] },
-        ],
-      },
+      nodes: [
+        { _tag: 'Lit', value },
+        { _tag: 'Path', segments: ['x'], read: null },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'null.coalesce' }, args: [0, 1] },
+      ],
     })
     const decode = (raw: unknown) =>
       Effect.runSync(

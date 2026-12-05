@@ -71,7 +71,7 @@ const read = (raw: unknown, like: unknown) => {
  * as the row, or the root where they share none; and each slot's column, its
  * path under that slice joined by `_`, as the lowering names it.
  */
-const layout = (bundle: Artifact.PortableBundleV1) => {
+const layout = (bundle: Artifact.PortableBundle) => {
   const [first] = bundle.slots
   const head = first?.path[0]
   const shared = bundle.slots.every(slot => slot.path.length > 1 && slot.path[0] === head)
@@ -91,7 +91,7 @@ const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
  */
 const select = async (
   dialect: Dialect,
-  bundle: Artifact.PortableBundleV1,
+  bundle: Artifact.PortableBundle,
   lowered: Sql.SqlFragment,
   columns: ReadonlyArray<string>,
   calls: ReadonlyArray<ReadonlyArray<unknown>>,

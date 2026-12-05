@@ -2,12 +2,12 @@
  * W4 step C2 (decision rows 8 and 97 of the MetaKit plan): a Schema's
  * interface, and the fingerprints that now cover what a definition reads (K16).
  */
-import { createHash } from 'node:crypto'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Opt, Path } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { Id, Money, Text } from '../src/domain.js'
+import { recompute } from './support/nodeHash.js'
 
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect)
 const failureOf = <A, E>(effect: Effect.Effect<A, E>): Promise<E> =>
@@ -141,33 +141,36 @@ describe('Artifact.fingerprint covers what the definition reads (K16)', () => {
     expect(await over(Schema.Int)).toBe(await over(Schema.String))
   })
 
-  it('reads a path with no Schema as one, as an encoded artifact does', async () => {
+  it('reads a path with no Schema as one whose read is null, and an artifact carries each read', async () => {
     const untyped = Opt.isNone(Path.of<{ readonly x: number }>().x)
     const typed = Expr.in({ x: Schema.Int }, ({ x }) => Opt.isNone(x))
     const encoded = await run(Artifact.encodeExpr(typed))
-    expect(await run(Artifact.fingerprint(encoded))).toBe(await run(Artifact.fingerprint(untyped)))
+    expect(await run(Artifact.fingerprint(encoded))).toBe(await run(Artifact.fingerprint(typed)))
     expect(await run(Artifact.fingerprint(typed))).not.toBe(
       await run(Artifact.fingerprint(untyped)),
     )
+    expect((await run(Artifact.encodeExpr(untyped))).nodes[0]).toMatchObject({ read: null })
   })
 
-  it("lists each path's interface in the order its Path object has in the canonical text", async () => {
+  it("writes each path's interface in that path's own node", async () => {
     const expr = Expr.in(
       { flag: Schema.Boolean, a: Schema.Int, b: Schema.String },
       ({ flag, a, b }) => Expr.when(flag, { then: a, else: b }),
     )
-    const tree = Result.getOrThrow(Artifact.canonicalJson(await run(Artifact.encodeExpr(expr))))
-    // cond, then otherwise, then then: the keys of an If sorted.
-    const reads = [
-      '{"_tag":"Boolean","checks":[]}',
-      '{"_tag":"String","checks":[]}',
+    const path = (name: string, read: string) =>
+      recompute('metakit/expr@4', `{"_tag":"Path","read":${read},"segments":["${name}"]}`)
+    const cond = path('flag', '{"_tag":"Boolean","checks":[]}')
+    const then = path(
+      'a',
       '{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]}',
-    ]
-    const payload = `{"artifact":${tree},"calls":[],"reads":[${reads.join(',')}]}`
-    const expected = `sha256:${createHash('sha256')
-      .update(`["metakit/expr@3",${payload}]`, 'utf8')
-      .digest('hex')}`
-    expect(await run(Artifact.fingerprint(expr))).toBe(expected)
+    )
+    const otherwise = path('b', '{"_tag":"String","checks":[]}')
+    expect(await run(Artifact.fingerprint(expr))).toBe(
+      recompute(
+        'metakit/expr@4',
+        `{"_tag":"If","cond":"${cond}","otherwise":"${otherwise}","then":"${then}"}`,
+      ),
+    )
   })
 
   it('has no hash for a definition reading a field with an unidentified check', async () => {

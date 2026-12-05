@@ -645,16 +645,23 @@ describe('§3 portable artifact versioning policy', () => {
   const Env = { n: Schema.Int }
   const term = Expr.in(Env, ({ n }) => Num.add(n, 1))
 
-  it('CODEC_VERSION is 1, and every encoded artifact carries codecVersion: 1', async () => {
-    expect(Artifact.CODEC_VERSION).toBe(1)
-    expect((await Effect.runPromise(Artifact.encodeExpr(term))).codecVersion).toBe(1)
+  it('CODEC_VERSION is 2, and every encoded artifact carries codecVersion: 2', async () => {
+    expect(Artifact.CODEC_VERSION).toBe(2)
+    expect((await Effect.runPromise(Artifact.encodeExpr(term))).codecVersion).toBe(2)
+  })
+
+  it('an artifact is its node table: each distinct node once, every node after its children, the root last', async () => {
+    const shared = Num.add(term, term)
+    const { nodes } = await Effect.runPromise(Artifact.encodeExpr(shared))
+    expect(nodes.map(node => node._tag)).toEqual(['Path', 'Lit', 'Call', 'Call'])
+    expect(nodes.at(-1)).toMatchObject({ args: [2, 2] })
   })
 
   it('decoders reject an unknown version with ArtifactDecodeError (phase: version)', async () => {
     const wire = await Effect.runPromise(Artifact.encodeExpr(term))
     const error = await Effect.runPromise(
       Effect.flip(
-        Artifact.decodeExpr({ ...wire, codecVersion: 2 }, { env: Env, result: Schema.Int }),
+        Artifact.decodeExpr({ ...wire, codecVersion: 1 }, { env: Env, result: Schema.Int }),
       ),
     )
     expect(error).toBeInstanceOf(Artifact.ArtifactDecodeError)
@@ -701,9 +708,9 @@ describe('§3 portable artifact versioning policy', () => {
     )
     expect(bundle.profile).toBe('metakit/safe-int-k3@1')
     expect(bundle.slots).toEqual([{ path: ['n'], kind: 'int', nullable: false }])
-    expect(bundle.nodes.filter(node => node._tag === 'Call' && node.op === 'num.add')).toHaveLength(
-      1,
-    )
+    expect(
+      bundle.nodes.filter(node => node._tag === 'Call' && node.op.id === 'num.add'),
+    ).toHaveLength(1)
     const again = await Effect.runPromise(
       Artifact.decodeBundle(JSON.parse(JSON.stringify(bundle)), {
         env: Env,
@@ -726,13 +733,17 @@ describe('§3 portable artifact versioning policy', () => {
     expect(bundle._tag).toBe('Transition')
   })
 
-  const deep = (depth: number): unknown => {
-    let node: unknown = { _tag: 'Lit', value: 1 }
-    for (let i = 0; i < depth; i++) {
-      node = { _tag: 'Call', op: { _tag: 'Core', id: 'num.neg' }, args: [node] }
-    }
-    return { codecVersion: 1, node, requiredOps: [{ _tag: 'Core', id: 'num.neg' }] }
-  }
+  const deep = (depth: number): unknown => ({
+    codecVersion: Artifact.CODEC_VERSION,
+    nodes: [
+      { _tag: 'Lit', value: 1 },
+      ...Array.from({ length: depth }, (_, i) => ({
+        _tag: 'Call',
+        op: { _tag: 'Core', id: 'num.neg' },
+        args: [i],
+      })),
+    ],
+  })
 
   it('untrusted wire inputs: decode applies limits by default (maxDepth 64, maxNodes 2048)', async () => {
     expect(Artifact.DEFAULT_LIMITS).toMatchObject({ maxDepth: 64, maxNodes: 2048 })

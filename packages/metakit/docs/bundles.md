@@ -36,9 +36,9 @@ const same = await Effect.runPromise(
 ```json
 {
   "_tag": "Expr",
-  "codecVersion": 1,
+  "codecVersion": 2,
   "profile": "metakit/safe-int-k3@1",
-  "fingerprint": "sha256:64b4698cd7629b9253a012d676488a9c869de22af7f44e93168657eeea19beda",
+  "fingerprint": "sha256:d6b6ddad0f51e9baf464ca53d86c023da8b9da0fd72e00a3eee0d0b22f6b23bc",
   "slots": [
     { "path": ["state", "count"], "kind": "int", "nullable": false },
     { "path": ["state", "limit"], "kind": "int", "nullable": false }
@@ -46,7 +46,7 @@ const same = await Effect.runPromise(
   "nodes": [
     { "_tag": "Path", "segments": ["state", "limit"], "read": … },
     { "_tag": "Path", "segments": ["state", "count"], "read": … },
-    { "_tag": "Call", "op": "num.sub", "args": [0, 1] }
+    { "_tag": "Call", "op": { "_tag": "Core", "id": "num.sub" }, "args": [0, 1] }
   ],
   "node": 2
 }
@@ -70,22 +70,23 @@ A bundle is written in one **profile**, a named fragment of MetaKit with exact s
 
 Every bundle has:
 
-| Field | What it holds |
-| --- | --- |
-| `_tag` | `"Expr"` or `"Transition"` |
-| `codecVersion` | `1` |
-| `profile` | The profile's id, `"metakit/safe-int-k3@1"` |
-| `fingerprint` | The rule's definition hash (below): `sha256:` and 64 lowercase hex digits |
-| `slots` | Each path the rule reads, once, sorted |
-| `nodes` | The term table |
+| Field          | What it holds                                                             |
+| -------------- | ------------------------------------------------------------------------- |
+| `_tag`         | `"Expr"` or `"Transition"`                                                |
+| `codecVersion` | `2`                                                                       |
+| `profile`      | The profile's id, `"metakit/safe-int-k3@1"`                               |
+| `fingerprint`  | The rule's definition hash (below): `sha256:` and 64 lowercase hex digits |
+| `slots`        | Each path the rule reads, once, sorted                                    |
+| `nodes`        | The term table: the node table a MetaKit artifact holds                   |
 
 An expression's bundle adds `node`, the index of its root. A transition's adds:
 
-| Field | What it holds |
-| --- | --- |
-| `when` | The guard's root |
-| `writes` | Per write, in order: `target` (the state path without `state`), its slot's `kind` and `nullable`, `way` (`"set"` or `"add"`), `value` (a root), and `requires`, what the state before the step must hold for the write to go (absent where no state stops it; "Writes that a state can stop" below) |
-| `emits` | Per emitted record, in order: `tag`, `when` (a root; absent means always) and `fields`, a list of `[name, root]` |
+| Field               | What it holds                                                                                                                                                                                                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input`, `supplied` | The interfaces of the transition's input and supplied Schemas, which its step refuses a value on; JSON values that only the fingerprint uses                                                                                                                                                        |
+| `when`              | The guard's root                                                                                                                                                                                                                                                                                    |
+| `writes`            | Per write, in order: `target` (the state path without `state`), its slot's `kind` and `nullable`, `way` (`"set"` or `"add"`), `value` (a root), and `requires`, what the state before the step must hold for the write to go (absent where no state stops it; "Writes that a state can stop" below) |
+| `emits`             | Per emitted record, in order: `tag`, `when` (a root; absent means always) and `fields`, a list of `[name, root]`                                                                                                                                                                                    |
 
 A transition's postcondition (`ensures`) is not in its bundle: no step evaluates it, and a proof of it is keyed by the transition's contract hash ([`semantics.md`](./semantics.md), "Executable and contract hashes"), which the bundle does not carry.
 
@@ -97,11 +98,11 @@ The step a reader runs, in order and with each way it refuses, is in [`semantics
 
 Some writes go only where the state before the step holds something the target does not name, and MetaKit refuses the step otherwise (`Transition.Why.Unwritable`). A write lists each such thing in `requires`, each read from one slot:
 
-| Requirement | Holds where | Stated for |
-| --- | --- | --- |
-| `{ "_tag": "Present", "slot": path }` | the slot is not null | a record above the target that may be null (`Schema.NullOr`, optional); the slot is a field under it that is never null while the record holds a value, or a union's tag |
-| `{ "_tag": "Variant", "slot": path, "allowed": [tags] }` | the slot, a union's tag, is one of `allowed` | a field that only some variants of a union declare; `allowed` are those variants' tags |
-| `{ "_tag": "KeepsTag", "slot": path }` | the slot, the tag written, equals the write's value | a union's tag written alone, which may not change the variant |
+| Requirement                                              | Holds where                                         | Stated for                                                                                                                                                               |
+| -------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `{ "_tag": "Present", "slot": path }`                    | the slot is not null                                | a record above the target that may be null (`Schema.NullOr`, optional); the slot is a field under it that is never null while the record holds a value, or a union's tag |
+| `{ "_tag": "Variant", "slot": path, "allowed": [tags] }` | the slot, a union's tag, is one of `allowed`        | a field that only some variants of a union declare; `allowed` are those variants' tags                                                                                   |
+| `{ "_tag": "KeepsTag", "slot": path }`                   | the slot, the tag written, equals the write's value | a union's tag written alone, which may not change the variant                                                                                                            |
 
 For `Transition.set(state.phase._tag, 'Editing')` over `phase: Union(TaggedStruct('Closed', {}), TaggedStruct('Editing', { draft: String }))`, the write is `{ "target": ["phase", "_tag"], …, "requires": [{ "_tag": "KeepsTag", "slot": ["state", "phase", "_tag"] }] }` and `state.phase._tag` is a slot, though no node reads it: a call with the tag `"Closed"` is unwritable. A host checks every requirement of every write after the values (a refused value is the answer first) and before writing; any that does not hold makes the step unwritable. A write whose requirement no slot can read (a record that may be null with no field that is never null in it) is refused when the bundle is written.
 
@@ -123,13 +124,13 @@ A host refuses a call whose slot values do not fit: a value of the wrong kind, a
 
 `nodes` holds each distinct subterm once. A child is the index of an entry that comes before it, so a reader builds the table in one pass. The entries:
 
-| `_tag` | Fields |
-| --- | --- |
-| `Lit` | `value`: a safe integer, a boolean, null or text |
-| `Path` | `segments`; and `read`, the interface of the Schema the path was built with (`schemaInterface` in [`semantics.md`](./semantics.md)), a JSON value that only the fingerprint uses and a reader copies without interpreting |
-| `Call` | `op`: a core operator id from the profile; `args`: indices |
-| `If` | `cond`, `then`, `otherwise`: indices |
-| `Match` | `on`: an index; `cases`: `[label, index]` pairs in order; `otherwise`: an index, or absent |
+| `_tag`  | Fields                                                                                                                                                                                                                    |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Lit`   | `value`: a safe integer, a boolean, null or text                                                                                                                                                                          |
+| `Path`  | `segments`; and `read`, the interface of the Schema the path was built with (`schemaInterface` in [`semantics.md`](./semantics.md)), a JSON value that only the fingerprint uses and a reader copies without interpreting |
+| `Call`  | `op`: `{ "_tag": "Core", "id": … }`, a core operator from the profile; `args`: indices                                                                                                                                    |
+| `If`    | `cond`, `then`, `otherwise`: indices                                                                                                                                                                                      |
+| `Match` | `on`: an index; `cases`: `[label, index]` pairs in order; `otherwise`: an index, or absent                                                                                                                                |
 
 Evaluating a node: a `Lit` gives its value; a `Path` gives the host's value for the slot with those `segments`; a `Call` evaluates every argument left to right, then applies the operator; an `If` evaluates `cond` (a boolean or null), then only `then` or `otherwise`; a `Match` evaluates `on` (text), then only the case whose label equals it, or `otherwise`. What a null, a refusal or an unmatched value does is in [`semantics.md`](./semantics.md), section 4. A rule is pure, so a node several parents refer to gives the same result for each and may be evaluated once.
 
@@ -139,32 +140,32 @@ So a subterm a rule uses four times, such as the next count a transition compute
 
 ### Size
 
-The bound is the one MetaKit's artifact codec applies, counted the same way on both sides. For each root, count the tree it stands for, as if every shared entry were written out at each place it is used. The size of a node is 1 plus the sizes of its children; a `Lit` is 2, since its value counts one too; a `Path` is 1, whatever its segments, and a `Match` label adds nothing. A root's depth is 0 for a `Lit` or a `Path`, and otherwise 1 plus the greatest depth of its children. A root is refused above size 2,048 or depth 64, and a `Path` entry above 64 segments. Each root is counted on its own, not summed with the others.
+The bound is the one MetaKit's artifact codec applies, counted the same way on both sides. Count the entries of the table, all roots together: each entry is 1, except a `Lit`, which is 1 plus one for each value inside a list or record literal. A node's depth is 0 for a `Lit` or a `Path`, and otherwise 1 plus the greatest depth of its children. A bundle is refused above 2,048 entries, a node above depth 64, and a `Path` entry above 64 segments. A shared entry counts once, wherever it is used.
 
 Two bounds are on the JSON as a whole and are checked first, before the bundle is read as one. Every string and every object key is at most 65,536 UTF-16 code units. Objects and lists nest at most 64 deep below the bundle's own top-level object, which is level 0.
 
 ## The fingerprint
 
-`fingerprint` is the rule's definition hash, the one `Artifact.fingerprint` gives an expression and the `executable` hash `Artifact.transitionHashes` gives a transition, so a bundle and the rule it came from are named by one hash. To recompute it from a bundle:
+`fingerprint` is the rule's definition hash, the one `Artifact.fingerprint` gives an expression and the `executable` hash `Artifact.transitionHashes` gives a transition, so a bundle and the rule it came from are named by one hash. Every entry has a hash of its own ([`semantics.md`](./semantics.md), "A node's hash"); to recompute them, go through the table in order and, for each entry:
 
-1. Write each root back as the tree MetaKit's artifact codec writes, with each child index replaced by the child's tree (a shared entry is written out in full at every place it is used):
-   - a `Lit` as `{ "_tag": "Lit", "value": … }`;
-   - a `Path` as `{ "_tag": "Path", "segments": … }`, without `read`;
-   - a `Call` as `{ "_tag": "Call", "op": { "_tag": "Core", "id": "num.sub" }, "args": [tree, …] }`;
-   - an `If` as `{ "_tag": "If", "cond": tree, "then": tree, "otherwise": tree }`;
-   - a `Match` as `{ "_tag": "Match", "on": tree, "cases": [[label, tree], …], "otherwise": tree }`, with `otherwise` left out where the entry has none.
-2. For each root, the artifact is `{ "codecVersion": 1, "node": <tree>, "requiredOps": [...] }`. `requiredOps` holds `{ "_tag": "Core", "id": … }` for each distinct operator the root's tree calls, sorted by id in UTF-16 code-unit order.
-3. The payload is an expression's `{ "artifact": <the root's artifact> }`, or a transition's `{ when, writes, emits }` where `when` is an artifact, each write is `{ target, way, value }` with `value` an artifact, and each emit is `{ tag, when, fields }` with `fields` a list of `[name, artifact]`. An absent emit `when` is `null`. `target` is the write's `target` as the bundle gives it (without `state`).
-4. Add `reads` to the payload. Write the payload as canonical JSON, read the `Path` objects off it from the start of the text to the end, and take the `read` the bundle gives each one: a path used twice contributes twice. Because keys are sorted, a `Call`'s `args` come before its `op`, an `If`'s `cond` before its `otherwise` before its `then`, and a `Match`'s `cases` before its `on` before its `otherwise`; in a transition, `emits` come before `when`, then `writes`, and inside an emit `fields` come before `when`. Add `calls: []`, since a profile admits no call of a custom operation.
-5. Hash `["metakit/expr@3", payload]` or `["metakit/transition@4", payload]`: the UTF-8 bytes of its canonical JSON ([`semantics.md`](./semantics.md), "Canonical JSON": no whitespace, keys sorted by UTF-16 code units, numbers as `Number.prototype.toString` writes them, strings as `JSON.stringify` writes them), through SHA-256, as `sha256:` and the lowercase hex.
+1. Write the entry with each child index replaced by that child's hash, a string, which an earlier entry already has.
+2. Hash it: `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON of `["metakit/expr@4", entry]`.
 
-For the bundle at the top, the payload is `{ artifact, reads, calls }` with `reads` holding the one `read` of the integer interface twice, and the text hashed is this one line:
+An expression's fingerprint is its root's hash. A transition's is the SHA-256, written the same way, of `["metakit/transition@5", { when, writes, emits, input, supplied }]`: `when` is the guard root's hash; each write is `{ target, way, value }` with `value` its root's hash; each emit is `{ tag, when, fields }` with `when` its root's hash or `null` where absent and `fields` a list of `[name, hash]`; `input` and `supplied` are the bundle's.
+
+For the bundle at the top, node 0 is hashed as this text, whose hash is `sha256:624566dd…ca816d81`:
 
 ```text
-["metakit/expr@3",{"artifact":{"codecVersion":1,"node":{"_tag":"Call","args":[{"_tag":"Path","segments":["state","limit"]},{"_tag":"Path","segments":["state","count"]}],"op":{"_tag":"Core","id":"num.sub"}},"requiredOps":[{"_tag":"Core","id":"num.sub"}]},"calls":[],"reads":[{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]},{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]}]}]
+["metakit/expr@4",{"_tag":"Path","read":{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]},"segments":["state","limit"]}]
 ```
 
-Its SHA-256 is the `fingerprint` shown, `sha256:64b4698c…eea19beda`.
+node 1 the same with `"count"`, `sha256:25ce67a7…51ed421c`, and node 2, the root, as this one line:
+
+```text
+["metakit/expr@4",{"_tag":"Call","args":["sha256:624566dd17d80d5cc2279799a3aad804894f3a214d499a0d7c28a50fca816d81","sha256:25ce67a77fea5000af7fda095b305f27ad31d1aa7784993e6c21beb151ed421c"],"op":{"_tag":"Core","id":"num.sub"}}]
+```
+
+Its SHA-256 is the `fingerprint` shown, `sha256:d6b6ddad…22f6b23bc`.
 
 A transition's fingerprint is its executable hash, which leaves `ensures` out, so adding a postcondition changes neither its bundle nor its fingerprint. A hash says which rule this is; it is not a signature, and anyone can recompute one for a changed bundle.
 
@@ -172,7 +173,7 @@ A transition's fingerprint is its executable hash, which leaves `ensures` out, s
 
 `decodeBundle(raw, { env, profile })` takes the parsed JSON, the Schemas its paths are read against (`env`, such as `{ state: Account }` for the expression above, or `{ state, input, supplied }` for a transition) and the profile. It refuses a bundle that `encodeExprBundle` or `encodeTransitionBundle` would not have written, and stops at the first of these that fails:
 
-1. `codecVersion` is 1 (`ArtifactDecodeError`, phase `version`).
+1. `codecVersion` is 2 (`ArtifactDecodeError`, phase `version`).
 2. Strings, keys and nesting are within the bounds of "Size", before anything else reads the value (`ArtifactLimitError`, kind `string` or `depth`).
 3. The shape is the one in "The fields": every key present with the right type, no key not listed, and `profile` the one given (`ArtifactDecodeError`, phase `schema`). An index must be a non-negative integer.
 4. The table is the canonical one, and every index is in range (`ArtifactDecodeError`).

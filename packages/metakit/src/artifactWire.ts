@@ -1,5 +1,5 @@
-/** Limits, literal copying and arity checks shared by artifact encode, decode and canonical form. */
-import { Effect, Match } from 'effect'
+/** Limits, literal copying and arity checks shared by artifact encode, decode and bundles. */
+import { Effect } from 'effect'
 import { caseProblem, coreArity } from './build.js'
 import * as Node from './node.js'
 import {
@@ -9,7 +9,6 @@ import {
   UnsupportedNodeError,
   type ArtifactLimits,
   type PortableLiteral,
-  type PortableOpRef,
 } from './artifactSchema.js'
 
 export const resolveLimits = (limits?: Partial<ArtifactLimits>): ArtifactLimits => ({
@@ -18,24 +17,46 @@ export const resolveLimits = (limits?: Partial<ArtifactLimits>): ArtifactLimits 
   maxStringLength: limits?.maxStringLength ?? DEFAULT_LIMITS.maxStringLength,
 })
 
-const checkLimit = (kind: ArtifactLimitError['kind'], limit: number, actual: number) =>
-  actual > limit ? Effect.fail(new ArtifactLimitError({ kind, limit, actual })) : Effect.void
-
-export const makeBudget = (limits: ArtifactLimits) => {
-  let nodes = 0
-  const depth = (actual: number) => checkLimit('depth', limits.maxDepth, actual)
-  const node = (level: number) =>
-    Effect.gen(function* () {
-      yield* checkLimit('nodes', limits.maxNodes, ++nodes)
-      yield* depth(level)
-    })
-  const string = (value: string) => checkLimit('string', limits.maxStringLength, value.length)
-  const path = (segments: ReadonlyArray<string>) =>
-    Effect.gen(function* () {
-      yield* depth(segments.length)
-      yield* Effect.forEach(segments, string, { discard: true })
-    })
-  return { node, string, path }
+/**
+ * Every string and object key of a raw wire value within `maxStringLength`,
+ * its nesting within `maxDepth` levels below the root; read before any Schema
+ * decodes it, so a hostile value cannot run the decoder deep. `from` is the
+ * depth of the root, below zero where the levels that count start inside it.
+ */
+export const boundJson = (
+  value: unknown,
+  limits: ArtifactLimits,
+  from = 0,
+): Effect.Effect<void, ArtifactLimitError> => {
+  const visit = (at: unknown, depth: number): ArtifactLimitError | undefined => {
+    if (typeof at === 'string') {
+      return at.length > limits.maxStringLength
+        ? new ArtifactLimitError({
+            kind: 'string',
+            limit: limits.maxStringLength,
+            actual: at.length,
+          })
+        : undefined
+    }
+    if (at === null || typeof at !== 'object') return undefined
+    if (depth > limits.maxDepth) {
+      return new ArtifactLimitError({ kind: 'depth', limit: limits.maxDepth, actual: depth })
+    }
+    if (Array.isArray(at)) {
+      for (const item of at) {
+        const failed = visit(item, depth + 1)
+        if (failed !== undefined) return failed
+      }
+      return undefined
+    }
+    for (const [key, field] of Object.entries(at)) {
+      const failed = visit(key, depth) ?? visit(field, depth + 1)
+      if (failed !== undefined) return failed
+    }
+    return undefined
+  }
+  const failed = visit(value, from)
+  return failed === undefined ? Effect.void : Effect.fail(failed)
 }
 
 const isPlainObject = (value: object): boolean => {
@@ -56,10 +77,16 @@ export const setOwn = (
   })
 }
 
+/** What copying a literal checks: the depth of each value inside it and the length of each string. */
+export interface LiteralBudget {
+  readonly node: (depth: number) => Effect.Effect<void, ArtifactLimitError>
+  readonly string: (value: string) => Effect.Effect<void, ArtifactLimitError>
+}
+
 export const copyLiteral = (
   value: unknown,
   depth: number,
-  budget: Pick<ReturnType<typeof makeBudget>, 'node' | 'string'>,
+  budget: LiteralBudget,
 ): Effect.Effect<PortableLiteral, UnsupportedNodeError | ArtifactLimitError> =>
   Effect.gen(function* () {
     yield* budget.node(depth)
@@ -106,15 +133,6 @@ export const copyLiteral = (
       }),
     )
   })
-
-export const opRefKey = (ref: PortableOpRef): string =>
-  Match.value(ref).pipe(
-    Match.tags({
-      Core: ({ id }) => `core:${id}`,
-      Foreign: ({ id, version }) => `foreign:${id}@${version}`,
-    }),
-    Match.exhaustive,
-  )
 
 /** The case labels of a `Match` on `on` as its builder checks them (`caseProblem`), the same on encode and decode. */
 export const checkCaseLabels = (

@@ -13,9 +13,13 @@ export default [
     edits: [
       {
         file: transitionHash,
-        find: 'return yield* hashed(domains.transition, { when, writes, emits, reads, calls })',
-        replace:
-          'return yield* hashed(domains.transition, { when, writes, emits, reads, calls, ensures: Option.isSome(transition.ensures) })',
+        find: 'const parts = transitionParts({ ...transition, ensures: Option.none() })',
+        replace: 'const parts = transitionParts(transition)',
+      },
+      {
+        file: transitionHash,
+        find: '  return { when, writes, emits, ...accepts }',
+        replace: '  return { when, writes, emits, ...accepts, ensures: hashes.slice(next) }',
       },
     ],
     tests,
@@ -111,6 +115,17 @@ export default [
         file: '../src/bundle.ts',
         find: 'transitionParts({ ...terms, ensures: Option.none() }).map(part => ({ ...part, root }))',
         replace: 'transitionParts(terms).map(part => ({ ...part, root }))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a transition's executable hash leaves out the input its step refuses on (item 38 (f))",
+    edits: [
+      {
+        file: transitionHash,
+        find: "      input: yield* schemaPayload(transition.inputSchema, 'input'),",
+        replace: '      input: null,',
       },
     ],
     tests,

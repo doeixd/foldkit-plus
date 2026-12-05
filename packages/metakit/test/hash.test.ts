@@ -77,24 +77,25 @@ describe('Hash.digest', () => {
         Hash.digest(Hash.domains.transition, payload),
       ]),
     )
-    expect(expr).toBe(recompute('metakit/expr@3', '{"a":1}'))
-    expect(transition).toBe(recompute('metakit/transition@4', '{"a":1}'))
+    expect(expr).toBe(recompute('metakit/expr@4', '{"a":1}'))
+    expect(transition).toBe(recompute('metakit/transition@5', '{"a":1}'))
     expect(expr).not.toBe(transition)
   })
 
   it('names each domain by its kind and version', () => {
     expect(Object.values(Hash.domains).map(d => d.tag)).toEqual([
-      'metakit/expr@3',
-      'metakit/transition@4',
-      'metakit/transition-contract@1',
-      'metakit/operation@1',
-      'metakit/operation-contract@1',
-      'metakit/fn@1',
-      'metakit/fn-contract@1',
-      'metakit/machine@1',
-      'metakit/machine-contract@1',
-      'metakit/evidence@1',
-      'metakit/schema@1',
+      'metakit/expr@4',
+      'metakit/transition@5',
+      'metakit/transition-contract@2',
+      'metakit/operation@2',
+      'metakit/operation-contract@2',
+      'metakit/fn@2',
+      'metakit/fn-contract@2',
+      'metakit/machine@2',
+      'metakit/machine-contract@2',
+      'metakit/evidence@2',
+      'metakit/schema@2',
+      'metakit/signature@1',
     ])
   })
 
@@ -106,21 +107,25 @@ describe('Hash.digest', () => {
 
 const Item = Schema.Struct({ q: Schema.Int })
 const qtyOverOne = Expr.in({ qty: Schema.Int }, ({ qty }) => Ord.gt(qty, 1))
-const QTY_OVER_ONE_TREE =
-  '{"codecVersion":1,"node":{"_tag":"Call","args":[{"_tag":"Path","segments":["qty"]},{"_tag":"Lit","value":1}],"op":{"_tag":"Core","id":"ord.gt"}},"requiredOps":[{"_tag":"Core","id":"ord.gt"}]}'
 // The interface of `Schema.Int`, as `docs/semantics.md` ("The interface of a Schema") writes it.
 const INT = '{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]}'
-const QTY_OVER_ONE = `{"artifact":${QTY_OVER_ONE_TREE},"calls":[],"reads":[${INT}]}`
+// Node by node (`docs/semantics.md`, "A node's hash"): each child written as its hash.
+const QTY = recompute('metakit/expr@4', `{"_tag":"Path","read":${INT},"segments":["qty"]}`)
+const ONE = recompute('metakit/expr@4', '{"_tag":"Lit","value":1}')
+const QTY_OVER_ONE = recompute(
+  'metakit/expr@4',
+  `{"_tag":"Call","args":["${QTY}","${ONE}"],"op":{"_tag":"Core","id":"ord.gt"}}`,
+)
 
 describe('every hash goes through the module', () => {
-  it('Artifact.fingerprint is the expr hash of the canonical artifact and what each path reads', async () => {
+  it("Artifact.fingerprint is the root node's hash, each child written as its own", async () => {
     const fp = await Effect.runPromise(Artifact.fingerprint(qtyOverOne))
-    expect(fp).toBe(recompute('metakit/expr@3', QTY_OVER_ONE))
+    expect(fp).toBe(QTY_OVER_ONE)
   })
 
   it('Artifact.schemaFingerprint is the schema hash of the interface', async () => {
     const fp = await Effect.runPromise(Artifact.schemaFingerprint(Schema.Int))
-    expect(fp).toBe(recompute('metakit/schema@1', INT))
+    expect(fp).toBe(recompute('metakit/schema@2', INT))
   })
 
   it('Artifact.evidenceKey is ev: and the evidence hash of its record', async () => {
@@ -135,7 +140,7 @@ describe('every hash goes through the module', () => {
     expect(key).toEqual(
       Option.some(
         `ev:${recompute(
-          'metakit/evidence@1',
+          'metakit/evidence@2',
           `{"assumptions":{"timeoutMs":10},"fingerprint":"${fingerprint}","foreignIdentities":{},"reader":{"id":"metakit/sql","version":"2"}}`,
         )}`,
       ),
@@ -144,7 +149,7 @@ describe('every hash goes through the module', () => {
 
   it('Interpreter.prepare carries the same fingerprint', async () => {
     const plan = await Effect.runPromise(Interpreter.prepare(qtyOverOne))
-    expect(plan.fingerprint).toEqual(Option.some(recompute('metakit/expr@3', QTY_OVER_ONE)))
+    expect(plan.fingerprint).toEqual(Option.some(QTY_OVER_ONE))
   })
 
   it('a transition in the SemanticIndex is the transition hash of its parts', async () => {
@@ -159,14 +164,14 @@ describe('every hash goes through the module', () => {
       Tooling.makeIndex([Tooling.Definition.transition('Counter.bump', bump)]),
     )
     const info = await Effect.runPromise(index.definition('Counter.bump'))
-    const part = (expr: Expression<never, unknown>) =>
-      Artifact.canonicalJson(Effect.runSync(Artifact.encodeExpr(expr))).pipe(Result.getOrThrow)
+    const part = (expr: Expression<never, unknown>) => Effect.runSync(Artifact.fingerprint(expr))
+    const empty = text(Effect.runSync(Artifact.schemaInterface(Schema.Struct({}))))
     const write = bump.writes[0]!
     expect(info.fingerprint).toEqual(
       Option.some(
         recompute(
-          'metakit/transition@4',
-          `{"calls":[],"emits":[],"reads":[${INT},${INT}],"when":${part(bump.when)},"writes":[{"target":["n"],"value":${part(write.value)},"way":"add"}]}`,
+          'metakit/transition@5',
+          `{"emits":[],"input":${empty},"supplied":${empty},"when":"${part(bump.when)}","writes":[{"target":["n"],"value":"${part(write.value)}","way":"add"}]}`,
         ),
       ),
     )

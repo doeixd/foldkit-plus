@@ -2,7 +2,7 @@
  * SHA-256 (FIPS 180-4) of a string's UTF-8 bytes, computed synchronously.
  * MetaKit hashes one digest per distinct node of a definition; Web Crypto's
  * `subtle.digest` is asynchronous, and awaiting it per node cost three to
- * seven times the old one-digest tree form in Node (W12 item 38's measurement,
+ * seven times the old one-digest tree form in Node (the measurement is in
  * `docs/design/metakit-hash-per-node-DESIGN.md`).
  */
 

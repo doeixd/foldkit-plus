@@ -4,8 +4,11 @@
  * references and canonical form, and a separate table from names to hashes.
  */
 import { Effect, Match, Result } from 'effect'
-import { derivedCallsOf, exprPayload } from './artifactCanonical.js'
+import { derivedCallsOf } from './artifactCalls.js'
+import { mapChildren } from './artifactEntry.js'
 import type { EncodeError } from './artifactSchema.js'
+import { hashTable } from './artifactCalls.js'
+import type { NodeTable } from './artifactTable.js'
 import {
   armsOf,
   fnContract,
@@ -43,8 +46,17 @@ export interface ManifestDefinition {
   readonly contract: Digest
   /** The contract hash of each definition this one's hashes hold, sorted: the derived operations it calls, a machine's transitions. */
   readonly references: ReadonlyArray<Digest>
-  /** The text each hash is the SHA-256 of: the canonical JSON of `[tag, payload]`. */
-  readonly canonical: { readonly executable: string; readonly contract: string }
+  /**
+   * The text each hash is the SHA-256 of: the canonical JSON of `[tag,
+   * payload]`; `nodes` holds that text for each node of the definition's
+   * expressions, children before parents, so every node hash a payload holds
+   * can be checked too.
+   */
+  readonly canonical: {
+    readonly executable: string
+    readonly contract: string
+    readonly nodes: ReadonlyArray<string>
+  }
 }
 
 /** A named definition with no hash, and why (`Artifact.Hash.Unhashable`). */
@@ -56,7 +68,7 @@ export interface ManifestUnhashable {
 
 /** A deterministic description of a set of named definitions (`manifest`). */
 export interface Manifest {
-  readonly format: 'metakit/manifest@1'
+  readonly format: 'metakit/manifest@2'
   /** Every definition, the named ones and every one they refer to, sorted by contract hash. */
   readonly definitions: ReadonlyArray<ManifestDefinition>
   /** Each name and the contract hash of the definition it names, sorted by name. */
@@ -71,6 +83,7 @@ interface Computed {
   readonly kind: DefinitionKind
   readonly executable: Hashed<string>
   readonly contract: Hashed<string>
+  readonly nodes: ReadonlyArray<string>
   readonly referents: ReadonlyArray<Referent>
 }
 
@@ -90,48 +103,77 @@ const operationReferent = (op: DerivedDescriptor): Referent => ({
 const callsOf = (nodes: ReadonlyArray<Node.Node>): ReadonlyArray<Referent> =>
   derivedCallsOf(nodes).map(operationReferent)
 
+/** The payload each entry of `table` is hashed as: the entry with each child replaced by its hash. */
+const payloadOf = (table: NodeTable, index: number): Hashable =>
+  mapChildren(table.entries[index]!, child => table.hashes[child]!)
+
+/** The canonical text of each node `nodes` reach, in table order. */
+const nodeTexts = (
+  nodes: ReadonlyArray<Node.Node>,
+): Effect.Effect<ReadonlyArray<string>, Failure> =>
+  Effect.map(hashTable(nodes), table =>
+    table.entries.map((_, index) =>
+      textOf({ tag: domains.expr.tag, payload: payloadOf(table, index) }),
+    ),
+  )
+
 const computeOperation = (op: DerivedDescriptor): Effect.Effect<Computed, Failure> =>
   Effect.gen(function* () {
     const executable = yield* operationExecutable(op)
+    const parts = callParts(op.definition).map(part => part.node)
     return {
       kind: 'operation',
       executable,
       contract: yield* operationContract(op, executable.hash),
-      referents: callsOf(callParts(op.definition).map(part => part.node)),
+      nodes: yield* nodeTexts(parts),
+      referents: callsOf(parts),
     }
   })
 
 const computeTransition = (transition: TransitionDefinition): Effect.Effect<Computed, Failure> =>
   Effect.gen(function* () {
     const executable = yield* transitionExecutable(transition)
+    const parts = transitionParts(transition).map(part => part.node)
     return {
       kind: 'transition',
       executable,
       contract: yield* transitionContract(transition, executable.hash),
-      referents: callsOf(transitionParts(transition).map(part => part.node)),
+      nodes: yield* nodeTexts(parts),
+      referents: callsOf(parts),
     }
   })
 
 const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> =>
   Match.valueTags(entry, {
     Expr: ({ expr }) =>
-      Effect.flatMap(exprPayload(expr.node), payload =>
-        Effect.map(hashed(domains.expr, payload), (executable): Computed => ({
+      Effect.map(hashTable([expr.node]), (table): Computed => {
+        const root = table.roots[0]!
+        const executable = {
+          tag: domains.expr.tag,
+          payload: payloadOf(table, root),
+          hash: table.hashes[root]!,
+        }
+        return {
           kind: 'expr',
           executable,
           contract: executable,
+          nodes: table.entries.map((_, index) =>
+            textOf({ tag: domains.expr.tag, payload: payloadOf(table, index) }),
+          ),
           referents: callsOf([expr.node]),
-        })),
-      ),
+        }
+      }),
     Transition: ({ transition }) => computeTransition(transition),
     Fn: ({ fn }) =>
       Effect.gen(function* () {
         const executable = yield* fnExecutable(fn)
+        const parts = entryParts(entry).map(part => part.node)
         return {
           kind: 'fn' as const,
           executable,
           contract: yield* fnContract(fn, executable.hash),
-          referents: callsOf(entryParts(entry).map(part => part.node)),
+          nodes: yield* nodeTexts(parts),
+          referents: callsOf(parts),
         }
       }),
     Operation: ({ operation }) => computeOperation(operation),
@@ -142,6 +184,7 @@ const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> 
           kind: 'machine' as const,
           executable,
           contract: yield* machineContract(machine, executable.hash),
+          nodes: [],
           referents: armsOf(machine).map(([tag, transition]): Referent => ({
             key: transition,
             name: `${id}.${tag}`,
@@ -157,7 +200,7 @@ const sortedUnique = <A extends string>(values: Iterable<A>): ReadonlyArray<A> =
   [...new Set(values)].sort(byCodeUnits)
 
 // The payload was hashed, so canonical JSON has already written it once.
-const textOf = ({ tag, payload }: Hashed<string>): string =>
+const textOf = ({ tag, payload }: Pick<Hashed<string>, 'tag' | 'payload'>): string =>
   Result.getOrThrow(canonical([tag, payload]))
 
 /**
@@ -226,6 +269,7 @@ export const manifest = (
           canonical: {
             executable: textOf(computed.executable),
             contract: textOf(computed.contract),
+            nodes: computed.nodes,
           },
         })
         return contract
@@ -254,7 +298,7 @@ export const manifest = (
       hasName.add(contract)
     }
     return {
-      format: 'metakit/manifest@1',
+      format: 'metakit/manifest@2',
       definitions: [...definitions.values()].sort((a, b) => byCodeUnits(a.contract, b.contract)),
       names: [...named.entries()].sort(([a], [b]) => byCodeUnits(a, b)),
       unhashable: unhashable.sort((a, b) => byCodeUnits(a.name, b.name)),
@@ -277,18 +321,16 @@ export interface ManifestDiff {
   readonly unhashable: ReadonlyArray<DeclarationId>
 }
 
-/** `definition`'s canonical texts with every hash of a definition it refers to, and its own, written `#`. */
-const ownForm = (
-  definition: ManifestDefinition,
-  byContract: ReadonlyMap<Digest, ManifestDefinition>,
-): string => {
-  const hashes = [
-    definition.hash,
-    ...definition.references.flatMap(ref => [ref, byContract.get(ref)!.hash]),
-  ]
-  const mask = (text: string) => hashes.reduce((out, hash) => out.replaceAll(hash, '#'), text)
-  return `${mask(definition.canonical.executable)}\n${mask(definition.canonical.contract)}`
-}
+/**
+ * `definition`'s canonical texts, its nodes' among them, with every hash
+ * written `#`. A hash in them names a node, whose own text is compared here
+ * too, or a definition it refers to, which is compared on its own; so two
+ * forms are equal where only what it refers to changed.
+ */
+const ownForm = (definition: ManifestDefinition): string =>
+  [definition.canonical.executable, definition.canonical.contract, ...definition.canonical.nodes]
+    .map(text => text.replace(/sha256:[0-9a-f]{64}/g, '#'))
+    .join('\n')
 
 const groupNames = (
   names: ReadonlyMap<DeclarationId, Digest>,
@@ -348,10 +390,7 @@ export const semanticDiff = (before: Manifest, after: Manifest): ManifestDiff =>
       added.push(name)
       continue
     }
-    if (
-      ownForm(beforeDefs.get(previous)!, beforeDefs) ===
-      ownForm(afterDefs.get(contract)!, afterDefs)
-    ) {
+    if (ownForm(beforeDefs.get(previous)!) === ownForm(afterDefs.get(contract)!)) {
       affected.push(name)
     } else {
       changed.push(name)

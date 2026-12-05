@@ -2,7 +2,6 @@
  * W4 step C3 (K17): a call to a derived operation holds that operation's
  * definition hash, so a changed body changes the hash of every caller.
  */
-import { createHash } from 'node:crypto'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Opt, Num, Ord, type Expression } from '../src/index.js'
@@ -14,19 +13,14 @@ import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import * as Tooling from '../src/tooling.js'
 import * as Transition from '../src/transition.js'
+// The rule of `docs/semantics.md` ("Content hashes"), written again without the module.
+import { recompute, rootHash } from './support/nodeHash.js'
 
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect)
 const failureOf = <A, E>(effect: Effect.Effect<A, E>): Promise<E> =>
   Effect.runPromise(Effect.flip(effect))
 
-// The rule of `docs/semantics.md` ("Content hashes"), written again without the module.
-const recompute = (tag: string, canonicalPayload: string): string =>
-  `sha256:${createHash('sha256')
-    .update(`[${JSON.stringify(tag)},${canonicalPayload}]`, 'utf8')
-    .digest('hex')}`
 const INT = '{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]}'
-const tree = async (expr: Expression<never, unknown>) =>
-  Result.getOrThrow(Artifact.canonicalJson(await run(Artifact.encodeExpr(expr))))
 
 const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
 
@@ -147,51 +141,52 @@ describe('a call holds the definition hash of the derived operation it calls (K1
 })
 
 describe('the hash a consumer outside the repository recomputes (docs/semantics.md)', () => {
-  it('writes the operation hash and the call that holds it, and an encoded call as a leaf', async () => {
+  const P = recompute('metakit/expr@4', `{"_tag":"Path","read":${INT},"segments":["p"]}`)
+  const call = (id: string, calls: string, ...args: ReadonlyArray<string>) =>
+    recompute(
+      'metakit/expr@4',
+      `{"_tag":"Call","args":[${args.map(arg => `"${arg}"`).join(',')}],"calls":"${calls}","op":{"_tag":"Foreign","id":"${id}","version":1}}`,
+    )
+
+  it('writes the operation hash, the call node that holds it, and the artifact that carries it', async () => {
     const tax = Operation.derived({
       id: 'test.double',
       version: 1,
       definition: Fn.make({ x: Schema.Int }, ({ x }) => Num.mul(x, 2)).returns(Schema.Int),
       args: p => [p.x],
     })
-    const body = await tree(tax.definition.body)
+    const body = rootHash(await run(Artifact.encodeExpr(tax.definition.body)))
     const operation = recompute(
-      'metakit/operation@1',
-      `{"body":{"artifact":${body},"calls":[],"reads":[${INT}]},"nulls":"strict","obligations":[],"params":[["x",${INT}]],"result":${INT},"where":[]}`,
+      'metakit/operation@2',
+      `{"body":"${body}","nulls":"strict","obligations":[],"params":[["x",${INT}]],"result":${INT},"where":[]}`,
     )
     expect(await run(Artifact.operationFingerprint(tax))).toBe(operation)
 
     const caller = Expr.in(Row, ({ p }) => tax(p))
-    const callerTree = await tree(caller)
-    expect(await run(Artifact.fingerprint(caller))).toBe(
-      recompute(
-        'metakit/expr@3',
-        `{"artifact":${callerTree},"calls":["${operation}"],"reads":[${INT}]}`,
-      ),
-    )
+    expect(await run(Artifact.fingerprint(caller))).toBe(call('test.double', operation, P))
+    // An artifact carries each path's interface and each call's meaning, so it has the expression's hash.
     expect(await run(Artifact.fingerprint(await run(Artifact.encodeExpr(caller))))).toBe(
-      recompute('metakit/expr@3', `{"artifact":${callerTree},"calls":[null],"reads":[null]}`),
+      call('test.double', operation, P),
     )
   })
 
-  it('writes a primitive call as a named leaf, whatever derived operations exist', async () => {
-    const scale = Operation.define({
-      id: 'test.tax',
-      version: 1,
-      args: [Schema.Int],
-      returns: Schema.Int,
-    })
+  // K38: a primitive's call holds the hash of its declared signature.
+  it('writes a primitive call with its signature hash, whatever derived operations exist', async () => {
+    const primitive = (arg: Schema.Top) =>
+      Operation.define({ id: 'test.tax', version: 1, args: [arg], returns: Schema.Int })
+    const scale = primitive(Schema.Int)
     const caller = Expr.in(Row, ({ p }) => scale(p))
-    const expected = recompute(
-      'metakit/expr@3',
-      `{"artifact":${await tree(caller)},"calls":[null],"reads":[${INT}]}`,
-    )
-    expect(await run(Artifact.fingerprint(caller))).toBe(expected)
+    const signature = recompute('metakit/signature@1', `{"args":[${INT}],"result":${INT}}`)
+    expect(await run(Artifact.fingerprint(caller))).toBe(call('test.tax', signature, P))
     taxOf({ rate: 7 })
-    expect(await run(Artifact.fingerprint(caller))).toBe(expected)
+    expect(await run(Artifact.fingerprint(caller))).toBe(call('test.tax', signature, P))
+    const narrower = primitive(Small)
+    expect(await run(Artifact.fingerprint(Expr.in(Row, ({ p }) => narrower(p))))).not.toBe(
+      call('test.tax', signature, P),
+    )
   })
 
-  it("lists calls in the order their operation appears in the canonical text: a call's args before its op", async () => {
+  it('holds each callee hash in its own call node, so a nested call holds both', async () => {
     const tax = taxOf()
     const total = totalOf(tax)
     const [taxHash, totalHash] = [
@@ -200,10 +195,7 @@ describe('the hash a consumer outside the repository recomputes (docs/semantics.
     ]
     const caller = Expr.in(Row, ({ p }) => total(tax(p)))
     expect(await run(Artifact.fingerprint(caller))).toBe(
-      recompute(
-        'metakit/expr@3',
-        `{"artifact":${await tree(caller)},"calls":["${taxHash}","${totalHash}"],"reads":[${INT}]}`,
-      ),
+      call('test.total', totalHash, call('test.tax', taxHash, P)),
     )
   })
 })

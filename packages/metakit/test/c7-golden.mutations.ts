@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file: '../src/hash.ts',
-        find: '  Effect.fromResult(canonical([domain.tag, payload])).pipe(',
-        replace: '  Effect.fromResult(canonical(payload)).pipe(',
+        find: 'Result.map(canonical([domain.tag, payload]),',
+        replace: 'Result.map(canonical(payload),',
       },
     ],
     tests,
@@ -56,7 +56,7 @@ export default [
     edits: [
       {
         file: './fixtures/golden-hashes.ts',
-        find: "  'schema Int': {\n    hash: 'sha256:a46e12580ec611a6a0a01ac0e15c82c1af04856539cfce03247886b9d2171342',\n  },\n",
+        find: "  'schema Int': {\n    hash: 'sha256:5dc82304629a3dad76b48cbdee23ec388a0b862615c21fbe560deecbe75ba9ed',\n  },\n",
         replace: '',
       },
     ],

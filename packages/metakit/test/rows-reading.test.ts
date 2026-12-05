@@ -116,11 +116,11 @@ describe('Rows holds its fold (decision 30)', () => {
     )
 
     const encoded = await Effect.runPromise(Artifact.encodeExpr(expr))
-    expect(encoded.node).toMatchObject({ _tag: 'Rows', fold: 'any' })
+    expect(encoded.nodes.at(-1)).toMatchObject({ _tag: 'Rows', fold: 'any' })
 
     // The golden SHA-256 of the same rule in `artifact-canonical.test.ts`.
     const fp = await Effect.runPromise(Artifact.fingerprint(expr))
-    expect(fp).toBe('sha256:71b6438d905d17b6640c8a0d4c3b1c03a4a63c55f08e9852e8b99a387d51244a')
+    expect(fp).toBe('sha256:84781e297391fac7a46ff9f63867e59eeef5cb5fcddaa4b30916689bf71382da')
 
     const decoded = await Effect.runPromise(
       Artifact.decodeExpr(encoded, {

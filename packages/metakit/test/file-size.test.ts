@@ -7,9 +7,7 @@ const srcDir = new URL('../src/', import.meta.url)
 const LIMIT = 20_000
 
 /** Files over the limit, each with the work that splits it. An entry whose file is within the limit fails: the list only shrinks. */
-const over: Readonly<Record<string, string>> = {
-  'bundle.ts': 'split in W12 item 38',
-}
+const over: Readonly<Record<string, string>> = {}
 
 const sizes = new Map(
   readdirSync(srcDir, { recursive: true, encoding: 'utf8' })

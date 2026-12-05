@@ -268,7 +268,9 @@ describe('Operation.derived & Operation.expandDerived (#648 #7 & #597)', () => {
     const reg = await Effect.runPromise(Artifact.registry(PricingLang))
     const encoded = await Effect.runPromise(Artifact.encodeExpr(finalPrice))
     expect(
-      encoded.requiredOps.some(op => op._tag === 'Foreign' && op.id === 'pricing.discount'),
+      encoded.nodes.some(
+        e => e._tag === 'Call' && e.op._tag === 'Foreign' && e.op.id === 'pricing.discount',
+      ),
     ).toBe(true)
     const decoded = await Effect.runPromise(
       Artifact.decodeExpr(JSON.parse(JSON.stringify(encoded)), {
