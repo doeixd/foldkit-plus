@@ -304,7 +304,9 @@ const ceilings: Record<string, number> = {
   // 92,764 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 95,819 on 2026-12-05, plus 2%: as `./pairs`, with `Fn.runChecked` for `Prove.fn`'s witness (W12 item 41 b).
   // 99,586 on 2026-12-05, plus 2%: the temporal obligations it reads carry the footprint walk (W12 item 2).
-  './prove': 101600,
+  // 101,621 on 2026-12-05 (CI, at 684b835f3), plus 2%: the prover decides a patch into a keyed
+  // list, one row standing for every row (`prove/patchRows`, W12 item 30).
+  './prove': 103700,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
