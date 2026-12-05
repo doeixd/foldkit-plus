@@ -826,6 +826,12 @@ export const primitiveRefusals: ReadonlyArray<ConformanceRefusal> = [
   },
 ]
 export { checkOperation, lawObligations } from '@doeixd/metakit/conformance'
-export * from './operator.js'
+export {
+  Conformance,
+  Outcome,
+  type Disagreement,
+  type OperatorReport,
+  type Runner,
+} from './operator.js'
 export * from './relational.js'
 export * from './variants.js'

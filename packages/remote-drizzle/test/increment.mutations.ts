@@ -72,8 +72,8 @@ export default [
   edit(
     'keys does not narrow increments',
     entity,
-    '      if (!asked(key)) continue\n      const schema',
-    '      const schema',
+    '    if (!asked(key)) continue\n    const schema',
+    '    const schema',
   ),
   edit(
     'Write.writes leaves increments out',

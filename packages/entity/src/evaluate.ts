@@ -211,81 +211,81 @@ interface JudgeOptions {
  * Where it is known, it is what SQL answers over the same rows: the law the
  * conformance suite checks.
  */
-export const Judge = {
-  /** A predicate over one held row, and, for an invariant, the row a write would leave. */
-  predicate: (
-    predicate: Predicate,
-    row: HeldRow,
-    options: JudgeOptions & { readonly next?: HeldRow | undefined } = {},
-  ): PredicateVerdict =>
-    verdictOf(
-      run(preparedOf(predicate, [predicate]), {
-        row,
-        owner: ownerOf(predicate),
-        next: options.next ?? noRow,
-        input: options.input ?? {},
-        operators: options.operators ?? kernelOperators,
-        judging: true,
-        context: options.context,
-        rows: options.rows,
-      })[0]!,
-    ),
+export * as Judge from './judgeMembers.js'
 
-  /**
-   * Whether a held row is in a query's result: known when every predicate
-   * holds (in) or one fails or is null (out), unknown otherwise. `serverOnly`
-   * names a filter the server conjoins that this holder does not run (a Read
-   * rule, a source's own `where`): a row the body admits is then unknown, and
-   * one it refuses is still out. Refuses, as `evaluate` does, a given value
-   * holding a NUL.
-   */
-  query: (
-    body: AnyQuery,
-    input: Row,
-    row: HeldRow,
-    options: Omit<JudgeOptions, 'input'> & { readonly serverOnly?: string | undefined } = {},
-  ): Verdict.Verdict<never> => {
-    if (givenUnportable(body.where, dependencies(body).inputs, input)) {
-      throw new QueryEvaluateError(
-        `query "${body.entity.name}" was given text holding a NUL character, or NaN, which no two backends agree on`,
-      )
-    }
-    // Every predicate is asked, as `evaluate` asks them: one may refuse its value.
-    const verdicts = run(preparedOf(body, body.where), {
+/** `Judge.predicate`: a predicate over one held row, and, for an invariant, the row a write would leave. */
+export const judgePredicate = (
+  predicate: Predicate,
+  row: HeldRow,
+  options: JudgeOptions & { readonly next?: HeldRow | undefined } = {},
+): PredicateVerdict =>
+  verdictOf(
+    run(preparedOf(predicate, [predicate]), {
       row,
-      owner: body.entity.identity,
-      next: noRow,
-      input,
+      owner: ownerOf(predicate),
+      next: options.next ?? noRow,
+      input: options.input ?? {},
       operators: options.operators ?? kernelOperators,
       judging: true,
       context: options.context,
       rows: options.rows,
-    }).map(verdictOf)
-    if (verdicts.some(Verdict.isFalse)) return Verdict.False()
-    const unheld = verdicts.find(Verdict.isUnknown)
-    if (unheld !== undefined) return Verdict.Unknown(unheld.reason)
-    return options.serverOnly === undefined
-      ? Verdict.True()
-      : Verdict.Unknown(`the server also filters by ${options.serverOnly}`)
-  },
+    })[0]!,
+  )
 
-  /**
-   * What a conjunction fixes by field: each `eq` of a field and a literal, an
-   * input or the viewer, by the field's key, and whether that is all it says
-   * (`whole`), so every row holding those values satisfies it. A holder holding
-   * every row a `whole` list's body fixes this way holds every row an exists
-   * whose filter fixes the same values counts.
-   */
-  pins: (
-    predicates: ReadonlyArray<Predicate>,
-    options: { readonly input?: Row | undefined; readonly context?: ExprContext | undefined } = {},
-  ): Pins =>
-    pinsOf(
-      predicates.map(predicate => predicate.node),
-      options.input ?? {},
-      options.context,
-    ),
+/**
+ * `Judge.query`: whether a held row is in a query's result, known when every
+ * predicate holds (in) or one fails or is null (out), unknown otherwise.
+ * `serverOnly` names a filter the server conjoins that this holder does not
+ * run (a Read rule, a source's own `where`): a row the body admits is then
+ * unknown, and one it refuses is still out. Refuses, as `evaluate` does, a
+ * given value holding a NUL.
+ */
+export const judgeQuery = (
+  body: AnyQuery,
+  input: Row,
+  row: HeldRow,
+  options: Omit<JudgeOptions, 'input'> & { readonly serverOnly?: string | undefined } = {},
+): Verdict.Verdict<never> => {
+  if (givenUnportable(body.where, dependencies(body).inputs, input)) {
+    throw new QueryEvaluateError(
+      `query "${body.entity.name}" was given text holding a NUL character, or NaN, which no two backends agree on`,
+    )
+  }
+  // Every predicate is asked, as `evaluate` asks them: one may refuse its value.
+  const verdicts = run(preparedOf(body, body.where), {
+    row,
+    owner: body.entity.identity,
+    next: noRow,
+    input,
+    operators: options.operators ?? kernelOperators,
+    judging: true,
+    context: options.context,
+    rows: options.rows,
+  }).map(verdictOf)
+  if (verdicts.some(Verdict.isFalse)) return Verdict.False()
+  const unheld = verdicts.find(Verdict.isUnknown)
+  if (unheld !== undefined) return Verdict.Unknown(unheld.reason)
+  return options.serverOnly === undefined
+    ? Verdict.True()
+    : Verdict.Unknown(`the server also filters by ${options.serverOnly}`)
 }
+
+/**
+ * `Judge.pins`: what a conjunction fixes by field, each `eq` of a field and a
+ * literal, an input or the viewer, by the field's key, and whether that is all
+ * it says (`whole`), so every row holding those values satisfies it. A holder
+ * holding every row a `whole` list's body fixes this way holds every row an
+ * exists whose filter fixes the same values counts.
+ */
+export const judgePins = (
+  predicates: ReadonlyArray<Predicate>,
+  options: { readonly input?: Row | undefined; readonly context?: ExprContext | undefined } = {},
+): Pins =>
+  pinsOf(
+    predicates.map(predicate => predicate.node),
+    options.input ?? {},
+    options.context,
+  )
 
 const owners = new WeakMap<Predicate, Option.Option<EntityIdentity<string>>>()
 

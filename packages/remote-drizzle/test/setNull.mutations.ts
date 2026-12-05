@@ -8,7 +8,7 @@ const index = '../src/index.ts'
 const bind = '../src/bind.ts'
 const server = '../../remote-server/src/index.ts'
 const guard = '../../guard/src/server.ts'
-const entity = '../../entity/src/index.ts'
+const entity = '../../entity/src/relationMembers.ts'
 const client = '../../remote/src/mutation.ts'
 const lawTests = [...writerTests, ...guardTests]
 const selectCleared = `        ...clearing.map(({ edge, visible }) =>

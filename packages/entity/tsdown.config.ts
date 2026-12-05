@@ -3,13 +3,28 @@ import { join } from 'node:path'
 import { defineConfig } from 'tsdown'
 
 /**
- * The namespaces `src/index.ts` exports beside an interface of the same name
- * (`Entity`, `Expr`, `Query`), each with the module it is made of.
+ * The namespaces exported beside a type of the same name, by the declaration
+ * file that exports them, each with the module it is made of. Those declared
+ * outside `index.d.ts` are re-exported by it.
  */
 const namespaces = [
-  { members: 'EntityMembers', name: 'Entity', from: './entity.js' },
-  { members: 'ExprMembers', name: 'Expr', from: './expr/exprMembers.js' },
-  { members: 'QueryMembers', name: 'Query', from: './expr/queryMembers.js' },
+  { file: 'index.d.ts', members: 'EntityMembers', name: 'Entity', from: './entity.js' },
+  { file: 'index.d.ts', members: 'ExprMembers', name: 'Expr', from: './expr/exprMembers.js' },
+  { file: 'index.d.ts', members: 'QueryMembers', name: 'Query', from: './expr/queryMembers.js' },
+  {
+    file: 'collation.d.ts',
+    members: 'CollationMembers',
+    name: 'Collation',
+    from: './collationMembers.js',
+  },
+  { file: 'held.d.ts', members: 'HeldMembers', name: 'Held', from: './heldMembers.js' },
+  {
+    file: 'footprint.d.ts',
+    members: 'FootprintMembers',
+    name: 'Footprint',
+    from: './footprintMembers.js',
+  },
+  { file: 'write.d.ts', members: 'WriteMembers', name: 'Write', from: './writeMembers.js' },
 ] as const
 
 // One file per source module, relative imports left as written: a page then
@@ -28,19 +43,29 @@ export default defineConfig({
   deps: { neverBundle: [/^\.\.?\//, /^@doeixd\/metakit(\/.*)?$/, 'effect', 'foldkit-metadata'] },
   hooks: {
     // The declaration bundler drops a namespace's export that shares its name
-    // with an interface, though `tsc` writes both: written back here.
+    // with a type, though `tsc` writes both, and the index then re-exports the
+    // type alone: both written back here.
     'build:done': ({ options }) => {
-      const file = join(options.outDir, 'index.d.ts')
-      if (!existsSync(file)) return
-      let [body, map = ''] = readFileSync(file, 'utf8').split(/(?=\/\/# sourceMappingURL=)/)
-      for (const { members, name, from } of namespaces) {
-        const exported = `export { ${members} as ${name} };`
-        if (body!.includes(exported)) continue
-        if (!body!.includes(`export interface ${name}<`))
-          throw new Error(`foldkit-entity: index.d.ts no longer declares the ${name} interface`)
-        body = `import * as ${members} from "${from}";\n${body}${exported}\n`
+      // A build without declarations (`dts: false`) has nothing to write back.
+      if (!existsSync(join(options.outDir, 'index.d.ts'))) return
+      const rewrite = (file: string, change: (body: string) => string) => {
+        const path = join(options.outDir, file)
+        const [body, map = ''] = readFileSync(path, 'utf8').split(/(?=\/\/# sourceMappingURL=)/)
+        writeFileSync(path, `${change(body!)}${map}`)
       }
-      writeFileSync(file, `${body}${map}`)
+      for (const { file, members, name, from } of namespaces) {
+        rewrite(file, body => {
+          const exported = `export { ${members} as ${name} };`
+          if (body.includes(exported)) return body
+          if (!new RegExp(`export (type|interface) ${name}\\b`).test(body))
+            throw new Error(`foldkit-entity: ${file} no longer declares the ${name} type`)
+          return `import * as ${members} from "${from}";\n${body}${exported}\n`
+        })
+        if (file !== 'index.d.ts')
+          rewrite('index.d.ts', body =>
+            body.replace(new RegExp(`\\btype ${name}\\b(?=[,} ])`), name),
+          )
+      }
     },
   },
 })

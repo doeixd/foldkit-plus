@@ -14,10 +14,11 @@ const key = Metadata.key<ReadonlyArray<string>>('foldkit-entity/read-filter', {
   summarize: members => members.join(', '),
 })
 
-export const ReadFilter = {
-  /** Entity metadata: the rows the server lists depend on these members. */
-  of: (members: ReadonlyArray<string>): Metadata => key.of(members),
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as ReadFilter from './readFilterMembers.js'
 
-  /** The members an Entity's metadata names, every attachment's together. */
-  members: (metadata: Metadata): ReadonlyArray<string> => key.get(metadata)[0] ?? [],
-}
+/** Entity metadata: the rows the server lists depend on these members. */
+export const of = (members: ReadonlyArray<string>): Metadata => key.of(members)
+
+/** The members an Entity's metadata names, every attachment's together. */
+export const members = (metadata: Metadata): ReadonlyArray<string> => key.get(metadata)[0] ?? []
