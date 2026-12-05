@@ -51,6 +51,7 @@ export {
   type PartialEnv,
   type ReaderOptions,
 } from './exprRead.js'
+export { explain, type Explanation, type Part, type Reading } from './guardExplain.js'
 export { match, matchOrElse, matchTags, matchTagsExhaustive } from './exprMatch.js'
 export { refine } from './exprRefine.js'
 export {

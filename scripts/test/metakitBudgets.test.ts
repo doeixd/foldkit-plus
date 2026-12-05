@@ -340,13 +340,17 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 13,652.
   './path': 14100,
   // Effect 4.2: 39,798.
-  './expr': 41000,
+  // 41,347 on 2026-12-05, plus 2%: `Expr.explain`, the parts of a guard that decide its verdict
+  // (`guardExplain`; W12 item 50 a). A page that steps keeps none of it.
+  './expr': 42200,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).
   // 47,920 on 2026-12-05, plus 2%: `Transition.footprint` classes its reads and names a keyed row
   // (`footprint`, `keyedPin`, `ops/kind`, the declared key of `ops/arrKeyed`; W12 item 2).
-  './transition': 48900,
+  // Plus 850 on 2026-12-05: `Transition.explain` adds 826 (52,328 against 51,502 on one tree;
+  // W12 item 50 a). A page that steps keeps none of it.
+  './transition': 49750,
   './bool': 6600,
   // Effect 4.2: 13,650.
   './eq': 14100,

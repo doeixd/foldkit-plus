@@ -471,6 +471,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EnvOfInput` | type |
 | `EvidenceAssurance` | type |
 | `ExactRules` | interface |
+| `Explanation` | interface |
 | `Expr` | interface |
 | `ExprInput` | type |
 | `ForeignClaimKind` | type |
@@ -478,10 +479,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ForeignImplementations` | type |
 | `ForeignRewriteEvidence` | type |
 | `ForeignRewritePolicy` | interface |
+| `Part` | interface |
 | `PartialEnv` | type |
 | `PlainLiteral` | type |
 | `REFINEMENT_ANNOTATION_KEY` | const |
 | `ReaderOptions` | interface |
+| `Reading` | interface |
 | `Refinement` | interface |
 | `RewritePolicy` | namespace re-export |
 | `UnreadCheck` | interface |
@@ -490,6 +493,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `eval` | const |
 | `evalResult` | const |
 | `evaluate` | const |
+| `explain` | const |
 | `fromNode` | const |
 | `holds` | const |
 | `implies` | const |
@@ -1500,6 +1504,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `emit` | const |
 | `evaluateStep` | const |
 | `exclude` | const |
+| `explain` | const |
 | `footprint` | const |
 | `include` | const |
 | `insert` | const |

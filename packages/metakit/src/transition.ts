@@ -15,6 +15,7 @@
  * no reader.
  */
 export { can } from './can.js'
+export { explainGuard as explain } from './guardExplain.js'
 export { assertLiftablePath, lift } from './transitionLift.js'
 export {
   append,
