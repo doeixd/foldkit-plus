@@ -18,6 +18,7 @@ import {
 import { encodeExpr } from '@doeixd/metakit/artifact'
 import { call, evalNode, isExpr } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import * as Operation from '@doeixd/metakit/operation'
@@ -94,6 +95,15 @@ describe('Refusal — evaluation declined to answer', () => {
     { reason: 'failed', expr: foreign(1), options: { foreign: implementations } },
   ])('declines to answer with a $reason Refusal', ({ reason, expr, options }) => {
     expect(Expr.evalResult(expr, {}, options)).toMatchObject({ failure: { reason } })
+  })
+
+  it('declines to answer with a duplicate-key Refusal where a keyed list would hold one key twice', () => {
+    const Ids = Arr.keyed(Schema.Struct({ id: Schema.String }), each => each.id)
+    const { held } = Path.forEnv({ held: Ids })
+    const env = { held: Keyed.make(Ids, [{ id: 'a' }, { id: 'b' }]) }
+    expect(Expr.evalResult(Arr.with(held, 1, { id: 'a' }), env)).toMatchObject({
+      failure: { reason: 'duplicate-key' },
+    })
   })
 })
 

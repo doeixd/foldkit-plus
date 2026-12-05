@@ -116,6 +116,7 @@ One step up, a keyed list with a derived total:
 ```ts
 import { Schema } from 'effect'
 import { Arr, Expr, Machine, Num, Ord, patch, remove } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 import { Dom, h } from 'metakit-ui/dom'
 
 const Line = Schema.Struct({
@@ -125,10 +126,11 @@ const Line = Schema.Struct({
   qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })),
   stock: Schema.Int,
 })
+const Lines = Arr.keyed(Line, line => line.id)
 
 const Cart = Machine.make({
-  state: Schema.Struct({ lines: Arr.keyed(Line, line => line.id) }),
-  start: { lines: Keyed.empty }, // row 143: a keyed list is held as a `Keyed` value; readers still see a list
+  state: Schema.Struct({ lines: Lines }),
+  start: { lines: Keyed.empty(Lines) }, // row 143: a keyed list is held as a `Keyed` value; readers still see a list (built, W12 item 42)
   transitions: ({ state, on }) => ({
     Add: on(state.lines.key, ({ row }) => ({
       when: Ord.lt(row.qty, row.stock),

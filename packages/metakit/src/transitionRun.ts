@@ -8,7 +8,7 @@ import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import { formatValue } from './ops/format.js'
 import * as Path from './path.js'
-import { readable, readAt, setAt } from './pathStore.js'
+import { isHeldList, readable, readAt, setAt } from './pathStore.js'
 import type { ReaderOptions } from './expr.js'
 import type {
   TagWrite,
@@ -262,6 +262,14 @@ const writeAt = <State>(
     )
   }
   const held = readAt(target, state, false)
+  // An array written where a held list is (`Transition.set(state.lines, …)`) is held as it is.
+  if (Option.isSome(held) && isHeldList(held.value) && Array.isArray(value)) {
+    const rebuilt = held.value.rebuild(value)
+    if (Node.isRefusal(rebuilt)) {
+      return Result.fail(new Refused({ why: Why.Evaluation({ refusal: rebuilt }) }))
+    }
+    return Result.succeed(setAt(target, state, rebuilt))
+  }
   // An absent key reads as null, so null written onto one, or a deletion, leaves it absent.
   if (Option.isNone(held) && (value === null || value === Absent)) return Result.succeed(state)
   // cast: removeAt copies the state's own shape, less one key

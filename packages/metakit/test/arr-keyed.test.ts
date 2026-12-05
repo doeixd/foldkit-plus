@@ -2,6 +2,7 @@ import { Equal, Hash, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Node, Null, Num, Path, Rec, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Sql from '@doeixd/metakit/sql'
 
 const Item = Schema.Struct({
@@ -128,6 +129,20 @@ describe('Arr.keyed', () => {
     expect(() => Arr.keyed(Nested, ((each: { key: unknown }) => each.key) as never)).toThrow(
       /key field "key" must read as text, a number, a boolean or null/,
     )
+  })
+
+  it('checks the encoded array for unique keys, as Eq.is compares them', () => {
+    const encoded = (schema: Schema.Top) => Schema.is(Schema.toEncoded(schema))
+    expect(encoded(KeyedItems)([apple, banana])).toBe(true)
+    expect(encoded(KeyedItems)([apple, { ...apple, name: 'Apricot' }])).toBe(false)
+    expect(encoded(KeyedNumeric)([{ code: Number.NaN, label: 'nan' }])).toBe(false)
+    expect(encoded(KeyedItems)([{ sku: 'bad\u0000', name: 'Bad', qty: 1 }])).toBe(false)
+    expect(
+      encoded(KeyedOptional)([
+        { tag: Option.some('x'), name: 'first' },
+        { tag: Option.some('x'), name: 'second' },
+      ]),
+    ).toBe(false)
   })
 
   it('refuses NaN and NUL keys consistently with Eq.is', () => {
@@ -278,34 +293,38 @@ describe('Transition keyed writes with Arr.keyed', () => {
   const Input = Schema.Struct({ sku: Schema.String, name: Schema.String, qty: Schema.Number })
   const BySku = Schema.Struct({ sku: Schema.String })
 
-  const add = Transition.make({
-    state: StoreState,
-    input: Input,
-    apply: ({ state, input }) => [
-      Transition.insert(state.items, { sku: input.sku, name: input.name, qty: input.qty }),
-    ],
-  })
-  const bump = Transition.make({
-    state: StoreState,
-    input: BySku,
-    apply: ({ state, input }) => [
-      Transition.patch(state.items, input.sku, each => ({ qty: Num.add(each.qty, 1) })),
-    ],
-  })
-  const drop = Transition.make({
-    state: StoreState,
-    input: BySku,
-    apply: ({ state, input }) => [Transition.remove(state.items, input.sku)],
-  })
-  const reorder = Transition.make({
-    state: StoreState,
-    input: BySku,
-    apply: ({ state, input }) => [Transition.move(state.items, input.sku, 0)],
+  // Built inside each test, so a definition that throws fails that test alone.
+  const transitions = () => ({
+    add: Transition.make({
+      state: StoreState,
+      input: Input,
+      apply: ({ state, input }) => [
+        Transition.insert(state.items, { sku: input.sku, name: input.name, qty: input.qty }),
+      ],
+    }),
+    bump: Transition.make({
+      state: StoreState,
+      input: BySku,
+      apply: ({ state, input }) => [
+        Transition.patch(state.items, input.sku, each => ({ qty: Num.add(each.qty, 1) })),
+      ],
+    }),
+    drop: Transition.make({
+      state: StoreState,
+      input: BySku,
+      apply: ({ state, input }) => [Transition.remove(state.items, input.sku)],
+    }),
+    reorder: Transition.make({
+      state: StoreState,
+      input: BySku,
+      apply: ({ state, input }) => [Transition.move(state.items, input.sku, 0)],
+    }),
   })
 
   const skus = (items: Keyed.Keyed<typeof Item.Type>) => Keyed.toArray(items).map(x => x.sku)
 
   it('insert, remove, patch, and move read the declared key without { key }, and keep a Keyed list', () => {
+    const { add, bump, drop, reorder } = transitions()
     const initial = { items: Keyed.make(KeyedItems, [apple]) }
     const s1 = Result.getOrThrow(Transition.step(add, initial, { ...banana })).state
     expect(Keyed.isKeyed(s1.items)).toBe(true)
@@ -330,6 +349,17 @@ describe('Transition keyed writes with Arr.keyed', () => {
     // A key no row holds changes nothing, and the state keeps its identity.
     expect(Result.getOrThrow(Transition.step(bump, s4, { sku: 'Z' })).state).toBe(s4)
     expect(Result.getOrThrow(Transition.step(drop, s4, { sku: 'Z' })).state).toBe(s4)
+  })
+
+  it('observes a keyed patch as the fields of the row at its key (Machine.stepObserved)', () => {
+    const initial = { items: Keyed.make(KeyedItems, [apple, banana]) }
+    const observed = Result.getOrThrow(
+      Machine.stepObserved(transitions().bump, initial, { sku: 'B' }),
+    )
+    expect(observed.writes).toEqual([
+      { kind: 'keyed-field', path: ['items'], key: { field: 'sku', value: 'B' }, field: 'qty' },
+    ])
+    expect(Keyed.toArray(observed.state.items)[1]!.qty).toBe(3)
   })
 
   it('refuses overriding the declared key with a different key, and allows matching key', () => {
@@ -410,6 +440,20 @@ describe('Transition keyed writes with Arr.keyed', () => {
         ],
       })
       expect(refusalOf(Transition.step(all, initial, {}))).toBe('duplicate-key')
+    })
+
+    it('set of an array that holds two rows of one key; an array of unique keys is held keyed', () => {
+      const replace = Transition.make({
+        state: StoreState,
+        input: Schema.Struct({ items: Schema.Array(Item) }),
+        apply: ({ state, input }) => [Transition.set(state.items, input.items)],
+      })
+      expect(refusalOf(Transition.step(replace, initial, { items: [apple, apple] }))).toBe(
+        'duplicate-key',
+      )
+      const replaced = Result.getOrThrow(Transition.step(replace, initial, { items: [banana] }))
+      expect(Keyed.isKeyed(replaced.state.items)).toBe(true)
+      expect(skus(replaced.state.items)).toEqual(['B'])
     })
 
     it('setAt of a row whose key another row holds', () => {

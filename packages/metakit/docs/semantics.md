@@ -8,7 +8,7 @@ Evaluation of a node against an environment produces one of four outcomes:
 
 1. **Concrete value** — number, boolean, string, array, or plain object.
 2. **`null`** — absence (including `Option.none()` and missing/undefined optional keys read through a `Path`).
-3. **`Refusal`** — evaluation declined to answer (`unsafe-integer`, `non-finite`, `ill-typed`, `unmatched`, `unportable`, `unsupported`, `failed`).
+3. **`Refusal`** — evaluation declined to answer (`unsafe-integer`, `non-finite`, `ill-typed`, `unmatched`, `unportable`, `unsupported`, `failed`, and `duplicate-key` where a write would give two rows of a keyed list one key).
 4. **`Unknown`** _(static/partial readers only)_ — insufficient information to decide. **`Unknown` is never `null` and never a concrete value.** Such a reader answers a predicate with a `Verdict`, which says whether it holds, not what it evaluates to: `True` where it holds in every environment asked about, `False` where the reader knows one where it is false, null or refused (`Expr.judge` carries the refusal as the `False`'s witness), and `Unknown` only where it cannot tell.
 
 ### Precedence & Evaluation Order
