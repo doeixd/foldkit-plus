@@ -193,6 +193,11 @@ const ceilings: Record<string, number> = {
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
   './keyed': 15600,
+  // 32,040 bytes measured on 2026-12-05, plus 3%: a key's admission, equality and order (`ops/traits`)
+  // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
+  './key': 33100,
+  // 30,773 bytes measured on 2026-12-05, plus 3%: an address over the key's codec (W12 item 55).
+  './address': 31700,
   // 33,711 bytes measured on 2026-11-29.
   // 32,739 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 31,192.
@@ -1165,6 +1170,27 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // declares it (`ops/arrKeyed`) and the folds.
     ceilings: { rolldown: 130_030, esbuild: 449_620 },
   },
+  // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
+  // canonical writer; no evaluator, since a key's equality and order are not called.
+  encodeTupleKey: {
+    source: `import { Schema } from 'effect'
+import * as Key from '@doeixd/metakit/key'
+const Stock = Schema.Tuple([Schema.Int, Schema.Int])
+console.log(Key.encode(Stock)([1, 2]))`,
+    modules: [
+      'domain/annotation',
+      'hash',
+      'intCheck',
+      'key',
+      'keyAdmission',
+      'keyCodec',
+      'schemaAdmits',
+      'schemaNumericChecks',
+    ],
+    // 89,224 / 342,601 on 2026-12-05, plus 2%: most of it is Effect's Schema codecs, which
+    // `toCodecJson` and `toCodecStringTree` build.
+    ceilings: { rolldown: 91_010, esbuild: 349_460 },
+  },
   judge: {
     source: `import * as Bool from '@doeixd/metakit/bool'
 import * as Eq from '@doeixd/metakit/eq'
@@ -1540,6 +1566,23 @@ test.each(withoutKeyed.flatMap(name => bundlers.map(bundler => ({ name, bundler 
   async ({ name, bundler }) => {
     const kept = await reading(name, bundler)
     expect(kept.modules.filter(module => writeCheck.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+// W12 item 55: a key's codec lands only on a page that writes a structured key. A keyed list by
+// a scalar key compares it as the table does, and keeps none of it.
+const keyCodec = ['key', 'keyAdmission', 'keyCodec', 'address']
+
+test.each(
+  [...withoutKeyed, 'keyedStep', 'keyedCartLowered'].flatMap(name =>
+    bundlers.map(bundler => ({ name, bundler })),
+  ),
+)(
+  'the use $name, built by $bundler, writes no structured key and keeps no key codec',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.modules.filter(module => keyCodec.includes(module))).toEqual([])
   },
   120_000,
 )
