@@ -261,8 +261,11 @@ const ceilings: Record<string, number> = {
   './transition': 46800,
   './bool': 6600,
   './eq': 13500,
-  './null': 6500,
-  './opt': 6700,
+  // null and opt: 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
+  // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
+  // judge used to look up, and the judge no longer carries it for every operator.
+  './null': 6900,
+  './opt': 7100,
   './ord': 13100,
   './num': 8300,
   './time': 7500,
