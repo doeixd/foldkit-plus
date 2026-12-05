@@ -119,7 +119,7 @@ const elementsOf = (ctx: LowerCtx, fold: string, list: Node.Node): ReadonlyArray
 }
 
 /** `node` with each read of `binder`'s element given by `read`; a subterm shared stays shared. */
-const bind = (
+export const bind = (
   node: Node.Node,
   binder: Node.Binder,
   read: (path: Node.PathNode) => Node.Node,

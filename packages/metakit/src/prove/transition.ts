@@ -23,6 +23,7 @@ import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { saysEveryCheck, unionFits, writtenFits } from './fits.js'
 import { Unsupported } from './lower.js'
+import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
 import { beforeSolver, refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, holdsOf, type Replay } from './witness.js'
@@ -254,12 +255,19 @@ const solveTransition = <State, Input, Emit, Supplied>(
   SolverUnavailableError
 > => {
   const ensuresOpt = tr.ensures
-  const shape = shapeOf(slices)
   const rules = Expr.refinementsOf(stateSchema).map(rule => Node.prefix(rule.node, ['state']))
   const writes: ReadonlyArray<Write> = tr.writes.map(write => ({
     target: write.target,
     value: write.value.node,
   }))
+  const plain = shapeOf(slices)
+  const perRow = rowByRow(plain, writes, [
+    tr.when.node,
+    ...rules,
+    ...refused,
+    ...Option.toArray(Option.map(ensuresOpt, ({ node }) => nextAsState(node))),
+  ])
+  const shape = perRow.size === 0 ? plain : shapeOf(slices, perRow)
   const fits = (): ReadonlyArray<Node.Node> =>
     writes.flatMap(write => {
       const named = Path.format(['state', ...write.target])
@@ -381,7 +389,13 @@ const solveTransition = <State, Input, Emit, Supplied>(
   return Effect.map(
     refute(
       slices,
-      [tr.when.node, ...parentsPresent, ...variants, ...keysDistinct()],
+      [
+        tr.when.node,
+        ...parentsPresent,
+        ...variants,
+        ...keysDistinct(),
+        ...rowsMeetTheirRules(writes, shape),
+      ],
       goals,
       options,
       env => {
@@ -405,6 +419,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
         return true
       },
       spentMs,
+      [...perRow],
     ),
     ({ verdict }) => ({ verdict, replay: replayed }),
   )

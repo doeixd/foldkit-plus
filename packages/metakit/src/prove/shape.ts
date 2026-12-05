@@ -121,6 +121,14 @@ const listBounds = (
   return Option.some({ ...into, positionFlags })
 }
 
+/** A list with no length bound held as one row that may be absent (`Shape.perRow`). */
+const oneRow = (segments: ReadonlyArray<string>): Option.Option<BoundedList> =>
+  Option.some({
+    min: 0,
+    max: 1,
+    positionFlags: [[0, `pos:${Path.format(positionSegments(segments, 0))}`]],
+  })
+
 export type NullWrite = 'fits' | 'whereAbsent' | 'refused'
 
 /** A path that may read as null, and what a witness writes there: null, undefined, omitted, or Option.none(). */
@@ -147,6 +155,12 @@ export interface Shape {
   readonly paths: Map<string, PathInfo>
   readonly absences: Map<string, Absence>
   readonly variants: Array<VariantField>
+  /**
+   * The lists with no length bound held as one row (`shapeOf`), each a row that
+   * stands for every row of the list: the caller has seen that nothing it asks
+   * reads the list but a goal that reads one row at a time.
+   */
+  readonly perRow: ReadonlySet<string>
 }
 
 interface Bounds {
@@ -337,7 +351,11 @@ const readShape = (
     // and expose no direct tuple-index paths; track position flags for tuples and non-set lists.
     const trackPositions = setReading.setElement === undefined
     const bounds =
-      element === undefined ? listBounds(inner, segments, trackPositions) : Option.none()
+      element !== undefined
+        ? Option.none()
+        : Option.orElse(listBounds(inner, segments, trackPositions), () =>
+            shape.perRow.has(name) ? oneRow(segments) : Option.none(),
+          )
     info('other', {
       ...setReading,
       ...Option.match(bounds, { onNone: () => ({}), onSome: positions => ({ positions }) }),
@@ -456,8 +474,11 @@ const readVariants = (
 const propertyOf = (member: SchemaAST.Objects, name: string): SchemaAST.AST =>
   member.propertySignatures.find(prop => prop.name === name)!.type
 
-export const shapeOf = (slices: ReadonlyArray<Slice>): Shape => {
-  const shape: Shape = { paths: new Map(), absences: new Map(), variants: [] }
+export const shapeOf = (
+  slices: ReadonlyArray<Slice>,
+  perRow: ReadonlySet<string> = new Set(),
+): Shape => {
+  const shape: Shape = { paths: new Map(), absences: new Map(), variants: [], perRow }
   for (const [under, schema] of slices) readShape(schema.ast, under, [], false, shape)
   return shape
 }

@@ -216,9 +216,16 @@ export function fits(
     },
     Opaque: ({ name }) =>
       Verdict.Unknown(`opaque term "${name}"`, Option.some({ kind: 'opaque', detail: name })),
-    // The prover bounds a fold's value but not its type, so neither shows it fits.
+    // The prover bounds a fold's value but not its type, so neither shows it fits; a patch it
+    // checks row by row against the row's own Schema, which refuses what it cannot say.
     Rows: ({ fold: { id: fold } }) =>
-      this.gap(`the value of rows.${fold} is not bounded in Tier 3`, `rows.${fold}`),
+      fold === 'patch'
+        ? undecided(
+            'unsupported',
+            `a patch of "${Path.format(info.segments)}" is checked row by row`,
+            Path.format(info.segments),
+          )
+        : this.gap(`the value of rows.${fold} is not bounded in Tier 3`, `rows.${fold}`),
     // Each branch is asked even where the condition may have no value, so a fact of the Schema
     // a branch does not show is recorded in `gaps`: the solver reads it no better, and would
     // prove past it (an input that may be infinite, written to a finite field in one branch).

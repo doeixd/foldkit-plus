@@ -1,24 +1,33 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { CheckMeaning, declaresNoNul, readCheck } from '../build.js'
+import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp } from '../ops/eq.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { isPortableRead } from '../ops/kind.js'
 import { isInteger, present } from '../schemaAdmits.js'
-import { readTextCheck, TextCheck } from '../schemaNumericChecks.js'
+import { numericKindOfId, readTextCheck, TextCheck } from '../schemaNumericChecks.js'
 import { isNullOp } from '../ops/optOps.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { lenOp } from '../ops/str.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
+import { takesExactly } from '../variantWrite.js'
 import { readName, Unsupported } from './lower.js'
+import { patchFits, type FieldFits } from './patchRows.js'
 import { shapeOf, type NullWrite, type PathInfo, type Shape, type Sort } from './shape.js'
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
 const SELF = Node.Path({ segments: [], ast: Option.none() })
+
+/** The checks that make a number an integer or finite (`Schema.Int`, `Schema.Finite`). */
+const makesFinite = (id: string): boolean => Option.isSome(numericKindOfId(id))
+
+const listUndecided = (): Unsupported =>
+  new Unsupported('a write into a list whose checks or elements’ checks the solver does not model')
 
 const unmodelledTextCheckId = (ast: SchemaAST.AST): string | undefined => {
   const find = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): string | undefined => {
@@ -103,16 +112,14 @@ const onlyLengthChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>> | unde
  * and members, never by what its elements' Schema checks. A literal is asked
  * of the Schema; a copy of a field of the same Schema fits; an element put
  * in by `append` or `include` is asked what that element's own field would
- * be, and taken out by `exclude` asks nothing, each over a list that fits. A length
+ * be, and taken out by `exclude` asks nothing, each over a list that fits; a patch
+ * asks each row it rewrites to meet its row's Schema (`patchFits`). A length
  * bound or a keyed list's key on the list itself is no goal here: the state's rules
  * say the first and the step keeps the second. Any other check on the list, or other
  * write, leaves the proof undecided.
  */
 const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> => {
-  const undecided = () =>
-    new Unsupported(
-      'a write into a list whose checks or elements’ checks the solver does not model',
-    )
+  const undecided = listUndecided
   const [list] = present(ast)
   if (list === undefined || !SchemaAST.isArrays(list)) throw undecided()
   return Node.$match(value, {
@@ -159,10 +166,33 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
     Opaque: () => {
       throw undecided()
     },
-    Rows: () => {
-      throw undecided()
+    Rows: rows => {
+      if (!onlyLengthChecks(list.checks)) throw undecided()
+      return patchFits(ast, list, rows, shape, patchedField, undecided)
     },
   })
+}
+
+/**
+ * What a field a patch sets asks of the value written to it (`patchFits`): a
+ * literal the field's Schema takes, or `writtenFits` of a value whose kind a
+ * goal of the field can say. A check no rule reads is said only where it makes
+ * the field's number an integer or finite, which `sayable` asks of the value,
+ * or is a check on text, which `textFits` says or refuses; any other may refuse
+ * what the goals let through, and leaves the proof undecided.
+ */
+const patchedField: FieldFits = ({ info, declared, value, unread, shape }) => {
+  if (Node.$is('Lit')(value)) return [lit(takesExactly(declared, value.value ?? null))]
+  const saidUnread = (check: Expr.UnreadCheck) =>
+    check.at.length === 1 && (info.sort === 'text' || Option.exists(check.id, makesFinite))
+  const members = present(declared)
+  const said =
+    (unread.length === 0 && info.literals.length > 0 && info.sort !== 'other') ||
+    (members.length === 1 &&
+      unread.every(saidUnread) &&
+      Option.exists(writtenKind(value, shape), kind => sayable(members[0]!, kind, value)))
+  if (!said) throw listUndecided()
+  return writtenFits(info, value, shape)
 }
 
 /**
@@ -210,7 +240,9 @@ const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
     If: ({ cond, then, otherwise }) => [cond, then, otherwise].some(part => mayBeNull(part, shape)),
     Match: () => true,
     Opaque: () => true,
-    Rows: () => true,
+    // A patch rewrites the rows of its list, so it is null only where the list is.
+    Rows: ({ fold, over }) =>
+      fold.id !== 'patch' || !Node.RowsOver.$is('List')(over) || mayBeNull(over.list, shape),
   })
 
 /** `fits`, each asked of a value that is not null, and null written only where it fits (`nullFits`). */

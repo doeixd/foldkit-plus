@@ -76,6 +76,17 @@ export const nodeLowering = (
           )
           return { ...grown, refused: z3.Or(grown.refused, lower(element!).refused) }
         }
+        // A patch rewrites rows in place, so its list counts what the list does; where the
+        // patch is refused the step is, which leaves no state for the count to be asked of.
+        if (
+          op.id === 'arr.count' &&
+          appended !== undefined &&
+          Node.$is('Rows')(appended) &&
+          appended.fold.id === 'patch' &&
+          Node.RowsOver.$is('List')(appended.over)
+        ) {
+          return lower(Node.Call({ op: countOp, args: [appended.over.list] }))
+        }
         const operands = args.map(lower)
         const term = ops[op.id](operands, args)
         if (!abstractOps[op.id].unportable) return term

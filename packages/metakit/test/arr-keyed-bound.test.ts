@@ -117,19 +117,4 @@ describe('the length bound a keyed list keeps', () => {
       (await Effect.runPromise(Prove.transition(Open, append, { timeoutMs: 20_000 })))._tag,
     ).toBe('True')
   }, 60_000)
-
-  it('leaves a patch of a bounded keyed list undecided', async () => {
-    const Rename = Schema.Struct({ sku: Sku, to: Sku })
-    const rename = Transition.make({
-      state: State(2),
-      input: Rename,
-      apply: ({ state, input }) => [
-        Transition.patch(state.items, input.sku, () => ({ sku: input.to })),
-      ],
-    })
-    const verdict = await Effect.runPromise(
-      Prove.transition(State(2), rename, { timeoutMs: 20_000 }),
-    )
-    expect(verdict._tag).toBe('Unknown')
-  }, 60_000)
 })

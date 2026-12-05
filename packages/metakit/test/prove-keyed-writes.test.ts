@@ -5,8 +5,9 @@
  * refused (`duplicate-key`). The prover does not read the key as a check of the
  * state (`schemaChecks.ts`): the step holds it, and the prover answers only where
  * the Schema's own form decides a write (a literal list, a copy of a keyed list,
- * an append of a row of the list's own Schema) and leaves any other `Unknown`.
- * A list with a greatest length is in `arr-keyed-bound.test.ts`. Each case runs
+ * an append of a row of the list's own Schema, a patch checked row by row) and
+ * leaves any other `Unknown`. A list with a greatest length is in
+ * `arr-keyed-bound.test.ts`, a patch in `arr-keyed-patch.test.ts`. Each case runs
  * the step on drawn states and inputs and asks of the prover's verdict:
  *
  * - `True` where no drawn step leaves a state the Schema refuses, and where
@@ -176,7 +177,7 @@ describe('the prover and the key of a keyed list', () => {
           ],
         }),
         Rename,
-        'Unknown',
+        'True',
         'duplicate-key',
       )
     }),

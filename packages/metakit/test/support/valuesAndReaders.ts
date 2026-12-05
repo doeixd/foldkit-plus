@@ -296,6 +296,7 @@ export const roles = {
   'prove/lowerTypes.ts': 'reader',
   'prove/machine.ts': 'reader',
   'prove/mulScaled.ts': 'reader',
+  'prove/patchRows.ts': 'reader',
   'prove/policy.ts': 'reader',
   'prove/readers.ts': 'reader',
   'prove/shape.ts': 'reader',

@@ -85,6 +85,11 @@ export interface SolverProblem {
   readonly timeoutMs: number
   /** What of `timeoutMs` the caller's synchronous checks spent before the solver was asked; 0 where absent. */
   readonly spentMs?: number
+  /**
+   * The lists with no length bound to hold as one row (`Shape.perRow`), by path; none where
+   * absent. A backend that holds them as any other list answers no worse than undecided.
+   */
+  readonly perRow?: ReadonlyArray<string>
 }
 
 export type SolverAnswer = Data.TaggedEnum<{
@@ -118,7 +123,7 @@ const solve = async (
   session: Session,
 ): Promise<SolverAnswer> => {
   const { now } = session
-  const shape = shapeOf(problem.slices)
+  const shape = shapeOf(problem.slices, new Set(problem.perRow))
   const hasFp = [...shape.paths.values()].some(info => info.sort === 'real' && info.finite)
   // Every ask gets what the caller's budget has left after the gate and the asks before it.
   const capped =
@@ -360,6 +365,8 @@ export const refute = (
   reproduces: (env: unknown) => boolean,
   /** What of `timeoutMs` the checks before this one spent (`beforeSolver`). */
   spentMs = 0,
+  /** The lists to hold as one row (`SolverProblem.perRow`). */
+  perRow: ReadonlyArray<string> = [],
 ): Effect.Effect<
   { readonly verdict: Proof; readonly env: Option.Option<unknown> },
   SolverUnavailableError
@@ -376,6 +383,7 @@ export const refute = (
         goals,
         timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         spentMs,
+        perRow,
       }),
     )
     return SolverAnswer.$match(solved, {
