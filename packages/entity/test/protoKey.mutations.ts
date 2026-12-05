@@ -139,7 +139,7 @@ export default [
   ),
   edit(
     'a set is assigned',
-    entity,
+    '../src/sets.ts',
     'put(added, key, checkedSet(entity, key, value, options.on))',
     'added[key] = checkedSet(entity, key, value, options.on)',
   ),

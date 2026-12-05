@@ -24,7 +24,6 @@ import {
   type EntityInput,
   type EntityMember,
   type EntityRelation,
-  type EntitySets,
   type IdOf,
   type IdSchemaOf,
   type InputMember,
@@ -43,7 +42,6 @@ import {
 } from './index.js'
 import { own, put } from './record.js'
 import { linkId } from './rows.js'
-import { checkedSet, type EntitySet, type SetOn } from './sets.js'
 import { SchemaShape } from './shape.js'
 import {
   declareVariants,
@@ -753,40 +751,6 @@ export const derived =
     return entity as never
   }
 
-/**
- * Says which members take their value from the write's context, never its
- * input: `Expr.viewer(User)`, whoever asks (a `one` relation to a User, or a
- * field holding their id), and `Expr.now`, when (a field stored as a
- * number). `on` says which writes set them: `'create'`, every insert, or
- * `'write'`, every insert and every update.
- *
- * ```ts
- * const Post = Blog.Post.pipe(
- *   Entity.sets({ author: Expr.viewer(User), createdAt: Expr.now }, { on: 'create' }),
- *   Entity.sets({ editedAt: Expr.now }, { on: 'write' }),
- * )
- * ```
- *
- * Every write of the Entity follows from it: a server writes the values and
- * a client predicts them, and a write whose input sets one is refused where
- * it is declared. Refused here: the id, a member set already, a `many`
- * relation, a relation set to anything but the viewer of its target, and a
- * field that cannot hold its value. Added after `Entity.relate` to set a
- * relation.
- */
-export const sets =
-  <E extends AnyEntity>(values: EntitySets<E>, options: { readonly on: SetOn }) =>
-  (entity: E): E => {
-    const given: Readonly<Record<string, unknown>> = values
-    const added: Record<string, EntitySet> = {}
-    for (const [key, value] of Object.entries(given)) {
-      if (value === undefined) continue
-      put(added, key, checkedSet(entity, key, value, options.on))
-    }
-    extend(entity, { sets: added })
-    return entity
-  }
-
 /** Attaches an interpreter's metadata to the Entity itself. */
 export const annotate =
   (metadata: Metadata) =>
@@ -1027,6 +991,7 @@ export const valuesFor = <E extends AnyEntity, Fields extends Schema.Struct.Fiel
 }
 
 export { isEntity as is, isSameEntity as same }
+export { sets } from './sets.js'
 export { inState, refine, states } from './refine.js'
 export {
   check,
