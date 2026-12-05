@@ -1,7 +1,7 @@
 /**
  * The check that refuses a lone surrogate, which `Text.wellFormed` and
  * `Id.make` both hold, and by whose representation a reader knows text holds
- * none (`isWellFormedText`).
+ * none (a key's admission, `@doeixd/metakit/key`).
  */
 import { Schema, String as Str } from 'effect'
 import { WELL_FORMED_ID } from './annotation.js'

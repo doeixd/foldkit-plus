@@ -79,6 +79,22 @@ const entries = [
     entry: './keyed',
     excludes: [...inMemory, readers, /^ops\/(?!kind\.ts$)/, /^(?:expr\w*|transition\w*)\.ts$/],
   },
+  // A key's functions read its Schema and write the key: no operator, expression, transition,
+  // evaluator or SQL, only the canonical writer, the equality and order traits and Effect's codecs.
+  {
+    entry: './key',
+    excludes: [
+      ...inMemory,
+      readers,
+      /^ops\/(?!traits\.ts$)/,
+      /^(?:expr\w*|transition\w*|keyed\w*|address)\.ts$/,
+    ],
+  },
+  // An address holds keys: the key's codec, and nothing a key's equality or order needs.
+  {
+    entry: './address',
+    excludes: [...inMemory, /^ops\//, /^(?:expr\w*|transition\w*|keyed\w*|key)\.ts$/],
+  },
   // The namespaces of the root entry, each by itself. A term's constructors keep no reader, and
   // the base (`node`, `verdict`, `path`) keeps no operator at all.
   { entry: './node', excludes: [...inMemory, ...beyondBase, ...beyondNode] },

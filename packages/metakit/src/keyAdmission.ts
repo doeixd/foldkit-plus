@@ -8,7 +8,9 @@
  * tooling can list every refusal of a Schema at once.
  */
 import { Result, Schema, SchemaAST, String as Str } from 'effect'
-import { isFiniteNumber, isInteger, isText, isWellFormedText } from './schemaAdmits.js'
+import { absenceOf } from './absence.js'
+import { WELL_FORMED_ID } from './domain/annotation.js'
+import { isFiniteNumber, isInteger, isText } from './schemaAdmits.js'
 
 /** Why a part of a Schema is not a key. */
 export const reasons = [
@@ -62,11 +64,17 @@ const scalarKind = (ast: SchemaAST.AST): Kind | undefined => {
   return undefined
 }
 
-const representationId = (ast: SchemaAST.AST): unknown => {
-  const representation: unknown = ast.annotations?.['representation']
+const representationId = (annotated: SchemaAST.AST | SchemaAST.Check<unknown>): unknown => {
+  const representation: unknown = annotated.annotations?.['representation']
   return typeof representation === 'object' && representation !== null && 'id' in representation
     ? representation.id
     : undefined
+}
+
+/** A check that refuses a lone surrogate, `Text.wellFormed`'s and `Id.make`'s, read by its representation. */
+const refusesLoneSurrogate = (check: SchemaAST.Check<unknown>): boolean => {
+  if (check._tag === 'FilterGroup') return check.checks.some(refusesLoneSurrogate)
+  return representationId(check) === WELL_FORMED_ID
 }
 
 const walk = (
@@ -88,12 +96,15 @@ const walk = (
     walk(ast.thunk(), at, new Set([...seen, ast]), out)
     return
   }
-  if (SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast) || SchemaAST.isVoid(ast)) {
-    return void refuse('absent', 'a value that is absent (null or undefined) names no row')
+  if (absenceOf(ast).mayBeAbsent || SchemaAST.isVoid(ast)) {
+    return void refuse(
+      'absent',
+      'a value that may be absent (null, undefined, an Option or an optional key), which names no row',
+    )
   }
   if (SchemaAST.isString(ast)) {
     if (!isText(ast)) refuse('nul', 'text that may hold a NUL; use Text.wellFormed or an Id')
-    if (!isWellFormedText(ast)) {
+    if (!(ast.checks ?? []).some(refusesLoneSurrogate)) {
       refuse(
         'lone-surrogate',
         'text that may hold a lone surrogate, which the reference reads as U+FFFD; use Text.wellFormed or an Id',
@@ -136,15 +147,10 @@ const walk = (
   if (SchemaAST.isUnion(ast)) {
     const kinds = new Set(ast.types.map(scalarKind))
     if (ast.types.length === 0 || kinds.size !== 1 || kinds.has(undefined)) {
-      const absent = ast.types.some(
-        member => SchemaAST.isNull(member) || SchemaAST.isUndefined(member),
+      return void refuse(
+        'mixed-union',
+        'a union of more than one kind of value, whose text segments could coincide (1 and "1")',
       )
-      return void (absent
-        ? refuse('absent', 'a union holding null or undefined, which names no row')
-        : refuse(
-            'mixed-union',
-            'a union of more than one kind of value, whose text segments could coincide (1 and "1")',
-          ))
     }
     ast.types.forEach(member => walk(member, at, seen, out))
     return
@@ -157,9 +163,6 @@ const walk = (
         'Redacted: a key appears in every address, journal entry and URL, so it is never secret',
       )
     }
-    if (id === 'effect/schema/Option') {
-      return void refuse('absent', 'an Option, which may hold no value and then names no row')
-    }
     return void refuse('unsupported', `a declaration (${String(id ?? 'with no representation')})`)
   }
   if (SchemaAST.isObjects(ast)) {
@@ -171,10 +174,6 @@ const walk = (
         refuse('unsupported', 'a field named by a symbol or a number')
         continue
       }
-      if (prop.type.context?.isOptional === true) {
-        out.push({ at: [...at, prop.name], reason: 'absent', detail: 'an optional field' })
-        continue
-      }
       walk(prop.type, [...at, prop.name], seen, out)
     }
     return
@@ -183,11 +182,7 @@ const walk = (
     if (ast.rest.length > 0) {
       return void refuse('variable-length', 'a list of any length; a key is a tuple of fixed parts')
     }
-    ast.elements.forEach((element, i) => {
-      if (element.context?.isOptional === true) {
-        out.push({ at: [...at, i], reason: 'absent', detail: 'an optional element' })
-      } else walk(element, [...at, i], seen, out)
-    })
+    ast.elements.forEach((element, i) => walk(element, [...at, i], seen, out))
     return
   }
   refuse('unsupported', `a ${ast._tag} Schema`)

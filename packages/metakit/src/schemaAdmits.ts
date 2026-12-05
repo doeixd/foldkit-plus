@@ -6,7 +6,7 @@
  */
 import { Option, Predicate, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { DOMAIN_ANNOTATION_KEY, WELL_FORMED_ID } from './domain/annotation.js'
+import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
 import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 
 /** Whether one of `checks`, or a check grouped in one, is a numeric check of one of `kinds`. */
@@ -65,19 +65,3 @@ const refusesNul = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): boolean =>
  */
 export const isText = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isString(ast) && refusesNul(ast.checks ?? [])
-
-const refusesLoneSurrogate = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): boolean =>
-  checks.some(check => {
-    if (check._tag === 'FilterGroup') return refusesLoneSurrogate(check.checks)
-    const representation: unknown = check.annotations?.['representation']
-    return Predicate.hasProperty(representation, 'id') && representation.id === WELL_FORMED_ID
-  })
-
-/**
- * Text that holds no NUL and no lone surrogate (`Text.wellFormed`, `Id.make`):
- * two such texts are equal exactly where their code units are, which the
- * reference's equality, reading a lone surrogate as U+FFFD, does not promise
- * of other text.
- */
-export const isWellFormedText = (ast: SchemaAST.AST): boolean =>
-  isText(ast) && refusesLoneSurrogate(ast.checks ?? [])

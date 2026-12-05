@@ -198,15 +198,4 @@ export default [
     ],
     tests,
   },
-  {
-    name: 'Ord.order admits an optional field',
-    edits: [
-      {
-        file: '../src/ops/traits.ts',
-        find: '        if (prop.type.context?.isOptional === true) {',
-        replace: '        if (false) {',
-      },
-    ],
-    tests,
-  },
 ]

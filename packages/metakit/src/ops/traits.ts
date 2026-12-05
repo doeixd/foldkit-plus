@@ -187,34 +187,19 @@ const comparatorOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): Com
     next.add(ast)
     return comparatorOf(ast.thunk(), next)
   }
+  // An optional field or element is absent here too: `absenceOf` reads its `omitted` form.
   if (absenceOf(ast).mayBeAbsent) {
     throw new Error(
-      '[metakit] Ord.order: schema admits an absent value (null, undefined, or Option), which has no total order.',
+      '[metakit] Ord.order: schema admits an absent value (null, undefined, Option, or an omitted key), which has no total order.',
     )
   }
   if (SchemaAST.isObjects(ast) && ast.indexSignatures.length === 0) {
     return byParts(
-      ast.propertySignatures.map(prop => {
-        if (prop.type.context?.isOptional === true) {
-          throw new Error(
-            `[metakit] Ord.order: the optional field ${String(prop.name)} may be absent, which has no total order.`,
-          )
-        }
-        return [prop.name, comparatorOf(prop.type, seen)] as const
-      }),
+      ast.propertySignatures.map(prop => [prop.name, comparatorOf(prop.type, seen)] as const),
     )
   }
   if (SchemaAST.isArrays(ast) && ast.rest.length === 0) {
-    return byParts(
-      ast.elements.map((element, i) => {
-        if (element.context?.isOptional === true) {
-          throw new Error(
-            `[metakit] Ord.order: the optional element ${i} may be absent, which has no total order.`,
-          )
-        }
-        return [i, comparatorOf(element, seen)] as const
-      }),
-    )
+    return byParts(ast.elements.map((element, i) => [i, comparatorOf(element, seen)] as const))
   }
   return comparators[orderKindOf(ast)]
 }

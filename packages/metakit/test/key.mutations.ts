@@ -13,7 +13,7 @@ export default [
     edits: [
       {
         file: '../src/keyAdmission.ts',
-        find: '    if (!isWellFormedText(ast)) {',
+        find: '    if (!(ast.checks ?? []).some(refusesLoneSurrogate)) {',
         replace: '    if (false) {',
       },
     ],
@@ -53,12 +53,12 @@ export default [
     tests: laws,
   },
   {
-    name: 'admission takes an optional field',
+    name: 'admission takes a part that may be absent (null, an Option, an optional field)',
     edits: [
       {
         file: '../src/keyAdmission.ts',
-        find: '      if (prop.type.context?.isOptional === true) {',
-        replace: '      if (false) {',
+        find: '  if (absenceOf(ast).mayBeAbsent || SchemaAST.isVoid(ast)) {',
+        replace: '  if (SchemaAST.isVoid(ast)) {',
       },
     ],
     tests: laws,
@@ -67,7 +67,7 @@ export default [
     name: 'Text.wellFormed lets a lone surrogate through',
     edits: [
       {
-        file: '../src/domain/text.ts',
+        file: '../src/domain/wellFormed.ts',
         find: "(Str.isWellFormed(text) ? undefined : 'text holding a lone surrogate')",
         replace: 'undefined',
       },
