@@ -5,13 +5,21 @@
  * `machineMakeStates.ts` builds them.
  */
 import type { Option, Schema } from 'effect'
-import type { EachLifted } from './machineEach.js'
-import type { Lifted } from './machineMake.js'
+import type { KeyedInput } from './machineEach.js'
 import type { Phase, PhaseTransition } from './machinePhaseTypes.js'
-import type { AnyTransition, lowerStates, Machine } from './machineTypes.js'
+import type {
+  AnyTransition,
+  InputOf,
+  InputServicesOf,
+  lowerStates,
+  Machine,
+  Placement,
+  SuppliedOf,
+  TransitionEmit,
+} from './machineTypes.js'
 import type { ExprInput } from './ops/core.js'
 import type { Path, PathAccessor, Read } from './path.js'
-import type { NoSupplied, TransitionEnv } from './transitionShape.js'
+import type { NoSupplied, Transition, TransitionEnv } from './transitionShape.js'
 
 /** A machine placed over each row of a keyed list, as a member of a state: `Machine.each(Lines, Line)`. */
 export interface EachPlace<
@@ -177,22 +185,53 @@ type Given<Shape extends StateShape, Input, N extends keyof Shape> = {
 type Stays<L, N> = [L] extends [N] ? ([N] extends [L] ? true : false) : false
 
 /**
- * What `to` takes besides the state it enters: the fields of that state
- * where it has any, or, for a transition that stays in its one state, the
+ * What `to`'s callback may not give, each refused on its own key with the
+ * rule it breaks: a child, which only its own transitions write, and a
+ * member the state does not hold.
+ */
+type Refused<R, Fields> =
+  // A path read whole (`({ input }) => input`) gives the fields it holds; the step reads only the state's.
+  R extends Path<never, unknown>
+    ? unknown
+    : {
+        // A rule written as an object's key, not a literal: a literal intersected with the
+        // value's own type can reduce the whole return to `never`, which hides the key.
+        readonly [F in Exclude<keyof R, FieldKeys<Fields>>]: F extends ChildKeys<Fields>
+          ? { readonly 'Machine.make: a child is written only by its own transitions': never }
+          : { readonly 'Machine.make: not a field of this state': never }
+      }
+
+/**
+ * The callback `to` takes besides the state it enters: it gives the fields
+ * of that state, or, for a transition that stays in its one state, the
  * fields it changes. A child is never given: it starts at its own start, and
- * only its own transitions change it.
+ * only its own transitions change it. `R` is what the callback gives, so a
+ * key it should not give is an error on that key. Entering a state with no
+ * fields takes no callback.
  */
 export type StateEntry<
   Shape extends StateShape,
   Input,
   L extends keyof Shape & string,
   N extends keyof Shape & string,
+  R = unknown,
 > =
   Stays<L, N> extends true
-    ? [entry?: (paths: StepPaths<Shape, Input, L>) => Partial<Given<Shape, Input, N>>]
+    ? (
+        paths: StepPaths<Shape, Input, L>,
+      ) => R & Partial<Given<Shape, Input, N>> & Refused<R, Shape[N]>
     : [FieldKeys<Shape[N]>] extends [never]
-      ? []
-      : [entry: (paths: StepPaths<Shape, Input, L>) => Given<Shape, Input, N>]
+      ? 'Machine.make: a state with no fields is entered by its name alone'
+      : (paths: StepPaths<Shape, Input, L>) => R & Given<Shape, Input, N> & Refused<R, Shape[N]>
+
+/** The states `to` enters with no callback: one with no fields, or the one state it leaves, which it keeps as it is. */
+type Bare<Shape extends StateShape, L> = {
+  [N in keyof Shape & string]: Stays<L, N> extends true
+    ? N
+    : [FieldKeys<Shape[N]>] extends [never]
+      ? N
+      : never
+}[keyof Shape & string]
 
 type ServicesOf<I extends Schema.Top> = I['DecodingServices'] | I['EncodingServices']
 
@@ -208,11 +247,20 @@ export interface Leaving<
       paths: StepPaths<Shape, I['Type'], L>,
     ) => ExprInput<Env<Shape, I['Type']>, boolean | null>,
   ) => Leaving<Shape, I, L>
-  /** The transition into `target`. */
-  readonly to: <N extends keyof Shape & string>(
-    target: Phase<StateOf<Shape>, N, StateValue<Shape, N>>,
-    ...entry: StateEntry<Shape, I['Type'], L, N>
-  ) => PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>>
+  /**
+   * The transition into `target`. Two signatures, not an optional callback:
+   * an optional callback's type holds `undefined`, and TypeScript then
+   * reports a wrong key on the whole callback, not on the key.
+   */
+  readonly to: {
+    <N extends Bare<Shape, L>>(
+      target: Phase<StateOf<Shape>, N, StateValue<Shape, N>>,
+    ): PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>>
+    <N extends keyof Shape & string, R>(
+      target: Phase<StateOf<Shape>, N, StateValue<Shape, N>>,
+      entry: StateEntry<Shape, I['Type'], L, N, R>,
+    ): PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>>
+  }
 }
 
 /** A state of the machine, as `from` and `to` take it. */
@@ -239,19 +287,107 @@ type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) exten
   ? I
   : never
 
-/** The transitions a member places in the parent: a child's, lifted to its place. */
-type PlacedBy<State, M> =
-  M extends EachPlace<Schema.Top, infer Row, infer K, infer T>
-    ? EachLifted<State, K, Row[K & keyof Row], T>['transitions']
-    : M extends AnyChild & {
-          readonly transitions: infer T extends Readonly<Record<string, unknown>>
-        }
-      ? Lifted<State, T>['transitions']
-      : never
+/**
+ * How a machine that declares its states holds an arm: built by `from` (a
+ * phase transition), lifted from a child (placed), or given as it is.
+ */
+export type ArmKind = 'phase' | 'placed' | 'given'
 
-/** Every child's transitions, lifted to where its state holds it in `State`; `unknown` where there is no child. */
-export type PlacedTransitions<State, Spec extends StatesSpec> = UnionToIntersection<
+/**
+ * What the type of an arm of a machine that declares its states records,
+ * its state left out: the machine's type names its state once, and each arm
+ * is typed from this over it, so a declaration grows with the machine's
+ * states and transitions, not with their product.
+ */
+export interface ArmSpec<Input, Emit, Supplied, Services, Kind extends ArmKind> {
+  readonly input: Input
+  readonly emit: Emit
+  readonly supplied: Supplied
+  readonly services: Services
+  readonly kind: Kind
+}
+
+type AnyArmSpec = ArmSpec<unknown, unknown, unknown, unknown, ArmKind>
+
+/** The spec of the transition `T`, held as `Kind`, its input `Input`. */
+type SpecOf<T, Kind extends ArmKind, Input = InputOf<T>> = ArmSpec<
+  Input,
+  TransitionEmit<T>,
+  SuppliedOf<T>,
+  InputServicesOf<T>,
+  Kind
+>
+
+/** The arm a spec describes, over the machine's `State`, named `K`. */
+export type ArmFrom<State, Names extends string, S, K extends string> = (S extends ArmSpec<
+  infer I,
+  infer E,
+  infer Sup,
+  infer R,
+  infer Kind
+>
+  ? Kind extends 'phase'
+    ? PhaseTransition<State, I, Names, R>
+    : Kind extends 'placed'
+      ? Transition<State, I, E, Sup, R> & { readonly place: Placement }
+      : Transition<State, I, E, Sup, R>
+  : never) & { readonly name: K }
+
+/**
+ * A machine that declares its states, as `Machine.make({ states })` types
+ * it: its state and its states' references from `Shape`, and each arm from
+ * its spec over that state.
+ */
+export interface StatesMachine<
+  Shape extends StateShape,
+  Specs extends Readonly<Record<string, AnyArmSpec>>,
+> extends Machine<
+  StateOf<Shape>,
   {
-    [N in keyof Spec]: { [F in keyof Spec[N]]: PlacedBy<State, Spec[N][F]> }[keyof Spec[N]]
+    readonly [K in keyof Specs & string]: ArmFrom<StateOf<Shape>, keyof Shape & string, Specs[K], K>
+  }
+> {
+  readonly states: StateRefs<Shape>
+  /** The arms' specs, which a parent placing this machine reads without comparing its arms. */
+  readonly _specs?: () => Specs
+}
+
+/** The specs of a machine's own transitions. */
+export type OwnSpecs<Own> = {
+  readonly [K in keyof Own & string]: SpecOf<
+    Own[K],
+    Own[K] extends { readonly phaseEdges: unknown } ? 'phase' : 'given'
+  >
+}
+
+/** The specs of the transitions a member places in the parent: a child's, lifted to its place, an each child's taking the row's key. */
+type PlacedBy<M> =
+  M extends EachPlace<Schema.Top, infer Row, infer K, infer T>
+    ? {
+        readonly [Tag in keyof T & string]: SpecOf<
+          T[Tag],
+          'placed',
+          KeyedInput<InputOf<T[Tag]>, K, Row[K & keyof Row]>
+        >
+      }
+    : // A child that declares its states hands its specs on, read once where it was made.
+      M extends { readonly _specs?: () => infer Child extends Readonly<Record<string, unknown>> }
+      ? { readonly [Tag in keyof Child & string]: Placed<Child[Tag]> }
+      : M extends AnyChild & {
+            readonly transitions: infer T extends Readonly<Record<string, unknown>>
+          }
+        ? { readonly [Tag in keyof T & string]: SpecOf<T[Tag], 'placed'> }
+        : never
+
+/** A child's arm spec as its parent holds it: lifted. */
+type Placed<S> =
+  S extends ArmSpec<infer I, infer E, infer Sup, infer R, ArmKind>
+    ? ArmSpec<I, E, Sup, R, 'placed'>
+    : never
+
+/** The specs of every child's transitions, lifted to where its state holds it; `unknown` where there is no child. */
+export type PlacedSpecs<Spec extends StatesSpec> = UnionToIntersection<
+  {
+    [N in keyof Spec]: { [F in keyof Spec[N]]: PlacedBy<Spec[N][F]> }[keyof Spec[N]]
   }[keyof Spec]
 >

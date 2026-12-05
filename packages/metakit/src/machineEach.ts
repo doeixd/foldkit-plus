@@ -18,7 +18,7 @@ import {
 } from './machineTypes.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
-import { declaredKeyOfAst, declaredKeyOfNode, type KeyedSchema } from './ops/arrKeyed.js'
+import { declaredKeyOfAst, declaredKeyOfNode } from './ops/arrKeyed.js'
 import type { EachPlace } from './machineMakeStateTypes.js'
 import { andOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
@@ -59,6 +59,17 @@ export interface EachLifted<
 export type KeyedInput<Input, KeyField extends string, KeyValue> = [KeyField] extends [keyof Input]
   ? { readonly [P in KeyField]: KeyValue } & { readonly input: Input }
   : Input & { readonly [P in KeyField]: KeyValue }
+
+/** The key a list Schema declares with `Arr.keyed`, or `never` for a list that declares none. */
+type KeyOfList<L extends Schema.Top> = L['Type'] extends Keyed<unknown, infer K> ? K : never
+
+/** The row of a list Schema. */
+type RowOfList<L extends Schema.Top> =
+  L['Type'] extends Keyed<infer Row, string>
+    ? Row
+    : L['Type'] extends ReadonlyArray<infer Row>
+      ? Row
+      : never
 
 /** What a list with no declared key is told where `Machine.each` is called: the brand names the fix. */
 type KeyedList<K> = [K] extends [never]
@@ -439,14 +450,10 @@ export function each<
  * with `Arr.keyed` and places `child` over each of its rows: the machine
  * that holds it gains the child's transitions, each taking the row's key.
  */
-export function each<
-  S extends Schema.Top,
-  K extends keyof S['Type'] & string,
-  Transitions extends Readonly<Record<string, unknown>>,
->(
-  list: KeyedSchema<S, K>,
-  child: Machine<S['Type'], Transitions>,
-): EachPlace<KeyedSchema<S, K>, S['Type'], K, Transitions>
+export function each<L extends Schema.Top, Transitions extends Readonly<Record<string, unknown>>>(
+  list: L & KeyedList<KeyOfList<L>>,
+  child: Machine<RowOfList<L>, Transitions>,
+): EachPlace<L, RowOfList<L>, KeyOfList<L>, Transitions>
 export function each(
   list: Path.Path<unknown, KeyedArray<unknown, string>> | Schema.Top,
   child: Machine<unknown, Readonly<Record<string, unknown>>>,

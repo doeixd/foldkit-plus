@@ -115,4 +115,26 @@ export default [
     ],
     tests: tree,
   },
+  {
+    name: 'a transition may give a member its state does not hold',
+    edits: [
+      {
+        file: make,
+        find: '      if (!Object.hasOwn(config.states[target]!, field)) {',
+        replace: '      if (false) {',
+      },
+    ],
+    tests: states,
+  },
+  {
+    name: 'a transition entering a state may give its child',
+    edits: [
+      {
+        file: make,
+        find: '  const entered = (target: string, given: object): object => {\n    checkGiven(target, given)\n',
+        replace: '  const entered = (target: string, given: object): object => {\n',
+      },
+    ],
+    tests: states,
+  },
 ]

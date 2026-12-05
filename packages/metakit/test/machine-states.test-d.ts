@@ -44,8 +44,10 @@ const Light = Machine.make({
   transitions: ({ state, on, from }) => ({
     // @ts-expect-error entering a state with fields gives them
     Bare: from(state.Off).to(state.On),
-    // @ts-expect-error a field the entered state does not hold
-    Wrong: from(state.Off).to(state.On, () => ({ brightness: 1 })),
+    // @ts-expect-error a field the entered state does not hold, beside the one it does
+    Wrong: from(state.Off).to(state.On, () => ({ level: 1, brightness: 1 })),
+    // @ts-expect-error the entered state's field is missing
+    Missing: from(state.Off).to(state.On, () => ({})),
     Dim: on(Schema.Struct({ level: Schema.Int }))
       .from(state.On)
       // @ts-expect-error the state left holds no field `brightness`
@@ -55,6 +57,15 @@ const Light = Machine.make({
     // @ts-expect-error from names at least one state
     None: from().to(state.On, () => ({ level: 1 })),
   }),
+})
+
+const Row = Schema.Struct({ id: Schema.String, qty: Schema.Int })
+const RowMachine = Machine.make({ state: Row, transitions: {} })
+Machine.states({
+  Open: {
+    // @ts-expect-error a list placed by each declares its key with Arr.keyed
+    lines: Machine.each(Schema.Array(Row), RowMachine),
+  },
 })
 
 Machine.make({
@@ -76,5 +87,33 @@ Machine.make({
     // @ts-expect-error a child is changed by its own transitions, never written by its parent
     Skip: from(state.Open).to(state.Open, () => ({ checkout: { _tag: 'Idle' } })),
     Note: from(state.Open).to(state.Open, () => ({ note: 'x' })),
+  }),
+})
+
+Machine.make({
+  states: Machine.states({ Empty: {}, Open: { checkout: Checkout, note: Schema.String } }),
+  transitions: ({ state, from }) => ({
+    // A transition that stays may give some of its fields, and none it does not hold.
+    Some: from(state.Open).to(state.Open, () => ({})),
+    StayTypo: from(state.Open).to(state.Open, () => ({
+      note: 'x',
+      // @ts-expect-error a field Open does not hold, beside one it does
+      nte: 'y',
+    })),
+    StayChild: from(state.Open).to(state.Open, () => ({
+      note: 'x',
+      // @ts-expect-error a child beside a field: only the child's own transitions write it
+      checkout: Checkout.states.Idle(),
+    })),
+    EnterTypo: from(state.Empty).to(state.Open, () => ({
+      note: 'x',
+      // @ts-expect-error entering Open, a field it does not hold beside one it does
+      nte: 'y',
+    })),
+    EnterChild: from(state.Empty).to(state.Open, () => ({
+      note: 'x',
+      // @ts-expect-error entering Open, a child is not given: it starts at its own start
+      checkout: Checkout.states.Paying({ orderId: 'given' }),
+    })),
   }),
 })

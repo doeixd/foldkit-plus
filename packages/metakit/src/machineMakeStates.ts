@@ -204,8 +204,31 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
   }
   const pathsOf = (env: Paths) => ({ state: env.variant, input: env.input, supplied: env.supplied })
 
+  /**
+   * Refuse, where the transition is made, a callback that gives a child or a
+   * member `target` does not hold. A path read whole gives the fields it
+   * holds, of which only the state's are read.
+   */
+  const checkGiven = (target: string, given: object): void => {
+    if (Path.isPath(given)) return
+    const children = childFields(target)
+    for (const field of Object.keys(given)) {
+      if (children.has(field)) {
+        throw new Error(
+          `[metakit] Machine.make: the transition into ${target} gives its child "${field}", which only the child's own transitions write`,
+        )
+      }
+      if (!Object.hasOwn(config.states[target]!, field)) {
+        throw new Error(
+          `[metakit] Machine.make: the transition into ${target} gives "${field}", which is not a field of state ${target}`,
+        )
+      }
+    }
+  }
+
   /** The entered state's fields read off what `to`'s callback gave, each child at its start. */
   const entered = (target: string, given: object): object => {
+    checkGiven(target, given)
     const children = childFields(target)
     const read = given as Readonly<Record<string, unknown>>
     return Object.fromEntries(
@@ -226,13 +249,8 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
 
   /** What a transition that stays in `target` changes, as writes of the state's own fields. */
   const changed = (target: string, env: Paths, given: object) => {
-    const children = childFields(target)
+    checkGiven(target, given)
     return Object.entries(given).map(([field, value]) => {
-      if (children.has(field)) {
-        throw new Error(
-          `[metakit] Machine.make: a transition of state ${target} writes its child "${field}", which only the child's own transitions write`,
-        )
-      }
       // cast: a state's field read through the variant is a writable path of the machine's state
       return set(env.variant[field] as never, value as ExprInput<never, unknown>)
     })

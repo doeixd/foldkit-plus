@@ -77,8 +77,8 @@ const L8 = Machine.make({
     Close8: from(state.On).to(state.Off),
   }),
 })
-// The root is exported, so its type must print in a declaration (no TS7056): each arm's type
-// names the machine's state, and a child's state type, never the child's whole machine type.
+// The root is exported, so its type must print in a declaration (no TS7056): the machine's
+// type names its state once, a child as its state, and each arm by its spec.
 export const L9 = Machine.make({
   states: Machine.states({ Off: {}, On: { inner: L8, n: Schema.Int } }),
   start: ({ state }) => state.Off(),

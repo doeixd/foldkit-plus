@@ -117,4 +117,38 @@ describe('a machine that declares its states', () => {
       }),
     ).toThrow(/the transitions and the child "checkout" of state On both name a transition "Pay"/)
   })
+
+  it('refuses where it is made a transition that gives a member its state does not hold, or a child', () => {
+    const states = Machine.states({ Empty: {}, Open: { checkout: Checkout, note: Schema.String } })
+    expect(() =>
+      Machine.make({
+        states,
+        transitions: ({ state, from }) => ({
+          // @ts-expect-error a field Open does not hold
+          Typo: from(state.Open).to(state.Open, () => ({ note: 'n', nte: 'typo' })),
+        }),
+      }),
+    ).toThrow(/the transition into Open gives "nte", which is not a field of state Open/)
+    expect(() =>
+      Machine.make({
+        states,
+        transitions: ({ state, from }) => ({
+          // @ts-expect-error a field Open does not hold
+          Typo: from(state.Empty).to(state.Open, () => ({ note: 'n', nte: 'typo' })),
+        }),
+      }),
+    ).toThrow(/the transition into Open gives "nte", which is not a field of state Open/)
+    expect(() =>
+      Machine.make({
+        states,
+        transitions: ({ state, from }) => ({
+          Given: from(state.Empty).to(state.Open, () => ({
+            note: 'n',
+            // @ts-expect-error a child starts at its own start
+            checkout: Checkout.states.Paying({ orderId: 'given' }),
+          })),
+        }),
+      }),
+    ).toThrow(/gives its child "checkout", which only the child's own transitions write/)
+  })
 })

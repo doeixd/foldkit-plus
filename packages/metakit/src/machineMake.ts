@@ -23,10 +23,11 @@ import {
   type TransitionEmit,
 } from './machineTypes.js'
 import type {
-  PlacedTransitions,
+  OwnSpecs,
+  PlacedSpecs,
   StateOf,
-  StateRefs,
   States,
+  StatesMachine,
   StatesConfig,
   StatesEnv,
   StateShape,
@@ -82,13 +83,17 @@ export function make<
   Own extends Readonly<Record<string, AnyTransition<StateOf<Shape>>>> = {},
 >(config: {
   readonly states: States<Shape, Spec>
-  readonly start?:
-    | StateOf<NoInfer<Shape>>
-    | ((env: StatesEnv<NoInfer<Shape>>) => StateOf<NoInfer<Shape>>)
-  readonly transitions?: (env: StatesEnv<NoInfer<Shape>>) => Own
-}): Machine<StateOf<Shape>, Arms<Own & PlacedTransitions<StateOf<Shape>, Spec>>> & {
-  readonly states: StateRefs<Shape>
-}
+  // `NoInfer` around each parameter, not inside the types it holds, so no type a reader sees names it.
+  readonly start?: NoInfer<StateOf<Shape> | ((env: StatesEnv<Shape>) => StateOf<Shape>)>
+  readonly transitions?: (env: NoInfer<StatesEnv<Shape>>) => Own
+}): StatesMachine<
+  Shape,
+  // Inline, with no alias, so a declaration prints each arm's spec and not what it was read from.
+  {
+    readonly [K in keyof (OwnSpecs<Own> & PlacedSpecs<Spec>) & string]: (OwnSpecs<Own> &
+      PlacedSpecs<Spec>)[K]
+  }
+>
 /**
  * Construct a declarative state machine from a `Schema` and a map of
  * `Transition`s. Its `transitions` are arms: copies named by their keys, so
