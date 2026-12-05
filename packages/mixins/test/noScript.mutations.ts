@@ -3,7 +3,7 @@
  * `pnpm mutate packages/mixins/test/noScript.mutations.ts`.
  */
 const tests = ['packages/mixins/test/declared.test.ts']
-const file = '../src/utilities.ts'
+const file = '../src/utilitiesMembers.ts'
 
 export default [
   {
@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file,
-        find: "scriptedOnly: media(NO_SCRIPT, { display: 'none' })",
-        replace: "scriptedOnly: media(NO_SCRIPT, { display: 'block' })",
+        find: "scriptedOnly = /* @__PURE__ */ media(NO_SCRIPT, { display: 'none' })",
+        replace: "scriptedOnly = /* @__PURE__ */ media(NO_SCRIPT, { display: 'block' })",
       },
     ],
     tests,

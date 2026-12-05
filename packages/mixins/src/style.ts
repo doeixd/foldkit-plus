@@ -27,29 +27,14 @@ import { define as defineSlots, type Contract as SlotsContract } from './slots.j
 import type { Placement } from './layers.js'
 import type { SlotItem } from './slotItem.js'
 import * as SlotView from './slotView.js'
-import { complete, register, usedDrawn, usedIn } from './inject.js'
+import { register } from './inject.js'
 import * as Rules from './styleRules.js'
 import {
-  allowDiscrete,
-  classPiece,
   compose,
-  at,
-  container,
   empty,
-  enter,
   global,
-  grid,
   inline,
-  keyframes,
-  media,
-  nest,
-  pseudo,
-  responsive,
   self,
-  states,
-  supports,
-  vars,
-  viewTransitionName,
   make,
   toStyleValue,
   type Piece,
@@ -865,41 +850,4 @@ export const install = (css: string): HTMLStyleElement => {
   return element
 }
 
-export const Style = {
-  class: classPiece,
-  inline,
-  compose,
-  when,
-  whenInput,
-  pseudo,
-  self,
-  media,
-  supports,
-  at,
-  container,
-  nest,
-  states,
-  responsive,
-  vars,
-  enter,
-  allowDiscrete,
-  viewTransitionName,
-  grid,
-  keyframes,
-  global,
-  empty,
-  perItem,
-  stagger,
-  forSlots,
-  forCapability,
-  slot,
-  slots,
-  attach,
-  recipe,
-  recipeFor,
-  stylesheet,
-  install,
-  usedIn,
-  usedDrawn,
-  complete,
-} as const
+export * as Style from './styleMembers.js'

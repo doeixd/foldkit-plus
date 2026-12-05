@@ -26,7 +26,9 @@ export const NARROW =
  * link that stands in for each is `plainOnly`. Both are drawn on the server and
  * in the browser alike, so the page the browser adopts is the one the server sent.
  */
-const { scriptedOnly, plainOnly, srOnly } = Utilities
+const scriptedOnly = Utilities.scriptedOnly
+const plainOnly = Utilities.plainOnly
+const srOnly = Utilities.srOnly
 
 const focusRing = Style.pseudo(':focus-visible', {
   outline: `2px solid ${d.text}`,
