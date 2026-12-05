@@ -1,17 +1,60 @@
 /**
  * Where a value written at a target of the state holds a keyed list, read
  * once from the state Schema when a transition is assembled, so the step
- * (`writeHolds.ts`) holds a list written there by its key and reads no Schema.
+ * (`writeHolds.ts`) holds a list written there by its key and reads no
+ * Schema. It reads the declaration `Arr.keyed` annotates, which carries the
+ * function that holds rows by their key, so a transition over a state with
+ * no keyed list loads no keyed list.
  */
 import { Option, SchemaAST } from 'effect'
-import { absenceOf } from './absence.js'
-import { keyedFromRows } from './keyedList.js'
-import { declaredKeyOfAst } from './ops/arrKeyed.js'
-import { present } from './schemaAdmits.js'
-import { taggedUnion } from './variantWrite.js'
+import { optionInner } from './absenceShape.js'
+import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
+import type { VariantTag } from './transitionShape.js'
 import type { Holds } from './writeHolds.js'
 
 const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => (SchemaAST.isSuspend(ast) ? ast.thunk() : ast)
+
+/** The members of `ast` that hold a value: through a union, without null and undefined. */
+const members = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+  const at = unwrap(ast)
+  if (SchemaAST.isUnion(at)) return at.types.flatMap(members)
+  return SchemaAST.isNull(at) || SchemaAST.isUndefined(at) ? [] : [at]
+}
+
+/** The function `Arr.keyed` annotates its declaration with, which holds rows by their key. */
+const keyedOf = (ast: SchemaAST.AST): Option.Option<(rows: ReadonlyArray<unknown>) => unknown> => {
+  if (!SchemaAST.isDeclaration(ast)) return Option.none()
+  const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
+  return typeof keyed === 'object' && keyed !== null && 'rows' in keyed
+    ? Option.some(keyed.rows as (rows: ReadonlyArray<unknown>) => unknown)
+    : Option.none()
+}
+
+const literalOf = (property: SchemaAST.PropertySignature): Option.Option<VariantTag> =>
+  SchemaAST.isLiteral(property.type) &&
+  (typeof property.type.literal === 'string' ||
+    typeof property.type.literal === 'number' ||
+    typeof property.type.literal === 'boolean')
+    ? Option.some(property.type.literal)
+    : Option.none()
+
+/** The field that tells `structs` apart, each holding its own literal there, `_tag` first. */
+const tagOf = (structs: ReadonlyArray<SchemaAST.Objects>): Option.Option<string> => {
+  const names = structs[0]!.propertySignatures.flatMap(property =>
+    typeof property.name === 'string' ? [property.name] : [],
+  )
+  const ordered = names.includes('_tag') ? ['_tag', ...names.filter(n => n !== '_tag')] : names
+  return Option.fromUndefinedOr(
+    ordered.find(name => {
+      const tags = structs.flatMap(member =>
+        member.propertySignatures.flatMap(property =>
+          property.name === name ? Option.toArray(literalOf(property)) : [],
+        ),
+      )
+      return tags.length === structs.length && new Set(tags).size === tags.length
+    }),
+  )
+}
 
 const fieldsOf = (member: SchemaAST.Objects): Option.Option<Holds> => {
   const fields = member.propertySignatures.flatMap(property =>
@@ -26,21 +69,28 @@ const fieldsOf = (member: SchemaAST.Objects): Option.Option<Holds> => {
 
 /** Where a value of `ast` holds keyed lists; none where it holds none, or only inside an `Option` or a plain list. */
 const holdsAt = (ast: SchemaAST.AST): Option.Option<Holds> => {
-  if (absenceOf(ast).isOption) return Option.none()
-  const key = declaredKeyOfAst(ast)
-  if (Option.isSome(key)) {
-    const field = key.value
-    return Option.some({ _tag: 'Keyed', keyed: rows => keyedFromRows(field, rows) })
+  if (Option.isSome(optionInner(ast))) return Option.none()
+  const present = members(ast)
+  const [only] = present
+  if (present.length === 1) {
+    const keyed = keyedOf(only!)
+    if (Option.isSome(keyed)) return Option.some({ _tag: 'Keyed', keyed: keyed.value })
   }
-  const members = present(unwrap(ast)).map(unwrap)
-  const structs = members.filter(SchemaAST.isObjects)
-  if (structs.length === 0 || structs.length !== members.length) return Option.none()
+  const structs = present.filter(SchemaAST.isObjects)
+  if (structs.length === 0 || structs.length !== present.length) return Option.none()
   if (structs.length === 1) return fieldsOf(structs[0]!)
-  return Option.flatMap(taggedUnion(structs), ({ tag, tags, members: variants }) => {
-    const held = variants.flatMap((member, index) =>
-      Option.toArray(Option.map(fieldsOf(member), holds => [tags[index]!, holds] as const)),
+  return Option.flatMap(tagOf(structs), tag => {
+    const held = structs.flatMap(member =>
+      Option.toArray(
+        Option.flatMap(
+          Option.fromUndefinedOr(member.propertySignatures.find(property => property.name === tag)),
+          literalOf,
+        ).pipe(Option.flatMap(value => Option.map(fieldsOf(member), holds => [value, holds] as const))),
+      ),
     )
-    return held.length === 0 ? Option.none() : Option.some({ _tag: 'Variants', tag, members: held })
+    return held.length === 0
+      ? Option.none()
+      : Option.some({ _tag: 'Variants', tag, members: held })
   })
 }
 
@@ -51,8 +101,7 @@ const astAt = (
 ): Option.Option<SchemaAST.AST> => {
   let ast = state
   for (const segment of target) {
-    const declaring = present(unwrap(ast))
-      .map(unwrap)
+    const declaring = members(ast)
       .filter(SchemaAST.isObjects)
       .flatMap(member => member.propertySignatures.filter(property => property.name === segment))
     const types = new Set(declaring.map(property => property.type))

@@ -7,7 +7,6 @@
  * reader of phases and of transitions reads it as it is.
  */
 import { Option, Schema } from 'effect'
-import { eachAt, insideState } from './machineEach.js'
 import type {
   AnyEachPlace,
   Member,
@@ -18,15 +17,46 @@ import type {
 } from './machineMakeStateTypes.js'
 import { phasesWith } from './machinePhases.js'
 import type { Phase } from './machinePhaseTypes.js'
-import { placed, type AnyTransition, type Machine } from './machineTypes.js'
-import * as Keyed from './keyedList.js'
+import { placed, placementOf, type AnyTransition, type Machine } from './machineTypes.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
+import { assemble } from './transitionAssemble.js'
 import { set } from './transitionMake.js'
 import { lift } from './transitionLift.js'
 import type { Transition } from './transitionShape.js'
+
+/**
+ * A child's transition lifted into one state of the machine: refused unless
+ * the machine is in `state`, which its guard asks first, so the refusal
+ * names the state the child lives in (`Transition.explain` gives
+ * `state._tag == "Open"` and the tag the machine holds).
+ */
+const insideState = (
+  transition: Transition<unknown, unknown, unknown, unknown>,
+  state: string,
+): Transition<unknown, unknown, unknown, unknown> =>
+  placed(
+    assemble({
+      ...transition,
+      when: wrap(
+        Node.If({
+          cond: Node.Call({
+            op: isOp,
+            args: [
+              Node.Path({ segments: ['state', '_tag'], ast: Option.none() }),
+              Node.Lit({ value: state }),
+            ],
+          }),
+          then: transition.when.node,
+          otherwise: Node.Lit({ value: false }),
+        }),
+      ),
+    }),
+    Option.getOrThrow(placementOf(transition)),
+  )
 
 type AnyMachine = Machine<unknown, Readonly<Record<string, AnyTransition<unknown>>>>
 const isEachPlace = (member: Member): member is AnyEachPlace =>
@@ -38,12 +68,11 @@ const isMachine = (member: Member): member is AnyMachine =>
   'transitions' in member &&
   'stateSchema' in member
 
-/** A child machine placed in a state: the state, its member, and whether it is over each row there. */
+/** A child machine placed in a state: the state, the member's name, and the member. */
 interface Place {
   readonly state: string
   readonly field: string
-  readonly machine: AnyMachine
-  readonly each: boolean
+  readonly member: AnyMachine | AnyEachPlace
 }
 
 const schemaOfMember = (member: Member): Schema.Top =>
@@ -57,7 +86,7 @@ const schemaOfMember = (member: Member): Schema.Top =>
 /** Where `start` gives nothing for a child member: its own start, or an empty list of rows. */
 const childStart = (member: Member, state: string, field: string): Option.Option<unknown> =>
   isEachPlace(member)
-    ? Option.some(Keyed.empty(member.list as never))
+    ? Option.some(member.empty)
     : isMachine(member)
       ? Option.some(
           Option.getOrThrowWith(
@@ -110,8 +139,7 @@ export const makeStates = (
         places.push({
           state: name,
           field,
-          machine: isEachPlace(member) ? (member.child as AnyMachine) : member,
-          each: isEachPlace(member),
+          member,
         })
       }
     }
@@ -277,10 +305,11 @@ export const makeStates = (
       Option.some(schemaOfMember(config.states[place.state]![place.field]!).ast),
     )
     const source = `the child "${place.field}" of state ${place.state}`
-    const lifted: Readonly<Record<string, unknown>> = place.each
-      ? eachAt(at, place.machine, Option.some(place.state)).transitions
+    const { member } = place
+    const lifted: Readonly<Record<string, unknown>> = isEachPlace(member)
+      ? member.placeAt(at, Option.some(place.state))
       : Object.fromEntries(
-          Object.entries(place.machine.transitions).map(([tag, transition]) => [
+          Object.entries(member.transitions).map(([tag, transition]) => [
             tag,
             placed(
               // The machine's own Schema, so a lifted write knows the state that holds its place.
@@ -290,7 +319,7 @@ export const makeStates = (
               {
                 at: [place.field],
                 state: Option.some(place.state),
-                machine: place.machine,
+                machine: member,
                 tag,
                 each: false,
               },
@@ -303,7 +332,7 @@ export const makeStates = (
         insideState(
           transition as Transition<unknown, unknown, unknown, unknown>,
           place.state,
-        ) as unknown as AnyTransition<unknown>,
+        ) as AnyTransition<unknown>,
         source,
       )
     }

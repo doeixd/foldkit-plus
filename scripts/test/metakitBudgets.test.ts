@@ -171,7 +171,10 @@ const ceilings: Record<string, number> = {
   // 52,982 on 2026-12-05, plus 2%: the phase readers ask an arm's footprint whether it writes the
   // phase field, so they carry the footprint walk (`footprint`, `keyedPin`, `ops/kind`, the
   // declared key of `ops/arrKeyed`); `Machine.make` no longer does (W12 item 2).
-  './machine': 54000,
+  // 59,852 on 2026-12-05, plus 2%: `Machine.make({ states })` and the placements it lifts
+  // (`machineMakeStates`), `Machine.each` as substitution (`machineEachSubstitute`), and the
+  // phase readers answering for a parent with its children nested (W12 item 44).
+  './machine': 61000,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -249,7 +252,8 @@ const ceilings: Record<string, number> = {
   // 58,707 on 2026-12-05, plus 2%: the walk dispatches through `Machine.dispatch`, and the
   // step is `stepWith` handed evaluation (W12 item 41 b).
   // Effect 4.2: 60,141.
-  './pairs': 62000,
+  // 62,145 on 2026-12-05: the step holds a list written where a keyed list is declared (W12 item 44).
+  './pairs': 62500,
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 30,939.
@@ -413,7 +417,10 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
  */
 // 34,360 on 2026-12-04 (share 10,003; Check and Rule became tagged unions), plus 3%; was 34,452 plus 3%: building the transition in the page now reads its input check and
 // write records from the Schemas (W12 item 41 i); a page handed a built definition skips that.
-const coldStepCeiling = 35_391
+// 35,822 on 2026-12-05, plus a little: a write records where its value holds a keyed list, which
+// the step holds by its key (`writeHolds`, `writeHoldsOf`), so a state entered with an empty list
+// of rows holds it keyed (W12 item 44).
+const coldStepCeiling = 35_850
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -423,7 +430,8 @@ const coldStepCeiling = 35_391
 // page a built definition and takes the building out.
 // 10,308 on 2026-12-05, plus 3%: the step reads a list held as a table through what the value
 // carries (`HeldList` in `pathStore`) and rebuilds one an array is written over (W12 item 42).
-const coldStepShareCeiling = 10_618
+// 11,099 on 2026-12-05: a write records where its value holds a keyed list (W12 item 44).
+const coldStepShareCeiling = 11_150
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -750,11 +758,14 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHolds',
+      'writeHoldsOf',
     ],
     // 102,533 / 366,376 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: a page that builds its definition now also reads
     // the input check and each write's variant record from the Schemas (`checkOf`,
     // `transitionAssemble`), which `stepAlone` leaves out (W12 item 41 i).
-    ceilings: { rolldown: 104_590, esbuild: 373_710 },
+    // 106,062 in Rolldown on 2026-12-05, plus 2%: a write's keyed-list record (W12 item 44).
+    ceilings: { rolldown: 108_200, esbuild: 373_710 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -800,10 +811,13 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHolds',
+      'writeHoldsOf',
     ],
     // 102,624 / 366,620 on 2026-12-05, plus 2%: W12 item 41 (g)'s counter, its definition built
     // in the page (95,425 in Rolldown at its first number, before the step's records).
-    ceilings: { rolldown: 104_680, esbuild: 373_960 },
+    // 104,999 in Rolldown on 2026-12-05, plus 2%: a write's keyed-list record (W12 item 44).
+    ceilings: { rolldown: 107_100, esbuild: 373_960 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -866,6 +880,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHolds',
+      'writeHoldsOf',
     ],
     // 113,076 / 374,931 on 2026-12-05, plus 2%: W12 item 41 (g)'s cart `AddItem` shape, its
     // definition built in the page (105,403 in Rolldown at its first number).
@@ -890,13 +906,15 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
+      'writeHolds',
     ],
     // 25,498 / 33,484 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: the step reads its transition's records (`admits`,
     // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
     // Item 41's measurement of this shape before the records was 86,829 in Rolldown.
     // 26,061 in Rolldown on 2026-12-05: the step is `transitionStep`'s `stepWith`, handed
     // evaluation by `transitionRun` (W12 item 41 b); the ceiling is that plus 2%.
-    ceilings: { rolldown: 26_590, esbuild: 34_160 },
+    // 34,540 in esbuild on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
+    ceilings: { rolldown: 26_590, esbuild: 35_240 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -927,12 +945,14 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
+      'writeHolds',
     ],
     // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
     // (`interpreterLoad`, `transitionRecorded`), the two operators (`ops/eq`, `ops/arith` with
     // `ops/nonFinite`) and the definition itself, at most 1.5 kB of the bytes as JSON (W12 item 41 f).
     // 33,072 / 43,846 later that day, written by `loadables()` where it was written by hand.
-    ceilings: { rolldown: 33_210, esbuild: 44_130 },
+    // 33,543 / 44,420 on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
+    ceilings: { rolldown: 34_220, esbuild: 45_310 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -961,6 +981,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
+      'writeHolds',
     ],
     // 31,515 / 42,298 on 2026-12-05 (Brotli 10,291 / 13,867), plus 2%.
     ceilings: { rolldown: 32_150, esbuild: 43_150 },
@@ -1024,12 +1045,16 @@ const Reset = Transition.make({
 const counter = Machine.make({ state: State, transitions: { Add, Sub, Reset } })
 console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     modules: [
+      'absence',
       'absenceShape',
       'absent',
       'checkOf',
       'flatChecks',
       'intCheck',
       'machineMake',
+      'machineMakeStates',
+      'machinePhaseTypes',
+      'machinePhases',
       'machineStart',
       'machineTypes',
       'nodeKey',
@@ -1038,13 +1063,16 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'nodeText',
       'nodeTree',
       'ops/arith',
+      'ops/bool',
       'ops/core',
+      'ops/eq',
       'ops/eval',
       'ops/foreignCall',
       'ops/format',
       'ops/nonFinite',
       'ops/num',
       'ops/optOps',
+      'ops/rec',
       'path',
       'pathRoot',
       'pathSchema',
@@ -1057,14 +1085,25 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'transitionLift',
       'transitionMake',
       'transitionRecorded',
+      'transitionReplace',
       'transitionRun',
       'transitionShape',
       'transitionStep',
+      'unionDiscriminant',
       'valueCheck',
       'variantWrite',
+      'writeHolds',
+      'writeHoldsOf',
     ],
+    // On 2026-12-05 a page that builds a machine also keeps `Machine.make({ states })`, which
+    // lowers to the phases (`machinePhases`, `transitionReplace`, `unionDiscriminant`): one
+    // constructor for both shapes. A state's row placement is held by its member, so no keyed
+    // list comes with it (W12 item 44).
     // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
-    ceilings: { rolldown: 113_620, esbuild: 379_880 },
+    // 126,420 / 387,973 on 2026-12-05, plus 2%: the states constructor above, which a page that
+    // builds a machine of a given state carries without running; a separate constructor would
+    // cut it, at the price of a second way to make a machine (W12 item 44).
+    ceilings: { rolldown: 128_950, esbuild: 395_740 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1125,6 +1164,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHolds',
+      'writeHoldsOf',
     ],
     // 127,473 / 440,798 on 2026-12-05, plus 2%: `step`'s modules, the keyed list (`keyedList`,
     // over the table `keyedTable` with its own index, where Effect's `HashMap` was; esbuild keeps

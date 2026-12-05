@@ -5,7 +5,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import type * as Expr from './expr.js'
-import type { KeyedArray } from './keyedList.js'
+import { empty as emptyKeyed, type Keyed, type KeyedArray } from './keyedList.js'
 import {
   armOf,
   type InputOf,
@@ -13,7 +13,6 @@ import {
   type Machine,
   type Placement,
   placed,
-  placementOf,
   type SuppliedOf,
   type TransitionEmit,
 } from './machineTypes.js'
@@ -390,40 +389,17 @@ export function each(
         '[metakit] Machine.each: the list declares no key; declare it with Arr.keyed(Row, each => each.id), so a step finds its row by the key.',
       )
     }
-    return { _tag: 'EachPlace', list, child }
+    return {
+      _tag: 'EachPlace',
+      list,
+      child,
+      empty: emptyKeyed(list as Schema.Schema<Keyed<unknown, string>>),
+      placeAt: (at, state) =>
+        eachAt(at as Path.Path<unknown, KeyedArray<unknown, string>>, child, state).transitions,
+    }
   }
   return eachAt(list, child)
 }
-
-/**
- * A child's transition lifted into one state of a parent that declares its
- * states: refused unless the parent is in `state`, which its guard asks
- * first, so the refusal names the state the child lives in (`Transition.explain`
- * gives `state._tag is "Open"` and the tag the parent holds).
- */
-export const insideState = <T extends Transition.Transition<unknown, unknown, unknown, unknown>>(
-  transition: T,
-  state: string,
-): T =>
-  placed(
-    assemble({
-      ...transition,
-      when: wrap(
-        Node.If({
-          cond: Node.Call({
-            op: isOp,
-            args: [
-              Node.Path({ segments: ['state', '_tag'], ast: Option.none() }),
-              Node.Lit({ value: state }),
-            ],
-          }),
-          then: transition.when.node,
-          otherwise: Node.Lit({ value: false }),
-        }),
-      ),
-    }),
-    Option.getOrThrow(placementOf(transition)),
-  ) as unknown as T
 
 /** `each` at the path `list`, which the parent's `state` holds (none: every state). */
 export const eachAt = <

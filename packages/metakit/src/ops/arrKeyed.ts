@@ -258,8 +258,13 @@ export const keyed = <S extends Schema.Top, K extends ScalarKeyOf<S['Type']>>(
     },
     {
       representation: { id: KEYED_ANNOTATION_KEY, payload: { field: key } },
-      // What a reader of a path to the list reads: `pathSchema.ts`.
-      [KEYED_ANNOTATION_KEY]: { field: key, list: list.ast },
+      // What a reader of a path to the list reads (`pathSchema.ts`), and how a step holds rows
+      // written there by their key (`writeHoldsOf.ts`), so a step loads this module only through it.
+      [KEYED_ANNOTATION_KEY]: {
+        field: key,
+        list: list.ast,
+        rows: (rows: ReadonlyArray<unknown>) => keyedFromRows(key, rows),
+      },
       expected: `a keyed list by "${key}"`,
       toEquivalence:
         ([value]) =>

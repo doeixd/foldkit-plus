@@ -4,13 +4,13 @@
  * callbacks are handed, and what a transition between them is built from.
  * `machineMakeStates.ts` builds them.
  */
-import type { Schema } from 'effect'
+import type { Option, Schema } from 'effect'
 import type { EachLifted } from './machineEach.js'
 import type { Lifted } from './machineMake.js'
 import type { Phase, PhaseTransition } from './machinePhaseTypes.js'
 import type { Machine } from './machineTypes.js'
 import type { ExprInput } from './ops/core.js'
-import type { PathAccessor, Read } from './path.js'
+import type { Path, PathAccessor, Read } from './path.js'
 import type { NoSupplied, TransitionEnv } from './transitionShape.js'
 
 /** A machine placed over each row of a keyed list, as a member of a state: `Machine.each(Lines, Line)`. */
@@ -30,6 +30,16 @@ export interface AnyEachPlace {
   readonly _tag: 'EachPlace'
   readonly list: Schema.Top
   readonly child: object
+  /** The list of no rows, where the state holding it is entered. */
+  readonly empty: unknown
+  /**
+   * The child's transitions placed over the rows at `at`, held by the
+   * member, so a machine that holds no list loads no row placement.
+   */
+  readonly placeAt: (
+    at: Path<unknown, never>,
+    state: Option.Option<string>,
+  ) => Readonly<Record<string, unknown>>
 }
 
 /** A machine as a member of a state, which the parent reads as a value of its state. */
