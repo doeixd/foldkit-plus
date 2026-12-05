@@ -2,7 +2,7 @@
  * A guard over another row held to its writer's store, each refusal path
  * broken in turn: `pnpm mutate packages/guard/test/overOthers.mutations.ts`.
  */
-const server = '../src/server.ts'
+const server = '../src/serverMembers.ts'
 const tests = ['packages/guard/test/overOthers.test.ts']
 const edit = (name: string, find: string, replace: string, file = server) => ({
   name,

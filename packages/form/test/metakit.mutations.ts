@@ -5,7 +5,7 @@
  */
 const unit = 'packages/form/test/metakit.test.ts'
 const browser = 'packages/form/test/metakit.browser.test.ts'
-const file = '../src/metakit.ts'
+const file = '../src/metakitMembers.ts'
 const edit = (
   name: string,
   find: string,

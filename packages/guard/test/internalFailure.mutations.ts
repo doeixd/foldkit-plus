@@ -3,8 +3,8 @@
  * rule broken in turn: this side's words told, and a rule's own explanation
  * withheld. `pnpm mutate packages/guard/test/internalFailure.mutations.ts`.
  */
-const drizzle = '../src/drizzle.ts'
-const server = '../src/server.ts'
+const drizzle = '../src/drizzleMembers.ts'
+const server = '../src/serverMembers.ts'
 const canary = 'packages/guard/test/internalFailure.test.ts'
 
 export default [

@@ -6,7 +6,7 @@
  */
 const drizzle = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const tests = [
   'packages/remote-drizzle/test/addRevision.test.ts',
   'packages/remote-server/test/memoryWriter.test.ts',

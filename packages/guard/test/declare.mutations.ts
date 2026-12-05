@@ -3,7 +3,7 @@
  * `pnpm mutate packages/guard/test/declare.mutations.ts`.
  */
 const file = '../src/declare.ts'
-const policy = '../src/policy.ts'
+const policy = '../src/policyMembers.ts'
 const tests = ['packages/guard/test/declare.test.ts']
 
 export default [

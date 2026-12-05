@@ -10,8 +10,8 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
   tests,
 })
 const attach = '../src/attach.ts'
-const server = '../src/server.ts'
-const sync = '../src/sync.ts'
+const server = '../src/serverMembers.ts'
+const sync = '../src/syncMembers.ts'
 const reaches = 'Query.dependencies(guard.query).reaches.length > 0'
 const leaving = (kept: string) => `Query.dependencies(guard.query).reaches.some(reach => ${kept})`
 

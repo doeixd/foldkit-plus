@@ -12,7 +12,7 @@ const remoteTests = [
 ]
 const writerFile = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const edit = (name: string, file: string, find: string, replace: string, tests: Array<string>) => ({
   name,
   edits: [{ file, find, replace }],

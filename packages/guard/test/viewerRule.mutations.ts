@@ -18,7 +18,7 @@ export default [
   ),
   edit(
     'the viewer is not the principal’s key',
-    '../src/policy.ts',
+    '../src/policyMembers.ts',
     'Option.map(user, each => ({ entity: entity.name, id: key(each) })),',
     "Option.map(user, () => ({ entity: entity.name, id: 'nobody' })),",
   ),
@@ -42,7 +42,7 @@ export default [
   ),
   edit(
     'a Read rule is compiled with no context',
-    '../src/drizzle.ts',
+    '../src/drizzleMembers.ts',
     '                context,\n                visibleOf: () => Option.none(),\n',
     '                visibleOf: () => Option.none(),\n',
   ),

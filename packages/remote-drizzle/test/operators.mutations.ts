@@ -295,7 +295,7 @@ export default [
     name: 'GuardDrizzle.visible checks its Read rules by the kernel alone',
     edits: [
       {
-        file: '../../guard/src/drizzle.ts',
+        file: '../../guard/src/drizzleMembers.ts',
         find: 'const sqlOperators = options.operators ?? DrizzleOperators.kernel',
         replace: 'const sqlOperators = DrizzleOperators.kernel',
       },

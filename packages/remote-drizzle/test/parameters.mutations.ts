@@ -83,7 +83,7 @@ export default [
     name: 'a Read rule compiles by the binding, not the table it was checked against',
     edits: [
       {
-        file: '../../guard/src/drizzle.ts',
+        file: '../../guard/src/drizzleMembers.ts',
         find: '                operators: { memory: policy.operators, sql: sqlOperators },\n',
         replace: '',
       },

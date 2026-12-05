@@ -2,7 +2,7 @@
  * What a guarded server reports instead of saying, each report broken in turn:
  * `pnpm mutate packages/guard/test/diagnostics.mutations.ts`.
  */
-const server = '../src/server.ts'
+const server = '../src/serverMembers.ts'
 const diagnostics = '../src/diagnostics.ts'
 const compute = ['packages/guard/test/compute.test.ts']
 const pinned = ['packages/guard/test/pinned.test.ts']

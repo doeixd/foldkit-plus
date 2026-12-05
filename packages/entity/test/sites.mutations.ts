@@ -3,9 +3,9 @@
  * table it was given: `pnpm mutate packages/entity/test/sites.mutations.ts`
  * checks that a test fails for every one (expr-operations-DESIGN §5.5).
  */
-const guard = '../../guard/src/policy.ts'
+const guard = '../../guard/src/policyMembers.ts'
 const condition = '../../guard/src/condition.ts'
-const guardServer = '../../guard/src/server.ts'
+const guardServer = '../../guard/src/serverMembers.ts'
 const server = '../../remote-server/src/index.ts'
 const remote = '../../remote/src/index.ts'
 const form = '../../form/src/form.ts'

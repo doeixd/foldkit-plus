@@ -9,7 +9,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
   tests,
 })
 const drizzle = '../../remote-drizzle/src/index.ts'
-const server = '../src/server.ts'
+const server = '../src/serverMembers.ts'
 const condition = '../src/condition.ts'
 
 export default [
