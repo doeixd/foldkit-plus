@@ -329,7 +329,9 @@ const ceilings: Record<string, number> = {
   // 14,965 bytes measured on 2026-11-29.
   // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
   // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
-  './relation': 17300,
+  // 17,303 on 2026-12-05 (CI, at 7a2ff4217), plus 3%: `absenceOf` reports a type's present
+  // members (W12 item 27) and a path's keyed list carries its length checks (item 30).
+  './relation': 17900,
   // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
   './node': 8300,
   './verdict': 3800,
