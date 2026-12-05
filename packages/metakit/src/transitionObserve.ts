@@ -6,6 +6,7 @@
  * never reads the way of a write, so it must not load them.
  */
 import { Option, Result } from 'effect'
+import { isRefusal } from './nodeOps.js'
 import type * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
@@ -19,16 +20,31 @@ import {
 } from './transition.js'
 import { Way, wayOf } from './transitionWay.js'
 
-/** An observed change under a state path. A keyed field names the domain key, not a list index. */
+/**
+ * An observed change under a state path, with the value the place now holds
+ * as the step computed it; reading it evaluates nothing. A keyed field names
+ * the domain key, not a list index.
+ *
+ * - `path`: the subtree written.
+ * - `membership`: the whole list as it now stands, by reference, so the order
+ *   a change gave it is kept.
+ * - `keyed-field`: the field's value in the row at the key, or `undefined`
+ *   where the row no longer holds the field.
+ */
 export type ObservedWrite =
-  | { readonly kind: 'path'; readonly path: ReadonlyArray<string> }
-  | { readonly kind: 'membership'; readonly path: ReadonlyArray<string> }
+  | { readonly kind: 'path'; readonly path: ReadonlyArray<string>; readonly value: unknown }
+  | { readonly kind: 'membership'; readonly path: ReadonlyArray<string>; readonly value: unknown }
   | {
       readonly kind: 'keyed-field'
       readonly path: ReadonlyArray<string>
       readonly key: { readonly field: string; readonly value: string | number | boolean }
       readonly field: string
+      readonly value: unknown
     }
+
+/** What `state` holds at `path`, as stored (an `Option` stays one). */
+const stored = (path: ReadonlyArray<string>, state: unknown): unknown =>
+  Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(path), state))
 
 const readMember = (row: object, key: string): unknown =>
   Object.hasOwn(row, key) ? Path.readable((row as Record<string, unknown>)[key]) : undefined
@@ -49,7 +65,7 @@ const observePatch = <State>(
   const list = Path.make<State, unknown>(path)
   const previous = Path.readable(Option.getOrUndefined(Path.get(list, before)))
   const next = Path.readable(Option.getOrUndefined(Path.get(list, after)))
-  const whole = [{ kind: 'path', path }] as const
+  const whole: ReadonlyArray<ObservedWrite> = [{ kind: 'path', path, value: stored(path, after) }]
   const keys = new Set<string | number | boolean>()
   const changes: Array<ObservedWrite> = []
   /** The writes of `prior` replaced by `updated`, or false where they are not one row's fields. */
@@ -75,7 +91,15 @@ const observePatch = <State>(
         Object.hasOwn(prior, field) !== Object.hasOwn(updated, field) ||
         !Object.is(readMember(prior, field), readMember(updated, field))
       ) {
-        changes.push({ kind: 'keyed-field', path, key: { field: key, value }, field })
+        changes.push({
+          kind: 'keyed-field',
+          path,
+          key: { field: key, value },
+          field,
+          value: Object.hasOwn(updated, field)
+            ? (updated as Record<string, unknown>)[field]
+            : undefined,
+        })
       }
     }
     return true
@@ -104,8 +128,12 @@ const observeWrite = <State>(
   after: State,
   valueOf: (node: Node.Node) => unknown,
 ): ReadonlyArray<ObservedWrite> => {
-  const subtree = (): ReadonlyArray<ObservedWrite> => [{ kind: 'path', path }]
-  const membership = (): ReadonlyArray<ObservedWrite> => [{ kind: 'membership', path }]
+  const subtree = (): ReadonlyArray<ObservedWrite> => [
+    { kind: 'path', path, value: stored(path, after) },
+  ]
+  const membership = (): ReadonlyArray<ObservedWrite> => [
+    { kind: 'membership', path, value: stored(path, after) },
+  ]
   return Way.$match(way, {
     set: subtree,
     add: subtree,
@@ -147,3 +175,53 @@ export const stepObserved = <State, Input, Emit, Supplied>(
     result => ({ ...result, writes }),
   )
 }
+
+const withField = (row: unknown, field: string, value: unknown): unknown => {
+  const { [field]: _, ...rest } = row as Record<string, unknown>
+  return value === undefined ? rest : { ...rest, [field]: value }
+}
+
+const replayKeyedField = (
+  list: unknown,
+  write: Extract<ObservedWrite, { readonly kind: 'keyed-field' }>,
+): unknown => {
+  const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
+  if (isHeldList(list)) {
+    const key = list.keyOf(write.key.value)
+    const row = Option.flatMap(key, each => list.get(each))
+    if (Option.isNone(key) || Option.isNone(row))
+      throw new Error(`[metakit] applyObserved: no row of ${where}`)
+    const next = list.replace(key.value, withField(row.value, write.field, write.value))
+    if (isRefusal(next)) throw new Error(`[metakit] applyObserved: ${where} refused`)
+    return next
+  }
+  if (!Array.isArray(list)) throw new Error(`[metakit] applyObserved: ${where} is not a list`)
+  const at = list.findIndex(
+    row =>
+      typeof row === 'object' &&
+      row !== null &&
+      readMember(row, write.key.field) === write.key.value,
+  )
+  if (at < 0) throw new Error(`[metakit] applyObserved: no row of ${where}`)
+  return list.map((row, index) => (index === at ? withField(row, write.field, write.value) : row))
+}
+
+/**
+ * `state` with each of `writes` applied in order: the writes of
+ * `Machine.stepObserved` replayed on the state before the step give the state
+ * after it, with no transition run. A keyed field reads only its own row. A
+ * write that names a row or a place `state` lacks throws: the writes were
+ * not made on this state.
+ */
+export const applyObserved = <State>(state: State, writes: ReadonlyArray<ObservedWrite>): State =>
+  writes.reduce<State>(
+    (current, write) =>
+      write.kind === 'keyed-field'
+        ? Path.set(
+            Path.make<unknown, unknown>(write.path),
+            current,
+            replayKeyedField(stored(write.path, current), write),
+          )
+        : Path.set(Path.make<unknown, unknown>(write.path), current, write.value),
+    state,
+  )

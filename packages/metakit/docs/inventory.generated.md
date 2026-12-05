@@ -841,6 +841,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Lifted` | interface |
 | `Machine` | interface |
 | `Member` | type |
+| `MessageCase` | type |
 | `MessageOf` | type |
 | `MessageServicesOf` | type |
 | `Messages` | type |
@@ -860,6 +861,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Phases` | interface |
 | `Placement` | interface |
 | `Reachability` | interface |
+| `Records` | type |
 | `SharedTags` | type |
 | `StateEntry` | type |
 | `StateFields` | type |
@@ -874,6 +876,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SuppliedOf` | type |
 | `Taken` | const, type |
 | `affordances` | const |
+| `applyObserved` | const |
 | `attach` | const |
 | `compose` | const |
 | `diagram` | const |
@@ -887,6 +890,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `phaseTable` | const |
 | `phases` | const |
 | `reachability` | const |
+| `records` | const |
 | `startsOf` | const |
 | `states` | const |
 | `stepObserved` | const |

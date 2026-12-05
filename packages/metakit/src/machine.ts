@@ -25,7 +25,13 @@ export {
   type SharedTags,
 } from './machineMake.js'
 export { dispatch, update } from './machineRun.js'
-export { messages, type Messages, type MessageServicesOf } from './machineMessages.js'
+export {
+  messages,
+  type MessageCase,
+  type Messages,
+  type MessageServicesOf,
+} from './machineMessages.js'
+export { records, type Records } from './machineRecords.js'
 export { startsOf } from './machineStart.js'
 export { each, type EachLifted } from './machineEach.js'
 export { states } from './machineMakeStates.js'
@@ -83,4 +89,4 @@ export type {
   Placement,
   SuppliedOf,
 } from './machineTypes.js'
-export { stepObserved, type ObservedWrite } from './transitionObserve.js'
+export { applyObserved, stepObserved, type ObservedWrite } from './transitionObserve.js'

@@ -182,6 +182,7 @@ export const roles = {
   'machineMakeStateTypes.ts': 'value',
   'machineMakeStates.ts': 'value',
   'machineMessages.ts': 'reader',
+  'machineRecords.ts': 'reader',
   'machineRun.ts': 'reader',
   'machinePhaseGraph.ts': 'reader',
   'machinePhaseTypes.ts': 'value',

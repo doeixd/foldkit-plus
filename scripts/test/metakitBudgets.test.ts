@@ -174,7 +174,9 @@ const ceilings: Record<string, number> = {
   // 59,852 on 2026-12-05, plus 2%: `Machine.make({ states })` and the placements it lifts
   // (`machineMakeStates`), `Machine.each` as substitution (`machineEachSubstitute`), and the
   // phase readers answering for a parent with its children nested (W12 item 44).
-  './machine': 61000,
+  // 61,278 on 2026-12-05, plus 0.5%: `Machine.applyObserved` and `Machine.records`, which only a page
+  // that names them loads (W12 items 46 and 53).
+  './machine': 61600,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).

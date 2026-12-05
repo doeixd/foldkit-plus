@@ -68,7 +68,9 @@ describe.each([
     expect(verdicts(Key)).toEqual({
       commutes: [...names, 'itself'].map((name, index) => [name, commutes[index]]),
       idempotent: true,
-      observed: [{ kind: 'membership', path: ['items'] }],
+      observed: [
+        { kind: 'membership', path: ['items'], value: [{ id: 'b', title: 'y', done: true }] },
+      ],
     })
   })
 })

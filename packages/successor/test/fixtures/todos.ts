@@ -132,7 +132,7 @@ export const toggle = (
     const remaining = freshCount(candidate)
     return {
       state: Path.set(model.remaining, candidate, remaining),
-      writes: [{ kind: 'path', path: remainingPath }],
+      writes: [{ kind: 'path', path: remainingPath, value: remaining }],
     }
   }
   return rows.step({

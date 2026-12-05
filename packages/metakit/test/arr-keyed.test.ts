@@ -357,7 +357,13 @@ describe('Transition keyed writes with Arr.keyed', () => {
       Machine.stepObserved(transitions().bump, initial, { sku: 'B' }),
     )
     expect(observed.writes).toEqual([
-      { kind: 'keyed-field', path: ['items'], key: { field: 'sku', value: 'B' }, field: 'qty' },
+      {
+        kind: 'keyed-field',
+        path: ['items'],
+        key: { field: 'sku', value: 'B' },
+        field: 'qty',
+        value: 3,
+      },
     ])
     expect(Keyed.toArray(observed.state.items)[1]!.qty).toBe(3)
   })

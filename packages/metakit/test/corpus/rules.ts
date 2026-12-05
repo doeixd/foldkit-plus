@@ -20,7 +20,7 @@ import { shapes } from '../support/shapes.js'
 import { Fixture } from '../support/generate.js'
 
 // The slice of the adapter plan, section 7.
-const State = Schema.Struct({
+export const State = Schema.Struct({
   count: Schema.Int,
   limit: Schema.Int,
   status: Schema.Literals(['open', 'frozen']),
@@ -32,8 +32,8 @@ const Message = Schema.Union([
   Schema.TaggedStruct('SetCount', { count: Schema.Int }),
   Schema.TaggedStruct('Add', { delta: Schema.Int }),
 ])
-const Input = Schema.Struct({ msg: Message })
-const Empty = Schema.Struct({})
+export const Input = Schema.Struct({ msg: Message })
+export const Empty = Schema.Struct({})
 export type CounterState = typeof State.Type
 export type CounterMessage = typeof Message.Type
 type Paths = Transition.TransitionPaths<CounterState, typeof Input.Type, Transition.NoSupplied>
@@ -90,7 +90,7 @@ export const Freeze = Transition.make({
  * A step whose guard reads no arithmetic, so a sum past the safe range refuses
  * its `add` write and its emit, not its guard.
  */
-const BumpInput = Schema.Struct({ by: Schema.Int })
+export const BumpInput = Schema.Struct({ by: Schema.Int })
 export const Bump = Transition.make({
   state: State,
   input: BumpInput,
@@ -104,7 +104,7 @@ export const Bump = Transition.make({
  * which refuses on another variant, and a field of a record that may be null,
  * which refuses where it is. A bundle states what each requires of a slot.
  */
-const Doc = Schema.Struct({
+export const Doc = Schema.Struct({
   phase: Schema.Union([
     Schema.TaggedStruct('Closed', {}),
     Schema.TaggedStruct('Editing', { draft: Schema.String }),

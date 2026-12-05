@@ -48,6 +48,7 @@ it('observes only the changed field of a keyed row after reordering and lifting'
         path: ['todos', 'rows'],
         key: { field: 'id', value: 'one' },
         field: 'title',
+        value: 'New',
       },
     ])
     expect(result.state.todos.rows.find(row => row.id === 'two')).toBe(fixture.rows[1])
@@ -63,7 +64,13 @@ it('distinguishes list membership from a write with conservative scope', () => {
   const added = Result.getOrThrow(
     Machine.stepObserved(Add, fixture, { id: 'three', title: 'Third', done: false }),
   )
-  expect(added.writes).toEqual([{ kind: 'membership', path: ['rows'] }])
+  expect(added.writes).toEqual([
+    {
+      kind: 'membership',
+      path: ['rows'],
+      value: [...fixture.rows, { id: 'three', title: 'Third', done: false }],
+    },
+  ])
   const duplicate = Result.getOrThrow(Machine.stepObserved(Add, fixture, fixture.rows[0]!))
   expect(duplicate.writes).toEqual([])
 
@@ -80,8 +87,8 @@ it('distinguishes list membership from a write with conservative scope', () => {
     },
   })
   expect(Result.getOrThrow(Machine.stepObserved(Clear, fixture, {})).writes).toEqual([
-    { kind: 'path', path: ['rows'] },
-    { kind: 'path', path: ['remaining'] },
+    { kind: 'path', path: ['rows'], value: [] },
+    { kind: 'path', path: ['remaining'], value: 0 },
   ])
   expect(calls).toBe(1)
 })
