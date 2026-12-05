@@ -338,7 +338,7 @@ describe('the memory writer and the SQLite writer', () => {
     ])
     const published = {
       _tag: 'Success',
-      value: { entities: [{ entity: 'Stock', id: 's2', values: { status: 'published' } }] },
+      success: { entities: [{ entity: 'Stock', id: 's2', values: { status: 'published' } }] },
     }
     expect(retried).toMatchObject([published, published])
     expect(invalid).toMatchObject([
