@@ -32,15 +32,13 @@ import {
   type HeldPageState,
   type KeptField,
 } from './keep.js'
-import { listen, listening, type DecodedBinding } from './listen.js'
+import { listening, type DecodedBinding } from './listen.js'
 import {
   BINDING_ATTRIBUTE,
   FALLBACK_DEPTH_FIELD,
   FALLBACK_FIELD,
   KEEP_ATTRIBUTE,
   SLOT_ATTRIBUTE,
-  builder,
-  view,
 } from './resumable.js'
 import {
   FOLDKIT_APP_ATTRIBUTE,
@@ -50,17 +48,12 @@ import {
   HEAD_MARKER,
   STYLES_MARKER,
   arrival,
-  bindings,
   bindingsAndEvents,
   lazyFor,
   metaEntry,
-  plan,
   resume,
   routeOf,
-  serving,
   startingFrom,
-  staticRegion,
-  unbound,
   type Loadable,
   type ResumableConfig,
   type ResumePlan,
@@ -651,11 +644,13 @@ const deferBoot = (
   }
 }
 
-/** The resumable track: bindings the server's markup names, so a page can answer before it boots. */
-export const Resume = { builder, view, bindings, listen }
+// The resumable track: bindings the server's markup names, so a page can answer
+// before it boots. A namespace, not an object, so a page keeps only the members it
+// reads (rule 29).
+export * as Resume from './resumeMembers.js'
 
-/** The browser's part of `SSR`: the same functions, without the server's. */
-export const SSR = { plan, resume, hydrate, static: staticRegion, unbound, serving }
+// The browser's part of `SSR`: the same functions, without the server's.
+export * as SSR from './clientSsrMembers.js'
 
 export { builder as resumeBuilder } from './resumable.js'
 export {

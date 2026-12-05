@@ -4,7 +4,7 @@
  * each.
  */
 const client = '../src/client.ts'
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const styles = ['packages/ssr/test/styles.test.ts']
 
 export default [

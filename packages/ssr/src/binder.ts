@@ -680,8 +680,5 @@ export const start = <Model, Tag extends string = string, Keys extends string = 
   }
 }
 
-export const Binder = {
-  start,
-  canAnswerLocally,
-  applyAnchors,
-}
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Binder from './binderMembers.js'
