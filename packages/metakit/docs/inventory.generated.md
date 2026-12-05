@@ -16,6 +16,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/artifact` | boundary | the wire: the portable codec |
 | `@doeixd/metakit/bool` | formation rule | apply: boolean operators |
 | `@doeixd/metakit/build` | formation rule | the unchecked call, the fold node and the reference readers |
+| `@doeixd/metakit/compile` | boundary | a reader: a definition lowered to plain code |
 | `@doeixd/metakit/conformance` | boundary | readers compared with the reference |
 | `@doeixd/metakit/domain` | derived abstraction | domain Schemas and their operators, built from the kernel |
 | `@doeixd/metakit/drizzle` | boundary | a reader: Drizzle columns and checks |
@@ -33,6 +34,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/language` | derived abstraction | vocabularies of operations, composed and restricted |
 | `@doeixd/metakit/language/sql` | boundary | a reader: SQL for a language |
 | `@doeixd/metakit/loadables` | boundary | the definitions this build wrote, by hash |
+| `@doeixd/metakit/lowered` | boundary | what a lowered step calls on a page |
 | `@doeixd/metakit/machine` | domain contract | machine |
 | `@doeixd/metakit/node` | formation rule | the node kinds and their keys |
 | `@doeixd/metakit/null` | formation rule | apply: null tests and defaults |
@@ -353,6 +355,24 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `toNode` | const | formation rule: the judgement |
 | `wrap` | const | formation rule: the judgement |
 
+## `@doeixd/metakit/compile`
+
+| Export | Kind |
+| --- | --- |
+| `Answer` | type |
+| `Evaluation` | type |
+| `MachineStep` | type |
+| `Outcome` | type |
+| `Refusal` | type |
+| `Step` | type |
+| `Unlowerable` | class |
+| `Why` | type |
+| `expr` | const |
+| `isCompiled` | const |
+| `machine` | const |
+| `source` | const |
+| `transition` | const |
+
 ## `@doeixd/metakit/conformance`
 
 | Export | Kind |
@@ -603,6 +623,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `segmentsOf` | const |
 | `unknownEdge` | const |
 | `writePaths` | const |
+| `writes` | const |
 | `writesOverlapReads` | const |
 
 ## `@doeixd/metakit/graph/match`
@@ -714,6 +735,79 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `trusted` | const |
+
+## `@doeixd/metakit/lowered`
+
+| Export | Kind |
+| --- | --- |
+| `ABSENT` | const |
+| `Answer` | type |
+| `Blocked` | class |
+| `Outcome` | type |
+| `Refusal` | class |
+| `Why` | type |
+| `add` | const |
+| `among` | const |
+| `and` | const |
+| `answerRefused` | const |
+| `any` | const |
+| `append` | const |
+| `appendKeyed` | const |
+| `at` | const |
+| `blocked` | const |
+| `branch` | const |
+| `concat` | const |
+| `contains` | const |
+| `count` | const |
+| `endsWith` | const |
+| `equals` | const |
+| `every` | const |
+| `field` | const |
+| `find` | const |
+| `gt` | const |
+| `gte` | const |
+| `guardRefused` | const |
+| `holdsNul` | const |
+| `ill` | const |
+| `is` | const |
+| `isIn` | const |
+| `isNull` | const |
+| `keep` | const |
+| `keepsTag` | const |
+| `keyOf` | const |
+| `len` | const |
+| `lowerAscii` | const |
+| `lt` | const |
+| `lte` | const |
+| `mul` | const |
+| `neg` | const |
+| `not` | const |
+| `or` | const |
+| `patch` | const |
+| `pin` | const |
+| `pinned` | const |
+| `put` | const |
+| `read` | const |
+| `rebuild` | const |
+| `record` | const |
+| `refused` | const |
+| `remove` | const |
+| `replace` | const |
+| `rows` | const |
+| `startsWith` | const |
+| `stepped` | const |
+| `sub` | const |
+| `subject` | const |
+| `textGt` | const |
+| `textGte` | const |
+| `textLt` | const |
+| `textLte` | const |
+| `trim` | const |
+| `unguarded` | const |
+| `unknownMessage` | const |
+| `unmatched` | const |
+| `upperAscii` | const |
+| `variant` | const |
 
 ## `@doeixd/metakit/machine`
 

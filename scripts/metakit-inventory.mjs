@@ -76,6 +76,8 @@ const entryClasses = {
   '@doeixd/metakit/tooling': [boundary, 'the semantic index of definitions'],
   '@doeixd/metakit/node': [formation, 'the node kinds and their keys'],
   '@doeixd/metakit/vite': [boundary, 'the build step that writes definitions for a page'],
+  '@doeixd/metakit/compile': [boundary, 'a reader: a definition lowered to plain code'],
+  '@doeixd/metakit/lowered': [boundary, 'what a lowered step calls on a page'],
   '@doeixd/metakit/verdict': [formation, 'the judgement: what a reader may say of a term'],
   '@doeixd/metakit/path': [formation, 'refer: typed paths into a Schema'],
   '@doeixd/metakit/expr': [formation, 'the expression constructors: literal, reference, apply'],
