@@ -104,8 +104,8 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'if (existingSlot !== undefined && existingSlot !== op) {',
-        replace: 'if (false && existingSlot !== undefined && existingSlot !== op) {',
+        find: 'if (existingSlot !== undefined && !sameOperation(existingSlot, op)) {',
+        replace: 'if (false && existingSlot !== undefined && !sameOperation(existingSlot, op)) {',
       },
     ],
     tests,

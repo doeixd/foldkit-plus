@@ -47,7 +47,13 @@ export default [
   },
   {
     name: "the key ignores a lowering's identity",
-    edits: [{ file, find: '    pairs.push([op, Option.some(identity)])', replace: '' }],
+    edits: [
+      {
+        file,
+        find: "    pairs.push([namedBy(op, 'loweringIdentities'), Option.some(identity)])",
+        replace: '',
+      },
+    ],
     tests,
   },
   {

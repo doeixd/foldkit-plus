@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/operationDefine.ts',
-        find: 'const version = (spec.version ?? 1) as V',
-        replace: 'const version = (spec.version ?? 2) as V',
+        find: 'const version = given ?? 1',
+        replace: 'const version = given ?? 2',
       },
     ],
     tests,
@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: '../src/operationDefine.ts',
-        find: 'const version = (spec.version ?? 1) as V',
-        replace: 'const version = 1 as V',
+        find: 'const version = checkHead(id, spec.version) as V',
+        replace: 'const version = checkHead(id, undefined) as V',
       },
     ],
     tests,
