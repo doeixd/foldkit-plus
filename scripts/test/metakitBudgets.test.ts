@@ -451,7 +451,9 @@ const loadableAdd = {
   accepts: {
     input: {
       _tag: 'Struct',
-      fields: [{ name: 'by', check: { _tag: 'Number', rules: [{ _tag: 'Int' }] }, optional: false }],
+      fields: [
+        { name: 'by', check: { _tag: 'Number', rules: [{ _tag: 'Int' }] }, optional: false },
+      ],
     },
     supplied: { _tag: 'Struct', fields: [] },
   },
