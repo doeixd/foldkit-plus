@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Eq, Expr, Num, Str, Transition } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Num, Ord, Str, Transition } from '../src/index.js'
 import * as Compile from '../src/compile.js'
 import * as Keyed from '../src/keyed.js'
 import * as Machine from '../src/machine.js'
@@ -25,7 +25,7 @@ import {
   ReopenAndBump,
   UpdateCounter,
 } from './corpus/rules.js'
-import { cart, HandCart, LineMachine, Lines } from './support/eachRows.js'
+import { cart, HandCart, Line, LineMachine, Lines } from './support/eachRows.js'
 
 const folder = join(import.meta.dirname, `.lowered-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -117,6 +117,10 @@ const lineInput = (random: Random) =>
     id: sometimes(random, () => `id${Math.floor(random() * 6)}`),
     name: sometimes(random, () => pick(random, ['', 'a'])),
     note: sometimes(random, () => pick(random, ['', 'n'])),
+    // Now and then two rows of one key, which a keyed list refuses.
+    lines: (rows => (random() < 0.3 && rows.length > 0 ? [...rows, rows[0]!] : rows))(
+      rowsOf(random),
+    ),
   }))
 
 type Outcome = Compile.Outcome<unknown, unknown>
@@ -228,10 +232,37 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
     input: Schema.Struct({ id: Schema.String }),
     apply: ({ state, input }) => [Transition.remove(state.lines, input.id)],
   })
+  // An append of a key a row holds is refused (`duplicate-key`), where an insert keeps the list.
+  const AppendLine = Transition.make({
+    state: KeyedCart,
+    input: Schema.Struct({ id: Schema.String }),
+    apply: ({ state, input }) => [
+      Transition.append(state.lines, {
+        id: input.id,
+        name: '',
+        qty: 0,
+        stock: 3,
+        tags: [],
+        meta: { note: '' },
+      }),
+    ],
+  })
+  // A whole list written over the keyed one is held by its key: two rows of one key refuse.
+  const SetLines = Transition.make({
+    state: KeyedCart,
+    input: Schema.Struct({ lines: Schema.Array(Line) }),
+    apply: ({ state, input }) => [Transition.set(state.lines, input.lines)],
+  })
   const placed = Machine.each(cart.lines, LineMachine).transitions
   const Placed = Machine.make({
     state: KeyedCart,
-    transitions: { ...placed, Insert: InsertLine, Remove: RemoveLine },
+    transitions: {
+      ...placed,
+      Insert: InsertLine,
+      Remove: RemoveLine,
+      Append: AppendLine,
+      Set: SetLines,
+    },
   })
 
   const message = (random: Random, tags: ReadonlyArray<string>) => ({
@@ -244,7 +275,7 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
     [
       'the row machine placed by Machine.each, with inserts and removals',
       Placed,
-      ['Add', 'Rename', 'Note', 'Insert', 'Remove', 'Missing'],
+      ['Add', 'Rename', 'Note', 'Insert', 'Remove', 'Append', 'Set', 'Missing'],
     ],
   ] as const)('%s, keyed by its declaration', async (_, definition, tags) => {
     const compiled = Compile.machine(definition as typeof Placed)
@@ -297,6 +328,16 @@ describe('a lowered expression agrees with evaluation', () => {
           ),
       ),
     ],
+    [
+      // A row that refuses (NaN has no order) is passed over once another row passes.
+      'any and every over a list',
+      Expr.in({ state: Schema.Struct({ list: Schema.Array(Schema.Number) }) }, ({ state }) =>
+        Bool.and(
+          Arr.any(state.list, each => Ord.lt(each, 3)),
+          Arr.every(state.list, each => Ord.gt(each, 0)),
+        ),
+      ),
+    ],
   ] as const)('%s', async (_, expression) => {
     const compiled = Compile.expr(expression as never)
     const lowered = await printed(compiled)
@@ -308,6 +349,9 @@ describe('a lowered expression agrees with evaluation', () => {
             ...counterState(random),
             a: sometimes(random, () => pick(random, ['Ab', 'a', '😀', 'b'])),
             b: sometimes(random, () => pick(random, [null, 'a', 'B'])),
+            list: sometimes(random, () =>
+              pick(random, [[1, Number.NaN], [Number.NaN, 1], [Number.NaN, 5], [5], [], [-1, 2]]),
+            ),
           },
         }
         expect((lowered as typeof compiled)(env as never), `seed ${seed} step ${n}`).toEqual(

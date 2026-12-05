@@ -40,6 +40,10 @@ const entries = [
     entry: './vite',
     excludes: [/^(?!(?:vite\.ts|loadableWrite\.ts|effect|vite|node:fs\/promises|node:path)$)/],
   },
+  // Lowering runs where the build runs: no SQL, solver or law checks.
+  { entry: './compile', excludes: [...inMemory, lawChecks, checker] },
+  // What a lowered step calls on a page: its own modules and nothing else, not even Effect.
+  { entry: './lowered', excludes: [/^(?!lowered\w*\.ts$)/] },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
     entry: './graph/match',
@@ -82,12 +86,10 @@ const entries = [
   { entry: './path', excludes: [...inMemory, ...beyondBase] },
   { entry: './expr', excludes: [...inMemory, ...beyondTerms, /^transition\w*\.ts$/] },
   { entry: './transition', excludes: [...inMemory, ...beyondTerms] },
-  ...['bool', 'eq', 'null', 'opt', 'ord', 'num', 'time', 'str', 'arr', 'for', 'rec', 'sets'].map(
-    name => ({
-      entry: `./${name}`,
-      excludes: [...inMemory, ...beyondTerms, readers, /^(?:expr\w*|transition\w*)\.ts$/],
-    }),
-  ),
+  ...['bool', 'eq', 'opt', 'ord', 'num', 'time', 'str', 'arr', 'for', 'rec', 'sets'].map(name => ({
+    entry: `./${name}`,
+    excludes: [...inMemory, ...beyondTerms, readers, /^(?:expr\w*|transition\w*)\.ts$/],
+  })),
 ]
 
 it('covers every MetaKit export', () => {
