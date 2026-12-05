@@ -31,6 +31,8 @@ export const roles = {
   'absence.ts': 'value',
   'absenceShape.ts': 'value',
   'absent.ts': 'value',
+  // An address is written by its keys' codec when it is made.
+  'address.ts': 'reader',
   'abstract.ts': 'reader',
   'abstract/afterWrites.ts': 'reader',
   'abstract/check.ts': 'reader',
@@ -109,6 +111,7 @@ export const roles = {
   'domain/orderedEnum.ts': 'value',
   'domain/ordinal.ts': 'value',
   'domain/text.ts': 'value',
+  'domain/wellFormed.ts': 'value',
   'drizzle.ts': 'reader',
   'evidenceStore.ts': 'reader',
   'expr.ts': 'entry',
@@ -155,6 +158,12 @@ export const roles = {
   'interpreterLoad.ts': 'reader',
   'interpreterPrepare.ts': 'reader',
   'interpreterRun.ts': 'reader',
+  // A key's functions read off its Schema: admission checks a Schema (rule 28), the rest encode.
+  'key.ts': 'reader',
+  'keyAdmission.ts': 'reader',
+  'keyCodec.ts': 'reader',
+  // What TypeScript sees of a key Schema; `Id.make` imports its types only.
+  'keyTypes.ts': 'value',
   'keyed.ts': 'shared',
   'keyedList.ts': 'shared',
   // The table a keyed list is held in, by the interpreter and on a page alike: storage.
