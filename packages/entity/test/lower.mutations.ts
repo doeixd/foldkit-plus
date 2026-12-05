@@ -73,8 +73,8 @@ export default [
   edit(
     'isNotNull is built as isNull',
     logic,
-    'made(call(Bool.notOp, [call(Null.isNullOp, [node])]), {',
-    'made(call(Null.isNullOp, [node]), {',
+    'made(call(Bool.notOp, [call(Opt.isNullOp, [node])]), {',
+    'made(call(Opt.isNullOp, [node]), {',
   ),
   edit(
     'a strict primitive operator is given nulls',

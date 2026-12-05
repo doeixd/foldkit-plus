@@ -25,6 +25,33 @@ Evaluation of a node against an environment produces one of four outcomes:
 - **Writing absence:** a step that writes null onto a key the state does not hold leaves the key out, since it reads as null already (`Transition.set`, a list patch). A `Transition.opaque` body that leaves out a key it declares written deletes that key; it is not written as null.
 - **Writing under a union:** a write to a field that only some members of a union of structs declare goes only where the member the state holds there declares it. `phase.draft` written on `{ _tag: 'Closed' }`, where only `Editing` has a `draft`, refuses the step (`Unwritable`, naming the field, the variants that declare it and the variant held). The member held is told by its tag: a field every member declares as a literal of its own (`_tag` where several would do). Where no such field tells the members apart, the write refuses whatever the state holds. The member is the one held before the step, so a tag written in the same step does not admit a field of the new variant; changing the variant is a write of the whole union, `Transition.replace(state.phase, Editing, { draft: state.saved })`, which builds the variant from the member's Schema (its tag from it) and an expression per field, and leaves none of the old variant's fields. So a write of the tag alone goes only where it writes the tag held: `phase._tag := 'Editing'` on `{ _tag: 'Closed' }` refuses the step (`Unwritable`, naming the union and both tags), since it would leave `Editing` without its `draft`, and `phase._tag := 'Closed'` on `{ _tag: 'Editing', draft: 'x' }` refuses too, since it would leave a `draft` that `Closed` does not declare and that a Schema refusing excess keys rejects. Neither clears or fills a field: the step writes what it is given. The typed accessor cannot name such a field (`state.phase.draft` is a type error), but data from the wire can. Every reader follows the step: `Sql.toUpdate` leaves a row whose tag column names another variant (or, for a write of the tag, another tag than the one written) as it was, `Prove.transition` takes the refusal as no counterexample, and a guard on the tag (`Eq.is(state.phase._tag, 'Editing')`) compares a text field, which SQL lowers and the prover reads.
 
+### No value
+
+A term has one absence, `null`. A field holds no value in one of four ways, and every one of them reads as `null` through a `Path`: an `Option.none()`, a `null`, a key left out, and a held `undefined`. The Schema decides which of the four a field can hold; they differ only in what a write of `null` stores. `absenceOf(ast)` answers both questions for every reader, so no reader keeps its own test (`Option.isOption` on a held value is the one reading that is about a value and not a Schema, and `test/absence-boundary.test.ts` lists where it stays and why). `S` is any Schema that holds a value.
+
+| Field Schema                        | none | null | key left out | held `undefined` | A write of `null` stores              |
+| ----------------------------------- | ---- | ---- | ------------ | ---------------- | ------------------------------------- |
+| `S`                                 | no   | no   | no           | no               | refused                               |
+| `Schema.NullOr(S)`                  | no   | yes  | no           | no               | `null`                                |
+| `Schema.optionalKey(S)`             | no   | no   | yes          | no               | the key left out; refused where held  |
+| `Schema.optional(S)`                | no   | no   | yes          | yes              | refused                               |
+| `Schema.Option(S)`                  | yes  | no   | no           | no               | a none                                |
+| `Schema.OptionFromNullOr(S)`        | yes  | no   | no           | no               | a none                                |
+| `Schema.optional(Schema.NullOr(S))` | no   | yes  | yes          | yes              | `null`                                |
+| `Schema.optional(Schema.Option(S))` | yes  | no   | yes          | yes              | refused                               |
+| `Schema.optionalKey(Schema.Option(S))` | yes | no  | yes          | no               | a none                                |
+
+Two forms are refused where the accessor is built, since a none and the value inside it would read alike: an `Option` of an `Option`, and an `Option` of a value that may be `null` or `undefined` (`Schema.Option(Schema.NullOr(S))`).
+
+`Opt` is the vocabulary over a value that may be `null`, named as Effect's `Option` is, and adds no operator: `Opt.isNone(x)` and `Opt.isSome(x)` are `null.isNull` and its negation, `Opt.getOrElse(x, fallback)` is `null.coalesce`, and `Opt.map`, `Opt.match` and `Opt.filter` are conditionals over them. Each agrees with Effect's function of the same name on `Option.fromNullOr(x)` (`test/opt.test.ts` draws each); where they part is that a term has no some-of-null and no nested `Option`, so `flatMap` is `map` and is not exported twice:
+
+- `Opt.isNone(x)` is `Option.isNone(Option.fromNullOr(x))`, and `Opt.isSome(x)` its negation. Neither is ever `null`.
+- `Opt.getOrElse(x, f)` is `Option.getOrElse(Option.fromNullOr(x), () => f)`.
+- `Opt.map(x, g)` is `Option.getOrNull(Option.map(Option.fromNullOr(x), g))`, for a `g` that gives no `null`.
+- `Opt.match(x, { onNone, onSome })` is `Option.match(Option.fromNullOr(x), { onNone, onSome })`.
+- `Opt.filter(x, p)` is `Option.getOrNull(Option.filter(Option.fromNullOr(x), p))`, a `p` that gives `null` counting as false.
+- A refusal in `x` is the answer of each, before `null` decides, and a branch not taken is not evaluated.
+
 ## 2. Five-Reader Capability & Evidence Matrix
 
 | Feature / Node                                                      | JS Reference (`Expr.evaluate`)                                                 | Partial Eval / Judge (`Expr.judge`)                                  | PostgreSQL (`Sql.toCheck` / `toWhere`)                                           | SQLite (`Sql.toCheck` / `toWhere`)                                     | Tier 3 / Z3 (`Abstract` / `Prove`)                                                                    |

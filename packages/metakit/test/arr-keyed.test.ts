@@ -1,6 +1,6 @@
 import { Equal, Hash, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Node, Null, Num, Path, Rec, Transition } from '@doeixd/metakit'
+import { Arr, Expr, Node, Num, Opt, Path, Rec, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Sql from '@doeixd/metakit/sql'
@@ -260,7 +260,7 @@ describe('Arr.byKey', () => {
     expect(Expr.evaluate(partial, { lookupSku: 'A' } as typeof sampleState)).toEqual(apple)
     expect(Expr.evaluate(partial, { lookupSku: 'Z' } as typeof sampleState)).toBeNull()
 
-    const exists = Null.isNotNull(lookup)
+    const exists = Opt.isSome(lookup)
     expect(Expr.judge(exists, sampleState)._tag).toBe('True')
     expect(Expr.judge(exists, { ...sampleState, lookupSku: 'Z' })._tag).toBe('False')
     expect(Expr.judge(exists, { items: sampleState.items })._tag).toBe('Unknown')

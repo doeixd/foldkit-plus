@@ -1,6 +1,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Sets, Str, Time } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Sets, Str, Time } from '../src/index.js'
 import { Abstract } from '../src/abstract.js'
 import * as Artifact from '../src/artifact.js'
 import * as Inspect from '../src/inspect.js'
@@ -70,7 +70,7 @@ describe('metakit/artifact (#645 P0)', () => {
           Expr.matchOrElse(
             order.status,
             {
-              draft: Bool.not(Null.isNull(order.note)),
+              draft: Opt.isSome(order.note),
               open: Ord.gte(order.total, order.reserved),
             },
             false,

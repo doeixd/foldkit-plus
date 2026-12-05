@@ -17,7 +17,7 @@ import { Node } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
 import { isExpr } from '@doeixd/metakit/build'
 import * as Eq from '@doeixd/metakit/eq'
-import * as Null from '@doeixd/metakit/null'
+import * as Opt from '@doeixd/metakit/opt'
 import * as Num from '@doeixd/metakit/num'
 import * as Ord from '@doeixd/metakit/ord'
 import * as Str from '@doeixd/metakit/str'
@@ -100,7 +100,7 @@ const printers: ReadonlyMap<Node.AnyOp, (call: Node.Call) => string> = new Map<
   [Str.gteOp, between(symbols.gte)],
   [Eq.equalsOp, between('=')],
   [Eq.amongOp, between('in')],
-  [Null.isNullOp, ({ args }) => `${showOperand(args[0]!)} is null`],
+  [Opt.isNullOp, ({ args }) => `${showOperand(args[0]!)} is null`],
   [Bool.notOp, ({ args }) => `not (${showNode(args[0]!)})`],
   [Bool.andOp, joinedBy('and')],
   [Bool.orOp, joinedBy('or')],

@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: 'export const isNone = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => isNull(value)',
+        find: 'export const isNone = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => call(isNullOp, [value])',
         replace:
-          'export const isNone = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => Bool.not(isNull(value))',
+          'export const isNone = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => Bool.not(call(isNullOp, [value]))',
       },
     ],
     tests,
@@ -23,9 +23,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: 'export const isSome = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => Bool.not(isNull(value))',
+        find: 'export const isSome = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => Bool.not(isNone(value))',
         replace:
-          'export const isSome = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => isNull(value)',
+          'export const isSome = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => isNone(value)',
       },
     ],
     tests,
@@ -35,7 +35,7 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: 'coalesce(\n      value,\n      fallback as ExprInput<never, NoInfer<Exclude<ValueOfInput<I>, null>> | null>,\n    )',
+        find: 'call(coalesceOp, [value, fallback])',
         replace: 'wrap(toNode(value))',
       },
     ],

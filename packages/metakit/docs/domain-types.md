@@ -67,9 +67,9 @@ Rows.evaluate(totalVat, [{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200,
 // 247
 ```
 
-SQL returns `NULL` for a refused product. A `Null.isNull` test of a row's decimal product lowers to SQL that returns true for a missing operand and `NULL` for overflow. A `WHERE` clause keeps only rows where the test gives true.
+SQL returns `NULL` for a refused product. A `Opt.isNone` test of a row's decimal product lowers to SQL that returns true for a missing operand and `NULL` for overflow. A `WHERE` clause keeps only rows where the test gives true.
 
-SQL also tests for refusal inside `Null.coalesce`, `Eq.is`, `Eq.isNot`, `Eq.in`, `Bool.or`, negated `Bool.and`, a `Match` with a fallback, and related-row folds. For example, when a comparison refuses, `Bool.or` gives `NULL` even if its other branch is true. If SQL cannot express an operand's refusal at one of these positions, lowering names it in `SqlUnsupportedError`. A custom operation that may refuse inside `Null.coalesce` gives this error even with a registered SQL implementation.
+SQL also tests for refusal inside `Opt.getOrElse`, `Eq.is`, `Eq.isNot`, `Eq.in`, `Bool.or`, negated `Bool.and`, a `Match` with a fallback, and related-row folds. For example, when a comparison refuses, `Bool.or` gives `NULL` even if its other branch is true. If SQL cannot express an operand's refusal at one of these positions, lowering names it in `SqlUnsupportedError`. A custom operation that may refuse inside `Opt.getOrElse` gives this error even with a registered SQL implementation.
 
 `Num.add`, `Num.sub` and `Num.mul` use the same range tests. A refused operand or result past ±(2^53 − 1) gives `NULL` in SQL for both integer and `Schema.Finite` fields. Lowering evaluates arithmetic over request values alone before generating SQL and reports any refusal at that point.
 

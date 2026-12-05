@@ -69,7 +69,7 @@ export const rulesOfExact = <S extends Schema.Top>(schema: S): ExactRules<S['Typ
  * lengths (`isMinCodePoints`, `isMaxCodePoints`, `isBetweenCodePoints`) — on
  * the schema itself, on nested struct properties, and under `Schema.optional`,
  * `Schema.optionalKey`, `Schema.NullOr`, and `Schema.Option` (guarded with
- * `Null.isNull(at) || rule` so absent or null values pass). Checks on
+ * `Opt.isNone(at) || rule` so absent or null values pass). Checks on
  * multi-branch non-nullish unions are not read.
  */
 export const rulesOf = <S extends Schema.Top>(schema: S): ReadonlyArray<Refinement<S['Type']>> =>

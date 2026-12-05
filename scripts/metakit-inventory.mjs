@@ -116,7 +116,6 @@ const kernelClasses = {
     IdempotentCondition: transition,
     NoSupplied: transition,
     Node: `${formation}: the node kinds`,
-    Null: apply,
     Num: apply,
     OpProperties: laws,
     Opt: `${derived}: operations on presence and absence`,

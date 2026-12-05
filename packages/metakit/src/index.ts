@@ -3,8 +3,8 @@
  * single-step transitions over Effect `Schema`.
  *
  * Built on a closed set of 51 primitive operators (`Node.CoreOpId`): `Bool`,
- * `Eq`, `Null`, `Ord`, `Num`, `Str` and `Arr`, with derived helpers (`min`,
- * `max`, `abs`, `clamp`, `between`, `isNotNull`, `implies`) that need no
+ * `Eq`, `Opt`, `Ord`, `Num`, `Str` and `Arr`, with derived helpers (`min`,
+ * `max`, `abs`, `clamp`, `between`, `implies`) that need no
  * tier implementation of their own, and one node kind, `Rows`, that asks a
  * question of each element of a list (`Arr.any`, `Arr.sum`, …).
  */
@@ -17,7 +17,6 @@ export * as Transition from './transition.js'
 export type { NoSupplied, Transition as TransitionDef } from './transition.js'
 export * as Bool from './ops/bool.js'
 export * as Eq from './ops/eq.js'
-export * as Null from './ops/null.js'
 export * as Opt from './ops/opt.js'
 export * as Ord from './ops/ord.js'
 export * as Num from './ops/num.js'

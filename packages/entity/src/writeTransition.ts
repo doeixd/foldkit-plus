@@ -21,7 +21,7 @@ import { Node } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
 import * as Eq from '@doeixd/metakit/eq'
 import * as Expr from '@doeixd/metakit/expr'
-import * as Null from '@doeixd/metakit/null'
+import * as Opt from '@doeixd/metakit/opt'
 import * as Num from '@doeixd/metakit/num'
 import * as Transition from '@doeixd/metakit/transition'
 import type { ExprContext } from './context.js'
@@ -199,7 +199,7 @@ const build = (write: AnyWrite): WriteTransition => {
     const before = rowOf(field)
     if (!holdsNull(field.schema as Schema.Top)) {
       return Node.If({
-        cond: Node.Call({ op: Null.isNullOp, args: [given] }),
+        cond: Node.Call({ op: Opt.isNullOp, args: [given] }),
         then: before,
         otherwise: given,
       })
@@ -248,7 +248,7 @@ const build = (write: AnyWrite): WriteTransition => {
         // An amount left out moves nothing.
         const amount = mayBeLeftOut(inputFields[key]!)
           ? Node.If({
-              cond: Node.Call({ op: Null.isNullOp, args: [given] }),
+              cond: Node.Call({ op: Opt.isNullOp, args: [given] }),
               then: Node.Lit({ value: 0 }),
               otherwise: given,
             })

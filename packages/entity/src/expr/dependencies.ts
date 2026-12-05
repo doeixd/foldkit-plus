@@ -9,7 +9,7 @@ import { Node } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
 import { isExpr } from '@doeixd/metakit/build'
 import * as Eq from '@doeixd/metakit/eq'
-import * as Null from '@doeixd/metakit/null'
+import * as Opt from '@doeixd/metakit/opt'
 import * as Ord from '@doeixd/metakit/ord'
 import * as Str from '@doeixd/metakit/str'
 import type { AnyEntity } from '../index.js'
@@ -133,7 +133,7 @@ export type Walked = AnyExpr | Ordering
 const operationOf: ReadonlyMap<Node.AnyOp, Operation> = new Map<Node.AnyOp, Operation>([
   [Eq.equalsOp, 'eq'],
   [Eq.amongOp, 'in'],
-  [Null.isNullOp, 'isNull'],
+  [Opt.isNullOp, 'isNull'],
   [Bool.andOp, 'and'],
   [Bool.orOp, 'or'],
   [Bool.notOp, 'not'],

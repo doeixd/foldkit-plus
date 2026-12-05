@@ -16,7 +16,7 @@ const samePath = (left: Node.PathNode, right: Node.PathNode): boolean =>
 
 /**
  * Whether `node` is guaranteed to evaluate to `null` (never a `Refusal`) whenever
- * `target` is `null`: used to allow `Null.isNull(p) || rule(p)` nullable Schema
+ * `target` is `null`: used to allow `Opt.isNone(p) || rule(p)` nullable Schema
  * guards, where `isNull(p)` is true only when `rule(p)` is null and false whenever
  * `rule(p)` could refuse.
  */
@@ -35,7 +35,7 @@ const nullWhenPathNull = (node: Node.Node, target: Node.PathNode): boolean => {
   )
 }
 
-/** Whether `left` is `Null.isNull(p)` for a `Path` `p` such that `right` is null whenever `p` is null. */
+/** Whether `left` is `Opt.isNone(p)` for a `Path` `p` such that `right` is null whenever `p` is null. */
 export const isNullGuardDisjunction = (left: Node.Node, right: Node.Node): boolean => {
   if (
     !Node.$is('Call')(left) ||

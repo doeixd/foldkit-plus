@@ -1,0 +1,80 @@
+/**
+ * Mutation specification for `test/absence-boundary.test.ts`.
+ *
+ * The test reads `src` with `readFileSync`, which the mutation plugin never sees, so each
+ * mutation edits the test's own read to append the offending line to one source file: it
+ * proves the boundary reports the line, not that the file holds it.
+ */
+const tests = ['packages/metakit/test/absence-boundary.test.ts']
+const find = '.map(file => [file, asked(file, read(file, srcDir))] as const)'
+const reading = (appended: string, target: string) =>
+  `.map(file => [file, asked(file, read(file, srcDir) + (file === '${target}' ? ${JSON.stringify(appended)} : ''))] as const)`
+
+export default [
+  {
+    name: 'absence boundary: a reader outside the list tests a held value for being an Option',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nimport { Option } from 'effect'\nexport const held = (v: unknown) => Option.isOption(v)\n",
+          'can.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'absence boundary: a reader outside the list tests a key for being optional',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nimport { SchemaAST } from 'effect'\nexport const omitted = (a: SchemaAST.AST) => SchemaAST.isOptional(a)\n",
+          'ops/str.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'absence boundary: a listed file asks once more than its entry says',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nimport { Option } from 'effect'\nexport const again = (v: unknown) => Option.isOption(v)\n",
+          'pairs.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'absence boundary: a listed entry says a question is asked that the file no longer asks',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find: "    'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),",
+        replace:
+          "    'Option.isOption': heldValue(2, 'reads the leaves of a held value, going inside an Option'),",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'absence boundary: an entry gives a held-value reason to a key question',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find: "    'SchemaAST.isOptional': keyOmitted(1, 'names the parameters a call may leave out'),",
+        replace:
+          "    'SchemaAST.isOptional': heldValue(1, 'names the parameters a call may leave out'),",
+      },
+    ],
+    tests,
+  },
+]

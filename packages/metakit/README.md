@@ -129,7 +129,7 @@ REFUTED Withdraw [PIN BROKEN]
 
 | Import | Runs in | Purpose |
 | --- | --- | --- |
-| `@doeixd/metakit` | Browser / server | `Path`, `Expr`, `Transition`, `Verdict`, the 51-op core (`Bool`, `Eq`, `Null`, `Ord`, `Num`, `Str`, `Arr` + derived helpers), the folds over a list (`Arr.any`, `Arr.sum`, …), what each op, fold and way of writing keeps (`opProperties`, `foldProperties`, `writeProperties`). A path to an `Option` field reads as its value or null. |
+| `@doeixd/metakit` | Browser / server | `Path`, `Expr`, `Transition`, `Verdict`, the 51-op core (`Bool`, `Eq`, `Opt`, `Ord`, `Num`, `Str`, `Arr` + derived helpers), the folds over a list (`Arr.any`, `Arr.sum`, …), what each op, fold and way of writing keeps (`opProperties`, `foldProperties`, `writeProperties`). A path to an `Option` field reads as its value or null. |
 | `@doeixd/metakit/abstract` | Browser / server | The synchronous interval and zone checker (`Abstract`, with its `Interval` and `Zone` domains): it answers `True`, `False` or `Unknown` from the bounds of each field, with no Z3 boot. |
 | `@doeixd/metakit/relation` | Browser / server | Questions asked of the rows of another kind pointing at a row (`Relation.any`, `every`, `count`, `sum`, `min`, `max`, `reduce`), with `Relation.withRows` for typed in-memory evaluation; SQL writes each as a correlated subquery. |
 | `@doeixd/metakit/fn` | Browser / server | `Fn.make` and `Fn.params` define callable expression functions with optional input and output rules. |
