@@ -720,6 +720,73 @@ The goal: "preserves lots of information, so it can save work and potentially be
 - A formatting or host function with no operation behind it, which forces an opaque region.
 - Plain TypeScript in a view function is not lost: it runs once, when the view is built, and its result is static.
 
+## Compiling is a function over the application's value
+
+The maintainer's statement (2026-12-05): "Because we preserve so much information, we should be able to have very small bundle sizes after a few transforms. We don't have to have a separate compiler like Solid does in Vite because it's almost Lisp-like. We have all the data defined in JavaScript. We can just pass it to a function, which can compile it down, or provide it as a layer or a service… It's theoretically like Marko 6. We have just as much information, if not more. We have semantic information as well on top of that and it's all in TypeScript… We could just literally pass everything, our entire app, to a function and optimize it or we could just render it as is."
+
+**The principle.** An application here is a value: machines, derivations and views, each a tree of data. That value is its own syntax tree, so there is nothing to parse and no second language to compile from. Optimising is an ordinary function from the value to a smaller program. Running the value as it is and running what the function returns read one definition, and a test holds them to the same answers (G3). A bundler plugin does not compile anything. It decides when the function is called and where its output is written.
+
+There are three ways to run one application, and they differ only in when the function runs:
+
+| Way | When | What it gives | State |
+|---|---|---|---|
+| As it is | Never | The interpreter walks the value. Nothing to build; the reference (rule 10) | Built |
+| Prepared | In the process, at start | The function returns closures: a path is a property lookup, a step is one function. Faster, no smaller. For a server, a test, development | Built for an expression (`Interpreter.prepare`); designed for a step and a binding |
+| Emitted | At build | The function returns modules as data, which the plugin writes: one per Message, each importing only what it calls. Faster and smaller | Built for a transition's definition (`loadables()`); designed for the rest |
+
+*proposed*
+
+```ts
+import { Compile } from '@doeixd/metakit-ui/compile'
+
+// A function over the application's value. No plugin is needed to call it.
+const program = Compile.app(App, view, { vocabulary: Html })
+
+program.template // the static markup, as data
+program.modules  // one per Message: its lowered step and the bindings it can reach
+program.report   // what was dropped, what stayed interpreted, and why
+
+// The same choice as an Effect Layer: the application does not know which it runs on.
+const Live = Dom.layer.pipe(Layer.provide(Compile.prepared(App, view)))
+const Reference = Dom.layer.pipe(Layer.provide(Compile.interpreted))
+```
+
+`loadables()` of `@doeixd/metakit/vite` already works this way for one kind of definition: the plugin calls a function on each transition and writes what it returns. The proposal is that this is the only shape a build step ever has.
+
+**Against Marko 6 and Solid.** Solid's compiler turns JSX into DOM instructions and leaves the reactive graph to be found at run time. Marko 6 goes further, and is the right comparison. By its own documentation it uses "compile-time analysis" of `.marko` templates, decides what is interactive from the tree of state a template declares, produces "no client-side JavaScript" for static content, and describes itself as a "streaming, resumable, optimizing compiler" (markojs.com, read 2026-12-05; its source was not read, and the pages state no limits and no sizes). So Marko already does from syntax two of the things this design wants: it leaves static regions out of the script, and it resumes.
+
+What it reads is a template: which variables a tag declares and which expressions read them. What it cannot read is what an assignment means, because the right-hand side is JavaScript. Here that is data too. These are the transforms that follow from the difference, each needing something a compiler of syntax does not have:
+
+| Transform | Needs |
+|---|---|
+| Leave out a transition no Message on this route can reach, and the states only it enters | The machine's edges and what each control sends (item 14) |
+| Write the binding plan and the event plan with no tracking at run time | Footprints: what each transition writes and each derivation reads (item 2) |
+| Leave out a derivation's update for a transition that provably does not change it | The transition's writes and the operation's laws (items 3, 21) |
+| Work a derived value out at build, or on the server, and ship the value | That it is pure and what it reads; a constant if nothing reachable writes it |
+| Fold a chain of derived values nobody observes into one update | Derivations as terms that can be substituted |
+| Move a derivation over server rows into SQL | The expression's SQL lowering (**built**) |
+| Leave Effect's Schema off the page | The Schema is used at build to write the checks a step needs as plain data (**built**, item 41(i): the loaded counter holds no module of Schema) |
+| Send a guard to the server and to a form's `disabled` and constraints from one definition | The guard as an expression |
+| Leave an operator's implementation out of a page that never calls it | A module per operation (rule 14, **built**) |
+
+**The limits, plainly.**
+
+- **Effect is most of a small page today.** Effect's own modules were 71 to 82% of the bytes of three small uses (**measured**, W12 item 41). The counter that loads its definition and steps it is 33,072 bytes minified with no Schema; what share of that is Effect was not measured for this page, and by item 41's shares it is most of it. So "very small" is not reached by interpreting less. It is reached by emitting a step and its bindings as plain functions that import neither the interpreter nor Effect, with Effect arriving only when something on the page needs it: a handler with a requirement, a subscription, the full runtime after the first press. That is row 37's original position ("neither `effect/Schema` nor the kernel"), and this principle is the argument for returning to it. The second revision's estimate that the interpreted chunk would pass at about 10 kB of Brotli may still hold for the 20 kB bar; it does not make a page small.
+- **A bundler only removes what is not imported.** It cannot see that a transition is unreachable or that an operator's law makes an update unnecessary. So the function must produce the smaller program itself, as modules, at build. Calling it in the browser makes a page faster and never smaller.
+- **Output is data until the last step.** A lowered step is built as a tree and printed once, never by `eval` and never by pasting strings (item 13's constraint), so the same function serves the prepared way, where nothing is printed at all.
+- **An opaque term stops every transform at its edge.** An ordinary handler is shipped whole with whatever it imports, and its reads widen what must be kept and sent. 8 of `domains-plus`'s 39 Messages are such handlers. `program.report` lists each one and what it cost.
+- **Analysis is whole-application.** Reachability and what to keep are decided over every machine together, so a build's time grows with the application, and a change to one transition may change several modules. Hashes per definition (row 140) bound the rework; nothing bounds it yet in code.
+- **More information is not automatically less code.** Marko has years of work on its output. This has a counter measured at 33 kB.
+
+**What would prove it.** One measurement, taken before anything else in Cut B, with the method published:
+
+- the **counter** and the **cart** of this page, each built three ways: as it is, with definitions loaded and interpreted, and emitted;
+- for each: bytes of Brotli before the first press and for the first press, against the 20 kB bar; and the modules in each, by name, so Effect's share is seen and not inferred;
+- the same two applications written idiomatically in **Solid** and in **Marko 6**, built for production, measured the same way;
+- update time for the emitted cart against Solid on the rows of G19.
+
+If the emitted counter is not under Solid's and the emitted cart is not within reach of Marko's, the principle is true and not yet worth what it costs, and the page should say so. This is gate G28, and it settles rows 36 and 37 with numbers.
+
 ## Where a mistake is caught
 
 The aim is that a mistake is an error on the line where it was made. This is the list, with what holds each today.
@@ -863,7 +930,7 @@ The first version proposed answers to rows 14, 17, 35, 36 and 39 and the open pa
 
 *Would change it:* the count gate passing while wall-clock loses on the costly fixture. Then the bookkeeping costs more than it saves, and that is the result that matters most.
 
-**Row 36. Who owns lowering. Changed.** MetaKit owns turning an expression or a transition into something a page can run, in both forms: the loaded definition that the interpreter runs (**built**) and a plain function (item 13). The successor owns the view's three tables and what goes in a Message's chunk. What changes is the order: the loaded, interpreted form is the cold path's default, and the plain function is built only if the measured chunk misses the bar or the step's time does. This reopens the part of row 37 that says the first press loads no kernel module; what it would rest on is one measurement, the Brotli size of a Message's chunk on the slice. *Would change it:* that measurement being over the bar. *Amended by the third revision:* that order is right for the cold path and wrong for the hot one. The plain function is built in Cut B for speed ("Against Solid, operation by operation"), whatever the chunk weighs.
+**Row 36. Who owns lowering. Changed.** MetaKit owns turning an expression or a transition into something a page can run, in both forms: the loaded definition that the interpreter runs (**built**) and a plain function (item 13). The successor owns the view's three tables and what goes in a Message's chunk. What changes is the order: the loaded, interpreted form is the cold path's default, and the plain function is built only if the measured chunk misses the bar or the step's time does. This reopens the part of row 37 that says the first press loads no kernel module; what it would rest on is one measurement, the Brotli size of a Message's chunk on the slice. *Would change it:* that measurement being over the bar. *Amended by the third revision:* that order is right for the cold path and wrong for the hot one. The plain function is built in Cut B for speed ("Against Solid, operation by operation"), whatever the chunk weighs. And for size: "Compiling is a function over the application's value" argues that a small page needs a first press that imports neither the interpreter nor Effect, which is row 37 as first decided. G28 measures both paths, and the row is settled by its numbers and not by either argument.
 
 **Row 39. Merge safety is decided per pair from the invariant; a policy is declared only for what is not proved safe. Unchanged.** MetaKit answers (`/pairs`): for two transitions and the invariant, *safe together*, *needs an order* with the state that shows it, or *unknown*. Sync owns what to do with the answer. The default for anything not proved safe is the server's order, which is what Sync does today, so a build with no solver behaves exactly as now. *Would change it:* proofs timing out on real machines often enough that authors cannot predict the answer.
 
@@ -887,7 +954,7 @@ One page, the cart, built in three cuts. Each cut ends with its gates measured. 
 
 The checkout is placed inside the cart's `Open` state, so it exists only while the cart is open; a parent's write into it is refused; and the cart's diagram shows the checkout's states. The checkout's `Paying` state runs a charge through a recording handler. The total is a derived member, and the grouped collection is marked to run later.
 
-**Cut B: the DOM host and the measurements.** The HTML vocabulary, the three tables, keyed ranges, the four baselines. The row's view in the four-tag semantic vocabulary, lowered to HTML and to a terminal text plan. A step and a row template's bindings lowered to plain functions, measured against the interpreter.
+**Cut B: the DOM host and the measurements.** The HTML vocabulary, the three tables, keyed ranges, the four baselines. The row's view in the four-tag semantic vocabulary, lowered to HTML and to a terminal text plan. First, G28: the counter and the cart emitted by `Compile.app` and weighed against the bar, Solid and Marko 6. Then a step and a row template's bindings lowered to plain functions, measured against the interpreter.
 
 **Cut C: the server and the cold page.** The request order above over HTTP, one mutation that returns its affected reads, the page with script disabled and each root's place between requests declared, the envelope and a cold resume.
 
@@ -921,6 +988,7 @@ Not in the slice: streaming, a second interactive host, sync, branches, a second
 | G24 Derived is stored | A child's declared read supplied once by a stored field and once by a derived member gives the same Messages, the same model and the same counts; a write to a derived member does not compile | Blocks |
 | G25 Work is a state | Leaving `Paying` interrupts the charge; an answer for an abandoned order is refused with the guard as its reason; a page reloaded in `Paying` runs the charge again under the same id, and the recording handler sees one order | Blocks |
 | G26 Later, not torn | With the grouped collection marked to run later, a burst of ten commits keeps input answered within a frame, and no paint shows the collection as current when it is behind | Blocks |
+| G28 Small by a function | The counter and the cart, run as they are, loaded and emitted: Brotli bytes before and for the first press with modules named, against 20 kB and against the same two in Solid and Marko 6; the emitted and interpreted programs agree on generated sequences | Blocks for agreement; recorded for size, and gates the words "very small" |
 | G27 Nothing copied | A branch of ten pending intents over 100,000 rows allocates in proportion to the rows it wrote; its kept total equals the reference | Recorded |
 
 G4 is met today by a hand-written keyed write (**measured**, `keyed-step-time.test.ts`) and, with the uncommitted fix, through `each`: 79 µs at 100,000 rows against 64 µs at 1,000 (**measured** for this page; the second revision measured a ratio of about 180 before the fix). The thresholds in G4 and G7's slowdown are proposals. The plan should set them after a first run and say so.
@@ -1002,6 +1070,6 @@ On shared context: inside one application a tooltip's active id is a field, and 
 
 **Not read:** Solid's, Marko's or Qwik's source; items 8 to 12, 17 to 19, 22, 25 to 35, 37, 38 and 40 beyond their index lines; `architecture.md`; the ledger of defects; the site's guides, which a research agent reported do not mention the successor.
 
-**The third revision** (2026-12-05, a different session). *Read whole:* this page and its review note; `docs/direction.md`; the plan's map; `W7.md`; W12 items 5, 6, 14 and 39; row 85; `#612`'s body and its comments of 2026-11-28 14:59, 15:05 and the "less work than Solid" section of 19:29; `#643` and `#644` with their comments; `machineMake.ts`, `machineTypes.ts`, `machineRun.ts`, `machineEach.ts` and the head of `machinePhases.ts`, `footprint.ts`, `interpreterLoad.ts`, `loadables.ts` and `can.ts`; `examples/metakit/src/dialog`; the head of `packages/composition/src/block.ts` and `stateful.ts`, `packages/successor/src/block.ts`; `docs/state-model.md` to its presentation-state section. *Read by their headers only:* `packages/surface`, `packages/remote/src/maintained/`. *Not read:* `packages/sync`, `packages/ssr`, `packages/cms` beyond one file's head, Solid's source, Effect UI's source. *Ran* (`packages/metakit/.rsketch2/`, type-checked with a deliberate error as control, bundled with esbuild, run with `node`): the store example; the counter and cart as printed above; `Add` placed by `each` at 1,000 and 100,000 rows, the median of 21 calls after 20, once; a machine with named states placed by `lift`, its phase table before and after, a parent writing its state field, and a path into a variant. The expectations in "Against Solid" are predictions and nothing behind them was run. For the rework to one model it also read whole the four posts in `docs/blog/` (2026-11-25, 11-26, 11-28 and 12-01); nothing new was run, and every block that shows states holding children, derived members, `runs` or `Derive.later` is proposed.
+**The third revision** (2026-12-05, a different session). *Read whole:* this page and its review note; `docs/direction.md`; the plan's map; `W7.md`; W12 items 5, 6, 14 and 39; row 85; `#612`'s body and its comments of 2026-11-28 14:59, 15:05 and the "less work than Solid" section of 19:29; `#643` and `#644` with their comments; `machineMake.ts`, `machineTypes.ts`, `machineRun.ts`, `machineEach.ts` and the head of `machinePhases.ts`, `footprint.ts`, `interpreterLoad.ts`, `loadables.ts` and `can.ts`; `examples/metakit/src/dialog`; the head of `packages/composition/src/block.ts` and `stateful.ts`, `packages/successor/src/block.ts`; `docs/state-model.md` to its presentation-state section. *Read by their headers only:* `packages/surface`, `packages/remote/src/maintained/`. *Not read:* `packages/sync`, `packages/ssr`, `packages/cms` beyond one file's head, Solid's source, Effect UI's source. *Ran* (`packages/metakit/.rsketch2/`, type-checked with a deliberate error as control, bundled with esbuild, run with `node`): the store example; the counter and cart as printed above; `Add` placed by `each` at 1,000 and 100,000 rows, the median of 21 calls after 20, once; a machine with named states placed by `lift`, its phase table before and after, a parent writing its state field, and a path into a variant. The expectations in "Against Solid" are predictions and nothing behind them was run. For the rework to one model it also read whole the four posts in `docs/blog/` (2026-11-25, 11-26, 11-28 and 12-01); nothing new was run, and every block that shows states holding children, derived members, `runs` or `Derive.later` is proposed. For "Compiling is a function over the application's value" it read W12 item 13's head and item 41's measured shares, and two pages of Marko 6's documentation and its home page through a fetching agent (markojs.com, "Fine-Grained Bundling" and "Targeted Compilation"); Marko's and Solid's source were not read, and `Compile.app` is proposed.
 
 **Not done:** no proposed block was compiled, so "infers with no annotation" is a design intent for the view layer. The Brotli size of a loaded chunk was not measured. The cold-reader check that `writing-docs.md` asks for was not run.
