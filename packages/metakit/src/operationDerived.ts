@@ -156,6 +156,19 @@ export const derived = <
 
   // cast: order.map yields an array; the tuple type Args is only known by the spec's args, whose length order checks above.
   const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args
+  const definitionNode: Node.ForeignDefinition = {
+    params: order.map(name => [name, definition.params[name]!] as const),
+    result: returns,
+    where: definition.whereClauses.map(clause => clause.node),
+    obligations: definition.obligations.map(({ when, expr, schema, ensures }) => ({
+      when: Option.map(when, guard => guard.node),
+      expr: expr.node,
+      schema,
+      ensures: ensures.map(clause => clause.node),
+    })),
+    body: definition.body.node,
+    ensures: definition.ensuresClauses.map(clause => clause.node),
+  }
   const op = declare<
     Id,
     Args,
@@ -163,7 +176,7 @@ export const derived = <
     V,
     N,
     C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>>,
-    Node.ForeignDefinition
+    { readonly definition: Node.ForeignDefinition }
   >(
     {
       id: spec.id,
@@ -175,19 +188,7 @@ export const derived = <
         ? {}
         : { claims: spec.claims as C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>> }),
     },
-    {
-      params: order.map(name => [name, definition.params[name]!] as const),
-      result: returns,
-      where: definition.whereClauses.map(clause => clause.node),
-      obligations: definition.obligations.map(({ when, expr, schema, ensures }) => ({
-        when: Option.map(when, guard => guard.node),
-        expr: expr.node,
-        schema,
-        ensures: ensures.map(clause => clause.node),
-      })),
-      body: definition.body.node,
-      ensures: definition.ensuresClauses.map(clause => clause.node),
-    },
+    { definition: definitionNode },
   )
 
   // The body runs its inner operations only from the table it is evaluated

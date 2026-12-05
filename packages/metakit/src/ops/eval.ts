@@ -154,7 +154,7 @@ export const applyForeign = (
           return new Node.Refusal({
             reason: 'ill-typed',
             at: op.id,
-            detail: `${name}: argument ${index + 1} is ${String(value)}, outside its Schema (${guard.describe})`,
+            detail: `${name}: argument ${index + 1} is ${String(value)}, outside its Schema (${guard.issue(value)})`,
           })
         }
       }
@@ -182,7 +182,7 @@ export const applyForeign = (
       return new Node.Refusal({
         reason: 'ill-typed',
         at: op.id,
-        detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.describe})`,
+        detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.issue(result)})`,
       })
     }
     return Node.holdsNul([result]) ? Node.unportable(op.id) : result

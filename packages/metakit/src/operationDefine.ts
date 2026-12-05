@@ -1,19 +1,12 @@
 /**
  * `Operation.define` and the declaration types: the claims typed by a
- * signature, `describe` and `compare` (`@doeixd/metakit/operation`).
+ * signature (`@doeixd/metakit/operation`). Defining checks only what costs
+ * nothing; `Operation.validate` (`operationSchema.ts`) walks the Schemas.
  */
-import { Equal, Option, Schema } from 'effect'
+import { Result, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput, type NullOf } from './build.js'
 import type { Expr } from './path.js'
-import {
-  describeSchema,
-  resultKind,
-  scalarArgument,
-  storedSchema,
-  toForeignClaims,
-  unsupportedSchema,
-} from './operationSchema.js'
 
 type CorePrefix = (typeof Node.RESERVED_PREFIXES)[number]
 
@@ -101,6 +94,40 @@ export type NullOfAll<Args extends ReadonlyArray<unknown>> = Args extends readon
   ? NullOf<Head> | NullOfAll<Tail>
   : never
 
+/** What a call of an operation over `Args` takes: per argument, an expression or value of its Schema, or null. */
+type Inputs<Args extends ReadonlyArray<Schema.Top>> = {
+  readonly [K in keyof Args]: Args[K] extends Schema.Top
+    ? ExprInput<never, Schema.Schema.Type<Args[K]> | null>
+    : never
+}
+
+/** What a call given `A` gives: the result's type, and null where the null rule lets one through. */
+type Called<
+  A extends ReadonlyArray<unknown>,
+  R extends Schema.Top,
+  N extends 'strict' | 'own',
+> = Expr<
+  EnvOfAll<A>,
+  N extends 'strict' ? Schema.Schema.Type<R> | NullOfAll<A> : Schema.Schema.Type<R> | null
+>
+
+/** The descriptor a declared operation carries into expression trees. */
+type Descriptor<
+  Id extends string,
+  V extends number,
+  Args extends ReadonlyArray<Schema.Top>,
+  R extends Schema.Top,
+  N extends 'strict' | 'own',
+  C extends object,
+> = Node.ForeignOp & {
+  readonly id: Id
+  readonly version: V
+  readonly args: Args
+  readonly result: R
+  readonly nulls: N
+  readonly claims: C
+}
+
 /** A declared custom operation: callable to build `Expr` calls, plus its `ForeignOp` descriptor. */
 export interface Operation<
   Id extends string,
@@ -110,26 +137,8 @@ export interface Operation<
   N extends 'strict' | 'own',
   C extends object = {},
 > {
-  <
-    const A extends {
-      readonly [K in keyof Args]: Args[K] extends Schema.Top
-        ? ExprInput<never, Schema.Schema.Type<Args[K]> | null>
-        : never
-    },
-  >(
-    ...args: A
-  ): Expr<
-    EnvOfAll<A>,
-    N extends 'strict' ? Schema.Schema.Type<R> | NullOfAll<A> : Schema.Schema.Type<R> | null
-  >
-  readonly descriptor: Node.ForeignOp & {
-    readonly id: Id
-    readonly version: V
-    readonly args: Args
-    readonly result: R
-    readonly nulls: N
-    readonly claims: C
-  }
+  <const A extends Inputs<Args>>(...args: A): Called<A, R, N>
+  readonly descriptor: Descriptor<Id, V, Args, R, N, C>
 }
 
 /** Any declared `Operation`, regardless of id, version, arity, null rule or claims. */
@@ -140,12 +149,31 @@ export type AnyOperation = {
   }
 }
 
+/** What a declaration states: its id, version, Schemas, null rule and claims. */
+export interface Signature<
+  Id extends string,
+  V extends number,
+  Args extends ReadonlyArray<Schema.Top>,
+  R extends Schema.Top,
+  N extends 'strict' | 'own',
+  C extends object,
+> {
+  readonly id: Id & NotCore<Id>
+  readonly version?: V
+  readonly args: Args
+  readonly returns: R
+  readonly nulls?: N
+  readonly claims?: C
+}
+
 /**
  * Declare a typed custom operation with Schemas and algebraic claims.
  *
  * Returns a callable function that builds `Call` expressions, with `.descriptor`
  * holding the `ForeignOp` carried in expression trees. `version` is 1 when omitted;
- * a changed meaning takes a new one.
+ * a changed meaning takes a new one. It refuses an id or version it cannot carry;
+ * `Operation.validate` refuses a Schema an operation cannot take or a claim
+ * outside its Schemas, and `Language.make` and `Conformance` call it.
  */
 export const define = <
   const Id extends string,
@@ -154,40 +182,130 @@ export const define = <
   const V extends number = 1,
   const N extends 'strict' | 'own' = 'strict',
   const C extends Claims<Args, R> = {},
->(spec: {
-  readonly id: Id & NotCore<Id>
-  readonly version?: V
-  readonly args: Args
-  readonly returns: R
-  readonly nulls?: N
-  readonly claims?: C
-}): Operation<Id, V, Args, R, N, C> => declare(spec, undefined)
+>(
+  spec: Signature<Id, V, Args, R, N, C>,
+): Operation<Id, V, Args, R, N, C> => declare(spec, {})
 
-/** `O`, whose descriptor carries the definition `D` where one is given. */
-type Declared<O extends AnyOperation, D> = D extends Node.ForeignDefinition
-  ? O & { readonly descriptor: O['descriptor'] & { readonly definition: D } }
-  : O
+/**
+ * What a result is, read from the top of its Schema: a number, a boolean or text,
+ * or a union of one of those with null. Anything else is a record, which
+ * `Operation.validate` checks is one an operation may give.
+ */
+export const valueKind = (ast: SchemaAST.AST): Node.ValueKind | undefined => {
+  if (SchemaAST.isNumber(ast)) return 'number'
+  if (SchemaAST.isBoolean(ast)) return 'boolean'
+  if (SchemaAST.isString(ast)) return 'text'
+  if (SchemaAST.isLiteral(ast)) {
+    if (typeof ast.literal === 'number') return 'number'
+    if (typeof ast.literal === 'boolean') return 'boolean'
+    if (typeof ast.literal === 'string') return 'text'
+  }
+  if (SchemaAST.isUnion(ast) && ast.types.length > 0) {
+    const nonNull = ast.types.filter(member => !SchemaAST.isNull(member))
+    if (nonNull.length === 0) return undefined
+    const first = valueKind(nonNull[0]!)
+    if (first !== undefined && nonNull.every(member => valueKind(member) === first)) {
+      return first
+    }
+  }
+  return undefined
+}
 
-/** `define`, with the definition a derived operation's descriptor carries (`Operation.derived`). */
+/** The run-time check of one Schema: Effect's guard, and Effect's issue for a value it refuses. */
+const checkOf = (schema: Schema.Top): Node.ForeignSchemaCheck => {
+  const decode = Schema.decodeUnknownResult(Schema.toType(schema))
+  return {
+    is: Schema.is(schema),
+    issue: value =>
+      Result.match(decode(value), {
+        onFailure: ({ message }) => message,
+        onSuccess: () => 'admitted',
+      }),
+  }
+}
+
+const freezeClaimValue = <T>(value: T): T => {
+  if (value === null || typeof value !== 'object') return value
+  // cast: a frozen copy of an array is the array type it copies.
+  if (Array.isArray(value)) return Object.freeze(value.map(freezeClaimValue)) as T
+  const copy: Record<string, unknown> = {}
+  for (const [key, field] of Object.entries(value)) copy[key] = freezeClaimValue(field)
+  // cast: a frozen copy of a record has the record's type.
+  return Object.freeze(copy) as T
+}
+
+/** Claims as a declaration states them, read without their signature's types. */
+interface StatedClaims {
+  readonly identity?: { readonly value: unknown; readonly side: Node.ClaimSide } | string
+  readonly absorbing?:
+    | { readonly value: unknown; readonly result: unknown; readonly side: Node.ClaimSide }
+    | string
+  readonly idempotent?: true | string
+  readonly commutative?: true | string
+  readonly associative?: true | { readonly unlessRefused: true } | string
+  readonly invertible?: { readonly inverse: 'self' | AnyOperation } | string
+  readonly monotone?: ReadonlyArray<Node.MonotoneDirection>
+  readonly total?: true
+}
+
+/** The claims a descriptor carries: frozen, an inverse named by its descriptor. A sentence the types put in place of a claim states none. */
+const toForeignClaims = (stated: StatedClaims | undefined): Node.ForeignClaims => {
+  if (stated === undefined) return Object.freeze({})
+  const { identity, absorbing, idempotent, commutative, associative, invertible, monotone, total } =
+    stated
+  return Object.freeze({
+    ...(identity === undefined || typeof identity === 'string'
+      ? {}
+      : {
+          identity: Object.freeze({ value: freezeClaimValue(identity.value), side: identity.side }),
+        }),
+    ...(absorbing === undefined || typeof absorbing === 'string'
+      ? {}
+      : {
+          absorbing: Object.freeze({
+            value: freezeClaimValue(absorbing.value),
+            result: freezeClaimValue(absorbing.result),
+            side: absorbing.side,
+          }),
+        }),
+    ...(idempotent === true ? { idempotent } : {}),
+    ...(commutative === true ? { commutative } : {}),
+    ...(associative === undefined || typeof associative === 'string'
+      ? {}
+      : {
+          associative:
+            associative === true
+              ? associative
+              : Object.freeze({ unlessRefused: associative.unlessRefused }),
+        }),
+    ...(invertible === undefined || typeof invertible === 'string'
+      ? {}
+      : {
+          invertible: Object.freeze({
+            inverse: invertible.inverse === 'self' ? 'self' : invertible.inverse.descriptor,
+          }),
+        }),
+    ...(monotone === undefined ? {} : { monotone: Object.freeze([...monotone]) }),
+    ...(total === true ? { total } : {}),
+  })
+}
+
+/**
+ * `define`, with fields the descriptor also carries (`Operation.derived` adds its
+ * definition). The checks here cost nothing; the Schema walk is `Operation.validate`.
+ */
 export const declare = <
   const Id extends string,
   const Args extends ReadonlyArray<Schema.Top>,
   R extends Schema.Top,
-  const V extends number = 1,
-  const N extends 'strict' | 'own' = 'strict',
-  const C extends Claims<Args, R> = {},
-  const D extends Node.ForeignDefinition | undefined = undefined,
+  const V extends number,
+  const N extends 'strict' | 'own',
+  const C extends Claims<Args, R>,
+  const X extends object,
 >(
-  spec: {
-    readonly id: Id & NotCore<Id>
-    readonly version?: V
-    readonly args: Args
-    readonly returns: R
-    readonly nulls?: N
-    readonly claims?: C
-  },
-  definition: D,
-): Declared<Operation<Id, V, Args, R, N, C>, D> => {
+  spec: Signature<Id, V, Args, R, N, C>,
+  extra: X,
+): Operation<Id, V, Args, R, N, C> & { readonly descriptor: X } => {
   const id: string = spec.id
   const reserved = Node.RESERVED_PREFIXES.find(prefix => id.startsWith(prefix))
   if (reserved !== undefined) {
@@ -207,195 +325,36 @@ export const declare = <
       `[metakit] Operation.define: the version of "${id}" is ${String(version)}; a version is a positive integer, and a changed meaning takes a new one.`,
     )
   }
-  for (let index = 0; index < spec.args.length; index++) {
-    const argument = spec.args[index]!
-    const label = `argument ${index + 1}`
-    if (!scalarArgument(storedSchema(argument, id, label))) unsupportedSchema(argument, id, label)
-  }
-  const returns = resultKind(spec.returns, id)
-
-  const checkArgs: ReadonlyArray<Node.ForeignSchemaCheck> = spec.args.map(arg => ({
-    is: Schema.is(arg),
-    describe: describeSchema(arg),
-  }))
-  const checkResult: Node.ForeignSchemaCheck = {
-    is: Schema.is(spec.returns),
-    describe: describeSchema(spec.returns),
-  }
-
-  const claims = toForeignClaims(spec.claims as Record<string, unknown> | undefined)
-  const firstArgCheck = checkArgs[0]
-  const secondArgCheck = checkArgs[1]
-  if (claims.identity !== undefined) {
-    const { value, side } = claims.identity
-    if (side !== 'right' && firstArgCheck !== undefined && !firstArgCheck.is(value)) {
-      throw new Error(
-        `[metakit] Operation.define: the identity of "${id}" is ${String(value)}, which its first argument Schema does not admit (${firstArgCheck.describe}).`,
-      )
-    }
-    if (side !== 'left' && secondArgCheck !== undefined && !secondArgCheck.is(value)) {
-      throw new Error(
-        `[metakit] Operation.define: the identity of "${id}" is ${String(value)}, which its second argument Schema does not admit (${secondArgCheck.describe}).`,
-      )
-    }
-    if (side === 'both' && !checkResult.is(value)) {
-      throw new Error(
-        `[metakit] Operation.define: the identity of "${id}" is ${String(value)}, which its result Schema does not admit (${checkResult.describe}).`,
-      )
-    }
-  }
-  if (claims.absorbing !== undefined) {
-    const { value, result, side } = claims.absorbing
-    if (side !== 'right' && firstArgCheck !== undefined && !firstArgCheck.is(value)) {
-      throw new Error(
-        `[metakit] Operation.define: the absorbing value of "${id}" is ${String(value)}, which its first argument Schema does not admit (${firstArgCheck.describe}).`,
-      )
-    }
-    if (side !== 'left' && secondArgCheck !== undefined && !secondArgCheck.is(value)) {
-      throw new Error(
-        `[metakit] Operation.define: the absorbing value of "${id}" is ${String(value)}, which its second argument Schema does not admit (${secondArgCheck.describe}).`,
-      )
-    }
-    if (!checkResult.is(result)) {
-      throw new Error(
-        `[metakit] Operation.define: the absorbing result of "${id}" is ${String(result)}, which its result Schema does not admit (${checkResult.describe}).`,
-      )
-    }
-  }
+  const claims = toForeignClaims(spec.claims)
   if (claims.monotone !== undefined && claims.monotone.length !== spec.args.length) {
     throw new Error(
       `[metakit] Operation.define: monotone claim of "${id}" has length ${claims.monotone.length}, expected ${spec.args.length} to match args.`,
     )
   }
 
-  const descriptor: Node.ForeignOp & {
-    readonly id: Id
-    readonly version: V
-    readonly args: Args
-    readonly result: R
-    readonly nulls: N
-    readonly claims: C
-  } = Object.freeze({
-    _tag: 'Foreign',
+  const descriptor = Object.freeze({
+    _tag: 'Foreign' as const,
     id: spec.id,
     version,
-    returns,
+    returns: valueKind(spec.returns.ast) ?? 'object',
+    // cast: an omitted null rule infers `N` as its default, 'strict'.
     nulls: (spec.nulls ?? 'strict') as N,
     args: spec.args,
     result: spec.returns,
-    checkArgs,
-    checkResult,
+    checkArgs: spec.args.map(checkOf),
+    checkResult: checkOf(spec.returns),
+    // cast: the stated claims frozen; an inverse is held as its descriptor where `C` names the operation.
     claims: claims as Node.ForeignClaims & C,
-    ...(definition === undefined ? {} : { definition }),
+    ...extra,
   })
 
-  const build = ((...args: ReadonlyArray<ExprInput<never, unknown>>) => {
+  const build = <const A extends Inputs<Args>>(...args: A): Called<A, R, N> => {
     if (args.length !== descriptor.args.length) {
       throw new Error(
         `[metakit] ${Node.foreignName(descriptor)} expects ${descriptor.args.length} arguments, got ${args.length}`,
       )
     }
     return wrap(Node.Call({ op: descriptor, args: args.map(toNode) }))
-  }) as Declared<Operation<Id, V, Args, R, N, C>, D>
-  Object.defineProperty(build, 'descriptor', {
-    value: descriptor,
-    enumerable: true,
-    writable: false,
-  })
-  return build
-}
-
-/** Portable JSON-compatible description of a declared operation for cross-boundary comparison. */
-export interface OperationDescription {
-  readonly id: string
-  readonly version: number
-  readonly returns: Node.ForeignOp['returns']
-  readonly nulls: 'strict' | 'own'
-  readonly args: ReadonlyArray<string>
-  readonly result: string
-  readonly claims: {
-    readonly identity?: { readonly value: unknown; readonly side: Node.ClaimSide }
-    readonly absorbing?: {
-      readonly value: unknown
-      readonly result: unknown
-      readonly side: Node.ClaimSide
-    }
-    readonly idempotent?: true
-    readonly commutative?: true
-    readonly associative?: true | { readonly unlessRefused: true }
-    readonly invertible?: { readonly inverse: string }
-    readonly monotone?: ReadonlyArray<Node.MonotoneDirection>
-    readonly total?: true
   }
-}
-
-/** Build a serializable description of `op` for comparing client and server declarations. */
-export const describe = (op: AnyOperation): OperationDescription => {
-  const { descriptor } = op
-  const { claims } = descriptor
-  return {
-    id: descriptor.id,
-    version: descriptor.version,
-    returns: descriptor.returns,
-    nulls: descriptor.nulls,
-    args: descriptor.args.map(describeSchema),
-    result: describeSchema(descriptor.result),
-    claims: {
-      ...(claims.identity !== undefined ? { identity: claims.identity } : {}),
-      ...(claims.absorbing !== undefined ? { absorbing: claims.absorbing } : {}),
-      ...(claims.idempotent === true ? { idempotent: true } : {}),
-      ...(claims.commutative === true ? { commutative: true } : {}),
-      ...(claims.associative !== undefined ? { associative: claims.associative } : {}),
-      ...(claims.invertible !== undefined
-        ? {
-            invertible: {
-              inverse:
-                claims.invertible.inverse === 'self'
-                  ? 'self'
-                  : Node.foreignName(claims.invertible.inverse),
-            },
-          }
-        : {}),
-      ...(claims.monotone !== undefined ? { monotone: claims.monotone } : {}),
-      ...(claims.total === true ? { total: true } : {}),
-    },
-  }
-}
-
-const canonicalJson = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-  if (typeof value === 'object' && value !== null) {
-    const record = value as Record<string, unknown>
-    const keys = Object.keys(record).sort()
-    const entries: Array<string> = []
-    for (const k of keys) {
-      if (record[k] !== undefined) entries.push(`${JSON.stringify(k)}:${canonicalJson(record[k])}`)
-    }
-    return `{${entries.join(',')}}`
-  }
-  return JSON.stringify(value)
-}
-
-/**
- * Compare two operation descriptions of one `id@version`. Returns `Option.none()`
- * when they match, or the first difference (`args`, `result`, `nulls`, `claims`).
- */
-export const compare = (
-  local: OperationDescription,
-  remote: OperationDescription,
-): Option.Option<string> => {
-  if (local.id !== remote.id || local.version !== remote.version) {
-    return Option.some(
-      `operation identity differs (${local.id}@${local.version} vs ${remote.id}@${remote.version})`,
-    )
-  }
-  if (local.nulls !== remote.nulls) return Option.some('null rules differ')
-  if (local.returns !== remote.returns || local.result !== remote.result) {
-    return Option.some('result Schema differs')
-  }
-  if (!Equal.equals(local.args, remote.args)) return Option.some('argument Schemas differ')
-  if (canonicalJson(local.claims) !== canonicalJson(remote.claims)) {
-    return Option.some('claims differ')
-  }
-  return Option.none()
+  return Object.assign(build, { descriptor })
 }

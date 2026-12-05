@@ -137,6 +137,17 @@ export default [
     tests,
   },
   {
+    name: 'the operation fixture also validates its operation',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(double(Expr.lit(2)))`',
+        replace: 'console.log(Operation.validate(double)(Expr.lit(2)))`',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the operation fixture also judges one',
     edits: [
       {

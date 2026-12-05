@@ -39,19 +39,21 @@ describe('schemaChecks readers', () => {
         absorbing: { value: 100, result: 100, side: 'both' },
       },
     })
-    expect(clamp.descriptor.id).toBe('readers.boundedAdd')
+    expect(Operation.validate(clamp).descriptor.id).toBe('readers.boundedAdd')
 
     expect(() =>
-      Operation.define({
-        id: 'readers.badAbs',
-        version: 1,
-        args: [BoundedInt, BoundedInt],
-        returns: BoundedInt,
-        nulls: 'strict',
-        claims: {
-          absorbing: { value: -1, result: -1, side: 'both' },
-        },
-      }),
+      Operation.validate(
+        Operation.define({
+          id: 'readers.badAbs',
+          version: 1,
+          args: [BoundedInt, BoundedInt],
+          returns: BoundedInt,
+          nulls: 'strict',
+          claims: {
+            absorbing: { value: -1, result: -1, side: 'both' },
+          },
+        }),
+      ),
     ).toThrow(
       '[metakit] Operation.define: the absorbing value of "readers.badAbs" is -1, which its first argument Schema does not admit (an integer, a value between 0 and 100).',
     )

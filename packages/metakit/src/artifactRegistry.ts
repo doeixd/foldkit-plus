@@ -1,6 +1,6 @@
 import { Effect, Option } from 'effect'
 import * as Node from './node.js'
-import type { AnyOperation } from './operation.js'
+import { compare, describe, type AnyOperation } from './operation.js'
 import { DuplicateOperationError } from './artifactSchema.js'
 
 /** Source accepted by `Artifact.registry`: a single `Operation` or a `Language`. */
@@ -26,28 +26,8 @@ const makeRegistry = (operations: ReadonlyMap<string, AnyOperation>): OperationR
 /** Registry with no foreign operations (core operators only). */
 export const emptyRegistry: OperationRegistry = makeRegistry(new Map())
 
-const compatibleOps = (a: AnyOperation, b: AnyOperation): boolean => {
-  if (a === b) return true
-  const da = a.descriptor
-  const db = b.descriptor
-  if (
-    da.id !== db.id ||
-    da.version !== db.version ||
-    da.returns !== db.returns ||
-    da.nulls !== db.nulls ||
-    da.args.length !== db.args.length
-  ) {
-    return false
-  }
-  const ca = da.checkArgs ?? []
-  const cb = db.checkArgs ?? []
-  if (ca.length !== cb.length) return false
-  for (let i = 0; i < ca.length; i++) {
-    if (ca[i]!.describe !== cb[i]!.describe) return false
-  }
-  if (da.checkResult?.describe !== db.checkResult?.describe) return false
-  return JSON.stringify(da.claims) === JSON.stringify(db.claims)
-}
+const compatibleOps = (a: AnyOperation, b: AnyOperation): boolean =>
+  a === b || Option.isNone(compare(describe(a), describe(b)))
 
 /**
  * Build an `OperationRegistry` from `Operation`s and/or `Language`s.

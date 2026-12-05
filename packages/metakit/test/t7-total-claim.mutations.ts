@@ -50,7 +50,7 @@ export default [
     name: 'Operation.describe omits total claim',
     edits: [
       {
-        file: '../src/operationDefine.ts',
+        file: '../src/operationSchema.ts',
         find: '      ...(claims.total === true ? { total: true } : {}),',
         replace: '',
       },

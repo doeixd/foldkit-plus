@@ -49,14 +49,14 @@ export default [
     name: 'claims not frozen on Operation.define / derived',
     edits: [
       {
-        file: '../src/operationSchema.ts',
-        find: '    out.identity = Object.freeze({ value: freezeClaimValue(id.value), side: id.side })',
-        replace: '    out.identity = id',
+        file: '../src/operationDefine.ts',
+        find: 'identity: Object.freeze({ value: freezeClaimValue(identity.value), side: identity.side }),',
+        replace: 'identity,',
       },
       {
-        file: '../src/operationSchema.ts',
-        find: '  return Object.freeze(out)',
-        replace: '  return out',
+        file: '../src/operationDefine.ts',
+        find: '  return Object.freeze({\n    ...(identity',
+        replace: '  return ({\n    ...(identity',
       },
     ],
     tests: evidenceTests,

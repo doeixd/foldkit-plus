@@ -4,6 +4,7 @@ import * as Node from './node.js'
 import {
   describe as describeOp,
   implementationsMeta,
+  validate,
   type AnyOperation,
   type OperationDescription,
   type OperationImplementations,
@@ -37,7 +38,7 @@ export interface LanguageOptions {
   readonly lowerings?: LoweringEntries | undefined
 }
 
-/** Define a domain language from named families of operations. */
+/** Define a domain language from named families of operations, each refused by `Operation.validate` if malformed. */
 export const make = <const Families extends FamilyMap>(
   families: Families,
   options?: LanguageOptions,
@@ -56,7 +57,7 @@ export const make = <const Families extends FamilyMap>(
         )
       }
       seen.add(key)
-      operations.push(op)
+      operations.push(validate(op))
     }
   }
 

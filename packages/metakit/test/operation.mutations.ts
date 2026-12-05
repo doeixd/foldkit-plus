@@ -26,16 +26,70 @@ export default [
     'if (false && (!Number.isSafeInteger(version) || version < 1)) {',
   ),
   edit(
-    'define accepts an encoded Schema',
+    'validate accepts an encoded Schema',
     operationSchema,
     'if (encoded !== undefined) {',
     'if (false && encoded !== undefined) {',
   ),
   edit(
-    'define accepts an identity outside its Schema',
-    operationDefine,
-    "const { value, side } = claims.identity\n    if (side !== 'right' && firstArgCheck !== undefined && !firstArgCheck.is(value)) {",
-    "const { value, side } = claims.identity\n    if (false && side !== 'right' && firstArgCheck !== undefined && !firstArgCheck.is(value)) {",
+    'validate accepts an argument Schema of no admitted shape',
+    operationSchema,
+    'if (!scalarOnly(ast) && !recordAst(ast)) unsupportedSchema(argument, id, label)',
+    '',
+  ),
+  edit(
+    'validate accepts a result Schema of no admitted shape',
+    operationSchema,
+    "unsupportedSchema(result, id, 'result')",
+    '',
+  ),
+  edit(
+    'validate accepts an identity outside its first argument Schema',
+    operationSchema,
+    "admitted(first, value, 'the identity', id, 'first argument')",
+    '',
+  ),
+  edit(
+    'validate accepts an identity outside its result Schema',
+    operationSchema,
+    "if (side === 'both') admitted(result, value, 'the identity', id, 'result')",
+    '',
+  ),
+  edit(
+    'validate accepts an absorbing result outside its result Schema',
+    operationSchema,
+    "admitted(result, absorbed, 'the absorbing result', id, 'result')",
+    '',
+  ),
+  edit(
+    'validate gives back another value than the operation',
+    operationSchema,
+    '  return op\n}',
+    '  return { ...op }\n}',
+  ),
+  edit(
+    'Language.make does not validate its operations',
+    '../src/language.ts',
+    'operations.push(validate(op))',
+    'operations.push(op)',
+  ),
+  edit(
+    'Conformance.checkOperation does not validate the operation',
+    '../src/operationChecks.ts',
+    'const desc = validate(op).descriptor',
+    'const desc = op.descriptor',
+  ),
+  edit(
+    'a refused argument names no issue',
+    evalFile,
+    'outside its Schema (${guard.issue(value)})',
+    'outside its Schema ()',
+  ),
+  edit(
+    'a refused result names no issue',
+    evalFile,
+    'outside its result Schema (${op.checkResult.issue(result)})',
+    'outside its result Schema ()',
   ),
   edit(
     'applyForeign skips argument Schema validation',
@@ -61,26 +115,10 @@ export default [
     'if (entries.has(item.key)) {',
     'if (false && entries.has(item.key)) {',
   ),
-  {
-    name: 'a custom operation argument must be of one scalar kind',
-    edits: [
-      {
-        file: operationSchema,
-        find: 'const scalarKindOf = ',
-        replace: 'export const scalarKindOf = ',
-      },
-      {
-        file: operationDefine,
-        find: '  scalarArgument,\n',
-        replace: '  scalarArgument,\n  scalarKindOf,\n',
-      },
-      {
-        file: operationDefine,
-        find: 'if (!scalarArgument(storedSchema(argument, id, label))) unsupportedSchema(argument, id, label)',
-        replace:
-          'if (scalarKindOf(storedSchema(argument, id, label)) === undefined) unsupportedSchema(argument, id, label)',
-      },
-    ],
-    tests,
-  },
+  edit(
+    'a custom operation argument must be of one scalar kind',
+    operationSchema,
+    'if (!scalarOnly(ast) && !recordAst(ast)) unsupportedSchema(argument, id, label)',
+    'if (valueKind(ast) === undefined && !recordAst(ast)) unsupportedSchema(argument, id, label)',
+  ),
 ]

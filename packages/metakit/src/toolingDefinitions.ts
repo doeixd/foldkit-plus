@@ -7,6 +7,8 @@ import type * as Artifact from './artifact.js'
 import type { ReadinessTarget, UnsupportedReason } from './languageReadiness.js'
 import type { DerivedDescriptor } from './definitionHash.js'
 import type * as Node from './node.js'
+import type { AnyOperation } from './operationDefine.js'
+import { validate } from './operationSchema.js'
 import type { Expr as ExprType } from './path.js'
 import type * as Transition from './transition.js'
 
@@ -90,15 +92,15 @@ export const Definition = {
     _tag: 'Fn',
     fn,
   }),
-  /** A derived operation (`Operation.derived`). */
+  /** A derived operation (`Operation.derived`), refused by `Operation.validate` if malformed. */
   operation: (
     id: DeclarationId,
-    operation: { readonly descriptor: DerivedDescriptor },
+    operation: AnyOperation & { readonly descriptor: DerivedDescriptor },
     options?: DefinitionOptions,
   ): DefinitionEntry => ({
     ...base(id, options),
     _tag: 'Operation',
-    operation: operation.descriptor,
+    operation: validate(operation).descriptor,
   }),
   /** A machine (`Machine.make`). */
   machine: (

@@ -314,14 +314,16 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
 
     // L2: identity rejected by second argument Schema throws
     expect(() =>
-      Operation.define({
-        id: 'rev.badId2',
-        version: 1,
-        args: [Schema.Int, Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))],
-        returns: Schema.Int,
-        nulls: 'strict',
-        claims: { identity: { value: 0, side: 'both' } },
-      }),
+      Operation.validate(
+        Operation.define({
+          id: 'rev.badId2',
+          version: 1,
+          args: [Schema.Int, Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))],
+          returns: Schema.Int,
+          nulls: 'strict',
+          claims: { identity: { value: 0, side: 'both' } },
+        }),
+      ),
     ).toThrow(/second argument Schema/)
 
     // L2: reduceProperties omits identity when side !== 'both'

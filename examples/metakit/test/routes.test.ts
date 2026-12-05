@@ -431,12 +431,14 @@ describe('what the language shares with MetaKit, and what it could not', () => {
 
   it('an Operation rejects a route schema whose nested fields carry encodings', () => {
     expect(() =>
-      Operation.define({
-        id: 'route.href',
-        version: 1,
-        args: [App.schema],
-        returns: Schema.String,
-      }),
+      Operation.validate(
+        Operation.define({
+          id: 'route.href',
+          version: 1,
+          args: [App.schema],
+          returns: Schema.String,
+        }),
+      ),
     ).toThrow(/an operation takes and gives numbers, booleans, text, structs, or tagged unions/)
   })
 

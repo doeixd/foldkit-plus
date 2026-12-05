@@ -18,21 +18,25 @@ const Search = Schema.TaggedStruct('Search', { q: Schema.String, page: Schema.Nu
 const Route = Schema.Union([Home, User, Search])
 
 const makeOps = () => {
-  const shiftPoint = Operation.define({
-    id: 'geom.shift',
-    version: 1,
-    args: [Point, Schema.Int, Schema.Int],
-    returns: Point,
-    nulls: 'strict',
-  })
+  const shiftPoint = Operation.validate(
+    Operation.define({
+      id: 'geom.shift',
+      version: 1,
+      args: [Point, Schema.Int, Schema.Int],
+      returns: Point,
+      nulls: 'strict',
+    }),
+  )
 
-  const routeHref = Operation.define({
-    id: 'route.href',
-    version: 1,
-    args: [Route],
-    returns: Schema.String,
-    nulls: 'strict',
-  })
+  const routeHref = Operation.validate(
+    Operation.define({
+      id: 'route.href',
+      version: 1,
+      args: [Route],
+      returns: Schema.String,
+      nulls: 'strict',
+    }),
+  )
 
   const impls = Operation.implementations(
     'record-ops',
@@ -284,12 +288,14 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
       bounds: Schema.Struct({ min: Point, max: Point }),
     })
 
-    const summarize = Operation.define({
-      id: 'geom.summarize',
-      version: 1,
-      args: [RichRecord],
-      returns: Schema.NullOr(Point),
-    })
+    const summarize = Operation.validate(
+      Operation.define({
+        id: 'geom.summarize',
+        version: 1,
+        args: [RichRecord],
+        returns: Schema.NullOr(Point),
+      }),
+    )
     expect(summarize.descriptor.returns).toBe('object')
     expect(describeSchema(Point)).toBe('{ x: an integer, y: an integer }')
     expect(describeSchema(Route)).toBe(
@@ -299,12 +305,14 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
     expect(describeSchema(RichRecord)).toContain('an array of an integer')
 
     const xOfFn = Fn.make({ p: Point }, ({ p }) => p.x).returns(Schema.Int)
-    const xOf = Operation.derived({
-      id: 'geom.xOf',
-      version: 1,
-      definition: xOfFn,
-      args: ({ p }) => [p],
-    })
+    const xOf = Operation.validate(
+      Operation.derived({
+        id: 'geom.xOf',
+        version: 1,
+        definition: xOfFn,
+        args: ({ p }) => [p],
+      }),
+    )
     const State = Schema.Struct({ pt: Point })
     const $ = Path.from(State)
     const res = Expr.evalResult(
@@ -315,109 +323,109 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
     expect(res).toEqual(Result.succeed(42))
   })
 
-  it('still refuses Schema.Record, Schema.Any, Schema.Unknown, opaque declarations, and untagged struct unions', () => {
-    expect(() =>
-      Operation.define({
+  interface CyclicNode {
+    readonly label: string
+    readonly next?: CyclicNode
+  }
+  const Cyclic: Schema.Schema<CyclicNode> = Schema.Struct({
+    label: Schema.String,
+    next: Schema.optionalKey(Schema.suspend(() => Cyclic)),
+  })
+  // `define` builds each; `validate`, the Schema walk, refuses it (rule 28).
+  it.each([
+    {
+      op: Operation.define({
         id: 'bad.recordArg',
         args: [Schema.Record(Schema.String, Schema.Int)],
         returns: Schema.Int,
       }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.recordArg" holds Record<text, an integer>/)
-
-    expect(() =>
-      Operation.define({
+      message: /Operation\.define: argument 1 of "bad\.recordArg" holds Record<text, an integer>/,
+    },
+    {
+      op: Operation.define({
         id: 'bad.recordReturn',
         args: [Schema.Int],
         returns: Schema.Record(Schema.String, Schema.Int),
       }),
-    ).toThrow(/Operation\.define: result of "bad\.recordReturn" holds Record<text, an integer>/)
-
-    expect(() =>
-      Operation.define({
-        id: 'bad.anyArg',
-        args: [Schema.Any],
-        returns: Schema.Int,
-      }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.anyArg" holds any/)
-
-    expect(() =>
-      Operation.define({
+      message: /Operation\.define: result of "bad\.recordReturn" holds Record<text, an integer>/,
+    },
+    {
+      op: Operation.define({ id: 'bad.anyArg', args: [Schema.Any], returns: Schema.Int }),
+      message: /Operation\.define: argument 1 of "bad\.anyArg" holds any/,
+    },
+    {
+      op: Operation.define({
         id: 'bad.unknownReturn',
         args: [Schema.Int],
         returns: Schema.Unknown,
       }),
-    ).toThrow(/Operation\.define: result of "bad\.unknownReturn" holds unknown/)
-
-    expect(() =>
-      Operation.define({
+      message: /Operation\.define: result of "bad\.unknownReturn" holds unknown/,
+    },
+    {
+      op: Operation.define({
         id: 'bad.nestedRecordField',
         args: [Schema.Struct({ map: Schema.Record(Schema.String, Schema.Int) })],
         returns: Schema.Int,
       }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.nestedRecordField"/)
-
-    expect(() =>
-      Operation.define({
+      message: /Operation\.define: argument 1 of "bad\.nestedRecordField"/,
+    },
+    {
+      op: Operation.define({
         id: 'bad.nestedOpaqueField',
         args: [Schema.Struct({ at: Schema.Date })],
         returns: Schema.Int,
       }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.nestedOpaqueField"/)
-
-    expect(() =>
-      Operation.define({
+      message: /Operation\.define: argument 1 of "bad\.nestedOpaqueField"/,
+    },
+    {
+      op: Operation.define({
         id: 'bad.nestedEncodedField',
         args: [Schema.Struct({ count: Schema.NumberFromString })],
         returns: Schema.Int,
       }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.nestedEncodedField"/)
-
-    const UntaggedA = Schema.Struct({ a: Schema.Int })
-    const UntaggedB = Schema.Struct({ b: Schema.String })
-    expect(() =>
-      Operation.define({
+      message: /Operation\.define: argument 1 of "bad\.nestedEncodedField"/,
+    },
+    {
+      op: Operation.define({
         id: 'bad.untaggedUnion',
-        args: [Schema.Union([UntaggedA, UntaggedB])],
+        args: [
+          Schema.Union([Schema.Struct({ a: Schema.Int }), Schema.Struct({ b: Schema.String })]),
+        ],
         returns: Schema.String,
       }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.untaggedUnion"/)
-
-    expect(() =>
-      Operation.define({
+      message: /Operation\.define: argument 1 of "bad\.untaggedUnion"/,
+    },
+    {
+      op: Operation.define({
         id: 'bad.nestedOption',
         args: [Schema.Struct({ nested: Schema.Option(Schema.Option(Schema.String)) })],
         returns: Schema.Int,
       }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.nestedOption"/)
-
-    interface CyclicNode {
-      readonly label: string
-      readonly next?: CyclicNode
-    }
-    const Cyclic: Schema.Schema<CyclicNode> = Schema.Struct({
-      label: Schema.String,
-      next: Schema.optionalKey(Schema.suspend(() => Cyclic)),
-    })
-    expect(() =>
-      Operation.define({
-        id: 'bad.cyclicStruct',
-        args: [Cyclic],
-        returns: Schema.Int,
-      }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.cyclicStruct"/)
-
-    const DuplicateTagUnion = Schema.Union([
-      Schema.TaggedStruct('Same', { a: Schema.Int }),
-      Schema.TaggedStruct('Same', { b: Schema.String }),
-    ])
-    expect(() =>
-      Operation.define({
+      message: /Operation\.define: argument 1 of "bad\.nestedOption"/,
+    },
+    {
+      op: Operation.define({ id: 'bad.cyclicStruct', args: [Cyclic], returns: Schema.Int }),
+      message: /Operation\.define: argument 1 of "bad\.cyclicStruct"/,
+    },
+    {
+      op: Operation.define({
         id: 'bad.dupTagUnion',
-        args: [DuplicateTagUnion],
+        args: [
+          Schema.Union([
+            Schema.TaggedStruct('Same', { a: Schema.Int }),
+            Schema.TaggedStruct('Same', { b: Schema.String }),
+          ]),
+        ],
         returns: Schema.Int,
       }),
-    ).toThrow(/Operation\.define: argument 1 of "bad\.dupTagUnion"/)
-  })
+      message: /Operation\.define: argument 1 of "bad\.dupTagUnion"/,
+    },
+  ])(
+    'still refuses $op.descriptor.id: a record, any, unknown, an opaque or encoded field, an untagged union',
+    ({ op, message }) => {
+      expect(() => Operation.validate(op)).toThrow(message)
+    },
+  )
 
   it('refuses NUL strings and non-finite numbers nested inside struct returns, and round-trips through Artifact', async () => {
     const Named = Schema.Struct({ name: Schema.String, score: Schema.Number })

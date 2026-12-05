@@ -34,16 +34,16 @@ export default [
     '  if (false && encodingName(ast) !== undefined) return false\n  if (scalarOnly(ast) || recordAst(ast, seen)) return true',
   ),
   edit(
-    'resultKind rejects struct/union return Schemas',
+    'validate rejects struct/union return Schemas',
     operationSchema,
-    "  if (recordAst(ast)) return 'object'",
-    "  if (false && recordAst(ast)) return 'object'",
+    'if (valueKind(resultAst) === undefined && !recordAst(resultAst)) {',
+    'if (valueKind(resultAst) === undefined) {',
   ),
   edit(
-    'scalarArgument rejects struct/union argument Schemas',
+    'validate rejects struct/union argument Schemas',
     operationSchema,
-    'export const scalarArgument = (ast: SchemaAST.AST): boolean => scalarOnly(ast) || recordAst(ast)',
-    'export const scalarArgument = (ast: SchemaAST.AST): boolean => scalarOnly(ast)',
+    'if (!scalarOnly(ast) && !recordAst(ast)) unsupportedSchema(argument, id, label)',
+    'if (!scalarOnly(ast)) unsupportedSchema(argument, id, label)',
   ),
   edit(
     'kindOfValue treats non-plain objects (arrays, Dates) as record objects',

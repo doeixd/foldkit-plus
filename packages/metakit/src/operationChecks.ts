@@ -11,6 +11,7 @@ import { Option } from 'effect'
 import * as Node from './node.js'
 import {
   implementationsMeta,
+  validate,
   type AnyOperation,
   type OperationImplementations,
 } from './operation.js'
@@ -86,7 +87,7 @@ export const checkOperation = (
     readonly sql?: ReadonlyArray<ParityRunner>
   },
 ): OperationReport => {
-  const desc = op.descriptor
+  const desc = validate(op).descriptor
   const name = Node.foreignName(desc)
   const { name: tableName } = implementationsMeta(table)
   const seed = options?.seed ?? 1
