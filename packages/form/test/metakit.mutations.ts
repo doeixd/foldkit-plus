@@ -69,13 +69,13 @@ export default [
   ),
   edit(
     'a Money key gets no amount control',
-    'money: scaled => Option.some(DecimalInput.of(scaled)),',
+    'money: scaled => Option.some(Decimal.of(scaled)),',
     'money: () => Option.none(),',
     [unit, browser],
   ),
   edit(
     'a CalendarDay key gets no date control',
-    'calendarDay: (): Option.Option<Control> => Option.some(CalendarDayInput.of({})),',
+    'calendarDay: (): Option.Option<Control> => Option.some(CalendarDay.of({})),',
     'calendarDay: (): Option.Option<Control> => Option.none(),',
   ),
   edit(

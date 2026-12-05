@@ -9,7 +9,11 @@
 import { Array as Arr, Match, Option, Result, type Schema } from 'effect'
 import * as FieldValidation from 'foldkit/fieldValidation'
 import { Expr, type Node, Transition, Verdict } from '@doeixd/metakit'
-import { CalendarDay, Decimal, type Domain } from '@doeixd/metakit/domain'
+import {
+  CalendarDay as CalendarDayDomain,
+  Decimal as DecimalDomain,
+  type Domain,
+} from '@doeixd/metakit/domain'
 import { fieldSpecs, type FieldSpec } from '@doeixd/metakit/inspect'
 import { Input, type Control, type Draft } from './input.js'
 
@@ -117,31 +121,33 @@ type Scaled = Extract<Domain.DomainMetadata, { readonly kind: 'money' | 'decimal
 /** The text of `units` units at `scale`: `1250` at scale 2 is `12.50`. */
 const unitsText = (units: number, scale: number): string =>
   // A brand of metakit's own, which only its constructors give.
-  Decimal.format(units as Decimal.DecimalValue<number>, { scale })
+  DecimalDomain.format(units as DecimalDomain.DecimalValue<number>, { scale })
 
 /** The day as `YYYY-MM-DD`, or none for one outside years 0001 to 9999, which has no such text. */
 const dayText = (day: number): string | undefined =>
-  Result.getOrUndefined(CalendarDay.toIso(day as CalendarDay.CalendarDayValue))
+  Result.getOrUndefined(CalendarDayDomain.toIso(day as CalendarDayDomain.CalendarDayValue))
 
 /**
- * A control for a `CalendarDay` key: the draft is the day as `YYYY-MM-DD`, what
- * an `<input type="date">` holds, and the value the epoch day it names.
+ * The control `inputs` gives a `CalendarDay` key, for a renderer to recognise
+ * (`Declared.CalendarDay.is`): the draft is the day as `YYYY-MM-DD`, what an
+ * `<input type="date">` holds, and the value the epoch day it names.
  */
-export const CalendarDayInput = Input.kind('CalendarDay', {
+export const CalendarDay = Input.kind('CalendarDay', {
   draft: 'text',
-  parse: draft => Result.getOrUndefined(CalendarDay.fromIso(draft)),
+  parse: draft => Result.getOrUndefined(CalendarDayDomain.fromIso(draft)),
   format: value => dayText(Number(value)) ?? '',
   unparsed: 'Enter a date',
 })
 
 /**
- * A control for a `Money` or `Decimal` key: the draft is the amount in whole
- * units (`12.50`), and the value the integer count of units at the domain's
- * scale (`1250`). More fractional digits than the scale do not read.
+ * The control `inputs` gives a `Money` or `Decimal` key; its data is the
+ * domain's, scale included. The draft is the amount in whole units (`12.50`),
+ * and the value the integer count of units at the domain's scale (`1250`).
+ * More fractional digits than the scale do not read.
  */
-export const DecimalInput = Input.kind<Scaled>('Decimal', {
+export const Decimal = Input.kind<Scaled>('Decimal', {
   draft: 'text',
-  parse: (draft, { scale }) => Result.getOrUndefined(Decimal.parse(draft, { scale })),
+  parse: (draft, { scale }) => Result.getOrUndefined(DecimalDomain.parse(draft, { scale })),
   format: (value, { scale }) => unitsText(Number(value), scale),
   unparsed: 'Enter an amount',
 })
@@ -252,9 +258,9 @@ export const inputs = <Fields extends Schema.Struct.Fields>(
 const controlFor = (domain: Domain.DomainMetadata): Option.Option<Control> =>
   Match.value(domain).pipe(
     Match.discriminatorsExhaustive('kind')({
-      calendarDay: (): Option.Option<Control> => Option.some(CalendarDayInput.of({})),
-      money: scaled => Option.some(DecimalInput.of(scaled)),
-      decimal: scaled => Option.some(DecimalInput.of(scaled)),
+      calendarDay: (): Option.Option<Control> => Option.some(CalendarDay.of({})),
+      money: scaled => Option.some(Decimal.of(scaled)),
+      decimal: scaled => Option.some(Decimal.of(scaled)),
       orderedEnum: () => Option.none(),
       currency: () => Option.none(),
       text: () => Option.none(),
@@ -359,5 +365,5 @@ export const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends 
   }
 }
 
-// A namespace, not an object, so a page keeps only the members it reads (rule 29).
-export * as Declared from './declaredMembers.js'
+// This entry as a namespace, so `Declared.of` reads as before and a page keeps only what it reads (rule 29).
+export * as Declared from './metakit.js'
