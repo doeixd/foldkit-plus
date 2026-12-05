@@ -7,7 +7,7 @@ export default [
     name: 'the lifted input drops the checks of the child input',
     edits: [
       {
-        file: '../src/machineEach.ts',
+        file: '../src/machineEachInput.ts',
         find: 'unsafePreserveChecks: true,',
         replace: 'unsafePreserveChecks: false,',
       },

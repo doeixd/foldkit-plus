@@ -262,7 +262,8 @@ export const keyed = <S extends Schema.Top, K extends ScalarKeyOf<S['Type']>>(
       // What a reader of a path to the list reads (`pathSchema.ts`); how rows are held by their
       // key; and the reading of a state Schema that tells a step where a written value holds a
       // keyed list (`holdsOf`), which a transition calls through the list it finds in its state,
-      // so a page with no keyed list keeps neither this module nor that reading (rule 27).
+      // so a page with no keyed list keeps neither this module nor that reading: what is known
+      // about a keyed list travels with its declaration.
       [KEYED_ANNOTATION_KEY]: {
         field: key,
         list: list.ast,
