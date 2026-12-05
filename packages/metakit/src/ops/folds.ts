@@ -18,6 +18,7 @@ import * as Node from '../node.js'
 import { readable } from '../path.js'
 import { isHeldList, type HeldList } from '../pathStore.js'
 import { applyForeign, type ForeignImplementations } from './eval.js'
+import { cannotRefuse } from './kind.js'
 import { partialRows } from './partialRows.js'
 import {
   type Answers,
@@ -33,7 +34,9 @@ import {
 
 /**
  * A test that pins a list's key: `is(each.k, v)`, or a conjunction holding
- * one, where `v` reads no row (`Node.unbound`). On a list whose keys are
+ * one whose other conjuncts cannot refuse (`Kind.cannotRefuse`: they would
+ * refuse the scan on another row, where `false and x` is refused), where `v`
+ * reads no row (`Node.unbound`). On a list whose keys are
  * unique only the row whose key is `v` can pass it, whatever the list is held
  * as. `negated` where the test is that pin's negation (`not(is(each.k, v))`,
  * or `not(is(is(each.k, v), true))` as `Transition.remove` writes it), which
@@ -68,7 +71,9 @@ const pinned = (test: Node.Node, binder: Node.Binder): Omit<Pin, 'negated'> | un
   if (conjuncts === undefined) return undefined
   for (const conjunct of conjuncts) {
     const found = pinned(conjunct, binder)
-    if (found !== undefined) return found
+    // `false and x` is refused where `x` is, so a conjunct that may refuse on another row is read on every row.
+    if (found !== undefined)
+      return conjuncts.every(other => other === conjunct || cannotRefuse(other)) ? found : undefined
   }
   return undefined
 }

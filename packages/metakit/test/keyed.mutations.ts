@@ -33,6 +33,17 @@ export default [
     tests: [reads],
   },
   {
+    name: 'a conjunct that may refuse on another row still pins',
+    edits: [
+      {
+        file: folds,
+        find: 'return conjuncts.every(other => other === conjunct || cannotRefuse(other))',
+        replace: 'return conjuncts.every(other => other === conjunct || true)',
+      },
+    ],
+    tests: [agreement],
+  },
+  {
     name: 'the pinned fold reads the wrong row',
     edits: [
       {

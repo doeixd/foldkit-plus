@@ -9,7 +9,8 @@ import * as Keyed from '@doeixd/metakit/keyed'
 // array's answer holds two rows of one key, the keyed list refuses it with
 // `duplicate-key`. The terms are evaluated by the reference evaluator over an
 // environment holding the list each way.
-const Line = Schema.Struct({ id: Schema.String, qty: Schema.Number, on: Schema.Boolean })
+// `qty` is an integer, so a conjunct over it cannot refuse and pins the key beside it.
+const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int, on: Schema.Boolean })
 type Line = typeof Line.Type
 const Lines = Arr.keyed(Line, each => each.id)
 const Input = Schema.Struct({
@@ -96,6 +97,10 @@ const folds = {
   'any, pinned': Arr.any($.lines, pinned),
   'any, pinned in a conjunction, either side': Arr.any($.lines, row =>
     Bool.and(Ord.lt(row.qty, 5), Eq.is($.input.id, row.id)),
+  ),
+  // `false and x` is refused where `x` is: a conjunct that may refuse is read on every row.
+  'any, pinned beside a conjunct that may refuse': Arr.any($.lines, row =>
+    Bool.and(Eq.is(row.id, $.input.id), Ord.lt(Num.add(row.qty, $.input.qty), 5)),
   ),
   'any, not pinned': Arr.any($.lines, row => row.on),
   'every, pinned': Arr.every($.lines, pinned),

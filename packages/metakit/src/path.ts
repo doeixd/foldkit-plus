@@ -16,7 +16,7 @@ import { readAt, storeAt } from './pathStore.js'
 export { optionInner } from './absenceShape.js'
 export { declaredFields } from './pathSchema.js'
 export { EVERY, isPrefix, meets, sameSegment } from './pathSegments.js'
-export { readable } from './pathStore.js'
+export { HeldListId, isHeldList, readable, type HeldList } from './pathStore.js'
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
 export const PathTypeId: unique symbol = Symbol.for('metakit/Path') // global: same reason as ExprTypeId
