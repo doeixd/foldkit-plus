@@ -38,14 +38,13 @@ export {
   type RegistrySource,
 } from './artifactRegistry.js'
 export { encodeExpr, type EncodeOptions } from './artifactEncode.js'
-export {
-  decodeExpr,
-  decodeForSchema,
-  type AllowlistPolicy,
-  type DecodeBaseOptions,
-  type DecodeEnvOptions,
-  type DecodeSchemaOptions,
-} from './artifactDecode.js'
+export { decodeExpr, decodeForSchema } from './artifactDecode.js'
+export type {
+  AllowlistPolicy,
+  DecodeBaseOptions,
+  DecodeEnvOptions,
+  DecodeSchemaOptions,
+} from './artifactDecodeOptions.js'
 export { canonicalJson, fingerprint, type ArtifactFingerprint } from './artifactCanonical.js'
 export { operationFingerprint, type OperationFingerprint } from './artifactCalls.js'
 export { evidenceKey, type EvidenceKey, type EvidenceKeyInput } from './artifactEvidence.js'

@@ -7,25 +7,34 @@ import {
   narrowedRead,
   type Narrowing,
 } from './artifactClaims.js'
-import { callsProblem, freeDistances, measureTable, tableProblem } from './artifactEntry.js'
+import {
+  boundStrings,
+  callsProblem,
+  freeDistances,
+  measureTable,
+  tableProblem,
+} from './artifactEntry.js'
 import { coreOps, isCoreOpId } from './build.js'
 import * as Node from './node.js'
 import type { AnyOperation } from './operation.js'
 import { wrap } from './ops/core.js'
 import { folds } from './ops/folds.js'
 import { format as formatPath, type EnvOf, type Expr } from './path.js'
+import type {
+  DecodeBaseOptions,
+  DecodeEnvOptions,
+  DecodeSchemaOptions,
+} from './artifactDecodeOptions.js'
 import {
   ArtifactDecodeError,
-  ArtifactLimitError,
   type ArtifactClaimError,
   CODEC_VERSION,
   PortableArtifact,
   UnknownOperationError,
   type ArtifactEntry,
   type ArtifactError,
-  type ArtifactLimits,
 } from './artifactSchema.js'
-import { emptyRegistry, type OperationRegistry } from './artifactRegistry.js'
+import { emptyRegistry } from './artifactRegistry.js'
 import {
   boundJson,
   checkArity,
@@ -41,43 +50,6 @@ import {
   resolveAstSegments,
 } from './artifactKinds.js'
 
-/** Policy controlling which operators an externally received artifact may invoke. */
-export interface AllowlistPolicy {
-  /** Allowed core operator ids; omit to allow all closed-set core operators. */
-  readonly core?: ReadonlySet<Node.CoreOpId> | ReadonlyArray<Node.CoreOpId>
-  /** Allowed foreign operator names (`id@version`); empty by default when `allowlist` is passed. */
-  readonly foreign?: ReadonlySet<string> | ReadonlyArray<string>
-}
-
-export interface DecodeBaseOptions<R extends Schema.Top> {
-  /** Expected result Schema for the decoded expression. */
-  readonly result: R
-  /** Registry resolving foreign `(id, version)` calls. Defaults to `emptyRegistry` (core ops only). */
-  readonly registry?: OperationRegistry
-  /** Resource bounds enforced during decode. Defaults to `DEFAULT_LIMITS`. */
-  readonly limits?: Partial<ArtifactLimits>
-  /**
-   * Operator allowlist. When omitted, all core operators and all operations
-   * registered in `registry` are allowed. Pass `{ foreign: [] }` for a safe
-   * core-only default on untrusted wire inputs.
-   */
-  readonly allowlist?: AllowlistPolicy
-}
-
-export interface DecodeEnvOptions<
-  Shape extends Readonly<Record<string, Schema.Top>>,
-  R extends Schema.Top,
-> extends DecodeBaseOptions<R> {
-  readonly env: Shape
-}
-
-export interface DecodeSchemaOptions<
-  S extends Schema.Top,
-  R extends Schema.Top,
-> extends DecodeBaseOptions<R> {
-  readonly schema: S
-}
-
 const toSet = <T>(
   input: ReadonlySet<T> | ReadonlyArray<T> | undefined,
 ): ReadonlySet<T> | undefined =>
@@ -87,41 +59,6 @@ const schemaError = (path: string, detail: string) =>
   new ArtifactDecodeError({ phase: 'schema', path, detail })
 
 const decodeWire = Schema.decodeUnknownEffect(PortableArtifact)
-
-/** Each string an entry states (a literal's strings and keys, a segment, a label, a relation, a field) within `max`. */
-const boundStrings = (
-  nodes: ReadonlyArray<ArtifactEntry>,
-  max: number,
-): Effect.Effect<void, ArtifactLimitError> => {
-  const literal = (value: unknown): ReadonlyArray<string> =>
-    typeof value === 'string'
-      ? [value]
-      : Array.isArray(value)
-        ? value.flatMap(literal)
-        : value !== null && typeof value === 'object'
-          ? Object.entries(value).flatMap(([key, field]) => [key, ...literal(field)])
-          : []
-  for (const entry of nodes) {
-    const strings = Match.valueTags(entry, {
-      Lit: ({ value }) => literal(value),
-      Path: ({ segments }) => segments,
-      Match: ({ cases }) => cases.map(([label]) => label),
-      Rows: ({ over, set }) => [
-        ...Match.valueTags(over, { List: () => [], Related: ({ relation }) => [relation] }),
-        ...set.map(([field]) => field),
-      ],
-      Call: () => [],
-      If: () => [],
-    })
-    const long = strings.find(text => text.length > max)
-    if (long !== undefined) {
-      return Effect.fail(
-        new ArtifactLimitError({ kind: 'string', limit: max, actual: long.length }),
-      )
-    }
-  }
-  return Effect.void
-}
 
 // `boundJson`, `measureTable` and `boundStrings` have bounded the literal already.
 const unbounded = { node: () => Effect.void, string: () => Effect.void }

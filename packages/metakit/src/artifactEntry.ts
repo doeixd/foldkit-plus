@@ -191,6 +191,41 @@ export const measureTable = (
     : Effect.void
 }
 
+/** Each string an entry states (a literal's strings and keys, a segment, a label, a relation, a field) within `max`. */
+export const boundStrings = (
+  nodes: ReadonlyArray<ArtifactEntry>,
+  max: number,
+): Effect.Effect<void, ArtifactLimitError> => {
+  const literal = (value: unknown): ReadonlyArray<string> =>
+    typeof value === 'string'
+      ? [value]
+      : Array.isArray(value)
+        ? value.flatMap(literal)
+        : value !== null && typeof value === 'object'
+          ? Object.entries(value).flatMap(([key, field]) => [key, ...literal(field)])
+          : []
+  for (const entry of nodes) {
+    const strings = Match.valueTags(entry, {
+      Lit: ({ value }) => literal(value),
+      Path: ({ segments }) => segments,
+      Match: ({ cases }) => cases.map(([label]) => label),
+      Rows: ({ over, set }) => [
+        ...Match.valueTags(over, { List: () => [], Related: ({ relation }) => [relation] }),
+        ...set.map(([field]) => field),
+      ],
+      Call: () => [],
+      If: () => [],
+    })
+    const long = strings.find(text => text.length > max)
+    if (long !== undefined) {
+      return Effect.fail(
+        new ArtifactLimitError({ kind: 'string', limit: max, actual: long.length }),
+      )
+    }
+  }
+  return Effect.void
+}
+
 /** The distances, from an entry, of the folds it reads outside itself, each entry's from its children's. */
 export const freeDistances = (
   nodes: ReadonlyArray<ArtifactEntry>,
