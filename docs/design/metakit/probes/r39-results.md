@@ -53,7 +53,7 @@ Two things are needed together, and each alone fails G4. (1) **Find the row with
 - **G1 (count) fails on "0 sibling evaluations"**: a keyed write evaluates the key on every row. It passes on "1 row read" for the row's data only if the index answers the lookup. Both go with the same change.
 - **G10 (same on resume)** inherits G1 and G4: a resumed page steps the same code.
 - The frame budget framing: at 1,000 rows today's step is 3.5 to 6.5 ms, over a third of a 16 ms frame before any view work, and the sketch's own upstream comparison point is 0.7 to 1.1 ms an update at 1,000 rows. Even at 1,000 rows the step alone loses to that figure by 3 to 6 times. G12 will show this before G4 is run in the successor.
-- **Not tested:** a step through `Machine.each` and `Machine.lift` (a lifted keyed row); a list declared with `Arr.uniqueBy` (the declared key goes the same `patch` path and `patchFold` does not consult it); the state held in a decoded `Schema` class; memory.
+- **Not tested:** a step through `Machine.each` and `Machine.lift` (a lifted keyed row); a list declared with `Arr.uniqueBy` (now `Arr.keyed`, item 42) (the declared key goes the same `patch` path and `patchFold` does not consult it); the state held in a decoded `Schema` class; memory.
 
 ## Probe 2: `Machine.intent` cannot take expressions
 
@@ -77,8 +77,8 @@ What is missing is what part (a) says: a value carrying the transition and its i
 **Result.** Confirmed.
 
 - **Intent.** The word is in item 5 only ("a per-phase vocabulary of available intents", for typestate, not started) and in `Machine.intent`/`affordances` in the source. No item gives an intent as a value with reads of its own or a bindable guard. Item 23 has the substitution that part (a) needs.
-- **Keyed input.** Item 30(c) built `Arr.uniqueBy`, `Arr.byKey` and keyed writes that read the declared key (`7585b2d93`), so a write by key exists. Item 6 has absence semantics for "keyed focus" (not started). Neither declares a transition input as a key of a declared keyed list that hands the builder the row, and neither makes a missing row a refusal by that declaration.
-- **A naming difference to fix in the sketch**: the sketch writes `Arr.keyed(Line, line => line.id)`; the built name is `Arr.uniqueBy`, with the key as a field name (`src/ops/arrKeyed.ts`).
+- **Keyed input.** Item 30(c) built `Arr.uniqueBy` (now `Arr.keyed`, item 42), `Arr.byKey` and keyed writes that read the declared key (`7585b2d93`), so a write by key exists. Item 6 has absence semantics for "keyed focus" (not started). Neither declares a transition input as a key of a declared keyed list that hands the builder the row, and neither makes a missing row a refusal by that declaration.
+- **A naming difference to fix in the sketch**: the sketch writes `Arr.keyed(Line, line => line.id)`; the built name was `Arr.uniqueBy` (now `Arr.keyed`, item 42), with the key as a field name (`src/ops/arrKeyed.ts`).
 - **Item 39(d) has a second owner it does not name.** Item 24(b)'s "a keyed map" and the maintained operators are where an index kept up to date by deltas would live in a derived view; the held form of the state itself is the new design, and it touches `Schema.Array` and `Path` (item 30 and item 6), which were written for arrays.
 
 ## What to change in the plan's documents
