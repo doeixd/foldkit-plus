@@ -15,10 +15,10 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: `              const fold = bound[bound.length - 1 - distance]
-              if (fold === undefined) {`,
-        replace: `              const fold = bound[distance]
-              if (fold === undefined) {`,
+        find: `          const fold = bound[bound.length - 1 - distance]
+          if (fold === undefined) {`,
+        replace: `          const fold = bound[distance]
+          if (fold === undefined) {`,
       },
     ],
     tests: ['packages/metakit/test/artifact-canonical.test.ts'],
