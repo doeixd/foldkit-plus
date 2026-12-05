@@ -337,9 +337,9 @@ uses both subpaths.
 
 ## Versions
 
-`effect` and `foldkit` are peers: this release targets Effect 4.1 (`^4.1.0`)
-and Foldkit `0.170`, and `setup` installs the Foldkit and the Effect this
-repository tests (`package.json`'s `setup` field). Foldkit and its Vite plugin
+`effect` and `foldkit` are peers: this release takes Effect `^4.1.0` and is
+tested on 4.2, with Foldkit `0.170`, and `setup` installs the Foldkit and the
+Effect this repository tests (`package.json`'s `setup` field). Foldkit and its Vite plugin
 take one Effect minor (`~4.1.0`), and each `@effect/*` release peers on an
 `effect` at least its own, so `setup` first has the project pin every Effect
 package to the tested one, which keeps one copy of each:
