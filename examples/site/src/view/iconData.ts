@@ -1,5 +1,5 @@
 // Written by `pnpm icons` from icons.json. Do not edit.
-// Lucide (ISC, Lucide Contributors): @iconify-json/lucide 1.2.147, https://github.com/lucide-icons/lucide/blob/main/LICENSE
+// Lucide (ISC, Lucide Contributors): @iconify-json/lucide 1.2.164, https://github.com/lucide-icons/lucide/blob/main/LICENSE
 import type { IconData } from 'foldkit-media'
 
 export type IconName = 'copy' | 'link' | 'check' | 'shuffle'
@@ -38,26 +38,16 @@ export const icons: { readonly [Name in IconName]: IconData } = {
     attributes: {},
     nodes: [
       {
-        tag: 'g',
+        tag: 'path',
         attributes: {
           fill: 'none',
           stroke: 'currentColor',
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
           'stroke-width': '2',
+          d: 'm11 6l1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13m-5 5l-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11m3 4l6-6',
         },
-        children: [
-          {
-            tag: 'path',
-            attributes: { d: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71' },
-            children: [],
-          },
-          {
-            tag: 'path',
-            attributes: { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' },
-            children: [],
-          },
-        ],
+        children: [],
       },
     ],
   },
