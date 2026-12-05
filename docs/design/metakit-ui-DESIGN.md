@@ -194,6 +194,102 @@ The rules, each with the failure it prevents.
 - A view over a large collection mounts in pieces by iterating a collection that is marked the same way.
 - An intent marked as able to wait is applied on a branch while the committed model keeps answering input, and the branch is promoted when its derivations are ready or dropped if the user moved on.
 
+## Async as defunctionalized delimited continuations
+
+The maintainer asked (2026-12-05) how the derived model, incremental view maintenance and delimited continuations relate, and how that relates to Effect: "I think the async model with the derivations is related to delimited continuation somehow." It is, exactly, and saying how explains why sections 2 to 4 fit together. This section adds no mechanism. It names the one that is already there.
+
+### The three ideas, in plain words
+
+**A continuation** is "what the program does next", treated as a value. When code awaits a charge, the continuation is everything that will run once the answer arrives. **A delimited continuation** is the rest of the computation only up to a marked boundary (a *prompt*), so the code outside the boundary carries on by itself (Danvy and Filinski, 1990). **An effect handler** is code at such a boundary that is handed an operation ("charge this order") together with the continuation, and decides whether to resume it once, several times or never (Plotkin and Pretnar, 2009 and 2013).
+
+**Effect is this, in one particular form.** In `Effect.gen`, each `yield*` suspends a generator, and the suspended generator frame is the continuation of that point. A fiber is that stack of frames kept on the heap; the runtime is the handler that resumes it; interrupting a fiber is choosing never to resume it, after running its finalizers. A service supplied by a Layer is the mildest kind of handler: it answers an operation and always resumes exactly once, and never sees the continuation. Two properties matter here. Effect's continuations are **one-shot**, because a JavaScript generator frame cannot be copied. And they are **closures**: nothing can store one, send it, print it or ask what it reads.
+
+**Defunctionalization** is Reynolds's technique (1972) for getting rid of exactly that. Wherever a program would build a function, it builds a plain record instead: a tag saying which function it is, and fields holding the variables the function had captured. One ordinary `apply` function, with a case per tag, says what each record does when called. Danvy and Nielsen (2001) show that doing this to a program's continuations turns it into a state machine, and that many hand-written state machines are continuations someone defunctionalized without saying so.
+
+### What that makes the async model
+
+Section 4's model is a defunctionalized delimited continuation, piece for piece.
+
+| In the theory | In this design |
+|---|---|
+| The continuation of "await the charge" | The named state `Paying { orderId }` |
+| The tag of the defunctionalized record | The state's name |
+| The record's fields: the captured variables | The state's fields |
+| `apply`: what the continuation does with an answer | The transitions that leave the state |
+| Resuming | Sending the answer as a Message |
+| The prompt: how much is captured | The machine whose state it is, with its children. The rest of the model is outside and carries on |
+| The operation performed | The description the state `runs` |
+| The handler | The runner, on Effect or in plain code |
+| Dropping a continuation | Leaving the state by another transition. The children inside it go with it |
+
+Elm had half of this. A constructor of its `Msg` type, passed to a command as "wrap the result in this", is a defunctionalized continuation, and `subscriptions : Model -> Sub Msg` already derives what should be running from the model and reconciles it. What Elm leaves out is the other half: the captured variables live wherever the author put them in the model, nothing ties a `Msg` to the state that was waiting for it, a stale answer is the author's to detect, and a command is a value nobody can read. This design adds four things: the waiting state is typed and holds what it waits with; what may answer is named by value; admission refuses an answer that is not for this wait; and requests, not only subscriptions, are derived from the model.
+
+### Two disciplines that are easy to conflate
+
+**At most once is given by the state.** A continuation that is a state is consumed by being resumed: after `Settled`, the checkout is `Paid`, and a second `Settled` finds no `Paying` to leave. No bookkeeping is needed for it.
+
+**The right one is given by the id.** The guard that compares the order's id answers a different question: is this the answer to the wait that is current now, or to an earlier wait that was abandoned and happens to have the same state name? That is the identity of a captured continuation, which a closure has for free and a record must carry as a field.
+
+A subscription is the case where resuming does not consume: its answers are transitions that stay in the state, each producing the state the next is applied to. That is a continuation resumed in sequence, as a coroutine is. It is still linear: no state is ever resumed twice from the same point on the committed line.
+
+### Is there a use for resuming more than once?
+
+Yes, and it is one of the things a closure cannot give. Because the continuation is an immutable value in a model whose versions share structure (section 3), resuming it twice is free: apply two different answers to the same state and get two models.
+
+- **On a branch.** An optimistic path predicts the server's answer and resumes with the prediction; when the real answer comes, the prediction is dropped and the same state is resumed again with the truth.
+- **In the prover.** Showing that a rule holds after "any answer" is resuming the waiting state with every answer at once, symbolically. This is what `Prove.machine` does with a machine's transitions today.
+- **In tests and tools.** Generated sequences try both `Settled` and `Refused` from one state; a devtool can show what each would do without either happening.
+
+What stays one-shot is the world. On the committed line, with the authority's real answer, a wait is resumed once, and the effect is started at least once and deduplicated by its id (section 4). So the rule is: **many-shot for pure exploration, one-shot at the authority.** Nothing new is needed to enforce it: a branch is a derived model and commits nothing.
+
+### What follows from the continuation being data
+
+Each of these was claimed in an earlier section. Here is why they are one fact.
+
+- **Resuming a page.** A page that reloads, or is handed from the server to the browser, loses every closure. The waiting state is in the model, so the continuation survives, and the demand says what to start again. Durable execution systems such as Temporal get the same result another way: they keep the closure and rebuild it by replaying a recorded history through deterministic code. Here nothing is rebuilt, because nothing was a closure.
+- **Reading code that is waiting.** What a suspended fiber will read and write when it wakes is unknowable. What `Paying` will do is its outgoing transitions, each with a footprint, a guard a tool can explain and a place in the diagram.
+- **No effect runtime on the page** (section 7). A scheduler of fibers exists to hold and resume closures. With the continuation in the model, resuming is one call of the step function, so a declared effect needs only something to start it, stop it and send its answer.
+- **Cancelling is a transition**, not a message to a fiber that may or may not arrive in time.
+- **Replay is exact.** The journal holds every resumption as a Message, so replaying it resumes every continuation in order and starts nothing.
+
+### Where incremental view maintenance comes in
+
+Incremental view maintenance (IVM) is keeping a derived value up to date from each change, without working it out again (section 2). It meets continuations in three places.
+
+**It computes what to start and stop.** The demand is a derived collection over the model: one member per waiting state, with its parameters evaluated. Kept by IVM, each commit yields its delta: these members joined, these left. The runner starts and stops exactly those. It is a reconciler for effects, in the way a view's binding plan is a reconciler for nodes, and both are driven by the same deltas. A caution on the coordinator's phrase "IVM is the scheduler": IVM decides *what* should be running. *When* a started thing runs is still the runner's and the host's.
+
+**A paused derivation is a continuation too.** A derivation that is allowed to be behind, stopped part of the way through a fold, is the fold's continuation as data: the value so far, the position reached, and the version it was reading. IVM is what lets it be moved forward and not restarted: a later change to a row already folded is applied as a delta to the value so far, and a change to a row not yet reached needs nothing, since the fold will read the new row when it gets there. That works only where position is stable under insertion and removal, which a keyed list's order keys are (row 143), and only for folds whose operation has a delta rule.
+
+**The visible model is a fold over waiting intents.** Each pending intent is itself a small wait: for the authority's verdict. The visible model is the base with the pending list folded over it, kept values are moved by the pending intents' deltas, and a rejection drops one element and refolds. Rolling back is dropping a continuation, never undoing a write.
+
+So the maintainer's three things are one construction seen from three sides. The **derived model** is what continuations are resumed against. **Defunctionalized continuations** are how waiting is stored in it. **IVM** is how everything that depends on either stays current, the list of what should be running included.
+
+### Where Effect stays, and the exact limit
+
+Effect is the handler language at the edge. A description from the standard set (section 7) has a handler small enough to write twice, once on Effect and once in plain code. Everything on a server, in a test and in development runs on Effect as written.
+
+The limit is an ordinary Effect written by an author. `Effect.gen` with five awaits in it holds five continuations as generator frames, and the model sees none of them. It is one opaque step: it keeps Effect in its chunk, it cannot be inspected, and it is resumable only at the states around it. A page that reloads in the middle of it starts it again from its beginning.
+
+**Could a build step defunctionalize it?** In principle: a transform that turns a generator into a state machine, one state per `yield*`, is what compilers of `async` functions do. The design declines it, for four costs.
+
+- It needs a compiler of TypeScript source. Section 5's whole method is that no parser is needed.
+- Each state's fields would be the locals alive at that `yield*`. They have TypeScript types and no Schema, so they cannot be stored, sent or checked, and a captured closure among them has no form at all.
+- The states would be named by position in the source (`state_3`), so a diagram of them explains nothing, and any edit to the function changes their identities, which breaks resuming across a deploy.
+- Most of what such code does is not in its syntax. Racing, forking, scopes, finalizers and uninterruptible regions are the runtime's behaviour, and cutting at each `yield*` does not capture them.
+
+The other known route is the replay one: record each awaited result in the journal and rebuild the frames by running the function again from the start. That keeps Effect on the page and requires the function to be deterministic, so it is a route for a server, later, and not for a small page.
+
+What the design offers instead is that the author writes the waits that matter as states, which is what section 4 is. If writing a chain of them by hand proves tedious, the remedy is a helper that takes a sequence of steps as data and derives the states, so the defunctionalizing is done where the program is built and not by reading its source. `#612`'s comment of 2026-11-28 15:05 (§8) asks for such a layer as an option. It is in no item, and W12 item 47 notes it.
+
+### Sources
+
+- John C. Reynolds, "Definitional Interpreters for Higher-Order Programming Languages", 1972, reprinted in *Higher-Order and Symbolic Computation* 11 (1998). [doi:10.1023/A:1010027404223](https://doi.org/10.1023/A:1010027404223). Defunctionalization.
+- Olivier Danvy and Lasse R. Nielsen, "Defunctionalization at Work", PPDP 2001. [doi:10.1145/773184.773202](https://doi.org/10.1145/773184.773202). Defunctionalized continuations as state machines.
+- Olivier Danvy and Andrzej Filinski, "Abstracting Control", LFP 1990. [doi:10.1145/91556.91622](https://doi.org/10.1145/91556.91622). Delimited continuations.
+- Gordon Plotkin and Matija Pretnar, "Handlers of Algebraic Effects", ESOP 2009, [doi:10.1007/978-3-642-00590-9_7](https://doi.org/10.1007/978-3-642-00590-9_7); and "Handling Algebraic Effects", *Logical Methods in Computer Science* 9(4), 2013, [doi:10.2168/LMCS-9(4:23)2013](https://doi.org/10.2168/LMCS-9(4:23)2013). Effect handlers.
+
+Each identifier was checked against Crossref's record of the title on 2026-12-05. The papers were not re-read for this page; what is said of them is their well-known content. The account of Effect's runtime is from its public behaviour, not from a reading of its source, and the account of Temporal is from its documented model.
+
 ## 5. The application is its own syntax tree
 
 The maintainer: "We have all the data defined in JavaScript... We could just literally pass everything, our entire app, to a function and optimize it or we could just render it as is."
