@@ -53,7 +53,7 @@
     "effect": "4.1.4",
     "foldkit": "0.170.0",
     "foldkit-agent": "workspace:*",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

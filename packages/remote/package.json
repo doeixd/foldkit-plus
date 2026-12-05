@@ -88,10 +88,10 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@doeixd/metakit": "workspace:*",
     "foldkit-entity": "workspace:*",
     "foldkit-metadata": "workspace:*",
-    "foldkit-surface": "workspace:*",
-    "@doeixd/metakit": "workspace:*"
+    "foldkit-surface": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.0",
@@ -102,7 +102,7 @@
     "effect": "4.1.4",
     "foldkit": "0.170.0",
     "foldkit-bundle": "workspace:*",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

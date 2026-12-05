@@ -50,12 +50,12 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "effect": "4.1.4",
-    "@doeixd/metakit": "workspace:*"
+    "@doeixd/metakit": "workspace:*",
+    "effect": "4.1.4"
   },
   "devDependencies": {
     "foldkit-durable": "workspace:*",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

@@ -1058,7 +1058,9 @@
     "foldkit-sync": "workspace:*"
   },
   "peerDependencies": {
+    "@foldkit/vite-plugin": "^0.29.0",
     "effect": "^4.1.0",
+    "esbuild": "^0.28.0",
     "foldkit": "^0.170.0",
     "foldkit-agent-native": "workspace:^",
     "foldkit-auth": "workspace:^",
@@ -1069,8 +1071,6 @@
     "foldkit-remote-domain": "workspace:^",
     "foldkit-remote-drizzle": "workspace:^",
     "foldkit-richtext-code-shiki": "workspace:^",
-    "@foldkit/vite-plugin": "^0.29.0",
-    "esbuild": "^0.28.0",
     "playwright": "^1.64.0",
     "wrangler": "^4.116.0"
   },
@@ -1121,12 +1121,6 @@
     "effect": "4.1.4",
     "esbuild": "0.28.2",
     "foldkit": "0.170.0",
-    "playwright": "^1.64.1",
-    "tsdown": "^0.23.1",
-    "tsx": "^4.23.15",
-    "typescript": "7.0.2",
-    "vite": "8.4.1",
-    "wrangler": "4.116.0",
     "foldkit-agent-native": "workspace:*",
     "foldkit-auth": "workspace:*",
     "foldkit-cms-drizzle": "workspace:*",
@@ -1135,7 +1129,13 @@
     "foldkit-react-codegen": "workspace:*",
     "foldkit-remote-domain": "workspace:*",
     "foldkit-remote-drizzle": "workspace:*",
-    "foldkit-richtext-code-shiki": "workspace:*"
+    "foldkit-richtext-code-shiki": "workspace:*",
+    "playwright": "^1.64.1",
+    "tsdown": "^0.23.8",
+    "tsx": "^4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "wrangler": "4.116.0"
   },
   "setup": {
     "foldkit": "0.170.0",

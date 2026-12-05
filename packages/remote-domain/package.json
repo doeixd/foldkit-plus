@@ -79,7 +79,7 @@
     "@cloudflare/workers-types": "5.20261112.1",
     "alchemy": "2.0.0-beta.86",
     "effect": "4.1.4",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }
