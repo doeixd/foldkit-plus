@@ -4,7 +4,11 @@ import { Arr, Num, Path, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { expectTypeOf } from 'vitest'
 
-const Item = Schema.Struct({ sku: Schema.String, qty: Schema.Int, meta: Schema.Struct({ x: Schema.Int }) })
+const Item = Schema.Struct({
+  sku: Schema.String,
+  qty: Schema.Int,
+  meta: Schema.Struct({ x: Schema.Int }),
+})
 const Items = Arr.keyed(Item, each => each.sku)
 const State = Schema.Struct({ items: Items, pick: Schema.String })
 const $ = Path.forSchema(State)

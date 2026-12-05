@@ -11,7 +11,11 @@ import { Reserve, StockMachine } from './head/test/support/stockRecords.js'
 // --- Machine.update / Machine.dispatch ------------------------------------
 const stock = { sku: 's', onHand: 9, reserved: 0 }
 const [next, emitted] = Machine.update(StockMachine, stock, { _tag: 'Reserve', input: { qty: 1 } })
-expectTypeOf(next).toEqualTypeOf<{ readonly sku: string; readonly onHand: number; readonly reserved: number }>()
+expectTypeOf(next).toEqualTypeOf<{
+  readonly sku: string
+  readonly onHand: number
+  readonly reserved: number
+}>()
 expectTypeOf(emitted[0]!._tag).toEqualTypeOf<'Reserved' | 'LowStock'>()
 // @ts-expect-error a state missing a field
 Machine.update(StockMachine, { sku: 's', onHand: 9 }, { _tag: 'Reserve', input: { qty: 1 } })
@@ -28,11 +32,21 @@ expectTypeOf(Fn.run(double, { n: 2 })).toEqualTypeOf<number>()
 Fn.run(double, { n: '2' })
 // @ts-expect-error a parameter the Fn does not take
 Fn.run(double, { n: 2, m: 3 })
-const withReturns = Fn.make({ a: Schema.String, b: Schema.optional(Schema.String) }, ({ a }) => a).returns(Schema.String)
+const withReturns = Fn.make(
+  { a: Schema.String, b: Schema.optional(Schema.String) },
+  ({ a }) => a,
+).returns(Schema.String)
 expectTypeOf(Fn.run(withReturns, { a: 'x' })).toEqualTypeOf<string>()
-const label = Fn.make({ x: Schema.Int }, ({ x }) => Expr.when(Ord.gt(x, 0), { then: 'pos', else: 'neg' }))
+const label = Fn.make({ x: Schema.Int }, ({ x }) =>
+  Expr.when(Ord.gt(x, 0), { then: 'pos', else: 'neg' }),
+)
 expectTypeOf(Fn.run(label, { x: 1 })).not.toBeAny()
-type LabelOut = ReturnType<typeof Fn.run<typeof label extends Fn.Fn<infer P, infer _R> ? P : never, typeof label extends Fn.Fn<infer _P, infer R> ? R : never>>
+type LabelOut = ReturnType<
+  typeof Fn.run<
+    typeof label extends Fn.Fn<infer P, infer _R> ? P : never,
+    typeof label extends Fn.Fn<infer _P, infer R> ? R : never
+  >
+>
 expectTypeOf<LabelOut>().not.toBeUnknown()
 
 // --- Policy.allow ---------------------------------------------------------
@@ -46,24 +60,58 @@ const policy = Policy.make({
     write: Eq.is(row.owner, principal.id),
   }),
 })
-expectTypeOf(Policy.allow(policy, policy.rules.read, { row: { owner: 'a', public: false }, principal: { id: 'a' } })).toEqualTypeOf<boolean>()
+expectTypeOf(
+  Policy.allow(policy, policy.rules.read, {
+    row: { owner: 'a', public: false },
+    principal: { id: 'a' },
+  }),
+).toEqualTypeOf<boolean>()
 // @ts-expect-error a rule is a typed reference, never its name
 Policy.allow(policy, 'read', { row: { owner: 'a', public: false }, principal: { id: 'a' } })
 // @ts-expect-error the principal lacks its id
 Policy.allow(policy, policy.rules.read, { row: { owner: 'a', public: false }, principal: {} })
-const other = Policy.make({ row: Doc, principal: Who, rules: ({ row }) => ({ read: Eq.is(row.public, true) }) })
+const other = Policy.make({
+  row: Doc,
+  principal: Who,
+  rules: ({ row }) => ({ read: Eq.is(row.public, true) }),
+})
 // A rule of another policy over the same Schemas: types accept it, the runtime throws (ruleOf checks identity).
-Policy.allow(policy, other.rules.read, { row: { owner: 'a', public: false }, principal: { id: 'a' } })
+Policy.allow(policy, other.rules.read, {
+  row: { owner: 'a', public: false },
+  principal: { id: 'a' },
+})
 
 // --- Rows.evaluate --------------------------------------------------------
-const Entry = Schema.Struct({ id: Schema.String, amount: Schema.NullOr(Schema.Int), ok: Schema.Boolean })
+const Entry = Schema.Struct({
+  id: Schema.String,
+  amount: Schema.NullOr(Schema.Int),
+  ok: Schema.Boolean,
+})
 const rows: ReadonlyArray<typeof Entry.Type> = []
-expectTypeOf(Rows.evaluate(Rows.sum(Entry, $ => $.amount), rows)).toEqualTypeOf<number>()
+expectTypeOf(
+  Rows.evaluate(
+    Rows.sum(Entry, $ => $.amount),
+    rows,
+  ),
+).toEqualTypeOf<number>()
 expectTypeOf(Rows.evaluate(Rows.count(Entry), rows)).toEqualTypeOf<number>()
-expectTypeOf(Rows.evaluate(Rows.min(Entry, $ => $.amount), rows)).toEqualTypeOf<Option.Option<number>>()
-expectTypeOf(Rows.evaluate(Rows.every(Entry, $ => $.ok), rows)).toEqualTypeOf<boolean>()
-// @ts-expect-error rows of another shape
-Rows.evaluate(Rows.sum(Entry, $ => $.amount), [{ id: 'x' }])
+expectTypeOf(
+  Rows.evaluate(
+    Rows.min(Entry, $ => $.amount),
+    rows,
+  ),
+).toEqualTypeOf<Option.Option<number>>()
+expectTypeOf(
+  Rows.evaluate(
+    Rows.every(Entry, $ => $.ok),
+    rows,
+  ),
+).toEqualTypeOf<boolean>()
+Rows.evaluate(
+  Rows.sum(Entry, $ => $.amount),
+  // @ts-expect-error rows of another shape
+  [{ id: 'x' }],
+)
 // Count's RowOf: `contribution` exists on Count, so rows are checked for count too.
 // @ts-expect-error rows of another shape for count
 Rows.evaluate(Rows.count(Entry), [{ nope: 1 }])

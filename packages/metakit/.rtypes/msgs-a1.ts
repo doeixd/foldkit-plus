@@ -10,15 +10,22 @@ import { Cart, Checkout, Line, LineState, Lines } from './head/test/support/stat
 type CartState = Option.Option.Value<typeof Cart.start>
 expectTypeOf<CartState['_tag']>().toEqualTypeOf<'Empty' | 'Open'>()
 type CartMsg = Machine.MessageOf<typeof Cart.transitions>
-expectTypeOf<CartMsg['_tag']>().toEqualTypeOf<
-  'AddLine' | 'Rename' | 'Clear' | 'Add' | 'Pay' | 'Settled' | 'Refused'
+;(expectTypeOf<CartMsg['_tag']>().toEqualTypeOf < 'AddLine') |
+  'Rename' |
+  'Clear' |
+  'Add' |
+  'Pay' |
+  'Settled' |
+  'Refused'
 // The child's message is its own input, the each child's with the row key.
-
 
 const s0 = Cart.states.Empty()
 const r = Machine.dispatch(Cart, s0, { _tag: 'AddLine', input: { category: 'tea' } })
-expectTypeOf(r).toEqualTypeOf<
-  Result.Result<import('@doeixd/metakit/transition').StepResult<CartState, never>, import('@doeixd/metakit/transition').Refused>
+expectTypeOf(r).toEqualTypeOf <
+  Result.Result<
+    import('@doeixd/metakit/transition').StepResult<CartState, never>,
+    import('@doeixd/metakit/transition').Refused
+  >
 
 // --- Errors for the likely mistakes ---------------------------------------
 
@@ -27,14 +34,20 @@ Machine.make({
   states: Machine.states({ Idle: {}, Paying: { orderId: Schema.String } }),
   start: ({ state }) => state.Idel(),
   transitions: ({ state, on }) => ({
-    A: on(Schema.Struct({ orderId: Schema.String })).from(state.Idel).to(state.Paying, ({ input }) => input),
-    B: on(Schema.Struct({ orderId: Schema.String })).from(state.Idle).to(state.Payng, ({ input }) => input),
+    A: on(Schema.Struct({ orderId: Schema.String }))
+      .from(state.Idel)
+      .to(state.Paying, ({ input }) => input),
+    B: on(Schema.Struct({ orderId: Schema.String }))
+      .from(state.Idle)
+      .to(state.Payng, ({ input }) => input),
   }),
 })
 
 // (2) writing a child's field from the parent
 Machine.make({
-  states: Machine.states({ Open: { checkout: Checkout, lines: Machine.each(Lines, Line), note: Schema.String } }),
+  states: Machine.states({
+    Open: { checkout: Checkout, lines: Machine.each(Lines, Line), note: Schema.String },
+  }),
   transitions: ({ state, from }) => ({
     W1: from(state.Open).to(state.Open, () => ({ checkout: Checkout.states.Idle() })),
     W2: from(state.Open).to(state.Open, () => ({ lines: [] })),
@@ -84,6 +97,8 @@ Machine.dispatch(Cart, s0, { _tag: 'Pya', input: { orderId: 'o' } })
 Machine.make({
   states: Machine.states({ Idle: {}, Paying: { orderId: Schema.String } }),
   transitions: ({ state, on }) => ({
-    P: on(Schema.Struct({ n: Schema.Number })).from(state.Idle).to(state.Paying, ({ input }) => ({ orderId: input.n })),
+    P: on(Schema.Struct({ n: Schema.Number }))
+      .from(state.Idle)
+      .to(state.Paying, ({ input }) => ({ orderId: input.n })),
   }),
 })

@@ -12,7 +12,7 @@ Compiler: the root's `tsc` 7.0.2. Probes are in `packages/metakit/.rtypes/`:
 
 To rerun, extract the copy first: `git archive 645623296 packages/metakit/src packages/metakit/test/support packages/metakit/tsconfig.json | tar -x -C packages/metakit/.rtypes/head --strip-components=2`, then fix `head/tsconfig.json`'s `extends` to `../../../../tsconfig.base.json`. Then run `pnpm exec tsc -p packages/metakit/.rtypes/tsconfig.json`.
 
-When it ran, that command reported exactly four unused `@ts-expect-error` directives. Each one is a mistake that compiles (H1): `a1-excess` lines 8 and 10, `a1-states` line 55 and `w3-runtime` line 8.
+When it ran, that command reported exactly four unused `@ts-expect-error` directives. Each one is a mistake that compiles (H1): `a1-excess` lines 8 and 10, `a1-states` line 64 and `w3-runtime` line 8.
 
 ## Findings
 
@@ -24,7 +24,7 @@ When it ran, that command reported exactly four unused `@ts-expect-error` direct
 - The `to` callback's return is checked only for missing fields. A misspelled field compiles as long as the correct fields are also given: `to(state.Open, () => ({ note: 'x', nte: 'y' }))` (`a1-excess.test-d.ts:10`).
 - Run time, staying in a state: `changed` builds `set(env.variant[field], …)` for any key it is handed. `from(state.Open).to(state.Open, () => ({ note: 'n', nte: 'typo' }))` steps to `{ _tag: 'Open', note: 'n', tag: 'b', nte: 'typo' }`, a state its Schema does not admit, and nothing refuses it (`w4-runtime.ts`).
 - Run time, entering a state: `entered` reads only the declared members, so a misspelled field is dropped silently.
-- Giving a child on entry is dropped silently too: `from(state.Empty).to(state.Open, () => ({ note: 'n', checkout: Checkout.states.Paying({ orderId: 'given' }) }))` compiles, and the step leaves `checkout` at `Idle` (`a1-states.test-d.ts:55`, `w3-runtime.ts`).
+- Giving a child on entry is dropped silently too: `from(state.Empty).to(state.Open, () => ({ note: 'n', checkout: Checkout.states.Paying({ orderId: 'given' }) }))` compiles, and the step leaves `checkout` at `Idle` (`a1-states.test-d.ts:64`, `w3-runtime.ts`).
 - In a transition that stays, writing a child is refused only when the child is the callback's sole key. That error comes from TypeScript's weak-type check ("no properties in common with `Partial<Given<…>>`"). Beside a real field (`{ note: 'x', checkout: … }`) it compiles (`a1-excess.test-d.ts:8`), and `changed` throws only when the step is built.
 - The negative case in `test/machine-states.test-d.ts:48` (`() => ({ brightness: 1 })`) fails because `level` is missing, not because `brightness` is extra: an extra property hides a missing one (`traps-types.md`).
 
@@ -60,7 +60,7 @@ See "Cost" below. Each added level costs more instantiations than the last: abou
 **M2. Writing a child from the parent is not named as such.**
 `machineMakeStateTypes.ts:150-173`.
 
-- The error lands on the whole callback (`msgs-a1.ts:39,41`), not on the `checkout` property.
+- The error lands on the whole callback (`msgs-a1.ts:52,41`), not on the `checkout` property.
 - It reads "Type `{ checkout: … }` has no properties in common with type `Partial<Given<NoInfer<{ readonly Open: { readonly checkout: Machine<StateOf<…` ". The word "child" appears nowhere, and as H1 shows it fires only when the child is the sole key.
 
 *Fix:* as in H1, map the child keys to `never` (or to a property whose name says the rule, as `Machine.compose` does for shared tags), so the error is on `checkout` and says what is wrong.
@@ -69,7 +69,7 @@ See "Cost" below. Each added level costs more instantiations than the last: abou
 `machineEach.ts:372-379`.
 
 - The Path overload carries the brand `'Machine.each places a machine over a list declared with Arr.keyed'` (`:54-56`); the Schema overload, the one `Machine.states` uses, carries none.
-- `Open: { lines: Machine.each(Schema.Array(LineState), Line) }` gives two errors (`msgs-a1.ts:69`):
+- `Open: { lines: Machine.each(Schema.Array(LineState), Line) }` gives two errors (`msgs-a1.ts:82`):
   - on the member: "`EachLifted<unknown, never, never, …>` is not assignable to type `Member`";
   - on the list: "No overload matches this call … Types of property `annotate` are incompatible … `Bottom<Keyed<unknown, never>, any>`".
 
@@ -96,7 +96,7 @@ See "Cost" below. Each added level costs more instantiations than the last: abou
 
 ### Low
 
-- **L1. A misspelled state in `to` gives three errors.** "Property `Payng` does not exist", then "Expected 1 arguments, but got 2" and "Binding element `input` implicitly has an `any` type" (`msgs-a1.ts:31`). Only the first is the mistake. A `to` overload that accepts any reference with an optional entry would leave one error.
+- **L1. A misspelled state in `to` gives three errors.** "Property `Payng` does not exist", then "Expected 1 arguments, but got 2" and "Binding element `input` implicitly has an `any` type" (`msgs-a1.ts:42`). Only the first is the mistake. A `to` overload that accepts any reference with an optional entry would leave one error.
 - **L2. Intersections stay unsimplified in hover.** An each child's Message input shows `{} & { readonly id: string }`, and an emitted record shows `{ readonly _tag: "Reserved" } & { … }`. Simplify the mapped result in `EachLifted` and in the emit type.
 - **L3. `Machine.messages(m).members` elements are typed as the codec of the whole union, not of their own arm** (`machineMessages.ts:38`). Type them `ReadonlyArray<{ [K in keyof T & string]: MessageCase<T, K> }[keyof T & string]>`.
 - **L4. The row `Arr.byKey(list, key)` reads is an expression, not a path, so its fields are unreachable.** `Arr.byKey($.items, 'a').qty` does not exist (`a5-keyed.test-d.ts`). A field of the row a key names needs `Arr.find` with a value body. Consider a path accessor over the found row.

@@ -17,6 +17,11 @@ try {
     }),
   })
   console.log('stay built', Object.keys(M2.transitions))
-  const r2 = Machine.dispatch(M2, M2.states.Open({ note: 'a', tag: 'b' }), { _tag: 'Stay', input: {} })
+  const r2 = Machine.dispatch(M2, M2.states.Open({ note: 'a', tag: 'b' }), {
+    _tag: 'Stay',
+    input: {},
+  })
   console.log('stay:', JSON.stringify(r2))
-} catch (e) { console.log('stay threw:', (e as Error).message) }
+} catch (e) {
+  console.log('stay threw:', (e as Error).message)
+}

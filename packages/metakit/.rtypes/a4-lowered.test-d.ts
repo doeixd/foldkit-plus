@@ -12,7 +12,16 @@ import { Cart as StatesCart } from './head/test/support/statesCart.js'
 // --- A page holding the cart: built with keyed('id', rows), stepped, read. ---
 const step = Compile.machine(CartMachine)
 type CartState = typeof idle
-type HeldCart = Compile.Held<Machine.ArmOf<typeof CartMachine.transitions> extends Transition.Transition<infer S, never, never, never> ? S : never>
+type HeldCart = Compile.Held<
+  Machine.ArmOf<typeof CartMachine.transitions> extends Transition.Transition<
+    infer S,
+    never,
+    never,
+    never
+  >
+    ? S
+    : never
+>
 const page = {
   lines: keyed('id', [
     { id: 'a', qty: 1, stock: 3 },
@@ -43,7 +52,9 @@ const Board = Schema.Struct({ tasks: Tasks })
 const Close = Transition.make({
   state: Board,
   input: Schema.Struct({ id: Schema.String }),
-  apply: ({ state, input }) => [Transition.patch(state.tasks, input.id, row => ({ status: 'done' as const }))],
+  apply: ({ state, input }) => [
+    Transition.patch(state.tasks, input.id, row => ({ status: 'done' as const })),
+  ],
 })
 const close = Compile.transition(Close)
 close({ tasks: keyed('id', [{ id: 't', status: 'open' }]) }, { id: 't' })
@@ -67,8 +78,15 @@ if (opened.ok && opened.state._tag === 'Open') {
 
 // Held over a state with a nested keyed list inside a row: the inner list stays Keyed.
 const Inner = Arr.keyed(Schema.Struct({ k: Schema.String }), each => each.k)
-const Outer = Schema.Struct({ rows: Arr.keyed(Schema.Struct({ id: Schema.String, inner: Inner }), each => each.id) })
+const Outer = Schema.Struct({
+  rows: Arr.keyed(Schema.Struct({ id: Schema.String, inner: Inner }), each => each.id),
+})
 type HeldOuter = Compile.Held<typeof Outer.Type>
-type InnerHeld = HeldOuter['rows'] extends KeyedTable<infer Row, string> ? (Row extends { readonly inner: infer I } ? I : never) : never
+type InnerHeld =
+  HeldOuter['rows'] extends KeyedTable<infer Row, string>
+    ? Row extends { readonly inner: infer I }
+      ? I
+      : never
+    : never
 expectTypeOf<InnerHeld>().toEqualTypeOf<Keyed.Keyed<{ readonly k: string }, 'k'>>()
 void Num

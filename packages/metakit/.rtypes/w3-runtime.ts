@@ -6,7 +6,10 @@ const M = Machine.make({
   start: ({ state }) => state.Empty(),
   transitions: ({ state, from }) => ({
     // @ts-expect-error excess child member (if the type refuses it)
-    W3: from(state.Empty).to(state.Open, () => ({ note: 'n', checkout: Checkout.states.Paying({ orderId: 'given' }) })),
+    W3: from(state.Empty).to(state.Open, () => ({
+      note: 'n',
+      checkout: Checkout.states.Paying({ orderId: 'given' }),
+    })),
   }),
 })
 const r = Machine.dispatch(M, M.states.Empty(), { _tag: 'W3', input: {} })

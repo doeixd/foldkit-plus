@@ -32,12 +32,19 @@ expectTypeOf(cartMessages.cases.Pay.Type).toEqualTypeOf<{
   readonly input: { readonly orderId: string }
 }>()
 const decodeAdd = Schema.decodeUnknownSync(cartMessages.cases.Add)
-expectTypeOf(decodeAdd).returns.toMatchTypeOf<{ readonly _tag: 'Add'; readonly input: { readonly id: string } }>()
+expectTypeOf(decodeAdd).returns.toMatchTypeOf<{
+  readonly _tag: 'Add'
+  readonly input: { readonly id: string }
+}>()
 
 // Records: a step's emitted record and the record Schema agree, case by case.
 const records = Machine.records(Reserve)
 const onReserved = (record: typeof records.cases.Reserved.Type) => record.left
-const r = Machine.dispatch(StockMachine, { sku: 's', onHand: 9, reserved: 0 }, { _tag: 'Reserve', input: { qty: 1 } })
+const r = Machine.dispatch(
+  StockMachine,
+  { sku: 's', onHand: 9, reserved: 0 },
+  { _tag: 'Reserve', input: { qty: 1 } },
+)
 if (r._tag === 'Success') {
   for (const each of r.success.emitted) {
     if (each._tag === 'Reserved') onReserved(each)
