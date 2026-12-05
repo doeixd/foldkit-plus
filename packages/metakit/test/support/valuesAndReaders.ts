@@ -8,8 +8,10 @@
  * - `value`: what a program is made of, and what building one needs: a
  *   node, a path, an expression's constructors, an operator's descriptor, a
  *   fact read off a Schema when a definition is built, a transition, a
- *   machine, an operation, a domain Schema, and the walks that see only a
- *   term's shape (its key, the paths it reads, the way a write writes).
+ *   machine, an operation, a domain Schema, the walks that see only a
+ *   term's shape (its key, the paths it reads, the way a write writes, what
+ *   it cannot do whatever the row holds), and an operator's or a fold's own
+ *   implementation, which is handed the reader that walks a body.
  * - `reader`: gives a value a meaning its shape does not: runs it (evaluate,
  *   step, judge, specialise), checks or proves it, translates it (SQL,
  *   encode, decode, hash, print), or analyses it for a tool (the graph, the
