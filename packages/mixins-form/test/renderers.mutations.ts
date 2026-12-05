@@ -12,7 +12,7 @@ export default [
     name: 'a list or detail reads an inherited renderer',
     edits: [
       {
-        file: '../../mixins-crud/src/index.ts',
+        file: '../../mixins-crud/src/views.ts',
         find: 'renderers !== undefined && Object.hasOwn(renderers, kind)',
         replace: 'renderers !== undefined',
       },
