@@ -20,7 +20,7 @@ import { anyFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import { assemble } from './transitionAssemble.js'
-import { footprint } from './transitionMake.js'
+import { of as footprint, readPaths } from './footprint.js'
 import type * as Transition from './transitionShape.js'
 import { stepWith } from './transitionStep.js'
 
@@ -228,8 +228,11 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const projected = new WeakMap<object, WeakMap<object, unknown>>()
   const toElement = stateToEach(projected, binder, list.segments)
 
-  const childFootprint = footprint(transition)
-  const liftedReads = rewriteFootprintReads(childFootprint.reads, list.segments, key)
+  const liftedReads = rewriteFootprintReads(
+    readPaths(footprint(transition).reads),
+    list.segments,
+    key,
+  )
 
   /**
    * Whether `item` is addressed by the input's key: the same `Eq.is` the

@@ -1,8 +1,8 @@
 /**
  * Framework-independent declarative state machine (`@doeixd/metakit/machine`) built
  * over `Transition`s: one declaration drives `Machine.dispatch` (and
- * `Machine.update`, a TEA runtime's `update`, or a Sync journal) and
- * per-message read/write `footprints`; `intent` and
+ * `Machine.update`, a TEA runtime's `update`, or a Sync journal) and each
+ * arm's footprint (`Graph.footprints(machine)`); `intent` and
  * `affordances` ask what a partial state allows (UI and agents).
  *
  * Opaque transitions (for arbitrary JS) can coexist beside declarative

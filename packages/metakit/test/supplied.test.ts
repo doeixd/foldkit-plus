@@ -7,6 +7,7 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
+import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
@@ -52,7 +53,9 @@ describe('supplied values', () => {
   })
 
   it('are in the footprint, and a partial environment may leave them out', () => {
-    const reads = Option.getOrThrow(Transition.footprint(Submitted).reads).map(Path.format)
+    const reads = Option.getOrThrow(Graph.readPaths(Transition.footprint(Submitted).reads)).map(
+      Path.format,
+    )
     expect(reads).toEqual(expect.arrayContaining(['supplied.id', 'supplied.now']))
     expect(Verdict.isTrue(Transition.can(Submitted, { state: empty }))).toBe(true)
   })
@@ -130,12 +133,17 @@ describe('Transition.opaque', () => {
 
   it('has the footprint it declares', () => {
     const footprint = Transition.footprint(UrlChanged)
-    expect(Option.getOrThrow(footprint.reads).map(Path.format)).toEqual([
+    // The input's check reads its url; the declared reads are a bound the body is not held to.
+    expect(footprint.reads.must).toEqual([['input', 'url']])
+    expect(Option.getOrThrow(Graph.readPaths(footprint.reads)).map(Path.format)).toEqual([
       'input.url',
       'state.url',
       'state.page',
     ])
-    expect(footprint.writes.map(Path.format)).toEqual(['url', 'page'])
+    expect(Graph.writePaths(Graph.ofState(footprint).writes).map(Path.format)).toEqual([
+      'url',
+      'page',
+    ])
   })
 
   it('throws where its body writes a path it does not declare', () => {

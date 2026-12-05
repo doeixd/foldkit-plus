@@ -6,6 +6,7 @@
  */
 import { Option, Predicate, Result } from 'effect'
 import { Path, Transition } from '@doeixd/metakit'
+import { ofState, readPaths, writePaths } from '@doeixd/metakit/graph'
 import type { InputOf, Machine } from '@doeixd/metakit/machine'
 import { type DeclaredTransition } from './make.js'
 import { messageTag, tagOf } from './messageTags.js'
@@ -80,19 +81,21 @@ export const fromMachine = <
       )
     }
     const footprint = Transition.footprint(declared)
-    for (const writePath of footprint.writes) {
+    const inState = ofState(footprint)
+    for (const writePath of writePaths(inState.writes)) {
       if (!withinShared(writePath)) {
         throw new Error(
           `SyncDeclared.fromMachine: durable "${tag}" writes "${writePath.join('.')}", outside the shared slice`,
         )
       }
     }
-    if (Option.isNone(footprint.stateReads)) {
+    const stateReads = readPaths(inState.reads)
+    if (Option.isNone(stateReads)) {
       throw new Error(
         `SyncDeclared.fromMachine: durable "${tag}" has reads it does not bound, which may be outside the shared slice`,
       )
     }
-    for (const statePath of footprint.stateReads.value) {
+    for (const statePath of stateReads.value) {
       if (!withinShared(statePath)) {
         throw new Error(
           `SyncDeclared.fromMachine: durable "${tag}" reads "${statePath.join('.')}", outside the shared slice`,

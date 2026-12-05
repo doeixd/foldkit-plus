@@ -261,7 +261,7 @@ describe('Sync.mount', () => {
       expect(Effect.runSync(replica.snapshot).shared.todos).toEqual(replacement)
       expect(pending(replica)).toHaveLength(1)
       expect(reads).not.toHaveBeenCalled()
-      expect(sync.footprints?.CreatedTodo?.writes).toEqual([['model', 'todos']])
+      expect(sync.footprints?.CreatedTodo?.writes.must).toEqual([['state', 'model', 'todos']])
     } finally {
       reads.mockRestore()
     }

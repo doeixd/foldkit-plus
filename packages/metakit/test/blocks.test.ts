@@ -182,16 +182,19 @@ describe('a child at a path that may hold none', () => {
 
 describe('footprints', () => {
   it('are the child footprints under the path, with the read of the child itself', () => {
-    expect(Boards.footprints.LeftAdded).toMatchObject({
-      writes: [['left', 'count']],
-      reads: Option.some([
-        ['state', 'left'],
-        ['state', 'left', 'count'],
-        ['input', 'amount'],
-      ]),
+    const boards = Graph.footprints(Boards)
+    expect(boards.LeftAdded).toMatchObject({
+      writes: { must: [['state', 'left', 'count']], may: [] },
+      reads: {
+        must: [
+          ['state', 'left'],
+          ['state', 'left', 'count'],
+          ['input', 'amount'],
+        ],
+      },
     })
-    expect(Boards.footprints.RightLabelled.writes).toEqual([['right', 'label']])
-    expect(Boards.footprints.Renamed.writes).toEqual([['title']])
+    expect(boards.RightLabelled.writes.must).toEqual([['state', 'right', 'label']])
+    expect(boards.Renamed.writes.must).toEqual([['state', 'title']])
   })
 
   it('a write under a child path reaches a read of the path, above it and below it, and no sibling', () => {
@@ -233,7 +236,9 @@ describe('nesting', () => {
   const pair = { left: counter(1), right: counter(2) }
 
   it('a composed Machine is lifted as any other', () => {
-    expect(Tables.footprints.FrontRightAdded.writes).toEqual([['front', 'right', 'count']])
+    expect(Graph.footprints(Tables).FrontRightAdded.writes.must).toEqual([
+      ['state', 'front', 'right', 'count'],
+    ])
     const table = { front: pair, back: pair }
     const [next] = Machine.update(Tables, table, { _tag: 'BackLeftReset', input: {} })
     expect(next).toEqual({ front: pair, back: { left: counter(0), right: counter(2) } })

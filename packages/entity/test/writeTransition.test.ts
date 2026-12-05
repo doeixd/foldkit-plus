@@ -7,6 +7,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { Transition, Verdict } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Held, Relation, Write } from '../src/index.js'
 import { suppliedOf, transitionOf } from '../src/writeTransition.js'
@@ -251,6 +252,11 @@ describe('transitionOf: when each kind lands', () => {
 describe('transitionOf: what the checker, the prover and the graph read', () => {
   const fieldsOf = (paths: ReadonlyArray<ReadonlyArray<string>>) =>
     new Set(paths.filter(([slice]) => slice === 'row').map(([, field]) => field))
+  /** The transition's reads and writes of the state, as paths from the state. */
+  const pathsOf = (transition: Parameters<typeof Transition.footprint>[0]) => {
+    const { reads, writes } = Graph.ofState(Transition.footprint(transition))
+    return { stateReads: Graph.readPaths(reads), writes: Graph.writePaths(writes) }
+  }
 
   it.each([
     ['an increment', restock],
@@ -262,7 +268,7 @@ describe('transitionOf: what the checker, the prover and the graph read', () => 
   ])('reads and writes the fields `Write.footprint` says: %s', (_, write) => {
     const footprint = Write.footprint(write)
     if (footprint._tag !== 'Derived') throw new Error('a declared write has a derived footprint')
-    const { stateReads, writes } = Transition.footprint(transitionOf(write))
+    const { stateReads, writes } = pathsOf(transitionOf(write))
     expect(fieldsOf(Option.getOrThrow(stateReads))).toEqual(new Set(footprint.reads))
     expect(fieldsOf(writes)).toEqual(new Set(footprint.writes))
   })
@@ -271,17 +277,17 @@ describe('transitionOf: what the checker, the prover and the graph read', () => 
     const footprint = Write.footprint(remove)
     if (footprint._tag !== 'Derived') throw new Error('a declared write has a derived footprint')
     expect(footprint.writes).toEqual(['revision'])
-    expect(fieldsOf(Transition.footprint(transitionOf(remove)).writes)).toEqual(new Set())
+    expect(fieldsOf(pathsOf(transitionOf(remove)).writes)).toEqual(new Set())
   })
 
   it('reads the field an input key that may be left out sets: it keeps what the row holds', () => {
-    const { stateReads } = Transition.footprint(transitionOf(rename))
+    const { stateReads } = pathsOf(transitionOf(rename))
     expect(fieldsOf(Option.getOrThrow(stateReads))).toEqual(new Set(['name', 'note', 'revision']))
     expect(Write.reads(rename).map(field => field.key)).toEqual(['revision'])
   })
 
   it('knows which writes of one row it moves apart from the guard’s `present`', () => {
-    const { writes, stateReads } = Transition.footprint(transitionOf(create))
+    const { writes, stateReads } = pathsOf(transitionOf(create))
     expect(writes.map(path => path.join('.'))).toContain('present')
     expect(Option.getOrThrow(stateReads).map(path => path.join('.'))).toEqual(['present'])
   })

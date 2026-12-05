@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, For, Path, Transition } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
@@ -155,9 +156,9 @@ describe('tictactoe: Play and Reset', () => {
 
 describe('tictactoe: reads and phase graph', () => {
   it('Play footprint and guard reads include state.board and input.cell', () => {
-    const fp = Transition.footprint(Play)
-    expect(Option.isSome(fp.reads)).toBe(true)
-    const allReads = Option.getOrThrow(fp.reads).map(Path.format)
+    const allReads = Option.getOrThrow(Graph.readPaths(Transition.footprint(Play).reads)).map(
+      Path.format,
+    )
     expect(allReads).toContain('state.board')
     expect(allReads).toContain('input.cell')
     expect(allReads).toContain('state.turn')

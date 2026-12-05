@@ -118,8 +118,8 @@ describe('Transition.run', () => {
 
 describe('Transition.footprint', () => {
   it('reads the tag a write of the tag compares with', () => {
-    const reads = Option.getOrThrow(Transition.footprint(fromInput).stateReads)
-    expect(reads).toContainEqual(['phase', '_tag'])
+    // The step reads it to refuse a change of variant, so on every step it takes.
+    expect(Transition.footprint(fromInput).reads.must).toContainEqual(['state', 'phase', '_tag'])
   })
 })
 

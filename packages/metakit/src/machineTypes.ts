@@ -101,11 +101,4 @@ export interface Machine<State, Transitions extends Readonly<Record<string, unkn
    * `Prove.machine`'s `pin` to name that transition.
    */
   readonly transitions: Transitions
-  /** Exact static read/write footprints for every declared transition. */
-  readonly footprints: {
-    readonly [K in keyof Transitions & string]: {
-      readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-      readonly writes: ReadonlyArray<ReadonlyArray<string>>
-    }
-  }
 }

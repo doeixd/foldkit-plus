@@ -276,10 +276,7 @@ describe('Transition.footprint and Pairs', () => {
   })
 
   it('reads the tag of the union a write goes under', () => {
-    expect(Option.getOrThrow(Transition.footprint(unguarded).stateReads)).toContainEqual([
-      'phase',
-      '_tag',
-    ])
+    expect(Transition.footprint(unguarded).reads.must).toContainEqual(['state', 'phase', '_tag'])
   })
 
   it('pairs a change of variant with a write the variant decides, which do not commute', () => {

@@ -104,7 +104,9 @@ describe('to and choose with a variant’s fields', () => {
       limit: 3,
       phase: { _tag: 'Paused', ticks: 1, note: 'q' },
     })
-    expect(Timers.footprints.Retitle.writes).toEqual([['phase', 'note']])
+    expect(Transition.footprint(Timers.transitions.Retitle).writes.must).toEqual([
+      ['state', 'phase', 'note'],
+    ])
   })
 
   it('reads variant as the variants left hold it: a field each declares', () => {

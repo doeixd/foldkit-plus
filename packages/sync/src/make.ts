@@ -5,6 +5,7 @@
  * the same projection.
  */
 import { Equal, Option, Schema } from 'effect'
+import type * as Graph from '@doeixd/metakit/graph'
 import {
   MessageSet,
   ownedFields,
@@ -103,15 +104,8 @@ export interface Law<Shared, Key extends string> {
   readonly path?: ReadonlyArray<Key>
 }
 
-/** The static paths a declared transition reads and writes. */
-export interface Footprint {
-  /** Every read, from the root of `{ state, input }`; none when one is opaque. */
-  readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-  /** The reads of the state, from the state as `writes` are. */
-  readonly stateReads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-  /** Every write, from the state. */
-  readonly writes: ReadonlyArray<ReadonlyArray<string>>
-}
+/** What a declared transition reads and writes: its `Transition.footprint`. */
+export type Footprint = Graph.Footprint
 
 /**
  * A durable Message's replay declared apart from the application's `update`,

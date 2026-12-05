@@ -166,7 +166,10 @@ const ceilings: Record<string, number> = {
   // 49,050 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 51,202 on 2026-12-05, plus 3%: the folds read a held list in place and keep it held, and
   // `stepObserved` reads a keyed patch at its key (W12 item 42).
-  './machine': 52800,
+  // 52,982 on 2026-12-05, plus 2%: the phase readers ask an arm's footprint whether it writes the
+  // phase field, so they carry the footprint walk (`footprint`, `keyedPin`, `ops/kind`, the
+  // declared key of `ops/arrKeyed`); `Machine.make` no longer does (W12 item 2).
+  './machine': 54000,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -177,7 +180,8 @@ const ceilings: Record<string, number> = {
   // 52,094 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 54,612 on 2026-12-05, plus 2%: every reader that runs an opaque term hands it its evaluate,
   // and a machine's dispatch and a function's checked run are reader functions (W12 item 41 b).
-  './interpreter': 55700,
+  // 55,947 on 2026-12-05, plus 1%: as `./machine`, the footprint walk (W12 item 2).
+  './interpreter': 56500,
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
@@ -185,7 +189,9 @@ const ceilings: Record<string, number> = {
   // 33,711 bytes measured on 2026-11-29.
   // 32,739 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 31,192.
-  './graph': 32200,
+  // 34,082 on 2026-12-05, plus 2%: the footprint and its readers (`footprint`, `keyedPin`,
+  // `ops/kind`, the declared key of `ops/arrKeyed`), which `analyze` reads (W12 item 2).
+  './graph': 34800,
   // 3,365 bytes measured on 2026-11-29. Effect 4.2: 3,226.
   './graph/match': 3400,
   // 32,048 bytes measured on 2026-11-29.
@@ -245,7 +251,8 @@ const ceilings: Record<string, number> = {
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 30,939.
-  './temporal': 31900,
+  // 33,848 on 2026-12-05, plus 2%: the obligations read each arm's footprint, as `./graph` (W12 item 2).
+  './temporal': 34600,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
@@ -288,7 +295,8 @@ const ceilings: Record<string, number> = {
   // 94,780 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730 (Z3 bounded list folds).
   // 92,764 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 95,819 on 2026-12-05, plus 2%: as `./pairs`, with `Fn.runChecked` for `Prove.fn`'s witness (W12 item 41 b).
-  './prove': 97800,
+  // 99,586 on 2026-12-05, plus 2%: the temporal obligations it reads carry the footprint walk (W12 item 2).
+  './prove': 101600,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -332,7 +340,9 @@ const ceilings: Record<string, number> = {
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).
-  './transition': 47000,
+  // 47,920 on 2026-12-05, plus 2%: `Transition.footprint` classes its reads and names a keyed row
+  // (`footprint`, `keyedPin`, `ops/kind`, the declared key of `ops/arrKeyed`; W12 item 2).
+  './transition': 48900,
   './bool': 6600,
   // Effect 4.2: 13,650.
   './eq': 14100,
@@ -841,7 +851,6 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'ops/nonFinite',
       'ops/null',
       'ops/num',
-      'ops/reads',
       'path',
       'pathRoot',
       'pathSchema',
@@ -853,7 +862,6 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'transitionAssemble',
       'transitionLift',
       'transitionMake',
-      'transitionPatch',
       'transitionRecorded',
       'transitionRun',
       'transitionShape',

@@ -6,6 +6,7 @@
 import { Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Num, Ord, Transition } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
 import { describe, expect, it } from 'vitest'
 import { Bundle, Link } from '../src/index.js'
@@ -120,7 +121,9 @@ describe('placement machine lifting', () => {
 
   it('lifts transitions at the link path so stepping updates the parent field and reads/writes its footprint', () => {
     const ParentMachine = makeParentMachine()
-    expect(ParentMachine.footprints.CounterIncremented.writes).toEqual([['counter', 'count']])
+    expect(Graph.footprints(ParentMachine).CounterIncremented.writes.must).toEqual([
+      ['state', 'counter', 'count'],
+    ])
 
     const initial: ParentModel = {
       title: 'Home',

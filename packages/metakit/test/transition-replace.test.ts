@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Num, Transition, Verdict, writeProperties } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
+import * as Graph from '@doeixd/metakit/graph'
 import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
@@ -292,8 +293,8 @@ describe('the checker and the prover', () => {
 describe('footprints, Pairs, bundles and the codec', () => {
   it('see one write of the whole, which reads its fields’ values', () => {
     const footprint = Transition.footprint(open)
-    expect(footprint.writes).toEqual([['phase']])
-    expect(Option.getOrThrow(footprint.stateReads)).toContainEqual(['saved'])
+    expect(footprint.writes).toEqual({ must: [['state', 'phase']], may: [] })
+    expect(Graph.ofState(footprint).reads.must).toContainEqual(['saved'])
   })
 
   it('do not take two replaces of one path to commute', () => {

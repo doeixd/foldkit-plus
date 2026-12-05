@@ -596,7 +596,7 @@ test('a page running transitions keeps no judge unless it asks what a partial st
       `const State = Schema.Struct({ n: Schema.Int, todos: Schema.Array(Schema.Struct({ id: Schema.String, done: Schema.Boolean })) })`,
       `const Added = Transition.make({ state: State, input: Schema.Struct({ id: Schema.String }), apply: ({ state, input }) => [Transition.add(state.n, 1), Transition.patch(state.todos, input.id, todo => ({ done: Bool.not(todo.done) }))], emits: ({ input }) => [Transition.emit('Added', { id: input.id })] })`,
       `const machine = Machine.make({ state: State, transitions: { Added } })`,
-      `export const used = [Machine.update, machine.footprints, Transition.footprint(Added)${asked}]`,
+      `export const used = [Machine.update, machine, Transition.footprint(Added)${asked}]`,
     ].join('\n')
   const kept = async (source: string, entries: readonly [string, string]) =>
     (

@@ -2,6 +2,7 @@
 import { Option } from 'effect'
 import type { Aggregate } from './aggregates.js'
 import * as Expr from './expr.js'
+import { ofState, readPaths, writePaths } from './footprint.js'
 import type { Machine } from './machine.js'
 import * as Path from './path.js'
 import type { Requirement } from './store.js'
@@ -102,10 +103,10 @@ const footprintsOf = <State, Transitions extends Readonly<Record<string, unknown
 ): Readonly<Record<string, Footprint>> =>
   Object.fromEntries(
     Object.entries(machine.transitions).map(([tag, transition]) => {
-      const { stateReads, writes } = Transition.footprint(
-        transition as Transition.Transition<State, unknown, unknown>,
+      const { reads, writes } = ofState(
+        Transition.footprint(transition as Transition.Transition<State, unknown, unknown>),
       )
-      return [tag, { reads: stateReads, writes }]
+      return [tag, { reads: readPaths(reads), writes: writePaths(writes) }]
     }),
   )
 

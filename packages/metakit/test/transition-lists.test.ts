@@ -6,7 +6,9 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Ord, Path, Str, Transition, Verdict } from '@doeixd/metakit'
+import * as Build from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
+import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 
@@ -181,20 +183,29 @@ describe('the ways of writing a list', () => {
     expect(Result.getOrThrow(Transition.run(Untagged, start, { tag: 'z' }))).toBe(start)
   })
 
-  it('a patch writes each field it sets of every element, and reads the key and its set', () => {
-    expect(Transition.footprint(Toggled)).toEqual({
-      reads: Option.some([
-        ['state', 'todos', '*', 'id'],
-        ['input', 'id'],
-        ['state', 'todos', '*', 'completed'],
-      ]),
-      stateReads: Option.some([
-        ['todos', '*', 'id'],
-        ['todos', '*', 'completed'],
-      ]),
-      writes: [['todos', '*', 'completed']],
-    })
-    expect(Transition.footprint(Cleared).writes).toEqual([['todos']])
+  it('a patch writes each field it sets of the rows its key finds, and reads the key and its set', () => {
+    const toggled = Transition.footprint(Toggled)
+    // A list not declared keyed is scanned: every key is read, the set only on the row found.
+    // The input's check reads its key on every step.
+    expect(toggled.reads.must).toEqual([
+      ['state', 'todos', '*', 'id'],
+      ['input', 'id'],
+    ])
+    expect(toggled.reads.may).toEqual(Option.some([['state', 'todos', '*', 'completed']]))
+    const [written] = toggled.writes.may
+    expect(toggled.writes.must).toEqual([])
+    expect(written?.slice(0, 2)).toEqual(['state', 'todos'])
+    expect(written?.[3]).toBe('completed')
+    const found = written?.[2]
+    expect(
+      found !== undefined &&
+        typeof found !== 'string' &&
+        Graph.Dynamic.$is('Key')(found) &&
+        found.field === 'id' &&
+        Build.evalNode(found.value, { input: { id: 'b' } }),
+    ).toBe('b')
+    expect(Graph.writePaths(Graph.ofState(toggled).writes)).toEqual([['todos', '*', 'completed']])
+    expect(Transition.footprint(Cleared).writes.must).toEqual([['state', 'todos']])
   })
 
   it('a write names its way, and a lifted write keeps it, its nodes moved under the path', () => {
@@ -202,7 +213,9 @@ describe('the ways of writing a list', () => {
     const at = Path.field<{ readonly inner: Model }, 'inner'>('inner')
     const lifted = Transition.lift(at, Toggled)
     expect(lifted.writes.map(write => Transition.wayOf(write)._tag)).toEqual(['patch'])
-    expect(Transition.footprint(lifted).writes).toEqual([['inner', 'todos', '*', 'completed']])
+    expect(Graph.writePaths(Graph.ofState(Transition.footprint(lifted)).writes)).toEqual([
+      ['inner', 'todos', '*', 'completed'],
+    ])
     // The lift's guard reads whether the child is there, which every write under it meets.
     expect(Verdict.isUnknown(Pairs.commutes(lifted, Transition.lift(at, Renamed)))).toBe(true)
   })
@@ -243,15 +256,17 @@ describe('the records a step emits', () => {
   })
 
   it('reads what each entry reads, its condition too', () => {
-    expect(Transition.footprint(Undone).reads).toEqual(
-      Option.some([
+    // A record's fields are read where its condition holds; one with none, on every step.
+    expect(Transition.footprint(Undone).reads).toEqual({
+      must: [
         ['state', 'todos', '*', 'id'],
         ['input', 'id'],
         ['state', 'title'],
         ['state', 'count'],
         ['state', 'loose'],
-      ]),
-    )
+      ],
+      may: Option.some([]),
+    })
   })
 
   it('Machine.update gives the records, and none for a refused step', () => {

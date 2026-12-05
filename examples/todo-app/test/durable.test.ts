@@ -7,7 +7,7 @@
 import { Effect, Option } from 'effect'
 import { Graph } from 'foldkit-surface'
 import { Path } from '@doeixd/metakit'
-import { modelPath } from '@doeixd/metakit/graph'
+import { footprints as footprintsOf, modelPath } from '@doeixd/metakit/graph'
 import { afterEach, describe, expect, it } from 'vitest'
 import { initialModel, Message, Model } from '../src/app.js'
 import { TodoModule } from '../src/module.js'
@@ -21,7 +21,7 @@ describe('the durable transitions', () => {
   it('declare a footprint for every durable Message, from the machine', () => {
     const present = Option.getOrThrow(Option.fromUndefinedOr(footprints))
     expect(Object.keys(present).sort()).toEqual([...contract.messages].sort())
-    const machine = new Map(Object.entries(todoMachine.footprints))
+    const machine = new Map(Object.entries(footprintsOf(todoMachine)))
     for (const [tag, footprint] of Object.entries(present))
       expect(footprint?.writes, tag).toEqual(machine.get(tag)?.writes)
   })

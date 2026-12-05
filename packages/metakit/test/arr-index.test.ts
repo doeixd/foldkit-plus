@@ -23,6 +23,7 @@ import {
 } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
+import * as Graph from '@doeixd/metakit/graph'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
@@ -278,10 +279,12 @@ describe('Transition.setAt', () => {
     expect(writeProperties.setAt).toEqual({ commutes: {}, idempotent: 'always' })
   })
 
-  it('reads its index and value, and writes the list whole', () => {
+  it('reads its index and value, and writes the element its index names', () => {
     const footprint = Transition.footprint(play)
-    expect(footprint.writes).toEqual([['board'], ['turn']])
-    const reads = Option.getOrThrow(footprint.reads)
+    expect(Graph.writePaths(Graph.ofState(footprint).writes)).toEqual([['board', '*'], ['turn']])
+    const [board] = footprint.writes.must
+    expect(Graph.Dynamic.$is('At')(board![2]!)).toBe(true)
+    const reads = Option.getOrThrow(Graph.readPaths(footprint.reads))
     expect(reads).toContainEqual(['input', 'cell'])
     expect(reads).toContainEqual(['input', 'player'])
   })

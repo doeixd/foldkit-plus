@@ -19,7 +19,6 @@ import {
 } from './machineTypes.js'
 import { checkedState } from './machineStart.js'
 import * as Path from './path.js'
-import { footprint } from './transitionMake.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
 
@@ -68,16 +67,6 @@ export const make = <
 }): Machine<S['Type'], Arms<Given>> => {
   type State = S['Type']
   type Transitions = Arms<Given>
-  const footprints: Record<
-    string,
-    {
-      readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-      readonly writes: ReadonlyArray<ReadonlyArray<string>>
-    }
-  > = {}
-  for (const [tag, tr] of Object.entries(config.transitions)) {
-    footprints[tag] = footprint(tr as Transition.Transition<State, never, unknown>)
-  }
   const arms = armsOf(config.transitions)
   const stateSchema = config.state as Schema.Codec<State, unknown, unknown, unknown>
   const start = Option.map(Option.fromUndefinedOr(config.start), value =>
@@ -88,7 +77,6 @@ export const make = <
     stateSchema,
     start,
     transitions: arms,
-    footprints: footprints as Machine<State, Transitions>['footprints'],
   })
 }
 

@@ -1,5 +1,6 @@
 import { Option, Schema } from 'effect'
 import { Path } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
 import { describe, expect, it } from 'vitest'
 import * as Sheet from '../src/sheet.js'
@@ -23,14 +24,16 @@ const PageMachine = Machine.compose({
 
 describe('Sheet.machine and WindowList.machine (Bout 3.3)', () => {
   it('lifts Sheet.machine and WindowList.machine with exact path footprints', () => {
-    expect(PageMachine.footprints.FiltersSnappedTo.writes).toEqual([['filters', 'at']])
-    expect(PageMachine.footprints.FiltersGrabbed.writes).toEqual([['filters', 'drag']])
-    expect(PageMachine.footprints.ResultsPlaced.writes).toEqual([
+    const footprints = Graph.footprints(PageMachine)
+    const writes = (footprint: Graph.Footprint) => Graph.writePaths(Graph.ofState(footprint).writes)
+    expect(writes(footprints.FiltersSnappedTo)).toEqual([['filters', 'at']])
+    expect(writes(footprints.FiltersGrabbed)).toEqual([['filters', 'drag']])
+    expect(writes(footprints.ResultsPlaced)).toEqual([
       ['results', 'viewport'],
       ['results', 'from'],
       ['results', 'placed'],
     ])
-    expect(PageMachine.footprints.ResultsCompletedReveal.writes).toEqual([])
+    expect(writes(footprints.ResultsCompletedReveal)).toEqual([])
   })
 
   it('dispatches lifted transitions and keeps identity on no-ops', () => {

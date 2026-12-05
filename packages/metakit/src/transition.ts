@@ -35,6 +35,7 @@ export { replace, type ReplaceFields } from './transitionReplace.js'
 export { Way, wayOf, type WaysByTag } from './transitionWay.js'
 export type { WayOfWriting } from './properties.js'
 export { checkOf } from './checkOf.js'
+export { of as footprint } from './footprint.js'
 export { assemble } from './transitionAssemble.js'
 export { isTransition, type TransitionParts } from './transitionRecorded.js'
 export * from './transitionRun.js'
@@ -53,7 +54,6 @@ export {
   add,
   combine,
   emit,
-  footprint,
   isLazy,
   lazy,
   make,

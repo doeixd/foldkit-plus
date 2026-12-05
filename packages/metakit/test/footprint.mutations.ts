@@ -1,0 +1,148 @@
+/**
+ * Mutations of what a footprint classes each read and write as, each killed
+ * by the unit tests or by the agreement of footprints with steps.
+ * `pnpm mutate packages/metakit/test/footprint.mutations.ts`.
+ */
+const tests = [
+  'packages/metakit/test/footprint.test.ts',
+  'packages/metakit/test/footprint-agreement.test.ts',
+  'packages/metakit/test/transition-lists.test.ts',
+  'packages/metakit/test/arr-index.test.ts',
+  'packages/metakit/test/supplied.test.ts',
+  'packages/metakit/test/core.test.ts',
+  'packages/metakit/test/union-tag-write-715.test.ts',
+]
+
+const mutation = (name: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: '../src/footprint.ts', find, replace }],
+  tests,
+})
+
+export default [
+  mutation(
+    'a branch is read on every evaluation',
+    'visit(then, false)\n        visit(otherwise, false)',
+    'visit(then, must)\n        visit(otherwise, must)',
+  ),
+  mutation(
+    'a case of a match is read on every evaluation',
+    'for (const [, arm] of cases) visit(arm, false)',
+    'for (const [, arm] of cases) visit(arm, must)',
+  ),
+  mutation(
+    'a literal condition’s branch is read on some evaluations only',
+    'if (isLit(cond, true)) visit(then, must)',
+    'if (isLit(cond, true)) visit(then, false)',
+  ),
+  mutation(
+    'an opaque term that declares no reads reads nothing',
+    'unknown()\n        return',
+    'return',
+  ),
+  mutation(
+    'what an opaque term declares is read on every evaluation',
+    'for (const segments of reads.value) out({ place: segments, must: false })',
+    'for (const segments of reads.value) out({ place: segments, must: true })',
+  ),
+  mutation(
+    'a fold that stops at an answer asks every element',
+    'const scans = Option.isNone(key) && scansEvery.has(rows.fold.id)',
+    'const scans = Option.isNone(key)',
+  ),
+  mutation(
+    'a fold’s test never finds a row by its key',
+    'const key = keyOf(rows)',
+    'const key = Option.filter(keyOf(rows), () => false)',
+  ),
+  mutation(
+    'a key finds a row of a list not declared keyed',
+    'Option.exists(declared, field => field === pin.field)',
+    'true',
+  ),
+  mutation(
+    'which row holds a key reads no key',
+    'for (const { place } of lists) out({ place: [...place, EVERY, field], must: false })',
+    '',
+  ),
+  mutation(
+    'a body’s read outside its element is read on every evaluation',
+    'out({ place: segments, must: must && !inBody })',
+    'out({ place: segments, must })',
+  ),
+  mutation(
+    'an element of a fold that stops is read on every evaluation',
+    'out({ place: [...base, ...segments], must: must && element.must })',
+    'out({ place: [...base, ...segments], must })',
+  ),
+  mutation(
+    'an enclosing element is read in an inner body on every evaluation',
+    'Array.from(scope, ([binder, bound]) => [binder, { ...bound, must: false }]),',
+    'Array.from(scope, ([binder, bound]) => [binder, bound]),',
+  ),
+  mutation(
+    'a body that reads no element reads no list',
+    'if (!readsElement) for (const list of lists) out(list)',
+    '',
+  ),
+  mutation(
+    'a guard’s branch beside a false arm is read on some steps only',
+    'if (notTrue(node.otherwise) || notTrue(node.then)) {',
+    'if (false as boolean) {',
+  ),
+  mutation(
+    'a guard’s taken branch is the one beside the true arm',
+    'admitted(notTrue(node.otherwise) ? node.then : node.otherwise)',
+    'admitted(notTrue(node.otherwise) ? node.otherwise : node.then)',
+  ),
+  mutation(
+    'a record’s fields are read whatever its condition',
+    'for (const [, field] of entry.fields) visit(field, Option.isNone(entry.when))',
+    'for (const [, field] of entry.fields) visit(field, true)',
+  ),
+  mutation(
+    'a union’s tag is read on some steps only',
+    'for (const segments of variantReads(transition)) found.out({ place: segments, must: true })',
+    'for (const segments of variantReads(transition)) found.out({ place: segments, must: false })',
+  ),
+  mutation(
+    'the check of a step’s input reads nothing',
+    "fields.flatMap(field => (Check.$is('Anything')(field.check) ? [] : [[slice, field.name]])),",
+    '[],',
+  ),
+  mutation(
+    'a patch writes every row',
+    'onSome: ({ field, value }) => Dynamic.Key({ field, value }),\n    })\n    return',
+    'onSome: () => EVERY,\n    })\n    return',
+  ),
+  mutation(
+    'a patch writes on every step',
+    'return { must: [], may: node.set.map(([field]) => [...target, element, field]) }',
+    'return { must: node.set.map(([field]) => [...target, element, field]), may: [] }',
+  ),
+  mutation(
+    'an element written at an index is the whole list',
+    'return { must: [[...target, Dynamic.At({ index: node.args[1]! })]], may: [] }',
+    'return { must: [target], may: [] }',
+  ),
+  mutation(
+    'two keys known and unequal name one row',
+    'Node.key(a.value) !== Node.key(b.value)',
+    'false',
+  ),
+  mutation(
+    'unknown reads are apart from every write',
+    'if (Option.isNone(reads.may)) return writes.must.length === 0 && writes.may.length === 0',
+    'if (Option.isNone(reads.may)) return true',
+  ),
+  mutation(
+    'a place read on every step is told as read on some',
+    'if (reads.must.some(place => meet(place, target))) return Access.Must()',
+    '',
+  ),
+  mutation(
+    'every segment meets every other',
+    'return a === b || a === EVERY || b === EVERY',
+    'return true',
+  ),
+]

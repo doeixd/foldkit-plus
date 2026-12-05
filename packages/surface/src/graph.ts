@@ -24,7 +24,8 @@ import {
   type RowToModelLink,
   type WriterNode,
 } from '@doeixd/metakit/graph'
-import { Path } from '@doeixd/metakit'
+import { Path, Transition } from '@doeixd/metakit'
+import { ofState, writePaths, type Footprint } from '@doeixd/metakit/graph'
 import { covers as pathCovers } from '@doeixd/metakit/graph/match'
 import * as GraphMembers from './graphMembers.js'
 import type { Contract, Finding, Module } from './index.js'
@@ -109,17 +110,18 @@ export interface ContractLaws {
   readonly entities?: ReadonlyArray<LawEntry> | undefined
 }
 
-/** A `@doeixd/metakit/machine` Machine (or any footprint table) contributed to the unified graph. */
+/** A `@doeixd/metakit/machine` Machine contributed to the unified graph: each arm writes what its footprint says. */
 export interface GraphMachine {
-  readonly footprints: Readonly<
-    Record<
-      string,
-      {
-        readonly writes: ReadonlyArray<ReadonlyArray<string>>
-      }
-    >
-  >
+  readonly transitions: Readonly<Record<string, unknown>>
 }
+
+/** The footprint of each arm of `machine` that is a transition, by its tag. */
+const footprintsOf = (machine: GraphMachine): ReadonlyMap<string, Footprint> =>
+  new Map(
+    Object.entries(machine.transitions).flatMap(([tag, arm]) =>
+      Transition.isTransition(arm) ? [[tag, Transition.footprint(arm)] as const] : [],
+    ),
+  )
 
 /** Writer IDs present in `Graph.of(module).dependencies`: Message transitions, durable Messages, and entity writes. */
 export type GraphWriterId<Tag extends string = string> =
@@ -390,7 +392,7 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
     })
   }
   if (options.machine !== undefined) {
-    const { footprints } = options.machine
+    const footprints = footprintsOf(options.machine)
     const sentBy = new Map<string, Array<string>>()
     for (const { from, to } of options.sends ?? []) {
       const known = sentBy.get(from)
@@ -404,13 +406,13 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
       for (const next of seen) for (const to of sentBy.get(next) ?? []) seen.add(to)
       return seen
     }
-    for (const tag of Object.keys(footprints)) {
+    for (const tag of footprints.keys()) {
       const id = `message:${tag}`
       if (depWritersMap.has(id)) continue
       const paths = new Map<string, ReadonlyArray<string>>()
       for (const each of reached(tag))
-        if (Object.hasOwn(footprints, each))
-          for (const path of footprints[each]!.writes) paths.set(keyOf(path), path)
+        for (const footprint of Option.toArray(Option.fromUndefinedOr(footprints.get(each))))
+          for (const path of writePaths(ofState(footprint).writes)) paths.set(keyOf(path), path)
       depWritersMap.set(id, {
         id,
         kind: 'transition',

@@ -1,7 +1,7 @@
 /**
  * Building a transition (`Transition.make`, `set`, `add`, `combine`,
- * `emit`, `lazy`) and the walks that see only its shape (`footprint`,
- * `writtenPaths`, `readingNodes`), apart from the readers the `Transition`
+ * `emit`, `lazy`) and the walks that see only its shape (`writtenPaths`,
+ * `readingNodes`; its footprint is `footprint.ts`'s), apart from the readers the `Transition`
  * namespace also groups (`step`, `run`, `can`), so building one reaches no
  * reader. `transition.ts` groups both.
  */
@@ -16,12 +16,10 @@ import {
   type ValueOfInput,
 } from './ops/core.js'
 import { addOp } from './ops/num.js'
-import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, StatePath } from './path.js'
 import { assemble } from './transitionAssemble.js'
 import { patchedFields } from './transitionPatch.js'
-import { variantReads } from './variantWrite.js'
 import {
   pathsOf,
   targetOf,
@@ -286,45 +284,6 @@ export const readingNodes = <State, Input, Emit, Supplied>(
     ...entry.fields.map(([, node]) => node),
   ]),
 ]
-
-/**
- * Static read and write footprints of `transition`. The reads include the tag
- * of each union a write goes under to a field some variants lack, which the
- * step reads to refuse it on another variant.
- */
-export const footprint = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
-): {
-  /** Every read, from the root of `{ state, input, supplied }`. None: an opaque term reads anything. */
-  readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-  /** The reads of the state, from the state as `writes` are: the two compare directly. */
-  readonly stateReads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-  /** Every write, from the state; a `*` segment stands for every element of a list. */
-  readonly writes: ReadonlyArray<ReadonlyArray<string>>
-} => {
-  const seen = new Map<string, ReadonlyArray<string>>()
-  let unbounded = false
-  for (const node of readingNodes(transition)) {
-    const r = readsOfNode(node)
-    if (Option.isNone(r)) {
-      unbounded = true
-      break
-    }
-    for (const segs of r.value) {
-      const k = JSON.stringify(segs)
-      if (!seen.has(k)) seen.set(k, segs)
-    }
-  }
-  for (const segs of variantReads(transition)) seen.set(JSON.stringify(segs), segs)
-  const reads = unbounded ? Option.none() : Option.some(Array.from(seen.values()))
-  return {
-    reads,
-    stateReads: Option.map(reads, all =>
-      all.filter(segments => segments[0] === 'state').map(segments => segments.slice(1)),
-    ),
-    writes: transition.writes.flatMap(writtenPaths),
-  }
-}
 
 /** A transition whose implementation loads on demand. */
 export interface LazyTransition<State, Input = unknown, Emit = never, Supplied = NoSupplied> {

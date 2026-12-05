@@ -77,8 +77,10 @@ describe('from and to', () => {
   })
 
   it('writes no phase for a transition from a phase to itself', () => {
-    expect(Tickets.footprints.Bump.writes).toEqual([['count']])
-    expect(Tickets.footprints.Approve.writes).toEqual([['stage']])
+    expect(Transition.footprint(Tickets.transitions.Bump).writes.must).toEqual([['state', 'count']])
+    expect(Transition.footprint(Tickets.transitions.Approve).writes.must).toEqual([
+      ['state', 'stage'],
+    ])
   })
 
   it('throws for writes that set the phase themselves', () => {

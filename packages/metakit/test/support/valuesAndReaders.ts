@@ -127,6 +127,8 @@ export const roles = {
   'fnTypes.ts': 'value',
   'foldChecks.ts': 'reader',
   'foldPropertiesOf.ts': 'reader',
+  // What a transition reads and writes, found by walking its terms: no evaluation.
+  'footprint.ts': 'value',
   'graph.ts': 'reader',
   'graph/match.ts': 'reader',
   'graph/prune.ts': 'reader',

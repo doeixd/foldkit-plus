@@ -8,6 +8,7 @@
 import { Option } from 'effect'
 import type * as Expr from './expr.js'
 import { show } from './exprShow.js'
+import { of as footprint, ofState, writePaths } from './footprint.js'
 import { Taken } from './machinePhaseTypes.js'
 import { startsOf } from './machineStart.js'
 import type { Machine } from './machineTypes.js'
@@ -15,6 +16,7 @@ import type { Phase, PhaseEdge, PhaseEdges } from './machinePhases.js'
 import type * as Node from './node.js'
 import { judgeNode } from './ops/judge.js'
 import * as Path from './path.js'
+import type { Transition } from './transitionShape.js'
 import * as Verdict from './verdict.js'
 
 /** The phase names of a machine's transitions built with `from`. */
@@ -48,7 +50,7 @@ const phaseEdgesOf = (arm: unknown): Option.Option<AnyEdges> =>
 
 /** The phases and arms of `machine`; a throw naming `reader` where its edges are not all known. */
 const graphOf = (
-  machine: Pick<Machine<unknown, Readonly<Record<string, unknown>>>, 'transitions' | 'footprints'>,
+  machine: Pick<Machine<unknown, Readonly<Record<string, unknown>>>, 'transitions'>,
   reader: string,
 ): Graph => {
   const entries = Object.entries(machine.transitions)
@@ -73,7 +75,10 @@ const graphOf = (
     const edges = Option.map(phaseEdgesOf(arm), own => own.edges)
     if (
       Option.isNone(edges) &&
-      machine.footprints[tag]!.writes.some(written => Path.meets(written, path))
+      // cast: every arm of a machine is a transition over its state
+      writePaths(ofState(footprint(arm as Transition<unknown, never, unknown>)).writes).some(
+        written => Path.meets(written, path),
+      )
     ) {
       throw new Error(
         `[metakit] ${reader}: "${tag}" writes the phase field "${Path.format(path)}" but was not built with from, so where it goes is not known`,

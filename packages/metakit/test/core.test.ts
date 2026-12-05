@@ -288,13 +288,14 @@ describe('Transition', () => {
     const AppWithdraw = Transition.lift(Path.of<AppModel>().account, Withdraw)
 
     const fp = Transition.footprint(AppWithdraw)
-    expect(fp.writes).toEqual([['account', 'balance']])
-    expect(Option.isSome(fp.reads)).toBe(true)
-    if (Option.isSome(fp.reads)) {
-      expect(fp.reads.value).toContainEqual(['state', 'account', 'balance'])
-      expect(fp.reads.value).toContainEqual(['state', 'account', 'reserved'])
-      expect(fp.reads.value).toContainEqual(['state', 'account', 'status'])
-    }
+    expect(fp.writes.must).toEqual([['state', 'account', 'balance']])
+    expect(fp.reads.must).toEqual(
+      expect.arrayContaining([
+        ['state', 'account', 'balance'],
+        ['state', 'account', 'reserved'],
+        ['state', 'account', 'status'],
+      ]),
+    )
 
     const app: AppModel = {
       account: { id: 'u1', balance: 100, reserved: 20, status: 'open' },

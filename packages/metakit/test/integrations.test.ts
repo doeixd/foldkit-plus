@@ -196,7 +196,9 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
       ),
     ).toBe(true)
 
-    expect(AccountMachine.footprints.Freeze.writes).toEqual([['status']])
+    expect(Transition.footprint(AccountMachine.transitions.Freeze).writes.must).toEqual([
+      ['state', 'status'],
+    ])
 
     const [next, emitted] = Machine.update(AccountMachine, open, {
       _tag: 'Withdraw',

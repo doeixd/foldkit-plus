@@ -44,8 +44,8 @@ export default [
     name: "a transition's footprint leaves out the tag a write goes under",
     edits: [
       {
-        file: '../src/transitionMake.ts',
-        find: '  for (const segs of variantReads(transition)) seen.set(JSON.stringify(segs), segs)\n',
+        file: '../src/footprint.ts',
+        find: '  for (const segments of variantReads(transition)) found.out({ place: segments, must: true })\n',
         replace: '',
       },
     ],

@@ -262,7 +262,7 @@ export default [
     edits: [
       {
         file: '../src/machine.ts',
-        find: 'if (Option.isNone(footprint.stateReads)) {',
+        find: 'if (Option.isNone(stateReads)) {',
         replace: 'if (false as boolean) {',
       },
     ],
@@ -273,8 +273,8 @@ export default [
     edits: [
       {
         file: '../src/machine.ts',
-        find: 'for (const statePath of footprint.stateReads.value) {\n      if (!withinShared(statePath)) {',
-        replace: 'for (const statePath of footprint.stateReads.value) {\n      if (false) {',
+        find: 'for (const statePath of stateReads.value) {\n      if (!withinShared(statePath)) {',
+        replace: 'for (const statePath of stateReads.value) {\n      if (false) {',
       },
     ],
     tests,
