@@ -208,6 +208,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `AllowlistPolicy` | interface |
+| `ArtifactClaimError` | class |
 | `ArtifactDecodeError` | class |
 | `ArtifactEntry` | const, type |
 | `ArtifactError` | type |
@@ -251,9 +252,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `decodeBundle` | const |
 | `decodeExpr` | const |
 | `decodeForSchema` | const |
+| `decodeLoadable` | const |
 | `emptyRegistry` | const |
 | `encodeExpr` | const |
 | `encodeExprBundle` | const |
+| `encodeLoadable` | const |
 | `encodeTransitionBundle` | const |
 | `evidenceKey` | const |
 | `fingerprint` | const |
@@ -262,6 +265,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `operationFingerprint` | const |
 | `operationHashes` | const |
 | `registry` | const |
+| `requiredOperators` | const |
 | `schemaFingerprint` | const |
 | `schemaInterface` | const |
 | `transitionHashes` | const |
@@ -611,7 +615,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `InterpreterBackend` | interface |
 | `InterpreterEvent` | type |
 | `InterpreterObserver` | type |
+| `Loadable` | interface |
 | `MemoryBackendOptions` | interface |
+| `MissingOperator` | class |
 | `PrepareOptions` | interface |
 | `PreparedPlan` | interface |
 | `StepOutput` | interface |
@@ -620,6 +626,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `foreign` | const |
 | `judge` | const |
 | `layer` | const |
+| `load` | const |
 | `makeMemoryBackend` | const |
 | `memoryBackend` | const |
 | `prepare` | const |
