@@ -7,7 +7,8 @@
  * it named.
  */
 import { Data, Option, Result } from 'effect'
-import type { ArtifactEntry, PortableOpRef } from './artifactSchema.js'
+import { refName } from './artifactOpRef.js'
+import type { ArtifactEntry } from './artifactSchema.js'
 import type { PortableTransitionBundle, WriteRequirement } from './bundleSchema.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
@@ -61,17 +62,6 @@ const variantOf = (
     tagWrite: Option.map(Option.fromUndefinedOr(kept), each => place(each.slot)),
   }
 }
-
-const refNames: {
-  readonly [Tag in PortableOpRef['_tag']]: (
-    ref: Extract<PortableOpRef, { readonly _tag: Tag }>,
-  ) => string
-} = { Core: ({ id }) => id, Foreign: Node.foreignName }
-
-/** An operator reference's name: a core operator's id, a foreign one's `id@version`. */
-// cast: `refNames` holds one reader per tag, each taking its own variant.
-export const refName = (ref: PortableOpRef): string =>
-  (refNames[ref._tag] as (ref: PortableOpRef) => string)(ref)
 
 type Builders = {
   readonly [Tag in ArtifactEntry['_tag']]: (
