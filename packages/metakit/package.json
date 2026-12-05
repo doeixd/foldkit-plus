@@ -87,6 +87,16 @@
       "types": "./dist/loadables.d.ts",
       "import": "./dist/loadables.js"
     },
+    "./compile": {
+      "foldkit-plus:source": "./src/compile.ts",
+      "types": "./dist/compile.d.ts",
+      "import": "./dist/compile.js"
+    },
+    "./lowered": {
+      "foldkit-plus:source": "./src/lowered.ts",
+      "types": "./dist/lowered.d.ts",
+      "import": "./dist/lowered.js"
+    },
     "./vite": {
       "foldkit-plus:source": "./src/vite.ts",
       "types": "./dist/vite.d.ts",

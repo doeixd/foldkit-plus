@@ -1,0 +1,429 @@
+// W12 item 13, gate G28 for meaning: a definition lowered to plain code
+// (`Compile`) and the same definition stepped as it is give the same state,
+// the same refusal and the same reported writes, over random states and
+// inputs, invalid ones included. The printed module is imported as a page
+// imports it, from a file.
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { Result, Schema } from 'effect'
+import { afterAll, describe, expect, it } from 'vitest'
+import { Eq, Expr, Num, Str, Transition } from '../src/index.js'
+import * as Compile from '../src/compile.js'
+import * as Keyed from '../src/keyed.js'
+import * as Machine from '../src/machine.js'
+import * as Operation from '../src/operation.js'
+import { evaluateStep } from '../src/transitionRun.js'
+import {
+  Bump,
+  BumpInner,
+  canIncrement,
+  Freeze,
+  noteLen,
+  remaining,
+  Reopen,
+  ReopenAndBump,
+  UpdateCounter,
+} from './corpus/rules.js'
+import { cart, HandCart, LineMachine, Lines } from './support/eachRows.js'
+
+const folder = join(import.meta.dirname, `.lowered-${process.pid}`)
+mkdirSync(folder, { recursive: true })
+afterAll(() => rmSync(folder, { recursive: true, force: true }))
+
+let written = 0
+/** The printed module of `compiled`, imported from a file as a page imports it. */
+const printed = async <F>(compiled: F & Parameters<typeof Compile.source>[0]): Promise<F> => {
+  const file = join(folder, `step${written++}.mjs`)
+  writeFileSync(file, Compile.source(compiled))
+  const module: { readonly default: F } = await import(pathToFileURL(file).href)
+  return module.default
+}
+
+// Mulberry32, as in sql-parity.test.ts.
+const seeded = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+type Random = () => number
+const pick = <A>(random: Random, items: ReadonlyArray<A>): A =>
+  items[Math.floor(random() * items.length)]!
+const MAX = Number.MAX_SAFE_INTEGER
+
+/** Values that break an operator: the ends of the safe range, NaN, a NUL, a lone surrogate, the wrong type. */
+const edges: ReadonlyArray<unknown> = [
+  0,
+  -0,
+  1,
+  -1,
+  MAX,
+  -MAX,
+  MAX + 2,
+  1.5,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  null,
+  undefined,
+  '',
+  'a\u0000',
+  '\uD800',
+  true,
+  [],
+  {},
+]
+/** Mostly `valid()`, now and then an edge value. */
+const sometimes = (random: Random, valid: () => unknown): unknown =>
+  random() < 0.12 ? pick(random, edges) : valid()
+const int = (random: Random) =>
+  sometimes(random, () => pick(random, [0, 1, 2, 5, -3, MAX, MAX - 1, -MAX]))
+
+const counterState = (random: Random) => ({
+  count: int(random),
+  limit: int(random),
+  status: sometimes(random, () => pick(random, ['open', 'frozen'])),
+  note: sometimes(random, () => pick(random, [null, ' hi ', 'x\u0000', '\uDC00'])),
+})
+const counterInput = (random: Random) =>
+  sometimes(random, () => ({
+    msg: sometimes(random, () =>
+      pick(random, [
+        { _tag: 'Increment' },
+        { _tag: 'Decrement' },
+        { _tag: 'SetCount', count: int(random) },
+        { _tag: 'Add', delta: int(random) },
+        { _tag: 'Other' },
+      ]),
+    ),
+  }))
+const docState = (random: Random) => ({
+  phase: sometimes(random, () =>
+    pick(random, [{ _tag: 'Closed' }, { _tag: 'Editing', draft: 'd' }, null]),
+  ),
+  inner: sometimes(random, () => pick(random, [null, { n: int(random) }, {}])),
+})
+const rowsOf = (random: Random) =>
+  Array.from({ length: Math.floor(random() * 5) }, (_, i) => ({
+    id: random() < 0.05 ? 'x\u0000' : `id${i}`,
+    name: `item ${i}`,
+    qty: Math.floor(random() * 4),
+    stock: Math.floor(random() * 4),
+    tags: [],
+    meta: { note: '' },
+  }))
+const lineInput = (random: Random) =>
+  sometimes(random, () => ({
+    id: sometimes(random, () => `id${Math.floor(random() * 6)}`),
+    name: sometimes(random, () => pick(random, ['', 'a'])),
+    note: sometimes(random, () => pick(random, ['', 'n'])),
+  }))
+
+type Outcome = Compile.Outcome<unknown, unknown>
+
+/** The two outcomes as one: the same answer, and the state given back where nothing changed. */
+const agree = (lowered: Outcome, reference: Outcome, given: unknown, at: string) => {
+  expect(lowered, at).toEqual(reference)
+  if (lowered.ok && reference.ok)
+    expect(lowered.state === given, `${at}: kept the state`).toBe(reference.state === given)
+}
+
+const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1)
+const STEPS = 250
+
+describe('a lowered transition agrees with the transition stepped as it is', () => {
+  const cases: ReadonlyArray<
+    readonly [
+      string,
+      // Each case feeds its transition values its Schemas refuse, so the cases share no State type.
+      Transition.Transition<never, never, unknown>,
+      (random: Random) => unknown,
+      (random: Random) => unknown,
+    ]
+  > = [
+    ['UpdateCounter', UpdateCounter as never, counterState, counterInput],
+    ['Freeze', Freeze as never, counterState, () => ({})],
+    ['Bump', Bump as never, counterState, random => sometimes(random, () => ({ by: int(random) }))],
+    ['Reopen', Reopen as never, docState, () => ({})],
+    ['BumpInner', BumpInner as never, docState, () => ({})],
+    ['ReopenAndBump', ReopenAndBump as never, docState, () => ({})],
+  ]
+  it.each(cases)('%s, over random states and inputs', async (_, transition, state, input) => {
+    const compiled = Compile.transition(transition)
+    const lowered = await printed(compiled)
+    for (const seed of SEEDS) {
+      const random = seeded(seed)
+      for (let n = 0; n < STEPS; n++) {
+        const [s, i] = [state(random), input(random)]
+        const reference = compiled(s as never, i as never)
+        agree(lowered(s as never, i as never), reference, s, `seed ${seed} step ${n}`)
+        // The function in the process is the transition stepped as it is.
+        const direct = evaluateStep(transition, s as never, i as never, [undefined])
+        expect(Result.isSuccess(direct)).toBe(reference.ok)
+        if (Result.isSuccess(direct) && reference.ok)
+          expect(reference.state).toEqual(direct.success.state)
+      }
+    }
+  })
+})
+
+/** The cart of `metakitBudgets.test.ts`'s `cart` use, with its keyed list and its row machine. */
+const Item = Schema.Struct({
+  id: Schema.String,
+  sku: Schema.String,
+  qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })),
+})
+const ArrayCart = Schema.Struct({
+  items: Schema.Array(Item),
+  checkout: Schema.Struct({ step: Schema.Literals(['idle', 'paying']) }),
+})
+const AddItem = Transition.make({
+  state: ArrayCart,
+  input: Item,
+  when: ({ state }) => Eq.is(state.checkout.step, 'idle'),
+  apply: ({ state, input }) => [Transition.insert(state.items, input)],
+})
+const itemInput = (random: Random) =>
+  sometimes(random, () => ({
+    id: sometimes(random, () => `i${Math.floor(random() * 5)}`),
+    sku: 'x',
+    qty: sometimes(random, () => pick(random, [1, 99, 0, 100, 3])),
+  }))
+
+describe('the cart, lowered, agrees with it stepped as it is', () => {
+  it('inserts an item into a list held as an array', async () => {
+    const compiled = Compile.transition(AddItem)
+    const lowered = await printed(compiled)
+    for (const seed of SEEDS) {
+      const random = seeded(seed)
+      let state: typeof ArrayCart.Type = { items: [], checkout: { step: 'idle' } }
+      for (let n = 0; n < STEPS; n++) {
+        if (random() < 0.05)
+          state = { ...state, checkout: { step: pick(random, ['idle', 'paying'] as const) } }
+        const input = itemInput(random)
+        const reference = compiled(state, input as never)
+        agree(lowered(state, input as never), reference, state, `seed ${seed} step ${n}`)
+        if (reference.ok) state = reference.state
+      }
+    }
+  })
+
+  const KeyedCart = Schema.Struct({ lines: Lines })
+  const InsertLine = Transition.make({
+    state: KeyedCart,
+    input: Schema.Struct({ id: Schema.String }),
+    apply: ({ state, input }) => [
+      Transition.insert(state.lines, {
+        id: input.id,
+        name: '',
+        qty: 0,
+        stock: 3,
+        tags: [],
+        meta: { note: '' },
+      }),
+    ],
+  })
+  const RemoveLine = Transition.make({
+    state: KeyedCart,
+    input: Schema.Struct({ id: Schema.String }),
+    apply: ({ state, input }) => [Transition.remove(state.lines, input.id)],
+  })
+  const placed = Machine.each(cart.lines, LineMachine).transitions
+  const Placed = Machine.make({
+    state: KeyedCart,
+    transitions: { ...placed, Insert: InsertLine, Remove: RemoveLine },
+  })
+
+  const message = (random: Random, tags: ReadonlyArray<string>) => ({
+    _tag: pick(random, tags),
+    input: lineInput(random),
+  })
+
+  it.each([
+    ['the hand-written cart machine', HandCart, ['Add', 'Rename', 'Note']],
+    [
+      'the row machine placed by Machine.each, with inserts and removals',
+      Placed,
+      ['Add', 'Rename', 'Note', 'Insert', 'Remove', 'Missing'],
+    ],
+  ] as const)('%s, keyed by its declaration', async (_, definition, tags) => {
+    const compiled = Compile.machine(definition as typeof Placed)
+    const lowered = await printed(compiled)
+    for (const seed of SEEDS) {
+      const random = seeded(seed)
+      let state: unknown = { lines: rowsOf(random) }
+      // Lists the interpreter holds as keyed tables refuse rows a page would never send.
+      if (
+        (state as { lines: ReadonlyArray<{ id: string }> }).lines.some(row =>
+          row.id.includes('\u0000'),
+        )
+      )
+        continue
+      for (let n = 0; n < STEPS; n++) {
+        const sent = message(random, tags) as never
+        const reference = compiled(state as never, sent)
+        agree(lowered(state as never, sent), reference, state, `seed ${seed} step ${n}`)
+        if (reference.ok) {
+          // The interpreter's own keyed state holds the same rows.
+          const direct = Machine.dispatch(
+            definition as typeof Placed,
+            { lines: Keyed.make(Lines, (state as { lines: never }).lines) } as never,
+            sent,
+          )
+          if (Result.isSuccess(direct))
+            expect(Keyed.toArray((direct.success.state as { lines: never }).lines)).toEqual(
+              (reference.state as { lines: unknown }).lines,
+            )
+          state = reference.state
+        }
+      }
+    }
+  })
+})
+
+describe('a lowered expression agrees with evaluation', () => {
+  it.each([
+    ['remaining', remaining],
+    ['canIncrement', canIncrement],
+    ['noteLen', noteLen],
+    [
+      'text orders and parts',
+      Expr.in(
+        { state: Schema.Struct({ a: Schema.String, b: Schema.NullOr(Schema.String) }) },
+        ({ state }) =>
+          Eq.is(
+            Str.lt(Str.lowerAscii(state.a), Str.concat(state.b, 'z')),
+            Str.contains(state.a, 'a'),
+          ),
+      ),
+    ],
+  ] as const)('%s', async (_, expression) => {
+    const compiled = Compile.expr(expression as never)
+    const lowered = await printed(compiled)
+    for (const seed of SEEDS) {
+      const random = seeded(seed)
+      for (let n = 0; n < STEPS; n++) {
+        const env = {
+          state: {
+            ...counterState(random),
+            a: sometimes(random, () => pick(random, ['Ab', 'a', '😀', 'b'])),
+            b: sometimes(random, () => pick(random, [null, 'a', 'B'])),
+          },
+        }
+        expect((lowered as typeof compiled)(env as never), `seed ${seed} step ${n}`).toEqual(
+          compiled(env as never),
+        )
+      }
+    }
+  })
+})
+
+describe('what lowering cannot write as plain code is refused, naming the part', () => {
+  const State = Schema.Struct({ count: Schema.Int })
+  it.each([
+    [
+      'an opaque term',
+      () =>
+        Transition.opaque({
+          name: 'bump',
+          state: State,
+          input: Schema.Struct({}),
+          reads: ({ state }) => [state.count],
+          writes: ({ state }) => [state.count],
+          run: state => ({ ...state, count: state.count + 1 }),
+        }),
+      /opaque term/,
+    ],
+    [
+      'a custom operation',
+      () => {
+        const Twice = Operation.define({
+          id: 'test.twice',
+          version: 1,
+          args: [Schema.Int],
+          returns: Schema.Int,
+          nulls: 'strict',
+        })
+        return Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.count, Twice(state.count))],
+        })
+      },
+      /test\.twice@1 has no lowering/,
+    ],
+    [
+      'a state holding an Option',
+      () =>
+        Transition.make({
+          state: Schema.Struct({ count: Schema.Option(Schema.Int) }),
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.count, 1)],
+        }),
+      /holds an Option/,
+    ],
+    [
+      'an operator with no lowering',
+      () =>
+        Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [
+            Transition.set(state.count, Num.div(state.count, 2, { rounding: 'floor' })),
+          ],
+        }),
+      /num\.div has no lowering/,
+    ],
+    [
+      'an input check with no plain form',
+      () =>
+        Transition.make({
+          state: State,
+          input: Schema.Struct({ by: Schema.Int.check(Schema.isMultipleOf(2)) }),
+          apply: ({ state, input }) => [
+            Transition.set(state.count, Num.add(state.count, input.by)),
+          ],
+        }),
+      /input check: a check that has no plain form/,
+    ],
+  ] as const)('%s', (_, make, message) => {
+    expect(() => Compile.transition(make() as never)).toThrow(message)
+  })
+
+  it('names the arm of a machine', () => {
+    const Halve = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.count, Num.div(state.count, 2, { rounding: 'floor' })),
+      ],
+    })
+    expect(() => Compile.machine(Machine.make({ state: State, transitions: { Halve } }))).toThrow(
+      /^Halve, the write to count: the operator num\.div has no lowering$/,
+    )
+  })
+})
+
+describe('the printed module', () => {
+  it('imports only the runtime, and none of Effect, Schema or the evaluator', () => {
+    for (const compiled of [
+      Compile.transition(UpdateCounter),
+      Compile.machine(HandCart),
+      Compile.expr(canIncrement),
+    ]) {
+      const text = Compile.source(compiled)
+      const imports = [...text.matchAll(/from "([^"]+)"/g)].map(match => match[1])
+      expect(imports).toEqual(['@doeixd/metakit/lowered'])
+    }
+  })
+
+  it('reads an ordinary counter step as plain code', () => {
+    const Increment = Transition.make({
+      state: Schema.Struct({ count: Schema.Int }),
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+    })
+    const text = Compile.source(Compile.transition(Increment))
+    expect(text).toContain('add(read(at(state,"count")),1)')
+  })
+})

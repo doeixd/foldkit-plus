@@ -84,6 +84,11 @@ export const roles = {
   'bundleSlots.ts': 'reader',
   'can.ts': 'reader',
   'checkOf.ts': 'value',
+  // Lowering writes a definition as plain code: a translator, like SQL.
+  'compile.ts': 'reader',
+  'compileJs.ts': 'reader',
+  'compileLower.ts': 'reader',
+  'compileStep.ts': 'reader',
   'conformance.ts': 'reader',
   'conformanceLowerings.ts': 'reader',
   'conformanceSamples.ts': 'reader',
@@ -158,6 +163,8 @@ export const roles = {
   'languageReadiness.ts': 'reader',
   'loadableWrite.ts': 'reader',
   'loadables.ts': 'reader',
+  // What a lowered step calls on a page: each operator's answer as a plain function, importing nothing.
+  'lowered.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',
   'machineMake.ts': 'value',

@@ -317,6 +317,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
     Node.Opaque({
       name: `Machine.each(${Path.format(list.segments)}).${field}`,
       reads: liftedReads,
+      stands: { child: transition, field, binder },
       run: (env, _foreign, evaluate) => {
         const row = stepRow(env as object, evaluate)
         if (Node.isRefusal(row)) return row
