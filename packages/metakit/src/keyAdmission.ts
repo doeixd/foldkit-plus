@@ -72,10 +72,9 @@ const representationId = (annotated: SchemaAST.AST | SchemaAST.Check<unknown>): 
 }
 
 /** A check that refuses a lone surrogate, `Text.wellFormed`'s and `Id.make`'s, read by its representation. */
-const refusesLoneSurrogate = (check: SchemaAST.Check<unknown>): boolean => {
-  if (check._tag === 'FilterGroup') return check.checks.some(refusesLoneSurrogate)
-  return representationId(check) === WELL_FORMED_ID
-}
+const refusesLoneSurrogate = (check: SchemaAST.Check<unknown>): boolean =>
+  representationId(check) === WELL_FORMED_ID ||
+  (check._tag === 'FilterGroup' && check.checks.some(refusesLoneSurrogate))
 
 const walk = (
   ast: SchemaAST.AST,
