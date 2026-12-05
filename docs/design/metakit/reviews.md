@@ -72,7 +72,12 @@ Two rules hold for every kind. A review that finds a High is run again after the
 Work built without the review its kind needs. It is not counted as done until the review has run and its findings are fixed or recorded. Strike a line when its review finishes, with the date and commit of the review.
 
 - **W12 item 2, footprints** (`270ede715`): a reader review of `Transition.footprint` and `Graph.disjoint`; Jev.
-- **W12 item 13, lowering to plain code** (`d94901f61`, `9c0d5684b`, `85fdf237a`): a reader review of `Compile`'s lowered step against `Transition.step`; Jev over `/compile` and `/lowered`.
+- **W12 item 13, lowering to plain code** (`d94901f61`, `9c0d5684b`, `85fdf237a`): a reader review of `Compile`'s lowered step against `Transition.step`; Jev over `/compile` and `/lowered`. The reader review ran on 2026-12-05 at `7dce6b05d`; its report is [the Compile reader review](./probes/compile-reader-review-2026-12-05.md). It found three Highs:
+  - a write of the whole state overflows the stack, so no `Machine.states` arm that changes state runs on a page;
+  - a keyed list inside a written value, or under a union, is not held by its key;
+  - an input array with holes passes the printed check.
+
+  Its Medium and Low findings are listed there. The line stays owed until the findings are fixed and a fresh reader review has run after the fixes, and Jev is still owed.
 - **The keyed table** shared by the interpreter and the lowered step (`9e9f6aa05`, `2fee13c6d`): a reader review against the same list held as an array (a duplicate key, a missing key, a write that moves a row); Jev.
 - **W12 item 41 (b), the rule 26 migration** (`25d9343c1` to `075cf29cf`, `207b448e3`): an independent review, one area per run (the machine's reader functions, `Fn.run`, `Policy.allow`, `Rows.evaluate`, the split of `expr.ts`), each checking that no answer changed; Jev over the renamed exports.
 - **W12 item 41 (f), `loadables()`** (`dfcf4ec9f`): a bout by the other family; Jev.
