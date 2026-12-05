@@ -57,7 +57,11 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // 211,200 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
 // 211,355 bytes in CI at 4436e66d4 (+55 over the last ceiling): the later fixes in modules the page runs (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Ceiling: CI's reading plus ~200, rounded up.
 // 212,186 bytes in CI at a4d12d0c7 (+586 over the last ceiling): 2026-12-01's MetaKit fixes in modules the page runs (697c7dff3, f2d138224: `variantWrite` and the variant checks in `transitionRun`; `path`). Ceiling: CI's reading plus ~400, rounded up.
-const CEILING = 212_600
+// 2026-12-04: 212,600 to 213,400 (212,916 measured, CI 212,714): against the packages' dist at
+// 759c65044 (212,357), @doeixd/metakit +1.1 kB brotli (W12 item 41 (i), 61da4af6a: the page builds
+// its transitions, so it runs checkOf and the modules design-system's ceiling names), foldkit-remote
+// -0.7 kB and foldkit-entity -0.1 kB (rule 29's modules). Ceiling: the reading plus ~400, rounded up.
+const CEILING = 213_400
 
 test('the search page loads at most the budgeted brotli JavaScript', async () => {
   const report = await measure(resolve(import.meta.dirname, '..'))

@@ -43,7 +43,13 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // 164,653 bytes in CI on 2026-11-30 (+339 over the last reading): the same MetaKit fixes as todo-app's, not measured commit by commit (list writes, `Transition.lift`'s absent child, the split node-path and transition modules), which the start chunk's `@doeixd/metakit` share carries; the prover stays out of the page. Ceiling: CI's reading plus ~150, rounded up.
 // 165,816 bytes in CI at a4d12d0c7 (+1,163 over the last reading): the same MetaKit work as todo-app's, 2026-12-01 (697c7dff3, f2d138224: `variantWrite` and the checks in `transitionRun`; `path`), and whatever the start chunk's other packages grew since 2026-11-30. Ceiling: CI's reading plus ~400, rounded up.
 // 2026-12-04: 166,200 to 167,000 (166,961 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
-const CEILING = 167_000
+// 2026-12-04: 167,000 to 168,800 (168,378 measured, CI 168,699): W12 item 41 (i) (61da4af6a), a
+// transition records what its step reads, and this page builds its transitions. Against the
+// packages' dist at 759c65044 (166,961), @doeixd/metakit moved +1.4 kB brotli with the same eight
+// modules new to the start chunk as design-system's (checkOf, valueCheck, pathSchema, pathStore,
+// schemaNumericChecks, transitionAssemble, intCheck, flatChecks). `app-keys` reads `Behaviors.Keys`
+// by member now, -0.3 kB. Ceiling: the reading plus ~400, rounded up.
+const CEILING = 168_800
 
 clientBudget({
   name: 'widgets',

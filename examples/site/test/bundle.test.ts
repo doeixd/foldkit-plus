@@ -79,7 +79,12 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // 2026-11-29 in modules the gallery's previews evaluate (union variant writes, phases, partial reads); not
 // measured module by module. Ceiling: CI's reading plus ~400.
 // 2026-12-04: shell 196,000 to 196,600 (196,507 measured) and gallery 469,100 to 469,500 (469,454 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
-const CEILINGS = { shell: 196_600, gallery: 469_500 }
+// 2026-12-04: shell 196,600 to 198,300 (197,835 measured, CI 197,907) and gallery 469,500 to 471,400
+// (470,980 measured): W12 item 41 (i) (61da4af6a), a transition records what its step reads, and the
+// shell builds its transitions; checkOf and the other modules design-system's ceiling names are in
+// the shell's chunk. Against the packages' dist at 759c65044 the readings were 196,507 and 469,454.
+// Ceilings: the readings plus ~450, rounded up.
+const CEILINGS = { shell: 198_300, gallery: 471_400 }
 
 /** Strings only the previews' state writes: the ids its widgets are initialised with. */
 const PREVIEWS = ['preview-heading', 'preview-trip']
