@@ -128,7 +128,7 @@ const Line = Schema.Struct({
 
 const Cart = Machine.make({
   state: Schema.Struct({ lines: Arr.keyed(Line, line => line.id) }),
-  start: { lines: [] },
+  start: { lines: Keyed.empty }, // row 143: a keyed list is held as a `Keyed` value; readers still see a list
   transitions: ({ state, on }) => ({
     Add: on(state.lines.key, ({ row }) => ({
       when: Ord.lt(row.qty, row.stock),
