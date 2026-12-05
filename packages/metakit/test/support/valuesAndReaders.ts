@@ -179,6 +179,8 @@ export const roles = {
   'machineEach.ts': 'value',
   'machineEachSubstitute.ts': 'value',
   'machineMake.ts': 'value',
+  'machineMakeStateTypes.ts': 'value',
+  'machineMakeStates.ts': 'value',
   'machineMessages.ts': 'reader',
   'machineRun.ts': 'reader',
   'machinePhaseGraph.ts': 'reader',
@@ -362,6 +364,8 @@ export const roles = {
   'verdict.ts': 'shared',
   'vite.ts': 'reader',
   'writeChecks.ts': 'reader',
+  'writeHolds.ts': 'value',
+  'writeHoldsOf.ts': 'value',
 } as const satisfies Record<string, Role>
 
 /**

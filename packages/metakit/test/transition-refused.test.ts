@@ -193,6 +193,8 @@ it.each<
     `"profile.name" ${missingParent}`,
   ],
   [
+    // A placed row machine is the child's writes put on the row, so where the child's own step
+    // would refuse a write under a missing parent the placed guard refuses first.
     'nested child refusal',
     () =>
       Machine.dispatch(
@@ -200,8 +202,8 @@ it.each<
         { items: Keyed.make(Items, [{ id: 'x' }]) },
         { _tag: 'Rename', input: { id: 'x' } },
       ),
-    () => unwritable(missingParent),
-    `"profile.name" ${missingParent}`,
+    () => Transition.Why.Guard({ answer: false }),
+    'transition guard evaluated to false',
   ],
 ])('reports the typed reason for %s', (_name, run, why, reason) => {
   const outcome = run()

@@ -70,6 +70,24 @@ const phasesOf = (
       phases: literals.map(name => [name, Option.none()] as const),
     }
   }
+  // One tagged struct is a machine of one state, as `Machine.make({ states })` declares it.
+  const [only] = members
+  const ownTag =
+    members.length === 1 && only !== undefined && SchemaAST.isObjects(only)
+      ? only.propertySignatures.find(property => property.name === '_tag')
+      : undefined
+  if (
+    only !== undefined &&
+    SchemaAST.isObjects(only) &&
+    ownTag !== undefined &&
+    SchemaAST.isLiteral(ownTag.type) &&
+    typeof ownTag.type.literal === 'string'
+  ) {
+    return {
+      discriminant: Option.some('_tag'),
+      phases: [[ownTag.type.literal, Option.some(only)] as const],
+    }
+  }
   const union = Option.flatMap(ast, discriminantOf)
   if (Option.isNone(union)) {
     throw new Error(
@@ -136,6 +154,17 @@ export const phases = <S extends Schema.Top, P extends PhaseField>(
   select: (
     state: PathAccessor<S['Type'], S['Type']>,
   ) => Path.Path<S['Type'], P> & ([PhaseName<P>] extends [never] ? never : unknown),
+): Phases<S, P> =>
+  phasesWith(state, select, name => Object.freeze({ _tag: 'Phase' as const, name }))
+
+/**
+ * `phases`, with each phase's reference made by `refOf` from its name: a
+ * machine that declares its states makes each one a constructor of its value too.
+ */
+export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
+  state: S,
+  select: (state: PathAccessor<S['Type'], S['Type']>) => Path.Path<S['Type'], P>,
+  refOf: (name: string) => Phase<S['Type'], string, unknown>,
 ): Phases<S, P> => {
   type State = S['Type']
   type Name = PhaseName<P>
@@ -148,9 +177,7 @@ export const phases = <S extends Schema.Top, P extends PhaseField>(
     onNone: () => field,
     onSome: key => [...field, key],
   })
-  const all: ReadonlyArray<AnyPhase<State>> = Object.freeze(
-    found.map(([name]) => Object.freeze({ _tag: 'Phase' as const, name })),
-  )
+  const all: ReadonlyArray<AnyPhase<State>> = Object.freeze(found.map(([name]) => refOf(name)))
   const variantOf = new Map(all.map((ref, index) => [ref, found[index]![1]]))
   // cast: fromEntries types its keys as string; they are exactly the phase names of P
   const phase = Object.freeze(

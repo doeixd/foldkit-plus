@@ -154,7 +154,7 @@ export const substitute = <State>(
         if (typeof property.name !== 'string') continue
         const at = [...segments, property.name]
         const entry = below.get(property.name)
-        if (entry === undefined && SchemaAST.isOptional(property.type)) {
+        if (entry === undefined && absenceOf(property.type).forms.omitted) {
           refuse(
             `writes below "${where}", whose optional key "${property.name}" a record built there would hold as null; make it a nullable field (Schema.NullOr)`,
           )

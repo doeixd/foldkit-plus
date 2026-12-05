@@ -60,15 +60,4 @@ export default [
     ],
     tests,
   },
-  {
-    name: 'an input that already names the key is taken',
-    edits: [
-      {
-        file: '../src/machineEach.ts',
-        find: '        if (Object.hasOwn(struct.fields, key)) {',
-        replace: '        if (false) {',
-      },
-    ],
-    tests,
-  },
 ]

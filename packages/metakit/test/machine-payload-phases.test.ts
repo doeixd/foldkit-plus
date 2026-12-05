@@ -205,6 +205,7 @@ describe('the diagram, reachability and the table', () => {
       start: [phase.Idle],
       unreachable: [],
       deadEnds: [],
+      children: [],
     })
     expect(Machine.phaseTable(Timers).format()).toBe(
       [

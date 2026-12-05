@@ -9,14 +9,24 @@ import { Option, Pipeable, Schema } from 'effect'
 import {
   armOf,
   armsOf,
+  placed,
   type AnyTransition,
   type Arms,
   type InputOf,
   type InputServicesOf,
   type Machine,
+  type Placement,
   type SuppliedOf,
   type TransitionEmit,
 } from './machineTypes.js'
+import { makeStates } from './machineMakeStates.js'
+import type {
+  PlacedTransitions,
+  StateOf,
+  StateRefs,
+  StatesEnv,
+  StatesSpec,
+} from './machineMakeStateTypes.js'
 import { checkedState } from './machineStart.js'
 import * as Path from './path.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
@@ -51,13 +61,59 @@ const machineProto = /*#__PURE__*/ (() => ({
 }))()
 
 /**
+ * A machine that declares its states: `states` names each with the members
+ * it holds (a field's Schema, a child machine, or `Machine.each(list,
+ * child)`), and the state Schema is their tagged union. `transitions` and
+ * `start` are handed `state`, one reference per state, and `on` and `from`,
+ * which build the transitions between them. A child exists only while the
+ * machine is in its state; its transitions are the machine's, lifted to it,
+ * and refused while the machine is in another state. Two transitions that
+ * share a tag throw.
+ */
+export function make<
+  const Spec extends StatesSpec,
+  Own extends Readonly<Record<string, AnyTransition<StateOf<Spec>>>> = {},
+>(config: {
+  readonly states: Spec
+  readonly start?:
+    | StateOf<NoInfer<Spec>>
+    | ((env: StatesEnv<NoInfer<Spec>>) => StateOf<NoInfer<Spec>>)
+  readonly transitions?: (env: StatesEnv<NoInfer<Spec>>) => Own
+}): Machine<StateOf<Spec>, Arms<Own & PlacedTransitions<Spec>>> & {
+  readonly states: StateRefs<Spec>
+}
+/**
  * Construct a declarative state machine from a `Schema` and a map of
  * `Transition`s. Its `transitions` are arms: copies named by their keys, so
  * one transition given under two keys gives two arms. An optional `start` is
  * one state, checked against `state` here (a rejected one throws, naming the
  * failing field); readers that need somewhere to begin use it.
  */
-export const make = <
+export function make<
+  S extends Schema.Top,
+  Given extends Readonly<Record<string, AnyTransition<S['Type']>>>,
+>(config: {
+  readonly state: S
+  readonly start?: S['Type']
+  readonly transitions: Given
+}): Machine<S['Type'], Arms<Given>>
+export function make(
+  config:
+    | {
+        readonly state: Schema.Top
+        readonly start?: unknown
+        readonly transitions: Readonly<Record<string, AnyTransition<unknown>>>
+      }
+    | {
+        readonly states: StatesSpec
+        readonly start?: unknown
+        readonly transitions?: (env: StatesEnv<StatesSpec>) => Readonly<Record<string, unknown>>
+      },
+): Machine<unknown, Readonly<Record<string, unknown>>> {
+  return 'states' in config ? makeStates(config, makeOver) : makeOver(config)
+}
+
+const makeOver = <
   S extends Schema.Top,
   Given extends Readonly<Record<string, AnyTransition<S['Type']>>>,
 >(config: {
@@ -89,7 +145,7 @@ export interface Lifted<Outer, Transitions extends Readonly<Record<string, unkno
       TransitionEmit<Transitions[K]>,
       SuppliedOf<Transitions[K]>,
       InputServicesOf<Transitions[K]>
-    > & { readonly name: K }
+    > & { readonly name: K; readonly place: Placement }
   }
 }
 
@@ -109,9 +165,18 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
       Object.entries(machine.transitions).map(([tag, transition]) => [
         tag,
         armOf(
-          liftTransition(
-            path,
-            transition as Transition.Transition<Child, unknown, unknown, unknown>,
+          placed(
+            liftTransition(
+              path,
+              transition as Transition.Transition<Child, unknown, unknown, unknown>,
+            ),
+            {
+              at: path.segments,
+              state: Option.none(),
+              machine: machine as Machine<unknown, Readonly<Record<string, unknown>>>,
+              tag,
+              each: false,
+            },
           ),
           tag,
         ),

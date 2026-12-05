@@ -3,7 +3,8 @@
  * transitions it holds, each named by its tag), and the `Machine` interface.
  * `machine.ts` builds one; `machineEach.ts` lifts one over a list.
  */
-import type { Option, Pipeable, Schema } from 'effect'
+import { Option } from 'effect'
+import type { Pipeable, Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Transition from './transition.js'
 
@@ -86,6 +87,36 @@ export const armsOf = <Transitions extends Readonly<Record<string, object>>>(
   Object.fromEntries(
     Object.entries(transitions).map(([tag, transition]) => [tag, armOf(transition, tag)]),
   ) as Arms<Transitions>
+
+/**
+ * Where a lifted arm's machine is placed in the machine that holds it, so a
+ * reader of phases answers for the parent with the child's states nested:
+ * the place, the parent state that holds it (none where every state does),
+ * the child, the child's own tag for the arm, and whether the child is
+ * placed over each row of a keyed list there.
+ */
+export interface Placement {
+  readonly at: ReadonlyArray<string>
+  readonly state: Option.Option<string>
+  readonly machine: Machine<unknown, Readonly<Record<string, unknown>>>
+  readonly tag: string
+  readonly each: boolean
+}
+
+/** A frozen copy of the lifted `transition` that records where its child is placed. */
+export const placed = <T extends object>(
+  transition: T,
+  place: Placement,
+): T & { readonly place: Placement } =>
+  Object.freeze(
+    Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { place }),
+  )
+
+/** The placement an arm records, where it was lifted from a child machine. */
+export const placementOf = (arm: unknown): Option.Option<Placement> =>
+  typeof arm === 'object' && arm !== null && 'place' in arm
+    ? Option.some(arm.place as Placement)
+    : Option.none()
 
 export interface Machine<State, Transitions extends Readonly<Record<string, unknown>>>
   extends Pipeable.Pipeable {

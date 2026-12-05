@@ -200,6 +200,7 @@ describe('custom discriminant unions (kind)', () => {
       start: [phase.idle],
       unreachable: [],
       deadEnds: [],
+      children: [],
     })
     expect(Machine.diagram(machine)).toContain('idle --> active: Start')
     expect(Machine.phaseTable(machine).format()).toBe(

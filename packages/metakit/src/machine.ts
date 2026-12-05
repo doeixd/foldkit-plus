@@ -28,6 +28,20 @@ export { dispatch, update } from './machineRun.js'
 export { messages, type Messages, type MessageServicesOf } from './machineMessages.js'
 export { startsOf } from './machineStart.js'
 export { each, type EachLifted } from './machineEach.js'
+export type {
+  EachPlace,
+  StateEntry,
+  Leaving,
+  Member,
+  StateFields,
+  StateOf,
+  StateRef,
+  StateRefs,
+  StatesEnv,
+  StatesSpec,
+  StateValue,
+  StepPaths,
+} from './machineMakeStateTypes.js'
 export {
   phases,
   type Alternative,
@@ -64,6 +78,7 @@ export type {
   InputServicesOf,
   Machine,
   MessageOf,
+  Placement,
   SuppliedOf,
 } from './machineTypes.js'
 export { stepObserved, type ObservedWrite } from './transitionObserve.js'

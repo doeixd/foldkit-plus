@@ -140,15 +140,22 @@ const stateRewriter = (
 export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServices = unknown>(
   path: PathType<Outer, Inner | null | undefined>,
   transition: Transition<Inner, Input, Emit, Supplied, InputServices>,
+  options?: {
+    /**
+     * The Schema of the larger state, where `path` does not carry it: one made
+     * from raw segments, or one into a variant of a union, which no path from
+     * the root's Schema reaches.
+     */
+    readonly state?: Schema.Codec<Outer, unknown, unknown, unknown>
+  },
 ): Transition<Outer, Input, Emit, Supplied, InputServices> => {
   assertLiftablePath(path)
   const projected = new WeakMap<object, unknown>()
   const move = stateRewriter(path.segments, projected)
   return assemble<Outer, Input, Emit, Supplied, InputServices>({
-    // cast: a path from `Path.from(schema)` reads `Outer` from that Schema's root, so its Type is `Outer`
-    stateSchema: Option.map(
-      rootOf(path),
-      schema => schema as Schema.Codec<Outer, unknown, unknown, unknown>,
+    stateSchema: Option.orElse(Option.fromUndefinedOr(options?.state), () =>
+      // cast: a path from `Path.from(schema)` reads `Outer` from that Schema's root, so its Type is `Outer`
+      Option.map(rootOf(path), schema => schema as Schema.Codec<Outer, unknown, unknown, unknown>),
     ),
     inputSchema: transition.inputSchema,
     suppliedSchema: transition.suppliedSchema,

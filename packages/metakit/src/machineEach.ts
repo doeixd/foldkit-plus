@@ -11,12 +11,16 @@ import {
   type InputOf,
   type InputServicesOf,
   type Machine,
+  type Placement,
+  placed,
+  placementOf,
   type SuppliedOf,
   type TransitionEmit,
 } from './machineTypes.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
-import { declaredKeyOfNode } from './ops/arrKeyed.js'
+import { declaredKeyOfAst, declaredKeyOfNode, type KeyedSchema } from './ops/arrKeyed.js'
+import type { EachPlace } from './machineMakeStateTypes.js'
 import { andOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
@@ -43,7 +47,7 @@ export interface EachLifted<
       TransitionEmit<Transitions[K]>,
       SuppliedOf<Transitions[K]>,
       InputServicesOf<Transitions[K]>
-    > & { readonly name: K }
+    > & { readonly name: K; readonly place: Placement }
   }
 }
 
@@ -189,11 +193,6 @@ const extendInputSchema = (
         }
         // cast: an Objects AST with no encoding and a `mapFields` is a Struct's
         const struct = schema as unknown as Schema.Struct<Schema.Struct.Fields>
-        if (Object.hasOwn(struct.fields, key)) {
-          throw new Error(
-            `[metakit] Machine.each: the input of transition "${tag}" already has a field "${key}", the key the list declares, so the row it addresses would be ambiguous; rename the input's field.`,
-          )
-        }
         // The child's checks read its own fields, which the key leaves as they were.
         return struct.mapFields(fields => ({ ...fields, [key]: keyField }), {
           unsafePreserveChecks: true,
@@ -357,7 +356,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
  * one with `ensures`: a postcondition is not lifted over the row yet, and is
  * not dropped.
  */
-export const each = <
+export function each<
   Outer,
   Child,
   Transitions extends Readonly<Record<string, unknown>>,
@@ -365,7 +364,78 @@ export const each = <
 >(
   list: Path.Path<Outer, KeyedArray<Child, K>> & KeyedList<K>,
   child: Machine<Child, Transitions>,
-): EachLifted<Outer, K, Child[K], Transitions> => {
+): EachLifted<Outer, K, Child[K], Transitions>
+/**
+ * A member of a state (`Machine.make({ states })`) that holds a list declared
+ * with `Arr.keyed` and places `child` over each of its rows: the machine
+ * that holds it gains the child's transitions, each taking the row's key.
+ */
+export function each<
+  S extends Schema.Top,
+  K extends keyof S['Type'] & string,
+  Transitions extends Readonly<Record<string, unknown>>,
+>(
+  list: KeyedSchema<S, K>,
+  child: Machine<S['Type'], Transitions>,
+): EachPlace<KeyedSchema<S, K>, S['Type'], K, Transitions>
+export function each(
+  list: Path.Path<unknown, KeyedArray<unknown, string>> | Schema.Top,
+  child: Machine<unknown, Readonly<Record<string, unknown>>>,
+):
+  | EachLifted<unknown, string, unknown, Readonly<Record<string, unknown>>>
+  | EachPlace<Schema.Top, unknown, string, Readonly<Record<string, unknown>>> {
+  if (!Path.isPath(list)) {
+    if (Option.isNone(declaredKeyOfAst(list.ast))) {
+      throw new Error(
+        '[metakit] Machine.each: the list declares no key; declare it with Arr.keyed(Row, each => each.id), so a step finds its row by the key.',
+      )
+    }
+    return { _tag: 'EachPlace', list, child }
+  }
+  return eachAt(list, child)
+}
+
+/**
+ * A child's transition lifted into one state of a parent that declares its
+ * states: refused unless the parent is in `state`, which its guard asks
+ * first, so the refusal names the state the child lives in (`Transition.explain`
+ * gives `state._tag is "Open"` and the tag the parent holds).
+ */
+export const insideState = <T extends Transition.Transition<unknown, unknown, unknown, unknown>>(
+  transition: T,
+  state: string,
+): T =>
+  placed(
+    assemble({
+      ...transition,
+      when: wrap(
+        Node.If({
+          cond: Node.Call({
+            op: isOp,
+            args: [
+              Node.Path({ segments: ['state', '_tag'], ast: Option.none() }),
+              Node.Lit({ value: state }),
+            ],
+          }),
+          then: transition.when.node,
+          otherwise: Node.Lit({ value: false }),
+        }),
+      ),
+    }),
+    Option.getOrThrow(placementOf(transition)),
+  ) as unknown as T
+
+/** `each` at the path `list`, which the parent's `state` holds (none: every state). */
+export const eachAt = <
+  Outer,
+  Child,
+  Transitions extends Readonly<Record<string, unknown>>,
+  K extends string,
+>(
+  list: Path.Path<Outer, KeyedArray<Child, string>>,
+  child: Machine<Child, Transitions>,
+  state: Option.Option<string> = Option.none(),
+): EachLifted<Outer, K, unknown, Transitions> => {
   const key = Option.getOrThrowWith(
     declaredKeyOfNode(list.node),
     () =>
@@ -398,17 +468,26 @@ export const each = <
       Object.entries(child.transitions).map(([tag, transition]) => [
         tag,
         armOf(
-          liftEachTransition(
-            list,
-            key,
-            keyProp.value.type,
-            child.stateSchema.ast,
-            transition as Transition.Transition<Child, unknown, unknown, unknown>,
-            tag,
+          placed(
+            liftEachTransition(
+              list,
+              key,
+              keyProp.value.type,
+              child.stateSchema.ast,
+              transition as Transition.Transition<Child, unknown, unknown, unknown>,
+              tag,
+            ),
+            {
+              at: list.segments,
+              state,
+              machine: child as Machine<unknown, Readonly<Record<string, unknown>>>,
+              tag,
+              each: true,
+            },
           ),
           tag,
         ),
       ]),
-    ) as EachLifted<Outer, K, Child[K], Transitions>['transitions'],
+    ) as EachLifted<Outer, K, unknown, Transitions>['transitions'],
   }
 }

@@ -13,6 +13,7 @@ import type { NoSupplied, Transition } from './transitionShape.js'
 import { recorded, type TransitionParts } from './transitionRecorded.js'
 import { Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
+import { holdsOf } from './writeHoldsOf.js'
 
 const checkOfSchema = (schema: Option.Option<Schema.Top>): Check =>
   Option.match(schema, { onNone: () => Check.Anything(), onSome: checkOf })
@@ -39,6 +40,13 @@ export const assemble = <
       input: checkOfSchema(parts.inputSchema),
       supplied: checkOfSchema(parts.suppliedSchema),
     },
-    writes: parts.writes.map(write => ({ ...write, variant: variantOf(state, write.target) })),
+    writes: parts.writes.map(write => ({
+      ...write,
+      variant: variantOf(state, write.target),
+      ...Option.match(holdsOf(state, write.target), {
+        onNone: () => ({}),
+        onSome: holds => ({ holds }),
+      }),
+    })),
   })
 }

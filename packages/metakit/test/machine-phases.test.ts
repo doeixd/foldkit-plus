@@ -196,6 +196,7 @@ describe('Machine.reachability', () => {
       start: [phase.Open],
       unreachable: [phase.Archived],
       deadEnds: [phase.Archived],
+      children: [],
     })
   })
 
@@ -212,6 +213,7 @@ describe('Machine.reachability', () => {
       start: [phase.Review],
       unreachable: [phase.Open],
       deadEnds: [phase.Open, phase.Archived],
+      children: [],
     })
     expect(Machine.reachability(Archiving, { from: [ticket('Done')] }).unreachable).toEqual([
       phase.Open,

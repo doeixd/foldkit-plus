@@ -186,17 +186,6 @@ describe('Machine.each is substitution', () => {
     expect(Result.isFailure(Transition.step(placed, state, { id: 'q', sku: 'p' }))).toBe(true)
   })
 
-  it('refuses where it is called a key the child input already names', () => {
-    const Rename = Transition.make({
-      state: Row,
-      input: Schema.Struct({ id: Schema.String }),
-      apply: ({ state, input }) => [Transition.set(state.id, input.id)],
-    })
-    expect(() =>
-      Machine.each(outer.rows, Machine.make({ state: Row, transitions: { Rename } })),
-    ).toThrow(/input of transition "Rename" already has a field "id"/)
-  })
-
   it('lowers to SQL and is proved as the same change written by hand as Transition.patch', async () => {
     const placed = Machine.each(cart.lines, LineMachine).transitions
     for (const tag of ['Add', 'Rename', 'Note'] as const) {
