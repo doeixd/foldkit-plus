@@ -7,7 +7,11 @@ const modules = [
   'sqlShapes',
   'sqlBuilders',
   'sqlRefusal',
+  'sqlOperandKinds',
+  'sqlRelatedRows',
   'sqlOperators',
+  'sqlHas',
+  'sqlIntegerDivision',
 ] as const
 
 /** The module of the SQL lowering that holds `find`, so a mutation names its anchor and not the file it sits in. */

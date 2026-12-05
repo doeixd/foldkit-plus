@@ -18,18 +18,20 @@ export {
   foreignAllowlist,
   foreignName,
   foreignTable,
-  holdsNul,
   illTyped,
   isForeign,
   isForeignAllowed,
   isRefusal,
+  unsupported,
+} from './nodeOps.js'
+export {
+  holdsNul,
   refusedForEquality,
   textIdentity,
   unordered,
   unportable,
-  unsupported,
   wellFormed,
-} from './nodeOps.js'
+} from './nodeText.js'
 export type {
   AnyOp,
   ClaimSide,

@@ -1,7 +1,9 @@
 /** The lowering of every primitive operation, one row each. */
 import { Option, Result } from 'effect'
 import { isAlwaysInteger, isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
-import { isOnZero, isRoundingMode, isShift } from './ops/num.js'
+import { isShift } from './ops/num.js'
+import { lowerHas } from './sqlHas.js'
+import { lowerDiv, lowerRem } from './sqlIntegerDivision.js'
 import { mulScaledChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
 import {
@@ -25,7 +27,8 @@ import {
   needleKind,
 } from './sqlShapes.js'
 import { nullTestOf } from './sqlPresence.js'
-import { absorb, kindsOf, sameKind } from './sqlRefusal.js'
+import { absorb } from './sqlRefusal.js'
+import { kindsOf, sameKind } from './sqlOperandKinds.js'
 import {
   both,
   one,
@@ -89,54 +92,6 @@ const oneKind =
     Result.flatMap(sameKind(id, kindsOf(id, args)), () => lower(args, ctx))
 
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
-/**
- * `body` where no operand is null, and null where one is. A literal is not null,
- * and its test is left out: Postgres cannot type a parameter that only meets `IS NULL`.
- */
-const nullDecides = (operands: ReadonlyArray<readonly [Node.Node, Sql]>, body: Sql): Sql => {
-  const checks = operands
-    .filter(([node]) => !(Node.$is('Lit')(node) && node.value !== null && node.value !== undefined))
-    .map(([, sql]) => q`(${sql}) IS NULL`)
-  return checks.length === 0
-    ? q`(${body})`
-    : q`(CASE WHEN ${joined(checks, ' OR ')} THEN NULL ELSE ${body} END)`
-}
-
-/** SQLite's GLOB pattern matching `text` itself: its `*`, `?` and `[` each in a class of its own. */
-const globLiteral = (text: Sql): Sql =>
-  q`replace(replace(replace(${text}, '[', '[[]'), '*', '[*]'), '?', '[?]')`
-
-/** `text` with U+FFFE and U+FFFF as `a` and `b`, which GLOB reads as U+FFFD. */
-const nonCharactersApart = (text: Sql): Sql =>
-  q`replace(replace(${text}, char(65534), 'a'), char(65535), 'b')`
-
-/**
- * Whether a `json_each` element of SQLite's list equals the needle as
- * evaluation compares them. A JSON escape of a lone surrogate decodes to bytes
- * no driver writes, which `=` tells from the U+FFFD the driver binds for one
- * and evaluation reads both as (#709 item 6). GLOB reads a surrogate as
- * U+FFFD, but U+FFFE and U+FFFF too; the second GLOB, with those two spelled
- * apart on both sides, tells them from U+FFFD, and the first holds a real `a`
- * or `b` apart from them. A needle only ever null is answered NULL before this.
- */
-const hasMatch = (
-  kind: ReturnType<typeof needleKind>,
-  element: Sql,
-  type: Sql,
-  needle: Sql,
-): Sql => {
-  switch (kind) {
-    case 'boolean':
-      return q`${type} = (CASE WHEN ${needle} THEN 'true' ELSE 'false' END)`
-    case 'number':
-      return q`${type} IN ('integer', 'real') AND ${element} = ${needle}`
-    case 'text':
-      return q`${type} = 'text' AND (${element} = ${needle} OR (length(${element}) = length(${needle}) AND ${element} GLOB ${globLiteral(needle)} AND ${nonCharactersApart(element)} GLOB ${globLiteral(nonCharactersApart(needle))}))`
-    case 'unknown':
-      return q`FALSE`
-  }
-}
-
 export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'bool.and': (args, ctx) => {
     if (ctx.observe === 'truth') {
@@ -361,77 +316,8 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       writeMulScaled(mulScaledChunks(ctx.dialect, places, ctx.covered), left, right),
     )
   },
-  'num.div': (args, ctx) => {
-    const [nNode, dNode, modeNode, onZeroNode] = args
-    if (!Node.$is('Lit')(modeNode) || !isRoundingMode(modeNode.value)) {
-      return unsupported('num.div: rounding mode is not a literal')
-    }
-    if (!Node.$is('Lit')(onZeroNode) || !isOnZero(onZeroNode.value)) {
-      return unsupported('num.div: onZero policy is not a literal')
-    }
-    if (![nNode!, dNode!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {
-      return unsupported(
-        'num.div needs operands that are integers whatever the row holds: a Schema.Int, Decimal or Money column, or an integer literal',
-      )
-    }
-    const mode = modeNode.value
-    const onZero = onZeroNode.value
-    const literalDivisor =
-      Node.$is('Lit')(dNode) && typeof dNode.value === 'number' && Number.isSafeInteger(dNode.value)
-        ? dNode.value
-        : undefined
-    if (onZero === 'refuse' && (literalDivisor === undefined || literalDivisor === 0)) {
-      return unsupported('num.div with a non-literal divisor requires { onZero: "null" } in SQL')
-    }
-    return both([nNode!, dNode!], ctx, (rawN, rawD) => {
-      const wideN = ctx.dialect === 'postgres' ? q`CAST(${rawN} AS bigint)` : rawN
-      const wideD = ctx.dialect === 'postgres' ? q`CAST(${rawD} AS bigint)` : rawD
-      const n =
-        literalDivisor !== undefined && literalDivisor > 0
-          ? wideN
-          : q`(CASE WHEN ${wideD} < 0 THEN (- ${wideN}) ELSE ${wideN} END)`
-      const d =
-        literalDivisor !== undefined && literalDivisor > 0
-          ? wideD
-          : q`(CASE WHEN ${wideD} < 0 THEN (- ${wideD}) ELSE ${wideD} END)`
-      const r = q`(((${n} % ${d}) + ${d}) % ${d})`
-      const qFloor = q`((${n} - ${r}) / ${d})`
-      const body =
-        mode === 'floor'
-          ? qFloor
-          : mode === 'ceiling'
-            ? q`(${qFloor} + (CASE WHEN ${r} = 0 THEN 0 ELSE 1 END))`
-            : mode === 'toward-zero'
-              ? q`((${n} - (${n} % ${d})) / ${d})`
-              : mode === 'half-even'
-                ? q`(${qFloor} + (CASE WHEN (2 * ${r}) > ${d} THEN 1 WHEN (2 * ${r}) = ${d} AND (${qFloor} % 2) != 0 THEN 1 ELSE 0 END))`
-                : q`(${qFloor} + (CASE WHEN (2 * ${r}) > ${d} THEN 1 WHEN (2 * ${r}) = ${d} AND ${n} >= 0 THEN 1 ELSE 0 END))`
-      if (literalDivisor !== undefined && literalDivisor !== 0) return body
-      return q`(CASE WHEN ${wideD} = 0 THEN NULL ELSE ${body} END)`
-    })
-  },
-  'num.rem': (args, ctx) => {
-    const [nNode, dNode, onZeroNode] = args
-    const onZero =
-      Node.$is('Lit')(onZeroNode) && isOnZero(onZeroNode.value) ? onZeroNode.value : 'refuse'
-    if (![nNode!, dNode!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {
-      return unsupported(
-        'num.rem needs operands that are integers whatever the row holds: a Schema.Int, Decimal or Money column, or an integer literal',
-      )
-    }
-    const literalDivisor =
-      Node.$is('Lit')(dNode) && typeof dNode.value === 'number' && Number.isSafeInteger(dNode.value)
-        ? dNode.value
-        : undefined
-    if (onZero === 'refuse' && (literalDivisor === undefined || literalDivisor === 0)) {
-      return unsupported('num.rem with a non-literal divisor requires { onZero: "null" } in SQL')
-    }
-    return both([nNode!, dNode!], ctx, (left, right) =>
-      literalDivisor !== undefined && literalDivisor !== 0
-        ? q`(${left} % ${right})`
-        : q`(CASE WHEN ${right} = 0 THEN NULL ELSE (${left} % ${right}) END)`,
-    )
-  },
+  'num.div': lowerDiv,
+  'num.rem': lowerRem,
   'time.addDays': days('time.addDays', exact('+')),
   'time.daysBetween': days('time.daysBetween', exact('-')),
   // A literal is cast `bigint` on Postgres, which cannot type a parameter beside `BETWEEN` alone.
@@ -536,53 +422,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
           one(args, ctx, a => q`(${arrayLength(ctx.dialect, a)} = 0)`),
         ),
     }),
-  // Evaluation refuses a needle or any element holding a NUL or a number that is not
-  // finite, wherever a match is (#709 items 2 and 5): those are tested before the match.
-  'arr.has': oneKind('arr.has', (args, ctx) =>
-    both(args, ctx, (list, value) => {
-      const hazards = elementHazards(args[0]!)
-      const needleRefuses = combineChecks([
-        ...operandScreens(ctx.dialect, [[args[1]!, value]], { nul: true, nan: false }),
-        ...nonFiniteScreens(ctx.dialect, [[args[1]!, value]]),
-      ])
-      const refusing = (elementRefuses: Sql, answer: Sql) =>
-        needleRefuses.length === 0 && elementRefuses.length === 0
-          ? answer
-          : q`(CASE${needleRefuses.length === 0 ? [] : q` WHEN ${needleRefuses} THEN NULL`}${
-              elementRefuses.length === 0 ? [] : q` WHEN ${elementRefuses} THEN NULL`
-            } ELSE ${answer} END)`
-      if (ctx.dialect === 'postgres') {
-        // Postgres stores no NUL; a `double precision[]` holds infinities and NaN.
-        const elementRefuses = hazards.nonFinite
-          ? q`EXISTS (SELECT 1 FROM unnest(${list}) AS "__each"("value") WHERE "__each"."value" IN ('Infinity'::float8, '-Infinity'::float8, 'NaN'::float8))`
-          : []
-        return nullDecides(
-          [
-            [args[0]!, list],
-            [args[1]!, value],
-          ],
-          refusing(elementRefuses, q`COALESCE(${value} = ANY(${list}), FALSE)`),
-        )
-      }
-      // `json_each` has columns of its own (`value`, `key`, `type`, `json`, `path` and more),
-      // which an unqualified column of the row's would name inside the subquery, its
-      // argument included. The row's list and needle are read in a derived table that
-      // has no FROM of its own, so they name the row's columns, and the rest is qualified.
-      const needle = q`"__has"."needle"`
-      const element = q`"__each"."value"`
-      const type = q`"__each"."type"`
-      const each = (where: Sql) =>
-        q`EXISTS (SELECT 1 FROM (SELECT ${list} AS "list", ${value} AS "needle") AS "__has", json_each("__has"."list") AS "__each" WHERE ${where})`
-      const elementRefuses = [
-        ...(hazards.nul ? [q`(${type} = 'text' AND instr(${element}, char(0)) > 0)`] : []),
-        ...(hazards.nonFinite ? [q`(${type} = 'real' AND abs(${element}) = 9e999)`] : []),
-      ]
-      return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE ${refusing(
-        elementRefuses.length === 0 ? [] : each(joined(elementRefuses, ' OR ')),
-        each(hasMatch(needleKind(args[1]!), element, type, needle)),
-      )} END)`
-    }),
-  ),
+  'arr.has': oneKind('arr.has', lowerHas),
   'arr.append': () => listWrite('arr.append'),
   'arr.include': () => listWrite('arr.include'),
   'arr.exclude': () => listWrite('arr.exclude'),

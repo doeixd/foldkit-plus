@@ -30,18 +30,15 @@ import {
 } from './sqlPieces.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
 import { unwrapGuardBody, matchAllowNull, isNullLit, operandKind } from './sqlShapes.js'
+import { knownRefusal, absorb, matchTarget, eachRefusal } from './sqlRefusal.js'
+import { refuseAbsorbed } from './sqlOperandKinds.js'
 import {
-  refuseAbsorbed,
-  knownRefusal,
-  absorb,
-  matchTarget,
   relatedRows,
   eachContext,
   numericFold,
-  eachRefusal,
   quantifiedStatus,
   anyBodyRefusal,
-} from './sqlRefusal.js'
+} from './sqlRelatedRows.js'
 import { combineChecks, nullOnRefusal, typedArm, guardOperands } from './sqlBuilders.js'
 import { internalOps } from './sqlOperators.js'
 
@@ -197,7 +194,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         const rel = segments.slice(rowPrefix.length)
         if (rel.length === 0)
           return unsupported('cannot lower the whole row to a single SQL column')
-        // A tuple's position (`pair.0`): the tuple is one column, held as a list is (row 120).
+        // A tuple's position (`pair.0`): the tuple is one column, held as a list is.
         if (rel.some(segment => POSITION.test(segment))) {
           return unsupported(
             `arr.at: "${Path.format(segments)}" reads a position of a list or tuple held in one column, which SQL does not read`,

@@ -5,7 +5,7 @@
 import { Effect, Option, Predicate, Result, Schema, SchemaAST } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
 import { Facts } from './build.js'
-import { shapes } from './conformanceSamples.js'
+import { shapes } from './conformanceShapes.js'
 import { optionInner } from './path.js'
 
 /** Options for {@link valuesForSchema}. */

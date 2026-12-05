@@ -9,7 +9,7 @@ const manifest: { readonly exports: Readonly<Record<string, { 'foldkit-plus:sour
   JSON.parse(readFileSync(new URL('package.json', packageDir), 'utf8'))
 
 const sql =
-  /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperators|sqlRender|operationSql|aggregatesSql|drizzle|language\/sql)\.ts$/
+  /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperandKinds|sqlRelatedRows|sqlOperators|sqlHas|sqlIntegerDivision|sqlRender|operationSql|aggregatesSql|drizzle|language\/sql)\.ts$/
 const drizzle = /^drizzle-orm(?:\/|$)/
 const solver = /^(?:prove(?:\/.*)?\.ts|z3-solver(?:\/|$))/
 const lawChecks = /^(?:operationChecks\w*\.ts|temporal\w*\.ts|effect\/Arbitrary)$/

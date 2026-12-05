@@ -64,7 +64,7 @@ export default [
   ),
   edit(
     'Postgres casts a day to integer before a null month count decides',
-    'sqlOperators',
+    'sqlHas',
     "    : q`(CASE WHEN ${joined(checks, ' OR ')} THEN NULL ELSE ${body} END)`",
     '    : body',
   ),

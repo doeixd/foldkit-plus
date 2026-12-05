@@ -264,7 +264,7 @@ export const isBoundedSafe = (node: Node.Node): boolean =>
       node.op.id === 'num.neg' ||
       (arithmeticOperators.has(node.op.id) && !node.args.every(Node.$is('Lit')))))
 
-/** Whether a value of `ast` can be text holding a NUL: a template literal's text parts included (#709 item 10). */
+/** Whether a value of `ast` can be text holding a NUL: a template literal's text parts included. */
 const astMayHoldNul = (ast: SchemaAST.AST): boolean =>
   present(ast).some(
     member =>
@@ -433,7 +433,7 @@ type NeedleKind = Node.ValueKind | 'unknown'
  * The kind SQL compares `node` as, read as `operandKind` reads it: a literal
  * union of text is text, which SQLite must pin to `BINARY` against a column's
  * declared collation, and `null.coalesce` of booleans is a boolean, which
- * SQLite holds as 0 or 1 (#709 items 1 and 3).
+ * SQLite holds as 0 or 1.
  */
 export const needleKind = (node: Node.Node): NeedleKind => {
   const kind = operandKind(node)

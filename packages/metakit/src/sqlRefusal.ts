@@ -5,11 +5,16 @@ import { isShift } from './ops/num.js'
 import { mulScaledRefusalChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
 import { foreignArgsWithin } from './build.js'
-import * as Path from './path.js'
+import { describeOperand, refuseAbsorbed } from './sqlOperandKinds.js'
+import {
+  anyBodyRefusal,
+  eachContext,
+  numericFold,
+  quantifiedStatus,
+  relatedRows,
+} from './sqlRelatedRows.js'
 import {
   SqlUnsupportedError,
-  SqlPiece,
-  isRelatedFold,
   type Sql,
   type Lowered,
   unsupported,
@@ -28,9 +33,6 @@ import {
   mayHoldNul,
   mayBeNaN,
   needleKind,
-  operandKind,
-  elementKind,
-  type OperandKind,
 } from './sqlShapes.js'
 import {
   type RefusalCheck,
@@ -50,69 +52,6 @@ import {
   startOfMonthSql,
   addMonthsSql,
 } from './sqlBuilders.js'
-
-const describeOperand = (node: Node.Node): string => {
-  const guard = guardOf(node)
-  if (Option.isSome(guard)) return `guarded call (${guard.value.contract})`
-  return Node.$match(node, {
-    Lit: ({ value }) => String(value),
-    Path: ({ segments }) => Path.format(segments),
-    Call: ({ op }) => (Node.isForeign(op) ? Node.foreignName(op) : op.id),
-    If: () => 'if',
-    Match: () => 'match',
-    Opaque: ({ name }) => `opaque(${name})`,
-    Rows: ({ fold: { id: fold } }) => `rows.${fold}`,
-  })
-}
-
-export const refuseAbsorbed = (
-  operator: string,
-  operand: Node.Node,
-): Result.Result<never, SqlUnsupportedError> =>
-  unsupported(
-    `${operator}: operand "${describeOperand(operand)}" may refuse, which SQL would read as NULL; bound its operands or use f.bare`,
-  )
-
-/**
- * Refuse a call whose operands are of different kinds, or of one its Schema
- * does not give: evaluation tells `1` from `true`, where SQLite stores true as
- * 1 and Postgres raises. Each operand is named with what it holds.
- */
-export const sameKind = (
-  operator: string,
-  operands: ReadonlyArray<readonly [operand: string, kind: OperandKind]>,
-): Result.Result<void, SqlUnsupportedError> => {
-  const kinds = new Set(operands.map(([, kind]) => kind).filter(kind => kind !== 'null'))
-  if (!kinds.has('unknown') && kinds.size <= 1) return Result.succeed(undefined)
-  const listed = operands.map(([operand, kind]) => `"${operand}" (${kind})`).join(', ')
-  return unsupported(
-    kinds.has('unknown')
-      ? `${operator}: the kind of an operand is not known from its Schema, which SQL needs to compare as evaluation does: ${listed}`
-      : `${operator}: operands of different kinds, which evaluation tells apart and SQL does not: ${listed}`,
-  )
-}
-
-/** Each operand of a call of `id` as `sameKind` names it, with its kind; a list's by its elements. */
-export const kindsOf = (
-  id: Node.CoreOpId,
-  args: ReadonlyArray<Node.Node>,
-): ReadonlyArray<readonly [operand: string, kind: OperandKind]> => {
-  if (id === 'arr.has') {
-    return [
-      [`elements of ${describeOperand(args[0]!)}`, elementKind(args[0]!)],
-      [describeOperand(args[1]!), operandKind(args[1]!)],
-    ]
-  }
-  const named = (arg: Node.Node) => [describeOperand(arg), operandKind(arg)] as const
-  if (id !== 'eq.in' && id !== 'eq.among') return args.map(named)
-  // A list that is not a literal is refused by the lowering itself, and a needle beside no
-  // candidate but null is compared with nothing.
-  const list = args[1]!
-  const candidates: ReadonlyArray<unknown> =
-    Node.$is('Lit')(list) && Array.isArray(list.value) ? list.value : []
-  if (candidates.every(value => value === null || value === undefined)) return []
-  return [named(args[0]!), ...candidates.map(value => named(Node.Lit({ value })))]
-}
 
 /**
  * `refusalChecks` of an operand whose NULL `operator` would use as a value:
@@ -441,53 +380,6 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
   )
 }
 
-export const relatedRows = (
-  rows: Node.Rows,
-  rowPrefix: ReadonlyArray<string>,
-): Result.Result<
-  Pick<Extract<SqlPiece, { readonly _tag: 'Rows' }>, 'fold' | 'relation' | 'of' | 'op'>,
-  SqlUnsupportedError
-> =>
-  Node.RowsOver.$match(rows.over, {
-    List: () =>
-      unsupported(
-        `rows.${rows.fold.id} over a list: a list held in a column is not lowered to SQL`,
-      ),
-    Related: ({ of, relation }) => {
-      const fold = rows.fold.id
-      if (!isRelatedFold(fold)) {
-        return unsupported(
-          `rows.${fold} over related rows: SQL has no order or list for its answer`,
-        )
-      }
-      if (!Node.$is('Path')(of) || !Path.isPrefix(rowPrefix, of.segments)) {
-        return unsupported(`rows.${fold} over related rows of a row that is not the one asked of`)
-      }
-      return Result.succeed({
-        fold,
-        relation,
-        of: of.segments.slice(rowPrefix.length),
-        ...(rows.op === undefined ? {} : { op: rows.op }),
-      })
-    },
-  })
-
-type RelatedRows = Result.Result.Success<ReturnType<typeof relatedRows>>
-
-export const eachContext = (
-  ctx: LoweringContext,
-  lowerEach: NonNullable<LoweringContext['lowerEach']>,
-  binder: Node.Binder,
-): LoweringContext => ({
-  dialect: ctx.dialect,
-  observe: 'value',
-  lower: (node, observe = 'value') => lowerEach(binder, node, observe),
-  lowerCovered: (node, observe = 'value') => lowerEach(binder, node, observe, true),
-})
-
-export const numericFold = (fold: Node.RowsFold): boolean =>
-  fold === 'sum' || fold === 'min' || fold === 'max'
-
 export const eachRefusal = (
   node: Node.Node,
   ctx: LoweringContext,
@@ -504,30 +396,6 @@ export const eachRefusal = (
       ? nonFinite
       : q`(CASE WHEN ${check.value} THEN TRUE ELSE ${falseIfNull(nonFinite)} END)`,
   )
-}
-
-/** A decisive test wins over refusal, and refusal wins over every other test. */
-export const quantifiedStatus = (related: RelatedRows, check: Sql, test: Sql): Sql => [
-  SqlPiece.Rows({
-    ...related,
-    fold: 'max',
-    where: Option.none(),
-    value: Option.some(
-      q`(CASE WHEN ${check} THEN 1 WHEN (${test}) IS ${related.fold === 'any' ? 'TRUE' : 'NOT TRUE'} THEN 2 ELSE 0 END)`,
-    ),
-  }),
-]
-
-export const anyBodyRefusal = (related: RelatedRows, where: Sql, value: Sql, test: Sql): Sql => {
-  const check =
-    value.length === 0
-      ? where
-      : test.length === 0
-        ? value
-        : q`(CASE${where.length === 0 ? [] : q` WHEN ${where} THEN TRUE`} WHEN (${test}) IS TRUE THEN ${falseIfNull(value)} ELSE FALSE END)`
-  return check.length === 0
-    ? []
-    : [SqlPiece.Rows({ ...related, fold: 'any', where: Option.some(check), value: Option.none() })]
 }
 
 const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> => {

@@ -5,7 +5,7 @@
  */
 import { Option } from 'effect'
 import { Node } from '@doeixd/metakit'
-import { shapes, type Shape } from '../../src/conformanceSamples.js'
+import { shapes, type Shape } from '../../src/conformanceShapes.js'
 
 export { shapes, type Shape }
 

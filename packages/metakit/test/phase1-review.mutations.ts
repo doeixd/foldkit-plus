@@ -14,7 +14,7 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   mutation(
     'holdsNul does not look inside an array candidate',
-    '../src/nodeOps.ts',
+    '../src/nodeText.ts',
     '  if (Array.isArray(value)) return value.some(item => valueHoldsNul(item, seen))',
     '  if (Array.isArray(value)) return false',
   ),
@@ -42,7 +42,7 @@ export default [
   },
   mutation(
     'eq text equality leaves a lone surrogate as it is',
-    '../src/nodeOps.ts',
+    '../src/nodeText.ts',
     "export const textIdentity = (value: unknown): unknown => {\n  if (typeof value === 'string') return wellFormed(value)",
     "export const textIdentity = (value: unknown): unknown => {\n  if (typeof value === 'string') return value",
   ),

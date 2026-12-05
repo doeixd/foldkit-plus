@@ -30,6 +30,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `nodeKey.ts` | kernel |
 | `nodeOps.ts` | kernel |
 | `nodePaths.ts` | kernel |
+| `nodeText.ts` | kernel |
 | `nodeTree.ts` | kernel |
 | `ops/arity.ts` | kernel |
 | `ops/arith.ts` | kernel |

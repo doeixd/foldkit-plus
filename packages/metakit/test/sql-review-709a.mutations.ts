@@ -30,7 +30,7 @@ const fixes: ReadonlyArray<
   ["2: a list element's NUL is not screened", '...(hazards.nul ? [', '...(false ? ['],
   [
     '5: a non-finite needle is not screened',
-    '        ...nonFiniteScreens(ctx.dialect, [[args[1]!, value]]),\n',
+    '      ...nonFiniteScreens(ctx.dialect, [[args[1]!, value]]),\n',
     '',
     'swept',
   ],

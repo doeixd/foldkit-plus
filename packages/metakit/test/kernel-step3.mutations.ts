@@ -184,7 +184,7 @@ export default [
   mutation(
     rowsTests,
     'a list in a column is not refused by name',
-    '../src/sqlRefusal.ts',
+    '../src/sqlRelatedRows.ts',
     'rows.${rows.fold.id} over a list: a list held in a column is not lowered to SQL',
     'unsupported',
   ),

@@ -96,7 +96,7 @@ export default [
     name: 'an equality takes NaN',
     edits: [
       {
-        file: '../src/nodeOps.ts',
+        file: '../src/nodeText.ts',
         find: "if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined",
         replace: "if (typeof value === 'number') return undefined",
         all: true,

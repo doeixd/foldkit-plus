@@ -5,7 +5,7 @@ export default [
     name: 'Postgres arr.has drops NULL guard on empty array',
     edits: [
       {
-        file: '../src/sqlOperators.ts',
+        file: '../src/sqlHas.ts',
         find: "!(Node.$is('Lit')(node) && node.value !== null && node.value !== undefined)",
         replace: 'false',
       },
@@ -16,7 +16,7 @@ export default [
     name: 'SQLite arr.has drops NULL guard',
     edits: [
       {
-        file: '../src/sqlOperators.ts',
+        file: '../src/sqlHas.ts',
         find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE ${refusing(',
         replace: 'return q`(CASE WHEN FALSE THEN NULL ELSE ${refusing(',
       },
