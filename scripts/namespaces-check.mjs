@@ -28,7 +28,8 @@
  *
  * Also found, in packages' and examples' `src`: a module namespace
  * destructured (`const { foldAscii } = Collation`), which builds the
- * namespace object a member read never needs (`destructuredNamespaces`).
+ * namespace object, keeping every member, that a member read never needs
+ * (`destructuredNamespaces`).
  * Not read: a namespace passed whole as a value (`f(Collation)`), assigned to
  * a name, or destructured through a member (`const { a } = X.Y`).
  *
@@ -296,9 +297,10 @@ export const namespaceExports = (text, fileName = 'file.ts') => {
  * `namespaces` (the names some package exports as a namespace). Rolldown
  * reads `X.a` as a static reference, but a destructured namespace is a value:
  * it builds the namespace object with its `__exportAll` runtime helper, which
- * keeps every member of `X` and ties every chunk building one to the chunk
- * Rolldown puts that helper in, a lazy one included (an authoring page's
- * start loaded Remote and Entity for it, 217.3 kB against 152.3).
+ * keeps every member of `X`. Rolldown 1.2 also put the helper in a lazy
+ * route's chunk, so an authoring page's start loaded the route (217.3 kB
+ * against 151.3 by member); 1.3.4 (Vite 8.4.1) fixed that placement, the
+ * kept members remain.
  */
 export const destructuredNamespaces = (text, fileName = 'file.ts', namespaces = new Set()) => {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true)

@@ -44,7 +44,7 @@
     "esbuild": "0.28.2",
     "foldkit-plus": "workspace:*",
     "typescript": "7.0.2",
-    "vite": "8.3.5",
+    "vite": "8.4.1",
     "wrangler": "4.116.0"
   }
 }

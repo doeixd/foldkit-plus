@@ -92,9 +92,10 @@ test('route code in a module of its own is not loaded by the start page', async 
 
 // A destructured namespace (`const { fold } = Remote`) is a value: Rolldown builds the namespace
 // object with its runtime helper `__exportAll`. When the start page and a lazy route both build
-// one, Rolldown 1.2 may put the helper in the route's chunk, since it counts the start page's
-// unused import of the route's package (`namespaceShared.ts`) as an edge it already has, and the
-// start page then loads the route to reach the helper. Read by member, neither needs the helper.
+// one, Rolldown 1.2 (Vite 8.3) put the helper in the route's chunk, since it counted the start
+// page's unused import of the route's package (`namespaceShared.ts`) as an edge it already has,
+// and the start page then loaded the route to reach the helper. Rolldown 1.3 (Vite 8.4.1) gives
+// the helper a chunk of its own. Read by member, neither side builds the object or needs the helper.
 test('a start page and a lazy route that read namespaces by member load apart', async () => {
   const { start, lazy } = await loadedAtStart('namespaceStart.ts')
   expect(start).not.toContain('NAMESPACE_ROUTE_MARKER')
@@ -102,9 +103,9 @@ test('a start page and a lazy route that read namespaces by member load apart', 
   expect(lazy).toContain('NAMESPACE_ROUTE_MARKER')
 })
 
-test('destructured on both sides, the start page loads the route for the helper', async () => {
+// Fixed in Rolldown 1.3.4; on 1.2.15 the start page loaded the route for the helper.
+test('destructured on both sides, the start page no longer loads the route for the helper', async () => {
   const { start, lazy } = await loadedAtStart('destructuredStart.ts')
-  expect(start).toContain('__exportAll')
-  expect(start).toContain('NAMESPACE_ROUTE_MARKER')
-  expect(lazy).not.toContain('NAMESPACE_ROUTE_MARKER')
+  expect(start).not.toContain('NAMESPACE_ROUTE_MARKER')
+  expect(lazy).toContain('NAMESPACE_ROUTE_MARKER')
 })
