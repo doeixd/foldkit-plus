@@ -6,7 +6,9 @@
  * its value or null, a held list as its rows.
  */
 import { Option } from 'effect'
+import type { Pin } from './keyedPin.js'
 import { isRefusal, type Refusal } from './nodeOps.js'
+import type { Rows } from './nodeTree.js'
 
 /** What evaluation reads of a held value: an `Option`'s value, or null for none. */
 export const readable = (value: unknown): unknown =>
@@ -48,6 +50,8 @@ export interface HeldList {
   readonly move: (key: unknown, index: number) => HeldList
   /** A list of the same key holding `rows` in order; refused where two hold one key. */
   readonly rebuild: (rows: ReadonlyArray<unknown>) => HeldList | Refusal
+  /** The key a fold's test pins, which only the row holding it can pass: read by the list, so the evaluator keeps no reader of it. */
+  readonly pinOf: (rows: Rows) => Option.Option<Pin>
 }
 
 export const isHeldList = (value: unknown): value is HeldList =>

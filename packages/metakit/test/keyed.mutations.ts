@@ -1,5 +1,6 @@
 // The keyed list (W12 item 42): the pin, the row it reads, and the duplicate-key refusal.
 const folds = '../src/ops/folds.ts'
+const pin = '../src/keyedPin.ts'
 const keyed = '../src/keyedList.ts'
 const run = '../src/transitionRun.ts'
 const observe = '../src/transitionObserve.ts'
@@ -25,7 +26,7 @@ export default [
     name: 'a pin with the key on the right is not seen',
     edits: [
       {
-        file: folds,
+        file: pin,
         find: 'if (flipped !== undefined && Option.isNone(Node.unbound(left)))',
         replace: 'if (false)',
       },
@@ -36,7 +37,7 @@ export default [
     name: 'a conjunct that may refuse on another row still pins',
     edits: [
       {
-        file: folds,
+        file: pin,
         find: 'return conjuncts.every(other => other === conjunct || cannotRefuse(other))',
         replace: 'return conjuncts.every(other => other === conjunct || true)',
       },

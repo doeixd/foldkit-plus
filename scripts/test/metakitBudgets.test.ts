@@ -104,8 +104,7 @@ const ceilings: Record<string, number> = {
   './domain': 36600,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
   // 18,367 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
-  // 19,078 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list (W12 item 42).
-  './aggregates': 19700,
+  './aggregates': 19000,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -152,9 +151,9 @@ const ceilings: Record<string, number> = {
   // diagram, reachability and phase table readers); the entry without them stays under 44,600.
   // 51,916 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 49,050 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
-  // 51,400 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list, and `stepObserved`
-  // reads a keyed patch at its key (W12 item 42).
-  './machine': 53000,
+  // 51,202 on 2026-12-05, plus 3%: the folds read a held list in place and keep it held, and
+  // `stepObserved` reads a keyed patch at its key (W12 item 42).
+  './machine': 52800,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -164,8 +163,9 @@ const ceilings: Record<string, number> = {
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 52,094 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   './interpreter': 53700,
-  // 10,301 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's `HashMap`.
-  './keyed': 10700,
+  // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
+  // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
+  './keyed': 17700,
   // 33,711 bytes measured on 2026-11-29.
   // 32,739 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   './graph': 33800,
@@ -208,8 +208,7 @@ const ceilings: Record<string, number> = {
   // 52,929 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 56,144 on 2026-12-05, plus 3%: W12 item 38 (a hash per node): `artifactTable` (7,378 minified bytes), `artifactEntry` (5,548),
   // `artifactCalls` (3,053) and `hashSha256` (2,560) join what `artifactDecode` (10,013) already kept; `Expr.fingerprint` hashes each node.
-  // 57,920 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list (W12 item 42).
-  './syntax': 59700,
+  './syntax': 57900,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
@@ -305,14 +304,13 @@ const ceilings: Record<string, number> = {
   './num': 8300,
   './time': 7500,
   './str': 8000,
-  // 38,610 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
-  // `HashMap`, W12 item 42), and the folds read a pinned key through it.
-  './arr': 39800,
-  // 15,212 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list (W12 item 42).
-  './for': 15700,
+  // 39,940 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
+  // `HashMap`, and `keyedPin` with `ops/kind`, which reads the key a fold's test pins; W12 item 42).
+  './arr': 41200,
+  './for': 15200,
   './rec': 29700,
-  // 16,477 on 2026-12-05, plus 3%: the folds read a pinned key of a keyed list (W12 item 42).
-  './sets': 17000,
+  // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
+  './sets': 16600,
 }
 
 test('every entry in the package manifest has a ceiling, and no ceiling names a missing entry', () => {
@@ -706,10 +704,12 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'absenceShape',
       'absent',
       'checkOf',
+      'domain/annotation',
       'fieldSelector',
       'flatChecks',
       'intCheck',
       'keyedList',
+      'keyedPin',
       'nodeKey',
       'nodeOps',
       'nodeText',
@@ -740,9 +740,10 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'valueCheck',
       'variantWrite',
     ],
-    // 127,882 / 432,891 on 2026-12-05, plus 2%: `step`'s modules, the keyed list (`keyedList`,
-    // with Effect's `HashMap`), the Schema that declares it (`ops/arrKeyed`) and the folds.
-    ceilings: { rolldown: 130_440, esbuild: 441_550 },
+    // 132,340 / 432,891 on 2026-12-05, plus 2%: `step`'s modules, the keyed list (`keyedList`,
+    // with Effect's `HashMap`), the pin it reads off a fold (`keyedPin`), the Schema that declares
+    // it (`ops/arrKeyed`) and the folds.
+    ceilings: { rolldown: 134_990, esbuild: 441_550 },
   },
   judge: {
     source: `import * as Bool from '@doeixd/metakit/bool'

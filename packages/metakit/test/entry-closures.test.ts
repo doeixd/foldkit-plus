@@ -62,8 +62,12 @@ const entries = [
   { entry: './conformance', excludes: [drizzle, storeCheck] },
   { entry: './build', excludes: [...inMemory, checker] },
   { entry: './relation', excludes: inMemory },
-  // A keyed list is a value: it keeps no operator, expression or transition, nor any reader.
-  { entry: './keyed', excludes: [...inMemory, ...beyondBase, readers] },
+  // A keyed list is a value: it keeps no operator, expression or transition, nor any reader,
+  // but `ops/kind`, which tells it whether a conjunct beside a pinned key can refuse.
+  {
+    entry: './keyed',
+    excludes: [...inMemory, readers, /^ops\/(?!kind\.ts$)/, /^(?:expr\w*|transition\w*)\.ts$/],
+  },
   // The namespaces of the root entry, each by itself. A term's constructors keep no reader, and
   // the base (`node`, `verdict`, `path`) keeps no operator at all.
   { entry: './node', excludes: [...inMemory, ...beyondBase, ...beyondNode] },

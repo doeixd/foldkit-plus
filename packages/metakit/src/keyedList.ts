@@ -13,7 +13,9 @@
  */
 import { Equal, Hash, HashMap, Inspectable, Option, Pipeable, Predicate } from 'effect'
 import type { Schema } from 'effect'
+import { pinOf, type Pin } from './keyedPin.js'
 import { illTyped, Refusal } from './nodeOps.js'
+import type { Rows } from './nodeTree.js'
 import { refusedForEquality, wellFormed } from './nodeText.js'
 import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
 import { HeldListId, readable, type HeldList } from './pathStore.js'
@@ -353,6 +355,10 @@ export class Keyed<out Row, out K extends string = string>
     const rest = this.remove(key)
     // cast: the row was this list's, so its key is one no other row holds
     return rest.#insertAt(to, row) as Keyed<Row, K>
+  }
+
+  pinOf(rows: Rows): Option.Option<Pin> {
+    return pinOf(rows)
   }
 
   rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K> | Refusal {
