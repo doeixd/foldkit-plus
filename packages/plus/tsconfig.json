@@ -216,6 +216,7 @@
       "foldkit-plus/metakit/interpreter": ["./src/metakit/interpreter.ts"],
       "foldkit-plus/metakit/language": ["./src/metakit/language.ts"],
       "foldkit-plus/metakit/language/sql": ["./src/metakit/language/sql.ts"],
+      "foldkit-plus/metakit/keyed": ["./src/metakit/keyed.ts"],
       "foldkit-plus/metakit/machine": ["./src/metakit/machine.ts"],
       "foldkit-plus/metakit/node": ["./src/metakit/node.ts"],
       "foldkit-plus/metakit/null": ["./src/metakit/null.ts"],

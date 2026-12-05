@@ -287,7 +287,9 @@ const ceilings: Record<string, number> = {
   // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
   './node': 8300,
   './verdict': 3800,
-  './path': 13100,
+  // 13,149 on 2026-12-05 (CI): the held-list protocol `Path.HeldList` and `readerAst`'s keyed
+  // unwrap (W12 item 42).
+  './path': 13500,
   './expr': 42700,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
@@ -307,7 +309,8 @@ const ceilings: Record<string, number> = {
   // 39,940 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
   // `HashMap`, and `keyedPin` with `ops/kind`, which reads the key a fold's test pins; W12 item 42).
   './arr': 41200,
-  './for': 15200,
+  // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
+  './for': 15700,
   './rec': 29700,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   './sets': 16600,
