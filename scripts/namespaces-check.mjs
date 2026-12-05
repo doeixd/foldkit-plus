@@ -113,8 +113,6 @@ export const debt = [
   'packages/mixins-crud/src/index.ts:RowListView',
   'packages/mixins-form/src/declared.ts:DeclaredView',
   'packages/mixins-form/src/index.ts:FormView',
-  'packages/mixins-ui/src/comboboxView.ts:Multi',
-  'packages/mixins-ui/src/listboxView.ts:Multi',
   'packages/mixins/src/app.ts:AppStyle',
   'packages/mixins/src/behavior.ts:Behavior',
   'packages/mixins/src/layers.ts:Layers',
