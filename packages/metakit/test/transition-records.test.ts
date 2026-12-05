@@ -106,7 +106,7 @@ describe('the step and the bundle read the records, not the Schema', () => {
   it('refuses an input its record refuses, though its Schema takes it', () => {
     const doctored: typeof Draft = {
       ...Draft,
-      accepts: { ...Draft.accepts, input: Transition.Check.Literals([]) },
+      accepts: { ...Draft.accepts, input: Transition.Check.Literals({ values: [] }) },
     }
     expect(whyOf(Transition.step(Draft, editing, { text: 'b' }))).toBe('stepped')
     expect(whyOf(Transition.step(doctored, editing, { text: 'b' }))).toEqual(Transition.Why.Input())

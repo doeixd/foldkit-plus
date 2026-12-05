@@ -23,15 +23,18 @@ const rulesOfCheck = (
   if (kind === 'number') {
     return Option.flatMap(readNumericCheck(check), numeric =>
       NumericCheck.$match(numeric, {
-        Kind: ({ kind: sort }) => Option.some([sort === 'int' ? Rule.Int : Rule.Finite]),
+        Kind: ({ kind: sort }) => Option.some([sort === 'int' ? Rule.Int() : Rule.Finite()]),
         Bound: ({ comparison, value }) =>
           Option.some([
             comparison === '>' || comparison === '>='
-              ? Rule.Min(value, comparison === '>')
-              : Rule.Max(value, comparison === '<'),
+              ? Rule.Min({ bound: value, exclusive: comparison === '>' })
+              : Rule.Max({ bound: value, exclusive: comparison === '<' }),
           ]),
         Between: ({ min, max, exclusiveMin, exclusiveMax }) =>
-          Option.some([Rule.Min(min, exclusiveMin), Rule.Max(max, exclusiveMax)]),
+          Option.some([
+            Rule.Min({ bound: min, exclusive: exclusiveMin }),
+            Rule.Max({ bound: max, exclusive: exclusiveMax }),
+          ]),
         Refused: () => Option.none(),
       }),
     )
@@ -45,13 +48,13 @@ const rulesOfCheck = (
     Option.map(Option.all([low, high]), ([min, max]) => [min, max])
   switch (id) {
     case 'effect/schema/isMinLength':
-      return one(Option.map(number('minLength'), Rule.MinLength))
+      return one(Option.map(number('minLength'), length => Rule.MinLength({ length })))
     case 'effect/schema/isMaxLength':
-      return one(Option.map(number('maxLength'), Rule.MaxLength))
+      return one(Option.map(number('maxLength'), length => Rule.MaxLength({ length })))
     case 'effect/schema/isBetweenLength':
       return both(
-        Option.map(number('minimum'), Rule.MinLength),
-        Option.map(number('maximum'), Rule.MaxLength),
+        Option.map(number('minimum'), length => Rule.MinLength({ length })),
+        Option.map(number('maximum'), length => Rule.MaxLength({ length })),
       )
   }
   if (kind === 'list') return Option.none()
@@ -59,11 +62,11 @@ const rulesOfCheck = (
     case 'effect/schema/isPattern': {
       const { source, flags } = checkFields(payload)
       return typeof source === 'string' && typeof flags === 'string'
-        ? Option.some([Rule.Pattern(source, flags)])
+        ? Option.some([Rule.Pattern({ source, flags })])
         : Option.none()
     }
     case 'metakit/text/noNul':
-      return Option.some([Rule.NoNul])
+      return Option.some([Rule.NoNul()])
   }
   return Option.none()
 }
@@ -77,7 +80,7 @@ const rulesOf = (
     rules.flat(),
   )
 
-const tested = (ast: SchemaAST.AST): Check => Check.Tested(Schema.is(Schema.make(ast)))
+const tested = (ast: SchemaAST.AST): Check => Check.Tested({ test: Schema.is(Schema.make(ast)) })
 
 const unchecked = (ast: SchemaAST.AST, check: () => Check): Check =>
   flatChecks(ast.checks).length === 0 ? check() : tested(ast)
@@ -94,30 +97,33 @@ const readNew = (ast: SchemaAST.AST): Check => {
   if (SchemaAST.isDeclaration(ast)) {
     return Option.match(optionInner(ast), {
       onNone: () => tested(ast),
-      onSome: inner => unchecked(ast, () => Check.Option(read(inner))),
+      onSome: inner => unchecked(ast, () => Check.Option({ value: read(inner) })),
     })
   }
   if (SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast)) {
-    return unchecked(ast, () => Check.Anything)
+    return unchecked(ast, () => Check.Anything())
   }
-  if (SchemaAST.isNever(ast)) return Check.Union([])
-  if (SchemaAST.isNull(ast)) return unchecked(ast, () => Check.Literals([null]))
-  if (SchemaAST.isUndefined(ast)) return unchecked(ast, () => Check.Literals([undefined]))
-  if (SchemaAST.isBoolean(ast)) return unchecked(ast, () => Check.Literals([true, false]))
-  if (SchemaAST.isLiteral(ast)) return unchecked(ast, () => Check.Literals([ast.literal]))
+  if (SchemaAST.isNever(ast)) return Check.Union({ members: [] })
+  if (SchemaAST.isNull(ast)) return unchecked(ast, () => Check.Literals({ values: [null] }))
+  if (SchemaAST.isUndefined(ast))
+    return unchecked(ast, () => Check.Literals({ values: [undefined] }))
+  if (SchemaAST.isBoolean(ast))
+    return unchecked(ast, () => Check.Literals({ values: [true, false] }))
+  if (SchemaAST.isLiteral(ast))
+    return unchecked(ast, () => Check.Literals({ values: [ast.literal] }))
   if (SchemaAST.isEnum(ast)) {
-    return unchecked(ast, () => Check.Literals(ast.enums.map(([, value]) => value)))
+    return unchecked(ast, () => Check.Literals({ values: ast.enums.map(([, value]) => value) }))
   }
   if (SchemaAST.isNumber(ast)) {
     return Option.match(rulesOf(ast.checks, 'number'), {
       onNone: () => tested(ast),
-      onSome: Check.Number,
+      onSome: rules => Check.Number({ rules }),
     })
   }
   if (SchemaAST.isString(ast)) {
     return Option.match(rulesOf(ast.checks, 'text'), {
       onNone: () => tested(ast),
-      onSome: Check.Text,
+      onSome: rules => Check.Text({ rules }),
     })
   }
   if (SchemaAST.isObjects(ast)) {
@@ -126,13 +132,13 @@ const readNew = (ast: SchemaAST.AST): Check => {
       return tested(ast)
     }
     return unchecked(ast, () =>
-      Check.Struct(
-        ast.propertySignatures.map(property => ({
+      Check.Struct({
+        fields: ast.propertySignatures.map(property => ({
           name: String(property.name),
           check: read(property.type),
           optional: SchemaAST.isOptional(property.type),
         })),
-      ),
+      }),
     )
   }
   if (SchemaAST.isArrays(ast)) {
@@ -140,18 +146,18 @@ const readNew = (ast: SchemaAST.AST): Check => {
     return Option.match(rulesOf(ast.checks, 'list'), {
       onNone: () => tested(ast),
       onSome: rules =>
-        Check.List(
-          ast.elements.map(element => ({
+        Check.List({
+          elements: ast.elements.map(element => ({
             check: read(element),
             optional: SchemaAST.isOptional(element),
           })),
-          ast.rest.map(read),
+          rest: ast.rest.map(read),
           rules,
-        ),
+        }),
     })
   }
   if (SchemaAST.isUnion(ast) && ast.options?.mode !== 'oneOf') {
-    return unchecked(ast, () => Check.Union(ast.types.map(read)))
+    return unchecked(ast, () => Check.Union({ members: ast.types.map(read) }))
   }
   return tested(ast)
 }

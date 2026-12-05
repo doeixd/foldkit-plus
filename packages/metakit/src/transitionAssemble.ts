@@ -60,7 +60,7 @@ export interface TransitionParts<State, Input, Supplied = NoSupplied, InputServi
 }
 
 const checkOfSchema = (schema: Option.Option<Schema.Top>): Check =>
-  Option.match(schema, { onNone: () => Check.Anything, onSome: checkOf })
+  Option.match(schema, { onNone: () => Check.Anything(), onSome: checkOf })
 
 /**
  * A `Transition` of `parts`, with `accepts` (what its input and supplied

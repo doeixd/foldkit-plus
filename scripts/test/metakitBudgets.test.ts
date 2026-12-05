@@ -315,9 +315,9 @@ test.each(Object.keys(manifest.exports))(
  * (`metakit-unification-LEDGER.md:481`). The absolute ceiling records the cold-step cost.
  * Row 37 gates MetaKit's share by subtracting the cost of decoding the same state.
  */
-// 34,452 on 2026-12-04, plus 3%: building the transition in the page now reads its input check and
+// 34,360 on 2026-12-04 (share 10,003; Check and Rule became tagged unions), plus 3%; was 34,452 plus 3%: building the transition in the page now reads its input check and
 // write records from the Schemas (W12 item 41 i); a page handed a built definition skips that.
-const coldStepCeiling = 35_500
+const coldStepCeiling = 35_391
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -325,7 +325,7 @@ const coldStepCeiling = 35_500
 // from the Schemas (`checkOf`, `valueCheck`, `transitionAssemble`; W12 item 41 i), where the step
 // used `Schema.is`, which the decode beside it already loads. Part (f)'s trusted loader hands a
 // page a built definition and takes the building out.
-const coldStepShareCeiling = 10_400
+const coldStepShareCeiling = 10_304
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -483,10 +483,10 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'valueCheck',
       'variantWrite',
     ],
-    // 102,946 / 366,767 on 2026-12-04, plus 2%: a page that builds its definition now also reads
+    // 102,533 / 366,376 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: a page that builds its definition now also reads
     // the input check and each write's variant record from the Schemas (`checkOf`,
     // `transitionAssemble`), which `stepAlone` leaves out (W12 item 41 i).
-    ceilings: { rolldown: 105_010, esbuild: 374_110 },
+    ceilings: { rolldown: 104_590, esbuild: 373_710 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -505,10 +505,10 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'transitionRun',
       'valueCheck',
     ],
-    // 25,575 / 33,537 on 2026-12-04, plus 2%: the step reads its transition's records (`admits`,
+    // 25,498 / 33,484 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: the step reads its transition's records (`admits`,
     // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
     // Item 41's measurement of this shape before the records was 86,829 in Rolldown.
-    ceilings: { rolldown: 26_090, esbuild: 34_210 },
+    ceilings: { rolldown: 26_010, esbuild: 34_160 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -572,8 +572,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'valueCheck',
       'variantWrite',
     ],
-    // 111,798 / 372,818 on 2026-12-04, plus 2%: building records as `step` does (W12 item 41 i).
-    ceilings: { rolldown: 114_040, esbuild: 380_280 },
+    // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
+    ceilings: { rolldown: 113_620, esbuild: 379_880 },
   },
   judge: {
     source: `import * as Bool from '@doeixd/metakit/bool'

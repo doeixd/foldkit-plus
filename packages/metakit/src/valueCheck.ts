@@ -5,36 +5,40 @@
  * a Schema into a `Check` once, when the transition is built; this module
  * imports nothing of Effect's Schema.
  */
-import { Option } from 'effect'
+import { Data, Option } from 'effect'
 
 /**
  * A rule a number, a text or a list obeys, as Effect's Schema identifies it.
  * `Min` and `Max` compare as Effect's `Order.Number` does, NaN below every
  * number: NaN obeys a `Max` and no `Min`. A length counts UTF-16 code units.
  */
-export type Rule =
-  | { readonly _tag: 'Finite' }
-  | { readonly _tag: 'Int' }
-  | { readonly _tag: 'Min'; readonly bound: number; readonly exclusive: boolean }
-  | { readonly _tag: 'Max'; readonly bound: number; readonly exclusive: boolean }
-  | { readonly _tag: 'MinLength'; readonly length: number }
-  | { readonly _tag: 'MaxLength'; readonly length: number }
-  | { readonly _tag: 'Pattern'; readonly source: string; readonly flags: string }
-  | { readonly _tag: 'NoNul' }
+export type Rule = Data.TaggedEnum<{
+  Finite: {}
+  Int: {}
+  Min: { readonly bound: number; readonly exclusive: boolean }
+  Max: { readonly bound: number; readonly exclusive: boolean }
+  MinLength: { readonly length: number }
+  MaxLength: { readonly length: number }
+  Pattern: { readonly source: string; readonly flags: string }
+  NoNul: {}
+}>
+
+/** The constructors, guards and `$match` of a `Rule`. */
+export const Rule = Data.taggedEnum<Rule>()
 
 /** A value one literal of a Schema can be. */
 export type LiteralValue = string | number | boolean | bigint | null | undefined
 
 /** A struct's field: its name, its check, and whether the key may be left out. */
-export interface FieldOf<Leaf> {
+export interface FieldOf<Test> {
   readonly name: string
-  readonly check: CheckOf<Leaf>
+  readonly check: CheckOf<Test>
   readonly optional: boolean
 }
 
 /** A list's element at a fixed place, and whether it may be left out. */
-export interface ElementOf<Leaf> {
-  readonly check: CheckOf<Leaf>
+export interface ElementOf<Test> {
+  readonly check: CheckOf<Test>
   readonly optional: boolean
 }
 
@@ -66,29 +70,29 @@ export interface TextCheck {
  * admitted by its check; a key no field names is ignored. With no field, any
  * value but null and undefined, as `Schema.Struct({})` takes.
  */
-export interface StructOf<Leaf> {
+export interface StructOf<Test> {
   readonly _tag: 'Struct'
-  readonly fields: ReadonlyArray<FieldOf<Leaf>>
+  readonly fields: ReadonlyArray<FieldOf<Test>>
 }
 
 /** An array: its fixed `elements`, then `rest` (the first for every element between, the others the last ones), and its length rules. */
-export interface ListOf<Leaf> {
+export interface ListOf<Test> {
   readonly _tag: 'List'
-  readonly elements: ReadonlyArray<ElementOf<Leaf>>
-  readonly rest: ReadonlyArray<CheckOf<Leaf>>
+  readonly elements: ReadonlyArray<ElementOf<Test>>
+  readonly rest: ReadonlyArray<CheckOf<Test>>
   readonly rules: ReadonlyArray<Rule>
 }
 
 /** A value some member admits. */
-export interface UnionOf<Leaf> {
+export interface UnionOf<Test> {
   readonly _tag: 'Union'
-  readonly members: ReadonlyArray<CheckOf<Leaf>>
+  readonly members: ReadonlyArray<CheckOf<Test>>
 }
 
 /** An Effect `Option`: none, or some of a value `value` admits. */
-export interface OptionOf<Leaf> {
+export interface OptionOf<Test> {
   readonly _tag: 'Option'
-  readonly value: CheckOf<Leaf>
+  readonly value: CheckOf<Test>
 }
 
 /**
@@ -97,63 +101,37 @@ export interface OptionOf<Leaf> {
  * made when the transition was built. A function cannot cross the wire, so a
  * check holding one has no `PortableCheck` form.
  */
-export interface Tested {
+export interface Tested<Test> {
   readonly _tag: 'Tested'
-  readonly test: (value: unknown) => boolean
+  readonly test: Test
 }
 
-/** A check whose leaves may be `Leaf` besides the vocabulary's own. */
-export type CheckOf<Leaf> =
+/** A check whose `Tested` variant holds a `Test`: a function in a `Check`, nothing in a `PortableCheck`. */
+export type CheckOf<Test> =
   | Anything
   | Literals
   | NumberCheck
   | TextCheck
-  | StructOf<Leaf>
-  | ListOf<Leaf>
-  | UnionOf<Leaf>
-  | OptionOf<Leaf>
-  | Leaf
+  | StructOf<Test>
+  | ListOf<Test>
+  | UnionOf<Test>
+  | OptionOf<Test>
+  | Tested<Test>
+
+interface CheckDefinition extends Data.TaggedEnum.WithGenerics<1> {
+  readonly taggedEnum: CheckOf<this['A']>
+}
+
+/** The constructors, guards and `$match` of a `Check`. */
+export const Check = Data.taggedEnum<CheckDefinition>()
+
+type TestFn = (value: unknown) => boolean
 
 /** What a value must be, as a transition records it of a Schema. */
-export type Check = CheckOf<Tested>
+export type Check = CheckOf<TestFn>
 
-/** A check of plain data only, with no `Tested`: the form a trusted bundle can carry. */
+/** A check of plain data only, with no test function: the form a trusted bundle can carry. */
 export type PortableCheck = CheckOf<never>
-
-/** The constructors of a `Check`. */
-export const Check = {
-  Anything: { _tag: 'Anything' } satisfies Anything,
-  Literals: (values: ReadonlyArray<LiteralValue>): Literals => ({ _tag: 'Literals', values }),
-  Number: (rules: ReadonlyArray<Rule>): NumberCheck => ({ _tag: 'Number', rules }),
-  Text: (rules: ReadonlyArray<Rule>): TextCheck => ({ _tag: 'Text', rules }),
-  Struct: <Leaf>(fields: ReadonlyArray<FieldOf<Leaf>>): StructOf<Leaf> => ({
-    _tag: 'Struct',
-    fields,
-  }),
-  List: <Leaf>(
-    elements: ReadonlyArray<ElementOf<Leaf>>,
-    rest: ReadonlyArray<CheckOf<Leaf>>,
-    rules: ReadonlyArray<Rule>,
-  ): ListOf<Leaf> => ({ _tag: 'List', elements, rest, rules }),
-  Union: <Leaf>(members: ReadonlyArray<CheckOf<Leaf>>): UnionOf<Leaf> => ({
-    _tag: 'Union',
-    members,
-  }),
-  Option: <Leaf>(value: CheckOf<Leaf>): OptionOf<Leaf> => ({ _tag: 'Option', value }),
-  Tested: (test: (value: unknown) => boolean): Tested => ({ _tag: 'Tested', test }),
-} as const
-
-/** The constructors of a `Rule`. */
-export const Rule = {
-  Finite: { _tag: 'Finite' } satisfies Rule,
-  Int: { _tag: 'Int' } satisfies Rule,
-  Min: (bound: number, exclusive: boolean): Rule => ({ _tag: 'Min', bound, exclusive }),
-  Max: (bound: number, exclusive: boolean): Rule => ({ _tag: 'Max', bound, exclusive }),
-  MinLength: (length: number): Rule => ({ _tag: 'MinLength', length }),
-  MaxLength: (length: number): Rule => ({ _tag: 'MaxLength', length }),
-  Pattern: (source: string, flags: string): Rule => ({ _tag: 'Pattern', source, flags }),
-  NoNul: { _tag: 'NoNul' } satisfies Rule,
-} as const
 
 const patterns = new WeakMap<Rule, RegExp>() // state: one compiled RegExp per Pattern rule, weakly held; a second copy only compiles its own
 
@@ -170,33 +148,35 @@ const patternOf = (rule: Extract<Rule, { readonly _tag: 'Pattern' }>): RegExp =>
 const order = (value: number, bound: number): number =>
   value === bound ? 0 : Number.isNaN(value) || value < bound ? -1 : 1
 
-const obeys = (rule: Rule, value: unknown): boolean => {
-  switch (rule._tag) {
-    case 'Finite':
-      return Number.isFinite(value)
-    case 'Int':
-      return Number.isSafeInteger(value)
-    case 'Min':
-      return rule.exclusive
-        ? order(value as number, rule.bound) === 1
-        : order(value as number, rule.bound) !== -1
-    case 'Max':
-      return rule.exclusive
-        ? order(value as number, rule.bound) === -1
-        : order(value as number, rule.bound) !== 1
-    case 'MinLength':
-      return (value as { readonly length: number }).length >= rule.length
-    case 'MaxLength':
-      return (value as { readonly length: number }).length <= rule.length
-    case 'Pattern': {
-      const pattern = patternOf(rule)
-      pattern.lastIndex = 0
-      return pattern.test(value as string)
-    }
-    case 'NoNul':
-      return !(value as string).includes('\u0000')
-  }
+// The step's hot path holds its cases at module level, so a test allocates nothing: `$match` would build its cases per call.
+const obeysCases: {
+  readonly [Tag in Rule['_tag']]: (
+    rule: Extract<Rule, { readonly _tag: Tag }>,
+    value: unknown,
+  ) => boolean
+} = {
+  Finite: (_, value) => Number.isFinite(value),
+  Int: (_, value) => Number.isSafeInteger(value),
+  Min: (rule, value) =>
+    rule.exclusive
+      ? order(value as number, rule.bound) === 1
+      : order(value as number, rule.bound) !== -1,
+  Max: (rule, value) =>
+    rule.exclusive
+      ? order(value as number, rule.bound) === -1
+      : order(value as number, rule.bound) !== 1,
+  MinLength: (rule, value) => (value as { readonly length: number }).length >= rule.length,
+  MaxLength: (rule, value) => (value as { readonly length: number }).length <= rule.length,
+  Pattern: (rule, value) => {
+    const pattern = patternOf(rule)
+    pattern.lastIndex = 0
+    return pattern.test(value as string)
+  },
+  NoNul: (_, value) => !(value as string).includes('\u0000'),
 }
+
+const obeys = (rule: Rule, value: unknown): boolean =>
+  (obeysCases[rule._tag] as (rule: Rule, value: unknown) => boolean)(rule, value)
 
 // Effect reads a field named after a member of `Object.prototype` only as an own property.
 const prototypeKeys: ReadonlySet<PropertyKey> = new Set<PropertyKey>(
@@ -207,7 +187,7 @@ const holds = (record: object, name: string): boolean =>
   prototypeKeys.has(name) ? Object.hasOwn(record, name) : name in record
 
 /** A list's elements as Effect's parser walks them: fixed elements, then `rest[0]` between, then `rest`'s others last; a place past the end refuses unless optional. */
-const admitsList = (check: ListOf<Tested>, value: ReadonlyArray<unknown>): boolean => {
+const admitsList = (check: ListOf<TestFn>, value: ReadonlyArray<unknown>): boolean => {
   const { elements, rest } = check
   const length = value.length
   if (rest.length === 0 && length > elements.length) return false
@@ -215,7 +195,7 @@ const admitsList = (check: ListOf<Tested>, value: ReadonlyArray<unknown>): boole
   const tailFrom = Math.max(elements.length, length - tail)
   const end = rest.length === 0 ? elements.length : Math.max(length, elements.length + tail)
   for (let index = 0; index < end; index++) {
-    const place: ElementOf<Tested> =
+    const place: ElementOf<TestFn> =
       index < elements.length
         ? elements[index]!
         : { check: rest[index >= tailFrom ? index - tailFrom + 1 : 0]!, optional: false }
@@ -228,65 +208,63 @@ const admitsList = (check: ListOf<Tested>, value: ReadonlyArray<unknown>): boole
   return check.rules.every(rule => obeys(rule, value))
 }
 
+type Admitters = {
+  readonly [Tag in Check['_tag']]: (
+    check: Extract<Check, { readonly _tag: Tag }>,
+    value: unknown,
+  ) => boolean
+}
+
+const admitters: Admitters = {
+  Anything: () => true,
+  Literals: (check, value) => check.values.some(each => each === value),
+  Number: (check, value) =>
+    typeof value === 'number' && check.rules.every(rule => obeys(rule, value)),
+  Text: (check, value) =>
+    typeof value === 'string' && check.rules.every(rule => obeys(rule, value)),
+  Struct: (check, value) => {
+    if (check.fields.length === 0) return value !== null && value !== undefined
+    return (
+      typeof value === 'object' &&
+      value !== null &&
+      !Array.isArray(value) &&
+      check.fields.every(field =>
+        holds(value, field.name)
+          ? admits(field.check, (value as Readonly<Record<string, unknown>>)[field.name])
+          : field.optional,
+      )
+    )
+  },
+  List: (check, value) => Array.isArray(value) && admitsList(check, value),
+  Union: (check, value) => check.members.some(member => admits(member, value)),
+  Option: (check, value) =>
+    Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value)),
+  Tested: (check, value) => check.test(value),
+}
+
 /**
  * Whether `value` is one `check` admits: the step's only test of its input
  * and supplied values. It agrees with `Schema.is` of the Schema the check was
  * read from (`checkOf`); a test holds that over the corpus's Schemas.
  */
-export const admits = (check: Check, value: unknown): boolean => {
-  switch (check._tag) {
-    case 'Anything':
-      return true
-    case 'Literals':
-      return check.values.some(each => each === value)
-    case 'Number':
-      return typeof value === 'number' && check.rules.every(rule => obeys(rule, value))
-    case 'Text':
-      return typeof value === 'string' && check.rules.every(rule => obeys(rule, value))
-    case 'Struct':
-      if (check.fields.length === 0) return value !== null && value !== undefined
-      return (
-        typeof value === 'object' &&
-        value !== null &&
-        !Array.isArray(value) &&
-        check.fields.every(field =>
-          holds(value, field.name)
-            ? admits(field.check, (value as Readonly<Record<string, unknown>>)[field.name])
-            : field.optional,
-        )
-      )
-    case 'List':
-      return Array.isArray(value) && admitsList(check, value)
-    case 'Union':
-      return check.members.some(member => admits(member, value))
-    case 'Option':
-      return Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value))
-    case 'Tested':
-      return check.test(value)
-  }
-}
+export const admits = (check: Check, value: unknown): boolean =>
+  (admitters[check._tag] as (check: Check, value: unknown) => boolean)(check, value)
 
 /** `check` as plain data, or none where it holds a `Tested`: a definition that has no trusted bundle form. */
 export const portableCheck = (check: Check): Option.Option<PortableCheck> => {
-  const portable = (each: Check): boolean => {
-    switch (each._tag) {
-      case 'Anything':
-      case 'Literals':
-      case 'Number':
-      case 'Text':
-        return true
-      case 'Struct':
-        return each.fields.every(field => portable(field.check))
-      case 'List':
-        return each.elements.every(element => portable(element.check)) && each.rest.every(portable)
-      case 'Union':
-        return each.members.every(portable)
-      case 'Option':
-        return portable(each.value)
-      case 'Tested':
-        return false
-    }
-  }
+  const portable = (each: Check): boolean =>
+    Check.$match(each, {
+      Anything: () => true,
+      Literals: () => true,
+      Number: () => true,
+      Text: () => true,
+      Struct: ({ fields }) => fields.every(field => portable(field.check)),
+      List: ({ elements, rest }) =>
+        elements.every(element => portable(element.check)) && rest.every(portable),
+      Union: ({ members }) => members.every(portable),
+      Option: ({ value }) => portable(value),
+      Tested: () => false,
+    })
   // cast: a check that holds no Tested anywhere is a CheckOf<never>, which `portable` has walked
   return portable(check) ? Option.some(check as PortableCheck) : Option.none()
 }

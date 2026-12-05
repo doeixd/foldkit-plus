@@ -22,7 +22,7 @@ export default [
     '? order(value as number, rule.bound) === 1',
     '? order(value as number, rule.bound) !== -1',
   ),
-  edit('a struct takes an array', check, '        !Array.isArray(value) &&\n', ''),
+  edit('a struct takes an array', check, '      !Array.isArray(value) &&\n', ''),
   edit(
     'a field named after a member of Object.prototype is found on the prototype',
     check,
@@ -32,8 +32,8 @@ export default [
   edit(
     'a required field may be left out',
     check,
-    '            : field.optional,',
-    '            : true,',
+    '          : field.optional,',
+    '          : true,',
   ),
   edit(
     'literals compare loosely',
@@ -59,18 +59,13 @@ export default [
     'Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value))',
     'Option.isOption(value) && admits(check.value, (value as { readonly value?: unknown }).value)',
   ),
-  edit('a pattern keeps its last index between tests', check, '      pattern.lastIndex = 0\n', ''),
-  edit(
-    'text holding a NUL is taken',
-    check,
-    "return !(value as string).includes('\\u0000')",
-    'return true',
-  ),
+  edit('a pattern keeps its last index between tests', check, '    pattern.lastIndex = 0\n', ''),
+  edit('text holding a NUL is taken', check, "!(value as string).includes('\\u0000'),", 'true,'),
   edit(
     'a Tested check is called portable',
     check,
-    "      case 'Tested':\n        return false",
-    "      case 'Tested':\n        return true",
+    '      Tested: () => false,',
+    '      Tested: () => true,',
   ),
   edit(
     'an optional key is read as required',
@@ -87,8 +82,8 @@ export default [
   edit(
     'a strict lower bound is read as inclusive',
     reader,
-    "? Rule.Min(value, comparison === '>')",
-    "? Rule.Min(value, comparison === '>=')",
+    "? Rule.Min({ bound: value, exclusive: comparison === '>' })",
+    "? Rule.Min({ bound: value, exclusive: comparison === '>=' })",
   ),
   edit(
     'a record is read as a struct of its declared fields',
@@ -99,8 +94,8 @@ export default [
   edit(
     'what the vocabulary cannot state admits everything',
     reader,
-    'const tested = (ast: SchemaAST.AST): Check => Check.Tested(Schema.is(Schema.make(ast)))',
-    'const tested = (_ast: SchemaAST.AST): Check => Check.Anything',
+    'const tested = (ast: SchemaAST.AST): Check => Check.Tested({ test: Schema.is(Schema.make(ast)) })',
+    'const tested = (_ast: SchemaAST.AST): Check => Check.Anything()',
   ),
   edit(
     'a filter with no identity is dropped',
