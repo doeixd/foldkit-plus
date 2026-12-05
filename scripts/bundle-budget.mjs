@@ -3,6 +3,9 @@
  * example twice from one source, require the two readings to agree (a miss
  * names what differs, #504), record the reading, and hold it between the
  * ceiling and 90% of it. A drop of more than 10% means the ceiling is stale.
+ * The ceiling is report-only until MetaKit UI (`holdBudget` in
+ * `perf-report.mjs`; `EXAMPLE_BUDGETS=enforce` restores it); `absent` and
+ * `absentPackages` stay enforced.
  * `absent` names modules the page must not load at start, as `package/file`
  * without an extension (`foldkit-surface/graph`); `absentPackages` names whole
  * packages, by the name the report prints (`@doeixd/metakit`).
@@ -13,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { explainDifference, formatReport, measure } from './bundle-report.mjs'
-import { record } from './perf-report.mjs'
+import { holdBudget, record } from './perf-report.mjs'
 
 const script = join(import.meta.dirname, 'bundle-report.mjs')
 
@@ -79,8 +82,7 @@ export const clientBudget = ({
         'packages the page must not load at start',
       ).toEqual([])
       const message = `${formatReport(report)}\n\nbudget: ${ceiling} bytes`
-      expect(report.total.brotli, message).toBeLessThanOrEqual(ceiling)
-      expect(report.total.brotli, message).toBeGreaterThan(ceiling * 0.9)
+      holdBudget({ name: `${name} client`, reading: report.total.brotli, ceiling, report: message })
     } finally {
       rmSync(dumps, { recursive: true, force: true })
     }

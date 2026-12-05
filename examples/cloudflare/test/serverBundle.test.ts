@@ -8,7 +8,7 @@
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { formatServerReport, measureWorker } from '../../../scripts/bundle-report.mjs'
-import { record } from '../../../scripts/perf-report.mjs'
+import { holdBudget, record } from '../../../scripts/perf-report.mjs'
 
 // Raw bytes, not minified. 4,410.2 kB measured on 2026-11-11, plus about 1.7%.
 // The ceiling fell 413.8 kB from 4,898.8: the Worker called `Sync.forApplication`,
@@ -107,7 +107,10 @@ test('the Worker bundle is at most the budgeted size', async () => {
   expect(client, 'the Worker bundles foldkit-sync client modules: import by name').toEqual([])
   record({ kind: 'size', name: 'cloudflare Worker bundle', value: report.bytes, budget: CEILING })
   const message = `${formatServerReport(report)}\n\nbudget: ${CEILING} bytes`
-  expect(report.bytes, message).toBeLessThanOrEqual(CEILING)
-  // A drop of more than 10% means the ceiling is stale: lower it.
-  expect(report.bytes, message).toBeGreaterThan(CEILING * 0.9)
+  holdBudget({
+    name: 'cloudflare Worker bundle',
+    reading: report.bytes,
+    ceiling: CEILING,
+    report: message,
+  })
 }, 300_000)

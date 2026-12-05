@@ -2,6 +2,10 @@
 
 Read before changing a package's build (tsdown), exports or declarations, a bundle budget, or adding an import that may pull a namespace or a server into a page.
 
+## Example and demo budgets are report-only
+
+- **An example's byte, CPU or HTML ceiling warns and passes** until MetaKit UI is built (maintainer's decision, 2026-12-05; the demos go when Foldkit does). `holdBudget` and `cpuBudget` in `scripts/perf-report.mjs` are the one switch: `EXAMPLE_BUDGETS=enforce` makes a miss fail again, so a CPU mutation spec marked `survives` can be run that way. Architecture guards stay enforced: `absent` and `absentPackages` in `clientBudget`, MetaKit's budgets, `publishedBuild`, `entry-closures` and the packages' tree-shaking tests. Keep bundle size and tree shaking in mind as you build; the warning is the reading to watch.
+
 ## A page keeps modules it does not use
 
 - **A page keeps every module its imports run, read or not.** Causes found, all invisible in the examples because they resolve source:

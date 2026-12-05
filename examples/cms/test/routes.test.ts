@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
+import { holdBudget } from '../../../scripts/perf-report.mjs'
 
 const dir = resolve(import.meta.dirname, '..')
 const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs')
@@ -118,8 +119,12 @@ test('the public site loads no editor, and each screen loads what it shows withi
       expect(route.split, `${route.name} is split off the entry`).toBe(true)
       const ceiling = CEILINGS[route.name as keyof typeof CEILINGS]
       const message = `${route.name} first load: ${route.firstLoadBrotli} brotli bytes against ${ceiling}`
-      expect(route.firstLoadBrotli, message).toBeLessThanOrEqual(ceiling)
-      expect(route.firstLoadBrotli, message).toBeGreaterThan(ceiling * 0.9)
+      holdBudget({
+        name: `cms ${route.name} first load`,
+        reading: route.firstLoadBrotli,
+        ceiling,
+        report: message,
+      })
     }
     expect(readdirSync(dump).length).toBeGreaterThan(0)
   } finally {
