@@ -837,6 +837,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Lifted` | interface |
 | `Machine` | interface |
 | `MessageOf` | type |
+| `MessageServicesOf` | type |
+| `Messages` | type |
 | `ObservedWrite` | type |
 | `Otherwise` | type |
 | `Phase` | interface |
@@ -865,6 +867,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `lazyChild` | const |
 | `lift` | const |
 | `make` | const |
+| `messages` | const |
 | `phaseTable` | const |
 | `phases` | const |
 | `reachability` | const |

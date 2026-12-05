@@ -25,6 +25,7 @@ export {
   type SharedTags,
 } from './machineMake.js'
 export { dispatch, update } from './machineRun.js'
+export { messages, type Messages, type MessageServicesOf } from './machineMessages.js'
 export { startsOf } from './machineStart.js'
 export { each, type EachLifted } from './machineEach.js'
 export {

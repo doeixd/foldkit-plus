@@ -5,9 +5,9 @@
  * evaluation a transition has, so it lives here: a page that runs
  * transitions and reads their footprints carries none.
  */
-import { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type { InputOf, Machine, SuppliedOf } from './machine.js'
+import { inputMessageOf } from './machineMessages.js'
 import type { Node, Refusal } from './node.js'
 import { judgeNode } from './ops/judge.js'
 import type { Transition, TransitionEnv } from './transition.js'
@@ -44,7 +44,10 @@ type StateOf<Arm> = Arm extends {
 /** Admission and client message construction for one arm of a machine. */
 export interface Intent<State, Tag extends string, Arm> {
   readonly can: (partial: PartialDispatch<State, Arm>) => Verdict.Verdict<Refusal>
-  /** The host attaches any supplied values when it dispatches the message. */
+  /**
+   * The arm's Message, its input checked by the arm's input Schema (a value the Schema refuses throws).
+   * The host attaches any supplied values when it dispatches the message.
+   */
   readonly message: (input: InputOf<Arm>) => { readonly _tag: Tag; readonly input: InputOf<Arm> }
 }
 
@@ -67,13 +70,17 @@ export const intent = <
   arm: Arm,
   options?: Expr.ReaderOptions,
 ): Intent<StateOf<Arm>, Arm['name'], Arm> => {
-  const Message = Schema.TaggedStruct(arm.name, { input: Schema.Unknown })
   // cast: Arm is a structural subset of Transition (name, when, and the fields can reads), so the checker finds no overlap.
   const transition = arm as unknown as Transition<StateOf<Arm>, unknown, unknown, unknown>
+  // Built on the first message, so an arm loaded from a bundle (no input Schema) still answers `can`.
+  let Message: ReturnType<typeof inputMessageOf> | undefined
   return {
     can: partial => can(transition, partial, options),
-    message: input =>
-      Message.make({ input }) as { readonly _tag: Arm['name']; readonly input: typeof input },
+    message: input => {
+      Message ??= inputMessageOf(arm.name, transition, 'Machine.intent')
+      // cast: the member's input is the arm's own input Schema, whose Type is InputOf<Arm>
+      return Message.make({ input }) as { readonly _tag: Arm['name']; readonly input: typeof input }
+    },
   }
 }
 
