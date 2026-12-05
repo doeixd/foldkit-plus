@@ -66,6 +66,64 @@ export default [
     tests,
   },
   {
+    name: 'the comparison also judges one',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`',
+        replace:
+          'console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))\nconsole.log(Expr.judge(Expr.lit(true), {}))`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the step also judges one',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`",
+        replace:
+          "console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))\nimport * as Expr from '@doeixd/metakit/expr'\nconsole.log(Expr.judge(Expr.lit(true), {}))`",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the machine step also judges one',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`',
+        replace:
+          "console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))\nimport * as Expr from '@doeixd/metakit/expr'\nconsole.log(Expr.judge(Expr.lit(true), {}))`",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge fixture evaluates where it should judge',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "console.log(Expr.judge(rule, { person: { role: 'guest' } }))`",
+        replace: "console.log(Expr.eval(rule, { person: { role: 'guest' } }))`",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the operation fixture also judges one',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(double(Expr.lit(2)))`',
+        replace: 'console.log(double(Expr.lit(2)))\nconsole.log(Expr.judge(Expr.lit(true), {}))`',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the package is built linked into its entries',
     edits: [
       {

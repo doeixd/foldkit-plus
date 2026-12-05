@@ -374,6 +374,8 @@ type Bundler = (typeof bundlers)[number]
 type Use = {
   readonly source: string
   readonly modules: ReadonlyArray<string>
+  /** Modules esbuild keeps no byte of: it folds a module of constants into the one that reads it. */
+  readonly esbuildLacks?: ReadonlyArray<string>
   readonly ceilings: Readonly<Record<Bundler, number>>
 }
 
@@ -389,6 +391,184 @@ console.log(Path.of().segments)`,
 console.log(Expr.lit(1))`,
     modules: ['expr', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
     ceilings: { rolldown: 16_110, esbuild: 25_650 },
+  },
+  compare: {
+    source: `import * as Expr from '@doeixd/metakit/expr'
+import * as Ord from '@doeixd/metakit/ord'
+console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
+    modules: [
+      'expr',
+      'nodeKey',
+      'nodeOps',
+      'nodeTree',
+      'ops/core',
+      'ops/eval',
+      'ops/format',
+      'ops/ord',
+      'path',
+      'plain',
+    ],
+    ceilings: { rolldown: 23_030, esbuild: 31_610 },
+  },
+  step: {
+    source: `import { Schema } from 'effect'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
+const State = Schema.Struct({ count: Schema.Int, last: Schema.Int, status: Schema.String })
+const Add = Transition.make({
+  state: State,
+  input: Schema.Struct({ by: Schema.Int }),
+  when: ({ state }) => Eq.is(state.status, 'open'),
+  apply: ({ state, input }) => [
+    Transition.set(state.count, Num.add(state.count, input.by)),
+    Transition.set(state.last, input.by),
+  ],
+})
+console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'nodeKey',
+      'nodeOps',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/format',
+      'ops/kind',
+      'ops/nonFinite',
+      'ops/num',
+      'path',
+      'pathRoot',
+      'pathSegments',
+      'plain',
+      'transition',
+      'transitionRun',
+      'transitionShape',
+      'variantWrite',
+    ],
+    ceilings: { rolldown: 98_170, esbuild: 363_770 },
+  },
+  machine: {
+    source: `import { Schema } from 'effect'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
+const State = Schema.Struct({ count: Schema.Int })
+const By = Schema.Struct({ by: Schema.Int })
+const Add = Transition.make({
+  state: State,
+  input: By,
+  apply: ({ state, input }) => [Transition.set(state.count, Num.add(state.count, input.by))],
+})
+const Sub = Transition.make({
+  state: State,
+  input: By,
+  apply: ({ state, input }) => [Transition.set(state.count, Num.sub(state.count, input.by))],
+})
+const Reset = Transition.make({
+  state: State,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.count, 0)],
+})
+const counter = Machine.make({ state: State, transitions: { Add, Sub, Reset } })
+console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'machine',
+      'machineStart',
+      'machineTypes',
+      'nodeKey',
+      'nodeOps',
+      'nodePaths',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eval',
+      'ops/format',
+      'ops/kind',
+      'ops/nonFinite',
+      'ops/null',
+      'ops/num',
+      'ops/reads',
+      'path',
+      'pathRoot',
+      'pathSegments',
+      'plain',
+      'transition',
+      'transitionLift',
+      'transitionPatch',
+      'transitionRun',
+      'transitionShape',
+      'variantWrite',
+    ],
+    ceilings: { rolldown: 107_160, esbuild: 369_820 },
+  },
+  judge: {
+    source: `import * as Bool from '@doeixd/metakit/bool'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Expr from '@doeixd/metakit/expr'
+import * as Ord from '@doeixd/metakit/ord'
+import { Schema } from 'effect'
+const Person = Schema.Struct({ role: Schema.String, age: Schema.Int })
+const rule = Expr.in({ person: Person }, ({ person }) =>
+  Bool.and(Eq.is(person.role, 'admin'), Ord.gte(person.age, 18)),
+)
+console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
+    modules: [
+      'absenceShape',
+      'domain/annotation',
+      'expr',
+      'nodeKey',
+      'nodeOps',
+      'nodeTree',
+      'ops/bool',
+      'ops/calendarRange',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/format',
+      'ops/judge',
+      'ops/kind',
+      'ops/laws',
+      'ops/lawsForeign',
+      'ops/lawsSchema',
+      'ops/ord',
+      'ops/partial',
+      'ops/reads',
+      'path',
+      'pathRoot',
+      'plain',
+      'verdict',
+    ],
+    esbuildLacks: ['ops/calendarRange'],
+    ceilings: { rolldown: 106_700, esbuild: 373_860 },
+  },
+  operation: {
+    source: `import { Schema } from 'effect'
+import * as Expr from '@doeixd/metakit/expr'
+import * as Operation from '@doeixd/metakit/operation'
+const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns: Schema.Int })
+console.log(double(Expr.lit(2)))`,
+    modules: [
+      'absence',
+      'absenceShape',
+      'expr',
+      'intCheck',
+      'nodeKey',
+      'nodeOps',
+      'nodeTree',
+      'operationDefine',
+      'operationSchema',
+      'ops/core',
+      'path',
+      'plain',
+      'schemaNumericChecks',
+    ],
+    ceilings: { rolldown: 87_580, esbuild: 353_850 },
   },
 }
 
@@ -496,8 +676,12 @@ test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bun
   async ({ name, bundler }) => {
     const use = uses[name]!
     const kept = await reading(name, bundler)
-    const unexpected = kept.modules.filter(module => !use.modules.includes(module))
-    const missing = use.modules.filter(module => !kept.modules.includes(module))
+    const expected =
+      bundler === 'esbuild'
+        ? use.modules.filter(module => !use.esbuildLacks?.includes(module))
+        : use.modules
+    const unexpected = kept.modules.filter(module => !expected.includes(module))
+    const missing = expected.filter(module => !kept.modules.includes(module))
     expect(unexpected, `${name} in ${bundler} now keeps: ${unexpected.join(', ')}`).toEqual([])
     expect(missing, `${name} in ${bundler} no longer keeps: ${missing.join(', ')}`).toEqual([])
     expect(kept.bytes, `${name} in ${bundler} reads ${kept.bytes} bytes`).toBeLessThanOrEqual(
