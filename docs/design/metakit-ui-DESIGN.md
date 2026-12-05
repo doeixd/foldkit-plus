@@ -1,0 +1,791 @@
+# MetaKit UI: the design
+
+**Status:** a design for the maintainer, written 2026-12-05 by a delegated session he asked for by name. It is the one statement of stage 2 of [`docs/direction.md`](../direction.md): the successor to Foldkit and Effect UI. It replaces [`successor-SKETCH.md`](./successor-SKETCH.md), which was written in three rounds and stays as the record of how each position was reached and of the probes behind it, and it takes in [`metakit-ui-views-DESIGN.md`](./metakit-ui-views-DESIGN.md), with three amendments. It is a proposal until the maintainer decides rows 144 to 152 of the [decision register](./metakit/decisions/README.md). How it is built, in what order and behind which gates is [workstream W7](./metakit/workstreams/W7.md); what MetaKit must gain first is [W12](./metakit/workstreams/W12.md) items 43 to 52.
+
+**How to read the claims.** **Built** means the code is in this repository. **Measured** means a number with a source. **Probed** means compiled and run for this page (sources in the untracked folder `packages/metakit/.rdesign/`; earlier probes in `.rsketch/`, `.rsketch2/` and `.rviews/`). **Proposed** means it does not exist. A code block is headed *compiles today* or *proposed*, and nothing else.
+
+## The problem
+
+You write a user interface as state, things that change the state, and a picture of the state. In most frameworks the things that change the state are functions, and a function can only be run. So the framework finds out what a click changed after the fact: it runs the view again and compares, or it records which values were read while the view ran. Four costs follow.
+
+- A page drawn on the server is drawn again in the browser before it can answer a click.
+- A total over 100,000 rows is added up again when one row changes.
+- The server cannot tell which data a screen needs without drawing the screen.
+- Nobody can check that a change keeps a rule (stock never below zero) except by trying inputs.
+
+A fifth cost is less often named: the tools cannot explain anything. A debugger can show that a button is disabled. It cannot say why, because the reason is inside a function.
+
+## The idea
+
+Write the state change as data. MetaKit, stage 1 of this project, already has the two pieces: an **expression** is a typed formula over the fields of a state (`Num.add(state.count, 1)`), kept as a tree a program can read; a **transition** is one state change, made of a condition under which it is allowed (its **guard**), the fields it writes with the expression each gets, and records it sends out. Both are built, and several programs already read them: an evaluator, a SQL writer, a prover, a form.
+
+MetaKit UI is what you get when everything else in an application is written the same way. The whole design is ten statements, and sections 1 to 10 take them in order.
+
+1. **One model.** Everything the application knows that can be replayed, stored or sent is one value. Its type is the tree of the application's named states.
+2. **A derived value is part of the model.** A total, a filtered list, rows from the server and the screen itself are expressions over the model, read exactly as a stored field is. Whether one is held in memory, worked out when asked or worked out on the server is a decision the framework makes.
+3. **Nothing is copied to keep the past.** A version shares what it did not change with the version before it, and is also "that version, then this transition". History, an optimistic update, an offline queue and a branch are the same construction.
+4. **Work that takes time is a named state.** What should be running is derived from the model. Leaving the state stops the work. An answer that arrives late is refused by the same guard that refuses any other Message.
+5. **The application is its own syntax tree.** It is data built in TypeScript, so every question about it is a function over a value: what a click writes, what a page needs, what can never happen.
+6. **Compiling is one of those functions.** It makes a plan from the application. The plan is run as it is, prepared into closures, or printed as modules. All three must give the same answers, and a test holds them to it.
+7. **A page ships what can change on it.** After the plan is printed, a page of declared state, derivations, views and standard effects holds no interpreter and no module of Effect.
+8. **A view is built from capabilities and events.** It says what each part can do (be pressed, take text), not which element draws it. A portable builder and an HTML builder make the same kind of tree, and both attach to the same machine.
+9. **Every control works as a form.** What a control sends is a Message whose input is known, so it can be posted to a server that runs the same step.
+10. **The tools read the same data.** Time travel, "why is this disabled", "why did this recompute" and an agent driving the application all come from the definitions and the plan, with nothing written per application.
+
+Three of these are not what the maintainer first said, and one of his statements is narrowed. "Where this revises the maintainer's vision" lists each with the reason.
+
+## 1. One model, typed as the tree of named states
+
+The maintainer's statement (2026-12-05): "something like Elm's model. It's type safe but it's type safe in a particular way, where it's a type state of all of the subtree of type states."
+
+**A machine** is a part of the model: a set of **named states** (MetaKit calls them phases), the fields each state holds, and the transitions between them. A state's fields may hold other machines. So the model's Schema is built from two things only: a machine is in *one of* its states, and a state holds *all of* its fields and children. The root machine is the whole model, and the type of the model is the type of the root's states, which contain the types of their children's states, to the leaves.
+
+What the type then says, with no check at run time: which things can exist together along the nesting. A draft that is a field of `Editing` does not exist while the dialog is `Closed`. A checkout that is a child of the cart's `Open` state does not exist for an empty cart, and leaving `Open` ends it and whatever it was running.
+
+**Built** today: named states with typed edges and fields per state, for one machine (`Machine.phases`); a machine placed under a field (`Machine.lift`) or over each row of a keyed list (`Machine.each`). **Probed** for this page: a cart holding a row machine over a keyed list and a checkout whose `Paying` state holds the order's id compiles and runs with no cast and no annotation. **Not built**, and W12 item 44: a state that holds a child machine; a placed machine keeping its named states (today `Machine.lift` returns plain transitions, so the parent's diagram cannot show the child's states); and one writer per part of the model (today a parent's transition can write a child's state field and skip an edge the child's diagram does not have, and it compiles).
+
+A machine is placed in one of three ways, and code written over it cannot tell which: at the root, under a field of a parent, or over each row of a keyed list. A **placement** is the value you get back. It holds `state`, whose members are the machine's fields as expressions over the whole model, and `send`, one function per transition. `send.Add()` returns an **intent**: a transition with its input filled by expressions, kept as data. An intent is what a control sends, what a form posts, what an agent calls and what a test steps.
+
+A parent and a child talk through the placement, in three typed ways (W12 item 45). A child declares the facts it needs and does not own, and the placement supplies each as an expression over the parent, so nothing is copied. A child emits a record, and the placement may name a parent transition that takes it in the same atomic change. Two machines that are not parent and child do not talk: each reads the model, and a change to both is a transition of their common ancestor. A parent never writes a child's fields; it runs the child's transitions.
+
+### Three limits on the claim
+
+**The type says what coexists along the nesting only.** A rule between two parts that sit side by side ("the cart's total never exceeds the account's limit") is not a shape. It is an **invariant**: a rule written on the Schema as an expression, which MetaKit's prover shows every transition keeps, or answers with the input that breaks it. So "type safe" here is two guarantees with two checkers: TypeScript for the nesting, the prover for the rest. The prover's answer is only as good as the tests that hold it to the evaluator, and one of 25 answering readers has a finished outside review (plan, W1).
+
+**The tree is the shape of ownership, not of dependency.** Which machine owns a field, and when the field exists, is a tree. What reads what is a graph: a total reads the lines, the header reads the total. The design keeps them apart, and that is why moving a view moves no state.
+
+**TypeScript must never see the whole tree at once.** A machine, its transitions and its views are typed against that machine's own part. Only the one line that places a child sees the parent's type, and it sees the child as one named type. Whether that keeps an editor fast on a tree ten states deep is unmeasured; W12 item 39(f)'s fixture is where it shows, and `#612`'s first comment reports editor latency in the nearest earlier attempt.
+
+### Roots: one model, more than one authority
+
+"One model" is true of how you read it and false of who decides. The fields the browser owns, the rows the server owns, the URL and a replicated document are all parts of the model, and each has a different owner whose word is final. The design calls each a **root**. A root has one authority and its own revision number.
+
+Two rules follow, both already kept by Foldkit Plus (`docs/state-model.md`).
+
+- **Two ways in.** A transition is the only way *the application* changes the model. An authority handing over something it already decided (a server's answer, the URL on Back, the state a resumed page carries) is an **installation**: an atomic change with no guard. Without it every server answer has to pretend to be a user's Message.
+- **What you see is confirmed plus pending.** For a root whose authority is elsewhere, a view reads the authority's last word with the application's unacknowledged intents applied on top. That is a derivation, like any other.
+
+A **commit** is one atomic change everyone sees: the new version, which paths changed (the **delta**), and what was emitted. One paint shows one commit.
+
+### What stays out of the model, and view-local roots
+
+Focus, hover, scroll position, a caret and a running animation are known only to whatever draws the screen (the **host**) and stay there. The test is `docs/state-model.md`'s: is it replayed, stored, sent, or read by a transition to decide something? A pointer moving 120 times a second decides nothing and must not be a commit.
+
+Between those and the application's own state is a third kind, and the sketch had no home for it: whether a menu is open, which option of a list box is highlighted, which tab of a tooltip group is showing. It deserves named states (an open menu with no highlighted item should have no spelling). It should not be a field the application's author must add to the root Schema for every tooltip, and it should not go through the application's commit sequence.
+
+**Proposed** (row 148): a **view-local root**. A view may place a machine for as long as that part of the view is mounted. It is a root like the others, with the mounted view as its authority: typed as a machine, changed only by transitions, read by expressions, visible to the tools. It differs in three declared ways: it lives as long as the mount, it is not journaled or sent unless it says so, and no transition of another root reads it. This is where the widget kit's state goes in stage 3. It bends "one central model" on purpose; "Where this revises" says why.
+
+## 2. A derivation is part of the model
+
+The maintainer: "a derivation of the central model, the central store, is itself a part of the central store, theoretically. Theoretically it's the same thing."
+
+For reading, it is the same thing, and the design makes it literally so. A machine declares **derived members** beside its stored fields (W12 item 43), and everything reads them through the same handle: a view, another derived member, a guard, a child's declared read, a server query, a proof. MetaKit's kernel already treats a path to a stored field as an expression, so a reader has nothing to tell apart. The screen is a derivation too: a view is an expression from the model to a tree of a host's terms.
+
+What differs between stored and derived is not kind. It is three facts.
+
+| Fact | Stored field | Derived member |
+|---|---|---|
+| Can it be written | Yes, by its machine's transitions | No. `set(state.total, …)` is a type error on that line, because `set` takes a path and a derived member is not one |
+| Is it the truth | Yes: journaled, sent, restored | No: always rebuilt from stored fields, or carried as a cache that its definition's content hash can invalidate |
+| Can it be behind | No | Only if it says so (below) |
+
+Everything else about a derived member is **materialisation**: where its value is held and where it is worked out. The framework picks one per member and may change its pick; no reader can tell.
+
+| Materialisation | Means | When chosen |
+|---|---|---|
+| Inlined | No value exists; its definition is substituted into whatever reads it | Nothing observes it directly |
+| On read | Worked out when asked, remembered for that version | Cheap, or rarely read |
+| Kept | Held, and updated from each commit's delta | Observed, and costly to work out again |
+| Constant | Worked out at build or on the server, shipped as a value | No transition reachable on this page writes what it reads |
+| Elsewhere | Worked out on the server or in the database | It reads rows only the server holds |
+
+For a kept value, each pair of a transition and a derived member has a **change plan** worked out ahead of time: *unaffected* (the write and the reads are disjoint), *preserved* (the write provably leaves the value equal, as a transfer between two rows leaves their total), *delta* (a cheaper update from the old value), or *recompute*. **Built**: the lookup from a write to the expressions that read it (`@doeixd/metakit/graph`), a step that reports what it changed (`Machine.stepObserved`), sums and counts that take a delta in constant time (`/aggregates`), and footprints that class each read as must or may (`Transition.footprint`). **Planned**: the change plan (W12 items 3 and 21), kept collections (item 24). **Probed** for this page: the lookup is still coarser than the step, and says a write to one row's quantity reaches a count of the rows.
+
+Three rules keep "the same thing" from going wrong.
+
+- **No cycles.** A derived member reads stored fields and members declared before it. A cycle built another way is refused where the machine is built, naming the members.
+- **Kept is decided for all transitions together.** A kept value is updated by every transition that can change it, or marked to rebuild. Deciding per transition leaves a stale intermediate, which is the failure the post of 2026-12-01 walks through.
+- **A value that may be behind says so in its type.** A derivation marked as allowed to run after the commit that changed it, and a read worked out on the server, have one status type: current, behind with the last value, waiting, or failed. A view cannot reach the value without saying what the other three look like. An ordinary derived member has no status and is simply its value.
+
+## 3. Nothing is copied to keep the past
+
+The maintainer: "You don't actually have to clone everything. You can keep everything because everything's declarative and inspectable."
+
+Three structures give this, and each is built somewhere in the repository.
+
+- **Versions share structure.** A step returns a new model that shares every part it did not write. **Measured**: a one-row step through `Machine.each` is flat from 1,000 rows to 100,000 (22 to 47 µs, W12 item 42).
+- **The journal.** Every commit is one entry in one sequence: for a transition, the content hash of its definition and its input; for an installation, what was installed. A transition is data and a step is pure, so a version is also "an earlier version, then these entries". Answers to work in flight are Messages, so they are in the journal, and a replay starts no work. **Built**: journals with replay, in memory and SQLite, in `packages/successor` and `foldkit-durable`; neither keys an entry by a definition's hash.
+- **Checkpoints.** A version held on purpose. Any other version is rebuilt by replaying from the nearest one.
+
+So one construction covers what are usually five features. The **visible model** is a base and an ordered list of pending intents, folded by the ordinary step with nothing started.
+
+| Feature | Is |
+|---|---|
+| Optimistic update | One pending intent; it leaves the list when the base includes its result. Rejected, it is dropped and the fold runs again. Nothing is undone |
+| Offline | The list, stored. Each intent is sent again under its original id |
+| Branch | A checkpoint and a list of its own. Promoting it submits its intents to the current authority |
+| Time travel | A cursor into the journal |
+| Undo | Dropping a pending intent. Undoing a committed change is a new transition |
+
+**Where "keep everything" stops.** These are limits of the statement, not of the implementation.
+
+- **Memory.** Sharing makes an old version cheap to make. Holding one still pins every row it had. So what is kept is a declared **retention policy** (W12 item 46): how much journal, which checkpoints. Kept derived values and their indexes belong to the newest version; an old version's are rebuilt when it is looked at.
+- **Secrets.** A journal holds the inputs it was given. A field whose Schema marks it secret is redacted before the entry is written.
+- **The world.** State is kept; effects are not. Restoring a version does not un-send an email. Replaying a journal reproduces state and never I/O.
+- **Code.** An entry names its transition by content hash. A replay under code that no longer has that definition refuses that entry by name, or migrates it (W12 item 11).
+- **Another thread.** Sharing structure works inside one JavaScript heap. A worker gets its own copy and is kept in step by being sent the same journal entries. That is the same construction, and it is a copy.
+
+## 4. Work that takes time is a named state
+
+The maintainer: "you can do async and stuff and time slicing by doing a derivation of the model."
+
+The design reads this as two things, and has both. A *derived model* (the last section's base plus pending list) is what work can proceed against without copying. A *derived set of what is running* is this section.
+
+**A request being waited on is a state.** `Paying { orderId }` is a named state of the checkout. The type says what is pending, a reloaded page knows what it was waiting for, and the machine's own diagram lists what can happen next.
+
+**What is running is a derivation.** Each state may declare what runs while the machine is in it: a description, as data, of a request, a timer or a subscription, with its parameters as expressions. The set of all such descriptions for the current model, together with the reads that observed derivations need, is the **demand**. After each commit the runtime compares the demand with what is running, starts what joined and stops what left. That is its whole job. No view starts a request, and a route needs no loader.
+
+**Proposed** (W12 item 47):
+
+```ts
+const Checkout = Machine.make({
+  states: {
+    Idle: {},
+    Paying: { orderId: OrderId },
+    Paid: { receipt: Receipt },
+    Declined: { reason: Schema.String },
+  },
+  start: ({ state }) => state.Idle(),
+  transitions: ({ state, on }) => ({
+    Pay: on(Schema.Struct({ orderId: OrderId })).from(state.Idle).to(state.Paying, ({ input }) => input),
+    Settled: on(Schema.Struct({ orderId: OrderId, receipt: Receipt }))
+      .from(state.Paying)
+      .when(({ state, input }) => Eq.is(state.orderId, input.orderId))
+      .to(state.Paid, ({ input }) => ({ receipt: input.receipt })),
+    Refused: on(Schema.Struct({ orderId: OrderId, reason: Schema.String }))
+      .from(state.Paying)
+      .when(({ state, input }) => Eq.is(state.orderId, input.orderId))
+      .to(state.Declined, ({ input }) => ({ reason: input.reason })),
+  }),
+  runs: ({ state, send }) => [
+    state.Paying.runs(({ orderId }) =>
+      Http.post(chargeUrl, { body: { orderId }, retry: Retry.times(3, Backoff.doubling('200 millis')) })
+        .answers(send.Settled, send.Refused),
+    ),
+  ],
+})
+```
+
+The transitions of this block compile today in another spelling and were run for this page (`Machine.phases` over a tagged union; "The smallest complete example"). `states` on `Machine.make`, `runs`, `Http.post` and `answers` are proposed.
+
+The rules, each with the failure it prevents.
+
+- **Cancelling is leaving the state.** There is no cancel call to forget. Leaving `Paying` removes its member from the demand and the runtime stops it.
+- **A race is settled by admission, not by timing.** Stopping a request does not stop an answer already on its way. The answer is a Message that names the request it answers, and a transition from a state that no longer holds that request is refused. **Probed**: with the checkout waiting on order `o-2`, `Settled` for `o-1` is refused with the guard as the reason, and `Settled` for `o-2` is admitted. Because the model is protected by the guard, *when* the request was stopped cannot be seen in the model. Section 7 leans on this.
+- **Starting again is at least once.** A page reloaded or resumed in `Paying` runs the request again. That is safe only if the request carries an id the other side deduplicates on, so the id is a field of the state, and a state that runs a request with no such field is refused where the machine is built.
+- **What may answer is named by value.** `answers(send.Settled, send.Refused)` lists transitions, not strings. So the Messages a page can still send are known, which the resume analysis needs (W12 item 14).
+- **A request's answers leave the state; a subscription's may stay.** A request is answered once. A socket or a timer answers many times, with transitions that stay in the state. The runtime gives each running member a token and drops events from a retired one, so a subscription that was stopped and started again cannot deliver the old stream's events. This amends the sketch, which required every answer to leave the state.
+- **Stopping the waiting is not stopping the work.** Leaving `Paying` stops the browser's request. Whether the charge happened is the server's knowledge. Work that must finish is the server's work, in the server's root; the client's state only waits on it.
+- **Effects stay at the edge.** The model never holds a promise, a fiber or a closure. A description is run by a handler that an Effect Layer supplies, typed by what it needs and by the Messages it can answer with. Work written as ordinary Effect code is allowed and is opaque: it runs, and nothing reads it (section 5).
+
+**Time slicing.** Three things can be put off, and none of them is a transition: a step is atomic and small.
+
+- A derivation marked as allowed to run later is worked out when the frame has time. Until then its status is *behind*, which a view must handle, so no paint shows it as current. If commits arrive meanwhile it is moved forward by their deltas, not started again.
+- A view over a large collection mounts in pieces by iterating a collection that is marked the same way.
+- An intent marked as able to wait is applied on a branch while the committed model keeps answering input, and the branch is promoted when its derivations are ready or dropped if the user moved on.
+
+## 5. The application is its own syntax tree
+
+The maintainer: "We have all the data defined in JavaScript... We could just literally pass everything, our entire app, to a function and optimize it or we could just render it as is."
+
+That is the design's method. A machine, a derived member, a view and an intent are each a tree of data, built once by ordinary TypeScript that runs when the module loads. There is nothing to parse and no second language.
+
+What each part gives a function that reads it:
+
+| Read from | Gives | State |
+|---|---|---|
+| A transition | What it reads and writes, by place, as must or may; whether it can refuse | Built (`Transition.footprint`) |
+| A transition and a derived member | Whether the write can change the value, and how to update it | Lookup built, coarse; change plans planned |
+| A machine | The diagram of its named states; what can be sent from each | Built for one machine (`Machine.diagram`, `Machine.affordances`) |
+| A guard | The same rule as a disabled control, a server's refusal, a form's constraints and a database check | Built |
+| A transition and an invariant | A proof, or the input that breaks the rule | Built for the supported fragment |
+| A derived member over server rows | SQL | Built for expressions and aggregates |
+| A view | The static markup with numbered places for what changes (the **template**); for each place, its expression and its target (the **binding plan**); for each control, its intent (the **event plan**) | Proposed |
+| An intent | The form it posts with no script | Built on Foldkit; proposed here |
+| The event plan and the transitions | The Messages a page can still send, and the fields they need | Planned (W12 item 14) |
+| The demand | The rows a route needs, with nothing drawn | Proposed |
+| A definition | A content hash: its identity across builds and deploys | Built (per node, W12 item 38) |
+| A state's `runs` | What is in flight, what may answer it, and how to start it again | Proposed |
+
+### Where the likeness to Lisp stops
+
+A Lisp program can quote any of its own code. A JavaScript value cannot: a closure is not data. So the application is its own syntax tree exactly as far as it is built from terms, and no further. Four places hold a function that can be run and not read. The design calls each **opaque**.
+
+- An ordinary TypeScript handler used as a transition (`Transition.opaque`). 8 of the 39 Messages of the `domains-plus` example are such handlers (**measured**, `docs/direction.md`).
+- A region of a view drawn by ordinary code.
+- A handler for work in flight written as ordinary Effect code.
+- A formatting or host function with no operation behind it.
+
+Plain TypeScript that runs once while a definition is being built is not opaque: its result is the data.
+
+An opaque term stops every analysis at its edge. Its reads and writes are whatever its author declares, and what is undeclared is "everything". Four things keep that small.
+
+- **A declared footprint is tested, not trusted.** In development and in tests the runtime runs an opaque transition against a recording proxy and fails if it reads or writes outside its declaration (proposed; W12 item 50). That is evidence from samples, which plan rule 4 keeps apart from proof, and it is more than the promise today.
+- **The report names every opaque term and what it cost**: the Messages that cannot be cut into their own chunk, the fields that must be sent because of it, the derived values that fall back to recomputing.
+- **The vocabulary grows where real pages are opaque.** Formatting numbers and dates is the known case: without an operation for it, every price is an opaque region.
+- **The framework's own composition must never be opaque, and today it is.** `Machine.each` builds each field a row machine writes as an opaque node that runs the child's step (read in `machineEach.ts`, `steppedField`, on 2026-12-05). Since W12 item 42's part (h) it is fast and reports the right writes. SQL, the prover and a printed module still cannot read it, so a row machine's step cannot be emitted. This is a defect to fix, not a boundary to accept: placing is meant to be substitution. Gate G23 holds it, and W12 item 44 carries the fix.
+
+A second place the likeness stops matters for the next section: **a value does not know which module it came from.** A function over the application can read everything about a transition except where its opaque handler lives on disk. Whatever prints modules needs that from the bundler.
+
+## 6. Compiling is a function, and the runner is a service
+
+The maintainer: "We don't have to have a separate compiler like Solid does in Vite because it's almost Lisp-like... We can just pass it to a function, which can compile it down, or provide it as a layer or a service."
+
+The design splits this into two things that the sketch had as one.
+
+**The plan is data.** `Plan.of(app, view)` is a pure function from the application to a **plan**: the template, the binding plan and the event plan; for each transition, its footprint and the change plan for each derived member; the materialisation chosen for each derived member; the Messages reachable from each named state; the demand per route; and a report of what stayed opaque and why. The plan has a content hash, so an unchanged application is never planned twice. Every tool in section 10 reads it.
+
+**Three ways to run a plan**, which differ only in when work is done:
+
+| Way | When | What runs | For | State |
+|---|---|---|---|---|
+| Interpreted | Never compiled | The reference evaluator walks the definitions | The reference; a test; a first run | Built for steps and expressions |
+| Prepared | In the process, at start | Closures made from the plan: a path is a property read, a step is one function | A server; development; a long-lived page | Built for an expression (`Interpreter.prepare`) |
+| Emitted | At build | Modules printed from the plan: one per Message, each importing only what it calls | A production page | Built for a transition's definition (`loadables()` of `@doeixd/metakit/vite`); a step lowered to a plain function is W12 item 13, being built on 2026-12-05 |
+
+Interpretation stays the default, and nothing needs a build to run (plan rule 10). The emitted program is held to the interpreted one on generated sequences of Messages, refusals included (gate G3).
+
+**The runner is an Effect service.** MetaKit already has the shape: `Interpreter` is a service with a default, and Layers swap its backend, add tracing or add an observer (**built**, `@doeixd/metakit/interpreter`). MetaKit UI's runner is the same: the application does not know which way it is run, and a test provides the interpreted runner while a server provides the prepared one (W12 item 48).
+
+**Proposed:**
+
+```ts
+import { Plan, Runner } from '@doeixd/metakit-ui/plan'
+
+const plan = Plan.of(App, view)          // pure; data; hashed
+plan.report                               // what stayed opaque, what fell back, and why
+
+const Reference = Runner.interpreted      // a Layer
+const Fast = Runner.prepared(plan)        // a Layer
+const modules = Plan.emit(plan)           // data: module text by name, with what each imports
+```
+
+**One correction to "a Layer or a service".** A page that finds its runner through Effect's context has loaded Effect to do it. So the Layer is how a server, a test and a development page choose a runner. An emitted page is linked directly to its modules and looks nothing up. The same program, two ways of being wired.
+
+**What the bundler plugin does.** It does not compile. It does three things no function over a value can: it evaluates the application's modules at build time to get the value; it tells `Plan.emit` which module and export each opaque handler came from, so a printed module can import it; and it writes the modules and the map from Message to chunk. `loadables()` already does the first and third for transitions. Two consequences for authors: a module that defines a machine must be safe to evaluate at build (no `window` at the top level), and an opaque handler must be an export.
+
+**The transforms.** Each is a function from a plan to a plan. Each states what it needs, leaves evidence in the report, and is switched off by the agreement test if it changes an answer.
+
+| Transform | Needs | State |
+|---|---|---|
+| Leave out a transition no Message on this page can reach, and the states only it enters | The machine's edges; what each control sends; what may answer work in flight | Planned (item 14); answers proposed (item 47) |
+| Cut code by Message: a chunk holds one transition and the bindings it can change | Footprints; the lookup from writes to readers | Built for transitions; the lookup built |
+| Print a step as a plain function | The transition's term after specialising | Being built (item 13) |
+| Print a binding as one assignment | The binding plan | Proposed |
+| Leave out a derived member's update for a transition that cannot change it | The transition's writes; the operation's laws | Planned (items 3, 21) |
+| Fold a chain of derived members nobody observes into its last one | Derived members as terms that substitute | Proposed (item 43) |
+| Ship a derived member as a constant | That no reachable transition writes what it reads | Planned (item 14) |
+| Move a derived member over server rows into SQL | The SQL lowering | Built |
+| Send only the fields reachable transitions read | Reachability; footprints | Planned (item 14) |
+| Replace a Schema check by plain predicates | The Schema, at build | Built for the checks a step needs (item 41(i)); an input's check is row 37 |
+| Replace Effect's data types and effect runtime on the page | Section 7 | Proposed (item 51) |
+| Write to the model in place where nothing holds an older version | That no branch, pending list, later derivation or tool is live on this page | Proposed; last, and only if measured to matter |
+
+**Against Marko 6 and Solid.** Solid's compiler turns JSX into DOM instructions and finds the reactive graph at run time. Marko 6 goes further: by its own documentation it analyses templates at compile time, ships no script for static content and resumes (markojs.com, read 2026-12-05 by the sketch's author; its source was not read). What both read is syntax: which variables a template declares and which expressions mention them. Neither can read what an assignment *means*, because the right-hand side is JavaScript. Here it is data, which is what the first, fifth, sixth and seventh rows of the table need. Against that, a compiler of syntax can split any closure by where it sits in a file, and this design cannot split a closure at all. More information is also not less code by itself: Marko has years of work on its output and this has a counter measured at 33 kB.
+
+## 7. Bundle size: what "minuscule" can honestly mean
+
+The maintainer: "theoretically minuscule bundle sizes" after a few transforms, and, asked on 2026-12-05: "Theoretically we could compile away the effect itself?"
+
+### What is measured
+
+- A counter whose transition is built in the page: **95,425 bytes** minified, about 28.3 kB of Brotli (`metakitBudgets.test.ts`).
+- The same counter with its definition loaded as data and run by the interpreter, with no module of Effect's Schema: **33,072 bytes** minified (the `load` use; W12 item 41(f)). Nobody has compressed it. At the first figure's ratio it is near 10 kB.
+- Effect's own modules are **71 to 82%** of the bytes of three small uses, including one that only evaluates an expression and holds no Schema (W12 item 41).
+- The first attempt at a resumable page on Foldkit: **54.6 kB** of Brotli before the first press against a bar of 20 kB, and 1.4 to 1.5 s of blocking against 200 ms.
+- No emitted program exists, so nothing below the 33 kB has been measured.
+
+### The floor, and what sets it
+
+With script off, the floor is **zero bytes**: every control posts a form (section 9). With script, an emitted page needs these and nothing else:
+
+1. **A listener and the event plan**: one listener on the root that finds a pressed element's entry and asks for that Message's chunk. The first attempt's whole binder was 4.18 kB.
+2. **Per Message, its chunk**: the step as a plain function, the predicates that check its input, and one assignment per binding it can change. For a counter this is a few hundred bytes of code.
+3. **The state the page carries**: only the fields reachable transitions read.
+4. **Helpers by use**: a keyed table if the page writes a keyed list; the transport if an intent's authority is the server; a runner for the standard effects the page's states declare.
+5. **Whatever an opaque term imports**, whole.
+
+So the floor is set by what can change on the page and what the user does, not by the size of the application or of the framework. Three things raise it: an opaque term reachable before the first press; an input whose Schema check does not lower to predicates; and a helper whose plain form must keep a guarantee (below).
+
+"Minuscule" is therefore a claim with a test: the emitted counter and cart, weighed in Brotli before and for the first press with every module named, against the same two applications written idiomatically in Solid and in Marko 6 (gate G28). If the emitted counter is not smaller than Solid's and the emitted cart is not within reach of Marko's, the principle is true and not yet worth what it costs, and the page says so. The 20 kB bar stays as the bar for "resumes"; it does not make a page small.
+
+### Compiling Effect away
+
+The answer to the maintainer's question is **largely yes, on the emitted page, and in three layers that differ in how sure they are.**
+
+**Layer 1, Schema: done.** A loaded page holds no module of Effect's Schema (**measured**). The checks a step needs are written by the build as plain data. A press's own input is checked by predicates derived from its Schema, or the Message is not answered on the cold path (row 37). The trust this rests on is stated there: the server decoded the state before it rendered it, never trusts what a page sends back, and the page carries the hash of the code it was rendered with.
+
+**Layer 2, data types: yes, with one that is not only a representation.** `Option` and `Result` are shapes. An emitted step returns early or returns a plain tagged record, and needs neither module. The keyed table is different. Row 143 holds a keyed list as Effect's `HashMap` plus a persistent tree, for two guarantees: a keyed write copies nothing, and key equality means what MetaKit's does. A "tiny keyed helper" keeps both only in these cases:
+
+- the key is text or a number, normalised as MetaKit's equality normalises it, so a native `Map` agrees; and
+- either nothing on the page holds an older version (then the table is written in place), or the helper is a small persistent structure of our own, which is a second implementation held to the first by a test.
+
+A value that crosses into ordinary Effect code must be what that code expects. Row 143 already has every reader go through a small protocol the value carries (its length, the row at a key, the rows in order), so a plain table that implements the protocol needs no conversion for MetaKit's own readers. For Effect's own traits (`Equal`, `Hash`) the conversion happens at the boundary, and the boundary is where Effect loads anyway.
+
+**Layer 3, the effect runtime: yes for declared effects, and this is the part to be careful with.**
+
+- *Pure steps and derivations need no runtime.* They are functions.
+- *Declared effects compile to direct code.* Section 4 makes work in flight a description, as data. A description built from a closed set of standard effects can be run by a few hundred lines of plain code: start it, stop it with an `AbortController` when its state is left, deliver its answer as a Message. No fiber and no scheduler.
+- *Ordinary Effect code cannot be compiled away.* An opaque handler (`Effect.gen`) is a closure. Effect then loads in the chunk that runs it, after the first press.
+- *The server, development and tests keep Effect.* There the program runs on Effect as written, with Layers, tracing, typed errors and supervision.
+
+**The statement:** a page of declared state, derived members, views and standard effects ships no module of Effect.
+
+**The vocabulary that must be closed and declared for it** (W12 item 51). On this design most of what an application calls an effect is not written by its author at all: a read and an intent whose authority is the server are the framework's own, fully declared by construction. What is left is small.
+
+| Effect | Declares | Answers |
+|---|---|---|
+| The framework's read | A query with its parameters as expressions | An installation into the server's root |
+| The framework's intent to a server | A Message and a retry id | A disposition and the reads the write reached |
+| `Http` request | Method, URL, headers and body as expressions; a Schema for the response | One of the named transitions, once |
+| `Timer` | After a duration, or every duration | A named transition, once or repeatedly |
+| `Socket` and server-sent events | A URL; a Schema per message | Named transitions that stay in the state |
+| `Storage` | A key and a Schema, in local, session or indexed storage | A named transition with the value |
+| The clock and randomness | Nothing: a time or a random value is an input to a Message, recorded in the journal | |
+
+Each takes the same three **policies**, as data: a timeout, a retry (a count and a backoff of fixed or doubling delays up to a cap), and what leaving the state does (stop it). Jitter is left out or seeded from a recorded input, because an unrecorded random delay cannot be replayed.
+
+**Why the semantics can be made to agree.** The coordinator's concern was that interruption and retry timing must be identical between Effect and the direct code. They need not be, and the reason is section 4's rule: the model is protected by admission, so the moment a request was stopped cannot be observed in the model. What both runners must keep is a contract about the *sequence of commits*, stated as laws and tested with a virtual clock and a scripted transport:
+
+1. A member starts after the commit that added it to the demand, and at most one runs per member.
+2. An answer is delivered as one of the declared transitions, at most once per attempt of a request.
+3. After a member leaves the demand, no answer from it reaches admission (the token), and an answer already delivered is refused or admitted by the guard alone.
+4. A retry happens only after a failure the policy names, at the delays the policy gives on the virtual clock, at most the declared number of times.
+5. A response that fails its Schema is the failure answer, never a value.
+
+The Effect runner and the direct runner are run on the same generated schedules of answers, failures, delays and state exits, and must produce the same journal. That is gate G30.
+
+**What is lost or risked.**
+
+- *Two runners.* Every transform has a reference to agree with; this one has a second implementation of concurrency, which is the kind of code that is wrong at the edges: an abort during a body read, a retry timer firing in the same tick as a state exit, a timer clamped in a background tab. The laws above are what a defect is measured against, and a defect found is first added as a schedule the test fails on.
+- *What Effect gives a page is gone from that page*: spans and log annotations, finalizers, supervision, typed error channels, swapping a service at run time. Declared effects need none of them (a failure is a declared answer; a resource is a member of the demand). A page that wants them runs on the prepared runner and pays for Effect.
+- *The emitted page is not Effect code.* `AGENTS.md` asks a design to be at home in Effect and to say exactly where it parts from it. It parts here and only here: the application is written against Effect's Schema, its handlers are Effects, its services are Layers, and it runs on Effect everywhere but an emitted production page. This is the maintainer's to accept (row 150).
+- *A response still needs checking.* A server's answer is untrusted input. Its Schema lowers to predicates or Schema loads in that chunk.
+- *Nothing here is measured.* The claim "no module of Effect" is checked by naming the modules of the emitted cart's first-press path (G30), not by reasoning.
+
+## 8. Views: capabilities and events
+
+This section adopts [`metakit-ui-views-DESIGN.md`](./metakit-ui-views-DESIGN.md) and amends it in three places. Read that page for the capability table, layout, style, accessibility, how a host plugs in and the survey of other systems (Exact, Expo UI, React Native, Flutter, SwiftUI, Compose, Lynx, Ink, elm-ui). What follows is the part the rest of this design depends on.
+
+A view is data, built once: the function that builds it runs one time, with handles standing for the model's fields. It is a tree of **terms**. A term is made of **capabilities**: typed tokens that say what the part is and can do (lays out children, shows text, can be pressed, takes text, scrolls, shows a picture, takes focus). Each capability brings typed properties, which a view writes as a constant or an expression, and typed **events**, each with a small payload Schema. A view answers an event with an intent, never with a host's event object and never with a closure.
+
+A **host** is whatever draws: the browser's DOM, a string writer on the server, a terminal, a native toolkit, a headless test. A host says which capabilities it provides. The view's type records the capabilities it uses, inferred from its terms with no annotation, so mounting a view on a host that lacks one is a type error that names the capability (**probed** in `.rviews/`). This is Effect's own shape: an Effect records the services it needs, a Layer provides them, and running with one missing does not compile.
+
+Two **vocabularies**, which are sets of builders that make terms, sit over that one model:
+
+- `Ui`, the portable one: `Ui.row`, `Ui.column`, `Ui.text`, `Ui.action`, `Ui.field`, `Ui.each` and a few more, each a fixed bundle of capabilities. A view written only in `Ui` mounts on any host that provides them.
+- `h`, the HTML one: every element, each a term that also requires the capability of being an HTML element. A view that uses it mounts on the DOM and the server and nowhere else.
+
+They mix in one view, `Ui.refine` gives a portable term a better HTML form where the host has one, and `Ui` reaches the DOM through a **lowering**: a pure function from portable terms to HTML terms, which carries each binding through. Both vocabularies are written over a placement, and a machine never names a vocabulary, so one placed cart can have a view on the DOM and another in a terminal at the same time, on the same commits.
+
+Only three node kinds are structure that a host must understand, and each is stated in terms of the model: a term; a branch over a machine's named states or a tagged value (one case per variant, with only the intents that can leave that state in scope); and a list over a keyed collection (one row template, run once).
+
+### Three amendments
+
+**A form is an intent's input, laid out.** The views page has a form report `submit: { fields }` and types `event.fields.title` from the fields found below it. That makes a field's name a string that must match, and asks TypeScript to infer a record from a tree. Proposed instead: `Ui.form(send.AddLine, f => …)` takes the intent, and hands the callback one typed handle per field of the transition's input Schema. `f.qty.field({ label: 'Quantity' })` is a control for that field. Its constraints come from the Schema's checks, its name on the wire is the field's path, and a required field with no control is refused where the view is built. One idea then covers a scripted form, a posted form and an agent's tool call, and it is what `foldkit-form` already does from a Schema.
+
+**Widget state is a view-local root** (section 1). The views page leaves open where a Behavior's state lives without the HTML builder. A roving focus or an open menu is a machine placed for the life of its mount: `Ui.local(Menu, placed => …)`.
+
+**A large list declares its window.** The views page has `Keyed` with `reachEnd`. A list of 100,000 rows must not mount 100,000 row templates, and which rows are visible decides what is fetched, so by the state-model test the window is not only host state. Proposed: a virtualised `Ui.each` reports its visible range as an event at a bounded rate, an intent may store it, and the demand reads it. Not in the first slice.
+
+The word **capability** stays for this meaning, which is the maintainer's. The three other things the repository calls a capability are renamed when next touched (row 149).
+
+## 9. Without script
+
+Every intent whose input is known when the page is written, or is collected by controls the host draws itself, can be sent with no program running in the browser. In HTML that is a `<form method="post">` holding the Message's tag, the row's key and an id that survives a retry, or a link for a navigation. It is the default output of a control, written from the same event plan a scripted page uses. The server decodes the post, runs the same step, and renders the next page. **Built** on Foldkit with three end-to-end tests (`docs/progressive-enhancement.md`).
+
+| In the view | With no script |
+|---|---|
+| A control whose intent's input comes from the model or the row | A form with one button |
+| A navigation | A link printed from the route |
+| `Ui.form` over an intent | The same form; each field's name is its path; the Schema's checks become `required`, `min`, `max`, `pattern`, and the server checks again |
+| An intent whose guard is false | The control written disabled |
+| A filter, a sort, a page number held in the route | A GET form or links |
+
+**Where the model lives between two requests** is the one declaration a scripted page does not need. With script the browser holds the model. Without it each root says where it lives: in the URL; on the server (rows, a session); in the page, posted back in a signed hidden field and decoded and authorised again on arrival; or in script only, in which case it starts again on each page and the build lists the intents that read it. A root that says nothing is script only, so nothing private reaches a hidden field by default.
+
+**Where it stops.** An intent whose input only a running program can supply has no form: a drag position, a value on every keystroke, anything from a timer or a socket. Live data does not arrive. An optimistic update has nothing to predict with. A view-local root does not exist, so a menu opens only if the lowering knows an element that opens by itself (`<details>`). Focus after a post is where the browser puts it. The build lists every intent with no form, and the view gives each a fallback or marks it script only.
+
+**Probed** for this page, and a gap: a machine has no Schema for its own Messages. A step decodes a Message's input, and nothing decodes a request body into "one of this machine's Messages" without a cast. The server step needs that, and so do a journal entry and an agent's call (W12 item 52).
+
+## 10. Devtools
+
+Other tools show what happened. These can say why, and what can and cannot happen, because every answer below is a function of the definitions, the plan and the journal. None needs code written per application.
+
+| The tool | Works because | Exists today |
+|---|---|---|
+| **Time travel**: step backward and forward, without copies | The journal and checkpoints; a version is a replay | Journals with replay (`packages/successor`, memory and SQLite; `foldkit-durable`). Not keyed by definition hash; no cursor UI |
+| **What a transition touches**: its reads and writes by place, before it runs | Footprints | `Transition.footprint`, `Graph.footprints` |
+| **Why a control is disabled**: the conjunct of its guard that is false, with the values it read | A guard is an expression; subterms can be evaluated and printed | The verdict is built (`Machine.affordances`, `Machine.intent`); the condition prints (`Machine.diagram` labels an edge `Settled when (state.step.orderId == input.orderId)`). The explanation by subterm is not built (W12 items 10 and 50). **Probed**: a refusal's reason today is the text "transition guard evaluated to false" |
+| **Why a Message was refused**: bad input, a guard that is false, a guard that could not be evaluated, a write that cannot be made, an unknown Message | A refusal is a typed value | `Refused.why` distinguishes them |
+| **Which derived values recomputed, and why**: per commit, each value as unaffected, preserved, delta or recompute, with the evidence | The change plan | `Graph.analyze(...).affectedBy` lists what a transition can reach. Remote has `foldkit-remote/why` for its own reads. Change plans are planned |
+| **Live diagrams**: the tree of machines with the current state of each lit; the graph from fields to derived members to bindings | The machine's edges; the lookup | `Machine.diagram` (Mermaid text), `Machine.reachability`, `Machine.phaseTable`, for one machine. Not through a placement |
+| **The prover's verdicts in the editor**: a rule proved, or the input that breaks it, on the transition's line | Definitions are indexed by content hash | `Prove.machine`; `@doeixd/metakit/tooling`'s semantic index as an Effect service. No editor integration (W9) |
+| **An agent driving the application**: the same tree a screen reader hears (role, name, state, intent, availability), and "press" is sending the term's intent | The headless host | Transitions as an agent's tools with the guard as availability (`foldkit-agent/metakit`). The semantic tree is proposed |
+| **Replaying a production journal**: on a developer's machine, with no effects started, refused by name where the code differs | Entries name definitions by hash; answers are Messages; secrets were redacted when written | Journals; not the hash or the redaction |
+| **A diff of two builds by meaning**: which definitions changed, which only moved or were renamed, and what each change reaches | Content hashes | `Tooling.manifest` and `semanticDiff` (W4 C5); a hash per node (item 38) |
+| **What this page will ship, and why**: per Message, its chunk; per opaque term, its cost | The plan's report | The module list per use is built for MetaKit's own budgets; the report is proposed |
+
+Three things here have no counterpart in a framework whose updates are functions: answering *before anything runs* (this transition can never change that value; this state is unreachable); answering *with a reason that is a term* (this conjunct, these values); and replaying *someone else's* session exactly, because a journal entry is a definition's hash and an input, not a closure.
+
+The data comes from one place (W12 item 50): the runner emits a versioned stream of events (a commit with its delta, a refusal with its explanation, a plan's decision, a change in the demand), through a service, as `Interpreter.withObserver` does today for evaluation. The tools are a separate entry of the package, so a production chunk holds none of it. A tool sees a redacted field as redacted.
+
+**Probed**, and a defect for the tools: with the checkout `Idle`, `Machine.affordances` answers *pending* for `Settled` where *disabled* is true. Its guard is "the state is `Paying` and the ids match", the input is not known yet, and the reader does not conclude from the state alone. A tool would show "undecided" for something that cannot happen.
+
+## 11. Against Solid, and against Effect UI
+
+### Solid
+
+Solid already routes a write to the text node that reads it, so fine-grained drawing wins nothing against it. The claim rests on work Solid does at run time and this design does before, and it is at risk from work this design does and Solid does not.
+
+| | Solid | Here |
+|---|---|---|
+| Finding what reads what | By running each binding; a tracked computation per binding per row | A lookup built once per row template |
+| A derived value a write provably leaves equal | Runs the memo and compares | Does not run (a *preserved* plan) |
+| A fold over many rows when one changes | Reads them all, unless the author keeps the total by hand | Takes a delta |
+| One state write | A signal set | An interpreted step: 22 to 47 µs through `Machine.each` (**measured**) until a step is emitted as a plain function |
+| Per change | Little | A new version, a delta, a lookup per changed path |
+
+So the expectation, none of it measured: ahead where a fold or a kept collection is the cost, and on a transfer with a displayed total; level on selecting, swapping and removing a row; behind on creating and replacing rows and on updating every tenth row until steps and bindings are emitted. The claim is made only with the emitted program, per fixture won, on the rows of js-framework-benchmark as well as on the fixtures the design is built for (gates G12 and G19). The project's own measurements of 2026-11-10 put most of a slow frame in derivation and under half in drawing (`#433`), which is why the grain has to reach derived values, and why that part being unbuilt is the whole risk.
+
+### Effect UI
+
+**Effect UI's repository was archived on 2026-12-01.** Checked for this page on 2026-12-05 through GitHub's API: `Effect-TS/ui` reports `archived: true`, last pushed 2026-12-01, and its last commit is `9a74c82` of 2026-11-30. `docs/direction.md` describes it as under heavy development, which was true on 2026-11-28. Two things follow. The baseline is fixed: measure against `9a74c82` and record it (row 152). And "more correct than Effect UI" is now a comparison with a design that has stopped, so it stays as a checklist of what this design rules out, and the comparisons that will be read are with Solid and Marko 6.
+
+What this design rules out that Effect UI permits, by class:
+
+| Class of bug | Effect UI | Here | Rests on |
+|---|---|---|---|
+| A state that should not exist | A Model is any struct; an update is trusted | No spelling for it | Named states; built for one machine, lost on placement today |
+| A handler acting on what was drawn, not what is true | A handler closes over its render's values | An intent's input is evaluated against the model when the event arrives | A view is built once |
+| A late answer changing a state that moved on | Not addressed | Refused by the guard | **Probed** today |
+| A stale list of what a write invalidates | Named by hand | Computed from the footprint | Built |
+| A prediction that differs from the real change | A patch function written beside the command | One transition is both | Proposed |
+| A control enabled for something the server refuses | Two pieces of code | One guard | Built for the guard |
+| A paint showing two versions | One component redraws at a time | One paint shows one commit; a value that is behind says so | Proposed |
+| A broken rule no test hit | Tests | A proof or a counterexample | Built for the supported fragment |
+| A press before the script loads being lost | "Clicks and submits aren't kept" | The form posts | Built on Foldkit |
+| A part written for another host | Fails when it mounts | A type error at the mount | Probed |
+
+Not covered by any of this: what an opaque transition does, and what an opaque handler does inside its Effect.
+
+## 12. Blocks
+
+The maintainer: "I don't care about blocks? But they may or may not be needed?"
+
+**They are not needed, and the design has none** (row 147). Issue `#612` named a Block as the unit an author writes. Its own comments of 2026-11-28 ask for the Block to be derived from smaller things, and once a machine declares its states, its derived members, the facts it needs and the records it emits, the machine's type is the whole contract of a reusable piece. A widget in a library is a module that exports a machine and one or more view functions over its placement. One machine has several views or none, a view takes pieces of several machines, and nothing is registered. A `Block` type that wraps a machine was written once (`packages/successor/src/block.ts`) and adds a name.
+
+One thing that is called a Block does need to exist, and is a different thing: `packages/composition`'s Block is a kind of content an editor may put on a page, with a name stored in a document, a props Schema and words for the person choosing it. A stored name is the point of it. It stays, as a catalog entry. On this design it is a name, a props Schema, an optional machine placed over the document's nodes, and a view per vocabulary.
+
+## The smallest complete example
+
+### What compiles today
+
+The machine half exists. This was type-checked and run for this page, with no cast and no annotation (`packages/metakit/.rdesign/`, where `doc.ts` holds the two blocks as printed; a deliberate error in each file shows it was checked).
+
+*compiles today*
+
+```ts
+import { Schema } from 'effect'
+import { Num, Path, Transition } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
+import * as Machine from '@doeixd/metakit/machine'
+
+const State = Schema.Struct({ count: Schema.Int })
+
+const Increment = Transition.make({
+  state: State,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+})
+
+const Counter = Machine.make({ state: State, start: { count: 0 }, transitions: { Increment } })
+
+const state = Path.from(State)
+const label = state.count
+const doubled = Num.mul(state.count, 2)
+
+const reached = Graph.analyze(Counter, { label, doubled }).affectedBy.Increment
+const stepped = Machine.stepObserved(Counter.transitions.Increment, { count: 0 }, {})
+```
+
+`reached` is `["label","doubled"]`: before anything runs, the program says which shown values a press can change. `stepped` holds the next state `{ count: 1 }` and the one write it made, `[{ kind: 'path', path: ['count'] }]`.
+
+The cart, with a row machine over a keyed list and a checkout whose named states hold the request in flight:
+
+*compiles today*
+
+```ts
+import { Schema } from 'effect'
+import { Arr, Eq, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Machine from '@doeixd/metakit/machine'
+
+const Line = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  price: Schema.Int,
+  qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })),
+  stock: Schema.Int,
+})
+const Add = Transition.make({
+  state: Line,
+  input: Schema.Struct({}),
+  when: ({ state }) => Ord.lt(state.qty, state.stock),
+  apply: ({ state }) => [Transition.set(state.qty, Num.add(state.qty, 1))],
+})
+const LineMachine = Machine.make({ state: Line, transitions: { Add } })
+
+const Checkout = Schema.Struct({
+  step: Schema.Union([
+    Schema.TaggedStruct('Idle', {}),
+    Schema.TaggedStruct('Paying', { orderId: Schema.String }),
+    Schema.TaggedStruct('Paid', { receipt: Schema.String }),
+  ]),
+})
+const { phase, from } = Machine.phases(Checkout, state => state.step)
+const Pay = from(phase.Idle)
+  .input(Schema.Struct({ orderId: Schema.String }))
+  .to(phase.Paying, ({ input }) => ({ with: { orderId: input.orderId } }))
+const Settled = from(phase.Paying)
+  .input(Schema.Struct({ orderId: Schema.String, receipt: Schema.String }))
+  .choose(({ input, variant }) => [
+    { when: Eq.is(variant.orderId, input.orderId), to: phase.Paid, with: { receipt: input.receipt } },
+  ])
+const CheckoutMachine = Machine.make({
+  state: Checkout,
+  start: { step: { _tag: 'Idle' } },
+  transitions: { Pay, Settled },
+})
+
+const Lines = Arr.keyed(Line, each => each.id)
+const Cart = Schema.Struct({ lines: Lines, checkout: Checkout })
+const cart = Path.from(Cart)
+
+const CartMachine = Machine.make({
+  state: Cart,
+  start: { lines: Keyed.empty(Lines), checkout: { step: { _tag: 'Idle' } } },
+  transitions: {
+    ...Machine.each(cart.lines, LineMachine).transitions,
+    ...Machine.lift(cart.checkout, CheckoutMachine).transitions,
+  },
+})
+
+const total = Arr.sum(cart.lines, line => Num.mul(line.price, line.qty))
+```
+
+What running it showed, with two rows, `a` below its stock and `b` at it:
+
+- `Add` for `a` reports one write: `{ kind: 'keyed-field', path: ['lines'], key: { field: 'id', value: 'a' }, field: 'qty' }`. No other row is read.
+- `Add` for `b` is refused, with the guard as the reason. `Add` with no key is a type error.
+- `Pay` with order `o-1` leaves the checkout in `{ _tag: 'Paying', orderId: 'o-1' }`.
+- With the checkout waiting on `o-2`, `Settled` for `o-1` is refused and `Settled` for `o-2` gives `{ _tag: 'Paid', receipt: 'r-2' }`.
+- `Machine.affordances` says that from `Idle`, `Pay` can be sent and `Cancel` cannot; from `Paying`, the reverse.
+- `Machine.diagram` of the checkout prints its states and edges, with each condition as text.
+
+(The file run for this page also has `Declined`, `Refused`, `Cancel` and `Remove`; they are cut here for length.)
+
+### As it should read
+
+*proposed*
+
+```ts
+import { Schema } from 'effect'
+import { Machine, Num, set } from '@doeixd/metakit'
+import { Ui } from '@doeixd/metakit-ui'
+import { Dom } from '@doeixd/metakit-ui/dom'
+
+const Counter = Machine.make({
+  state: Schema.Struct({ count: Schema.Int }),
+  start: { count: 0 },
+  transitions: ({ state }) => ({
+    Increment: { apply: [set(state.count, Num.add(state.count, 1))] },
+  }),
+})
+
+const { state, send } = Machine.place(Counter)
+
+const view = Ui.row({}, Ui.text(state.count), Ui.action({ label: 'Add one', onPress: send.Increment() }))
+
+Dom.mount(Counter, view, document.body)
+```
+
+What happens: the page shows `0` and a button. A press writes `count`, and one text node changes. No view function runs, because the code above ran once. The same `view` mounts in a terminal. With script off, the button is a form, and the server answers the post with the next page.
+
+The cart, with a keyed list, a read from the server and a form:
+
+*proposed*
+
+```ts
+const Line = Machine.make({
+  state: LineState,
+  derive: ({ state }) => ({ total: Num.mul(state.price, state.qty) }),
+  transitions: ({ state }) => ({
+    Add: { when: Ord.lt(state.qty, state.stock), apply: [set(state.qty, Num.add(state.qty, 1))] },
+  }),
+})
+
+const Cart = Machine.make({
+  states: {
+    Empty: {},
+    Open: {
+      lines: Machine.each(Arr.keyed(LineState, each => each.id), Line),
+      checkout: Checkout, // section 4; exists only while the cart is open
+      category: Category,
+    },
+  },
+  start: ({ state }) => state.Empty(),
+  derive: ({ state }) => ({
+    total: Arr.sum(state.Open.lines, line => line.total),
+    suggestions: Products.where({ category: state.Open.category }), // worked out on the server
+  }),
+  transitions: ({ state, on }) => ({
+    AddLine: on(NewLine).from(state.Empty, state.Open).to(state.Open, /* … */),
+    Remove: on(Schema.Struct({ id: LineId })).from(state.Open).choose(/* Open, or Empty when it was the last */),
+  }),
+})
+
+const LineView = ({ state, send }: Machine.Placed<typeof Line>) =>
+  Ui.row({},
+    Ui.text(state.name),
+    Ui.text(state.qty),
+    Ui.action({ label: 'Add one', onPress: send.Add() }), // disabled when Add's guard is false
+    Ui.text(Num.format(state.total, currency)),
+  )
+
+const cart = Machine.place(Cart)
+
+const view = Ui.match(cart.state, {
+  Empty: () => Ui.text('Your cart is empty'),
+  Open: open =>
+    Ui.column({},
+      Ui.each(open.state.lines, row =>
+        Ui.row({},
+          LineView(row),
+          Ui.action({ label: 'Remove', onPress: open.send.Remove({ id: row.state.id }) }),
+        ),
+      ),
+      Ui.text(Num.format(open.state.total, currency)),
+      Ui.match(open.state.suggestions, {
+        Waiting: () => Ui.text('Loading suggestions'),
+        Failed: () => Ui.text('Suggestions are unavailable'),
+        Current: rows => Ui.each(rows, product => Ui.text(product.name)),
+        Behind: rows => Ui.each(rows, product => Ui.text(product.name)),
+      }),
+      Ui.form(open.send.AddLine, f =>
+        Ui.row({}, f.name.field({ label: 'Product' }), f.qty.field({ label: 'Quantity' }), f.submit({ label: 'Add' })),
+      ),
+    ),
+})
+```
+
+What each new part is for:
+
+- `derive` adds members read like fields. `line.total` is used per row and inside the cart's sum, from one definition.
+- `states` makes the cart `Empty` or `Open`. The lines, the checkout and the suggestions exist only in `Open`, and the `Open` case of the view is handed a placement narrowed to it, so a `Remove` button cannot be written in the `Empty` case.
+- `Products.where(…)` is a derived member worked out on the server. Its parameter is an expression, so the rows this screen needs are known from the model with nothing drawn. Its value has the status type, so the view says what waiting and failed look like.
+- `Ui.each` runs its function once, with `row` standing for the placement of `Line` at any row. A press on one row among 1,000 changes that row's quantity text, its line total and the cart's total, and reads no other row.
+- `Ui.form(open.send.AddLine, …)` lays out the intent's input. The same form posts with no script.
+
+None of the second pair compiles. What MetaKit must gain for it is the next list.
+
+## What it depends on, and what it breaks
+
+**MetaKit must gain** (W12; each is an item with a done-when):
+
+| Item | What |
+|---|---|
+| 43 | Derived members: declared on a machine, read through its handle, not writable, with an address the tools and the plan can name |
+| 44 | Named states declared by the machine, a state holding child machines, and a placement that keeps the child's states and edges |
+| 45 | The parent and child protocol: declared reads and emitted records through the placement; one writer per part of the model; several machines' transitions as one commit |
+| 46 | History: a journal of transitions by content hash, checkpoints, retention and redaction; the visible model as a base and pending intents |
+| 47 | Work in flight as a named state: what a state runs, what may answer it, and one status type for a value that may be behind |
+| 48 | The plan as data and the runner as a service, with the test that holds the three ways equal |
+| 49 | What a view language needs from MetaKit: an event's fields as an environment, a capability's identity by content hash, formatting operations |
+| 50 | Devtools data: an explanation of a guard by subterm, an opaque term's declaration tested by observation, the inspection events |
+| 51 | Standard effects as data, and the contract two runners keep |
+| 52 | A machine's Messages as a Schema, and an installation as the second way in |
+
+Already in the plan and on the path: item 2 (footprints, built), 3 and 21 (change plans), 13 (a step as a plain function, in progress), 14 (what can still happen), 20, 24 (kept collections), 39 (placement handles and the intent value), 42 (keyed lists, built).
+
+**It breaks:**
+
+- `packages/successor`'s `Block`, `Surface` and `dom` modules are replaced (about 360 private lines). Its event-sourced machine and journals stay and gain the hash.
+- `Machine.phases` as a separate constructor gives way to `states` on `Machine.make`, which amends rows 12 and 105 (row 145). `Machine.compose` and `Machine.attach` go: a machine with parts is one constructor.
+- A parent's transition that writes a field of a placed child stops compiling (row 145).
+- A transition that emits a command and is answered by any Message becomes a state that runs it (row 146). Every asynchronous flow in the examples is written again.
+- `foldkit-surface`'s function-shaped `Projection` and `ModelRef` become an expression and an installation, in stage 3.
+- `packages/mixins`'s capability tokens gain properties, events and laws and lose the global registry and the raw string; every Behavior stops returning HTML attributes. Stage 3, and the largest migration in it: about 71,000 lines of package code that draw views (the views page counts them).
+- Nothing published depends on any of this.
+
+**It rests on, unbuilt:** change plans and kept collections (the speed claim); the emitted program (the size claim and the claim about Solid); the reachable set and the slice (resume); every view constructor (the claim that views infer with no annotation).
+
+## Where this revises the maintainer's vision
+
+Seven places. Each says what was said, what the design does instead, and why.
+
+1. **"One central model" becomes one model with roots, and one more kind of root.** A model with one authority gives a server's answer and a user's edit the same standing, so each part has an owner and an authority's decision enters without a guard (an installation). And state that belongs to a piece of the screen (an open menu) gets a view-local root: typed and inspectable like the rest, living as long as its mount, outside the application's commit sequence. Without it either every tooltip adds a field to the application's root Schema, or widget state falls back to being untyped host state. The cost: "everything is in one value" is true of what is replayed, stored or sent, and not of everything a tool can see.
+
+2. **"A derivation is itself part of the store… the same thing" is true for reading and false for writing, truth and currency.** A derived member cannot be written, is never the authority, and may be behind if it says so. Treating it as fully the same would need a rule for which stored fields a write to a total changes, and there is rarely one answer.
+
+3. **"You can keep everything" keeps state, cheaply, and not memory, secrets, effects or another thread.** Retention is a declared policy; a secret is redacted before it is journaled; a replay never repeats I/O; a worker is a copy kept in step by the journal.
+
+4. **"Async… by doing a derivation of the model" needs admission as well as derivation.** Deriving what should be running cancels work by leaving a state. It does not stop an answer already sent, so every answer is a Message checked by a guard against the request it names, and restarted work is at least once with an id. Time slicing applies to derivations, mounting and non-urgent intents, never to a step.
+
+5. **"We could just literally pass everything, our entire app, to a function" holds for what is data.** A closure is not, and a value does not know its module. So opaque terms are shipped whole and reported, a declared footprint is tested in development, and the bundler supplies provenance and writes files. "No separate compiler" is right about there being no second language and no parser. It is not "no build step" for a small page: only a build can leave code out.
+
+6. **"A function, a Layer or a service" is two things.** The plan is a function and its result is data. The runner is a service, chosen by a Layer on a server, in a test and in development. An emitted page is linked directly, because finding a runner through Effect's context loads Effect.
+
+7. **"Theoretically minuscule" and "compile away the effect" are both yes with a named floor.** The floor is a listener, a chunk per Message and the helpers a page uses, and it is zero with script off. Effect leaves the emitted page when every reachable effect is one of a closed, declared set; ordinary Effect code keeps Effect in its chunk. The emitted page is then not Effect code, which is a departure from "at home in Effect" that the maintainer should accept knowingly. None of it is measured, and Marko 6 already does much of the size work from syntax.
+
+Two things the maintainer said that the design takes exactly as said: a tree of typestate machines as the model's type, and views from capabilities and events with an HTML builder beside the portable one.
+
+## The gates
+
+The slice is the cart, in three cuts (W7 step 2). The sketch's gates G1 to G28 stand; this is the list with what each proves, and three added.
+
+| Gates | Prove | Kind |
+|---|---|---|
+| G1 count, G2 preserved, G4 flat step, G16 same however cut | A press costs what it changed, however the application is divided into machines | Block |
+| G3 reference, G5 opaque fallback | Every plan, and every way of running one, gives the reference's answers | Block |
+| G6, G7 resume bars, G8 resume law, G10 same on resume | A page continues from the fields reachable transitions read | Block |
+| G9 no script, G22 state without script | Every intent completes with script disabled | Block |
+| G11 authoring, G18 no cast | The counter and cart read as above | Block |
+| G17 demand | A route's reads are known with nothing drawn | Block |
+| G20 the tree holds, G23 nothing opaque from composing | A placed machine keeps its states; a parent's write does not compile | Block |
+| G21 two vocabularies | One view, HTML and a terminal text plan, the same Messages | Block |
+| G24 derived is stored, G26 later not torn | A reader cannot tell stored from derived; a value that is behind is never shown as current | Block |
+| G25 work is a state | Leaving stops the work; a late answer is refused; a reloaded page runs it again under the same id | Block |
+| G12 times, G13 small page, G14 replay, G15 costs, G19 the public benchmark, G27 nothing copied | Wall-clock time and memory against Solid, Effect UI at `9a74c82`, a hand-written update, Marko 6 | Recorded; gate the words "faster than" |
+| G28 small by a function | Brotli bytes of the counter and cart three ways, against Solid and Marko 6 | Agreement blocks; size recorded, and gates the word "minuscule" |
+| **G29 the tools need no code** (new) | On the cart, each row of section 10's table that is marked for the slice is answered from the plan and the journal alone: why `Add` is disabled on row `b` names the conjunct and the two values | Block |
+| **G30 no Effect on the page** (new) | The modules of the emitted cart's path to its first press name no module of `effect`; the Effect runner and the direct runner produce the same journal on generated schedules under a virtual clock | Agreement blocks; the module list is recorded |
+| **G31 a view-local root** (new) | A menu's machine placed by a view has named states, appears in the tools, adds no field to the application's Schema and no entry to its journal, and is gone when unmounted | Block |
+
+## What is proven today, and what is claimed
+
+**Proven by code in the repository:** a transition and an expression as data, read by an evaluator, SQL and a prover; a step that reports what it wrote; a keyed write that reads one row, flat to 100,000 rows; a machine placed under a field and over a keyed list; named states with fields for one machine, with a diagram; footprints; the lookup from a write to its readers; sums and counts by delta; a definition loaded by hash with no Schema at 33 kB; journals with replay; a form posted to the same `update` on Foldkit; capability tokens checked when a behavior attaches.
+
+**Proven for this page by running it:** the cart with a checkout whose state holds the request, with no cast; a late answer refused by the guard; the checkout's diagram; what can be sent from each state.
+
+**Claimed, with nothing run:** every view constructor and that views infer; change plans, and so the speed claim; the emitted program, and so the size claim and anything about Solid; resume at its bars; a state holding a child; derived members; `runs`; the direct effect runner; view-local roots; every tool in section 10 beyond the pieces listed as existing.
+
+**Against it, measured:** drawing was under half of a slow frame on the project's own page; the first resume attempt missed both bars by a wide margin; upstream's nearest earlier attempt reported its optimised rendering slower and its editor slow on large compositions; Effect is most of a small page today.
+
+## What was read, run and not
+
+**Read whole for this page:** `docs/direction.md`; the sketch and its review; the views design; the plan's map; `W7.md`; `W12.md` and items 5, 6, 13, 14 and 39; the decisions index and rows 14, 35, 36, 37, 39, 85 and 143; `AGENTS.md`; `docs/agents/traps-tooling-git.md`; issues `#643` and `#644`; of `#612`, the body's §6 and §10 and the comments of 2026-11-28 on unified TEA (whole), typestate (§4, §8 to §11), whole-application compilation (§7, §8), semantic invalidation (§8 to §10) and the note on disposable execution state. **Read in part:** `docs/agents/writing-docs.md` (the document types); the rest of `#612` by its headings; the four posts by their headings and through the review's map of what each promises; `machineRun.ts`, `machineMake.ts`, `machinePhases.ts`, `can.ts`, `footprint.ts`, `interpreterBackend.ts`, `interpreterLoad.ts`, `vite.ts`, `tooling.ts` and `packages/successor` by their headers and signatures. **Not read:** `packages/ssr`, `packages/sync` and `packages/remote/src/maintained/` beyond file lists and headers; Effect UI's, Solid's and Marko's source; items 2, 41 and 42 beyond their status and the figures quoted.
+
+**Ran:** `packages/metakit/.rdesign/` at `4847bf3e7` with other sessions' uncommitted changes in the tree: type-checked with `tsc`, with two `@ts-expect-error` lines as the proof the files were checked; bundled with esbuild and run with `node`. GitHub's API for the state of `Effect-TS/ui`.
+
+**Not done:** no proposed block was compiled. Nothing was measured for this page. The cold-reader check that `writing-docs.md` asks for was not run; it is in W7 step 1's done-when.
