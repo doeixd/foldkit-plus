@@ -1,6 +1,6 @@
 /**
  * The facts an artifact or a bundle carries, checked against the receiver
- * (rule 4: a fact the sender wrote is a claim until the receiver checks it):
+ * (a fact the sender wrote is a claim until the receiver checks it):
  * each path's `read` against the interface of the Schema the receiver reads
  * there, and each foreign call's `calls` against what the receiver's
  * registered operation of that name means.

@@ -231,7 +231,7 @@ const decodeAgainstRoot = <Env, A>(
       return Effect.succeed(coreOps[id])
     }
 
-    // Rule 4: a carried fact the receiver does not share refuses the artifact, after every
+    // A carried fact the receiver does not share refuses the artifact, after every
     // check of its shape, so an artifact the encoder could not have written is refused for that.
     const refusedClaims: Array<ArtifactClaimError> = []
     const claimLater = <A>(error: ArtifactClaimError, standIn: A) =>
@@ -240,7 +240,8 @@ const decodeAgainstRoot = <Env, A>(
         return standIn
       })
 
-    // A closed entry is one node wherever it sits; an open one is one per set of folds it reads.
+    // An entry is one node per set of Match cases around it (a case may narrow a read inside it)
+    // and, where it is open, per set of folds it reads.
     const free = freeDistances(nodes)
     const binderIds = new Map<Node.Binder, number>()
     const memo = new Map<string, Node.Node>()
