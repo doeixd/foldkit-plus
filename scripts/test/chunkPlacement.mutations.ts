@@ -29,6 +29,17 @@ export default [
     tests,
   },
   {
+    name: 'the member-read case is built from the pages that destructure',
+    edits: [
+      {
+        file: './chunkPlacement.test.ts',
+        find: "loadedAtStart('namespaceStart.ts')",
+        replace: "loadedAtStart('destructuredStart.ts')",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'what the start page loads is read as what it does not',
     edits: [
       {
