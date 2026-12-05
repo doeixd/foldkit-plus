@@ -236,13 +236,9 @@ export const phaseTable = <State, Transitions extends Readonly<Record<string, un
     for (const arm of graph.arms) {
       const to = Option.match(arm.edges, {
         onNone: () => (may(arm.when, ref) ? [ref] : []),
-        // Outside its `from` an edge's guard is false or refuses, which the judge cannot always tell.
+        // An edge's guard tests its phase first, so the judge finds it false outside its `from`.
         onSome: edges => [
-          ...new Set(
-            edges
-              .filter(edge => edge.from.includes(ref) && may(edge.when.node, ref))
-              .map(edge => edge.to),
-          ),
+          ...new Set(edges.filter(edge => may(edge.when.node, ref)).map(edge => edge.to)),
         ],
       })
       if (to.length === 0) refused.push(arm.tag)

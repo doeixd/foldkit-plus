@@ -37,7 +37,7 @@ export default [
   edit(
     'without an otherwise the guard ignores the conditions',
     phases,
-    'conditions.length < outcomes.length ? fromGuard : allOf([fromGuard, anyOf(conditions)])',
+    'conditions.length < outcomes.length ? fromGuard : within([anyOf(conditions)])',
     'fromGuard',
   ),
   edit(
@@ -135,12 +135,6 @@ export default [
     graph,
     '.some(to => to !== ref)',
     '.some(() => true)',
-  ),
-  edit(
-    'the table lists an edge outside its from',
-    graph,
-    'edge.from.includes(ref) && may(edge.when.node, ref)',
-    'may(edge.when.node, ref)',
   ),
   edit(
     'the table takes every guard as possible',

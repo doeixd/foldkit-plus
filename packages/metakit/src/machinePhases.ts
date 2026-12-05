@@ -3,7 +3,8 @@
  * literal of a field of the state, or one variant of a tagged union there
  * (`Schema.TaggedStruct`s, each carrying its own fields). A transition built
  * with `from` names the phases it leaves and the phase it enters, and lowers
- * to a guard on the field (its tag) and a write of it: the literal, or the
+ * to a guard on the field (its tag), which decides before any condition is
+ * asked, and a write of it: the literal, or the
  * variant entered written whole (`Transition.replace`). Every reader of
  * transitions (evaluation, the prover, SQL, footprints) reads the result
  * unchanged; the edges it records are what `Machine.diagram`,
@@ -198,22 +199,24 @@ export const phases = <S extends Schema.Top, P extends PhaseField>(
     const fromGuard = anyOf(
       leaving.map(ref => Node.Call({ op: isOp, args: [phaseRead, Node.Lit({ value: ref.name })] })),
     )
+    // The phase decides first: a condition is asked only in a phase it is written for, so one
+    // that would refuse elsewhere (a field of another variant, a NUL, a zero divisor) is never
+    // evaluated there, and a state known to be in another phase is refused whatever else is unknown.
+    const within = (asked: ReadonlyArray<Node.Node>): Node.Node =>
+      asked.length === 0
+        ? fromGuard
+        : Node.If({ cond: fromGuard, then: allOf(asked), otherwise: Node.Lit({ value: false }) })
     const conditions = outcomes.flatMap(outcome => Option.toArray(outcome.condition))
     const edges = outcomes.map((outcome, index) => ({
       from: leaving,
       to: outcome.to,
       when: wrap<Env, boolean | null>(
-        allOf([
-          fromGuard,
-          ...conditions.slice(0, index).map(negate),
-          ...Option.toArray(outcome.condition),
-        ]),
+        within([...conditions.slice(0, index).map(negate), ...Option.toArray(outcome.condition)]),
       ),
       taken: outcome.taken,
     }))
     // Disjoint by order: the last outcome is taken wherever the guard holds and no earlier one is.
-    const guard =
-      conditions.length < outcomes.length ? fromGuard : allOf([fromGuard, anyOf(conditions)])
+    const guard = conditions.length < outcomes.length ? fromGuard : within([anyOf(conditions)])
     const perOutcome = outcomes.map(outcome => {
       for (const write of outcome.writes) {
         if (Path.meets(write.target, path)) {
