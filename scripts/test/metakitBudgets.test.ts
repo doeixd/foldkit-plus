@@ -1045,16 +1045,12 @@ const Reset = Transition.make({
 const counter = Machine.make({ state: State, transitions: { Add, Sub, Reset } })
 console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     modules: [
-      'absence',
       'absenceShape',
       'absent',
       'checkOf',
       'flatChecks',
       'intCheck',
       'machineMake',
-      'machineMakeStates',
-      'machinePhaseTypes',
-      'machinePhases',
       'machineStart',
       'machineTypes',
       'nodeKey',
@@ -1063,16 +1059,13 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'nodeText',
       'nodeTree',
       'ops/arith',
-      'ops/bool',
       'ops/core',
-      'ops/eq',
       'ops/eval',
       'ops/foreignCall',
       'ops/format',
       'ops/nonFinite',
       'ops/num',
       'ops/optOps',
-      'ops/rec',
       'path',
       'pathRoot',
       'pathSchema',
@@ -1085,25 +1078,19 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'transitionLift',
       'transitionMake',
       'transitionRecorded',
-      'transitionReplace',
       'transitionRun',
       'transitionShape',
       'transitionStep',
-      'unionDiscriminant',
       'valueCheck',
       'variantWrite',
       'writeHolds',
       'writeHoldsOf',
     ],
-    // On 2026-12-05 a page that builds a machine also keeps `Machine.make({ states })`, which
-    // lowers to the phases (`machinePhases`, `transitionReplace`, `unionDiscriminant`): one
-    // constructor for both shapes. A state's row placement is held by its member, so no keyed
-    // list comes with it (W12 item 44).
     // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
-    // 126,420 / 387,973 on 2026-12-05, plus 2%: the states constructor above, which a page that
-    // builds a machine of a given state carries without running; a separate constructor would
-    // cut it, at the price of a second way to make a machine (W12 item 44).
-    ceilings: { rolldown: 128_950, esbuild: 395_740 },
+    // 126,420 / 387,973 on 2026-12-05 with `Machine.make({ states })`'s lowering in every machine.
+    // 113,738 / 375,598 later on 2026-12-05, plus 2%: the states carry their lowering
+    // (`Machine.states`), so a machine of a given state keeps none of it (W12 item 44).
+    ceilings: { rolldown: 116_020, esbuild: 383_110 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1518,6 +1505,21 @@ test.each(bundlers)(
     const kept = await reading('operation', bundler)
     const walking = kept.modules.filter(module => schemaWalk.includes(module))
     expect(walking, `operation in ${bundler} keeps ${walking.join(', ')}`).toEqual([])
+  },
+  120_000,
+)
+
+// Rules 26 and 27, W12 item 44: a machine's declared states carry the lowering that builds it
+// (`Machine.states`), so `Machine.make` over a given state keeps neither that lowering nor the
+// phases it lowers to.
+const statesLowering = ['machineMakeStates', 'machinePhaseTypes', 'machinePhases']
+
+test.each(bundlers)(
+  'the use machine, built by %s, keeps no module of the states lowering',
+  async bundler => {
+    const kept = await reading('machine', bundler)
+    expect(kept.modules).toContain('machineMake')
+    expect(kept.modules.filter(module => statesLowering.includes(module))).toEqual([])
   },
   120_000,
 )

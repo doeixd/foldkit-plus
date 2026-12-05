@@ -2,8 +2,8 @@
  * What one use of MetaKit takes into an application (the `uses` of `metakitBudgets.test.ts`),
  * broken in turn: `pnpm mutate scripts/test/metakitBudgets.mutations.ts`.
  *
- * The package is built into a scratch folder the mutation plugin cannot name, so a fixture or the
- * package's `tsdown.config.ts` is what is edited.
+ * The package is built into a scratch folder, so a fixture, the package's `tsdown.config.ts` or
+ * its source (which `buildPublished` hands the mutation plugin) is what is edited.
  */
 const tests = ['scripts/test/metakitBudgets.test.ts']
 
@@ -202,6 +202,23 @@ export default [
         file: './metakitBudgets.test.ts',
         find: 'console.log(double(Expr.lit(2)))`',
         replace: 'console.log(double(Expr.lit(2)))\nconsole.log(Expr.judge(Expr.lit(true), {}))`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Machine.make imports the states lowering itself',
+    edits: [
+      {
+        file: '../../packages/metakit/src/machineMake.ts',
+        find: 'import type {\n  PlacedTransitions,',
+        replace:
+          "import { states } from './machineMakeStates.js'\nimport type {\n  PlacedTransitions,",
+      },
+      {
+        file: '../../packages/metakit/src/machineMake.ts',
+        find: 'config.states[lowerStates](config, makeOver)',
+        replace: 'states(config.states.spec)[lowerStates](config, makeOver)',
       },
     ],
     tests,

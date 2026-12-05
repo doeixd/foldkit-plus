@@ -10,6 +10,7 @@ import * as Node from './node.js'
 import {
   armOf,
   armsOf,
+  lowerStates,
   placed,
   placementOf,
   type AnyTransition,
@@ -21,11 +22,12 @@ import {
   type SuppliedOf,
   type TransitionEmit,
 } from './machineTypes.js'
-import { makeStates } from './machineMakeStates.js'
 import type {
   PlacedTransitions,
   StateOf,
   StateRefs,
+  States,
+  StatesConfig,
   StatesEnv,
   StatesSpec,
 } from './machineMakeStateTypes.js'
@@ -63,9 +65,10 @@ const machineProto = /*#__PURE__*/ (() => ({
 }))()
 
 /**
- * A machine that declares its states: `states` names each with the members
- * it holds (a field's Schema, a child machine, or `Machine.each(list,
- * child)`), and the state Schema is their tagged union. `transitions` and
+ * A machine that declares its states: `states` (`Machine.states({ … })`)
+ * names each with the members it holds (a field's Schema, a child machine,
+ * or `Machine.each(list, child)`), and the state Schema is their tagged
+ * union. `transitions` and
  * `start` are handed `state`, one reference per state, and `on` and `from`,
  * which build the transitions between them. A child exists only while the
  * machine is in its state; its transitions are the machine's, lifted to it,
@@ -76,7 +79,7 @@ export function make<
   const Spec extends StatesSpec,
   Own extends Readonly<Record<string, AnyTransition<StateOf<Spec>>>> = {},
 >(config: {
-  readonly states: Spec
+  readonly states: States<Spec>
   readonly start?:
     | StateOf<NoInfer<Spec>>
     | ((env: StatesEnv<NoInfer<Spec>>) => StateOf<NoInfer<Spec>>)
@@ -106,13 +109,10 @@ export function make(
         readonly start?: unknown
         readonly transitions: Readonly<Record<string, AnyTransition<unknown>>>
       }
-    | {
-        readonly states: StatesSpec
-        readonly start?: unknown
-        readonly transitions?: (env: StatesEnv<StatesSpec>) => Readonly<Record<string, unknown>>
-      },
+    | StatesConfig,
 ): Machine<unknown, Readonly<Record<string, unknown>>> {
-  return 'states' in config ? makeStates(config, makeOver) : makeOver(config)
+  // The states carry their own lowering, so a machine of a given state imports none of it.
+  return 'states' in config ? config.states[lowerStates](config, makeOver) : makeOver(config)
 }
 
 const isPrefix = (prefix: ReadonlyArray<string>, path: ReadonlyArray<string>): boolean =>

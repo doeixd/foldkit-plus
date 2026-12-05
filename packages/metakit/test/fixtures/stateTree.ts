@@ -6,7 +6,7 @@ import { Schema } from 'effect'
 import * as Machine from '../../src/machine.js'
 
 const L0 = Machine.make({
-  states: { Off: {}, On: { n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open0: from(state.Off).to(state.On, () => ({ n: 0 })),
@@ -14,7 +14,7 @@ const L0 = Machine.make({
   }),
 })
 const L1 = Machine.make({
-  states: { Off: {}, On: { inner: L0, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L0, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open1: from(state.Off).to(state.On, () => ({ n: 1 })),
@@ -22,7 +22,7 @@ const L1 = Machine.make({
   }),
 })
 const L2 = Machine.make({
-  states: { Off: {}, On: { inner: L1, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L1, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open2: from(state.Off).to(state.On, () => ({ n: 2 })),
@@ -30,7 +30,7 @@ const L2 = Machine.make({
   }),
 })
 const L3 = Machine.make({
-  states: { Off: {}, On: { inner: L2, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L2, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open3: from(state.Off).to(state.On, () => ({ n: 3 })),
@@ -38,7 +38,7 @@ const L3 = Machine.make({
   }),
 })
 const L4 = Machine.make({
-  states: { Off: {}, On: { inner: L3, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L3, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open4: from(state.Off).to(state.On, () => ({ n: 4 })),
@@ -46,7 +46,7 @@ const L4 = Machine.make({
   }),
 })
 const L5 = Machine.make({
-  states: { Off: {}, On: { inner: L4, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L4, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open5: from(state.Off).to(state.On, () => ({ n: 5 })),
@@ -54,7 +54,7 @@ const L5 = Machine.make({
   }),
 })
 const L6 = Machine.make({
-  states: { Off: {}, On: { inner: L5, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L5, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open6: from(state.Off).to(state.On, () => ({ n: 6 })),
@@ -62,7 +62,7 @@ const L6 = Machine.make({
   }),
 })
 const L7 = Machine.make({
-  states: { Off: {}, On: { inner: L6, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L6, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open7: from(state.Off).to(state.On, () => ({ n: 7 })),
@@ -70,7 +70,7 @@ const L7 = Machine.make({
   }),
 })
 const L8 = Machine.make({
-  states: { Off: {}, On: { inner: L7, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L7, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open8: from(state.Off).to(state.On, () => ({ n: 8 })),
@@ -78,7 +78,7 @@ const L8 = Machine.make({
   }),
 })
 const L9 = Machine.make({
-  states: { Off: {}, On: { inner: L8, n: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { inner: L8, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
     Open9: from(state.Off).to(state.On, () => ({ n: 9 })),

@@ -867,6 +867,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `StateRef` | type |
 | `StateRefs` | type |
 | `StateValue` | type |
+| `States` | interface |
 | `StatesEnv` | interface |
 | `StatesSpec` | type |
 | `StepPaths` | interface |
@@ -887,6 +888,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `phases` | const |
 | `reachability` | const |
 | `startsOf` | const |
+| `states` | const |
 | `stepObserved` | const |
 | `update` | const |
 

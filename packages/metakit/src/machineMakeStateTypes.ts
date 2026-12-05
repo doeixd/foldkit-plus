@@ -8,7 +8,7 @@ import type { Option, Schema } from 'effect'
 import type { EachLifted } from './machineEach.js'
 import type { Lifted } from './machineMake.js'
 import type { Phase, PhaseTransition } from './machinePhaseTypes.js'
-import type { Machine } from './machineTypes.js'
+import type { AnyTransition, lowerStates, Machine } from './machineTypes.js'
 import type { ExprInput } from './ops/core.js'
 import type { Path, PathAccessor, Read } from './path.js'
 import type { NoSupplied, TransitionEnv } from './transitionShape.js'
@@ -54,6 +54,32 @@ export type Member = Schema.Top | AnyChild | AnyEachPlace
 
 /** Each state by its name, with the members it holds. */
 export type StatesSpec = Readonly<Record<string, Readonly<Record<string, Member>>>>
+
+type AnyMachine = Machine<unknown, Readonly<Record<string, AnyTransition<unknown>>>>
+
+/** What `Machine.make` hands the lowering of the states it is given. */
+export interface StatesConfig {
+  readonly states: States<StatesSpec>
+  readonly start?: unknown
+  readonly transitions?: (env: StatesEnv<StatesSpec>) => Readonly<Record<string, unknown>>
+}
+
+/**
+ * A machine's states, as `Machine.states` gives them to `Machine.make`: each
+ * state with its members, and the lowering that builds the machine from
+ * them, so a page that never declares states loads none of it.
+ */
+export interface States<Spec extends StatesSpec> {
+  readonly spec: Spec
+  readonly [lowerStates]: (
+    config: StatesConfig,
+    make: (config: {
+      readonly state: Schema.Top
+      readonly start?: unknown
+      readonly transitions: Readonly<Record<string, AnyTransition<unknown>>>
+    }) => AnyMachine,
+  ) => AnyMachine & { readonly states: StateRefs<StatesSpec> }
+}
 
 /** The value a member holds. */
 export type MemberType<M> = M extends AnyEachPlace

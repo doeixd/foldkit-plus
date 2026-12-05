@@ -82,7 +82,7 @@ describe('a machine that declares its states', () => {
 
   it('changes only the fields a transition that stays in its state gives', () => {
     const Light = Machine.make({
-      states: { On: { level: Schema.Int, label: Schema.String } },
+      states: Machine.states({ On: { level: Schema.Int, label: Schema.String } }),
       transitions: ({ state, on }) => ({
         Dim: on(Schema.Struct({ level: Schema.Int }))
           .from(state.On)
@@ -112,7 +112,7 @@ describe('a machine that declares its states', () => {
   it('refuses two transitions that share a tag, naming both', () => {
     expect(() =>
       Machine.make({
-        states: { On: { checkout: Checkout } },
+        states: Machine.states({ On: { checkout: Checkout } }),
         transitions: ({ state, from }) => ({ Pay: from(state.On).to(state.On) }),
       }),
     ).toThrow(/the transitions and the child "checkout" of state On both name a transition "Pay"/)

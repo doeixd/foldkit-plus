@@ -1,4 +1,4 @@
-// The MetaKit UI design's checkout and cart, written with `Machine.make({ states })`:
+// The MetaKit UI design's checkout and cart, written with `Machine.make({ states: Machine.states(…) })`:
 // the checkout of its section 4 without `runs` (work in flight, a later item),
 // and the cart of its example without `derive` (derived members, a later item).
 import { Schema } from 'effect'
@@ -9,12 +9,12 @@ const OrderId = Schema.String
 const Receipt = Schema.String
 
 export const Checkout = Machine.make({
-  states: {
+  states: Machine.states({
     Idle: {},
     Paying: { orderId: OrderId },
     Paid: { receipt: Receipt },
     Declined: { reason: Schema.String },
-  },
+  }),
   start: ({ state }) => state.Idle(),
   transitions: ({ state, on }) => ({
     Pay: on(Schema.Struct({ orderId: OrderId }))
@@ -53,14 +53,14 @@ export const Lines = Arr.keyed(LineState, each => each.id)
 const NewLine = Schema.Struct({ category: Schema.String })
 
 export const Cart = Machine.make({
-  states: {
+  states: Machine.states({
     Empty: {},
     Open: {
       lines: Machine.each(Lines, Line),
       checkout: Checkout, // exists only while the cart is open
       category: Schema.String,
     },
-  },
+  }),
   start: ({ state }) => state.Empty(),
   transitions: ({ state, on }) => ({
     AddLine: on(NewLine)

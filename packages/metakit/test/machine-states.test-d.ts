@@ -40,7 +40,7 @@ expectTypeOf(Cart.states.Open({ category: 'tea' }).lines).toEqualTypeOf<
 >()
 
 const Light = Machine.make({
-  states: { Off: {}, On: { level: Schema.Int } },
+  states: Machine.states({ Off: {}, On: { level: Schema.Int } }),
   transitions: ({ state, on, from }) => ({
     // @ts-expect-error entering a state with fields gives them
     Bare: from(state.Off).to(state.On),
@@ -58,7 +58,12 @@ const Light = Machine.make({
 })
 
 Machine.make({
+  // @ts-expect-error states are declared through `Machine.states`, which carries their lowering
   states: { Away: {} },
+})
+
+Machine.make({
+  states: Machine.states({ Away: {} }),
   transitions: ({ from }) => ({
     // @ts-expect-error a state of another machine
     Stray: from(Light.states.Off).to(Light.states.Off),
@@ -66,7 +71,7 @@ Machine.make({
 })
 
 Machine.make({
-  states: { Open: { checkout: Checkout, note: Schema.String } },
+  states: Machine.states({ Open: { checkout: Checkout, note: Schema.String } }),
   transitions: ({ state, from }) => ({
     // @ts-expect-error a child is changed by its own transitions, never written by its parent
     Skip: from(state.Open).to(state.Open, () => ({ checkout: { _tag: 'Idle' } })),

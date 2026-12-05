@@ -12,12 +12,19 @@ import type {
   Member,
   StateRef,
   StateRefs,
+  States,
   StatesEnv,
   StatesSpec,
 } from './machineMakeStateTypes.js'
 import { phasesWith } from './machinePhases.js'
 import type { Phase } from './machinePhaseTypes.js'
-import { placed, placementOf, type AnyTransition, type Machine } from './machineTypes.js'
+import {
+  lowerStates,
+  placed,
+  placementOf,
+  type AnyTransition,
+  type Machine,
+} from './machineTypes.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
@@ -113,18 +120,8 @@ const plainOf = (value: unknown): unknown =>
         : value
 
 /** Build the machine `Machine.make` is given `states` for. */
-export const makeStates = (
-  config: {
-    readonly states: StatesSpec
-    readonly start?: unknown
-    readonly transitions?: (env: StatesEnv<StatesSpec>) => Readonly<Record<string, unknown>>
-  },
-  make: (config: {
-    readonly state: Schema.Top
-    readonly start?: unknown
-    readonly transitions: Readonly<Record<string, AnyTransition<unknown>>>
-  }) => AnyMachine,
-): AnyMachine & { readonly states: StateRefs<StatesSpec> } => {
+const makeStates: States<StatesSpec>[typeof lowerStates] = (given, make) => {
+  const config = { ...given, states: given.states.spec }
   const names = Object.keys(config.states)
   if (names.length === 0) throw new Error('[metakit] Machine.make: states names no state')
   const places: Array<Place> = []
@@ -351,3 +348,15 @@ export const makeStates = (
   })
   return Object.assign(machine, { states: state })
 }
+
+/**
+ * A machine's states, for `Machine.make({ states })`: each state named with
+ * the members it holds (a field's Schema, a child machine, or
+ * `Machine.each(list, child)`). The value carries what builds the machine
+ * from them, so `Machine.make` imports it only where a machine declares its
+ * states.
+ */
+export const states = <const Spec extends StatesSpec>(spec: Spec): States<Spec> => ({
+  spec,
+  [lowerStates]: makeStates,
+})

@@ -112,6 +112,13 @@ export const placed = <T extends object>(
     Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { place }),
   )
 
+/**
+ * The key under which `Machine.states` keeps the lowering of its states, which
+ * `Machine.make` calls: a machine of a given state imports none of it. The
+ * same key on each copy of the package, so either copy's `make` reads it.
+ */
+export const lowerStates: unique symbol = /*#__PURE__*/ Symbol.for('metakit/Machine.states')
+
 /** The placement an arm records, where it was lifted from a child machine. */
 export const placementOf = (arm: unknown): Option.Option<Placement> =>
   typeof arm === 'object' && arm !== null && 'place' in arm
