@@ -250,3 +250,15 @@ test.each(['ops/judge.ts', 'ops/residualize.ts', 'ops/eval.ts'])(
     expect(reached).toEqual([])
   },
 )
+
+// A rewrite policy carries the reader of its claims: the judge and partial
+// evaluation call what the policy holds, so a page that passes none holds
+// neither module.
+test.each(['ops/judge.ts', 'ops/residualize.ts', 'ops/laws.ts'])(
+  '%s reaches no reader of a custom operation’s claims',
+  entry => {
+    const readers = new Set(['ops/lawsForeign.ts', 'ops/lawsSchema.ts'])
+    const reached = [...reachableFrom(buildGraph(loadSources()), entry)]
+    expect(reached.filter(file => readers.has(file))).toEqual([])
+  },
+)

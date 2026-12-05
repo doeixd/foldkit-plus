@@ -296,12 +296,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Facts` | namespace re-export | derived abstraction: facts read off a term |
 | `ForeignImplementation` | interface | boundary: a custom operation's implementation |
 | `ForeignImplementations` | type | boundary: a custom operation's implementation |
-| `ForeignRewritePolicy` | type | boundary: laws a reader may rewrite by |
+| `ForeignRewritePolicy` | interface | boundary: laws a reader may rewrite by |
 | `HeldForm` | const, type | boundary: reader |
 | `KNOWN_CHECK_IDS` | const | derived abstraction: checks read off a Schema |
 | `NullOf` | type | formation rule: apply |
 | `NullWritePolicy` | type | derived abstraction: absence read off a Schema |
-| `RewritePolicy` | const | boundary: laws a reader may rewrite by |
+| `RewritePolicy` | namespace re-export | boundary: laws a reader may rewrite by |
 | `Settled` | const, type | boundary: reader |
 | `UnionVariant` | interface | derived abstraction: tagged variants read off a Schema |
 | `ValueOfInput` | type | formation rule: apply |
@@ -448,13 +448,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ForeignImplementation` | interface |
 | `ForeignImplementations` | type |
 | `ForeignRewriteEvidence` | type |
-| `ForeignRewritePolicy` | type |
+| `ForeignRewritePolicy` | interface |
 | `PartialEnv` | type |
 | `PlainLiteral` | type |
 | `REFINEMENT_ANNOTATION_KEY` | const |
 | `ReaderOptions` | interface |
 | `Refinement` | interface |
-| `RewritePolicy` | const |
+| `RewritePolicy` | namespace re-export |
 | `UnreadCheck` | interface |
 | `all` | const |
 | `any` | const |

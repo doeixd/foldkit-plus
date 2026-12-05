@@ -22,6 +22,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `exprRules.ts` | kernel |
 | `exprShow.ts` | kernel |
 | `facts.ts` | kernel |
+| `flatChecks.ts` | kernel |
 | `heldForms.ts` | kernel |
 | `index.ts` | kernel |
 | `node.ts` | kernel |
@@ -63,6 +64,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/recGet.ts` | kernel |
 | `ops/recSchema.ts` | kernel |
 | `ops/residualize.ts` | kernel |
+| `ops/rewritePolicy.ts` | kernel |
 | `ops/rows.ts` | kernel |
 | `ops/sameAnswer.ts` | kernel |
 | `ops/set.ts` | kernel |

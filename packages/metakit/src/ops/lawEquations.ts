@@ -1,7 +1,8 @@
 import { Data, Option, type Schema } from 'effect'
 import * as Node from '../node.js'
 import { applyForeign, type ForeignImplementations } from './eval.js'
-import { issueForeignEvidence, type ForeignClaimKind, type ForeignRewriteEvidence } from './laws.js'
+import { issueForeignEvidence, type ForeignRewriteEvidence } from './lawsForeign.js'
+import type { ForeignClaimKind } from './rewritePolicy.js'
 import { sameAnswer } from './sameAnswer.js'
 
 type Args = ReadonlyArray<unknown>

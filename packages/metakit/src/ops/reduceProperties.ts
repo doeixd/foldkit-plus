@@ -6,7 +6,8 @@
 import type { ReaderOptions } from '../expr.js'
 import type * as Node from '../node.js'
 import type { FoldProperties } from '../properties.js'
-import { RewritePolicy, type ForeignClaimKind } from './laws.js'
+import * as RewritePolicy from './rewritePolicy.js'
+import type { ForeignClaimKind } from './rewritePolicy.js'
 
 /**
  * Derive a `reduce` fold's properties from its custom operation's claims.

@@ -26,13 +26,12 @@ import {
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { readsOfNode } from './ops/reads.js'
 import { judgeNode } from './ops/judge.js'
-import {
-  RewritePolicy,
-  type EvidenceAssurance,
-  type ForeignClaimKind,
-  type ForeignRewriteEvidence,
-  type ForeignRewritePolicy,
-} from './ops/laws.js'
+import type { ForeignRewriteEvidence } from './ops/lawsForeign.js'
+import type {
+  EvidenceAssurance,
+  ForeignClaimKind,
+  ForeignRewritePolicy,
+} from './ops/rewritePolicy.js'
 import { residualizeNode } from './ops/residualize.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'
@@ -49,7 +48,8 @@ export type {
   ForeignRewritePolicy,
 }
 export type { ForeignImplementation } from './ops/eval.js'
-export { isExpr, wrap as fromNode, RewritePolicy }
+export { isExpr, wrap as fromNode }
+export * as RewritePolicy from './ops/rewritePolicy.js'
 
 /**
  * What evaluation, `residualize`, `judge` and every reader that answers from

@@ -9,9 +9,9 @@
  * the operators it calls and no others.
  */
 import { Option, SchemaAST } from 'effect'
+import { flatChecks } from '../flatChecks.js'
 import * as Node from '../node.js'
 import { present } from './kind.js'
-import { flatChecks } from './lawsSchema.js'
 import { EARLIEST_DAY, LATEST_DAY } from './calendarRange.js'
 
 /**
@@ -164,13 +164,3 @@ export const rewrite = <T>(
 
   return Option.none()
 }
-
-export {
-  ForeignRewriteEvidence,
-  RewritePolicy,
-  foreignCallCannotRefuse,
-  issueForeignEvidence,
-  permitsForeignRewrite,
-  rewriteForeign,
-} from './lawsForeign.js'
-export type { EvidenceAssurance, ForeignClaimKind, ForeignRewritePolicy } from './lawsForeign.js'

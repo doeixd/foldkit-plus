@@ -19,15 +19,9 @@ import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { applyForeign, evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
 import { callCannotRefuse, cannotRefuse, isPortableRead, isSafeRead, kindOf } from './kind.js'
-import { argsWithinSchemas } from './lawsForeign.js'
-import {
-  foreignCallCannotRefuse,
-  nullBesideUnrefused,
-  rewrite,
-  rewriteForeign,
-  type ForeignRewritePolicy,
-} from './laws.js'
+import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
+import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
   Node.$is('Path')(node)
@@ -37,7 +31,8 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
         Option.some(Schema.NullOr(node.op.result).ast)
       : Option.none()
 
-const baseView: Node.View<Node.Node> = {
+/** A node as the laws see it, before a policy says which foreign calls cannot refuse. */
+export const nodeView: Node.View<Node.Node> = {
   known: node => (Node.$is('Lit')(node) ? Option.some(node.value) : Option.none()),
   kind: kindOf,
   cannotRefuse,
@@ -55,14 +50,6 @@ const baseView: Node.View<Node.Node> = {
   ast: astOfNode,
 }
 
-/**
- * Whether each of `args` is known, from its value or its Schema, to be within
- * `op`'s argument Schema at its position (or null): where `op`'s `total`
- * claim applies, a call of it then refuses only where an argument does.
- */
-export const foreignArgsWithin = (op: Node.ForeignOp, args: ReadonlyArray<Node.Node>): boolean =>
-  argsWithinSchemas(baseView, op, args)
-
 const viewFor = (
   foreign: ForeignImplementations,
   rewritePolicy?: ForeignRewritePolicy,
@@ -71,13 +58,13 @@ const viewFor = (
     !Node.$is('Call')(node)
       ? cannotRefuse(node)
       : Node.isForeign(node.op)
-        ? foreignCallCannotRefuse(residualView, node.op, node.args, foreign, rewritePolicy)
+        ? rewritePolicy?.callCannotRefuse(residualView, node.op, node.args, foreign) === true
         : cannotRefuse(node) ||
           callCannotRefuse(
             node.op,
             node.args.map(arg => [nodeCannotRefuse(arg), kindOf(arg)] as const),
           )
-  const residualView: Node.View<Node.Node> = { ...baseView, cannotRefuse: nodeCannotRefuse }
+  const residualView: Node.View<Node.Node> = { ...nodeView, cannotRefuse: nodeCannotRefuse }
   return residualView
 }
 
@@ -118,7 +105,7 @@ export const residualizeNode = (
             })
           }
           return Option.match(
-            rewriteForeign(residual, op, nextArgs, foreign[key], rewritePolicy, foreign),
+            rewritePolicy?.rewrite(residual, op, nextArgs, foreign) ?? Option.none(),
             {
               onNone: () => Node.Call({ op, args: nextArgs }),
               onSome: (made): Node.Node =>

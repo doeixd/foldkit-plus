@@ -64,9 +64,11 @@ export { coreOps, isCoreOpId } from './ops/table.js'
 export { amongOp, equalsOp } from './ops/eq.js'
 export { isNullOp } from './ops/null.js'
 export { gtOp, gteOp, ltOp, lteOp } from './ops/ord.js'
-export { RewritePolicy, type ForeignRewritePolicy } from './ops/lawsForeign.js'
+export * as RewritePolicy from './ops/rewritePolicy.js'
+export type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 export { reduceProperties } from './ops/reduceProperties.js'
-export { foreignArgsWithin, residualizeNode } from './ops/residualize.js'
+export { foreignArgsWithin } from './ops/lawsForeign.js'
+export { residualizeNode } from './ops/residualize.js'
 export { sameAnswer } from './ops/sameAnswer.js'
 
 /** Build a core or foreign call. Throws if a core operator gets the wrong number of arguments. */

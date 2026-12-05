@@ -36,15 +36,10 @@ import {
   safeBoundedSum,
   sameKind,
 } from './kind.js'
-import {
-  foreignCallCannotRefuse,
-  nullBesideUnrefused,
-  rewrite,
-  rewriteForeign,
-  type ForeignRewritePolicy,
-} from './laws.js'
+import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
 import { readsOfRows, type Read } from './reads.js'
+import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 type Reads = Option.Option<ReadonlyArray<ReadonlyArray<string>>>
 
@@ -143,7 +138,7 @@ const openCall = (
 ): Leftover => {
   const [only] = args
   const unrefused =
-    (Node.isForeign(op) && foreignCallCannotRefuse(view, op, args, foreign, rewritePolicy)) ||
+    (Node.isForeign(op) && rewritePolicy?.callCannotRefuse(view, op, args, foreign) === true) ||
     (args.length === 2 &&
       view.cannotRefuse(args[0]) &&
       view.cannotRefuse(args[1]) &&
@@ -215,18 +210,15 @@ const judge = (
         const key = Node.foreignName(op)
         if (!Object.hasOwn(foreign, key)) return openCall(op, judged, foreign, rewritePolicy)
         if (known) return applyForeign(op, judged, foreign)
-        return Option.match(
-          rewriteForeign(view, op, judged, foreign[key], rewritePolicy, foreign),
-          {
-            onNone: () => openCall(op, judged, foreign, rewritePolicy),
-            onSome: made =>
-              'value' in made
-                ? made.value
-                : 'call' in made
-                  ? openCall(made.call, [made.operand, made.literal], foreign, rewritePolicy)
-                  : made.operand,
-          },
-        )
+        return Option.match(rewritePolicy?.rewrite(view, op, judged, foreign) ?? Option.none(), {
+          onNone: () => openCall(op, judged, foreign, rewritePolicy),
+          onSome: made =>
+            'value' in made
+              ? made.value
+              : 'call' in made
+                ? openCall(made.call, [made.operand, made.literal], foreign, rewritePolicy)
+                : made.operand,
+        })
       }
       if (known) return Node.apply(op, judged)
       return Option.match(rewrite(view, op, judged), {

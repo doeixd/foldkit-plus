@@ -1,22 +1,14 @@
-/** Evidence and policy for rewriting a call to a foreign operation by what its claims declare. */
-import { Data, Option } from 'effect'
+/**
+ * Evidence for a foreign operation's claims, and the two rewrite policies
+ * with the reader of claims each holds: what `judge` and `residualize` call
+ * through a policy, so only a page that makes one imports this module.
+ */
+import { Option } from 'effect'
 import * as Node from '../node.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
 import { astWithin } from './lawsSchema.js'
-
-/** Assurance level backing a foreign algebraic claim rewrite. */
-export type EvidenceAssurance = 'claim' | 'tested' | 'proven' | 'builtin'
-
-/** Foreign algebraic claim kinds gated by `ForeignRewritePolicy`. */
-export type ForeignClaimKind =
-  | 'identity'
-  | 'absorbing'
-  | 'idempotent'
-  | 'total'
-  | 'commutative'
-  | 'associative'
-  | 'invertible'
-  | 'monotone'
+import { nodeView } from './residualize.js'
+import type { EvidenceAssurance, ForeignClaimKind, ForeignRewritePolicy } from './rewritePolicy.js'
 
 const ASSURANCE_RANK: Readonly<Record<EvidenceAssurance, number>> = {
   claim: 0,
@@ -154,111 +146,44 @@ const dependenciesMatch = (
 }
 
 /**
- * Trust policy controlling whether a reader answers from a foreign
- * operation's declared `claims`: the rewrites of `residualize` and `judge`,
- * `Transition.can`, `Pairs.commutes` and `Pairs.idempotent`, the
- * checker's bounds from a `monotone` claim, and what reorders or inverts a
- * `reduce` fold.
- *
- * - Absent (`undefined`): applies no claim.
- * - `Expr.RewritePolicy.trusted`: applies declared `op.claims` without
- *   checking them. A claim that is false of the implementation then gives
- *   wrong answers from every reader above; use `verified` to have claims
- *   checked.
- * - `Expr.RewritePolicy.verified(evidence, { minAssurance? })`: applies a claim
- *   rewrite only when `evidence` holds a genuine `ForeignRewriteEvidence`
- *   instance matching the exact operation descriptor, bound implementation,
- *   current claim value, recorded dependency bindings, and claim at or above
- *   `minAssurance` (default `'tested'`). Conservative fallback preserves the
- *   original call (`Unknown` in `judge`) when evidence is absent, insufficient,
- *   or invalidated by rebinding.
+ * What a policy decides: whether a reader may answer from `op`'s `claim` for
+ * `boundImpl`, the implementation `foreign` binds to `op`.
  */
-export type ForeignRewritePolicy = Data.TaggedEnum<{
-  readonly Trusted: {}
-  readonly Verified: {
-    readonly evidence: ReadonlyArray<ForeignRewriteEvidence>
-    readonly minAssurance: EvidenceAssurance
-  }
-}>
-
-const ForeignRewritePolicyEnum = Data.taggedEnum<ForeignRewritePolicy>()
-
-/** Constructors and matchers for `ForeignRewritePolicy`. */
-export const RewritePolicy = {
-  /**
-   * Trust declared claims on any bound foreign operation without evidence. A
-   * claim that is false of the implementation gives wrong answers from every
-   * reader; use `verified` to have claims checked.
-   */
-  trusted: ForeignRewritePolicyEnum.Trusted(),
-  /** Permit a claim rewrite only when bound evidence at or above `minAssurance` (default `'tested'`) matches. */
-  verified: (
-    evidence: ReadonlyArray<ForeignRewriteEvidence>,
-    options?: { readonly minAssurance?: EvidenceAssurance },
-  ): ForeignRewritePolicy =>
-    ForeignRewritePolicyEnum.Verified({
-      evidence,
-      minAssurance: options?.minAssurance ?? 'tested',
-    }),
-  /**
-   * Whether `op` declares `claim` and `policy` lets a reader answer from it,
-   * for the implementation `foreign` binds to `op`: the gate every reader of
-   * a claim passes. With no policy, never; `trusted`, always; `verified`,
-   * where its evidence was issued for that implementation and claim.
-   */
-  applies: (
-    policy: ForeignRewritePolicy | undefined,
-    op: Node.ForeignOp,
-    claim: ForeignClaimKind,
-    foreign?: ForeignImplementations,
-  ): boolean => appliesClaim(policy, op, claim, foreign),
-  $match: ForeignRewritePolicyEnum.$match,
-  $is: ForeignRewritePolicyEnum.$is,
-} as const
-
-/** Whether `policy` permits rewriting `op` using `claim` for `boundImpl`. */
-export const permitsForeignRewrite = (
-  policy: ForeignRewritePolicy | undefined,
+type Permits = (
   op: Node.ForeignOp,
   boundImpl: ForeignImplementation | undefined,
   claim: ForeignClaimKind,
-  foreign?: ForeignImplementations,
-): boolean => {
-  if (policy === undefined) return false
-  return RewritePolicy.$match(policy, {
-    Trusted: () => true,
-    Verified: ({ evidence, minAssurance }) => {
-      if (boundImpl === undefined) return false
-      const minRank = ASSURANCE_RANK[minAssurance]
-      const currentClaim = op.claims?.[claim]
-      if (currentClaim === undefined) return false
-      return evidence.some(raw => {
-        const entry = inspectEvidence(raw)
-        if (entry === undefined) return false
-        return (
-          entry.descriptor === op &&
-          entry.implementation === boundImpl &&
-          entry.claimSnapshots.has(claim) &&
-          ASSURANCE_RANK[entry.assurance] >= minRank &&
-          sameClaimValue(currentClaim, entry.claimSnapshots.get(claim)) &&
-          dependenciesMatch(entry.dependencies, foreign)
-        )
-      })
-    },
-  })
-}
+  foreign: ForeignImplementations | undefined,
+) => boolean
 
-/** `RewritePolicy.applies`. */
-const appliesClaim = (
-  policy: ForeignRewritePolicy | undefined,
+/** `verified`'s decision: evidence issued for this descriptor, implementation, claim value and bindings. */
+const permitsByEvidence =
+  (evidence: ReadonlyArray<ForeignRewriteEvidence>, minAssurance: EvidenceAssurance): Permits =>
+  (op, boundImpl, claim, foreign) => {
+    if (boundImpl === undefined) return false
+    const minRank = ASSURANCE_RANK[minAssurance]
+    const currentClaim = op.claims?.[claim]
+    if (currentClaim === undefined) return false
+    return evidence.some(raw => {
+      const entry = inspectEvidence(raw)
+      if (entry === undefined) return false
+      return (
+        entry.descriptor === op &&
+        entry.implementation === boundImpl &&
+        entry.claimSnapshots.has(claim) &&
+        ASSURANCE_RANK[entry.assurance] >= minRank &&
+        sameClaimValue(currentClaim, entry.claimSnapshots.get(claim)) &&
+        dependenciesMatch(entry.dependencies, foreign)
+      )
+    })
+  }
+
+const boundTo = (
   op: Node.ForeignOp,
-  claim: ForeignClaimKind,
-  foreign?: ForeignImplementations,
-): boolean => {
-  if (op.claims?.[claim] === undefined) return false
+  foreign: ForeignImplementations | undefined,
+): ForeignImplementation | undefined => {
   const key = Node.foreignName(op)
-  const bound = foreign !== undefined && Object.hasOwn(foreign, key) ? foreign[key] : undefined
-  return permitsForeignRewrite(policy, op, bound, claim, foreign)
+  return foreign !== undefined && Object.hasOwn(foreign, key) ? foreign[key] : undefined
 }
 
 const operandWithinSchema = <T>(
@@ -281,35 +206,12 @@ const operandWithinSchema = <T>(
 }
 
 /**
- * Whether an open call to `op` with `args` is guaranteed not to refuse:
- * requires `op.claims.total === true`, a bound implementation permitted by
- * `policy` for `'total'`, and every argument unrefused and within its
- * declared argument Schema (null allowed because `applyForeign` handles null
- * before checking `checkArgs`).
- */
-export const foreignCallCannotRefuse = <T>(
-  view: Node.View<T>,
-  op: Node.ForeignOp,
-  args: ReadonlyArray<T>,
-  foreign: ForeignImplementations,
-  policy?: ForeignRewritePolicy,
-): boolean => {
-  const key = Node.foreignName(op)
-  if (!Object.hasOwn(foreign, key)) return false
-  return (
-    appliesClaim(policy, op, 'total', foreign) &&
-    argsWithinSchemas(view, op, args) &&
-    args.every(arg => view.cannotRefuse(arg))
-  )
-}
-
-/**
  * Whether every one of `args` is known, from its value or its Schema, to be
  * within `op`'s argument Schema at its position (or null, which
  * `applyForeign` handles before `checkArgs`): where `op`'s `total` claim
  * applies, the call then refuses only where an argument does.
  */
-export const argsWithinSchemas = <T>(
+const argsWithinSchemas = <T>(
   view: Node.View<T>,
   op: Node.ForeignOp,
   args: ReadonlyArray<T>,
@@ -326,17 +228,17 @@ export const argsWithinSchemas = <T>(
  * null for a strict operation's `identity`/`idempotent`), and for `absorbing`
  * must also be known not to be refused.
  *
- * No claim rewrites without a policy; under `RewritePolicy.verified` each is
- * gated on matching `ForeignRewriteEvidence` bound to `boundImpl`.
+ * Each claim is read only where `permits` allows it for the implementation
+ * `foreign` binds to `op`.
  */
-export const rewriteForeign = <T>(
+const rewriteForeign = <T>(
   view: Node.View<T>,
   op: Node.ForeignOp,
   args: ReadonlyArray<T>,
-  boundImpl?: ForeignImplementation,
-  policy?: ForeignRewritePolicy,
-  foreign?: ForeignImplementations,
+  permits: Permits,
+  foreign: ForeignImplementations,
 ): Option.Option<Node.Rewrite<T>> => {
+  const boundImpl = boundTo(op, foreign)
   const { claims, args: argSchemas, checkArgs } = op
   if (claims === undefined || argSchemas === undefined || checkArgs === undefined) {
     return Option.none()
@@ -356,7 +258,7 @@ export const rewriteForeign = <T>(
   if (
     args.length === 1 &&
     claims.idempotent === true &&
-    permitsForeignRewrite(policy, op, boundImpl, 'idempotent', foreign)
+    permits(op, boundImpl, 'idempotent', foreign)
   ) {
     const inner = view.unary(args[0]!)
     if (
@@ -372,10 +274,7 @@ export const rewriteForeign = <T>(
     const left = args[0]!
     const right = args[1]!
 
-    if (
-      claims.absorbing !== undefined &&
-      permitsForeignRewrite(policy, op, boundImpl, 'absorbing', foreign)
-    ) {
+    if (claims.absorbing !== undefined && permits(op, boundImpl, 'absorbing', foreign)) {
       const { value, result, side } = claims.absorbing
       const drops = (operand: T, index: number): boolean =>
         view.cannotRefuse(operand) && withinSchema(operand, index, false)
@@ -387,10 +286,7 @@ export const rewriteForeign = <T>(
       }
     }
 
-    if (
-      claims.identity !== undefined &&
-      permitsForeignRewrite(policy, op, boundImpl, 'identity', foreign)
-    ) {
+    if (claims.identity !== undefined && permits(op, boundImpl, 'identity', foreign)) {
       const { value, side } = claims.identity
       if (
         (side === 'left' || side === 'both') &&
@@ -410,7 +306,7 @@ export const rewriteForeign = <T>(
 
     if (
       claims.idempotent === true &&
-      permitsForeignRewrite(policy, op, boundImpl, 'idempotent', foreign) &&
+      permits(op, boundImpl, 'idempotent', foreign) &&
       view.same(left, right) &&
       withinSchema(left, 0, strict) &&
       withinSchema(right, 1, strict)
@@ -421,3 +317,43 @@ export const rewriteForeign = <T>(
 
   return Option.none()
 }
+
+/** A policy deciding by `permits`, holding the readers of claims that decision gates. */
+const policyOf = (permits: Permits): ForeignRewritePolicy => {
+  const applies = (
+    op: Node.ForeignOp,
+    claim: ForeignClaimKind,
+    foreign?: ForeignImplementations,
+  ): boolean =>
+    op.claims?.[claim] !== undefined && permits(op, boundTo(op, foreign), claim, foreign)
+  return {
+    applies,
+    rewrite: (view, op, args, foreign) => rewriteForeign(view, op, args, permits, foreign),
+    callCannotRefuse: (view, op, args, foreign) =>
+      Object.hasOwn(foreign, Node.foreignName(op)) &&
+      applies(op, 'total', foreign) &&
+      argsWithinSchemas(view, op, args) &&
+      args.every(arg => view.cannotRefuse(arg)),
+  }
+}
+
+/**
+ * Trust declared claims on any bound foreign operation without evidence. A
+ * claim that is false of the implementation gives wrong answers from every
+ * reader; use `verified` to have claims checked.
+ */
+export const trusted: ForeignRewritePolicy = /* @__PURE__ */ policyOf(() => true)
+
+/** Permit a claim rewrite only when bound evidence at or above `minAssurance` (default `'tested'`) matches. */
+export const verified = (
+  evidence: ReadonlyArray<ForeignRewriteEvidence>,
+  options?: { readonly minAssurance?: EvidenceAssurance },
+): ForeignRewritePolicy => policyOf(permitsByEvidence(evidence, options?.minAssurance ?? 'tested'))
+
+/**
+ * Whether each of `args` is known, from its value or its Schema, to be within
+ * `op`'s argument Schema at its position (or null): where `op`'s `total`
+ * claim applies, a call of it then refuses only where an argument does.
+ */
+export const foreignArgsWithin = (op: Node.ForeignOp, args: ReadonlyArray<Node.Node>): boolean =>
+  argsWithinSchemas(nodeView, op, args)

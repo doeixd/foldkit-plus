@@ -1,17 +1,8 @@
 /** Whether a source Schema's values are all within a target's: the check a foreign claim's rewrite makes of an operand. */
-import { Match, Option, SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
+import { flatChecks } from '../flatChecks.js'
 import { optionInner } from '../path.js'
 import { present } from './kind.js'
-
-export const flatChecks = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-): ReadonlyArray<SchemaAST.Check<unknown>> =>
-  (checks ?? []).flatMap(check =>
-    Match.valueTags(check, {
-      FilterGroup: group => flatChecks(group.checks),
-      Filter: filter => [filter],
-    }),
-  )
 
 const sameCheck = (have: SchemaAST.Check<unknown>, need: SchemaAST.Check<unknown>): boolean => {
   if (have === need) return true

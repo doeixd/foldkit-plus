@@ -16,9 +16,9 @@ export default [
     edits: [
       {
         file: '../src/ops/lawsForeign.ts',
-        find: '        if (entry === undefined) return false',
+        find: '      if (entry === undefined) return false',
         replace:
-          '        if (entry === undefined) return raw.descriptor === op && raw.implementation === boundImpl && raw.claims.has(claim) && ASSURANCE_RANK[raw.assurance] >= minRank',
+          '      if (entry === undefined) return raw.descriptor === op && raw.implementation === boundImpl && raw.claims.has(claim) && ASSURANCE_RANK[raw.assurance] >= minRank',
       },
     ],
     tests: evidenceTests,
@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/ops/lawsForeign.ts',
-        find: '          sameClaimValue(currentClaim, entry.claimSnapshots.get(claim)) &&',
-        replace: '          true &&',
+        find: '        sameClaimValue(currentClaim, entry.claimSnapshots.get(claim)) &&',
+        replace: '        true &&',
       },
     ],
     tests: evidenceTests,
@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: '../src/ops/lawsForeign.ts',
-        find: '          dependenciesMatch(entry.dependencies, foreign)',
-        replace: '          true',
+        find: '        dependenciesMatch(entry.dependencies, foreign)',
+        replace: '        true',
       },
     ],
     tests: evidenceTests,

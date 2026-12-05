@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Expr, Node, Path } from '../src/index.js'
 import * as Conformance from '../src/conformance.js'
 import * as Operation from '../src/operation.js'
-import * as Laws from '../src/ops/laws.js'
+import * as Laws from '../src/ops/lawsForeign.js'
 
 describe('W2 r4 finding F: ForeignRewriteEvidence cannot be forged via Reflect.construct', () => {
   const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))

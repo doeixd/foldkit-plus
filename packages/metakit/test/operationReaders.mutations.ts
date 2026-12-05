@@ -35,7 +35,7 @@ export default [
   ),
   {
     ...edit(
-      'permitsForeignRewrite ignores bound implementation identity on rebind',
+      'verified ignores bound implementation identity on rebind',
       laws,
       'entry.implementation === boundImpl &&',
       'true &&',

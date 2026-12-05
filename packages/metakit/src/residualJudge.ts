@@ -11,7 +11,7 @@ import * as Path from './path.js'
 import * as Verdict from './verdict.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { knownVerdict, Settled } from './ops/judge.js'
-import type { ForeignRewritePolicy } from './ops/laws.js'
+import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { readsOfNode } from './ops/reads.js'
 import { residualizeNode } from './ops/residualize.js'
 

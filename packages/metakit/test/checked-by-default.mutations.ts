@@ -1,6 +1,6 @@
 /**
  * Mutation specification for Decisions 21 & 22:
- * - `permitsForeignRewrite` refuses absent policy and checks descriptor identity
+ * - `RewritePolicy.applies` refuses an absent policy; `verified` checks descriptor identity
  * - `guard` coalesces null conditions to false
  * - symbolic `Fn` calls decode literals and guard param, where, returns, ensures
  * - `fn.run` and `Interpreter.runFn` enforce contracts by default
@@ -12,22 +12,24 @@ const tests = [
 
 export default [
   {
-    name: 'permitsForeignRewrite returns true for an absent policy',
+    name: 'RewritePolicy.applies applies a claim under an absent policy',
     edits: [
       {
-        file: '../src/ops/lawsForeign.ts',
-        find: '  if (policy === undefined) return false',
-        replace: '  if (policy === undefined) return true',
+        file: '../src/ops/rewritePolicy.ts',
+        find: 'policy !== undefined && policy.applies(op, claim, foreign)',
+        replace: 'policy === undefined || policy.applies(op, claim, foreign)',
       },
     ],
-    tests,
+    // The judge and partial evaluation call an absent policy's members as no rewrite, not through `applies`;
+    // the readers that pass the gate (the checker's K29 case) kill this.
+    tests: [...tests, 'packages/metakit/test/operationReaders.test.ts'],
   },
   {
-    name: 'permitsForeignRewrite ignores descriptor identity',
+    name: 'verified ignores descriptor identity',
     edits: [
       {
         file: '../src/ops/lawsForeign.ts',
-        find: '          entry.descriptor === op &&',
+        find: '        entry.descriptor === op &&',
         replace: '          Node.foreignName(entry.descriptor) === Node.foreignName(op) &&',
       },
     ],
