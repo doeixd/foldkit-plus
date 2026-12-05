@@ -86,10 +86,12 @@ const entries = [
   { entry: './path', excludes: [...inMemory, ...beyondBase] },
   { entry: './expr', excludes: [...inMemory, ...beyondTerms, /^transition\w*\.ts$/] },
   { entry: './transition', excludes: [...inMemory, ...beyondTerms] },
-  ...['bool', 'eq', 'opt', 'ord', 'num', 'time', 'str', 'arr', 'for', 'rec', 'sets'].map(name => ({
-    entry: `./${name}`,
-    excludes: [...inMemory, ...beyondTerms, readers, /^(?:expr\w*|transition\w*)\.ts$/],
-  })),
+  ...['bool', 'eq', 'null', 'opt', 'ord', 'num', 'time', 'str', 'arr', 'for', 'rec', 'sets'].map(
+    name => ({
+      entry: `./${name}`,
+      excludes: [...inMemory, ...beyondTerms, readers, /^(?:expr\w*|transition\w*)\.ts$/],
+    }),
+  ),
 ]
 
 it('covers every MetaKit export', () => {
