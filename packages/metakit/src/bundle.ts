@@ -35,7 +35,8 @@ import {
   type TransitionTerms,
 } from './transitionHash.js'
 import type { Transition } from './transitionShape.js'
-import { taggedUnion, variantChecks, type VariantWrite } from './variantWrite.js'
+import type { VariantWrite } from './transitionShape.js'
+import { taggedUnion, variantOf } from './variantWrite.js'
 
 // ---------------------------------------------------------------------------
 // The format
@@ -354,6 +355,8 @@ const checkParts = (
 interface WriteTerm {
   readonly target: ReadonlyArray<string>
   readonly value: { readonly node: Node.Node }
+  /** What the state must hold for the write to go (`TransitionWrite.variant`). */
+  readonly variant: Result.Result<VariantWrite, string>
 }
 
 type BundleWrite = PortableTransitionBundleV1['writes'][number]
@@ -393,16 +396,12 @@ const presenceOf = (
  * each read from a slot, as `Transition.run` checks it: each record above the
  * target holds a value, each union it passes through holds a variant that
  * declares the field written, and a union's tag written alone keeps the tag
- * held (`variantChecks`). Fails, with why, where a slot cannot tell.
+ * held (the write's `variant` record). Fails, with why, where a slot cannot tell.
  */
 const requirementsOf = (
   root: SchemaAST.AST,
-  target: ReadonlyArray<string>,
+  { target, variant: walked }: Omit<WriteTerm, 'value'>,
 ): Result.Result<ReadonlyArray<WriteRequirement>, string> => {
-  const walked = Option.match(resolveAstSegments(root, ['state']), {
-    onNone: () => Result.succeed<VariantWrite>({ checks: [], tagWrite: Option.none() }),
-    onSome: state => variantChecks(state, target),
-  })
   if (Result.isFailure(walked)) return Result.fail(`"${formatPath(target)}" ${walked.failure}`)
   const { checks, tagWrite } = walked.success
   const required: Array<WriteRequirement> = []
@@ -447,7 +446,7 @@ const writeOf = (
   return Result.match(slotOf(root, ['state', ...write.target]), {
     onFailure: refuse,
     onSuccess: ({ kind, nullable }) =>
-      Result.match(requirementsOf(root, write.target), {
+      Result.match(requirementsOf(root, write), {
         onFailure: refuse,
         onSuccess: requires =>
           Result.succeed({
@@ -1116,7 +1115,11 @@ const checkTransitionBundle = (
     const at = (index: number) => live[index]!
     const terms = {
       when: { node: at(bundle.when) },
-      writes: bundle.writes.map(w => ({ target: w.target, value: { node: at(w.value) } })),
+      writes: bundle.writes.map(w => ({
+        target: w.target,
+        value: { node: at(w.value) },
+        variant: variantOf(Option.some(state.ast), w.target),
+      })),
       emits: bundle.emits.map(e => ({
         tag: e.tag,
         when: e.when === undefined ? Option.none() : Option.some(at(e.when)),

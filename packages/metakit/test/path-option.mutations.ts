@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  const logical = Option.isSome(path.ast)\n  const bound = path.node.bound\n',
-        replace: '  const logical = false\n  const bound = path.node.bound\n',
+        find: 'return readAt(path.segments, current, Option.isSome(path.ast)) as Option.Option<A>',
+        replace: 'return readAt(path.segments, current, false) as Option.Option<A>',
       },
     ],
     tests,

@@ -10,10 +10,12 @@ import type { Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
 import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
+import { readAt, storeAt } from './pathStore.js'
 
 export { optionInner } from './absenceShape.js'
 export { declaredFields } from './pathSchema.js'
 export { EVERY, isPrefix, meets, sameSegment } from './pathSegments.js'
+export { readable } from './pathStore.js'
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
 export const PathTypeId: unique symbol = Symbol.for('metakit/Path') // global: same reason as ExprTypeId
@@ -169,7 +171,6 @@ export function compose<Outer, Mid, Inner>(
  * reads storage, an `Option` included.
  */
 export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
-  const logical = Option.isSome(path.ast)
   const bound = path.node.bound
   let current: unknown = env
   if (bound !== undefined) {
@@ -177,20 +178,9 @@ export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
     if (Option.isNone(element)) return Option.none()
     current = element.value
   }
-  for (const segment of path.segments) {
-    if (logical && Option.isOption(current)) {
-      if (Option.isNone(current)) return Option.some(null as A)
-      current = current.value
-    }
-    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
-      return Option.none()
-    }
-    current = (current as Record<string, unknown>)[segment]
-  }
-  return Option.some((logical && Option.isOption(current) ? readable(current) : current) as A)
+  // cast: the value at a path of `A` is an `A`; the read walks storage, which has no type
+  return readAt(path.segments, current, Option.isSome(path.ast)) as Option.Option<A>
 }
-
-const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /**
  * Pure structural update at `path` inside `env`. Returns a new object along
@@ -229,22 +219,8 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
   if (Option.isSome(existing) && Object.is(existing.value, value)) {
     return env
   }
-  const updateAt = (current: unknown, index: number): unknown => {
-    const key = path.segments[index]!
-    const base =
-      current !== null && typeof current === 'object' ? (current as Record<string, unknown>) : {}
-    const existingChild = Object.hasOwn(base, key) ? base[key] : undefined
-    const nextChild =
-      index === path.segments.length - 1 ? stored : updateAt(existingChild, index + 1)
-    // An array stays one: a spread would turn it into an object keyed by index.
-    if (Array.isArray(current) && ARRAY_INDEX.test(key) && Number(key) <= current.length) {
-      const next: Array<unknown> = [...current]
-      next[Number(key)] = nextChild
-      return next
-    }
-    return { ...base, [key]: nextChild }
-  }
-  return updateAt(env, 0) as Env
+  // cast: a write at a place copies `env`'s own shape with one value replaced
+  return storeAt(path.segments, env, stored) as Env
 }
 
 /**
@@ -307,10 +283,6 @@ type AccessorFields<Env, A, Writable extends boolean> = [NonNullable<A>] extends
         ]: PathAccessor<Env, NonNullable<A>[K] | NullIn<A>, Writable>
       }
     : unknown
-
-/** What evaluation reads of a held value: an `Option`'s value, or null for none. */
-export const readable = (value: unknown): unknown =>
-  Option.isOption(value) ? Option.getOrNull(value) : value
 
 /** The element a body's accessor reads: its binder, whether the body is still being built, and who builds it. */
 export interface Element {

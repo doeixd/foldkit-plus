@@ -12,10 +12,10 @@ import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
 import type { Path as PathType, StatePath } from './path.js'
+import { assemble } from './transitionAssemble.js'
 import {
   pathsOf,
   targetOf,
-  transitionProto,
   type EmitSpec,
   type Emitted,
   type NoSupplied,
@@ -129,59 +129,55 @@ export const opaque = <
     ran.set(step, after)
     return after
   }
-  return Object.assign(
-    Object.create(transitionProto) as Transition<
-      S['Type'],
-      I['Type'],
-      never,
-      Path.EnvOf<Sup>,
-      I['DecodingServices'] | I['EncodingServices']
-    >,
-    {
-      _tag: 'Transition' as const,
-      stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
-      inputSchema: Option.some(
-        config.input as Schema.Codec<
-          I['Type'],
-          unknown,
-          I['DecodingServices'] | I['EncodingServices'],
-          I['DecodingServices'] | I['EncodingServices']
-        >,
+  return assemble<
+    S['Type'],
+    I['Type'],
+    never,
+    Path.EnvOf<Sup>,
+    I['DecodingServices'] | I['EncodingServices']
+  >({
+    stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
+    inputSchema: Option.some(
+      config.input as Schema.Codec<
+        I['Type'],
+        unknown,
+        I['DecodingServices'] | I['EncodingServices'],
+        I['DecodingServices'] | I['EncodingServices']
+      >,
+    ),
+    suppliedSchema: Option.some(
+      // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
+      Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<
+        Path.EnvOf<Sup>,
+        unknown,
+        unknown,
+        unknown
+      >,
+    ),
+    when: wrap<Env, boolean>(
+      config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(env)),
+    ),
+    writes: writePaths.map(({ target, ast }) => ({
+      _tag: 'WriteEquation' as const,
+      target,
+      value: wrap<Env, unknown>(
+        Node.Opaque({
+          name: `${config.name}:${Path.format(target)}`,
+          reads: Option.some(reads),
+          // A key the body left out is deleted, not written as null.
+          run: step =>
+            Option.getOrElse(
+              Path.get(Path.make<S['Type'], unknown>(target, ast), next(step as Env)),
+              (): unknown => Absent,
+            ),
+        }),
       ),
-      suppliedSchema: Option.some(
-        // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
-        Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<
-          Path.EnvOf<Sup>,
-          unknown,
-          unknown,
-          unknown
-        >,
-      ),
-      when: wrap<Env, boolean>(
-        config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(env)),
-      ),
-      writes: writePaths.map(({ target, ast }) => ({
-        _tag: 'WriteEquation' as const,
-        target,
-        value: wrap<Env, unknown>(
-          Node.Opaque({
-            name: `${config.name}:${Path.format(target)}`,
-            reads: Option.some(reads),
-            // A key the body left out is deleted, not written as null.
-            run: step =>
-              Option.getOrElse(
-                Path.get(Path.make<S['Type'], unknown>(target, ast), next(step as Env)),
-                (): unknown => Absent,
-              ),
-          }),
-        ),
-      })),
-      emits: (config.emits?.(env) ?? []).map((entry): EmitSpec => ({
-        tag: entry.tag,
-        fields: entry.fields,
-        when: entry.when,
-      })),
-      ensures: Option.none(),
-    },
-  )
+    })),
+    emits: (config.emits?.(env) ?? []).map((entry): EmitSpec => ({
+      tag: entry.tag,
+      fields: entry.fields,
+      when: entry.when,
+    })),
+    ensures: Option.none(),
+  })
 }

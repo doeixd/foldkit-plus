@@ -1290,7 +1290,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `Accepts` | interface |
 | `BinaryOver` | interface |
+| `Check` | const, type |
+| `CheckOf` | type |
 | `ElementInput` | type |
 | `EmitOfEntries` | type |
 | `EmitSpec` | interface |
@@ -1298,25 +1301,37 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `LazyTransition` | interface |
 | `NoSupplied` | type |
 | `Patch` | type |
+| `PortableCheck` | type |
 | `Refused` | class |
 | `ReplaceFields` | type |
+| `Rule` | const, type |
 | `StepResult` | type |
 | `SuppliedArgs` | type |
 | `SuppliedShape` | type |
+| `TagWrite` | interface |
+| `Tested` | interface |
 | `Transition` | interface |
 | `TransitionEnv` | interface |
+| `TransitionParts` | interface |
 | `TransitionPaths` | interface |
 | `TransitionPostEnv` | interface |
 | `TransitionPostPaths` | interface |
+| `TransitionWrite` | interface |
+| `VariantCheck` | interface |
+| `VariantTag` | type |
+| `VariantWrite` | interface |
 | `Way` | const, type |
 | `WayOfWriting` | type |
 | `WaysByTag` | type |
 | `Why` | const, type |
 | `WriteEquation` | interface |
 | `add` | const |
+| `admits` | const |
 | `append` | const |
+| `assemble` | const |
 | `assertLiftablePath` | const |
 | `can` | const |
+| `checkOf` | const |
 | `combine` | const |
 | `emit` | const |
 | `evaluateStep` | const |
@@ -1333,6 +1348,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `patch` | function |
 | `patchWhere` | const |
 | `pathsOf` | const |
+| `portableCheck` | const |
 | `readingNodes` | const |
 | `remove` | function |
 | `removeWhere` | const |
@@ -1342,7 +1358,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `setAt` | const |
 | `step` | const |
 | `targetOf` | const |
-| `transitionProto` | const |
 | `wayOf` | const |
 | `writtenPaths` | const |
 

@@ -1,12 +1,14 @@
 /**
  * The shapes a transition is made of: its environment, writes, emitted
  * records and the `Transition` itself. A leaf module, so the list, lift and
- * opaque writers can build a `Transition` without importing `transition.ts`.
+ * opaque writers can name these shapes without importing `transition.ts`;
+ * `transitionAssemble.ts` builds the value.
  */
-import { Option, Pipeable, Schema } from 'effect'
+import { Option, type Pipeable, type Result, Schema } from 'effect'
 import type * as Node from './node.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
+import type { Check } from './valueCheck.js'
 
 /** A transition that takes no supplied input. */
 export type NoSupplied = { readonly [K in never]: never }
@@ -69,36 +71,65 @@ export interface TransitionPostPaths<State, Input, Supplied> {
   readonly next: PathAccessor<TransitionPostEnv<State, Input, Supplied>, State>
 }
 
-/** Shared prototype giving every `Transition` Effect `Pipeable` and `Inspectable` support. */
-export const transitionProto = /*#__PURE__*/ (() => ({
-  pipe(this: unknown) {
-    return Pipeable.pipeArguments(this, arguments)
-  },
-  toJSON(this: {
-    readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
-    readonly emits: ReadonlyArray<{ readonly tag: string }>
-  }) {
-    return {
-      _id: 'metakit/Transition',
-      writes: this.writes.map(w => Path.format(w.target)),
-      emits: this.emits.map(e => e.tag),
-    }
-  },
-  toString(this: { readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }> }) {
-    return `Transition(${this.writes.map(w => Path.format(w.target)).join(', ')})`
-  },
-  [Symbol.for('nodejs.util.inspect.custom')](this: {
-    readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
-  }) {
-    return `Transition(${this.writes.map(w => Path.format(w.target)).join(', ')})`
-  },
-}))()
+/** A tag value: the literal a member of a union declares for the field that tells the members apart. */
+export type VariantTag = string | number | boolean
+
+/** One union a write passes through, and the tags it may hold there for the write to go. */
+export interface VariantCheck {
+  /** Where the union is, from the state's root. */
+  readonly at: ReadonlyArray<string>
+  /** The field that tells its members apart. */
+  readonly tag: string
+  /** The field of a member the write goes into. */
+  readonly field: string
+  /** The tags of the members that declare `field`; the step refuses on any other. */
+  readonly allowed: ReadonlyArray<VariantTag>
+}
+
+/**
+ * A write of the tag of the union at `at`: the step refuses it unless it
+ * writes the tag the union holds, since another tag would leave the old
+ * variant's fields under the new one (changing the variant is a write of the
+ * whole union).
+ */
+export interface TagWrite {
+  readonly at: ReadonlyArray<string>
+  readonly tag: string
+}
+
+/** What a write under unions must find in the state before the step for the step to take it. */
+export interface VariantWrite {
+  readonly checks: ReadonlyArray<VariantCheck>
+  readonly tagWrite: Option.Option<TagWrite>
+}
+
+/**
+ * A write as a `Transition` holds it: the `WriteEquation`, and what the state
+ * must hold for it to go (`variant`), read from the state Schema when the
+ * transition was assembled; a failure says why no state can take it.
+ */
+export interface TransitionWrite<
+  State,
+  Input,
+  V = unknown,
+  Supplied = NoSupplied,
+> extends WriteEquation<State, Input, V, Supplied> {
+  readonly variant: Result.Result<VariantWrite, string>
+}
+
+/** What a step requires of its input and supplied values, read from their Schemas when the transition was assembled. */
+export interface Accepts {
+  readonly input: Check
+  readonly supplied: Check
+}
 
 /**
  * A guarded, single-step transition over `State`, `Input` and the `Supplied`
  * values. `InputServices` bounds the services decoding or encoding its input
  * Schema needs: `never` for one that needs none, `unknown` where nothing
- * recorded it.
+ * recorded it. Built by `Transition.assemble` (which `make`, `lift` and
+ * `opaque` call), which records what the step reads of the Schemas in
+ * `accepts` and each write's `variant`: a step reads those, never a Schema.
  */
 export interface Transition<
   State,
@@ -112,8 +143,9 @@ export interface Transition<
   readonly stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>
   readonly inputSchema: Option.Option<Schema.Codec<Input, unknown, InputServices, InputServices>>
   readonly suppliedSchema: Option.Option<Schema.Codec<Supplied, unknown, unknown, unknown>>
+  readonly accepts: Accepts
   readonly when: ExprType<TransitionEnv<State, Input, Supplied>, boolean | null>
-  readonly writes: ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
+  readonly writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>>
   readonly emits: ReadonlyArray<EmitSpec>
   /** Relational postcondition over `{ state, input, supplied, next }` (`Option.none()` when absent). */
   readonly ensures: Option.Option<

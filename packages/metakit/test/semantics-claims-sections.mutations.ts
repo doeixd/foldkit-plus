@@ -119,7 +119,7 @@ export default [
   edit(
     'supplied values are not checked against their Schema',
     'transitionRun.ts',
-    '!accepts(transition.suppliedSchema.value)(given)',
+    '!admits(transition.accepts.supplied, given)',
     'false',
     [step],
   ),

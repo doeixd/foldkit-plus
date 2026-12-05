@@ -2,15 +2,22 @@
  * Running a transition: `step` evaluates its guard, writes and emitted
  * records against a state, and `Refused` says why it could not.
  */
-import { Data, Option, Result, Schema } from 'effect'
+import { Data, Option, Result } from 'effect'
 import { Absent } from './absent.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import { formatValue } from './ops/format.js'
 import * as Path from './path.js'
+import { readable, readAt, setAt } from './pathStore.js'
 import type { ReaderOptions } from './expr.js'
-import type { Transition, TransitionEnv, WriteEquation } from './transitionShape.js'
-import { variantChecks, type TagWrite, type VariantWrite } from './variantWrite.js'
+import type {
+  TagWrite,
+  Transition,
+  TransitionEnv,
+  VariantWrite,
+  WriteEquation,
+} from './transitionShape.js'
+import { admits } from './valueCheck.js'
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{
@@ -50,18 +57,6 @@ export class Refused extends Data.TaggedError('Refused')<{
 export type SuppliedArgs<Supplied> = [keyof Supplied] extends [never]
   ? [supplied?: NoInfer<Supplied> | undefined, options?: ReaderOptions]
   : [supplied: NoInfer<Supplied>, options?: ReaderOptions]
-
-const acceptors = new WeakMap<Schema.Top, (value: unknown) => boolean>() // state: memoises one pure function per Schema, weakly held; the same Schema gives the same answer whoever asks, so a second copy only builds its own
-
-/** Whether a value is one of `schema`'s type, with the check built once per Schema. */
-const accepts = (schema: Schema.Top): ((value: unknown) => boolean) => {
-  let accept = acceptors.get(schema)
-  if (accept === undefined) {
-    accept = Schema.is(schema)
-    acceptors.set(schema, accept)
-  }
-  return accept
-}
 
 export type StepResult<State, Emit> = {
   readonly state: State
@@ -106,13 +101,10 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const given = supplied ?? ({} as Supplied)
   const env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
-  if (Option.isSome(transition.inputSchema) && !accepts(transition.inputSchema.value)(input)) {
+  if (!admits(transition.accepts.input, input)) {
     return Result.fail(new Refused({ why: Why.Input() }))
   }
-  if (
-    Option.isSome(transition.suppliedSchema) &&
-    !accepts(transition.suppliedSchema.value)(given)
-  ) {
+  if (!admits(transition.accepts.supplied, given)) {
     return Result.fail(new Refused({ why: Why.Supplied() }))
   }
   const answer = evalNode(transition.when.node, env, options?.foreign)
@@ -146,12 +138,11 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
     if (refusal.cause instanceof Refused) return Result.fail(refusal.cause)
     return Result.fail(new Refused({ why: Why.Evaluation({ refusal }) }))
   }
-  const variants = variantsOf(transition)
   let nextState = state
   for (const [index, value] of computed.entries()) {
     const write = transition.writes[index]!
     const { target } = write
-    const variant = variantRefusal(state, target, value, variants[index]!)
+    const variant = variantRefusal(state, target, value, write.variant)
     if (Option.isSome(variant)) return Result.fail(variant.value)
     const written = writeAt(nextState, target, value)
     if (Result.isFailure(written)) return Result.fail(written.failure)
@@ -162,31 +153,9 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
   return Result.succeed({ state: nextState, emitted })
 }
 
-type Variants = ReadonlyArray<Result.Result<VariantWrite, string>>
-
-const variantMemo = new WeakMap<object, Variants>() // state: memoises what one immutable transition's writes pass through, weakly held; a second copy only computes its own
-
-/** For each write of `transition`, the unions of its state Schema it passes through (`variantChecks`); none without a state Schema. */
-const variantsOf = (transition: {
-  readonly stateSchema: Option.Option<Schema.Top>
-  readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
-}): Variants => {
-  let known = variantMemo.get(transition)
-  if (known === undefined) {
-    known = transition.writes.map(({ target }) =>
-      Option.match(transition.stateSchema, {
-        onNone: () => Result.succeed({ checks: [], tagWrite: Option.none() }),
-        onSome: schema => variantChecks(schema.ast, target),
-      }),
-    )
-    variantMemo.set(transition, known)
-  }
-  return known
-}
-
 /** The tag the union at `at` holds in `before`; none where the union holds no value, which `writeAt` refuses. */
 const heldTag = (before: unknown, { at, tag }: TagWrite): Option.Option<unknown> =>
-  Option.flatMap(Path.get(Path.make<unknown, unknown>(at), before), union =>
+  Option.flatMap(readAt(at, before, false), union =>
     union === null || union === undefined
       ? Option.none()
       : Option.some(
@@ -264,7 +233,7 @@ const writeAt = <State>(
   const inside = target
     .slice(0, -1)
     .findIndex((_, index) =>
-      Option.exists(Path.get(Path.make<State, unknown>(target.slice(0, index + 1)), state), held =>
+      Option.exists(readAt(target.slice(0, index + 1), state, false), held =>
         Option.isOption(held),
       ),
     )
@@ -279,7 +248,7 @@ const writeAt = <State>(
     )
   }
   const missing = target.slice(0, -1).findIndex((_, index) => {
-    const held = Path.get(Path.make<State, unknown>(target.slice(0, index + 1)), state)
+    const held = readAt(target.slice(0, index + 1), state, false)
     return Option.isNone(held) || held.value === null || held.value === undefined
   })
   if (missing !== -1) {
@@ -292,17 +261,16 @@ const writeAt = <State>(
       }),
     )
   }
-  const path = Path.make<State, unknown>(target)
-  const held = Path.get(path, state)
+  const held = readAt(target, state, false)
   // An absent key reads as null, so null written onto one, or a deletion, leaves it absent.
   if (Option.isNone(held) && (value === null || value === Absent)) return Result.succeed(state)
   // cast: removeAt copies the state's own shape, less one key
   if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)
   if (Option.isNone(held) || !Option.isOption(held.value)) {
-    return Result.succeed(Path.set(path, state, value))
+    return Result.succeed(setAt(target, state, value))
   }
-  if (Object.is(Path.readable(held.value), value)) return Result.succeed(state)
-  return Result.succeed(Path.set(path, state, value === null ? Option.none() : Option.some(value)))
+  if (Object.is(readable(held.value), value)) return Result.succeed(state)
+  return Result.succeed(setAt(target, state, value === null ? Option.none() : Option.some(value)))
 }
 
 /** `current` without the key at `target` from `index` on, copied along the spine; `writeAt` has checked every parent holds a record. */

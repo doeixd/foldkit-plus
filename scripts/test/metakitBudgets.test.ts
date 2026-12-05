@@ -83,7 +83,9 @@ const ceilings: Record<string, number> = {
   // 53,739 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers.
   // 59,135 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 61,814 on 2026-12-03: W12 items 25b/30c/32/34b/c/e (`rec.get`, `Arr.uniqueBy`/`Arr.byKey`, custom discriminants, `Equal`/`Hash` on `Expr`, `Eq.equivalence`/`Ord.order`).
-  '.': 63700,
+  // 63,891 on 2026-12-04: a transition records what its step reads of the Schemas (`checkOf`,
+  // `admits`, `Transition.assemble`, W12 item 41 i), with what landed since 2026-12-03.
+  '.': 65900,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -273,7 +275,9 @@ const ceilings: Record<string, number> = {
   './path': 13100,
   './expr': 42700,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
-  './transition': 45400,
+  // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
+  // given a built definition steps with no Schema (W12 item 41 i).
+  './transition': 47000,
   './bool': 6600,
   './eq': 13500,
   // null and opt: 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
@@ -311,11 +315,17 @@ test.each(Object.keys(manifest.exports))(
  * (`metakit-unification-LEDGER.md:481`). The absolute ceiling records the cold-step cost.
  * Row 37 gates MetaKit's share by subtracting the cost of decoding the same state.
  */
-const coldStepCeiling = 33_100
+// 34,452 on 2026-12-04, plus 3%: building the transition in the page now reads its input check and
+// write records from the Schemas (W12 item 41 i); a page handed a built definition skips that.
+const coldStepCeiling = 35_500
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
-const coldStepShareCeiling = 8_450
+// 10,095 on 2026-12-04: `Transition.make` reads the input check and each write's variant record
+// from the Schemas (`checkOf`, `valueCheck`, `transitionAssemble`; W12 item 41 i), where the step
+// used `Schema.is`, which the decode beside it already loads. Part (f)'s trusted loader hands a
+// page a built definition and takes the building out.
+const coldStepShareCeiling = 10_400
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -421,6 +431,7 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'ops/format',
       'ops/ord',
       'path',
+      'pathStore',
       'plain',
     ],
     ceilings: { rolldown: 23_030, esbuild: 31_610 },
@@ -444,6 +455,9 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     modules: [
       'absenceShape',
       'absent',
+      'checkOf',
+      'flatChecks',
+      'intCheck',
       'nodeKey',
       'nodeOps',
       'nodeTree',
@@ -459,13 +473,42 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'pathRoot',
       'pathSchema',
       'pathSegments',
+      'pathStore',
       'plain',
+      'schemaNumericChecks',
       'transition',
+      'transitionAssemble',
       'transitionRun',
       'transitionShape',
+      'valueCheck',
       'variantWrite',
     ],
-    ceilings: { rolldown: 98_170, esbuild: 363_770 },
+    // 102,946 / 366,767 on 2026-12-04, plus 2%: a page that builds its definition now also reads
+    // the input check and each write's variant record from the Schemas (`checkOf`,
+    // `transitionAssemble`), which `stepAlone` leaves out (W12 item 41 i).
+    ceilings: { rolldown: 105_010, esbuild: 374_110 },
+  },
+  // The step alone: the definition is handed in from outside the bundle, as a trusted loader
+  // will hand it, so the page holds the step's own code and none of the building.
+  stepAlone: {
+    source: `import * as Transition from '@doeixd/metakit/transition'
+console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
+    modules: [
+      'absent',
+      'nodeOps',
+      'nodeTree',
+      'ops/eval',
+      'ops/format',
+      'path',
+      'pathStore',
+      'plain',
+      'transitionRun',
+      'valueCheck',
+    ],
+    // 25,575 / 33,537 on 2026-12-04, plus 2%: the step reads its transition's records (`admits`,
+    // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
+    // Item 41's measurement of this shape before the records was 86,829 in Rolldown.
+    ceilings: { rolldown: 26_090, esbuild: 34_210 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -494,6 +537,9 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     modules: [
       'absenceShape',
       'absent',
+      'checkOf',
+      'flatChecks',
+      'intCheck',
       'machine',
       'machineStart',
       'machineTypes',
@@ -514,15 +560,20 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'pathRoot',
       'pathSchema',
       'pathSegments',
+      'pathStore',
       'plain',
+      'schemaNumericChecks',
       'transition',
+      'transitionAssemble',
       'transitionLift',
       'transitionPatch',
       'transitionRun',
       'transitionShape',
+      'valueCheck',
       'variantWrite',
     ],
-    ceilings: { rolldown: 107_160, esbuild: 369_820 },
+    // 111,798 / 372,818 on 2026-12-04, plus 2%: building records as `step` does (W12 item 41 i).
+    ceilings: { rolldown: 114_040, esbuild: 380_280 },
   },
   judge: {
     source: `import * as Bool from '@doeixd/metakit/bool'
@@ -558,6 +609,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'path',
       'pathRoot',
       'pathSchema',
+      'pathStore',
       'plain',
       'verdict',
     ],
@@ -722,7 +774,7 @@ test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bun
 )
 
 // Rule 5 of W12 item 41, a step holds no Schema: the uses here keep no module of Effect's Schema.
-const withoutSchema = ['path']
+const withoutSchema = ['path', 'stepAlone']
 
 test.each(withoutSchema.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
   'the use $name, built by $bundler, keeps no module of Effect’s Schema',

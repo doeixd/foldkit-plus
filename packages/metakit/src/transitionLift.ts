@@ -12,8 +12,8 @@ import { isNullOp } from './ops/null.js'
 import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
 import { rootOf } from './pathRoot.js'
+import { assemble } from './transitionAssemble.js'
 import {
-  transitionProto,
   type EmitSpec,
   type NoSupplied,
   type Transition,
@@ -134,12 +134,10 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   path: PathType<Outer, Inner | null | undefined>,
   transition: Transition<Inner, Input, Emit, Supplied, InputServices>,
 ): Transition<Outer, Input, Emit, Supplied, InputServices> => {
-  type Lifted = Transition<Outer, Input, Emit, Supplied, InputServices>
   assertLiftablePath(path)
   const projected = new WeakMap<object, unknown>()
   const move = stateRewriter(path.segments, projected)
-  return Object.assign(Object.create(transitionProto) as Lifted, {
-    _tag: 'Transition' as const,
+  return assemble<Outer, Input, Emit, Supplied, InputServices>({
     // cast: a path from `Path.from(schema)` reads `Outer` from that Schema's root, so its Type is `Outer`
     stateSchema: Option.map(
       rootOf(path),

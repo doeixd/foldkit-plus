@@ -9,6 +9,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { present } from './ops/kind.js'
 import * as Path from './path.js'
+import type { TagWrite, VariantCheck, VariantTag, VariantWrite } from './transitionShape.js'
 
 /**
  * Whether a literal written at a field of Schema `ast` leaves a value it
@@ -22,18 +23,15 @@ export const takesExactly = (ast: SchemaAST.AST, written: unknown): boolean =>
     }),
   )
 
-/** A tag value: the literal a member declares for the field that tells the members apart. */
-export type Tag = string | number | boolean
-
 /** A union of structs, each declaring the field `tag` as a literal of its own. */
 export interface Tagged {
   readonly members: ReadonlyArray<SchemaAST.Objects>
   readonly tag: string
   /** Each member's tag, in the members' order. */
-  readonly tags: ReadonlyArray<Tag>
+  readonly tags: ReadonlyArray<VariantTag>
 }
 
-const literalOf = (ast: SchemaAST.AST): Option.Option<Tag> =>
+const literalOf = (ast: SchemaAST.AST): Option.Option<VariantTag> =>
   SchemaAST.isLiteral(ast) &&
   !SchemaAST.isOptional(ast) &&
   (typeof ast.literal === 'string' ||
@@ -82,53 +80,30 @@ export const taggedUnion = (members: ReadonlyArray<SchemaAST.AST>): Option.Optio
 /**
  * The tag of each union a write of `transition` goes under to a field some
  * variants lack, or whose tag it writes, from the root of
- * `{ state, input, supplied }`: the step reads it to refuse the write on
- * another variant, so a write of the tag and that write do not commute.
+ * `{ state, input, supplied }`, read from each write's `variant` record: the
+ * step reads it to refuse the write on another variant, so a write of the
+ * tag and that write do not commute.
  */
 export const variantReads = (transition: {
-  readonly stateSchema: Option.Option<{ readonly ast: SchemaAST.AST }>
-  readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
+  readonly writes: ReadonlyArray<{ readonly variant: Result.Result<VariantWrite, string> }>
 }): ReadonlyArray<ReadonlyArray<string>> =>
-  Option.match(transition.stateSchema, {
-    onNone: () => [],
-    onSome: ({ ast }) =>
-      transition.writes.flatMap(({ target }) =>
-        Result.match(variantChecks(ast, target), {
-          onFailure: () => [],
-          onSuccess: ({ checks, tagWrite }) =>
-            [...checks, ...Option.toArray(tagWrite)].map(({ at, tag }) => ['state', ...at, tag]),
-        }),
-      ),
+  transition.writes.flatMap(({ variant }) =>
+    Result.match(variant, {
+      onFailure: () => [],
+      onSuccess: ({ checks, tagWrite }) =>
+        [...checks, ...Option.toArray(tagWrite)].map(({ at, tag }) => ['state', ...at, tag]),
+    }),
+  )
+
+/** `variantChecks` under the state Schema `state`, or nothing to check where there is none: the record `Transition.assemble` keeps on each write. */
+export const variantOf = (
+  state: Option.Option<SchemaAST.AST>,
+  target: ReadonlyArray<string>,
+): Result.Result<VariantWrite, string> =>
+  Option.match(state, {
+    onNone: () => Result.succeed({ checks: [], tagWrite: Option.none() }),
+    onSome: ast => variantChecks(ast, target),
   })
-
-/** One union a write passes through, and the tags it may hold there for the write to go. */
-export interface VariantCheck {
-  /** Where the union is, from the state's root. */
-  readonly at: ReadonlyArray<string>
-  /** The field that tells its members apart. */
-  readonly tag: string
-  /** The field of a member the write goes into. */
-  readonly field: string
-  /** The tags of the members that declare `field`; the step refuses on any other. */
-  readonly allowed: ReadonlyArray<Tag>
-}
-
-/**
- * A write of the tag of the union at `at`: the step refuses it unless it
- * writes the tag the union holds, since another tag would leave the old
- * variant's fields under the new one (changing the variant is a write of the
- * whole union).
- */
-export interface TagWrite {
-  readonly at: ReadonlyArray<string>
-  readonly tag: string
-}
-
-/** What a write under unions must find in the state before the step for the step to take it. */
-export interface VariantWrite {
-  readonly checks: ReadonlyArray<VariantCheck>
-  readonly tagWrite: Option.Option<TagWrite>
-}
 
 /**
  * The unions of structs `target` passes through, from the state Schema `state`,

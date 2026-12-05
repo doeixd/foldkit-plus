@@ -223,7 +223,7 @@ const transitions = [
     edges,
     'an input outside its Schema is run',
     '../src/transitionRun.ts',
-    '!accepts(transition.inputSchema.value)(input)',
+    '!admits(transition.accepts.input, input)',
     'false',
   ),
   mutation(
@@ -250,7 +250,7 @@ const transitions = [
   mutation(
     edges,
     'a write into an array makes it an object',
-    path,
+    '../src/pathStore.ts',
     'if (Array.isArray(current) && ARRAY_INDEX.test(key) && Number(key) <= current.length) {',
     'if (false) {',
   ),

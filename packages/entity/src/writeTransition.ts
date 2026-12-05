@@ -49,7 +49,7 @@ export type WriteSupplied = Readonly<Record<string, unknown>>
 /** The transition of a declared write. */
 export type WriteTransition = Transition.Transition<WriteState, WriteInput, never, WriteSupplied>
 
-type Equation = WriteTransition['writes'][number]
+type Equation = Transition.WriteEquation<WriteState, WriteInput, unknown, WriteSupplied>
 
 const VIEWER = 'viewer'
 const NOW = 'now'
@@ -291,8 +291,7 @@ const build = (write: AnyWrite): WriteTransition => {
       )
     }
   }
-  return Object.assign(Object.create(Transition.transitionProto), {
-    _tag: 'Transition' as const,
+  return Transition.assemble<WriteState, WriteInput, never, WriteSupplied>({
     stateSchema: Option.some(
       Schema.Struct({
         present: Schema.Boolean,

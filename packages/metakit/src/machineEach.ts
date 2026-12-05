@@ -406,8 +406,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
             },
           ]
 
-  return Object.assign(Object.create(Transition.transitionProto), {
-    _tag: 'Transition' as const,
+  return Transition.assemble<Outer, unknown, unknown, unknown>({
     stateSchema: Option.none(),
     inputSchema,
     suppliedSchema: transition.suppliedSchema,

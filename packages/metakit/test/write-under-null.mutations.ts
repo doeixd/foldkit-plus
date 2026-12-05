@@ -22,13 +22,13 @@ export default [
       {
         file: '../src/transitionRun.ts',
         find: `  const missing = target.slice(0, -1).findIndex((_, index) => {
-    const held = Path.get(Path.make<State, unknown>(target.slice(0, index + 1)), state)
+    const held = readAt(target.slice(0, index + 1), state, false)
     return Option.isNone(held) || held.value === null || held.value === undefined
   })`,
         replace: `  const missing =
     target.length > 1
       ? (() => {
-          const held = Path.get(Path.make<State, unknown>(target.slice(0, -1)), state)
+          const held = readAt(target.slice(0, -1), state, false)
           return Option.isNone(held) || held.value === null || held.value === undefined
             ? target.length - 2
             : -1

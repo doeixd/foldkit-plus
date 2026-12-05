@@ -24,12 +24,12 @@ import { addOp } from './ops/num.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, StatePath } from './path.js'
+import { assemble } from './transitionAssemble.js'
 import { patchedFields } from './transitionPatch.js'
 import { variantReads } from './variantWrite.js'
 import {
   pathsOf,
   targetOf,
-  transitionProto,
   type Emitted,
   type EmitOfEntries,
   type NoSupplied,
@@ -61,8 +61,19 @@ export { opaque } from './transitionOpaque.js'
 export { replace, type ReplaceFields } from './transitionReplace.js'
 export { Way, wayOf, type WaysByTag } from './transitionWay.js'
 export type { WayOfWriting } from './properties.js'
+export { checkOf } from './checkOf.js'
+export { assemble, type TransitionParts } from './transitionAssemble.js'
 export * from './transitionRun.js'
 export * from './transitionShape.js'
+export {
+  admits,
+  portableCheck,
+  Check,
+  Rule,
+  type CheckOf,
+  type PortableCheck,
+  type Tested,
+} from './valueCheck.js'
 
 /**
  * Declare a write to a path inside `state`. Strictly requires a `Path` rooted
@@ -252,8 +263,13 @@ export const make = <
   const writes = checkedWrites(config.apply(env))
   for (const write of writes)
     closed(write.value.node, `its write to "${Path.format(write.target)}"`)
-  return Object.assign(Object.create(transitionProto), {
-    _tag: 'Transition' as const,
+  return assemble<
+    S['Type'],
+    I['Type'],
+    EmitOfEntries<Entries>,
+    Path.EnvOf<Sup>,
+    I['DecodingServices'] | I['EncodingServices']
+  >({
     stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
     inputSchema: Option.some(
       config.input as Schema.Codec<

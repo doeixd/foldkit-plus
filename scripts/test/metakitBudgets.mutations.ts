@@ -78,6 +78,18 @@ export default [
     tests,
   },
   {
+    name: 'the step alone also reads a Schema into a check',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`',
+        replace:
+          'console.log(Transition.checkOf(globalThis.schema))\nconsole.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the comparison also judges one',
     edits: [
       {

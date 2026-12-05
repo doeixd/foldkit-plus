@@ -345,7 +345,7 @@ const transitions = [
     suppliedTests,
     'a supplied value its Schema refuses is taken',
     '../src/transitionRun.ts',
-    '!accepts(transition.suppliedSchema.value)(given)',
+    '!admits(transition.accepts.supplied, given)',
     'false',
   ),
   mutation(
@@ -398,7 +398,7 @@ const options = [
   mutation(
     optionTests,
     'evaluation reads an Option as the Option',
-    '../src/path.ts',
+    '../src/pathStore.ts',
     'Option.isOption(value) ? Option.getOrNull(value) : value',
     'value',
   ),
@@ -420,7 +420,7 @@ const options = [
     optionTests,
     'a write of what an Option already holds makes a new state',
     '../src/transitionRun.ts',
-    'if (Object.is(Path.readable(held.value), value)) return Result.succeed(state)',
+    'if (Object.is(readable(held.value), value)) return Result.succeed(state)',
     '',
   ),
   mutation(
