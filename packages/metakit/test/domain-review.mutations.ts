@@ -197,8 +197,8 @@ export default [
   mutation(
     'a missing contribution is not zero',
     aggregatesRun,
-    'return isMissing(value) ? aggregate.identity : value',
-    'return value',
+    'return isMissing(value) ? aggregate.identity : (value as A)',
+    'return value as A',
     aggregateTests,
   ),
   // `evaluate` is the kernel's fold (#706): its null skip is `numbers` in `ops/folds.ts`,
