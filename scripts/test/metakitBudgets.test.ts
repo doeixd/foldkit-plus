@@ -351,7 +351,9 @@ const ceilings: Record<string, number> = {
   // judge used to look up, and the judge no longer carries it for every operator.
   './null': 6900,
   './opt': 7100,
-  './ord': 13100,
+  // 13,384 on 2026-12-05, plus 3%: `Ord` reads a Schema's numeric bounds through `readNumericCheck`,
+  // so the entry carries `schemaNumericChecks` and `intCheck` and `keyedPin` (W12 items 28 and 42).
+  './ord': 13800,
   './num': 8300,
   './time': 7500,
   './str': 8000,
@@ -953,6 +955,9 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'exprRead',
       'exprTerms',
       'flatChecks',
+      // `schemaAdmits` and `ops/laws` read a check's identity through the one table, which names
+      // the integer check (W12 item 28); the judge already needed both readers.
+      'intCheck',
       'nodeKey',
       'nodeOps',
       'nodeText',
@@ -976,6 +981,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'pathStore',
       'plain',
       'schemaAdmits',
+      'schemaNumericChecks',
       'verdict',
     ],
     esbuildLacks: ['ops/calendarRange'],

@@ -252,7 +252,9 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // `nodeText` (text identity, NUL and well-formedness) was `nodeOps` code until W3 split it out;
   // the judge and the evaluator a page keeps call it. `schemaAdmits` (what a Schema admits: present,
   // finite, integer, text) was `ops/kind` code until W12 item 41 (b) moved it out of the judge's module.
-  /^(node(Key|Ops|Paths|Text|Tree)?|plain|verdict|path|pathStore|flatChecks|absenceShape|schemaAdmits)$/,
+  // `schemaNumericChecks` and `intCheck` are the one table of check identities `schemaAdmits` and
+  // `ops/laws` now read through; before W12 item 28 they named the identities inline in those modules.
+  /^(node(Key|Ops|Paths|Text|Tree)?|plain|verdict|path|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck)$/,
   /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,
