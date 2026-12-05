@@ -24,4 +24,6 @@ export type QueryBlock<
   Value,
 > = QueryBlockShape<Name, Props, Regions, Value>
 export { QueryBlockMembers as QueryBlock }
-export type { QueryReader, QueryReads } from './core.js'
+// `QueryBlock` is an alias, so the type `define` returns is exported under its own name too: a
+// declaration file that names an inferred `QueryBlock` needs a path to that symbol.
+export type { QueryBlock as QueryBlockShape, QueryReader, QueryReads } from './core.js'

@@ -11,4 +11,11 @@ import type { ThemeTokens } from './theme/core.js'
 
 export type AppStyle<Own extends ThemeTokens> = AppStyleShape<Own>
 export { AppStyleMembers as AppStyle }
-export type { AppStyleOptions, AppStyleOptionsFor, AppStyleThemesOptions } from './appMembers.js'
+// `AppStyle` is an alias, so the interface `make` returns is exported under its own name too: a
+// declaration file that names an inferred `AppStyle` needs a path to that symbol.
+export type {
+  AppStyle as AppStyleShape,
+  AppStyleOptions,
+  AppStyleOptionsFor,
+  AppStyleThemesOptions,
+} from './appMembers.js'

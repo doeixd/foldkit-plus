@@ -10,5 +10,7 @@ import * as LayersMembers from './layersMembers.js'
 import type { Layers as LayersShape } from './layersCore.js'
 
 export type Layers<Name extends string> = LayersShape<Name>
-export type { Placement } from './layersCore.js'
+// `Layers` is an alias, so the interface a member returns is exported under its own name too: a
+// declaration file that names an inferred `Layers` needs a path to that symbol.
+export type { Placement, Layers as LayersShape } from './layersCore.js'
 export { LayersMembers as Layers }
