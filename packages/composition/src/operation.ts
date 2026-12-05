@@ -13,6 +13,7 @@
  */
 import { Match, Option, Result, Schema } from 'effect'
 import { ActionRef, checkActions } from './action.js'
+import * as OpMembers from './opMembers.js'
 import { Block } from './block.js'
 import { Catalog } from './catalog.js'
 import { When, check as checkWhen } from './condition.js'
@@ -707,40 +708,51 @@ export const region = (parent: NodeId, name: string, at: number): Position => ({
 })
 
 /** Operation constructors: `Composition.Op.insert({ id, block, props, at })`. */
-export const Op = {
-  insert: (fields: Omit<typeof Insert.Type, '_tag'>): Operation => ({ _tag: 'Insert', ...fields }),
-  insertTree: (fields: Omit<typeof InsertTree.Type, '_tag'>): Operation => ({
-    _tag: 'InsertTree',
-    ...fields,
-  }),
-  remove: (id: NodeId): Operation => ({ _tag: 'Remove', id }),
-  move: (id: NodeId, to: Position): Operation => ({ _tag: 'Move', id, to }),
-  duplicate: (fields: Omit<typeof Duplicate.Type, '_tag'>): Operation => ({
-    _tag: 'Duplicate',
-    ...fields,
-  }),
-  usePattern: (fields: Omit<typeof UsePattern.Type, '_tag'>): Operation => ({
-    _tag: 'UsePattern',
-    ...fields,
-  }),
-  setProp: (id: NodeId, prop: string, value: Schema.Json): Operation => ({
-    _tag: 'SetProp',
-    id,
-    prop,
-    value,
-  }),
-  unsetProp: (id: NodeId, prop: string): Operation => ({ _tag: 'UnsetProp', id, prop }),
-  setWhen: (id: NodeId, when: Schema.Json | null): Operation => ({ _tag: 'SetWhen', id, when }),
-  setAppearance: (id: NodeId, appearance: Schema.Json | null): Operation => ({
-    _tag: 'SetAppearance',
-    id,
-    appearance,
-  }),
-  setAction: (id: NodeId, name: string, action: Schema.Json | null): Operation => ({
-    _tag: 'SetAction',
-    id,
-    name,
-    action,
-  }),
-  batch: (ops: ReadonlyArray<Operation>): Operation => ({ _tag: 'Batch', ops }),
-}
+export const opInsert = (fields: Omit<typeof Insert.Type, '_tag'>): Operation => ({
+  _tag: 'Insert',
+  ...fields,
+})
+export const opInsertTree = (fields: Omit<typeof InsertTree.Type, '_tag'>): Operation => ({
+  _tag: 'InsertTree',
+  ...fields,
+})
+export const opRemove = (id: NodeId): Operation => ({ _tag: 'Remove', id })
+export const opMove = (id: NodeId, to: Position): Operation => ({ _tag: 'Move', id, to })
+export const opDuplicate = (fields: Omit<typeof Duplicate.Type, '_tag'>): Operation => ({
+  _tag: 'Duplicate',
+  ...fields,
+})
+export const opUsePattern = (fields: Omit<typeof UsePattern.Type, '_tag'>): Operation => ({
+  _tag: 'UsePattern',
+  ...fields,
+})
+export const opSetProp = (id: NodeId, prop: string, value: Schema.Json): Operation => ({
+  _tag: 'SetProp',
+  id,
+  prop,
+  value,
+})
+export const opUnsetProp = (id: NodeId, prop: string): Operation => ({
+  _tag: 'UnsetProp',
+  id,
+  prop,
+})
+export const opSetWhen = (id: NodeId, when: Schema.Json | null): Operation => ({
+  _tag: 'SetWhen',
+  id,
+  when,
+})
+export const opSetAppearance = (id: NodeId, appearance: Schema.Json | null): Operation => ({
+  _tag: 'SetAppearance',
+  id,
+  appearance,
+})
+export const opSetAction = (id: NodeId, name: string, action: Schema.Json | null): Operation => ({
+  _tag: 'SetAction',
+  id,
+  name,
+  action,
+})
+export const opBatch = (ops: ReadonlyArray<Operation>): Operation => ({ _tag: 'Batch', ops })
+
+export { OpMembers as Op }

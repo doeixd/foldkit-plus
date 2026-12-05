@@ -4,7 +4,7 @@
  * test fails for every one.
  */
 const client = '../src/client.ts'
-const reads = '../../composition/src/remote/index.ts'
+const reads = '../../composition/src/remote/core.ts'
 const site = '../../../examples/cms/src/apps/siteApp.ts'
 const takeover = ['packages/ssr/test/takeover.test.ts']
 
