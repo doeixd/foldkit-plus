@@ -12,7 +12,7 @@ import { present as presentAst } from './schemaAdmits.js'
 import { isNullOp } from './ops/null.js'
 import { lteOp } from './ops/ord.js'
 import { startsWithOp } from './ops/str.js'
-import { KEYED_ANNOTATION_KEY, optionInner, readerAst } from './path.js'
+import { isKeyedCheckId, optionInner, readerAst } from './path.js'
 
 const selfAt = (segments: ReadonlyArray<string>): Node.Node =>
   Node.Path({ segments, ast: Option.none() })
@@ -379,7 +379,7 @@ const planAst = (declared: SchemaAST.AST, taggedMember = false): GuardPlan => {
   const exact = rulesOfExact(Schema.make<Schema.Top>(own))
   // A keyed list's key check holds of any `Keyed`, which only a keyed list's value is, so it asks nothing of a call.
   const unread = exact.unread.find(
-    check => !isIntCheck(check) && !Option.contains(check.id, KEYED_ANNOTATION_KEY),
+    check => !isIntCheck(check) && !Option.exists(check.id, isKeyedCheckId),
   )
   const integer = exact.unread.some(isIntCheck)
   const shape = shapeConditions(ast, integer, taggedMember)

@@ -7,22 +7,20 @@
 import { Option, Predicate, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
+import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 
-const FINITE: ReadonlySet<string> = new Set(['effect/schema/isInt', 'effect/schema/isFinite']) // state: a fixed set read once, never written; a second copy builds the same one
-const INT: ReadonlySet<string> = new Set(['effect/schema/isInt']) // state: a fixed set read once, never written
-
-/** Whether one of `checks`, or a check grouped in one, is one of `ids`. */
+/** Whether one of `checks`, or a check grouped in one, is a numeric check of one of `kinds`. */
 const declares = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-  ids: ReadonlySet<string>,
+  kinds: ReadonlyArray<'int' | 'finite'>,
 ): boolean =>
-  (checks ?? []).some(check => {
-    const id = check.annotations?.representation?.id
-    return (
-      (id !== undefined && ids.has(id)) ||
-      (check._tag === 'FilterGroup' && declares(check.checks, ids))
-    )
-  })
+  (checks ?? []).some(
+    check =>
+      Option.exists(readNumericCheck(check), numeric =>
+        NumericCheck.$is('Kind')(numeric) ? kinds.includes(numeric.kind) : false,
+      ) ||
+      (check._tag === 'FilterGroup' && declares(check.checks, kinds)),
+  )
 
 /** The members of `ast` other than null and undefined; an `Option`'s are its value's, which a path reads. */
 export const present = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
@@ -34,11 +32,11 @@ export const present = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
 
 /** A number Schema that admits neither NaN nor an infinity (`Schema.Int`, `Schema.Finite`). */
 export const isFiniteNumber = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNumber(ast) && declares(ast.checks, FINITE)
+  SchemaAST.isNumber(ast) && declares(ast.checks, ['int', 'finite'])
 
 /** A number Schema that admits only safe integers (`Schema.Int`). */
 export const isInteger = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNumber(ast) && declares(ast.checks, INT)
+  SchemaAST.isNumber(ast) && declares(ast.checks, ['int'])
 
 /** A check that refuses text holding a NUL: the one `Text.schema` makes, by its annotation. */
 export const declaresNoNul = (check: SchemaAST.Check<unknown>): boolean => {

@@ -1,8 +1,9 @@
-import { Option, Predicate, Schema, SchemaAST } from 'effect'
+import { Option, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
 import { absentForms, type Absent } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { isInteger } from '../schemaAdmits.js'
+import { NumericCheck, readNumericCheck, readTextCheck, TextCheck } from '../schemaNumericChecks.js'
 import { textChecksOf, type TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import { taggedUnion } from '../variantWrite.js'
@@ -86,27 +87,10 @@ const lengthChecks = (
   into: { min: number; max: number },
 ): void => {
   for (const check of checks) {
-    const representation = check.annotations?.representation
-    const payload: Readonly<Record<string, unknown>> = Predicate.isObject(representation?.payload)
-      ? representation.payload
-      : {}
-    const atLeast = (value: unknown) => {
-      if (typeof value === 'number') into.min = Math.max(into.min, value)
-    }
-    const atMost = (value: unknown) => {
-      if (typeof value === 'number') into.max = Math.min(into.max, value)
-    }
-    switch (representation?.id) {
-      case 'effect/schema/isMinLength':
-        atLeast(payload['minLength'])
-        break
-      case 'effect/schema/isMaxLength':
-        atMost(payload['maxLength'])
-        break
-      case 'effect/schema/isBetweenLength':
-        atLeast(payload['minimum'])
-        atMost(payload['maximum'])
-        break
+    const text = readTextCheck(check)
+    if (Option.isSome(text) && TextCheck.$is('Length')(text.value)) {
+      if (Option.isSome(text.value.min)) into.min = Math.max(into.min, text.value.min.value)
+      if (Option.isSome(text.value.max)) into.max = Math.min(into.max, text.value.max.value)
     }
     if (check._tag === 'FilterGroup') lengthChecks(check.checks, into)
   }
@@ -174,47 +158,34 @@ interface Bounds {
 
 const tighter = (
   prior: Option.Option<number>,
-  value: unknown,
+  value: number,
   pick: (a: number, b: number) => number,
 ): Option.Option<number> =>
-  typeof value === 'number' && Number.isFinite(value)
-    ? Option.some(Option.match(prior, { onNone: () => value, onSome: p => pick(p, value) }))
-    : prior
+  Option.some(Option.match(prior, { onNone: () => value, onSome: p => pick(p, value) }))
 
 const readChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>>, bounds: Bounds): void => {
   for (const check of checks) {
-    const representation = check.annotations?.representation
-    const payload: Readonly<Record<string, unknown>> = Predicate.isObject(representation?.payload)
-      ? representation.payload
-      : {}
-    switch (representation?.id) {
-      case 'effect/schema/isInt':
-        bounds.int = true
-        break
-      case 'effect/schema/isGreaterThanOrEqualTo':
-        bounds.min = tighter(bounds.min, payload['minimum'], Math.max)
-        break
-      case 'effect/schema/isGreaterThan':
-        bounds.exclusiveMin = tighter(bounds.exclusiveMin, payload['exclusiveMinimum'], Math.max)
-        break
-      case 'effect/schema/isLessThanOrEqualTo':
-        bounds.max = tighter(bounds.max, payload['maximum'], Math.min)
-        break
-      case 'effect/schema/isLessThan':
-        bounds.exclusiveMax = tighter(bounds.exclusiveMax, payload['exclusiveMaximum'], Math.min)
-        break
-      case 'effect/schema/isBetween':
-        if (payload['exclusiveMinimum'] === true) {
-          bounds.exclusiveMin = tighter(bounds.exclusiveMin, payload['minimum'], Math.max)
-        } else {
-          bounds.min = tighter(bounds.min, payload['minimum'], Math.max)
-        }
-        if (payload['exclusiveMaximum'] === true) {
-          bounds.exclusiveMax = tighter(bounds.exclusiveMax, payload['maximum'], Math.min)
-        } else {
-          bounds.max = tighter(bounds.max, payload['maximum'], Math.min)
-        }
-        break
+    const numeric = readNumericCheck(check)
+    if (Option.isSome(numeric)) {
+      NumericCheck.$match(numeric.value, {
+        Kind: ({ kind }) => {
+          if (kind === 'int') bounds.int = true
+        },
+        Bound: ({ comparison, value }) => {
+          if (comparison === '>=') bounds.min = tighter(bounds.min, value, Math.max)
+          else if (comparison === '>')
+            bounds.exclusiveMin = tighter(bounds.exclusiveMin, value, Math.max)
+          else if (comparison === '<=') bounds.max = tighter(bounds.max, value, Math.min)
+          else bounds.exclusiveMax = tighter(bounds.exclusiveMax, value, Math.min)
+        },
+        Between: ({ min, max, exclusiveMin, exclusiveMax }) => {
+          if (exclusiveMin) bounds.exclusiveMin = tighter(bounds.exclusiveMin, min, Math.max)
+          else bounds.min = tighter(bounds.min, min, Math.max)
+          if (exclusiveMax) bounds.exclusiveMax = tighter(bounds.exclusiveMax, max, Math.min)
+          else bounds.max = tighter(bounds.max, max, Math.min)
+        },
+        Refused: () => {},
+      })
     }
     if (check._tag === 'FilterGroup') readChecks(check.checks, bounds)
   }

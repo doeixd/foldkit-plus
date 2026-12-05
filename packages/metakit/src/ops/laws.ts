@@ -11,7 +11,9 @@
 import { Option, SchemaAST } from 'effect'
 import { flatChecks } from '../flatChecks.js'
 import * as Node from '../node.js'
+import { isIntCheck } from '../intCheck.js'
 import { present } from '../schemaAdmits.js'
+import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
 import { EARLIEST_DAY, LATEST_DAY } from './calendarRange.js'
 
 /**
@@ -128,21 +130,26 @@ export const rewrite = <T>(
         return members.every(member => {
           if (!SchemaAST.isNumber(member)) return false
           const checks = flatChecks(member.checks)
-          const isInt = checks.some(
-            c => c.annotations?.representation?.id === 'effect/schema/isInt',
-          )
-          if (!isInt) return false
+          if (!checks.some(isIntCheck)) return false
           if (over === 'integers') return true
           let lo = -Infinity
           let hi = Infinity
           for (const c of checks) {
-            const rep = c.annotations?.representation as
-              | { readonly id?: string; readonly payload?: Record<string, unknown> }
-              | undefined
-            if (typeof rep?.payload?.['minimum'] === 'number')
-              lo = Math.max(lo, rep.payload['minimum'])
-            if (typeof rep?.payload?.['maximum'] === 'number')
-              hi = Math.min(hi, rep.payload['maximum'])
+            const numeric = readNumericCheck(c)
+            if (Option.isNone(numeric)) continue
+            // An exclusive bound is not read: a looser, inclusive one stands for it.
+            NumericCheck.$match(numeric.value, {
+              Kind: () => undefined,
+              Bound: ({ comparison, value }) => {
+                if (comparison === '>=') lo = Math.max(lo, value)
+                if (comparison === '<=') hi = Math.min(hi, value)
+              },
+              Between: ({ min, max }) => {
+                lo = Math.max(lo, min)
+                hi = Math.min(hi, max)
+              },
+              Refused: () => undefined,
+            })
           }
           return lo >= EARLIEST_DAY && hi <= LATEST_DAY
         })

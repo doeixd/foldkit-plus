@@ -6,15 +6,12 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { KEYED_ANNOTATION_KEY, keyedListOf } from './pathSchema.js'
+import { isKeyedCheckId, keyedListOf } from './pathSchema.js'
 import { flatChecks } from './flatChecks.js'
-import { checkFields, finiteNum, NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
+import { NumericCheck, readNumericCheck, readTextCheck, TextCheck } from './schemaNumericChecks.js'
 import { Check, Rule } from './valueCheck.js'
 
 type Kind = 'number' | 'text' | 'list'
-
-const numberIn = (payload: unknown, key: string): Option.Option<number> =>
-  Option.fromUndefinedOr(finiteNum(checkFields(payload), key))
 
 /** The rules one identified check states for a value of `kind`; none where it has no identity this vocabulary reads. */
 const rulesOfCheck = (
@@ -40,36 +37,18 @@ const rulesOfCheck = (
       }),
     )
   }
-  const identity = check.annotations?.representation
-  if (identity === undefined) return Option.none()
-  const { id, payload } = identity
-  const number = (key: string) => numberIn(payload, key)
-  const one = (rule: Option.Option<Rule>) => Option.map(rule, each => [each])
-  const both = (low: Option.Option<Rule>, high: Option.Option<Rule>) =>
-    Option.map(Option.all([low, high]), ([min, max]) => [min, max])
-  switch (id) {
-    case 'effect/schema/isMinLength':
-      return one(Option.map(number('minLength'), length => Rule.MinLength({ length })))
-    case 'effect/schema/isMaxLength':
-      return one(Option.map(number('maxLength'), length => Rule.MaxLength({ length })))
-    case 'effect/schema/isBetweenLength':
-      return both(
-        Option.map(number('minimum'), length => Rule.MinLength({ length })),
-        Option.map(number('maximum'), length => Rule.MaxLength({ length })),
-      )
-  }
-  if (kind === 'list') return Option.none()
-  switch (id) {
-    case 'effect/schema/isPattern': {
-      const { source, flags } = checkFields(payload)
-      return typeof source === 'string' && typeof flags === 'string'
-        ? Option.some([Rule.Pattern({ source, flags })])
-        : Option.none()
-    }
-    case 'metakit/text/noNul':
-      return Option.some([Rule.NoNul()])
-  }
-  return Option.none()
+  return Option.flatMap(readTextCheck(check), text =>
+    TextCheck.$match(text, {
+      Length: ({ min, max }) =>
+        Option.some([
+          ...Option.toArray(Option.map(min, length => Rule.MinLength({ length }))),
+          ...Option.toArray(Option.map(max, length => Rule.MaxLength({ length }))),
+        ]),
+      Pattern: ({ source, flags }) =>
+        kind === 'list' ? Option.none() : Option.some([Rule.Pattern({ source, flags })]),
+      NoNul: () => (kind === 'list' ? Option.none() : Option.some([Rule.NoNul()])),
+    }),
+  )
 }
 
 /** Every rule `checks` state for a value of `kind`; none where one of them has no identity this vocabulary reads. */
@@ -101,7 +80,7 @@ const read = (ast: SchemaAST.AST): Check => {
 const readList = (ast: SchemaAST.Arrays, keyed: Option.Option<string>): Check => {
   if (ast.rest.some(SchemaAST.isOptional)) return tested(ast)
   const checks = flatChecks(ast.checks).filter(
-    check => check.annotations?.representation?.id !== KEYED_ANNOTATION_KEY,
+    check => !isKeyedCheckId(check.annotations?.representation?.id),
   )
   return Option.match(rulesOf(checks, 'list'), {
     onNone: () => tested(ast),

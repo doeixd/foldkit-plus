@@ -6,6 +6,7 @@ import * as Node from '../node.js'
 import { addOp, mulOp, negOp, subOp } from '../ops/arith.js'
 import { divOp, remOp } from '../ops/divRem.js'
 import { present } from '../schemaAdmits.js'
+import { numericKindOfId } from '../schemaNumericChecks.js'
 import { coalesceOp } from '../ops/null.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Str from '../ops/str.js'
@@ -31,32 +32,32 @@ const FINITE_RESULTS: ReadonlySet<Node.Op | Node.ForeignOp> = new Set([
   remOp,
 ]) // state: a fixed set read once, never written; a second copy builds the same one
 
-const NONE: ReadonlySet<string> = new Set() // state: a fixed set read once, never written; a second copy builds the same one
+const none = (): boolean => false
 /** The checks that make a number finite, `Schema.Int`'s and `Schema.Finite`'s, which `fits` shows of a number. */
-const FINITE: ReadonlySet<string> = new Set(['effect/schema/isInt', 'effect/schema/isFinite']) // state: a fixed set read once, never written; a second copy builds the same one
+const makesFinite = (id: string): boolean => Option.isSome(numericKindOfId(id))
 
-/** The first of `checks` that `Expr.rulesOf` does not read and whose id is not in `modelled`. */
+/** The first of `checks` that `Expr.rulesOf` does not read and whose id `modelled` does not take. */
 const firstUnread = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-  modelled: ReadonlySet<string>,
+  modelled: (id: string) => boolean,
 ): Option.Option<Expr.UnreadCheck> => {
   const [first, ...rest] = checks ?? []
   if (first === undefined) return Option.none()
   // Read on a Schema of their own, they are what no rule says.
   const { unread } = Expr.rulesOfExact(Schema.Unknown.check(first, ...rest))
   return Arr.findFirst(unread, check =>
-    Option.match(check.id, { onNone: () => true, onSome: id => !modelled.has(id) }),
+    Option.match(check.id, { onNone: () => true, onSome: id => !modelled(id) }),
   )
 }
 
 /** The first unread check on a union or an `Option` around the members of `ast`. */
 const wrapperUnread = (ast: SchemaAST.AST): Option.Option<Expr.UnreadCheck> => {
   if (SchemaAST.isUnion(ast)) {
-    return Option.firstSomeOf([firstUnread(ast.checks, NONE), ...ast.types.map(wrapperUnread)])
+    return Option.firstSomeOf([firstUnread(ast.checks, none), ...ast.types.map(wrapperUnread)])
   }
   return Option.match(Path.optionInner(ast), {
     onNone: () => Option.none(),
-    onSome: inner => Option.orElse(firstUnread(ast.checks, NONE), () => wrapperUnread(inner)),
+    onSome: inner => Option.orElse(firstUnread(ast.checks, none), () => wrapperUnread(inner)),
   })
 }
 
@@ -71,7 +72,7 @@ const unreadOf = (info: FieldInfo): Option.Option<Expr.UnreadCheck> =>
     if (info.kind !== 'number' && info.kind !== 'literal' && info.kind !== 'boolean') {
       return Option.none()
     }
-    const modelled = info.kind === 'number' ? FINITE : NONE
+    const modelled = info.kind === 'number' ? makesFinite : none
     return Option.firstSomeOf(present(info.ast).map(member => firstUnread(member.checks, modelled)))
   })
 
@@ -158,6 +159,27 @@ export function refusedCases(
   })
 }
 
+/**
+ * What an array written to a field that may be a keyed list is: `fits` where a
+ * keyed list's rows take it (the step builds the held list from it), `duplicate`
+ * where its rows are ones the list takes but two share a key (the step refuses
+ * it, so no state results), and `none` where it is no array a keyed list takes.
+ */
+const keyedWrite = (ast: SchemaAST.AST, literal: unknown): 'fits' | 'duplicate' | 'none' => {
+  if (!Array.isArray(literal)) return 'none'
+  const lists = (member: SchemaAST.AST): ReadonlyArray<SchemaAST.Arrays> =>
+    SchemaAST.isUnion(member)
+      ? member.types.flatMap(lists)
+      : Option.toArray(Option.map(Path.keyedListOf(member), keyed => keyed.list))
+  for (const list of lists(ast)) {
+    if (takesExactly(list, literal)) return 'fits'
+    if (takesExactly(Schema.Array(Schema.make<Schema.Top>(list.rest[0]!)).ast, literal)) {
+      return 'duplicate'
+    }
+  }
+  return 'none'
+}
+
 export function fits(
   this: AbstractState,
   value: Node.Node,
@@ -168,6 +190,15 @@ export function fits(
   return Node.$match(value, {
     Lit: ({ value: literal }) => {
       if (takesExactly(info.ast, literal ?? null)) return proved('concrete')
+      const keyed = keyedWrite(info.ast, literal)
+      if (keyed === 'fits') return proved('concrete')
+      if (keyed === 'duplicate') {
+        return undecided(
+          'unsupported',
+          `the step refuses a list written to "${Path.format(info.segments)}" with two rows of one key, so no state results`,
+          Path.format(info.segments),
+        )
+      }
       if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()
       // A step's parents hold values (`stepState`), so it is this key's own presence that decides.
       return Option.match(

@@ -118,6 +118,9 @@ const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
 /** The annotation and representation identity of a list declared with `Arr.keyed`. */
 export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
 
+/** Whether `id` is the representation identity of `Arr.keyed`'s uniqueness check. */
+export const isKeyedCheckId = (id: unknown): boolean => id === KEYED_ANNOTATION_KEY
+
 /** The key field and the list AST of a declaration made by `Arr.keyed`; none for any other AST. */
 export const keyedListOf = (
   ast: SchemaAST.AST,

@@ -63,6 +63,62 @@ export const NUMERIC_CHECKS: Readonly<
 export const checkFields = (payload: unknown): Readonly<Record<string, unknown>> =>
   Predicate.isObject(payload) ? payload : {}
 
+/** The sort the check with representation identity `id` refines a number to (`int`, `finite`); none for any other identity. */
+export const numericKindOfId = (id: string): Option.Option<'int' | 'finite'> =>
+  Object.hasOwn(NUMERIC_CHECKS, id)
+    ? NumericCheck.$match(NUMERIC_CHECKS[id]!({}), {
+        Kind: ({ kind }) => Option.some(kind),
+        Bound: () => Option.none(),
+        Between: () => Option.none(),
+        Refused: () => Option.none(),
+      })
+    : Option.none()
+
+export type TextCheck = Data.TaggedEnum<{
+  /** A least or greatest length, or both (`isBetweenLength`): UTF-16 units of text, positions of a list. */
+  readonly Length: { readonly min: Option.Option<number>; readonly max: Option.Option<number> }
+  readonly Pattern: { readonly source: string; readonly flags: string }
+  readonly NoNul: {}
+}>
+
+export const TextCheck = /* @__PURE__ */ Data.taggedEnum<TextCheck>()
+
+/**
+ * What a check says of a text or a list, where it is a length bound, a pattern
+ * or the no-NUL check; none for any other check and for one whose payload
+ * lacks what it says. A group is not read: a caller recurses.
+ */
+export const readTextCheck = (check: SchemaAST.Check<unknown>): Option.Option<TextCheck> => {
+  const rep = check.annotations?.representation
+  if (rep === undefined) return Option.none()
+  const payload = checkFields(rep.payload)
+  const bound = (key: string) => Option.fromUndefinedOr(finiteNum(payload, key))
+  switch (rep.id) {
+    case 'effect/schema/isMinLength':
+      return Option.map(bound('minLength'), min =>
+        TextCheck.Length({ min: Option.some(min), max: Option.none() }),
+      )
+    case 'effect/schema/isMaxLength':
+      return Option.map(bound('maxLength'), max =>
+        TextCheck.Length({ min: Option.none(), max: Option.some(max) }),
+      )
+    case 'effect/schema/isBetweenLength':
+      return Option.map(Option.all([bound('minimum'), bound('maximum')]), ([min, max]) =>
+        TextCheck.Length({ min: Option.some(min), max: Option.some(max) }),
+      )
+    case 'effect/schema/isPattern': {
+      const { source, flags } = payload
+      return typeof source === 'string' && typeof flags === 'string'
+        ? Option.some(TextCheck.Pattern({ source, flags }))
+        : Option.none()
+    }
+    case 'metakit/text/noNul':
+      return Option.some(TextCheck.NoNul())
+    default:
+      return Option.none()
+  }
+}
+
 /** Read only the numeric sorts and bounds needed to describe an operation's Schema. */
 export const readNumericCheck = (check: SchemaAST.Check<unknown>): Option.Option<NumericCheck> => {
   const rep = check.annotations?.representation

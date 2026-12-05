@@ -7,6 +7,7 @@ import * as Arbitrary from 'effect/Arbitrary'
 import { Facts } from './build.js'
 import { shapes } from './conformanceShapes.js'
 import { isHeldList, keyedListOf, optionInner } from './path.js'
+import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 
 /** Options for {@link valuesForSchema}. */
 export interface ValuesOptions {
@@ -132,7 +133,7 @@ const stepIn = (bound: number, dir: 1 | -1, isInt: boolean): number =>
     : bound + dir * Math.max(Number.MIN_VALUE, Math.abs(bound) * Number.EPSILON * 2)
 
 /** Numeric boundary values read from standard check annotations on `ast`. */
-const numericCheckBounds = (ast: SchemaAST.AST): ReadonlyArray<number> => {
+export const numericCheckBounds = (ast: SchemaAST.AST): ReadonlyArray<number> => {
   const isInt = Facts.isInteger(ast)
   const bounds: Array<number> = []
   const visit = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
@@ -141,25 +142,25 @@ const numericCheckBounds = (ast: SchemaAST.AST): ReadonlyArray<number> => {
         visit(check.checks)
         continue
       }
-      const rep = check.annotations?.representation
-      if (!Predicate.isObject(rep) || !Predicate.isObject(rep.payload)) continue
-      const payload = rep.payload as Record<string, unknown>
-      const min = payload['minimum']
-      const exMin = payload['exclusiveMinimum']
-      const max = payload['maximum']
-      const exMax = payload['exclusiveMaximum']
-      if (typeof min === 'number') {
-        bounds.push(
-          rep.id === 'effect/schema/isGreaterThan' || exMin === true ? stepIn(min, 1, isInt) : min,
-        )
-      }
-      if (typeof exMin === 'number') bounds.push(stepIn(exMin, 1, isInt))
-      if (typeof max === 'number') {
-        bounds.push(
-          rep.id === 'effect/schema/isLessThan' || exMax === true ? stepIn(max, -1, isInt) : max,
-        )
-      }
-      if (typeof exMax === 'number') bounds.push(stepIn(exMax, -1, isInt))
+      const numeric = readNumericCheck(check)
+      if (Option.isNone(numeric)) continue
+      NumericCheck.$match(numeric.value, {
+        Kind: () => undefined,
+        Bound: ({ comparison, value }) => {
+          bounds.push(
+            comparison === '>'
+              ? stepIn(value, 1, isInt)
+              : comparison === '<'
+                ? stepIn(value, -1, isInt)
+                : value,
+          )
+        },
+        Between: ({ min, max, exclusiveMin, exclusiveMax }) => {
+          bounds.push(exclusiveMin ? stepIn(min, 1, isInt) : min)
+          bounds.push(exclusiveMax ? stepIn(max, -1, isInt) : max)
+        },
+        Refused: () => undefined,
+      })
     }
   }
   visit(checksOf(ast))

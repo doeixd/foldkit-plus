@@ -1,7 +1,8 @@
-import { Option, Predicate, Schema, SchemaAST } from 'effect'
+import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
+import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
 import * as Interval from './interval.js'
 import type { Slice } from './unordered.js'
 
@@ -38,44 +39,34 @@ const boundOf = (
 ): Interval.Interval => {
   let iv = start
   for (const check of checks) {
-    const representation = check.annotations?.representation
-    const payload: Readonly<Record<string, unknown>> = Predicate.isObject(representation?.payload)
-      ? representation.payload
-      : {}
-    const number = (name: string): Option.Option<number> => {
-      const value = payload[name]
-      return typeof value === 'number' ? Option.some(value) : Option.none()
-    }
     const above = (m: number): Interval.Interval =>
       Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(m), Infinity)
     const below = (m: number): Interval.Interval =>
       Interval.between(-Infinity, isInt ? Math.ceil(m) - 1 : Interval.nextDown(m))
-    const bounds: Readonly<Record<string, () => Option.Option<Interval.Interval>>> = {
-      'effect/schema/isGreaterThanOrEqualTo': () =>
-        Option.map(number('minimum'), m => Interval.between(m, Infinity)),
-      'effect/schema/isGreaterThan': () => Option.map(number('exclusiveMinimum'), above),
-      'effect/schema/isLessThanOrEqualTo': () =>
-        Option.map(number('maximum'), m => Interval.between(-Infinity, m)),
-      'effect/schema/isLessThan': () => Option.map(number('exclusiveMaximum'), below),
-      'effect/schema/isBetween': () =>
-        Option.some(
-          Interval.meet(
-            Option.match(number('minimum'), {
-              onNone: () => Interval.top,
-              onSome: m =>
-                payload['exclusiveMinimum'] === true ? above(m) : Interval.between(m, Infinity),
-            }),
-            Option.match(number('maximum'), {
-              onNone: () => Interval.top,
-              onSome: m =>
-                payload['exclusiveMaximum'] === true ? below(m) : Interval.between(-Infinity, m),
-            }),
+    const numeric = readNumericCheck(check)
+    if (Option.isSome(numeric)) {
+      const bound = NumericCheck.$match(numeric.value, {
+        Kind: () => Option.none<Interval.Interval>(),
+        Bound: ({ comparison, value }) =>
+          Option.some(
+            comparison === '>='
+              ? Interval.between(value, Infinity)
+              : comparison === '>'
+                ? above(value)
+                : comparison === '<='
+                  ? Interval.between(-Infinity, value)
+                  : below(value),
           ),
-        ),
-    }
-    const id = representation?.id
-    if (id !== undefined && Object.hasOwn(bounds, id)) {
-      iv = Option.match(bounds[id]!(), { onNone: () => iv, onSome: b => Interval.meet(iv, b) })
+        Between: ({ min, max, exclusiveMin, exclusiveMax }) =>
+          Option.some(
+            Interval.meet(
+              exclusiveMin ? above(min) : Interval.between(min, Infinity),
+              exclusiveMax ? below(max) : Interval.between(-Infinity, max),
+            ),
+          ),
+        Refused: () => Option.none<Interval.Interval>(),
+      })
+      if (Option.isSome(bound)) iv = Interval.meet(iv, bound.value)
     }
     if (check._tag === 'FilterGroup') iv = boundOf(check.checks, isInt, iv)
   }

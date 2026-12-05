@@ -1,6 +1,6 @@
 /** Sampling of argument Schemas for the generated law checks of `checkOperation`. */
 import { Option, Schema, SchemaAST } from 'effect'
-import { sampleArbitrary } from './conformanceValues.js'
+import { numericCheckBounds, sampleArbitrary } from './conformanceValues.js'
 import * as Node from './node.js'
 import { present } from './schemaAdmits.js'
 
@@ -36,63 +36,6 @@ export const formatVal = (value: unknown): string => {
   return String(value)
 }
 
-const isIntSchema = (ast: SchemaAST.AST): boolean => {
-  const checks =
-    'checks' in ast
-      ? (ast.checks as ReadonlyArray<SchemaAST.Check<unknown>> | undefined)
-      : undefined
-  if (checks === undefined) return false
-  const hasInt = (list: ReadonlyArray<SchemaAST.Check<unknown>>): boolean =>
-    list.some(c => {
-      const id = (c.annotations?.representation as { readonly id?: string } | undefined)?.id
-      return id === 'effect/schema/isInt' || (c._tag === 'FilterGroup' && hasInt(c.checks))
-    })
-  return hasInt(checks)
-}
-
-const rangeEndsOf = (schema: Schema.Top): ReadonlyArray<number> => {
-  const ends: Array<number> = []
-  for (const ast of present(schema.ast)) {
-    const checks =
-      'checks' in ast
-        ? (ast.checks as ReadonlyArray<SchemaAST.Check<unknown>> | undefined)
-        : undefined
-    if (checks === undefined) continue
-    const intOnly = isIntSchema(ast)
-    const stepIn = (n: number, dir: 1 | -1): number =>
-      intOnly ? n + dir : n + dir * Math.max(Number.MIN_VALUE, Math.abs(n) * Number.EPSILON * 2)
-    const visit = (list: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
-      for (const check of list) {
-        if (check._tag === 'FilterGroup') {
-          visit(check.checks)
-          continue
-        }
-        const rep = check.annotations?.representation as
-          | { readonly id?: string; readonly payload?: Record<string, unknown> }
-          | undefined
-        if (rep?.payload === undefined || rep.payload === null || typeof rep.payload !== 'object')
-          continue
-        const min = rep.payload['minimum']
-        const exMin = rep.payload['exclusiveMinimum']
-        const max = rep.payload['maximum']
-        const exMax = rep.payload['exclusiveMaximum']
-        if (typeof min === 'number') {
-          ends.push(
-            rep.id === 'effect/schema/isGreaterThan' || exMin === true ? stepIn(min, 1) : min,
-          )
-        }
-        if (typeof exMin === 'number') ends.push(stepIn(exMin, 1))
-        if (typeof max === 'number') {
-          ends.push(rep.id === 'effect/schema/isLessThan' || exMax === true ? stepIn(max, -1) : max)
-        }
-        if (typeof exMax === 'number') ends.push(stepIn(exMax, -1))
-      }
-    }
-    visit(checks)
-  }
-  return ends
-}
-
 export interface ArgSamples {
   readonly hand: ReadonlyArray<unknown>
   readonly seeded: ReadonlyArray<unknown>
@@ -112,7 +55,9 @@ export const sampleArg = (
   const hasString = members.some(SchemaAST.isString)
   const hasBoolean = members.some(SchemaAST.isBoolean)
   const pool: Array<unknown> = []
-  if (hasNumber) pool.push(...rangeEndsOf(schema), ...AWKWARD_NUMBERS)
+  if (hasNumber) {
+    pool.push(...members.filter(SchemaAST.isNumber).flatMap(numericCheckBounds), ...AWKWARD_NUMBERS)
+  }
   if (hasString) pool.push(...AWKWARD_STRINGS)
   if (hasBoolean) pool.push(...AWKWARD_BOOLEANS)
   if (pool.length === 0) pool.push(...AWKWARD_NUMBERS, ...AWKWARD_STRINGS, ...AWKWARD_BOOLEANS)

@@ -3,8 +3,9 @@
  * partial evaluation needs (`kind.ts`): whether a number is an integer, and
  * the length bounds a string Schema sets.
  */
-import { Predicate, SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import { declaresNoNul } from '../schemaAdmits.js'
+import { readTextCheck, TextCheck } from '../schemaNumericChecks.js'
 
 /**
  * What the checks on a string Schema ask of a value: a length in UTF-16
@@ -27,25 +28,19 @@ export const textChecksOf = (ast: SchemaAST.AST): TextChecks => {
         read(check.checks)
         continue
       }
-      const representation = check.annotations?.representation
-      const payload: Readonly<Record<string, unknown>> = Predicate.isObject(representation?.payload)
-        ? representation.payload
-        : {}
-      const bound = (name: string): number | undefined =>
-        typeof payload[name] === 'number' ? payload[name] : undefined
-      const id = representation?.id
-      const [min, max] =
-        id === 'effect/schema/isMinLength'
-          ? [bound('minLength'), undefined]
-          : id === 'effect/schema/isMaxLength'
-            ? [undefined, bound('maxLength')]
-            : id === 'effect/schema/isBetweenLength'
-              ? [bound('minimum'), bound('maximum')]
-              : [undefined, undefined]
+      const length = Option.flatMap(readTextCheck(check), text =>
+        TextCheck.$is('Length')(text) ? Option.some(text) : Option.none(),
+      )
       if (declaresNoNul(check)) nulFree = true
-      else if (min !== undefined || max !== undefined) {
-        minLength = Math.max(minLength, min ?? 0)
-        maxLength = Math.min(maxLength, max ?? Infinity)
+      else if (Option.isSome(length)) {
+        minLength = Math.max(
+          minLength,
+          Option.getOrElse(length.value.min, () => 0),
+        )
+        maxLength = Math.min(
+          maxLength,
+          Option.getOrElse(length.value.max, () => Infinity),
+        )
       } else modelled = false
     }
   }

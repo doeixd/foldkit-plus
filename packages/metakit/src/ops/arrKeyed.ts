@@ -20,7 +20,7 @@ import { isKeyed, keyedFromRows, type Keyed, type KeyedBy } from '../keyedList.j
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import { KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
+import { isKeyedCheckId, KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
@@ -74,7 +74,7 @@ const keyOfChecks = (
   for (let i = checks.length - 1; i >= 0; i--) {
     const check = checks[i]!
     const repr = check.annotations?.['representation']
-    if (Predicate.isObject(repr) && repr['id'] === KEYED_ANNOTATION_KEY) {
+    if (Predicate.isObject(repr) && isKeyedCheckId(repr['id'])) {
       const found = fieldOf(repr['payload'])
       if (Option.isSome(found)) return found
     }

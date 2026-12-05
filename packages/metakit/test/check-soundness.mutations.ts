@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: 'Option.firstSomeOf([firstUnread(ast.checks, NONE), ...ast.types.map(wrapperUnread)])',
+        find: 'Option.firstSomeOf([firstUnread(ast.checks, none), ...ast.types.map(wrapperUnread)])',
         replace: 'Option.firstSomeOf(ast.types.map(wrapperUnread))',
       },
     ],

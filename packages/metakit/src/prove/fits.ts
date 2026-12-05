@@ -6,6 +6,7 @@ import { inOp } from '../ops/eq.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { isPortableRead } from '../ops/kind.js'
 import { isInteger, present } from '../schemaAdmits.js'
+import { readTextCheck, TextCheck } from '../schemaNumericChecks.js'
 import { isNullOp } from '../ops/null.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { lenOp } from '../ops/str.js'
@@ -30,14 +31,9 @@ const unmodelledTextCheckId = (ast: SchemaAST.AST): string | undefined => {
       if (declaresNoNul(check)) continue
       const meaning = readCheck(check, SELF, ast)
       if (CheckMeaning.$is('Kind')(meaning) && meaning.kind === 'noNul') continue
-      if (
-        CheckMeaning.$is('Refused')(meaning) &&
-        (meaning.id === 'effect/schema/isMinLength' ||
-          meaning.id === 'effect/schema/isMaxLength' ||
-          meaning.id === 'effect/schema/isBetweenLength')
-      ) {
-        continue
-      }
+      // A length bound is modelled: `textChecksOf` reads it and `textFits` says it.
+      const text = readTextCheck(check)
+      if (Option.isSome(text) && TextCheck.$is('Length')(text.value)) continue
       return meaning.id
     }
     return undefined

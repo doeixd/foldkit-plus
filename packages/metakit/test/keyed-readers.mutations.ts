@@ -75,7 +75,7 @@ export default [
     edits: [
       {
         file: src('checkOf.ts'),
-        find: 'check => check.annotations?.representation?.id !== KEYED_ANNOTATION_KEY',
+        find: 'check => !isKeyedCheckId(check.annotations?.representation?.id)',
         replace: 'check => true',
       },
     ],
@@ -130,7 +130,7 @@ export default [
     edits: [
       {
         file: src('fnGuardPlan.ts'),
-        find: '!Option.contains(check.id, KEYED_ANNOTATION_KEY)',
+        find: '!Option.exists(check.id, isKeyedCheckId)',
         replace: 'true',
       },
     ],

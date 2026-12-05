@@ -6,6 +6,7 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
+import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
 
 /** A value of `ast` is neither text holding a NUL character nor NaN. */
 const holdsNoNulText = (ast: SchemaAST.AST): boolean =>
@@ -262,13 +263,20 @@ export const maxAbsOfAst = (ast: SchemaAST.AST): Option.Option<number> => {
     let hi = Number.POSITIVE_INFINITY
     const scan = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
       for (const check of checks) {
-        const rep = check.annotations?.representation
-        if (rep !== undefined && typeof rep.payload === 'object' && rep.payload !== null) {
-          const p = rep.payload as Record<string, unknown>
-          if (typeof p['minimum'] === 'number') lo = Math.max(lo, p['minimum'])
-          if (typeof p['exclusiveMinimum'] === 'number') lo = Math.max(lo, p['exclusiveMinimum'])
-          if (typeof p['maximum'] === 'number') hi = Math.min(hi, p['maximum'])
-          if (typeof p['exclusiveMaximum'] === 'number') hi = Math.min(hi, p['exclusiveMaximum'])
+        const numeric = readNumericCheck(check)
+        if (Option.isSome(numeric)) {
+          NumericCheck.$match(numeric.value, {
+            Kind: () => undefined,
+            Bound: ({ comparison, value }) => {
+              if (comparison === '>' || comparison === '>=') lo = Math.max(lo, value)
+              else hi = Math.min(hi, value)
+            },
+            Between: ({ min, max }) => {
+              lo = Math.max(lo, min)
+              hi = Math.min(hi, max)
+            },
+            Refused: () => undefined,
+          })
         }
         if (check._tag === 'FilterGroup') scan(check.checks)
       }

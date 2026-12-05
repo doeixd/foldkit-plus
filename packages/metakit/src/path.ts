@@ -14,7 +14,13 @@ import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.j
 import { readAt, storeAt } from './pathStore.js'
 
 export { optionInner } from './absenceShape.js'
-export { declaredFields, KEYED_ANNOTATION_KEY, keyedListOf, readerAst } from './pathSchema.js'
+export {
+  declaredFields,
+  isKeyedCheckId,
+  KEYED_ANNOTATION_KEY,
+  keyedListOf,
+  readerAst,
+} from './pathSchema.js'
 export { EVERY, isPrefix, meets, sameSegment } from './pathSegments.js'
 export { HeldListId, isHeldList, readable, type HeldList } from './pathStore.js'
 
