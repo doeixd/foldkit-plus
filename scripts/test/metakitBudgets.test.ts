@@ -125,7 +125,10 @@ const ceilings: Record<string, number> = {
   // 64,344 on 2026-12-05, plus 3%: W12 item 38 (a hash per node) adds `artifactTable` (7,378 minified bytes),
   // `artifactEntry` (5,548), `artifactCalls` (3,203), `hashSha256` (2,560, the synchronous digest) and, for bundles,
   // `bundleSlots` (7,005), `bundleDecode` (6,261) and `bundleSchema` (1,693), and takes the tree form's encoder out of `artifactCanonical` and `artifactEncode`.
-  './artifact': 66300,
+  // 66,655 later on 2026-12-05, plus 3%: W12 item 38 (g) checks what an artifact carries (`artifactClaims`, with
+  // `unionDiscriminant` for the variant a Match case narrows a read to), and item 41 (f) adds `encodeLoadable`,
+  // `decodeLoadable` and `requiredOperators` (`bundleLoadable`, with `interpreterLoad`'s operator names).
+  './artifact': 68660,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -409,6 +412,51 @@ type Use = {
   readonly ceilings: Readonly<Record<Bundler, number>>
 }
 
+const int = { _tag: 'Number', checks: [{ id: 'effect/schema/isInt', payload: null }] }
+
+/** `Artifact.encodeLoadable` of the `step` use's transition, as a build writes it into a module. */
+const loadableAdd = {
+  bundle: {
+    _tag: 'Transition',
+    codecVersion: 2,
+    profile: 'metakit/safe-int-k3@1',
+    fingerprint: 'sha256:073dc21bd3f72f65090f53d945a72aeef2463b41b8484bd15a3a2911bfb8a298',
+    slots: [
+      { path: ['input', 'by'], kind: 'int', nullable: false },
+      { path: ['state', 'count'], kind: 'int', nullable: false },
+      { path: ['state', 'status'], kind: 'text', nullable: false },
+    ],
+    nodes: [
+      { _tag: 'Path', segments: ['state', 'status'], read: { _tag: 'String', checks: [] } },
+      { _tag: 'Lit', value: 'open' },
+      { _tag: 'Call', op: { _tag: 'Core', id: 'eq.is' }, args: [0, 1] },
+      { _tag: 'Path', segments: ['state', 'count'], read: int },
+      { _tag: 'Path', segments: ['input', 'by'], read: int },
+      { _tag: 'Call', op: { _tag: 'Core', id: 'num.add' }, args: [3, 4] },
+    ],
+    input: {
+      _tag: 'Objects',
+      checks: [],
+      indexSignatures: [],
+      properties: [{ isOptional: false, name: 'by', type: int }],
+    },
+    supplied: { _tag: 'Objects', checks: [], indexSignatures: [], properties: [] },
+    when: 2,
+    writes: [
+      { target: ['count'], kind: 'int', nullable: false, way: 'add', value: 5 },
+      { target: ['last'], kind: 'int', nullable: false, way: 'set', value: 4 },
+    ],
+    emits: [],
+  },
+  accepts: {
+    input: {
+      _tag: 'Struct',
+      fields: [{ name: 'by', check: { _tag: 'Number', rules: [{ _tag: 'Int' }] }, optional: false }],
+    },
+    supplied: { _tag: 'Struct', fields: [] },
+  },
+}
+
 const uses: Record<string, Use> = {
   path: {
     source: `import * as Path from '@doeixd/metakit/path'
@@ -485,6 +533,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'schemaNumericChecks',
       'transition',
       'transitionAssemble',
+      'transitionRecorded',
       'transitionRun',
       'transitionShape',
       'valueCheck',
@@ -517,6 +566,42 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
     // Item 41's measurement of this shape before the records was 86,829 in Rolldown.
     ceilings: { rolldown: 26_010, esbuild: 34_160 },
+  },
+  // A definition this build wrote (`Artifact.encodeLoadable`), loaded with the two operators its
+  // table calls and stepped: the page holds no Schema, no decoder and no other operator.
+  load: {
+    source: `import { Result } from 'effect'
+import { isOp } from '@doeixd/metakit/eq'
+import { load } from '@doeixd/metakit/interpreter'
+import { addOp } from '@doeixd/metakit/num'
+import { step } from '@doeixd/metakit/transition'
+const definition = ${JSON.stringify(loadableAdd)}
+const loaded = Result.getOrThrow(load(definition, [isOp, addOp]))
+console.log(step(loaded, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
+    modules: [
+      'absent',
+      'interpreterLoad',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/format',
+      'ops/nonFinite',
+      'path',
+      'pathStore',
+      'plain',
+      'transitionRecorded',
+      'transitionRun',
+      'valueCheck',
+    ],
+    // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
+    // (`interpreterLoad`, `transitionRecorded`), the two operators (`ops/eq`, `ops/arith` with
+    // `ops/nonFinite`) and the definition itself, at most 1.5 kB of the bytes as JSON (W12 item 41 f).
+    ceilings: { rolldown: 33_210, esbuild: 44_130 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -576,6 +661,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'transitionAssemble',
       'transitionLift',
       'transitionPatch',
+      'transitionRecorded',
       'transitionRun',
       'transitionShape',
       'valueCheck',
@@ -782,7 +868,7 @@ test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bun
 )
 
 // Rule 5 of W12 item 41, a step holds no Schema: the uses here keep no module of Effect's Schema.
-const withoutSchema = ['path', 'stepAlone']
+const withoutSchema = ['path', 'stepAlone', 'load']
 
 test.each(withoutSchema.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
   'the use $name, built by $bundler, keeps no module of Effect’s Schema',

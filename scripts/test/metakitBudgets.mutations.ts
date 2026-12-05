@@ -9,6 +9,18 @@ const tests = ['scripts/test/metakitBudgets.test.ts']
 
 export default [
   {
+    name: 'the load fixture is also given an operator its definition does not call',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'const loaded = Result.getOrThrow(load(definition, [isOp, addOp]))',
+        replace:
+          "const { notOp } = await import('@doeixd/metakit/bool')\nconst loaded = Result.getOrThrow(load(definition, [isOp, addOp, notOp]))",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the path fixture also builds an expression',
     edits: [
       {
