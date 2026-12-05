@@ -206,6 +206,11 @@ attached rules on every request.
   for member Reads. It throws where it is made for an Entity whose Read rule
   reads another row (a path, an exists): a memory server judges each stored
   row alone, so serve such an Entity through `GuardDrizzle.visible`.
+- Each subpath also exports its namespace's members by name
+  (`import { filter, memory } from 'foldkit-guard/server'`). A Worker bundled
+  by esbuild (Wrangler) keeps every member of a namespace it imports by name,
+  so a Worker imports the members it calls; a page's bundler keeps only the
+  members read either way.
 - Underneath: `Policy.readable(Todo, principal)` decides every principal guard
   and returns a `Condition` over the row (`Always`, `Never`, or row guards
   joined by and/or, plus inherited Reads); `Condition.holds(condition, values,
