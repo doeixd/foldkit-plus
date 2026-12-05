@@ -14,14 +14,21 @@ import {
   type ValueOfInput,
 } from './ops/core.js'
 import { present } from './schemaAdmits.js'
-import { showNode } from './exprShow.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'
 import { discriminantOf, type DiscriminantKey } from './unionDiscriminant.js'
 
-/** The string literals `on` may hold, where it is a path whose Schema is a union of them. */
-const literalsOf = (on: Node.Node): Option.Option<ReadonlyArray<string>> => {
-  if (!Node.$is('Path')(on) || Option.isNone(on.ast)) return Option.none()
+/**
+ * A read as `Expr.show` prints it: its path, or `element.…` inside a fold's
+ * body. Every term a builder here refuses is a read, so its errors name it
+ * without the printer.
+ */
+export const readText = (read: Node.PathNode): string =>
+  read.bound === undefined ? Path.format(read.segments) : ['element', ...read.segments].join('.')
+
+/** The string literals `on` may hold, where its Schema is a union of them. */
+const literalsOf = (on: Node.PathNode): Option.Option<ReadonlyArray<string>> => {
+  if (Option.isNone(on.ast)) return Option.none()
   const literals: Array<string> = []
   for (const member of present(on.ast.value)) {
     if (!SchemaAST.isLiteral(member) || typeof member.literal !== 'string') return Option.none()
@@ -56,15 +63,16 @@ export const caseProblem = (
     const twice = keys.find((key, index) => keys.indexOf(key) !== index)
     return `case label ${JSON.stringify(twice)} is given twice`
   }
+  if (!Node.$is('Path')(on)) return undefined
   const literals = literalsOf(on)
   if (Option.isNone(literals)) return undefined
   const admitted = new Set(literals.value)
   const quote = (values: ReadonlyArray<string>): string =>
     values.map(value => JSON.stringify(value)).join(', ')
   const extra = keys.filter(key => !admitted.has(key))
-  if (extra.length > 0) return `${quote(extra)} is not a value of ${showNode(on)}`
+  if (extra.length > 0) return `${quote(extra)} is not a value of ${readText(on)}`
   const missing = exhaustive ? literals.value.filter(literal => !labels.has(literal)) : []
-  if (missing.length > 0) return `no case for ${quote(missing)} of ${showNode(on)}`
+  if (missing.length > 0) return `no case for ${quote(missing)} of ${readText(on)}`
   return undefined
 }
 
@@ -162,7 +170,7 @@ const taggedVariantsOf = (
   const found = discriminantOf(ast.value)
   if (Option.isNone(found)) {
     throw new Error(
-      `[metakit] Expr.${name}: ${showNode(on)} is not a discriminated union of structs`,
+      `[metakit] Expr.${name}: ${readText(on)} is not a discriminated union of structs`,
     )
   }
   const { discriminant, variants: list } = found.value
@@ -186,11 +194,11 @@ const checkTagCases = (
     values.map(value => JSON.stringify(value)).join(', ')
   const unknownTags = keys.filter(key => !variants.has(key))
   if (unknownTags.length > 0) {
-    throw new Error(`[metakit] Expr.${name}: ${quote(unknownTags)} is not a tag of ${showNode(on)}`)
+    throw new Error(`[metakit] Expr.${name}: ${quote(unknownTags)} is not a tag of ${readText(on)}`)
   }
   const missingTags = exhaustive ? [...variants.keys()].filter(tag => !keys.includes(tag)) : []
   if (missingTags.length > 0) {
-    throw new Error(`[metakit] Expr.${name}: no case for ${quote(missingTags)} of ${showNode(on)}`)
+    throw new Error(`[metakit] Expr.${name}: no case for ${quote(missingTags)} of ${readText(on)}`)
   }
 }
 
@@ -206,7 +214,7 @@ const buildTagMatch = <Env>(
   const exhaustive = Option.isNone(otherwise)
   if (exhaustive && nullable) {
     throw new Error(
-      `[metakit] Expr.${name}: cannot exhaustively match nullable ${showNode(on.node)}`,
+      `[metakit] Expr.${name}: cannot exhaustively match nullable ${readText(on.node)}`,
     )
   }
   const entries = Object.entries(cases).filter(

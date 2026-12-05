@@ -3,8 +3,8 @@
  * errors the builders throw.
  */
 import { Option } from 'effect'
+import { readText } from './exprMatch.js'
 import * as Node from './node.js'
-import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 
 const infixSymbols: Readonly<Partial<Record<string, string>>> = {
@@ -23,8 +23,7 @@ const infixSymbols: Readonly<Partial<Record<string, string>>> = {
 export const showNode = (node: Node.Node): string =>
   Node.$match(node, {
     Lit: ({ value }) => (typeof value === 'bigint' ? `${value}n` : JSON.stringify(value)),
-    Path: ({ segments, bound }) =>
-      bound === undefined ? Path.format(segments) : ['element', ...segments].join('.'),
+    Path: readText,
     Call: ({ op, args }) => {
       if (op.id === 'bool.not' && args.length === 1) return `!${showNode(args[0]!)}`
       if (op.id === 'num.neg' && args.length === 1) return `-${showNode(args[0]!)}`
