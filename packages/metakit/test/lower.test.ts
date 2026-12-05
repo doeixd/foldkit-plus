@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Ord, Str, Transition } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Num, Ord, Rec, Str, Transition } from '../src/index.js'
 import * as Compile from '../src/compile.js'
 import * as Keyed from '../src/keyed.js'
 import * as Lowered from '../src/lowered.js'
@@ -27,6 +27,7 @@ import {
   UpdateCounter,
 } from './corpus/rules.js'
 import { cart, HandCart, Line, LineMachine, Lines } from './support/eachRows.js'
+import { Cart as StatesCart, Checkout } from './support/statesCart.js'
 
 const folder = join(import.meta.dirname, `.lowered-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -53,7 +54,10 @@ const pick = <A>(random: Random, items: ReadonlyArray<A>): A =>
   items[Math.floor(random() * items.length)]!
 const MAX = Number.MAX_SAFE_INTEGER
 
-/** Values that break an operator: the ends of the safe range, NaN, a NUL, a lone surrogate, the wrong type. */
+/** An array with a hole at 0, which `Array.prototype.every` passes over: `structuredClone` and code can send one. */
+const holed: ReadonlyArray<unknown> = Object.assign(new Array<unknown>(2), { 1: 1 })
+
+/** Values that break an operator: the ends of the safe range, NaN, a NUL, a lone surrogate, the wrong type, a hole. */
 const edges: ReadonlyArray<unknown> = [
   0,
   -0,
@@ -73,6 +77,9 @@ const edges: ReadonlyArray<unknown> = [
   true,
   [],
   {},
+  holed,
+  new Array<unknown>(2),
+  [holed],
 ]
 /** Mostly `valid()`, now and then an edge value. */
 const sometimes = (random: Random, valid: () => unknown): unknown =>
@@ -124,6 +131,28 @@ const lineInput = (random: Random) =>
     ),
   }))
 
+const Tally = Schema.Struct({ total: Schema.Int, label: Schema.NullOr(Schema.Int) })
+// The check of a list of lists reads every index, a hole included, as `Schema.is` reads it.
+const Total = Transition.make({
+  state: Tally,
+  input: Schema.Struct({
+    xs: Schema.Array(Schema.Array(Schema.Int)).check(Schema.isMinLength(1)),
+  }),
+  apply: ({ state }) => [Transition.set(state.total, Num.add(state.total, 1))],
+})
+// A `Match` with no fallback names in its refusal the subject as it was given, a lone surrogate too.
+const Label = Transition.make({
+  state: Tally,
+  input: Schema.Struct({ word: Schema.String }),
+  apply: ({ state, input }) => [
+    Transition.set(state.label, Expr.match(input.word, { a: 1, b: 2 })),
+  ],
+})
+const tallyState = (random: Random) => ({
+  total: int(random),
+  label: sometimes(random, () => pick(random, [null, 1])),
+})
+
 type Outcome = Compile.Outcome<unknown, unknown>
 
 /** A table's rows read from its tree one by one, not from the array it keeps once asked. */
@@ -168,6 +197,24 @@ describe('a lowered transition agrees with the transition stepped as it is', () 
     ['Reopen', Reopen as never, docState, () => ({})],
     ['BumpInner', BumpInner as never, docState, () => ({})],
     ['ReopenAndBump', ReopenAndBump as never, docState, () => ({})],
+    [
+      'Total',
+      Total as never,
+      tallyState,
+      random =>
+        sometimes(random, () => ({
+          xs: sometimes(random, () => pick(random, [[[1]], [[1, 2], []], [], [[1.5]]])),
+        })),
+    ],
+    [
+      'Label',
+      Label as never,
+      tallyState,
+      random =>
+        sometimes(random, () => ({
+          word: sometimes(random, () => pick(random, ['a', 'b', 'c'])),
+        })),
+    ],
   ]
   it.each(cases)('%s, over random states and inputs', async (_, transition, state, input) => {
     const compiled = Compile.transition(transition)
@@ -393,6 +440,256 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
   })
 })
 
+/** `value` with each page table as the interpreter's `Keyed`, read without a copy. */
+const interpreted = (value: unknown): unknown =>
+  Lowered.isTable(value)
+    ? Keyed.fromTable(value)
+    : Array.isArray(value)
+      ? value.map(interpreted)
+      : typeof value === 'object' && value !== null
+        ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, interpreted(each)]))
+        : value
+
+/**
+ * A walk of `definition` lowered: each message from a random state, the
+ * printed step against the step in the process, and that against
+ * `Machine.dispatch` on the interpreter's own state of the same rows.
+ */
+const walk = async (
+  definition: Machine.Machine<never, Readonly<Record<string, unknown>>>,
+  stateOf: (random: Random) => unknown,
+  inputOf: (random: Random) => unknown,
+) => {
+  const compiled = Compile.machine(definition)
+  const lowered = await printed(compiled)
+  const tags = [...Object.keys(definition.transitions), 'Missing']
+  for (const seed of SEEDS) {
+    const random = seeded(seed)
+    for (let n = 0; n < STEPS; n++) {
+      const state = stateOf(random)
+      const sent = { _tag: pick(random, tags), input: inputOf(random) } as never
+      const reference = compiled(state as never, sent)
+      agree(lowered(state as never, sent), reference, state, `seed ${seed} step ${n}`)
+      const direct = Machine.dispatch(definition, interpreted(state) as never, sent)
+      expect(Result.isSuccess(direct), `seed ${seed} step ${n} dispatch`).toBe(reference.ok)
+      if (Result.isSuccess(direct) && reference.ok)
+        expect(plain(direct.success.state), `seed ${seed} step ${n} dispatch`).toEqual(
+          plain(reference.state),
+        )
+      if (Result.isFailure(direct) && !reference.ok)
+        expect(direct.failure.why._tag, `seed ${seed} step ${n} dispatch`).toBe(reference.why._tag)
+    }
+  }
+}
+
+const checkoutOf = (random: Random): unknown =>
+  sometimes(random, () =>
+    pick(random, [
+      { _tag: 'Idle' },
+      { _tag: 'Paying', orderId: pick(random, ['o1', 'o2']) },
+      { _tag: 'Paid', receipt: 'r' },
+      { _tag: 'Declined', reason: 'x' },
+      { _tag: 'Paying' },
+      { _tag: 'Other' },
+    ]),
+  )
+const statesLines = (random: Random) =>
+  [
+    ...new Set(Array.from({ length: Math.floor(random() * 4) }, () => pick(random, ['a', 'b']))),
+  ].map(id => ({
+    id,
+    name: 'n',
+    price: 1,
+    qty: pick(random, [0, 1, 3]),
+    stock: pick(random, [0, 2, 3]),
+  }))
+const machineInput = (random: Random): unknown =>
+  sometimes(random, () =>
+    Object.fromEntries(
+      [
+        ['id', pick(random, ['a', 'b', 'z'])],
+        ['orderId', pick(random, ['o1', 'o2'])],
+        ['receipt', 'r'],
+        ['reason', 'why'],
+        ['category', pick(random, ['c', 'd', 3])],
+        [
+          'rows',
+          pick(random, [
+            [],
+            [{ id: 'a', q: 1 }],
+            [
+              { id: 'a', q: 1 },
+              { id: 'b', q: 2 },
+            ],
+            // Two rows of one key and a key holding a NUL, which a keyed list refuses.
+            [
+              { id: 'a', q: 1 },
+              { id: 'a', q: 2 },
+            ],
+            [{ id: 'a\u0000', q: 1 }],
+          ]),
+        ],
+      ].filter(() => random() < 0.9),
+    ),
+  )
+
+// A keyed list held below a write's target, or reached through a union's variant.
+const Row = Schema.Struct({ id: Schema.String, q: Schema.Int })
+const Rows = Arr.keyed(Row, each => each.id)
+const Box = Schema.Struct({ lines: Rows, label: Schema.String })
+const Held = Schema.Struct({
+  phase: Schema.Union([
+    Schema.TaggedStruct('Open', { lines: Rows }),
+    Schema.TaggedStruct('Closed', {}),
+  ]),
+  box: Box,
+  n: Schema.Int,
+})
+const RowsInput = Schema.Struct({ id: Schema.String, rows: Schema.Array(Row) })
+/** `phase.lines`, a field of the `Open` variant only, read through the accessor's untyped side as data from the wire is. */
+const openLines = <Lines>(phase: unknown, typed: Lines): Lines =>
+  (phase as { readonly lines: typeof typed }).lines
+const HeldMachine = Machine.make({
+  state: Held,
+  transitions: {
+    SetOpen: Transition.make({
+      state: Held,
+      input: RowsInput,
+      apply: ({ state, input }) => [
+        Transition.set(openLines(state.phase, state.box.lines), input.rows),
+      ],
+    }),
+    SetBox: Transition.make({
+      state: Held,
+      input: RowsInput,
+      apply: ({ state, input }) => [
+        Transition.set(state.box, Rec.make(Box, { lines: input.rows, label: 'x' })),
+      ],
+    }),
+    CountOpen: Transition.make({
+      state: Held,
+      input: RowsInput,
+      apply: ({ state }) => [
+        Transition.set(
+          state.n,
+          Arr.count(openLines(state.phase, state.box.lines), () => true),
+        ),
+      ],
+    }),
+    PatchOpen: Transition.make({
+      state: Held,
+      input: RowsInput,
+      apply: ({ state, input }) => [
+        Transition.patch(openLines(state.phase, state.box.lines), input.id, row => ({
+          q: Num.add(row.q, 1),
+        })),
+      ],
+    }),
+    AppendOpen: Transition.make({
+      state: Held,
+      input: RowsInput,
+      apply: ({ state, input }) => [
+        Transition.append(openLines(state.phase, state.box.lines), { id: input.id, q: 0 }),
+      ],
+    }),
+    RemoveOpen: Transition.make({
+      state: Held,
+      input: RowsInput,
+      apply: ({ state, input }) => [
+        Transition.remove(openLines(state.phase, state.box.lines), input.id),
+      ],
+    }),
+    HasOpen: Transition.make({
+      state: Held,
+      input: RowsInput,
+      when: ({ state, input }) =>
+        Arr.any(openLines(state.phase, state.box.lines), row => Eq.is(row.id, input.id)),
+      apply: ({ state }) => [Transition.set(state.n, 1)],
+    }),
+  },
+})
+const heldRows = (random: Random) =>
+  [
+    ...new Set(Array.from({ length: Math.floor(random() * 4) }, () => pick(random, ['a', 'b']))),
+  ].map(id => ({ id, q: pick(random, [0, 1]) }))
+
+describe('a lowered machine agrees where a write holds a keyed list or enters a state whole', () => {
+  it('Checkout, written with Machine.states, entering each state whole', async () => {
+    await walk(Checkout as never, checkoutOf, machineInput)
+  })
+
+  it('the states cart, with its placed checkout and Machine.each lines', async () => {
+    await walk(
+      StatesCart as never,
+      random =>
+        sometimes(random, () =>
+          pick(random, [
+            { _tag: 'Empty' },
+            {
+              _tag: 'Open',
+              lines: Lowered.keyed('id', statesLines(random)),
+              checkout: checkoutOf(random),
+              category: pick(random, ['c', 'd']),
+            },
+          ]),
+        ),
+      machineInput,
+    )
+  })
+
+  it('a keyed list under a union variant, and one inside a record written whole', async () => {
+    await walk(
+      HeldMachine as never,
+      random => ({
+        phase: sometimes(random, () =>
+          pick(random, [
+            { _tag: 'Open', lines: Lowered.keyed('id', heldRows(random)) },
+            { _tag: 'Closed' },
+          ]),
+        ),
+        box: { lines: Lowered.keyed('id', heldRows(random)), label: '' },
+        n: int(random),
+      }),
+      machineInput,
+    )
+  })
+
+  it('a state entered whole holds its keyed list by its key', async () => {
+    const Filled = Machine.make({
+      states: Machine.states({ Empty: {}, Open: { lines: Rows } }),
+      start: ({ state }) => state.Empty(),
+      transitions: ({ state, on }) => ({
+        Fill: on(RowsInput)
+          .from(state.Empty, state.Open)
+          .to(state.Open, ({ input }) => ({ lines: input.rows })),
+      }),
+    })
+    await walk(
+      Filled as never,
+      random =>
+        sometimes(random, () =>
+          pick(random, [{ _tag: 'Empty' }, { _tag: 'Open', lines: Lowered.keyed('id', []) }]),
+        ),
+      machineInput,
+    )
+  })
+
+  it('finds the arm of a tag that is not text as dispatch finds it', () => {
+    const Count = Schema.Struct({ n: Schema.Int })
+    const One = Transition.make({
+      state: Count,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.n, 1)],
+    })
+    const definition = Machine.make({ state: Count, transitions: { '1': One } })
+    // A tag from outside the types: `Object.hasOwn` reads 1 as "1".
+    const sent = { _tag: 1, input: {} } as never
+    const direct = Machine.dispatch(definition, { n: 0 }, sent)
+    expect(Result.isSuccess(direct)).toBe(true)
+    expect(Compile.machine(definition)({ n: 0 }, sent)).toMatchObject({ ok: true, state: { n: 1 } })
+  })
+})
+
 describe('a lowered expression agrees with evaluation', () => {
   it.each([
     ['remaining', remaining],
@@ -520,6 +817,19 @@ describe('what lowering cannot write as plain code is refused, naming the part',
           input: Schema.Struct({}),
           when: ({ state }) => Eq.is(state.lines, state.lines),
           apply: ({ state }) => [Transition.remove(state.lines, 'a')],
+        }),
+      /eq\.is of a keyed list/,
+    ],
+    [
+      // Its path's Schema cannot say, but the state declares a keyed list there.
+      'an operator of a list a union field may hold keyed',
+      () =>
+        Transition.make({
+          state: Held,
+          input: Schema.Struct({}),
+          when: ({ state }) =>
+            Eq.is(openLines(state.phase, state.box.lines), openLines(state.phase, state.box.lines)),
+          apply: ({ state }) => [Transition.set(state.n, 1)],
         }),
       /eq\.is of a keyed list/,
     ],

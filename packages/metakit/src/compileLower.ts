@@ -11,12 +11,13 @@
  * A definition this cannot write as such code is refused with `Unlowerable`,
  * naming the part, and is never interpreted in its place.
  */
-import { Option, Result, SchemaAST } from 'effect'
+import { Match, Option, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import { keyedValued, lower } from './compileNode.js'
 import { hoist, refuse, runtime, Unlowerable, use, type Scope, type Unit } from './compileScope.js'
+import type * as Lowered from './lowered.js'
 import type { Machine } from './machineTypes.js'
 import * as Node from './node.js'
 import { declaredKeyOfAst } from './ops/arrKeyed.js'
@@ -24,6 +25,8 @@ import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Transition, TransitionWrite } from './transitionShape.js'
 import { portableCheck } from './valueCheck.js'
+import type { Holds } from './writeHolds.js'
+import { holdsOf } from './writeHoldsOf.js'
 
 const resolved = (ast: SchemaAST.AST): SchemaAST.AST =>
   SchemaAST.isSuspend(ast) ? ast.thunk() : ast
@@ -48,24 +51,62 @@ const holdsOption = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): 
   return false
 }
 
-/** The key field where `target` is a keyed list of the state; refused where it lies inside one. */
-const keyedTarget = (
+/** Refuses a write whose target lies inside a keyed list the state declares, through records, lists and each member of a union. */
+const refuseInsideKeyed = (
   scope: Scope,
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
-): Option.Option<string> => {
-  let ast: SchemaAST.AST | undefined = state
-  for (const segment of target) {
-    if (ast === undefined) return Option.none()
-    const current: SchemaAST.AST = resolved(ast)
-    if (Option.isSome(declaredKeyOfAst(current))) refuse(scope, 'a write inside a keyed list')
-    ast = SchemaAST.isObjects(current)
-      ? current.propertySignatures.find(property => property.name === segment)?.type
-      : SchemaAST.isArrays(current)
-        ? (current.rest[0] ?? current.elements[Number(segment)])
-        : undefined
+): void => {
+  const members = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+    const current = resolved(ast)
+    return SchemaAST.isUnion(current) ? current.types.flatMap(members) : [current]
   }
-  return ast === undefined ? Option.none() : declaredKeyOfAst(resolved(ast))
+  target.reduce<ReadonlyArray<SchemaAST.AST>>(
+    (asts, segment) =>
+      asts.flatMap(members).flatMap(current => {
+        if (Option.isSome(declaredKeyOfAst(current))) refuse(scope, 'a write inside a keyed list')
+        const next = SchemaAST.isObjects(current)
+          ? current.propertySignatures.find(property => property.name === segment)?.type
+          : SchemaAST.isArrays(current)
+            ? (current.rest[0] ?? current.elements[Number(segment)])
+            : undefined
+        return next === undefined ? [] : [next]
+      }),
+    [state],
+  )
+}
+
+/** `plan` as data a page reads, without the functions the interpreter holds rows with. */
+const printable = (plan: Holds): Lowered.Plan => {
+  switch (plan._tag) {
+    case 'Keyed':
+      return { _tag: 'Keyed', field: plan.field }
+    case 'Fields':
+      return {
+        _tag: 'Fields',
+        fields: plan.fields.map(([field, inner]) => [field, printable(inner)] as const),
+      }
+    case 'Variants':
+      return {
+        _tag: 'Variants',
+        tag: plan.tag,
+        members: plan.members.map(([tag, inner]) => [tag, printable(inner)] as const),
+      }
+  }
+}
+
+/** Whether `plan` holds a keyed list at `segments`, in any variant. */
+const keyedIn = (plan: Holds, segments: ReadonlyArray<string>): boolean => {
+  switch (plan._tag) {
+    case 'Keyed':
+      return segments.length === 0
+    case 'Fields': {
+      const [first, ...rest] = segments
+      return plan.fields.some(([field, inner]) => field === first && keyedIn(inner, rest))
+    }
+    case 'Variants':
+      return plan.members.some(([, inner]) => keyedIn(inner, segments))
+  }
 }
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
@@ -124,6 +165,8 @@ const lowerStep = (
         detail: 'the transition has no state Schema; lower the machine it is placed in',
       }),
   )
+  // Where the state holds keyed lists, as the reference plans the hold of a whole state.
+  const plan = Option.map(holdsOf(state, []), held => held.plan)
   const base: Scope = {
     unit,
     at: 'state',
@@ -137,6 +180,8 @@ const lowerStep = (
           : segments[0] === 'supplied'
             ? [J.name('sp'), segments.slice(1)]
             : refuse(base, `a read of ${Path.format(segments)}, outside state, input and supplied`),
+    mayBeKeyed: segments =>
+      segments[0] === 'state' && Option.exists(plan, held => keyedIn(held, segments.slice(1))),
   }
   if (holdsOption(state))
     refuse(base, 'the state holds an Option, which a page without Effect cannot hold')
@@ -185,17 +230,20 @@ const lowerStep = (
   const writes = transition.writes.flatMap((write, index) => {
     const target = hoist(unit, 'w', J.value(write.target))
     const value = J.name(`v${index}`)
-    const stored = Option.match(
-      keyedTarget(scope(`the write to ${Path.format(write.target)}`), state, write.target),
-      {
-        onNone: () => value,
-        // An array written where a keyed list is held is held by its key, as `rebuild` holds it.
-        onSome: field =>
-          keyedValued(write.value.node)
-            ? value
-            : J.invoke(use(unit, 'rebuild'), [value, J.value(field)]),
-      },
-    )
+    refuseInsideKeyed(scope(`the write to ${Path.format(write.target)}`), state, write.target)
+    // Each list the written value holds where the state declares a keyed list is held by its
+    // key, by the plan `Transition.step` holds it by; a keyed list written whole needs no check.
+    const stored = Option.match(Option.fromUndefinedOr(write.holds), {
+      onNone: () => value,
+      onSome: ({ plan }) =>
+        Match.valueTags(plan, {
+          Keyed: () => keyedValued(write.value.node),
+          Fields: () => false,
+          Variants: () => false,
+        })
+          ? value
+          : J.invoke(use(unit, 'hold'), [value, hoist(unit, 'h', J.value(printable(plan)))]),
+    })
     return [
       ...variantChecks(unit, write, target, value),
       J.run(J.assign('n', J.invoke(use(unit, 'put'), [J.name('s'), target, stored]))),
@@ -329,6 +377,7 @@ export const lowerExpression = (node: Node.Node): J.Module => {
     temps: [],
     elements: new Map(),
     root: segments => [J.name('env'), segments],
+    mayBeKeyed: () => false,
   }
   const lowered = lower(scope, node)
   return moduleOf(

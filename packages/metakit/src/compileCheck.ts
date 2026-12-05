@@ -7,7 +7,7 @@
  */
 import { Match } from 'effect'
 import * as J from './compileJs.js'
-import { fresh, hoist, refuse, type Scope, type Unit } from './compileScope.js'
+import { fresh, hoist, refuse, use, type Scope, type Unit } from './compileScope.js'
 import type { PortableCheck, Rule } from './valueCheck.js'
 
 // Effect reads a field named after a member of `Object.prototype` only as an own property.
@@ -88,7 +88,8 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
       const element = fresh(scope.unit, 'x')
       return and([
         isArray(value),
-        J.invoke(J.member(value, 'every'), [
+        J.invoke(use(scope.unit, 'all'), [
+          value,
           J.arrow([element], [J.returns(admits(scope, rest[0]!, J.name(element)))]),
         ]),
         ...rules.map(rule => obeys(scope.unit, rule, value)),

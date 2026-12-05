@@ -49,13 +49,24 @@ const calls: Partial<
   'str.gte': { fn: 'textGte', arity: 2 },
 }
 
-/** The key field of the keyed list a read gives, where it reads one. */
+/** The key field of the keyed list a read gives, where its path's Schema declares one. */
 const keyedField = (scope: Scope, node: Node.Node): Option.Option<string> => {
   const field = declaredKeyOfNode(node)
   if (Option.isSome(field) && Node.$is('Path')(node) && node.bound !== undefined)
     refuse(scope, 'a keyed list inside a row of another list')
   return field
 }
+
+/**
+ * Whether a read whose path's Schema cannot say may give a keyed list, so
+ * its fold or append is written to read a keyed table or an array, chosen
+ * by what the state holds when it runs.
+ */
+const eitherList = (scope: Scope, node: Node.Node): boolean =>
+  Node.$is('Path')(node) &&
+  node.bound === undefined &&
+  Option.isNone(node.ast) &&
+  scope.mayBeKeyed(node.segments)
 
 /** Whether a node's value is a keyed list already held by its key, so a write of it needs no check of its keys. */
 export const keyedValued = (node: Node.Node): boolean =>
@@ -109,16 +120,17 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     )
   if (op.id === 'arr.append') {
     if (args.length < 2) return refuse(scope, 'arr.append without an element')
-    const keyed = keyedField(scope, args[0]!)
-    if (Option.isNone(keyed) && !Node.$is('Path')(args[0]!) && !Node.$is('Lit')(args[0]!))
+    const keyed = Option.isSome(keyedField(scope, args[0]!)) || eitherList(scope, args[0]!)
+    if (!keyed && !Node.$is('Path')(args[0]!) && !Node.$is('Lit')(args[0]!))
       return refuse(scope, 'arr.append to a list that is not read from the state')
     const lowered = args.map(arg => lower(scope, arg))
-    return J.invoke(use(unit, Option.isSome(keyed) ? 'appendKeyed' : 'append'), lowered)
+    return J.invoke(use(unit, keyed ? 'appendKeyed' : 'append'), lowered)
   }
   const known = calls[op.id]
   if (known === undefined) return refuse(scope, `the operator ${op.id} has no lowering`)
   // A page holds a keyed list as a table, which only a fold and `arr.append` read.
-  if (args.some(keyedValued)) return refuse(scope, `${op.id} of a keyed list`)
+  if (args.some(arg => keyedValued(arg) || eitherList(scope, arg)))
+    return refuse(scope, `${op.id} of a keyed list`)
   if (known.arity !== undefined && args.length !== known.arity)
     return refuse(scope, `${op.id} of ${args.length} operands`)
   return J.invoke(
@@ -170,12 +182,15 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
     Related: () => refuse(scope, 'a fold over related rows'),
   })
   if (!Node.$is('Path')(source)) return refuse(scope, 'a fold over a list not read from the state')
-  const keyed = keyedField(scope, source)
+  // The key field the path's Schema declares; where it cannot say, a keyed table or an array is
+  // read as what the state holds when the step runs, as evaluation reads a held list.
+  const declared = keyedField(scope, source)
+  const keyed = Option.isSome(declared) || eitherList(scope, source)
   const list = temp(scope)
   // The body's functions, held in temporaries where a keyed list may read them twice.
   const bodies: Array<J.Js> = []
   const held = (fn: J.Js): J.Js => {
-    if (Option.isNone(keyed)) return fn
+    if (!keyed) return fn
     const name = temp(scope)
     bodies.push(J.assign(name, fn))
     return J.name(name)
@@ -204,27 +219,25 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
           )
         : []
   const over = (elements: J.Js): J.Js => J.invoke(use(unit, id), [elements, where, ...rest])
-  const elements = J.invoke(use(unit, Option.isSome(keyed) ? 'keyedRows' : 'rows'), [
-    J.value(id),
-    J.name(list),
-  ])
+  const elements = J.invoke(use(unit, keyed ? 'keyedRows' : 'rows'), [J.value(id), J.name(list)])
   const read = J.sequence([J.assign(list, lower(scope, source)), ...bodies])
-  if (Option.isNone(keyed)) return J.sequence([read, over(elements)])
-  const field = J.value(keyed.value)
+  if (!keyed) return J.sequence([read, over(elements)])
   const result = temp(scope)
-  // A fold that writes a keyed list holds what it gives by key, as the list's `rebuild` does;
-  // where it gives the rows it read, the list is kept.
+  // A fold that writes a keyed table holds what it gives by key, as a held list's `rebuild`
+  // does; where it gives the rows it read, the list is kept.
   const scanned = temp(scope)
+  const rekeyed = J.invoke(use(unit, 'rekeyed'), [J.name(list), J.name(result)])
   const scan =
     id === 'keep' || id === 'patch'
       ? J.choose(
           J.binary('===', J.assign(result, over(J.assign(scanned, elements))), J.name(scanned)),
           J.name(list),
-          J.invoke(use(unit, 'rebuild'), [J.name(result), field]),
+          rekeyed,
         )
       : over(elements)
   const pin = pinOf(rows)
-  if (Option.isNone(pin) || pin.value.field !== keyed.value) return J.sequence([read, scan])
+  if (Option.isNone(pin) || Option.exists(declared, field => field !== pin.value.field))
+    return J.sequence([read, scan])
   const { negated } = pin.value
   if (negated && id !== 'keep') return J.sequence([read, scan])
   const key = temp(scope)
@@ -254,7 +267,7 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
                 J.binary('===', J.member(J.name(list), 'length'), J.member(J.name(one), 'length')),
               ),
               J.name(list),
-              J.invoke(use(unit, 'rebuild'), [J.name(result), field]),
+              rekeyed,
             )
       case 'patch':
         return J.choose(
@@ -272,12 +285,20 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
   })()
   const inner: Scope = { ...scope, temps: [] }
   const pinValue = lower(inner, pin.value.value)
+  const table = J.invoke(use(unit, 'isTable'), [J.name(list)])
   return J.sequence([
     read,
     J.choose(
       J.binary(
         '&&',
-        J.invoke(use(unit, 'isTable'), [J.name(list)]),
+        // Where the Schema cannot say, the table must be keyed by the field the test pins.
+        Option.isSome(declared)
+          ? table
+          : J.binary(
+              '&&',
+              table,
+              J.binary('===', J.member(J.name(list), 'keyField'), J.value(pin.value.field)),
+            ),
         J.binary(
           '!==',
           J.assign(
@@ -320,9 +341,14 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
     },
     Match: ({ on, cases, otherwise }) => {
       const held = temp(scope)
-      const fallback = Option.match(otherwise, {
-        onNone: () => J.invoke(use(scope.unit, 'unmatched'), [J.name(held)]),
-        onSome: arm => lower(scope, arm),
+      const subject = lower(scope, on)
+      // The cases compare the subject made well formed; `unmatched` names it as it was given.
+      const [given, fallback] = Option.match(otherwise, {
+        onNone: (): readonly [J.Js, J.Js] => {
+          const raw = temp(scope)
+          return [J.assign(raw, subject), J.invoke(use(scope.unit, 'unmatched'), [J.name(raw)])]
+        },
+        onSome: (arm): readonly [J.Js, J.Js] => [subject, lower(scope, arm)],
       })
       const chosen = cases.reduceRight<J.Js>(
         (rest, [label, arm]) =>
@@ -333,10 +359,7 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
           ),
         fallback,
       )
-      return J.sequence([
-        J.assign(held, J.invoke(use(scope.unit, 'subject'), [lower(scope, on)])),
-        chosen,
-      ])
+      return J.sequence([J.assign(held, J.invoke(use(scope.unit, 'subject'), [given])), chosen])
     },
     Opaque: opaque => refuse(scope, `the opaque term ${opaque.name}`),
     Rows: rows => lowerRows(scope, rows),

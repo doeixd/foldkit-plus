@@ -394,7 +394,9 @@ const ceilings: Record<string, number> = {
   './compile': 25900,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
-  './lowered': 5740,
+  // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
+  // plan `Transition.step` holds them by, `rekeyed` and `all` (item 13's reader review).
+  './lowered': 5880,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -1168,7 +1170,9 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // over the table `keyedTable` with its own index, where Effect's `HashMap` was; esbuild keeps
     // `HashMap` for Schema anyway), the pin it reads off a fold (`keyedPin`), the Schema that
     // declares it (`ops/arrKeyed`) and the folds.
-    ceilings: { rolldown: 130_030, esbuild: 449_620 },
+    // 130,035 later that day: a write's `holds` carries its plan beside `hold`, with each keyed
+    // list's key field, so a lowering prints the plan the step holds by (W12 item 13's review, H2).
+    ceilings: { rolldown: 130_200, esbuild: 449_620 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.

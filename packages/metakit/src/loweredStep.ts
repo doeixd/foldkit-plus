@@ -42,10 +42,13 @@ const store = (
 /**
  * `state` with `value` at `target`, copied along the spine, or `state`
  * itself where it holds that value there already; null written onto an
- * absent key leaves it absent. Throws `Blocked` for a write under a parent
- * that holds no value.
+ * absent key leaves it absent; an empty target writes the whole state, as
+ * `Machine.states` does entering a state. Throws `Blocked` for a write under
+ * a parent that holds no value.
  */
 export const put = <State>(state: State, target: ReadonlyArray<string>, value: unknown): State => {
+  // cast: the whole state written is the state the transition's writes give
+  if (target.length === 0) return Object.is(state, value) ? state : (value as State)
   let current: unknown = state
   for (let index = 0; index < target.length - 1; index++) {
     const key = target[index]!

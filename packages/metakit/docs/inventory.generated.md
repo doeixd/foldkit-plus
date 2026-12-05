@@ -797,9 +797,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Blocked` | class |
 | `KeyedTable` | type |
 | `Outcome` | type |
+| `Plan` | type |
 | `Refusal` | class |
 | `Why` | type |
 | `add` | const |
+| `all` | const |
 | `among` | const |
 | `and` | const |
 | `answerRefused` | const |
@@ -819,6 +821,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `gt` | const |
 | `gte` | const |
 | `guardRefused` | const |
+| `hold` | const |
 | `holdsNul` | const |
 | `ill` | const |
 | `is` | const |
@@ -843,9 +846,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `pinned` | const |
 | `put` | const |
 | `read` | const |
-| `rebuild` | const |
 | `record` | const |
 | `refused` | const |
+| `rekeyed` | const |
 | `remove` | const |
 | `replace` | const |
 | `rows` | const |

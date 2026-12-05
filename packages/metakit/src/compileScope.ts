@@ -37,6 +37,12 @@ export interface Scope {
   readonly elements: ReadonlyMap<Node.Binder, string>
   /** The value an unbound read starts from, and the segments it then reads. */
   readonly root: (segments: ReadonlyArray<string>) => readonly [J.Js, ReadonlyArray<string>]
+  /**
+   * Whether an unbound read may give a keyed list where its path's Schema
+   * cannot say (a field of one variant of a union): the state's own plan of
+   * where it holds keyed lists (`writeHolds.ts`) names one there.
+   */
+  readonly mayBeKeyed: (segments: ReadonlyArray<string>) => boolean
 }
 
 export const fresh = (unit: Unit, prefix: string): string => `${prefix}${unit.count++}`

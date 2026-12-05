@@ -14,15 +14,13 @@ import type { NoSupplied, Transition } from './transitionShape.js'
 import { recorded, type TransitionParts } from './transitionRecorded.js'
 import { Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
+import type { WriteHolds } from './writeHolds.js'
 
 const checkOfSchema = (schema: Option.Option<Schema.Top>): Check =>
   Option.match(schema, { onNone: () => Check.Anything(), onSome: checkOf })
 
 /** What a keyed list's declaration carries to read where a written value holds a keyed list. */
-type HoldsOf = (
-  state: SchemaAST.AST,
-  target: ReadonlyArray<string>,
-) => Option.Option<(value: unknown) => unknown>
+type HoldsOf = (state: SchemaAST.AST, target: ReadonlyArray<string>) => Option.Option<WriteHolds>
 
 /**
  * The reading a keyed list declared in `ast` carries (`Arr.keyed`'s

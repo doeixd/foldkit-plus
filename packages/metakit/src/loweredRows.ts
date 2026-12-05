@@ -16,7 +16,7 @@ import {
   rowAt,
 } from './keyedTable.js'
 import { ABSENT, equalityRefusal, ill, Refusal, refusalOf, wellFormed } from './loweredBase.js'
-import { elementOf } from './loweredOps.js'
+import { append, elementOf } from './loweredOps.js'
 
 /** The rows of a fold's source: null gives null, and anything but a list is refused. */
 export const rows = (id: string, source: unknown): ReadonlyArray<unknown> | null => {
@@ -209,19 +209,64 @@ export const remove = (list: KeyedTable, key: unknown): KeyedTable => {
   return ord === undefined ? list : new KeyedTable(list.keyField, ...removedAt(list, ord, key))
 }
 
-/** `arr.append` on a keyed table: refused where a row holds the new row's key. */
+/** `arr.append` on a list that may be a keyed table: there refused where a row holds the new row's key. */
 export const appendKeyed = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown => {
-  if (list === null) return null
-  if (!isTable(list)) throw ill('arr.append', 'an array', list)
+  if (!isTable(list)) return append(list, ...rest)
   const row = elementOf(rest)
   const key = writtenKey(row, list.keyField)
   if (ordOf(list, key) !== undefined) throw duplicate(list.keyField, key)
   return new KeyedTable(list.keyField, ...appended(list, key, row))
 }
 
-/** `rows` held as a keyed table: refused where one is no record, holds no key a row may hold, or takes another's. */
-export const rebuild = (rows: unknown, field: string): unknown =>
-  Array.isArray(rows) ? keyed(field, rows) : rows
+/**
+ * What a fold that writes rows gives over `list`: where `list` is a keyed
+ * table, the rows held by its key (refused where two hold one), as a held
+ * list rebuilds them; the rows themselves otherwise.
+ */
+export const rekeyed = (list: unknown, rows: unknown): unknown =>
+  isTable(list) && Array.isArray(rows) ? keyed(list.keyField, rows) : rows
+
+/**
+ * Where a written value holds keyed lists, as `writeHolds.ts` plans it and
+ * a lowering prints it: one itself by its key field, some of its fields, or
+ * the fields of each variant.
+ */
+export type Plan =
+  | { readonly _tag: 'Keyed'; readonly field: string }
+  | { readonly _tag: 'Fields'; readonly fields: ReadonlyArray<readonly [string, Plan]> }
+  | {
+      readonly _tag: 'Variants'
+      readonly tag: string
+      readonly members: ReadonlyArray<readonly [unknown, Plan]>
+    }
+
+/** `value` with each array where `plan` says a keyed list is held as a keyed table, as `Transition.step` holds it. */
+export const hold = (value: unknown, plan: Plan): unknown => {
+  switch (plan._tag) {
+    case 'Keyed':
+      return Array.isArray(value) ? keyed(plan.field, value) : value
+    case 'Fields': {
+      if (value === null || typeof value !== 'object' || Array.isArray(value) || isTable(value))
+        return value
+      const record = value as Readonly<Record<string, unknown>>
+      let next: Record<string, unknown> | undefined
+      for (const [field, inner] of plan.fields) {
+        if (!Object.hasOwn(record, field)) continue
+        const kept = hold(record[field], inner)
+        if (kept === record[field]) continue
+        next ??= { ...record }
+        next[field] = kept
+      }
+      return next ?? record
+    }
+    case 'Variants': {
+      if (value === null || typeof value !== 'object') return value
+      const tag = (value as Readonly<Record<string, unknown>>)[plan.tag]
+      const member = plan.members.find(([each]) => Object.is(each, tag))
+      return member === undefined ? value : hold(value, member[1])
+    }
+  }
+}
 
 /**
  * The keyed table of `rows` in order, found by the field `field`, as a page

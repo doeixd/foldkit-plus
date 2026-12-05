@@ -13,6 +13,7 @@
  */
 export {
   ABSENT,
+  all,
   at,
   Blocked,
   branch,
@@ -64,16 +65,18 @@ export {
   count,
   every,
   find,
+  hold,
   keep,
   keyed,
   keyedRows,
   keyOf,
   patch,
   pinned,
-  rebuild,
+  rekeyed,
   remove,
   replace,
   rows,
+  type Plan,
 } from './loweredRows.js'
 export { isTable, type KeyedTable } from './keyedTable.js'
 export {

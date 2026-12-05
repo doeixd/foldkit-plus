@@ -16,11 +16,12 @@ import { isTable, type KeyedTable } from './keyedTable.js'
 import * as Lowered from './lowered.js'
 import type { EmitOf, Machine, MessageOf } from './machineTypes.js'
 import * as Node from './node.js'
-import { declaredKeyOfAst } from './ops/arrKeyed.js'
 import { evalNode } from './ops/eval.js'
 import { evaluateStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { Why, type Refused } from './transitionStep.js'
+import type { Holds } from './writeHolds.js'
+import { holdsOf } from './writeHoldsOf.js'
 
 const ProgramId: unique symbol = Symbol.for('@doeixd/metakit/Compiled') // global: the plugin reads a compiled value made by its own evaluation's copy of this module
 
@@ -79,18 +80,24 @@ const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Modu
 
 // The state a page holds and the state the interpreter reads --------------------------
 
-/** Where the state holds a keyed list, through records only. */
-const keyedPlaces = (
-  ast: SchemaAST.AST,
+/** Where a value `plan` reads holds a keyed list, in any variant. */
+const placesIn = (
+  plan: Holds,
   at: ReadonlyArray<string> = [],
 ): ReadonlyArray<ReadonlyArray<string>> => {
-  const current = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (Option.isSome(declaredKeyOfAst(current))) return [at]
-  if (!SchemaAST.isObjects(current)) return []
-  return current.propertySignatures.flatMap(property =>
-    typeof property.name === 'string' ? keyedPlaces(property.type, [...at, property.name]) : [],
-  )
+  switch (plan._tag) {
+    case 'Keyed':
+      return [at]
+    case 'Fields':
+      return plan.fields.flatMap(([field, inner]) => placesIn(inner, [...at, field]))
+    case 'Variants':
+      return plan.members.flatMap(([, inner]) => placesIn(inner, at))
+  }
 }
+
+/** Where the state holds a keyed list, as the reference plans the hold of a whole state: through records and unions. */
+const keyedPlaces = (ast: SchemaAST.AST): ReadonlyArray<ReadonlyArray<string>> =>
+  Option.match(holdsOf(ast, []), { onNone: () => [], onSome: ({ plan }) => placesIn(plan) })
 
 const readIn = (value: unknown, at: ReadonlyArray<string>): unknown =>
   at.reduce<unknown>(
@@ -218,18 +225,18 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
   // cast: the lowering reads a machine's parts whatever its types are
   const program = lowerMachine(definition as Machine<unknown, Readonly<Record<string, unknown>>>)
   const places = keyedPlaces(definition.stateSchema.ast)
-  const arms = new Map(
+  // Found as `Machine.dispatch` finds an arm, by `Object.hasOwn`, which reads a tag as text.
+  const arms = Object.fromEntries(
     Object.entries(definition.transitions).map(([tag, arm]) => [
       tag,
       // cast: every arm of a machine over `State` is a transition over it
       referenceStep(arm as Transition<State, unknown, unknown, unknown>, places),
     ]),
   )
-  const step = (state: Held<State>, message: MessageOf<Transitions>) => {
-    const arm = arms.get(message._tag)
-    if (arm === undefined) return Lowered.unknownMessage(message._tag)
-    return arm(state, message.input, 'supplied' in message ? message.supplied : {})
-  }
+  const step = (state: Held<State>, message: MessageOf<Transitions>) =>
+    Object.hasOwn(arms, message._tag)
+      ? arms[message._tag]!(state, message.input, 'supplied' in message ? message.supplied : {})
+      : Lowered.unknownMessage(message._tag)
   // cast: an arm emits one of the machine's records
   return withProgram(step as MachineStep<State, Transitions>, program)
 }

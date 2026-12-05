@@ -160,6 +160,12 @@ export const same = (left: unknown, right: unknown): boolean => {
   )
 }
 
+/** Whether `test` holds of every element of `list`, a hole read as undefined, as `Schema.is` reads it. */
+export const all = (list: ReadonlyArray<unknown>, test: (element: unknown) => boolean): boolean => {
+  for (let index = 0; index < list.length; index++) if (!test(list[index])) return false
+  return true
+}
+
 // Reading ---------------------------------------------------------------
 
 /** The value of `from` at `key`, or null where it holds none: one segment of a read. */

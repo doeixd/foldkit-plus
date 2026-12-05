@@ -10,7 +10,7 @@ import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
 import type { VariantTag } from './transitionShape.js'
-import { hold, type Holds } from './writeHolds.js'
+import { hold, type Holds, type WriteHolds } from './writeHolds.js'
 
 /**
  * The members of `ast` that can hold a keyed list: its structs and
@@ -23,12 +23,21 @@ const members = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   return SchemaAST.isObjects(at) || SchemaAST.isDeclaration(at) ? [at] : []
 }
 
-/** The function `Arr.keyed` annotates its declaration with, which holds rows by their key. */
-const keyedOf = (ast: SchemaAST.AST): Option.Option<(rows: ReadonlyArray<unknown>) => unknown> => {
+/** The key field and the function `Arr.keyed` annotates its declaration with, which holds rows by that key. */
+const keyedOf = (ast: SchemaAST.AST): Option.Option<Holds> => {
   if (!SchemaAST.isDeclaration(ast)) return Option.none()
   const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
-  return typeof keyed === 'object' && keyed !== null && 'rows' in keyed
-    ? Option.some(keyed.rows as (rows: ReadonlyArray<unknown>) => unknown)
+  return typeof keyed === 'object' &&
+    keyed !== null &&
+    'rows' in keyed &&
+    'field' in keyed &&
+    typeof keyed.field === 'string'
+    ? Option.some({
+        _tag: 'Keyed',
+        field: keyed.field,
+        // cast: `Arr.keyed` stores the function that holds its rows by their key here
+        keyed: keyed.rows as (rows: ReadonlyArray<unknown>) => unknown,
+      })
     : Option.none()
 }
 
@@ -76,7 +85,7 @@ const holdsAt = (ast: SchemaAST.AST): Option.Option<Holds> => {
   const [only] = present
   if (present.length === 1) {
     const keyed = keyedOf(only!)
-    if (Option.isSome(keyed)) return Option.some({ _tag: 'Keyed', keyed: keyed.value })
+    if (Option.isSome(keyed)) return keyed
   }
   const structs = present.filter(SchemaAST.isObjects)
   if (structs.length === 0) return Option.none()
@@ -117,13 +126,14 @@ const astAt = (
 /**
  * What the step does to a value written at `target` of a state of Schema
  * `state`: hold each list where a keyed list is declared by its key. None
- * where no keyed list is declared there.
+ * where no keyed list is declared there. The empty target gives where the
+ * whole state holds keyed lists.
  */
 export const holdsOf = (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
-): Option.Option<(value: unknown) => unknown> =>
-  Option.map(
-    Option.flatMap(astAt(state, target), holdsAt),
-    holds => (value: unknown) => hold(value, holds),
-  )
+): Option.Option<WriteHolds> =>
+  Option.map(Option.flatMap(astAt(state, target), holdsAt), plan => ({
+    plan,
+    hold: (value: unknown) => hold(value, plan),
+  }))

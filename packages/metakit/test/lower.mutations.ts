@@ -10,6 +10,7 @@ const step = '../src/loweredStep.ts'
 const check = '../src/compileCheck.ts'
 const lower = '../src/compileLower.ts'
 const node = '../src/compileNode.ts'
+const inProcess = '../src/compileStep.ts'
 const table = '../src/keyedTable.ts'
 
 export default [
@@ -132,7 +133,7 @@ export default [
     edits: [
       {
         file: node,
-        find: 'if (Option.isNone(pin) || pin.value.field !== keyed.value) return J.sequence([read, scan])',
+        find: 'if (Option.isNone(pin) || Option.exists(declared, field => field !== pin.value.field))\n    return J.sequence([read, scan])',
         replace: 'return J.sequence([read, scan])',
       },
     ],
@@ -192,7 +193,125 @@ export default [
   },
   {
     name: 'a fold over a keyed list reads it as an array',
-    edits: [{ file: node, find: "Option.isSome(keyed) ? 'keyedRows' : 'rows'", replace: "'rows'" }],
+    edits: [{ file: node, find: "keyed ? 'keyedRows' : 'rows'", replace: "'rows'" }],
+    tests,
+  },
+  // The reader review of 2026-12-05 (H1 to H3, M1, L1).
+  {
+    name: 'a write of the whole state reads a key before its first segment',
+    edits: [
+      {
+        file: step,
+        find: 'if (target.length === 0) return Object.is(state, value) ? state : (value as State)',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a written value holds its keyed lists as arrays',
+    edits: [
+      {
+        file: lower,
+        find: ": J.invoke(use(unit, 'hold'), [value, hoist(unit, 'h', J.value(printable(plan)))]),",
+        replace: ': value,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the hold leaves the fields of a record written whole',
+    edits: [
+      {
+        file: rows,
+        find: 'const kept = hold(record[field], inner)',
+        replace: 'const kept = record[field]',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the hold leaves the fields of a variant',
+    edits: [
+      {
+        file: rows,
+        find: 'return member === undefined ? value : hold(value, member[1])',
+        replace: 'return value',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a fold or an append through a union field reads an array',
+    edits: [{ file: node, find: 'scope.mayBeKeyed(node.segments)', replace: 'false' }],
+    tests,
+  },
+  {
+    name: 'an operator lowers a list a union field may hold keyed as a value',
+    edits: [
+      {
+        file: node,
+        find: 'if (args.some(arg => keyedValued(arg) || eitherList(scope, arg)))',
+        replace: 'if (args.some(keyedValued))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a fold that writes a keyed table gives an array',
+    edits: [
+      {
+        file: rows,
+        find: 'isTable(list) && Array.isArray(rows) ? keyed(list.keyField, rows) : rows',
+        replace: 'rows',
+      },
+    ],
+    tests,
+    survives:
+      'equivalent wherever a typed write takes the rows: they go to the keyed list they were read from, whose write holds them by key (`hold`) with the same refusal; it differs only in which refusal comes first where an emitted field after the fold refuses too',
+  },
+  {
+    name: 'the step in the process reads tables through records only',
+    edits: [
+      {
+        file: inProcess,
+        find: 'return plan.members.flatMap(([, inner]) => placesIn(inner, at))',
+        replace: 'return []',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an input list check passes over holes',
+    edits: [
+      {
+        file: base,
+        find: 'for (let index = 0; index < list.length; index++) if (!test(list[index])) return false\n  return true',
+        replace: 'return list.every(element => test(element))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a Match refusal names the subject made well formed',
+    edits: [
+      {
+        file: node,
+        find: "J.invoke(use(scope.unit, 'unmatched'), [J.name(raw)])",
+        replace: "J.invoke(use(scope.unit, 'unmatched'), [J.name(held)])",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the step in the process finds an arm by its tag unread as text',
+    edits: [
+      {
+        file: inProcess,
+        find: 'Object.hasOwn(arms, message._tag)',
+        replace: 'Object.keys(arms).includes(message._tag)',
+      },
+    ],
     tests,
   },
   {
@@ -200,7 +319,7 @@ export default [
     edits: [
       {
         file: node,
-        find: 'if (args.some(keyedValued)) return refuse(scope, `${op.id} of a keyed list`)',
+        find: 'if (args.some(arg => keyedValued(arg) || eitherList(scope, arg)))\n    return refuse(scope, `${op.id} of a keyed list`)',
         replace: '',
       },
     ],
