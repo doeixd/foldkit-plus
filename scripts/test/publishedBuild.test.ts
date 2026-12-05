@@ -265,13 +265,13 @@ const metakitKeptOffAPage = (id: string) => {
  * `foldkit-agent/metakit`, `foldkit-mixins-form/declared`), so
  * a page using the main entry keeps none of it beyond the `Verdict` entity
  * answers with, built or source. Broken by
- * hand: a module-level `console.log(fieldSpecs)` in form's `src/index.ts`
+ * hand: a module-level `console.log(fieldSpecs)` in form's `src/form.ts`
  * turned it red (a bare re-export of `Declared` there does not: the page drops
  * it unread), as did putting `check` back on `Guards` or an `Expr.eval` back
  * in sync's `make.ts`.
  */
 test.each([
-  ['form', `import { Form } from 'pkg'\nexport const used = Form.make`, 'index.js'],
+  ['form', `import { Form } from 'pkg'\nexport const used = Form.make`, 'form.js'],
   ['guard', `import { Guards } from 'pkg'\nexport const used = Guards.attach`, 'attach.js'],
   ['sync', `import { Sync } from 'pkg'\nexport const used = Sync.forApplication`, 'index.js'],
   ['agent', `import { Agent } from 'pkg'\nexport const used = Agent.forApplication`, 'index.mjs'],

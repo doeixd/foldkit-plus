@@ -127,7 +127,7 @@ const dayText = (day: number): string | undefined =>
  * A control for a `CalendarDay` key: the draft is the day as `YYYY-MM-DD`, what
  * an `<input type="date">` holds, and the value the epoch day it names.
  */
-const CalendarDayInput = Input.kind('CalendarDay', {
+export const CalendarDayInput = Input.kind('CalendarDay', {
   draft: 'text',
   parse: draft => Result.getOrUndefined(CalendarDay.fromIso(draft)),
   format: value => dayText(Number(value)) ?? '',
@@ -139,7 +139,7 @@ const CalendarDayInput = Input.kind('CalendarDay', {
  * units (`12.50`), and the value the integer count of units at the domain's
  * scale (`1250`). More fractional digits than the scale do not read.
  */
-const DecimalInput = Input.kind<Scaled>('Decimal', {
+export const DecimalInput = Input.kind<Scaled>('Decimal', {
   draft: 'text',
   parse: (draft, { scale }) => Result.getOrUndefined(Decimal.parse(draft, { scale })),
   format: (value, { scale }) => unitsText(Number(value), scale),
@@ -236,7 +236,7 @@ const scaledAttributes = (spec: FieldSpec, scale: number): InputAttributes =>
  * to `Form.make` under `inputs`; a control given for the same key after them
  * replaces the derived one.
  */
-const inputs = <Fields extends Schema.Struct.Fields>(
+export const inputs = <Fields extends Schema.Struct.Fields>(
   schema: Schema.Struct<Fields>,
 ): { readonly [K in keyof Fields]?: Control } =>
   // `Object.fromEntries` forgets the keys, which are the Schema's own.
@@ -268,7 +268,7 @@ const controlFor = (domain: Domain.DomainMetadata): Option.Option<Control> =>
  * several keys, read once here; whether a guarded transition would go through
  * with the values entered so far; and which of those rules they break.
  */
-const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends string>(
+export const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends string>(
   form: DeclaredForm<Fields, Model, FieldKey>,
   options: DeclaredOptions<Fields> = {},
 ): Declarations<Fields, Model, FieldKey> => {
@@ -359,11 +359,5 @@ const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends string>
   }
 }
 
-export const Declared = {
-  of,
-  inputs,
-  /** The control `inputs` gives a `CalendarDay` key, for a renderer to recognise (`Declared.CalendarDay.is`). */
-  CalendarDay: CalendarDayInput,
-  /** The control `inputs` gives a `Money` or `Decimal` key; its data is the domain's, scale included. */
-  Decimal: DecimalInput,
-}
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Declared from './declaredMembers.js'
