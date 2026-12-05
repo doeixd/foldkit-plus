@@ -71,8 +71,8 @@ export const coreOps: { readonly [Id in Node.CoreOpId]: Node.Op<Id> } = {
   'set.union': Sets.unionOp,
   'set.intersect': Sets.intersectOp,
   'set.difference': Sets.differenceOp,
-  'rec.make': Rec.recordOp,
-  'rec.get': RecGet.recGetOp,
+  'rec.make': Rec.makeOp,
+  'rec.get': RecGet.getOp,
 }
 
 /** True when `id` names a closed-set core operator. */

@@ -3,7 +3,8 @@
  * and each states what it means here, where data-query §6.0.1 holds the rest.
  */
 import { Schema } from 'effect'
-import { Node, Str } from '@doeixd/metakit'
+import { Node } from '@doeixd/metakit'
+import * as Str from '@doeixd/metakit/str'
 import { makeOperator, type Operator } from './expr/operator.js'
 
 const NullableText = Schema.NullOr(Schema.String)

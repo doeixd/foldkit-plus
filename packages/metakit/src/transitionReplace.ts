@@ -8,7 +8,7 @@ import type { DiscriminantKey } from './build.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { present } from './ops/kind.js'
-import { recordOp } from './ops/rec.js'
+import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
 import {
@@ -101,5 +101,5 @@ export const recordOf = (
   if (extra !== undefined) {
     throw new Error(`[metakit] ${caller}: "${extra}" is not a field of the value "${where}" takes`)
   }
-  return Node.Call({ op: recordOp, args: [Node.Lit({ value: spec }), ...values] })
+  return Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
 }

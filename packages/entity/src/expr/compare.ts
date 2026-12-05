@@ -6,8 +6,9 @@
  * chosen here, where the comparison is written, and reaches no operation.
  */
 import { Option, type Schema } from 'effect'
-import { Node, Str } from '@doeixd/metakit'
-import { gtOp, gteOp, ltOp, lteOp } from '@doeixd/metakit/build'
+import { Node } from '@doeixd/metakit'
+import * as Ord from '@doeixd/metakit/ord'
+import * as Str from '@doeixd/metakit/str'
 import type { Collation } from '../collation.js'
 import type { EntityField } from '../index.js'
 import type { Fits } from './logic.js'
@@ -30,10 +31,10 @@ import { kindOf } from './kind.js'
 import { show } from './show.js'
 
 const numberOrder: { readonly [K in CompareOperator]: Node.Op } = {
-  lt: ltOp,
-  lte: lteOp,
-  gt: gtOp,
-  gte: gteOp,
+  lt: Ord.ltOp,
+  lte: Ord.lteOp,
+  gt: Ord.gtOp,
+  gte: Ord.gteOp,
 }
 
 const textOrder: { readonly [K in CompareOperator]: Node.Op } = {

@@ -12,7 +12,8 @@
  * built read it, and so do `Expr.show` and `dependenciesOf`.
  */
 import { Match, Option, Schema, SchemaAST } from 'effect'
-import { Node, Str, type Expr as MetaKit } from '@doeixd/metakit'
+import { Node, type Expr as MetaKit } from '@doeixd/metakit'
+import * as Str from '@doeixd/metakit/str'
 import { isExpr, wrap } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import { Collation } from '../collation.js'

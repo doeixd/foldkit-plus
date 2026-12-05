@@ -14,7 +14,9 @@
  * Entity having a field does not mean anyone may set it.
  */
 import { Data, Effect, Match, Option, Schema, SchemaAST } from 'effect'
-import { Node, Num, Str } from '@doeixd/metakit'
+import { Node } from '@doeixd/metakit'
+import * as Num from '@doeixd/metakit/num'
+import * as Str from '@doeixd/metakit/str'
 import { evalNode } from '@doeixd/metakit/build'
 import type {
   AnyEntity,

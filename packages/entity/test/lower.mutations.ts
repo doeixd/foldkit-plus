@@ -25,7 +25,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   // ---- comparisons and collation -------------------------------------------------
-  edit('a number lt is built as lte', compare, 'lt: ltOp,', 'lt: lteOp,'),
+  edit('a number lt is built as lte', compare, 'lt: Ord.ltOp,', 'lt: Ord.lteOp,'),
   edit('a text lt is built as lte', compare, 'lt: Str.ltOp,', 'lt: Str.lteOp,'),
   edit(
     'a number comparison is built as a text one',
@@ -61,20 +61,20 @@ export default [
   edit(
     "eq is built as the equality where null equals null, not SQL's",
     logic,
-    "import { amongOp, equalsOp, isNullOp } from '@doeixd/metakit/build'",
-    "import { Eq } from '@doeixd/metakit'\nimport { amongOp, isNullOp } from '@doeixd/metakit/build'\nconst equalsOp = Eq.isOp",
+    'exprOf(call(Eq.equalsOp, [toNode(left), toNode(right)]))',
+    'exprOf(call(Eq.isOp, [toNode(left), toNode(right)]))',
   ),
   edit(
     "in is built as the membership that never gives null, not SQL's",
     logic,
-    "import { amongOp, equalsOp, isNullOp } from '@doeixd/metakit/build'",
-    "import { Eq } from '@doeixd/metakit'\nimport { equalsOp, isNullOp } from '@doeixd/metakit/build'\nconst amongOp = Eq.inOp",
+    'call(Eq.amongOp, [',
+    'call(Eq.inOp, [',
   ),
   edit(
     'isNotNull is built as isNull',
     logic,
-    'made(call(Bool.notOp, [call(isNullOp, [node])]), {',
-    'made(call(isNullOp, [node]), {',
+    'made(call(Bool.notOp, [call(Null.isNullOp, [node])]), {',
+    'made(call(Null.isNullOp, [node]), {',
   ),
   edit(
     'a strict primitive operator is given nulls',

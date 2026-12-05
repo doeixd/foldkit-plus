@@ -6,7 +6,12 @@
  */
 import { Match, Option } from 'effect'
 import { Node } from '@doeixd/metakit'
+import * as Bool from '@doeixd/metakit/bool'
 import { isExpr } from '@doeixd/metakit/build'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Null from '@doeixd/metakit/null'
+import * as Ord from '@doeixd/metakit/ord'
+import * as Str from '@doeixd/metakit/str'
 import type { AnyEntity } from '../index.js'
 import type { OperatorDescriptor } from './operator.js'
 import type { OperatorTable } from './table.js'
@@ -125,23 +130,23 @@ export interface QueryDependencies extends Dependencies {
 export type Walked = AnyExpr | Ordering
 
 /** The operations metakit's own calls stand for, where no origin says more. */
-const operationOf: { readonly [id: string]: Operation } = {
-  'eq.equals': 'eq',
-  'eq.among': 'in',
-  'null.isNull': 'isNull',
-  'bool.and': 'and',
-  'bool.or': 'or',
-  'bool.not': 'not',
-  'str.contains': 'contains',
-  'ord.lt': 'compare',
-  'ord.lte': 'compare',
-  'ord.gt': 'compare',
-  'ord.gte': 'compare',
-  'str.lt': 'compare',
-  'str.lte': 'compare',
-  'str.gt': 'compare',
-  'str.gte': 'compare',
-}
+const operationOf: ReadonlyMap<Node.AnyOp, Operation> = new Map<Node.AnyOp, Operation>([
+  [Eq.equalsOp, 'eq'],
+  [Eq.amongOp, 'in'],
+  [Null.isNullOp, 'isNull'],
+  [Bool.andOp, 'and'],
+  [Bool.orOp, 'or'],
+  [Bool.notOp, 'not'],
+  [Str.containsOp, 'contains'],
+  [Ord.ltOp, 'compare'],
+  [Ord.lteOp, 'compare'],
+  [Ord.gtOp, 'compare'],
+  [Ord.gteOp, 'compare'],
+  [Str.ltOp, 'compare'],
+  [Str.lteOp, 'compare'],
+  [Str.gtOp, 'compare'],
+  [Str.gteOp, 'compare'],
+])
 
 /** Each node a node is made of, by its structure. */
 export const childrenOf = (node: Node.Node): ReadonlyArray<Node.Node> =>
@@ -290,7 +295,7 @@ const walk = (node: Node.Node, found: Found): void => {
     return
   }
   if (Node.$is('Call')(node)) {
-    const operation = operationOf[node.op.id]
+    const operation = operationOf.get(node.op)
     if (operation !== undefined) found.operations.add(operation)
   }
   for (const child of childrenOf(node)) walk(child, found)
@@ -405,7 +410,7 @@ const writtenChildren = (node: Node.Node): ReadonlyArray<Node.Node> => {
       Match.orElse((): ReadonlyArray<Node.Node> => []),
     )
   }
-  if (Node.$is('Call')(node) && (node.op.id === 'bool.and' || node.op.id === 'bool.or')) {
+  if (Node.$is('Call')(node) && (node.op === Bool.andOp || node.op === Bool.orOp)) {
     const chain = (each: Node.Node): ReadonlyArray<Node.Node> =>
       Node.$is('Call')(each) && each.op === node.op && Option.isNone(originOf(each))
         ? each.args.flatMap(chain)

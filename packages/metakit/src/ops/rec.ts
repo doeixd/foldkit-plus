@@ -24,7 +24,7 @@ import {
   type StructSchema,
 } from './recSchema.js'
 
-export { get, recGetOp } from './recGet.js'
+export { get, getOp } from './recGet.js'
 export { schemaOf }
 
 const nullLit: Node.Node = Node.Lit({ value: null })
@@ -77,7 +77,7 @@ const isFieldList = (value: unknown): value is ReadonlyArray<readonly [string, b
  * takes the value as some and null as none. A refused value refuses the
  * record; a null value is held as it is, for the Schema to take or refuse.
  */
-export const recordOp: Node.Op<'rec.make'> = {
+export const makeOp: Node.Op<'rec.make'> = {
   id: 'rec.make',
   returns: 'operand',
   nulls: 'own',
@@ -242,7 +242,7 @@ const buildRecNode = (
     spec.push([prop.name, Option.isSome(Path.optionInner(prop.type))])
     values.push(found.value)
   }
-  const recNode = Node.Call({ op: recordOp, args: [Node.Lit({ value: spec }), ...values] })
+  const recNode = Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
   return Option.match(presentCond, {
     onNone: () => recNode,
     onSome: cond => Node.If({ cond, then: recNode, otherwise: nullLit }),
@@ -288,7 +288,7 @@ export const make = <
   if (extra !== undefined) {
     throw new Error(`[metakit] Rec.make: "${extra}" is not a field of this struct`)
   }
-  const node = Node.Call({ op: recordOp, args: [Node.Lit({ value: spec }), ...values] })
+  const node = Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
   return withRecordSchema(
     wrap<EnvOfValues<F[keyof F]>, S['Type']>(node),
     asStructSchema(schema, ast),

@@ -3,8 +3,10 @@
  * operations: `eq.equals` and `eq.among` (SQL's `=` and `in`, null-giving),
  * `null.isNull`, and Kleene's `bool.and`, `bool.or`, `bool.not`.
  */
-import { Bool, Node } from '@doeixd/metakit'
-import { amongOp, equalsOp, isNullOp } from '@doeixd/metakit/build'
+import { Node } from '@doeixd/metakit'
+import * as Bool from '@doeixd/metakit/bool'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Null from '@doeixd/metakit/null'
 import { kindOf } from './kind.js'
 import {
   exprOf,
@@ -62,7 +64,7 @@ const eqCall = <
   // nothing to type it by: say so, rather than that 3 is no `Operand`.
   right: R,
 ): Predicate & Reads<ReadsOf<L> | ReadsOf<R>> =>
-  exprOf(call(equalsOp, [toNode(left), toNode(right)]))
+  exprOf(call(Eq.equalsOp, [toNode(left), toNode(right)]))
 
 /** `Expr.eq.step`: the right side, then the left. */
 export type EqStep = <const R>(
@@ -80,13 +82,13 @@ export const eq = Object.assign(eqCall, {
  * opposite is `isNotNull`, which has no unknown for a `not` to keep.
  */
 export const isNull = <L extends Operand<any>>(operand: L): Predicate & Reads<ReadsOf<L>> =>
-  exprOf(call(isNullOp, [toNode(operand)]))
+  exprOf(call(Null.isNullOp, [toNode(operand)]))
 
 /** Whether a value is present. */
 export const isNotNull = <L extends Operand<any>>(operand: L): Predicate & Reads<ReadsOf<L>> => {
   const node = toNode(operand)
   return exprOf(
-    made(call(Bool.notOp, [call(isNullOp, [node])]), { _tag: 'NotNull', operand: node }),
+    made(call(Bool.notOp, [call(Null.isNullOp, [node])]), { _tag: 'NotNull', operand: node }),
   )
 }
 
@@ -95,7 +97,7 @@ const inCall = <L extends Operand<any>>(
   among: ReadonlyArray<ValueOf<L>> | Expr<ReadonlyArray<ValueOf<L>>>,
 ): Predicate & Reads<ReadsOf<L>> =>
   exprOf(
-    call(amongOp, [
+    call(Eq.amongOp, [
       toNode(value),
       Array.isArray(among) ? Node.Lit({ value: Object.freeze([...among]) }) : toNode(among),
     ]),

@@ -45,7 +45,7 @@ export default [
     "'num.add': (args, ctx) => both(args, ctx, left => q`(${left} + ${left})`),",
     sqlTests,
   ),
-  edit('a sum prints as a call', show, '? infixes[node.op.id]', '? undefined'),
+  edit('a sum prints as a call', show, '? infixes.get(node.op)', '? undefined'),
   edit(
     'a difference of integers is no integer',
     write,

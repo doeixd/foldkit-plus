@@ -6,7 +6,7 @@ const tests = ['packages/metakit/test/rec-get.test.ts']
 
 export default [
   {
-    name: 'recGetOp drops plain-object check',
+    name: 'Rec.getOpdrops plain-object check',
     edits: [
       {
         file: '../src/ops/recGet.ts',
@@ -17,7 +17,7 @@ export default [
     tests,
   },
   {
-    name: 'recGetOp drops string check on fieldName',
+    name: 'Rec.getOpdrops string check on fieldName',
     edits: [
       {
         file: '../src/ops/recGet.ts',
@@ -28,7 +28,7 @@ export default [
     tests,
   },
   {
-    name: 'recGetOp reads inherited prototype properties instead of Object.hasOwn',
+    name: 'Rec.getOpreads inherited prototype properties instead of Object.hasOwn',
     edits: [
       {
         file: '../src/ops/recGet.ts',
@@ -39,7 +39,7 @@ export default [
     tests,
   },
   {
-    name: 'recGetOp skips Path.readable Option unwrapping',
+    name: 'Rec.getOpskips Path.readable Option unwrapping',
     edits: [
       {
         file: '../src/ops/recGet.ts',
@@ -50,7 +50,7 @@ export default [
     tests,
   },
   {
-    name: 'recGetOp skips undefined-to-null normalization',
+    name: 'Rec.getOpskips undefined-to-null normalization',
     edits: [
       {
         file: '../src/ops/recGet.ts',
@@ -61,7 +61,7 @@ export default [
     tests,
   },
   {
-    name: 'recGetOp skips -0-to-0 normalization',
+    name: 'Rec.getOpskips -0-to-0 normalization',
     edits: [
       {
         file: '../src/ops/recGet.ts',

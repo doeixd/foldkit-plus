@@ -15,7 +15,9 @@
  * builder's checks through `caseProblem` (a `Match`'s case labels) and
  * `declaresNoNul` (a check that refuses text holding a NUL). `coreOps` holds the
  * descriptor of every core operator by id, `coreArity` its argument count and
- * `isCoreOpId` says whether a string names one of them.
+ * `isCoreOpId` says whether a string names one of them. One operator's
+ * descriptor comes from its family's entry (`Str.ltOp` of `@doeixd/metakit/str`
+ * is `str.lt`), so a bundle keeps only the descriptors it names.
  * `Facts` exposes what a reader can establish about a term, Schema or value.
  */
 import { isForeign, type AnyOp } from './node.js'
@@ -61,9 +63,6 @@ export { caseProblem } from './exprMatch.js'
 export { declaresNoNul } from './ops/kind.js'
 export { coreArity } from './ops/arity.js'
 export { coreOps, isCoreOpId } from './ops/table.js'
-export { amongOp, equalsOp } from './ops/eq.js'
-export { isNullOp } from './ops/null.js'
-export { gtOp, gteOp, ltOp, lteOp } from './ops/ord.js'
 export * as RewritePolicy from './ops/rewritePolicy.js'
 export type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 export { reduceProperties } from './ops/reduceProperties.js'

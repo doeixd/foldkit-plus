@@ -9,7 +9,7 @@
 import { Schema } from 'effect'
 import { Collation } from 'foldkit-entity'
 import { Node } from '@doeixd/metakit'
-import { gtOp, gteOp, ltOp, lteOp } from '@doeixd/metakit/build'
+import { gtOp, gteOp, ltOp, lteOp } from '@doeixd/metakit/ord'
 import { define } from '@doeixd/metakit/operation'
 
 /** The segment under `row` a path not of the judged row is read at, so it lowers as a column of its own. */

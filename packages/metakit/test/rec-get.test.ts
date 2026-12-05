@@ -209,40 +209,40 @@ describe('Rec.get concrete evaluation', () => {
     expect(Result.getOrThrow(Expr.evalResult(rowAt, { ...sample, index: 99 }))).toBeNull()
   })
 
-  it('handles recGetOp directly: own-property only, undefined/Option(-0), null strictness, refusals, ill-typed', () => {
+  it('handles getOp directly: own-property only, undefined/Option(-0), null strictness, refusals, ill-typed', () => {
     // Prototype properties are never read.
-    expect(Node.apply(Rec.recGetOp, [{ a: 1 }, 'constructor'])).toBeNull()
-    expect(Node.apply(Rec.recGetOp, [{ a: 1 }, 'toString'])).toBeNull()
-    expect(Node.apply(Rec.recGetOp, [{ a: 1 }, '__proto__'])).toBeNull()
+    expect(Node.apply(Rec.getOp, [{ a: 1 }, 'constructor'])).toBeNull()
+    expect(Node.apply(Rec.getOp, [{ a: 1 }, 'toString'])).toBeNull()
+    expect(Node.apply(Rec.getOp, [{ a: 1 }, '__proto__'])).toBeNull()
 
     // Null-prototype plain object is accepted.
     const nullProto = Object.assign(Object.create(null) as Record<string, unknown>, { a: 7 })
-    expect(Node.apply(Rec.recGetOp, [nullProto, 'a'])).toBe(7)
-    expect(Node.apply(Rec.recGetOp, [nullProto, 'missing'])).toBeNull()
+    expect(Node.apply(Rec.getOp, [nullProto, 'a'])).toBe(7)
+    expect(Node.apply(Rec.getOp, [nullProto, 'missing'])).toBeNull()
 
     // NaN, Infinity, and NUL text (read field or unread sibling) are returned without refusing.
-    expect(Number.isNaN(Node.apply(Rec.recGetOp, [{ x: NaN }, 'x']) as number)).toBe(true)
-    expect(Node.apply(Rec.recGetOp, [{ x: Infinity }, 'x'])).toBe(Infinity)
-    expect(Node.apply(Rec.recGetOp, [{ x: 'a\u0000b', y: 1 }, 'x'])).toBe('a\u0000b')
-    expect(Node.apply(Rec.recGetOp, [{ x: 'a\u0000b', y: 1 }, 'y'])).toBe(1)
+    expect(Number.isNaN(Node.apply(Rec.getOp, [{ x: NaN }, 'x']) as number)).toBe(true)
+    expect(Node.apply(Rec.getOp, [{ x: Infinity }, 'x'])).toBe(Infinity)
+    expect(Node.apply(Rec.getOp, [{ x: 'a\u0000b', y: 1 }, 'x'])).toBe('a\u0000b')
+    expect(Node.apply(Rec.getOp, [{ x: 'a\u0000b', y: 1 }, 'y'])).toBe(1)
 
     // Option.some(undefined) -> null, Option.some(-0) -> 0
-    expect(Node.apply(Rec.recGetOp, [{ a: Option.some(undefined) }, 'a'])).toBeNull()
-    expect(Object.is(Node.apply(Rec.recGetOp, [{ a: Option.some(-0) }, 'a']), 0)).toBe(true)
-    expect(Node.apply(Rec.recGetOp, [{ a: undefined }, 'a'])).toBeNull()
+    expect(Node.apply(Rec.getOp, [{ a: Option.some(undefined) }, 'a'])).toBeNull()
+    expect(Object.is(Node.apply(Rec.getOp, [{ a: Option.some(-0) }, 'a']), 0)).toBe(true)
+    expect(Node.apply(Rec.getOp, [{ a: undefined }, 'a'])).toBeNull()
 
     // Strict null propagation on either operand
-    expect(Node.apply(Rec.recGetOp, [null, 'a'])).toBeNull()
-    expect(Node.apply(Rec.recGetOp, [{ a: 1 }, null])).toBeNull()
+    expect(Node.apply(Rec.getOp, [null, 'a'])).toBeNull()
+    expect(Node.apply(Rec.getOp, [{ a: 1 }, null])).toBeNull()
 
     // Refusal propagation on either operand
     const refusal = Node.illTyped('test', 'x', 1)
-    expect(Node.apply(Rec.recGetOp, [refusal, 'a'])).toBe(refusal)
-    expect(Node.apply(Rec.recGetOp, [{ a: 1 }, refusal])).toBe(refusal)
+    expect(Node.apply(Rec.getOp, [refusal, 'a'])).toBe(refusal)
+    expect(Node.apply(Rec.getOp, [{ a: 1 }, refusal])).toBe(refusal)
 
     // Non-plain-object record -> ill-typed refusal
     for (const bad of [42, 'str', true, [1, 2], new Date()]) {
-      const result = Node.apply(Rec.recGetOp, [bad, 'a'])
+      const result = Node.apply(Rec.getOp, [bad, 'a'])
       expect(Node.isRefusal(result)).toBe(true)
       if (Node.isRefusal(result)) {
         expect(result.reason).toBe('ill-typed')
@@ -252,7 +252,7 @@ describe('Rec.get concrete evaluation', () => {
 
     // Non-string fieldName -> ill-typed refusal
     for (const bad of [42, true, {}]) {
-      const result = Node.apply(Rec.recGetOp, [{ a: 1 }, bad])
+      const result = Node.apply(Rec.getOp, [{ a: 1 }, bad])
       expect(Node.isRefusal(result)).toBe(true)
       if (Node.isRefusal(result)) {
         expect(result.reason).toBe('ill-typed')
@@ -321,7 +321,7 @@ describe('Rec.get readers', () => {
   })
 
   it('Conformance.checkOpSoundness passes for rec.get', () => {
-    const report = Conformance.checkOpSoundness(Rec.recGetOp)
+    const report = Conformance.checkOpSoundness(Rec.getOp)
     expect(report.ok).toBe(true)
     expect(report.failures).toEqual([])
     expect(report.checked).toBeGreaterThan(0)
