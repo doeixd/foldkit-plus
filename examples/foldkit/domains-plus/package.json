@@ -17,7 +17,7 @@
     "@foldkit/devtools": "0.170.0",
     "@foldkit/ui": "0.170.0",
     "@fontsource-variable/geist": "^5.3.0",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-bundle": "workspace:*",
     "foldkit-entity": "workspace:*",

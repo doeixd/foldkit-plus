@@ -69,9 +69,9 @@
     "foldkit-surface": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.4",
+    "@effect/platform-browser": "4.2.0",
     "@types/jsdom": "30.0.0",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "esbuild": "0.28.2",
     "foldkit": "0.170.0",
     "foldkit-bundle": "workspace:*",

@@ -74,8 +74,8 @@
   },
   "devDependencies": {
     "@doeixd/metakit": "workspace:*",
-    "@effect/platform-browser": "4.1.4",
-    "effect": "4.1.4",
+    "@effect/platform-browser": "4.2.0",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-entity": "workspace:*",
     "foldkit-mixins-ui": "workspace:*",

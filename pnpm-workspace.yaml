@@ -14,10 +14,21 @@ useNodeVersion: 22.23.4
 # `foldkit-plus setup` does in an application (`effectPackages` in
 # `packages/plus/src/setup.ts`).
 overrides:
-  '@effect/platform-browser': ^4.1.4
-  '@effect/platform-node': ^4.1.4
-  '@effect/platform-node-shared': ^4.1.4
-  '@effect/sql-sqlite-node': ^4.1.4
+  '@effect/platform-browser': ^4.2.0
+  '@effect/platform-node': ^4.2.0
+  '@effect/platform-node-shared': ^4.2.0
+  '@effect/sql-sqlite-node': ^4.2.0
+
+# Foldkit is frozen at 0.170.0 (upstream became Effect UI and will publish no
+# release that widens its peers), and `foldkit`, `@foldkit/ui`,
+# `@foldkit/devtools` and `@foldkit/vite-plugin` peer on `effect` and
+# `@effect/platform-browser` `~4.1.0`. The workspace runs Effect 4.2, which the
+# SSR, hydration and example tests show Foldkit 0.170 runs on; these let those
+# peers accept it, as `foldkit-plus setup` does in an application.
+peerDependencyRules:
+  allowedVersions:
+    effect: ^4.2.0
+    '@effect/platform-browser': ^4.2.0
 
 # The upstream foldkit-domains copy (`examples/foldkit/domains`) pins
 # Foldkit's Blocks preview canary and carries upstream's VirtualList patch.

@@ -86,11 +86,11 @@
     }
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261112.1",
-    "@effect/platform-browser": "4.1.4",
-    "@effect/sql-d1": "^4.1.4",
+    "@cloudflare/workers-types": "5.20261203.1",
+    "@effect/platform-browser": "4.2.0",
+    "@effect/sql-d1": "^4.2.0",
     "@types/ws": "^8.18.2",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "esbuild": "0.28.2",
     "fake-indexeddb": "6.2.9",
     "foldkit": "0.170.0",

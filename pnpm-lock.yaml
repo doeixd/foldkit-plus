@@ -5,10 +5,10 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@effect/platform-browser': ^4.1.4
-  '@effect/platform-node': ^4.1.4
-  '@effect/platform-node-shared': ^4.1.4
-  '@effect/sql-sqlite-node': ^4.1.4
+  '@effect/platform-browser': ^4.2.0
+  '@effect/platform-node': ^4.2.0
+  '@effect/platform-node-shared': ^4.2.0
+  '@effect/sql-sqlite-node': ^4.2.0
 
 patchedDependencies:
   '@foldkit/ui@0.169.0-canary.90746b32d2ca':
@@ -26,14 +26,14 @@ importers:
         specifier: ^0.87.5
         version: 0.87.5
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@effect/sql-pg':
-        specifier: 4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@iconify-json/heroicons':
         specifier: ^1.2.3
         version: 1.2.3
@@ -57,16 +57,16 @@ importers:
         version: 5.1.2(playwright@1.64.1)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.2)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       oxfmt:
         specifier: 0.81.0
         version: 0.81.0
@@ -98,14 +98,14 @@ importers:
   examples/auth:
     dependencies:
       '@effect/platform-node':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@yielded/auth':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       '@yielded/auth-persistence':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       foldkit-auth:
         specifier: workspace:*
         version: link:../../packages/auth
@@ -159,20 +159,20 @@ importers:
         version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -189,11 +189,11 @@ importers:
   examples/authoring:
     dependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../../packages/agent
@@ -214,11 +214,11 @@ importers:
         version: link:../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -230,7 +230,7 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -242,14 +242,14 @@ importers:
         version: link:../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -258,7 +258,7 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -313,10 +313,10 @@ importers:
     devDependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@iconify-json/lucide':
         specifier: ^1.2.164
         version: 1.2.164
@@ -324,11 +324,11 @@ importers:
         specifier: 1.4.11
         version: 1.4.11
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-plus:
         specifier: workspace:*
         version: link:../../packages/plus
@@ -346,22 +346,22 @@ importers:
     dependencies:
       '@yielded/auth':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       '@yielded/auth-persistence-drizzle':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)
+        version: 0.1.0-beta.47(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.2.0)
       '@yielded/auth-platform-workerd':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-auth:
         specifier: workspace:*
         version: link:../../packages/auth
@@ -418,14 +418,14 @@ importers:
         version: link:../../packages/sync
     devDependencies:
       '@cloudflare/workers-types':
-        specifier: 5.20261112.1
-        version: 5.20261112.1
+        specifier: 5.20261203.1
+        version: 5.20261203.1
       '@effect/sql-d1':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -440,13 +440,13 @@ importers:
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       wrangler:
         specifier: 4.116.0
-        version: 4.116.0(@cloudflare/workers-types@5.20261112.1)
+        version: 4.116.0(@cloudflare/workers-types@5.20261203.1)
 
   examples/cms:
     dependencies:
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-agent:
         specifier: workspace:*
         version: link:../../packages/agent
@@ -542,20 +542,20 @@ importers:
         version: 1.17.0
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@types/sql.js':
         specifier: 1.4.11
         version: 1.4.11
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       playwright:
         specifier: ^1.64.1
         version: 1.64.1
@@ -569,11 +569,11 @@ importers:
   examples/data-grid:
     dependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -597,11 +597,11 @@ importers:
         version: link:../../packages/primitives
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -619,13 +619,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../../packages/mixins
@@ -638,7 +638,7 @@ importers:
     devDependencies:
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -652,11 +652,11 @@ importers:
   examples/drawer:
     dependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -668,8 +668,8 @@ importers:
         version: link:../../packages/primitives
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -681,7 +681,7 @@ importers:
         version: link:../../packages/metakit
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -729,20 +729,20 @@ importers:
         version: 1.17.0
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@types/sql.js':
         specifier: 1.4.11
         version: 1.4.11
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -778,17 +778,17 @@ importers:
         version: link:../../packages/mixins-ui
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -797,13 +797,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../../packages/entity
@@ -824,11 +824,11 @@ importers:
         version: link:../../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -842,17 +842,17 @@ importers:
   examples/foldkit/auth:
     dependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../../packages/entity
@@ -871,7 +871,7 @@ importers:
     devDependencies:
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -886,13 +886,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../../../packages/mixins
@@ -901,11 +901,11 @@ importers:
         version: link:../../../packages/mixins-ui
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -919,23 +919,23 @@ importers:
   examples/foldkit/domains:
     dependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/devtools':
         specifier: 0.169.0-canary.90746b32d2ca
-        version: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(@foldkit/ui@0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)))(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(@foldkit/ui@0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)))(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       '@foldkit/ui':
         specifier: 0.169.0-canary.90746b32d2ca
-        version: 0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       '@fontsource-variable/geist':
         specifier: ^5.3.0
         version: 5.3.0
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.169.0-canary.90746b32d2ca
-        version: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       parse5:
         specifier: ^8.1.1
         version: 8.1.1
@@ -945,7 +945,7 @@ importers:
         version: 4.14.1(playwright-core@1.64.1)
       '@foldkit/vite-plugin':
         specifier: 0.28.0-canary.90746b32d2ca
-        version: 0.28.0-canary.90746b32d2ca(patch_hash=66d25218a16715f5fc2fda367e89ce79342b88b1336d07762b869e610ec3e506)(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.28.0-canary.90746b32d2ca(patch_hash=66d25218a16715f5fc2fda367e89ce79342b88b1336d07762b869e610ec3e506)(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@playwright/test':
         specifier: ^1.63.0
         version: 1.64.1
@@ -969,7 +969,7 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(happy-dom@20.14.6)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 4.152.0
-        version: 4.152.0(@cloudflare/workers-types@5.20261112.1)(@types/node@22.20.5)
+        version: 4.152.0(@cloudflare/workers-types@5.20261203.1)(@types/node@22.20.5)
 
   examples/foldkit/domains-plus:
     dependencies:
@@ -978,19 +978,19 @@ importers:
         version: link:../../../packages/metakit
       '@foldkit/devtools':
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(@foldkit/ui@0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)))(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(@foldkit/ui@0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)))(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       '@fontsource-variable/geist':
         specifier: ^5.3.0
         version: 5.3.0
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../../packages/bundle
@@ -1036,7 +1036,7 @@ importers:
         version: 4.14.1(playwright-core@1.64.1)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@playwright/test':
         specifier: ^1.64.1
         version: 1.64.1
@@ -1054,16 +1054,16 @@ importers:
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       wrangler:
         specifier: 4.152.0
-        version: 4.152.0(@cloudflare/workers-types@5.20261112.1)(@types/node@22.20.5)
+        version: 4.152.0(@cloudflare/workers-types@5.20261203.1)(@types/node@22.20.5)
 
   examples/foldkit/form:
     dependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../../packages/entity
@@ -1081,11 +1081,11 @@ importers:
         version: link:../../../packages/mixins-ui
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1099,17 +1099,17 @@ importers:
   examples/foldkit/job-application:
     dependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../../packages/entity
@@ -1125,7 +1125,7 @@ importers:
     devDependencies:
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1139,17 +1139,17 @@ importers:
   examples/foldkit/kanban:
     dependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mirror:
         specifier: workspace:*
         version: link:../../../packages/mirror
@@ -1168,7 +1168,7 @@ importers:
     devDependencies:
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1182,17 +1182,17 @@ importers:
   examples/foldkit/pixel-art:
     dependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mirror:
         specifier: workspace:*
         version: link:../../../packages/mirror
@@ -1211,7 +1211,7 @@ importers:
     devDependencies:
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1226,13 +1226,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mirror:
         specifier: workspace:*
         version: link:../../../packages/mirror
@@ -1247,11 +1247,11 @@ importers:
         version: link:../../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1266,23 +1266,23 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../../../packages/mixins
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1297,13 +1297,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../../packages/bundle
@@ -1318,11 +1318,11 @@ importers:
         version: link:../../../packages/site
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1337,13 +1337,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../../../packages/mixins
@@ -1352,11 +1352,11 @@ importers:
         version: link:../../../packages/mixins-ui
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1371,13 +1371,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../../../packages/mixins
@@ -1386,11 +1386,11 @@ importers:
         version: link:../../../packages/primitives
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1405,13 +1405,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../../../packages/mixins
@@ -1423,11 +1423,11 @@ importers:
         version: link:../../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1441,17 +1441,17 @@ importers:
   examples/foldkit/ssr:
     dependencies:
       '@effect/platform-node':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../../../packages/mixins
@@ -1466,11 +1466,11 @@ importers:
         version: link:../../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1487,17 +1487,17 @@ importers:
   examples/foldkit/todo:
     dependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mirror:
         specifier: workspace:*
         version: link:../../../packages/mirror
@@ -1513,7 +1513,7 @@ importers:
     devDependencies:
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1528,13 +1528,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../../packages/bundle
@@ -1546,11 +1546,11 @@ importers:
         version: link:../../../packages/mixins-ui
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1565,13 +1565,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../../../packages/mixins
@@ -1580,11 +1580,11 @@ importers:
         version: link:../../../packages/mixins-ui
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1599,13 +1599,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../../packages/bundle
@@ -1620,11 +1620,11 @@ importers:
         version: link:../../../packages/primitives
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1648,11 +1648,11 @@ importers:
         version: link:../../packages/form
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1661,7 +1661,7 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-agent:
         specifier: workspace:*
         version: link:../../packages/agent
@@ -1715,17 +1715,17 @@ importers:
         version: link:../../packages/sync
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1734,7 +1734,7 @@ importers:
     dependencies:
       '@livestore/livestore':
         specifier: 0.5.0
-        version: 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)
+        version: 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../packages/entity
@@ -1743,8 +1743,8 @@ importers:
         version: link:../../packages/remote-server
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1759,10 +1759,10 @@ importers:
         version: 0.5.11
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       z3-solver:
         specifier: 5.5.0
         version: 5.5.0
@@ -1784,14 +1784,14 @@ importers:
         version: link:../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1799,17 +1799,17 @@ importers:
   examples/pages:
     dependencies:
       '@effect/sql-sqlite-wasm':
-        specifier: 4.1.4
-        version: 4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4)
+        specifier: 4.2.0
+        version: 4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0)
       '@effect/wa-sqlite':
         specifier: 0.1.2
         version: 0.1.2
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-durable:
         specifier: workspace:*
         version: link:../../packages/durable
@@ -1845,11 +1845,11 @@ importers:
         version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
@@ -1876,8 +1876,8 @@ importers:
         version: link:../../packages/react-codegen
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@types/jsdom':
         specifier: 30.0.0
         version: 30.0.0
@@ -1891,11 +1891,11 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -1912,26 +1912,26 @@ importers:
   examples/reference:
     dependencies:
       '@effect/sql-d1':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@yielded/auth':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       '@yielded/auth-persistence-drizzle':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)
+        version: 0.1.0-beta.47(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.2.0)
       '@yielded/auth-platform-workerd':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-auth:
         specifier: workspace:*
         version: link:../../packages/auth
@@ -1946,11 +1946,11 @@ importers:
         version: link:../../packages/remote-drizzle
     devDependencies:
       '@cloudflare/workers-types':
-        specifier: 5.20261112.1
-        version: 5.20261112.1
+        specifier: 5.20261203.1
+        version: 5.20261203.1
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -1968,19 +1968,19 @@ importers:
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       wrangler:
         specifier: 4.116.0
-        version: 4.116.0(@cloudflare/workers-types@5.20261112.1)
+        version: 4.116.0(@cloudflare/workers-types@5.20261203.1)
 
   examples/registry:
     dependencies:
       '@effect/sql-sqlite-wasm':
-        specifier: 4.1.4
-        version: 4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4)
+        specifier: 4.2.0
+        version: 4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0)
       '@effect/wa-sqlite':
         specifier: 0.1.2
         version: 0.1.2
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -2040,11 +2040,11 @@ importers:
         version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@types/sql.js':
         specifier: 1.4.11
         version: 1.4.11
@@ -2052,14 +2052,14 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       fake-indexeddb:
         specifier: 6.2.9
         version: 6.2.9
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -2089,14 +2089,14 @@ importers:
         version: link:../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -2104,11 +2104,11 @@ importers:
   examples/richtext-playground:
     dependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-example-site:
         specifier: workspace:*
         version: link:../site
@@ -2144,11 +2144,11 @@ importers:
         version: 4.5.0
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -2166,13 +2166,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -2190,11 +2190,11 @@ importers:
         version: link:../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -2262,11 +2262,11 @@ importers:
   examples/sync:
     dependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../../packages/agent
@@ -2284,8 +2284,8 @@ importers:
         version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@types/jsdom':
         specifier: 30.0.0
         version: 30.0.0
@@ -2321,8 +2321,8 @@ importers:
         version: link:../../packages/remote-server
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -2340,14 +2340,14 @@ importers:
         version: link:../../packages/surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -2358,20 +2358,20 @@ importers:
         specifier: workspace:*
         version: link:../../packages/metakit
       '@effect/sql-sqlite-wasm':
-        specifier: 4.1.4
-        version: 4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4)
+        specifier: 4.2.0
+        version: 4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0)
       '@effect/wa-sqlite':
         specifier: 0.1.2
         version: 0.1.2
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../../packages/agent
@@ -2413,11 +2413,11 @@ importers:
         version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@types/jsdom':
         specifier: 30.0.0
         version: 30.0.0
@@ -2443,11 +2443,11 @@ importers:
   examples/tree:
     dependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -2459,8 +2459,8 @@ importers:
         version: link:../../packages/primitives
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -2469,13 +2469,13 @@ importers:
     dependencies:
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -2493,11 +2493,11 @@ importers:
         version: link:../../packages/primitives
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       playwright:
         specifier: ^1.64.1
         version: 1.64.1
@@ -2512,7 +2512,7 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../packages/entity
@@ -2530,8 +2530,8 @@ importers:
         version: link:../../packages/remote-server
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit-metadata:
         specifier: workspace:*
         version: link:../../packages/metadata
@@ -2546,13 +2546,13 @@ importers:
     dependencies:
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.86
-        version: 2.0.0-beta.86(@effect/sql-pg@4.1.4(effect@4.1.4))(alchemy@2.0.0-beta.86(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.1.4)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1))(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 2.0.0-beta.86(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.86(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.2.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1))(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       alchemy:
         specifier: 2.0.0-beta.86
-        version: 2.0.0-beta.86(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.1.4)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
+        version: 2.0.0-beta.86(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.2.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../packages/entity
@@ -2576,17 +2576,17 @@ importers:
         version: link:../../packages/remote-server
     devDependencies:
       '@cloudflare/workers-types':
-        specifier: 5.20261112.1
-        version: 5.20261112.1
+        specifier: 5.20261203.1
+        version: 5.20261203.1
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-ssr:
         specifier: workspace:*
         version: link:../../packages/ssr
@@ -2610,14 +2610,14 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -2628,14 +2628,14 @@ importers:
   packages/agent-a2a:
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../agent
@@ -2653,14 +2653,14 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../agent
@@ -2675,16 +2675,16 @@ importers:
     devDependencies:
       '@agent-native/core':
         specifier: 0.214.0
-        version: 0.214.0(e269fc9fb3107e9c827143f2c820944d)
+        version: 0.214.0(3b0899f55aa4401baac6b3c464af1763)
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../agent
@@ -2698,14 +2698,14 @@ importers:
   packages/agent-webmcp:
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../agent
@@ -2719,23 +2719,23 @@ importers:
   packages/auth:
     devDependencies:
       '@effect/platform-node':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@yielded/auth':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       '@yielded/auth-persistence':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       '@yielded/auth-platform-workerd':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(effect@4.1.4)
+        version: 0.1.0-beta.47(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../entity
@@ -2783,11 +2783,11 @@ importers:
         version: link:../primitives
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins-form:
         specifier: workspace:*
         version: link:../mixins-form
@@ -2808,17 +2808,17 @@ importers:
         version: link:../metakit
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -2839,14 +2839,14 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mirror:
         specifier: workspace:*
         version: link:../mirror
@@ -2888,14 +2888,14 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-form-recipes:
         specifier: workspace:*
         version: link:../form-recipes
@@ -2934,17 +2934,17 @@ importers:
         version: link:../remote-server
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -2971,11 +2971,11 @@ importers:
         specifier: ^19.3.3
         version: 19.3.3
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -3041,14 +3041,14 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -3063,11 +3063,11 @@ importers:
         version: link:../bundle
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-crud:
         specifier: workspace:*
         version: link:../crud
@@ -3087,8 +3087,8 @@ importers:
   packages/durable:
     dependencies:
       '@effect/sql-sqlite-node':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@noble/hashes':
         specifier: ^2.4.0
         version: 2.4.0
@@ -3097,14 +3097,14 @@ importers:
         specifier: workspace:*
         version: link:../metakit
       '@effect/sql-d1':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@effect/sql-sqlite-wasm':
-        specifier: 4.1.4
-        version: 4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4)
+        specifier: 4.2.0
+        version: 4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -3128,8 +3128,8 @@ importers:
         version: link:../metadata
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -3153,14 +3153,14 @@ importers:
         version: link:../metadata
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -3181,17 +3181,17 @@ importers:
         version: link:../form
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../entity
@@ -3234,13 +3234,13 @@ importers:
         version: 0.5.11
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../agent
@@ -3273,7 +3273,7 @@ importers:
     devDependencies:
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -3291,14 +3291,14 @@ importers:
         version: 0.1.1
     devDependencies:
       '@cloudflare/workers-types':
-        specifier: 5.20261112.1
-        version: 5.20261112.1
+        specifier: 5.20261203.1
+        version: 5.20261203.1
       '@effect/platform-node':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       miniflare:
         specifier: 4.20260730.0
         version: 4.20260730.0
@@ -3321,8 +3321,8 @@ importers:
   packages/metadata:
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -3337,10 +3337,10 @@ importers:
         version: 0.5.11
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -3361,14 +3361,14 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -3392,14 +3392,14 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -3435,11 +3435,11 @@ importers:
         version: link:../primitives
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -3469,17 +3469,17 @@ importers:
         version: link:../remote
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -3515,14 +3515,14 @@ importers:
         version: link:../mixins
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -3552,14 +3552,14 @@ importers:
         specifier: workspace:*
         version: link:../metakit
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../entity
@@ -3598,11 +3598,11 @@ importers:
         version: link:../richtext-markdown
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -3616,17 +3616,17 @@ importers:
   packages/mixins-surface:
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../mixins
@@ -3653,17 +3653,17 @@ importers:
         version: 0.1.3
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.170.0
-        version: 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -3807,20 +3807,20 @@ importers:
         version: link:../sync
     devDependencies:
       '@cloudflare/workers-types':
-        specifier: 5.20261112.1
-        version: 5.20261112.1
+        specifier: 5.20261203.1
+        version: 5.20261203.1
       '@foldkit/vite-plugin':
         specifier: 0.29.0
-        version: 0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent-native:
         specifier: workspace:*
         version: link:../agent-native
@@ -3865,7 +3865,7 @@ importers:
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       wrangler:
         specifier: 4.116.0
-        version: 4.116.0(@cloudflare/workers-types@5.20261112.1)
+        version: 4.116.0(@cloudflare/workers-types@5.20261203.1)
 
   packages/primitives:
     dependencies:
@@ -3874,17 +3874,17 @@ importers:
         version: link:../bundle
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-mixins:
         specifier: workspace:*
         version: link:../mixins
@@ -3904,8 +3904,8 @@ importers:
   packages/react:
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
@@ -3913,11 +3913,11 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -3937,8 +3937,8 @@ importers:
   packages/react-codegen:
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
@@ -3949,11 +3949,11 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       jsdom:
         specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -3986,14 +3986,14 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -4024,16 +4024,16 @@ importers:
     devDependencies:
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.86
-        version: 2.0.0-beta.86(@effect/sql-pg@4.1.4(effect@4.1.4))(alchemy@2.0.0-beta.86(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.1.4)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1))(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+        version: 2.0.0-beta.86(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.86(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.2.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1))(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       '@cloudflare/workers-types':
-        specifier: 5.20261112.1
-        version: 5.20261112.1
+        specifier: 5.20261203.1
+        version: 5.20261203.1
       alchemy:
         specifier: 2.0.0-beta.86
-        version: 2.0.0-beta.86(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.1.4)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
+        version: 2.0.0-beta.86(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.2.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -4061,13 +4061,13 @@ importers:
         version: 0.5.11
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-surface:
         specifier: workspace:*
         version: link:../surface
@@ -4094,14 +4094,14 @@ importers:
         version: link:../remote
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-surface:
         specifier: workspace:*
         version: link:../surface
@@ -4119,8 +4119,8 @@ importers:
         version: link:../media
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -4135,8 +4135,8 @@ importers:
         version: link:../richtext
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -4151,8 +4151,8 @@ importers:
         version: link:../richtext
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       shiki:
         specifier: 4.5.0
         version: 4.5.0
@@ -4170,11 +4170,11 @@ importers:
         version: link:../richtext
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -4216,8 +4216,8 @@ importers:
         specifier: ^4.0.4
         version: 4.0.4
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -4238,11 +4238,11 @@ importers:
         version: link:../surface
     devDependencies:
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-entity:
         specifier: workspace:*
         version: link:../entity
@@ -4269,20 +4269,20 @@ importers:
         version: link:../surface
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@types/jsdom':
         specifier: 30.0.0
         version: 30.0.0
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../bundle
@@ -4317,8 +4317,8 @@ importers:
         specifier: workspace:*
         version: link:../metakit
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
     devDependencies:
       foldkit-durable:
         specifier: workspace:*
@@ -4343,14 +4343,14 @@ importers:
         version: link:../metadata
     devDependencies:
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -4368,20 +4368,20 @@ importers:
         version: link:../surface
     devDependencies:
       '@cloudflare/workers-types':
-        specifier: 5.20261112.1
-        version: 5.20261112.1
+        specifier: 5.20261203.1
+        version: 5.20261203.1
       '@effect/platform-browser':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@effect/sql-d1':
-        specifier: ^4.1.4
-        version: 4.1.4(effect@4.1.4)
+        specifier: ^4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
       effect:
-        specifier: 4.1.4
-        version: 4.1.4
+        specifier: 4.2.0
+        version: 4.2.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -4390,7 +4390,7 @@ importers:
         version: 6.2.9
       foldkit:
         specifier: 0.170.0
-        version: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+        version: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       foldkit-agent:
         specifier: workspace:*
         version: link:../agent
@@ -4953,8 +4953,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@cloudflare/workers-types@5.20261112.1':
-    resolution: {integrity: sha512-FhkAlCQ+J/pV89nhehVaarhlvZFz+ybUsePmIDN1yfI7PMmpjwdxV663e9qu+G+oQSw9oM8u5sVmheNBFn4tnw==}
+  '@cloudflare/workers-types@5.20261203.1':
+    resolution: {integrity: sha512-eGUKXCBOnUGtTbDp+9KgyGOjVsJzxA3tRVUOy9NPgrBc7r/uI8PVXwigRgO9jVXFlY2lp9UWpyIQKj0pT7wkmQ==}
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -5032,49 +5032,49 @@ packages:
       '@opentelemetry/sdk-trace-web':
         optional: true
 
-  '@effect/platform-browser@4.1.4':
-    resolution: {integrity: sha512-oh6SxR62VaU8xzpVloHRJwK4ADBXCzlnjgcvV6zHc9h4PwmdhQvlfrXFu38tvqJTgK31Z1VnzbkLtymWHbEUSA==}
+  '@effect/platform-browser@4.2.0':
+    resolution: {integrity: sha512-9rU28t5eEv7tJR+NMIZc6NlrCTtflaKtK2Jnfffkz7LU10Z0ZSI204q3O4R8lyLjRl3OmIyz7g+xXSoM1TcglQ==}
     peerDependencies:
-      effect: ^4.1.4
+      effect: ^4.2.0
 
   '@effect/platform-bun@4.0.0-rc.117':
     resolution: {integrity: sha512-jyvoxPjT9562z5Tc2gib9GB16jcgh43jhpsuNQxs9B8WJ7RB2doPBQdrYLSSWRodGPLJBKJGzToRRbJiaGblsw==}
     peerDependencies:
       effect: ^4.0.0-rc.117
 
-  '@effect/platform-node-shared@4.1.4':
-    resolution: {integrity: sha512-DWdfphHGOFJNj/mYadgpT3jIm8aRXDcPrQiGXFBH4p2H4XmA7iYMrPsI8NxVgZ7kNX0q1+FGJZJama0tINHRAg==}
+  '@effect/platform-node-shared@4.2.0':
+    resolution: {integrity: sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.1.4
+      effect: ^4.2.0
 
-  '@effect/platform-node@4.1.4':
-    resolution: {integrity: sha512-h7QExTPq/RfYtHP/8tMlgfBvqYsuJKhxfkU6w0+NaF/ihqQ8Y3GH9t28ltupQjoqMM7P6W5gy8rOji7F0qVrmg==}
+  '@effect/platform-node@4.2.0':
+    resolution: {integrity: sha512-WkG7WrPHMqwt4qEZJ7areQD3jrCqErPsfcwpi/qqgC2aw5ylkIf5iabNxKxzVyyqkkrM6Dmp5BKwZZ+9SXQKHw==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.1.4
+      effect: ^4.2.0
       redis: '>=5.1.0 <7.0.0'
 
-  '@effect/sql-d1@4.1.4':
-    resolution: {integrity: sha512-x7UtDPNCgcAz6lvGbrf0INHxztV0qV8i4qleqPb31ADeilz7MnGYJ5Qhprqod+ySBUNPdsvXNRE9vm36TznIdg==}
+  '@effect/sql-d1@4.2.0':
+    resolution: {integrity: sha512-qsmn9m34NF6hSIlYTxQMtKd7Fe4MD3BRx9vNZjTWXeokaZ2HPY+7ej5u14YfiB8sE2xU+l3R9qG93cbsoP4dYA==}
     peerDependencies:
-      effect: ^4.1.4
+      effect: ^4.2.0
 
-  '@effect/sql-pg@4.1.4':
-    resolution: {integrity: sha512-DHsmpIfJeCYiJVk3JwMQFAWaQAmKV/elUbBCjHFP7qeZtJ8dViUV/y/AHdUaZ+OmMwtr8J7ZXA7AlsKZ9hPiQA==}
+  '@effect/sql-pg@4.2.0':
+    resolution: {integrity: sha512-NDVY4mmoD3xU2QYH7lfafWYPRkAKwsIJWjEY1bEl0FybMqrjDBs+/P2jxbSpH9yoPu7Luq8/E9b+4sAefelTzQ==}
     peerDependencies:
-      effect: ^4.1.4
+      effect: ^4.2.0
 
-  '@effect/sql-sqlite-node@4.1.4':
-    resolution: {integrity: sha512-vEB3Xv7TftvZscuyee8doM1rXr0Dle5jxpuvjaEBlZkGAsUt0YvGudnOfEvUHMicE8wEuDQfpjWXM1q9HjNKUA==}
+  '@effect/sql-sqlite-node@4.2.0':
+    resolution: {integrity: sha512-nfhXkslZZESO7jrLhMCxkZLcY1ebfzOsfUL/Jv0Us9Vctw/qmSGhHEuV2ZfZqJzogHpdDnACa2berUdblZdOMw==}
     peerDependencies:
-      effect: ^4.1.4
+      effect: ^4.2.0
 
-  '@effect/sql-sqlite-wasm@4.1.4':
-    resolution: {integrity: sha512-zaedTjHVJkJQZZyWa01q+EnaL07XU4ri0tFB4zpDJ4kU3g6mGsFq3mDHFEIbq4cOIcdE6J2MfMhAZpYQZ7vyqw==}
+  '@effect/sql-sqlite-wasm@4.2.0':
+    resolution: {integrity: sha512-aYthXd8VFzJSP7bLRLMB/mfZOfx515JFMCRb16WQsR0KZi0ayPffXufHwvbglR5S8jW0BPpt3uqTRJGczEBT4Q==}
     peerDependencies:
       '@effect/wa-sqlite': '>=0.1.2 <0.2.0'
-      effect: ^4.1.4
+      effect: ^4.2.0
 
   '@effect/vitest@4.0.0-rc.117':
     resolution: {integrity: sha512-jJg9M7T3OhTcvoD9Zi28S5+0H+axlSHAYjXM8TYeLJy/FVlPe0B/Vc3ZfaqUF0rwkfQ6ziyCdjiBS46+182H1Q==}
@@ -5425,7 +5425,7 @@ packages:
     resolution: {integrity: sha512-f7kBxpZ3mNpU4DP9uebpScGdlNwKPdbwDbGLe45tEpW+FphJ8QxLBeYn0iqPF9onS09f6c5x7fPfDZJa/1rFlw==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
-      '@effect/platform-browser': ^4.1.4
+      '@effect/platform-browser': ^4.2.0
       '@foldkit/ui': 0.169.0-canary.90746b32d2ca
       effect: 4.0.0 || 4.0.6
       foldkit: 0.169.0-canary.90746b32d2ca
@@ -5434,7 +5434,7 @@ packages:
     resolution: {integrity: sha512-gsmOn0gfOw+J6P8N6GGZ8w+puc+Q49AgPZLC18YZIGLp1b7F3HpQZpsn+IO6XRME5B01qmprFADFCJwpbTQNUw==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
-      '@effect/platform-browser': ^4.1.4
+      '@effect/platform-browser': ^4.2.0
       '@foldkit/ui': '>=0.167.0'
       effect: ~4.1.0
       foldkit: '>=0.167.0'
@@ -5833,10 +5833,10 @@ packages:
     resolution: {integrity: sha512-nB49e5/pmV/bHRAoz/9+uo2TuY+N1B8dOtQIImFgeECczXu2rwwZZ1PBx0i1sd9AceSTRIPfMpFb4xwTQbFTAg==}
     peerDependencies:
       '@effect/opentelemetry': ^4.0.3
-      '@effect/platform-browser': ^4.1.4
+      '@effect/platform-browser': ^4.2.0
       '@effect/platform-bun': ^4.0.3
-      '@effect/platform-node': ^4.1.4
-      '@effect/platform-node-shared': ^4.1.4
+      '@effect/platform-node': ^4.2.0
+      '@effect/platform-node-shared': ^4.2.0
       '@effect/vitest': ^4.0.3
       '@opentelemetry/api': ^1.9.0
       '@opentelemetry/resources': ^2.2.0
@@ -5847,10 +5847,10 @@ packages:
     resolution: {integrity: sha512-0OtOMWSQ9TuvDkTK/+q/3dLeC2NmbBUsQi868ZkiSrR5MkaT/VkPJm+ld+XrF0MLQkupanjAC1pzsyq8GzW4Xw==}
     peerDependencies:
       '@effect/opentelemetry': ^4.0.3
-      '@effect/platform-browser': ^4.1.4
+      '@effect/platform-browser': ^4.2.0
       '@effect/platform-bun': ^4.0.3
-      '@effect/platform-node': ^4.1.4
-      '@effect/platform-node-shared': ^4.1.4
+      '@effect/platform-node': ^4.2.0
+      '@effect/platform-node-shared': ^4.2.0
       '@effect/vitest': ^4.0.3
       '@opentelemetry/api': ^1.9.0
       '@opentelemetry/resources': ^2.2.0
@@ -5861,10 +5861,10 @@ packages:
     resolution: {integrity: sha512-WtejGrmwTLlvLVSN8EQt9YEbLNz+yvm1TtvYJZVWn1jbl9ERkI+KUfO1dhIaiFSGEMmEIrpiNHWXJeVr57MQNQ==}
     peerDependencies:
       '@effect/opentelemetry': ^4.0.3
-      '@effect/platform-browser': ^4.1.4
+      '@effect/platform-browser': ^4.2.0
       '@effect/platform-bun': ^4.0.3
-      '@effect/platform-node': ^4.1.4
-      '@effect/platform-node-shared': ^4.1.4
+      '@effect/platform-node': ^4.2.0
+      '@effect/platform-node-shared': ^4.2.0
       '@effect/vitest': ^4.0.3
       '@opentelemetry/api': ^1.9.0
       '@opentelemetry/resources': ^2.2.0
@@ -5875,10 +5875,10 @@ packages:
     resolution: {integrity: sha512-x5K8CBOlTt/HPWjtZMFa3zoWpoPYIoksMv2Rnu1pzVM3N5v8fZHzRUt4sHz01k4y50HBa5rTE4+zgwAwlPsLog==}
     peerDependencies:
       '@effect/opentelemetry': ^4.0.3
-      '@effect/platform-browser': ^4.1.4
+      '@effect/platform-browser': ^4.2.0
       '@effect/platform-bun': ^4.0.3
-      '@effect/platform-node': ^4.1.4
-      '@effect/platform-node-shared': ^4.1.4
+      '@effect/platform-node': ^4.2.0
+      '@effect/platform-node-shared': ^4.2.0
       '@effect/vitest': ^4.0.3
       '@opentelemetry/api': ^1.9.0
       '@opentelemetry/resources': ^2.2.0
@@ -7117,7 +7117,7 @@ packages:
       '@effect/sql-pglite': '>=4.1.0'
       '@effect/sql-sqlite-bun': '>=4.1.0'
       '@effect/sql-sqlite-do': '>=4.1.0'
-      '@effect/sql-sqlite-node': ^4.1.4
+      '@effect/sql-sqlite-node': ^4.2.0
       '@effect/sql-sqlite-wasm': '>=4.1.0'
       drizzle-orm: '>=1.0.0-rc.5'
       effect: ^4.1.0
@@ -7228,7 +7228,7 @@ packages:
     peerDependencies:
       '@alchemy.run/frontend-frameworks': 2.0.0-beta.86
       '@effect/platform-bun': ^4.1.4
-      '@effect/platform-node': ^4.1.4
+      '@effect/platform-node': ^4.2.0
       effect: ^4.1.4
       vite: ^7.0.0 || ^8.0.0
       ws: ^8.21.0
@@ -7760,7 +7760,7 @@ packages:
       '@effect/sql-pglite': '>=4.0.0'
       '@effect/sql-sqlite-bun': '>=4.0.0'
       '@effect/sql-sqlite-do': '>=4.0.0'
-      '@effect/sql-sqlite-node': ^4.1.4
+      '@effect/sql-sqlite-node': ^4.2.0
       '@effect/sql-sqlite-wasm': '>=4.0.0'
       '@electric-sql/pglite': '>=0.2.0'
       '@libsql/client': '>=0.10.0'
@@ -7919,8 +7919,8 @@ packages:
   ecdsa-sig-formatter@1.0.11:
     resolution: {integrity: sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ==}
 
-  effect@4.1.4:
-    resolution: {integrity: sha512-Tgrv/9FN+TZYyOn8XSli+fVqAfwDrDAkiX5Uu9vztINb675VTQdhD0gWI5Kzvhlh9QqzjZvw72iugqw5pwoghQ==}
+  effect@4.2.0:
+    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   emoji-regex@10.6.0:
     resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
@@ -8078,14 +8078,14 @@ packages:
     resolution: {integrity: sha512-wmUhY9ud61AbmJfx+ABj2ZGXVvRbI1pYrVASmXXuNgwIz29ZaCaTZ0hEr78Z2lgqY9fCwLCgVC/NsC0U4YSVjQ==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
-      '@effect/platform-browser': ^4.1.4
+      '@effect/platform-browser': ^4.2.0
       effect: 4.0.0 || 4.0.6
 
   foldkit@0.170.0:
     resolution: {integrity: sha512-H/MRQe/IZ/LqpgPi+Zy1S1OXQ8o12e2S/6U+phQu3WmoHSm7Vase/dEnOvrq9YZfqxK44/oVq6wE9oqXzEIaig==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
-      '@effect/platform-browser': ^4.1.4
+      '@effect/platform-browser': ^4.2.0
       effect: ~4.1.0
 
   follow-redirects@1.16.0:
@@ -9386,8 +9386,8 @@ packages:
     resolution: {integrity: sha512-+fdndUTwBP86cVjihTp21hZHo7d6oj1c/47XPA3lL8mM0XHs+C4EkcjmgRsFnFk2f/UONGDy9ItBItmXsLOQHw==}
     engines: {node: '>=22.19.0'}
 
-  undici@8.12.4:
-    resolution: {integrity: sha512-8Mx+uNKKER2bA4AdtedkqRbwUCIJFr2nJckXRe5yrDqzePqwLP7VNcctN8/XdmDSbF7mS+jJKIszlL+vbam1VA==}
+  undici@8.14.1:
+    resolution: {integrity: sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==}
     engines: {node: '>=22.19.0'}
 
   unenv@2.0.0-rc.24:
@@ -9774,7 +9774,7 @@ snapshots:
       '@ag-ui/core': 0.0.59
       '@noble/hashes': 2.4.0
 
-  '@agent-native/core@0.214.0(e269fc9fb3107e9c827143f2c820944d)':
+  '@agent-native/core@0.214.0(3b0899f55aa4401baac6b3c464af1763)':
     dependencies:
       '@agent-native/agentkit': 0.214.0
       '@agent-native/recap-cli': 0.5.83(playwright@1.64.1)
@@ -9794,12 +9794,12 @@ snapshots:
       '@tanstack/query-persist-client-core': 5.101.2
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
-      better-auth: 1.7.6(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))(pg@8.23.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
+      better-auth: 1.7.6(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))(pg@8.23.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
       cron-parser: 5.10.0
       diff: 9.0.0
       diff-match-patch: 1.0.5
       dotenv: 17.4.2
-      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
+      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
       entities: 8.1.0
       esbuild: 0.28.2
       fast-xml-parser: 5.11.1
@@ -9910,13 +9910,13 @@ snapshots:
       ansi-styles: 6.2.3
       is-fullwidth-code-point: 5.1.0
 
-  '@alchemy.run/domain@2.0.0-beta.86(@effect/sql-pg@4.1.4(effect@4.1.4))(alchemy@2.0.0-beta.86(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.1.4)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1))(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))':
+  '@alchemy.run/domain@2.0.0-beta.86(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.86(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.2.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1))(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))':
     dependencies:
-      alchemy: 2.0.0-beta.86(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.1.4)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
-      effect: 4.1.4
+      alchemy: 2.0.0-beta.86(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.2.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
+      effect: 4.2.0
     optionalDependencies:
-      '@effect/sql-pg': 4.1.4(effect@4.1.4)
-      foldkit: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+      '@effect/sql-pg': 4.2.0(effect@4.2.0)
+      foldkit: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
 
   '@alchemy.run/node-utils@2.0.0-beta.86':
     dependencies:
@@ -10206,12 +10206,12 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
 
-  '@better-auth/drizzle-adapter@1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))':
+  '@better-auth/drizzle-adapter@1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))':
     dependencies:
       '@better-auth/core': 1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3)
       '@better-auth/utils': 0.4.2
     optionalDependencies:
-      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
+      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
 
   '@better-auth/kysely-adapter@1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(kysely@0.29.5)':
     dependencies:
@@ -10321,7 +10321,7 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20261019.1':
     optional: true
 
-  '@cloudflare/workers-types@5.20261112.1': {}
+  '@cloudflare/workers-types@5.20261203.1': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
@@ -10353,68 +10353,68 @@ snapshots:
 
   '@effect/language-service@0.87.5': {}
 
-  '@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4)':
+  '@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0)':
     dependencies:
       '@opentelemetry/semantic-conventions': 1.43.0
-      effect: 4.1.4
+      effect: 4.2.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/api-logs': 0.214.0
       '@opentelemetry/resources': 2.11.0(@opentelemetry/api@1.9.1)
       '@opentelemetry/sdk-trace-base': 2.11.0(@opentelemetry/api@1.9.1)
 
-  '@effect/platform-browser@4.1.4(effect@4.1.4)':
+  '@effect/platform-browser@4.2.0(effect@4.2.0)':
     dependencies:
-      effect: 4.1.4
+      effect: 4.2.0
 
-  '@effect/platform-bun@4.0.0-rc.117(effect@4.1.4)':
+  '@effect/platform-bun@4.0.0-rc.117(effect@4.2.0)':
     dependencies:
-      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
-      effect: 4.1.4
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node-shared@4.1.4(effect@4.1.4)':
+  '@effect/platform-node-shared@4.2.0(effect@4.2.0)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.1.4
+      effect: 4.2.0
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))':
+  '@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))':
     dependencies:
-      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
-      effect: 4.1.4
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
       redis: 6.2.1(@opentelemetry/api@1.9.1)
-      undici: 8.12.4
+      undici: 8.14.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/sql-d1@4.1.4(effect@4.1.4)':
+  '@effect/sql-d1@4.2.0(effect@4.2.0)':
     dependencies:
-      '@cloudflare/workers-types': 5.20261112.1
-      effect: 4.1.4
+      '@cloudflare/workers-types': 5.20261203.1
+      effect: 4.2.0
 
-  '@effect/sql-pg@4.1.4(effect@4.1.4)':
+  '@effect/sql-pg@4.2.0(effect@4.2.0)':
     dependencies:
-      effect: 4.1.4
+      effect: 4.2.0
 
-  '@effect/sql-sqlite-node@4.1.4(effect@4.1.4)':
+  '@effect/sql-sqlite-node@4.2.0(effect@4.2.0)':
     dependencies:
-      effect: 4.1.4
+      effect: 4.2.0
 
-  '@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4)':
+  '@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0)':
     dependencies:
       '@effect/wa-sqlite': 0.1.2
-      effect: 4.1.4
+      effect: 4.2.0
 
-  '@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2)':
+  '@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2)':
     dependencies:
-      effect: 4.1.4
+      effect: 4.2.0
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(happy-dom@20.14.6)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@effect/wa-sqlite@0.1.2': {}
@@ -10597,40 +10597,40 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@foldkit/devtools@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(@foldkit/ui@0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)))(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))':
+  '@foldkit/devtools@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(@foldkit/ui@0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)))(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))':
     dependencies:
-      '@effect/platform-browser': 4.1.4(effect@4.1.4)
-      '@foldkit/ui': 0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      '@foldkit/ui': 0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       clsx: 2.1.1
-      effect: 4.1.4
-      foldkit: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+      effect: 4.2.0
+      foldkit: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
 
-  '@foldkit/devtools@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(@foldkit/ui@0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)))(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))':
+  '@foldkit/devtools@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(@foldkit/ui@0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)))(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))':
     dependencies:
-      '@effect/platform-browser': 4.1.4(effect@4.1.4)
-      '@foldkit/ui': 0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      '@foldkit/ui': 0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       clsx: 2.1.1
-      effect: 4.1.4
-      foldkit: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+      effect: 4.2.0
+      foldkit: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
 
-  '@foldkit/ui@0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))':
+  '@foldkit/ui@0.169.0-canary.90746b32d2ca(patch_hash=136cc15062780d9e9616b61870f201dee998cf596d22c02e1b107fd37a64336f)(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))':
     dependencies:
       '@floating-ui/dom': 1.8.0
-      effect: 4.1.4
-      foldkit: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+      effect: 4.2.0
+      foldkit: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
 
-  '@foldkit/ui@0.170.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))':
+  '@foldkit/ui@0.170.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))':
     dependencies:
       '@floating-ui/dom': 1.8.0
-      effect: 4.1.4
-      foldkit: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+      effect: 4.2.0
+      foldkit: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
 
-  '@foldkit/vite-plugin@0.28.0-canary.90746b32d2ca(patch_hash=66d25218a16715f5fc2fda367e89ce79342b88b1336d07762b869e610ec3e506)(effect@4.1.4)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
+  '@foldkit/vite-plugin@0.28.0-canary.90746b32d2ca(patch_hash=66d25218a16715f5fc2fda367e89ce79342b88b1336d07762b869e610ec3e506)(effect@4.2.0)(foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
-      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
-      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
-      effect: 4.1.4
-      foldkit: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
+      foldkit: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       magic-string: 1.4.3
       vite: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       vitefu: 1.1.3(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -10640,12 +10640,12 @@ snapshots:
       - redis
       - utf-8-validate
 
-  '@foldkit/vite-plugin@0.29.0(effect@4.1.4)(foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
+  '@foldkit/vite-plugin@0.29.0(effect@4.2.0)(foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.2.1(@opentelemetry/api@1.9.1))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
-      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
-      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
-      effect: 4.1.4
-      foldkit: 0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
+      foldkit: 0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       magic-string: 1.4.3
       vite: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       vitefu: 1.1.3(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -10913,66 +10913,66 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@livestore/common@0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)':
+  '@livestore/common@0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)':
     dependencies:
-      '@effect/opentelemetry': 4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4)
-      '@effect/platform-browser': 4.1.4(effect@4.1.4)
-      '@effect/platform-bun': 4.0.0-rc.117(effect@4.1.4)
-      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
-      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
-      '@effect/vitest': 4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2)
-      '@livestore/utils': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)
-      '@livestore/webmesh': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)
+      '@effect/opentelemetry': 4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0)
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      '@effect/platform-bun': 4.0.0-rc.117(effect@4.2.0)
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      '@effect/vitest': 4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2)
+      '@livestore/utils': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)
+      '@livestore/webmesh': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)
       '@noble/hashes': 2.4.0
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/resources': 2.11.0(@opentelemetry/api@1.9.1)
       '@standard-schema/spec': 1.1.0
-      effect: 4.1.4
+      effect: 4.2.0
 
-  '@livestore/livestore@0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)':
+  '@livestore/livestore@0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)':
     dependencies:
-      '@effect/opentelemetry': 4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4)
-      '@effect/platform-browser': 4.1.4(effect@4.1.4)
-      '@effect/platform-bun': 4.0.0-rc.117(effect@4.1.4)
-      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
-      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
-      '@effect/vitest': 4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2)
-      '@livestore/common': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)
-      '@livestore/utils': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)
+      '@effect/opentelemetry': 4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0)
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      '@effect/platform-bun': 4.0.0-rc.117(effect@4.2.0)
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      '@effect/vitest': 4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2)
+      '@livestore/common': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)
+      '@livestore/utils': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/resources': 2.11.0(@opentelemetry/api@1.9.1)
       '@standard-schema/spec': 1.1.0
-      effect: 4.1.4
+      effect: 4.2.0
 
-  '@livestore/utils@0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)':
+  '@livestore/utils@0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)':
     dependencies:
-      '@effect/opentelemetry': 4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4)
-      '@effect/platform-browser': 4.1.4(effect@4.1.4)
-      '@effect/platform-bun': 4.0.0-rc.117(effect@4.1.4)
-      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
-      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
-      '@effect/vitest': 4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2)
+      '@effect/opentelemetry': 4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0)
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      '@effect/platform-bun': 4.0.0-rc.117(effect@4.2.0)
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      '@effect/vitest': 4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2)
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/resources': 2.11.0(@opentelemetry/api@1.9.1)
       '@standard-schema/spec': 1.1.0
-      effect: 4.1.4
+      effect: 4.2.0
       nanoid: 5.0.9
       pretty-bytes: 7.0.1
       qrcode-generator: 2.0.4
 
-  '@livestore/webmesh@0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)':
+  '@livestore/webmesh@0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)':
     dependencies:
-      '@effect/opentelemetry': 4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4)
-      '@effect/platform-browser': 4.1.4(effect@4.1.4)
-      '@effect/platform-bun': 4.0.0-rc.117(effect@4.1.4)
-      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
-      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
-      '@effect/vitest': 4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2)
-      '@livestore/utils': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.1.4))(@effect/platform-browser@4.1.4(effect@4.1.4))(@effect/platform-bun@4.0.0-rc.117(effect@4.1.4))(@effect/platform-node-shared@4.1.4(effect@4.1.4))(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.1.4)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.1.4)
+      '@effect/opentelemetry': 4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0)
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      '@effect/platform-bun': 4.0.0-rc.117(effect@4.2.0)
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      '@effect/vitest': 4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2)
+      '@livestore/utils': 0.5.0(@effect/opentelemetry@4.0.0-rc.117(@opentelemetry/api-logs@0.214.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@4.2.0))(@effect/platform-browser@4.2.0(effect@4.2.0))(@effect/platform-bun@4.0.0-rc.117(effect@4.2.0))(@effect/platform-node-shared@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@effect/vitest@4.0.0-rc.117(effect@4.2.0)(vitest@5.1.2))(@opentelemetry/api@1.9.1)(@opentelemetry/resources@2.11.0(@opentelemetry/api@1.9.1))(@standard-schema/spec@1.1.0)(effect@4.2.0)
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/resources': 2.11.0(@opentelemetry/api@1.9.1)
       '@standard-schema/spec': 1.1.0
-      effect: 4.1.4
+      effect: 4.2.0
 
   '@mcp-b/webmcp-polyfill@5.1.0':
     dependencies:
@@ -11895,42 +11895,42 @@ snapshots:
   '@xstate/fsm@1.6.5':
     optional: true
 
-  '@yielded/auth-persistence-drizzle@0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)':
+  '@yielded/auth-persistence-drizzle@0.1.0-beta.47(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.2.0)':
     dependencies:
-      '@yielded/auth': 0.1.0-beta.47(effect@4.1.4)
-      '@yielded/auth-persistence': 0.1.0-beta.47(effect@4.1.4)
-      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
-      effect: 4.1.4
+      '@yielded/auth': 0.1.0-beta.47(effect@4.2.0)
+      '@yielded/auth-persistence': 0.1.0-beta.47(effect@4.2.0)
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+      effect: 4.2.0
     optionalDependencies:
-      '@effect/sql-d1': 4.1.4(effect@4.1.4)
-      '@effect/sql-pg': 4.1.4(effect@4.1.4)
-      '@effect/sql-sqlite-node': 4.1.4(effect@4.1.4)
-      '@effect/sql-sqlite-wasm': 4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4)
+      '@effect/sql-d1': 4.2.0(effect@4.2.0)
+      '@effect/sql-pg': 4.2.0(effect@4.2.0)
+      '@effect/sql-sqlite-node': 4.2.0(effect@4.2.0)
+      '@effect/sql-sqlite-wasm': 4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0)
 
-  '@yielded/auth-persistence@0.1.0-beta.47(effect@4.1.4)':
+  '@yielded/auth-persistence@0.1.0-beta.47(effect@4.2.0)':
     dependencies:
-      '@yielded/auth': 0.1.0-beta.47(effect@4.1.4)
-      effect: 4.1.4
+      '@yielded/auth': 0.1.0-beta.47(effect@4.2.0)
+      effect: 4.2.0
 
-  '@yielded/auth-platform-workerd@0.1.0-beta.47(effect@4.1.4)':
+  '@yielded/auth-platform-workerd@0.1.0-beta.47(effect@4.2.0)':
     dependencies:
-      '@yielded/auth': 0.1.0-beta.47(effect@4.1.4)
-      effect: 4.1.4
+      '@yielded/auth': 0.1.0-beta.47(effect@4.2.0)
+      effect: 4.2.0
 
-  '@yielded/auth@0.1.0-beta.47(effect@4.1.4)':
+  '@yielded/auth@0.1.0-beta.47(effect@4.2.0)':
     dependencies:
-      '@yielded/jose': 0.1.0-beta.47(effect@4.1.4)
-      '@yielded/oauth': 0.1.0-beta.47(effect@4.1.4)
-      effect: 4.1.4
+      '@yielded/jose': 0.1.0-beta.47(effect@4.2.0)
+      '@yielded/oauth': 0.1.0-beta.47(effect@4.2.0)
+      effect: 4.2.0
 
-  '@yielded/jose@0.1.0-beta.47(effect@4.1.4)':
+  '@yielded/jose@0.1.0-beta.47(effect@4.2.0)':
     dependencies:
-      effect: 4.1.4
+      effect: 4.2.0
 
-  '@yielded/oauth@0.1.0-beta.47(effect@4.1.4)':
+  '@yielded/oauth@0.1.0-beta.47(effect@4.2.0)':
     dependencies:
-      '@yielded/jose': 0.1.0-beta.47(effect@4.1.4)
-      effect: 4.1.4
+      '@yielded/jose': 0.1.0-beta.47(effect@4.2.0)
+      effect: 4.2.0
 
   '@yuku-toolchain/darwin-arm64@0.30.0':
     optional: true
@@ -11977,12 +11977,12 @@ snapshots:
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
 
-  alchemy@2.0.0-beta.86(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.1.4)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1):
+  alchemy@2.0.0-beta.86(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.2.0)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1):
     dependencies:
       '@alchemy.run/node-utils': 2.0.0-beta.86
       '@alchemy.run/sigil': 0.1.0-alpha.3(@types/react@19.3.3)
       capnweb: 0.12.0
-      effect: 4.1.4
+      effect: 4.2.0
       fflate: 0.8.3
       pathe: 2.0.3
       picomatch: 4.0.7
@@ -11990,7 +11990,7 @@ snapshots:
       tinyglobby: 0.2.17
       yaml: 2.9.1
     optionalDependencies:
-      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1))
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       vite: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       ws: 8.23.1
     transitivePeerDependencies:
@@ -12050,10 +12050,10 @@ snapshots:
   base64url@3.0.1:
     optional: true
 
-  better-auth@1.7.6(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))(pg@8.23.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2):
+  better-auth@1.7.6(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))(pg@8.23.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2):
     dependencies:
       '@better-auth/core': 1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3)
-      '@better-auth/drizzle-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))
+      '@better-auth/drizzle-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))
       '@better-auth/kysely-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(kysely@0.29.5)
       '@better-auth/memory-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)
       '@better-auth/mongo-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)
@@ -12070,7 +12070,7 @@ snapshots:
       nanostores: 1.5.3
       zod: 4.6.1
     optionalDependencies:
-      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
+      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
       pg: 8.23.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -12381,9 +12381,9 @@ snapshots:
 
   dotenv@17.4.2: {}
 
-  drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0):
+  drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0):
     optionalDependencies:
-      '@cloudflare/workers-types': 5.20261112.1
+      '@cloudflare/workers-types': 5.20261203.1
       '@electric-sql/pglite': 0.5.11
       '@neondatabase/serverless': 1.1.0
       '@opentelemetry/api': 1.9.1
@@ -12393,18 +12393,18 @@ snapshots:
       postgres: 3.4.9
       sql.js: 1.17.0
 
-  drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1):
+  drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261203.1)(@effect/sql-d1@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-sqlite-node@4.2.0(effect@4.2.0))(@effect/sql-sqlite-wasm@4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.2.0)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1):
     optionalDependencies:
-      '@cloudflare/workers-types': 5.20261112.1
-      '@effect/sql-d1': 4.1.4(effect@4.1.4)
-      '@effect/sql-pg': 4.1.4(effect@4.1.4)
-      '@effect/sql-sqlite-node': 4.1.4(effect@4.1.4)
-      '@effect/sql-sqlite-wasm': 4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4)
+      '@cloudflare/workers-types': 5.20261203.1
+      '@effect/sql-d1': 4.2.0(effect@4.2.0)
+      '@effect/sql-pg': 4.2.0(effect@4.2.0)
+      '@effect/sql-sqlite-node': 4.2.0(effect@4.2.0)
+      '@effect/sql-sqlite-wasm': 4.2.0(@effect/wa-sqlite@0.1.2)(effect@4.2.0)
       '@electric-sql/pglite': 0.5.11
       '@neondatabase/serverless': 1.1.0
       '@opentelemetry/api': 1.9.1
       '@types/sql.js': 1.4.11
-      effect: 4.1.4
+      effect: 4.2.0
       pg: 8.23.0
       postgres: 3.4.9
       sql.js: 1.17.0
@@ -12430,7 +12430,7 @@ snapshots:
       safe-buffer: 5.2.1
     optional: true
 
-  effect@4.1.4: {}
+  effect@4.2.0: {}
 
   emoji-regex@10.6.0: {}
 
@@ -12618,16 +12618,16 @@ snapshots:
 
   flatted@3.4.4: {}
 
-  foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4):
+  foldkit@0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0):
     dependencies:
-      '@effect/platform-browser': 4.1.4(effect@4.1.4)
-      effect: 4.1.4
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
       parse5: 8.1.1
 
-  foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4):
+  foldkit@0.170.0(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0):
     dependencies:
-      '@effect/platform-browser': 4.1.4(effect@4.1.4)
-      effect: 4.1.4
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
       parse5: 8.0.1
 
   follow-redirects@1.16.0:
@@ -14295,7 +14295,7 @@ snapshots:
 
   undici@8.12.3: {}
 
-  undici@8.12.4: {}
+  undici@8.14.1: {}
 
   unenv@2.0.0-rc.24:
     dependencies:
@@ -14477,7 +14477,7 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261019.1
       '@cloudflare/workerd-windows-64': 1.20261019.1
 
-  wrangler@4.116.0(@cloudflare/workers-types@5.20261112.1):
+  wrangler@4.116.0(@cloudflare/workers-types@5.20261203.1):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.1(unenv@2.0.0-rc.24)(workerd@1.20260730.1)
@@ -14488,13 +14488,13 @@ snapshots:
       unenv: 2.0.0-rc.24
       workerd: 1.20260730.1
     optionalDependencies:
-      '@cloudflare/workers-types': 5.20261112.1
+      '@cloudflare/workers-types': 5.20261203.1
       fsevents: 2.3.3
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  wrangler@4.152.0(@cloudflare/workers-types@5.20261112.1)(@types/node@22.20.5):
+  wrangler@4.152.0(@cloudflare/workers-types@5.20261203.1)(@types/node@22.20.5):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261019.1)
@@ -14505,7 +14505,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       workerd: 1.20261019.1
     optionalDependencies:
-      '@cloudflare/workers-types': 5.20261112.1
+      '@cloudflare/workers-types': 5.20261203.1
       fsevents: 2.3.3
     transitivePeerDependencies:
       - '@types/node'

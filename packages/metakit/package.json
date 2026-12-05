@@ -317,7 +317,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.5.11",
     "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "tsdown": "^0.23.8",
     "typescript": "7.0.2",
     "vite": "8.4.1",

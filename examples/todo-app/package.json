@@ -12,10 +12,10 @@
   },
   "dependencies": {
     "@doeixd/metakit": "workspace:*",
-    "@effect/sql-sqlite-wasm": "4.1.4",
+    "@effect/sql-sqlite-wasm": "4.2.0",
     "@effect/wa-sqlite": "0.1.2",
     "@foldkit/ui": "0.170.0",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-agent": "workspace:*",
     "foldkit-agent-webmcp": "workspace:*",
@@ -32,7 +32,7 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.4",
+    "@effect/platform-browser": "4.2.0",
     "@foldkit/vite-plugin": "0.29.0",
     "@types/jsdom": "30.0.0",
     "@types/ws": "^8.18.2",
