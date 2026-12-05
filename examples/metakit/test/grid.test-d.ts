@@ -4,6 +4,7 @@
  */
 import { expectTypeOf } from 'vitest'
 import { Expr, Path, Rec } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import {
   cursorAtOrigin,
   GridMachine,
@@ -85,8 +86,11 @@ expectTypeOf(pieceWithFlagPiped).toEqualTypeOf<
   >
 >()
 
-GridMachine.update(initialGridState, { _tag: 'MoveCursor', input: { dRow: 1, dCol: 0 } })
-GridMachine.update(initialGridState, { _tag: 'SelectPiece', input: {} })
+Machine.update(GridMachine, initialGridState, {
+  _tag: 'MoveCursor',
+  input: { dRow: 1, dCol: 0 },
+})
+Machine.update(GridMachine, initialGridState, { _tag: 'SelectPiece', input: {} })
 
 // Negative tests (each `@ts-expect-error` on its own line)
 

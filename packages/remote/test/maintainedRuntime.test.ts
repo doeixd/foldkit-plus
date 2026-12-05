@@ -1,4 +1,5 @@
 import { Option } from 'effect'
+import * as Rows from '@doeixd/metakit/aggregates'
 import { describe, expect, it } from 'vitest'
 import type { RemoteMessage } from '../src/index.js'
 import { filtered } from '../src/filter.js'
@@ -18,7 +19,7 @@ import {
 
 const recomputed = (model: Model) => {
   const rows = filtered(Data, model, list, All, {})
-  return { value: Total.evaluate(rows.items), complete: rows.complete }
+  return { value: Rows.evaluate(Total, rows.items), complete: rows.complete }
 }
 
 describe('Maintained values through the Remote reducer', () => {

@@ -10,7 +10,7 @@ import { Option, Predicate, Result } from 'effect'
 import type { Schema } from 'effect'
 import { type Expr, Transition, Verdict } from '@doeixd/metakit'
 import * as Inspect from '@doeixd/metakit/inspect'
-import type { Machine, MessageOf } from '@doeixd/metakit/machine'
+import { dispatch, type Machine, type MessageOf } from '@doeixd/metakit/machine'
 import type { OperationDescription } from '@doeixd/metakit/operation'
 import type { ExposedMessages, Variant } from './expose.js'
 import { type RefineInputJsonSchema, refineInputJsonSchema } from './jsonSchema.js'
@@ -223,10 +223,11 @@ export const machineTools = <
       )
 
     // Evaluated, not judged: with the whole input there is nothing left
-    // unknown, and this is the evaluation `machine.update` will run.
+    // unknown, and this is the evaluation `Machine.update` will run.
     const allows = (model: Model, decoded: unknown): boolean =>
       Result.isSuccess(
-        machine.dispatch(
+        dispatch(
+          machine,
           state(model),
           { _tag: tag, input: decoded } as MessageOf<Transitions>,
           readerOptions,

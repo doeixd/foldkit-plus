@@ -116,19 +116,31 @@ describe('examples/metakit permissions on metakit/language (Phase 9 Bout 9.6)', 
     })
 
     // Replica A applies Grant(0b001) then Grant(0b100); Replica B applies in reverse order.
-    const [a1] = M.update(
+    const [a1] = Machine.update(
+      M,
       { granted: 0 },
       { _tag: 'Grant', input: { bit: 0b001 } },
       { foreign: serverImpl },
     )
-    const [a2] = M.update(a1, { _tag: 'Grant', input: { bit: 0b100 } }, { foreign: serverImpl })
+    const [a2] = Machine.update(
+      M,
+      a1,
+      { _tag: 'Grant', input: { bit: 0b100 } },
+      { foreign: serverImpl },
+    )
 
-    const [b1] = M.update(
+    const [b1] = Machine.update(
+      M,
       { granted: 0 },
       { _tag: 'Grant', input: { bit: 0b100 } },
       { foreign: serverImpl },
     )
-    const [b2] = M.update(b1, { _tag: 'Grant', input: { bit: 0b001 } }, { foreign: serverImpl })
+    const [b2] = Machine.update(
+      M,
+      b1,
+      { _tag: 'Grant', input: { bit: 0b001 } },
+      { foreign: serverImpl },
+    )
 
     expect(a2).toEqual({ granted: 0b101 })
     expect(b2).toEqual(a2)

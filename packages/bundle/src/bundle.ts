@@ -94,8 +94,6 @@ type ViewFor<Model, Message, ViewInputs> = 0 extends 1 & ViewInputs
 export type AnyMachine = {
   readonly stateSchema: Schema.Codec<any, unknown, unknown, unknown>
   readonly transitions: Readonly<Record<string, unknown>>
-  readonly dispatch: (state: any, message: never) => unknown
-  readonly update: (state: any, message: never) => unknown
   readonly footprints: Readonly<Record<string, unknown>>
 }
 

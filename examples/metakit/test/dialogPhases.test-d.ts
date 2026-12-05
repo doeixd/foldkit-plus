@@ -52,9 +52,9 @@ from(phase.Editing)
 
 // The machine's messages are inferred from the transitions, with their inputs.
 const closed = { saved: '', draft: '', phase: phase.Closed.name }
-DialogMachine.update(closed, { _tag: 'Edit', input: { value: 'x' } })
+Machine.update(DialogMachine, closed, { _tag: 'Edit', input: { value: 'x' } })
 // @ts-expect-error Edit carries a value
-DialogMachine.update(closed, { _tag: 'Edit', input: {} })
+Machine.update(DialogMachine, closed, { _tag: 'Edit', input: {} })
 
 // The readers' phases are the machine's.
 export const unreachable: ReadonlyArray<

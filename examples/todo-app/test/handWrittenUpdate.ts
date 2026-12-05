@@ -97,7 +97,7 @@ export const makeUpdate =
   (machine: TodoMachine) =>
   (model: Model, message: Message): Return => {
     const run = (declared: MessageOf<TodoMachine['transitions']>): Return => {
-      const [next, emitted] = machine.update(model, declared)
+      const [next, emitted] = Machine.update(machine, model, declared)
       const commands = emitted.flatMap(commandsOf)
       return commands.length === 0 ? { model: next } : { model: next, commands }
     }

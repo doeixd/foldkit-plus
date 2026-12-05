@@ -2,6 +2,7 @@ import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Path, type Expression } from '@doeixd/metakit'
 import * as Conformance from '@doeixd/metakit/conformance'
+import * as Fn from '@doeixd/metakit/fn'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Operation from '@doeixd/metakit/operation'
 import { Int32, add, affine, js, mul, neg } from '../src/integers/index.js'
@@ -43,7 +44,7 @@ describe('the integer language', () => {
   })
 
   it('calls the one function wherever it is wanted, and checks it', () => {
-    expect(affine.run({ x: 5 }, { foreign: js })).toBe(22)
+    expect(Fn.run(affine, { x: 5 }, { foreign: js })).toBe(22)
     expect(Expr.evaluate(affine({ x: $.a }), { a: 5, b: 0 }, { foreign: js })).toBe(22)
     expect(refused(affine({ x: $.a }), { a: MAX, b: 0 })).toBe(true)
   })

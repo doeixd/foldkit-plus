@@ -3,34 +3,24 @@
  * maximum, an "every" or an "any" over the counted rows, each changed by one
  * row delta at a time.
  *
- * The aggregate is a `@doeixd/metakit/aggregates` value supplied by the caller.
- * This module calls its methods without loading that subpath.
+ * The aggregate is a `@doeixd/metakit/aggregates` value supplied by the
+ * caller, run by that subpath's readers (`Rows.evaluate`, the deltas,
+ * `Rows.insertStep`).
  */
 import { Match, Option } from 'effect'
 import { Node } from '@doeixd/metakit'
-import type { Any, Count, Every, Max, Min, Sum } from '@doeixd/metakit/aggregates'
+import * as Rows from '@doeixd/metakit/aggregates'
 import type { Keeper } from './deltas.js'
 
 /**
  * The parts of a `@doeixd/metakit/aggregates` value a list's rows are folded with.
- * Only functions of a row, so an aggregate over fewer fields than the list
+ * Each is a function of a row, so an aggregate over fewer fields than the list
  * selects is accepted, and one reading a field the list does not select is not.
  */
-export type ListAggregate<Row> =
-  | Pick<
-      Sum<Row, number>,
-      '_tag' | 'evaluate' | 'apply' | 'insertDelta' | 'deleteDelta' | 'replaceTotal'
-    >
-  | Pick<Count<Row>, '_tag' | 'evaluate' | 'apply' | 'insertDelta' | 'deleteDelta' | 'replaceTotal'>
-  | Pick<Min<Row>, '_tag' | 'evaluate' | 'insertStep'>
-  | Pick<Max<Row>, '_tag' | 'evaluate' | 'insertStep'>
-  | Pick<Every<Row>, '_tag' | 'evaluate' | 'insertStep'>
-  | Pick<Any<Row>, '_tag' | 'evaluate' | 'insertStep'>
+export type ListAggregate<Row> = Rows.Runnable<Row>
 
 /** What an aggregate gives: a number for `sum` and `count`, an `Option` for `min` and `max`, a boolean for `every` and `any`. */
-export type AggregateValue<Agg> = Agg extends { readonly evaluate: (rows: never) => infer A }
-  ? A
-  : never
+export type AggregateValue<Agg> = Agg extends { readonly identity: infer A } ? A : never
 
 /** Two extremes are the same value; `===` takes `-0` for `0`, which only costs a rescan. */
 const sameNumber = (a: number, b: number): boolean =>
@@ -51,12 +41,9 @@ interface Fold<Row> {
 
 /** `sum` and `count`: each change moves the total by its exact delta. */
 const groupFold = <Row>(
-  aggregate: Pick<
-    Sum<Row, number>,
-    'evaluate' | 'apply' | 'insertDelta' | 'deleteDelta' | 'replaceTotal'
-  >,
+  aggregate: Extract<ListAggregate<Row>, { readonly _tag: 'Sum' | 'Count' }>,
 ): Fold<Row> => {
-  let total = aggregate.evaluate([])
+  let total = aggregate.identity
   let dirty = false
   const change = (next: () => number): void => {
     if (dirty) return
@@ -69,12 +56,12 @@ const groupFold = <Row>(
     }
   }
   return {
-    add: row => change(() => aggregate.apply(total, aggregate.insertDelta(row))),
-    remove: row => change(() => aggregate.apply(total, aggregate.deleteDelta(row))),
-    replace: (before, after) => change(() => aggregate.replaceTotal(total, before, after)),
+    add: row => change(() => Rows.apply(aggregate, total, Rows.insertDelta(aggregate, row))),
+    remove: row => change(() => Rows.apply(aggregate, total, Rows.deleteDelta(aggregate, row))),
+    replace: (before, after) => change(() => Rows.replaceTotal(aggregate, total, before, after)),
     value: rows => {
       if (dirty) {
-        total = aggregate.evaluate(rows())
+        total = Rows.evaluate(aggregate, rows())
         dirty = false
       }
       return total
@@ -88,18 +75,20 @@ const groupFold = <Row>(
  * place is a row out and a row in, except that a changed extreme that still
  * wins (or ties) is the new extreme without a rescan.
  */
-const extremeFold = <Row>(aggregate: Pick<Min<Row>, 'evaluate' | 'insertStep'>): Fold<Row> => {
-  const none = Option.none<number>()
-  let current = aggregate.evaluate([])
+const extremeFold = <Row>(
+  aggregate: Extract<ListAggregate<Row>, { readonly _tag: 'Min' | 'Max' }>,
+): Fold<Row> => {
+  const none = aggregate.identity
+  let current = none
   let dirty = false
-  const valueOf = (row: Row) => aggregate.insertStep(none, row)
+  const valueOf = (row: Row) => Rows.insertStep(aggregate, none, row)
   const heldExtreme = (row: Row): boolean => {
     const value = valueOf(row)
     return Option.isSome(value) && Option.isSome(current) && sameNumber(value.value, current.value)
   }
   return {
     add: row => {
-      if (!dirty) current = aggregate.insertStep(current, row)
+      if (!dirty) current = Rows.insertStep(aggregate, current, row)
     },
     remove: row => {
       if (!dirty && heldExtreme(row)) dirty = true
@@ -107,18 +96,18 @@ const extremeFold = <Row>(aggregate: Pick<Min<Row>, 'evaluate' | 'insertStep'>):
     replace: (before, after) => {
       if (dirty) return
       if (!heldExtreme(before)) {
-        current = aggregate.insertStep(current, after)
+        current = Rows.insertStep(aggregate, current, after)
         return
       }
       const next = valueOf(after)
-      const stepped = aggregate.insertStep(current, after)
+      const stepped = Rows.insertStep(aggregate, current, after)
       if (Option.isSome(next) && Option.isSome(stepped) && sameNumber(stepped.value, next.value))
         current = stepped
       else dirty = true
     },
     value: rows => {
       if (dirty) {
-        current = aggregate.evaluate(rows())
+        current = Rows.evaluate(aggregate, rows())
         dirty = false
       }
       return current
@@ -132,11 +121,11 @@ const extremeFold = <Row>(aggregate: Pick<Min<Row>, 'evaluate' | 'insertStep'>):
  * the empty value: `every` from `true`, `any` from `false`.
  */
 const predicateFold = <Row>(
-  aggregate: Pick<Every<Row>, 'evaluate' | 'insertStep'>,
+  aggregate: Extract<ListAggregate<Row>, { readonly _tag: 'Every' | 'Any' }>,
   answer: (holding: number, rows: number) => boolean,
 ): Fold<Row> => {
-  const empty = aggregate.evaluate([])
-  const holds = (row: Row): number => (aggregate.insertStep(empty, row) ? 1 : 0)
+  const empty = aggregate.identity
+  const holds = (row: Row): number => (Rows.insertStep(aggregate, empty, row) ? 1 : 0)
   let holding = 0
   let rows = 0
   return {

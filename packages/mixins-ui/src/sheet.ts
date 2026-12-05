@@ -341,10 +341,10 @@ export const update = (model: Model, message: Message): Return =>
         ),
       ),
     Grabbed: ({ size }) => ({
-      model: machine.update(model, { _tag: 'Grabbed', input: { size } })[0],
+      model: Machine.update(machine, model, { _tag: 'Grabbed', input: { size } })[0],
     }),
     Dragged: ({ delta }) => ({
-      model: machine.update(model, { _tag: 'Dragged', input: { delta } })[0],
+      model: Machine.update(machine, model, { _tag: 'Dragged', input: { delta } })[0],
     }),
     Released: ({ delta, velocity, completed }) =>
       Option.match(model.drag, {
@@ -354,7 +354,7 @@ export const update = (model: Model, message: Message): Return =>
           if (!completed) return { model: resting }
           if (Math.abs(delta) < PRESS_SLOP && Math.abs(velocity) <= model.flickSpeed) {
             return {
-              model: machine.update(model, {
+              model: Machine.update(machine, model, {
                 _tag: 'Released',
                 input: { delta, velocity, completed },
               })[0],
@@ -363,7 +363,7 @@ export const update = (model: Model, message: Message): Return =>
           return Option.match(settle({ ...model, size, delta, velocity }), {
             onNone: () => close(resting),
             onSome: () => ({
-              model: machine.update(model, {
+              model: Machine.update(machine, model, {
                 _tag: 'Released',
                 input: { delta, velocity, completed },
               })[0],
@@ -372,7 +372,7 @@ export const update = (model: Model, message: Message): Return =>
         },
       }),
     SnappedTo: ({ at }) => ({
-      model: machine.update(model, { _tag: 'SnappedTo', input: { at } })[0],
+      model: Machine.update(machine, model, { _tag: 'SnappedTo', input: { at } })[0],
     }),
   })
 

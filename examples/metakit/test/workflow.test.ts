@@ -4,6 +4,7 @@ import { Eq, Expr, Path, Verdict } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Inspect from '@doeixd/metakit/inspect'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
 import { DocumentMachine, DocumentPolicy, DocumentRow } from '../src/workflow/index.js'
 
@@ -28,16 +29,22 @@ describe('Example 4: Multi-Tenant Document Workflow & Agent Affordances', () => 
     const submitIntent = Machine.intent(DocumentMachine.transitions.SubmitForReview)
     expect(Verdict.isTrue(submitIntent.can({ state: sampleDoc }))).toBe(true)
 
-    const [inReview] = DocumentMachine.update(sampleDoc, submitIntent.message({}))
+    const [inReview] = Machine.update(DocumentMachine, sampleDoc, submitIntent.message({}))
     expect(inReview.status).toBe('in_review')
 
-    const [approved] = DocumentMachine.update(inReview, { _tag: 'ReviewApproved', input: {} })
+    const [approved] = Machine.update(DocumentMachine, inReview, {
+      _tag: 'ReviewApproved',
+      input: {},
+    })
     expect(approved.review.approvals).toBe(1)
 
-    const [published] = DocumentMachine.update(approved, { _tag: 'Publish', input: {} })
+    const [published] = Machine.update(DocumentMachine, approved, { _tag: 'Publish', input: {} })
     expect(published.status).toBe('approved')
 
-    const [exported] = DocumentMachine.update(published, { _tag: 'BillingExported', input: {} })
+    const [exported] = Machine.update(DocumentMachine, published, {
+      _tag: 'BillingExported',
+      input: {},
+    })
     expect(exported.billing.exportCount).toBe(1)
   })
 
@@ -58,7 +65,7 @@ describe('Example 4: Multi-Tenant Document Workflow & Agent Affordances', () => 
     // Partial evaluation with only principal: viewer cannot approve any document
     expect(
       Verdict.isFalse(
-        DocumentPolicy.can(canApprove, {
+        Policy.can(DocumentPolicy, canApprove, {
           principal: { userId: 'u2', tenantId: 't1', role: 'viewer' },
         }),
       ),

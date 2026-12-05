@@ -67,11 +67,11 @@ export interface Caller {
 export const update = (model: Model, message: Message): Model => {
   const [account] = Message.match(message, {
     Withdraw: ({ amount }) =>
-      AccountMachine.update(model.account, { _tag: 'Withdraw', input: { amount } }),
+      Machine.update(AccountMachine, model.account, { _tag: 'Withdraw', input: { amount } }),
     Paid: ({ amount }) =>
-      AccountMachine.update(model.account, { _tag: 'Withdraw', input: { amount } }),
-    Freeze: () => AccountMachine.update(model.account, { _tag: 'Freeze', input: {} }),
-    Audit: () => AccountMachine.update(model.account, { _tag: 'Audit', input: {} }),
+      Machine.update(AccountMachine, model.account, { _tag: 'Withdraw', input: { amount } }),
+    Freeze: () => Machine.update(AccountMachine, model.account, { _tag: 'Freeze', input: {} }),
+    Audit: () => Machine.update(AccountMachine, model.account, { _tag: 'Audit', input: {} }),
   })
   return account === model.account ? model : { account }
 }

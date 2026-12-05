@@ -29,16 +29,16 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     .ensures(({ params, result }) => Expr.all(Num.lte(result, params.price), Num.gte(result, 0)))
 
   it('evaluates directly via run(), validates contracts via runChecked(), and composes symbolically', () => {
-    expect(applyDiscount.run({ price: Money.minor(Usd, 2500), pct: 10 })).toBe(2250)
-    expect(applyDiscount.runChecked({ price: 2500, pct: 10 })).toEqual(Result.succeed(2250))
+    expect(Fn.run(applyDiscount, { price: Money.minor(Usd, 2500), pct: 10 })).toBe(2250)
+    expect(Fn.runChecked(applyDiscount, { price: 2500, pct: 10 })).toEqual(Result.succeed(2250))
 
     // Schema failure -> phase: 'params'
-    const badParam = applyDiscount.runChecked({ price: 2500, pct: 150 })
+    const badParam = Fn.runChecked(applyDiscount, { price: 2500, pct: 150 })
     expect(Result.isFailure(badParam)).toBe(true)
     if (Result.isFailure(badParam)) expect(badParam.failure.phase).toBe('params')
 
     // Precondition failure (`price === 0` violates `where: price > 0`) -> phase: 'where'
-    const badPre = applyDiscount.runChecked({ price: 0, pct: 10 })
+    const badPre = Fn.runChecked(applyDiscount, { price: 0, pct: 10 })
     expect(Result.isFailure(badPre)).toBe(true)
     if (Result.isFailure(badPre)) expect(badPre.failure.phase).toBe('where')
 

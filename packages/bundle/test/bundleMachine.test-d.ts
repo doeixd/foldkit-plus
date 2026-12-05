@@ -118,11 +118,13 @@ const ParentMachine = Machine.compose({
   children: { Counter: placed.machine },
 })
 expectTypeOf<keyof typeof ParentMachine.transitions>().toEqualTypeOf<'CounterIncremented'>()
-ParentMachine.update(
+Machine.update(
+  ParentMachine,
   { title: '', counter: { count: 0 } },
   { _tag: 'CounterIncremented', input: { _tag: 'Incremented', by: 1 } },
 )
-ParentMachine.update(
+Machine.update(
+  ParentMachine,
   { title: '', counter: { count: 0 } },
   // @ts-expect-error: composed machine only accepts CounterIncremented
   { _tag: 'Missing', input: {} },

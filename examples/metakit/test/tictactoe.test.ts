@@ -55,7 +55,7 @@ const drawn: State = { board: full, turn: O, winner: 'none', phase: phase.Drawn.
 /** Replay a sequence of moves from `initial`, asserting every step succeeds and satisfies `TicTacToe`. */
 const playMoves = (initial: State, cells: ReadonlyArray<CellIndexValue>): State =>
   cells.reduce((current, cell) => {
-    const res = TicTacToeMachine.dispatch(current, { _tag: 'Play', input: { cell } })
+    const res = Machine.dispatch(TicTacToeMachine, current, { _tag: 'Play', input: { cell } })
     expect(Result.isSuccess(res)).toBe(true)
     const next = Result.getOrThrow(res).state
     expect(Result.isSuccess(Schema.decodeUnknownResult(TicTacToe)(next))).toBe(true)
@@ -118,26 +118,37 @@ describe('tictactoe: Play and Reset', () => {
 
   it('refuses a move on an occupied cell', () => {
     const afterFirst = playMoves(start, [4])
-    const res = TicTacToeMachine.dispatch(afterFirst, { _tag: 'Play', input: { cell: 4 } })
+    const res = Machine.dispatch(TicTacToeMachine, afterFirst, {
+      _tag: 'Play',
+      input: { cell: 4 },
+    })
     expect(Result.isFailure(res)).toBe(true)
-    expect(TicTacToeMachine.update(afterFirst, { _tag: 'Play', input: { cell: 4 } })[0]).toBe(
-      afterFirst,
-    )
+    expect(
+      Machine.update(TicTacToeMachine, afterFirst, { _tag: 'Play', input: { cell: 4 } })[0],
+    ).toBe(afterFirst)
   })
 
   it('refuses a move after the game is won or drawn', () => {
     const afterWin = playMoves(start, [0, 3, 1, 4, 2])
-    const resAfterWin = TicTacToeMachine.dispatch(afterWin, { _tag: 'Play', input: { cell: 5 } })
+    const resAfterWin = Machine.dispatch(TicTacToeMachine, afterWin, {
+      _tag: 'Play',
+      input: { cell: 5 },
+    })
     expect(Result.isFailure(resAfterWin)).toBe(true)
 
     const afterDraw = playMoves(start, [0, 1, 2, 4, 3, 5, 7, 6, 8])
-    const resAfterDraw = TicTacToeMachine.dispatch(afterDraw, { _tag: 'Play', input: { cell: 0 } })
+    const resAfterDraw = Machine.dispatch(TicTacToeMachine, afterDraw, {
+      _tag: 'Play',
+      input: { cell: 0 },
+    })
     expect(Result.isFailure(resAfterDraw)).toBe(true)
   })
 
   it('Reset starts a new game from any phase', () => {
     for (const given of [start, won, drawn]) {
-      expect(TicTacToeMachine.update(given, { _tag: 'Reset', input: {} })[0]).toEqual(start)
+      expect(Machine.update(TicTacToeMachine, given, { _tag: 'Reset', input: {} })[0]).toEqual(
+        start,
+      )
     }
   })
 })
@@ -245,7 +256,7 @@ describe('tictactoe: Sql.toUpdate on node:sqlite', () => {
         .all()
       expect(rows.length).toBe(initialRows.length)
       rows.forEach((row, index) => {
-        const expected = TicTacToeMachine.update(initialRows[index]!, {
+        const expected = Machine.update(TicTacToeMachine, initialRows[index]!, {
           _tag: 'Reset',
           input: {},
         })[0]

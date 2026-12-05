@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { Result } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Transition } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
 import * as AggregatesSql from '@doeixd/metakit/aggregates/sql'
 import { Money } from '@doeixd/metakit/domain'
 import * as Machine from '@doeixd/metakit/machine'
@@ -79,14 +80,14 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
       checkout: { step: 'idle', shippingSelected: false, paymentAuthorized: false },
     }
 
-    const [s1] = full.update(state, { _tag: 'CheckoutStartShipping', input: {} })
+    const [s1] = Machine.update(full, state, { _tag: 'CheckoutStartShipping', input: {} })
     expect(s1.checkout.step).toBe('shipping')
 
-    const [s2] = full.update(s1, { _tag: 'CheckoutSelectShipping', input: {} })
+    const [s2] = Machine.update(full, s1, { _tag: 'CheckoutSelectShipping', input: {} })
     expect(s2.checkout.step).toBe('payment')
     expect(s2.checkout.shippingSelected).toBe(true)
 
-    const [s3, emitted] = full.update(s2, {
+    const [s3, emitted] = Machine.update(full, s2, {
       _tag: 'CheckoutAuthorizeAndConfirm',
       input: { authCodeLength: 6 },
     })
@@ -102,13 +103,13 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     let total = CartSubtotal.identity
     let count = CartItemCount.identity
 
-    total = CartSubtotal.apply(total, CartSubtotal.insertDelta(itemA))
-    count = CartItemCount.apply(count, CartItemCount.insertDelta(itemA))
-    total = CartSubtotal.apply(total, CartSubtotal.insertDelta(itemB))
-    count = CartItemCount.apply(count, CartItemCount.insertDelta(itemB))
-    total = CartSubtotal.apply(total, CartSubtotal.updateDelta(itemA, itemA2))
+    total = Rows.apply(CartSubtotal, total, Rows.insertDelta(CartSubtotal, itemA))
+    count = Rows.apply(CartItemCount, count, Rows.insertDelta(CartItemCount, itemA))
+    total = Rows.apply(CartSubtotal, total, Rows.insertDelta(CartSubtotal, itemB))
+    count = Rows.apply(CartItemCount, count, Rows.insertDelta(CartItemCount, itemB))
+    total = Rows.apply(CartSubtotal, total, Rows.updateDelta(CartSubtotal, itemA, itemA2))
 
-    expect(total).toBe(CartSubtotal.evaluate([itemA2, itemB]))
+    expect(total).toBe(Rows.evaluate(CartSubtotal, [itemA2, itemB]))
     expect(total).toBe(8500)
     expect(count).toBe(2)
 

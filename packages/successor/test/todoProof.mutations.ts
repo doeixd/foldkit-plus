@@ -7,7 +7,7 @@ export default [
     edits: [
       {
         file: 'fixtures/todos.ts',
-        find: 'incomplete.replaceTotal(parent.remaining, before, after)',
+        find: 'Rows.replaceTotal(incomplete, parent.remaining, before, after)',
         replace: 'parent.remaining',
       },
     ],

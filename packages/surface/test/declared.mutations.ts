@@ -28,8 +28,8 @@ export default [
   ),
   edit(
     'emitted commands are dropped',
-    '    const [next, emitted] = machine.update(model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: next }',
-    '    const [next, emitted] = machine.update(model, machineMessage, readerOptions)\n    if (true) return { model: next }',
+    '    const [next, emitted] = updateMachine(machine, model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: next }',
+    '    const [next, emitted] = updateMachine(machine, model, machineMessage, readerOptions)\n    if (true) return { model: next }',
   ),
   edit(
     'a record with no handler is not reported',

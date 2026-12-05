@@ -47,7 +47,10 @@ const Events = {
 export const model = Path.forSchema(Model)
 export const incomplete = Rows.count(Row, row => Bool.not(row.done))
 export const freshCount = (state: Model): number =>
-  incomplete.evaluate(Object.values(state.rows).map(row => row.model))
+  Rows.evaluate(
+    incomplete,
+    Object.values(state.rows).map(row => row.model),
+  )
 export const invariant = (state: Model): boolean => state.remaining === freshCount(state)
 
 export const initial = (owner: string): Model => ({
@@ -222,7 +225,7 @@ export const plan = define({
       return Path.set(
         model.remaining,
         next,
-        incomplete.replaceTotal(parent.remaining, before, after),
+        Rows.replaceTotal(incomplete, parent.remaining, before, after),
       )
     },
     TodoRemoved: (parent, { target }) => remove(parent, target),

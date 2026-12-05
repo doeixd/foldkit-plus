@@ -103,18 +103,25 @@ export const runDemo = async () => {
     promoEnabled: false,
   }
 
-  const [afterWithdraw, emitted] = AccountMachine.update(initial, {
+  const [afterWithdraw, emitted] = Machine.update(AccountMachine, initial, {
     _tag: 'Withdraw',
     input: { amount: Money.minor(Usd, 15_000) },
   })
   const openAffordances = Machine.affordances(AccountMachine, afterWithdraw)
-  const [afterFreeze] = AccountMachine.update(afterWithdraw, { _tag: 'Freeze', input: {} })
+  const [afterFreeze] = Machine.update(AccountMachine, afterWithdraw, {
+    _tag: 'Freeze',
+    input: {},
+  })
   const frozenAffordances = Machine.affordances(AccountMachine, afterFreeze)
 
   // O(1) incremental sum over a ledger
   const ledgerSum = Rows.sum(Schema.Struct({ delta: Schema.Int }), $ => $.delta)
-  const initialSum = ledgerSum.evaluate([{ delta: 50_000 }])
-  const totalBalance = initialSum + ledgerSum.insertDelta({ delta: -15_000 })
+  const initialSum = Rows.evaluate(ledgerSum, [{ delta: 50_000 }])
+  const totalBalance = Rows.apply(
+    ledgerSum,
+    initialSum,
+    Rows.insertDelta(ledgerSum, { delta: -15_000 }),
+  )
 
   // 2. Static dependency graph, SSR pruning, and dependent-query readiness
   const $ = Path.from(Account)

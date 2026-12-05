@@ -8,7 +8,8 @@ const closed = { saved: 'hello', draft: 'hello', phase: phase.Closed.name }
 const run = (
   state: typeof Dialog.Type,
   ...messages: ReadonlyArray<Machine.MessageOf<typeof DialogMachine.transitions>>
-) => messages.reduce((current, message) => DialogMachine.update(current, message)[0], state)
+) =>
+  messages.reduce((current, message) => Machine.update(DialogMachine, current, message)[0], state)
 
 describe('the dialog of plan §5.2 on a literal phase field', () => {
   it('closes at once when nothing changed, and asks first when the draft did', () => {
@@ -32,7 +33,7 @@ describe('the dialog of plan §5.2 on a literal phase field', () => {
   })
 
   it('refuses a message its phase does not take', () => {
-    const refused = DialogMachine.dispatch(closed, { _tag: 'Discard', input: {} })
+    const refused = Machine.dispatch(DialogMachine, closed, { _tag: 'Discard', input: {} })
     expect(Result.isFailure(refused) && refused.failure.why._tag).toBe('Guard')
   })
 

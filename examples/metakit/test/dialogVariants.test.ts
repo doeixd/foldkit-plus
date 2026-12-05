@@ -13,7 +13,7 @@ type Message = Machine.MessageOf<typeof DialogMachine.transitions>
 
 const closed: State = { saved: 'hello', phase: Phase.cases.Closed.make({}) }
 const run = (state: State, ...messages: ReadonlyArray<Message>) =>
-  messages.reduce((current, message) => DialogMachine.update(current, message)[0], state)
+  messages.reduce((current, message) => Machine.update(DialogMachine, current, message)[0], state)
 const open: Message = { _tag: 'Open', input: {} }
 const edit = (value: string): Message => ({ _tag: 'Edit', input: { value } })
 const requestClose: Message = { _tag: 'RequestClose', input: {} }
@@ -42,7 +42,7 @@ describe('the dialog of plan §5.2 with phases that carry their fields', () => {
   })
 
   it('refuses a message its phase does not take', () => {
-    const refused = DialogMachine.dispatch(closed, { _tag: 'Discard', input: {} })
+    const refused = Machine.dispatch(DialogMachine, closed, { _tag: 'Discard', input: {} })
     expect(Result.isFailure(refused) && refused.failure.why._tag).toBe('Guard')
   })
 

@@ -8,6 +8,7 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Rec } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
+import * as Machine from '@doeixd/metakit/machine'
 import {
   cursorAtOrigin,
   GridMachine,
@@ -35,7 +36,7 @@ const samplePiece = { id: 'bishop', pos: { row: 3, col: 4 }, active: false }
 
 describe('grid example — MoveCursor, SelectPiece, GridMachine', () => {
   it('moves the cursor within bounds and refuses out-of-bounds moves', () => {
-    const step1 = GridMachine.dispatch(initialGridState, {
+    const step1 = Machine.dispatch(GridMachine, initialGridState, {
       _tag: 'MoveCursor',
       input: { dRow: 1, dCol: 1 },
     })
@@ -43,14 +44,14 @@ describe('grid example — MoveCursor, SelectPiece, GridMachine', () => {
     const state1 = Result.getOrThrow(step1).state
     expect(state1.cursor).toEqual({ row: 1, col: 1 })
 
-    const step2 = GridMachine.dispatch(state1, {
+    const step2 = Machine.dispatch(GridMachine, state1, {
       _tag: 'MoveCursor',
       input: { dRow: 0, dCol: 1 },
     })
     expect(Result.isSuccess(step2)).toBe(true)
     expect(Result.getOrThrow(step2).state.cursor).toEqual({ row: 1, col: 2 })
 
-    const blocked = GridMachine.dispatch(initialGridState, {
+    const blocked = Machine.dispatch(GridMachine, initialGridState, {
       _tag: 'MoveCursor',
       input: { dRow: -1, dCol: 0 },
     })
@@ -58,7 +59,7 @@ describe('grid example — MoveCursor, SelectPiece, GridMachine', () => {
   })
 
   it('activates the piece under the cursor and refuses when no piece is there', () => {
-    const selectedOrigin = GridMachine.dispatch(initialGridState, {
+    const selectedOrigin = Machine.dispatch(GridMachine, initialGridState, {
       _tag: 'SelectPiece',
       input: {},
     })
@@ -70,22 +71,25 @@ describe('grid example — MoveCursor, SelectPiece, GridMachine', () => {
     ])
 
     const movedEmpty = Result.getOrThrow(
-      GridMachine.dispatch(afterSelect, {
+      Machine.dispatch(GridMachine, afterSelect, {
         _tag: 'MoveCursor',
         input: { dRow: 1, dCol: 1 },
       }),
     ).state
-    const selectEmpty = GridMachine.dispatch(movedEmpty, { _tag: 'SelectPiece', input: {} })
+    const selectEmpty = Machine.dispatch(GridMachine, movedEmpty, {
+      _tag: 'SelectPiece',
+      input: {},
+    })
     expect(Result.isFailure(selectEmpty)).toBe(true)
 
     const movedToKnight = Result.getOrThrow(
-      GridMachine.dispatch(movedEmpty, {
+      Machine.dispatch(GridMachine, movedEmpty, {
         _tag: 'MoveCursor',
         input: { dRow: 0, dCol: 1 },
       }),
     ).state
     const selectedKnight = Result.getOrThrow(
-      GridMachine.dispatch(movedToKnight, { _tag: 'SelectPiece', input: {} }),
+      Machine.dispatch(GridMachine, movedToKnight, { _tag: 'SelectPiece', input: {} }),
     ).state
     expect(selectedKnight.pieces).toEqual([
       { id: 'rook', pos: { row: 0, col: 0 }, active: false },

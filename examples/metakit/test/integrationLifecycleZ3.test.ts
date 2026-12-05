@@ -41,7 +41,9 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
     const withoutChild = { name: 'p', child: null }
     // Dispatching ChildInc when child is null MUST be refused
     expect(
-      Result.isFailure(ParentMachine.dispatch(withoutChild, { _tag: 'ChildInc', input: {} })),
+      Result.isFailure(
+        Machine.dispatch(ParentMachine, withoutChild, { _tag: 'ChildInc', input: {} }),
+      ),
     ).toBe(true)
     // Machine.affordances should NOT list ChildInc as available when child is null
     const affNull = Machine.affordances(ParentMachine, withoutChild)
@@ -49,9 +51,12 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
     expect(affNull.disabled).toContain('ChildInc')
 
     // After attaching child, ChildInc becomes available and increments count
-    const [withChild] = ParentMachine.update(withoutChild, { _tag: 'AttachChild', input: {} })
+    const [withChild] = Machine.update(ParentMachine, withoutChild, {
+      _tag: 'AttachChild',
+      input: {},
+    })
     expect(withChild.child).toEqual({ count: 0 })
-    const [incremented] = ParentMachine.update(withChild, { _tag: 'ChildInc', input: {} })
+    const [incremented] = Machine.update(ParentMachine, withChild, { _tag: 'ChildInc', input: {} })
     expect(incremented.child).toEqual({ count: 1 })
 
     const analysis = Graph.analyze(ParentMachine, {

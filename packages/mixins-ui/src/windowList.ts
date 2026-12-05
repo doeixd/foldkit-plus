@@ -252,7 +252,8 @@ export const machine = /* @__PURE__ */ Machine.make({
 
 /** The list after `message`; the same Model when nothing changes. */
 export const update = (model: Model, message: Message): Update.Return<Model, Message> => {
-  const [next, emitted] = machine.update(
+  const [next, emitted] = Machine.update(
+    machine,
     model,
     Message.match<Machine.MessageOf<typeof machine.transitions>>(message, {
       Placed: ({ top, height }) => ({ _tag: 'Placed', input: { top, height } }),

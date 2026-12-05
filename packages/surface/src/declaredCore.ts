@@ -8,7 +8,12 @@ import { Option, Predicate, Result, type Schema } from 'effect'
 import type { MessageUnion } from 'foldkit/message'
 import type * as Update from 'foldkit/update'
 import { Transition, type Expr } from '@doeixd/metakit'
-import type { EmitOf, Machine, MessageOf } from '@doeixd/metakit/machine'
+import {
+  update as updateMachine,
+  type EmitOf,
+  type Machine,
+  type MessageOf,
+} from '@doeixd/metakit/machine'
 import type { AppScope } from './index.js'
 import { messageTag, tagOf, type OnlyMessages } from './messageTags.js'
 import { Writes, type WritesOptions } from './writes.js'
@@ -120,7 +125,7 @@ export interface MessageEdge<Tag extends string = string> {
 export interface Declared<Root, Message, Tag extends string, Resources = never, Step = never> {
   /**
    * Derived Foldkit `update`, already wrapped in `writes.track`: runs
-   * `machine.update` for declared tags (with the values `supply` makes, for a
+   * `Machine.update(machine, …)` for declared tags (with the values `supply` makes, for a
    * transition that declares some), maps emitted records through `commands`
    * in emission order, and delegates undeclared tags to `fallback`. Returns
    * `{ model }` with identical reference on no-ops.
@@ -357,7 +362,7 @@ export const of = <
       onSome: values => ({ _tag: tag, input: message, supplied: values }),
     })
     if (!isMachineMessage(machineMessage)) return { model }
-    const [next, emitted] = machine.update(model, machineMessage, readerOptions)
+    const [next, emitted] = updateMachine(machine, model, machineMessage, readerOptions)
     if (emitted.length === 0) return { model: next }
     const commands: Array<CommandOf<Root, Message, Resources>> = []
     for (const emittedRecord of emitted) {

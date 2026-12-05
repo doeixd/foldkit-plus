@@ -163,7 +163,7 @@ describe('Bug-Hunting Sweep 6: Option/nested-union Prove, Aggregates PG+SQLite, 
       }
 
       for (const [name, agg] of aggs) {
-        const rawMem = agg.evaluate(rows)
+        const rawMem = Aggregates.evaluate(agg, rows)
         const memVal = Option.isOption(rawMem) ? Option.getOrNull(rawMem) : rawMem
 
         const pgFrag = Result.getOrThrow(AggregatesSql.toSql(agg, pgOpts)).value

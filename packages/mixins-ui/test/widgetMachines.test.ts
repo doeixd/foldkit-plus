@@ -40,20 +40,20 @@ describe('Sheet.machine and WindowList.machine (Bout 3.3)', () => {
       note: '',
     }
 
-    const [m1] = PageMachine.update(start, {
+    const [m1] = Machine.update(PageMachine, start, {
       _tag: 'FiltersSnappedTo',
       input: { at: 1 },
     })
     expect(m1.filters.at).toBe(1)
 
     // Snapping to the same point keeps identity.
-    const [m1Noop] = PageMachine.update(m1, {
+    const [m1Noop] = Machine.update(PageMachine, m1, {
       _tag: 'FiltersSnappedTo',
       input: { at: 1 },
     })
     expect(m1Noop).toBe(m1)
 
-    const [m2] = PageMachine.update(m1, {
+    const [m2] = Machine.update(PageMachine, m1, {
       _tag: 'ResultsPlaced',
       input: { top: 120, height: 800 },
     })
@@ -61,19 +61,19 @@ describe('Sheet.machine and WindowList.machine (Bout 3.3)', () => {
     expect(m2.results.placed).toBe(true)
 
     // Same Placed again keeps identity.
-    const [m2Noop] = PageMachine.update(m2, {
+    const [m2Noop] = Machine.update(PageMachine, m2, {
       _tag: 'ResultsPlaced',
       input: { top: 120, height: 800 },
     })
     expect(m2Noop).toBe(m2)
 
-    const [m3] = PageMachine.update(m2, {
+    const [m3] = Machine.update(PageMachine, m2, {
       _tag: 'ResultsFocused',
       input: { key: Option.some('row-1') },
     })
     expect(m3.results.held).toEqual(Option.some('row-1'))
 
-    const [m4, emitted] = PageMachine.update(m3, {
+    const [m4, emitted] = Machine.update(PageMachine, m3, {
       _tag: 'ResultsFound',
       input: { index: 5 },
     })
