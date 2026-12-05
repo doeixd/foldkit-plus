@@ -2,9 +2,9 @@
  * W4 step C3 (K17): a call to a derived operation holds that operation's
  * definition hash, so a changed body changes the hash of every caller.
  */
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Opt, Num, Ord, type Expression } from '../src/index.js'
+import { Expr, Opt, Num, Ord } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { wrap } from '../src/build.js'
 import * as Fn from '../src/fn.js'

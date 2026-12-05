@@ -2,7 +2,7 @@
  * W4 step C2 (decision rows 8 and 97 of the MetaKit plan): a Schema's
  * interface, and the fingerprints that now cover what a definition reads (K16).
  */
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Opt, Path } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
