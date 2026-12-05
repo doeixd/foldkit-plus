@@ -21,7 +21,7 @@
     "foldkit-richtext-code-shiki": "workspace:*",
     "foldkit-richtext-dom": "workspace:*",
     "foldkit-richtext-markdown": "workspace:*",
-    "shiki": "4.6.0"
+    "shiki": "4.5.0"
   },
   "devDependencies": {
     "@effect/platform-browser": "4.1.4",
