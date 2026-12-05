@@ -233,7 +233,7 @@ export const roles = {
   'ops/lawsSchema.ts': 'reader',
   'ops/mulScaled.ts': 'value',
   'ops/nonFinite.ts': 'value',
-  'ops/null.ts': 'value',
+  'ops/optOps.ts': 'value',
   'ops/num.ts': 'value',
   'ops/opt.ts': 'value',
   'ops/ord.ts': 'value',

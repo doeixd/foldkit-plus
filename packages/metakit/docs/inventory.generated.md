@@ -37,7 +37,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/lowered` | boundary | what a lowered step calls on a page |
 | `@doeixd/metakit/machine` | domain contract | machine |
 | `@doeixd/metakit/node` | formation rule | the node kinds and their keys |
-| `@doeixd/metakit/null` | formation rule | apply: null tests and defaults |
 | `@doeixd/metakit/num` | formation rule | apply: number operators |
 | `@doeixd/metakit/operation` | derived abstraction | custom and derived operations on the kernel descriptor |
 | `@doeixd/metakit/operation/sql` | boundary | a reader: SQL for custom operations |
@@ -936,13 +935,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `unportable` | const |
 | `unsupported` | const |
 | `wellFormed` | const |
-
-## `@doeixd/metakit/null`
-
-| Export | Kind |
-| --- | --- |
-| `coalesceOp` | const |
-| `isNullOp` | const |
 
 ## `@doeixd/metakit/num`
 

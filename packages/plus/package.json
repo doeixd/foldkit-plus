@@ -528,11 +528,6 @@
       "types": "./dist/metakit/eq.d.mts",
       "import": "./dist/metakit/eq.mjs"
     },
-    "./metakit/null": {
-      "foldkit-plus:source": "./src/metakit/null.ts",
-      "types": "./dist/metakit/null.d.mts",
-      "import": "./dist/metakit/null.mjs"
-    },
     "./metakit/opt": {
       "foldkit-plus:source": "./src/metakit/opt.ts",
       "types": "./dist/metakit/opt.d.mts",

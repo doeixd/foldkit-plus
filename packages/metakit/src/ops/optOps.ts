@@ -1,6 +1,6 @@
 /**
- * The two nullability operators, `null.isNull` and `null.coalesce`. A term is
- * written over them with `Opt` (`ops/opt.ts`).
+ * The two operators of `Opt` (`ops/opt.ts`), `null.isNull` and `null.coalesce`, kept apart from
+ * its builders so that a reader of terms imports the descriptors alone.
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'

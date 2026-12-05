@@ -27,7 +27,7 @@ import * as Node from './node.js'
 import { toNode } from './ops/core.js'
 import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { cannotRefuse } from './ops/kind.js'
-import { coalesceOp, isNullOp } from './ops/null.js'
+import { coalesceOp, isNullOp } from './ops/optOps.js'
 
 type GuardPlan = ReturnType<typeof guardPlan>
 

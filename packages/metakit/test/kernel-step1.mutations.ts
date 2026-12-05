@@ -229,7 +229,7 @@ const operations = [
   mutation(
     opsTests,
     'coalesce passes on a refused fallback it does not need',
-    '../src/ops/null.ts',
+    '../src/ops/optOps.ts',
     'evaluate: ([value, fallback]) => (value === null ? fallback : value),',
     'evaluate: ([value, fallback]) =>\n    Node.isRefusal(fallback) ? fallback : value === null ? fallback : value,',
   ),
@@ -452,14 +452,14 @@ const coalesce = [
   mutation(
     kernelOps,
     'a known non-null first argument no longer decides coalesce',
-    '../src/ops/null.ts',
+    '../src/ops/optOps.ts',
     'Option.filter(view.known(args[0]!), first => first !== null)',
     'Option.none()',
   ),
   mutation(
     kernelOps,
     'a known null first argument decides coalesce',
-    '../src/ops/null.ts',
+    '../src/ops/optOps.ts',
     'Option.filter(view.known(args[0]!), first => first !== null)',
     'view.known(args[0]!)',
   ),

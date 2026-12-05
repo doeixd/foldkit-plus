@@ -27,7 +27,7 @@ import type {
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
-import { coalesceOp } from './ops/null.js'
+import { coalesceOp } from './ops/optOps.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
 
 const mergeParamSchemas = (list: ReadonlyArray<ParamSchemas>): Record<string, SchemaOf> => {

@@ -6,7 +6,7 @@ import { Match, Option, Schema, SchemaAST, type SchemaRepresentation } from 'eff
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
 import { wrap } from './ops/core.js'
-import { isNullOp } from './ops/null.js'
+import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import { readerAst } from './pathSchema.js'

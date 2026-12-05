@@ -26,7 +26,7 @@ import {
   type ValueOfInput,
 } from './core.js'
 import { present } from '../schemaAdmits.js'
-import * as Null from './null.js'
+import * as Opt from './optOps.js'
 import * as Num from './num.js'
 
 export const ForRangeTypeId: unique symbol = Symbol.for('metakit/ForRange')
@@ -483,6 +483,6 @@ export const first = <const S extends ForSource, R extends ExprInput<never, unkn
 ): Expr<ForEnv<S> & BodyEnv<R>, ValueOfInput<R> | null> =>
   wrap(
     expand('first', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
-      balanced(Null.coalesceOp, null, nodes),
+      balanced(Opt.coalesceOp, null, nodes),
     ),
   )

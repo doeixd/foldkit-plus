@@ -6,7 +6,7 @@
  */
 import { Option } from 'effect'
 import * as Node from './node.js'
-import { coalesceOp } from './ops/null.js'
+import { coalesceOp } from './ops/optOps.js'
 
 /** One condition guarding an expression, paired with the contract label named in its refusal. */
 export interface GuardCondition {

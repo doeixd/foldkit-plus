@@ -22,7 +22,7 @@ export default [
   ),
   edit(
     'a known null first operand decides null.coalesce',
-    'ops/null',
+    'ops/optOps',
     'Option.filter(view.known(args[0]!), first => first !== null)',
     'view.known(args[0]!)',
   ),

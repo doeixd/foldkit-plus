@@ -349,7 +349,6 @@ const ceilings: Record<string, number> = {
   // null and opt: 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
   // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
   // judge used to look up, and the judge no longer carries it for every operator.
-  './null': 6900,
   './opt': 7100,
   // 13,384 on 2026-12-05, plus 3%: `Ord` reads a Schema's numeric bounds through `readNumericCheck`,
   // so the entry carries `schemaNumericChecks` and `intCheck` and `keyedPin` (W12 items 28 and 42).
@@ -1001,8 +1000,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'ops/foreignCall',
       'ops/format',
       'ops/nonFinite',
-      'ops/null',
       'ops/num',
+      'ops/optOps',
       'path',
       'pathRoot',
       'pathSchema',

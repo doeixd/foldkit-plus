@@ -36,7 +36,6 @@
       "@doeixd/metakit/lowered": ["./src/lowered.ts"],
       "@doeixd/metakit/machine": ["./src/machine.ts"],
       "@doeixd/metakit/node": ["./src/node.ts"],
-      "@doeixd/metakit/null": ["./src/ops/null.ts"],
       "@doeixd/metakit/num": ["./src/ops/num.ts"],
       "@doeixd/metakit/operation": ["./src/operation.ts"],
       "@doeixd/metakit/operation/sql": ["./src/operationSql.ts"],

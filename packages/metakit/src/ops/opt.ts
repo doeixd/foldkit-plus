@@ -1,17 +1,17 @@
 /**
  * Operations over a value that may be absent (`null` in a term, covering
  * `Schema.Option`, `OptionFrom…`, `Schema.NullOr`, `Schema.optionalKey` and
- * `Schema.optional`). Built on `null.isNull`, `null.coalesce`, `bool.not` and
- * `Node.If` with no new core operator.
+ * `Schema.optional`). Built on `null.isNull`, `null.coalesce` (`ops/optOps.ts`), `bool.not`
+ * and `Node.If` with no new core operator.
  */
 import { Function } from 'effect'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import * as Bool from './bool.js'
 import { call, toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
-import { coalesceOp, isNullOp } from './null.js'
+import { coalesceOp, isNullOp } from './optOps.js'
 
-export { coalesceOp, isNullOp } from './null.js'
+export { coalesceOp, isNullOp } from './optOps.js'
 
 const nullLit: Node.Node = Node.Lit({ value: null })
 

@@ -9,7 +9,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 export default [
   edit(
     'coalesce refuses when its unused fallback refuses',
-    'ops/null.ts',
+    'ops/optOps.ts',
     'evaluate: ([value, fallback]) => (value === null ? fallback : value),',
     'evaluate: ([value, fallback]) => (value === null || Node.isRefusal(fallback) ? fallback : value),',
   ),

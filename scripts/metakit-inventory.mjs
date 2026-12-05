@@ -84,7 +84,6 @@ const entryClasses = {
   '@doeixd/metakit/transition': [contract, 'transition'],
   '@doeixd/metakit/bool': [formation, 'apply: boolean operators'],
   '@doeixd/metakit/eq': [formation, 'apply: equality operators'],
-  '@doeixd/metakit/null': [formation, 'apply: null tests and defaults'],
   '@doeixd/metakit/opt': [formation, 'apply: operators over optional values'],
   '@doeixd/metakit/ord': [formation, 'apply: ordering operators'],
   '@doeixd/metakit/num': [formation, 'apply: number operators'],

@@ -242,11 +242,6 @@
       "types": "./dist/ops/eq.d.ts",
       "import": "./dist/ops/eq.js"
     },
-    "./null": {
-      "foldkit-plus:source": "./src/ops/null.ts",
-      "types": "./dist/ops/null.d.ts",
-      "import": "./dist/ops/null.js"
-    },
     "./opt": {
       "foldkit-plus:source": "./src/ops/opt.ts",
       "types": "./dist/ops/opt.d.ts",

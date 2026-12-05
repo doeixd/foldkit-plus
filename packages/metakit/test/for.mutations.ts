@@ -154,8 +154,8 @@ export default [
     edits: [
       {
         file: '../src/ops/for.ts',
-        find: 'balanced(Null.coalesceOp, null, nodes)',
-        replace: 'balanced(Null.coalesceOp, null, [...nodes].reverse())',
+        find: 'balanced(Opt.coalesceOp, null, nodes)',
+        replace: 'balanced(Opt.coalesceOp, null, [...nodes].reverse())',
       },
     ],
     tests,

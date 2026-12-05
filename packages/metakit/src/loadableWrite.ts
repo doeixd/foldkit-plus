@@ -14,9 +14,12 @@ export interface OperatorImport {
 /** The published entry of a core operator's family: `num.add` is in `@doeixd/metakit/num`. */
 export const operatorEntry = (id: string): Option.Option<string> => {
   const family = /^([a-z]+)\.[A-Za-z]+$/.exec(id)?.[1]
-  // The `set` operators' entry is `sets`; a custom operation (`id@version`) has none.
-  return Option.map(Option.fromUndefinedOr(family), name =>
-    name === 'set' ? '@doeixd/metakit/sets' : `@doeixd/metakit/${name}`,
+  // The `set` operators' entry is `sets` and the `null` operators' is `opt`; a custom operation
+  // (`id@version`) has none.
+  const entries: Readonly<Record<string, string>> = { set: 'sets', null: 'opt' }
+  return Option.map(
+    Option.fromUndefinedOr(family),
+    name => `@doeixd/metakit/${Object.hasOwn(entries, name) ? entries[name] : name}`,
   )
 }
 

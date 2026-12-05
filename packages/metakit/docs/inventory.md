@@ -59,9 +59,9 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/lawsSchema.ts` | kernel |
 | `ops/mulScaled.ts` | kernel |
 | `ops/nonFinite.ts` | kernel |
-| `ops/null.ts` | kernel |
 | `ops/num.ts` | kernel |
 | `ops/opt.ts` | kernel |
+| `ops/optOps.ts` | kernel |
 | `ops/ord.ts` | kernel |
 | `ops/partial.ts` | kernel |
 | `ops/partialRows.ts` | kernel |
@@ -126,7 +126,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | Export | Status | Reason |
 | --- | --- | --- |
 | `AbsenceForms` | base | Records which absence representations a Schema AST admits (`null`, `undefined`, `omitted`, `none`). |
-| `AbsenceInfo` | base | Canonical absence classification of a Schema AST from `absenceOf`, including `nullWrite` policy and unwrapped `inner` AST. |
+| `AbsenceInfo` | base | Canonical absence classification of a Schema AST from `absenceOf`, including `nullWrite` policy, the unwrapped `inner` AST and the `present` members of it. |
 | `CheckKind` | base | Kind classification (`int`, `finite`, `noNul`) for Schema checks that narrow a field's type rather than adding a term. |
 | `CheckMeaning` | base | Tagged union (`Kind`, `Term`, `Refused`) returned by `readCheck` for every Effect Schema check representation ID. |
 | `ClaimResult` | base | Gives the outcome of checking a declared claim. |

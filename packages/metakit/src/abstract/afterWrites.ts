@@ -6,7 +6,7 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
-import { isNullOp } from '../ops/null.js'
+import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
 

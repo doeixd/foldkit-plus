@@ -11,7 +11,7 @@ import * as ArrIndex from './arrIndex.js'
 import * as Bool from './bool.js'
 import * as Eq from './eq.js'
 import * as MulScaled from './mulScaled.js'
-import * as Null from './null.js'
+import * as Opt from './optOps.js'
 import * as Num from './num.js'
 import * as Ord from './ord.js'
 import * as Rec from './rec.js'
@@ -29,8 +29,8 @@ export const coreOps: { readonly [Id in Node.CoreOpId]: Node.Op<Id> } = {
   'eq.in': Eq.inOp,
   'eq.equals': Eq.equalsOp,
   'eq.among': Eq.amongOp,
-  'null.isNull': Null.isNullOp,
-  'null.coalesce': Null.coalesceOp,
+  'null.isNull': Opt.isNullOp,
+  'null.coalesce': Opt.coalesceOp,
   'str.lowerAscii': Str.lowerAsciiOp,
   'str.upperAscii': Str.upperAsciiOp,
   'str.trim': Str.trimOp,
