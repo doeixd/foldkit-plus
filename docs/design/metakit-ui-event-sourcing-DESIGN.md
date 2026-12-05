@@ -89,7 +89,7 @@ A change that only adds an optional field needs neither: old events never wrote 
 
 ### Privacy and retention
 
-An event log is meant never to change, and a person may have the right to be forgotten. Three things keep those apart: a secret place is replaced before an entry is written (`Schema.Redacted`); a production page records nothing unless the application turns it on (row 153, proposed); and retention is a declared policy, so "keep the last *n* entries and a checkpoint" is a supported shape and not a violation of the model. Deleting one person's data from a kept log (by encrypting their fields under a key that can be destroyed, as event-sourced systems commonly do) is not designed here.
+An event log is meant never to change, and a person may have the right to be forgotten. Three things keep those apart: a secret place is replaced before an entry is written (`Schema.Redacted`); a production page records nothing unless the application turns it on (row 153, decided); and retention is a declared policy, so "keep the last *n* entries and a checkpoint" is a supported shape and not a violation of the model. Deleting one person's data from a kept log (by encrypting their fields under a key that can be destroyed, as event-sourced systems commonly do) is not designed here.
 
 ### More than one owner
 

@@ -107,7 +107,7 @@ A kept member holds its value and whatever index its rule needs. Each rule takes
 | Group, and a join on a key | Move the row between buckets found by the grouping key | A reverse index from key to bucket | Constant per bucket touched | **Built** in Remote (`maintained/join.ts`) |
 | A custom fold | A delta only if the operation claims the properties one needs (it can be undone, order does not matter), checked as row 46 checks any claim | By the claim | By the claim, or a recompute with the reason | **Built** in Remote (`maintained/classify.ts`, `reduce.ts`) |
 
-Six of the seven rules already run in `packages/remote/src/maintained/`, behind one small interface (a keeper takes a row's change and answers its value). They are written against Remote's store. Item 24 is those rules stated over MetaKit's change of a keyed collection, held to the kernel's fold by row 92. Whether the code moves or is written again is row 154, proposed with this page.
+Six of the seven rules already run in `packages/remote/src/maintained/`, behind one small interface (a keeper takes a row's change and answers its value). They are written against Remote's store. Item 24 is those rules stated over MetaKit's change of a keyed collection, held to the kernel's fold by row 92. Whether the code moves or is written again was row 154, decided 2026-12-05: the rules move.
 
 A kept filter, sort or group gives a keyed collection, so a list in a view over it is driven by the same per-key changes as a list over stored rows, and a fold over it chains.
 

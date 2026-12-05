@@ -173,7 +173,7 @@ An entry whose hash is not in the code replaying it is refused by name. W12 item
 
 A retention policy is data: how many entries (the last *n*, or all), how often a checkpoint is written, and whether refused entries are kept. In memory a checkpoint costs almost nothing to take, since versions share structure, and costs what it pins to hold. On disk it is the encoded state.
 
-The defaults proposed: in development, the last 1,000 entries with a checkpoint every 100, in memory. In production, nothing unless the application asks (row 153, proposed with this page: what a production page records is a decision about its users' data, and is the maintainer's).
+The defaults proposed: in development, the last 1,000 entries with a checkpoint every 100, in memory. In production, nothing unless the application asks (row 153, decided 2026-12-05 by the maintainer, as it is a decision about users' data).
 
 ### Redaction
 

@@ -1,6 +1,6 @@
 # Identity: one way to name a row, and what it must never be confused with
 
-**Status:** a design note, written 2026-12-05 in answer to `#747` ("lawful structured entity IDs, semantic key regions, hashing and cross-layer cache identity"). It judges that proposal against [the plan](./metakit-PLAN.md) and says what the plan takes from it. Row 155 records the decision; W12 items 55 to 58 hold the work; row 156 is proposed for the maintainer. Nothing here is built. The probe behind each "probed" is `packages/metakit/.r747/probe.ts` (untracked), run against Effect 4.2.0 at `e30d49774`.
+**Status:** a design note, written 2026-12-05 in answer to `#747` ("lawful structured entity IDs, semantic key regions, hashing and cross-layer cache identity"). It judges that proposal against [the plan](./metakit-PLAN.md) and says what the plan takes from it. Row 155 records the decision; W12 items 55 to 58 hold the work; row 156 is decided (2026-12-05). Nothing here is built. The probe behind each "probed" is `packages/metakit/.r747/probe.ts` (untracked), run against Effect 4.2.0 at `e30d49774`.
 
 ## The problem
 
@@ -90,7 +90,7 @@ Twelve laws, each a sentence a generated test can fail. "Drawn" means drawn by W
 - **A region algebra** (§4). A region is a test. *Reopened by:* a measured decision the expression readers answer `Unknown` and a purpose-built comparison would decide.
 - **An index ordered by key inside the keyed table** (§3). The table orders by placement, which is data. A total per warehouse is a kept grouped value (W12 item 24), which moves by one row per write and needs no seek. *Reopened by:* a consumer that reads a range of keys in key order and a measurement that the kept value does not serve it.
 - **Fingerprints of state** (§7). `Keyed`'s `Equal` and `Hash` already read logical contents, and a revision per root is the cheap answer to "did it change". *Reopened by:* a sync protocol that must find which rows differ between two replicas without sending them, measured against revisions; the table's tree is where the hashes would sit.
-- **Entity and Remote changed now** (§1). Row 156, proposed.
+- **Entity and Remote changed now** (§1). Rejected by row 156 (decided 2026-12-05).
 - **A hash of an address** to hide an identifier in a URL or a log. A hash of a guessable key hides nothing. A key Schema that holds `Schema.Redacted` is refused instead, because a key appears in every address, journal entry and URL by construction.
 - **Null as a key.** `Arr.keyed` admits an optional key field today, and SQL's unique constraint treats two NULLs as distinct, so law 8 cannot hold for it. Item 55(a) probes it; the expected outcome is that an absent key is refused at definition.
 
