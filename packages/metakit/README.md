@@ -172,6 +172,7 @@ REFUTED Withdraw [PIN BROKEN]
 
 - [Why Effect Schema needs inspectable expressions](./docs/why-metakit.md) — what breaks with opaque `Schema.filter` closures and the five implications of making rules data.
 - [Write a business rule once and run it in JS, SQL, forms, and proofs](./docs/getting-started.md) — step-by-step tutorial from an Effect `Schema` to SQL, affordances, and a proof.
+- [Schema.Array, Effect's Array and Arr: which one for a list](./docs/arrays-schema-and-arr.md) — when a list is described, run now, or written as data other tools can read.
 - [Model domain types and row aggregates](./docs/domain-types.md) — currency-safe `Money`, `CalendarDay`, `OrderedEnum`, and `Rows.*` aggregates. The guide shows how to pass integer domain values between copies of MetaKit.
 - [Verify a state machine in CI](./docs/proving-transitions.md) — pin proofs with `Prove.machine`, allow opaque transitions explicitly, and read counterexamples.
 - [Prune SSR payloads and gate dependent queries](./docs/resumability-and-queries.md) — static `affectedBy` maps, `Graph.pruneStatic`, and `Graph.queryReadiness`.

@@ -156,5 +156,6 @@ Expr.eval(label, { score: null })
 ## Next
 
 - Want to start from a single `Schema` and lower it to SQL and proofs? Read [Getting started](./getting-started.md).
+- Not sure whether a list rule belongs in `Arr`, Effect's `Array` or a `Schema`? Read [Schema.Array, Effect's Array and Arr](./arrays-schema-and-arr.md).
 - Want to pin machine proofs in CI and handle `allowUnknown` entries? Read [Proving transitions in CI](./proving-transitions.md).
 - Want currency-safe `Money`, `CalendarDay`, and row aggregates? Read [Domain types and aggregates](./domain-types.md).
