@@ -1,0 +1,18 @@
+# W12 item 54: One kept-output store for every lowering
+
+An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 54". The workstream's needs and its closing done-when are in its index.
+
+**Status (2026-12-05).** Not started. Added from [the Nix note](../../../metakit-nix-DESIGN.md) ("Direction 2: MetaKit's build, the way Nix builds", and point 8 of "What building it should teach the core"), which names this as the one part of it that can be scheduled without a Nix target. The Nix target stays on the back burner. Confirmed by reading at `a8dc8d32b`: `Artifact.evidenceKey` and `Artifact.EvidenceStore` (`artifactEvidence.ts`, `evidenceStore.ts`) are read by the prover (`prove/machine.ts`, `prove/fn.ts`, `prove/solve.ts`), by stored SQL (`sqlStored.ts`, `sqlStoredCompile.ts`) and by `interpreterPrepare.ts`; no `compile*.ts` module and not `vite.ts` names either, so `Compile` and `loadables()` lower every export of a module again whenever the module or one it imports changes.
+
+MetaKit already keeps a proof and a SQL statement under a key made of the definition's hash, the reader, the profile, the Schema fingerprint and each foreign lowering's identity. The JavaScript lowering has the same inputs and is not kept. Item 48(a) says a plan "is not planned twice" and names no mechanism for the lowered output; this is that mechanism, and it is useful before item 48 exists.
+
+- **(a) A lowering's key is an `evidenceKey`,** with no new key format: the definition's executable hash (row 140), the reader's id and version (`@doeixd/metakit/compile`), the target and its options, and each foreign lowering's identity. If the existing key cannot say one of these, that is the finding, fixed in `evidenceKey` for every reader.
+- **(b) What is kept is the output and the output's hash.** `Compile.source` asks the store before it lowers. The output's hash beside the key gives early cutoff: after a compiler upgrade, a definition whose printed module did not change leaves its chunk untouched.
+- **(c) `loadables()` asks by key and writes only what missed.** An edit that leaves a definition's hash unchanged (a rename, a moved file, a comment, a change to a neighbour in the same file) lowers nothing again; a changed derived operation lowers again exactly its callers.
+- **(d) A kept lowering is a claim** (rule 4). One read from a store the build did not write is used only where the receiver trusts the writer or lowers again and compares. A shared or remote store, and signing, are not this item's: they wait for a build whose time is a measured cost.
+
+Each part has an admission under §4.3; the second consumer of the store's key shape is already there (the prover and stored SQL).
+
+*Needs:* items 13 and 38 (built). Item 48's `Plan.emit` becomes a caller when it exists. *Tier:* ordinary; judgement only if (a) finds the key short.
+
+*Done when:* a test lowers the cart's transitions twice from separate builds and gets the same bytes and the same output hash; a counted test shows a second `loadables()` run over unchanged source lowers nothing, a rename lowers nothing, and an edit to one derived operation lowers exactly the definitions `Tooling.semanticDiff` names as affected; a change of the reader's version misses every key, and an output that comes out byte-equal keeps its hash; a kept output that was altered in the store is caught where the build re-lowers and compares; the prover's and stored SQL's keys are unchanged, or the changelog says every stored key is invalid and why; the build time of `loadables()` over `examples/metakit` is recorded before and after, with its method; a mutation spec; the changelog entry.

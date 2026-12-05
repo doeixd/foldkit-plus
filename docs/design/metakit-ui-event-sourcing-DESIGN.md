@@ -118,7 +118,7 @@ New on this page:
 3. **Commands go toward an authority and events come from it**, which makes a pending entry a command and an installation an event.
 4. **A migration starts a new segment at a checkpoint**; old segments are never rewritten; pending commands are upcast as Sync does; both are data where they can be.
 5. **Redaction is of written places**, and a redacted input never stops a replay.
-6. `Machine.stepObserved` must report **the value at each written place**, not only the place (read in `transitionObserve.ts`: it reports the place and, for a keyed row, the key and field).
+6. `Machine.stepObserved` must report **the value at each written place**, not only the place (read in `transitionObserve.ts`: it reports the place and, for a keyed row, the key and field). Moved into the plan as W12 item 46(g), 2026-12-05, to be built ahead of the journal.
 
 ## Who provides what
 
