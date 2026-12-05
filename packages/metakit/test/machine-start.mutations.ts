@@ -12,7 +12,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 export default [
   edit(
     'make keeps a start without checking it',
-    '../src/machine.ts',
+    '../src/machineMake.ts',
     "checkedState(stateSchema, value as State, 'Machine.make start')",
     'value as State',
   ),
@@ -58,7 +58,7 @@ export default [
   ),
   edit(
     'attach drops the start',
-    '../src/machine.ts',
+    '../src/machineMake.ts',
     '...Option.match(machine.start, { onNone: () => ({}), onSome: start => ({ start }) }),',
     '',
   ),

@@ -26,7 +26,7 @@ export default [
     name: 'bundle placements cannot find the lift method on a machine',
     edits: [
       {
-        file: '../src/machine.ts',
+        file: '../src/machineMake.ts',
         find: "Symbol.for('metakit/Machine.lift')",
         replace: "Symbol('metakit/Machine.lift')",
       },

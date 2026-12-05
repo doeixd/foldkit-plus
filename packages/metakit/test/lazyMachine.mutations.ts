@@ -14,7 +14,7 @@ export default [
     name: 'Machine.lazyChild does not deduplicate concurrent resolves',
     edits: [
       {
-        file: '../src/machine.ts',
+        file: '../src/machineMake.ts',
         find: '    if (inflight !== undefined) return inflight',
         replace: '    if (false && inflight !== undefined) return inflight',
       },

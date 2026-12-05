@@ -398,7 +398,7 @@ test('a page that builds a Machine holds no module that names a write’s way', 
   const { modules } = await measure(root, page, index, {
     machine: join(dirname(index), manifest.exports['./machine']!.import.replace('./dist/', '')),
   })
-  expect(modules.some(({ id }) => id.includes('/dist/machine.js'))).toBe(true)
+  expect(modules.some(({ id }) => id.includes('/dist/machineMake.js'))).toBe(true)
   expect(modules.filter(({ id }) => id.includes('/dist/transitionWay.'))).toEqual([])
 }, 120_000)
 
@@ -662,7 +662,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'checkOf',
       'flatChecks',
       'intCheck',
-      'machine',
+      'machineMake',
       'machineStart',
       'machineTypes',
       'nodeKey',

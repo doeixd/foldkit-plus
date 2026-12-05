@@ -4,7 +4,7 @@
  * unguarded:
  *   `pnpm mutate packages/metakit/test/consumers-review.mutations.ts`
  */
-const machine = '../src/machine.ts'
+const machine = '../src/machineMake.ts'
 const render = '../src/sqlRender.ts'
 const statements = '../src/sqlStatements.ts'
 const inspect = '../src/inspect.ts'

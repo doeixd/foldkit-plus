@@ -351,7 +351,7 @@ const transitions = [
   mutation(
     suppliedTests,
     'a machine runs a message without its supplied values',
-    '../src/machine.ts',
+    '../src/machineMake.ts',
     "'supplied' in message ? message.supplied : {},",
     '{},',
   ),

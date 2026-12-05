@@ -112,7 +112,7 @@ export default [
     name: 'Machine.lift skips Option path check for an empty machine',
     edits: [
       {
-        file: '../src/machine.ts',
+        file: '../src/machineMake.ts',
         find: `export const lift = <Outer, Child, Transitions extends Readonly<Record<string, unknown>>>(
   path: Path.Path<Outer, Child | null | undefined>,
   machine: Machine<Child, Transitions>,

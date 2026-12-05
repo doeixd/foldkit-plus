@@ -535,7 +535,7 @@ test.each([
     `import { Money } from 'pkg'\nexport const used = Money.add`,
     'domain/money',
   ],
-  ['machine', 'machine', `import { make } from 'pkg'\nexport const used = make`, 'machine'],
+  ['machine', 'machine', `import { make } from 'pkg'\nexport const used = make`, 'machineMake'],
   [
     'inspect',
     'inspect',

@@ -4,7 +4,7 @@
  * refused past the safe range:
  *   `pnpm mutate packages/metakit/test/kernel-asks.mutations.ts`
  */
-const machine = '../src/machine.ts'
+const machine = '../src/machineMake.ts'
 const aggregates = '../src/aggregates.ts'
 
 const tests = ['packages/metakit/test/kernel-asks.test.ts']

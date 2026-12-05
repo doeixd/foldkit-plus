@@ -145,8 +145,9 @@ export const roles = {
   'languageReadiness.ts': 'reader',
   'loadableWrite.ts': 'reader',
   'loadables.ts': 'reader',
-  'machine.ts': 'value',
+  'machine.ts': 'entry',
   'machineEach.ts': 'value',
+  'machineMake.ts': 'value',
   'machinePhaseGraph.ts': 'reader',
   'machinePhaseTypes.ts': 'value',
   'machinePhases.ts': 'value',
@@ -330,11 +331,6 @@ export const debt: Readonly<Record<string, string>> = {
     '`Language.readiness` and `safeIntK3` are re-exported from the language module',
   'language.ts → operation.ts':
     '`Language.make` validates each operation (rule 28) and compares two by their description',
-  'machine.ts → can.ts': '`Machine.affordances` and `intent` sit in the module of `Machine.make`',
-  'machine.ts → machinePhaseGraph.ts':
-    '`Machine.diagram`, `phaseTable` and `reachability` sit in the module of `Machine.make`',
-  'machine.ts → transitionObserve.ts':
-    '`Machine.stepObserved` sits in the module of `Machine.make`',
   'machineEach.ts → ops/eval.ts': '`Machine.each` steps a child by evaluating its key and guard',
   'machinePhases.ts → exprShow.ts': 'a phase prints its guard in its error',
   'operationDerived.ts → ops/kind.ts':

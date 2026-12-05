@@ -1,5 +1,5 @@
 /** Mutations for `Machine.lift` and `Machine.compose`: the lifting, the naming and the refusal of a shared tag. */
-const file = '../src/machine.ts'
+const file = '../src/machineMake.ts'
 const blocks = 'packages/metakit/test/blocks.test.ts'
 const surface = 'packages/surface/test/writesComposed.test.ts'
 
