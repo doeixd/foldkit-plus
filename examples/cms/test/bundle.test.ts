@@ -79,7 +79,10 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // (j). The entry reached `Query` for `stableStringify` and `Query.define` installs the body capability,
 // so the entry kept the matcher, the judge and 29 MetaKit modules; the identity facts are
 // `foldkit-remote`'s `queryIdentity` module now, and the entry keeps no MetaKit (`absentPackages`).
-const CEILING = 141_700
+// 2026-12-05: 141,700 to 143,300 (142,922 measured, plus 300 for CI's build): the workspace's Effect
+// moved from 4.1.4 to 4.2.0 with no other change, and `effect` is the package that grew (55.1 kB
+// brotli~ in the report).
+const CEILING = 143_300
 
 clientBudget({
   name: 'cms',
