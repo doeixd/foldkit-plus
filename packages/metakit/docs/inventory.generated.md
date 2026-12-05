@@ -79,7 +79,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `IdempotentCondition` | type | domain contract: transition |
 | `NoSupplied` | type | domain contract: transition |
 | `Node` | namespace re-export | formation rule: the node kinds |
-| `Null` | namespace re-export | formation rule: apply |
 | `Num` | namespace re-export | formation rule: apply |
 | `OpProperties` | interface | boundary: laws a reader may rewrite by |
 | `Opt` | namespace re-export | derived abstraction: operations on presence and absence |
@@ -832,10 +831,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
-| `coalesce` | const |
 | `coalesceOp` | const |
-| `isNotNull` | const |
-| `isNull` | const |
 | `isNullOp` | const |
 
 ## `@doeixd/metakit/num`
@@ -1007,6 +1003,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `from` | const |
 | `get` | const |
 | `isHeldList` | const |
+| `isKeyedCheckId` | const |
 | `isPath` | const |
 | `isPrefix` | const |
 | `keyedListOf` | const |
