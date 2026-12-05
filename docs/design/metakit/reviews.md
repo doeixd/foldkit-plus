@@ -77,7 +77,7 @@ Work built without the review its kind needs. It is not counted as done until th
   - a keyed list inside a written value, or under a union, is not held by its key;
   - an input array with holes passes the printed check.
 
-  Its Medium and Low findings are listed there. The line stays owed until the findings are fixed and a fresh reader review has run after the fixes, and Jev is still owed.
+  Its Medium and Low findings are listed there. All six were fixed in `4182e6bff`, each with a case in `lower.test.ts` that failed before its fix, and the review's probes were rerun ([item 13's note](./workstreams/W12/item-13.md), "Fixed"). A fresh reader review after the fixes is owed, as a new run, not a replay of those probes. Jev is still owed.
 - **The keyed table** shared by the interpreter and the lowered step (`9e9f6aa05`, `2fee13c6d`): a reader review against the same list held as an array (a duplicate key, a missing key, a write that moves a row); Jev.
 - **W12 item 41 (b), the rule 26 migration** (`25d9343c1` to `075cf29cf`, `207b448e3`): an independent review, one area per run (the machine's reader functions, `Fn.run`, `Policy.allow`, `Rows.evaluate`, the split of `expr.ts`), each checking that no answer changed; Jev over the renamed exports.
 - **W12 item 41 (f), `loadables()`** (`dfcf4ec9f`): a bout by the other family; Jev.
