@@ -139,6 +139,8 @@ So one construction covers what are usually five features. The **visible model**
 
 What an entry holds, the header, checkpoints, the retention policy, redaction through Effect's own `Schema.Redacted`, time travel and replaying a production journal are specified on [the effects page](./metakit-ui-effects-DESIGN.md), "History".
 
+The maintainer asked whether recording transitions gives event sourcing. It does, and [the event sourcing page](./metakit-ui-event-sourcing-DESIGN.md) says how: a committed entry records both the command (the Message) and the event (what the step wrote, with values), the event is the truth, commands travel toward an authority and events away from it, and a change of Schema starts a new segment at a checkpoint. It also says what does not come free (effects, versioning, privacy, more than one owner) and where Alchemy fits.
+
 ## 4. Work that takes time is a named state
 
 The maintainer: "you can do async and stuff and time slicing by doing a derivation of the model."

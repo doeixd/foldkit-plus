@@ -1,0 +1,148 @@
+# MetaKit and MetaKit UI: event sourcing
+
+**Status:** a design page, written 2026-12-05 in answer to the maintainer's question the same day: "If we just record our transitions, voilà, event sourcing pops out? Flesh this out? For MetaKit and MetaKit UI? And how it relates to alchemy.run?" It belongs to [the MetaKit UI design](./metakit-ui-DESIGN.md), section 3, and revises the "History" part of [its effects page](./metakit-ui-effects-DESIGN.md) in one place, marked below. It is the detail behind [W12](./metakit/workstreams/W12.md) item 46. Nothing on this page is built unless it says **built**; **probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked).
+
+## The short answer
+
+Yes, with one decision to make and four things that do not pop out.
+
+**Event sourcing** is keeping, as the truth, the ordered list of things that happened, and working the current state out from it. The usual cost is that someone must write the events, the code that applies each, and the code that decides which to produce. Here a transition already is all three: it decides (its guard), it says what changes (its writes) and it is data. A step already reports what it wrote. So recording each committed step is an event log, and nothing new has to be authored.
+
+The decision is *what* to record: what was asked, or what happened. The four things that do not pop out are effects, changes of Schema, privacy, and consistency across more than one owner.
+
+## What falls out, in event sourcing's own words
+
+| Event sourcing's term | Here | State |
+|---|---|---|
+| Command | A Message: a transition's name and input | **Built** (`Machine.messages`) |
+| Decision | The transition's guard and writes, run by the step | **Built** |
+| Event | The committed step: what it wrote, and the records it emitted | A step reports its writes without their values (`Machine.stepObserved`); the entry is proposed |
+| Aggregate | A root: one owner, one sequence, one revision | Proposed (W12 item 52(c)) |
+| Expected version | The root's revision an entry was decided against | Proposed |
+| Stream | One root's entries | Proposed |
+| Projection, read model | A derived member, kept from each commit's change | Sums and counts **built**; the rest W12 items 1 and 24 |
+| Snapshot | A checkpoint | Proposed |
+| Replay | Folding entries from a checkpoint | Proposed |
+| Process manager, saga | A machine whose states wait on other roots' emitted records | Proposed (items 45, 47) |
+| Time travel, "as of" | Folding to an earlier position | Proposed |
+| Optimistic update | Commands not yet decided by their authority, folded over the last decided state | Remote and Sync do this by hand today |
+| Sync | Commands go to the authority; events come back | Sync does this for its documents today |
+
+The coordinator's summary had all of this, and it is right. Two corrections of detail. An emitted record is not the only event: the writes are the event, and an emitted record is the part of it the author named for other machines to hear. And a pending entry is a command, not an event, which matters for the decision below.
+
+## The decision: record what was asked, and what happened
+
+Two things can be written down for one step.
+
+- **The command**: the transition, by the content hash of its definition, and its input. Replaying it means running the transition again. This is what item 46 and the effects page first specified.
+- **The event**: the places the step wrote with the value each now holds, and the records it emitted. Replaying it means putting those values there. No code is run.
+
+They fail differently. A log of commands is only readable by the exact code that wrote it. Content hashes make that checkable, and old definitions can be kept and found by hash, but the store then depends on keeping every old definition for as long as the log lives. A log of events is readable by anything that knows the Schema, and has lost why each change was made.
+
+**Decided: a committed entry holds both, and they have different standing.**
+
+- **The event is the truth.** State is the start with every entry's writes applied in order. A store, a replica, a tool and a later build read events, and need no transition to do it.
+- **The command is the cause**, kept beside it. It is what makes "why did this change" answerable, what a branch re-decides against a different state, and what a test of determinism re-runs.
+- **Re-running a command and comparing with its recorded event is a check, not the replay.** Where they differ, the code is not the code that recorded the entry, and the check names the entry. This is the test that the step is deterministic, run against real history.
+
+Three reasons for both and not one.
+
+1. **The writes are nearly free.** The step already works them out and reports their places. An entry for a press that writes one field of one row holds one place and one value.
+2. **Each alone leaves a hole the other fills.** Commands alone tie stored data to code. Events alone cannot be re-decided, so an optimistic update or a branch could not be rebased, and a refusal has no event at all.
+3. **It gives sync its shape with no further rule.** A pending entry is a command only: nothing has happened yet, because its authority has not decided. The authority decides it and answers with the event. So commands travel toward an authority and events travel away from it, and a replica that receives an event applies writes and runs no guard. This is what "an intent to a server is answered by an installation" (main design, section 7) already said; an installation is an event that arrived from elsewhere.
+
+**How this fits the three entry kinds.** The effects page has *stepped*, *installed* and *checkpoint*. They stay, and *stepped* gains two fields: its writes with their values, and its emitted records (**probed**: the revised Schema compiles).
+
+| Entry | Is, in event sourcing's terms | Holds |
+|---|---|---|
+| Stepped, admitted | A command and the event it caused | Definition, input, origin, instant; writes with values; emitted records |
+| Stepped, refused | A command that caused nothing | Definition, input, the reason. Kept or dropped by the retention policy; never needed to rebuild state |
+| Installed | An event decided elsewhere | The writes, and which authority |
+| Checkpoint | A snapshot | A whole state |
+
+What a wide transition costs is the one real price: a step that replaces a list of 10,000 rows records 10,000 rows. The entry then holds the written place with the new value once, which is what a snapshot of that place would hold anyway.
+
+**This revises the effects page's rule for redaction.** That page let a replay "carry on from the recorded outcome" past a redacted input when no write read it. With writes recorded the rule is simpler and stronger: a replay never needs an input, so a redacted input never stops one. What must be redacted in an event is a written *place* whose Schema is secret, and such a place is replaced by a marker in the entry and is absent from any state rebuilt from the log.
+
+## The four things that do not pop out
+
+### Effects
+
+An effect cannot be replayed and must not be. Three rules, all already in the design, are what event sourcing practice arrives at too.
+
+- **A result enters as a fact.** An answer to work in flight is a Message that is stepped and recorded; rows from a server are an installation. Either way the log holds what came back, so a replay reads it and starts nothing.
+- **What should be running is derived, not recorded.** The demand is worked out from the state, so a rebuilt state knows what to restart with no log of "started" events.
+- **Restarted work carries an id** the other side deduplicates on (main design, section 4).
+
+The clock and randomness are inputs of a command and so are in the log (row 25).
+
+### Changes of Schema
+
+This is where event-sourced systems hurt most, and the two halves of an entry need different treatment.
+
+- **Old events.** A write to a place the new Schema renamed or reshaped must still be readable. The way that keeps cost bounded is a **new segment at a migration**: take a checkpoint under the old Schema, migrate that one state to the new Schema, and start a new segment whose header names the new build. Old segments are kept as they are, readable with their own Schema, and are never rewritten. A reader that needs state crosses the migration once, at the checkpoint, and not once per event.
+- **Old commands.** A pending command written under an older version (an offline device's queue) is **upcast**: turned into the current version's Message before it is decided. `foldkit-sync` does this today (**built**, `packages/sync/src/migrations.ts`, read for this page with its tests' names): a document's Message history is a list of Schemas, each with a function from the version before, applied wherever an old operation is read.
+
+One correction to the coordinator's summary: Sync's upcast is an ordinary function that promises to be pure, not a transition. What this design should add is the upcast and the state migration **as data** where they can be: an expression from the old Schema's value to the new one's (W12 item 11). Then purity is by construction, the prover can show a migration keeps an invariant, and a migration has a content hash like any definition. A migration that cannot be written as an expression is an opaque one and is reported as such.
+
+A change that only adds an optional field needs neither: old events never wrote the field, and old commands lack an input the new Schema does not require.
+
+### Privacy and retention
+
+An event log is meant never to change, and a person may have the right to be forgotten. Three things keep those apart: a secret place is replaced before an entry is written (`Schema.Redacted`); a production page records nothing unless the application turns it on (row 153, proposed); and retention is a declared policy, so "keep the last *n* entries and a checkpoint" is a supported shape and not a violation of the model. Deleting one person's data from a kept log (by encrypting their fields under a key that can be destroyed, as event-sourced systems commonly do) is not designed here.
+
+### More than one owner
+
+An entry is atomic within one root. Two roots (the browser's and the server's, or two documents) have two sequences and no order between them. What crosses is an emitted record, delivered at least once with an id, and a machine that waits for it: a state per step of the process, which is section 4's model of work in flight and is what event sourcing calls a saga. There is one writer per root, so a root's revision is the expected version, and a command decided against a stale revision is refused or re-decided, never merged silently. Row 39 says which pairs may be applied in either order without asking.
+
+## What practice has learned, and what the design must respect
+
+Named sources are cited for the idea each is known for. None was re-read for this page.
+
+- **An event is a fact, named in the past tense, and is never edited** (Greg Young's writing on CQRS and event sourcing; Martin Fowler, "Event Sourcing", 2005). A mistake is corrected by a later event. *Here:* an entry is never rewritten. Names need care: a transition is named as a command (`Add`, `Pay`), and that is right, because it is one. The names that should be in the past tense are the ones the author gives to facts: emitted records (`OrderPaid`) and transitions that answer the world (`Settled`, `Refused`, which already are). The design should say so in its guidance and not invent a past-tense name per transition.
+- **External calls are switched off during replay** (Fowler, the same article). *Here:* by construction, since a replay applies writes and the demand is derived.
+- **Versioning is the long-term cost** (Young, *Versioning in an Event Sourced System*). *Here:* segments and upcasts, above. The design must not claim content hashes solve this. They detect a mismatch; they do not migrate anything.
+- **A stream per aggregate, appended with an expected version** (EventStoreDB). *Here:* a root's entries and its revision.
+- **Replay cost grows without snapshots** (every one of these). *Here:* checkpoints, and a fold of writes is cheaper than re-deciding because no guard runs. Kept derived values are rebuilt at a checkpoint, not per entry.
+- **The database as a value, and "as of"** (Datomic). A Datomic fact is an entity, an attribute, a value and the transaction that asserted it. *Here:* a recorded write is a place, a value and the entry that made it: the same shape, which is why "the model as of entry *n*" is a fold and versions share structure.
+- **Order is only total within a partition; a log can be compacted to the last value per key** (Kafka). *Here:* order is total within a root and nowhere else. Compaction is a checkpoint by another name, and it gives up history, so it is the retention policy's to choose.
+
+## What is new, against what items 46, 47 and 52 already held
+
+Already held: an entry by definition hash with its input and outcome; replay that starts no effect; checkpoints, retention, redaction; the visible model as a base and pending intents (item 46); answers as Messages (item 47); an installation and roots (item 52).
+
+New on this page:
+
+1. An admitted entry records its **writes with their values and its emitted records**, and those are the truth; the command is kept as the cause. Item 46(a) recorded the command only.
+2. **Replay applies writes.** Re-running the command is a check of determinism. Item 46(b) had re-running as the replay.
+3. **Commands go toward an authority and events come from it**, which makes a pending entry a command and an installation an event.
+4. **A migration starts a new segment at a checkpoint**; old segments are never rewritten; pending commands are upcast as Sync does; both are data where they can be.
+5. **Redaction is of written places**, and a redacted input never stops a replay.
+6. `Machine.stepObserved` must report **the value at each written place**, not only the place (read in `transitionObserve.ts`: it reports the place and, for a keyed row, the key and field).
+
+## Who provides what
+
+**MetaKit provides the parts, as a library**, and does not become a framework for event sourcing (the plan's §1 has it run no effect; row 137 is where `#739` was read): the entry, header and segment Schemas; the fold of writes; the determinism check; upcasts and migrations as data; kept derived values as projections. It runs no store and no effect. A store is a host's, behind an Effect service.
+
+**MetaKit UI uses one journal for five things** that are usually five mechanisms: optimistic updates (pending commands), sync (commands up, events down), resume (a checkpoint and a position), time travel and the devtools' commit log, and replaying a user's session. The browser's root and the server's root each have their own sequence in the same format.
+
+## Alchemy
+
+Alchemy's Domain is event sourcing with durable execution: it hosts an event store and aggregates, and runs handlers that decide. The fit, in one sentence each: this journal's entries can be stored in its event store, one stream per root; a MetaKit transition can stand where a Domain handler does, and is then provable and lowerable where a handler is a function; and Alchemy, not MetaKit, hosts the log and keeps aggregates alive. Another session is writing that design as `docs/design/metakit-alchemy-DESIGN.md` (not yet in the repository when this page was written). This page says nothing more about Alchemy, and nothing here was checked against Alchemy's documentation or source.
+
+## What would prove it
+
+Added to W12 item 46's done-when, and to gate G14:
+
+- On generated Message sequences over the cart, the state rebuilt by applying recorded writes equals the stepped state at every prefix, with no transition loaded.
+- Re-running each recorded command gives its recorded writes; with one transition changed, the check names the first entry that differs.
+- A pending entry holds no writes, and an entry received from an authority is applied with no guard run (a counted observation).
+- A journal crossed by one migration rebuilds the current state from the old segment's checkpoint, the migration and the new segment; the old segment's bytes are unchanged.
+- A place whose Schema is `Schema.Redacted` appears in no byte of a stored entry, as an input or as a written value, and the session replays to its end.
+
+## What is not known
+
+- The size of events for real transitions. One field of one row is small; nobody has measured `domains-plus`'s Messages.
+- Whether a state migration can usually be written as an expression, or is usually opaque.
+- How a kept derived value's index is rebuilt across a migration: from the migrated checkpoint, presumably, at the cost of one full pass.
+- Whether a server and a browser sharing one format also share one retention policy. Probably not.

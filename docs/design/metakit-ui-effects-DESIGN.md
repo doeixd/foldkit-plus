@@ -151,6 +151,8 @@ What the lowered steps already say about G6 (**measured**, W12 item 13, Brotli):
 
 ## History
 
+**Revised the same day** by [the event sourcing page](./metakit-ui-event-sourcing-DESIGN.md), which answers the maintainer's question of whether recording transitions gives event sourcing. It keeps the three entries below and changes two things. An admitted *stepped* entry also records what the step wrote, with values, and what it emitted; those are the truth, and state is rebuilt by applying them, with the command kept as the cause. And redaction is then of written places: a redacted input never stops a replay, so the two-case rule under "Redaction" below is superseded. That page also covers changes of Schema, sync as commands one way and events the other, and Alchemy.
+
 ### What an entry is
 
 One of three (**probed** as a Schema; W12 item 46(a)):
