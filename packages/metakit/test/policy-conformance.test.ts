@@ -14,7 +14,7 @@ import { Expr, Verdict } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
 import { generatePolicies, type GeneratedPolicy } from './support/generatePolicies.js'
-import { declined } from './support/declined.js'
+import { declined, type Ceilings } from './support/declined.js'
 import { shapeCounts, shapes } from './support/shapes.js'
 import { under } from './support/witness.js'
 
@@ -75,34 +75,43 @@ const shapesOf = (sweep: ReadonlyArray<GeneratedPolicy>) => {
 }
 
 /**
- * Row 80's ceilings, measured on 2026-11-30: an implication a sampled
- * environment breaks, or a rule a sampled environment satisfies asked to be
- * dead, that a reader left `Unknown`, by kind; and implications Tier 3 proves
- * that the solver left `Unknown` (none). Tier 3's `unnamed`: its intervals
- * cannot tell, or an operand may be null, NaN or past the safe range (it is
- * exact only on false, row 63). `budget`, the solver's time, is not counted
- * (row 80): it moves with the machine. Nor is the solver's `unnamed` here: a
- * satisfying environment that does not replay (most break a filter it does
- * not read), which an ask cut short by the time budget leaves in place of a
- * later one, so it moved from 104 to 112 over seven runs of this seed (the
- * transition sweeps, where it holds still, count it). `unsupported`: an
- * operator or a Schema check the solver does not read. `refused`: a goal it
- * reads as refused where it cannot tell.
+ * Row 80's ceilings: an implication a sampled environment breaks, or a rule a
+ * sampled environment satisfies asked to be dead, that a reader left
+ * `Unknown`, by kind; and implications Tier 3 proves that the solver left
+ * `Unknown` (none). Tier 3 is exact only on false (row 63). Measured
+ * 2026-12-05 once every decline was named (K35): `checkImplication`'s 815
+ * `unnamed` had fallen to 736 unseen and the solver's `unsupported` from 44
+ * to 30, and the solver's `unnamed`, held by no ceiling, were all
+ * counterexamples that do not replay.
  */
-const notTime = { budget: Number.POSITIVE_INFINITY }
-// Re-measured when the rows gained the Option fields (Node 22 and 26 agree): Tier 3 cannot
-// tell more of the implications over them, and fewer rules are left for the others.
-const implicationDeclines = { unnamed: 815 }
-// Re-recorded (W12 item 29c): `generatePolicies` migrated onto `valuesForSchema` (seed 20261201 -> 20261203
-// to preserve `trues > count / 10` and full shape coverage in the first 120 policies); `consistentDeclines`
-// moved from `unnamed: 666 -> 796` (`implicationDeclines` <= 815 and `proverDeclines` <= 44 hold).
-const consistentDeclines = { unnamed: 796 }
-const proverDeclines = {
-  ...notTime,
-  unnamed: Number.POSITIVE_INFINITY,
-  unsupported: 44,
+const implicationDeclines: Ceilings = {
+  imprecise: [
+    608,
+    'its intervals overlap, it does not know whether a value is null, the cases it splits disagree, or it refutes the consequent without knowing the antecedent can hold',
+  ],
+  refused: [
+    88,
+    'an operand may be null, absent, NaN, past the safe range or text holding a NUL, which evaluation refuses or reads as no value',
+  ],
+  unsupported: [40, '`null.coalesce` as a goal, which Tier 3 has no rule to decide'],
 }
-const proverBehindChecker = { ...notTime }
+/** `seed` moved from 20261201 to 20261203 in `96d7d450d` to keep `trues > count / 10` and every shape in the first 120 policies, which moved this from 666 to 796. */
+const consistentDeclines: Ceilings = {
+  imprecise: [
+    796,
+    "Tier 3 shows a rule dead or says nothing: it never shows one reachable, which is `Prove.policyConsistent`'s, so every rule a sample satisfies is left to it",
+  ],
+}
+const proverDeclines: Ceilings = {
+  unsupported: [30, 'an operator or a Schema check the solver does not read'],
+  // An ask cut short by the time budget leaves its first counterexample in place of a later
+  // one, so this moved from 104 to 112 over seven runs of the old seed: 112 holds it.
+  unreplayed: [
+    112,
+    'a satisfying environment that does not replay: most break a filter the solver does not read',
+  ],
+}
+const proverBehindChecker: Ceilings = {}
 
 describe('policy conformance, Tier 3', () => {
   it(`holds each True of Policy.checkImplication to evaluation (seed ${seed}, ${count} policies)`, () => {
@@ -126,7 +135,7 @@ describe('policy conformance, Tier 3', () => {
     expect(failures, report('Policy.checkImplication', failures)).toEqual([])
     const drawn = shapesOf(policies)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.over(implicationDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(implicationDeclines), show(declines.counts())).toEqual([])
     // The sweep shows something only where the checker answered and `From` allowed something.
     expect(trues).toBeGreaterThan(count / 10)
     expect(allowing).toBeGreaterThan(trues / 2)
@@ -151,7 +160,7 @@ describe('policy conformance, Tier 3', () => {
       })
     }
     expect(failures, report('Policy.checkConsistent', failures)).toEqual([])
-    expect(declines.over(consistentDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(consistentDeclines), show(declines.counts())).toEqual([])
     expect(deads).toBeGreaterThan(count / 10)
     expect(envs).toBeGreaterThan(deads * 20)
   }, 60_000)
@@ -250,8 +259,8 @@ describe('policy conformance, Z3', () => {
     expect(failures, report('Prove.policyImplies and Prove.policyConsistent', failures)).toEqual([])
     const drawn = shapesOf(policies.slice(0, proved))
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.over(proverDeclines), show(declines.counts())).toEqual([])
-    expect(behindChecker.over(proverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(declines.against(proverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.against(proverBehindChecker), show(behindChecker.counts())).toEqual([])
     expect(counts.impliesTrue, show(counts)).toBeGreaterThan(proved / 10)
     expect(counts.impliesReplayed, show(counts)).toBeGreaterThan(0)
     expect(counts.consistentTrue, show(counts)).toBeGreaterThan(proved / 2)

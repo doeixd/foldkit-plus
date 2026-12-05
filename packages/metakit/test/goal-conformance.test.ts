@@ -23,7 +23,7 @@ import {
   type Random,
   type State,
 } from './support/generateTransitions.js'
-import { declined } from './support/declined.js'
+import { declined, type Ceilings } from './support/declined.js'
 import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 
 const seed = 20261206
@@ -127,17 +127,20 @@ const shapeAtom = <Env>(
  * `checkGoal`, after a sampled step the assumption admits) that the checker
  * left `Unknown`, by kind, on this seed. The checker is exact only on false
  * (row 63), so most goals that some state breaks and others keep are left to
- * the prover. `unnamed`: its intervals cannot tell, or an operand may be null,
- * NaN or past the safe range. `unsupported`: a Schema check it does not read.
- * `checkGoal`'s `unnamed` rose from 2,994 (the same on Node 22 and 26) once
- * the transitions' writes onto `o` at depth 2 may be null (`nullOntoHeldKey`).
- * Once `r` and `r2` draw `shapes.structCopy` as a fourth Schema (64d1e3a87),
- * which moves the draws, they are re-measured, the same on Node 22 and 26:
- * `checkInvariant` 3,516 and 5 (from 3,536 and 3), `checkGoal` 3,027 and 8
- * (from 2,997 and 7).
+ * the prover. Measured 2026-12-05 once every decline was named (K35): the
+ * `unnamed` 3,516 and 3,027 had fallen to 3,389 and 2,569 unseen, and
+ * `checkInvariant`'s 5 `unsupported` to none.
  */
-const invariantDeclines = { unnamed: 3516, unsupported: 5 }
-const goalDeclines = { unnamed: 3027, unsupported: 8 }
+const imprecise =
+  'its intervals overlap the bound, it does not know whether a value is null, or the cases it splits disagree'
+const refused =
+  'an operand may be null, absent, NaN, past the safe range or text holding a NUL, which evaluation refuses or reads as no value'
+const invariantDeclines: Ceilings = { imprecise: [2357, imprecise], refused: [1032, refused] }
+const goalDeclines: Ceilings = {
+  imprecise: [1724, imprecise],
+  refused: [845, refused],
+  unsupported: [8, 'a Schema check of the field written that the checker does not read'],
+}
 
 /** `base`, or a fifth of the time `base` joined with an atom of one of `goalShapes`, and the shape it drew. */
 const withShape = <Env>(
@@ -213,7 +216,7 @@ goal ${Expr.show(goal)}`,
       })
     }
     expect(failures, report('Abstract.checkInvariant', failures)).toEqual([])
-    expect(declines.over(invariantDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(invariantDeclines), show(declines.counts())).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     expect(counts.trues, show(counts)).toBeGreaterThan(count / 30)
     expect(counts.falses, show(counts)).toBeGreaterThan(count / 100)
@@ -285,7 +288,7 @@ goal ${Expr.show(goal)}`,
       })
     }
     expect(failures, report('Abstract.checkGoal', failures)).toEqual([])
-    expect(declines.over(goalDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(goalDeclines), show(declines.counts())).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     expect(counts.trues, show(counts)).toBeGreaterThan(count / 30)
     expect(counts.falses, show(counts)).toBeGreaterThan(count / 100)

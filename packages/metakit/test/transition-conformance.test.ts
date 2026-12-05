@@ -26,7 +26,7 @@ import {
   type GeneratedTransition,
   type State,
 } from './support/generateTransitions.js'
-import { declined } from './support/declined.js'
+import { declined, type Ceilings } from './support/declined.js'
 import { generateDayTransitions } from './support/generateDayTransitions.js'
 import { generateVariantTransitions } from './support/generateVariantTransitions.js'
 import { shapeCounts, shapes, type Shape } from './support/shapes.js'
@@ -82,26 +82,14 @@ const unreplayed = <S, I>(
  * (functions with a call that breaks the result Schema) that a reader left
  * `Unknown`, by the kind of its obligation, on each seed; and transitions the
  * checker proves that the prover left `Unknown` (none). Measured on
- * 2026-11-30 on two runs, the same but where said. The kinds:
- * - `unsupported`: a Schema check no reader reads (a filter, `isMultipleOf`,
- *   a check on a struct or the whole state) bears on what is written, or the
- *   checker's intervals cannot show a written value fits its field (a value
- *   that may be infinite into `Finite`; an operation the solver does not lower).
- * - `unnamed`: the checker's intervals overlap the field's bounds, or an
- *   operand may be null, absent, NaN or past the safe range.
- *   For the prover, `unnamed` is a field that may hold NaN, or a
- *   counterexample that does not replay on an admitted environment (most break
- *   a filter the solver does not read). Which counterexample Z3 gives can
- *   change between asks: on an earlier draw of seed 20261214 one transition
- *   went from replayed to not and back; on this one both runs gave 7. Since a
- *   computed write into a union is checked against its members, one transition
- *   of seed 20261130 once `unsupported` at its literal set reaches the solver,
- *   whose counterexample (a literal holding a NUL) does not replay: `unnamed`.
- * - `budget`: the solver's time ran out. It is not counted (row 80): it moves
- *   with the machine. On seed 20261130 `Prove.fn` gave 1, and one run one
- *   fewer `unnamed`, a goal near its time budget.
- * - `opaque`: the prover's counterexample reads a term the solver holds
- *   opaque (text concatenated from a control character), so it cannot replay.
+ * 2026-11-30 on two runs, the same but where said; each kind's reason is
+ * beside its ceiling. Which counterexample Z3 gives can change between asks:
+ * on an earlier draw of seed 20261214 one transition went from replayed to
+ * not and back. Since a computed write into a union is checked against its
+ * members, one transition of seed 20261130 once `unsupported` at its literal
+ * set reaches the solver, whose counterexample (a literal holding a NUL) does
+ * not replay. (`unnamed`, below, is what these were called before every
+ * decline was named.)
  *
  * Row 78's `structCopy` gives `r` a fourth Schema, whose `lo` is 0 or 1, so
  * `r` and `r2` and the states drawn after them move (the fix it found,
@@ -119,21 +107,55 @@ const unreplayed = <S, I>(
  * 718 and 126 (prover 74 and 8) and seed 20261214 from 80 and 38 (prover 36
  * and 7); the prover's new `unnamed` are counterexamples that break a filter.
  */
-const notTime = { budget: Number.POSITIVE_INFINITY }
-const checkerDeclines = { unsupported: 674, unnamed: 171 }
-// Re-recorded (W12 item 29c): generateTransitions migrated onto valuesForSchema
-// (`unsupported` 68 -> 54, `unnamed` 7 -> 8).
-const proverDeclines = { ...notTime, unsupported: 54, unnamed: 8, opaque: 1 }
-const proverBehindChecker = { ...notTime }
-const constantCheckerDeclines = { unsupported: 87, unnamed: 49 }
-const constantProverDeclines = { ...notTime, unsupported: 39, unnamed: 7, opaque: 1 }
-const constantProverBehindChecker = { ...notTime }
-// Re-recorded (W12 item 29c): generateTransitions migrated onto valuesForSchema
-// (`unsupported` 53 -> 58, `unnamed` 3 -> 2).
-const fnDeclines = { ...notTime, unsupported: 58, unnamed: 2 }
-// Re-recorded (W12 item 28b/d + 29c): schemaChecks + valuesForSchema
-// (`unsupported` 15 -> 13, `unnamed` 7 -> 10).
-const constantFnDeclines = { ...notTime, unsupported: 13, unnamed: 10 }
+/*
+ * Measured again on 2026-12-05 once every decline was named (K35). The
+ * `unnamed` split into `imprecise`, `refused` and `unreplayed` below, and
+ * several counts had fallen under ceilings that nothing held from below: the
+ * checker's `unsupported` from 674 to 614 and from 87 to 58, its `unnamed`
+ * from 49 to 32, the constant prover's `unsupported` from 39 to 30 and its
+ * `opaque` to none, the day sweep's from 102 and 4 to 84 and 3, and from 23
+ * to 19.
+ */
+const checkerUnsupported =
+  'a Schema check no reader reads (a filter, `isMultipleOf`, a check on a struct or the whole state) bears on what is written, or a value that may be infinite into `Finite`'
+const checkerImprecise =
+  "its intervals overlap the field's bounds, it does not know whether an optional key is held where null is written onto it, a literal it cannot show is one the field takes, or a case of a conditional write may break the field if it is taken"
+const refused =
+  'an operand may be null, absent, NaN, past the safe range or text holding a NUL, which evaluation refuses or reads as no value'
+const proverUnsupported =
+  'a Schema check the solver does not read bears on the write, or an operation it does not lower'
+const noReplay =
+  'a counterexample that does not replay on an admitted environment: most break a filter the solver does not read'
+const opaque =
+  'a counterexample that reads a term the solver holds opaque (text concatenated from a control character), which cannot replay'
+const checkerDeclines: Ceilings = {
+  unsupported: [614, checkerUnsupported],
+  imprecise: [128, checkerImprecise],
+  refused: [43, refused],
+}
+const proverDeclines: Ceilings = {
+  unsupported: [54, proverUnsupported],
+  unreplayed: [8, noReplay],
+  opaque: [1, opaque],
+}
+const proverBehindChecker: Ceilings = {}
+const constantCheckerDeclines: Ceilings = {
+  unsupported: [58, checkerUnsupported],
+  imprecise: [20, checkerImprecise],
+  refused: [12, refused],
+}
+const constantProverDeclines: Ceilings = {
+  unsupported: [30, proverUnsupported],
+  // The most any run has given: 7, on two runs before K35 (one gave 4 and one 3 after it).
+  unreplayed: [7, noReplay],
+}
+const constantProverBehindChecker: Ceilings = {}
+// On this seed the solver once ran out of time on one function, which then gave one fewer `unreplayed`.
+const fnDeclines: Ceilings = { unsupported: [58, proverUnsupported], unreplayed: [2, noReplay] }
+const constantFnDeclines: Ceilings = {
+  unsupported: [13, proverUnsupported],
+  refused: [10, 'the result compares a field that may hold NaN, which no reader orders'],
+}
 
 const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
   `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
@@ -181,15 +203,15 @@ const dayShapes: ReadonlyArray<Shape> = [
   shapes.refusedReadBack,
   shapes.schemaRule,
 ]
-/**
- * Row 80's ceilings for them, measured on 2026-11-30, the same on Node 22 and
- * 26. `unsupported`: a write into a list whose checks or elements' checks no
- * goal says (a computed list, a length bound), or a `Time` step the checker's
- * intervals cannot bound; `unnamed`, as above.
- */
-const dayCheckerDeclines = { unsupported: 102, unnamed: 4 }
-const dayProverDeclines = { ...notTime, unsupported: 23, unnamed: 1 }
-const dayProverBehindChecker = { ...notTime }
+/** Row 80's ceilings for them; the other kinds as above. */
+const dayUnsupported =
+  "a write into a list whose checks or elements' checks no goal says (a computed list, a length bound), or a `Time` step the checker's intervals cannot bound"
+const dayCheckerDeclines: Ceilings = { unsupported: [84, dayUnsupported], refused: [3, refused] }
+const dayProverDeclines: Ceilings = {
+  unsupported: [19, dayUnsupported],
+  unreplayed: [1, noReplay],
+}
+const dayProverBehindChecker: Ceilings = {}
 
 /**
  * Transitions over a tagged union (`generateVariantTransitions`), drawn apart
@@ -205,18 +227,22 @@ const variantTransitions = generateVariantTransitions(variantSeed, variantCount)
 /**
  * Row 80's ceilings for them, measured on 2026-12-01 on Node 22.23 and 26.5
  * after #715 (a tag write that changes the variant refuses, so fewer steps
- * break). The checker reads no field of a union, so it leaves every broken
- * step `Unknown` (`unnamed`: no Schema for the field written). The prover's
- * `unsupported`: a write into `draft` where the variants give it two Schemas,
- * which it does not read as one field.
+ * break). `96d7d450d` drew the states from the Schema, which witnessed 4
+ * more broken steps for the checker (57 to 61) and 1 for the prover (6 to 7).
  */
-// Re-recorded (W12 item 29c): `generateVariantTransitions` migrated onto `valuesForSchema`,
-// shifting sampled states/inputs so 4 more broken union-field steps are witnessed (`unnamed` 57 -> 61).
-const variantCheckerDeclines = { unsupported: 0, unnamed: 61 }
-// Re-recorded (W12 item 29c): `generateVariantTransitions` migrated onto `valuesForSchema`,
-// shifting sampled states/inputs so 1 more broken union-field step is witnessed (`unsupported` 6 -> 7).
-const variantProverDeclines = { ...notTime, unsupported: 7, unnamed: 0 }
-const variantProverBehindChecker = { ...notTime }
+const variantCheckerDeclines: Ceilings = {
+  unsupported: [
+    61,
+    "the checker reads no field of a union's variants, so it has no Schema for the field written and leaves every broken step to the prover",
+  ],
+}
+const variantProverDeclines: Ceilings = {
+  unsupported: [
+    7,
+    'a write into `draft` where the variants give it two Schemas, which the solver does not read as one field',
+  ],
+}
+const variantProverBehindChecker: Ceilings = {}
 
 /**
  * The same union, where a draw may also write `ph` whole (`Transition.replace`,
@@ -230,20 +256,28 @@ const replaceProved = 150
 const replaceTransitions = generateVariantTransitions(replaceSeed, replaceCount, { replace: true })
 /**
  * Row 80's ceilings for them, measured on 2026-12-01 on Node 22.23 and 26.5,
- * the same on both. The checker holds no field of a union's variants, so a
- * field read from one (`ph.draft` copied into the record) or a conditional
- * whose branch may not fit leaves the step `Unknown` (`unnamed`). The
- * prover's `unsupported`: a union whose variants give `draft` two Schemas,
- * which the solver does not read, so neither a guard on its tag nor a write
- * of `ph.draft` (which this sweep draws too).
+ * the same on both. `96d7d450d` drew the states from the Schema, which
+ * witnessed 6 more broken steps for the checker (73 to 79, now 42, 32 and 5
+ * by kind) and 2 for the prover (2 to 4).
  */
-// Re-recorded (W12 item 29c): `generateVariantTransitions` migrated onto `valuesForSchema`,
-// shifting sampled states/inputs so 6 more broken whole-variant steps are witnessed (`unnamed` 73 -> 79).
-const replaceCheckerDeclines = { unsupported: 0, unnamed: 79 }
-// Re-recorded (W12 item 29c): `generateVariantTransitions` migrated onto `valuesForSchema`,
-// shifting sampled states/inputs so 2 more broken whole-variant steps are witnessed (`unsupported` 2 -> 4).
-const replaceProverDeclines = { ...notTime, unsupported: 4, unnamed: 0 }
-const replaceProverBehindChecker = { ...notTime }
+const replaceCheckerDeclines: Ceilings = {
+  unsupported: [
+    42,
+    "the checker holds no field of a union's variants, so it has no Schema for a field read from one (`ph.draft` copied into the record)",
+  ],
+  imprecise: [
+    32,
+    'a branch or an arm of the variant written whole may not fit, if it is taken, or a value it cannot show is one the field takes',
+  ],
+  refused: [5, refused],
+}
+const replaceProverDeclines: Ceilings = {
+  unsupported: [
+    4,
+    'a union whose variants give `draft` two Schemas, which the solver does not read, so neither a guard on its tag nor a write of `ph.draft`',
+  ],
+}
+const replaceProverBehindChecker: Ceilings = {}
 
 /** What `sweep` drew of the shapes that apply. */
 const shapesOf = <S, I>(
@@ -317,7 +351,7 @@ describe('transition conformance', () => {
     expect(failures, report(seed, 'Abstract.checkTransition', failures)).toEqual([])
     const drawn = shapesOf(transitions)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.over(checkerDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(checkerDeclines), show(declines.counts())).toEqual([])
     // The sweep shows something only where the checker answered.
     expect(trues).toBeGreaterThan(count / 10)
     expect(runs).toBeGreaterThan(trues * 20)
@@ -329,8 +363,8 @@ describe('transition conformance', () => {
     expect(failures, report(seed, 'Prove.transition', failures)).toEqual([])
     const drawn = shapesOf(sweep)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.over(proverDeclines), show(declines.counts())).toEqual([])
-    expect(behindChecker.over(proverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(declines.against(proverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.against(proverBehindChecker), show(behindChecker.counts())).toEqual([])
     expect(trues).toBeGreaterThan(proved / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
@@ -343,18 +377,20 @@ describe('transition conformance', () => {
     ).toEqual([])
     const drawn = shapesOf(constantTransitions)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(checked.declines.over(constantCheckerDeclines), show(checked.declines.counts())).toEqual(
-      [],
-    )
+    expect(
+      checked.declines.against(constantCheckerDeclines),
+      show(checked.declines.counts()),
+    ).toEqual([])
     expect(checked.trues).toBeGreaterThan(constantCount / 10)
     const { failures, trues, replayed, declines, behindChecker } = await proveSweep(
       constantTransitions.slice(0, constantProved),
     )
     expect(failures, report(constantSeed, 'Prove.transition', failures)).toEqual([])
-    expect(declines.over(constantProverDeclines), show(declines.counts())).toEqual([])
-    expect(behindChecker.over(constantProverBehindChecker), show(behindChecker.counts())).toEqual(
-      [],
-    )
+    expect(declines.against(constantProverDeclines), show(declines.counts())).toEqual([])
+    expect(
+      behindChecker.against(constantProverBehindChecker),
+      show(behindChecker.counts()),
+    ).toEqual([])
     expect(trues).toBeGreaterThan(constantProved / 10)
     // Row 78's shapes (text compared with a control character, a write past the safe range)
     // leave more of these steps Unknown, so fewer are refuted (14 of 150, from more than 15);
@@ -369,14 +405,16 @@ describe('transition conformance', () => {
     expect(checked.failures, report(daySeed, 'Abstract.checkTransition', checked.failures)).toEqual(
       [],
     )
-    expect(checked.declines.over(dayCheckerDeclines), show(checked.declines.counts())).toEqual([])
+    expect(checked.declines.against(dayCheckerDeclines), show(checked.declines.counts())).toEqual(
+      [],
+    )
     expect(checked.trues).toBeGreaterThan(dayCount / 10)
     const sweep = dayTransitions.slice(0, dayProved)
     expect(shapesOf(sweep, dayShapes).missing()).toEqual([])
     const { failures, trues, replayed, declines, behindChecker } = await proveSweep(sweep)
     expect(failures, report(daySeed, 'Prove.transition', failures)).toEqual([])
-    expect(declines.over(dayProverDeclines), show(declines.counts())).toEqual([])
-    expect(behindChecker.over(dayProverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(declines.against(dayProverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.against(dayProverBehindChecker), show(behindChecker.counts())).toEqual([])
     expect(trues).toBeGreaterThan(dayProved / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
@@ -407,15 +445,18 @@ describe('transition conformance', () => {
       checked.failures,
       report(variantSeed, 'Abstract.checkTransition', checked.failures),
     ).toEqual([])
-    expect(checked.declines.over(variantCheckerDeclines), show(checked.declines.counts())).toEqual(
-      [],
-    )
+    expect(
+      checked.declines.against(variantCheckerDeclines),
+      show(checked.declines.counts()),
+    ).toEqual([])
     const sweep = variantTransitions.slice(0, variantProved)
     expect(shapesOf(sweep, variantShapes).missing()).toEqual([])
     const { failures, trues, replayed, declines, behindChecker } = await proveSweep(sweep)
     expect(failures, report(variantSeed, 'Prove.transition', failures)).toEqual([])
-    expect(declines.over(variantProverDeclines), show(declines.counts())).toEqual([])
-    expect(behindChecker.over(variantProverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(declines.against(variantProverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.against(variantProverBehindChecker), show(behindChecker.counts())).toEqual(
+      [],
+    )
     expect(trues).toBeGreaterThan(variantProved / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
@@ -430,16 +471,19 @@ describe('transition conformance', () => {
       checked.failures,
       report(replaceSeed, 'Abstract.checkTransition', checked.failures),
     ).toEqual([])
-    expect(checked.declines.over(replaceCheckerDeclines), show(checked.declines.counts())).toEqual(
-      [],
-    )
+    expect(
+      checked.declines.against(replaceCheckerDeclines),
+      show(checked.declines.counts()),
+    ).toEqual([])
     expect(checked.trues).toBeGreaterThan(replaceCount / 10)
     const sweep = replaceTransitions.slice(0, replaceProved)
     expect(shapesOf(sweep, replaceShapes).missing()).toEqual([])
     const { failures, trues, replayed, declines, behindChecker } = await proveSweep(sweep)
     expect(failures, report(replaceSeed, 'Prove.transition', failures)).toEqual([])
-    expect(declines.over(replaceProverDeclines), show(declines.counts())).toEqual([])
-    expect(behindChecker.over(replaceProverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(declines.against(replaceProverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.against(replaceProverBehindChecker), show(behindChecker.counts())).toEqual(
+      [],
+    )
     expect(trues).toBeGreaterThan(replaceProved / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
@@ -613,15 +657,19 @@ const fnShapes = [
 ]
 /**
  * Row 80's ceiling for them, measured on 2026-11-30, the same on Node 22 and
- * 26. The kinds are those of `fnDeclines`, and `refused`: the body may refuse
- * (a month step past the calendar, a NUL put into a list) and the solver does
- * not say where. The parameter `w` and the body returning it whole (row 78's
+ * 26. The parameter `w` and the body returning it whole (row 78's
  * `structCopy`) move the functions drawn, from 3, 52 and 2 to 6, 50 and 5,
- * on Node 22 and 26 (the fix it found, 1072b688c, moved none on the old draws).
+ * on Node 22 and 26 (the fix it found, 1072b688c, moved none on the old
+ * draws), and `96d7d450d`, drawing them from the Schema, to 3, 53 and 4.
  */
-// Re-recorded (W12 item 29c): generateTransitions migrated onto valuesForSchema
-// (`refused` 6 -> 3, `unsupported` 50 -> 53, `unnamed` 5 -> 4).
-const shapeFnDeclines = { ...notTime, refused: 3, unsupported: 53, unnamed: 4 }
+const shapeFnDeclines: Ceilings = {
+  unsupported: [53, proverUnsupported],
+  refused: [
+    3,
+    'the body may refuse (a month step past the calendar, a NUL put into a list) and the solver does not say where',
+  ],
+  unreplayed: [4, noReplay],
+}
 
 describe('function conformance', () => {
   it(`holds each True and witnessed False of Prove.fn to the call (seed ${seed}, ${fns} functions)`, async () => {
@@ -629,7 +677,7 @@ describe('function conformance', () => {
       fnCases(generateFns(seed, fns), fn => Schema.is(fn.paramsSchema)),
     )
     expect(failures, report(seed, 'Prove.fn', failures)).toEqual([])
-    expect(declines.over(fnDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(fnDeclines), show(declines.counts())).toEqual([])
     expect(trues).toBeGreaterThan(fns / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
@@ -639,7 +687,7 @@ describe('function conformance', () => {
       fnCases(generateFns(constantSeed, fns, constantBodies), fn => Schema.is(fn.paramsSchema)),
     )
     expect(failures, report(constantSeed, 'Prove.fn', failures)).toEqual([])
-    expect(declines.over(constantFnDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(constantFnDeclines), show(declines.counts())).toEqual([])
     expect(trues).toBeGreaterThan(fns / 10)
     expect(replayed).toBeGreaterThan(fns / 10)
   }, 120_000)
@@ -653,7 +701,7 @@ describe('function conformance', () => {
       fnCases(sweep, fn => Schema.is(fn.paramsSchema)),
     )
     expect(failures, report(shapeFnSeed, 'Prove.fn', failures)).toEqual([])
-    expect(declines.over(shapeFnDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(shapeFnDeclines), show(declines.counts())).toEqual([])
     expect(trues).toBeGreaterThan(fns / 10)
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)

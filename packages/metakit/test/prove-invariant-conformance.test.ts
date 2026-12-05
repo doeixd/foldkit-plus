@@ -44,7 +44,7 @@ import {
   type Choice,
   type Random,
 } from './support/generateTransitions.js'
-import { declined } from './support/declined.js'
+import { declined, type Ceilings } from './support/declined.js'
 import { shapeCounts, shapes as row78 } from './support/shapes.js'
 import { under } from './support/witness.js'
 
@@ -165,20 +165,23 @@ const [, , OptionRecord] = row78.optionField.schemas
 /**
  * Row 80's ceilings, measured on 2026-11-30: goals false, null or refused on a
  * sampled state that the prover left `Unknown`, and goals `Abstract.checkInvariant`
- * proves that it left `Unknown` (none), by kind. `unsupported`: an operator
- * or a shape the solver does not lower (text beyond its length, a list of
- * lists, a calendar operation, a Schema check it does not read). `unnamed`: a
- * field that may hold NaN, or a counterexample that does not replay; which one
- * Z3 gives can change between asks, so two runs gave 18 and 19. `refused`: a
- * goal the solver reads as refused where it cannot tell. `budget`, the
- * solver's time, is not counted (row 80): it moves with the machine.
+ * proves that it left `Unknown` (none), by kind. Re-measured when the solver
+ * came to unroll a fold over a list whose Schema bounds its length (#729) and
+ * the goals drew row 78's `boundedFold`, the same on Node 22 and 26; and on
+ * 2026-12-05 once every decline was named (K35), when the 9 `unnamed` were 6:
+ * 5 counterexamples that do not replay and one field that may hold NaN.
  */
-const notTime = { budget: Number.POSITIVE_INFINITY }
-// Re-measured when the solver came to unroll a fold over a list whose Schema bounds its length
-// (#729) and the goals drew row 78's `boundedFold`: unsupported 98, unnamed 9 and refused 0 on
-// Node 22 and on Node 26. The new shape's folds over an unbounded `xs` are unsupported by name.
-const proverDeclines = { ...notTime, unsupported: 98, unnamed: 9 }
-const proverBehindChecker = { ...notTime }
+const proverDeclines: Ceilings = {
+  unsupported: [
+    98,
+    'an operator or a shape the solver does not lower: text beyond its length, a list of lists, a calendar operation, a fold over an unbounded `xs`, a Schema check it does not read',
+  ],
+  // Which counterexample Z3 gives can change between asks and runs: held by the most a run
+  // has given since #729, the 9 `unnamed` less the field that may hold NaN.
+  unreplayed: [8, 'a counterexample that does not replay'],
+  refused: [1, 'the goal compares a field that may hold NaN, which no reader orders'],
+}
+const proverBehindChecker: Ceilings = {}
 
 type Goal = Expr.Expr<State, boolean | null>
 type Paths = Transition.TransitionPaths<State, ArmInput, NoSupplied>
@@ -725,8 +728,8 @@ describe('Prove.invariant conformance', () => {
       `seed ${seed}: ${failures.length} disagreements of Prove.invariant\n\n${failures.slice(0, 5).join('\n\n')}`,
     ).toEqual([])
     expect(shaped.missing(), show(shaped.report())).toEqual([])
-    expect(declines.over(proverDeclines), show(declines.counts())).toEqual([])
-    expect(behindChecker.over(proverBehindChecker), show(behindChecker.counts())).toEqual([])
+    expect(declines.against(proverDeclines), show(declines.counts())).toEqual([])
+    expect(behindChecker.against(proverBehindChecker), show(behindChecker.counts())).toEqual([])
     const total = machines * goalsPer
     expect(counts.trues, show(counts)).toBeGreaterThan(total / 20)
     expect(counts.solverTrues, show(counts)).toBeGreaterThan(0)

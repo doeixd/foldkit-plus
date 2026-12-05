@@ -60,7 +60,7 @@ export default [
     step,
     'the checker decides nothing among no candidate',
     abstractOps,
-    "      if (noCandidate(candidates)) {\n        return state.notRefused(needle!) ? refuted() : Verdict.Unknown('the value may be refused')\n      }\n",
+    "      if (noCandidate(candidates)) {\n        return state.notRefused(needle!)\n          ? refuted()\n          : undecided('refused', 'the value may be refused', 'eq.among')\n      }\n",
     '',
   ),
   mutation(
@@ -271,14 +271,14 @@ export default [
     step,
     'the checker fits text to a check it does not model',
     '../src/abstract/fits.ts',
-    '      if (!checks.modelled) return Verdict.Unknown(reason)\n',
+    "      if (!checks.modelled) return undecided('unsupported', reason, show(value))\n",
     '',
   ),
   mutation(
     step,
     'the checker fits text that may hold a NUL to Text',
     '../src/abstract/fits.ts',
-    '      if (checks.nulFree && !made && !state.portable(value)) return Verdict.Unknown(reason)\n',
+    "      if (checks.nulFree && !made && !state.portable(value)) {\n        return undecided('refused', reason, show(value))\n      }\n",
     '',
   ),
   mutation(

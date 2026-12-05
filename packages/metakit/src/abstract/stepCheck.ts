@@ -17,7 +17,7 @@ import { normalize } from './normalize.js'
 import { isRecordWrite, readRecordWrite } from './recordFits.js'
 import { takesExactly } from '../variantWrite.js'
 import { AbstractState } from './state.js'
-import { kleeneAnd, proved, refuted } from './support.js'
+import { kleeneAnd, proved, refuted, undecided } from './support.js'
 
 /** A read no checker can see into: part of a value the transition wrote as a whole. */
 const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
@@ -156,7 +156,9 @@ const fitsAt = (
 ): Result.Result<Verdict.Verdict<never>, Verdict.Verdict<never>> => {
   const whole = fields.get(pathKey(written))
   if (whole === undefined) {
-    return Result.fail(Verdict.Unknown(`no Schema for "${Path.format(written)}"`))
+    return Result.fail(
+      undecided('unsupported', `no Schema for "${Path.format(written)}"`, Path.format(written)),
+    )
   }
   const inside = Array.from(fields.values()).filter(
     info =>
@@ -169,7 +171,13 @@ const fitsAt = (
   }
   // A struct written from a path: each field takes the field of the same name.
   if (!whole.nullable && !state.hasValue(value)) {
-    return Result.fail(Verdict.Unknown(`"${Path.format(value.segments)}" may be null`))
+    return Result.fail(
+      undecided(
+        'refused',
+        `"${Path.format(value.segments)}" may be null`,
+        Path.format(value.segments),
+      ),
+    )
   }
   let verdict: Verdict.Verdict<never> = proved('zone')
   for (const info of inside) {
@@ -186,8 +194,10 @@ const fitsAt = (
     if (source !== undefined && !takesAbsence(info.absent, source.absent)) {
       verdict = kleeneAnd(
         verdict,
-        Verdict.Unknown(
+        undecided(
+          'imprecise',
           `"${Path.format(source.segments)}" may hold no value in a way "${Path.format(info.segments)}" does not take`,
+          Path.format(info.segments),
         ),
       )
     }
@@ -216,7 +226,7 @@ const recordFits = (
   value: Node.Node,
 ): Verdict.Verdict<never> => {
   const unless = (reason: string, ...parts: ReadonlyArray<Verdict.Verdict<never>>) =>
-    parts.every(Verdict.isTrue) ? proved('zone') : Verdict.Unknown(reason)
+    parts.every(Verdict.isTrue) ? proved('zone') : undecided('imprecise', reason)
   return readRecordWrite(held, target, value, {
     record: (member, given) => {
       if ((member.checks ?? []).length > 0) {
@@ -231,7 +241,9 @@ const recordFits = (
       for (const [name, field] of given) {
         const at = [...target, name]
         const info = own.get(pathKey(['state', ...at]))
-        if (info === undefined) return Verdict.Unknown(`no Schema for "${Path.format(at)}"`)
+        if (info === undefined) {
+          return undecided('unsupported', `no Schema for "${Path.format(at)}"`, Path.format(at))
+        }
         // The record holds the key, so null is a value of the field only where it takes one.
         const present: FieldInfo = {
           ...info,
@@ -255,7 +267,12 @@ const recordFits = (
         onNone: () => proved('zone'),
         onSome: each => (takesExactly(held, each) ? proved('concrete') : refuted()),
       }),
-    stray: () => Verdict.Unknown(`a record of no member of "${Path.format(target)}" is written`),
+    stray: () =>
+      undecided(
+        'imprecise',
+        `a record of no member of "${Path.format(target)}" is written`,
+        Path.format(target),
+      ),
     branch: (_, then, otherwise) =>
       unless('a branch of the value written whole may not fit, if it is taken', then, otherwise),
     match: (_, arms, otherwise) =>

@@ -42,6 +42,13 @@ export const proved = (tier: Verdict.ProofTier): Verdict.Verdict<never> =>
 
 export const refuted = (): Verdict.Verdict<never> => Verdict.False<never>()
 
+/** `Unknown` for `reason`, naming why the checker left the goal (row 80 counts declines by `kind`). */
+export const undecided = (
+  kind: Verdict.Obligation['kind'],
+  reason: string,
+  detail: string = reason,
+): Verdict.Verdict<never> => Verdict.Unknown(reason, Option.some({ kind, detail }))
+
 /** The verdict on a negation: a refuted operand is a proof here, and says which tier gave it. */
 export const negated = (verdict: Verdict.Verdict<never>): Verdict.Verdict<never> =>
   Verdict.match(verdict, {
@@ -104,7 +111,7 @@ export const agree = (verdicts: ReadonlyArray<Verdict.Verdict<never>>): Verdict.
   if (Verdict.isUnknown(first)) return first
   return rest.every(verdict => verdict._tag === first._tag)
     ? first
-    : (rest.find(Verdict.isUnknown) ?? Verdict.Unknown('the cases disagree'))
+    : (rest.find(Verdict.isUnknown) ?? undecided('imprecise', 'the cases disagree'))
 }
 
 export const numberOf = (node: Node.Node): Option.Option<number> =>

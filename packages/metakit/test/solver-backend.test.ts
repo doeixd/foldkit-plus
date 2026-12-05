@@ -60,12 +60,12 @@ it.each([
 
 it('keeps logical unknown, a spent budget and backend unavailability separate', async () => {
   for (const kind of ['nonlinear', 'budget'] as const) {
-    const expected = { reason: kind, obligation: Option.some({ kind, detail: kind }) }
+    const expected = { reason: kind, obligation: { kind, detail: kind } }
     const proof = Prove.policy({ row: Row }, goal).pipe(
       Effect.provide(layer(() => Effect.succeed(Prove.SolverAnswer.Undecided(expected)))),
     )
     expect(await Effect.runPromise(proof)).toEqual(
-      Verdict.Unknown(expected.reason, expected.obligation),
+      Verdict.Unknown(expected.reason, Option.some(expected.obligation)),
     )
   }
   const unavailable = new Prove.SolverUnavailableError({ cause: 'offline' })

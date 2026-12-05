@@ -23,7 +23,7 @@ import {
   type GeneratedMachine,
 } from './support/generateTransitions.js'
 import { generateDayMachines } from './support/generateDayTransitions.js'
-import { declined } from './support/declined.js'
+import { declined, type Ceilings } from './support/declined.js'
 import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 
 /**
@@ -164,31 +164,30 @@ const constantCount = 60
 
 /**
  * Row 80's ceilings: arms that break the Schema on a sampled step and that
- * `Prove.machine` left undecided, by kind, measured on 2026-11-30 over two
- * runs. `unsupported`: a Schema check no reader reads bears on the write, a
- * write into a union that no member the solver says takes, or an operation the
- * solver does not lower. `unnamed`: a field that may hold NaN, or a
- * counterexample that does not replay (most break a filter the solver does
- * not read); which one Z3 gives can change between asks and between Nodes
- * (each ceiling is the higher of the two).
- * Since a computed write into a union is checked against its members, four
- * constant-sweep arms once `unsupported` at the union reach the solver, which
- * gives a counterexample on a check it does not read (`isMultipleOf`, a
- * filter, a union of texts): they moved to `unnamed`, still undecided.
- * `budget`, the solver's time, is not counted (row 80): it moves with the
- * machine. `opaque`: a counterexample that reads a term the solver holds
- * opaque (text concatenated from a control character), which cannot replay.
- *
- * Row 78's `structCopy` gives `r` a fourth Schema (`lo` is 0 or 1), which
- * moves the machines drawn: re-measured on Node 22 and 26, from 132 and 10
- * to 140, 13 and 2 `opaque`, and from 48 and 14 to 38, 8 and 1 `opaque`
- * (Node 22 gave 7 `unnamed`).
+ * `Prove.machine` left undecided, by kind. Measured 2026-12-05 once every
+ * decline was named (K35): the `unnamed` were all counterexamples that do not
+ * replay, 9 and 8 where the ceilings said 14 and 8, and `unsupported` had
+ * fallen from 140 to 126 and from 38 to 29 unseen, the constant sweep's one
+ * `opaque` to none. Which counterexample Z3 gives can change between asks,
+ * runs and Nodes, so `unreplayed` and `opaque` are held only from above, by
+ * the most any run has given: 14 here (the `unnamed` of `711033be4`).
  */
-const notTime = { budget: Number.POSITIVE_INFINITY }
-// Re-recorded (W12 item 28b/d): `schemaChecks` / `readCheck` and Z3 counterexample selection
-// shifted 1 arm to `unnamed` (13 -> 14; `unsupported` 140 and `opaque` 2 unchanged).
-const machineDeclines = { ...notTime, unsupported: 140, unnamed: 14, opaque: 2 }
-const constantMachineDeclines = { ...notTime, unsupported: 38, unnamed: 8, opaque: 1 }
+const unsupported =
+  'a Schema check no reader reads bears on the write, a write into a union no member of which the solver says takes it, or an operation the solver does not lower'
+const noReplay =
+  'a counterexample that does not replay: most break a filter or a check the solver does not read'
+const machineDeclines: Ceilings = {
+  unsupported: [126, unsupported],
+  unreplayed: [14, noReplay],
+  opaque: [
+    2,
+    'a counterexample that reads a term the solver holds opaque (text concatenated from a control character), which cannot replay',
+  ],
+}
+const constantMachineDeclines: Ceilings = {
+  unsupported: [29, unsupported],
+  unreplayed: [8, noReplay],
+}
 
 /** Machines over a day, a count of months, a list of lists and a list that may be null, drawn apart by `daySeed`. */
 const daySeed = 20261304
@@ -201,13 +200,17 @@ const dayMachineShapes: ReadonlyArray<Shape> = [
   shapes.schemaRule,
 ]
 /**
- * Row 80's ceiling for them, measured on 2026-11-30, the same on Node 22 and
- * 26. `unsupported`: a write into a list whose checks or elements' checks no
- * goal says, or a `Time` step the checker's intervals cannot bound.
+ * Row 80's ceiling for them. `96d7d450d` drew the states from the Schema,
+ * which moved `unsupported` from 32 to 20 and gave the one counterexample that
+ * does not replay (the `unnamed` of `#735`, machine #21 of this seed).
  */
-// Re-recorded (W12 item 29c): `generateDayTransitions` migrated onto `valuesForSchema`,
-// shifting sampled states/inputs (`unsupported` 32 -> 20, `unnamed` 0 -> 1).
-const dayMachineDeclines = { ...notTime, unsupported: 20, unnamed: 1 }
+const dayMachineDeclines: Ceilings = {
+  unsupported: [
+    20,
+    "a write into a list whose checks or whose elements' checks no goal says, or a `Time` step the checker's intervals cannot bound",
+  ],
+  unreplayed: [1, noReplay],
+}
 
 describe('machine conformance', () => {
   it(`holds Prove.machine to runs over days, lists of lists and null lists (seed ${daySeed}, ${dayCount} machines)`, async () => {
@@ -217,7 +220,7 @@ describe('machine conformance', () => {
     )
     expect(failures, report(daySeed, failures)).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.over(dayMachineDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(dayMachineDeclines), show(declines.counts())).toEqual([])
     expect(counts.proved, show(counts)).toBeGreaterThan(dayCount / 2)
     expect(counts.replayed, show(counts)).toBeGreaterThan(0)
   }, 120_000)
@@ -226,7 +229,7 @@ describe('machine conformance', () => {
     const { failures, counts, drawn, declines } = await sweepMachines(generateMachines(seed, count))
     expect(failures, report(seed, failures)).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.over(machineDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(machineDeclines), show(declines.counts())).toEqual([])
     expect(counts.proved, show(counts)).toBeGreaterThan(count / 2)
     expect(counts.replayed, show(counts)).toBeGreaterThan(0)
     expect(counts.started, show(counts)).toBeGreaterThan(0)
@@ -240,7 +243,7 @@ describe('machine conformance', () => {
     )
     expect(failures, report(constantSeed, failures)).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.over(constantMachineDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(constantMachineDeclines), show(declines.counts())).toEqual([])
     expect(counts.proved, show(counts)).toBeGreaterThan(constantCount / 2)
     expect(counts.replayed, show(counts)).toBeGreaterThan(constantCount / 10)
   }, 120_000)

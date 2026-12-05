@@ -2,7 +2,7 @@
 import * as Node from '../node.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
-import { proved, refuted } from './support.js'
+import { proved, refuted, undecided } from './support.js'
 import type { PredicateOp, TermOp, ValueOp } from './opsTypes.js'
 
 /** Text a text operation gives: refused, rather than holding a NUL. */
@@ -22,7 +22,7 @@ export const textOrder = (op: Node.Op, reflexive: boolean): PredicateOp => ({
     }
     // The operands have values here: text sorts at itself.
     if (Node.key(a!) === Node.key(b!)) return reflexive ? proved('concrete') : refuted()
-    return Verdict.Unknown(`${op.id} undecided in Tier 3`)
+    return undecided('unsupported', `${op.id} undecided in Tier 3`, op.id)
   },
   assume: (_, state) => state.drop('unsupported', op.id),
   refute: (_, state) => state.drop('unsupported', op.id),

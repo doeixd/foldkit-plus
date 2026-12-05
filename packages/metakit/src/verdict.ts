@@ -37,7 +37,22 @@ export const Proved = (tier: ProofTier, solver?: SolverEvidence): ProofEvidence 
 /**
  * A goal left to something else: a higher tier when a lower one returns
  * `Unknown`, or, for `walk`, a test that runs steps in several orders
- * (`@doeixd/metakit/temporal`).
+ * (`@doeixd/metakit/temporal`). `kind` says why the reader left it:
+ *
+ * - `missing-env`: a value the goal reads is not in the environment.
+ * - `opaque`: the goal reads a term the reader cannot see into.
+ * - `nonlinear`: the solver could not decide the arithmetic.
+ * - `budget`: the reader ran out of time.
+ * - `unsupported`: the reader does not model an operator, a construct or a
+ *   Schema check the goal reads.
+ * - `refused`: evaluation may give no value or refuse where the goal reads
+ *   (null, absent, NaN, past the safe range, text holding a NUL), and the
+ *   reader cannot tell whether it does.
+ * - `imprecise`: the reader models everything the goal reads, but what it
+ *   keeps of the values (intervals, the cases it splits) cannot tell.
+ * - `unreplayed`: the solver found a counterexample that does not replay on
+ *   an environment the Schemas accept.
+ * - `walk`: a test must run steps in several orders.
  */
 export interface Obligation {
   readonly kind:
@@ -47,6 +62,8 @@ export interface Obligation {
     | 'budget'
     | 'unsupported'
     | 'refused'
+    | 'imprecise'
+    | 'unreplayed'
     | 'walk'
   readonly detail: string
 }

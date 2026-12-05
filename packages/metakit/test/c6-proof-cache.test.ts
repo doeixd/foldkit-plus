@@ -77,7 +77,7 @@ const unsat = () => Prove.SolverAnswer.Unsat()
 const undecided = (detail: 'timeout' | 'nonlinear') => () =>
   Prove.SolverAnswer.Undecided({
     reason: `fixture: ${detail}`,
-    obligation: Option.some({ kind: detail === 'timeout' ? 'budget' : 'nonlinear', detail }),
+    obligation: { kind: detail === 'timeout' ? 'budget' : 'nonlinear', detail },
   })
 
 const proved = (report: Prove.MachineProofReport) =>

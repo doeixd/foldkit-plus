@@ -92,7 +92,8 @@ export type SolverAnswer = Data.TaggedEnum<{
   Unsat: {}
   /** The solver's assignment, as an environment and as `path -> value`. */
   Sat: { readonly env: unknown; readonly flat: Readonly<Record<string, unknown>> }
-  Undecided: { readonly reason: string; readonly obligation: Option.Option<Verdict.Obligation> }
+  /** The solver could not tell; `obligation` names why (row 80 counts declines by its kind). */
+  Undecided: { readonly reason: string; readonly obligation: Verdict.Obligation }
 }>
 export const SolverAnswer = Data.taggedEnum<SolverAnswer>()
 
@@ -100,7 +101,7 @@ const undecided = (
   reason: string,
   kind: Verdict.Obligation['kind'],
   detail: string,
-): SolverAnswer => SolverAnswer.Undecided({ reason, obligation: Option.some({ kind, detail }) })
+): SolverAnswer => SolverAnswer.Undecided({ reason, obligation: { kind, detail } })
 
 /** When a solve began (before it waited for the gate), the clock it reads, and where it leaves a counterexample it found before its last ask. */
 interface Session {
@@ -167,10 +168,7 @@ const solve = async (
   }
   if (nanReads.size > 0 && status === 'unsat') {
     const [path] = nanReads
-    return SolverAnswer.Undecided({
-      reason: `"${path}" may hold NaN, which the checkers do not order`,
-      obligation: Option.none(),
-    })
+    return undecided(`"${path}" may hold NaN, which the checkers do not order`, 'refused', path!)
   }
   if (status === 'unsat') return SolverAnswer.Unsat()
   if (opaque.size > 0) {
@@ -346,6 +344,7 @@ export const z3SolverLayer = Layer.succeed(Solver, z3Backend)
 
 const unreproduced: Proof = Verdict.Unknown(
   'the solver assignment could not be reproduced on a valid environment',
+  Option.some({ kind: 'unreplayed', detail: 'the solver assignment' }),
 )
 
 /**
@@ -392,7 +391,7 @@ export const refute = (
         env: Option.none(),
       }),
       Undecided: ({ reason, obligation }) => ({
-        verdict: Verdict.Unknown(reason, obligation),
+        verdict: Verdict.Unknown(reason, Option.some(obligation)),
         env: Option.none(),
       }),
       Sat: ({ env, flat }) =>

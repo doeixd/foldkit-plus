@@ -161,6 +161,11 @@ describe('nested list folds: Checker (Abstract.checkInvariant)', () => {
     Option.some({ kind: 'unsupported', detail: 'rows.every' }),
   )
 
+  const intervalsOverlap = Verdict.Unknown(
+    'intervals overlap',
+    Option.some({ kind: 'imprecise', detail: 'intervals overlap' }),
+  )
+
   it('Abstract.checkInvariant leaves the cross-list nested fold Unknown as a goal, naming rows.every', () => {
     expect(Abstract.checkInvariant(BaseCatalog, crossListExpr)).toEqual(expectedUnknown)
     expect(Abstract.checkInvariant(CatalogCrossList, crossListExpr)).toEqual(expectedUnknown)
@@ -175,7 +180,7 @@ describe('nested list folds: Checker (Abstract.checkInvariant)', () => {
   it('Abstract.checkInvariant answers Unknown, not False, past a cross-list nested fold it dropped', () => {
     const withRule = Abstract.checkInvariant(CatalogCrossList, nonEmptyResearchRequiresEra)
     const withoutRule = Abstract.checkInvariant(BaseCatalog, nonEmptyResearchRequiresEra)
-    expect(withRule).toEqual(Verdict.Unknown('intervals overlap', Option.none()))
+    expect(withRule).toEqual(intervalsOverlap)
     expect(withRule).toEqual(withoutRule)
 
     const ImpossibleCrossList = BaseCatalog.pipe(
@@ -192,7 +197,7 @@ describe('nested list folds: Checker (Abstract.checkInvariant)', () => {
     const atMostOne = Ord.lte(Arr.count($.research), 1)
     const withRule = Abstract.checkInvariant(CatalogUnique, atMostOne)
     const withoutRule = Abstract.checkInvariant(BaseCatalog, atMostOne)
-    expect(withRule).toEqual(Verdict.Unknown('intervals overlap', Option.none()))
+    expect(withRule).toEqual(intervalsOverlap)
     expect(withRule).toEqual(withoutRule)
 
     const SingleIdResearch = Schema.Struct({

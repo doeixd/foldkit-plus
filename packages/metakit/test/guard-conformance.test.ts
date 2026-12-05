@@ -16,7 +16,7 @@ import { Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import { generateDayTransitions } from './support/generateDayTransitions.js'
 import { generateTransitions, type GeneratedTransition } from './support/generateTransitions.js'
-import { declined } from './support/declined.js'
+import { declined, type Ceilings } from './support/declined.js'
 import { shapeCounts, shapes } from './support/shapes.js'
 
 const seed = 20261205
@@ -69,14 +69,16 @@ const transitions = generateTransitions(seed, count)
 
 /**
  * Row 80's ceiling: guards false or refused on a whole environment that `can`
- * left `Unknown`, by kind, on this seed. `missing-env`: the state leaves the
- * optional key `o` out, which evaluation reads as null and `can` as not given.
- * It rose from 74 to 97 (the same on Node 22 and 26) once `r` and `r2` draw
- * `shapes.structCopy` as a fourth Schema (64d1e3a87), which moves the draws.
+ * left `Unknown`, by kind, on this seed. It rose from 97 to 298 in `96d7d450d`
+ * when the states came to be drawn from the Schema, which leaves `o` out far
+ * more often (K35).
  */
-// Re-recorded (W12 item 29c): generateTransitions migrated onto valuesForSchema,
-// drawing more optional-key states (`missing-env` 97 -> 298).
-const canDeclines = { 'missing-env': 298 }
+const canDeclines: Ceilings = {
+  'missing-env': [
+    298,
+    'the state leaves the optional key `o` out, which evaluation reads as null; `can` reads a partial environment, where a key left out is one not given yet',
+  ],
+}
 
 /**
  * Row 78's shapes the guards draw; the day guards below draw a list of lists,
@@ -158,7 +160,7 @@ const daySeed = 20261303
 const dayCount = 400
 const dayGuardShapes = [shapes.listOfLists, shapes.calendarEnds, shapes.nullContainer]
 /** Row 80's ceiling for them: none left `Unknown`, measured on 2026-11-30 (no optional key here). */
-const dayCanDeclines = {}
+const dayCanDeclines: Ceilings = {}
 
 // Each sweep takes seconds alone, more beside other files.
 describe('guard conformance', { timeout: 60_000 }, () => {
@@ -176,7 +178,7 @@ describe('guard conformance', { timeout: 60_000 }, () => {
       }
     })
     expect(failures, report(daySeed, 'Transition.can', failures)).toEqual([])
-    expect(declines.over(dayCanDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(dayCanDeclines), show(declines.counts())).toEqual([])
     expect(counts.holds, show(counts)).toBeGreaterThan(dayCount)
     expect(counts.false, show(counts)).toBeGreaterThan(dayCount)
     expect(counts.refused, show(counts)).toBeGreaterThan(0)
@@ -202,7 +204,7 @@ describe('guard conformance', { timeout: 60_000 }, () => {
       },
     )
     expect(failures, report(seed, 'Transition.can', failures)).toEqual([])
-    expect(declines.over(canDeclines), show(declines.counts())).toEqual([])
+    expect(declines.against(canDeclines), show(declines.counts())).toEqual([])
     expect(counts.holds, show(counts)).toBeGreaterThan(count)
     expect(counts.false, show(counts)).toBeGreaterThan(count)
     expect(counts.refused, show(counts)).toBeGreaterThan(0)

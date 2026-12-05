@@ -168,7 +168,7 @@ const checker = [
     soundness,
     'two numbers that may be null are equal by their intervals',
     '../src/abstract/opsDecide.ts',
-    "if (!state.hasValue(a) || !state.hasValue(b)) return Verdict.Unknown('an operand may be null')",
+    "  if (!state.hasValue(a) || !state.hasValue(b)) {\n    return undecided('refused', 'an operand may be null', 'eq.is')\n  }\n",
     '',
   ),
   mutation(

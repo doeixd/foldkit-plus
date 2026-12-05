@@ -181,7 +181,10 @@ export const checkImplication = <
   const verdict = state.entails(toRule.node)
   // Refuting a consequent under assumed facts does not establish a reachable antecedent.
   if (Verdict.isFalse(verdict))
-    return Verdict.Unknown('a counterexample requires a reachable allow rule')
+    return Verdict.Unknown(
+      'a counterexample requires a reachable allow rule',
+      Option.some({ kind: 'imprecise', detail: 'a reachable allow rule' }),
+    )
   return ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])
 }
 
@@ -235,6 +238,6 @@ export const checkConsistent = <
   }
   return Verdict.Unknown(
     `Tier 3 could not prove "${rule.name}" unsatisfiable; escalate to Prove.policyConsistent for a witness`,
-    Option.none(),
+    Option.some({ kind: 'imprecise', detail: 'a reachable allow rule' }),
   )
 }

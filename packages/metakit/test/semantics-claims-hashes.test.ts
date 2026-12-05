@@ -1411,7 +1411,7 @@ describe('§5 kept evidence', () => {
   const timeout = () =>
     Prove.SolverAnswer.Undecided({
       reason: 'fixture: timeout',
-      obligation: Option.some({ kind: 'budget', detail: 'timeout' }),
+      obligation: { kind: 'budget', detail: 'timeout' },
     })
   const Step = (rate: number, claim: 'grows' | 'moves' = 'grows') =>
     Transition.make({

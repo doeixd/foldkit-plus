@@ -15,7 +15,16 @@ import {
   withCandidate,
 } from './matches.js'
 import type { AbstractState } from './state.js'
-import { MAX_SPLITS, agree, checkTime, numberOf, proved, refuted, show } from './support.js'
+import {
+  MAX_SPLITS,
+  agree,
+  checkTime,
+  numberOf,
+  proved,
+  refuted,
+  show,
+  undecided,
+} from './support.js'
 import { notNaN, refusesNaN } from './values.js'
 import { ZERO } from './zone.js'
 
@@ -203,14 +212,14 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
   return Node.$match(goal, {
     Lit: ({ value }) => {
       if (value === true) return proved('concrete')
-      return value === false ? refuted() : Verdict.Unknown('not a truth value')
+      return value === false ? refuted() : undecided('unsupported', 'not a truth value')
     },
     Path: path => {
       const pk = Node.key(path)
       const known = this.eqFacts.get(pk)
       if (known === true) return proved('zone')
       if (known === false) return refuted()
-      return Verdict.Unknown(`boolean path "${show(path)}" unknown`)
+      return undecided('imprecise', `boolean path "${show(path)}" unknown`, show(path))
     },
     Opaque: ({ name }) =>
       Verdict.Unknown(`opaque term "${name}"`, Option.some({ kind: 'opaque', detail: name })),
@@ -237,7 +246,7 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
     Match: match => {
       const arm = (value: unknown): Verdict.Verdict<never> =>
         Option.match(resolveMatchArm(match, value), {
-          onNone: () => Verdict.Unknown('no case of the match is taken'),
+          onNone: () => undecided('refused', 'no case of the match is taken'),
           onSome: taken => this.decide(taken),
         })
       if (Node.$is('Lit')(match.on)) return arm(match.on.value ?? null)
@@ -246,12 +255,12 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
         if (this.nullFacts.get(pk) === true) return arm(null)
         if (this.eqFacts.has(pk)) return arm(this.eqFacts.get(pk))
       }
-      return Verdict.Unknown('match scrutinee unknown')
+      return undecided('imprecise', 'match scrutinee unknown')
     },
     Call: call =>
       Match.valueTags(abstractOf(call.op, this), {
-        Term: () => Verdict.Unknown('not a truth value'),
-        Value: () => Verdict.Unknown(`${call.op.id} undecided in Tier 3`),
+        Term: () => undecided('unsupported', 'not a truth value', call.op.id),
+        Value: () => undecided('unsupported', `${call.op.id} undecided in Tier 3`, call.op.id),
         Predicate: row => {
           if (call.op.nulls === 'strict') {
             const open = call.args.find(arg => !this.hasValue(arg))
@@ -259,11 +268,11 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
           }
           // Text holding a NUL is refused, which is neither true nor false.
           if (row.unportable && !call.args.every(arg => this.portable(arg))) {
-            return Verdict.Unknown('an operand may be text holding a NUL')
+            return undecided('refused', 'an operand may be text holding a NUL')
           }
           // NaN is refused by equality and ordering operations, which is neither true nor false.
           if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg))) {
-            return Verdict.Unknown('an operand may be NaN')
+            return undecided('refused', 'an operand may be NaN')
           }
           return row.decide(call.args, this)
         },

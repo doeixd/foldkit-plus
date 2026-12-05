@@ -14,7 +14,7 @@ import { evalMatchInterval, matchCandidates } from './matches.js'
 import { foldProperties } from '../properties.js'
 import { countBounds, type CountBounds } from './lists.js'
 import { abstractOf } from './rowOf.js'
-import { MAX_SPLITS, show } from './support.js'
+import { MAX_SPLITS, show, undecided } from './support.js'
 import { hasValue, notRefused, portable } from './values.js'
 import { Zone, ZERO } from './zone.js'
 
@@ -422,7 +422,7 @@ export class AbstractState {
 
   /** `Unknown` for a fact of a Schema no reader can show, recorded in `gaps`. */
   gap(reason: string, detail: string): Verdict.Verdict<never> {
-    const gap = Verdict.Unknown<never>(reason, Option.some({ kind: 'unsupported', detail }))
+    const gap = undecided('unsupported', reason, detail)
     this.gaps.push(gap)
     return gap
   }
@@ -443,8 +443,10 @@ export class AbstractState {
   }
 
   unvalued(node: Node.Node): Verdict.Verdict<never> {
-    return Verdict.Unknown(
+    return undecided(
+      'refused',
       `"${show(node)}" may be null, absent, NaN or past the safe range, so what reads it may not hold`,
+      show(node),
     )
   }
 

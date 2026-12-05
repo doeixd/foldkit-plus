@@ -2,53 +2,97 @@
  * Counts what a reader declines (plan §9.3 row 80): goals the reference
  * shows false on a generated environment that the reader left `Unknown`, by
  * the kind of its obligation, so a test can hold the count on its seed to a
- * ceiling written beside the reason for each kind. To measure a ceiling,
- * run the test with `MEASURE_DECLINED=1`: each count is printed and passes.
+ * ceiling written beside the reason for its kind. To measure, run the test
+ * with `MEASURE_DECLINED=1`: each count is printed and passes.
  */
 import { Option } from 'effect'
+import { expect } from 'vitest'
 import { Verdict } from '@doeixd/metakit'
 
-/** Why a reader left a goal `Unknown`: its obligation's kind, or `unnamed` where it gave none. */
-export type DeclinedKind = Verdict.Obligation['kind'] | 'unnamed'
+/**
+ * A kind of decline a ceiling holds. `budget`, the reader's time, is not one:
+ * it moves with the machine (row 80), so it is counted apart.
+ */
+export type DeclinedKind = Exclude<Verdict.Obligation['kind'], 'budget'>
 
-export const kindOf = (verdict: Verdict.Verdict<unknown>): Option.Option<DeclinedKind> =>
-  Verdict.match(verdict, {
-    True: () => Option.none(),
-    False: () => Option.none(),
-    Unknown: ({ obligation }) =>
-      Option.some(
-        Option.match(obligation, {
-          onNone: (): DeclinedKind => 'unnamed',
-          onSome: ({ kind }): DeclinedKind => kind,
-        }),
-      ),
-  })
+/** For each kind a test expects, its ceiling and why the reader cannot decide those goals. */
+export type Ceilings = { readonly [K in DeclinedKind]?: readonly [ceiling: number, why: string] }
+
+/**
+ * Kinds that which counterexample the solver picks, or how long it took to
+ * pick it, can move on the same seed (Z3 may pick another on another run or
+ * Node; a second ask cut short leaves the first one standing). Their count is
+ * held only from above, by the most any run has given.
+ */
+const pickedBySolver: ReadonlySet<string> = new Set<DeclinedKind>([
+  'opaque',
+  'unreplayed',
+  'nonlinear',
+])
 
 export const declined = () => {
   const counts: Partial<Record<DeclinedKind, number>> = {}
-  const examples: Array<string> = []
+  const unnamed: Array<string> = []
+  // The first goal declined of each kind, to show beside its count.
+  const firsts = new Map<string, string>()
+  let outOfTime = 0
   return {
     /** The reference shows the goal false; `verdict` is the reader's answer about it. */
     saw: (verdict: Verdict.Verdict<unknown>, label: string): void =>
-      Option.match(kindOf(verdict), {
-        onNone: () => {},
-        onSome: kind => {
-          counts[kind] = (counts[kind] ?? 0) + 1
-          if (examples.length < 3) examples.push(`${kind}: ${label}`)
-        },
+      Verdict.match(verdict, {
+        True: () => {},
+        False: () => {},
+        Unknown: ({ reason, obligation }) =>
+          Option.match(obligation, {
+            onNone: () => {
+              unnamed.push(`a decline of no named kind (${reason}): ${label}`)
+            },
+            onSome: ({ kind }) => {
+              if (kind === 'budget') {
+                outOfTime++
+                return
+              }
+              counts[kind] = (counts[kind] ?? 0) + 1
+              if (!firsts.has(kind)) firsts.set(kind, `${reason}\n${label}`)
+            },
+          }),
       }),
-    counts: (): Readonly<Partial<Record<DeclinedKind, number>>> => counts,
-    /** Each kind whose count passes its ceiling (a kind left out of `ceilings` has a ceiling of 0), with examples. */
-    over: (ceilings: Readonly<Partial<Record<DeclinedKind, number>>>): ReadonlyArray<string> => {
+    counts: (): Readonly<Record<string, number>> => ({
+      ...counts,
+      ...(unnamed.length > 0 ? { unnamed: unnamed.length } : {}),
+      ...(outOfTime > 0 ? { budget: outOfTime } : {}),
+    }),
+    /**
+     * What breaks row 80: each decline of no named kind, whatever the ceilings;
+     * each kind past its ceiling (a kind left out has a ceiling of 0); and each
+     * kind below its ceiling, which must come down in the same commit, unless
+     * the solver's pick moves it or an ask ran out of time on this run.
+     */
+    against: (ceilings: Ceilings): ReadonlyArray<string> => {
       if (process.env['MEASURE_DECLINED']) {
-        console.log('MEASURED', JSON.stringify(counts), JSON.stringify(ceilings))
+        console.log(
+          'MEASURED',
+          expect.getState().currentTestName,
+          JSON.stringify({ ...counts, unnamed, budget: outOfTime }),
+          JSON.stringify(Object.fromEntries(firsts)),
+        )
         return []
       }
-      const passed = Object.entries(counts).flatMap(([kind, count]) => {
-        const ceiling = Object.entries(ceilings).find(([each]) => each === kind)?.[1] ?? 0
-        return count > ceiling ? [`${kind}: ${count} > ${ceiling}`] : []
+      const ceilingOf = (kind: string) => Object.entries(ceilings).find(([each]) => each === kind)
+      const countOf = (kind: string) =>
+        Object.entries(counts).find(([each]) => each === kind)?.[1] ?? 0
+      const over = Object.entries(counts).flatMap(([kind, count]) => {
+        const [ceiling, why] = ceilingOf(kind)?.[1] ?? [0, 'none expected']
+        return count > ceiling
+          ? [`${kind}: ${count} > ${ceiling} (${why}); the first: ${firsts.get(kind)}`]
+          : []
       })
-      return passed.length === 0 ? [] : [...passed, ...examples]
+      const under = Object.entries(ceilings).flatMap(([kind, [ceiling]]) =>
+        outOfTime === 0 && !pickedBySolver.has(kind) && countOf(kind) < ceiling
+          ? [`${kind}: ${countOf(kind)} < ${ceiling}: lower the ceiling to ${countOf(kind)}`]
+          : [],
+      )
+      return [...unnamed.slice(0, 5), ...over, ...under]
     },
   }
 }

@@ -9,7 +9,7 @@ import * as Time from '../ops/time.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
 import * as MulScaled from './mulScaled.js'
-import { kleeneAnd, kleeneOr, negated, noCandidate, proved, refuted } from './support.js'
+import { kleeneAnd, kleeneOr, negated, noCandidate, proved, refuted, undecided } from './support.js'
 import { ZERO } from './zone.js'
 
 import type { AbstractOp } from './opsTypes.js'
@@ -117,7 +117,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
         if (value === true) return proved('zone')
         if (value === false) return refuted()
       }
-      return Verdict.Unknown('membership undecided in Tier 3')
+      return undecided('imprecise', 'membership undecided in Tier 3', 'eq.in')
     },
     assume: (args, state) => {
       const [needle, haystack] = [args[0]!, args[1]!]
@@ -166,7 +166,9 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
           candidates.value.every(item => item !== null && item !== undefined),
     decide: ([needle, candidates], state) => {
       if (noCandidate(candidates)) {
-        return state.notRefused(needle!) ? refuted() : Verdict.Unknown('the value may be refused')
+        return state.notRefused(needle!)
+          ? refuted()
+          : undecided('refused', 'the value may be refused', 'eq.among')
       }
       const known = Node.$is('Lit')(needle!)
         ? Option.some<unknown>(needle.value)
@@ -178,7 +180,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
         if (value === true) return proved('zone')
         if (value === false) return refuted()
       }
-      return Verdict.Unknown('membership undecided in Tier 3')
+      return undecided('imprecise', 'membership undecided in Tier 3', 'eq.among')
     },
     assume: ([needle, candidates], state) => {
       if (!Node.$is('Lit')(candidates!) || !Array.isArray(candidates.value)) {
@@ -259,7 +261,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
         if (known === true) return proved('zone')
         if (known === false) return refuted()
       }
-      return Verdict.Unknown('nullability unknown')
+      return undecided('imprecise', 'nullability unknown', 'null.isNull')
     },
     assume: (args, state) => {
       const target = args[0]!
@@ -418,9 +420,15 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       const allSafeInt = [s1, e1, s2, e2].every(
         arg => state.isIntNode(arg) && Interval.within(state.evalInterval(arg), Interval.SAFE),
       )
-      if (!allSafeInt) return Verdict.Unknown('time.overlaps operands may not be safe integers')
+      if (!allSafeInt) {
+        return undecided(
+          'refused',
+          'time.overlaps operands may not be safe integers',
+          'time.overlaps',
+        )
+      }
       const lt = abstractOps['ord.lt']
-      if (lt._tag !== 'Predicate') return Verdict.Unknown('ord.lt unavailable')
+      if (lt._tag !== 'Predicate') return undecided('unsupported', 'ord.lt unavailable', 'ord.lt')
       const first = lt.decide([s1, e2], state)
       const second = lt.decide([s2, e1], state)
       if (Verdict.isTrue(first) && Verdict.isTrue(second)) return proved('zone')
@@ -430,7 +438,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       ) {
         return refuted()
       }
-      return Verdict.Unknown('time.overlaps undecided in Tier 3')
+      return undecided('imprecise', 'time.overlaps undecided in Tier 3', 'time.overlaps')
     },
     assume: (args, state) => {
       const [s1, e1, s2, e2] = [args[0]!, args[1]!, args[2]!, args[3]!]
@@ -456,7 +464,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       const count = state.evalInterval(countOf(args[0]!))
       if (count.hi <= 0) return proved('zone')
       if (count.lo >= 1) return refuted()
-      return Verdict.Unknown('array emptiness unknown')
+      return undecided('imprecise', 'array emptiness unknown', 'arr.isEmpty')
     },
     assume: (args, state) => {
       const count = state.varOf(countOf(args[0]!))
@@ -480,7 +488,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
         if (value === true) return proved('concrete')
         if (value === false) return refuted()
       }
-      return Verdict.Unknown('array membership undecided in Tier 3')
+      return undecided('imprecise', 'array membership undecided in Tier 3', 'arr.has')
     },
     // Only that the list is not empty is kept of a membership.
     assume: (args, state) => {

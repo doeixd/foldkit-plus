@@ -166,12 +166,18 @@ export const mul = (a: Interval, b: Interval): Interval => {
   })
 }
 
+const overlap = (): Verdict.Verdict<never> =>
+  Verdict.Unknown(
+    'intervals overlap',
+    Option.some({ kind: 'imprecise', detail: 'intervals overlap' }),
+  )
+
 /** Sound Kleene $K_3$ verdict for `a < b`. */
 export const lt = (a: Interval, b: Interval): Verdict.Verdict<never> => {
   if (isBottom(a) || isBottom(b)) return Verdict.True(Option.some(Verdict.Proved('interval')))
   if (a.hi < b.lo) return Verdict.True(Option.some(Verdict.Proved('interval')))
   if (a.lo >= b.hi) return Verdict.False()
-  return Verdict.Unknown('intervals overlap')
+  return overlap()
 }
 
 /** Sound Kleene $K_3$ verdict for `a <= b`. */
@@ -179,7 +185,7 @@ export const lte = (a: Interval, b: Interval): Verdict.Verdict<never> => {
   if (isBottom(a) || isBottom(b)) return Verdict.True(Option.some(Verdict.Proved('interval')))
   if (a.hi <= b.lo) return Verdict.True(Option.some(Verdict.Proved('interval')))
   if (a.lo > b.hi) return Verdict.False()
-  return Verdict.Unknown('intervals overlap')
+  return overlap()
 }
 
 /** Sound Kleene $K_3$ verdict for `a == b`. */
@@ -189,5 +195,5 @@ export const is = (a: Interval, b: Interval): Verdict.Verdict<never> => {
     return Verdict.True(Option.some(Verdict.Proved('interval')))
   }
   if (a.hi < b.lo || b.hi < a.lo) return Verdict.False()
-  return Verdict.Unknown('intervals overlap')
+  return overlap()
 }

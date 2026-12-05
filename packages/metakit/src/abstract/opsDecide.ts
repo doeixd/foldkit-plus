@@ -10,7 +10,7 @@ import * as Eq from '../ops/eq.js'
 import * as Str from '../ops/str.js'
 import * as Verdict from '../verdict.js'
 import type { AbstractState } from './state.js'
-import { isRead, proved, refuted } from './support.js'
+import { isRead, proved, refuted, undecided } from './support.js'
 import type { PredicateOp } from './opsTypes.js'
 import { none } from './opsRows.js'
 
@@ -49,7 +49,7 @@ export const decideEqual = (
       if (isNull === true) return proved('zone')
       return isNull === false || state.hasValue(term)
         ? refuted()
-        : Verdict.Unknown('nullability unknown')
+        : undecided('imprecise', 'nullability unknown', 'eq.is')
     }
     if (isNull === true) return refuted()
     if (Node.$is('Path')(term)) {
@@ -67,7 +67,9 @@ export const decideEqual = (
     }
   }
   // Two numbers with values are equal or apart by their intervals; a null on either side is not.
-  if (!state.hasValue(a) || !state.hasValue(b)) return Verdict.Unknown('an operand may be null')
+  if (!state.hasValue(a) || !state.hasValue(b)) {
+    return undecided('refused', 'an operand may be null', 'eq.is')
+  }
   return Interval.is(state.evalInterval(a), state.evalInterval(b))
 }
 
@@ -165,7 +167,7 @@ export const search = (op: Node.Op): PredicateOp => ({
       if (value === true) return proved('concrete')
       if (value === false) return refuted()
     }
-    return Verdict.Unknown(`${op.id} unknown`)
+    return undecided('unsupported', `${op.id} unknown`, op.id)
   },
   // Only the length is read of what the text holds.
   assume: (args, state) => {
@@ -200,5 +202,5 @@ export const unabsorbed = (
   )
   return settled
     ? direct
-    : Verdict.Unknown('the other operand may be refused, which is not absorbed')
+    : undecided('refused', 'the other operand may be refused, which is not absorbed')
 }

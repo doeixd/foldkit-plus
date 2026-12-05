@@ -15,7 +15,7 @@ import * as Verdict from '../verdict.js'
 import { isPrimitive, type FieldInfo, type FieldKind } from './fields.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
-import { agree, kleeneAnd, proved, refuted, show } from './support.js'
+import { agree, kleeneAnd, proved, refuted, show, undecided } from './support.js'
 
 /**
  * The operations whose result is finite: each refuses an operand past
@@ -92,7 +92,11 @@ const agreeCases = (
 ): Verdict.Verdict<never> => {
   const all = agree(verdicts)
   return Verdict.isUnknown(all) && !verdicts.some(Verdict.isUnknown)
-    ? Verdict.Unknown(`a case of "${show(value)}" writes a value the field refuses`)
+    ? undecided(
+        'imprecise',
+        `a case of "${show(value)}" writes a value the field refuses`,
+        show(value),
+      )
     : all
 }
 
@@ -170,8 +174,10 @@ export function fits(
         this.nullness(Node.Path({ segments: info.segments, ast: Option.none() })),
         {
           onNone: () =>
-            Verdict.Unknown(
+            undecided(
+              'imprecise',
               `null written onto the optional key "${Path.format(info.segments)}" fits only where the key is absent`,
+              Path.format(info.segments),
             ),
           onSome: absent => (absent ? proved('zone') : refuted()),
         },
@@ -307,9 +313,11 @@ function fitsTerm(
       const made = Node.$is('Call')(value) && value.op.returns === 'text'
       if (sourceKind !== 'text' && !made) return unknown()
       const checks = textChecksOf(present(info.ast)[0]!)
-      if (!checks.modelled) return Verdict.Unknown(reason)
+      if (!checks.modelled) return undecided('unsupported', reason, show(value))
       // A text operation refuses a NUL, so what it gives holds none.
-      if (checks.nulFree && !made && !state.portable(value)) return Verdict.Unknown(reason)
+      if (checks.nulFree && !made && !state.portable(value)) {
+        return undecided('refused', reason, show(value))
+      }
       // A Schema counts UTF-16 units, at least one and at most two per character `str.len` counts.
       const length = Node.Call({ op: Str.lenOp, args: [value] })
       const lit = (bound: number): Node.Node => Node.Lit({ value: bound })
@@ -333,10 +341,12 @@ function fitsTerm(
           : Option.flatMap(source, s => s.literals)
       return Option.match(possible, {
         // The prover asks the same membership of the value.
-        onNone: () => Verdict.Unknown(reason),
+        onNone: () => undecided('imprecise', reason, show(value)),
         onSome: values => {
           if (values.every(each => allowed.includes(each))) return proved('zone')
-          return values.some(each => allowed.includes(each)) ? Verdict.Unknown(reason) : refuted()
+          return values.some(each => allowed.includes(each))
+            ? undecided('imprecise', reason, show(value))
+            : refuted()
         },
       })
     },
