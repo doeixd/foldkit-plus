@@ -8,7 +8,7 @@ Foldkit, the framework this repository extended, has been turned into Effect UI.
 
 1. **MetaKit.** A framework for building small typed languages and correct software in TypeScript and Effect. A rule or a state change is written once, as data, and read by many consumers: evaluation, SQL, a prover, a form, a native target.
 2. **MetaKit UI, a successor to Foldkit and Effect UI**, built on MetaKit and Effect. An application is one model, as in Elm, whose type is the tree of its named states; everything else, the screen included, is a derivation of that model. Its aims: correct software, with transitions that are checked rather than hoped; performance that is the best in its class; pages that resume instead of hydrating; views kept up to date incrementally; sync; and TypeScript that infers well.
-3. **Foldkit Plus rebuilt on the successor.** Every package in this repository that depends on upstream Foldkit moves onto MetaKit UI. Upstream Foldkit will never be updated (decided 2026-12-05): `foldkit` stays at 0.170.0 until nothing here depends on it, and no upgrade waits for a Foldkit release; where its peer range lags (Effect), the range is widened here.
+3. **Foldkit Plus rebuilt on the successor, as MetaKit's.** Every package in this repository becomes MetaKit-native: refactored to stand on no upstream Foldkit, redesigned where MetaKit makes a better design possible, and republished as a submodule of the main MetaKit package. The website leads with MetaKit. Every package that depends on upstream Foldkit moves onto MetaKit UI. Upstream Foldkit will never be updated (decided 2026-12-05): `foldkit` stays at 0.170.0 until nothing here depends on it, and no upgrade waits for a Foldkit release; where its peer range lags (Effect), the range is widened here.
 
 Each stage is the foundation of the next, and each must be sound before the next is built on it.
 
@@ -301,6 +301,15 @@ Most of this is not a plan. It is built, measured and in use here, on top of a r
 
 ## Stage 3: Foldkit Plus on the successor
 
+**Where it ends** (the maintainer, 2026-12-05): "eventually we're going to move the website over to the Metakit branding and lead with Metakit and we are going to have all of the existing packages in the fold kit Plus stuff be refactored and either made substrate independent of fold kit … and redesigned to be based on meta kit. To be metakit native. This will mean possibly big redesigns for some packages. Then we will republish all the packages of sub-modules underneath the main Metakit package." So stage 3 ends in four things:
+
+- **MetaKit-native packages.** Each package stands on no upstream Foldkit, and is redesigned on MetaKit's terms where that is the better design: its rules are MetaKit expressions and policies, its state machines are MetaKit machines, its views are built with MetaKit UI's capability vocabulary, and its runtime is MetaKit UI's. Moving off Foldkit and redesigning are one piece of work per package, not two releases. A redesign may be large (the view kit, `remote`, `sync`, `guard`, `form` and `entity` most likely), and is judged by the project's usual bar: the best design, whatever it breaks.
+- **One published family.** The packages are republished as submodules of the main MetaKit package, one import root with an entry per package (rule 29: a namespace is a module with an entry of its own), in place of today's `foldkit-*` package names. The exact naming (subpaths of one package, or a scope of packages released together) is decided when the first package moves; it is recorded as a decision row then.
+- **The website leads with MetaKit.** `examples/site` is rebranded to MetaKit: MetaKit and MetaKit UI first, with the former Foldkit Plus packages presented as MetaKit's submodules. The `foldkit-plus` agent skill follows the same naming.
+- **Foldkit Plus as a name retires** once its last package has moved, with a release note that maps every old import to its new one.
+
+The order and the slice rule below are unchanged: a package moves, is redesigned and is republished with the slice that first needs it.
+
 **The size of it**, measured on 2026-11-28:
 
 - 50 packages, about 291,000 lines of source.
@@ -326,7 +335,7 @@ Most of this is not a plan. It is built, measured and in use here, on top of a r
 | 1. MetaKit | Now | The four conditions under "Stage 1" hold |
 | 2. Successor: plan and one vertical slice | The kernel workstream (W1) is done. The plan can be written at once | The slice runs, is measured against the Effect UI baseline, and the gates set in its plan are met or the misses are recorded with what was decided |
 | 2. Successor: the rest (`#612` phases P2 to P5) | The slice passes | Two representative applications run on it |
-| 3. Plus rebase | Two applications run on the successor | Every supported route has an owner, telemetry and a recovery path (`#612` P6) |
+| 3. Plus rebase, as MetaKit's | Two applications run on the successor | Every supported route has an owner, telemetry and a recovery path (`#612` P6); every package is MetaKit-native and republished under the main MetaKit package; the website leads with MetaKit |
 
 Work on a later stage before its gate is allowed where it is research, a design note or a probe. It is not allowed where it adds public surface that the earlier stage would have to carry.
 
