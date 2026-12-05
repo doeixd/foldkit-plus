@@ -150,10 +150,6 @@ export const debt = [
   'packages/surface/src/index.ts:Surface',
   'packages/surface/src/writes.ts:Writes',
   'packages/surface/src/writesCheck.ts:WritesCheck',
-  'packages/sync/src/entity.ts:EditableEntity',
-  'packages/sync/src/index.ts:Sync',
-  'packages/sync/src/metakit.ts:SyncDeclared',
-  'packages/sync/src/remote.ts:RemoteEdits',
 ]
 
 const unwrap = node => {

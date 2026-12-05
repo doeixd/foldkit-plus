@@ -32,7 +32,7 @@ export default [
     name: 'a declared transition that changes nothing gives the mount a new Model',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: 'Option.some(after === before ? model : projection.set(model, after))',
         replace: 'Option.some(projection.set(model, after))',
       },
@@ -43,7 +43,7 @@ export default [
     name: 'a declared Message refused in the mount throws out of update',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: '          } catch {\n',
         replace: '          } catch (error) {\n            throw error\n',
       },
@@ -54,7 +54,7 @@ export default [
     name: 'a dead transition is accepted',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: 'Verdict.isTrue(Abstract.checkInvariant(environment, Bool.not(declared.when)))',
         replace: 'false',
       },
@@ -65,7 +65,7 @@ export default [
     name: 'the reachability of a guard is judged without the laws',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: 'const environment = Schema.Struct({ state, input, supplied: Schema.Struct({}) })',
         replace:
           'const environment = Schema.Struct({ state: Schema.Struct({ model: shared }), input, supplied: Schema.Struct({}) })',
@@ -77,7 +77,7 @@ export default [
     name: 'a transition found unsound is bound all the same',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: 'if (Option.isSome(unsound)) throw',
         replace: 'if (false) throw',
       },
@@ -99,7 +99,7 @@ export default [
     name: 'a transition under a tag the document does not record is bound',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: 'if (input === undefined) throw',
         replace: 'if (false) throw',
       },
@@ -110,7 +110,7 @@ export default [
     name: 'a declared transition replays every tag of the document',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: 'Option.exists(tagOf(message), named => named === tag)',
         replace: 'true',
       },
@@ -132,7 +132,7 @@ export default [
     name: 'a Message whose guard is false is replayed as a no-op',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: 'if (Result.isFailure(result)) throw new Error(result.failure.reason)',
         replace: 'if (Result.isFailure(result)) return shared',
       },
@@ -142,7 +142,11 @@ export default [
   {
     name: 'a transition that breaks an invariant is accepted',
     edits: [
-      { file: '../src/metakit.ts', find: 'Verdict.isFalse(', replace: 'false && Verdict.isFalse(' },
+      {
+        file: '../src/syncDeclared.ts',
+        find: 'Verdict.isFalse(',
+        replace: 'false && Verdict.isFalse(',
+      },
     ],
     tests,
   },
@@ -150,7 +154,7 @@ export default [
     name: 'an expression law judges the previous snapshot',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: '({ after }) =>\n    Result.getOrElse(Expr.evalResult(expression, { model: after })',
         replace:
           '({ before }) =>\n    Result.getOrElse(Expr.evalResult(expression, { model: before })',
@@ -162,7 +166,7 @@ export default [
     name: 'a law metakit refuses to evaluate over a snapshot holds of it',
     edits: [
       {
-        file: '../src/metakit.ts',
+        file: '../src/syncDeclared.ts',
         find: '() => false) === true',
         replace: '() => true) === true',
       },
