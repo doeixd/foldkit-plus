@@ -138,6 +138,31 @@ describe('a page built with loadables()', { timeout: 180_000 }, () => {
   })
 })
 
+describe('a page built with loadables() that runs a lowered step', { timeout: 180_000 }, () => {
+  it('answers as the step does in the process, holding no Effect and no evaluator', async () => {
+    const outDir = scratch('lowered-page-')
+    const chunks = await buildPage(join(fixtures, 'lowered'), 'page.ts', outDir)
+    const kept = chunks.flatMap(chunk =>
+      Object.entries(chunk.modules).flatMap(([id, module]) =>
+        module.renderedLength > 0 ? [id.replaceAll('\\', '/')] : [],
+      ),
+    )
+    // cast: the built page's exports, as `page.ts` declares them.
+    const page = (await import(
+      /* @vite-ignore */ pathToFileURL(join(outDir, 'page.js')).href
+    )) as typeof import('./fixtures/lowered/page.js')
+    const { Increment } = await import('./fixtures/lowered/counter.loadable.js')
+    expect(page.stepped).toEqual(Increment({ count: 0 }, { by: 2 }))
+    expect(page.stepped).toMatchObject({ ok: true, state: { count: 2 }, writes: [['count']] })
+    expect(page.guarded).toEqual(Increment({ count: 10 }, { by: 2 }))
+    expect(page.unchecked).toEqual({ ok: false, why: { _tag: 'Input' } })
+    expect(kept.filter(id => /\/effect\//.test(id))).toEqual([])
+    expect(
+      kept.filter(id => !/\/src\/lowered\w*\.ts$/.test(id) && /\/metakit\/src\//.test(id)),
+    ).toEqual([])
+  })
+})
+
 describe('the module that loads one definition', { timeout: 180_000 }, () => {
   const file = join(fixtures, 'loadable', 'counter.loadable.ts').replaceAll('\\', '/')
   const served = once(async () => {
@@ -284,7 +309,7 @@ describe('a definition a page cannot load', () => {
 
   it('beside anything not a transition fails the build, naming it', async () => {
     await expect(buildPage(root, 'schema.ts', scratch('loadable-refused-'))).rejects.toThrow(
-      'schema.loadable.ts: State is not a transition',
+      'schema.loadable.ts: State is neither a transition nor a step Compile made',
     )
   }, 180_000)
 })

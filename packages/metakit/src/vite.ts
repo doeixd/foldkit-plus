@@ -8,7 +8,10 @@
  * exactly the operators it calls, each from its own module: the page holds
  * the step, the evaluator and those operators, and no Schema, decoder or
  * table of every operator. `@doeixd/metakit/loadables` lists the same
- * definitions by hash.
+ * definitions by hash. An export that is a step `Compile` lowered
+ * (`Compile.transition(t)`, `Compile.machine(m)`) becomes its printed module
+ * instead, which imports `@doeixd/metakit/lowered` and no evaluator, Schema
+ * or Effect; the index does not list it.
  *
  * The module is evaluated where the build runs, through a Vite server of the
  * plugin's own, so a transition this build cannot write for a page (one
@@ -40,9 +43,9 @@ const definitionSpecifier = (name: string, file: string) => `${definitionPrefix}
 /** One export of a `*.loadable.ts` module, as the page loads it. */
 interface Written {
   readonly name: string
-  /** The bundle's fingerprint, its executable hash. */
-  readonly hash: string
-  /** The module that loads it (`definitionModule`). */
+  /** The bundle's fingerprint, its executable hash; none for a lowered step, which the index does not list. */
+  readonly hash: Option.Option<string>
+  /** The module that loads it (`definitionModule`), or the lowered step's (`Compile.source`). */
   readonly module: string
 }
 
@@ -59,6 +62,7 @@ const write = async (file: string, shown: string, load: Load): Promise<ReadonlyA
   const Artifact = (await load('@doeixd/metakit/artifact')) as typeof import('./artifact.js')
   const Language = (await load('@doeixd/metakit/language')) as typeof import('./language.js')
   const Transition = (await load('@doeixd/metakit/transition')) as typeof import('./transition.js')
+  const Compile = (await load('@doeixd/metakit/compile')) as typeof import('./compile.js')
   const definitions = await load(file)
   const entries = new Map<string, Promise<Record<string, unknown>>>()
   const importOf = async (id: string): Promise<OperatorImport> => {
@@ -80,9 +84,14 @@ const write = async (file: string, shown: string, load: Load): Promise<ReadonlyA
   }
   const written: Array<Written> = []
   for (const [name, value] of Object.entries(definitions)) {
+    // A step `Compile` lowered is its printed module on a page, and no definition the index trusts.
+    if (Compile.isCompiled(value)) {
+      written.push({ name, hash: Option.none(), module: Compile.source(value) })
+      continue
+    }
     if (!Transition.isTransition(value))
       throw new Error(
-        `${shown}: ${name} is not a transition. A .loadable module exports transitions only, since a page gets each loaded in its place; move the rest to a module of its own`,
+        `${shown}: ${name} is neither a transition nor a step Compile made. A .loadable module exports those only, since a page gets each in its place; move the rest to a module of its own`,
       )
     const encoded = await Effect.runPromise(
       Effect.result(Artifact.encodeLoadable(value, { profile: Language.safeIntK3 })),
@@ -102,7 +111,7 @@ const write = async (file: string, shown: string, load: Load): Promise<ReadonlyA
     for (const id of Artifact.requiredOperators(loadable.bundle)) operators.push(await importOf(id))
     written.push({
       name,
-      hash: loadable.bundle.fingerprint,
+      hash: Option.some(loadable.bundle.fingerprint),
       module: definitionModule(loadable, operators),
     })
   }
@@ -254,8 +263,8 @@ export const loadables = (): Plugin => {
         const entries = new Map<string, { specifier: string; name: string }>()
         for (const file of files)
           for (const { name, hash } of await writtenOf(file))
-            if (!entries.has(hash))
-              entries.set(hash, {
+            if (Option.isSome(hash) && !entries.has(hash.value))
+              entries.set(hash.value, {
                 specifier: page ? definitionSpecifier(name, file) : file,
                 name: page ? 'default' : name,
               })

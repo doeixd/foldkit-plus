@@ -44,7 +44,7 @@ export type MachineStep<State, Transitions extends Readonly<Record<string, unkno
 /** An expression as a plain function of its environment. */
 export type Evaluation<Env, A> = (env: Env) => Lowered.Answer<A>
 
-type Compiled = { readonly [ProgramId]: Module }
+type Compiled = ((...args: never) => unknown) & { readonly [ProgramId]: Module }
 
 /** Whether `value` is a function `Compile` made, whose module `source` prints. */
 export const isCompiled = (value: unknown): value is Compiled =>
