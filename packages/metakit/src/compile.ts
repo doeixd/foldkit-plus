@@ -16,5 +16,5 @@ export {
   type MachineStep,
   type Step,
 } from './compileStep.js'
-export { Unlowerable } from './compileLower.js'
+export { Unlowerable } from './compileScope.js'
 export type { Answer, Outcome, Refusal, Why } from './lowered.js'

@@ -1,0 +1,204 @@
+/**
+ * What every part of a lowered step's runtime (`@doeixd/metakit/lowered`)
+ * shares: the refusal it throws, the reasons and outcomes it gives, text and
+ * equality as every reader compares them, a read of the state, and a
+ * condition's branch. It imports nothing.
+ */
+
+/** Evaluation declined to answer: thrown by an operator and caught by the step, which says why it could not run. */
+export class Refusal {
+  constructor(
+    readonly reason: string,
+    readonly at: string,
+    readonly detail: string,
+    /** Where a row machine's own step refused (`Machine.each`): the step answers with this. */
+    readonly cause?: Why,
+  ) {}
+}
+
+/** A write the state cannot take, thrown by `put` and caught by the step. */
+export class Blocked {
+  constructor(
+    readonly target: ReadonlyArray<string>,
+    readonly detail: string,
+  ) {}
+}
+
+/** The reason a lowered step could not run, as `Transition.step`'s `Refused` gives it, in plain data. */
+export type Why =
+  | { readonly _tag: 'Input' }
+  | { readonly _tag: 'Supplied' }
+  | { readonly _tag: 'UnknownMessage'; readonly tag: string }
+  | { readonly _tag: 'Guard'; readonly answer: false | null }
+  | { readonly _tag: 'GuardRefused'; readonly refusal: Refusal }
+  | { readonly _tag: 'Evaluation'; readonly refusal: Refusal }
+  | {
+      readonly _tag: 'Unwritable'
+      readonly target: ReadonlyArray<string>
+      readonly detail: string
+    }
+
+/**
+ * What a lowered step gives: the next state, the records it emitted and the
+ * targets of the writes that changed the state, in order; or why it could not
+ * run. A step that changes nothing gives the state it was given.
+ */
+export type Outcome<State, Emit> =
+  | {
+      readonly ok: true
+      readonly state: State
+      readonly emitted: ReadonlyArray<Emit>
+      readonly writes: ReadonlyArray<ReadonlyArray<string>>
+    }
+  | { readonly ok: false; readonly why: Why }
+
+/** A field a row machine's step left out, which a patch then deletes. */
+export const ABSENT: unique symbol = Symbol('absent')
+
+export const MAX = Number.MAX_SAFE_INTEGER
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+
+const kind = (value: unknown): string => (Array.isArray(value) ? 'an array' : typeof value)
+
+/** The refusal of an operand that is not of the operator's type. */
+export const ill = (at: string, expected: string, value: unknown): Refusal =>
+  new Refusal('ill-typed', at, `expected ${expected}, got ${kind(value)}`)
+
+export const unportable = (at: string): Refusal =>
+  new Refusal('unportable', at, 'text holding a NUL character, which Postgres cannot store')
+
+export const unordered = (at: string): Refusal =>
+  new Refusal('non-finite', at, 'NaN has no order and no equal')
+
+export const isPlain = (value: object): boolean => {
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/** `text` as a database holds it: each lone surrogate as U+FFFD. */
+export const wellFormed = (text: string): string => text.replace(LONE_SURROGATE, '�')
+
+/** The value as JSON, or as text, for a refusal's words. */
+export const shown = (value: unknown): string => {
+  try {
+    const json = JSON.stringify(value)
+    if (json !== undefined) return json
+  } catch {
+    // A bigint or a cycle has no JSON.
+  }
+  return String(value) || '<unprintable value>'
+}
+
+/** A path's segments as a refusal names them. */
+export const format = (segments: ReadonlyArray<string>): string =>
+  segments.length === 0
+    ? '$'
+    : segments
+        .map(segment => (segment === '$' ? '\\$' : segment.replace(/[\\.]/g, '\\$&')))
+        .join('.')
+
+/** Whether `value` holds text with a NUL, at any depth of arrays and plain records. */
+export const holdsNul = (value: unknown, seen: Set<object> = new Set()): boolean => {
+  if (typeof value === 'string') return value.includes('\u0000')
+  if (value === null || typeof value !== 'object' || seen.has(value)) return false
+  seen.add(value)
+  if (Array.isArray(value)) return value.some(item => holdsNul(item, seen))
+  if (!isPlain(value)) return false
+  return Object.keys(value).some(key => holdsNul((value as Record<string, unknown>)[key], seen))
+}
+
+/** The refusal equality gives `value`: text holding a NUL or NaN, at any depth. */
+export const equalityRefusal = (
+  at: string,
+  value: unknown,
+  seen: Set<object> = new Set(),
+): Refusal | undefined => {
+  if (typeof value === 'string') return value.includes('\u0000') ? unportable(at) : undefined
+  if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined
+  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
+  seen.add(value)
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const refused = equalityRefusal(at, item, seen)
+      if (refused !== undefined) return refused
+    }
+    return undefined
+  }
+  if (!isPlain(value)) return undefined
+  for (const key of Object.keys(value)) {
+    const refused = equalityRefusal(at, (value as Record<string, unknown>)[key], seen)
+    if (refused !== undefined) return refused
+  }
+  return undefined
+}
+
+export const screenEquality = (at: string, values: ReadonlyArray<unknown>): void => {
+  for (const value of values) {
+    const refused = equalityRefusal(at, value)
+    if (refused !== undefined) throw refused
+  }
+}
+
+/** Two values as equality compares them: text by character, zero by value, records and arrays by their parts. */
+export const same = (left: unknown, right: unknown): boolean => {
+  if (typeof left === 'string' && typeof right === 'string')
+    return left === right || wellFormed(left) === wellFormed(right)
+  if (Object.is(left, right) || (left === 0 && right === 0)) return true
+  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null)
+    return false
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false
+    return left.every((item, index) => same(item, right[index]))
+  }
+  if (Array.isArray(right) || !isPlain(left) || !isPlain(right)) return false
+  const keys = Object.keys(left)
+  if (keys.length !== Object.keys(right).length) return false
+  return keys.every(
+    key =>
+      Object.hasOwn(right, key) &&
+      same((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]),
+  )
+}
+
+// Reading ---------------------------------------------------------------
+
+/** The value of `from` at `key`, or null where it holds none: one segment of a read. */
+export const at = (from: unknown, key: string): unknown =>
+  from !== null && typeof from === 'object' && Object.hasOwn(from, key)
+    ? (from as Record<string, unknown>)[key]
+    : null
+
+/** A read's value as evaluation gives it: absent is null, and -0 is 0. */
+export const read = (value: unknown): unknown =>
+  value === undefined ? null : value === 0 ? 0 : value
+
+// Choosing --------------------------------------------------------------
+
+/** A condition's branch: true or false, null for null, and the refusal of anything else. */
+export const branch = (cond: unknown): boolean | null => {
+  if (cond === true || cond === false || cond === null) return cond
+  throw ill('if', 'a boolean', cond)
+}
+
+/** A `Match`'s subject as its cases name values: text made well formed; refused where it holds a NUL. */
+export const subject = (target: unknown): unknown => {
+  if (holdsNul(target)) throw unportable('match')
+  return typeof target === 'string' ? wellFormed(target) : target
+}
+
+/** What a `Match` with no fallback gives a subject no case names: null for null, refused otherwise. */
+export const unmatched = (target: unknown): null => {
+  if (target === null) return null
+  throw new Refusal('unmatched', 'match', `no case names ${shown(target)}`)
+}
+
+/** Whether a thrown value is a refusal a quantifier may pass over. */
+export const refusalOf = (error: unknown): Refusal => {
+  if (error instanceof Refusal) return error
+  throw error
+}
+
+/** What a lowered expression gives: its value, or the refusal evaluation gives. */
+export type Answer<A> =
+  | { readonly ok: true; readonly value: A | null }
+  | { readonly ok: false; readonly refusal: Refusal }

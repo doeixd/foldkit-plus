@@ -4,537 +4,26 @@
  * is a function from a state and an input to the next state or the reason it
  * could not run. The module calls the functions of `@doeixd/metakit/lowered`
  * and nothing else: no Effect, no Schema, no evaluator. The input's check is
- * written as predicates from the check the transition recorded of its input
- * Schema; the guard, the writes and the emitted records as ordinary code.
+ * written as predicates (`compileCheck.ts`) from the check the transition
+ * recorded of its input Schema; the guard, the writes and the emitted
+ * records as ordinary code (`compileNode.ts`).
  *
  * A definition this cannot write as such code is refused with `Unlowerable`,
  * naming the part, and is never interpreted in its place.
  */
-import { Data, Match, Option, Result, SchemaAST } from 'effect'
+import { Option, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
-import { pinOf } from './keyedPin.js'
+import { keyedValued, lower } from './compileNode.js'
+import { hoist, refuse, runtime, Unlowerable, use, type Scope, type Unit } from './compileScope.js'
 import type { Machine } from './machineTypes.js'
 import * as Node from './node.js'
-import { declaredKeyOfAst, declaredKeyOfNode } from './ops/arrKeyed.js'
+import { declaredKeyOfAst } from './ops/arrKeyed.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Transition, TransitionWrite } from './transitionShape.js'
-import { portableCheck, type PortableCheck, type Rule } from './valueCheck.js'
-
-/** The entry a lowered module imports its runtime from. */
-export const runtime = '@doeixd/metakit/lowered'
-
-/** A part of a definition no lowering writes as plain code: `at` names the part, `detail` why. */
-export class Unlowerable extends Data.TaggedError('Unlowerable')<{
-  readonly at: string
-  readonly detail: string
-}> {
-  override get message(): string {
-    return `${this.at}: ${this.detail}`
-  }
-}
-
-/** The module being written: the runtime names it calls and its constants. */
-interface Unit {
-  readonly imports: Set<string>
-  readonly constants: Array<readonly [string, J.Js]>
-  readonly children: Map<unknown, J.Js>
-  count: number
-}
-
-/** A function of the module being written: its temporaries, the elements its folds bind, and the rows its row machines step. */
-interface Scope {
-  readonly unit: Unit
-  readonly at: string
-  readonly temps: Array<string>
-  readonly elements: ReadonlyMap<Node.Binder, string>
-  readonly stepped: Map<unknown, string>
-  /** The value an unbound read starts from, and the segments it then reads. */
-  readonly root: (segments: ReadonlyArray<string>) => readonly [J.Js, ReadonlyArray<string>]
-}
-
-const fresh = (unit: Unit, prefix: string): string => `${prefix}${unit.count++}`
-
-const use = (unit: Unit, name: string): J.Js => {
-  unit.imports.add(name)
-  return J.name(name)
-}
-
-const hoist = (unit: Unit, prefix: string, js: J.Js): J.Js => {
-  const name = fresh(unit, prefix)
-  unit.constants.push([name, js])
-  return J.name(name)
-}
-
-const temp = (scope: Scope): string => {
-  const name = fresh(scope.unit, 't')
-  scope.temps.push(name)
-  return name
-}
-
-const refuse = (scope: Scope, detail: string): never => {
-  throw new Unlowerable({ at: scope.at, detail })
-}
-
-/** The runtime function of each core operator a lowering writes as one call, by id. */
-const calls: Partial<Record<Node.CoreOpId, { readonly fn: string; readonly arity?: number }>> = {
-  'bool.and': { fn: 'and' },
-  'bool.or': { fn: 'or' },
-  'bool.not': { fn: 'not', arity: 1 },
-  'eq.is': { fn: 'is', arity: 2 },
-  'eq.equals': { fn: 'equals', arity: 2 },
-  'eq.in': { fn: 'isIn', arity: 2 },
-  'eq.among': { fn: 'among', arity: 2 },
-  'null.isNull': { fn: 'isNull', arity: 1 },
-  'ord.lt': { fn: 'lt', arity: 2 },
-  'ord.lte': { fn: 'lte', arity: 2 },
-  'ord.gt': { fn: 'gt', arity: 2 },
-  'ord.gte': { fn: 'gte', arity: 2 },
-  'num.add': { fn: 'add', arity: 2 },
-  'num.sub': { fn: 'sub', arity: 2 },
-  'num.mul': { fn: 'mul', arity: 2 },
-  'num.neg': { fn: 'neg', arity: 1 },
-  'str.len': { fn: 'len', arity: 1 },
-  'str.startsWith': { fn: 'startsWith', arity: 2 },
-  'str.endsWith': { fn: 'endsWith', arity: 2 },
-  'str.contains': { fn: 'contains', arity: 2 },
-  'str.lowerAscii': { fn: 'lowerAscii', arity: 1 },
-  'str.upperAscii': { fn: 'upperAscii', arity: 1 },
-  'str.concat': { fn: 'concat', arity: 2 },
-  'str.trim': { fn: 'trim', arity: 1 },
-  'str.lt': { fn: 'textLt', arity: 2 },
-  'str.lte': { fn: 'textLte', arity: 2 },
-  'str.gt': { fn: 'textGt', arity: 2 },
-  'str.gte': { fn: 'textGte', arity: 2 },
-}
-
-/** The key field of the keyed list a read gives, where it reads one. */
-const keyedField = (scope: Scope, node: Node.Node): Option.Option<string> => {
-  const field = declaredKeyOfNode(node)
-  if (Option.isSome(field) && Node.$is('Path')(node) && node.bound !== undefined)
-    refuse(scope, 'a keyed list inside a row of another list')
-  return field
-}
-
-/** Whether a node's value is a keyed list already held by its key, so a write of it needs no check of its keys. */
-const keyedValued = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: () => false,
-    Path: path => Option.isSome(declaredKeyOfNode(path)),
-    Call: ({ op, args }) => op.id === 'arr.append' && args.length > 0 && keyedValued(args[0]!),
-    If: ({ then, otherwise }) => keyedValued(then) && keyedValued(otherwise),
-    Match: () => false,
-    Opaque: () => false,
-    Rows: rows =>
-      (rows.fold.id === 'patch' || rows.fold.id === 'keep') &&
-      Option.isSome(declaredKeyOfNode(Node.rowsSource(rows.over))),
-  })
-
-const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
-  const { op, args } = call
-  if (Node.isForeign(op))
-    return refuse(scope, `the custom operation ${Node.foreignName(op)} has no lowering`)
-  const unit = scope.unit
-  if (op.id === 'null.coalesce') {
-    if (args.length !== 2) return refuse(scope, 'null.coalesce of other than two operands')
-    // A value decides whatever the fallback holds or refuses, so the fallback runs only for null.
-    const held = temp(scope)
-    return J.choose(
-      J.binary('===', J.assign(held, lower(scope, args[0]!)), J.value(null)),
-      lower(scope, args[1]!),
-      J.name(held),
-    )
-  }
-  if (op.id === 'rec.make' || op.id === 'arr.append') {
-    // A field the Schema holds as an Effect `Option` takes its value as some: no page without Effect holds one.
-    const fields = op.id === 'rec.make' ? args[0] : args.length > 2 ? args[1] : undefined
-    if (
-      fields !== undefined &&
-      !(
-        Node.$is('Lit')(fields) &&
-        Array.isArray(fields.value) &&
-        fields.value.every(each => Array.isArray(each) && each[1] === false)
-      )
-    )
-      return refuse(
-        scope,
-        `${op.id} of fields not all known to be held as they are, not as an Option`,
-      )
-  }
-  if (op.id === 'rec.make')
-    return J.invoke(
-      use(unit, 'record'),
-      args.map(arg => lower(scope, arg)),
-    )
-  if (op.id === 'arr.append') {
-    if (args.length < 2) return refuse(scope, 'arr.append without an element')
-    const keyed = keyedField(scope, args[0]!)
-    if (Option.isNone(keyed) && !Node.$is('Path')(args[0]!) && !Node.$is('Lit')(args[0]!))
-      return refuse(scope, 'arr.append to a list that is not read from the state')
-    const lowered = args.map(arg => lower(scope, arg))
-    return Option.match(keyed, {
-      onNone: () => J.invoke(use(unit, 'append'), lowered),
-      onSome: field =>
-        J.invoke(use(unit, 'appendKeyed'), [lowered[0]!, J.value(field), ...lowered.slice(1)]),
-    })
-  }
-  const known = calls[op.id]
-  if (known === undefined) return refuse(scope, `the operator ${op.id} has no lowering`)
-  if (known.arity !== undefined && args.length !== known.arity)
-    return refuse(scope, `${op.id} of ${args.length} operands`)
-  return J.invoke(
-    use(unit, known.fn),
-    args.map(arg => lower(scope, arg)),
-  )
-}
-
-const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
-  const [base, segments] =
-    path.bound === undefined
-      ? scope.root(path.segments)
-      : [
-          J.name(
-            scope.elements.get(path.bound) ??
-              refuse(scope, 'a read of an element outside the fold that binds it'),
-          ),
-          path.segments,
-        ]
-  const at = use(scope.unit, 'at')
-  return J.invoke(use(scope.unit, 'read'), [
-    segments.reduce<J.Js>((from, segment) => J.invoke(at, [from, J.value(segment)]), base),
-  ])
-}
-
-/** A function of one element, holding the temporaries its body needs. */
-const overElement = (scope: Scope, binder: Node.Binder, body: (inner: Scope) => J.Js): J.Js => {
-  const element = fresh(scope.unit, 'e')
-  const inner: Scope = {
-    ...scope,
-    temps: [],
-    elements: new Map(scope.elements).set(binder, element),
-    stepped: new Map(),
-  }
-  const result = body(inner)
-  return J.arrow([element], [J.lets(inner.temps), J.returns(result)])
-}
-
-const folds = ['any', 'every', 'count', 'find', 'keep', 'patch'] as const
-type LoweredFold = (typeof folds)[number]
-const isLoweredFold = (id: Node.RowsFold): id is LoweredFold =>
-  (folds as ReadonlyArray<string>).includes(id)
-
-const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
-  const unit = scope.unit
-  const id = rows.fold.id
-  if (!isLoweredFold(id)) return refuse(scope, `the fold ${id} has no lowering`)
-  const source = Node.RowsOver.$match(rows.over, {
-    List: ({ list }) => list,
-    Related: () => refuse(scope, 'a fold over related rows'),
-  })
-  if (!Node.$is('Path')(source)) return refuse(scope, 'a fold over a list not read from the state')
-  const keyed = keyedField(scope, source)
-  const list = temp(scope)
-  // The body's functions, held in temporaries where a keyed list may read them twice.
-  const bodies: Array<J.Js> = []
-  const held = (fn: J.Js): J.Js => {
-    if (Option.isNone(keyed)) return fn
-    const name = temp(scope)
-    bodies.push(J.assign(name, fn))
-    return J.name(name)
-  }
-  const where = held(
-    Option.match(rows.where, {
-      onNone: () => J.arrow([], [J.returns(J.value(true))]),
-      onSome: test => overElement(scope, rows.binder, inner => lower(inner, test)),
-    }),
-  )
-  const rest: ReadonlyArray<J.Js> =
-    id === 'patch'
-      ? [
-          hoist(unit, 'f', J.list(rows.set.map(([field]) => J.value(field)))),
-          held(
-            overElement(scope, rows.binder, inner =>
-              J.list(rows.set.map(([, value]) => lower(inner, value))),
-            ),
-          ),
-        ]
-      : id === 'find'
-        ? Option.toArray(
-            Option.map(rows.value, node =>
-              held(overElement(scope, rows.binder, inner => lower(inner, node))),
-            ),
-          )
-        : []
-  const over = (elements: J.Js): J.Js => J.invoke(use(unit, id), [elements, where, ...rest])
-  const scanned = over(J.invoke(use(unit, 'rows'), [J.value(id), J.name(list)]))
-  const read = J.sequence([J.assign(list, lower(scope, source)), ...bodies])
-  if (Option.isNone(keyed)) return J.sequence([read, scanned])
-  const field = J.value(keyed.value)
-  const writes = id === 'keep' || id === 'patch'
-  const result = temp(scope)
-  // A fold that writes a keyed list holds what it gives by key, as the list's `rebuild` does.
-  const scan = writes
-    ? J.choose(
-        J.binary('===', J.assign(result, scanned), J.name(list)),
-        J.name(list),
-        J.invoke(use(unit, 'rebuild'), [J.name(result), field]),
-      )
-    : scanned
-  const pin = pinOf(rows)
-  if (Option.isNone(pin) || pin.value.field !== keyed.value) return J.sequence([read, scan])
-  const { negated } = pin.value
-  if (negated && id !== 'keep') return J.sequence([read, scan])
-  const key = temp(scope)
-  const one = temp(scope)
-  const pinnedRows = J.assign(
-    one,
-    J.invoke(use(unit, 'pinned'), [J.name(list), field, J.name(key)]),
-  )
-  const answered = (() => {
-    switch (id) {
-      case 'every':
-        // Every other row fails the pinned test, so `every` is false wherever there is one.
-        return J.choose(
-          J.binary('>', J.member(J.name(list), 'length'), J.member(pinnedRows, 'length')),
-          J.value(false),
-          over(J.name(one)),
-        )
-      case 'keep':
-        return negated
-          ? J.choose(
-              J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
-              J.name(list),
-              J.invoke(use(unit, 'remove'), [J.name(list), field, J.name(key)]),
-            )
-          : J.choose(
-              J.binary(
-                '&&',
-                J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
-                J.binary('===', J.member(J.name(list), 'length'), J.member(J.name(one), 'length')),
-              ),
-              J.name(list),
-              J.invoke(use(unit, 'rebuild'), [J.name(result), field]),
-            )
-      case 'patch':
-        return J.choose(
-          J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
-          J.name(list),
-          J.invoke(use(unit, 'replace'), [
-            J.name(list),
-            field,
-            J.name(key),
-            J.member(J.name(result), '0'),
-          ]),
-        )
-      default:
-        return over(pinnedRows)
-    }
-  })()
-  const pinValue = J.arrow(
-    [],
-    (() => {
-      const inner: Scope = { ...scope, temps: [] }
-      const lowered = lower(inner, pin.value.value)
-      return [J.lets(inner.temps), J.returns(lowered)]
-    })(),
-  )
-  return J.sequence([
-    read,
-    J.choose(
-      J.binary(
-        '&&',
-        J.invoke(J.member(J.name('Array'), 'isArray'), [J.name(list)]),
-        J.binary('!==', J.assign(key, J.invoke(use(unit, 'pin'), [pinValue])), J.value(undefined)),
-      ),
-      answered,
-      scan,
-    ),
-  ])
-}
-
-const lowerOpaque = (scope: Scope, opaque: Node.Opaque): J.Js => {
-  const stands = opaque.stands
-  if (stands === undefined) return refuse(scope, `the opaque term ${opaque.name}`)
-  const element = scope.elements.get(stands.binder)
-  if (element === undefined) return refuse(scope, `${opaque.name} outside the fold it is placed in`)
-  if (!isTransition(stands.child)) return refuse(scope, `${opaque.name} steps no transition`)
-  const unit = scope.unit
-  const child = stands.child
-  const stepOf =
-    unit.children.get(child) ??
-    (() => {
-      const made = hoist(
-        unit,
-        'c',
-        lowerStep(
-          unit,
-          child,
-          Option.map(child.stateSchema, schema => schema.ast),
-        ),
-      )
-      unit.children.set(child, made)
-      return made
-    })()
-  // The row's step runs once, where the first field that needs it is asked for.
-  let row = scope.stepped.get(child)
-  if (row === undefined) {
-    row = temp(scope)
-    scope.stepped.set(child, row)
-  }
-  const [input, supplied] = [scope.root(['input'])[0], scope.root(['supplied'])[0]]
-  return J.invoke(use(unit, 'field'), [
-    J.choose(
-      J.binary('===', J.name(row), J.value(undefined)),
-      J.assign(
-        row,
-        J.invoke(use(unit, 'stepped'), [J.invoke(stepOf, [J.name(element), input, supplied])]),
-      ),
-      J.name(row),
-    ),
-    J.value(stands.field),
-  ])
-}
-
-const lower = (scope: Scope, node: Node.Node): J.Js =>
-  Node.$match(node, {
-    Lit: ({ value }) =>
-      value !== null && typeof value === 'object'
-        ? hoist(scope.unit, 'k', J.value(value))
-        : J.value(value === undefined ? null : value),
-    Path: path => lowerPath(scope, path),
-    Call: call => lowerCall(scope, call),
-    If: ({ cond, then, otherwise }) => {
-      const held = temp(scope)
-      return J.choose(
-        J.binary(
-          '===',
-          J.assign(held, J.invoke(use(scope.unit, 'branch'), [lower(scope, cond)])),
-          J.value(true),
-        ),
-        lower(scope, then),
-        J.choose(
-          J.binary('===', J.name(held), J.value(false)),
-          lower(scope, otherwise),
-          J.value(null),
-        ),
-      )
-    },
-    Match: ({ on, cases, otherwise }) => {
-      const held = temp(scope)
-      const fallback = Option.match(otherwise, {
-        onNone: () => J.invoke(use(scope.unit, 'unmatched'), [J.name(held)]),
-        onSome: arm => lower(scope, arm),
-      })
-      const chosen = cases.reduceRight<J.Js>(
-        (rest, [label, arm]) =>
-          J.choose(
-            J.binary('===', J.name(held), J.value(Node.wellFormed(label))),
-            lower(scope, arm),
-            rest,
-          ),
-        fallback,
-      )
-      return J.sequence([
-        J.assign(held, J.invoke(use(scope.unit, 'subject'), [lower(scope, on)])),
-        chosen,
-      ])
-    },
-    Opaque: opaque => lowerOpaque(scope, opaque),
-    Rows: rows => lowerRows(scope, rows),
-  })
-
-// Input checks -------------------------------------------------------------
-
-// Effect reads a field named after a member of `Object.prototype` only as an own property.
-const prototypeKeys: ReadonlySet<PropertyKey> = new Set<PropertyKey>(
-  Reflect.ownKeys(Object.prototype),
-).add('__proto__') // state: a fixed set read once, never written
-
-const and = (parts: ReadonlyArray<J.Js>): J.Js =>
-  parts.length === 0 ? J.value(true) : parts.reduce((all, part) => J.binary('&&', all, part))
-
-const isArray = (value: J.Js): J.Js => J.invoke(J.member(J.name('Array'), 'isArray'), [value])
-
-const either = (parts: ReadonlyArray<J.Js>): J.Js =>
-  parts.length === 0 ? J.value(false) : parts.reduce((any, part) => J.binary('||', any, part))
-
-const obeys = (unit: Unit, rule: Rule, value: J.Js): J.Js =>
-  Match.valueTags(rule, {
-    Finite: () => J.invoke(J.member(J.name('Number'), 'isFinite'), [value]),
-    Int: () => J.invoke(J.member(J.name('Number'), 'isSafeInteger'), [value]),
-    // NaN is below every bound, as Effect's `Order.Number` orders it: `>=` fails it, `!(>)` takes it.
-    Min: ({ bound, exclusive }) => J.binary(exclusive ? '>' : '>=', value, J.value(bound)),
-    Max: ({ bound, exclusive }) => J.not(J.binary(exclusive ? '>=' : '>', value, J.value(bound))),
-    MinLength: ({ length }) => J.binary('>=', J.member(value, 'length'), J.value(length)),
-    MaxLength: ({ length }) => J.binary('<=', J.member(value, 'length'), J.value(length)),
-    Pattern: ({ source, flags }) =>
-      J.invoke(
-        J.member(
-          // A global or sticky pattern remembers where it stopped, so each test gets its own.
-          flags.includes('g') || flags.includes('y')
-            ? J.pattern(source, flags)
-            : hoist(unit, 'p', J.pattern(source, flags)),
-          'test',
-        ),
-        [value],
-      ),
-    NoNul: () => J.not(J.invoke(J.member(value, 'includes'), [J.value('\u0000')])),
-  })
-
-const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
-  Match.valueTags(check, {
-    Anything: () => J.value(true),
-    Literals: ({ values }) => either(values.map(each => J.binary('===', value, J.value(each)))),
-    Number: ({ rules }) =>
-      and([
-        J.binary('===', J.typeOf(value), J.value('number')),
-        ...rules.map(rule => obeys(scope.unit, rule, value)),
-      ]),
-    Text: ({ rules }) =>
-      and([
-        J.binary('===', J.typeOf(value), J.value('string')),
-        ...rules.map(rule => obeys(scope.unit, rule, value)),
-      ]),
-    Struct: ({ fields }) =>
-      fields.length === 0
-        ? J.binary(
-            '&&',
-            J.binary('!==', value, J.value(null)),
-            J.binary('!==', value, J.value(undefined)),
-          )
-        : and([
-            J.binary('===', J.typeOf(value), J.value('object')),
-            J.binary('!==', value, J.value(null)),
-            J.not(isArray(value)),
-            ...fields.map(field =>
-              J.choose(
-                prototypeKeys.has(field.name)
-                  ? J.invoke(J.member(J.name('Object'), 'hasOwn'), [value, J.value(field.name)])
-                  : J.binary('in', J.value(field.name), value),
-                admits(scope, field.check, J.member(value, field.name)),
-                J.value(field.optional),
-              ),
-            ),
-          ]),
-    List: ({ keyed, elements, rest, rules }) => {
-      if (keyed !== undefined) return refuse(scope, 'a keyed list in the input')
-      if (elements.length > 0 || rest.length !== 1) return refuse(scope, 'a tuple in the input')
-      const element = fresh(scope.unit, 'x')
-      return and([
-        isArray(value),
-        J.invoke(J.member(value, 'every'), [
-          J.arrow([element], [J.returns(admits(scope, rest[0]!, J.name(element)))]),
-        ]),
-        ...rules.map(rule => obeys(scope.unit, rule, value)),
-      ])
-    },
-    Union: ({ members }) => either(members.map(member => admits(scope, member, value))),
-    Option: () => refuse(scope, 'an Option, which a page without Effect cannot hold'),
-    Tested: () => refuse(scope, 'a check that has no plain form'),
-  })
-
-// The state ---------------------------------------------------------------
+import { portableCheck } from './valueCheck.js'
 
 const resolved = (ast: SchemaAST.AST): SchemaAST.AST =>
   SchemaAST.isSuspend(ast) ? ast.thunk() : ast
@@ -578,8 +67,6 @@ const keyedTarget = (
   }
   return ast === undefined ? Option.none() : declaredKeyOfAst(resolved(ast))
 }
-
-// The step ----------------------------------------------------------------
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
   hoist(unit, 'r', J.value({ ok: false, why }))
@@ -703,6 +190,7 @@ const lowerStep = (
       keyedTarget(scope(`the write to ${Path.format(write.target)}`), state, write.target),
       {
         onNone: () => value,
+        // An array written where a keyed list is held is held by its key, as `rebuild` holds it.
         onSome: field =>
           keyedValued(write.value.node)
             ? value
@@ -762,7 +250,31 @@ const lowerStep = (
   )
 }
 
-const unitOf = (): Unit => ({ imports: new Set(), constants: [], children: new Map(), count: 0 })
+const unitOf = (): Unit => {
+  const children = new Map<unknown, J.Js>()
+  const unit: Unit = {
+    imports: new Set(),
+    constants: [],
+    count: 0,
+    child: (child, scope) => {
+      const known = children.get(child)
+      if (known !== undefined) return known
+      if (!isTransition(child)) return refuse(scope, 'a row machine that steps no transition')
+      const made = hoist(
+        unit,
+        'c',
+        lowerStep(
+          unit,
+          child,
+          Option.map(child.stateSchema, schema => schema.ast),
+        ),
+      )
+      children.set(child, made)
+      return made
+    },
+  }
+  return unit
+}
 
 const moduleOf = (unit: Unit, exported: J.Js): J.Module => ({
   runtime,
@@ -771,13 +283,19 @@ const moduleOf = (unit: Unit, exported: J.Js): J.Module => ({
   exported,
 })
 
-/** The module whose default export is `transition`'s step, read against `state` (its own state Schema where omitted). */
+/** The module whose default export is `transition`'s step, read against its state Schema. */
 export const lowerTransition = (
   transition: Transition<unknown, unknown, unknown, unknown>,
-  state: Option.Option<SchemaAST.AST> = Option.map(transition.stateSchema, schema => schema.ast),
 ): J.Module => {
   const unit = unitOf()
-  return moduleOf(unit, lowerStep(unit, transition, state))
+  return moduleOf(
+    unit,
+    lowerStep(
+      unit,
+      transition,
+      Option.map(transition.stateSchema, schema => schema.ast),
+    ),
+  )
 }
 
 /** The module whose default export steps `machine` by a message `{ _tag, input, supplied? }`. */

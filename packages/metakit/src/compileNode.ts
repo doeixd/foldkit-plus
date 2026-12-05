@@ -1,0 +1,369 @@
+/**
+ * A term as plain JavaScript: each node kind written as the code that gives
+ * evaluation's answer, an operator as a call of its runtime function, a fold
+ * as a loop over the rows with its body as a function of one row, and a
+ * keyed list's pinned row found through its index, as a held list finds it.
+ * A refusal is thrown and caught by the step, so only what may pass a
+ * refusal by (`null.coalesce`, a branch not taken, `any` and `every`) is
+ * written as anything but a call.
+ */
+import { Option } from 'effect'
+import * as J from './compileJs.js'
+import { fresh, hoist, refuse, temp, use, type Scope } from './compileScope.js'
+import { pinOf } from './keyedPin.js'
+import * as Node from './node.js'
+import { declaredKeyOfNode } from './ops/arrKeyed.js'
+
+/** The runtime function of each core operator a lowering writes as one call, by id. */
+const calls: Partial<Record<Node.CoreOpId, { readonly fn: string; readonly arity?: number }>> = {
+  'bool.and': { fn: 'and' },
+  'bool.or': { fn: 'or' },
+  'bool.not': { fn: 'not', arity: 1 },
+  'eq.is': { fn: 'is', arity: 2 },
+  'eq.equals': { fn: 'equals', arity: 2 },
+  'eq.in': { fn: 'isIn', arity: 2 },
+  'eq.among': { fn: 'among', arity: 2 },
+  'null.isNull': { fn: 'isNull', arity: 1 },
+  'ord.lt': { fn: 'lt', arity: 2 },
+  'ord.lte': { fn: 'lte', arity: 2 },
+  'ord.gt': { fn: 'gt', arity: 2 },
+  'ord.gte': { fn: 'gte', arity: 2 },
+  'num.add': { fn: 'add', arity: 2 },
+  'num.sub': { fn: 'sub', arity: 2 },
+  'num.mul': { fn: 'mul', arity: 2 },
+  'num.neg': { fn: 'neg', arity: 1 },
+  'str.len': { fn: 'len', arity: 1 },
+  'str.startsWith': { fn: 'startsWith', arity: 2 },
+  'str.endsWith': { fn: 'endsWith', arity: 2 },
+  'str.contains': { fn: 'contains', arity: 2 },
+  'str.lowerAscii': { fn: 'lowerAscii', arity: 1 },
+  'str.upperAscii': { fn: 'upperAscii', arity: 1 },
+  'str.concat': { fn: 'concat', arity: 2 },
+  'str.trim': { fn: 'trim', arity: 1 },
+  'str.lt': { fn: 'textLt', arity: 2 },
+  'str.lte': { fn: 'textLte', arity: 2 },
+  'str.gt': { fn: 'textGt', arity: 2 },
+  'str.gte': { fn: 'textGte', arity: 2 },
+}
+
+/** The key field of the keyed list a read gives, where it reads one. */
+const keyedField = (scope: Scope, node: Node.Node): Option.Option<string> => {
+  const field = declaredKeyOfNode(node)
+  if (Option.isSome(field) && Node.$is('Path')(node) && node.bound !== undefined)
+    refuse(scope, 'a keyed list inside a row of another list')
+  return field
+}
+
+/** Whether a node's value is a keyed list already held by its key, so a write of it needs no check of its keys. */
+export const keyedValued = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: path => Option.isSome(declaredKeyOfNode(path)),
+    Call: ({ op, args }) => op.id === 'arr.append' && args.length > 0 && keyedValued(args[0]!),
+    If: ({ then, otherwise }) => keyedValued(then) && keyedValued(otherwise),
+    Match: () => false,
+    Opaque: () => false,
+    Rows: rows =>
+      (rows.fold.id === 'patch' || rows.fold.id === 'keep') &&
+      Option.isSome(declaredKeyOfNode(Node.rowsSource(rows.over))),
+  })
+
+const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
+  const { op, args } = call
+  if (Node.isForeign(op))
+    return refuse(scope, `the custom operation ${Node.foreignName(op)} has no lowering`)
+  const unit = scope.unit
+  if (op.id === 'null.coalesce') {
+    if (args.length !== 2) return refuse(scope, 'null.coalesce of other than two operands')
+    // A value decides whatever the fallback holds or refuses, so the fallback runs only for null.
+    const held = temp(scope)
+    return J.choose(
+      J.binary('===', J.assign(held, lower(scope, args[0]!)), J.value(null)),
+      lower(scope, args[1]!),
+      J.name(held),
+    )
+  }
+  if (op.id === 'rec.make' || op.id === 'arr.append') {
+    // A field the Schema holds as an Effect `Option` takes its value as some: no page without Effect holds one.
+    const fields = op.id === 'rec.make' ? args[0] : args.length > 2 ? args[1] : undefined
+    if (
+      fields !== undefined &&
+      !(
+        Node.$is('Lit')(fields) &&
+        Array.isArray(fields.value) &&
+        fields.value.every(each => Array.isArray(each) && each[1] === false)
+      )
+    )
+      return refuse(
+        scope,
+        `${op.id} of fields not all known to be held as they are, not as an Option`,
+      )
+  }
+  if (op.id === 'rec.make')
+    return J.invoke(
+      use(unit, 'record'),
+      args.map(arg => lower(scope, arg)),
+    )
+  if (op.id === 'arr.append') {
+    if (args.length < 2) return refuse(scope, 'arr.append without an element')
+    const keyed = keyedField(scope, args[0]!)
+    if (Option.isNone(keyed) && !Node.$is('Path')(args[0]!) && !Node.$is('Lit')(args[0]!))
+      return refuse(scope, 'arr.append to a list that is not read from the state')
+    const lowered = args.map(arg => lower(scope, arg))
+    return Option.match(keyed, {
+      onNone: () => J.invoke(use(unit, 'append'), lowered),
+      onSome: field =>
+        J.invoke(use(unit, 'appendKeyed'), [lowered[0]!, J.value(field), ...lowered.slice(1)]),
+    })
+  }
+  const known = calls[op.id]
+  if (known === undefined) return refuse(scope, `the operator ${op.id} has no lowering`)
+  if (known.arity !== undefined && args.length !== known.arity)
+    return refuse(scope, `${op.id} of ${args.length} operands`)
+  return J.invoke(
+    use(unit, known.fn),
+    args.map(arg => lower(scope, arg)),
+  )
+}
+
+const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
+  const [base, segments] =
+    path.bound === undefined
+      ? scope.root(path.segments)
+      : [
+          J.name(
+            scope.elements.get(path.bound) ??
+              refuse(scope, 'a read of an element outside the fold that binds it'),
+          ),
+          path.segments,
+        ]
+  const at = use(scope.unit, 'at')
+  return J.invoke(use(scope.unit, 'read'), [
+    segments.reduce<J.Js>((from, segment) => J.invoke(at, [from, J.value(segment)]), base),
+  ])
+}
+
+/** A function of one element, holding the temporaries its body needs. */
+const overElement = (scope: Scope, binder: Node.Binder, body: (inner: Scope) => J.Js): J.Js => {
+  const element = fresh(scope.unit, 'e')
+  const inner: Scope = {
+    ...scope,
+    temps: [],
+    elements: new Map(scope.elements).set(binder, element),
+    stepped: new Map(),
+  }
+  const result = body(inner)
+  return J.arrow([element], [J.lets(inner.temps), J.returns(result)])
+}
+
+const folds = ['any', 'every', 'count', 'find', 'keep', 'patch'] as const
+type LoweredFold = (typeof folds)[number]
+const isLoweredFold = (id: Node.RowsFold): id is LoweredFold =>
+  (folds as ReadonlyArray<string>).includes(id)
+
+const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
+  const unit = scope.unit
+  const id = rows.fold.id
+  if (!isLoweredFold(id)) return refuse(scope, `the fold ${id} has no lowering`)
+  const source = Node.RowsOver.$match(rows.over, {
+    List: ({ list }) => list,
+    Related: () => refuse(scope, 'a fold over related rows'),
+  })
+  if (!Node.$is('Path')(source)) return refuse(scope, 'a fold over a list not read from the state')
+  const keyed = keyedField(scope, source)
+  const list = temp(scope)
+  // The body's functions, held in temporaries where a keyed list may read them twice.
+  const bodies: Array<J.Js> = []
+  const held = (fn: J.Js): J.Js => {
+    if (Option.isNone(keyed)) return fn
+    const name = temp(scope)
+    bodies.push(J.assign(name, fn))
+    return J.name(name)
+  }
+  const where = held(
+    Option.match(rows.where, {
+      onNone: () => J.arrow([], [J.returns(J.value(true))]),
+      onSome: test => overElement(scope, rows.binder, inner => lower(inner, test)),
+    }),
+  )
+  const rest: ReadonlyArray<J.Js> =
+    id === 'patch'
+      ? [
+          hoist(unit, 'f', J.list(rows.set.map(([field]) => J.value(field)))),
+          held(
+            overElement(scope, rows.binder, inner =>
+              J.list(rows.set.map(([, value]) => lower(inner, value))),
+            ),
+          ),
+        ]
+      : id === 'find'
+        ? Option.toArray(
+            Option.map(rows.value, node =>
+              held(overElement(scope, rows.binder, inner => lower(inner, node))),
+            ),
+          )
+        : []
+  const over = (elements: J.Js): J.Js => J.invoke(use(unit, id), [elements, where, ...rest])
+  const scanned = over(J.invoke(use(unit, 'rows'), [J.value(id), J.name(list)]))
+  const read = J.sequence([J.assign(list, lower(scope, source)), ...bodies])
+  if (Option.isNone(keyed)) return J.sequence([read, scanned])
+  const field = J.value(keyed.value)
+  const result = temp(scope)
+  // A fold that writes a keyed list holds what it gives by key, as the list's `rebuild` does.
+  const scan =
+    id === 'keep' || id === 'patch'
+      ? J.choose(
+          J.binary('===', J.assign(result, scanned), J.name(list)),
+          J.name(list),
+          J.invoke(use(unit, 'rebuild'), [J.name(result), field]),
+        )
+      : scanned
+  const pin = pinOf(rows)
+  if (Option.isNone(pin) || pin.value.field !== keyed.value) return J.sequence([read, scan])
+  const { negated } = pin.value
+  if (negated && id !== 'keep') return J.sequence([read, scan])
+  const key = temp(scope)
+  const one = temp(scope)
+  const pinnedRows = J.assign(
+    one,
+    J.invoke(use(unit, 'pinned'), [J.name(list), field, J.name(key)]),
+  )
+  // What the fold gives from its answer over the pinned row, as `fromPinned` gives it.
+  const answered = (() => {
+    switch (id) {
+      case 'every':
+        // Every other row fails the pinned test, so `every` is false wherever there is one.
+        return J.choose(
+          J.binary('>', J.member(J.name(list), 'length'), J.member(pinnedRows, 'length')),
+          J.value(false),
+          over(J.name(one)),
+        )
+      case 'keep':
+        return negated
+          ? J.choose(
+              J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
+              J.name(list),
+              J.invoke(use(unit, 'remove'), [J.name(list), field, J.name(key)]),
+            )
+          : J.choose(
+              J.binary(
+                '&&',
+                J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
+                J.binary('===', J.member(J.name(list), 'length'), J.member(J.name(one), 'length')),
+              ),
+              J.name(list),
+              J.invoke(use(unit, 'rebuild'), [J.name(result), field]),
+            )
+      case 'patch':
+        return J.choose(
+          J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
+          J.name(list),
+          J.invoke(use(unit, 'replace'), [
+            J.name(list),
+            field,
+            J.name(key),
+            J.member(J.name(result), '0'),
+          ]),
+        )
+      default:
+        return over(pinnedRows)
+    }
+  })()
+  const inner: Scope = { ...scope, temps: [] }
+  const pinValue = lower(inner, pin.value.value)
+  return J.sequence([
+    read,
+    J.choose(
+      J.binary(
+        '&&',
+        J.invoke(J.member(J.name('Array'), 'isArray'), [J.name(list)]),
+        J.binary(
+          '!==',
+          J.assign(
+            key,
+            J.invoke(use(unit, 'pin'), [J.arrow([], [J.lets(inner.temps), J.returns(pinValue)])]),
+          ),
+          J.value(undefined),
+        ),
+      ),
+      answered,
+      scan,
+    ),
+  ])
+}
+
+const lowerOpaque = (scope: Scope, opaque: Node.Opaque): J.Js => {
+  const stands = opaque.stands
+  if (stands === undefined) return refuse(scope, `the opaque term ${opaque.name}`)
+  const element = scope.elements.get(stands.binder)
+  if (element === undefined) return refuse(scope, `${opaque.name} outside the fold it is placed in`)
+  const unit = scope.unit
+  const stepOf = unit.child(stands.child, scope)
+  // The row's step runs once, where the first field that needs it is asked for.
+  let row = scope.stepped.get(stands.child)
+  if (row === undefined) {
+    row = temp(scope)
+    scope.stepped.set(stands.child, row)
+  }
+  const [input, supplied] = [scope.root(['input'])[0], scope.root(['supplied'])[0]]
+  return J.invoke(use(unit, 'field'), [
+    J.choose(
+      J.binary('===', J.name(row), J.value(undefined)),
+      J.assign(
+        row,
+        J.invoke(use(unit, 'stepped'), [J.invoke(stepOf, [J.name(element), input, supplied])]),
+      ),
+      J.name(row),
+    ),
+    J.value(stands.field),
+  ])
+}
+
+/** `node` as an expression of the function `scope` writes. */
+export const lower = (scope: Scope, node: Node.Node): J.Js =>
+  Node.$match(node, {
+    Lit: ({ value }) =>
+      value !== null && typeof value === 'object'
+        ? hoist(scope.unit, 'k', J.value(value))
+        : J.value(value === undefined ? null : value),
+    Path: path => lowerPath(scope, path),
+    Call: call => lowerCall(scope, call),
+    If: ({ cond, then, otherwise }) => {
+      const held = temp(scope)
+      return J.choose(
+        J.binary(
+          '===',
+          J.assign(held, J.invoke(use(scope.unit, 'branch'), [lower(scope, cond)])),
+          J.value(true),
+        ),
+        lower(scope, then),
+        J.choose(
+          J.binary('===', J.name(held), J.value(false)),
+          lower(scope, otherwise),
+          J.value(null),
+        ),
+      )
+    },
+    Match: ({ on, cases, otherwise }) => {
+      const held = temp(scope)
+      const fallback = Option.match(otherwise, {
+        onNone: () => J.invoke(use(scope.unit, 'unmatched'), [J.name(held)]),
+        onSome: arm => lower(scope, arm),
+      })
+      const chosen = cases.reduceRight<J.Js>(
+        (rest, [label, arm]) =>
+          J.choose(
+            J.binary('===', J.name(held), J.value(Node.wellFormed(label))),
+            lower(scope, arm),
+            rest,
+          ),
+        fallback,
+      )
+      return J.sequence([
+        J.assign(held, J.invoke(use(scope.unit, 'subject'), [lower(scope, on)])),
+        chosen,
+      ])
+    },
+    Opaque: opaque => lowerOpaque(scope, opaque),
+    Rows: rows => lowerRows(scope, rows),
+  })
