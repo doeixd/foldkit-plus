@@ -12,7 +12,7 @@ export const goldenHashes: Readonly<Record<string, Golden>> = {
     hash: 'sha256:01dc5c8260115b042f4b1c915a5a2fa03d84986314b03156a896af85dbbef97b',
   },
   'schema Account': {
-    hash: 'sha256:fdc2cfdda4b6e39890bddd607b7bad16f49af922b099a8f552f7c36d5c3700f0',
+    hash: 'sha256:56a053e5e057076e6ccc60b052290f51fe4ba0911ce94fd093a743e47d939040',
   },
   'schema Message': {
     hash: 'sha256:f9683a69c1068d08c11a7e9993705739c7e60bb722046a26690b34f94125c9db',

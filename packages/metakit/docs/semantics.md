@@ -253,7 +253,7 @@ An expression claims nothing, so it has only its `metakit/expr@4` hash. Each pay
 
 A `Reference` is replaced by what it names and a `Suspend` by its body, so identifiers never enter the interface. A check with a representation identity is `{ id, payload, schemas, domain }` (`schemas` only where Effect lists some). An `Expr.refine` rule is `{ rule, domain }` with `rule` the rule's portable artifact. A check group with no identity is `{ group, domain }` with `group` its checks. Everything else in an annotation (`title`, `description`, `expected`, `examples`, `identifier`, …), mutability and field order is left out, so two Schemas that differ only there have one interface.
 
-MetaKit's own checks carry a representation identity: `Text.schema` is `metakit/text/noNul`, `Ordinal.schema` is `metakit/ordinal`, and `Id.make` is `metakit/id` with payload `{ entity, minLength, maxLength, prefix }`.
+MetaKit's own checks carry a representation identity: `Text.schema` is `metakit/text/noNul`, `Text.wellFormed` adds `metakit/text/wellFormed`, `Ordinal.schema` is `metakit/ordinal`, and `Id.make` is `metakit/id` with payload `{ entity, minLength, maxLength, prefix }` beside `metakit/text/wellFormed`, or, for a structured key, `metakit/id` with payload `{ entity }` on the key's Schema.
 
 The tag is hashed with the payload, so an expression and a transition never share a hash. When the rules for a kind change, its version goes up and every hash of that kind changes at once, instead of an old hash silently matching a new meaning.
 
@@ -309,6 +309,17 @@ A hash is not an authorization token, a proof of correctness, or a cache key for
 A key matches only when every part of it is the same, so a changed definition, Schema, solver, compiler, dialect or option is never served what was kept for another. Nothing else is kept: an `Unknown` (a timeout included), a refutation and a SQL refusal are worked out again on every run. A proof needs a solver backend that names its `version`; without one, or for a definition with no hash, `Prove.*` proves and keeps nothing. `sql/stored` fails with `Unhashable` instead, and throws where a lowering in `foreign` has no identity. A stored value that does not decode is a miss and is written again; a store that fails to read or write is a defect.
 
 A prepared plan (`Interpreter.prepare`) is not kept. It is a tree of closures bound to the backend's implementations, which a string store cannot hold, and `prepare` already computes its evidence key: on `examples/metakit`'s 24 guard and write expressions a `prepare` took 0.65 ms, of which hashing the expression alone took 0.33 ms, so a plan read back by its key would save at most the rest.
+
+### Keys and addresses
+
+A hash names what a definition does. A key names a row, and an address names where that row sits; neither is a hash, and editing a definition changes neither (`@doeixd/metakit/key`, `@doeixd/metakit/address`).
+
+- A key Schema is text holding no NUL and no lone surrogate (`Text.wellFormed`, `Id.make`), a safe integer, a boolean, a literal of these, a union of one kind of these, a brand of any, or a fixed tuple or a struct of key Schemas. `Key.admit` refuses every other Schema with each refused part and its reason.
+- Two keys are equal exactly where `Eq.is` is true of them, and order by their parts in declared order: text by code point, numbers by value, `false` before `true`.
+- A key's one text (`Key.encode`) is the canonical JSON above of the key's JSON encoding (`Schema.toCodecJson`), with `-0` written as `0`: `["t1","1/2,\"3\"",7]` for a tuple, `{"at":{"tenant":"t1","warehouse":"b\u0001"},"open":false}` for a struct.
+- A key's text segments (`Key.encodeSegments`) are its scalar parts in declared order, each as `Schema.toCodecStringTree` writes it: `["t1","1/2,\"3\"","7"]`.
+- Each decoder accepts only what its encoder writes: `1.0`, `-0`, `01`, spacing, an escape the encoder does not use and a field the Schema lacks are refused, never read as a key another text names.
+- An address's text (`Address.text`) is the canonical JSON of a list: the root's declared name, then each field's name and `{"key": …}` holding each key's JSON, as `["inventory",{"key":{"sku":"p:1","tenant":"t1","warehouse":"boston/2"}},"qty"]`.
 
 ### The golden hashes
 

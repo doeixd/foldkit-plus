@@ -7,6 +7,7 @@
  */
 import { Schema } from 'effect'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
+import { refusesLoneSurrogate } from './wellFormed.js'
 
 /** `Schema.String` refusing text that holds a NUL, with `@doeixd/metakit/domain` metadata `{ kind: 'text' }`. */
 export const schema: Schema.String = Schema.String.check(
@@ -21,3 +22,11 @@ export const schema: Schema.String = Schema.String.check(
     } as Schema.Annotations.Filter,
   ),
 )
+
+/**
+ * `schema`, also refusing a lone surrogate: text whose code units are its
+ * meaning. The reference reads a lone surrogate as U+FFFD, so two texts that
+ * differ only there compare equal; text that names a row (a key's part,
+ * `@doeixd/metakit/key`) is this Schema, so equal keys are the same text.
+ */
+export const wellFormed: Schema.String = schema.check(refusesLoneSurrogate)

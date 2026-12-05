@@ -12,6 +12,7 @@
     "paths": {
       "@doeixd/metakit": ["../../packages/metakit/src/index.ts"],
       "@doeixd/metakit/abstract": ["../../packages/metakit/src/abstract.ts"],
+      "@doeixd/metakit/address": ["../../packages/metakit/src/address.ts"],
       "@doeixd/metakit/aggregates": ["../../packages/metakit/src/aggregates.ts"],
       "@doeixd/metakit/aggregates/sql": ["../../packages/metakit/src/aggregatesSql.ts"],
       "@doeixd/metakit/arr": ["../../packages/metakit/src/ops/arr.ts"],
@@ -32,6 +33,7 @@
       "@doeixd/metakit/graph/readiness": ["../../packages/metakit/src/graph/readiness.ts"],
       "@doeixd/metakit/inspect": ["../../packages/metakit/src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["../../packages/metakit/src/interpreter.ts"],
+      "@doeixd/metakit/key": ["../../packages/metakit/src/key.ts"],
       "@doeixd/metakit/keyed": ["../../packages/metakit/src/keyed.ts"],
       "@doeixd/metakit/language": ["../../packages/metakit/src/language.ts"],
       "@doeixd/metakit/language/sql": ["../../packages/metakit/src/language/sql.ts"],

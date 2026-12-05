@@ -9,6 +9,7 @@
     "paths": {
       "@doeixd/metakit": ["../metakit/src/index.ts"],
       "@doeixd/metakit/abstract": ["../metakit/src/abstract.ts"],
+      "@doeixd/metakit/address": ["../metakit/src/address.ts"],
       "@doeixd/metakit/aggregates": ["../metakit/src/aggregates.ts"],
       "@doeixd/metakit/aggregates/sql": ["../metakit/src/aggregatesSql.ts"],
       "@doeixd/metakit/arr": ["../metakit/src/ops/arr.ts"],
@@ -29,6 +30,7 @@
       "@doeixd/metakit/graph/readiness": ["../metakit/src/graph/readiness.ts"],
       "@doeixd/metakit/inspect": ["../metakit/src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["../metakit/src/interpreter.ts"],
+      "@doeixd/metakit/key": ["../metakit/src/key.ts"],
       "@doeixd/metakit/keyed": ["../metakit/src/keyed.ts"],
       "@doeixd/metakit/language": ["../metakit/src/language.ts"],
       "@doeixd/metakit/language/sql": ["../metakit/src/language/sql.ts"],

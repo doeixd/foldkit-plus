@@ -10,6 +10,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- | --- |
 | `@doeixd/metakit` | formation rule | the node kinds, their constructors and the transition |
 | `@doeixd/metakit/abstract` | boundary | a reader: the interval and zone checker |
+| `@doeixd/metakit/address` | boundary | the wire: an instance named by its root and keys |
 | `@doeixd/metakit/aggregates` | derived abstraction | folds paired with the laws that maintain them |
 | `@doeixd/metakit/aggregates/sql` | boundary | a reader: SQL for aggregates |
 | `@doeixd/metakit/arr` | formation rule | apply: list operators |
@@ -30,6 +31,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/graph/readiness` | boundary | a reader: whether a residual query lowers |
 | `@doeixd/metakit/inspect` | boundary | summaries of Schemas and functions for people |
 | `@doeixd/metakit/interpreter` | boundary | a reader: the prepared interpreter service |
+| `@doeixd/metakit/key` | derived abstraction | a key's equality, order, hash and encoding, read off its Schema |
 | `@doeixd/metakit/keyed` | derived abstraction | a keyed list held as a table, read as its rows |
 | `@doeixd/metakit/language` | derived abstraction | vocabularies of operations, composed and restricted |
 | `@doeixd/metakit/language/sql` | boundary | a reader: SQL for a language |
@@ -125,6 +127,23 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Interval` | namespace re-export |
 | `ZERO` | const |
 | `Zone` | class |
+
+## `@doeixd/metakit/address`
+
+| Export | Kind |
+| --- | --- |
+| `Address` | class |
+| `AddressText` | type |
+| `InvalidAddress` | class |
+| `KeysOf` | type |
+| `Shape` | interface |
+| `Step` | type |
+| `decode` | const |
+| `decodeSegments` | const |
+| `define` | const |
+| `make` | const |
+| `segments` | const |
+| `text` | const |
 
 ## `@doeixd/metakit/aggregates`
 
@@ -428,6 +447,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Id` | namespace re-export |
 | `IdOptions` | interface |
 | `IdValue` | type |
+| `KeyId` | type |
 | `Money` | namespace re-export |
 | `MoneyValue` | type |
 | `OrderedEnum` | namespace re-export |
@@ -695,6 +715,32 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `withForeign` | const |
 | `withObserver` | const |
 | `withTracing` | const |
+
+## `@doeixd/metakit/key`
+
+| Export | Kind |
+| --- | --- |
+| `Decoder` | type |
+| `InvalidKey` | class |
+| `Json` | type |
+| `KeySchema` | type |
+| `KeyTypeCheck` | type |
+| `KeyTypeRefusal` | type |
+| `NotAKey` | class |
+| `Reason` | type |
+| `Refusal` | const, type |
+| `admit` | const |
+| `decode` | const |
+| `decodeJson` | const |
+| `decodeSegments` | const |
+| `encode` | const |
+| `encodeJson` | const |
+| `encodeSegments` | const |
+| `equivalence` | const |
+| `hash` | const |
+| `order` | const |
+| `reasons` | const |
+| `segmentCount` | const |
 
 ## `@doeixd/metakit/keyed`
 

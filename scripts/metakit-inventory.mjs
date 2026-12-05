@@ -57,6 +57,11 @@ const entryClasses = {
   '@doeixd/metakit/inspect': [boundary, 'summaries of Schemas and functions for people'],
   '@doeixd/metakit/interpreter': [boundary, 'a reader: the prepared interpreter service'],
   '@doeixd/metakit/keyed': [derived, 'a keyed list held as a table, read as its rows'],
+  '@doeixd/metakit/key': [
+    derived,
+    "a key's equality, order, hash and encoding, read off its Schema",
+  ],
+  '@doeixd/metakit/address': [boundary, 'the wire: an instance named by its root and keys'],
   '@doeixd/metakit/language': [derived, 'vocabularies of operations, composed and restricted'],
   '@doeixd/metakit/language/sql': [boundary, 'a reader: SQL for a language'],
   '@doeixd/metakit/loadables': [boundary, 'the definitions this build wrote, by hash'],

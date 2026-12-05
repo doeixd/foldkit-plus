@@ -146,8 +146,8 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: '  if (absenceOf(schema.ast).mayBeAbsent) {',
-        replace: '  if (false && absenceOf(schema.ast).mayBeAbsent) {',
+        find: '  if (absenceOf(ast).mayBeAbsent) {',
+        replace: '  if (false && absenceOf(ast).mayBeAbsent) {',
       },
     ],
     tests,
@@ -183,6 +183,28 @@ export default [
         file: '../src/ops/traits.ts',
         find: '      } else if (kind !== memberKind) {',
         replace: '      } else if (false && kind !== memberKind) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Ord.order admits a list of any length as a tuple',
+    edits: [
+      {
+        file: '../src/ops/traits.ts',
+        find: '  if (SchemaAST.isArrays(ast) && ast.rest.length === 0) {',
+        replace: '  if (SchemaAST.isArrays(ast)) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Ord.order admits an optional field',
+    edits: [
+      {
+        file: '../src/ops/traits.ts',
+        find: '        if (prop.type.context?.isOptional === true) {',
+        replace: '        if (false) {',
       },
     ],
     tests,

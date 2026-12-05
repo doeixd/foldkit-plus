@@ -1,19 +1,29 @@
 /**
- * `Id`: branded, non-empty, NUL-free entity identifiers (`@doeixd/metakit/domain`).
+ * `Id`: entity identifiers (`@doeixd/metakit/domain`), branded with Effect's
+ * `Schema.brand` so TypeScript refuses one entity's key where another's is
+ * expected (`Eq.is(user.id, org.id)`).
  *
- * `Id.make('User')` produces a `Schema` branded by `'User'` so TypeScript
- * rejects accidental cross-entity comparisons (`Eq.is(user.id, org.id)`), while
- * remaining a plain `string` at runtime, in SQL (`TEXT`), and in Z3 (`nulFree`).
+ * `Id.make('User')` is text: non-empty, holding no NUL and no lone surrogate,
+ * a plain `string` at runtime, `TEXT` in SQL and `nulFree` in Z3.
+ * `Id.make('Stock', Schema.Struct({ … }))` is a structured key: the value of a
+ * key Schema (`@doeixd/metakit/key`), whose parts may be other entities' ids.
  */
 import { Schema } from 'effect'
+import type { Brand } from 'effect'
+import type { KeyTypeCheck } from '../keyTypes.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
+import { refusesLoneSurrogate } from './wellFormed.js'
 
-declare const IdBrand: unique symbol
+/** A text identifier of entity `Entity`. */
+export type IdValue<Entity extends string = string> = string & Brand.Brand<Entity>
 
-/** A branded string identifier for entity `Entity`. */
-export type IdValue<Entity extends string = string> = string & {
-  readonly [IdBrand]: Entity
-}
+/** The Schema of a structured key of entity `Entity`: `Key`'s values, branded. */
+export type KeyId<Key extends Schema.Top, Entity extends string> = Schema.Codec<
+  Key['Type'] & Brand.Brand<Entity>,
+  Key['Encoded'],
+  Key['DecodingServices'],
+  Key['EncodingServices']
+>
 
 export interface IdOptions {
   /** Required string prefix (e.g. `'usr_'`). */
@@ -24,14 +34,11 @@ export interface IdOptions {
   readonly maxLength?: number
 }
 
-/**
- * Create a branded, non-empty, NUL-free identifier Schema for `entity`.
- * Recognized as `nulFree` by MetaKit's checker and Z3 prover.
- */
-export const make = <const Entity extends string>(
-  entity: Entity,
-  options?: IdOptions,
-): Schema.Codec<IdValue<Entity>, string> => {
+const brandOf = <S extends Schema.Top>(schema: S, entity: string) =>
+  // cast: `Schema.brand` asks for a literal brand at its call site; `make` takes `Entity` as one.
+  schema.pipe(Schema.brand(entity as 'Entity'))
+
+const textId = (entity: string, options: IdOptions | undefined) => {
   const prefix = options?.prefix
   const minLen = Math.max(1, options?.minLength ?? (prefix !== undefined ? prefix.length + 1 : 1))
   const maxLen = options?.maxLength
@@ -66,13 +73,45 @@ export const make = <const Entity extends string>(
       toJsonSchema: () => [{}, true],
     } as Schema.Annotations.Filter,
   )
-  let base: Schema.String = Schema.String.check(Schema.isMinLength(minLen))
+  let base: Schema.String = Schema.String.check(refusesLoneSurrogate, Schema.isMinLength(minLen))
   if (maxLen !== undefined) base = base.check(Schema.isMaxLength(maxLen))
-  return base.check(filter) as Schema.Codec<IdValue<Entity>, string>
+  return brandOf(base.check(filter), entity)
 }
 
-/** Construct a branded `IdValue<Entity>`, throwing the Schema's message if `raw` breaks its prefix, lengths or NUL rule. */
-export const value = <Entity extends string>(
-  id: Schema.Codec<IdValue<Entity>, string>,
-  raw: string,
-): IdValue<Entity> => Schema.decodeUnknownSync(id)(raw)
+// A structured key carries the entity in a check that refuses nothing, so the
+// Schema's interface hash and `Domain.domainOf` name it as they name a text id's.
+const keyId = (entity: string, key: Schema.Top) =>
+  brandOf(
+    key.check(
+      Schema.makeFilter(() => undefined, {
+        [DOMAIN_ANNOTATION_KEY]: { kind: 'id', entity },
+        representation: { id: 'metakit/id', payload: { entity } },
+        expected: `${entity} identifier`,
+      } as Schema.Annotations.Filter),
+    ),
+    entity,
+  )
+
+/**
+ * An identifier Schema for `entity`: text by default, or the values of `key`,
+ * a struct or tuple of key parts (text, a safe integer, a boolean, a literal,
+ * another entity's id), each part read by a path as any field is.
+ *
+ * A key whose type may be absent, a bigint or a list of any length is a type
+ * error at this call; what only the Schema's checks say (a number admitting
+ * NaN, text admitting a NUL) is refused where a key's functions are derived.
+ */
+export function make<const Entity extends string>(
+  entity: Entity,
+  options?: IdOptions,
+): Schema.Codec<IdValue<Entity>, string>
+export function make<const Entity extends string, Key extends Schema.Top>(
+  entity: Entity,
+  key: Key & KeyTypeCheck<Key['Type']>,
+): KeyId<Key, Entity>
+export function make(entity: string, keyOrOptions?: IdOptions | Schema.Top): Schema.Top {
+  return Schema.isSchema(keyOrOptions) ? keyId(entity, keyOrOptions) : textId(entity, keyOrOptions)
+}
+
+/** Construct an identifier from its encoded form, throwing the Schema's message where `raw` breaks one of its rules. */
+export const value = <A, I>(id: Schema.Codec<A, I>, raw: I): A => Schema.decodeUnknownSync(id)(raw)

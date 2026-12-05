@@ -563,6 +563,16 @@
       "types": "./dist/metakit/keyed.d.mts",
       "import": "./dist/metakit/keyed.mjs"
     },
+    "./metakit/key": {
+      "foldkit-plus:source": "./src/metakit/key.ts",
+      "types": "./dist/metakit/key.d.mts",
+      "import": "./dist/metakit/key.mjs"
+    },
+    "./metakit/address": {
+      "foldkit-plus:source": "./src/metakit/address.ts",
+      "types": "./dist/metakit/address.d.mts",
+      "import": "./dist/metakit/address.mjs"
+    },
     "./metakit/for": {
       "foldkit-plus:source": "./src/metakit/for.ts",
       "types": "./dist/metakit/for.d.mts",

@@ -1036,6 +1036,18 @@ describe('§5 the interface of a Schema', () => {
     for (const key of ['entity', 'minLength', 'maxLength', 'prefix'])
       expect(text).toContain(`"${key}"`)
   })
+
+  it('Text.wellFormed adds metakit/text/wellFormed, which a text Id holds beside metakit/id', async () => {
+    expect(await interfaceText(Text.wellFormed)).toContain('"metakit/text/wellFormed"')
+    expect(await interfaceText(Id.make('User'))).toContain('"metakit/text/wellFormed"')
+  })
+
+  it('a structured Id is metakit/id with payload { entity } on the key Schema', async () => {
+    const text = await interfaceText(Id.make('Stock', Schema.Tuple([Text.wellFormed, Schema.Int])))
+    expect(text).toContain('"metakit/id"')
+    expect(text).toContain('"Stock"')
+    expect(text).not.toContain('"minLength"')
+  })
 })
 
 describe('§5 canonical JSON', () => {

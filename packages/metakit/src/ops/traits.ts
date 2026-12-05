@@ -5,7 +5,8 @@
  * Both validate the Schema AST at definition time and throw for any Schema
  * that admits a value the reference refuses (`NaN`, non-finite numbers, text
  * holding a NUL character) or, under an order, an absent value (`null`,
- * `undefined`, `Option`) or non-scalar shape. Over admitted values the
+ * `undefined`, `Option`) or a shape with no total order (a list of any
+ * length, a union of kinds). Over admitted values the
  * returned functions are total and agree with the operators on every pair.
  */
 import { Equal, Option, SchemaAST } from 'effect'
@@ -155,15 +156,70 @@ const validateEquivalenceAst = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.
   throw new Error(`[metakit] Eq.equivalence: unsupported schema (${ast._tag}).`)
 }
 
-const orderKindOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): OrderKind => {
+type Comparator = Order.Order<never>
+
+const comparators: Record<OrderKind, Comparator> = {
+  number: compareNumber,
+  text: compareText,
+  boolean: compareBoolean,
+}
+
+/** Parts compared in turn, the first that differs deciding: a tuple's elements, a struct's fields in declared order. */
+const byParts =
+  (parts: ReadonlyArray<readonly [PropertyKey, Comparator]>): Comparator =>
+  (a, b) => {
+    for (const [at, compare] of parts) {
+      const ordering = compare(
+        (a as Readonly<Record<PropertyKey, never>>)[at]!,
+        (b as Readonly<Record<PropertyKey, never>>)[at]!,
+      )
+      if (ordering !== 0) return ordering
+    }
+    return 0
+  }
+
+const comparatorOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): Comparator => {
   if (SchemaAST.isSuspend(ast)) {
     if (seen.has(ast)) {
       throw new Error('[metakit] Ord.order: cyclic Suspend schemas are not supported.')
     }
     const next = new Set(seen)
     next.add(ast)
-    return orderKindOf(ast.thunk(), next)
+    return comparatorOf(ast.thunk(), next)
   }
+  if (absenceOf(ast).mayBeAbsent) {
+    throw new Error(
+      '[metakit] Ord.order: schema admits an absent value (null, undefined, or Option), which has no total order.',
+    )
+  }
+  if (SchemaAST.isObjects(ast) && ast.indexSignatures.length === 0) {
+    return byParts(
+      ast.propertySignatures.map(prop => {
+        if (prop.type.context?.isOptional === true) {
+          throw new Error(
+            `[metakit] Ord.order: the optional field ${String(prop.name)} may be absent, which has no total order.`,
+          )
+        }
+        return [prop.name, comparatorOf(prop.type, seen)] as const
+      }),
+    )
+  }
+  if (SchemaAST.isArrays(ast) && ast.rest.length === 0) {
+    return byParts(
+      ast.elements.map((element, i) => {
+        if (element.context?.isOptional === true) {
+          throw new Error(
+            `[metakit] Ord.order: the optional element ${i} may be absent, which has no total order.`,
+          )
+        }
+        return [i, comparatorOf(element, seen)] as const
+      }),
+    )
+  }
+  return comparators[orderKindOf(ast)]
+}
+
+const orderKindOf = (ast: SchemaAST.AST): OrderKind => {
   if (SchemaAST.isNumber(ast)) {
     if (!isFiniteNumber(ast)) {
       throw new Error(
@@ -210,7 +266,7 @@ const orderKindOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): Orde
     }
     let kind: OrderKind | undefined
     for (const member of ast.types) {
-      const memberKind = orderKindOf(member, seen)
+      const memberKind = orderKindOf(member)
       if (kind === undefined) {
         kind = memberKind
       } else if (kind !== memberKind) {
@@ -222,7 +278,7 @@ const orderKindOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): Orde
     return kind!
   }
   throw new Error(
-    `[metakit] Ord.order: unsupported schema (${ast._tag}); only finite numbers, NUL-free text, and booleans have a total order.`,
+    `[metakit] Ord.order: unsupported schema (${ast._tag}); only finite numbers, NUL-free text, booleans, and tuples and structs of them have a total order.`,
   )
 }
 
@@ -240,20 +296,12 @@ export const equivalence = <S extends Schema.Top>(
 
 /**
  * Derive an Effect `Order` matching `Ord.lt` (numbers), `Str.lt` (code-point
- * text), or boolean order for values of `schema`. Throws at definition time
- * if `schema` admits `null`, `undefined`, `Option`, `NaN`, text holding a NUL,
- * or a non-scalar / mixed-kind shape.
+ * text), or boolean order for values of `schema`; a tuple or a struct of
+ * these orders by its first part, then the next, in the order the Schema
+ * declares them. Throws at definition time if `schema` admits `null`,
+ * `undefined`, `Option`, `NaN`, text holding a NUL, a list of any length, an
+ * optional part, or a mixed-kind union.
  */
-export const order = <S extends Schema.Top>(schema: S): Order.Order<Schema.Schema.Type<S>> => {
-  if (absenceOf(schema.ast).mayBeAbsent) {
-    throw new Error(
-      '[metakit] Ord.order: schema admits an absent value (null, undefined, or Option), which has no total order.',
-    )
-  }
-  const kind = orderKindOf(schema.ast, new Set())
-  let comparator: Order.Order<never> = compareBoolean
-  if (kind === 'number') comparator = compareNumber
-  else if (kind === 'text') comparator = compareText
-  // cast: validated AST scalar kind matches the runtime comparator for Schema.Schema.Type<S>.
-  return comparator as unknown as Order.Order<Schema.Schema.Type<S>>
-}
+export const order = <S extends Schema.Top>(schema: S): Order.Order<Schema.Schema.Type<S>> =>
+  // cast: the comparator was built from the Schema's AST, part by part, for its values.
+  comparatorOf(schema.ast, new Set()) as unknown as Order.Order<Schema.Schema.Type<S>>

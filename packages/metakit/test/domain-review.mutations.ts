@@ -259,7 +259,7 @@ export default [
     'Id.value checks emptiness only, not the prefix or the lengths',
     id,
     'Schema.decodeUnknownSync(id)(raw)',
-    '(raw.length === 0 ? Schema.decodeUnknownSync(id)(raw) : (raw as IdValue<Entity>))',
+    "(raw === '' ? Schema.decodeUnknownSync(id)(raw) : (raw as unknown as A))",
     domainTests,
   ),
   mutation(

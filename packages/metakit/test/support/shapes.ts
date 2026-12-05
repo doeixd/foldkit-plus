@@ -25,11 +25,14 @@ export const fieldsRead = (node: Node.Node): ReadonlyArray<string> =>
     Rows: () => [],
   })
 
-export const shapeCounts = (applies: ReadonlyArray<Shape>) => {
-  const counts = new Map<Shape, number>()
+/** A shape of row 78, or one a test names for its own reader (the keys' shapes, `support/keys.ts`). */
+type Countable = { readonly label: string }
+
+export const shapeCounts = (applies: ReadonlyArray<Countable>) => {
+  const counts = new Map<Countable, number>()
   return {
     /** One input given to the reader held each of `drawn`. */
-    drew: (...drawn: ReadonlyArray<Shape>): void => {
+    drew: (...drawn: ReadonlyArray<Countable>): void => {
       for (const shape of drawn) counts.set(shape, (counts.get(shape) ?? 0) + 1)
     },
     /** Each shape that applies, by its label, with how often it was drawn. */

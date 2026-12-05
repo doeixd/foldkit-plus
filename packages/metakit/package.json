@@ -277,6 +277,16 @@
       "types": "./dist/keyed.d.ts",
       "import": "./dist/keyed.js"
     },
+    "./key": {
+      "foldkit-plus:source": "./src/key.ts",
+      "types": "./dist/key.d.ts",
+      "import": "./dist/key.js"
+    },
+    "./address": {
+      "foldkit-plus:source": "./src/address.ts",
+      "types": "./dist/address.d.ts",
+      "import": "./dist/address.js"
+    },
     "./for": {
       "foldkit-plus:source": "./src/ops/for.ts",
       "types": "./dist/ops/for.d.ts",
