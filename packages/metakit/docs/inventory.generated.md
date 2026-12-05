@@ -29,6 +29,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/graph/readiness` | boundary | a reader: whether a residual query lowers |
 | `@doeixd/metakit/inspect` | boundary | summaries of Schemas and functions for people |
 | `@doeixd/metakit/interpreter` | boundary | a reader: the prepared interpreter service |
+| `@doeixd/metakit/keyed` | derived abstraction | a keyed list held as a table, read as its rows |
 | `@doeixd/metakit/language` | derived abstraction | vocabularies of operations, composed and restricted |
 | `@doeixd/metakit/language/sql` | boundary | a reader: SQL for a language |
 | `@doeixd/metakit/machine` | domain contract | machine |
@@ -158,13 +159,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ElementOf` | type |
 | `IndexFor` | type |
 | `ItemAt` | type |
+| `KEYED_ANNOTATION_KEY` | const |
 | `KeyNameOf` | type |
 | `KeyedArray` | type |
-| `KeyedArraySchema` | type |
 | `KeyedBy` | type |
+| `KeyedSchema` | type |
 | `NullableItems` | type |
 | `PositionFor` | type |
-| `UNIQUE_BY_ANNOTATION_KEY` | const |
+| `ScalarKeyOf` | type |
 | `ValueAt` | type |
 | `any` | const |
 | `appendOp` | const |
@@ -189,6 +191,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isEmpty` | const |
 | `isEmptyOp` | const |
 | `keep` | const |
+| `keyed` | const |
 | `max` | const |
 | `min` | const |
 | `moveOp` | const |
@@ -196,7 +199,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `reduce` | const |
 | `rowsOver` | const |
 | `sum` | const |
-| `uniqueBy` | const |
 | `with` | const |
 | `withOp` | const |
 | `within` | const |
@@ -629,6 +631,16 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `withForeign` | const |
 | `withObserver` | const |
 | `withTracing` | const |
+
+## `@doeixd/metakit/keyed`
+
+| Export | Kind |
+| --- | --- |
+| `Keyed` | type |
+| `empty` | const |
+| `isKeyed` | const |
+| `make` | const |
+| `toArray` | const |
 
 ## `@doeixd/metakit/language`
 

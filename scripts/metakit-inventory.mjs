@@ -56,6 +56,7 @@ const entryClasses = {
   '@doeixd/metakit/graph/readiness': [boundary, 'a reader: whether a residual query lowers'],
   '@doeixd/metakit/inspect': [boundary, 'summaries of Schemas and functions for people'],
   '@doeixd/metakit/interpreter': [boundary, 'a reader: the prepared interpreter service'],
+  '@doeixd/metakit/keyed': [derived, 'a keyed list held as a table, read as its rows'],
   '@doeixd/metakit/language': [derived, 'vocabularies of operations, composed and restricted'],
   '@doeixd/metakit/language/sql': [boundary, 'a reader: SQL for a language'],
   '@doeixd/metakit/machine': [contract, 'machine'],
