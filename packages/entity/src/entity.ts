@@ -136,11 +136,10 @@ type CaseOnlyWithoutTag<E extends AnyEntity, K, Spec> = [CaseFieldSets<E>] exten
 type SelectionSpec<E extends AnyEntity, Spec> = {
   readonly [K in keyof Spec]: K extends keyof E['relations']
     ? E['relations'][K] extends EntityRelation<any, any, infer Target, infer C, any>
-      ?
-          | true
-          | AnySelection<Target['name']>
-          // Only a `many` relation has pages.
-          | (C extends 'many' ? SelectionPage<Target['name'], any> : never)
+      ? | true
+        | AnySelection<Target['name']>
+        // Only a `many` relation has pages.
+        | (C extends 'many' ? SelectionPage<Target['name'], any> : never)
       : never
     : K extends keyof E['members']
       ? CaseOnlyWithoutTag<E, K, Spec> extends true

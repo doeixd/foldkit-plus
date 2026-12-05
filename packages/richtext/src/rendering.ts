@@ -124,10 +124,8 @@ const entryFor = <Value>(
   name: string,
 ): RenderingEntry<Value> | undefined => (Object.hasOwn(entries, name) ? entries[name] : undefined)
 
-const resolve = <Value>(
-  entry: RenderingEntry<Value>,
-  value: Value,
-): ElementRendering | undefined => (typeof entry === 'function' ? entry(value) : entry)
+const resolve = <Value>(entry: RenderingEntry<Value>, value: Value): ElementRendering | undefined =>
+  typeof entry === 'function' ? entry(value) : entry
 
 /** A name's own entry map, with no prototype for a content-chosen name to reach. */
 const entryMap = <Value>(
