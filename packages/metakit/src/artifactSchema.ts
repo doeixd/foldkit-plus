@@ -65,6 +65,23 @@ export class ArtifactDecodeError extends Schema.TaggedError<ArtifactDecodeError>
   },
 ) {}
 
+/**
+ * A fact an artifact or a bundle carries is not the receiver's: a path's
+ * `read` (or a transition bundle's `input` or `supplied`) is not the
+ * interface of the Schema the receiver reads there (`'read'`), or a foreign
+ * call's `calls` is not what the receiver's registered operation of that name
+ * means (`'calls'`). The sender wrote the fact; it is a claim until checked.
+ */
+export class ArtifactClaimError extends Schema.TaggedError<ArtifactClaimError>()(
+  'ArtifactClaimError',
+  {
+    fact: Schema.Literals(['read', 'calls']),
+    /** The path read (`state.count`), the bundle field (`$.input`) or the operation (`app.double@1`). */
+    at: Schema.String,
+    detail: Schema.String,
+  },
+) {}
+
 export type ArtifactError =
   | Unhashable
   | UnsupportedNodeError
@@ -72,6 +89,7 @@ export type ArtifactError =
   | DuplicateOperationError
   | UnknownOperationError
   | ArtifactDecodeError
+  | ArtifactClaimError
 
 /**
  * Why an expression has no artifact. `Unhashable` where a path reads a Schema

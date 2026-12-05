@@ -1,5 +1,12 @@
 /** Decoding and validation of wire artifacts (node tables) into typed `Expr`s. */
 import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
+import {
+  caseNarrowings,
+  checkCalls,
+  chooseRead,
+  narrowedRead,
+  type Narrowing,
+} from './artifactClaims.js'
 import { callsProblem, freeDistances, measureTable, tableProblem } from './artifactEntry.js'
 import { coreOps, isCoreOpId } from './build.js'
 import * as Node from './node.js'
@@ -10,6 +17,7 @@ import { format as formatPath, type EnvOf, type Expr } from './path.js'
 import {
   ArtifactDecodeError,
   ArtifactLimitError,
+  type ArtifactClaimError,
   CODEC_VERSION,
   PortableArtifact,
   UnknownOperationError,
@@ -123,6 +131,12 @@ interface Fold {
   readonly element: Option.Option<SchemaAST.AST>
 }
 
+/** Around a node: the folds (innermost last), each one's binder and element Schema, and the cases that narrow a union. */
+interface Scope {
+  readonly bound: ReadonlyArray<Fold>
+  readonly narrowed: ReadonlyArray<Narrowing>
+}
+
 const decodeAgainstRoot = <Env, A>(
   raw: unknown,
   rootAst: SchemaAST.AST,
@@ -217,13 +231,27 @@ const decodeAgainstRoot = <Env, A>(
       return Effect.succeed(coreOps[id])
     }
 
+    // Rule 4: a carried fact the receiver does not share refuses the artifact, after every
+    // check of its shape, so an artifact the encoder could not have written is refused for that.
+    const refusedClaims: Array<ArtifactClaimError> = []
+    const claimLater = <A>(error: ArtifactClaimError, standIn: A) =>
+      Effect.sync(() => {
+        refusedClaims.push(error)
+        return standIn
+      })
+
     // A closed entry is one node wherever it sits; an open one is one per set of folds it reads.
     const free = freeDistances(nodes)
     const binderIds = new Map<Node.Binder, number>()
     const memo = new Map<string, Node.Node>()
-    const memoKey = (index: number, bound: ReadonlyArray<Fold>) =>
-      [
+    const scopeIds = new WeakMap<ReadonlyArray<Narrowing>, number>()
+    let nextScope = 0
+    const memoKey = (index: number, { bound, narrowed }: Scope) => {
+      let scopeId = scopeIds.get(narrowed)
+      if (scopeId === undefined) scopeIds.set(narrowed, (scopeId = nextScope++))
+      return [
         index,
+        scopeId,
         ...free[index]!.map(distance => {
           const fold = bound[bound.length - 1 - distance]
           if (fold === undefined) return -1
@@ -232,24 +260,21 @@ const decodeAgainstRoot = <Env, A>(
           return id
         }),
       ].join(',')
+    }
 
-    // `bound` is the folds around the node, innermost last: each one's binder and element Schema.
-    const rebuild = (
-      index: number,
-      bound: ReadonlyArray<Fold>,
-    ): Effect.Effect<Node.Node, ArtifactError> =>
+    const rebuild = (index: number, scope: Scope): Effect.Effect<Node.Node, ArtifactError> =>
       Effect.suspend(() => {
-        const key = memoKey(index, bound)
+        const key = memoKey(index, scope)
         const known = memo.get(key)
         if (known !== undefined) return Effect.succeed(known)
-        return Effect.tap(rebuildEntry(nodes[index]!, bound), node =>
+        return Effect.tap(rebuildEntry(nodes[index]!, scope), node =>
           Effect.sync(() => memo.set(key, node)),
         )
       })
 
     const rebuildEntry = (
       entry: ArtifactEntry,
-      bound: ReadonlyArray<Fold>,
+      scope: Scope,
     ): Effect.Effect<Node.Node, ArtifactError> =>
       Match.valueTags(entry, {
         // Copied with own properties, so a key such as `__proto__` stays a key.
@@ -260,62 +285,55 @@ const decodeAgainstRoot = <Env, A>(
             ),
             Effect.map(literal => Node.Lit({ value: literal })),
           ),
-        Path: ({ segments, bound: distance }) =>
+        // The read the case around it narrows the path to, or the whole one: whichever the artifact carries.
+        Path: ({ segments, bound: distance, read }) =>
           Effect.gen(function* () {
-            if (distance !== undefined) {
-              const fold = bound[bound.length - 1 - distance]
-              if (fold === undefined) {
-                return yield* new ArtifactDecodeError({
-                  phase: 'scope',
-                  path: formatPath(segments),
-                  detail: `path "${formatPath(segments)}" reads the element of the fold ${distance} out, past the ${bound.length} it is inside`,
-                })
-              }
-              const read = { segments: [...segments], bound: fold.binder }
-              if (Option.isNone(fold.element)) return Node.Path({ ...read, ast: Option.none() })
-              const resolved = resolveAstSegments(fold.element.value, segments)
-              if (Option.isNone(resolved)) {
-                return yield* new ArtifactDecodeError({
-                  phase: 'scope',
-                  path: formatPath(segments),
-                  detail: `path "${formatPath(segments)}" is not a field of the element of the fold ${distance} out`,
-                })
-              }
-              return Node.Path({ ...read, ast: resolved })
-            }
-            if (segments.length === 0) return Node.Path({ segments: [], ast: Option.some(rootAst) })
-            const resolved = resolveRootSegment(segments)
-            if (Option.isNone(resolved)) {
-              return yield* new ArtifactDecodeError({
-                phase: 'scope',
-                path: formatPath(segments),
-                detail: `path "${formatPath(segments)}" does not exist in the target environment Schema`,
-              })
-            }
-            return Node.Path({ segments: [...segments], ast: resolved })
+            const { binder, wide } = yield* resolvePath(segments, distance, scope.bound)
+            const narrowed = narrowedRead(scope.narrowed, binder, segments)
+            const ast = yield* chooseRead(
+              read,
+              Option.isSome(narrowed) ? [narrowed, wide] : [wide],
+              formatPath(segments),
+            ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, wide)))
+            return Node.Path({
+              segments: [...segments],
+              ast,
+              ...(binder === undefined ? {} : { bound: binder }),
+            })
           }),
-        Call: ({ op, args }) =>
+        Call: ({ op, args, calls }) =>
           Effect.gen(function* () {
             const resolvedOp: Node.AnyOp = yield* Match.valueTags(op, {
               Core: ({ id }) => resolveCore(id),
               Foreign: ({ id, version }) =>
-                Effect.map(resolveForeign(id, version), found => found.descriptor),
+                Effect.flatMap(resolveForeign(id, version), found =>
+                  checkCalls(calls, found.descriptor).pipe(
+                    Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)),
+                    Effect.as(found.descriptor),
+                  ),
+                ),
             })
-            const rebuiltArgs = yield* Effect.forEach(args, arg => rebuild(arg, bound))
+            const rebuiltArgs = yield* Effect.forEach(args, arg => rebuild(arg, scope))
             yield* checkArity(resolvedOp, rebuiltArgs)
             return Node.Call({ op: resolvedOp, args: rebuiltArgs })
           }),
         If: ({ cond, then: t, otherwise }) =>
           Effect.map(
-            Effect.all([rebuild(cond, bound), rebuild(t, bound), rebuild(otherwise, bound)]),
+            Effect.all([rebuild(cond, scope), rebuild(t, scope), rebuild(otherwise, scope)]),
             ([c, th, el]) => Node.If({ cond: c, then: th, otherwise: el }),
           ),
         Match: ({ on, cases, otherwise }) =>
           Effect.gen(function* () {
-            const rebuiltOn = yield* rebuild(on, bound)
-            const rebuiltCases = yield* Effect.forEach(cases, ([label, arm]) =>
-              Effect.map(rebuild(arm, bound), node => [label, node] as const),
-            )
+            const rebuiltOn = yield* rebuild(on, scope)
+            const narrowings = yield* narrowingsOf(nodes[on]!, scope)
+            const rebuiltCases = yield* Effect.forEach(cases, ([label, arm]) => {
+              const narrowing = narrowings.get(label)
+              const inCase =
+                narrowing === undefined
+                  ? scope
+                  : { bound: scope.bound, narrowed: [...scope.narrowed, narrowing] }
+              return Effect.map(rebuild(arm, inCase), node => [label, node] as const)
+            })
             yield* checkCaseLabels(
               rebuiltOn,
               rebuiltCases.map(([label]) => label),
@@ -326,15 +344,70 @@ const decodeAgainstRoot = <Env, A>(
               otherwise:
                 otherwise === undefined
                   ? Option.none()
-                  : Option.some(yield* rebuild(otherwise, bound)),
+                  : Option.some(yield* rebuild(otherwise, scope)),
             })
           }),
-        Rows: rows => rebuildRows(rows, bound),
+        Rows: rows => rebuildRows(rows, scope),
+      })
+
+    /** What a `Match` on `on` narrows each case to, where `on` reads a union's tag. */
+    const narrowingsOf = (
+      on: ArtifactEntry,
+      scope: Scope,
+    ): Effect.Effect<ReadonlyMap<string, Narrowing>, ArtifactDecodeError> => {
+      if (on._tag !== 'Path' || on.segments.length === 0) return Effect.succeed(new Map())
+      const prefix = on.segments.slice(0, -1)
+      return Effect.map(resolvePath(prefix, on.bound, scope.bound), ({ binder, wide }) => {
+        const narrowed = narrowedRead(scope.narrowed, binder, prefix)
+        return caseNarrowings(binder, on.segments, Option.isSome(narrowed) ? narrowed : wide)
+      })
+    }
+
+    /** The fold `segments` reads from (none: the root) and its Schema there, before any case narrows it. */
+    const resolvePath = (
+      segments: ReadonlyArray<string>,
+      distance: number | undefined,
+      bound: ReadonlyArray<Fold>,
+    ): Effect.Effect<
+      { readonly binder: Node.Binder | undefined; readonly wide: Option.Option<SchemaAST.AST> },
+      ArtifactDecodeError
+    > =>
+      Effect.gen(function* () {
+        if (distance !== undefined) {
+          const fold = bound[bound.length - 1 - distance]
+          if (fold === undefined) {
+            return yield* new ArtifactDecodeError({
+              phase: 'scope',
+              path: formatPath(segments),
+              detail: `path "${formatPath(segments)}" reads the element of the fold ${distance} out, past the ${bound.length} it is inside`,
+            })
+          }
+          if (Option.isNone(fold.element)) return { binder: fold.binder, wide: Option.none() }
+          const resolved = resolveAstSegments(fold.element.value, segments)
+          if (Option.isNone(resolved)) {
+            return yield* new ArtifactDecodeError({
+              phase: 'scope',
+              path: formatPath(segments),
+              detail: `path "${formatPath(segments)}" is not a field of the element of the fold ${distance} out`,
+            })
+          }
+          return { binder: fold.binder, wide: resolved }
+        }
+        if (segments.length === 0) return { binder: undefined, wide: Option.some(rootAst) }
+        const resolved = resolveRootSegment(segments)
+        if (Option.isNone(resolved)) {
+          return yield* new ArtifactDecodeError({
+            phase: 'scope',
+            path: formatPath(segments),
+            detail: `path "${formatPath(segments)}" does not exist in the target environment Schema`,
+          })
+        }
+        return { binder: undefined, wide: resolved }
       })
 
     const rebuildRows = (
       rows: Extract<ArtifactEntry, { readonly _tag: 'Rows' }>,
-      bound: ReadonlyArray<Fold>,
+      scope: Scope,
     ): Effect.Effect<Node.Node, ArtifactError> =>
       Effect.gen(function* () {
         if (rows.set.length > 0 && rows.fold !== 'patch') {
@@ -358,7 +431,7 @@ const decodeAgainstRoot = <Env, A>(
         let elementAst: Option.Option<SchemaAST.AST> = Option.none()
         const over: Node.RowsOver = yield* Match.valueTags(rows.over, {
           List: ({ list }) =>
-            Effect.flatMap(rebuild(list, bound), source => {
+            Effect.flatMap(rebuild(list, scope), source => {
               if (Node.$is('Lit')(source) && !Array.isArray(source.value)) {
                 return Effect.fail(
                   new ArtifactDecodeError({
@@ -384,7 +457,7 @@ const decodeAgainstRoot = <Env, A>(
               return Effect.succeed(Node.RowsOver.List({ list: source }))
             }),
           Related: ({ of, relation, cardinality }) =>
-            Effect.map(rebuild(of, bound), source =>
+            Effect.map(rebuild(of, scope), source =>
               Node.RowsOver.Related({
                 of: source,
                 relation,
@@ -401,11 +474,17 @@ const decodeAgainstRoot = <Env, A>(
             )
           }
           foreignOp = (yield* resolveForeign(rows.op.id, rows.op.version)).descriptor
+          yield* checkCalls(rows.calls, foreignOp).pipe(
+            Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)),
+          )
         } else if (rows.fold === 'reduce') {
           return yield* schemaError('Rows.op', 'Rows with fold "reduce" requires an op reference')
         }
         const binder = Node.binder()
-        const inner = [...bound, { binder, element: elementAst }]
+        const inner: Scope = {
+          bound: [...scope.bound, { binder, element: elementAst }],
+          narrowed: scope.narrowed,
+        }
         const where =
           rows.where === undefined ? Option.none() : Option.some(yield* rebuild(rows.where, inner))
         const value =
@@ -424,7 +503,7 @@ const decodeAgainstRoot = <Env, A>(
         })
       })
 
-    const decodedNode = yield* rebuild(root, [])
+    const decodedNode = yield* rebuild(root, { bound: [], narrowed: [] })
     const inferredKind = inferNodeKind(decodedNode)
     if (!kindCompatible(inferredKind, options.result.ast)) {
       return yield* new ArtifactDecodeError({
@@ -433,13 +512,16 @@ const decodeAgainstRoot = <Env, A>(
         detail: `decoded expression has kind "${inferredKind}", which is incompatible with expected result Schema (${kindOfAst(options.result.ast)})`,
       })
     }
+    const claim = refusedClaims[0]
+    if (claim !== undefined) return yield* claim
     return wrap<Env, A>(decodedNode)
   })
 
 /**
  * Decode and validate a wire artifact into a typed `Expr<EnvOf<Shape>, R['Type']>`
- * over a multi-slice environment `{ slice: Schema }`. The interfaces and
- * `calls` an artifact carries are hashed, not checked against `env` or the registry.
+ * over a multi-slice environment `{ slice: Schema }`. Each interface and
+ * `calls` the artifact carries is checked against `env` and the registry:
+ * one that is not the receiver's fails with `ArtifactClaimError`.
  */
 export const decodeExpr = <
   Shape extends Readonly<Record<string, Schema.Top>>,

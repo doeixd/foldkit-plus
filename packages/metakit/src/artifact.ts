@@ -15,6 +15,7 @@
  * JavaScript, in one profile (`docs/bundles.md`).
  */
 export {
+  ArtifactClaimError,
   ArtifactDecodeError,
   ArtifactLimitError,
   CODEC_VERSION,

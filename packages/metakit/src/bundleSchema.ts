@@ -4,6 +4,7 @@ import {
   ArtifactEntry,
   CODEC_VERSION,
   PortableLiteral,
+  type ArtifactClaimError,
   type ArtifactDecodeError,
   type EncodeError,
   type UnknownOperationError,
@@ -126,3 +127,4 @@ export type BundleError =
   | EncodeError
   | ArtifactDecodeError
   | UnknownOperationError
+  | ArtifactClaimError

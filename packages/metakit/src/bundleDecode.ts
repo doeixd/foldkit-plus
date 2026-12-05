@@ -1,9 +1,17 @@
 /** Reading a bundle (`docs/bundles.md`) with every check its encoder applies. */
 import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
-import { measureTable, tableHashes, tableProblem } from './artifactEntry.js'
+import {
+  caseNarrowings,
+  checkRead,
+  chooseRead,
+  narrowedRead,
+  type Narrowing,
+} from './artifactClaims.js'
+import { childrenOf, measureTable, tableHashes, tableProblem } from './artifactEntry.js'
 import { resolveAstSegments } from './artifactKinds.js'
 import {
   ArtifactDecodeError,
+  type ArtifactClaimError,
   CODEC_VERSION,
   UnknownOperationError,
   type ArtifactEntry,
@@ -30,6 +38,8 @@ const wireError = (detail: string) =>
   new ArtifactDecodeError({ phase: 'schema', path: '$', detail })
 
 const decodeWire = Schema.decodeUnknownEffect(PortableBundle)
+
+type DecodeFailure = ArtifactDecodeError | UnknownOperationError | ArtifactClaimError
 
 /** The bundle's roots in the order the encoder took them. */
 const rootsOf = (bundle: PortableBundle): ReadonlyArray<number> =>
@@ -64,7 +74,7 @@ const outsideProfile = (entry: ArtifactEntry): string | undefined =>
 const rebuild = (
   nodes: ReadonlyArray<ArtifactEntry>,
   root: SchemaAST.AST,
-): Effect.Effect<ReadonlyArray<Node.Node>, ArtifactDecodeError | UnknownOperationError> =>
+): Effect.Effect<ReadonlyArray<Node.Node>, DecodeFailure> =>
   Effect.gen(function* () {
     const live: Array<Node.Node> = []
     const at = (index: number) => live[index]!
@@ -115,8 +125,69 @@ const rebuild = (
     return live
   })
 
+/**
+ * Each path's carried `read` is the interface of the Schema `root` gives it,
+ * or of the variant a `Match` case around it selects (`Expr.matchTags`); an
+ * entry several roots or cases share is checked where each reaches it.
+ */
+const checkReads = (
+  nodes: ReadonlyArray<ArtifactEntry>,
+  roots: ReadonlyArray<number>,
+  root: SchemaAST.AST,
+): Effect.Effect<void, ArtifactClaimError> => {
+  const done = new Set<string>()
+  const scopeIds = new WeakMap<ReadonlyArray<Narrowing>, number>()
+  let nextScope = 0
+  const readAt = (narrowed: ReadonlyArray<Narrowing>, segments: ReadonlyArray<string>) => {
+    const inCase = narrowedRead(narrowed, undefined, segments)
+    const wide = resolveAstSegments(root, segments)
+    return Option.isSome(inCase) ? [inCase, wide] : [wide]
+  }
+  const visit = (
+    index: number,
+    narrowed: ReadonlyArray<Narrowing>,
+  ): Effect.Effect<void, ArtifactClaimError> =>
+    Effect.suspend(() => {
+      let scope = scopeIds.get(narrowed)
+      if (scope === undefined) scopeIds.set(narrowed, (scope = nextScope++))
+      const key = `${index},${scope}`
+      if (done.has(key)) return Effect.void
+      done.add(key)
+      const entry = nodes[index]!
+      if (entry._tag === 'Path') {
+        return Effect.asVoid(
+          chooseRead(entry.read, readAt(narrowed, entry.segments), formatPath(entry.segments)),
+        )
+      }
+      if (entry._tag !== 'Match') {
+        return Effect.forEach(childrenOf(entry), child => visit(child, narrowed), {
+          discard: true,
+        })
+      }
+      const on = nodes[entry.on]!
+      const narrowings =
+        on._tag === 'Path' && on.segments.length > 0
+          ? caseNarrowings(undefined, on.segments, readAt(narrowed, on.segments.slice(0, -1))[0]!)
+          : new Map<string, Narrowing>()
+      return Effect.andThen(
+        visit(entry.on, narrowed),
+        Effect.forEach(
+          [
+            ...entry.cases.map(([label, arm]) => {
+              const narrowing = narrowings.get(label)
+              return [arm, narrowing === undefined ? narrowed : [...narrowed, narrowing]] as const
+            }),
+            ...(entry.otherwise === undefined ? [] : [[entry.otherwise, narrowed] as const]),
+          ],
+          ([arm, inCase]) => visit(arm, inCase),
+          { discard: true },
+        ),
+      )
+    })
+  return Effect.forEach(roots, index => visit(index, []), { discard: true })
+}
+
 type Env = Readonly<Record<string, Schema.Top>>
-type DecodeFailure = ArtifactDecodeError | UnknownOperationError
 
 const checkExprBundle = (
   bundle: PortableExprBundle,
@@ -126,7 +197,10 @@ const checkExprBundle = (
   Effect.gen(function* () {
     const root = Schema.Struct(env).ast
     const live = yield* rebuild(bundle.nodes, root)
-    return checkParts([{ label: '', node: live[bundle.node]!, root }], profile)
+    const checked = checkParts([{ label: '', node: live[bundle.node]!, root }], profile)
+    // The encoder's refusals first; a bundle it would have written is then held to its carried reads.
+    if (checked.refusals.length === 0) yield* checkReads(bundle.nodes, rootsOf(bundle), root)
+    return checked
   })
 
 const describeWrite = ({ way, nullable, kind }: Omit<BundleWrite, 'value' | 'target'>): string =>
@@ -195,7 +269,13 @@ const checkTransitionBundle = (
       }),
     )
     const checked = checkParts(partsOfTransition(terms, root), profile, requiredSlots(stated, root))
-    return { slots: checked.slots, refusals: [...checked.refusals, ...writeRefusals] }
+    const refusals = [...checked.refusals, ...writeRefusals]
+    if (refusals.length === 0) {
+      yield* checkRead(bundle.input, Option.some(input.ast), '$.input')
+      yield* checkRead(bundle.supplied, Option.some(supplied.ast), '$.supplied')
+      yield* checkReads(bundle.nodes, rootsOf(bundle), root)
+    }
+    return { slots: checked.slots, refusals }
   })
 
 /** The definition hash a bundle's content gives, from its table's hashes. */
@@ -210,11 +290,13 @@ const fingerprintOf = (bundle: PortableBundle, hashes: ReadonlyArray<string>) =>
  * applying every check its encoder applies: the size bound counted the same
  * way, the profile, each `Match`'s labels as `Expr.match` checks them, each
  * slot and write against `env` (`{ state, input, supplied }` for a
- * transition), and the fingerprint against the one its content gives. The
- * interfaces a bundle carries are hashed, not checked against `env`.
+ * transition), each interface it carries (a path's `read`, a transition's
+ * `input` and `supplied`) against the Schema `env` gives there, and the
+ * fingerprint against the one its content gives.
  *
  * Fails with `ArtifactDecodeError` for a malformed or non-canonical bundle or
- * one of another profile, `ArtifactLimitError` past the limits, and
+ * one of another profile, `ArtifactLimitError` past the limits,
+ * `ArtifactClaimError` for a carried interface that is not `env`'s, and
  * `BundleRefusedError` with the refusals its encoder would give, or
  * `'fingerprint'` where the content does not give the hash it carries.
  */

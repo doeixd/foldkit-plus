@@ -127,7 +127,7 @@ A host refuses a call whose slot values do not fit: a value of the wrong kind, a
 | `_tag`  | Fields                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Lit`   | `value`: a safe integer, a boolean, null or text                                                                                                                                                                          |
-| `Path`  | `segments`; and `read`, the interface of the Schema the path was built with (`schemaInterface` in [`semantics.md`](./semantics.md)), a JSON value that only the fingerprint uses and a reader copies without interpreting |
+| `Path`  | `segments`; and `read`, the interface of the Schema the path was built with (`schemaInterface` in [`semantics.md`](./semantics.md)), a JSON value the fingerprint covers and a reader with Schemas checks (step 8 below); one without copies it uninterpreted |
 | `Call`  | `op`: `{ "_tag": "Core", "id": … }`, a core operator from the profile; `args`: indices                                                                                                                                    |
 | `If`    | `cond`, `then`, `otherwise`: indices                                                                                                                                                                                      |
 | `Match` | `on`: an index; `cases`: `[label, index]` pairs in order; `otherwise`: an index, or absent                                                                                                                                |
@@ -180,10 +180,11 @@ A transition's fingerprint is its executable hash, which leaves `ensures` out, s
 5. Each root is within the size bound (`ArtifactLimitError`, kind `nodes` or `depth`).
 6. Each `Call`'s `op` is a core operator id (`UnknownOperationError`) (the full MetaKit set, wider than the profile's 27) with its number of arguments (`ArtifactDecodeError`, phase `arity`; the counts of the profile's operators are above), and each `Match`'s labels pass the check `Expr.match` makes: no NUL, none twice, each a value of what `on` matches where that is a set of literals (`ArtifactDecodeError`).
 7. Read against `env`, the profile admits every node (an operator outside its 27, a node kind outside its five, or a `Lit` holding anything but a safe integer, a boolean, null or text without NUL or lone surrogate, is refused), every path is a slot, and every write states the kind, nullability, way and `requires` its target and value give. These are the encoder's own checks, and refuse with the same `BundleRefusedError` listing every refusal and where it is: `$.args[1]`, `when:$.cond`, `state.limit`, `write:count`.
-8. The slots are the ones step 7 derives (`BundleRefusedError`, `$.slots`).
-9. The fingerprint is the one the content gives (`BundleRefusedError`, `$.fingerprint`).
+8. A transition's `input` and `supplied` are the interfaces of `env`'s `input` and `supplied` Schemas, and each `Path` entry's `read` is the interface of the Schema `env` gives its path, or, inside a `Match` case on a union's tag, of the field of the variant that case selects (what `Expr.matchTags` reads there); a `read` of `null` claims no Schema and passes (`ArtifactClaimError`, `fact: 'read'`, naming the path or `$.input`). The sender wrote these; the bundle is not the receiver's rule until they are its own.
+9. The slots are the ones step 7 derives (`BundleRefusedError`, `$.slots`).
+10. The fingerprint is the one the content gives (`BundleRefusedError`, `$.fingerprint`).
 
-A reader that has no Schemas to read paths against cannot do the part of steps 7 and 8 that derives a slot's kind and nullability from a Schema; it takes each slot and write, its `requires` included, as the bundle states it. It can still do everything else: steps 1 to 6, the profile's node, operator and literal checks of step 7, that the slots are sorted, distinct and exactly the distinct `segments` of the `Path` entries and the slots `requires` names, each `literals` list sorted and distinct, and step 9, which needs only the bundle.
+A reader that has no Schemas to read paths against cannot do the part of steps 7 to 9 that reads a Schema; it takes each slot and write, its `requires` included, and each interface as the bundle states them. It can still do everything else: steps 1 to 6, the profile's node, operator and literal checks of step 7, that the slots are sorted, distinct and exactly the distinct `segments` of the `Path` entries and the slots `requires` names, each `literals` list sorted and distinct, and step 10, which needs only the bundle.
 
 Encoding refuses the same rules: a node or path the profile does not admit with `BundleRefusedError`, an `Opaque` node with `Hash.Unhashable` (`reason: 'opaque'`), and a rule past the size bound with `ArtifactLimitError`.
 
@@ -195,4 +196,4 @@ The `read` of `state.limit` above is the interface of `Schema.Int`:
 { "_tag": "Number", "checks": [{ "id": "effect/schema/isInt", "payload": null }] }
 ```
 
-A reader that does not recompute fingerprints may ignore every `read`.
+A reader that neither recomputes fingerprints nor reads Schemas may ignore every `read`.
