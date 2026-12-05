@@ -5,6 +5,10 @@
  *
  * - `Option.isOption(value)` asks of a held value, not of a Schema, whether it is
  *   an `Option` (a step reads a state, a hash reads a value).
+ * - `SchemaAST.isNull(node)` and `SchemaAST.isUndefined(node)` ask what kind of Schema
+ *   node a reader has reached (a leaf kind it dispatches on, or a union member it
+ *   sets aside), not whether a field holds no value; a reader that wants the second
+ *   asks `absenceOf`, as `prove/shape.ts` and `bundleSlots.ts` do.
  * - `SchemaAST.isOptional(ast)` asks only whether a struct key may be left out
  *   (the `omitted` form of `absenceOf`), where the reader builds or matches a
  *   record by its keys and does not ask how the value holds no value.
@@ -23,11 +27,16 @@ const read = (path: string, dir = packageDir) => readFileSync(new URL(path, dir)
 /** The modules that answer the question: `absenceOf` and the Schema walk it is built on. */
 const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts'])
 
-const asks = ['Option.isOption', 'SchemaAST.isOptional'] as const
+const asks = [
+  'Option.isOption',
+  'SchemaAST.isOptional',
+  'SchemaAST.isNull',
+  'SchemaAST.isUndefined',
+] as const
 type Ask = (typeof asks)[number]
 
 interface Exception {
-  readonly kind: 'held value' | 'key omitted'
+  readonly kind: 'held value' | 'key omitted' | 'null node' | 'undefined node'
   readonly count: number
   readonly because: string
 }
@@ -43,18 +52,23 @@ const keyOmitted = (count: number, because: string): Exception => ({
   because,
 })
 
+const nullNode = (count: number, because: string): Exception => ({
+  kind: 'null node',
+  count,
+  because,
+})
+const undefinedNode = (count: number, because: string): Exception => ({
+  kind: 'undefined node',
+  count,
+  because,
+})
+
 /** Each file, each question it asks outside the kernel, how many times, and why. */
-const exceptions: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
+const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
   'abstract/unordered.ts': {
     'SchemaAST.isOptional': keyOmitted(
       1,
       'walks the struct keys of a path and notes that one may be left out',
-    ),
-  },
-  'bundleSlots.ts': {
-    'SchemaAST.isOptional': keyOmitted(
-      2,
-      "reads a bundle slot's Schema as portable data, with a leaf Option read as present; absenceOf counts an Option as holding no value",
     ),
   },
   'checkOf.ts': {
@@ -192,6 +206,174 @@ const exceptions: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
   },
 }
 
+/** Each file that dispatches on a Schema node being null or undefined, how many times, and why. */
+const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
+  'abstract/unordered.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'recognises a union of a number and null, to read it as an unordered number',
+    ),
+  },
+  'aggregatesMake.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'takes the member of a union that is not null as the aggregate operand type',
+    ),
+  },
+  'artifactKinds.ts': {
+    'SchemaAST.isNull': nullNode(
+      5,
+      'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      5,
+      'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
+    ),
+  },
+  'checkOf.ts': {
+    'SchemaAST.isNull': nullNode(1, 'builds the Check of a null leaf as the literal it admits'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'builds the Check of an undefined leaf as the literal it admits',
+    ),
+  },
+  'conformanceValues.ts': {
+    'SchemaAST.isNull': nullNode(
+      5,
+      'draws a value for a Schema node: a null node draws null, and a union is split into its present and its null members',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      5,
+      'draws a value for a Schema node: an undefined node draws undefined, and a union is split into its present and its undefined members',
+    ),
+  },
+  'domain/fixed.ts': {
+    'SchemaAST.isNull': nullNode(1, 'picks the member of a domain union that is not null'),
+  },
+  'exprRules.ts': {
+    'SchemaAST.isNull': nullNode(
+      2,
+      'splits the members of a union into null and present ones to guard each rule',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      2,
+      'splits the members of a union into undefined and present ones to guard each rule',
+    ),
+  },
+  'fnGuardPlan.ts': {
+    'SchemaAST.isNull': nullNode(2, 'a parameter whose node is null needs no guard of its own'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'a parameter whose node is undefined needs no guard of its own',
+    ),
+  },
+  'inspect.ts': {
+    'SchemaAST.isNull': nullNode(
+      2,
+      'reports a union member that is null and the members left, for display',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'reports the members of a union that are neither null nor undefined, for display',
+    ),
+  },
+  'operationDefine.ts': {
+    'SchemaAST.isNull': nullNode(1, 'takes the member of a union that is not null as a field type'),
+  },
+  'operationSchema.ts': {
+    'SchemaAST.isNull': nullNode(
+      4,
+      'names a node null or recognises a scalar-or-null union where a variant field is read',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'names a node undefined where a variant field is read',
+    ),
+  },
+  'ops/arrKeyed.ts': {
+    'SchemaAST.isNull': nullNode(
+      2,
+      "finds a keyed list's declaration inside a union of it and null, and accepts null as a key's Schema",
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      2,
+      "finds a keyed list's declaration inside a union of it and undefined, and accepts undefined as a key's Schema",
+    ),
+  },
+  'ops/integerTerm.ts': {
+    'SchemaAST.isNull': nullNode(1, 'accepts a union of integers and null as an integer term'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'accepts a union of integers and undefined as an integer term',
+    ),
+  },
+  'ops/lawsSchema.ts': {
+    'SchemaAST.isNull': nullNode(1, 'a leaf kind a law may range over'),
+    'SchemaAST.isUndefined': undefinedNode(1, 'a leaf kind a law may range over'),
+  },
+  'ops/rec.ts': {
+    'SchemaAST.isNull': nullNode(1, 'a leaf kind a record field may hold'),
+    'SchemaAST.isUndefined': undefinedNode(1, 'a leaf kind a record field may hold'),
+  },
+  'ops/recSchema.ts': {
+    'SchemaAST.isNull': nullNode(2, "keeps the members of a field's union that hold a value"),
+    'SchemaAST.isUndefined': undefinedNode(
+      2,
+      "keeps the members of a field's union that hold a value",
+    ),
+  },
+  'ops/traits.ts': {
+    'SchemaAST.isNull': nullNode(1, 'a leaf kind that has an equality and an order of its own'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'a leaf kind that has an equality and an order of its own',
+    ),
+  },
+  'pathSchema.ts': {
+    'SchemaAST.isNull': nullNode(1, 'a leaf kind a path reads as a scalar'),
+    'SchemaAST.isUndefined': undefinedNode(1, 'a leaf kind a path reads as a scalar'),
+  },
+  'prove/fits.ts': {
+    'SchemaAST.isNull': nullNode(1, 'a null leaf fits whatever a field of no value takes'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'an undefined leaf fits whatever a field of no value takes',
+    ),
+  },
+  'prove/witness.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'draws a placeholder for the members of a union that hold a value',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'draws a placeholder for the members of a union that hold a value',
+    ),
+  },
+  'schemaAdmits.ts': {
+    'SchemaAST.isNull': nullNode(1, 'lists the members a union admits other than null'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'lists the members a union admits other than undefined',
+    ),
+  },
+  'schemaChecks.ts': {
+    'SchemaAST.isNull': nullNode(1, 'lists the members a union checks other than null'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'lists the members a union checks other than undefined',
+    ),
+  },
+}
+
+/** Every file's exceptions: its held-value and key-omitted reads together with its node-kind reads. */
+const exceptions: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = Object.fromEntries(
+  [...new Set([...Object.keys(heldAndOmitted), ...Object.keys(nodeKinds)])].map(file => [
+    file,
+    { ...heldAndOmitted[file], ...nodeKinds[file] },
+  ]),
+)
+
 /** The questions `text` asks of `Option.isOption` and `SchemaAST.isOptional`, by name and count. */
 const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
   const counts: Partial<Record<Ask, number>> = {}
@@ -233,6 +415,8 @@ test('every exception says why, and names the question it answers', () => {
   const kinds: Readonly<Record<Ask, Exception['kind']>> = {
     'Option.isOption': 'held value',
     'SchemaAST.isOptional': 'key omitted',
+    'SchemaAST.isNull': 'null node',
+    'SchemaAST.isUndefined': 'undefined node',
   }
   for (const byAsk of Object.values(exceptions)) {
     for (const ask of asks) {

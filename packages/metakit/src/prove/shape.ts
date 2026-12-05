@@ -1,6 +1,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
 import { absentForms, type Absent } from '../abstract/readers.js'
+import { absenceOf } from '../absence.js'
 import * as Node from '../node.js'
 import { isInteger } from '../schemaAdmits.js'
 import { NumericCheck, readNumericCheck, readTextCheck, TextCheck } from '../schemaNumericChecks.js'
@@ -217,51 +218,23 @@ const readShape = (
 ): void => {
   const name = Path.format(segments)
   const absent = absentForms(ast)
-  let current = ast
+  const kernel = absenceOf(ast)
+  const admitsNull = kernel.forms.null
+  const admitsUndefined = kernel.forms.undefined
+  const isOption = kernel.isOption
+  let current = kernel.inner
+  let present = kernel.present
   // The declaration of a keyed list, which `current` then is the list of.
   let held: SchemaAST.AST | undefined
-  let admitsNull = false
-  let admitsUndefined = false
-  let isOption = false
-  let present: ReadonlyArray<SchemaAST.AST> = [current]
-  while (true) {
-    const opt = Path.optionInner(current)
-    if (Option.isSome(opt)) {
-      isOption = true
-      current = opt.value
-      present = [current]
-      continue
-    }
-    if (SchemaAST.isNull(current)) {
-      admitsNull = true
-      present = []
-      break
-    }
-    if (SchemaAST.isUndefined(current)) {
-      admitsUndefined = true
-      present = []
-      break
-    }
-    if (SchemaAST.isUnion(current)) {
-      if (current.types.some(SchemaAST.isNull)) admitsNull = true
-      if (current.types.some(SchemaAST.isUndefined)) admitsUndefined = true
-      const nonNull = current.types.filter(m => !SchemaAST.isNull(m) && !SchemaAST.isUndefined(m))
-      if (nonNull.length === 1) {
-        current = nonNull[0]!
-        present = [current]
-        continue
-      }
-      present = nonNull
-      break
-    }
+  if (present.length === 1) {
     // A keyed list is read as the list of its rows, as a path to it reads it.
+    current = present[0]!
     const keyed = Path.keyedListOf(current)
     if (Option.isSome(keyed)) {
       held = current
       current = keyed.value.list
     }
     present = [current]
-    break
   }
   const mayBeAbsent = admitsNull || optional || admitsUndefined || isOption
   const flag = `absent:${name}`

@@ -77,4 +77,46 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'absence boundary: a reader outside the list tests a node for being null',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nimport { SchemaAST } from 'effect'\nexport const nullNode = (a: SchemaAST.AST) => SchemaAST.isNull(a)\n",
+          'ops/str.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'absence boundary: a reader outside the list tests a node for being undefined',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nimport { SchemaAST } from 'effect'\nexport const undefinedNode = (a: SchemaAST.AST) => SchemaAST.isUndefined(a)\n",
+          'ops/str.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'absence boundary: the shape reader works out null again instead of reading absenceOf',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nimport { SchemaAST } from 'effect'\nexport const again = (a: SchemaAST.AST) => SchemaAST.isNull(a)\n",
+          'prove/shape.ts',
+        ),
+      },
+    ],
+    tests,
+  },
 ]

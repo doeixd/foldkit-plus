@@ -4,6 +4,7 @@
  * decoder both run these checks, so each refuses what the other does.
  */
 import { Match, Option, Result, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
 import { kindOfAst, resolveAstSegments } from './artifactKinds.js'
 import { declaresNoNul } from './build.js'
 import type { BundleWrite, PortableSlot, Refusal, WriteRequirement } from './bundleSchema.js'
@@ -16,10 +17,11 @@ import { wayOfTerm, type TransitionPart } from './transitionHash.js'
 import type { VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
 
-const isNullish = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast)
-const membersOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
-  SchemaAST.isUnion(ast) ? ast.types.flatMap(membersOf) : [ast]
+/** Whether a field may read as null: null, undefined or a key left out. A stored `Option` does not count, which a slot refuses whole. */
+const mayHoldNoValue = (ast: SchemaAST.AST): boolean => {
+  const { forms } = absenceOf(ast)
+  return forms.null || forms.undefined || forms.omitted
+}
 const checksOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Check<unknown>> => ast.checks ?? []
 const onlyChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>>,
@@ -70,9 +72,10 @@ const slotOf = (
       return refuse(`read through an Option at ${formatPath(segments.slice(0, i))}`)
     }
     ast = at.value
-    if (SchemaAST.isOptional(ast) || membersOf(ast).some(isNullish)) nullable = true
+    if (mayHoldNoValue(ast)) nullable = true
   }
-  const present = membersOf(ast).filter(member => !isNullish(member))
+  const { forms, present } = absenceOf(ast)
+  if (forms.none) return refuse(describeAst(ast))
   const texts = present.flatMap(member =>
     SchemaAST.isLiteral(member) &&
     typeof member.literal === 'string' &&
@@ -87,7 +90,7 @@ const slotOf = (
     return Result.succeed({ path: segments, kind: 'text', nullable, literals })
   }
   const [only] = present
-  if (present.length !== 1 || only === undefined || Option.isSome(optionInner(only))) {
+  if (present.length !== 1 || only === undefined) {
     return refuse(describeAst(ast))
   }
   if (SchemaAST.isLiteral(only)) return refuse('a literal that is not text')
@@ -200,9 +203,6 @@ export interface WriteTerm {
   readonly variant: Result.Result<VariantWrite, string>
 }
 
-const mayHoldNoValue = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isOptional(ast) || membersOf(ast).some(isNullish)
-
 /**
  * A path under the record at `at` that a slot reads and that holds a value
  * wherever the record does: a tagged union's tag, or a field of a struct that
@@ -213,7 +213,8 @@ const presenceOf = (
   at: ReadonlyArray<string>,
 ): Option.Option<ReadonlyArray<string>> =>
   Option.flatMap(resolveAstSegments(root, at), ast => {
-    const present = membersOf(ast).filter(member => !isNullish(member))
+    const { forms, present } = absenceOf(ast)
+    if (forms.none) return Option.none()
     const tagged = taggedUnion(present)
     if (Option.isSome(tagged)) return Option.some([...at, tagged.value.tag])
     const [only] = present

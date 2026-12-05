@@ -25,6 +25,8 @@ export interface AbsenceInfo {
   readonly forms: AbsenceForms
   /** Unwrapped inner AST with `Option`, `Null`, and `Undefined` stripped. */
   readonly inner: SchemaAST.AST
+  /** The members of `inner` that hold a value: none where the field is only null or undefined. */
+  readonly present: ReadonlyArray<SchemaAST.AST>
   readonly isOption: boolean
   /** `Option<Option<T>>` (two absences that would collapse into one `null`). */
   readonly isNestedOption: boolean
@@ -60,6 +62,9 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
     mayBeAbsent,
     forms,
     inner: current,
+    present: flatUnion(current).filter(
+      member => !SchemaAST.isNull(member) && !SchemaAST.isUndefined(member),
+    ),
     isOption,
     isNestedOption,
     isNullableOption,

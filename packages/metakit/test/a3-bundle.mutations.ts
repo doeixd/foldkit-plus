@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../src/bundleSlots.ts',
-        find: 'if (SchemaAST.isOptional(ast) || membersOf(ast).some(isNullish)) nullable = true',
+        find: 'if (mayHoldNoValue(ast)) nullable = true',
         replace: 'if (SchemaAST.isOptional(ast)) nullable = true',
       },
     ],
