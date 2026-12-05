@@ -34,6 +34,29 @@ export default [
     tests,
   },
   {
+    name: 'the counter fixture takes the larger of the count and 1',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],',
+        replace: 'apply: ({ state }) => [Transition.set(state.count, Num.max(state.count, 1))],',
+      },
+    ],
+    tests,
+  },
+  {
+    // An append checks no key, so the use keeps no fold.
+    name: 'the cart fixture appends where it inserts',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'apply: ({ state, input }) => [Transition.insert(state.items, input)],',
+        replace: 'apply: ({ state, input }) => [Transition.append(state.items, input)],',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the path fixture also builds an expression',
     edits: [
       {

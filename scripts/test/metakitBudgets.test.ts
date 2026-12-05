@@ -575,6 +575,117 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // `transitionAssemble`), which `stepAlone` leaves out (W12 item 41 i).
     ceilings: { rolldown: 104_590, esbuild: 373_710 },
   },
+  counter: {
+    source: `import { Schema } from 'effect'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
+const Counter = Schema.Struct({ count: Schema.Int })
+const Increment = Transition.make({
+  state: Counter,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+})
+console.log(Transition.step(Increment, { count: 0 }, {}))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'checkOf',
+      'flatChecks',
+      'intCheck',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eval',
+      'ops/format',
+      'ops/nonFinite',
+      'ops/num',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathSegments',
+      'pathStore',
+      'plain',
+      'schemaAdmits',
+      'schemaNumericChecks',
+      'transition',
+      'transitionAssemble',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionShape',
+      'valueCheck',
+      'variantWrite',
+    ],
+    // 102,624 / 366,620 on 2026-12-05, plus 2%: W12 item 41 (g)'s counter, its definition built
+    // in the page (95,425 in Rolldown at its first number, before the step's records).
+    ceilings: { rolldown: 104_680, esbuild: 373_960 },
+  },
+  cart: {
+    source: `import { Schema } from 'effect'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Transition from '@doeixd/metakit/transition'
+const Item = Schema.Struct({
+  id: Schema.String,
+  sku: Schema.String,
+  qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })),
+})
+const Cart = Schema.Struct({
+  items: Schema.Array(Item),
+  checkout: Schema.Struct({ step: Schema.Literals(['idle', 'paying']) }),
+})
+const AddItem = Transition.make({
+  state: Cart,
+  input: Item,
+  when: ({ state }) => Eq.is(state.checkout.step, 'idle'),
+  apply: ({ state, input }) => [Transition.insert(state.items, input)],
+})
+console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'checkOf',
+      'fieldSelector',
+      'flatChecks',
+      'intCheck',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arr',
+      'ops/arrKeyed',
+      'ops/arrOps',
+      'ops/bool',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/foldLaws',
+      'ops/folds',
+      'ops/format',
+      'ops/partialRows',
+      'ops/rows',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathSegments',
+      'pathStore',
+      'plain',
+      'schemaAdmits',
+      'schemaNumericChecks',
+      'transition',
+      'transitionAssemble',
+      'transitionLists',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionShape',
+      'valueCheck',
+      'variantWrite',
+    ],
+    // 113,076 / 374,931 on 2026-12-05, plus 2%: W12 item 41 (g)'s cart `AddItem` shape, its
+    // definition built in the page (105,403 in Rolldown at its first number).
+    ceilings: { rolldown: 115_340, esbuild: 382_430 },
+  },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
   stepAlone: {
