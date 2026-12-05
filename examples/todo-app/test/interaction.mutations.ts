@@ -68,7 +68,7 @@ export default [
     name: 'an unchanged sync status hands back a new Model',
     edits: [
       {
-        file: '../../../packages/surface/src/declared.ts',
+        file: '../../../packages/surface/src/declaredCore.ts',
         find: '    const [next, emitted] = machine.update(model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: next }',
         replace:
           '    const [next, emitted] = machine.update(model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: { ...next } }',

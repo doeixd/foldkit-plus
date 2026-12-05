@@ -114,19 +114,6 @@ export const debt = [
   'packages/richtext/src/document.ts:Node',
   'packages/richtext/src/transaction.ts:Edit',
   'packages/site/src/index.ts:Site',
-  'packages/surface/src/closure.ts:Closure',
-  'packages/surface/src/declared.ts:Declared',
-  'packages/surface/src/diagnostics.ts:Diagnostics',
-  'packages/surface/src/edgeCache.ts:CacheStore',
-  'packages/surface/src/graph.ts:Graph',
-  'packages/surface/src/index.ts:Action',
-  'packages/surface/src/index.ts:MessageSet',
-  'packages/surface/src/index.ts:ModelRef',
-  'packages/surface/src/index.ts:Module',
-  'packages/surface/src/index.ts:Projection',
-  'packages/surface/src/index.ts:Surface',
-  'packages/surface/src/writes.ts:Writes',
-  'packages/surface/src/writesCheck.ts:WritesCheck',
 ]
 
 const unwrap = node => {

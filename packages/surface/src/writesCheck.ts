@@ -131,15 +131,15 @@ const collect = (
   }
 }
 
-const fail = (diagnostic: WriteDiagnostic): never => {
+export const fail = (diagnostic: WriteDiagnostic): never => {
   throw new Error(`[${diagnostic.source}] ${diagnostic.message}`)
 }
 
-const warn = (diagnostic: WriteDiagnostic): void => {
+export const warn = (diagnostic: WriteDiagnostic): void => {
   Effect.runFork(Diagnostics.report(diagnostic))
 }
 
-const verify = <Root, Message, Return extends { readonly model: Root }>(
+export const verify = <Root, Message, Return extends { readonly model: Root }>(
   writes: { readonly declared: (message: Message) => Option.Option<DependencyTree> },
   update: (model: Root, message: Message) => Return,
   options: {
@@ -191,27 +191,4 @@ const verify = <Root, Message, Return extends { readonly model: Root }>(
   }
 }
 
-export const WritesCheck = {
-  /**
-   * `update`, checked after every Message that changes the Model: a path that
-   * changed outside the writes its transition declares is an `UndeclaredWrite`,
-   * and a closed Surface in `surfaces` changed by a Message outside its
-   * `messages` is an `OutsideWrite`. A Message with no transition is checked
-   * against the closed Surfaces alone. Each finding goes to `report`.
-   *
-   * It walks the Model on every Message, so reach it only in development,
-   * which also leaves it out of a production build:
-   *
-   * @example
-   * ```ts
-   * const update = writes.track(
-   *   import.meta.env.DEV ? WritesCheck.verify(writes, appUpdate, { surfaces: [Header] }) : appUpdate,
-   * )
-   * ```
-   */
-  verify,
-  /** Throws on a finding, so a test that runs the Message fails: what `verify` does by default. */
-  fail,
-  /** Logs a finding as a warning, through `Diagnostics.report` and its default reporter. */
-  warn,
-}
+export * as WritesCheck from './writesCheckMembers.js'

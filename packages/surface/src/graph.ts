@@ -26,6 +26,7 @@ import {
 } from '@doeixd/metakit/graph'
 import { Path } from '@doeixd/metakit'
 import { covers as pathCovers } from '@doeixd/metakit/graph/match'
+import * as GraphMembers from './graphMembers.js'
 import type { Contract, Finding, Module } from './index.js'
 import { labelOf, pathText, tableCell } from './text.js'
 
@@ -607,14 +608,13 @@ const evidenceText = (record: Evidence): string =>
  * Graph.toMarkdown(Shop, { evidence }) // the Laws section
  * ```
  */
-export const Graph = {
-  /**
+export const /**
    * The contracts' laws as a graph: what each contract's `laws` declare, a
    * level and a `closure:<name>` law per closed Surface, which level refines
    * which, and a `keeps` edge per record of `evidence` that is issued and
    * joins its pair. Pure, and computed each time it is asked.
    */
-  of: <
+  graphOf = <
     Root,
     F extends Schema.Struct.Fields,
     Cases extends Record<string, Schema.Struct.Fields>,
@@ -627,14 +627,13 @@ export const Graph = {
       GraphWriterId<keyof Cases & string>,
       GraphReaderId<Surfaces>
     >,
-
   /**
    * Each transition that writes a path `law` reads, which is each that could
    * break it, and the evidence admitted that it keeps it. Throws for a law
    * the graph does not hold, which a misspelt id would otherwise answer with
    * nothing.
    */
-  breakersOf: <W extends string, R extends string>(
+  graphBreakersOf = <W extends string, R extends string>(
     graph: Graph<W, R>,
     law: string,
   ): ReadonlyArray<Breaker> => {
@@ -642,7 +641,6 @@ export const Graph = {
       throw new Error(`Graph.breakersOf: the graph holds no law ${law}`)
     return breakers(graph, law)
   },
-
   /**
    * The rules over the graph, which `Module.validate` does not ask: each
    * transition that writes what a law reads with no evidence it keeps it
@@ -652,15 +650,14 @@ export const Graph = {
    * projection and one Message set (`level-declared-twice`). With no
    * `evidence`, every pair a transition can break is unwitnessed.
    */
-  validate: (module: Module<any, any, any>, options: GraphOptions = {}): readonly Finding[] =>
+  graphValidate = (module: Module<any, any, any>, options: GraphOptions = {}): readonly Finding[] =>
     findingsOf(module.contracts, assemble(module.contracts, options)),
-
   /**
    * A Laws section in Markdown, to set beside `Module.toMarkdown`'s: each law
    * by each transition that writes what it reads and its evidence, then
    * `Graph.validate`'s findings.
    */
-  toMarkdown: (module: Module<any, any, any>, options: GraphOptions = {}): string => {
+  graphToMarkdown = (module: Module<any, any, any>, options: GraphOptions = {}): string => {
     const assembled = assemble(module.contracts, options)
     const { graph } = assembled
     const laws = lawsOf(graph)
@@ -684,15 +681,14 @@ export const Graph = {
     }
     return lines.join('\n')
   },
-
   /**
    * The laws as a Mermaid flowchart of their own: a node per law and per
    * transition that writes what one reads, a solid edge from each shown
    * keeping it, labelled with its kinds of evidence, and a dotted one from
    * each with none.
    */
-  toMermaid: (module: Module<any, any, any>, options: GraphOptions = {}): string => {
-    const graph = Graph.of(module, options)
+  graphToMermaid = (module: Module<any, any, any>, options: GraphOptions = {}): string => {
+    const graph = graphOf(module, options)
     const laws = lawsOf(graph)
     const lines = ['flowchart LR', ...laws.map((law, index) => `  l${index}["${law}"]`)]
     const transitions: string[] = []
@@ -713,5 +709,6 @@ export const Graph = {
     )
     lines.push(...arrows)
     return lines.join('\n')
-  },
-}
+  }
+
+export { GraphMembers as Graph }

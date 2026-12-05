@@ -4,7 +4,7 @@
  */
 const tests = ['packages/surface/test/declared.test.ts']
 
-const edit = (name: string, find: string, replace: string, file = '../src/declared.ts') => ({
+const edit = (name: string, find: string, replace: string, file = '../src/declaredCore.ts') => ({
   name,
   edits: [{ file, find, replace }],
   tests,
@@ -71,7 +71,7 @@ export default [
     'a contract’s slice is merged into the writes of a Message that has a transition',
     '    if (transitionTags.has(tag)) {',
     '    if (false) {',
-    '../src/writes.ts',
+    '../src/writesCore.ts',
   ),
   edit(
     'a Message outside the owner’s messages may write the path it owns',

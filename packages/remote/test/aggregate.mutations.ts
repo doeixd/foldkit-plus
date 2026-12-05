@@ -224,7 +224,7 @@ export default [
     'a Surface over a Remote read is kept by the store path it names',
     'Metadata.summarize(projection.metadata).length > 0 && !coveredByRegistered\n          ? Option.none()\n          : candidate',
     'candidate',
-    '../../surface/src/writes.ts',
+    '../../surface/src/writesCore.ts',
     ['packages/remote/test/keptDrawing.test.ts'],
   ),
   edit(
