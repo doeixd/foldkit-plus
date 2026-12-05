@@ -35,6 +35,11 @@ const isOptionAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boole
 export const assertLiftablePath = (
   path: Pick<PathType<never, unknown>, 'segments' | 'ast'>,
 ): void => {
+  if (Path.underOption(path)) {
+    throw new Error(
+      `[metakit] Transition.lift: "${Path.format(path.segments)}" is inside an Option, whose inner fields cannot be written; lift along a nullable field (Schema.NullOr) instead.`,
+    )
+  }
   if (Option.exists(path.ast, isOptionAst)) {
     throw new Error(
       `[metakit] Transition.lift: "${Path.format(path.segments)}" is an Option field, whose inner fields cannot be written; lift along a nullable field (Schema.NullOr) instead.`,
@@ -125,7 +130,9 @@ const stateRewriter = (
  * holds no child at `path`: its guard is false there (`Guard`, never
  * `GuardRefused`), the child's guard is not evaluated, and a write never
  * invents the struct it writes into. Throws at definition time when
- * `path` targets an `Option` field (lift along a nullable field instead).
+ * `path` targets an `Option` field or runs through one (lift along a nullable
+ * field instead). A path made from raw segments and a Schema (`Path.make`) records
+ * no ancestors, so an `Option` above it is still refused only when a write runs.
  * A `path` from `Path.from(schema)` (or `Path.compose` onto one) gives the lifted transition `schema` as its
  * state Schema; one made from raw segments leaves it unknown, and `Sql.toUpdate`
  * refuses a write under a field it cannot tell may hold null.
@@ -146,7 +153,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     inputSchema: transition.inputSchema,
     suppliedSchema: transition.suppliedSchema,
     // A choice, not `and`: `and` evaluates both operands, so a child's guard that calls a
-    // contracted function would refuse over a child that is not there (#704).
+    // contracted function would refuse over a child that is not there.
     when: wrap(
       path.segments.length === 0
         ? transition.when.node

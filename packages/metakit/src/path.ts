@@ -104,11 +104,19 @@ const HoldsOption: unique symbol = Symbol.for('metakit/Path.holdsOption') // glo
 const holdsOption = (path: object): boolean =>
   (path as { readonly [HoldsOption]?: boolean })[HoldsOption] === true
 
+/** Whether an `Option` lies above the path's end, read from its Schema when it was built and carried by `compose`. */
+const UnderOption: unique symbol = Symbol.for('metakit/Path.underOption') // global: same reason as HoldsOption
+
+/** Whether the path descends through an `Option`: a write under it has no place to go (`Path.set`), and `Transition.lift` refuses it. */
+export const underOption = (path: object): boolean =>
+  (path as { readonly [UnderOption]?: boolean })[UnderOption] === true
+
 /** A `Path` over `read`, what was read of its Schema; none for a path of raw segments. */
 const carrier = <Env, A>(
   segments: ReadonlyArray<string>,
   read: Option.Option<PathRead>,
   bound: Node.Binder | undefined,
+  under = false,
 ): Path<Env, A> => {
   const frozen = Object.freeze([...segments])
   const ast = Option.map(read, ({ ast }) => ast)
@@ -118,6 +126,7 @@ const carrier = <Env, A>(
     [ExprTypeId]: undefined as never,
     [PathTypeId]: undefined as never,
     [HoldsOption]: Option.exists(read, ({ option }) => option),
+    [UnderOption]: under,
     node,
     segments: frozen,
     ast,
@@ -159,6 +168,7 @@ export function compose<Outer, Mid, Inner>(
       [...outer.segments, ...inner.segments],
       Option.map(inner.ast, ast => ({ ast, option: holdsOption(inner) })),
       outer.node.bound,
+      underOption(outer) || holdsOption(outer) || underOption(inner),
     ),
     rootOf(outer),
   )
@@ -351,7 +361,12 @@ const rootedAccessor = <Env, A>(
       )
     }
   }
-  const base = carrier<Env, A>(segments, schema, element?.binder)
+  const base = carrier<Env, A>(
+    segments,
+    schema,
+    element?.binder,
+    Option.exists(schema, ({ underOption }) => underOption),
+  )
   const fieldOf = (name: string): Option.Option<PathSchema> =>
     Option.flatMap(schema, ({ field }) => field(name))
   const declares = (name: string): boolean => Option.isSome(fieldOf(name))
@@ -361,6 +376,7 @@ const rootedAccessor = <Env, A>(
       [ExprTypeId]: base[ExprTypeId],
       [PathTypeId]: base[PathTypeId],
       [HoldsOption]: holdsOption(base),
+      [UnderOption]: underOption(base),
       [ElementKey]: element,
       segments: base.segments,
       ast: base.ast,

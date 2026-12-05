@@ -273,4 +273,28 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
     const $nullable = Path.from(NullableOuter)
     expect(() => Machine.lift($nullable.child, ChildMachine)).not.toThrow()
   })
+
+  it('Transition.lift and Machine.lift throw at definition time on a path under an Option ancestor (K28)', () => {
+    const Holder = Schema.Struct({ child: Child })
+    const Under = Schema.Struct({
+      held: Schema.OptionFromNullOr(Holder),
+      plain: Holder,
+      optional: Schema.optional(Schema.Option(Holder)),
+      deep: Schema.Option(Schema.Struct({ mid: Holder })),
+    })
+    const $ = Path.from(Under)
+
+    expect(() => Transition.lift($.held.child, Bump)).toThrow(/inside an Option/)
+    expect(() => Machine.lift($.held.child, ChildMachine)).toThrow(/inside an Option/)
+    expect(() => Transition.lift($.optional.child, Bump)).toThrow(/inside an Option/)
+    expect(() => Transition.lift($.deep.mid.child, Bump)).toThrow(/inside an Option/)
+    // Composition carries the record: the Option is in the outer path, the child in the inner.
+    const inner = Path.make<typeof Holder.Type | null, Child>(['child'], Option.some(Child.ast))
+    expect(() => Transition.lift(Path.compose($.held, inner), Bump)).toThrow(/inside an Option/)
+    expect(() =>
+      Transition.lift(Path.compose(Path.root<typeof Under.Type>(), $.held.child), Bump),
+    ).toThrow(/inside an Option/)
+    expect(() => Transition.lift(Path.compose($.plain, inner), Bump)).not.toThrow()
+    expect(() => Transition.lift($.plain.child, Bump)).not.toThrow()
+  })
 })

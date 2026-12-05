@@ -42,6 +42,61 @@ export default [
     tests,
   },
   {
+    name: 'K28: a field reads its parent as no Option above it',
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: 'schemaOf(child, underOption || absence.isOption)',
+        replace: 'schemaOf(child, underOption)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'K28: a field forgets the Options above its parent',
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: 'schemaOf(child, underOption || absence.isOption)',
+        replace: 'schemaOf(child, absence.isOption)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'K28: compose drops the outer path being an Option',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: 'underOption(outer) || holdsOption(outer) || underOption(inner),',
+        replace: 'underOption(outer) || underOption(inner),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'K28: compose drops the inner path being under an Option',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: 'underOption(outer) || holdsOption(outer) || underOption(inner),',
+        replace: 'underOption(outer) || holdsOption(outer),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'K28: lift allows a path under an Option',
+    edits: [
+      {
+        file: '../src/transitionLift.ts',
+        find: 'if (Path.underOption(path)) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'isOptionAst ignores Option inside a Union (optional Option)',
     edits: [
       {

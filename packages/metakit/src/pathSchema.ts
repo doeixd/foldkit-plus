@@ -3,7 +3,7 @@
  * is built: whether the value there is an `Option`, and the Schema of each
  * field under it. A path keeps the answer, so reading or writing it reads no
  * Schema, and a page that builds paths with no Schema (`Path.of`) keeps none
- * of this module (W12 item 41, rule 5).
+ * of this module.
  */
 import { Option, SchemaAST } from 'effect'
 import { optionInner, optionShape } from './absenceShape.js'
@@ -21,6 +21,8 @@ export interface PathSchema extends PathRead {
   readonly nullableOption: boolean
   /** An `Option` of an `Option`: two absences that would read as one null. */
   readonly nestedOption: boolean
+  /** A field of an `Option` is reached through it: this path, or one it descends from, holds an `Option` above its end. */
+  readonly underOption: boolean
   /** The Schema of field `name` under this one, where the Schema declares one. */
   readonly field: (name: string) => Option.Option<PathSchema>
 }
@@ -32,7 +34,7 @@ export const readOf = (ast: SchemaAST.AST): PathRead => ({
 })
 
 /** Reads, once, what an accessor over `ast` needs of it; each field's `PathSchema` when it is first asked for. */
-export const schemaOf = (ast: SchemaAST.AST): PathSchema => {
+export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema => {
   const absence = optionShape(ast)
   const fields = propertyAsts(ast)
   const children = new Map<string, PathSchema>() // state: each field's PathSchema, so a field asked for twice is read once
@@ -41,12 +43,13 @@ export const schemaOf = (ast: SchemaAST.AST): PathSchema => {
     option: absence.isOption,
     nullableOption: absence.isNullableOption,
     nestedOption: absence.isNestedOption,
+    underOption,
     field: name => {
       const known = children.get(name)
       if (known !== undefined) return Option.some(known)
       const child = fields.get(name)
       if (child === undefined) return Option.none()
-      const read = schemaOf(child)
+      const read = schemaOf(child, underOption || absence.isOption)
       children.set(name, read)
       return Option.some(read)
     },
