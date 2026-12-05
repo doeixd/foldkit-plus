@@ -61,7 +61,11 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // 759c65044 (212,357), @doeixd/metakit +1.1 kB brotli (W12 item 41 (i), 61da4af6a: the page builds
 // its transitions, so it runs checkOf and the modules design-system's ceiling names), foldkit-remote
 // -0.7 kB and foldkit-entity -0.1 kB (rule 29's modules). Ceiling: the reading plus ~400, rounded up.
-const CEILING = 213_400
+// 214,160 on 2026-12-05 (local, at 4225e7a86): every transition's keyed-list write check
+// (`writeHolds`, W12 item 44 a) and `Machine.make`'s one-writer check (item 45 d), about 720 brotli;
+// the states lowering is off the page (`Machine.states`). To come back down when the write check
+// travels with the keyed-list declaration (item 44's open list). Ceiling: the reading plus ~400.
+const CEILING = 214_600
 
 test('the search page loads at most the budgeted brotli JavaScript', async () => {
   const report = await measure(resolve(import.meta.dirname, '..'))
