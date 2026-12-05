@@ -368,12 +368,12 @@ test('a page that builds a Machine holds no module that names a write’s way', 
   expect(modules.filter(({ id }) => id.includes('/dist/transitionWay.'))).toEqual([])
 }, 120_000)
 
-test('operation diagnostics ship numeric checks without the Schema check compiler', async () => {
+test('validating an operation ships numeric checks without the Schema check compiler', async () => {
   const page = [
     `import { Schema } from 'effect'`,
-    `import { define } from 'pkg'`,
+    `import { define, validate } from 'pkg'`,
     `const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))`,
-    `export const increment = define({ id: 'counter.increment', args: [Count], returns: Count })`,
+    `export const increment = validate(define({ id: 'counter.increment', args: [Count], returns: Count }))`,
   ].join('\n')
   const entry = join(dirname(index), manifest.exports['./operation']!.import.replace('./dist/', ''))
   const { modules } = await measure(root, page, entry)
@@ -630,21 +630,19 @@ import * as Operation from '@doeixd/metakit/operation'
 const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns: Schema.Int })
 console.log(double(Expr.lit(2)))`,
     modules: [
-      'absence',
-      'absenceShape',
       'expr',
-      'intCheck',
       'nodeKey',
       'nodeOps',
       'nodeTree',
       'operationDefine',
-      'operationSchema',
       'ops/core',
       'path',
       'plain',
-      'schemaNumericChecks',
     ],
-    ceilings: { rolldown: 87_580, esbuild: 353_850 },
+    // 80,885 / 334,894 on 2026-12-04, plus 2%: `Operation.validate` walks the Schemas and `define`
+    // does not, so the use keeps neither `operationSchema` nor `schemaNumericChecks`, `absence`,
+    // `absenceShape` and `intCheck` (W12 item 41 d). It read 85,858 / 346,909 with them.
+    ceilings: { rolldown: 82_510, esbuild: 341_600 },
   },
 }
 
@@ -786,6 +784,20 @@ test.each(withoutSchema.flatMap(name => bundlers.map(bundler => ({ name, bundler
   async ({ name, bundler }) => {
     const kept = await reading(name, bundler)
     expect(kept.schema, `${name} in ${bundler} keeps ${kept.schema.join(', ')}`).toEqual([])
+  },
+  120_000,
+)
+
+// Rule 28 of W12 item 41, checking a definition is a reader: defining an operation and calling
+// it keeps none of the modules `Operation.validate` walks its Schemas with.
+const schemaWalk = ['operationSchema', 'schemaNumericChecks', 'absence', 'absenceShape', 'intCheck']
+
+test.each(bundlers)(
+  'the use operation, built by %s, keeps no module of the Schema walk',
+  async bundler => {
+    const kept = await reading('operation', bundler)
+    const walking = kept.modules.filter(module => schemaWalk.includes(module))
+    expect(walking, `operation in ${bundler} keeps ${walking.join(', ')}`).toEqual([])
   },
   120_000,
 )
