@@ -7,32 +7,18 @@
  * `Expr` over one Entity's fields with the principal's fields as inputs: data,
  * which the SQL compiler and metakit's evaluator both run. See `guard-DESIGN.md`.
  */
-import { Context, Effect, Match, Option, Schema } from 'effect'
-import { Attaching, enforced, type InteractionKey } from './attach.js'
-import {
-  Condition,
-  deciding,
-  readingOfGuard,
-  readsPrincipal,
-  type MemberRead,
-  type RowRule,
-} from './condition.js'
-import { May } from './may.js'
-import { me } from './me.js'
-import { providedFrom } from './origin.js'
-import {
-  Expr,
-  Operators,
-  Query,
-  type AnyEntity,
-  type EntityRef,
-  type ExprContext,
-  type MemoryOperators,
-  type AnyQuery,
-  type InputExpr,
-  type Invalid,
-  type Predicate,
-  type ReadsOf,
+import type { Context, Effect, Option, Schema } from 'effect'
+import type { InteractionKey } from './attach.js'
+import type { Condition, MemberRead, RowRule } from './condition.js'
+import type {
+  AnyEntity,
+  EntityRef,
+  MemoryOperators,
+  AnyQuery,
+  InputExpr,
+  Invalid,
+  Predicate,
+  ReadsOf,
 } from 'foldkit-entity'
 
 /** A guard's answer: allowed, refused, or refused with a sentence the caller may read. */
@@ -64,8 +50,6 @@ export interface RowSpec<E extends AnyEntity> {
   readonly entity: E
   readonly body: Predicate
 }
-
-type AnySpec = PrincipalSpec | RowSpec<AnyEntity>
 
 /**
  * The principal a guard is for, kept in the type so a guard of one principal
@@ -111,18 +95,6 @@ export type Body<User, R = never> = (
   principal: Option.Option<User>,
   about: About,
 ) => Decision | Effect.Effect<Decision, never, R>
-
-/** Names a guard set reserves for itself, which no guard may take. */
-const reserved = [
-  'name',
-  'schema',
-  'Principal',
-  'key',
-  'unguarded',
-  'inputOf',
-  'implement',
-] as const
-type Reserved = (typeof reserved)[number]
 
 /** Who is asking, for one guard set: a visitor is `none`. */
 export interface PrincipalOf<Name extends string> {
@@ -264,29 +236,6 @@ export interface Policy<User, R = never> {
   ) => Policy<User, Exclude<R, Provided>>
 }
 
-/** `policy` with `context` provided to every body it runs. */
-const provided = <User, R, Provided extends R>(
-  policy: Policy<User, R>,
-  context: Context.Context<Provided>,
-): Policy<User, Exclude<R, Provided>> => {
-  const run = <A>(effect: Effect.Effect<A, never, R>) => Effect.provide(effect, context)
-  const next: Policy<User, Exclude<R, Provided>> = {
-    ...policy,
-    decide: (guard, request) => run(policy.decide(guard, request)),
-    readable: (entity, principal) => run(policy.readable(entity, principal)),
-    readMembers: (entity, principal, members) =>
-      run(policy.readMembers(entity, principal, members)),
-    writable: (entity, principal, interaction) =>
-      run(policy.writable(entity, principal, interaction)),
-    writeMembers: (entity, principal, members, interaction) =>
-      run(policy.writeMembers(entity, principal, members, interaction)),
-    linkable: (entity, principal, relation, interaction) =>
-      run(policy.linkable(entity, principal, relation, interaction)),
-    provide: more => provided(next, more),
-  }
-  return providedFrom(next, policy)
-}
-
 /** The builders a guard set's declaration is given, typed by its principal. */
 export interface Builders<User> {
   /** A guard decided from the principal alone, by a body only the server has. */
@@ -315,17 +264,6 @@ type RuleOver<P, Name extends string> =
       ? Predicate
       : Predicate & Invalid<`foldkit-guard: a rule over ${Name} reads ${Exclude<ReadsOf<P>, Name>}`>
 
-const placeholdersOf = <User>(fields: Schema.Struct.Fields): Placeholders<User> =>
-  // Built as entries, so a field named `__proto__` is a key of its own, not the prototype.
-  Object.freeze(
-    Object.fromEntries(
-      Object.entries(fields).map(([key, schema]): [string, InputExpr<unknown>] => [
-        key,
-        Expr.input(`principal.${key}`, schema as unknown as Schema.Codec<unknown, unknown>),
-      ]),
-    ),
-  ) as Placeholders<User>
-
 export { Condition, type MemberRead, type RowRule } from './condition.js'
 export { May, MaySchema, type MayAnswer } from './may.js'
 export { ME, type MeEntity } from './me.js'
@@ -345,259 +283,5 @@ export {
   type Surface,
 } from './attach.js'
 
-export const Guards = {
-  ...Attaching,
-  /**
-   * Adds the `may` member, the server's answer to what a principal may do
-   * with a row, after its guards are attached:
-   * `TodoFields.pipe(Guards.attach(G, { … }), Guards.may)`.
-   */
-  may: May.member,
-  /**
-   * `Me`, the visitor as an Entity: one row, `me`, that everyone reads and no
-   * one writes, with `signedIn`, the principal's `key`, and `may` for the
-   * interactions named here. Serve it with `GuardServer.me`.
-   *
-   * ```ts
-   * export const Me = Guards.me(G, { interactions: { [OpenAdmin.key]: [G.isAdmin] } })
-   * ```
-   */
-  me,
-  /**
-   * One application's guards, under `name` (its principal's Context key, and
-   * what the matrix prints). `principal` is a `Schema.Struct`: its fields are
-   * what a row guard reads, and its codec encodes a principal's values as
-   * stored values are encoded.
-   *
-   * ```ts
-   * const G = Guards.declare('Todos', User, guard => ({
-   *   isAdmin: guard.principal(),
-   *   isOwner: guard.row(TodoFields, p => Expr.eq(TodoFields.fields.ownerId, p.id)),
-   * }), { key: user => user.id })
-   * ```
-   */
-  declare: <
-    const Name extends string,
-    Fields extends Schema.Struct.Fields,
-    const S extends Readonly<Record<string, AnySpec>> & { readonly [K in Reserved]?: never },
-  >(
-    name: Name,
-    principal: Schema.Struct<Fields>,
-    build: (guard: Builders<Schema.Struct.Type<Fields>>) => S,
-    options: {
-      readonly key: (user: Schema.Struct.Type<Fields>) => string
-      /**
-       * What a surface of a guarded Entity with no rules decides: `'deny'`
-       * refuses it, `'allow'` lets everyone. Required, so an open surface is
-       * a decision written down; `Guards.matrix` prints it `closed` or `open`.
-       */
-      readonly unguarded: 'allow' | 'deny'
-      /**
-       * The Entity whose row each principal is, by `key`: what a row guard's
-       * `Expr.viewer` of it reads, on the server and the client alike. A set
-       * without one refuses a rule that reads the viewer.
-       */
-      readonly viewer?: AnyEntity | undefined
-    },
-  ): GuardSet<Name, Schema.Struct.Type<Fields>, S> => {
-    type User = Schema.Struct.Type<Fields>
-    // The type requires it; a caller without types (or one that spelled it
-    // `'Allow'`) would otherwise get a set that denies, silently.
-    if (options.unguarded !== 'allow' && options.unguarded !== 'deny')
-      throw new Error(
-        `[foldkit-guard] ${name}: unguarded must be 'allow' or 'deny', not ${JSON.stringify(options.unguarded)}`,
-      )
-    const placeholders = placeholdersOf<User>(principal.fields)
-    const specs = build({
-      principal: () => Object.freeze({ _tag: 'PrincipalSpec' }),
-      row: (entity, body) => {
-        const predicate: Predicate = body(placeholders)
-        const { operations } = Query.dependencies(Query.from(entity).pipe(Query.where(predicate)))
-        // Who may is decided when asked, not at a write's time, which the rule is never given.
-        if (operations.includes('now')) {
-          throw new Error(
-            `[foldkit-guard] ${name}: a rule over ${entity.name} reads Expr.now; who may do something does not move with the clock here`,
-          )
-        }
-        if (operations.includes('viewer') && options.viewer === undefined) {
-          throw new Error(
-            `[foldkit-guard] ${name}: a rule over ${entity.name} reads Expr.viewer, but the set names no viewer Entity; declare it with { viewer }`,
-          )
-        }
-        return Object.freeze({ _tag: 'RowSpec', entity, body: predicate })
-      },
-    })
-    const guards: Record<string, AnyGuard<User>> = Object.create(null)
-    for (const [guard, spec] of Object.entries(specs)) {
-      if ((reserved as ReadonlyArray<string>).includes(guard)) {
-        throw new Error(
-          `[foldkit-guard] ${name}: "${guard}" is a name the guard set keeps for itself`,
-        )
-      }
-      guards[guard] = Match.valueTags(spec, {
-        PrincipalSpec: (): AnyGuard<User> =>
-          Object.freeze({ _tag: 'PrincipalGuard', name: guard, set: name }),
-        RowSpec: ({ entity, body }): AnyGuard<User> => {
-          const made: RowGuard<User, AnyEntity> = Object.freeze({
-            _tag: 'RowGuard',
-            name: guard,
-            set: name,
-            entity,
-            body,
-            // Checks the body reads only this Entity's fields, where it is declared.
-            query: Query.from(entity).pipe(Query.where(body)),
-          })
-          // Read here, so a body no reader in memory can hold refuses where it is written.
-          readingOfGuard(made)
-          return made
-        },
-      })
-    }
-    const principalNames = Object.keys(guards).filter(
-      guard => guards[guard]!._tag === 'PrincipalGuard',
-    )
-    const encoders = Object.fromEntries(
-      Object.entries(principal.fields).map(([field, schema]) => [
-        field,
-        Schema.encodeSync(schema as unknown as Schema.Codec<unknown, unknown>),
-      ]),
-    )
-    const inputOf = (user: User): Readonly<Record<string, unknown>> => {
-      const input: Record<string, unknown> = {}
-      for (const [field, encode] of Object.entries(encoders)) {
-        input[`principal.${field}`] = encode((user as Record<string, unknown>)[field])
-      }
-      return input
-    }
-
-    const viewerOf = (user: Option.Option<User>): Option.Option<EntityRef> =>
-      Option.flatMap(Option.fromUndefinedOr(options.viewer), entity =>
-        Option.map(user, each => ({ entity: entity.name, id: options.key(each) })),
-      )
-    // A rule reads who asks, never a time.
-    const contextOf = (user: Option.Option<User>): ExprContext => ({
-      viewer: viewerOf(user),
-      now: Option.none(),
-    })
-
-    const isPrincipal = Schema.is(Schema.Option(principal))
-    // Every claim as JSON keeps it, a set, a number past JSON's or a date
-    // included: two principals that differ in one never share a key.
-    const asJson = Schema.encodeSync(
-      Schema.toCodecJson(principal) as unknown as Schema.Codec<unknown, unknown>,
-    )
-
-    const implement = <R>(
-      bodies: Readonly<Record<string, Body<User, R>>>,
-      implementation: { readonly operators?: MemoryOperators | undefined } = {},
-    ): Policy<User, R> => {
-      const operators = implementation.operators ?? Operators.kernel
-      const missing = principalNames.filter(guard => !Object.hasOwn(bodies, guard))
-      const extra = Object.keys(bodies).filter(guard => !principalNames.includes(guard))
-      if (missing.length > 0 || extra.length > 0) {
-        throw new Error(
-          `[foldkit-guard] ${name}.implement: ${[
-            missing.length > 0 ? `no body for ${missing.join(', ')}` : '',
-            extra.length > 0 ? `${extra.join(', ')} is not a principal guard` : '',
-          ]
-            .filter(part => part !== '')
-            .join('; ')}`,
-        )
-      }
-      const decide: Policy<User, R>['decide'] = (guard, { principal, interaction, row }) => {
-        if (guard.set !== name) {
-          return Effect.die(
-            new Error(`[foldkit-guard] ${name}: "${guard.name}" belongs to ${guard.set}`),
-          )
-        }
-        return Match.valueTags(guard, {
-          PrincipalGuard: ({ name: body }) => {
-            const decided = bodies[body]!(principal, { interaction })
-            return Effect.isEffect(decided) ? decided : Effect.succeed(decided)
-          },
-          RowGuard: rowGuard =>
-            Effect.succeed(
-              row !== undefined &&
-                // A visitor has no fields: only a guard over the row alone can hold.
-                !(Option.isNone(principal) && readsPrincipal(rowGuard)) &&
-                Condition.holds(
-                  Object.freeze({
-                    _tag: 'Row' as const,
-                    guard: rowGuard,
-                    context: contextOf(principal),
-                  }),
-                  row,
-                  Option.match(principal, { onNone: () => ({}), onSome: inputOf }),
-                  () => false,
-                  operators,
-                ),
-            ),
-        })
-      }
-      const decidingFor = (
-        entity: AnyEntity,
-        principal: Option.Option<User>,
-        interaction: string,
-      ) => {
-        Option.map(enforced(entity), ({ set }) => {
-          if (set !== name) {
-            throw new Error(`[foldkit-guard] ${name}: ${entity.name} carries the guards of ${set}`)
-          }
-        })
-        return deciding(
-          guard =>
-            Effect.map(decide(guard, { principal, interaction }), decision => decision === true),
-          Option.isNone(principal),
-          interaction,
-          contextOf(principal),
-        )
-      }
-      const policy: Policy<User, R> = {
-        set: name,
-        operators,
-        decide,
-        readable: (entity, principal) =>
-          Effect.map(
-            decidingFor(entity, principal, 'Read').row(entity),
-            ({ condition }) => condition,
-          ),
-        readMembers: (entity, principal, members) =>
-          decidingFor(entity, principal, 'Read').members(entity, members),
-        writable: (entity, principal, interaction) =>
-          decidingFor(entity, principal, interaction).row(entity),
-        writeMembers: (entity, principal, members, interaction) =>
-          decidingFor(entity, principal, interaction).members(entity, members),
-        linkable: (entity, principal, relation, interaction) =>
-          decidingFor(entity, principal, interaction).relation(entity, relation),
-        inputOf: principal =>
-          Option.match(principal, { onNone: () => ({}), onSome: user => inputOf(user) }),
-        viewer: viewerOf,
-        key: options.key,
-        // Prefixed, so no user's key is the visitor's. Not `declare`'s `key`
-        // alone: a re-read shared under it would read a newer request as an
-        // older one's claims.
-        keyOf: principal =>
-          Option.match(principal, {
-            onNone: () => 'visitor',
-            onSome: user => `user:${JSON.stringify(asJson(user))}`,
-          }),
-        isPrincipal,
-        provide: context => provided(policy, context),
-      }
-      return policy
-    }
-
-    return Object.freeze({
-      ...guards,
-      name,
-      schema: principal as unknown as Schema.Codec<User, unknown>,
-      Principal: Context.Service<PrincipalOf<Name>, Option.Option<User>>(
-        `foldkit-guard/Principal/${name}`,
-      ),
-      key: options.key,
-      unguarded: options.unguarded,
-      inputOf,
-      implement,
-    }) as unknown as GuardSet<Name, User, S>
-  },
-}
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Guards from './guards.js'

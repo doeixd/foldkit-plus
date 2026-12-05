@@ -68,7 +68,7 @@ const overRow = (node: Node.Node): Node.Node =>
   Node.mapPaths(node, path => Node.Path({ segments: path.segments.slice(1), ast: path.ast }))
 
 /** Check whether row Update is reachable and implies Read of the named member, on a valid row. */
-const policy = <E extends AnyEntity>(
+export const policy = <E extends AnyEntity>(
   entity: E,
   member: keyof NoInfer<E>['members'] & string,
 ): PolicyCheck<E['schema']['Encoded']> => {
@@ -137,4 +137,5 @@ const policy = <E extends AnyEntity>(
   }
 }
 
-export const GuardCheck = { policy } as const
+// This entry as a namespace, so `GuardCheck.policy` reads as before and a page keeps only what it reads (rule 29).
+export * as GuardCheck from './check.js'

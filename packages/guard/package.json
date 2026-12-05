@@ -26,38 +26,38 @@
   "exports": {
     ".": {
       "foldkit-plus:source": "./src/index.ts",
-      "types": "./dist/index.d.mts",
-      "import": "./dist/index.mjs"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./server": {
       "foldkit-plus:source": "./src/server.ts",
-      "types": "./dist/server.d.mts",
-      "import": "./dist/server.mjs"
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
     },
     "./drizzle": {
       "foldkit-plus:source": "./src/drizzle.ts",
-      "types": "./dist/drizzle.d.mts",
-      "import": "./dist/drizzle.mjs"
+      "types": "./dist/drizzle.d.ts",
+      "import": "./dist/drizzle.js"
     },
     "./agent": {
       "foldkit-plus:source": "./src/agent.ts",
-      "types": "./dist/agent.d.mts",
-      "import": "./dist/agent.mjs"
+      "types": "./dist/agent.d.ts",
+      "import": "./dist/agent.js"
     },
     "./sync": {
       "foldkit-plus:source": "./src/sync.ts",
-      "types": "./dist/sync.d.mts",
-      "import": "./dist/sync.mjs"
+      "types": "./dist/sync.d.ts",
+      "import": "./dist/sync.js"
     },
     "./media": {
       "foldkit-plus:source": "./src/media.ts",
-      "types": "./dist/media.d.mts",
-      "import": "./dist/media.mjs"
+      "types": "./dist/media.d.ts",
+      "import": "./dist/media.js"
     },
     "./check": {
       "foldkit-plus:source": "./src/check.ts",
-      "types": "./dist/check.d.mts",
-      "import": "./dist/check.mjs"
+      "types": "./dist/check.d.ts",
+      "import": "./dist/check.js"
     }
   },
   "files": [

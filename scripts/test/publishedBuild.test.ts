@@ -50,6 +50,7 @@ const cases: ReadonlyArray<readonly [name: string, page: string]> = [
   ['primitives', `import { Motion } from 'pkg'\nexport const used = Motion.reduced`],
   ['crud', `import { Sort } from 'pkg'\nexport const used = Sort`],
   ['form', `import { Input } from 'pkg'\nexport const used = Input`],
+  ['guard', `import { Guards } from 'pkg'\nexport const used = Guards.attach`],
   ['ssr', `import { metaMarkup } from 'pkg'\nexport const used = metaMarkup`],
   ['remote', `import { refreshIsInFlight } from 'pkg'\nexport const used = refreshIsInFlight`],
   ['surface', `import { MessageSet } from 'pkg'\nexport const used = MessageSet`],
@@ -271,7 +272,7 @@ const metakitKeptOffAPage = (id: string) => {
  */
 test.each([
   ['form', `import { Form } from 'pkg'\nexport const used = Form.make`, 'index.js'],
-  ['guard', `import { Guards } from 'pkg'\nexport const used = Guards.attach`, 'index.mjs'],
+  ['guard', `import { Guards } from 'pkg'\nexport const used = Guards.attach`, 'attach.js'],
   ['sync', `import { Sync } from 'pkg'\nexport const used = Sync.forApplication`, 'index.js'],
   ['agent', `import { Agent } from 'pkg'\nexport const used = Agent.forApplication`, 'index.mjs'],
   [

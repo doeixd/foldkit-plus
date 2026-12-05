@@ -48,40 +48,41 @@ const decided = (
       }),
   })
 
-export const GuardAgent = {
-  /**
-   * A capability's `authorize`: the row the request names, read from the
-   * Model, must not refuse the principal `interaction`. A row not read yet,
-   * or whose read failed, refuses: there is no row to act on, and a refusal
-   * may be why. A row whose answer does not say (its rule reads another row)
-   * is allowed: the server decides. A refusal its rule explained says so, as
-   * the agent's error.
-   *
-   * ```ts
-   * authorize: GuardAgent.authorize(Archive.key, ({ input, model }) =>
-   *   Data.get(TodoRow, input.id).read(model),
-   * )
-   * ```
-   */
-  authorize:
-    <Input, Model>(
-      interaction: 'Update' | 'Delete' | InteractionKey,
-      row: (request: { readonly input: Input; readonly model: Model }) => MayRow,
-    ) =>
-    (request: {
-      readonly input: Input
-      readonly model: Model
-    }): boolean | { readonly allowed: false; readonly reason: string } =>
-      decided(row(request), interaction),
+/**
+ * A capability's `authorize`: the row the request names, read from the
+ * Model, must not refuse the principal `interaction`. A row not read yet,
+ * or whose read failed, refuses: there is no row to act on, and a refusal
+ * may be why. A row whose answer does not say (its rule reads another row)
+ * is allowed: the server decides. A refusal its rule explained says so, as
+ * the agent's error.
+ *
+ * ```ts
+ * authorize: GuardAgent.authorize(Archive.key, ({ input, model }) =>
+ *   Data.get(TodoRow, input.id).read(model),
+ * )
+ * ```
+ */
+export const authorize =
+  <Input, Model>(
+    interaction: 'Update' | 'Delete' | InteractionKey,
+    row: (request: { readonly input: Input; readonly model: Model }) => MayRow,
+  ) =>
+  (request: {
+    readonly input: Input
+    readonly model: Model
+  }): boolean | { readonly allowed: false; readonly reason: string } =>
+    decided(row(request), interaction)
 
-  /**
-   * A capability's `available`, for one that acts on a row the Model alone
-   * names (the todo that is selected): offered while that row is read and
-   * does not refuse the principal `interaction`, so a visitor is not offered
-   * it at all.
-   */
-  available:
-    <Model>(interaction: 'Update' | 'Delete' | InteractionKey, row: (model: Model) => MayRow) =>
-    (model: Model): boolean =>
-      decided(row(model), interaction) === true,
-}
+/**
+ * A capability's `available`, for one that acts on a row the Model alone
+ * names (the todo that is selected): offered while that row is read and
+ * does not refuse the principal `interaction`, so a visitor is not offered
+ * it at all.
+ */
+export const available =
+  <Model>(interaction: 'Update' | 'Delete' | InteractionKey, row: (model: Model) => MayRow) =>
+  (model: Model): boolean =>
+    decided(row(model), interaction) === true
+
+// This entry as a namespace, so `GuardAgent.authorize` reads as before (rule 29).
+export * as GuardAgent from './agent.js'

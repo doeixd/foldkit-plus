@@ -51,7 +51,7 @@ const headersOnly = (request: HttpServerRequest.HttpServerRequest): Option.Optio
  * its kind. `policy` must need no service of its own: give it what its bodies
  * need with `Policy.provide`, as the other seams take it.
  */
-const uploadPolicy = <User, E, R>(
+export const uploadPolicy = <User, E, R>(
   policy: Policy<User>,
   config: UploadPolicyConfig<User, E, R>,
 ): Layer.Layer<UploadPolicy, never, R> =>
@@ -75,4 +75,5 @@ const uploadPolicy = <User, E, R>(
     })),
   )
 
-export const GuardMedia = { uploadPolicy } as const
+// This entry as a namespace, so `GuardMedia.uploadPolicy` reads as before (rule 29).
+export * as GuardMedia from './media.js'
