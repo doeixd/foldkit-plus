@@ -1182,6 +1182,9 @@ import * as Key from '@doeixd/metakit/key'
 const Stock = Schema.Tuple([Schema.Int, Schema.Int])
 console.log(Key.encode(Stock)([1, 2]))`,
     modules: [
+      // The admission asks `absenceOf` whether a part may be absent.
+      'absence',
+      'absenceShape',
       'domain/annotation',
       'hash',
       'intCheck',
@@ -1191,9 +1194,9 @@ console.log(Key.encode(Stock)([1, 2]))`,
       'schemaAdmits',
       'schemaNumericChecks',
     ],
-    // 89,224 / 342,601 on 2026-12-05, plus 2%: most of it is Effect's Schema codecs, which
+    // 90,100 / 343,595 on 2026-12-05, plus 2%: most of it is Effect's Schema codecs, which
     // `toCodecJson` and `toCodecStringTree` build.
-    ceilings: { rolldown: 91_010, esbuild: 349_460 },
+    ceilings: { rolldown: 91_910, esbuild: 350_470 },
   },
   judge: {
     source: `import * as Bool from '@doeixd/metakit/bool'

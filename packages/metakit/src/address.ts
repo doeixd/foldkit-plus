@@ -260,12 +260,11 @@ export const decodeSegments =
         continue
       }
       const codec = codecOf(step)
-      const width = codec.width
-      const key = codec.fromSegments(input.slice(at, at + width))
+      const key = codec.fromSegments(input.slice(at, at + codec.width))
       if (Result.isFailure(key)) return refuse('key', key.failure.detail)
       keys.push(key.success)
       jsonKeys.push(codec.json(key.success))
-      at += width
+      at += codec.width
     }
     if (at !== input.length)
       return refuse('shape', `${input.length - at} segments past the address`)
