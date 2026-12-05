@@ -25,12 +25,7 @@ export default [
     'Schema.isGreaterThanOrEqualTo(-1)',
     derived,
   ),
-  edit(
-    'a count may be a fraction',
-    '  /* @__PURE__ */ Schema.isInt(),\n',
-    '',
-    derived,
-  ),
+  edit('a count may be a fraction', '  /* @__PURE__ */ Schema.isInt(),\n', '', derived),
   edit("an exists's relation is not checked", "pointingHere(relation, 'reads')", 'undefined'),
   edit(
     "an exists's viewer may be another Entity's",
