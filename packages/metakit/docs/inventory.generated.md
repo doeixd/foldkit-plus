@@ -12,12 +12,17 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/abstract` | boundary | a reader: the interval and zone checker |
 | `@doeixd/metakit/aggregates` | derived abstraction | folds paired with the laws that maintain them |
 | `@doeixd/metakit/aggregates/sql` | boundary | a reader: SQL for aggregates |
+| `@doeixd/metakit/arr` | formation rule | apply: list operators |
 | `@doeixd/metakit/artifact` | boundary | the wire: the portable codec |
+| `@doeixd/metakit/bool` | formation rule | apply: boolean operators |
 | `@doeixd/metakit/build` | formation rule | the unchecked call, the fold node and the reference readers |
 | `@doeixd/metakit/conformance` | boundary | readers compared with the reference |
 | `@doeixd/metakit/domain` | derived abstraction | domain Schemas and their operators, built from the kernel |
 | `@doeixd/metakit/drizzle` | boundary | a reader: Drizzle columns and checks |
+| `@doeixd/metakit/eq` | formation rule | apply: equality operators |
+| `@doeixd/metakit/expr` | formation rule | the expression constructors: literal, reference, apply |
 | `@doeixd/metakit/fn` | derived abstraction | functions: terms with parameters, substituted where called |
+| `@doeixd/metakit/for` | formation rule | bind: folds over a list |
 | `@doeixd/metakit/graph` | derived abstraction | the dependency graph of reads and writes |
 | `@doeixd/metakit/graph/match` | derived abstraction | path overlap over reads and writes |
 | `@doeixd/metakit/graph/prune` | derived abstraction | partial evaluation of static bindings |
@@ -27,19 +32,31 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/language` | derived abstraction | vocabularies of operations, composed and restricted |
 | `@doeixd/metakit/language/sql` | boundary | a reader: SQL for a language |
 | `@doeixd/metakit/machine` | domain contract | machine |
+| `@doeixd/metakit/node` | formation rule | the node kinds and their keys |
+| `@doeixd/metakit/null` | formation rule | apply: null tests and defaults |
+| `@doeixd/metakit/num` | formation rule | apply: number operators |
 | `@doeixd/metakit/operation` | derived abstraction | custom and derived operations on the kernel descriptor |
 | `@doeixd/metakit/operation/sql` | boundary | a reader: SQL for custom operations |
+| `@doeixd/metakit/opt` | formation rule | apply: operators over optional values |
+| `@doeixd/metakit/ord` | formation rule | apply: ordering operators |
 | `@doeixd/metakit/pairs` | boundary | a reader: whether two transitions commute |
+| `@doeixd/metakit/path` | formation rule | refer: typed paths into a Schema |
 | `@doeixd/metakit/policy` | domain contract | policy |
 | `@doeixd/metakit/prove` | boundary | a reader: the solver |
+| `@doeixd/metakit/rec` | formation rule | apply: record operators |
 | `@doeixd/metakit/relation` | derived abstraction | folds over related rows |
+| `@doeixd/metakit/sets` | formation rule | apply: set operators |
 | `@doeixd/metakit/sql` | boundary | a reader: SQL checks and filters |
 | `@doeixd/metakit/sql/stored` | boundary | a reader: SQL kept under its definition hash |
 | `@doeixd/metakit/store` | domain contract | store: the guarantees a writer keeps |
 | `@doeixd/metakit/store/check` | boundary | probes of a store adapter |
+| `@doeixd/metakit/str` | formation rule | apply: text operators |
 | `@doeixd/metakit/syntax` | derived abstraction | authoring helpers over languages |
 | `@doeixd/metakit/temporal` | domain contract | transition: steps walked in several orders |
+| `@doeixd/metakit/time` | formation rule | apply: time operators |
 | `@doeixd/metakit/tooling` | boundary | the semantic index of definitions |
+| `@doeixd/metakit/transition` | domain contract | transition |
+| `@doeixd/metakit/verdict` | formation rule | the judgement: what a reader may say of a term |
 
 ## `@doeixd/metakit`
 
@@ -132,6 +149,58 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `AggregateSqlOptions` | interface |
 | `toSql` | const |
 
+## `@doeixd/metakit/arr`
+
+| Export | Kind |
+| --- | --- |
+| `CommutativeMonoid` | interface |
+| `Each` | type |
+| `ElementOf` | type |
+| `IndexFor` | type |
+| `ItemAt` | type |
+| `KeyNameOf` | type |
+| `KeyedArray` | type |
+| `KeyedArraySchema` | type |
+| `KeyedBy` | type |
+| `NullableItems` | type |
+| `PositionFor` | type |
+| `UNIQUE_BY_ANNOTATION_KEY` | const |
+| `ValueAt` | type |
+| `any` | const |
+| `appendOp` | const |
+| `assertCommutativeMonoid` | const |
+| `at` | const |
+| `atOp` | const |
+| `bodyOf` | const |
+| `byKey` | const |
+| `checkBody` | const |
+| `count` | const |
+| `countOp` | const |
+| `declaredKeyOf` | const |
+| `declaredKeyOfAst` | const |
+| `declaredKeyOfNode` | const |
+| `elementAst` | const |
+| `every` | const |
+| `excludeOp` | const |
+| `find` | const |
+| `has` | const |
+| `hasOp` | const |
+| `includeOp` | const |
+| `isEmpty` | const |
+| `isEmptyOp` | const |
+| `keep` | const |
+| `max` | const |
+| `min` | const |
+| `moveOp` | const |
+| `nonEmpty` | const |
+| `reduce` | const |
+| `rowsOver` | const |
+| `sum` | const |
+| `uniqueBy` | const |
+| `with` | const |
+| `withOp` | const |
+| `within` | const |
+
 ## `@doeixd/metakit/artifact`
 
 | Export | Kind |
@@ -198,6 +267,17 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `schemaFingerprint` | const |
 | `schemaInterface` | const |
 | `transitionHashes` | const |
+
+## `@doeixd/metakit/bool`
+
+| Export | Kind |
+| --- | --- |
+| `and` | const |
+| `andOp` | const |
+| `not` | const |
+| `notOp` | const |
+| `or` | const |
+| `orOp` | const |
 
 ## `@doeixd/metakit/build`
 
@@ -338,6 +418,73 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `toUpdate` | const |
 | `toWhere` | const |
 
+## `@doeixd/metakit/eq`
+
+| Export | Kind |
+| --- | --- |
+| `among` | const |
+| `amongOp` | const |
+| `equals` | const |
+| `equalsOp` | const |
+| `equivalence` | const |
+| `in` | const |
+| `inOp` | const |
+| `inSet` | const |
+| `is` | const |
+| `isNot` | const |
+| `isOp` | const |
+| `oneOf` | const |
+
+## `@doeixd/metakit/expr`
+
+| Export | Kind |
+| --- | --- |
+| `EnvOfInput` | type |
+| `EvidenceAssurance` | type |
+| `ExactRules` | interface |
+| `Expr` | interface |
+| `ExprInput` | type |
+| `ForeignClaimKind` | type |
+| `ForeignImplementation` | interface |
+| `ForeignImplementations` | type |
+| `ForeignRewriteEvidence` | type |
+| `ForeignRewritePolicy` | type |
+| `PartialEnv` | type |
+| `PlainLiteral` | type |
+| `REFINEMENT_ANNOTATION_KEY` | const |
+| `ReaderOptions` | interface |
+| `Refinement` | interface |
+| `RewritePolicy` | const |
+| `UnreadCheck` | interface |
+| `all` | const |
+| `any` | const |
+| `eval` | const |
+| `evalResult` | const |
+| `evaluate` | const |
+| `fromNode` | const |
+| `holds` | const |
+| `implies` | const |
+| `in` | const |
+| `inEnv` | const |
+| `isExpr` | const |
+| `judge` | const |
+| `lift` | const |
+| `lit` | const |
+| `match` | const |
+| `matchOrElse` | const |
+| `matchTags` | const |
+| `matchTagsExhaustive` | const |
+| `not` | const |
+| `opaque` | const |
+| `reads` | const |
+| `refine` | const |
+| `refinementsOf` | const |
+| `residualize` | const |
+| `rulesOf` | const |
+| `rulesOfExact` | const |
+| `show` | const |
+| `when` | const |
+
 ## `@doeixd/metakit/fn`
 
 | Export | Kind |
@@ -377,6 +524,29 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `or` | const |
 | `params` | const |
 | `partial` | const |
+
+## `@doeixd/metakit/for`
+
+| Export | Kind |
+| --- | --- |
+| `ForCombination` | type |
+| `ForEntry` | type |
+| `ForEnv` | type |
+| `ForFields` | interface |
+| `ForFieldsTypeId` | const |
+| `ForOrigin` | interface |
+| `ForOriginEntry` | interface |
+| `ForRange` | interface |
+| `ForRangeTypeId` | const |
+| `ForSource` | type |
+| `any` | const |
+| `count` | const |
+| `every` | const |
+| `fields` | const |
+| `first` | const |
+| `originOf` | const |
+| `range` | const |
+| `sum` | const |
 
 ## `@doeixd/metakit/graph`
 
@@ -553,6 +723,126 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `startsOf` | const |
 | `stepObserved` | const |
 
+## `@doeixd/metakit/node`
+
+| Export | Kind |
+| --- | --- |
+| `$is` | const |
+| `$match` | const |
+| `AnyOp` | type |
+| `Binder` | interface |
+| `Call` | const, interface |
+| `ClaimSide` | type |
+| `CoreOpId` | type |
+| `Fold` | interface |
+| `ForeignClaims` | interface |
+| `ForeignDefinition` | interface |
+| `ForeignImplementation` | interface |
+| `ForeignImplementations` | type |
+| `ForeignOp` | interface |
+| `ForeignOperation` | interface |
+| `ForeignSchemaCheck` | interface |
+| `If` | const, interface |
+| `Lit` | const, interface |
+| `Match` | const, interface |
+| `MonotoneDirection` | type |
+| `Node` | type |
+| `Op` | interface |
+| `OpId` | type |
+| `Opaque` | const, interface |
+| `Path` | const |
+| `PathNode` | interface |
+| `RESERVED_PREFIXES` | const |
+| `Refusal` | class |
+| `Rewrite` | type |
+| `Rows` | const, interface |
+| `RowsFold` | type |
+| `RowsOver` | const, type |
+| `RowsReader` | interface |
+| `ValueKind` | type |
+| `View` | interface |
+| `apply` | const |
+| `applying` | const |
+| `binder` | const |
+| `element` | const |
+| `escaped` | const |
+| `failed` | const |
+| `foreignAllowlist` | const |
+| `foreignName` | const |
+| `foreignTable` | const |
+| `held` | const |
+| `holdsNul` | const |
+| `illTyped` | const |
+| `isForeign` | const |
+| `isForeignAllowed` | const |
+| `isRefusal` | const |
+| `key` | const |
+| `keyWithin` | const |
+| `mapPaths` | const |
+| `mapRows` | const |
+| `prefix` | const |
+| `refusedForEquality` | const |
+| `relatedSegment` | const |
+| `rowsBody` | const |
+| `rowsSource` | const |
+| `substitutePaths` | const |
+| `textIdentity` | const |
+| `unbound` | const |
+| `unordered` | const |
+| `unportable` | const |
+| `unsupported` | const |
+| `wellFormed` | const |
+
+## `@doeixd/metakit/null`
+
+| Export | Kind |
+| --- | --- |
+| `coalesce` | const |
+| `coalesceOp` | const |
+| `isNotNull` | const |
+| `isNull` | const |
+| `isNullOp` | const |
+
+## `@doeixd/metakit/num`
+
+| Export | Kind |
+| --- | --- |
+| `OnZero` | type |
+| `RoundingMode` | type |
+| `abs` | const |
+| `add` | const |
+| `addOp` | const |
+| `clamp` | const |
+| `div` | const |
+| `divOp` | const |
+| `gt` | const |
+| `gtOp` | const |
+| `gte` | const |
+| `gteOp` | const |
+| `isOnZero` | const |
+| `isRoundingMode` | const |
+| `isShift` | const |
+| `lt` | const |
+| `ltOp` | const |
+| `lte` | const |
+| `lteOp` | const |
+| `max` | const |
+| `min` | const |
+| `mul` | const |
+| `mulOp` | const |
+| `mulScaled` | const |
+| `mulScaledOp` | const |
+| `neg` | const |
+| `negOp` | const |
+| `rem` | const |
+| `remOp` | const |
+| `round` | const |
+| `roundHalfEvenBig` | const |
+| `sub` | const |
+| `subOp` | const |
+| `toDecimal` | const |
+| `toInt` | const |
+
 ## `@doeixd/metakit/operation`
 
 | Export | Kind |
@@ -595,6 +885,35 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `piece` | const |
 | `renderPiece` | const |
 
+## `@doeixd/metakit/opt`
+
+| Export | Kind |
+| --- | --- |
+| `coalesceOp` | const |
+| `filter` | const |
+| `getOrElse` | const |
+| `isNone` | const |
+| `isNullOp` | const |
+| `isSome` | const |
+| `map` | const |
+| `match` | const |
+
+## `@doeixd/metakit/ord`
+
+| Export | Kind |
+| --- | --- |
+| `NullableNumber` | type |
+| `between` | const |
+| `gt` | const |
+| `gtOp` | const |
+| `gte` | const |
+| `gteOp` | const |
+| `lt` | const |
+| `ltOp` | const |
+| `lte` | const |
+| `lteOp` | const |
+| `order` | const |
+
 ## `@doeixd/metakit/pairs`
 
 | Export | Kind |
@@ -609,6 +928,46 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `pairs` | const |
 | `settle` | const |
 | `walkPair` | const |
+
+## `@doeixd/metakit/path`
+
+| Export | Kind |
+| --- | --- |
+| `AnyPath` | type |
+| `EVERY` | const |
+| `Element` | interface |
+| `EnvOf` | type |
+| `Expr` | interface |
+| `ExprTypeId` | const |
+| `Field` | interface |
+| `Fields` | type |
+| `Path` | interface |
+| `PathAccessor` | type |
+| `PathTypeId` | const |
+| `Read` | type |
+| `SchemaOf` | type |
+| `Selector` | type |
+| `StatePath` | type |
+| `accessor` | const |
+| `compose` | function |
+| `declaredFields` | const |
+| `field` | const |
+| `forEnv` | const |
+| `forSchema` | const |
+| `format` | const |
+| `from` | const |
+| `get` | const |
+| `isPath` | const |
+| `isPrefix` | const |
+| `make` | const |
+| `meets` | const |
+| `of` | const |
+| `optionInner` | const |
+| `readable` | const |
+| `reroot` | const |
+| `root` | const |
+| `sameSegment` | const |
+| `set` | const |
 
 ## `@doeixd/metakit/policy`
 
@@ -647,6 +1006,25 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `transition` | const |
 | `z3SolverLayer` | const |
 
+## `@doeixd/metakit/rec`
+
+| Export | Kind |
+| --- | --- |
+| `MakeFields` | type |
+| `Merged` | type |
+| `WithFields` | type |
+| `get` | const |
+| `make` | const |
+| `memberOfRecord` | const |
+| `merge` | const |
+| `omit` | const |
+| `pick` | const |
+| `recGetOp` | const |
+| `recordFields` | const |
+| `recordOp` | const |
+| `schemaOf` | const |
+| `with` | const |
+
 ## `@doeixd/metakit/relation`
 
 | Export | Kind |
@@ -667,6 +1045,33 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `reduce` | const |
 | `sum` | const |
 | `withRows` | const |
+
+## `@doeixd/metakit/sets`
+
+| Export | Kind |
+| --- | --- |
+| `NullableSet` | type |
+| `SetElement` | type |
+| `SetElementOf` | type |
+| `count` | const |
+| `difference` | const |
+| `differenceOp` | const |
+| `disjoint` | const |
+| `equal` | const |
+| `exclude` | const |
+| `has` | const |
+| `include` | const |
+| `intersect` | const |
+| `intersectOp` | const |
+| `isEmpty` | const |
+| `nonEmpty` | const |
+| `overlaps` | const |
+| `properSubset` | const |
+| `subset` | const |
+| `superset` | const |
+| `symDiff` | const |
+| `union` | const |
+| `unionOp` | const |
 
 ## `@doeixd/metakit/sql`
 
@@ -742,6 +1147,40 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `checkStore` | const |
 | `checkStoreEffect` | const |
 
+## `@doeixd/metakit/str`
+
+| Export | Kind |
+| --- | --- |
+| `NullableText` | type |
+| `byCodePoint` | const |
+| `codePointLength` | const |
+| `concat` | const |
+| `concatOp` | const |
+| `contains` | const |
+| `containsOp` | const |
+| `endsWith` | const |
+| `endsWithOp` | const |
+| `gt` | const |
+| `gtOp` | const |
+| `gte` | const |
+| `gteOp` | const |
+| `isEmpty` | const |
+| `len` | const |
+| `lenOp` | const |
+| `lowerAscii` | const |
+| `lowerAsciiOp` | const |
+| `lt` | const |
+| `ltOp` | const |
+| `lte` | const |
+| `lteOp` | const |
+| `startsWith` | const |
+| `startsWithOp` | const |
+| `trim` | const |
+| `trimOp` | const |
+| `upperAscii` | const |
+| `upperAsciiOp` | const |
+| `wellFormed` | const |
+
 ## `@doeixd/metakit/syntax`
 
 | Export | Kind |
@@ -796,6 +1235,27 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `walkAsync` | const |
 | `walkEffect` | const |
 
+## `@doeixd/metakit/time`
+
+| Export | Kind |
+| --- | --- |
+| `EARLIEST_DAY` | const |
+| `LATEST_DAY` | const |
+| `addDays` | const |
+| `addDaysOp` | const |
+| `addMonths` | const |
+| `addMonthsInt` | const |
+| `addMonthsOp` | const |
+| `civilToDays` | const |
+| `daysBetween` | const |
+| `daysBetweenOp` | const |
+| `daysToCivil` | const |
+| `overlaps` | const |
+| `overlapsOp` | const |
+| `startOfMonth` | const |
+| `startOfMonthInt` | const |
+| `startOfMonthOp` | const |
+
 ## `@doeixd/metakit/tooling`
 
 | Export | Kind |
@@ -825,3 +1285,81 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `makeIndex` | const |
 | `manifest` | const |
 | `semanticDiff` | const |
+
+## `@doeixd/metakit/transition`
+
+| Export | Kind |
+| --- | --- |
+| `BinaryOver` | interface |
+| `ElementInput` | type |
+| `EmitOfEntries` | type |
+| `EmitSpec` | interface |
+| `Emitted` | interface |
+| `LazyTransition` | interface |
+| `NoSupplied` | type |
+| `Patch` | type |
+| `Refused` | class |
+| `ReplaceFields` | type |
+| `StepResult` | type |
+| `SuppliedArgs` | type |
+| `SuppliedShape` | type |
+| `Transition` | interface |
+| `TransitionEnv` | interface |
+| `TransitionPaths` | interface |
+| `TransitionPostEnv` | interface |
+| `TransitionPostPaths` | interface |
+| `Way` | const, type |
+| `WayOfWriting` | type |
+| `WaysByTag` | type |
+| `Why` | const, type |
+| `WriteEquation` | interface |
+| `add` | const |
+| `append` | const |
+| `assertLiftablePath` | const |
+| `can` | const |
+| `combine` | const |
+| `emit` | const |
+| `evaluateStep` | const |
+| `exclude` | const |
+| `footprint` | const |
+| `include` | const |
+| `insert` | const |
+| `isLazy` | const |
+| `lazy` | const |
+| `lift` | const |
+| `make` | const |
+| `move` | function |
+| `opaque` | const |
+| `patch` | function |
+| `patchWhere` | const |
+| `pathsOf` | const |
+| `readingNodes` | const |
+| `remove` | function |
+| `removeWhere` | const |
+| `replace` | const |
+| `run` | const |
+| `set` | const |
+| `setAt` | const |
+| `step` | const |
+| `targetOf` | const |
+| `transitionProto` | const |
+| `wayOf` | const |
+| `writtenPaths` | const |
+
+## `@doeixd/metakit/verdict`
+
+| Export | Kind |
+| --- | --- |
+| `False` | const |
+| `Obligation` | interface |
+| `ProofEvidence` | interface |
+| `ProofTier` | type |
+| `Proved` | const |
+| `SolverEvidence` | interface |
+| `True` | const |
+| `Unknown` | const |
+| `Verdict` | type |
+| `isFalse` | const |
+| `isTrue` | const |
+| `isUnknown` | const |
+| `match` | const |

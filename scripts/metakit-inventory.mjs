@@ -72,6 +72,23 @@ const entryClasses = {
   '@doeixd/metakit/syntax': [derived, 'authoring helpers over languages'],
   '@doeixd/metakit/temporal': [contract, 'transition: steps walked in several orders'],
   '@doeixd/metakit/tooling': [boundary, 'the semantic index of definitions'],
+  '@doeixd/metakit/node': [formation, 'the node kinds and their keys'],
+  '@doeixd/metakit/verdict': [formation, 'the judgement: what a reader may say of a term'],
+  '@doeixd/metakit/path': [formation, 'refer: typed paths into a Schema'],
+  '@doeixd/metakit/expr': [formation, 'the expression constructors: literal, reference, apply'],
+  '@doeixd/metakit/transition': [contract, 'transition'],
+  '@doeixd/metakit/bool': [formation, 'apply: boolean operators'],
+  '@doeixd/metakit/eq': [formation, 'apply: equality operators'],
+  '@doeixd/metakit/null': [formation, 'apply: null tests and defaults'],
+  '@doeixd/metakit/opt': [formation, 'apply: operators over optional values'],
+  '@doeixd/metakit/ord': [formation, 'apply: ordering operators'],
+  '@doeixd/metakit/num': [formation, 'apply: number operators'],
+  '@doeixd/metakit/time': [formation, 'apply: time operators'],
+  '@doeixd/metakit/str': [formation, 'apply: text operators'],
+  '@doeixd/metakit/arr': [formation, 'apply: list operators'],
+  '@doeixd/metakit/for': [formation, 'bind: folds over a list'],
+  '@doeixd/metakit/rec': [formation, 'apply: record operators'],
+  '@doeixd/metakit/sets': [formation, 'apply: set operators'],
 }
 const apply = `${formation}: apply`
 const transition = `${contract}: transition`

@@ -468,6 +468,91 @@
       "types": "./dist/metakit/relation.d.mts",
       "import": "./dist/metakit/relation.mjs"
     },
+    "./metakit/node": {
+      "foldkit-plus:source": "./src/metakit/node.ts",
+      "types": "./dist/metakit/node.d.mts",
+      "import": "./dist/metakit/node.mjs"
+    },
+    "./metakit/verdict": {
+      "foldkit-plus:source": "./src/metakit/verdict.ts",
+      "types": "./dist/metakit/verdict.d.mts",
+      "import": "./dist/metakit/verdict.mjs"
+    },
+    "./metakit/path": {
+      "foldkit-plus:source": "./src/metakit/path.ts",
+      "types": "./dist/metakit/path.d.mts",
+      "import": "./dist/metakit/path.mjs"
+    },
+    "./metakit/expr": {
+      "foldkit-plus:source": "./src/metakit/expr.ts",
+      "types": "./dist/metakit/expr.d.mts",
+      "import": "./dist/metakit/expr.mjs"
+    },
+    "./metakit/transition": {
+      "foldkit-plus:source": "./src/metakit/transition.ts",
+      "types": "./dist/metakit/transition.d.mts",
+      "import": "./dist/metakit/transition.mjs"
+    },
+    "./metakit/bool": {
+      "foldkit-plus:source": "./src/metakit/bool.ts",
+      "types": "./dist/metakit/bool.d.mts",
+      "import": "./dist/metakit/bool.mjs"
+    },
+    "./metakit/eq": {
+      "foldkit-plus:source": "./src/metakit/eq.ts",
+      "types": "./dist/metakit/eq.d.mts",
+      "import": "./dist/metakit/eq.mjs"
+    },
+    "./metakit/null": {
+      "foldkit-plus:source": "./src/metakit/null.ts",
+      "types": "./dist/metakit/null.d.mts",
+      "import": "./dist/metakit/null.mjs"
+    },
+    "./metakit/opt": {
+      "foldkit-plus:source": "./src/metakit/opt.ts",
+      "types": "./dist/metakit/opt.d.mts",
+      "import": "./dist/metakit/opt.mjs"
+    },
+    "./metakit/ord": {
+      "foldkit-plus:source": "./src/metakit/ord.ts",
+      "types": "./dist/metakit/ord.d.mts",
+      "import": "./dist/metakit/ord.mjs"
+    },
+    "./metakit/num": {
+      "foldkit-plus:source": "./src/metakit/num.ts",
+      "types": "./dist/metakit/num.d.mts",
+      "import": "./dist/metakit/num.mjs"
+    },
+    "./metakit/time": {
+      "foldkit-plus:source": "./src/metakit/time.ts",
+      "types": "./dist/metakit/time.d.mts",
+      "import": "./dist/metakit/time.mjs"
+    },
+    "./metakit/str": {
+      "foldkit-plus:source": "./src/metakit/str.ts",
+      "types": "./dist/metakit/str.d.mts",
+      "import": "./dist/metakit/str.mjs"
+    },
+    "./metakit/arr": {
+      "foldkit-plus:source": "./src/metakit/arr.ts",
+      "types": "./dist/metakit/arr.d.mts",
+      "import": "./dist/metakit/arr.mjs"
+    },
+    "./metakit/for": {
+      "foldkit-plus:source": "./src/metakit/for.ts",
+      "types": "./dist/metakit/for.d.mts",
+      "import": "./dist/metakit/for.mjs"
+    },
+    "./metakit/rec": {
+      "foldkit-plus:source": "./src/metakit/rec.ts",
+      "types": "./dist/metakit/rec.d.mts",
+      "import": "./dist/metakit/rec.mjs"
+    },
+    "./metakit/sets": {
+      "foldkit-plus:source": "./src/metakit/sets.ts",
+      "types": "./dist/metakit/sets.d.mts",
+      "import": "./dist/metakit/sets.mjs"
+    },
     "./mirror": {
       "foldkit-plus:source": "./src/mirror.ts",
       "types": "./dist/mirror.d.mts",

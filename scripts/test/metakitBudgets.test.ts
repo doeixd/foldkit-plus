@@ -10,6 +10,7 @@
 import { rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
+import * as esbuild from 'esbuild'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { build as buildPage } from 'vite'
 import { buildPublished, packages, scratchIn } from './pageBuild.js'
@@ -252,6 +253,24 @@ const ceilings: Record<string, number> = {
   // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
   // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
   './relation': 17300,
+  // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
+  './node': 8300,
+  './verdict': 3800,
+  './path': 13100,
+  './expr': 42700,
+  './transition': 46800,
+  './bool': 6600,
+  './eq': 13500,
+  './null': 6500,
+  './opt': 6700,
+  './ord': 13100,
+  './num': 8300,
+  './time': 7500,
+  './str': 8000,
+  './arr': 33800,
+  './for': 15200,
+  './rec': 29700,
+  './sets': 16000,
 }
 
 test('every entry in the package manifest has a ceiling, and no ceiling names a missing entry', () => {
@@ -333,4 +352,176 @@ test('operation diagnostics ship numeric checks without the Schema check compile
   // Manual mutation: a readCheck call in operationSchema makes the published build retain the compiler.
   expect(modules.filter(({ id }) => id.endsWith('/dist/schemaChecks.js'))).toEqual([])
   expect(modules.some(({ id }) => id.endsWith('/dist/schemaNumericChecks.js'))).toBe(true)
+}, 120_000)
+
+/**
+ * What an application that reads one thing of MetaKit takes with it, in both bundlers it is
+ * built with: Rolldown (through Vite, as the pages are) and esbuild (as a Cloudflare Worker is,
+ * `scripts/bundle-report.mjs`). Each use is a few lines importing the published entries, built
+ * against this file's `dist`. It lists the MetaKit modules the build keeps, the same in both
+ * bundlers, and a ceiling of minified bytes for each (the reading plus about 2%; CI's build reads
+ * 130 to 250 bytes above a local one). The bytes differ because esbuild cuts less out of Effect's
+ * own modules. A use is added with an entry here.
+ *
+ * Broken in turn: `pnpm mutate scripts/test/metakitBudgets.mutations.ts`.
+ */
+const bundlers = ['rolldown', 'esbuild'] as const
+type Bundler = (typeof bundlers)[number]
+
+type Use = {
+  readonly source: string
+  readonly modules: ReadonlyArray<string>
+  readonly ceilings: Readonly<Record<Bundler, number>>
+}
+
+const uses: Record<string, Use> = {
+  path: {
+    source: `import * as Path from '@doeixd/metakit/path'
+console.log(Path.of().segments)`,
+    modules: ['absenceShape', 'nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'plain'],
+    ceilings: { rolldown: 33_100, esbuild: 88_100 },
+  },
+  literal: {
+    source: `import * as Expr from '@doeixd/metakit/expr'
+console.log(Expr.lit(1))`,
+    modules: ['expr', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
+    ceilings: { rolldown: 16_110, esbuild: 25_650 },
+  },
+}
+
+// The defect the subpath avoids: esbuild keeps the whole namespace that a barrel re-exports by name.
+const rootLiteral = `import { Expr } from 'pkg'
+console.log(Expr.lit(1))`
+
+type Reading = { readonly bytes: number; readonly modules: ReadonlyArray<string> }
+
+/** The module a kept file is of the built package, by its path under `dist`; none for Effect's. */
+const metakitModule = (id: string): ReadonlyArray<string> => {
+  const found = /\.tsbuild\/[^/]+\/dist\/(.+)\.js$/.exec(id.replaceAll('\\', '/'))?.[1]
+  return found === undefined ? [] : [found]
+}
+
+const modulesOf = (ids: Iterable<string>): ReadonlyArray<string> =>
+  [...new Set([...ids].flatMap(metakitModule))].sort()
+
+// An application build, not `measure`'s library one: a library build of an ES module leaves its whitespace in.
+const inRolldown = async (source: string): Promise<Reading> => {
+  writeFileSync(join(root, 'use.mjs'), source)
+  const output = await buildPage({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    mode: 'production',
+    resolve: { alias: { pkg: index, ...subpathAliases() } },
+    build: {
+      write: false,
+      minify: true,
+      target: 'es2022',
+      rolldownOptions: { input: join(root, 'use.mjs'), output: { entryFileNames: 'out.js' } },
+    },
+  })
+  const chunks = [output]
+    .flat()
+    .flatMap(built => ('output' in built ? built.output : []))
+    .flatMap(chunk => (chunk.type === 'chunk' ? [chunk] : []))
+  return {
+    bytes: chunks.reduce((total, chunk) => total + Buffer.byteLength(chunk.code), 0),
+    modules: modulesOf(
+      chunks.flatMap(chunk =>
+        Object.entries(chunk.modules).flatMap(([id, rendered]) =>
+          rendered.renderedLength > 0 ? [id] : [],
+        ),
+      ),
+    ),
+  }
+}
+
+const inEsbuild = async (source: string): Promise<Reading> => {
+  writeFileSync(join(root, 'use.mjs'), source)
+  const result = await esbuild.build({
+    entryPoints: [join(root, 'use.mjs')],
+    alias: { pkg: index, ...subpathAliases() },
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    platform: 'browser',
+    conditions: ['workerd', 'worker', 'browser'],
+    external: ['cloudflare:workers', 'node:*'],
+    metafile: true,
+    write: false,
+    logLevel: 'silent',
+  })
+  const [output] = Object.values(result.metafile.outputs)
+  return {
+    bytes: result.outputFiles.reduce((total, file) => total + file.contents.byteLength, 0),
+    modules: modulesOf(
+      Object.entries(output?.inputs ?? {}).flatMap(([id, input]) =>
+        input.bytesInOutput > 0 ? [id] : [],
+      ),
+    ),
+  }
+}
+
+const read = { rolldown: inRolldown, esbuild: inEsbuild } as const satisfies Record<
+  Bundler,
+  (source: string) => Promise<Reading>
+>
+
+/** An import of `@doeixd/metakit/<entry>` resolves to the build, as an installed application gets it. */
+const subpathAliases = (): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(manifest.exports)
+      .filter(([subpath]) => subpath !== '.')
+      .map(([subpath, { import: file }]) => [
+        `@doeixd/metakit/${subpath.slice(2)}`,
+        join(dirname(index), file.replace('./dist/', '')),
+      ]),
+  )
+
+const readings = new Map<string, Promise<Reading>>()
+const reading = (name: string, bundler: Bundler): Promise<Reading> => {
+  const key = `${name}/${bundler}`
+  const known = readings.get(key)
+  if (known !== undefined) return known
+  const made = read[bundler](uses[name]!.source)
+  readings.set(key, made)
+  return made
+}
+
+test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, keeps its MetaKit modules within its ceiling',
+  async ({ name, bundler }) => {
+    const use = uses[name]!
+    const kept = await reading(name, bundler)
+    const unexpected = kept.modules.filter(module => !use.modules.includes(module))
+    const missing = use.modules.filter(module => !kept.modules.includes(module))
+    expect(unexpected, `${name} in ${bundler} now keeps: ${unexpected.join(', ')}`).toEqual([])
+    expect(missing, `${name} in ${bundler} no longer keeps: ${missing.join(', ')}`).toEqual([])
+    expect(kept.bytes, `${name} in ${bundler} reads ${kept.bytes} bytes`).toBeLessThanOrEqual(
+      use.ceilings[bundler],
+    )
+  },
+  120_000,
+)
+
+// Both keep the same MetaKit and Effect modules; Rolldown then cuts more statements out of
+// Effect's. The done-when of W12 item 41 asks for 5%; the reading is 59%, so this holds the
+// ratio where it is, and the item's claim stays open.
+test('the literal costs a Worker no more than 1.65 times what it costs a page', async () => {
+  const [page, worker] = await Promise.all([
+    reading('literal', 'rolldown'),
+    reading('literal', 'esbuild'),
+  ])
+  expect(worker.bytes / page.bytes).toBeLessThan(1.65)
+}, 120_000)
+
+test('the same literal read from the root entry is more than ten times larger in esbuild', async () => {
+  const [fromRoot, fromSubpath] = [
+    await inEsbuild(rootLiteral),
+    await reading('literal', 'esbuild'),
+  ]
+  expect(
+    fromRoot.bytes,
+    `root ${fromRoot.bytes} bytes, subpath ${fromSubpath.bytes}`,
+  ).toBeGreaterThan(fromSubpath.bytes * 10)
 }, 120_000)

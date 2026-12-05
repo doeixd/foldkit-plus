@@ -16,6 +16,10 @@ const lawChecks = /^(?:operationChecks\w*\.ts|temporal\w*\.ts|effect\/Arbitrary)
 const storeCheck = /^storeCheck\.ts$/
 const checker = /^abstract(?:\/.*|)\.ts$/
 const inMemory = [sql, drizzle, solver, storeCheck]
+const readers = /^ops\/(?:judge|laws\w*|residualize|partial|reads)\.ts$/
+const beyondBase = [/^ops\//, /^(?:expr\w*|transition\w*)\.ts$/]
+const beyondNode = [/^path\w*\.ts$/, /^absence\w*\.ts$/]
+const beyondTerms = [lawChecks, checker, /^(?:interpreter|tooling|artifact(?!Limits))\w*\.ts$/]
 
 const entries = [
   { entry: '.', excludes: [...inMemory, checker, /^ops\/lawEquations\.ts$/] },
@@ -58,6 +62,19 @@ const entries = [
   { entry: './conformance', excludes: [drizzle, storeCheck] },
   { entry: './build', excludes: [...inMemory, checker] },
   { entry: './relation', excludes: inMemory },
+  // The namespaces of the root entry, each by itself. A term's constructors keep no reader, and
+  // the base (`node`, `verdict`, `path`) keeps no operator at all.
+  { entry: './node', excludes: [...inMemory, ...beyondBase, ...beyondNode] },
+  { entry: './verdict', excludes: [/^(?!(?:verdict\.ts|effect)$)/] },
+  { entry: './path', excludes: [...inMemory, ...beyondBase] },
+  { entry: './expr', excludes: [...inMemory, ...beyondTerms, /^transition\w*\.ts$/] },
+  { entry: './transition', excludes: [...inMemory, ...beyondTerms] },
+  ...['bool', 'eq', 'null', 'opt', 'ord', 'num', 'time', 'str', 'arr', 'for', 'rec', 'sets'].map(
+    name => ({
+      entry: `./${name}`,
+      excludes: [...inMemory, ...beyondTerms, readers, /^(?:expr\w*|transition\w*)\.ts$/],
+    }),
+  ),
 ]
 
 it('covers every MetaKit export', () => {

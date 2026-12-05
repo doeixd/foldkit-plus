@@ -1,0 +1,79 @@
+/**
+ * What one use of MetaKit takes into an application (the `uses` of `metakitBudgets.test.ts`),
+ * broken in turn: `pnpm mutate scripts/test/metakitBudgets.mutations.ts`.
+ *
+ * The package is built into a scratch folder the mutation plugin cannot name, so a fixture or the
+ * package's `tsdown.config.ts` is what is edited.
+ */
+const tests = ['scripts/test/metakitBudgets.test.ts']
+
+export default [
+  {
+    name: 'the path fixture also builds an expression',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "source: `import * as Path from '@doeixd/metakit/path'",
+        replace:
+          "source: `import * as Expr from '@doeixd/metakit/expr'\nimport * as Path from '@doeixd/metakit/path'\nconsole.log(Expr.lit(1))",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a fixture takes in Effect code no MetaKit module holds',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "source: `import * as Expr from '@doeixd/metakit/expr'",
+        replace:
+          "source: `import { Schema } from 'effect'\nimport * as Expr from '@doeixd/metakit/expr'\nconsole.log(Schema.Struct({ a: Schema.String }))",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the root read is taken by subpath',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "const rootLiteral = `import { Expr } from 'pkg'",
+        replace: "const rootLiteral = `import * as Expr from '@doeixd/metakit/expr'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the path ceiling in Rolldown is lowered below its reading',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'ceilings: { rolldown: 33_100,',
+        replace: 'ceilings: { rolldown: 30_000,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the path use lists a module it does not keep',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "modules: ['absenceShape', 'nodeKey',",
+        replace: "modules: ['absenceShape', 'ops/judge', 'nodeKey',",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the package is built linked into its entries',
+    edits: [
+      {
+        file: '../../packages/metakit/tsdown.config.ts',
+        find: "  entry: ['src/**/*.ts'],\n  unbundle: true,",
+        replace: "  entry: ['src/index.ts'],\n  unbundle: false,",
+      },
+    ],
+    tests,
+  },
+]
