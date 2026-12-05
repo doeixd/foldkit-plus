@@ -2,11 +2,12 @@
  * What the prover knows of a keyed list's key, held against the step. The state
  * holds a list declared with `Arr.keyed` as a `Keyed`, so every state a step
  * leaves holds each key once and a write that would give two rows one key is
- * refused (`duplicate-key`). The prover reads the key as a check it does not
- * model (`schemaChecks.ts`) and assumes nothing of it; it decides a write only
- * where the Schema's own form decides it (a literal list, a copy of a keyed list)
- * and leaves any other `Unknown`. Each case runs the step on drawn states and
- * inputs and asks of the prover's verdict:
+ * refused (`duplicate-key`). The prover does not read the key as a check of the
+ * state (`schemaChecks.ts`): the step holds it, and the prover answers only where
+ * the Schema's own form decides a write (a literal list, a copy of a keyed list,
+ * an append of a row of the list's own Schema) and leaves any other `Unknown`.
+ * A list with a greatest length is in `arr-keyed-bound.test.ts`. Each case runs
+ * the step on drawn states and inputs and asks of the prover's verdict:
  *
  * - `True` where no drawn step leaves a state the Schema refuses, and where
  *   every state a step leaves holds each key once;
@@ -160,7 +161,7 @@ describe('the prover and the key of a keyed list', () => {
           apply: ({ state, input }) => [Transition.append(state.items, input)],
         }),
         Item,
-        'Unknown',
+        'True',
         'duplicate-key',
       ),
     ),

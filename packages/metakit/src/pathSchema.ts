@@ -121,17 +121,42 @@ export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
 /** Whether `id` is the representation identity of `Arr.keyed`'s uniqueness check. */
 export const isKeyedCheckId = (id: unknown): boolean => id === KEYED_ANNOTATION_KEY
 
-/** The key field and the list AST of a declaration made by `Arr.keyed`; none for any other AST. */
+const withDeclaredChecks = new WeakMap<SchemaAST.AST, SchemaAST.Arrays>() // state: one list AST per declaration, which readers compare by identity
+
+/**
+ * The list of a declaration made by `Arr.keyed` with the checks the declaration
+ * itself carries (`Arr.keyed(Row, key).check(Schema.isMaxLength(8))`) appended, so a
+ * reader of the list reads its length bound as it reads an array's.
+ */
+const listWithChecks = (declaration: SchemaAST.Declaration, list: SchemaAST.Arrays) => {
+  const own = declaration.checks
+  if (own === undefined) return list
+  const known = withDeclaredChecks.get(declaration)
+  if (known !== undefined) return known
+  // cast: a copy of the list node with more checks. Built from the node's own prototype, not
+  // `new SchemaAST.Arrays`, which every page that reads a path would carry (4.5 kB).
+  const made: SchemaAST.Arrays = Object.assign(Object.create(Object.getPrototypeOf(list)), list, {
+    checks: [...(list.checks ?? []), ...own],
+  })
+  withDeclaredChecks.set(declaration, made)
+  return made
+}
+
+/**
+ * The key field and the list AST of a declaration made by `Arr.keyed`, with the
+ * checks of the declaration itself on the list; none for any other AST.
+ */
 export const keyedListOf = (
   ast: SchemaAST.AST,
 ): Option.Option<{ readonly field: string; readonly list: SchemaAST.Arrays }> => {
-  const keyed: unknown = SchemaAST.isDeclaration(ast)
-    ? ast.annotations?.[KEYED_ANNOTATION_KEY]
-    : undefined
-  return typeof keyed === 'object' && keyed !== null && 'list' in keyed && 'field' in keyed
-    ? // cast: `Arr.keyed` stores its key field and the AST of its list under this key
-      Option.some(keyed as { readonly field: string; readonly list: SchemaAST.Arrays })
-    : Option.none()
+  if (!SchemaAST.isDeclaration(ast)) return Option.none()
+  const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
+  if (typeof keyed !== 'object' || keyed === null || !('list' in keyed && 'field' in keyed)) {
+    return Option.none()
+  }
+  // cast: `Arr.keyed` stores its key field and the AST of its list under this key
+  const { field, list } = keyed as { readonly field: string; readonly list: SchemaAST.Arrays }
+  return Option.some({ field, list: listWithChecks(ast, list) })
 }
 
 /**

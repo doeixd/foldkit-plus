@@ -11,9 +11,11 @@ import {
 } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp, isOp } from '../ops/eq.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
+import { lteOp } from '../ops/ord.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import * as Transition from '../transition.js'
@@ -21,7 +23,7 @@ import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { saysEveryCheck, unionFits, writtenFits } from './fits.js'
 import { Unsupported } from './lower.js'
-import { shapeOf, type PathInfo, type Shape } from './shape.js'
+import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
 import { beforeSolver, refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, holdsOf, type Replay } from './witness.js'
 
@@ -295,6 +297,43 @@ const solveTransition = <State, Input, Emit, Supplied>(
       ]
     })
 
+  // An append of a row whose key a held row has is refused by the step (`duplicate-key`), which is
+  // no counterexample: the row's key is none a held row's is.
+  const keysDistinct = (): ReadonlyArray<Node.Node> =>
+    writes.flatMap(({ target, value }) => {
+      const list = shape.paths.get(Path.format(['state', ...target]))
+      const keyed = list?.held === undefined ? Option.none() : Path.keyedListOf(list.held)
+      if (
+        list === undefined ||
+        list.positions === undefined ||
+        Option.isNone(keyed) ||
+        !Node.$is('Call')(value) ||
+        value.op.id !== 'arr.append' ||
+        value.args.length !== 2 ||
+        !Node.$is('Path')(value.args[1]!)
+      ) {
+        return []
+      }
+      const row = value.args[1]
+      const field = keyed.value.field
+      const readKey = (segments: ReadonlyArray<string>) =>
+        Node.Path({ segments: [...segments, field], ast: Option.none() })
+      return Array.from({ length: list.positions.max }, (_, index) =>
+        call(
+          orOp,
+          call(
+            lteOp,
+            call(countOp, Node.Path({ segments: list.segments, ast: Option.none() })),
+            lit(index),
+          ),
+          call(
+            notOp,
+            call(isOp, readKey(positionSegments(list.segments, index)), readKey(row.segments)),
+          ),
+        ),
+      )
+    })
+
   const substituteNext = (node: Node.Node): Node.Node =>
     Node.substitutePaths(node, segments => {
       if (segments[0] !== 'next') return Option.none()
@@ -342,7 +381,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
   return Effect.map(
     refute(
       slices,
-      [tr.when.node, ...parentsPresent, ...variants],
+      [tr.when.node, ...parentsPresent, ...variants, ...keysDistinct()],
       goals,
       options,
       env => {

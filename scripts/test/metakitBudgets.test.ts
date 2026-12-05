@@ -346,7 +346,7 @@ const ceilings: Record<string, number> = {
   './bool': 6600,
   // Effect 4.2: 13,650.
   './eq': 14100,
-  // null and opt: 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
+  // null and opt (one entry, `opt`, since 2026-12-05, its operators in `ops/optOps`): 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
   // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
   // judge used to look up, and the judge no longer carries it for every operator.
   './opt': 7100,
@@ -1136,7 +1136,9 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     esbuildLacks: ['ops/calendarRange'],
     // 101,159 / 362,924 on 2026-12-04, lowered to it plus 2%: a rewrite policy carries its claim
     // readers, so a judge given none keeps neither `ops/lawsForeign` nor `ops/lawsSchema` (W12 item 41 c).
-    ceilings: { rolldown: 103_190, esbuild: 370_190 },
+    // 103,366 on 2026-12-05 in rolldown, plus 0.5%: a keyed list's declaration checks reach every
+    // reader through `keyedListOf`, and `absenceOf` gives its `present` members (W12 items 27 and 30).
+    ceilings: { rolldown: 103_890, esbuild: 370_190 },
   },
   operation: {
     source: `import { Schema } from 'effect'

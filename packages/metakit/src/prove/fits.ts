@@ -85,13 +85,28 @@ const admitsEveryValue = (ast: SchemaAST.AST): boolean => {
 }
 
 /**
+ * Whether every check on a list is a length bound, which the state's rules say, or
+ * the uniqueness of a keyed list's key, which a step keeps by refusing a write that
+ * repeats one (`duplicate-key`).
+ */
+const onlyLengthChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined): boolean =>
+  (checks ?? []).every(check => {
+    if (check._tag === 'FilterGroup') return onlyLengthChecks(check.checks)
+    if (Path.isKeyedCheckId(check.annotations?.['representation']?.['id'])) return true
+    const text = readTextCheck(check)
+    return Option.isSome(text) && TextCheck.$is('Length')(text.value)
+  })
+
+/**
  * What a list Schema with a check at some depth (`admitsEveryValue` false)
  * asks of a written value, as goals: the solver models a list by its count
  * and members, never by what its elements' Schema checks. A literal is asked
  * of the Schema; a copy of a field of the same Schema fits; an element put
  * in by `append` or `include` is asked what that element's own field would
- * be, and taken out by `exclude` asks nothing, each over a list that fits and
- * with no check on the list itself. Any other write leaves the proof undecided.
+ * be, and taken out by `exclude` asks nothing, each over a list that fits. A length
+ * bound or a keyed list's key on the list itself is no goal here: the state's rules
+ * say the first and the step keeps the second. Any other check on the list, or other
+ * write, leaves the proof undecided.
  */
 const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> => {
   const undecided = () =>
@@ -113,7 +128,7 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
         (!added && op.id !== 'arr.exclude') ||
         base === undefined ||
         element === undefined ||
-        (list.checks ?? []).length > 0 ||
+        !onlyLengthChecks(list.checks) ||
         list.elements.length > 0 ||
         list.rest.length !== 1
       ) {
@@ -122,6 +137,10 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
       const kept = listFits(ast, base, shape)
       if (!added) return kept
       const elementAst = list.rest[0]!
+      // A copy of a field of the element's own Schema fits it, as a copy of the list does.
+      if (Node.$is('Path')(element) && shape.paths.get(readName(element))?.ast === elementAst) {
+        return kept
+      }
       const elementInfo = shapeOf([[[], Schema.make(elementAst)]]).paths.get(Path.format([]))!
       // As for a union's member: a scalar's goals say its bounds, not that it is an integer or finite.
       const said =

@@ -284,6 +284,11 @@ export class Keyed<out Row, out K extends string = string>
     return this.tree.size
   }
 
+  /** The row count under the name Effect's length checks read, so `Schema.isMaxLength` bounds a keyed list. */
+  get length(): number {
+    return this.tree.size
+  }
+
   toArray(): ReadonlyArray<Row> {
     if (this.#rows === undefined) {
       const out: Array<unknown> = []

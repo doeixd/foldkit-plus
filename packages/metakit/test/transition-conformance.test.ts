@@ -208,7 +208,7 @@ const dayUnsupported =
   "a write into a list whose checks or elements' checks no goal says (a computed list, a length bound), or a `Time` step the checker's intervals cannot bound"
 const dayCheckerDeclines: Ceilings = { unsupported: [84, dayUnsupported], refused: [3, refused] }
 const dayProverDeclines: Ceilings = {
-  unsupported: [19, dayUnsupported],
+  unsupported: [18, dayUnsupported],
   unreplayed: [1, noReplay],
 }
 const dayProverBehindChecker: Ceilings = {}

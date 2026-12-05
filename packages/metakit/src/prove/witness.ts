@@ -170,6 +170,13 @@ export const readModel = (
     // A field the solver does not model holds a value its Schema admits, which the replay ran on.
     if (info.sort !== 'struct' || info.isOption) named.push([name, info])
   }
+  // A keyed list's rows were written by position, as an array; the state holds them as a `Keyed`.
+  for (const [, info] of [...byDepth].reverse()) {
+    const rows = read(info.segments)
+    if (info.held !== undefined && info.positions !== undefined && Array.isArray(rows)) {
+      Option.map(heldAs(info, Option.some(rows)), keyed => write(info.segments, keyed))
+    }
+  }
   // The deepest first, so a record inside an Option is whole before it is wrapped.
   for (const segments of [...wrapped].reverse()) write(segments, Option.some(read(segments)))
   const inside = (segments: ReadonlyArray<string>): boolean =>

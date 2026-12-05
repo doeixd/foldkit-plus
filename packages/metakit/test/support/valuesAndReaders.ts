@@ -233,9 +233,9 @@ export const roles = {
   'ops/lawsSchema.ts': 'reader',
   'ops/mulScaled.ts': 'value',
   'ops/nonFinite.ts': 'value',
-  'ops/optOps.ts': 'value',
   'ops/num.ts': 'value',
   'ops/opt.ts': 'value',
+  'ops/optOps.ts': 'value',
   'ops/ord.ts': 'value',
   'ops/partial.ts': 'reader',
   // A fold's own reading, as an operator's implementation is its own: the

@@ -1,6 +1,8 @@
 import { Option } from 'effect'
 import { abstractOps, noCandidate } from '../abstract/readers.js'
 import * as Node from '../node.js'
+import { countOp } from '../ops/arrOps.js'
+import { addOp } from '../ops/num.js'
 import { lowerRows } from './lowerRows.js'
 import type { LowerCtx } from './lowerTerms.js'
 import {
@@ -54,6 +56,25 @@ export const nodeLowering = (
       Call: ({ op, args }) => {
         if (Node.isForeign(op)) {
           throw new Unsupported(`the foreign operation ${op.id}@${op.version}`)
+        }
+        // The solver reads no list a write makes, but the count of an appended list is the count of
+        // the list and one: null where the list is null, refused where the element is.
+        const appended = args[0]
+        if (
+          op.id === 'arr.count' &&
+          appended !== undefined &&
+          Node.$is('Call')(appended) &&
+          appended.op.id === 'arr.append' &&
+          appended.args.length === 2
+        ) {
+          const [base, element] = appended.args
+          const grown = lower(
+            Node.Call({
+              op: addOp,
+              args: [Node.Call({ op: countOp, args: [base!] }), Node.Lit({ value: 1 })],
+            }),
+          )
+          return { ...grown, refused: z3.Or(grown.refused, lower(element!).refused) }
         }
         const operands = args.map(lower)
         const term = ops[op.id](operands, args)

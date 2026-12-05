@@ -1,5 +1,6 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import * as Path from '../path.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { readName, Unsupported, type Term, type ZArith, type ZBool } from './lowerTypes.js'
 import { MAX_POSITIONS, positionSegments, type PathInfo } from './shape.js'
@@ -7,6 +8,34 @@ import { MAX_POSITIONS, positionSegments, type PathInfo } from './shape.js'
 /** A list's count as the solver holds it, the one `arr.count` reads (`measure`). */
 export const countOf = (ctx: LowerCtx, info: PathInfo): ZArith =>
   ctx.measure('arrCount', Node.Path({ segments: info.segments, ast: Option.none() }))
+
+/**
+ * No two held rows of a keyed list whose Schema bounds its length hold one key
+ * (two nulls are one key): the declaration's uniqueness check, which every state
+ * the step leaves meets, so a refuting assignment of the solver is a state.
+ */
+const distinctKeys = (ctx: LowerCtx, info: PathInfo, count: ZArith): void => {
+  const { z3, solver, shape, vars, anyOf } = ctx
+  const { held, positions } = info
+  if (held === undefined || positions === undefined) return
+  const keyed = Path.keyedListOf(held)
+  if (Option.isNone(keyed)) return
+  const keys = Array.from({ length: positions.max }, (_, index) => {
+    const name = Path.format([...positionSegments(info.segments, index), keyed.value.field])
+    return [vars.get(name), shape.paths.get(name)] as const
+  })
+  for (let later = 1; later < keys.length; later++) {
+    for (let earlier = 0; earlier < later; earlier++) {
+      const [a, aInfo] = keys[earlier]!
+      const [b, bInfo] = keys[later]!
+      if (a === undefined || b === undefined || aInfo === undefined || bInfo === undefined) return
+      const aNull = anyOf(aInfo.flags)
+      const bNull = anyOf(bInfo.flags)
+      const same = z3.And(aNull.eq(bNull), z3.Or(aNull, a.eq(b)))
+      solver.add(z3.Or(count.le(later), z3.Not(same)))
+    }
+  }
+}
 
 /**
  * The count of each list whose Schema bounds its length (`BoundedList`) lies
@@ -23,6 +52,7 @@ export const boundCounts = (ctx: LowerCtx): void => {
     )
     const all = pos.length === 0 ? within : z3.And(within, ...pos)
     solver.add(info.flags.length === 0 ? all : z3.Or(anyOf(info.flags), all))
+    distinctKeys(ctx, info, count)
   }
 }
 

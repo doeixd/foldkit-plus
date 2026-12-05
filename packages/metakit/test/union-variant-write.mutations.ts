@@ -91,8 +91,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '[tr.when.node, ...parentsPresent, ...variants]',
-        replace: '[tr.when.node, ...parentsPresent]',
+        find: '[tr.when.node, ...parentsPresent, ...variants, ...keysDistinct()]',
+        replace: '[tr.when.node, ...parentsPresent, ...keysDistinct()]',
       },
     ],
     tests: [test, sweep],
