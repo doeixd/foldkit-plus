@@ -251,6 +251,7 @@ version changed; `pnpm` skips versions already in the registry.
 - `foldkit-remote`: `Data.get`, `Data.query`, live reads and `Data.confirmed` declare their store's field as `dependencies`, so `Projection.derive` and `SlotView.region` skip them while that field is unchanged. A domain on a raw optic still declares none. A read entry for a bare Surface or `Remote.observe` reuses its plan without building the Surface's projection while the store is unchanged.
 
 ### Fixed
+- `@doeixd/metakit`: `Transition.lift` and `Machine.lift` refuse a path that runs through an `Option` (`Path.from(schema).held.child` where `held` is an `Option`) where they are called. A path from a Schema records that it descends through one, and `Path.compose` carries the record; the lift was refused only when a write ran.
 - `@doeixd/metakit/interpreter`: `Interpreter.prepare` refuses a `Match` subject whose record contains a NUL character. It now returns the same `unportable` refusal as `Expr.evalResult` (#742).
 - `@doeixd/metakit/artifact`: `encodeExpr`, `decodeExpr`, the hashes and bundles take `arr.append` in its record form (`Transition.append(list, { id, title })`), which they refused for its argument count; the field list sets it.
 - `@doeixd/metakit`, `@doeixd/metakit/build`: a literal `undefined` throws where it is built (`Expr.lit`, `toNode`, `call`), as one inside an array or object already did. It was accepted at the top, and evaluation read `null.coalesce(undefined, x)` as `x` where `Expr.residualize` gave `null` (#722). The artifact decoder already refused it.
