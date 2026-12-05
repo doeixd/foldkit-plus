@@ -329,6 +329,22 @@ const Mark = Transition.make({
   input: Schema.Struct({ at: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 2 })) }),
   apply: ({ state, input }) => [Transition.setAt(state.cells, input.at, 1)],
 })
+const Child = Machine.make({
+  state: Todo,
+  transitions: {
+    Rename: Transition.make({
+      state: Todo,
+      input: Schema.Struct({ title: Schema.String }),
+      when: ({ state }) => Bool.not(state.done),
+      apply: ({ input, state }) => [Transition.set(state.title, input.title)],
+    }),
+  },
+})
+const Todos = Schema.Struct({ todos: Arr.keyed(Todo, each => each.id) })
+const Renamed = Machine.each(Path.from(Todos).todos, Child).transitions.Rename
+const todoKeys = (state: typeof Todos.Type) =>
+  Array.from(state.todos, todo => ({ id: todo.id, title: 'x' }))
+
 const Doc = Schema.Struct({
   phase: Schema.Union([
     Schema.TaggedStruct('Closed', {}),
@@ -383,6 +399,11 @@ describe('a footprint agrees with the steps it describes', () => {
       () => agreesOver(Toggle, Board, ById, state => state.todos.map(todo => ({ id: todo.id }))),
     ],
     ['Mark', () => agreesOver(Mark, Board, Mark.inputSchema.pipe(Option.getOrThrow))],
+    [
+      'Machine.each',
+      () =>
+        agreesOver(Renamed, Todos, Renamed.inputSchema.pipe(Option.getOrThrow), todoKeys, keyable),
+    ],
   ] as const)('%s', (_, check) => add(check()))
 
   it('a key no row may hold reads every row, and no answer depends on what they hold', () => {

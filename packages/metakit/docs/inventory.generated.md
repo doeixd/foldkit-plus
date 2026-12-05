@@ -563,30 +563,46 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `Access` | const, type |
 | `DependencyGraph` | interface |
+| `Dynamic` | const, type |
 | `EdgeKnowledge` | type |
+| `Footprint` | interface |
 | `GraphAnalysis` | interface |
 | `OverlapReason` | type |
 | `PathAddress` | type |
 | `PathEdge` | interface |
+| `Place` | type |
 | `PrunedBindings` | interface |
 | `ReaderKind` | type |
 | `ReaderNode` | interface |
+| `Reads` | interface |
 | `RowToModelLink` | interface |
+| `Segment` | type |
 | `WriterKind` | type |
 | `WriterNode` | interface |
+| `Writes` | interface |
+| `access` | const |
 | `addressesOverlap` | const |
 | `affectedTags` | const |
 | `analyze` | const |
 | `build` | const |
+| `disjoint` | const |
+| `exact` | const |
+| `footprints` | const |
 | `formatAddress` | const |
 | `knownEdge` | const |
 | `minimizePaths` | const |
 | `modelPath` | const |
+| `ofState` | const |
 | `pathsOverlap` | const |
 | `pruneStatic` | const |
+| `readPaths` | const |
+| `readsOf` | const |
 | `rowPath` | const |
+| `segmentsOf` | const |
 | `unknownEdge` | const |
+| `writePaths` | const |
 | `writesOverlapReads` | const |
 
 ## `@doeixd/metakit/graph/match`
