@@ -1,10 +1,10 @@
 /**
- * What Remote's protocols owe, declared in the shared registry
- * (`metakit/temporal`) and discharged by seeded walks over the real reducer
+ * What Remote's protocols owe, as evidence
+ * (`@doeixd/metakit/temporal`), discharged by seeded walks over the real reducer
  * (`protocols.walks.ts`). The repository's obligations test imports this file
  * and fails while any is open; `protocols.test.ts` holds each walk to `Held`.
  */
-import * as Temporal from 'metakit/temporal'
+import * as Temporal from '@doeixd/metakit/temporal'
 import { latestWins, lateAnswers, optimisticRollback, staleResponses } from './protocols.walks.js'
 
 const scope = { owner: 'foldkit-remote' }
@@ -36,17 +36,18 @@ const owed = {
   }),
 }
 
-Temporal.registry.declare(scope, Object.values(owed))
-
-export const results: ReadonlyArray<readonly [string, Temporal.WalkResult]> = [
+const walks = [
   [owed.latestWins.name, latestWins()],
   [owed.rollback.name, optimisticRollback()],
   [owed.stale.name, staleResponses()],
   [owed.late.name, lateAnswers()],
-]
+] as const
 
-for (const [obligation, result] of results) {
-  Temporal.registry.record(scope, { obligation, result })
-}
+export const results: ReadonlyArray<readonly [string, Temporal.WalkResult]> = walks
 
-export const report = Temporal.registry.report()
+export const evidence = Temporal.evidence(scope, {
+  owed: Object.values(owed),
+  discharges: walks.map(([obligation, result]) => ({ obligation, result })),
+})
+
+export const report = Temporal.report(evidence)

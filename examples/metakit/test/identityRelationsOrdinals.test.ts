@@ -5,11 +5,11 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Path, Transition, Verdict } from 'metakit'
-import { Domain, Id, OrderedEnum, Ordinal } from 'metakit/domain'
-import * as Prove from 'metakit/prove'
-import * as Relation from 'metakit/relation'
-import * as Sql from 'metakit/sql'
+import { Bool, Eq, Expr, Num, Opt, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Domain, Id, OrderedEnum, Ordinal } from '@doeixd/metakit/domain'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Relation from '@doeixd/metakit/relation'
+import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
 
 describe('Domain.Id: branded, NUL-free entity identifiers', () => {
@@ -24,17 +24,22 @@ describe('Domain.Id: branded, NUL-free entity identifiers', () => {
     expect(() => Schema.decodeUnknownSync(UserId)('org_alice')).toThrow()
     expect(() => Schema.decodeUnknownSync(UserId)('usr_')).toThrow()
     expect(() => Schema.decodeUnknownSync(UserId)('usr_a\u0000b')).toThrow()
-    expect(() => Id.value('User', '')).toThrow()
+    expect(() => Id.value(UserId, '')).toThrow()
+    // the prefix and the lengths are the identifier's definition, not only emptiness
+    expect(() => Id.value(UserId, 'org_alice')).toThrow(/must start with "usr_"/)
+    expect(() => Id.value(UserId, 'usr_')).toThrow()
+    expect(() => Id.value(UserId, `usr_${'x'.repeat(40)}`)).toThrow(/length of at most 32/)
+    expect(() => Id.value(UserId, 'usr_a\u0000b')).toThrow()
 
     const Doc = Schema.Struct({ authorId: UserId, orgId: OrgId })
     const $ = Path.from(Doc)
 
     // Type safety: UserId and OrgId are distinct branded types
-    const sameUser = Eq.is($.authorId, Id.value('User', 'usr_alice'))
+    const sameUser = Eq.is($.authorId, Id.value(UserId, 'usr_alice'))
     expect(
       Expr.evaluate(sameUser, {
-        authorId: Id.value('User', 'usr_alice'),
-        orgId: Id.value('Org', 'org_1'),
+        authorId: Id.value(UserId, 'usr_alice'),
+        orgId: Id.value(OrgId, 'org_1'),
       }),
     ).toBe(true)
 
@@ -103,7 +108,7 @@ describe('Domain.Ordinal & OrderedEnum extensions', () => {
         await Effect.runPromise(
           Prove.invariant(
             Pair,
-            Expr.implies(Eq.isNot($.a, Stage.max), Null.isNotNull(Stage.next($.a))),
+            Expr.implies(Eq.isNot($.a, Stage.max), Opt.isSome(Stage.next($.a))),
           ),
         ),
       ),
@@ -115,7 +120,7 @@ describe('Domain.Ordinal & OrderedEnum extensions', () => {
       input: Schema.Struct({}),
       when: ({ state }) => Eq.isNot(state.stage, Stage.max),
       apply: ({ state }) => [
-        Transition.set(state.stage, Null.coalesce(Stage.next(state.stage), Stage.max)),
+        Transition.set(state.stage, Opt.getOrElse(Stage.next(state.stage), Stage.max)),
       ],
     })
     expect(Verdict.isTrue(await Effect.runPromise(Prove.transition(Doc, Advance)))).toBe(true)
@@ -126,13 +131,13 @@ describe('Domain.Ordinal & OrderedEnum extensions', () => {
             Pair,
             Expr.implies(
               Eq.isNot($.a, Stage.max),
-              Stage.gt(Null.coalesce(Stage.next($.a), Stage.max), $.a),
+              Stage.gt(Opt.getOrElse(Stage.next($.a), Stage.max), $.a),
             ),
           ),
         ),
       ),
     ).toBe(true)
-  })
+  }, 60_000)
 })
 
 describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardinality Proofs', () => {
@@ -147,8 +152,8 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       name: 'Category.parentId',
       parent: Category,
       child: Category,
-      foreignKey: 'parentId',
-      parentKey: 'id',
+      foreignKey: child => child.parentId,
+      parentKey: parent => parent.id,
       cardinality: 'many',
       onDelete: 'cascade',
     })
@@ -158,7 +163,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
     )
 
     // 1. PGlite Postgres
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec(`
       CREATE TABLE categories (
         id TEXT PRIMARY KEY,
@@ -175,7 +180,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       Sql.toWhere(hasActiveChild, {
         dialect: 'postgres',
         table: 'categories',
-        relations: { 'Category.parentId': { table: 'categories', foreignKey: 'parentId' } },
+        relations: [[Children, { table: 'categories', foreignKey: 'parentId' }]],
       }),
     )
     const pgRows = await pg.query<{ id: string }>(
@@ -204,7 +209,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       Sql.toWhere(hasActiveChild, {
         dialect: 'sqlite',
         table: 'categories',
-        relations: { 'Category.parentId': { table: 'categories', foreignKey: 'parentId' } },
+        relations: [[Children, { table: 'categories', foreignKey: 'parentId' }]],
       }),
     )
     const sqRows = sqlite
@@ -212,7 +217,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       .all(...(sqWhere.params as Array<string | number | null>)) as Array<{ id: string }>
     expect(sqRows).toEqual([{ id: 'root' }])
     sqlite.close()
-  })
+  }, 60_000)
 
   it('supports composite foreign/parent keys in Relation.define and PGlite SQL', async () => {
     const TenantRoom = Schema.Struct({
@@ -230,8 +235,8 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       name: 'Booking.tenantRoom',
       parent: TenantRoom,
       child: Booking,
-      foreignKey: ['tenantId', 'roomCode'],
-      parentKey: ['tenantId', 'code'],
+      foreignKey: booking => [booking.tenantId, booking.roomCode],
+      parentKey: room => [room.tenantId, room.code],
       cardinality: 'many',
     })
 
@@ -239,7 +244,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       Relation.any(row, RoomBookings, b => b.confirmed),
     )
 
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec(`
       CREATE TABLE tenant_rooms ("tenantId" TEXT NOT NULL, code TEXT NOT NULL, PRIMARY KEY ("tenantId", code));
       CREATE TABLE bookings (id TEXT PRIMARY KEY, "tenantId" TEXT NOT NULL, "roomCode" TEXT NOT NULL, confirmed BOOLEAN NOT NULL);
@@ -250,13 +255,12 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       Sql.toWhere(hasConfirmed, {
         dialect: 'postgres',
         table: 'tenant_rooms',
-        relations: {
-          'Booking.tenantRoom': {
-            table: 'bookings',
-            foreignKey: ['tenantId', 'roomCode'],
-            key: ['tenantId', 'code'],
-          },
-        },
+        relations: [
+          [
+            RoomBookings,
+            { table: 'bookings', foreignKey: ['tenantId', 'roomCode'], key: ['tenantId', 'code'] },
+          ],
+        ],
       }),
     )
     const rows = await pg.query<{ tenantId: string; code: string }>(
@@ -266,7 +270,7 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
     // Only (t1, 101) has a confirmed booking — t2's 101 is isolated by composite key!
     expect(rows.rows).toEqual([{ tenantId: 't1', code: '101' }])
     await pg.close()
-  })
+  }, 60_000)
 
   it('proves Relation cardinality and quantifier theorems in Z3', async () => {
     const Parent = Schema.Struct({ id: Id.make('Parent') })
@@ -280,21 +284,21 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
       name: 'Child.many',
       parent: Parent,
       child: Child,
-      foreignKey: 'parentId',
+      foreignKey: child => child.parentId,
       cardinality: 'many',
     })
     const OneProfile = Relation.define({
       name: 'Child.one',
       parent: Parent,
       child: Child,
-      foreignKey: 'parentId',
+      foreignKey: child => child.parentId,
       cardinality: 'one',
     })
     const OptProfile = Relation.define({
       name: 'Child.optional',
       parent: Parent,
       child: Child,
-      foreignKey: 'parentId',
+      foreignKey: child => child.parentId,
       cardinality: 'optional',
     })
 

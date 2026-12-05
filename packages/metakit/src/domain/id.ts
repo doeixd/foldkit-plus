@@ -1,5 +1,5 @@
 /**
- * `Id`: branded, non-empty, NUL-free entity identifiers (`metakit/domain`).
+ * `Id`: branded, non-empty, NUL-free entity identifiers (`@doeixd/metakit/domain`).
  *
  * `Id.make('User')` produces a `Schema` branded by `'User'` so TypeScript
  * rejects accidental cross-entity comparisons (`Eq.is(user.id, org.id)`), while
@@ -53,21 +53,26 @@ export const make = <const Entity extends string>(
         entity,
         ...(prefix === undefined ? {} : { prefix }),
       },
+      representation: {
+        id: 'metakit/id',
+        payload: {
+          entity,
+          minLength: minLen,
+          ...(maxLen === undefined ? {} : { maxLength: maxLen }),
+          ...(prefix === undefined ? {} : { prefix }),
+        },
+      },
       expected: `${entity} identifier`,
+      toJsonSchema: () => [{}, true],
     } as Schema.Annotations.Filter,
   )
   let base: Schema.String = Schema.String.check(Schema.isMinLength(minLen))
   if (maxLen !== undefined) base = base.check(Schema.isMaxLength(maxLen))
-  return base.check(filter) as unknown as Schema.Codec<IdValue<Entity>, string>
+  return base.check(filter) as Schema.Codec<IdValue<Entity>, string>
 }
 
-/** Construct a branded `IdValue<Entity>`, throwing if empty or holding a NUL character. */
-export const value = <const Entity extends string>(
-  entity: Entity,
+/** Construct a branded `IdValue<Entity>`, throwing the Schema's message if `raw` breaks its prefix, lengths or NUL rule. */
+export const value = <Entity extends string>(
+  id: Schema.Codec<IdValue<Entity>, string>,
   raw: string,
-): IdValue<Entity> => {
-  if (raw.length === 0 || raw.includes('\u0000')) {
-    throw new Error(`[metakit] Id.value(${entity}): id must be non-empty and NUL-free`)
-  }
-  return raw as IdValue<Entity>
-}
+): IdValue<Entity> => Schema.decodeUnknownSync(id)(raw)

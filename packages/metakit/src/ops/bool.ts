@@ -25,6 +25,12 @@ export const andOp: Node.Op<'bool.and'> = {
   returns: 'boolean',
   nulls: 'own',
   evaluate: kleene('bool.and', false),
+  properties: {
+    identity: { value: true, side: 'both' },
+    absorbing: { value: false, result: false, side: 'both', unlessRefused: true },
+    idempotent: true,
+  },
+  total: { over: 'boolean' },
 }
 
 export const orOp: Node.Op<'bool.or'> = {
@@ -32,6 +38,12 @@ export const orOp: Node.Op<'bool.or'> = {
   returns: 'boolean',
   nulls: 'own',
   evaluate: kleene('bool.or', true),
+  properties: {
+    identity: { value: false, side: 'both' },
+    absorbing: { value: true, result: true, side: 'both', unlessRefused: true },
+    idempotent: true,
+  },
+  total: { over: 'boolean' },
 }
 
 export const notOp: Node.Op<'bool.not'> = {
@@ -40,6 +52,8 @@ export const notOp: Node.Op<'bool.not'> = {
   nulls: 'strict',
   evaluate: ([value]) =>
     typeof value === 'boolean' ? !value : Node.illTyped('bool.not', 'a boolean', value),
+  properties: { involution: true },
+  total: { over: 'boolean' },
 }
 
 /** Conjunction of two boolean expressions. */

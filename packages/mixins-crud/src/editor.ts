@@ -11,7 +11,9 @@ import type { EditorStatus, RemoverStatus } from 'foldkit-crud'
 import { fillWords } from 'foldkit-form'
 import { Attr, Capability, Event, Slot, Slots, SlotView } from 'foldkit-mixins'
 import type { Html, HtmlBuilder } from 'foldkit/html'
-import { Empty, Failure, Loading } from './index.js'
+import * as Empty from './empty.js'
+import * as Failure from './failure.js'
+import * as Loading from './loading.js'
 
 /**
  * What an editor says itself. A save that did not land is the form's to say,
@@ -90,7 +92,7 @@ const states: {
   Moved: { line: 'said', words: 'moved', form: true },
 }
 
-const editor = <Message>() => ({
+export const editor = <Message>() => ({
   define: (options: { readonly name?: string } = {}) =>
     SlotView.forMessages<Message>().define(
       EditorSlots,
@@ -189,7 +191,7 @@ export interface ConfirmInput<Message> {
   readonly words?: ConfirmWords | undefined
 }
 
-const confirm = <Message>() => ({
+export const confirm = <Message>() => ({
   define: (options: { readonly name?: string } = {}) =>
     SlotView.forMessages<Message>().define(
       ConfirmSlots,
@@ -258,7 +260,7 @@ export interface ToolbarInput {
   readonly actions?: ReadonlyArray<Html> | undefined
 }
 
-const toolbar = <Message>() => ({
+export const toolbar = <Message>() => ({
   define: (options: { readonly name?: string } = {}) =>
     SlotView.forMessages<Message>().define(
       ToolbarSlots,
@@ -276,18 +278,3 @@ const toolbar = <Message>() => ({
       { name: options.name ?? 'Toolbar' },
     ),
 })
-
-export const EditorView = {
-  /** Names the Messages its buttons send: `EditorView.forMessages<Message>().define()`. */
-  forMessages: editor,
-}
-
-export const ConfirmView = {
-  /** Names the Messages its buttons send: `ConfirmView.forMessages<Message>().define()`. */
-  forMessages: confirm,
-}
-
-export const Toolbar = {
-  /** Names the Messages its controls send: `Toolbar.forMessages<Message>().define()`. */
-  forMessages: toolbar,
-}

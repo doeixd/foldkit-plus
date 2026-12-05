@@ -49,7 +49,27 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // +8,800 on 2026-11-26 (CI read 209,281): domains-plus adopted metakit/machine (`src/client/machine.ts`,
 // declaring 30 of its 39 own Messages as one Machine) alongside metakit's core evaluator and
 // foldkit-remote's IVM/Effect updates. Ceiling: CI's reading plus ~500, rounded up.
-const CEILING = 209_800
+// +212 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
+// +67 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+// +123 bytes over the last ceiling: MetaKit W3 step 4 and decision 3 (2026-11-28: readiness in its own module, Language.complete).
+// +363 bytes over the last ceiling: decision 30 (2026-11-28): each Rows node carries its reading, so a page that folds a list carries the judge half.
+// 211,096 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+// 211,200 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
+// 211,355 bytes in CI at 4436e66d4 (+55 over the last ceiling): the later fixes in modules the page runs (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Ceiling: CI's reading plus ~200, rounded up.
+// 212,186 bytes in CI at a4d12d0c7 (+586 over the last ceiling): 2026-12-01's MetaKit fixes in modules the page runs (697c7dff3, f2d138224: `variantWrite` and the variant checks in `transitionRun`; `path`). Ceiling: CI's reading plus ~400, rounded up.
+// 2026-12-04: 212,600 to 213,400 (212,916 measured, CI 212,714): against the packages' dist at
+// 759c65044 (212,357), @doeixd/metakit +1.1 kB brotli (W12 item 41 (i), 61da4af6a: the page builds
+// its transitions, so it runs checkOf and the modules design-system's ceiling names), foldkit-remote
+// -0.7 kB and foldkit-entity -0.1 kB (rule 29's modules). Ceiling: the reading plus ~400, rounded up.
+// 214,160 on 2026-12-05 (local, at 4225e7a86): every transition's keyed-list write check
+// (`writeHolds`, W12 item 44 a) and `Machine.make`'s one-writer check (item 45 d), about 720 brotli;
+// the states lowering is off the page (`Machine.states`). To come back down when the write check
+// travels with the keyed-list declaration (item 44's open list). Ceiling: the reading plus ~400.
+// Later on 2026-12-05: the keyed-list write check now travels with `Arr.keyed`'s declaration, so
+// this page, which has no keyed list, keeps none of it (`writeHolds`, `writeHoldsOf`); the
+// one-writer check stays, a free check every machine keeps. Not re-measured: example budgets
+// report only for now, so the ceiling is left as it was.
+const CEILING = 214_600
 
 test('the search page loads at most the budgeted brotli JavaScript', async () => {
   const report = await measure(resolve(import.meta.dirname, '..'))
@@ -64,6 +84,8 @@ test('the search page loads at most the budgeted brotli JavaScript', async () =>
   // `style.ts` ships as data (#420): nothing compiles a Style or calls a recipe here.
   expect(report.included).not.toContainEqual(expect.stringContaining('foldkit-mixins/styleRules'))
   expect(report.included).not.toContainEqual(expect.stringContaining('foldkit-mixins-ui/recipes/'))
+  // The search page uses the JSON transport and shares its wire Schemas with RPC.
+  expect(report.included).not.toContainEqual(expect.stringMatching(/^effect\/rpc\//))
   record({
     kind: 'size',
     name: 'domains-plus client JS, brotli',

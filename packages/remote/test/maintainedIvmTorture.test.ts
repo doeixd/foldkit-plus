@@ -14,8 +14,9 @@
  */
 import { Schema } from 'effect'
 import { Entity, Expr as EntityExpr } from 'foldkit-entity'
-import { Node, Verdict } from 'metakit'
-import * as Operation from 'metakit/operation'
+import { Node, Verdict } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
+import * as Operation from '@doeixd/metakit/operation'
 import { describe, expect, it } from 'vitest'
 import { filtered } from '../src/filter.js'
 import { ConnectionChange, Query } from '../src/index.js'
@@ -256,7 +257,7 @@ describe('IVM & incremental computation torture suite', () => {
     const initial = loadedWith(4)
     expect(Maintained.value(Data, initial, list, Maintained.list).value.length).toBe(4)
     expect(Maintained.value(Data, initial, list, Total).value).toBe(
-      Total.evaluate(filtered(Data, initial, list, All, {}).items),
+      Rows.evaluate(Total, filtered(Data, initial, list, All, {}).items),
     )
 
     // Optimistic create adds BOTH a patch and an overlay edge
@@ -270,7 +271,9 @@ describe('IVM & incremental computation torture suite', () => {
     })
     const expectedCreated = filtered(Data, created, list, All, {}).items
     expect(Maintained.value(Data, created, list, Maintained.list).value).toEqual(expectedCreated)
-    expect(Maintained.value(Data, created, list, Total).value).toBe(Total.evaluate(expectedCreated))
+    expect(Maintained.value(Data, created, list, Total).value).toBe(
+      Rows.evaluate(Total, expectedCreated),
+    )
     expect(Maintained.value(Data, created, list, Counted).value).toBe(5)
 
     // Rollback removes both patch and overlay cleanly
@@ -282,7 +285,9 @@ describe('IVM & incremental computation torture suite', () => {
     })
     const expectedBack = filtered(Data, rolledBack, list, All, {}).items
     expect(Maintained.value(Data, rolledBack, list, Maintained.list).value).toEqual(expectedBack)
-    expect(Maintained.value(Data, rolledBack, list, Total).value).toBe(Total.evaluate(expectedBack))
+    expect(Maintained.value(Data, rolledBack, list, Total).value).toBe(
+      Rows.evaluate(Total, expectedBack),
+    )
     expect(Maintained.value(Data, rolledBack, list, Counted).value).toBe(4)
   })
 
@@ -335,31 +340,31 @@ describe('IVM & incremental computation torture suite', () => {
         complete: allRows.complete,
       })
       expect(Maintained.value(Data, m, list, Total)).toEqual({
-        value: Total.evaluate(allRows.items),
+        value: Rows.evaluate(Total, allRows.items),
         complete: allRows.complete,
       })
       expect(Maintained.value(Data, m, list, Counted)).toEqual({
-        value: Counted.evaluate(allRows.items),
+        value: Rows.evaluate(Counted, allRows.items),
         complete: allRows.complete,
       })
       expect(Maintained.value(Data, m, list, Overdue)).toEqual({
-        value: Overdue.evaluate(allRows.items),
+        value: Rows.evaluate(Overdue, allRows.items),
         complete: allRows.complete,
       })
       expect(Maintained.value(Data, m, list, Earliest)).toEqual({
-        value: Earliest.evaluate(allRows.items),
+        value: Rows.evaluate(Earliest, allRows.items),
         complete: allRows.complete,
       })
       expect(Maintained.value(Data, m, list, Largest)).toEqual({
-        value: Largest.evaluate(allRows.items),
+        value: Rows.evaluate(Largest, allRows.items),
         complete: allRows.complete,
       })
       expect(Maintained.value(Data, m, list, AllSmall)).toEqual({
-        value: AllSmall.evaluate(allRows.items),
+        value: Rows.evaluate(AllSmall, allRows.items),
         complete: allRows.complete,
       })
       expect(Maintained.value(Data, m, list, AnyLarge)).toEqual({
-        value: AnyLarge.evaluate(allRows.items),
+        value: Rows.evaluate(AnyLarge, allRows.items),
         complete: allRows.complete,
       })
       expect(Maintained.value(Data, m, list, xorDef).value).toBe(
@@ -382,11 +387,11 @@ describe('IVM & incremental computation torture suite', () => {
         complete: unpaidRows.complete,
       })
       expect(Maintained.value(Data, m, list, Total, whereUnpaid)).toEqual({
-        value: Total.evaluate(unpaidRows.items),
+        value: Rows.evaluate(Total, unpaidRows.items),
         complete: unpaidRows.complete,
       })
       expect(Maintained.value(Data, m, list, Earliest, whereUnpaid)).toEqual({
-        value: Earliest.evaluate(unpaidRows.items),
+        value: Rows.evaluate(Earliest, unpaidRows.items),
         complete: unpaidRows.complete,
       })
     }

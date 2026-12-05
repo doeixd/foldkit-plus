@@ -188,97 +188,101 @@ const relationField = (
       : ref) as unknown as AnySchema
 }
 
-export const Entity = {
-  /**
-   * The Remote descriptor of a `foldkit-entity` Entity. Relations declared with
-   * `Entity.relate` become ref fields, so the store, the planner, and the server
-   * treat it as they treat an `Entity.make` descriptor.
-   */
-  from: <E extends Domain.AnyEntity>(
-    entity: E & { readonly fields: { readonly id: unknown } },
-  ): EntityDescriptor<E['name'], FieldsFrom<E>> => {
-    const cached = descriptors.get(entity)
-    if (cached !== undefined) return cached
-    const members: Readonly<Record<string, Domain.EntityMember>> = entity.members
-    if (members.id?._tag !== 'Field')
-      throw new Error(`Entity.from: "${entity.name}" needs an "id" field for Remote to key it by`)
-    const fields: Record<string, AnySchema> = {}
-    for (const [key, member] of Object.entries(members))
-      put(
-        fields,
-        key,
-        Match.value(member).pipe(
-          Match.tag('Relation', relationField),
-          Match.orElse(other => other.schema as AnySchema),
-        ),
-      )
-    const descriptor = Entity.make(entity.name, Schema.Struct(fields) as never)
-    descriptors.set(entity, descriptor)
-    return descriptor as never
-  },
-
-  make: <
-    const Name extends string,
-    const F extends Schema.Struct.Fields & { readonly id: Schema.Schema<unknown> },
-  >(
-    name: Name,
-    schema: Schema.Struct<F>,
-  ): EntityDescriptor<Name, F> => {
-    // A page of a relation is read as `field@size`, so a field may not look like one.
-    const reserved = Object.keys(schema.fields).find(field => field.includes(RELATION_ALIAS))
-    if (reserved !== undefined) {
-      throw new Error(
-        `Entity.make: field "${reserved}" of "${name}" contains "${RELATION_ALIAS}", which names a page of a relation`,
-      )
-    }
-    const descriptor: EntityDescriptor<Name, F> = {
-      name,
-      schema,
-      fields: schema.fields,
-      ref: id => ({ entity: name, id: String(id) }) as EntityRef<Name, F>,
-      select: selection => Selection.make(descriptor, selection),
-      patch: (id, values) => ({ entity: name, id: String(id), values }),
-    }
-    return descriptor
-  },
-
-  /** A relation to a known entity, decoded as a reference. */
-  ref: <Name extends string, F extends Schema.Struct.Fields>(
-    entity: EntityDescriptor<Name, F>,
-  ): Schema.Codec<EntityRef<Name, F>, RefKey<Name>> => refCodec<Name, F>(entity.name),
-
-  /** A relation by name, for recursive or forward references. */
-  refTo: <Name extends string>(name: Name): Schema.Codec<EntityRef<Name>, RefKey<Name>> =>
-    refCodec<Name, Schema.Struct.Fields>(name),
-
-  /**
-   * The wire key a relation field carries (`"Entity:id"`). Adapters that read a
-   * foreign key emit this so the ref codec can decode it on the client.
-   */
-  refKey: (ref: { readonly entity: string; readonly id: string }): string =>
-    entityKey(ref.entity, ref.id),
-
-  /** Splits a ref key back into its entity and id. */
-  refParts,
-
-  /** A relation value of one authoritative page of refs. */
-  refPage: <Name extends string, F extends Schema.Struct.Fields>(
-    entity: EntityDescriptor<Name, F>,
-  ): Schema.Codec<
-    RefPage<Name, F>,
-    {
-      readonly refs: ReadonlyArray<string>
-      readonly hasNext: boolean
-      readonly hasPrevious: boolean
-    }
-  > => refPageCodec<Name, F>(entity.name),
-
-  /**
-   * A normalized patch for an entity, typed against its fields' wire shape:
-   * write a relation as its ref key (`Entity.refKey`), as the server does.
-   */
-  patch: <Name extends string, F extends Schema.Struct.Fields>(
-    ref: EntityRef<Name, F>,
-    patch: Partial<Schema.Struct.Encoded<F>>,
-  ): EntityPatch<Name, F> => ({ entity: ref.entity, id: ref.id, values: patch }),
+/**
+ * `Entity.make`: a descriptor of `schema`, named `name`. A field may not look
+ * like a page of a relation (`field@size`).
+ */
+export const descriptorOf = <
+  const Name extends string,
+  const F extends Schema.Struct.Fields & { readonly id: Schema.Schema<unknown> },
+>(
+  name: Name,
+  schema: Schema.Struct<F>,
+): EntityDescriptor<Name, F> => {
+  // A page of a relation is read as `field@size`, so a field may not look like one.
+  const reserved = Object.keys(schema.fields).find(field => field.includes(RELATION_ALIAS))
+  if (reserved !== undefined) {
+    throw new Error(
+      `Entity.make: field "${reserved}" of "${name}" contains "${RELATION_ALIAS}", which names a page of a relation`,
+    )
+  }
+  const descriptor: EntityDescriptor<Name, F> = {
+    name,
+    schema,
+    fields: schema.fields,
+    ref: id => ({ entity: name, id: String(id) }) as EntityRef<Name, F>,
+    select: selection => Selection.make(descriptor, selection),
+    patch: (id, values) => ({ entity: name, id: String(id), values }),
+  }
+  return descriptor
 }
+
+/**
+ * `Entity.from`: the Remote descriptor of a `foldkit-entity` Entity. Relations
+ * declared with `Entity.relate` become ref fields, so the store, the planner,
+ * and the server treat it as they treat an `Entity.make` descriptor.
+ */
+export const descriptorFrom = <E extends Domain.AnyEntity>(
+  entity: E & { readonly fields: { readonly id: unknown } },
+): EntityDescriptor<E['name'], FieldsFrom<E>> => {
+  const cached = descriptors.get(entity)
+  if (cached !== undefined) return cached
+  const members: Readonly<Record<string, Domain.EntityMember>> = entity.members
+  if (members.id?._tag !== 'Field')
+    throw new Error(`Entity.from: "${entity.name}" needs an "id" field for Remote to key it by`)
+  const fields: Record<string, AnySchema> = {}
+  for (const [key, member] of Object.entries(members))
+    put(
+      fields,
+      key,
+      Match.value(member).pipe(
+        Match.tag('Relation', relationField),
+        Match.orElse(other => other.schema as AnySchema),
+      ),
+    )
+  const descriptor = descriptorOf(entity.name, Schema.Struct(fields) as never)
+  descriptors.set(entity, descriptor)
+  return descriptor as never
+}
+
+/** `Entity.ref`: a relation to a known entity, decoded as a reference. */
+export const refCodecOf = <Name extends string, F extends Schema.Struct.Fields>(
+  entity: EntityDescriptor<Name, F>,
+): Schema.Codec<EntityRef<Name, F>, RefKey<Name>> => refCodec<Name, F>(entity.name)
+
+/** A relation by name, for recursive or forward references. */
+export const refTo = <Name extends string>(
+  name: Name,
+): Schema.Codec<EntityRef<Name>, RefKey<Name>> => refCodec<Name, Schema.Struct.Fields>(name)
+
+/**
+ * The wire key a relation field carries (`"Entity:id"`). Adapters that read a
+ * foreign key emit this so the ref codec can decode it on the client.
+ */
+export const refKey = (ref: { readonly entity: string; readonly id: string }): string =>
+  entityKey(ref.entity, ref.id)
+
+/** A relation value of one authoritative page of refs. */
+export const refPage = <Name extends string, F extends Schema.Struct.Fields>(
+  entity: EntityDescriptor<Name, F>,
+): Schema.Codec<
+  RefPage<Name, F>,
+  {
+    readonly refs: ReadonlyArray<string>
+    readonly hasNext: boolean
+    readonly hasPrevious: boolean
+  }
+> => refPageCodec<Name, F>(entity.name)
+
+/**
+ * `Entity.patch`: a normalized patch for an entity, typed against its fields'
+ * wire shape: write a relation as its ref key (`Entity.refKey`), as the server
+ * does.
+ */
+export const patchOf = <Name extends string, F extends Schema.Struct.Fields>(
+  ref: EntityRef<Name, F>,
+  patch: Partial<Schema.Struct.Encoded<F>>,
+): EntityPatch<Name, F> => ({ entity: ref.entity, id: ref.id, values: patch })
+
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Entity from './entityMembers.js'

@@ -7,7 +7,7 @@ export default [
     edits: [
       {
         file: 'fixtures/todos.ts',
-        find: 'incomplete.replaceTotal(parent.remaining, before, after)',
+        find: 'Rows.replaceTotal(incomplete, parent.remaining, before, after)',
         replace: 'parent.remaining',
       },
     ],
@@ -58,7 +58,7 @@ export default [
     edits: [
       {
         file: '../src/surface.ts',
-        find: 'for (const id of graph.readersOf(modelPath(affected))) dirty.add(id)',
+        find: 'for (const id of graph.readersOf(modelPath(Path.make(affected)))) dirty.add(id)',
         replace: 'for (const id of bindings.keys()) dirty.add(id)',
       },
     ],

@@ -1,9 +1,11 @@
 import { Result } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Num, Verdict } from 'metakit'
-import * as Conformance from 'metakit/conformance'
-import * as Sql from 'metakit/sql'
+import { Expr, Num, Verdict } from '@doeixd/metakit'
+import * as Conformance from '@doeixd/metakit/conformance'
+import * as Language from '@doeixd/metakit/language'
+import * as Sql from '@doeixd/metakit/sql'
 import {
+  FlagRules,
   RolloutLanguage,
   flagActiveFor,
   highestRulePriority,
@@ -40,13 +42,14 @@ describe('Example 5: Feature-Flag & Rollout Custom Language', () => {
     ).toBe(false)
 
     // Partial evaluation with known env mismatch decides False without knowing userId
-    // because `bucket` and `semverGte` declare `claims: { total: true }` over `Text.schema`.
+    // because `bucket` and `semverGte` declare `claims: { total: true }` over `Text.schema`
+    // and we pass `Expr.RewritePolicy.trusted`.
     expect(
       Verdict.isFalse(
         Expr.judge(
           flagActiveFor,
           { row: { env: 'staging' }, ctx: { env: 'prod', appVersion: '2.5.0' } },
-          { foreign: rolloutImpl },
+          { foreign: rolloutImpl, rewritePolicy: Expr.RewritePolicy.trusted },
         ),
       ),
     ).toBe(true)
@@ -100,14 +103,15 @@ describe('Example 5: Feature-Flag & Rollout Custom Language', () => {
       Sql.toWhere(Num.gte(highestRulePriority, 50), {
         dialect: 'postgres',
         table: 'flags',
-        relations: { 'FlagRule.flagKey': { table: 'flag_rules', foreignKey: 'flagKey' } },
+        relations: [[FlagRules, { table: 'flag_rules', foreignKey: 'flagKey' }]],
         foreign: rolloutPgSql,
       }),
     )
-    expect(aggPg.text).toContain('COALESCE(MAX(')
+    // The aggregate lowering is written in parentheses of its own.
+    expect(aggPg.text).toContain('COALESCE((MAX(')
 
     // Language metadata for agent/server handshakes
-    const desc = RolloutLanguage.describe()
+    const desc = Language.describe(RolloutLanguage)
     expect(desc.map(d => d.id)).toEqual([
       'rollout.bucket',
       'rollout.semverGte',

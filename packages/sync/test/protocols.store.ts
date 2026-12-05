@@ -5,7 +5,7 @@
  */
 import { Effect, Exit, Option, Schema, Scope } from 'effect'
 import { IDBFactory } from 'fake-indexeddb'
-import * as Temporal from 'metakit/temporal'
+import * as Temporal from '@doeixd/metakit/temporal'
 import { indexedDb, type Storage } from '../src/index.js'
 
 type Writer = 'A' | 'B'
@@ -153,7 +153,7 @@ export const tabWriters = (options?: Temporal.WalkOptions) => {
         ...steps,
         {
           name: FINAL,
-          after: steps.map(step => step.name),
+          after: steps,
           run: async world => {
             for (const writer of writers) await reload(world, writer)
           },

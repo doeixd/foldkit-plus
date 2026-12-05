@@ -150,14 +150,16 @@ describe('a live subscription over maxIdsPerEntity', () => {
       Effect.runPromise(
         Effect.gen(function* () {
           const client = yield* RpcTest.makeClient(RemoteRpc)
-          const fiber = yield* client
-            .FoldkitRemoteLive({
-              version: REMOTE_PROTOCOL_VERSION,
-              requirements: requirementsFor(count),
-              after: 0,
-            })
-            // Flipped, so the fiber ends with the refusal as its value.
-            .pipe(Stream.runDrain, Effect.flip, Effect.forkChild)
+          const fiber = yield* (
+            client
+              .FoldkitRemoteLive({
+                version: REMOTE_PROTOCOL_VERSION,
+                requirements: requirementsFor(count),
+                after: 0,
+              })
+              // Flipped, so the fiber ends with the refusal as its value.
+              .pipe(Stream.runDrain, Effect.flip, Effect.forkChild)
+          )
           for (let i = 0; i < 20; i++) yield* Effect.yieldNow
           const size = yield* hub.size
           const exit = fiber.pollUnsafe()

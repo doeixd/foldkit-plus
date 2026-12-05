@@ -3,7 +3,7 @@
  * `pnpm mutate packages/guard/test/sets.mutations.ts`.
  */
 const tests = ['packages/guard/test/sets.test.ts']
-const guard = '../src/server.ts'
+const guard = '../src/serverMembers.ts'
 const drizzle = '../../remote-drizzle/src/index.ts'
 const server = '../../remote-server/src/index.ts'
 
@@ -36,9 +36,9 @@ export default [
     edits: [
       {
         file: guard,
-        find: '        answeredOr(context, identity, () =>',
+        find: '      answeredOr(context, identity, () =>',
         replace:
-          '        ((_context: unknown, _answered: unknown, write: () => any) => write())(context, identity, () =>',
+          '      ((_context: unknown, _answered: unknown, write: () => any) => write())(context, identity, () =>',
       },
     ],
     tests,

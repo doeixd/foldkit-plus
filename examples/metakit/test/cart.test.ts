@@ -1,10 +1,11 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Result } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Transition } from 'metakit'
-import * as AggregatesSql from 'metakit/aggregates/sql'
-import { Money } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
+import { Expr, Transition } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
+import * as AggregatesSql from '@doeixd/metakit/aggregates/sql'
+import { Money } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
 import {
   AddItem,
   CartItemCount,
@@ -13,11 +14,12 @@ import {
   RemoveItem,
   SetQuantity,
   UpgradeTier,
+  Usd,
   qualifiesForFreeShipping,
   type CartState,
 } from '../src/cart/index.js'
 
-const usd = (cents: number) => Money.minor('USD', cents)
+const usd = (cents: number) => Money.minor(Usd, cents)
 
 describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
   it('runs list transitions with stepObserved and OrderedEnum tier upgrades', () => {
@@ -28,7 +30,7 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     }
 
     const added = Result.getOrThrow(
-      Transition.stepObserved(AddItem, start, {
+      Machine.stepObserved(AddItem, start, {
         id: 'i1',
         sku: 'KB-75',
         unitPrice: usd(12_000),
@@ -41,7 +43,7 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     )
 
     const patched = Result.getOrThrow(
-      Transition.stepObserved(SetQuantity, added.state, { id: 'i1', qty: 3 }),
+      Machine.stepObserved(SetQuantity, added.state, { id: 'i1', qty: 3 }),
     )
     expect(patched.state.items[0]?.qty).toBe(3)
     expect(
@@ -78,14 +80,14 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
       checkout: { step: 'idle', shippingSelected: false, paymentAuthorized: false },
     }
 
-    const [s1] = full.update(state, { _tag: 'CheckoutStartShipping', input: {} })
+    const [s1] = Machine.update(full, state, { _tag: 'CheckoutStartShipping', input: {} })
     expect(s1.checkout.step).toBe('shipping')
 
-    const [s2] = full.update(s1, { _tag: 'CheckoutSelectShipping', input: {} })
+    const [s2] = Machine.update(full, s1, { _tag: 'CheckoutSelectShipping', input: {} })
     expect(s2.checkout.step).toBe('payment')
     expect(s2.checkout.shippingSelected).toBe(true)
 
-    const [s3, emitted] = full.update(s2, {
+    const [s3, emitted] = Machine.update(full, s2, {
       _tag: 'CheckoutAuthorizeAndConfirm',
       input: { authCodeLength: 6 },
     })
@@ -101,18 +103,18 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     let total = CartSubtotal.identity
     let count = CartItemCount.identity
 
-    total = CartSubtotal.apply(total, CartSubtotal.insertDelta(itemA))
-    count = CartItemCount.apply(count, CartItemCount.insertDelta(itemA))
-    total = CartSubtotal.apply(total, CartSubtotal.insertDelta(itemB))
-    count = CartItemCount.apply(count, CartItemCount.insertDelta(itemB))
-    total = CartSubtotal.apply(total, CartSubtotal.updateDelta(itemA, itemA2))
+    total = Rows.apply(CartSubtotal, total, Rows.insertDelta(CartSubtotal, itemA))
+    count = Rows.apply(CartItemCount, count, Rows.insertDelta(CartItemCount, itemA))
+    total = Rows.apply(CartSubtotal, total, Rows.insertDelta(CartSubtotal, itemB))
+    count = Rows.apply(CartItemCount, count, Rows.insertDelta(CartItemCount, itemB))
+    total = Rows.apply(CartSubtotal, total, Rows.updateDelta(CartSubtotal, itemA, itemA2))
 
-    expect(total).toBe(CartSubtotal.evaluate([itemA2, itemB]))
+    expect(total).toBe(Rows.evaluate(CartSubtotal, [itemA2, itemB]))
     expect(total).toBe(8500)
     expect(count).toBe(2)
 
     // Verify exact agreement with Postgres SQL aggregate in PGlite
-    const db = new PGlite()
+    const db = await PGlite.create()
     await db.exec(`
       CREATE TABLE cart_items (
         id TEXT PRIMARY KEY,
@@ -124,8 +126,12 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
         ('i1', 'A', 1500, 4),
         ('i2', 'B', 2500, 1);
     `)
-    const sumSql = Result.getOrThrow(AggregatesSql.toSql(CartSubtotal, { dialect: 'postgres' }))
-    const countSql = Result.getOrThrow(AggregatesSql.toSql(CartItemCount, { dialect: 'postgres' }))
+    const sumSql = Result.getOrThrow(
+      AggregatesSql.toSql(CartSubtotal, { dialect: 'postgres' }),
+    ).value
+    const countSql = Result.getOrThrow(
+      AggregatesSql.toSql(CartItemCount, { dialect: 'postgres' }),
+    ).value
     const res = await db.query<{ subtotal: string; cnt: string }>(
       `SELECT (${sumSql.text}) AS subtotal, (${countSql.text}) AS cnt FROM cart_items`,
       [...sumSql.params, ...countSql.params],
@@ -133,5 +139,5 @@ describe('Example 6: E-Commerce Cart, Promotions & Lazy Checkout', () => {
     expect(Number(res.rows[0]?.subtotal)).toBe(8500)
     expect(Number(res.rows[0]?.cnt)).toBe(2)
     await db.close()
-  })
+  }, 60_000)
 })

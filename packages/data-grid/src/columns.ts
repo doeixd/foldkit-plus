@@ -1,5 +1,6 @@
 import { Option, Schema, SchemaAST, SchemaGetter } from 'effect'
 import { defineTaggedUnion } from 'foldkit/schema'
+import * as ColumnsMembers from './columnsMembers.js'
 /** What a column shows and where it starts out. Its id is its key in `Columns.define`. */
 export interface ColumnSpec<Row, Value> {
   readonly header: string
@@ -225,53 +226,58 @@ export interface Columns<Row, Specs extends Record<string, ColumnSpec<Row, unkno
 // they were written in, so `{ name, 2024 }` would put 2024 first.
 const arrayIndex = /^(0|[1-9][0-9]*)$/
 
-export const Columns = {
-  /** The width of a column that names none. */
-  defaultWidth: 120,
-  /** The narrowest a column with no `minWidth` resizes to. */
-  minWidth: 40,
-  /**
-   * A boolean as a cell's text, `true` or `false`: give it as a column's
-   * `edit.schema` and the cells are checkboxes. Any schema from text to a
-   * boolean does the same; this one reads what `textOf` writes.
-   */
-  checkbox: Schema.Literals(['true', 'false']).pipe(
-    Schema.decodeTo(Schema.Boolean, {
-      decode: SchemaGetter.transform(text => text === 'true'),
-      encode: SchemaGetter.transform(value => (value ? 'true' : 'false')),
-    }),
-  ),
-  /** A value as a cell shows it: nothing for `null` or `undefined`. */
-  textOf: (value: unknown): string => (value === null || value === undefined ? '' : String(value)),
-  /**
-   * Declares a grid's columns over `Row`. Call it twice, once with the row
-   * type and once with the specs, so the ids and values are inferred:
-   * `Columns.define<Product>()({ sku: { header: 'SKU', value: p => p.sku } })`.
-   */
-  define:
-    <Row>() =>
-    <Specs extends Record<string, ColumnSpec<Row, unknown>>>(
-      specs: Specs & CheckboxValues<Row, Specs>,
-    ): NoInfer<Columns<Row, Specs>> => {
-      // A literal `__proto__:` key sets the prototype instead of naming a
-      // column, so the column would vanish from `Object.keys`.
-      if (Object.getPrototypeOf(specs) !== Object.prototype || Object.hasOwn(specs, '__proto__')) {
-        throw new Error('Columns.define: "__proto__" cannot name a column.')
+/** The width of a column that names none. */
+export const defaultWidth = 120
+
+/** The narrowest a column with no `minWidth` resizes to. */
+export const minWidthDefault = 40
+
+/**
+ * A boolean as a cell's text, `true` or `false`: give it as a column's
+ * `edit.schema` and the cells are checkboxes. Any schema from text to a
+ * boolean does the same; this one reads what `textOf` writes.
+ */
+export const checkbox = Schema.Literals(['true', 'false']).pipe(
+  Schema.decodeTo(Schema.Boolean, {
+    decode: SchemaGetter.transform(text => text === 'true'),
+    encode: SchemaGetter.transform(value => (value ? 'true' : 'false')),
+  }),
+)
+
+/** A value as a cell shows it: nothing for `null` or `undefined`. */
+export const textOf = (value: unknown): string =>
+  value === null || value === undefined ? '' : String(value)
+
+/**
+ * Declares a grid's columns over `Row`. Call it twice, once with the row
+ * type and once with the specs, so the ids and values are inferred:
+ * `Columns.define<Product>()({ sku: { header: 'SKU', value: p => p.sku } })`.
+ */
+export const define =
+  <Row>() =>
+  <Specs extends Record<string, ColumnSpec<Row, unknown>>>(
+    specs: Specs & CheckboxValues<Row, Specs>,
+  ): NoInfer<Columns<Row, Specs>> => {
+    // A literal `__proto__:` key sets the prototype instead of naming a
+    // column, so the column would vanish from `Object.keys`.
+    if (Object.getPrototypeOf(specs) !== Object.prototype || Object.hasOwn(specs, '__proto__')) {
+      throw new Error('Columns.define: "__proto__" cannot name a column.')
+    }
+    const given: Record<string, ColumnSpec<Row, unknown>> = specs
+    const ids = Object.keys(given)
+    const byId: Record<string, Column<Row, string, unknown>> = {}
+    for (const id of ids) {
+      if (arrayIndex.test(id)) {
+        throw new Error(
+          `Columns.define: the column id "${id}" is an array index, which JavaScript orders before every other key. Give it a name that is not a number.`,
+        )
       }
-      const given: Record<string, ColumnSpec<Row, unknown>> = specs
-      const ids = Object.keys(given)
-      const byId: Record<string, Column<Row, string, unknown>> = {}
-      for (const id of ids) {
-        if (arrayIndex.test(id)) {
-          throw new Error(
-            `Columns.define: the column id "${id}" is an array index, which JavaScript orders before every other key. Give it a name that is not a number.`,
-          )
-        }
-        byId[id] = Object.freeze({ ...given[id]!, id })
-      }
-      return Object.freeze({
-        ids: Object.freeze(ids),
-        byId: Object.freeze(byId),
-      }) as Columns<Row, Specs>
-    },
-}
+      byId[id] = Object.freeze({ ...given[id]!, id })
+    }
+    return Object.freeze({
+      ids: Object.freeze(ids),
+      byId: Object.freeze(byId),
+    }) as Columns<Row, Specs>
+  }
+
+export { ColumnsMembers as Columns }

@@ -1,0 +1,321 @@
+/**
+ * The table of `docs/semantics.md` ("No value") is read from the document and
+ * held against the code: `absenceOf`'s answer for each field Schema, an
+ * evaluation of a held value of each way a field holds no value, and a step
+ * that writes null. A row that the document gains with no case here, or that
+ * a case lacks in the document, fails.
+ */
+import { readFileSync } from 'node:fs'
+import { Option, Result, Schema, SchemaAST } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Expr, Opt, Path, Transition } from '@doeixd/metakit'
+import { absenceOf, type NullWritePolicy } from '../src/absence.js'
+
+const Value = Schema.Int
+const Input = Schema.Struct({ x: Schema.NullOr(Value) })
+
+const fieldAst = (schema: Schema.Top): SchemaAST.AST => {
+  const ast = schema.ast
+  if (!SchemaAST.isObjects(ast)) throw new Error('expected a struct')
+  return ast.propertySignatures[0]!.type
+}
+
+interface Case {
+  /** Whether each way of holding no value reads as null, in the document's column order. */
+  readonly ast: SchemaAST.AST
+  /** Evaluates `isNone` and `isSome` of the field over a held value of each way the table says `yes`. */
+  readonly reads: () => ReadonlyArray<readonly [holding: Holding, none: boolean, some: boolean]>
+  /** What a step that writes null onto the field leaves, where the table does not say `refused`. */
+  readonly writes: () => ReadonlyArray<readonly [label: string, got: unknown, want: unknown]>
+}
+
+type Holding = 'none' | 'null' | 'key left out' | 'held undefined'
+
+const cases: Readonly<Record<string, Case>> = {
+  '`S`': (() => {
+    const St = Schema.Struct({ k: Value })
+    return { ast: fieldAst(St), reads: () => [], writes: () => [] }
+  })(),
+  '`Schema.NullOr(S)`': (() => {
+    const St = Schema.Struct({ k: Schema.NullOr(Value) })
+    const $ = Path.from(St)
+    const Write = Transition.make({
+      state: St,
+      input: Input,
+      apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+    })
+    return {
+      ast: fieldAst(St),
+      reads: () => [
+        ['null', Expr.eval(Opt.isNone($.k), { k: null }), Expr.eval(Opt.isSome($.k), { k: 3 })],
+      ],
+      writes: () => [
+        ['held', Transition.run(Write, { k: 3 }, { x: null }), Result.succeed({ k: null })],
+        ['absent', Transition.run(Write, { k: null }, { x: null }), Result.succeed({ k: null })],
+      ],
+    }
+  })(),
+  '`Schema.optionalKey(S)`': (() => {
+    const St = Schema.Struct({ k: Schema.optionalKey(Value) })
+    const $ = Path.from(St)
+    const Write = Transition.make({
+      state: St,
+      input: Input,
+      apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+    })
+    return {
+      ast: fieldAst(St),
+      reads: () => [
+        ['key left out', Expr.eval(Opt.isNone($.k), {}), Expr.eval(Opt.isSome($.k), { k: 3 })],
+      ],
+      writes: () => [
+        ['absent', Transition.run(Write, {}, { x: null }), Result.succeed({})],
+        ['held', Transition.run(Write, { k: 3 }, { x: null }), Result.succeed({ k: null })],
+      ],
+    }
+  })(),
+  '`Schema.optional(S)`': (() => {
+    const St = Schema.Struct({ k: Schema.optional(Value) })
+    const $ = Path.from(St)
+    return {
+      ast: fieldAst(St),
+      reads: () => [
+        ['key left out', Expr.eval(Opt.isNone($.k), {}), Expr.eval(Opt.isSome($.k), { k: 3 })],
+        [
+          'held undefined',
+          Expr.eval(Opt.isNone($.k), { k: undefined }),
+          Expr.eval(Opt.isSome($.k), { k: 3 }),
+        ],
+      ],
+      writes: () => [],
+    }
+  })(),
+  '`Schema.Option(S)`': (() => {
+    const St = Schema.Struct({ k: Schema.Option(Value) })
+    const $ = Path.from(St)
+    const Write = Transition.make({
+      state: St,
+      input: Input,
+      apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+    })
+    return {
+      ast: fieldAst(St),
+      reads: () => [
+        [
+          'none',
+          Expr.eval(Opt.isNone($.k), { k: Option.none() }),
+          Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+        ],
+      ],
+      writes: () => [
+        [
+          'held',
+          Transition.run(Write, { k: Option.some(3) }, { x: null }),
+          Result.succeed({ k: Option.none() }),
+        ],
+      ],
+    }
+  })(),
+  '`Schema.OptionFromNullOr(S)`': (() => {
+    const St = Schema.Struct({ k: Schema.OptionFromNullOr(Value) })
+    const $ = Path.from(St)
+    const Write = Transition.make({
+      state: St,
+      input: Input,
+      apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+    })
+    return {
+      ast: fieldAst(St),
+      reads: () => [
+        [
+          'none',
+          Expr.eval(Opt.isNone($.k), { k: Option.none() }),
+          Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+        ],
+      ],
+      writes: () => [
+        [
+          'held',
+          Transition.run(Write, { k: Option.some(3) }, { x: null }),
+          Result.succeed({ k: Option.none() }),
+        ],
+      ],
+    }
+  })(),
+  '`Schema.optional(Schema.NullOr(S))`': (() => {
+    const St = Schema.Struct({ k: Schema.optional(Schema.NullOr(Value)) })
+    const $ = Path.from(St)
+    const Write = Transition.make({
+      state: St,
+      input: Input,
+      apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+    })
+    return {
+      ast: fieldAst(St),
+      reads: () => [
+        ['null', Expr.eval(Opt.isNone($.k), { k: null }), Expr.eval(Opt.isSome($.k), { k: 3 })],
+        ['key left out', Expr.eval(Opt.isNone($.k), {}), Expr.eval(Opt.isSome($.k), { k: 3 })],
+        [
+          'held undefined',
+          Expr.eval(Opt.isNone($.k), { k: undefined }),
+          Expr.eval(Opt.isSome($.k), { k: 3 }),
+        ],
+      ],
+      writes: () => [
+        ['held', Transition.run(Write, { k: 3 }, { x: null }), Result.succeed({ k: null })],
+      ],
+    }
+  })(),
+  '`Schema.optional(Schema.Option(S))`': (() => {
+    const St = Schema.Struct({ k: Schema.optional(Schema.Option(Value)) })
+    const $ = Path.from(St)
+    return {
+      ast: fieldAst(St),
+      reads: () => [
+        [
+          'none',
+          Expr.eval(Opt.isNone($.k), { k: Option.none() }),
+          Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+        ],
+        [
+          'key left out',
+          Expr.eval(Opt.isNone($.k), {}),
+          Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+        ],
+        [
+          'held undefined',
+          Expr.eval(Opt.isNone($.k), { k: undefined }),
+          Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+        ],
+      ],
+      writes: () => [],
+    }
+  })(),
+  '`Schema.optionalKey(Schema.Option(S))`': (() => {
+    const St = Schema.Struct({ k: Schema.optionalKey(Schema.Option(Value)) })
+    const $ = Path.from(St)
+    const Write = Transition.make({
+      state: St,
+      input: Input,
+      apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+    })
+    return {
+      ast: fieldAst(St),
+      reads: () => [
+        [
+          'none',
+          Expr.eval(Opt.isNone($.k), { k: Option.none() }),
+          Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+        ],
+        [
+          'key left out',
+          Expr.eval(Opt.isNone($.k), {}),
+          Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+        ],
+      ],
+      writes: () => [
+        [
+          'held',
+          Transition.run(Write, { k: Option.some(3) }, { x: null }),
+          Result.succeed({ k: Option.none() }),
+        ],
+      ],
+    }
+  })(),
+}
+
+interface Row {
+  readonly schema: string
+  readonly holds: Readonly<Record<Holding, boolean>>
+  readonly write: string
+}
+
+const document = readFileSync(new URL('../docs/semantics.md', import.meta.url), 'utf8')
+
+const tableRows = (): ReadonlyArray<Row> => {
+  const section = document.split('### No value')[1]?.split('\n## ')[0]
+  if (section === undefined) throw new Error('semantics.md has no "No value" section')
+  return section
+    .split('\n')
+    .filter(line => line.startsWith('| `'))
+    .map(line => {
+      const cells = line
+        .split(/(?<!\\)\|/)
+        .slice(1, -1)
+        .map(cell => cell.trim())
+      const [schema, none, nul, left, undef, write] = cells
+      const yes = (cell: string | undefined) => cell === 'yes'
+      return {
+        schema: schema!,
+        holds: {
+          none: yes(none),
+          null: yes(nul),
+          'key left out': yes(left),
+          'held undefined': yes(undef),
+        },
+        write: write!,
+      }
+    })
+}
+
+const policyOf: Readonly<Record<string, NullWritePolicy>> = {
+  refused: 'refused',
+  '`null`': 'fits',
+  'a none': 'fits',
+  'the key left out; refused where held': 'whereAbsent',
+}
+
+describe('semantics.md: the table of ways a field holds no value', () => {
+  const rows = tableRows()
+
+  it('has a case for each row and a row for each case', () => {
+    expect(rows.map(row => row.schema).sort()).toEqual(Object.keys(cases).sort())
+  })
+
+  it.each(rows)('absenceOf reads $schema as the table says', row => {
+    const info = absenceOf(cases[row.schema]!.ast)
+    expect({
+      none: info.forms.none,
+      null: info.forms.null,
+      'key left out': info.forms.omitted,
+      'held undefined': info.forms.undefined,
+    }).toEqual(row.holds)
+    expect(info.nullWrite).toBe(policyOf[row.write])
+  })
+
+  it.each(rows)(
+    'every way $schema holds no value reads as null, and a value reads as present',
+    row => {
+      const reads = cases[row.schema]!.reads()
+      const claimed = (Object.keys(row.holds) as ReadonlyArray<Holding>).filter(
+        holding => row.holds[holding],
+      )
+      // Each way the table says the Schema holds no value is evaluated, and no other.
+      expect(reads.map(([holding]) => holding).sort()).toEqual([...claimed].sort())
+      for (const [, isNone, isSome] of reads) {
+        expect(isNone).toBe(true)
+        expect(isSome).toBe(true)
+      }
+    },
+  )
+
+  it.each(rows.filter(row => row.write !== 'refused'))(
+    'a step that writes null onto $schema stores what the table says',
+    row => {
+      const writes = cases[row.schema]!.writes()
+      expect(writes.length).toBeGreaterThan(0)
+      for (const [, got, want] of writes) expect(got).toEqual(want)
+    },
+  )
+})
+
+describe('semantics.md: the forms refused where the accessor is built', () => {
+  it.each([
+    ['an Option of an Option', Schema.Option(Schema.Option(Value))],
+    ['an Option of a nullable value', Schema.Option(Schema.NullOr(Value))],
+    ['an Option of an undefinable value', Schema.Option(Schema.UndefinedOr(Value))],
+  ])('refuses %s', (_name, field) => {
+    const St = Schema.Struct({ k: field })
+    expect(() => Path.from(St).k).toThrow()
+  })
+})

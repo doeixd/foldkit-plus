@@ -8,4 +8,4 @@
 export { readingOf, foreignOf, type Reading, type RelatedSlot } from './reading.js'
 export { envOf, type EnvSource } from './environment.js'
 export { ASKER } from './expr/operand.js'
-export { callOperator } from './expr/primitive.js'
+export { callOperator, foreignOpOf } from './expr/primitive.js'

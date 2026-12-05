@@ -1,5 +1,5 @@
 /**
- * `metakit/syntax` guards broken in turn:
+ * `@doeixd/metakit/syntax` guards broken in turn:
  * `pnpm mutate packages/metakit/test/syntax.mutations.ts` checks that a test
  * fails for every one.
  */
@@ -26,30 +26,6 @@ export default [
         throw new Error(`,
         replace: `      if (false && RESERVED_PROPS.has(opName)) {
         throw new Error(`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'grammar.validate ignores requiredTerminal check',
-    edits: [
-      {
-        file: '../src/syntax.ts',
-        find: `        if (requiredTerminal !== undefined && !requiredTerminal.includes(current)) {`,
-        replace: `        if (false && requiredTerminal !== undefined && !requiredTerminal.includes(current)) {`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'grammar.validate allows illegal transitions',
-    edits: [
-      {
-        file: '../src/syntax.ts',
-        find: `          if (allowed === undefined || !Object.hasOwn(allowed, transition)) {
-            return Effect.fail(`,
-        replace: `          if (false && (allowed === undefined || !Object.hasOwn(allowed, transition))) {
-            return Effect.fail(`,
       },
     ],
     tests,

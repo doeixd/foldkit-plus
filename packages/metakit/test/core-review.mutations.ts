@@ -3,18 +3,20 @@
  * conformance, each in the direction of a wrong answer:
  *   `pnpm mutate packages/metakit/test/core-review.mutations.ts`
  */
-const node = '../src/node.ts'
-const expr = '../src/expr.ts'
-const transition = '../src/transition.ts'
+const expr = '../src/exprRead.ts'
+const exprRules = '../src/exprRules.ts'
+const exprMatch = '../src/exprMatch.ts'
+const transition = '../src/transitionMake.ts'
 const evaluate = '../src/ops/eval.ts'
 const laws = '../src/ops/laws.ts'
 const partial = '../src/ops/partial.ts'
 const judge = '../src/ops/judge.ts'
 const bool = '../src/ops/bool.ts'
-const num = '../src/ops/num.ts'
+const num = '../src/ops/arith.ts'
 const ord = '../src/ops/ord.ts'
 
-const check = '../src/abstract/check.ts'
+const step = '../src/abstract/stepCheck.ts'
+const afterWrites = '../src/abstract/afterWrites.ts'
 const entail = '../src/abstract/entail.ts'
 const fields = '../src/abstract/fields.ts'
 const fits = '../src/abstract/fits.ts'
@@ -74,9 +76,9 @@ const checker = [
   mutation(
     nullStrict,
     'subtraction declares zero a left identity',
-    laws,
-    "'num.sub': { identity: { value: 0, side: 'right' } },",
-    "'num.sub': { identity: { value: 0, side: 'both' } },",
+    '../src/ops/arith.ts',
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'] },",
+    "properties: { identity: { value: 0, side: 'both' }, monotone: ['up', 'down'] },",
   ),
   mutation(
     soundness,
@@ -95,37 +97,37 @@ const checker = [
   mutation(
     soundness,
     'a rule is read off the struct a write replaced',
-    check,
+    afterWrites,
     'if (Path.isPrefix(target, read)) {',
     'if (target.length === read.length && Path.isPrefix(target, read)) {',
   ),
   mutation(
     soundness,
     'a struct write is not held to its fields',
-    check,
-    'overall = Verdict.and(overall, state.fits(part, info))',
-    "overall = Verdict.and(overall, proved('zone'))",
+    step,
+    'verdict = kleeneAnd(verdict, state.fits(part, info))',
+    "verdict = kleeneAnd(verdict, proved('zone'))",
   ),
   mutation(
     soundness,
     'a write to an integer field need not be an integer',
     fits,
-    'if (info.isInt && !state.isIntNode(value)) return unknown',
-    '',
+    'if (!numeric || (info.isInt && !state.isIntNode(value))) {',
+    'if (!numeric) {',
   ),
   mutation(
     soundness,
     'a write to a field that takes no null may be null',
     fits,
-    'if (!acceptsNull && !this.hasValue(value)) return this.unvalued(value)',
-    '',
+    'if (!acceptsNull && !this.hasValue(value)) {',
+    'if (false) {',
   ),
   mutation(
     soundness,
     'an optional key is taken to be present',
     fields,
-    'under || members.length !== flat(ast).length || optional',
-    'under || members.length !== flat(ast).length',
+    'const nullable = under || absence.mayBeAbsent || optional',
+    'const nullable = under || absence.forms.null || absence.forms.undefined || absence.forms.none',
   ),
   mutation(
     soundness,
@@ -137,7 +139,7 @@ const checker = [
   mutation(
     soundness,
     'a rule on an absent field is a fact about it',
-    expr,
+    exprRules,
     'const isOptionalKey = SchemaAST.isOptional(prop.type)',
     'const isOptionalKey = false',
   ),
@@ -165,8 +167,8 @@ const checker = [
   mutation(
     soundness,
     'two numbers that may be null are equal by their intervals',
-    abstractOps,
-    "if (!state.hasValue(a) || !state.hasValue(b)) return Verdict.Unknown('an operand may be null')",
+    '../src/abstract/opsDecide.ts',
+    "  if (!state.hasValue(a) || !state.hasValue(b)) {\n    return undecided('refused', 'an operand may be null', 'eq.is')\n  }\n",
     '',
   ),
   mutation(
@@ -200,7 +202,7 @@ const checker = [
   mutation(
     conformance,
     'a path that is not null is taken to hold no NaN',
-    abstractOps,
+    '../src/abstract/opsDecide.ts',
     'if (literal === null) {\n    state.markNotNull(term)',
     'if (literal === null) {\n    state.markValued(term)',
   ),
@@ -220,8 +222,8 @@ const transitions = [
   mutation(
     edges,
     'an input outside its Schema is run',
-    transition,
-    '!accepts(transition.inputSchema.value)(input)',
+    '../src/transitionStep.ts',
+    '!admits(transition.accepts.input, input)',
     'false',
   ),
   mutation(
@@ -235,36 +237,36 @@ const transitions = [
     edges,
     'a lifted opaque term runs over a child that is not there',
     '../src/transitionLift.ts',
-    '              if (state === null || state === undefined) return null\n',
+    '              if (projectState && (state === null || state === undefined)) return null\n',
     '',
   ),
   mutation(
     edges,
     'the reads of the state keep their root',
-    transition,
-    "all.filter(segments => segments[0] === 'state').map(segments => segments.slice(1)),",
-    "all.filter(segments => segments[0] === 'state'),",
+    '../src/footprint.ts',
+    "places.flatMap(([root, ...rest]) => (root === 'state' ? [rest] : []))",
+    "places.flatMap(place => (place[0] === 'state' ? [place] : []))",
   ),
   mutation(
     edges,
     'a write into an array makes it an object',
-    path,
+    '../src/pathStore.ts',
     'if (Array.isArray(current) && ARRAY_INDEX.test(key) && Number(key) <= current.length) {',
     'if (false) {',
   ),
   mutation(
     edges,
     'a match takes a key that is not a case',
-    expr,
-    'if (extra.length > 0) {',
-    'if (false) {',
+    exprMatch,
+    'if (extra.length > 0) return',
+    'if (false) return',
   ),
   mutation(
     edges,
     'a match leaves a value without a case',
-    expr,
-    'if (missing.length > 0) {',
-    'if (false) {',
+    exprMatch,
+    'if (missing.length > 0) return',
+    'if (false) return',
   ),
 ]
 
@@ -274,7 +276,7 @@ export default [
   mutation(
     nullStrict,
     'a strict operator computes over a null operand',
-    node,
+    '../src/nodeOps.ts',
     'if (values.includes(null)) return null',
     'if (values.includes(null) && false) return null',
   ),
@@ -289,7 +291,7 @@ export default [
     nullStrict,
     'an integer past the safe range is returned',
     num,
-    'if (args.every(Number.isSafeInteger) && !Number.isSafeInteger(result)) {',
+    'if (Number.isInteger(result) && !Number.isSafeInteger(result)) {',
     'if (false) {',
   ),
   mutation(
@@ -302,7 +304,7 @@ export default [
   mutation(
     nullStrict,
     'a rule that is null passes a refinement',
-    expr,
+    '../src/exprRefine.ts',
     'return evalNode(exprNode, input) === true',
     'return evalNode(exprNode, input) !== false',
   ),
@@ -316,15 +318,15 @@ export default [
   mutation(
     nullStrict,
     'a guard that is null fires',
-    transition,
-    'if (evalNode(transition.when.node, env, options?.foreign) !== true) {',
-    'if (evalNode(transition.when.node, env, options?.foreign) === false) {',
+    '../src/transitionStep.ts',
+    'if (answer !== true) {',
+    'if (answer !== true && answer !== null && answer !== undefined) {',
   ),
   mutation(
     nullStrict,
     'a refused write is written',
-    transition,
-    'if (refusals.length > 0) {',
+    '../src/transitionStep.ts',
+    'if (refusal !== undefined) {',
     'if (false) {',
   ),
   mutation(
@@ -359,28 +361,21 @@ export default [
     nullStrict,
     'a part of a struct is read as the whole',
     partial,
-    'return raw || isWhole(current, ast) ? Option.some(current) : Option.none()',
-    'return Option.some(current)',
+    'return raw || isWhole(current, ast) ? Option.some(normalizeRead(current)) : Option.none()',
+    'return Option.some(normalizeRead(current))',
   ),
   mutation(
     nullStrict,
     'non-finite literals share a key',
-    node,
+    '../src/nodeKey.ts',
     "if (typeof value === 'number') return `number:${value === 0 ? '0' : String(value)}`",
     "if (typeof value === 'number') return `number:${JSON.stringify(value)}`",
   ),
   mutation(
     nullStrict,
-    'a refused evaluation is judged with the kind of an unsupported operation',
-    judge,
-    "Option.some({ kind: 'refused', detail: value.message }),",
-    "Option.some({ kind: 'unsupported', detail: value.message }),",
-  ),
-  mutation(
-    nullStrict,
     'a known null is judged unknown',
     judge,
-    'if (!Node.isRefusal(value)) return Verdict.False<never>()',
-    "if (value === false) return Verdict.False<never>()\n      if (value === null) return Verdict.Unknown('null')",
+    "if (typeof value === 'boolean' || value === null || value === undefined)",
+    "if (value === null) return Verdict.Unknown('null')\n  if (typeof value === 'boolean' || value === null || value === undefined)",
   ),
 ]

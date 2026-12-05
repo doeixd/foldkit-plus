@@ -1,0 +1,16 @@
+/**
+ * The checker's second door, for this package's own readers only (the prover,
+ * policies, conformance, `transitionWrites`): the state, its operation table
+ * and the step's pieces. No `package.json` entry exports it and no published
+ * entry may re-export it (`test/base-boundary.test.ts`), so it may change in
+ * any commit. A caller's face is `check.ts`, published as `Abstract`.
+ */
+export { afterWrites, project, type Unfollowable, type Write } from './afterWrites.js'
+export { absentForms, takesAbsence, type Absent } from './fields.js'
+export { abstractOps } from './ops.js'
+export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
+export { AbstractState } from './state.js'
+export { checkTransitionGaps, ResultFit, resultFit } from './stepCheck.js'
+export { isRecordWrite, readRecordWrite, structsOf, type RecordReader } from './recordFits.js'
+export { noCandidate, withinTime } from './support.js'
+export { ordered } from './unordered.js'

@@ -7,7 +7,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
-  Abstract,
   Arr,
   Bool,
   Eq,
@@ -19,9 +18,10 @@ import {
   Str,
   Transition,
   Verdict,
-} from 'metakit'
-import * as Relation from 'metakit/relation'
-import * as Sql from 'metakit/sql'
+} from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Relation from '@doeixd/metakit/relation'
+import * as Sql from '@doeixd/metakit/sql'
 
 const Item = Schema.Struct({
   id: Schema.String,
@@ -291,7 +291,7 @@ describe('a fold over a list, read statically', () => {
           each => each.done,
         ),
       ),
-    ).toBe('sum(state.items where each.done of each.n)')
+    ).toBe('sum(state.items where element.done of element.n)')
   })
 
   it('judge is Unknown while the list is not held, and folds it once it is', () => {
@@ -317,7 +317,7 @@ describe('a fold over a list, read statically', () => {
   it('SQL refuses a list in a column, naming the fold', () => {
     const refused = Sql.toWhere(
       Arr.any(state.items, each => each.done),
-      { rowPrefix: ['state'] },
+      { rowPrefix: Path.of<{ readonly state: object }>().state },
     )
     expect(Result.isFailure(refused) && refused.failure.reason).toContain('rows.any over a list')
   })

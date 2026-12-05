@@ -3,14 +3,14 @@
  *
  * Builds a multi-field machine with every write way (`add`, `set`, `insert`,
  * `remove`, `removeWhere`, `patch`, `patchWhere`, `include`, `exclude`) and
- * verifies that EVERY pair `Transition.commutes` declares `True` actually
+ * verifies that EVERY pair `Pairs.commutes` declares `True` actually
  * produces identical state, emitted records, and refusal status in both orders
  * across 200 randomized executions.
  */
 import { Result, Schema } from 'effect'
-import { Bool, Eq, Num, Transition, Verdict } from 'metakit'
-import * as Machine from 'metakit/machine'
-import * as Pairs from 'metakit/pairs'
+import { Bool, Eq, Num, Transition, Verdict } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Pairs from '@doeixd/metakit/pairs'
 import { describe, expect, it } from 'vitest'
 
 const Item = Schema.Struct({
@@ -102,20 +102,25 @@ const BoardMachine = Machine.make({
 })
 
 describe('Bug-Hunting Sweep 3: Commutativity soundness stress', () => {
-  it('every pair Transition.commutes marks True actually commutes under seeded walks', () => {
+  it('every pair Pairs.commutes marks True actually commutes under seeded walks', () => {
     const pairs = Pairs.pairs(BoardMachine)
     const provedPairs = pairs.filter(p => Verdict.isTrue(p.verdict))
     expect(provedPairs.length).toBeGreaterThan(0)
 
     for (const pair of provedPairs) {
-      const walked = Pairs.walkPair(BoardMachine, pair.over, { seed: 2026, runs: 80 })
+      const [a, b] = pair.over
+      const walked = Pairs.walkPair(
+        BoardMachine,
+        [BoardMachine.transitions[a], BoardMachine.transitions[b]],
+        { seed: 2026, runs: 80 },
+      )
       expect(walked._tag, `Pair ${pair.name} was marked True (${pair.why}) but broke!`).not.toBe(
         'Broken',
       )
     }
 
     // Sanity check: MarkDone vs RenameItem (disjoint fields) commutes directly
-    expect(Verdict.isTrue(Transition.commutes(MarkDone, RenameItem))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(MarkDone, RenameItem))).toBe(true)
 
     // Sanity check: Inc vs Dec (bounded adds) commutes
     const incDec = pairs.find(p => p.name === 'Inc/Dec' || p.name === 'Dec/Inc')

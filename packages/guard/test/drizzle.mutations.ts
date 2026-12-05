@@ -2,7 +2,7 @@
  * A guard set's read rules compiled to SQL, broken in turn:
  * `pnpm mutate packages/guard/test/drizzle.mutations.ts`.
  */
-const file = '../src/drizzle.ts'
+const file = '../src/drizzleMembers.ts'
 const tests = ['packages/guard/test/drizzle.test.ts']
 
 export default [
@@ -10,7 +10,7 @@ export default [
     name: 'a filtered record drops its revision',
     edits: [
       {
-        file: '../src/server.ts',
+        file: '../src/serverMembers.ts',
         find: 'return { ...record, values }',
         replace: 'return { id: record.id, values }',
       },

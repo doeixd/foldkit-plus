@@ -6,15 +6,16 @@
  * over what it writes, and SQL refuses it.
  */
 import { Option, Schema } from 'effect'
+import { Absent } from './absent.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
+import { isPlainObject } from './plain.js'
 import type { Path as PathType, StatePath } from './path.js'
+import { assemble } from './transitionAssemble.js'
 import {
   pathsOf,
   targetOf,
-  transitionProto,
-  Way,
   type EmitSpec,
   type Emitted,
   type NoSupplied,
@@ -22,13 +23,7 @@ import {
   type Transition,
   type TransitionEnv,
   type TransitionPaths,
-} from './transition.js'
-
-const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  [Object.prototype, null].includes(Object.getPrototypeOf(value))
+} from './transitionShape.js'
 
 /** A path `after` changed from `before` that is neither a declared write nor under one. */
 const strayWrite = (
@@ -83,7 +78,13 @@ export const opaque = <
   readonly emits?: (
     env: TransitionPaths<S['Type'], I['Type'], Path.EnvOf<Sup>>,
   ) => ReadonlyArray<Emitted<TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>, E>>
-}): Transition<S['Type'], I['Type'], E, Path.EnvOf<Sup>> => {
+}): Transition<
+  S['Type'],
+  I['Type'],
+  E,
+  Path.EnvOf<Sup>,
+  I['DecodingServices'] | I['EncodingServices']
+> => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   const env = pathsOf(config.state, config.input, config.supplied ?? ({} as Sup))
   const writePaths = config.writes(env).map(path => ({
@@ -128,38 +129,55 @@ export const opaque = <
     ran.set(step, after)
     return after
   }
-  return Object.assign(
-    Object.create(transitionProto) as Transition<S['Type'], I['Type'], never, Path.EnvOf<Sup>>,
-    {
-      _tag: 'Transition' as const,
-      stateSchema: Option.some(config.state as unknown as Schema.Codec<S['Type']>),
-      inputSchema: Option.some(config.input as unknown as Schema.Codec<I['Type']>),
-      suppliedSchema: Option.some(
-        Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<Path.EnvOf<Sup>>,
+  return assemble<
+    S['Type'],
+    I['Type'],
+    never,
+    Path.EnvOf<Sup>,
+    I['DecodingServices'] | I['EncodingServices']
+  >({
+    stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
+    inputSchema: Option.some(
+      config.input as Schema.Codec<
+        I['Type'],
+        unknown,
+        I['DecodingServices'] | I['EncodingServices'],
+        I['DecodingServices'] | I['EncodingServices']
+      >,
+    ),
+    suppliedSchema: Option.some(
+      // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
+      Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<
+        Path.EnvOf<Sup>,
+        unknown,
+        unknown,
+        unknown
+      >,
+    ),
+    when: wrap<Env, boolean>(
+      config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(env)),
+    ),
+    writes: writePaths.map(({ target, ast }) => ({
+      _tag: 'WriteEquation' as const,
+      target,
+      value: wrap<Env, unknown>(
+        Node.Opaque({
+          name: `${config.name}:${Path.format(target)}`,
+          reads: Option.some(reads),
+          // A key the body left out is deleted, not written as null.
+          run: step =>
+            Option.getOrElse(
+              Path.get(Path.make<S['Type'], unknown>(target, ast), next(step as Env)),
+              (): unknown => Absent,
+            ),
+        }),
       ),
-      when: wrap<Env, boolean>(
-        config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(env)),
-      ),
-      writes: writePaths.map(({ target, ast }) => ({
-        _tag: 'WriteEquation' as const,
-        target,
-        value: wrap<Env, unknown>(
-          Node.Opaque({
-            name: `${config.name}:${Path.format(target)}`,
-            reads: Option.some(reads),
-            run: step =>
-              Option.getOrNull(
-                Path.get(Path.make<S['Type'], unknown>(target, ast), next(step as Env)),
-              ),
-          }),
-        ),
-        way: Way.set(),
-      })),
-      emits: (config.emits?.(env) ?? []).map((entry): EmitSpec => ({
-        tag: entry.tag,
-        fields: entry.fields,
-        when: entry.when,
-      })),
-    },
-  )
+    })),
+    emits: (config.emits?.(env) ?? []).map((entry): EmitSpec => ({
+      tag: entry.tag,
+      fields: entry.fields,
+      when: entry.when,
+    })),
+    ensures: Option.none(),
+  })
 }

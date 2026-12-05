@@ -5,6 +5,7 @@
  */
 const replay = '../src/replay.ts'
 const optimistic = '../src/optimistic.ts'
+const model = '../src/model.ts'
 const ways = '../../metakit/src/ops/ways.ts'
 const tests = ['packages/remote/test/replay.test.ts', 'packages/remote/test/temporal.test.ts']
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -23,8 +24,8 @@ export default [
   edit(
     'an add is declared to commute with nothing, so its answer is read again',
     ways,
-    "? { add: 'in-range' } : {},",
-    '? {} : {},',
+    "? { add: 'in-range' }",
+    '? {}',
   ),
   edit(
     'a way replays on a condition over the two values',
@@ -78,7 +79,51 @@ export default [
   edit(
     'an answer that is the replay is read again',
     replay,
-    'Option.exists(replayed(layer, key, field, newer, foreign), value =>',
+    'Option.exists(replayed(layer, key, field, newer, replay), value =>',
     'Option.exists(Option.none(), value =>',
   ),
+  {
+    name: 'a combine replays from its claims with no policy (K29)',
+    edits: [
+      {
+        file: replay,
+        find: "        !RewritePolicy.applies(rewritePolicy, op, 'commutative', foreign) ||\n        !RewritePolicy.applies(rewritePolicy, op, 'associative', foreign)",
+        replace: '        op.claims.commutative !== true',
+      },
+    ],
+    tests: ['packages/remote/test/combineReplay.test.ts'],
+  },
+  {
+    name: 'the Model settles a write without the implementations the domain was given (#683)',
+    edits: [
+      {
+        file: model,
+        find: '            applied,\n            Option.getOrUndefined(capabilities.replay),\n          )',
+        replace: '            applied,\n          )',
+      },
+    ],
+    tests: ['packages/remote/test/combineReplayModel.test.ts'],
+  },
+  {
+    name: 'the store reads see shows a pending combine without the domain implementations',
+    edits: [
+      {
+        file: '../src/capability.ts',
+        find: 'Option.getOrUndefined(capabilities.replay)?.foreign',
+        replace: 'undefined',
+      },
+    ],
+    tests: ['packages/remote/test/combineReplayModel.test.ts'],
+  },
+  {
+    name: 'Remote.at binds a domain without its replay',
+    edits: [
+      {
+        file: '../src/remote.ts',
+        find: 'Option.fromUndefinedOr(options.operators), options.replay)',
+        replace: 'Option.fromUndefinedOr(options.operators))',
+      },
+    ],
+    tests: ['packages/remote/test/combineReplayModel.test.ts'],
+  },
 ]

@@ -16,7 +16,7 @@ export default [
     name: 'SQLite endsWith drops empty-suffix guard',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
+        file: '../src/sqlOperators.ts',
         find: 'q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix}) END)`',
         replace: 'q`(substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix})`',
       },
@@ -27,7 +27,7 @@ export default [
     name: 'SQLite endsWith drops NULL guard',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
+        file: '../src/sqlOperators.ts',
         find: 'q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix}) END)`',
         replace:
           'q`(length(${suffix}) = 0 OR substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix})`',
@@ -39,9 +39,9 @@ export default [
     name: 'str.upperAscii drops idempotent law',
     edits: [
       {
-        file: '../src/ops/laws.ts',
-        find: "'str.upperAscii': { idempotent: true },",
-        replace: "'str.upperAscii': {},",
+        file: '../src/ops/str.ts',
+        find: 'letter.toUpperCase()),\n  ),\n  properties: { idempotent: true },',
+        replace: 'letter.toUpperCase()),\n  ),\n  properties: {},',
       },
     ],
     tests,

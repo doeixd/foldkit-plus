@@ -23,8 +23,11 @@ import {
   type ReaderNode,
   type RowToModelLink,
   type WriterNode,
-} from 'metakit/graph'
-import { covers as pathCovers } from 'metakit/graph/match'
+} from '@doeixd/metakit/graph'
+import { Path, Transition } from '@doeixd/metakit'
+import { ofState, writePaths, type Footprint } from '@doeixd/metakit/graph'
+import { covers as pathCovers } from '@doeixd/metakit/graph/match'
+import * as GraphMembers from './graphMembers.js'
 import type { Contract, Finding, Module } from './index.js'
 import { labelOf, pathText, tableCell } from './text.js'
 
@@ -107,17 +110,18 @@ export interface ContractLaws {
   readonly entities?: ReadonlyArray<LawEntry> | undefined
 }
 
-/** A `metakit/machine` Machine (or any footprint table) contributed to the unified graph. */
+/** A `@doeixd/metakit/machine` Machine contributed to the unified graph: each arm writes what its footprint says. */
 export interface GraphMachine {
-  readonly footprints: Readonly<
-    Record<
-      string,
-      {
-        readonly writes: ReadonlyArray<ReadonlyArray<string>>
-      }
-    >
-  >
+  readonly transitions: Readonly<Record<string, unknown>>
 }
+
+/** The footprint of each arm of `machine` that is a transition, by its tag. */
+const footprintsOf = (machine: GraphMachine): ReadonlyMap<string, Footprint> =>
+  new Map(
+    Object.entries(machine.transitions).flatMap(([tag, arm]) =>
+      Transition.isTransition(arm) ? [[tag, Transition.footprint(arm)] as const] : [],
+    ),
+  )
 
 /** Writer IDs present in `Graph.of(module).dependencies`: Message transitions, durable Messages, and entity writes. */
 export type GraphWriterId<Tag extends string = string> =
@@ -133,7 +137,7 @@ export type GraphReaderId<SurfaceName extends string = string> =
 
 /** An application's graph: every contract's facts, its closed Surfaces, the evidence admitted, and the unified dependency graph. */
 export interface Graph<W extends string = string, R extends string = string> extends GraphFacts {
-  /** The unified `metakit/graph` dependency graph over contracts, laws, surfaces, and machine transitions. */
+  /** The unified `@doeixd/metakit/graph` dependency graph over contracts, laws, surfaces, and machine transitions. */
   readonly dependencies: DependencyGraph<W, R>
 }
 
@@ -147,7 +151,7 @@ export interface GraphOptions {
    */
   readonly evidence?: ReadonlyArray<Evidence> | undefined
   /**
-   * The application's `metakit/machine` Machine. Its transitions are added to
+   * The application's `@doeixd/metakit/machine` Machine. Its transitions are added to
    * `graph.dependencies` as `message:<tag>` writers so every surface, law, and
    * store slice they reach is queryable in one place.
    */
@@ -192,7 +196,9 @@ interface Assembled {
 }
 
 const toAddress = (at: Located): PathAddress =>
-  at.space === 'model' ? modelPath(at.path) : rowPath(at.path[0] ?? '', at.path.slice(1))
+  at.space === 'model'
+    ? modelPath(Path.make(at.path))
+    : rowPath(at.path[0] ?? '', Path.make(at.path.slice(1)))
 
 const addressToPath = (address: PathAddress): ReadonlyArray<string> =>
   address.kind === 'model' ? address.segments : [address.entity, ...address.segments]
@@ -285,7 +291,7 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
       const existing = surfaceReadersMap.get(label) ?? []
       const edges: Array<PathEdge> = [
         ...existing,
-        ...contract.observes.map(path => knownEdge(modelPath(path), 'declared')),
+        ...contract.observes.map(path => knownEdge(modelPath(Path.make(path)), 'declared')),
       ]
       if (contract.unnamed === true || contract.observes.length === 0) {
         edges.push(unknownEdge())
@@ -349,8 +355,8 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
         if (seenLinks.has(linkKey)) continue
         seenLinks.add(linkKey)
         links.push({
-          row: rowPath(entity, []),
-          model: modelPath(owned),
+          row: rowPath(entity, Path.root()),
+          model: modelPath(Path.make(owned)),
           knowledge: 'declared',
         })
       }
@@ -386,7 +392,7 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
     })
   }
   if (options.machine !== undefined) {
-    const { footprints } = options.machine
+    const footprints = footprintsOf(options.machine)
     const sentBy = new Map<string, Array<string>>()
     for (const { from, to } of options.sends ?? []) {
       const known = sentBy.get(from)
@@ -400,17 +406,17 @@ const assemble = (contracts: ReadonlyArray<Contract>, options: GraphOptions): As
       for (const next of seen) for (const to of sentBy.get(next) ?? []) seen.add(to)
       return seen
     }
-    for (const tag of Object.keys(footprints)) {
+    for (const tag of footprints.keys()) {
       const id = `message:${tag}`
       if (depWritersMap.has(id)) continue
       const paths = new Map<string, ReadonlyArray<string>>()
       for (const each of reached(tag))
-        if (Object.hasOwn(footprints, each))
-          for (const path of footprints[each]!.writes) paths.set(keyOf(path), path)
+        for (const footprint of Option.toArray(Option.fromUndefinedOr(footprints.get(each))))
+          for (const path of writePaths(ofState(footprint).writes)) paths.set(keyOf(path), path)
       depWritersMap.set(id, {
         id,
         kind: 'transition',
-        writes: [...paths.values()].map(path => knownEdge(modelPath(path), 'derived')),
+        writes: [...paths.values()].map(path => knownEdge(modelPath(Path.make(path)), 'derived')),
       })
     }
   }
@@ -604,14 +610,13 @@ const evidenceText = (record: Evidence): string =>
  * Graph.toMarkdown(Shop, { evidence }) // the Laws section
  * ```
  */
-export const Graph = {
-  /**
-   * The contracts' laws as a graph: what each contract's `laws` declare, a
-   * level and a `closure:<name>` law per closed Surface, which level refines
-   * which, and a `keeps` edge per record of `evidence` that is issued and
-   * joins its pair. Pure, and computed each time it is asked.
-   */
-  of: <
+/**
+ * The contracts' laws as a graph: what each contract's `laws` declare, a
+ * level and a `closure:<name>` law per closed Surface, which level refines
+ * which, and a `keeps` edge per record of `evidence` that is issued and
+ * joins its pair. Pure, and computed each time it is asked.
+ */
+export const graphOf = <
     Root,
     F extends Schema.Struct.Fields,
     Cases extends Record<string, Schema.Struct.Fields>,
@@ -624,14 +629,13 @@ export const Graph = {
       GraphWriterId<keyof Cases & string>,
       GraphReaderId<Surfaces>
     >,
-
   /**
    * Each transition that writes a path `law` reads, which is each that could
    * break it, and the evidence admitted that it keeps it. Throws for a law
    * the graph does not hold, which a misspelt id would otherwise answer with
    * nothing.
    */
-  breakersOf: <W extends string, R extends string>(
+  graphBreakersOf = <W extends string, R extends string>(
     graph: Graph<W, R>,
     law: string,
   ): ReadonlyArray<Breaker> => {
@@ -639,7 +643,6 @@ export const Graph = {
       throw new Error(`Graph.breakersOf: the graph holds no law ${law}`)
     return breakers(graph, law)
   },
-
   /**
    * The rules over the graph, which `Module.validate` does not ask: each
    * transition that writes what a law reads with no evidence it keeps it
@@ -649,15 +652,14 @@ export const Graph = {
    * projection and one Message set (`level-declared-twice`). With no
    * `evidence`, every pair a transition can break is unwitnessed.
    */
-  validate: (module: Module<any, any, any>, options: GraphOptions = {}): readonly Finding[] =>
+  graphValidate = (module: Module<any, any, any>, options: GraphOptions = {}): readonly Finding[] =>
     findingsOf(module.contracts, assemble(module.contracts, options)),
-
   /**
    * A Laws section in Markdown, to set beside `Module.toMarkdown`'s: each law
    * by each transition that writes what it reads and its evidence, then
    * `Graph.validate`'s findings.
    */
-  toMarkdown: (module: Module<any, any, any>, options: GraphOptions = {}): string => {
+  graphToMarkdown = (module: Module<any, any, any>, options: GraphOptions = {}): string => {
     const assembled = assemble(module.contracts, options)
     const { graph } = assembled
     const laws = lawsOf(graph)
@@ -681,15 +683,14 @@ export const Graph = {
     }
     return lines.join('\n')
   },
-
   /**
    * The laws as a Mermaid flowchart of their own: a node per law and per
    * transition that writes what one reads, a solid edge from each shown
    * keeping it, labelled with its kinds of evidence, and a dotted one from
    * each with none.
    */
-  toMermaid: (module: Module<any, any, any>, options: GraphOptions = {}): string => {
-    const graph = Graph.of(module, options)
+  graphToMermaid = (module: Module<any, any, any>, options: GraphOptions = {}): string => {
+    const graph = graphOf(module, options)
     const laws = lawsOf(graph)
     const lines = ['flowchart LR', ...laws.map((law, index) => `  l${index}["${law}"]`)]
     const transitions: string[] = []
@@ -710,5 +711,6 @@ export const Graph = {
     )
     lines.push(...arrows)
     return lines.join('\n')
-  },
-}
+  }
+
+export { GraphMembers as Graph }

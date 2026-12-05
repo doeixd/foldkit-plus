@@ -15,7 +15,7 @@ import { brotliCompressSync } from 'node:zlib'
 import { type Browser, chromium } from 'playwright'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { unstable_startWorker } from 'wrangler'
-import { record } from '../../../../scripts/perf-report.mjs'
+import { holdBudget, record } from '../../../../scripts/perf-report.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -148,7 +148,10 @@ test('the search page HTML stays within its brotli budget', async () => {
   const html = Buffer.from(await (await fetch(`${origin}/?q=sunbeam`)).arrayBuffer())
   const bytes = brotliCompressSync(html).length
   record({ kind: 'size', name: 'domains-plus HTML, brotli', value: bytes, budget: HTML_CEILING })
-  expect(bytes, `HTML brotli ${bytes} bytes, budget ${HTML_CEILING}`).toBeLessThanOrEqual(
-    HTML_CEILING,
-  )
+  holdBudget({
+    name: 'domains-plus HTML, brotli',
+    reading: bytes,
+    ceiling: HTML_CEILING,
+    stale: false,
+  })
 })

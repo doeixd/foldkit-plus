@@ -33,7 +33,7 @@ export default [
     name: "the listbox's leave ends on a read made before the frame that draws it",
     edits: [
       {
-        file: '../src/listboxView.ts',
+        file: '../src/listboxBase.ts',
         find: '  leaveDrawn(UpstreamListbox.DetectMovementOrAnimationEnd, result)',
         replace: '  result',
       },
@@ -44,7 +44,7 @@ export default [
     name: "the combobox's leave ends on a read made before the frame that draws it",
     edits: [
       {
-        file: '../src/comboboxView.ts',
+        file: '../src/comboboxBase.ts',
         find: '  leaveDrawn(UpstreamCombobox.DetectMovementOrAnimationEnd, result)',
         replace: '  result',
       },

@@ -2,6 +2,16 @@
 
 This file is the core every agent must know. Area-specific hazards live in `docs/agents/`: read the file for your area before you change code there (see "Traps: read before you change code").
 
+## Where the project is going
+
+Read [`docs/direction.md`](./docs/direction.md) before planning any work. Upstream Foldkit has stopped and become Effect UI; this project takes its own route in three stages, each the foundation of the next:
+
+1. **MetaKit** (`packages/metakit`): a framework for small typed languages and correct software in TypeScript and Effect. Its whole plan is [`docs/design/metakit-PLAN.md`](./docs/design/metakit-PLAN.md).
+2. **A successor to Foldkit and Effect UI**, with its own runtime on MetaKit and Effect: checked transitions, best-in-class performance, resumability, incremental view maintenance, sync, and TypeScript that infers well. The design on record is issue #612.
+3. **Foldkit Plus rebuilt on the successor.**
+
+Find which stage a task belongs to and read that stage's plan. Do not add public surface for a later stage while an earlier stage's gate is open (`docs/direction.md`, "The order"). The MetaKit plan also says how decisions are recorded and made (§9.1), who builds what (§8.0), and that a defined thing is referred to by typed reference, never by a magic string (rule 22).
+
 ## Repository
 
 - Workspace: pnpm, `packages/*` and `examples/*`.
@@ -44,9 +54,27 @@ Usage costs the maintainer money. Pick the cheapest model that can do the job we
 - **Sonnet** for ordinary implementation and investigation: a feature inside one package with a clear design; a test or a budget; a bug hunt with a reproduction; a bundle or layout investigation; a refresh of a skill reference.
 - **The default (most capable) model** for: deciding a published API's shape; security-sensitive code (authorization, identity, the wire, CSRF, caching across principals); changes spanning several packages' contracts; design notes; independent reviews.
 
-A low-stakes subagent still follows every rule here. Its brief carries the git rules (shared worktree, explicit-path commits, the temp-index recipe, the never list), the checks to run, and what it must not touch. Subagents push and report; they do not wait for or run CI. The coordinating session checks CI and closes issues.
+A low-stakes subagent still follows every rule here. Its brief carries the git rules (shared worktree, explicit-path commits, the temp-index recipe, the never list), the checks to run, and what it must not touch. Subagents push and report; they do not wait for or run CI. The coordinating session checks CI and closes issues. A subagent that commits runs its gating check in the commit's own command (`pnpm exec tsc -b <project> && … && git commit …`) and quotes the check's last lines in its report; a report without them is an unchecked commit, and the coordinator runs the check.
 
 Run subagents in parallel only on disjoint files, and say in each brief what the others are editing. Never let two of them run Wrangler (or anything that refreshes the Cloudflare login) at once.
+
+### What a delegated judgement aims for
+
+When a decision goes to Fable or to another model (an API's shape, a design note, a row of a plan's decision register, a review of a design), the brief says what "best" means here. Put these in it:
+
+- **Aim for the best design, not the smallest change.** The project has no users to keep whole and is looking for the best design it can reach. A breaking change, a settled decision reconsidered, or a refactor across many packages is an acceptable price for a better result. Do not shrink an answer to fit the code as it stands, and do not offer a compromise because the right design is a lot of work: give the right design, and say what it breaks, what it moves and roughly how large the change is, so the work can be scheduled.
+- **What better means:**
+  - **Powerful and capable:** it does more, and makes more things possible, with fewer concepts.
+  - **Elegant:** one idea explains it. Special cases, flags and a second way to do the same thing are signs the idea is not found yet.
+  - **Synergistic:** it composes with what the project already has and makes those parts more useful (a rule written once is read by evaluation, SQL, the prover and a form). It is designed with the rest of the project in view, not as a feature beside it.
+  - **Flexible:** it bends to uses nobody has written yet, by being made of small parts that combine, not by options.
+  - **Functional:** values and pure functions; effects at the edge, as typed Effects; data that can be read as well as run.
+  - **Great types, inference and DX:** a call site infers with no annotation and no cast, a mistake is an error on the line it was made, things are referred to by typed reference, and the smallest example is small.
+  - **At home in Effect:** it uses Effect's Schema, traits, Layers, data types and conventions wherever their meaning is ours, so Effect code and ours work together with no adapter, and it says exactly where our meaning parts from Effect's and why.
+- **A better design is a reason to reopen a decision.** A recorded decision is not reopened by restating an option it already rejected for the reason it rejected it. It is reopened when a design is shown to be better by these measures; the record then says what changed and what the old decision got wrong.
+- **Boldness is not licence.** A larger change is checked harder: read the source and probe before building on a claim, keep every guarantee the old design gave or say which one goes and why, and hold the result to the same tests, mutations and reviews. The order of the stages (`docs/direction.md`) says when a thing is built; this section says what is built.
+
+The same applies to the coordinating session's own decisions.
 
 ### A brief that does not make its agent wait
 
@@ -61,6 +89,7 @@ On 2026-11-18 the agents of one long effort spent most of their time waiting on 
 - **One agent looks, the builders build.** Screenshots at four sizes and the Jev review, done by every builder for every widget, were most of the waiting. Builders write the browser test of what they claim; one review agent at the end of a batch takes the screenshots and runs Jev over the batch's diff. Ask a builder for screenshots only when the task is the look.
 - **Size the checks to the risk.** A docs or example change needs its snippet compiled and nothing else. A published API change needs the type tests and Jev. Do not paste one maximal check list into every brief.
 - **Let it work while a command runs.** Where memory allows, run a long command in the background and write the next piece; say so in the brief, and say when the machine is too full for it (then: one heavy command at a time, in the foreground).
+- **Wait on a command that returns, never on a notification.** On 2026-11-30 background agents sat for hours on a monitor event that never came. Check a background task with a command that returns (its exit, the file it writes, `gh run view`) at a time you set, and say in the brief what to do when the check finds nothing: report and stop. The coordinator treats its agents the same way: one silent past its expected time gets a status check, not more waiting.
 - **No worktrees and no branches** (see "Git in the shared tree"): never a default in a brief.
 
 ## Reviewing a bout of work
@@ -75,6 +104,7 @@ When re-reading the bout's diff, check each of these deliberately:
 - **Tests.** They must be able to fail (see "Tests").
 - **Security hardening.** Untrusted input crosses a validation boundary before anything else; capability and authorization checks cannot be skipped; failures do not leak internals.
 - **Performance.** Work done once at definition time rather than per call; no accidental O(n) lookups or repeated derivation in a hot path.
+- **Design.** Is the feature designed well? Compose well? Flexible? Tame Complexity? Informed by theory?
 
 Fix what the review finds in a follow-up commit rather than letting it sit.
 

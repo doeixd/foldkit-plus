@@ -18,9 +18,9 @@ export default [
     name: 'the room is taken at the lighter weight',
     edits: [
       {
-        file: '../../mixins/src/utilities.ts',
-        find: '      fontWeight: t.weight[weight],\n    }),',
-        replace: '    }),',
+        file: '../../mixins/src/utilitiesMembers.ts',
+        find: '    fontWeight: t.weight[weight],\n  })',
+        replace: '  })',
       },
     ],
     tests: ['packages/mixins-ui/test/steady.browser.test.ts'],
@@ -40,9 +40,9 @@ export default [
     name: "the label's copy is read into the button's name",
     edits: [
       {
-        file: '../../mixins/src/utilities.ts',
-        find: "      visibility: 'hidden',\n      fontWeight: t.weight[weight],",
-        replace: '      fontWeight: t.weight[weight],',
+        file: '../../mixins/src/utilitiesMembers.ts',
+        find: "    visibility: 'hidden',\n    fontWeight: t.weight[weight],",
+        replace: '    fontWeight: t.weight[weight],',
       },
     ],
     tests: ['packages/mixins-ui/test/steady.browser.test.ts'],

@@ -1,0 +1,127 @@
+# MetaKit UI: devtools
+
+**Status:** a design page, written 2026-12-05. It turns section 10 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, into a data model and a first three tools. It is the detail behind W7 step 5, [W12](./metakit/workstreams/W12.md) item 50 and gate G29. Nothing on this page is built unless it says **built**. **Probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked); **proposed** does not exist.
+
+## The problem
+
+A button is disabled and you want to know why. A total changed and you want to know what changed it and whether the page did more work than it needed. A user reports a bug and you want to see their session. In most frameworks each of these is answered by reading code or adding a log line, because the reasons are inside functions.
+
+In MetaKit UI the reasons are data: a guard is an expression, an update is a transition with a footprint, a wait is a state. So one tool, written once, can answer for every application. This page says what data the tools read, how it reaches them, and which three to build first.
+
+## Two kinds of data
+
+A tool reads a **static model**, which is the same for every run of a build, and an **event stream**, which is what one run did.
+
+### The static model
+
+It is the plan (main design, section 6), which is already data with a content hash. A tool loads it once. What it holds, and what it lets a tool draw before anything has run:
+
+| In the plan | Lets a tool show |
+|---|---|
+| The tree of machines: each placement, its named states and edges | The application's shape, as a tree of diagrams |
+| Each transition: its guard and writes as terms, its footprint, its content hash | What a Message can read and change |
+| Each derived member: its definition, where its value is held and why | The graph from fields to derived values |
+| Each pair's change plan with its evidence | "This transition can never change that value", with the reason |
+| The binding plan and the event plan | Which hole shows which expression; which control sends which Message |
+| The descriptions each state runs, and what may answer each | What can be in flight, and what happens next from each wait |
+| The report: each opaque term and what it cost | What the tools cannot see into, said plainly |
+
+### The event stream
+
+One versioned stream of events, each a plain value with a Schema (**probed**). The runner writes it through a service, as `Interpreter.withObserver` does for evaluation today (**built**), so a page with no tool attached builds none of it.
+
+| Event | Holds | Written when |
+|---|---|---|
+| Planned | The plan's hash | The page starts |
+| Committed | The root; the journal entry it belongs to; the places that changed; for each affected derived member, its plan and whether its value changed; how many holes were written | Each commit |
+| Refused | The journal entry; the explanation | A Message is refused |
+| Demand changed | The members that joined and the members that left | A commit changes what should be running |
+| Work | The member, the attempt, and one of: started, answered, failed, retrying, stopped, dropped | A runner acts |
+| Local root | The root, its machine, and mounted or unmounted | A view-local root begins or ends |
+
+Three properties of the stream.
+
+- **It names things by hash and place, never by a copy.** An event says "member `a41f…` changed"; the tool looks the member up in the plan. So the stream is small, and a tool that has the plan can show everything.
+- **It refers to the journal and does not repeat it.** A commit event points at its journal entry ([history](./metakit-ui-effects-DESIGN.md)). Inputs live in one place, and are redacted in one place.
+- **It carries what the journal leaves out.** An answer dropped because its work had been stopped never reached the model, so it is not in the journal. It is a `Work` event with `dropped`, because "my answer vanished" is a question a developer asks.
+
+### The explanation
+
+The value a `Refused` event carries, and the one a tool asks for to say why a control is disabled, is W12 item 50(a)'s, **built** while this page was being written (`Transition.explain` and `Expr.explain`, `f9b87be50`; its source and commit message were read, and it was not run for this page): a verdict, and the smallest parts of the guard that decide it, each with the subterm, the value it has, and every place it read with the value held there. For `Add` on a row at its stock, that is the part `qty < stock`, the value false, and the two readings `qty = 2` and `stock = 2` on the row with key `b`.
+
+The same value serves three callers: a tool showing it; a form putting it beside the right field ([view core](./metakit-ui-view-core-DESIGN.md), "Forms"); and a server answering a refused post.
+
+## How the data reaches a tool
+
+Three steps, each a boundary a production page stops at.
+
+1. **The service.** `Inspect` is an Effect service the prepared and interpreted runners write to. A Layer provides a recorder, or nothing. An emitted production page is linked with no recorder and holds no call to one; the budget fixtures check that by naming modules.
+2. **The recorder.** A ring buffer of the last few thousand events, in the page.
+3. **The bridge.** The buffer and the plan, sent as JSON over `postMessage` or a socket. The Schemas above are the protocol, with a version, so a tool in another window, a browser extension or an editor reads the same thing.
+
+The tools are an entry of their own (`@doeixd/metakit-ui/devtools`, proposed) and are themselves a MetaKit UI application: a machine whose model is the plan and the buffer, with views over it. That is not decoration. It is the second application the framework runs, written by the people who can fix what it shows to be awkward.
+
+## The first three tools
+
+Section 10 of the main design lists eleven. Three are built first, on the slice's cart, and gate G29 is that all three work with no line written for the cart. They are chosen so that each depends on a different part of the data: the definitions, the journal with the plan, and the model with the demand. If all three work, the data model is whole.
+
+### 1. Why
+
+Point at a control, or pick a refused Message from the log.
+
+- For a control: the Message it sends, the verdict (enabled, disabled, or not decided because an input is still missing), and for a disabled one the parts of the guard that are false, each with the values it read: *`Add` is disabled on row `b`: `qty < stock` is false; `qty` is 2, `stock` is 2.*
+- For a refused Message: which of the five refusals it was (bad input, a false guard, a guard that could not be evaluated, a write that cannot be made, an unknown Message), and the same parts.
+- For a control in a state it cannot be sent from: *`Settled` cannot be sent from `Idle`; it leaves `Paying`.*
+
+Reads: the event plan (the control's intent), the model, and the explanation. **Built** underneath it: `Refused.why`; `Machine.affordances`, which since `bc9fc0d84` answers *disabled* from the state alone where it used to answer *pending*; and the explanation.
+
+### 2. The commit log, with time travel
+
+A list of commits, newest first. Each shows the Message and its origin (a press, an answer to named work, an installation), the places that changed, and one line per derived member the transition could reach: *unaffected*, *preserved*, *delta* or *recompute*, with the evidence and whether the value changed. A member that recomputed where a delta was hoped for is marked, with the reason from the plan's report.
+
+Selecting a commit moves a cursor. The page is shown at that version through a read-only mount: nothing can be sent and nothing is started. Stepping forward and back replays from the nearest checkpoint.
+
+Reads: the journal, the `Committed` events, the plan's change plans. This is the tool that shows the speed claim working or failing on a real page, one commit at a time, and it is where a developer sees a fold reading every row.
+
+### 3. The state tree
+
+The tree of machines, each with its current named state lit and its fields shown. View-local roots hang under the view that mounted them, marked as local. Beside each state that runs something: what is running, on which attempt, and what may answer it.
+
+Selecting a machine shows its diagram, with the edges that can be taken now distinguished from the ones whose guard is false, each explained by tool 1.
+
+Reads: the plan's tree, the model, the `Demand changed`, `Work` and `Local root` events. **Built** underneath it: `Machine.diagram`, `reachability` and `phaseTable` for one machine. Through a placement they wait on W12 item 44.
+
+### What comes after, and why later
+
+- **An agent driving the application**, and the semantic tree it reads: needs the headless host's tree, which cut B builds.
+- **Replaying a production journal**: needs the export and the redaction of item 46; the commit log is its screen.
+- **The prover's verdicts in the editor**: an editor integration, W9.
+- **A diff of two builds by meaning**, and **what this page ships and why**: both are views over two plans or one plan's report, and need no event stream. They fit a command-line tool before a panel.
+
+## What MetaKit must provide
+
+| Need | Item |
+|---|---|
+| The explanation by part, with readings | 50(a), built |
+| An opaque term's declared footprint tested by observation | 50(c) |
+| The inspection events, as Schemas, through a service | 50(d) |
+| A machine's diagram, reachability and state table through a placement | 50(e), 44 |
+| The journal the log reads | 46 |
+| The demand and its members | 47 |
+| Change plans with evidence | 21 |
+
+## What would prove it
+
+**Gate G29, the tools need no code.** On the slice's cart, with the tools attached and nothing written for the cart:
+
+- Tool 1 says why `Add` is disabled on row `b`, naming the part and the two values, and why `Settled` for order `o-1` was refused while the checkout waits on `o-2`.
+- Tool 2 lists a press of `Add` on row `a` with the quantity and the two totals changed and every other member unaffected, and a transfer with the total *preserved*; moving the cursor back shows the earlier quantities and starts no request.
+- Tool 3 shows the cart `Open`, the checkout `Paying` with its charge on its first attempt, and an open menu as a local root that disappears when the menu's row is removed.
+- The same three, attached to the counter, work with no change.
+- The emitted cart's modules name none of the tools' or the recorder's.
+
+## What is not known
+
+- How large the stream is on a busy page. A commit event for a press is small; a page that commits on every socket message could fill the buffer in seconds. The buffer's size and what is dropped first are to be set by trying it.
+- Whether the tools should also ship as a browser extension. The bridge makes one possible; nothing here needs it.
+- Whether a read-only mount of an old version is cheap enough to scrub through, or needs the kept values of each checkpoint rebuilt first.

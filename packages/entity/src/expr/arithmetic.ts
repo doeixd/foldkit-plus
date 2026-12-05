@@ -1,6 +1,7 @@
 /** The kernel's arithmetic, `Expr.add` and `Expr.sub`: metakit's `num.add` and `num.sub`. */
 import { Schema } from 'effect'
-import { Node, Num } from 'metakit'
+import { Node } from '@doeixd/metakit'
+import * as Num from '@doeixd/metakit/num'
 import { makeOperator, type Operator } from './operator.js'
 
 /** A number, or a null, which a strict operator answers with null. */

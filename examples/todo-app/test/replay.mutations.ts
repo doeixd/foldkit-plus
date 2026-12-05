@@ -10,15 +10,15 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 export default [
   edit(
     'the derived update runs emitted records in reverse order',
-    '../../../packages/surface/src/declared.ts',
+    '../../../packages/surface/src/declaredCore.ts',
     '    for (const emittedRecord of emitted) {\n      // The table is looked up by name, and a name it lacks is reported below.',
     '    for (const emittedRecord of [...emitted].reverse()) {\n      // The table is looked up by name, and a name it lacks is reported below.',
   ),
   edit(
     'the derived update returns a new Model for a step that changes nothing',
-    '../../../packages/surface/src/declared.ts',
-    '    const [next, emitted] = machine.update(model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: next }',
-    '    const [next, emitted] = machine.update(model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: { ...next } }',
+    '../../../packages/surface/src/declaredCore.ts',
+    '    const [next, emitted] = updateMachine(machine, model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: next }',
+    '    const [next, emitted] = updateMachine(machine, model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: { ...next } }',
   ),
   edit(
     'a requested todo’s fact loses the request it answers',

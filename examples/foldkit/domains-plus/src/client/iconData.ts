@@ -1,5 +1,5 @@
 // Written by `pnpm icons` from icons.json. Do not edit.
-// Lucide (ISC, Lucide Contributors): @iconify-json/lucide 1.2.147, https://github.com/lucide-icons/lucide/blob/main/LICENSE
+// Lucide (ISC, Lucide Contributors): @iconify-json/lucide 1.2.164, https://github.com/lucide-icons/lucide/blob/main/LICENSE
 import type { IconData } from 'foldkit-media'
 
 export type IconName =

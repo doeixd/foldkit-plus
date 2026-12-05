@@ -4,20 +4,18 @@
  * unguarded:
  *   `pnpm mutate packages/metakit/test/consumers-review.mutations.ts`
  */
-const machine = '../src/machine.ts'
-const can = '../src/can.ts'
+const machine = '../src/machineRun.ts'
 const render = '../src/sqlRender.ts'
 const statements = '../src/sqlStatements.ts'
 const inspect = '../src/inspect.ts'
-const sql = '../src/sql.ts'
+const sql = '../src/sqlText.ts'
 const drizzle = '../src/drizzle.ts'
 const lowering = '../src/sqlLowering.ts'
-const proveLower = '../src/prove/lower.ts'
 const proveShape = '../src/prove/shape.ts'
 const proveSolve = '../src/prove/solve.ts'
-const proveTransition = '../src/prove/transition.ts'
+const proveTransition = '../src/prove/fits.ts'
 const proveWitness = '../src/prove/witness.ts'
-const policy = '../src/policy.ts'
+const policy = '../src/policyRun.ts'
 const proveTests = ['packages/metakit/test/prove-review.test.ts']
 const graph = '../src/graph.ts'
 const readiness = '../src/graph/readiness.ts'
@@ -38,22 +36,15 @@ export default [
   mutation(
     'a tag naming a member of Object.prototype is taken for a transition',
     machine,
-    'Object.hasOwn(config.transitions, tag)',
-    'config.transitions[tag] !== undefined',
-    integrationTests,
-  ),
-  mutation(
-    'a tag naming no transition can be dispatched',
-    can,
-    'onNone: () => Verdict.False(),',
-    "onNone: () => Verdict.Unknown('no such transition'),",
+    'Object.hasOwn(transitions, tag)',
+    '(transitions as Readonly<Record<string, unknown>>)[tag] !== undefined',
     integrationTests,
   ),
   mutation(
     'a nullable enum lists no null',
     inspect,
-    'enum: spec.nullable ? [...literals, null] : literals',
-    'enum: literals',
+    '      if (current.types.some(SchemaAST.isNull)) nullable = true',
+    '      if (false) nullable = true',
     integrationTests,
   ),
   mutation(
@@ -79,14 +70,14 @@ export default [
   ),
   mutation(
     'the solver takes the last case of a match for every value no case names',
-    proveLower,
-    'if (!isCovered(on)) {',
-    'if (false) {',
+    '../src/prove/lowerNode.ts',
+    'refused: z3.Not(target.isNull),',
+    'refused: never,',
     proveTests,
   ),
   mutation(
     'the solver compares text with a number',
-    proveLower,
+    '../src/prove/lowerTerms.ts',
     "if (a.kind !== 'null' && b.kind !== 'null' && sorted(a.kind) !== sorted(b.kind)) {",
     'if (false) {',
     proveTests,
@@ -100,7 +91,7 @@ export default [
   ),
   mutation(
     'a write to a parent leaves the fields a rule reads beneath it as they were',
-    proveTransition,
+    '../src/abstract/afterWrites.ts',
     'if (Path.isPrefix(target, read)) {',
     'if (target.length === read.length && Path.isPrefix(target, read)) {',
     proveTests,
@@ -108,20 +99,20 @@ export default [
   mutation(
     'a written value is not held to a bound declared inside NullOr',
     proveTransition,
-    'if (info.flags.length > 0) return fits.map(fit => call(orOp, isNull, fit))',
-    'if (info.flags.length > 0) return []',
+    'if (whereNull === true) return fits.map(fit => call(orOp, isNull, fit))',
+    'if (whereNull === true) return []',
     proveTests,
   ),
   mutation(
     'an integer bound that is a fraction is handed to the solver as an integer',
-    proveLower,
-    'guard(whole ? made.ge(Math.floor(bound) + 1) : made.gt(bound))',
-    'guard(made.gt(whole ? z3.Int.val(bound) : bound))',
+    '../src/prove/lowerContext.ts',
+    'guard(whole ? made.ge(val(Math.floor(bound) + 1)) : made.gt(val(bound)))',
+    'guard(made.gt(whole ? z3.Int.val(bound) : val(bound)))',
     proveTests,
   ),
   mutation(
     'an integer result past the safe range is a value',
-    proveLower,
+    '../src/prove/lowerTerms.ts',
     "return strict('num', [a!, b!], result, z3.Or(unsafe(x), unsafe(y), unsafe(result)))",
     "return strict('num', [a!, b!], result)",
     ['packages/metakit/test/prove.test.ts'],
@@ -129,7 +120,7 @@ export default [
   mutation(
     'the solver runs past its time',
     proveSolve,
-    "solver.set('timeout', effectiveTimeout)",
+    "solver.set('timeout', z3Timeout(remainingBudget(effectiveTimeout, startedAt, now())))",
     "solver.set('timeout', 600_000)",
     proveTests,
   ),
@@ -171,41 +162,41 @@ export default [
   mutation(
     'an empty row prefix reads every path as a missing parameter',
     readiness,
-    'segs => !Path.isPrefix(rowPrefix, segs)',
-    'segs => rowPrefix.length === 0 || !Path.isPrefix(rowPrefix, segs)',
+    'segs => !Path.isPrefix(rowPrefix.segments, segs)',
+    'segs => rowPrefix.segments.length === 0 || !Path.isPrefix(rowPrefix.segments, segs)',
     graphTests,
   ),
   mutation(
     'SQL takes the second branch of a choice whose condition is null',
     lowering,
-    'q`(CASE WHEN ${c} THEN ${typedArm(then, t)} WHEN NOT ${c} THEN ${typedArm(otherwise, e)} END)`',
-    'q`(CASE WHEN ${c} THEN ${typedArm(then, t)} ELSE ${typedArm(otherwise, e)} END)`',
+    'q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`',
+    'q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} ELSE ${typedArm(ctx.dialect, otherwise, e)} END)`',
     parityTests,
   ),
   mutation(
     'SQL leaves a null needle unknown among candidates that are not null',
-    lowering,
+    '../src/sqlOperators.ts',
     ': q`((${target} IS NOT NULL) AND ${among})`',
     ': among',
     parityTests,
   ),
   mutation(
     'SQL counts a null array as empty',
-    lowering,
-    'a => q`(${arrayLength(ctx.dialect)}(${a}) = 0)`',
-    'a => q`(COALESCE(${arrayLength(ctx.dialect)}(${a}), 0) = 0)`',
+    '../src/sqlOperators.ts',
+    'a => q`(${arrayLength(ctx.dialect, a)} = 0)`',
+    'a => q`(COALESCE(${arrayLength(ctx.dialect, a)}, 0) = 0)`',
     parityTests,
   ),
   mutation(
     'SQL equality is unknown of a null',
-    lowering,
-    "'eq.isNot': textEqual(byDialect('IS DISTINCT FROM', 'IS NOT')),",
-    "'eq.isNot': textEqual(() => '<>'),",
+    '../src/sqlOperators.ts',
+    "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),",
+    "textEqual(() => '=')(args, inner),",
     parityTests,
   ),
   mutation(
     'SQLite takes a prefix by the length of the text, not of the prefix',
-    lowering,
+    '../src/sqlOperators.ts',
     ': q`(substr(${s}, 1, length(${prefix})) COLLATE BINARY = ${prefix})`',
     ': q`(substr(${s}, 1, length(${s})) COLLATE BINARY = ${prefix})`',
     parityTests,
@@ -226,37 +217,37 @@ export default [
   ),
   mutation(
     'a non-finite number is lowered',
-    lowering,
-    "if (typeof value === 'number' && !Number.isFinite(value)) {",
-    'if (false) {',
+    '../src/sqlPieces.ts',
+    'if (!Number.isFinite(value))',
+    'if (false)',
     loweringTests,
   ),
   mutation(
     'a NUL in text is lowered',
-    lowering,
-    "typeof value === 'string' && value.includes('\\u0000')",
+    '../src/sqlPieces.ts',
+    "value.includes('\\u0000')",
     'false',
     loweringTests,
   ),
   mutation(
     'an empty candidate list is written IN ()',
-    lowering,
+    '../src/sqlOperators.ts',
     'if (candidates.length === 0) return',
     'if (false) return',
     loweringTests,
   ),
   mutation(
     'a list of only null is written IN ()',
-    lowering,
-    'if (items.length === 0) return Result.succeed(q`(${target} IS NULL)`)',
-    'if (false) return Result.succeed(q`(${target} IS NULL)`)',
+    '../src/sqlOperators.ts',
+    'if (items.length === 0) return guarded(q`(${target} IS NULL)`)',
+    'if (false) return guarded(q`(${target} IS NULL)`)',
     loweringTests,
   ),
   mutation(
     'SQLite is handed a boolean to bind',
     render,
-    "dialect === 'sqlite' && typeof value === 'boolean' ? (value ? 1 : 0) : value",
-    'value',
+    "if (typeof value === 'boolean') return value ? 1 : 0",
+    "if (typeof value === 'boolean') return value",
     loweringTests,
   ),
   mutation(
@@ -268,14 +259,14 @@ export default [
   ),
   mutation(
     'a fraction meets an integer term',
-    lowering,
+    '../src/sqlPieces.ts',
     'return mixed(left, right) || mixed(right, left)',
     'return false',
     loweringTests,
   ),
   mutation(
     'a fraction is a candidate for an integer term',
-    lowering,
+    '../src/sqlOperators.ts',
     'if (isIntegerTerm(args[0]!) && present.some(isFraction)) return',
     'if (false) return',
     loweringTests,

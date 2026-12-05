@@ -1,6 +1,6 @@
 /** Shared lightweight schemas and foreign formatters for the `domains-plus` binder and its lazy chunks. */
 import { Schema } from 'effect'
-import * as Operation from 'metakit/operation'
+import * as Operation from '@doeixd/metakit/operation'
 
 export interface CartDomain {
   readonly _tag: 'Available'
@@ -31,7 +31,6 @@ export const NameInput = Schema.Struct({ name: Schema.String })
 
 export const formatCartLabel = Operation.define({
   id: 'domains.formatCartLabel',
-  version: 1,
   args: [Schema.Number] as const,
   returns: Schema.String,
   nulls: 'strict',
@@ -39,7 +38,6 @@ export const formatCartLabel = Operation.define({
 
 export const formatCartAnnouncement = Operation.define({
   id: 'domains.formatCartAnnouncement',
-  version: 1,
   args: [Schema.Number] as const,
   returns: Schema.String,
   nulls: 'strict',

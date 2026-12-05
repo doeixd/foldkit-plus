@@ -1,0 +1,86 @@
+/** Sampling of argument Schemas for the generated law checks of `checkOperation`. */
+import { Option, Schema, SchemaAST } from 'effect'
+import { numericCheckBounds, sampleArbitrary } from './conformanceValues.js'
+import * as Node from './node.js'
+import { present } from './schemaAdmits.js'
+
+const AWKWARD_NUMBERS: ReadonlyArray<number> = [
+  0,
+  -0,
+  1,
+  -1,
+  2,
+  -2,
+  Number.MAX_SAFE_INTEGER,
+  -Number.MAX_SAFE_INTEGER,
+  0.5,
+  -0.5,
+  1e200,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  Number.NEGATIVE_INFINITY,
+]
+const AWKWARD_STRINGS: ReadonlyArray<string> = ['', 'a', 'A', 'Ab', '🎉', '\ud800', '\0']
+const AWKWARD_BOOLEANS: ReadonlyArray<boolean> = [true, false]
+
+export const SAMPLE_REFUSAL = new Node.Refusal({
+  reason: 'failed',
+  at: 'sample',
+  detail: 'probe refusal',
+})
+
+export const formatVal = (value: unknown): string => {
+  if (Node.isRefusal(value)) return `Refusal(${value.reason})`
+  if (Object.is(value, -0)) return '-0'
+  if (typeof value === 'string') return JSON.stringify(value)
+  return String(value)
+}
+
+export interface ArgSamples {
+  readonly hand: ReadonlyArray<unknown>
+  readonly seeded: ReadonlyArray<unknown>
+  readonly outside: ReadonlyArray<unknown>
+  /** Set when `Arbitrary.schema` or `Arbitrary.sampleEffect` failed and `seeded` fell back to `hand`. */
+  readonly arbitraryError: Option.Option<string>
+}
+
+export const sampleArg = (
+  schema: Schema.Top,
+  seed: number,
+  nulls: 'strict' | 'own',
+): ArgSamples => {
+  const is = Schema.is(schema)
+  const members = present(schema.ast)
+  const hasNumber = members.some(SchemaAST.isNumber)
+  const hasString = members.some(SchemaAST.isString)
+  const hasBoolean = members.some(SchemaAST.isBoolean)
+  const pool: Array<unknown> = []
+  if (hasNumber) {
+    pool.push(...members.filter(SchemaAST.isNumber).flatMap(numericCheckBounds), ...AWKWARD_NUMBERS)
+  }
+  if (hasString) pool.push(...AWKWARD_STRINGS)
+  if (hasBoolean) pool.push(...AWKWARD_BOOLEANS)
+  if (pool.length === 0) pool.push(...AWKWARD_NUMBERS, ...AWKWARD_STRINGS, ...AWKWARD_BOOLEANS)
+
+  const hand: Array<unknown> = []
+  const outside: Array<unknown> = []
+  const seen = new Set<string>()
+  const admitNull = nulls === 'own' || is(null)
+  if (admitNull) {
+    seen.add('object:null')
+    hand.push(null)
+  }
+  for (const val of pool) {
+    const key = `${typeof val}:${formatVal(val)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (is(val)) hand.push(val)
+    else outside.push(val)
+  }
+
+  const sampled = sampleArbitrary<unknown>(schema, { count: 200, seed, size: 12 })
+  const seeded = Option.isSome(sampled.error)
+    ? hand
+    : sampled.values.filter(val => (admitNull && val === null) || is(val))
+  return { hand, seeded, outside, arbitraryError: sampled.error }
+}

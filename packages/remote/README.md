@@ -2204,6 +2204,14 @@ carries only the table it was given (`Data.operators`, an `Option`, none for
 the default): what judges a body on the client takes the kernel's for none,
 so a page that only reads keeps none of Entity's expression code.
 
+**A pending custom-operation write replays only where you give its implementation.**
+A write that combines a field with a custom operation (`combines` in a pending
+patch) is replayed over a newer value when its answer lands, instead of the field
+being read again, only if `Remote.make({ ..., replay: { foreign, rewritePolicy } })`
+holds the page's implementations of the operation and a policy that applies its
+`commutative` and `associative` claims (`Expr.RewritePolicy.verified(evidence)`
+or `trusted`). Without either, the field is read again.
+
 **A placement can be checked against the server.** `Remote.make({ ...,
 verifyPredictions: true })` places as usual, and also fetches each list it placed
 what the server said in (an answer, as above, or a read or a live patch, as
@@ -2575,7 +2583,7 @@ server to write; the input is still sent and validated whole.
 
 `Data.can(model, Mutation, input)` tells, before anything is sent, whether the
 server would refuse a declared write, from what the Model holds. It answers a
-metakit `Verdict` (read it with `Verdict.match` from `metakit`): `False`, whose
+metakit `Verdict` (read it with `Verdict.match` from `@doeixd/metakit`): `False`, whose
 witness is the refusal, `Forbidden` (a held `may`), `Unmet` (the `when`) or
 `Invalid` (an invariant), checked in the server's order; `Unknown` with its
 reasons where the row, a field it reads, a `may` member or an input key is
@@ -3637,14 +3645,21 @@ server packages together.
 
 ## Clients and transports
 
-Every client is a `Layer<RemoteClient>`, and Remote's semantics do not change
-with it: a read, a query, a write and a live stream mean the same over Effect
-RPC, JSON or a port. What differs is how each reports a request that did not
-get an answer.
+Every client is a `Layer<RemoteClient>`. Reads, queries and writes have the
+same meaning over Effect RPC, JSON and a port. Transports report unanswered
+requests differently and offer their own ways to stream live changes.
 
 `Remote.json(send)` is the JSON client over any way of sending the request
 text; `Remote.http(url, { headers, fetch })` is it over `fetch`. `headers` is
 read for each request, so a token that changes reaches the next call.
+
+For a JSON client, create the domain with `Remote.makeDomain`. Pass the same
+`model`, `entities`, `queries` and `mutations` you would give `Remote.make`.
+Keep calling `Data.get`, `Data.query` and `Data.mutate` with the same inputs.
+This also works with `httpWithLive` from `foldkit-remote/live`. The client
+supplies the transport, so a JSON-only bundle can omit the Effect RPC group.
+Use `Remote.make` when callers use the bound `Data.rpc`, or `Remote.define`
+when they need an unbound definition with `.rpc`.
 
 **Who is asking.** A 401 fails every call kind, a read, a query, a mutation or
 a live stream, with `_tag: 'Unauthenticated'` (and `reason` when the server

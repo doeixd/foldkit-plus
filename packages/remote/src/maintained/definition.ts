@@ -5,13 +5,13 @@
  */
 import { Match, Option } from 'effect'
 import { hasNext, hasPrevious, isGapped } from '../connection.js'
-import type { ModelOfDomain, QueryProjection, Registered, RemoteDomain } from '../index.js'
+import type { ModelOfDomain, QueryProjection, Registered, ClientDomain } from '../index.js'
 import type { QueryDescriptor } from '../query.js'
 import type { QueryNames } from '../registered.js'
 import type { EntityKey } from '../store.js'
 import { aggregateKeeper, type AggregateValue, type ListAggregate } from './aggregate.js'
 import { join, joinKeeper, type JoinDefinition, type JoinedRows } from './join.js'
-import { reduce, reduceKeeper, type ReduceDefinition } from './reduce.js'
+import { reduce, reduceKeeper, type ReduceDefinition, type ReduceOptions } from './reduce.js'
 import {
   follow,
   readingOf,
@@ -22,9 +22,9 @@ import {
 } from './deltas.js'
 
 export { join, reduce }
-export type { JoinDefinition, JoinedRows, ReduceDefinition }
+export type { JoinDefinition, JoinedRows, ReduceDefinition, ReduceOptions }
 
-type AnyDomain = RemoteDomain<any, any, any, any, any>
+type AnyDomain = ClientDomain<any, any, any, any, any>
 
 /** The counted rows in the loaded connection's order. */
 export interface ListDefinition {
@@ -39,7 +39,7 @@ export interface ListDefinition {
  */
 export const list: ListDefinition = { _tag: 'List' }
 
-/** What a maintained value keeps: a `metakit/aggregates` value, `reduce`, `join`, or `list`. */
+/** What a maintained value keeps: a `@doeixd/metakit/aggregates` value, `reduce`, `join`, or `list`. */
 export type Definition<Row> =
   | ListAggregate<Row>
   | ListDefinition

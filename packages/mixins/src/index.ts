@@ -90,7 +90,7 @@ export type {
   SlotViewTransformFor,
 } from './slotView.js'
 export type { Contract as SlotsContract } from './slots.js'
-export type { Layers as LayersValue, Placement } from './layers.js'
+export type { Layers as LayersValue, Placement } from './layersCore.js'
 export type {
   ContainerSlot,
   Declared,

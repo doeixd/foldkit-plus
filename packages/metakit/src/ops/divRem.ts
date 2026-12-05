@@ -10,7 +10,8 @@
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
-import { mulOp } from './num.js'
+import { notFinite } from './nonFinite.js'
+import { mulOp } from './arith.js'
 import type { NullableNumber } from './ord.js'
 
 /** Explicit rounding mode for integer/decimal division and conversions. */
@@ -19,13 +20,14 @@ export type RoundingMode = 'half-even' | 'half-away-from-zero' | 'floor' | 'ceil
 /** Behaviour when the divisor is 0. */
 export type OnZero = 'null' | 'refuse'
 
-const ROUNDING_MODES: ReadonlySet<string> = new Set<RoundingMode>([
+const ROUNDING_NAMES: ReadonlyArray<RoundingMode> = [
   'half-even',
   'half-away-from-zero',
   'floor',
   'ceiling',
   'toward-zero',
-])
+]
+const ROUNDING_MODES: ReadonlySet<string> = new Set(ROUNDING_NAMES) // state: a fixed set read once, never written; a second copy builds the same one
 
 export const isRoundingMode = (value: unknown): value is RoundingMode =>
   typeof value === 'string' && ROUNDING_MODES.has(value)
@@ -33,13 +35,6 @@ export const isRoundingMode = (value: unknown): value is RoundingMode =>
 export const isOnZero = (value: unknown): value is OnZero => value === 'null' || value === 'refuse'
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
-
-const notFinite =
-  (id: Node.CoreOpId) =>
-  (value: unknown): Node.Refusal | undefined =>
-    typeof value === 'number' && !Number.isFinite(value)
-      ? new Node.Refusal({ reason: 'non-finite', at: id, detail: `an operand is ${value}` })
-      : undefined
 
 /** Exact `bigint` division of `n / d` (`d !== 0n`) under `mode`. */
 export const divBig = (n: bigint, d: bigint, mode: RoundingMode): bigint => {
@@ -124,6 +119,7 @@ export const divOp: Node.Op<'num.div'> = {
     if (!isOnZero(onZero)) return Node.illTyped('num.div', 'an onZero policy', onZero)
     return divInt(a, b, mode, onZero)
   },
+  properties: {},
 }
 
 export const remOp: Node.Op<'num.rem'> = {
@@ -150,6 +146,7 @@ export const remOp: Node.Op<'num.rem'> = {
     const r = Number(BigInt(a) % BigInt(b))
     return r === 0 ? 0 : r
   },
+  properties: {},
 }
 
 /**

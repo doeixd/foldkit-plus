@@ -6,7 +6,7 @@ export default [
     name: 'optional-union-refinement-dropped',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprRules.ts',
         find: 'if (nullish.length > 0 && presentMembers.length === 1) {',
         replace: 'if (false && nullish.length > 0 && presentMembers.length === 1) {',
       },
@@ -18,8 +18,9 @@ export default [
     edits: [
       {
         file: '../src/inspect.ts',
-        find: 'if (ast.checks !== undefined) {',
-        replace: 'if (false && ast.checks !== undefined) {',
+        find: '  if (ast.checks !== undefined) {\n    const found = fromChecks(ast.checks)\n    if (Option.isSome(found)) return found\n  }\n  const direct = ast.annotations?.[key]',
+        replace:
+          '  if (false && ast.checks !== undefined) {\n    const found = fromChecks(ast.checks)\n    if (Option.isSome(found)) return found\n  }\n  const direct = ast.annotations?.[key]',
       },
     ],
     tests: ['packages/metakit/test/inspect.test.ts'],
@@ -29,8 +30,11 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: 'export const currentEach = (): string => (bodyDepth === 0 ? Node.EACH : `${Node.EACH}#${bodyDepth}`)',
-        replace: 'export const currentEach = (): string => Node.EACH',
+        find: `    const binder = Node.binder()
+    return rowsOver(kind, source, {`,
+        replace: `    const shared = globalThis as { metakitBinder?: Node.Binder }
+    const binder = (shared.metakitBinder ??= Node.binder())
+    return rowsOver(kind, source, {`,
       },
     ],
     tests: ['packages/metakit/test/rows.test.ts'],

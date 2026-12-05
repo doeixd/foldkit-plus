@@ -9,9 +9,10 @@ import { Effect, Option, Result, Schema } from 'effect'
 import type { AnyEntity } from 'foldkit-entity'
 import { RemoteClient, remoteError } from './client.js'
 import { innerOf } from './inner.js'
-import type { RemoteDomain } from './index.js'
+import type { ClientDomain } from './index.js'
 import { Refusal, type MutationDescriptor } from './mutationDescriptor.js'
-import { stableStringify, type QueryRef } from './query.js'
+import type { QueryRef } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import { belongsEncoded } from './matching.js'
 import { judgedByWrite } from './mutation.js'
 import type { RemoteMessage, RemoteModel } from './model.js'
@@ -94,8 +95,8 @@ const nothingCompared = (mutation: string): never => {
  * Fails when nothing was compared: two sides that both said nothing agree,
  * and that agreement is no evidence.
  */
-const check = <AppModel>(
-  Data: RemoteDomain<AppModel, any, any, any, any>,
+export const check = <AppModel>(
+  Data: ClientDomain<AppModel, any, any, any, any>,
   config: LawConfig<AppModel>,
 ): Effect.Effect<LawReport, unknown, RemoteClient> =>
   Effect.gen(function* () {
@@ -308,4 +309,5 @@ const check = <AppModel>(
     return { agreed: [...new Set(agreed)].filter(part => !wrong.has(part)), disagreed, unknown }
   })
 
-export const Law = { check }
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Law from './lawMembers.js'

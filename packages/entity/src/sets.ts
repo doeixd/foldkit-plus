@@ -1,12 +1,15 @@
 /**
- * What `Entity.sets` declares: members whose value is the write's context,
- * never its input, and the writes that set them.
+ * `Entity.sets`: members whose value is the write's context, never its
+ * input, and the writes that set them. A module apart from `Entity.define`,
+ * so a page that defines Entities and sets none keeps no expression reader.
  */
 import { Option, Schema, SchemaAST } from 'effect'
-import { isExpr } from 'metakit/build'
+import { isExpr } from '@doeixd/metakit/build'
 import type { ContextValue } from './context.js'
+import { extend } from './descriptor.js'
 import { originTagged } from './expr/operand.js'
-import type { AnyEntity, EntityMember } from './index.js'
+import type { AnyEntity, EntityMember, EntitySets } from './index.js'
+import { put } from './record.js'
 import { SchemaShape } from './shape.js'
 
 /** The writes that set a member: every insert (`create`), or every insert and update (`write`). */
@@ -102,3 +105,37 @@ export const checkedSet = (
   }
   return { value: context, on }
 }
+
+/**
+ * Says which members take their value from the write's context, never its
+ * input: `Expr.viewer(User)`, whoever asks (a `one` relation to a User, or a
+ * field holding their id), and `Expr.now`, when (a field stored as a
+ * number). `on` says which writes set them: `'create'`, every insert, or
+ * `'write'`, every insert and every update.
+ *
+ * ```ts
+ * const Post = Blog.Post.pipe(
+ *   Entity.sets({ author: Expr.viewer(User), createdAt: Expr.now }, { on: 'create' }),
+ *   Entity.sets({ editedAt: Expr.now }, { on: 'write' }),
+ * )
+ * ```
+ *
+ * Every write of the Entity follows from it: a server writes the values and
+ * a client predicts them, and a write whose input sets one is refused where
+ * it is declared. Refused here: the id, a member set already, a `many`
+ * relation, a relation set to anything but the viewer of its target, and a
+ * field that cannot hold its value. Added after `Entity.relate` to set a
+ * relation.
+ */
+export const sets =
+  <E extends AnyEntity>(values: EntitySets<E>, options: { readonly on: SetOn }) =>
+  (entity: E): E => {
+    const given: Readonly<Record<string, unknown>> = values
+    const added: Record<string, EntitySet> = {}
+    for (const [key, value] of Object.entries(given)) {
+      if (value === undefined) continue
+      put(added, key, checkedSet(entity, key, value, options.on))
+    }
+    extend(entity, { sets: added })
+    return entity
+  }

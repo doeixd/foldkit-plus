@@ -5,14 +5,15 @@
  */
 import { Data, Result, Schema } from 'effect'
 import * as Bool from '../ops/bool.js'
-import { call, type EnvOfInput, type ExprInput } from '../ops/core.js'
+import { call } from '../ops/arity.js'
+import type { EnvOfInput, ExprInput } from '../ops/core.js'
 import * as Eq from '../ops/eq.js'
 import * as Ord from '../ops/ord.js'
 import * as Time from '../ops/time.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 
-export const CalendarDayBrand: unique symbol = Symbol.for('metakit/CalendarDay')
+export const CalendarDayBrand: unique symbol = /*#__PURE__*/ Symbol('metakit/CalendarDay')
 
 /** Integer epoch day (0 = `1970-01-01`), timezone-free. */
 export type CalendarDayValue = number & { readonly [CalendarDayBrand]: true }
@@ -31,13 +32,13 @@ export const earliest = -719_162 as CalendarDayValue
 export const latest = 2_932_896 as CalendarDayValue
 
 /**
- * Effect `Schema` for an integer epoch-day `CalendarDay` with `metakit/domain`
+ * Effect `Schema` for an integer epoch-day `CalendarDay` with `@doeixd/metakit/domain`
  * metadata. It holds any safe integer; the ISO conversions cover
  * `earliest` to `latest` (years 0001 to 9999).
  */
 export const schema: Schema.Codec<CalendarDayValue, number> = Schema.Int.annotate({
   [DOMAIN_ANNOTATION_KEY]: { kind: 'calendarDay' },
-} as Schema.Annotations.Annotations) as unknown as Schema.Codec<CalendarDayValue, number>
+} as Schema.Annotations.Annotations) as Schema.Codec<CalendarDayValue, number>
 
 /**
  * Parse an ISO `YYYY-MM-DD` string, years 0001 to 9999, into an exact
@@ -105,7 +106,7 @@ export const addDays = <D extends DayInput<never>, N extends ExprInput<never, nu
   day: D,
   days: N,
 ): Expr<EnvOfInput<D> & EnvOfInput<N>, CalendarDayValue> =>
-  Time.addDays(day as ExprInput<never, number>, days) as unknown as Expr<
+  Time.addDays(day as ExprInput<never, number>, days) as Expr<
     EnvOfInput<D> & EnvOfInput<N>,
     CalendarDayValue
   >
@@ -115,7 +116,7 @@ export const addMonths = <D extends DayInput<never>, N extends ExprInput<never, 
   day: D,
   months: N,
 ): Expr<EnvOfInput<D> & EnvOfInput<N>, CalendarDayValue> =>
-  Time.addMonths(day as ExprInput<never, number>, months) as unknown as Expr<
+  Time.addMonths(day as ExprInput<never, number>, months) as Expr<
     EnvOfInput<D> & EnvOfInput<N>,
     CalendarDayValue
   >
@@ -134,10 +135,7 @@ export const diffDays = daysBetween
 export const startOfMonth = <D extends DayInput<never>>(
   day: D,
 ): Expr<EnvOfInput<D>, CalendarDayValue> =>
-  Time.startOfMonth(day as ExprInput<never, number>) as unknown as Expr<
-    EnvOfInput<D>,
-    CalendarDayValue
-  >
+  Time.startOfMonth(day as ExprInput<never, number>) as Expr<EnvOfInput<D>, CalendarDayValue>
 
 /** Whether half-open calendar-day ranges `[s1, e1)` and `[s2, e2)` overlap. */
 export const overlaps = <

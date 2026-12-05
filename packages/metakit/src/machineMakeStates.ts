@@ -1,0 +1,390 @@
+/**
+ * A machine that declares its own states (`Machine.make({ states })`): its
+ * state Schema is the tagged union of them, each state is reached by a
+ * value, and a state's member may be a child machine, placed there with its
+ * transitions lifted to it. A transition between states lowers to the phases
+ * of the union (`Machine.phases` over the machine's own value), so every
+ * reader of phases and of transitions reads it as it is.
+ */
+import { Option, Schema } from 'effect'
+import type {
+  AnyEachPlace,
+  Member,
+  ShapeMember,
+  StateRef,
+  StateRefs,
+  States,
+  StatesEnv,
+  StateShape,
+  StatesSpec,
+} from './machineMakeStateTypes.js'
+import { phasesWith } from './machinePhases.js'
+import type { Phase } from './machinePhaseTypes.js'
+import {
+  lowerStates,
+  placed,
+  placementOf,
+  type AnyTransition,
+  type Machine,
+} from './machineTypes.js'
+import * as Node from './node.js'
+import { andOp } from './ops/bool.js'
+import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { isOp } from './ops/eq.js'
+import * as Path from './path.js'
+import { assemble } from './transitionAssemble.js'
+import { set } from './transitionMake.js'
+import { lift } from './transitionLift.js'
+import type { Transition } from './transitionShape.js'
+
+/**
+ * A child's transition lifted into one state of the machine: refused unless
+ * the machine is in `state`, which its guard asks first, so the refusal
+ * names the state the child lives in (`Transition.explain` gives
+ * `state._tag == "Open"` and the tag the machine holds).
+ */
+const insideState = (
+  transition: Transition<unknown, unknown, unknown, unknown>,
+  state: string,
+): Transition<unknown, unknown, unknown, unknown> =>
+  placed(
+    assemble({
+      ...transition,
+      when: wrap(
+        Node.If({
+          cond: Node.Call({
+            op: isOp,
+            args: [
+              Node.Path({ segments: ['state', '_tag'], ast: Option.none() }),
+              Node.Lit({ value: state }),
+            ],
+          }),
+          then: transition.when.node,
+          otherwise: Node.Lit({ value: false }),
+        }),
+      ),
+    }),
+    Option.getOrThrow(placementOf(transition)),
+  )
+
+type AnyMachine = Machine<unknown, Readonly<Record<string, AnyTransition<unknown>>>>
+const isEachPlace = (member: Member): member is AnyEachPlace =>
+  typeof member === 'object' && member !== null && '_tag' in member && member._tag === 'EachPlace'
+
+const isMachine = (member: Member): member is AnyMachine =>
+  typeof member === 'object' &&
+  member !== null &&
+  'transitions' in member &&
+  'stateSchema' in member
+
+/** A child machine placed in a state: the state, the member's name, and the member. */
+interface Place {
+  readonly state: string
+  readonly field: string
+  readonly member: AnyMachine | AnyEachPlace
+}
+
+const schemaOfMember = (member: Member): Schema.Top =>
+  Schema.isSchema(member)
+    ? member
+    : isEachPlace(member)
+      ? member.list
+      : // cast: a machine's state Schema is a Schema; `Member` types only what is read of it
+        (member.stateSchema as Schema.Top)
+
+/** Where `start` gives nothing for a child member: its own start, or an empty list of rows. */
+const childStart = (member: Member, state: string, field: string): Option.Option<unknown> =>
+  isEachPlace(member)
+    ? Option.some(member.empty)
+    : isMachine(member)
+      ? Option.some(
+          Option.getOrThrowWith(
+            member.start,
+            () =>
+              new Error(
+                `[metakit] Machine.make: the child "${field}" of state ${state} has no start, so its value must be given`,
+              ),
+          ),
+        )
+      : Option.none()
+
+/**
+ * `value` as a literal may hold it: each keyed list as its rows, which the
+ * step holds keyed again where the state Schema declares one.
+ */
+const plainOf = (value: unknown): unknown =>
+  Path.isHeldList(value)
+    ? value.toArray().map(plainOf)
+    : Array.isArray(value)
+      ? value.map(plainOf)
+      : value !== null && typeof value === 'object'
+        ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, plainOf(each)]))
+        : value
+
+/** Build the machine `Machine.make` is given `states` for. */
+const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, make) => {
+  const config = { ...given, states: given.states.spec }
+  const names = Object.keys(config.states)
+  if (names.length === 0) throw new Error('[metakit] Machine.make: states names no state')
+  const places: Array<Place> = []
+  for (const name of names) {
+    for (const [field, member] of Object.entries(config.states[name]!)) {
+      if (field === '_tag') {
+        throw new Error(
+          `[metakit] Machine.make: state ${name} has a member "_tag", the field that names the state`,
+        )
+      }
+      if (isEachPlace(member) || isMachine(member)) {
+        places.push({
+          state: name,
+          field,
+          member,
+        })
+      }
+    }
+  }
+  const stateSchema = Schema.Union(
+    names.map(name =>
+      Schema.TaggedStruct(
+        name,
+        Object.fromEntries(
+          Object.entries(config.states[name]!).map(([field, member]) => [
+            field,
+            schemaOfMember(member),
+          ]),
+        ),
+      ),
+    ),
+  )
+
+  const valueOf = (name: string, given: Readonly<Record<string, unknown>> = {}): unknown => {
+    const members = config.states[name]!
+    const extra = Object.keys(given).find(field => !Object.hasOwn(members, field))
+    if (extra !== undefined) {
+      throw new Error(`[metakit] Machine.make: "${extra}" is not a member of state ${name}`)
+    }
+    return Object.fromEntries([
+      ['_tag', name],
+      ...Object.entries(members).map(([field, member]) => {
+        if (Object.hasOwn(given, field)) return [field, given[field]] as const
+        const start = childStart(member, name, field)
+        if (Option.isNone(start)) {
+          throw new Error(`[metakit] Machine.make: the value of state ${name} needs its "${field}"`)
+        }
+        return [field, start.value] as const
+      }),
+    ])
+  }
+
+  const refOf = (name: string): Phase<unknown, string, unknown> => {
+    const ref = (fields?: Readonly<Record<string, unknown>>) => valueOf(name, fields)
+    Object.defineProperty(ref, 'name', { value: name })
+    return Object.freeze(Object.assign(ref, { _tag: 'Phase' as const }))
+  }
+  // cast: a reference names a phase of this machine's own state, whatever its type
+  const { phase, from } = phasesWith(stateSchema, state => state, refOf as never)
+  // cast: phasesWith keyed one reference per state by its name, each made by refOf
+  const state = phase as unknown as StateRefs<StateShape>
+  type Ref = StateRef<StateShape, string>
+
+  const childFields = (name: string): ReadonlySet<string> =>
+    new Set(places.filter(place => place.state === name).map(place => place.field))
+
+  type Paths = {
+    readonly variant: Readonly<Record<string, unknown>>
+    readonly input: unknown
+    readonly supplied: unknown
+  }
+  /** What `Machine.phases`' `from` gives, as this module calls it. */
+  interface Builder {
+    readonly input: (input: Schema.Top) => {
+      readonly to: (target: Ref, apply: (env: Paths) => unknown) => unknown
+      readonly choose: (alternatives: (env: Paths) => ReadonlyArray<object>) => unknown
+    }
+  }
+  const pathsOf = (env: Paths) => ({ state: env.variant, input: env.input, supplied: env.supplied })
+
+  /**
+   * Refuse, where the transition is made, a callback that gives a child or a
+   * member `target` does not hold. A path read whole gives the fields it
+   * holds, of which only the state's are read.
+   */
+  const checkGiven = (target: string, given: object): void => {
+    if (Path.isPath(given)) return
+    const children = childFields(target)
+    for (const field of Object.keys(given)) {
+      if (children.has(field)) {
+        throw new Error(
+          `[metakit] Machine.make: the transition into ${target} gives its child "${field}", which only the child's own transitions write`,
+        )
+      }
+      if (!Object.hasOwn(config.states[target]!, field)) {
+        throw new Error(
+          `[metakit] Machine.make: the transition into ${target} gives "${field}", which is not a field of state ${target}`,
+        )
+      }
+    }
+  }
+
+  /** The entered state's fields read off what `to`'s callback gave, each child at its start. */
+  const entered = (target: string, given: object): object => {
+    checkGiven(target, given)
+    const children = childFields(target)
+    const read = given as Readonly<Record<string, unknown>>
+    return Object.fromEntries(
+      Object.entries(config.states[target]!).map(([field, member]) => {
+        if (children.has(field)) {
+          return [field, plainOf(Option.getOrThrow(childStart(member, target, field)))] as const
+        }
+        const value = read[field]
+        if (value === undefined) {
+          throw new Error(
+            `[metakit] Machine.make: the transition into ${target} does not give "${field}"`,
+          )
+        }
+        return [field, value] as const
+      }),
+    )
+  }
+
+  /** What a transition that stays in `target` changes, as writes of the state's own fields. */
+  const changed = (target: string, env: Paths, given: object) => {
+    checkGiven(target, given)
+    return Object.entries(given).map(([field, value]) => {
+      // cast: a state's field read through the variant is a writable path of the machine's state
+      return set(env.variant[field] as never, value as ExprInput<never, unknown>)
+    })
+  }
+
+  const leaving = (
+    input: Schema.Top,
+    refs: ReadonlyArray<Ref>,
+    conditions: ReadonlyArray<(paths: never) => unknown>,
+  ) => ({
+    when: (holds: (paths: never) => unknown) => leaving(input, refs, [...conditions, holds]),
+    to: (target: Ref, entry?: (paths: never) => object) => {
+      // cast: refs are this machine's phases, which phasesWith's builder takes; it reads either form of what a callback gives
+      const builder = (from as unknown as (...refs: ReadonlyArray<Ref>) => Builder)(...refs).input(
+        input,
+      )
+      const stays = refs.length === 1 && refs[0] === target
+      const outcome = (env: Paths) => {
+        const given = entry?.(pathsOf(env) as never) ?? {}
+        // A state with no members is entered by its name alone.
+        if (stays || Object.keys(config.states[target.name]!).length === 0) {
+          return { writes: changed(target.name, env, given) }
+        }
+        return { with: entered(target.name, given) }
+      }
+      if (conditions.length === 0) {
+        return builder.to(target, (env: Paths) => {
+          const made = outcome(env)
+          return 'writes' in made ? made.writes : made
+        })
+      }
+      return builder.choose((env: Paths) => [
+        {
+          when: wrap(
+            conditions
+              .map(holds => toNode(holds(pathsOf(env) as never) as ExprInput<never, unknown>))
+              .reduce((left, right) => Node.Call({ op: andOp, args: [left, right] })),
+          ),
+          to: target,
+          ...outcome(env),
+        },
+      ])
+    },
+  })
+
+  const on = (input: Schema.Top) => ({
+    from: (...refs: ReadonlyArray<Ref>) => leaving(input, refs, []),
+  })
+  const env = { state, on, from: on(Schema.Struct({})).from }
+  // cast: the env is built for the spec the machine was given
+  const own = config.transitions?.(env as unknown as StatesEnv<StateShape>) ?? {}
+
+  const transitions = new Map<string, readonly [AnyTransition<unknown>, string]>()
+  const add = (tag: string, transition: AnyTransition<unknown>, source: string) => {
+    const first = transitions.get(tag)
+    if (first !== undefined) {
+      throw new Error(
+        `[metakit] Machine.make: ${first[1]} and ${source} both name a transition "${tag}"`,
+      )
+    }
+    transitions.set(tag, [transition, source])
+  }
+  for (const [tag, transition] of Object.entries(own)) {
+    add(tag, transition as AnyTransition<unknown>, 'the transitions')
+  }
+  for (const place of places) {
+    const at = Path.make<unknown, never>(
+      [place.field],
+      Option.some(schemaOfMember(config.states[place.state]![place.field]!).ast),
+    )
+    const source = `the child "${place.field}" of state ${place.state}`
+    const { member } = place
+    const lifted: Readonly<Record<string, unknown>> = isEachPlace(member)
+      ? member.placeAt(at, Option.some(place.state))
+      : Object.fromEntries(
+          Object.entries(member.transitions).map(([tag, transition]) => [
+            tag,
+            placed(
+              // The machine's own Schema, so a lifted write knows the state that holds its place.
+              lift(at, transition as Transition<unknown, unknown, unknown, unknown>, {
+                state: stateSchema as Schema.Codec<unknown, unknown, unknown, unknown>,
+              }),
+              {
+                at: [place.field],
+                state: Option.some(place.state),
+                machine: member,
+                tag,
+                each: false,
+                key: Option.none(),
+              },
+            ),
+          ]),
+        )
+    for (const [tag, transition] of Object.entries(lifted)) {
+      add(
+        tag,
+        insideState(
+          transition as Transition<unknown, unknown, unknown, unknown>,
+          place.state,
+        ) as AnyTransition<unknown>,
+        source,
+      )
+    }
+  }
+
+  const start =
+    typeof config.start === 'function'
+      ? (config.start as (env: unknown) => unknown)(env)
+      : config.start
+  const machine = make({
+    state: stateSchema,
+    ...(start === undefined ? {} : { start }),
+    transitions: Object.fromEntries(
+      [...transitions].map(([tag, [transition]]) => [tag, transition]),
+    ),
+  })
+  return Object.assign(machine, { states: state })
+}
+
+/**
+ * A machine's states, for `Machine.make({ states })`: each state named with
+ * the members it holds (a field's Schema, a child machine, or
+ * `Machine.each(list, child)`). The value carries what builds the machine
+ * from them, so `Machine.make` imports it only where a machine declares its
+ * states. Its type carries the states' shape (each child as its value) for
+ * the machine's own types, written here with no alias so that a declaration
+ * prints the shape, never the child machines it was read from.
+ */
+export const states = <const Spec extends StatesSpec>(
+  spec: Spec,
+): States<
+  { readonly [N in keyof Spec]: { readonly [F in keyof Spec[N]]: ShapeMember<Spec[N][F]> } },
+  Spec
+> => ({
+  spec,
+  [lowerStates]: makeStates,
+})

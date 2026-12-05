@@ -1,0 +1,85 @@
+/** The SQL lowering of a fold over related rows: which relation it reads, and the status that carries a refusal out of it. */
+import { Option, Result } from 'effect'
+import * as Node from './node.js'
+import * as Path from './path.js'
+import {
+  SqlPiece,
+  isRelatedFold,
+  unsupported,
+  q,
+  type Sql,
+  type SqlUnsupportedError,
+  type LoweringContext,
+} from './sqlPieces.js'
+import { falseIfNull } from './sqlBuilders.js'
+
+export const relatedRows = (
+  rows: Node.Rows,
+  rowPrefix: ReadonlyArray<string>,
+): Result.Result<
+  Pick<Extract<SqlPiece, { readonly _tag: 'Rows' }>, 'fold' | 'relation' | 'of' | 'op'>,
+  SqlUnsupportedError
+> =>
+  Node.RowsOver.$match(rows.over, {
+    List: () =>
+      unsupported(
+        `rows.${rows.fold.id} over a list: a list held in a column is not lowered to SQL`,
+      ),
+    Related: ({ of, relation }) => {
+      const fold = rows.fold.id
+      if (!isRelatedFold(fold)) {
+        return unsupported(
+          `rows.${fold} over related rows: SQL has no order or list for its answer`,
+        )
+      }
+      if (!Node.$is('Path')(of) || !Path.isPrefix(rowPrefix, of.segments)) {
+        return unsupported(`rows.${fold} over related rows of a row that is not the one asked of`)
+      }
+      return Result.succeed({
+        fold,
+        relation,
+        of: of.segments.slice(rowPrefix.length),
+        ...(rows.op === undefined ? {} : { op: rows.op }),
+      })
+    },
+  })
+
+export type RelatedRows = Result.Result.Success<ReturnType<typeof relatedRows>>
+
+export const eachContext = (
+  ctx: LoweringContext,
+  lowerEach: NonNullable<LoweringContext['lowerEach']>,
+  binder: Node.Binder,
+): LoweringContext => ({
+  dialect: ctx.dialect,
+  observe: 'value',
+  lower: (node, observe = 'value') => lowerEach(binder, node, observe),
+  lowerCovered: (node, observe = 'value') => lowerEach(binder, node, observe, true),
+})
+
+export const numericFold = (fold: Node.RowsFold): boolean =>
+  fold === 'sum' || fold === 'min' || fold === 'max'
+
+/** A decisive test wins over refusal, and refusal wins over every other test. */
+export const quantifiedStatus = (related: RelatedRows, check: Sql, test: Sql): Sql => [
+  SqlPiece.Rows({
+    ...related,
+    fold: 'max',
+    where: Option.none(),
+    value: Option.some(
+      q`(CASE WHEN ${check} THEN 1 WHEN (${test}) IS ${related.fold === 'any' ? 'TRUE' : 'NOT TRUE'} THEN 2 ELSE 0 END)`,
+    ),
+  }),
+]
+
+export const anyBodyRefusal = (related: RelatedRows, where: Sql, value: Sql, test: Sql): Sql => {
+  const check =
+    value.length === 0
+      ? where
+      : test.length === 0
+        ? value
+        : q`(CASE${where.length === 0 ? [] : q` WHEN ${where} THEN TRUE`} WHEN (${test}) IS TRUE THEN ${falseIfNull(value)} ELSE FALSE END)`
+  return check.length === 0
+    ? []
+    : [SqlPiece.Rows({ ...related, fold: 'any', where: Option.some(check), value: Option.none() })]
+}

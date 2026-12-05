@@ -2,18 +2,30 @@
  * The one implementation behind `Decimal` and `Money`: an integer count of
  * units of `10^-scale`, with exact parsing, formatting, half-even rounding and
  * multiplication in integers, and the symbolic operations both modules export
- * under their own brand. Internal: `metakit/domain` does not export it.
+ * under their own brand. Internal: `@doeixd/metakit/domain` does not export it.
  */
-import { Data, Option, Result, SchemaAST } from 'effect'
+import {
+  BigDecimal,
+  Data,
+  Effect,
+  Option,
+  Result,
+  Schema,
+  SchemaAST,
+  SchemaIssue,
+  SchemaTransformation,
+} from 'effect'
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
-import { call, toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../ops/core.js'
+import { call } from '../ops/arity.js'
+import { toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../ops/core.js'
+import { HeldForm, readHeldValue } from '../heldForms.js'
 import * as Eq from '../ops/eq.js'
 import { mulScaledOp, roundHalfEvenBig } from '../ops/mulScaled.js'
 import * as Num from '../ops/num.js'
 import * as Ord from '../ops/ord.js'
 import type { Expr } from '../path.js'
-import { domainOfAst } from './annotation.js'
+import { DOMAIN_ANNOTATION_KEY, domainOfAst, type DomainMetadata } from './annotation.js'
 
 export class InvalidDecimalError extends Data.TaggedError('InvalidDecimalError')<{
   readonly input: string
@@ -218,10 +230,45 @@ const untyped = {
   gt: (left: AnyNum, right: AnyNum) => Ord.gt(left, right),
   gte: (left: AnyNum, right: AnyNum) => Ord.gte(left, right),
   is: (left: AnyNum, right: AnyNum) => call(Eq.isOp, [left, right]),
-  isNot: (left: AnyNum, right: AnyNum) => call(Eq.isNotOp, [left, right]),
+  isNot: (left: AnyNum, right: AnyNum) => Eq.isNot(left, right),
   between: (value: AnyNum, lo: AnyNum, hi: AnyNum) =>
     Bool.and(Ord.gte(value, lo), Ord.lte(value, hi)),
 }
 
 /** The shared operations, typed by the brand `V` of the module that exports them. */
-export const ops = <V extends number>(): FixedOps<V> => untyped as unknown as FixedOps<V>
+export const ops = <V extends number>(): FixedOps<V> => untyped as FixedOps<V>
+
+/**
+ * Build a zero-rounding codec between exact safe integer minor units (matching
+ * `Decimal.make` / `Money.make`) and Effect's `BigDecimal.BigDecimal`.
+ */
+export const fromBigDecimalCodec = (
+  scale: number,
+  meta: Extract<DomainMetadata, { readonly kind: 'decimal' | 'money' }>,
+): Schema.Codec<BigDecimal.BigDecimal, number> => {
+  const normalizedScale = scale === 0 ? 0 : scale
+  const annotations = { [DOMAIN_ANNOTATION_KEY]: meta } as Schema.Annotations.Annotations
+  const encoded = Schema.Int.annotate(annotations)
+  const decoded = Schema.BigDecimal.annotate(annotations)
+  const heldForm = HeldForm.BigDecimal({ scale: Option.some(normalizedScale) })
+  return encoded.pipe(
+    Schema.decodeTo(
+      decoded,
+      SchemaTransformation.transformEffect({
+        decode: units => Effect.succeed(BigDecimal.make(BigInt(units), normalizedScale)),
+        encode: value => {
+          const res = readHeldValue(heldForm, value)
+          if (Result.isFailure(res)) {
+            return Effect.fail(
+              new SchemaIssue.InvalidValue(
+                { message: res.failure.detail ?? res.failure.reason },
+                value,
+              ),
+            )
+          }
+          return Effect.succeed(res.success as number)
+        },
+      }),
+    ),
+  )
+}

@@ -8,13 +8,16 @@
 import { Schema } from 'effect'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 
-/** `Schema.String` refusing text that holds a NUL, with `metakit/domain` metadata `{ kind: 'text' }`. */
+/** `Schema.String` refusing text that holds a NUL, with `@doeixd/metakit/domain` metadata `{ kind: 'text' }`. */
 export const schema: Schema.String = Schema.String.check(
   Schema.makeFilter<string>(
     text => (text.includes('\u0000') ? 'text holding a NUL character' : undefined),
     {
       [DOMAIN_ANNOTATION_KEY]: { kind: 'text' },
+      // Its identity in Effect's `SchemaRepresentation`, so a Schema holding it has a hash.
+      representation: { id: 'metakit/text/noNul', payload: null },
       expected: 'text without a NUL character',
+      toJsonSchema: () => [{}, true],
     } as Schema.Annotations.Filter,
   ),
 )

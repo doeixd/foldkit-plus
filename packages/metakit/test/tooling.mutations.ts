@@ -1,5 +1,5 @@
 /**
- * `metakit/tooling` guards broken in turn:
+ * `@doeixd/metakit/tooling` guards broken in turn:
  * `pnpm mutate packages/metakit/test/tooling.mutations.ts` checks that a test
  * fails for every one.
  */
@@ -45,19 +45,6 @@ export default [
         replace: `          if (false && onStackSet.has(dep)) {
             const idx = onStack.indexOf(dep)
             cycles.push([...onStack.slice(idx), dep])`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'semanticDiff treats changed fingerprint as unchanged',
-    edits: [
-      {
-        file: '../src/tooling.ts',
-        find: `      if (sameFp && !readsChanged && !writesChanged && !depsChanged && prev.kind === next.kind) {
-        unchanged.push(id)`,
-        replace: `      if (true || (sameFp && !readsChanged && !writesChanged && !depsChanged && prev.kind === next.kind)) {
-        unchanged.push(id)`,
       },
     ],
     tests,

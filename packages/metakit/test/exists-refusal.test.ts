@@ -7,15 +7,12 @@
  * not to refuse over environments its Schemas admit.
  */
 import { Option, Schema } from 'effect'
-import { Arr, Bool, Eq, Expr, Node, Ord, Path, Str, Verdict } from 'metakit'
+import { Arr, Bool, Eq, Expr, Node, Ord, Path, Str, Verdict } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import * as Text from '../src/domain/text.js'
 import { evalNode } from '../src/ops/eval.js'
 import { cannotRefuse } from '../src/ops/kind.js'
-import { loadRows } from '../src/ops/rowsLoad.js'
-
-// The tests build `Rows` nodes by hand, with no constructor to load their reading.
-loadRows()
+import { folds } from '../src/ops/folds.js'
 
 const Item = Schema.Struct({
   x: Schema.Int,
@@ -29,8 +26,9 @@ const Row = Schema.Struct({ n: Schema.Int, list: Schema.Array(Item) })
 const State = Schema.Struct({ row: Row })
 const $ = Path.from(State)
 
+const element = Node.binder()
 const each = (key: keyof typeof Item.fields): Node.Node =>
-  Node.Path({ segments: [Node.EACH, key], ast: Option.some(Item.fields[key].ast) })
+  Node.Path({ segments: [key], ast: Option.some(Item.fields[key].ast), bound: element })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 const call = (op: Node.AnyOp, ...args: ReadonlyArray<Node.Node>): Node.Node =>
   Node.Call({ op, args })
@@ -41,7 +39,14 @@ const related = Node.RowsOver.Related({
   relation: 'rel',
 })
 const rows = (fold: Node.RowsFold, over: Node.RowsOver, where?: Node.Node): Node.Node =>
-  Node.Rows({ fold, over, where: Option.fromUndefinedOr(where), value: Option.none(), set: [] })
+  Node.Rows({
+    fold: folds[fold],
+    over,
+    where: Option.fromUndefinedOr(where),
+    value: Option.none(),
+    set: [],
+    binder: element,
+  })
 
 describe('an exists', () => {
   const unrefused = call(

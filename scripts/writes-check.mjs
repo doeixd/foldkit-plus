@@ -9,7 +9,7 @@
  *
  * A member is told from an unrelated `set` (a `Map`'s) by what the checker says
  * it is: the declaration must sit in an interface named `Focus` or
- * `WritableProjection` in `packages/surface/src/index.ts`. Reads (`get`, `read`)
+ * `WritableProjection` in `packages/surface/src/core.ts`. Reads (`get`, `read`)
  * are not writes and are never reported, and neither is a write method that
  * only forwards its own `set` (`modify` inside the surface).
  *
@@ -37,7 +37,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 export const findings = []
 
 /** The interfaces whose `set`/`modify` write the Model, by the file that declares them. */
-const seamFile = 'packages/surface/src/index.ts'
+const seamFile = 'packages/surface/src/core.ts'
 const seamProject = 'packages/surface'
 const seams = new Map([
   ['Focus', new Set(['set', 'modify'])],
@@ -49,7 +49,7 @@ const seams = new Map([
  * owns, each with why. A write anywhere else carries a marker.
  */
 export const infrastructure = {
-  'packages/surface/src/index.ts': 'defines the seams',
+  'packages/surface/src/core.ts': 'defines the seams',
   'packages/bundle-surface/src/index.ts': "hands a ref's `set` to Link as its write",
   'packages/mirror/src/index.ts': 'restores URL and key-value text into the mirrored fields',
   'packages/sync/src/make.ts': 'replays durable Messages over the shared slice',

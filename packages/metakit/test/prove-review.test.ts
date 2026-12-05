@@ -5,9 +5,22 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Null, Num, Ord, Path, Str, Transition, Verdict } from 'metakit'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Opt,
+  Num,
+  Ord,
+  Path,
+  Sets,
+  Str,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
 
 const run = Effect.runPromise
 const reasonOf = (verdict: Verdict.Verdict<unknown>): string =>
@@ -28,10 +41,10 @@ describe('what may be null', () => {
   const $ = Path.forSchema(State)
 
   it.each([
-    ['a nullable array', Null.isNotNull($.tags), 'tags'],
-    ['a nullable struct', Null.isNotNull($.profile), 'profile'],
-    ['a nullable union', Null.isNotNull($.either), 'either'],
-    ['a value that may be undefined', Null.isNotNull($.later), 'later'],
+    ['a nullable array', Opt.isSome($.tags), 'tags'],
+    ['a nullable struct', Opt.isSome($.profile), 'profile'],
+    ['a nullable union', Opt.isSome($.either), 'either'],
+    ['a value that may be undefined', Opt.isSome($.later), 'later'],
   ])(
     'is %s: a proof that it is not null is refuted by the null',
     async (_, goal, key) => {
@@ -56,7 +69,7 @@ describe('what may be null', () => {
     const verdict = await run(Prove.invariant(State, Ord.gte(age, 0)))
     expect(Verdict.isFalse(verdict)).toBe(true)
     expect(Option.getOrThrow(witnessOf(verdict))['profile.age']).toBeUndefined()
-    const guarded = Expr.any(Null.isNull($.profile), Ord.gte(age, 0))
+    const guarded = Expr.any(Opt.isNone($.profile), Ord.gte(age, 0))
     expect(Verdict.isTrue(await run(Prove.invariant(State, guarded)))).toBe(true)
   }, 30_000)
 
@@ -64,12 +77,12 @@ describe('what may be null', () => {
     const skipped = Path.make<typeof State.Type, number>(['skipped'])
     const either = Expr.any(Ord.gt(skipped, 0), Ord.lte(skipped, 0))
     expect(Verdict.isFalse(await run(Prove.invariant(State, either)))).toBe(true)
-    const present = Expr.any(Null.isNull($.skipped), either)
+    const present = Expr.any(Opt.isNone($.skipped), either)
     expect(Verdict.isTrue(await run(Prove.invariant(State, present)))).toBe(true)
   }, 30_000)
 
   it('is not a required field of a required struct', async () => {
-    expect(Verdict.isTrue(await run(Prove.invariant(State, Null.isNotNull($.name))))).toBe(true)
+    expect(Verdict.isTrue(await run(Prove.invariant(State, Opt.isSome($.name))))).toBe(true)
   }, 30_000)
 })
 
@@ -107,16 +120,14 @@ describe('a refutation replays, or is not one', () => {
 })
 
 describe('what the lowering leaves undecided', () => {
-  it('a match that may meet a value none of its cases names', async () => {
+  it('refutes a match that may meet a value none of its cases names', async () => {
     const Named = Schema.Struct({ name: Schema.String, plan: Schema.Literals(['free', 'pro']) })
     const $ = Path.forSchema(Named)
     const open = Eq.is(Expr.match($.name, { a: 1 }), 1)
     expect(Result.isFailure(Expr.evalResult(open, { name: 'z', plan: 'free' }))).toBe(true)
-    const undecided = await run(Prove.invariant(Named, open))
-    expect(reasonOf(undecided)).toContain('a match that may meet a value none of its cases names')
-    expect(Verdict.isUnknown(undecided) && undecided.obligation).toEqual(
-      Option.some({ kind: 'unsupported', detail: expect.any(String) }),
-    )
+    expect(Verdict.isFalse(await run(Prove.invariant(Named, open)))).toBe(true)
+    const openAlwaysArm = Ord.gte(Expr.match($.name, { a: 1 }), 0)
+    expect(Verdict.isFalse(await run(Prove.invariant(Named, openAlwaysArm)))).toBe(true)
     const closed = Ord.gte(Expr.match($.plan, { free: 0, pro: 9 }), 0)
     expect(
       Verdict.isTrue(
@@ -158,17 +169,24 @@ describe('what the lowering leaves undecided', () => {
     const Cube = Schema.Struct({ x: Schema.Int, y: Schema.Int, z: Schema.Int })
     const $ = Path.forSchema(Cube)
     const cube = (n: typeof $.x) => Num.mul(n, Num.mul(n, n))
-    // x^3 + y^3 = z^3 + 42 over bounded integers: nothing the solver finds in a millisecond.
+    // x^3 + y^3 = z^3 + 42 over bounded integers: nothing the solver finds in two seconds.
+    // Z3's own timeout ends a fifth before the proof's bound, so Z3 usually gives up first; under
+    // a loaded runner its answer can arrive after the wall-clock bound, which then answers for it.
+    // Both are an Unknown for time, so the test holds either reason.
     const bounded = (n: typeof $.x) => Expr.all(Ord.gte(n, -100_000), Ord.lte(n, 100_000))
     const goal = Expr.implies(
       Expr.all(bounded($.x), bounded($.y), bounded($.z)),
       Eq.isNot(Num.add(cube($.x), cube($.y)), Num.add(cube($.z), 42)),
     )
-    const verdict = await run(Prove.invariant(Cube, goal, { timeoutMs: 1 }))
+    const started = Date.now()
+    const verdict = await run(Prove.invariant(Cube, goal, { timeoutMs: 2_000 }))
+    expect(Date.now() - started).toBeLessThan(10_000)
     expect(Verdict.isUnknown(verdict) && verdict.obligation).toEqual(
       Option.some({ kind: 'budget', detail: expect.any(String) }),
     )
-    expect(reasonOf(verdict)).toBe('z3 gave up after 1ms')
+    expect(reasonOf(verdict)).toMatch(
+      /^(z3 gave up after 2000ms|no answer within the 2000ms timeout)$/,
+    )
   }, 30_000)
 })
 
@@ -272,4 +290,154 @@ describe('a transition and the paths it writes', () => {
     },
     30_000,
   )
+})
+
+/** A witness replayed: `goal` does not hold in `env`, being false, null or refused there (row 63). */
+const replayed = <Env>(goal: Expr.Expr<Env, boolean | null>, env: Env) =>
+  expect(Result.getOrElse(Expr.evalResult(goal, env), () => false)).not.toBe(true)
+
+describe('a hypothesis the prover may not drop', () => {
+  const Lists = { xs: Schema.NullOr(Schema.Array(Schema.Int)), d: Schema.Int }
+  const lists = Path.forEnv(Lists)
+  const Texts = { xs: Schema.NullOr(Schema.Array(Schema.String)) }
+  const texts = Path.forEnv(Texts)
+
+  it.each([
+    ['include', Sets.include],
+    ['exclude', Sets.exclude],
+  ] as const)(
+    'is that %s over a null list is null where its element refuses: evaluation refuses first',
+    async (_, write) => {
+      const goal = Opt.isNone(write(lists.xs, Num.div(1, lists.d, { rounding: 'floor' })))
+      expect(Result.isFailure(Expr.evalResult(goal, { xs: null, d: 0 }))).toBe(true)
+      const verdict = await run(
+        Prove.policy(Lists, goal, { hypotheses: [Opt.isNone(lists.xs), Eq.is(lists.d, 0)] }),
+      )
+      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ xs: null, d: 0 })
+    },
+    30_000,
+  )
+
+  it.each([
+    ['include', Sets.include],
+    ['exclude', Sets.exclude],
+  ] as const)(
+    'is that %s of text holding a NUL over a null list is null, which evaluation answers before the text',
+    async (_, write) => {
+      const isNull = Opt.isNone(write(texts.xs, '\u0000'))
+      expect(Expr.evalResult(isNull, { xs: null })).toEqual(Result.succeed(true))
+      const verdict = await run(
+        Prove.policy(Texts, Expr.lit(false), { hypotheses: [isNull, Opt.isNone(texts.xs)] }),
+      )
+      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ xs: null })
+    },
+    30_000,
+  )
+
+  it.each([
+    ['a NUL', '\u0000x', '\u0000y'],
+    ['a control character', '\u0001x', '\u007fy'],
+  ])(
+    'is that a conditional on a null boolean is null, whatever text holding %s its branches hold',
+    async (_, then, otherwise) => {
+      const Flags = { b: Schema.NullOr(Schema.Boolean) }
+      const { b } = Path.forEnv(Flags)
+      const isNull = Eq.is(Expr.when(b, { then, else: otherwise }), null)
+      expect(Expr.evalResult(isNull, { b: null })).toEqual(Result.succeed(true))
+      const verdict = await run(Prove.policy(Flags, Expr.lit(false), { hypotheses: [isNull] }))
+      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ b: null })
+    },
+    30_000,
+  )
+})
+
+describe('two paths whose segments join to one text', () => {
+  const Dotted = Schema.Struct({ 'a.b': Schema.Int, a: Schema.Struct({ b: Schema.Int }) })
+  const $ = Path.forSchema(Dotted)
+
+  it('are two fields to the solver, and two keys of its witness', async () => {
+    const goal = Eq.is($['a.b'], $.a.b)
+    const verdict = await run(Prove.invariant(Dotted, goal))
+    const witness = Option.getOrThrow(witnessOf(verdict))
+    expect(Object.keys(witness).sort()).toEqual(['a.b', 'a\\.b'])
+    replayed(goal, { 'a.b': Number(witness['a\\.b']), a: { b: Number(witness['a.b']) } })
+  }, 30_000)
+
+  it.each([
+    [['a.b'], 'a\\.b'],
+    [['a', 'b'], 'a.b'],
+    [['a\\', 'b'], 'a\\\\.b'],
+    [['a\\.b'], 'a\\\\\\.b'],
+    [['$'], '\\$'],
+    [[], '$'],
+  ])('are formatted apart: %j is %s', (segments, text) => {
+    expect(Path.format(segments)).toBe(text)
+  })
+})
+
+describe('a literal or a bound past the safe range', () => {
+  it.each([Number.MAX_SAFE_INTEGER + 1, -(2 ** 60), 2 ** 80, 1e300])(
+    'is a value the Schema admits, and the solver answers for Literal(%d) without failing',
+    async value => {
+      const Big = { x: Schema.Literal(value) }
+      const goal = Eq.isNot(Path.forEnv(Big).x, value)
+      const verdict = await run(Prove.policy(Big, goal))
+      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ x: value })
+      replayed(goal, { x: value })
+    },
+    30_000,
+  )
+
+  it('bounds an integer, which admits nothing past the safe range', async () => {
+    const Past = { x: Schema.Int.check(Schema.isGreaterThanOrEqualTo(2 ** 60)) }
+    expect(Verdict.isTrue(await run(Prove.policy(Past, Expr.lit(false))))).toBe(true)
+    const Below = { x: Schema.Int.check(Schema.isLessThanOrEqualTo(-(2 ** 60))) }
+    expect(Verdict.isTrue(await run(Prove.policy(Below, Expr.lit(false))))).toBe(true)
+  }, 30_000)
+})
+
+describe('a broken step that also refuses at the edge of the safe range', () => {
+  // `remaining` counts `others` plus this row while it is not done. The broken step adds where it
+  // should subtract, so at `others` = MAX_SAFE_INTEGER - 1 its sum also leaves the safe range.
+  const State = Schema.Struct({
+    done: Schema.Boolean,
+    others: Schema.Int.check(
+      Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER - 1 }),
+    ),
+    remaining: Schema.Int,
+  }).pipe(
+    Expr.refine(({ done, others, remaining }) =>
+      Eq.equals(remaining, Num.add(others, Expr.when(done, { then: 0, else: 1 }))),
+    ),
+  )
+  const toggle = (step: number) =>
+    Transition.make({
+      state: State,
+      input: Schema.Undefined,
+      apply: ({ state }) => [
+        Transition.set(state.done, Bool.not(state.done)),
+        Transition.set(
+          state.remaining,
+          Num.add(
+            state.remaining,
+            Num.mul(Expr.when(Bool.not(state.done), { then: -1, else: 1 }), step),
+          ),
+        ),
+      ],
+    })
+
+  it('is refuted by a counterexample that replays, not left undecided by one that refuses', async () => {
+    expect(Verdict.isTrue(await run(Prove.transition(State, toggle(1))))).toBe(true)
+    const machine = Machine.make({ state: State, transitions: { Toggle: toggle(-1) } })
+    const report = await run(Prove.machine(machine, { pin: [machine.transitions.Toggle] }))
+    expect(report.entries[0]).toMatchObject({ status: 'refuted', pinBroken: true })
+    const witness = Option.getOrThrow(witnessOf(report.entries[0]!.verdict))
+    const before = Schema.decodeUnknownSync(State)({
+      done: witness['state.done'],
+      others: witness['state.others'],
+      remaining: witness['state.remaining'],
+    })
+    const after = Result.getOrThrow(Transition.run(toggle(-1), before, undefined))
+    expect(Schema.is(State)(after)).toBe(false)
+  }, 30_000)
 })

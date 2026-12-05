@@ -1148,6 +1148,124 @@ const brandEntries = <AppModel, R>(
 ): Subscription.Subscriptions<AppModel, never, R> =>
   Subscription.make<AppModel, never, R>()(() => entries)
 
+/**
+ * A slice kept in the URL: `Projection.pick(App.model.filter, App.model.q)`
+ * as `?filter=…&q=…`, defaults elided, written when it changes (one history
+ * write per Model change) and read back with `reduce(model, url)` on
+ * `onUrlChange` and on cold load.
+ */
+export const urlMirror = <S extends Slice, Name extends string = string>(
+  app: MirrorApp<SliceRoot<S>>,
+  config: UrlMirrorConfig<S, Name>,
+): UrlMirror<SliceRoot<S>, SliceValue<S>, Name> => {
+  const owned = ownedKeys(config)
+  // A write comes back as a `UrlChanged`, and under load it lands after newer
+  // edits, even after a second write: reading it would put the older value
+  // back (#379). So the mirror keeps the text of its keys in each write whose
+  // echo is still to come, and of the URL it last read or wrote; a
+  // `UrlChanged` matching either changed nothing of the slice's (an echo, or
+  // a write or a path change that left these keys alone).
+  const awaited: Array<string> = []
+  let seen: Option.Option<string> = Option.none()
+  const textOf = (url: Url | string): string => {
+    const keys = keysOfUrl(url)
+    return JSON.stringify(owned.map(key => own(keys, key) ?? null))
+  }
+  const { mirror, keysOfUrl } = make(
+    app,
+    'url',
+    urlStoreReporting(owned, config.location ?? 'search', href => {
+      const text = textOf(href)
+      seen = Option.some(text)
+      // Bounded for an application that never routes its URL Message here.
+      if (awaited.push(text) > MAX_AWAITED) awaited.shift()
+    }),
+    config,
+    config.throttle ?? '50 millis',
+    Option.none(),
+  )
+  const read = (model: SliceRoot<S>, url: Url | string) => {
+    seen = Option.some(textOf(url))
+    return mirror.fromKeys(model, keysOfUrl(url))
+  }
+  const reduce = (model: SliceRoot<S>, url: Url | string) => {
+    // A starting URL: no echo of an earlier runtime's write is coming.
+    awaited.length = 0
+    return read(model, url)
+  }
+  const urlChanged = (model: SliceRoot<S>, url: Url | string) => {
+    const text = textOf(url)
+    const echo = awaited.indexOf(text)
+    if (echo >= 0) {
+      awaited.splice(0, echo + 1)
+      return model
+    }
+    return Option.contains(seen, text) ? model : read(model, url)
+  }
+  return {
+    ...mirror,
+    kind: 'url',
+    reduce,
+    urlChanged,
+    wiring: tag => ({
+      key: `mirror:${mirror.name}`,
+      handles: [tag],
+      shared: [tag],
+      route: (model, message) =>
+        // tag-check: open — `Tag` is the application's URL variant, generic here
+        message._tag === tag
+          ? Option.some({ model: urlChanged(model, message.url) })
+          : Option.none(),
+      onUrl: reduce,
+      subscriptions: brandEntries(mirror.subscriptions),
+      contract: mirror.contract,
+    }),
+  }
+}
+
+/**
+ * A slice kept in one cookie named `name`, its keys form-encoded in the
+ * value: written from the browser when it changes, read by the server
+ * (`keysOf` the request's `Cookie` header, then `bootstrap`) so the first
+ * render holds it, and set by a server's answer with `setCookie`. A browser
+ * writes it, so it is never `HttpOnly`: keep nothing secret in it.
+ */
+export const cookieMirror = <S extends Slice, Name extends string = string>(
+  app: MirrorApp<SliceRoot<S>>,
+  config: CookieMirrorConfig<S, Name>,
+): CookieMirror<SliceRoot<S>, SliceValue<S>, Name> => {
+  const spec = cookieSpec(
+    config.name,
+    ownedKeys(config),
+    config.attributes ?? {},
+    config.maxBytes ?? 4096,
+  )
+  // No session: the server's render, not a restore, put the cookie's slice
+  // in the Model, and a slice the server cleaned (a name it dropped) must
+  // still be written.
+  const { mirror } = make(
+    app,
+    'cookie',
+    cookieStore(spec),
+    config,
+    config.throttle ?? 0,
+    Option.none(),
+  )
+  return {
+    ...mirror,
+    kind: 'cookie',
+    keysOf: header => (header === null ? {} : keysOfCookie(spec, header)),
+    setCookie: (model, request) =>
+      Result.getSuccess(setCookieOf(spec, mirror.encode(model), request.url.startsWith('https:'))),
+    wiring: () => ({
+      key: `mirror:${mirror.name}`,
+      handles: [],
+      subscriptions: brandEntries(mirror.subscriptions),
+      contract: mirror.contract,
+    }),
+  }
+}
+
 export const Mirror = {
   /** Mirror's Message cases, to spread into the application's union. */
   messages: mirrorMessageCases,
@@ -1226,80 +1344,8 @@ export const Mirror = {
   bootstrap: <AppModel>(model: AppModel, ...steps: ReadonlyArray<Bootstrap<AppModel>>): AppModel =>
     steps.reduce((next, step) => step(next), model),
 
-  /**
-   * A slice kept in the URL: `Projection.pick(App.model.filter, App.model.q)`
-   * as `?filter=…&q=…`, defaults elided, written when it changes (one history
-   * write per Model change) and read back with `reduce(model, url)` on
-   * `onUrlChange` and on cold load.
-   */
-  url: <S extends Slice, Name extends string = string>(
-    app: MirrorApp<SliceRoot<S>>,
-    config: UrlMirrorConfig<S, Name>,
-  ): UrlMirror<SliceRoot<S>, SliceValue<S>, Name> => {
-    const owned = ownedKeys(config)
-    // A write comes back as a `UrlChanged`, and under load it lands after newer
-    // edits, even after a second write: reading it would put the older value
-    // back (#379). So the mirror keeps the text of its keys in each write whose
-    // echo is still to come, and of the URL it last read or wrote; a
-    // `UrlChanged` matching either changed nothing of the slice's (an echo, or
-    // a write or a path change that left these keys alone).
-    const awaited: Array<string> = []
-    let seen: Option.Option<string> = Option.none()
-    const textOf = (url: Url | string): string => {
-      const keys = keysOfUrl(url)
-      return JSON.stringify(owned.map(key => own(keys, key) ?? null))
-    }
-    const { mirror, keysOfUrl } = make(
-      app,
-      'url',
-      urlStoreReporting(owned, config.location ?? 'search', href => {
-        const text = textOf(href)
-        seen = Option.some(text)
-        // Bounded for an application that never routes its URL Message here.
-        if (awaited.push(text) > MAX_AWAITED) awaited.shift()
-      }),
-      config,
-      config.throttle ?? '50 millis',
-      Option.none(),
-    )
-    const read = (model: SliceRoot<S>, url: Url | string) => {
-      seen = Option.some(textOf(url))
-      return mirror.fromKeys(model, keysOfUrl(url))
-    }
-    const reduce = (model: SliceRoot<S>, url: Url | string) => {
-      // A starting URL: no echo of an earlier runtime's write is coming.
-      awaited.length = 0
-      return read(model, url)
-    }
-    const urlChanged = (model: SliceRoot<S>, url: Url | string) => {
-      const text = textOf(url)
-      const echo = awaited.indexOf(text)
-      if (echo >= 0) {
-        awaited.splice(0, echo + 1)
-        return model
-      }
-      return Option.contains(seen, text) ? model : read(model, url)
-    }
-    return {
-      ...mirror,
-      kind: 'url',
-      reduce,
-      urlChanged,
-      wiring: tag => ({
-        key: `mirror:${mirror.name}`,
-        handles: [tag],
-        shared: [tag],
-        route: (model, message) =>
-          // tag-check: open — `Tag` is the application's URL variant, generic here
-          message._tag === tag
-            ? Option.some({ model: urlChanged(model, message.url) })
-            : Option.none(),
-        onUrl: reduce,
-        subscriptions: brandEntries(mirror.subscriptions),
-        contract: mirror.contract,
-      }),
-    }
-  },
+  /** Keep a Model slice in the URL. */
+  url: urlMirror,
 
   /**
    * URL mirrors plugged into `Runtime.makeApplication`: spread the result into
@@ -1398,50 +1444,8 @@ export const Mirror = {
     }
   },
 
-  /**
-   * A slice kept in one cookie named `name`, its keys form-encoded in the
-   * value: written from the browser when it changes, read by the server
-   * (`keysOf` the request's `Cookie` header, then `bootstrap`) so the first
-   * render holds it, and set by a server's answer with `setCookie`. A browser
-   * writes it, so it is never `HttpOnly`: keep nothing secret in it.
-   */
-  cookie: <S extends Slice, Name extends string = string>(
-    app: MirrorApp<SliceRoot<S>>,
-    config: CookieMirrorConfig<S, Name>,
-  ): CookieMirror<SliceRoot<S>, SliceValue<S>, Name> => {
-    const spec = cookieSpec(
-      config.name,
-      ownedKeys(config),
-      config.attributes ?? {},
-      config.maxBytes ?? 4096,
-    )
-    // No session: the server's render, not a restore, put the cookie's slice
-    // in the Model, and a slice the server cleaned (a name it dropped) must
-    // still be written.
-    const { mirror } = make(
-      app,
-      'cookie',
-      cookieStore(spec),
-      config,
-      config.throttle ?? 0,
-      Option.none(),
-    )
-    return {
-      ...mirror,
-      kind: 'cookie',
-      keysOf: header => (header === null ? {} : keysOfCookie(spec, header)),
-      setCookie: (model, request) =>
-        Result.getSuccess(
-          setCookieOf(spec, mirror.encode(model), request.url.startsWith('https:')),
-        ),
-      wiring: () => ({
-        key: `mirror:${mirror.name}`,
-        handles: [],
-        subscriptions: brandEntries(mirror.subscriptions),
-        contract: mirror.contract,
-      }),
-    }
-  },
+  /** Keep a Model slice in a cookie. */
+  cookie: cookieMirror,
 
   /** The kernel form: a slice kept in any `MirrorStore`, read back with `fromKeys` or `restoreKeys`, bootstrapped with `bootstrap`. */
   make: <S extends Slice, R, Name extends string = string>(

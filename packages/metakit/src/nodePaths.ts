@@ -1,0 +1,106 @@
+/** Rewriting the reads of a node's environment: `prefix`, `mapPaths`, `substitutePaths`. */
+import { Option } from 'effect'
+import { isPlainObject } from './plain.js'
+import {
+  Call,
+  If,
+  Match,
+  Opaque,
+  Path,
+  $match,
+  mapRows,
+  type Node,
+  type PathNode,
+} from './nodeTree.js'
+
+/**
+ * One rewrite of a term's reads: `free` gives the node for each read of the
+ * environment and `opaque` the node for each opaque term; a bound read names
+ * its binder, not a scope, so it is left as it is. The function
+ * returned visits a node object once across all its calls and gives one node
+ * for it, so a subterm shared in its input is shared in its output.
+ * Its memo is its own: two rewrites never share one.
+ */
+export const rewriteReads = (
+  free: (path: PathNode) => Node,
+  opaque: (node: Opaque) => Node,
+): ((node: Node) => Node) => {
+  const memo = new WeakMap<Node, Node>()
+  const visit = (current: Node): Node => {
+    const known = memo.get(current)
+    if (known !== undefined) return known
+    const moved = $match(current, {
+      Lit: lit => lit,
+      Path: path => (path.bound === undefined ? free(path) : path),
+      Call: ({ op, args }) => Call({ op, args: args.map(visit) }),
+      If: ({ cond, then, otherwise }) =>
+        If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
+      Match: ({ on, cases, otherwise }) =>
+        Match({
+          on: visit(on),
+          cases: cases.map(([v, b]) => [v, visit(b)] as const),
+          otherwise: Option.map(otherwise, visit),
+        }),
+      Opaque: opaque,
+      Rows: rows => mapRows(rows, visit, visit),
+    })
+    memo.set(current, moved)
+    return moved
+  }
+  return visit
+}
+
+/**
+ * Prefix every read of the environment (and `Opaque` read/env) inside `node` with `segments`.
+ * A subterm `node` shares is shared in the result.
+ */
+export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
+  segments.length === 0
+    ? node
+    : rewriteReads(
+        path => Path({ segments: [...segments, ...path.segments], ast: path.ast }),
+        ({ name, reads, run }) =>
+          Opaque({
+            name,
+            reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
+            run: (env, foreign, evaluate) => {
+              let sub: unknown = env
+              for (const seg of segments) {
+                if (
+                  sub === null ||
+                  sub === undefined ||
+                  typeof sub !== 'object' ||
+                  !Object.hasOwn(sub, seg)
+                ) {
+                  return undefined
+                }
+                sub = (sub as Record<string, unknown>)[seg]
+              }
+              return run(keepSlots(env, sub), foreign, evaluate)
+            },
+          }),
+      )(node)
+
+/** `sub` holding the elements `env` holds under binders' slots, which a prefix must not drop. */
+const keepSlots = (env: unknown, sub: unknown): unknown => {
+  if (env === null || typeof env !== 'object') return sub
+  const slots = Object.getOwnPropertySymbols(env)
+  if (slots.length === 0 || sub === null || typeof sub !== 'object' || !isPlainObject(sub))
+    return sub
+  const kept: Record<PropertyKey, unknown> = { ...sub }
+  for (const slot of slots) kept[slot] = (env as Record<symbol, unknown>)[slot]
+  return kept
+}
+
+/**
+ * Every read of the environment in `node` passed through `path`; a bound read is left as it is.
+ * `path` is asked once per `Path` node object, and a subterm `node` shares is shared in the result.
+ */
+export const mapPaths = (node: Node, path: (node: PathNode) => Node): Node =>
+  rewriteReads(path, o => o)(node)
+
+/** Substitute matching `Path` nodes using `replace`, asked once per `Path` node object; sharing is kept. */
+export const substitutePaths = (
+  node: Node,
+  replace: (segments: ReadonlyArray<string>) => Option.Option<Node>,
+): Node => mapPaths(node, path => Option.getOrElse(replace(path.segments), () => path))

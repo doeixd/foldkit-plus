@@ -82,6 +82,7 @@ const unorderedRead = (
   return Option.map(found, path =>
     Verdict.Unknown(
       `"${path}" may hold NaN, be absent, or be null where it is compared, which the checkers do not order`,
+      Option.some({ kind: 'refused', detail: path }),
     ),
   )
 }

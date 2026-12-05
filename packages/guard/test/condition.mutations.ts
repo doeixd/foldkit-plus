@@ -3,6 +3,7 @@
  * `pnpm mutate packages/guard/test/condition.mutations.ts`.
  */
 const file = '../src/condition.ts'
+const policy = '../src/policyMembers.ts'
 const tests = ['packages/guard/test/condition.test.ts']
 
 export default [
@@ -61,8 +62,8 @@ export default [
     edits: [
       {
         file,
-        find: '      { Known: ({ value }) => value === true, Open: () => false },',
-        replace: '      { Known: () => true, Open: () => false },',
+        find: '    { Known: ({ value }) => value === true, Open: () => false },',
+        replace: '    { Known: () => true, Open: () => false },',
       },
     ],
     tests,
@@ -78,10 +79,10 @@ export default [
     name: "another set's Entity is read anyway",
     edits: [
       {
-        file: '../src/index.ts',
-        find: '          if (set !== name) {\n            throw new Error(`[foldkit-guard] ${name}: ${entity.name} carries',
+        file: policy,
+        find: '      if (set !== name) {\n        throw new Error(`[foldkit-guard] ${name}: ${entity.name} carries',
         replace:
-          '          if (false) {\n            throw new Error(`[foldkit-guard] ${name}: ${entity.name} carries',
+          '      if (false) {\n        throw new Error(`[foldkit-guard] ${name}: ${entity.name} carries',
       },
     ],
     tests,
@@ -101,7 +102,7 @@ export default [
     name: 'a body is told every interaction is a Read',
     edits: [
       {
-        file: '../src/index.ts',
+        file: policy,
         find: 'decide(guard, { principal, interaction })',
         replace: "decide(guard, { principal, interaction: 'Read' })",
       },
@@ -128,7 +129,7 @@ export default [
     name: 'a write is decided by the Read rules',
     edits: [
       {
-        file: '../src/index.ts',
+        file: policy,
         find: 'decidingFor(entity, principal, interaction).row(entity)',
         replace: "decidingFor(entity, principal, 'Read').row(entity)",
       },
@@ -144,7 +145,7 @@ export default [
     name: 'a visitor is decided no row guard, even one over the row alone',
     edits: [
       {
-        file: '../src/index.ts',
+        file: policy,
         find: '!(Option.isNone(principal) && readsPrincipal(rowGuard)) &&',
         replace: 'Option.isSome(principal) &&',
       },
@@ -177,7 +178,7 @@ export default [
     name: 'a refusal with a reason holds',
     edits: [
       {
-        file: '../src/index.ts',
+        file: policy,
         find: 'decision => decision === true),',
         replace: 'decision => decision !== false),',
       },

@@ -1,6 +1,7 @@
 import { Option } from 'effect'
 import type { CellPosition, GridProjection } from './projection.js'
 import { addressableRows } from './rows.js'
+import * as VirtualGridMembers from './virtualMembers.js'
 
 /** The scroll container's offsets and size, in pixels. */
 export interface Viewport {
@@ -113,7 +114,7 @@ const layoutOf = <Row, Id extends string>(
  * column window is a binary search over the center columns' widths. The
  * pinned columns are always rendered, outside the horizontal window.
  */
-const window = <Row, Id extends string>(options: WindowOptions<Row, Id>): GridWindow<Id> => {
+export const window = <Row, Id extends string>(options: WindowOptions<Row, Id>): GridWindow<Id> => {
   const { viewport, rowHeight } = options
   const layout = layoutOf(options, viewport)
   const overRows = Math.max(0, Math.trunc(options.overscan?.rows ?? 0))
@@ -170,7 +171,7 @@ export interface RevealOptions<Row, Id extends string> extends Geometry<Row, Id>
  * least it can, or none when it is already in view. A pinned column never
  * scrolls, so only its row is brought in.
  */
-const reveal = <Row, Id extends string>(
+export const reveal = <Row, Id extends string>(
   options: RevealOptions<Row, Id>,
 ): Option.Option<{ readonly top: number; readonly left: number }> => {
   const { viewport, position, rowHeight, projection } = options
@@ -197,4 +198,4 @@ const reveal = <Row, Id extends string>(
   return top === viewport.top && left === viewport.left ? Option.none() : Option.some({ top, left })
 }
 
-export const VirtualGrid = { window, reveal }
+export { VirtualGridMembers as VirtualGrid }

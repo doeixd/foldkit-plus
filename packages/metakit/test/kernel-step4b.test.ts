@@ -10,12 +10,11 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
-  Abstract,
   Bool,
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -23,12 +22,13 @@ import {
   Transition,
   Verdict,
   opProperties,
-} from 'metakit'
-import { call } from 'metakit/build'
-import { Domain, Text } from 'metakit/domain'
-import { checkProperties, coreOps } from 'metakit/conformance'
-import * as Prove from 'metakit/prove'
-import * as Sql from 'metakit/sql'
+} from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { call, coreOps } from '@doeixd/metakit/build'
+import { Domain, Text } from '@doeixd/metakit/domain'
+import { checkProperties } from '@doeixd/metakit/conformance'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Sql from '@doeixd/metakit/sql'
 
 const Row = Schema.Struct({
   n: Schema.NullOr(Schema.Int),
@@ -103,7 +103,9 @@ describe('eq.among of no candidate is false, whatever the value', () => {
   })
 
   it.each(['postgres', 'sqlite'] as const)('as the false literal in %s', dialect => {
-    const where = Result.getOrThrow(Sql.toWhere(Eq.among($.n, []), { dialect, rowPrefix: [] }))
+    const where = Result.getOrThrow(
+      Sql.toWhere(Eq.among($.n, []), { dialect, rowPrefix: Path.root() }),
+    )
     expect(where.text).toBe('FALSE')
   })
 })
@@ -126,7 +128,7 @@ describe('eq.equals and eq.among refuse NaN', () => {
 
   it.each(['postgres', 'sqlite'] as const)('and %s refuses to bind NaN', dialect => {
     for (const predicate of [Eq.equals($.x, NaN), Eq.among($.x, [NaN])]) {
-      const where = Sql.toWhere(predicate, { dialect, rowPrefix: [] })
+      const where = Sql.toWhere(predicate, { dialect, rowPrefix: Path.root() })
       expect(Result.isFailure(where) && where.failure.reason).toContain('non-finite')
     }
   })
@@ -199,7 +201,7 @@ describe('a refusal decides before null and is not absorbed', () => {
     const Maybe = Schema.Struct({ k: Schema.Int, x: Schema.NullOr(Schema.Number) })
     const m = Path.forSchema(Maybe)
     // `coalesce` gives its operand back, NaN included.
-    const coalesced = Bool.or(Eq.is(m.k, m.k), Ord.gt(Null.coalesce(m.x, 0), 0))
+    const coalesced = Bool.or(Eq.is(m.k, m.k), Ord.gt(Opt.getOrElse(m.x, 0), 0))
     expect(Result.isFailure(Expr.evalResult(coalesced, { k: 1, x: NaN }))).toBe(true)
     expect(Verdict.isTrue(Abstract.checkInvariant(Maybe, coalesced))).toBe(false)
     // Where k > 0 fails, k + MAX <= MAX holds; where it holds, the sum is refused.

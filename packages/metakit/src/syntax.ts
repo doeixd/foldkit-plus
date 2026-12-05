@@ -1,5 +1,5 @@
 /**
- * MetaKit DSL authoring toolkit (`metakit/syntax`, #647 P0/P1).
+ * MetaKit DSL authoring toolkit (`@doeixd/metakit/syntax`).
  *
  * Small, orthogonal combinators over the existing MetaKit kernel:
  * - `dual` — data-first / data-last overloads from an `Operation` with an
@@ -7,16 +7,15 @@
  *   environment intersection, and null propagation.
  * - `dualLanguage` — derives a dual/pipeable namespace for every operation in
  *   a `Language` without mutating `Expr` prototypes.
- * - `grammar` — lightweight type-state builder combinator with compile-time
- *   stage/context enforcement AND derived runtime sequence validation.
  * - `testLanguage` — shared conformance harness running reference JS,
- *   `metakit/artifact` round-trip, fingerprinting, and `Language.readiness`
+ *   `@doeixd/metakit/artifact` round-trip, fingerprinting, and `Language.readiness`
  *   checks (distinguishing bounded `tested` results from formal proofs).
  */
 import { Effect, Result, Schema } from 'effect'
 import * as Artifact from './artifact.js'
 import * as Expr from './expr.js'
-import * as Language from './language.js'
+import type { Language } from './language.js'
+import { readiness } from './languageReadiness.js'
 import type { AnyOperation, EnvOfAll, NullOfAll, Operation } from './operation.js'
 import type { OperationImplementations } from './operation.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
@@ -203,9 +202,7 @@ export type DualFamilies<F extends FamilyMap> = {
  * Derive a dual/pipeable namespace (`self: 0`) for every operation in `language`.
  * Rejects reserved JS property names (`then`, `pipe`, `constructor`, …) loudly.
  */
-export const dualLanguage = <F extends FamilyMap>(
-  language: Language.Language<F>,
-): DualFamilies<F> => {
+export const dualLanguage = <F extends FamilyMap>(language: Language<F>): DualFamilies<F> => {
   const out: Record<string, Record<string, unknown>> = {}
   for (const familyName of Object.keys(language.families)) {
     if (RESERVED_PROPS.has(familyName)) {
@@ -221,152 +218,12 @@ export const dualLanguage = <F extends FamilyMap>(
       }
       const op = family[opName]! as AnyOperation & ((...args: ReadonlyArray<unknown>) => unknown)
       const arity = op.descriptor.args.length
+      // cast: dual's overloads are keyed by a literal arity; a runtime arity cannot select one.
       dualFamily[opName] = arity === 2 || arity === 3 ? dual(op as never) : op
     }
     out[familyName] = dualFamily
   }
   return out as DualFamilies<F>
-}
-
-// ---------------------------------------------------------------------------
-// 2. Typed state-machine grammar + derived runtime sequence validator
-// ---------------------------------------------------------------------------
-
-export type GrammarSpec<States extends string> = {
-  readonly [S in States]: Readonly<Record<string, States>>
-}
-
-/** Invalid transition sequence reported by `grammar.validate`. */
-export class GrammarViolationError extends Schema.TaggedError<GrammarViolationError>()(
-  'GrammarViolationError',
-  {
-    stepIndex: Schema.Int,
-    state: Schema.String,
-    transition: Schema.String,
-    allowed: Schema.Array(Schema.String),
-  },
-) {}
-
-/** Immutable builder token carrying its current grammar state, history, and typed context. */
-export interface Staged<State extends string, Ctx> {
-  readonly state: State
-  readonly context: Ctx
-  readonly steps: ReadonlyArray<string>
-}
-
-export interface Grammar<
-  States extends string,
-  Initial extends States,
-  Spec extends GrammarSpec<States>,
-> {
-  readonly initial: Initial
-  readonly spec: Spec
-  /** Start a staged builder in the initial state with typed context `context`. */
-  readonly start: <Ctx>(context: Ctx) => Staged<Initial, Ctx>
-  /**
-   * Apply a transition allowed from `current.state`, transforming the typed
-   * context and advancing the compile-time state to `Spec[State][K]`.
-   */
-  readonly step: <State extends States, K extends keyof Spec[State] & string, Ctx, NextCtx>(
-    current: Staged<State, Ctx>,
-    transition: K,
-    update: (ctx: Ctx) => NextCtx,
-  ) => Staged<Spec[State][K], NextCtx>
-  /**
-   * Runtime validator for externally decoded or dynamic step sequences.
-   * Returns the terminal state or fails with `GrammarViolationError`.
-   */
-  readonly validate: (
-    steps: ReadonlyArray<string>,
-    requiredTerminal?: ReadonlyArray<States>,
-  ) => Effect.Effect<States, GrammarViolationError>
-}
-
-/**
- * Define a typed staged-construction grammar with both compile-time state
- * transitions and a derived runtime validator (`validate`).
- */
-export const grammar = <
-  const States extends string,
-  const Initial extends States,
-  const Spec extends GrammarSpec<States>,
->(
-  initial: Initial,
-  spec: Spec,
-): Grammar<States, Initial, Spec> => {
-  if (RESERVED_PROPS.has(initial) || !Object.hasOwn(spec, initial)) {
-    throw new Error(
-      `[metakit/syntax] grammar: initial state "${initial}" is not an own state in spec`,
-    )
-  }
-  for (const stateName of Object.keys(spec)) {
-    if (RESERVED_PROPS.has(stateName)) {
-      throw new Error(`[metakit/syntax] grammar: reserved state name "${stateName}"`)
-    }
-    const transitions = spec[stateName as States]
-    for (const transitionName of Object.keys(transitions)) {
-      if (RESERVED_PROPS.has(transitionName)) {
-        throw new Error(
-          `[metakit/syntax] grammar: reserved transition name "${stateName}.${transitionName}"`,
-        )
-      }
-      const target = transitions[transitionName]!
-      if (!Object.hasOwn(spec, target)) {
-        throw new Error(
-          `[metakit/syntax] grammar: transition "${stateName}.${transitionName}" points to unknown state "${target}"`,
-        )
-      }
-    }
-  }
-  return {
-    initial,
-    spec,
-    start: context => ({ state: initial, context, steps: [] }),
-    step: (current, transition, update) => {
-      const allowed = Object.hasOwn(spec, current.state) ? spec[current.state] : undefined
-      if (allowed === undefined || !Object.hasOwn(allowed, transition)) {
-        throw new Error(
-          `[metakit/syntax] grammar: transition "${transition}" is not allowed in state "${current.state}"`,
-        )
-      }
-      const nextState = allowed[transition]!
-      return {
-        state: nextState,
-        context: update(current.context),
-        steps: [...current.steps, transition],
-      }
-    },
-    validate: (steps, requiredTerminal) =>
-      Effect.suspend(() => {
-        let current: States = initial
-        for (let i = 0; i < steps.length; i++) {
-          const transition = steps[i]!
-          const allowed = Object.hasOwn(spec, current) ? spec[current] : undefined
-          if (allowed === undefined || !Object.hasOwn(allowed, transition)) {
-            return Effect.fail(
-              new GrammarViolationError({
-                stepIndex: i,
-                state: current,
-                transition,
-                allowed: allowed === undefined ? [] : Object.keys(allowed).sort(),
-              }),
-            )
-          }
-          current = allowed[transition]!
-        }
-        if (requiredTerminal !== undefined && !requiredTerminal.includes(current)) {
-          return Effect.fail(
-            new GrammarViolationError({
-              stepIndex: steps.length,
-              state: current,
-              transition: '<end>',
-              allowed: [...requiredTerminal],
-            }),
-          )
-        }
-        return Effect.succeed(current)
-      }),
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -399,7 +256,7 @@ export const testCase = <
   const R extends Schema.Top,
 >(
   spec: LanguageTestCase<Shape, R>,
-): AnyLanguageTestCase => spec as unknown as AnyLanguageTestCase
+): AnyLanguageTestCase => spec as AnyLanguageTestCase
 
 export interface LanguageCaseReport {
   readonly name: string
@@ -424,7 +281,7 @@ export interface LanguageTestReport {
  * across `samples`, and `Language.readiness` for JS and optional SQL dialects.
  */
 export const testLanguage = <F extends FamilyMap>(options: {
-  readonly language: Language.Language<F>
+  readonly language: Language<F>
   readonly foreign: OperationImplementations
   readonly lowerings?: ForeignLowerings
   readonly dialects?: ReadonlyArray<SqlDialect>
@@ -451,6 +308,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
       }
 
       for (let i = 0; i < tc.samples.length; i++) {
+        // cast: AnyLanguageTestCase erases each case's env type, so a sample is typed never here.
         const sample = tc.samples[i] as never
         const expected = Expr.evalResult(tc.expr, sample, { foreign: options.foreign })
         const actual = Expr.evalResult(decoded, sample, { foreign: options.foreign })
@@ -469,7 +327,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
         }
       }
 
-      const jsReadiness = yield* Language.readiness(tc.expr, {
+      const jsReadiness = readiness(tc.expr, {
         _tag: 'js',
         foreign: options.foreign,
       })
@@ -481,7 +339,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
 
       const sqlReady: Partial<Record<SqlDialect, boolean>> = {}
       for (const dialect of options.dialects ?? []) {
-        const r = yield* Language.readiness(tc.expr, {
+        const r = readiness(tc.expr, {
           _tag: 'sql',
           dialect,
           ...(options.lowerings === undefined ? {} : { lowerings: options.lowerings }),

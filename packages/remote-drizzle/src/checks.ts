@@ -33,7 +33,7 @@ import * as Domain from 'foldkit-entity'
 import { SchemaShape, type Invariant } from 'foldkit-entity'
 import type { AnyEntityBinding, RelationBinding } from './binding.js'
 import {
-  compilePredicates,
+  compileCheckPredicates,
   QueryCompileError,
   type CompileTarget,
   type StoredRelation,
@@ -579,7 +579,7 @@ const derive = (
     }
     const what = `${owner}'s invariant "${held.id}"`
     const condition = sql.join(
-      [...compilePredicates([held.predicate], target, {}, what)],
+      [...compileCheckPredicates([held.predicate], target, what)],
       sql` and `,
     )
     // A plain check passes a row its condition calls unknown (a null); an invariant does not.

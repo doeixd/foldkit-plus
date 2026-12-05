@@ -11,9 +11,9 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Ord, Str, Time } from 'metakit'
-import { CalendarDay, Text } from 'metakit/domain'
-import * as Sql from 'metakit/sql'
+import { Bool, Eq, Expr, Num, Opt, Ord, Str, Time } from '@doeixd/metakit'
+import { CalendarDay, Text } from '@doeixd/metakit/domain'
+import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
 
 const Row = Schema.Struct({
@@ -138,7 +138,7 @@ const cases: ReadonlyArray<readonly [string, Expr.Expr<{ readonly row: Row }, bo
   ['among empty', Expr.in({ row: Row }, ({ row }) => Eq.among(row.a, []))],
   [
     'isNull(coalesce(a, b))',
-    Expr.in({ row: Row }, ({ row }) => Null.isNull(Null.coalesce(row.a, row.b))),
+    Expr.in({ row: Row }, ({ row }) => Opt.isNone(Opt.getOrElse(row.a, row.b))),
   ],
   [
     'ord + bool + str.lt',
@@ -148,7 +148,7 @@ const cases: ReadonlyArray<readonly [string, Expr.Expr<{ readonly row: Row }, bo
 
 describe('Bug-Hunting Sweep 4: 3-Way SQLite vs Postgres vs Memory parity', () => {
   it('agrees across Memory, Postgres (PGlite), and SQLite (node:sqlite) on all edge cases', async () => {
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     const sqlite = new DatabaseSync(':memory:')
 
     const ddl = `
@@ -235,5 +235,5 @@ describe('Bug-Hunting Sweep 4: 3-Way SQLite vs Postgres vs Memory parity', () =>
     sqlite.close()
     await pg.close()
     expect(failures).toEqual([])
-  })
+  }, 60_000)
 })

@@ -41,7 +41,7 @@ const evalSqlTerm = (
   dialect: 'sqlite' | 'postgres',
   expr: Expr.Expr<{ readonly row: Schema.Schema.Type<typeof Row> }, number | boolean | null>,
 ): { readonly sql: string; readonly params: ReadonlyArray<unknown> } => {
-  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: ['row'] })
+  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
   if (Result.isFailure(lowered)) throw new Error(lowered.failure.reason)
   const params: Array<unknown> = []
   const text = lowered.success
@@ -85,6 +85,33 @@ describe('Time operations (Bout 1.2)', () => {
     expect(Expr.eval(Time.overlaps(null, 5, 10, 5), {})).toBe(null)
     // Refuses non-integer operands.
     expect(Result.isFailure(Expr.evalResult(Time.addDays(0.5, 1), {}))).toBe(true)
+  })
+
+  it('refuses to lower a time operation over a day that may hold a fraction, which evaluation refuses', () => {
+    const $f = Path.forSchema(Schema.Struct({ row: Schema.Struct({ x: Schema.Finite }) }))
+    const fractional = [
+      Time.addDays($f.row.x, 1),
+      Time.daysBetween($f.row.x, 1),
+      Time.startOfMonth($f.row.x),
+      Time.addMonths(1, $f.row.x),
+      Time.overlaps($f.row.x, 1, 2, 3),
+    ]
+    expect(Result.isFailure(Expr.evalResult(Time.addDays($f.row.x, 1), { row: { x: 0.5 } }))).toBe(
+      true,
+    )
+    for (const expr of fractional) {
+      for (const dialect of ['postgres', 'sqlite'] as const) {
+        const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $f.row })
+        expect(Result.isFailure(lowered) && lowered.failure.reason).toContain('integers')
+      }
+    }
+    for (const dialect of ['postgres', 'sqlite'] as const) {
+      expect(
+        Result.isSuccess(
+          Sql.lowerNode(Time.addDays($.row.d, 1).node, { dialect, rowPrefix: $.row }),
+        ),
+      ).toBe(true)
+    }
   })
 
   it('satisfies partial evaluation laws and core property checks', () => {
@@ -190,7 +217,7 @@ describe('Time operations (Bout 1.2)', () => {
     sqlite.exec(
       'CREATE TABLE t (d INTEGER, n INTEGER, s1 INTEGER, e1 INTEGER, s2 INTEGER, e2 INTEGER)',
     )
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec(
       'CREATE TABLE t (d INTEGER, n INTEGER, s1 INTEGER, e1 INTEGER, s2 INTEGER, e2 INTEGER)',
     )
@@ -234,5 +261,6 @@ describe('Time operations (Bout 1.2)', () => {
       sqlite.close()
       await pg.close()
     }
-  })
+    // Starting PGlite alone takes seconds on a loaded CI runner.
+  }, 30_000)
 })

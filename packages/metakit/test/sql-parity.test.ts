@@ -13,17 +13,20 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Null, Num, Ord, Path, Str } from 'metakit'
-import * as Drizzle from 'metakit/drizzle'
-import * as Sql from 'metakit/sql'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Str } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
+import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Sql from '@doeixd/metakit/sql'
+
+const BoundedInt = Schema.Int.check(Schema.isBetween({ minimum: -1_000_000, maximum: 1_000_000 }))
 
 const Row = Schema.Struct({
   id: Schema.String,
-  n: Schema.NullOr(Schema.Int),
-  m: Schema.NullOr(Schema.Int),
+  n: Schema.NullOr(BoundedInt),
+  m: Schema.NullOr(BoundedInt),
   x: Schema.NullOr(Schema.Finite),
-  s: Schema.NullOr(Schema.String),
-  t: Schema.NullOr(Schema.String),
+  s: Schema.NullOr(Text.schema),
+  t: Schema.NullOr(Text.schema),
   b: Schema.NullOr(Schema.Boolean),
   c: Schema.NullOr(Schema.Boolean),
   tags: Schema.NullOr(Schema.Array(Schema.String)),
@@ -98,27 +101,11 @@ const rows: ReadonlyArray<Row> = (() => {
 
 type Env = { readonly row: Row }
 
-// The operators take operands that are never null by type. A column is null all
-// the same (a nullable column read through a looser path, a parent that is
-// absent), and that is the case under test: these paths claim the value's type.
-const column = <A>(key: keyof Row & string) => Path.make<Env, A>(['row', key])
-const strict = {
-  n: column<number>('n'),
-  m: column<number>('m'),
-  x: column<number>('x'),
-  s: column<string>('s'),
-  t: column<string>('t'),
-  b: column<boolean>('b'),
-  c: column<boolean>('c'),
-  tags: column<ReadonlyArray<string>>('tags'),
-  st: column<'a' | 'b'>('st'),
-}
-/** The same columns as the Schema types them, for the operators that take a null. */
 const nullable = Path.forEnv({ row: Row }).row
 
 const over = (
-  build: (row: typeof strict, maybe: typeof nullable) => Expr.Expr<Env, boolean | null>,
-): Expr.Expr<Env, boolean | null> => build(strict, nullable)
+  build: (row: typeof nullable, maybe: typeof nullable) => Expr.Expr<Env, boolean | null>,
+): Expr.Expr<Env, boolean | null> => build(nullable, nullable)
 
 /** Every operation, with a column in each operand position so each meets null. */
 const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
@@ -152,11 +139,11 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
     Eq.oneOf(Expr.when(Eq.is(row.m, 5), { then: null, else: row.m }), [null, 3]),
   ),
 
-  'null.isNull number': over(row => Null.isNull(row.n)),
-  'null.isNull text': over(row => Null.isNull(row.s)),
-  'null.isNull array': over(row => Null.isNull(row.tags)),
-  'null.isNull of a sum': over(row => Null.isNull(Num.add(row.n, row.m))),
-  'null.isNotNull': over(row => Null.isNotNull(row.b)),
+  'null.isNull number': over(row => Opt.isNone(row.n)),
+  'null.isNull text': over(row => Opt.isNone(row.s)),
+  'null.isNull array': over(row => Opt.isNone(row.tags)),
+  'null.isNull of a sum': over(row => Opt.isNone(Num.add(row.n, row.m))),
+  'null.isNotNull': over(row => Opt.isSome(row.b)),
 
   'ord.lt columns': over(row => Ord.lt(row.n, row.m)),
   'ord.lte columns': over(row => Ord.lte(row.n, row.m)),
@@ -170,7 +157,7 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
   'num.add': over(row => Eq.is(Num.add(row.n, row.m), 0)),
   'num.sub': over(row => Ord.gt(Num.sub(row.n, row.m), 2)),
   'num.mul': over(row => Ord.lt(Num.mul(row.n, row.m), 0)),
-  'num.mul by zero': over(row => Eq.is(Num.mul(row.n, row.m), 0)),
+  'num.mul by zero': over(row => Eq.equals(Num.mul(row.n, row.m), 0)),
   'num.neg': over(row => Ord.gt(Num.neg(row.n), 0)),
   'num.min': over(row => Ord.lte(Num.min(row.n, row.m), 0)),
   'num.max': over(row => Ord.gte(Num.max(row.n, row.m), 3)),
@@ -206,10 +193,10 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
   'eq.among text': over(row => Eq.among(row.s, ['a%', 'x', "O'Brien", ''])),
   'eq.among of a sum': over(row => Eq.among(Num.add(row.m, 1), [1, 4, null])),
 
-  'null.coalesce columns': over((_, maybe) => Eq.is(Null.coalesce(maybe.n, maybe.m), 3)),
-  'null.coalesce to a number': over((_, maybe) => Ord.gt(Null.coalesce(maybe.n, 0), 0)),
-  'null.coalesce to text': over((_, maybe) => Eq.is(Null.coalesce(maybe.s, maybe.t), 'x')),
-  'null.coalesce of booleans': over((_, maybe) => Eq.is(Null.coalesce(maybe.b, maybe.c), true)),
+  'null.coalesce columns': over((_, maybe) => Eq.is(Opt.getOrElse(maybe.n, maybe.m), 3)),
+  'null.coalesce to a number': over((_, maybe) => Ord.gt(Opt.getOrElse(maybe.n, 0), 0)),
+  'null.coalesce to text': over((_, maybe) => Eq.is(Opt.getOrElse(maybe.s, maybe.t), 'x')),
+  'null.coalesce of booleans': over((_, maybe) => Eq.is(Opt.getOrElse(maybe.b, maybe.c), true)),
 
   'str.lowerAscii columns': over(row => Eq.equals(Str.lowerAscii(row.s), Str.lowerAscii(row.t))),
   'str.lowerAscii to a literal': over(row => Eq.is(Str.lowerAscii(row.s), 'abc')),

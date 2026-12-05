@@ -13,7 +13,7 @@
  * the floor remainder, `q = (p - r) / d` the floor quotient, and an exact half
  * goes to the even neighbour.
  */
-import type { SqlDialect } from './sqlLowering.js'
+import type { SqlDialect } from './sqlPieces.js'
 
 export const LEFT = 0
 export const RIGHT = 1
@@ -24,48 +24,61 @@ const SAFE = String(Number.MAX_SAFE_INTEGER)
 /** The most places `10^shift` is written out: `10^17` is past int64, which SQLite would read as a float. */
 const MAX_DIVISOR_SHIFT = 16
 
+const wideProduct = (dialect: SqlDialect): ReadonlyArray<Chunk> =>
+  dialect === 'postgres'
+    ? ['(CAST(', LEFT, ' AS numeric) * ', RIGHT, ')']
+    : ['(', LEFT, ' * ', RIGHT, ')']
+
+const outside = (value: ReadonlyArray<Chunk>): ReadonlyArray<Chunk> => [
+  ...value,
+  ` NOT BETWEEN -${SAFE} AND ${SAFE}`,
+]
+
+export const mulScaledRefusalChunks = (
+  dialect: SqlDialect,
+  shift: number,
+): ReadonlyArray<Chunk> => {
+  const wide = wideProduct(dialect)
+  const result: ReadonlyArray<Chunk> =
+    shift < 0 ? ['(', ...wide, ` * ${10n ** BigInt(-shift)})`] : wide
+  return [...outside(result), ' OR ', ...outside([LEFT]), ' OR ', ...outside([RIGHT])]
+}
+
 /** The chunks of `num.mulScaled` over a left and a right operand, moved `shift` places down (up where negative). */
-export const mulScaledChunks = (dialect: SqlDialect, shift: number): ReadonlyArray<Chunk> => {
+export const mulScaledChunks = (
+  dialect: SqlDialect,
+  shift: number,
+  covered?: boolean,
+): ReadonlyArray<Chunk> => {
   // The product where it cannot overflow: `numeric` on Postgres, and SQLite's own float.
-  const wide: ReadonlyArray<Chunk> =
-    dialect === 'postgres'
-      ? ['(CAST(', LEFT, ' AS numeric) * ', RIGHT, ')']
-      : ['(', LEFT, ' * ', RIGHT, ')']
+  const wide = wideProduct(dialect)
   // The product as an integer, once the bound has passed.
   const exact: ReadonlyArray<Chunk> =
     dialect === 'postgres' ? ['CAST(', ...wide, ' AS bigint)'] : wide
-  const outside = (value: ReadonlyArray<Chunk>): ReadonlyArray<Chunk> => [
-    ...value,
-    ` NOT BETWEEN -${SAFE} AND ${SAFE}`,
-  ]
   // Evaluation refuses an operand past the range as well, whatever the other holds (a zero beside it).
-  const guarded = (
-    test: ReadonlyArray<Chunk>,
-    result: ReadonlyArray<Chunk>,
-  ): ReadonlyArray<Chunk> => [
-    '(CASE WHEN ',
-    ...outside(test),
-    ' OR ',
-    ...outside([LEFT]),
-    ' OR ',
-    ...outside([RIGHT]),
-    ' THEN NULL ELSE ',
-    ...result,
-    ' END)',
-  ]
+  const guarded = (result: ReadonlyArray<Chunk>): ReadonlyArray<Chunk> =>
+    covered
+      ? result
+      : [
+          '(CASE WHEN ',
+          ...mulScaledRefusalChunks(dialect, shift),
+          ' THEN NULL ELSE ',
+          ...result,
+          ' END)',
+        ]
 
-  if (shift === 0) return guarded(wide, exact)
+  if (shift === 0) return guarded(exact)
   // Past 16 places every product in the safe range is under half a unit, and `10^17` is past int64 on
   // SQLite. It is `* 0` and not `0`, since a null operand has no value to round.
-  if (shift > MAX_DIVISOR_SHIFT) return guarded(wide, ['(', ...exact, ' * 0)'])
+  if (shift > MAX_DIVISOR_SHIFT) return guarded(['(', ...exact, ' * 0)'])
   if (shift < 0) {
     const up = ` * ${10n ** BigInt(-shift)}`
-    return guarded(['(', ...wide, up, ')'], ['(', ...exact, up, ')'])
+    return guarded(['(', ...exact, up, ')'])
   }
   const d = String(10n ** BigInt(shift))
   const remainder: ReadonlyArray<Chunk> = ['(((', ...exact, ` % ${d}) + ${d}) % ${d})`]
   const quotient: ReadonlyArray<Chunk> = ['((', ...exact, ' - ', ...remainder, `) / ${d})`]
-  return guarded(wide, [
+  return guarded([
     '(',
     ...quotient,
     ' + (CASE WHEN 2 * ',

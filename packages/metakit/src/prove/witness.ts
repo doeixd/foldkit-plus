@@ -1,6 +1,6 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import type { Model } from 'z3-solver'
-import type { Slice } from '../abstract/unordered.js'
+import type { Slice } from '../abstract/check.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
@@ -24,6 +24,16 @@ const placeholder = (ast: SchemaAST.AST): Option.Option<unknown> => {
   return Option.none()
 }
 
+/** `rows` as the list `info` holds: the `Keyed` its Schema decodes from them, where it is a keyed list. */
+const heldAs = (info: PathInfo, rows: Option.Option<unknown>): Option.Option<unknown> => {
+  const { held } = info
+  return held === undefined
+    ? rows
+    : Option.flatMap(rows, each =>
+        Schema.decodeUnknownOption(Schema.make<Schema.Codec<unknown>>(held))(each),
+      )
+}
+
 /** Text of `length` code points for the solver's `code`, distinct from other codes where it has room. */
 const witnessText = (code: string, length: Option.Option<number>): string =>
   Option.match(length, {
@@ -31,7 +41,10 @@ const witnessText = (code: string, length: Option.Option<number>): string =>
     onSome: size => `#${code}`.padEnd(size, '_').slice(0, size),
   })
 
-/** The environment, and its `path -> value` form, that a solver's model assigns. */
+/**
+ * The environment a solver's model assigns, and its `path -> value` form: the
+ * witness, whose values the Schemas admit, rebuilt into the environment by path.
+ */
 export const readModel = (
   z3: Z3,
   model: Model<'metakit'>,
@@ -77,7 +90,23 @@ export const readModel = (
     }
     return Option.some(items)
   }
+  // A list whose Schema bounds its length holds as many elements as its count, each written at its
+  // position after it (`PathInfo.element`), so the witness is a list the Schema admits.
+  const counts = new Map<string, number>()
+  const countOf = (list: string): number => {
+    let known = counts.get(list)
+    if (known === undefined) {
+      const segments = shape.paths.get(list)!.segments
+      const count = lengths.get(
+        `arrCount:${Node.key(Node.Path({ segments, ast: Option.none() }))}`,
+      )!
+      known = Number(model.eval(count, true).toString())
+      counts.set(list, known)
+    }
+    return known
+  }
   const valueOf = (name: string, info: PathInfo): Option.Option<unknown> => {
+    if (info.positions !== undefined) return Option.some([])
     if (info.setElement !== undefined) return readSet(name, info)
     const assigned = model.eval(vars.get(name)!, true)
     switch (info.sort) {
@@ -102,20 +131,26 @@ export const readModel = (
       case 'struct':
         return Option.some({})
       case 'other':
-        return placeholder(info.ast)
+        return heldAs(info, placeholder(info.ast))
     }
   }
 
   let env: unknown = {}
-  const flat: Record<string, unknown> = {}
   const write = (segments: ReadonlyArray<string>, value: unknown): void => {
     env = Path.set(Path.make<unknown, unknown>(segments), env, value)
   }
+  const read = (segments: ReadonlyArray<string>): unknown =>
+    Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(segments), env))
   // A struct comes before its fields, so a parent that is null is written once and its fields left out.
   const byDepth = Array.from(shape.paths).sort(
     ([, a], [, b]) => a.segments.length - b.segments.length,
   )
+  // The paths the witness names, and the present Option fields, wrapped once their records are filled.
+  const named: Array<readonly [string, PathInfo]> = []
+  const wrapped: Array<ReadonlyArray<string>> = []
   for (const [name, info] of byDepth) {
+    const element = info.element
+    if (element !== undefined && element.index >= countOf(element.list)) continue
     const flags = info.flags.filter(flag => absent.has(flag))
     if (flags.length > 0) {
       const own = shape.absences.get(`absent:${name}`)
@@ -123,14 +158,38 @@ export const readModel = (
         if (own.as === 'none') write(info.segments, Option.none())
         if (own.as === 'null') write(info.segments, null)
         if (own.as === 'undefined') write(info.segments, undefined)
-        if (info.sort !== 'struct') flat[name] = null
+        // A key the model leaves out is left out of the witness too, so that it replays: null is not absent.
+        if (own.as !== 'omitted') named.push([name, info])
       }
       continue
     }
     const value = valueOf(name, info)
     if (Option.isNone(value)) continue
-    write(info.segments, info.isOption ? Option.some(value.value) : value.value)
-    if (info.sort !== 'struct' && info.sort !== 'other') flat[name] = value.value
+    write(info.segments, value.value)
+    if (info.isOption) wrapped.push(info.segments)
+    // A field the solver does not model holds a value its Schema admits, which the replay ran on.
+    if (info.sort !== 'struct' || info.isOption) named.push([name, info])
+  }
+  // A keyed list's rows were written by position, as an array; the state holds them as a `Keyed`.
+  for (const [, info] of [...byDepth].reverse()) {
+    const rows = read(info.segments)
+    if (info.held !== undefined && info.positions !== undefined && Array.isArray(rows)) {
+      Option.map(heldAs(info, Option.some(rows)), keyed => write(info.segments, keyed))
+    }
+  }
+  // The deepest first, so a record inside an Option is whole before it is wrapped.
+  for (const segments of [...wrapped].reverse()) write(segments, Option.some(read(segments)))
+  const inside = (segments: ReadonlyArray<string>): boolean =>
+    wrapped.some(
+      outer =>
+        outer.length < segments.length && outer.every((segment, i) => segments[i] === segment),
+    )
+  // Each value is what the Schema admits there, an Option as an Option, so the witness replays
+  // through the Schemas; a field inside an Option is named by the Option, whole.
+  const flat: Record<string, unknown> = {}
+  // A list's elements are named by the list, whole.
+  for (const [name, info] of named) {
+    if (!inside(info.segments) && info.element === undefined) flat[name] = read(info.segments)
   }
   return { env, flat }
 }
@@ -166,7 +225,7 @@ export interface WitnessReport {
 
 export const witnessReport = <State>(
   tag: string,
-  stateSchema: Schema.Codec<State>,
+  stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
   { before, input, after }: Replay,
 ): WitnessReport => {
   const broken = Expr.refinementsOf(stateSchema)

@@ -12,6 +12,7 @@ import {
   type PrincipalGuard,
   type RowGuard,
 } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['admin', 'member']) })
@@ -68,7 +69,8 @@ Guards.declare(
   { key: user => user.id, unguarded: 'allow' },
 )
 
-const Policy = G.implement({ isAdmin: principal => Option.isSome(principal) })
+const Policy = GuardPolicy.implement(G, { isAdmin: principal => Option.isSome(principal) })
+expectTypeOf(Policy).toEqualTypeOf<Policy<User>>()
 
 const Others = Guards.declare('Others', Visitor, guard => ({ isGuest: guard.principal() }), {
   key: visitor => visitor.session,
@@ -79,7 +81,9 @@ const Others = Guards.declare('Others', Visitor, guard => ({ isGuest: guard.prin
 Policy.decide(Others.isGuest, { principal: Option.none(), interaction: 'Read' })
 
 // @ts-expect-error a body answers with a decision, not a string
-G.implement({ isAdmin: () => 'yes' })
+GuardPolicy.implement(G, { isAdmin: () => 'yes' })
+// @ts-expect-error a row guard has no body
+GuardPolicy.implement(G, { isAdmin: () => true, isOwner: () => true })
 
 const Note = Entity.define('Note', Schema.Struct({ id: Schema.String, authorId: Schema.String }))
 const N = Guards.declare(
@@ -205,7 +209,7 @@ class Memberships extends Context.Service<
   { readonly admins: ReadonlyArray<string> }
 >()('types/Memberships') {}
 class Clockwork extends Context.Service<Clockwork, { readonly now: number }>()('types/Clockwork') {}
-const Needing = Twin.implement({
+const Needing = GuardPolicy.implement(Twin, {
   isAdmin: principal =>
     Effect.gen(function* () {
       const { admins } = yield* Memberships

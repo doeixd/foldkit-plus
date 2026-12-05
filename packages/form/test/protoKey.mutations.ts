@@ -3,7 +3,7 @@
  * application gave it: `pnpm mutate packages/form/test/protoKey.mutations.ts`.
  */
 const tests = ['packages/form/test/protoKey.test.ts']
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 
 export default [
   {
@@ -37,8 +37,8 @@ export default [
     edits: [
       {
         file,
-        find: 'Object.hasOwn(given, key)\n              ? isEmpty',
-        replace: 'key in given\n              ? isEmpty',
+        find: 'Object.hasOwn(given, key)\n            ? isEmpty',
+        replace: 'key in given\n            ? isEmpty',
       },
     ],
     tests,

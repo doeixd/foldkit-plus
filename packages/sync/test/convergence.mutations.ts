@@ -20,6 +20,13 @@ const mutation = (
 
 export default [
   mutation(
+    readTests,
+    'an arm of another machine is taken by its name',
+    '../src/convergence.ts',
+    ' || machine.transitions[arm.name] !== arm',
+    '',
+  ),
+  mutation(
     registerTests,
     'the register drops its tie-break: at one logical time the write that arrived first wins',
     '../src/lww.ts',
@@ -81,5 +88,19 @@ export default [
     '../src/convergence.ts',
     "...(orderMatters && Temporal.WalkResult.$is('Held')(result)",
     '...(orderMatters',
+  ),
+  mutation(
+    ['packages/sync/test/convergenceCombine.test.ts'],
+    'a copy is read with no rewrite policy',
+    '../src/convergence.ts',
+    '      const verdict = Pairs.idempotent(transition, options)',
+    '      const verdict = Pairs.idempotent(transition)',
+  ),
+  mutation(
+    ['packages/sync/test/convergenceCombine.test.ts'],
+    'a rebase is read with no rewrite policy',
+    '../src/convergence.ts',
+    '    pairs: Pairs.pairs(machine, options)',
+    '    pairs: Pairs.pairs(machine)',
   ),
 ]

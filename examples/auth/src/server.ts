@@ -10,6 +10,7 @@ import * as Testing from '@yielded/auth-persistence/Testing'
 import { Effect, Exit, Layer, ManagedRuntime, Option, Redacted, Scope } from 'effect'
 import { Digest, Kdf, SecureRandom } from 'effect/crypto'
 import { AuthServer } from 'foldkit-auth/server'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { GuardServer } from 'foldkit-guard/server'
 import { Remote } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
@@ -48,7 +49,7 @@ export const notes = [
   { id: 'n4', authorId: 'grace', title: 'A nanosecond, cut to length' },
 ]
 
-export const Policy = G.implement({
+export const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 

@@ -1,5 +1,5 @@
 /**
- * `Ordinal`: lexicographic fractional-index ordering keys (`metakit/domain`).
+ * `Ordinal`: lexicographic fractional-index ordering keys (`@doeixd/metakit/domain`).
  *
  * Uses base-62 ASCII digits (`0-9A-Za-z`, strictly ascending by Unicode code
  * point), so JavaScript (`Str.lt`), Postgres (`ORDER BY col COLLATE "C"` /
@@ -10,7 +10,7 @@
  */
 import { Schema } from 'effect'
 import * as Bool from '../ops/bool.js'
-import type { EnvOfInput, ExprInput, NullOf } from '../ops/core.js'
+import type { EnvOfInput, ExprInput, NullOf } from '../build.js'
 import * as Str from '../ops/str.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
@@ -45,10 +45,12 @@ export const schema: Schema.Codec<OrdinalValue, string> = Schema.String.check(
     },
     {
       [DOMAIN_ANNOTATION_KEY]: { kind: 'ordinal' },
+      representation: { id: 'metakit/ordinal', payload: null },
       expected: 'base-62 ordinal key',
+      toJsonSchema: () => ({ pattern: '^[0-9A-Za-z]+$' }),
     } as Schema.Annotations.Filter,
   ),
-) as unknown as Schema.Codec<OrdinalValue, string>
+) as Schema.Codec<OrdinalValue, string>
 
 /** Initial midpoint ordinal key for the first item in an ordered collection. */
 export const initial: OrdinalValue = `${MID}` as OrdinalValue

@@ -16,14 +16,14 @@ import {
   type OperatorDescriptor,
 } from 'foldkit-entity'
 import { type Reading, type RelatedSlot } from 'foldkit-entity/lowering'
-import { Node } from 'metakit'
+import { Node, Path } from '@doeixd/metakit'
 import {
   lowerNode,
   relatedSubquery,
   SqlPiece,
   type Sql,
   type SqlUnsupportedError,
-} from 'metakit/sql'
+} from '@doeixd/metakit/sql'
 import { collatedColumn } from './cursor.js'
 import { collated, collatedInfo, columnFirst, pastRow, typed, typedNumber } from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
@@ -55,7 +55,11 @@ export interface Frame {
   readonly subject: string
   /** A computation has no column to type its parameters: a number is cast by its own value. */
   readonly castNumbers: boolean
+  /** Written into a CHECK, where a literal stays as the table's own checks write it: uncast. */
+  readonly inline: boolean
 }
+
+type ValueCast = Extract<SqlPiece, { readonly _tag: 'Value' }>['cast']
 
 const unwrap = <A>(result: Result.Result<A, SqlUnsupportedError>, subject: string): A => {
   if (Result.isFailure(result)) {
@@ -69,8 +73,24 @@ const unwrap = <A>(result: Result.Result<A, SqlUnsupportedError>, subject: strin
 const numberType = (value: number): string =>
   !Number.isInteger(value) ? 'double precision' : Math.abs(value) < 2 ** 31 ? 'integer' : 'bigint'
 
-const valueSql = (value: unknown, frame: Frame): SQL => {
+/**
+ * A literal metakit marks `'operand'` is an integer where it says so: SQLite's
+ * drivers bind every number as REAL, which turns integer arithmetic over it
+ * floating point (#709, items 8 and 12), so it is `CAST(? AS INTEGER)`.
+ */
+const valueSql = (value: unknown, frame: Frame, cast?: ValueCast): SQL => {
   const bound = bindable(value, frame.target)
+  if (frame.inline) return sql`${bound}`
+  if (cast === 'operand' && Number.isInteger(value) && dialectOf(frame.target) === 'sqlite') {
+    return sql`cast(${bound} as integer)`
+  }
+  // Postgres types a bare parameter by what it meets: `integer` beside an INTEGER column, which a wider literal overflows (#709, item 4).
+  if (cast === 'operand' && !frame.castNumbers && dialectOf(frame.target) === 'postgres') {
+    if (typeof value === 'boolean') return sql`cast(${bound} as boolean)`
+    if (typeof value === 'number') {
+      return sql`cast(${bound} as ${sql.raw(Number.isInteger(value) ? 'bigint' : 'double precision')})`
+    }
+  }
   return frame.castNumbers && typeof value === 'number' && dialectOf(frame.target) === 'postgres'
     ? sql`cast(${bound} as ${sql.raw(numberType(value))})`
     : sql`${bound}`
@@ -294,6 +314,7 @@ const rowsSql = (piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>, frame: Fra
         relatedSubquery<SQL>(
           piece.fold,
           {
+            dialect: dialectOf(target),
             from: sql`${pointing.table}`,
             matches,
             where: body(piece.where),
@@ -315,7 +336,7 @@ const render = (pieces: Sql, frame: Frame, each?: CompileTarget): SQL =>
     pieces.map(piece =>
       SqlPiece.$match(piece, {
         Text: ({ text }) => sql.raw(text),
-        Value: ({ value }) => valueSql(value, frame),
+        Value: ({ value, cast }) => valueSql(value, frame, cast),
         Column: ({ segments }) => columnSql(segments, frame),
         Each: ({ segments }) => {
           if (each === undefined || segments.length !== 1) {
@@ -374,7 +395,10 @@ const unparenthesized = (pieces: Sql): Sql => {
  * database (a collated column, a typed parameter) come after.
  */
 export const toSql = (node: Node.Node, frame: Frame): SQL => {
-  const options = { dialect: dialectOf(frame.target), rowPrefix: ['row'] }
+  const options = {
+    dialect: dialectOf(frame.target),
+    rowPrefix: Path.of<{ readonly row: object }>().row,
+  }
   const read = rewrite(rewrite(pastRow(node), columnFirst), collated)
   let wrote = read
   if (options.dialect === 'postgres') {
@@ -396,6 +420,7 @@ export const frameOf = (
   query: string,
   castNumbers = false,
   subject = `query "${query}"`,
+  inline = false,
 ): Frame => ({
   target,
   entity,
@@ -405,4 +430,5 @@ export const frameOf = (
   query,
   subject,
   castNumbers,
+  inline,
 })

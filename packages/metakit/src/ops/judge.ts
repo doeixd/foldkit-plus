@@ -16,12 +16,14 @@ import { Data, Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
-import { applyForeign, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { applyForeign } from './foreignCall.js'
 import {
   admitted,
   callCannotRefuse,
   callKind,
   cannotRefuse,
+  casesCoverRead,
   foldCannotRefuse,
   holdsRead,
   holdsValue,
@@ -33,20 +35,17 @@ import {
   kindOfValue,
   maxAbsOfAst,
   safeBoundedSum,
+  sameKind,
 } from './kind.js'
-import {
-  foreignCallCannotRefuse,
-  nullBesideUnrefused,
-  rewrite,
-  rewriteForeign,
-  type ForeignRewritePolicy,
-  type View,
-} from './laws.js'
-import { lookupPartial } from './partial.js'
-import { readsOfRows } from './reads.js'
-import { rowsJudgement } from './rowsReading.js'
+import { nullBesideUnrefused, rewrite } from './laws.js'
+import { lookupPartial, lookupRead } from './partial.js'
+import { readsOfRows, type Read } from './reads.js'
+import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 type Reads = Option.Option<ReadonlyArray<ReadonlyArray<string>>>
+
+/** What a part left over reads, an element a fold around it holds among them. */
+type Found = Option.Option<ReadonlyArray<Read>>
 
 /**
  * What partial evaluation would leave of a node, as far as a rule reads it.
@@ -61,7 +60,7 @@ class Leftover {
     /** What is left is a call of this core operation on one argument, itself open. */
     readonly unary: { readonly id: string; readonly arg: Leftover } | undefined,
     /** What is left reads: none where an opaque term reads everything. */
-    readonly reads: Reads,
+    readonly reads: Found,
     readonly opaque: boolean,
     /** The first foreign call left, depth first, that no implementation was given for. */
     readonly unsupported: Node.ForeignOp | undefined,
@@ -72,10 +71,10 @@ class Leftover {
 
 const isLeftover = (judged: unknown): judged is Leftover => judged instanceof Leftover
 
-const readsOf = (judged: unknown): Reads => (isLeftover(judged) ? judged.reads : Option.some([]))
+const readsOf = (judged: unknown): Found => (isLeftover(judged) ? judged.reads : Option.some([]))
 
 /** What the parts left over read, together: none where one reads everything. */
-const readsTogether = (parts: ReadonlyArray<unknown>): Reads =>
+const readsTogether = (parts: ReadonlyArray<unknown>): Found =>
   Option.map(Option.all(parts.map(readsOf)), reads => reads.flat())
 
 const opaqueIn = (parts: ReadonlyArray<unknown>): boolean =>
@@ -99,15 +98,14 @@ const same = (left: unknown, right: unknown): boolean =>
   isLeftover(left) &&
   isLeftover(right) &&
   (left.path !== undefined && right.path !== undefined
-    ? left.path.segments.length === right.path.segments.length &&
-      left.path.segments.every((segment, at) => segment === right.path!.segments[at])
+    ? Node.key(left.path) === Node.key(right.path)
     : left.unary !== undefined &&
       right.unary !== undefined &&
       left.unary.id === right.unary.id &&
       same(left.unary.arg, right.unary.arg))
 
 /** A part as the laws see it. */
-const view: View<unknown> = {
+const view: Node.View<unknown> = {
   known: judged => (isLeftover(judged) ? Option.none() : Option.some(judged)),
   kind: kindOfJudged,
   cannotRefuse: judged => (isLeftover(judged) ? judged.cannotRefuse : admitted(judged)),
@@ -141,7 +139,7 @@ const openCall = (
 ): Leftover => {
   const [only] = args
   const unrefused =
-    (Node.isForeign(op) && foreignCallCannotRefuse(view, op, args, foreign, rewritePolicy)) ||
+    (Node.isForeign(op) && rewritePolicy?.callCannotRefuse(view, op, args, foreign) === true) ||
     (args.length === 2 &&
       view.cannotRefuse(args[0]) &&
       view.cannotRefuse(args[1]) &&
@@ -167,14 +165,14 @@ const openCall = (
 }
 
 /**
- * A choice left over (`If`, `Match`). Its kind is not kept: what is left of
- * a choice is never a read and never shown unrefused, so no rule's answer
- * turns on its kind (`lean-judge.mutations.ts`).
+ * A choice left over (`If`, `Match`), with the kind its arms share and
+ * whether it cannot be refused, as `cannotRefuse` in `kind.ts` reads the
+ * expression partial evaluation leaves.
  */
-const openChoice = (on: Leftover, arms: ReadonlyArray<unknown>): Leftover =>
+const openChoice = (on: Leftover, arms: ReadonlyArray<unknown>, unrefused: boolean): Leftover =>
   new Leftover(
-    Option.none(),
-    false,
+    sameKind(arms.map(kindOfJudged)),
+    unrefused,
     undefined,
     undefined,
     readsTogether([on, ...arms]),
@@ -192,14 +190,14 @@ const judge = (
     Lit: ({ value }) => (value === undefined ? null : value),
     Path: path =>
       Option.getOrElse(
-        lookupPartial(env, path.segments, path.ast),
+        lookupRead(env, path),
         () =>
           new Leftover(
             kindOf(path),
             cannotRefuse(path),
             path,
             undefined,
-            Option.some([path.segments]),
+            Option.some([path]),
             false,
             undefined,
             path.ast,
@@ -213,7 +211,7 @@ const judge = (
         const key = Node.foreignName(op)
         if (!Object.hasOwn(foreign, key)) return openCall(op, judged, foreign, rewritePolicy)
         if (known) return applyForeign(op, judged, foreign)
-        return Option.match(rewriteForeign(view, op, judged, foreign[key], rewritePolicy), {
+        return Option.match(rewritePolicy?.rewrite(view, op, judged, foreign) ?? Option.none(), {
           onNone: () => openCall(op, judged, foreign, rewritePolicy),
           onSome: made =>
             'value' in made
@@ -240,10 +238,17 @@ const judge = (
         const taken = ifArm(branch, cond === undefined ? null : cond)
         return 'arm' in taken ? judge(taken.arm, env, foreign, rewritePolicy) : taken.value
       }
-      return openChoice(cond, [
+      const arms = [
         judge(branch.then, env, foreign, rewritePolicy),
         judge(branch.otherwise, env, foreign, rewritePolicy),
-      ])
+      ]
+      return openChoice(
+        cond,
+        arms,
+        cond.cannotRefuse &&
+          Option.exists(cond.kind, kind => kind === 'boolean') &&
+          arms.every(view.cannotRefuse),
+      )
     },
     Match: match => {
       const on = judge(match.on, env, foreign, rewritePolicy)
@@ -251,11 +256,17 @@ const judge = (
         const taken = matchArm(match, on === undefined ? null : on)
         return 'arm' in taken ? judge(taken.arm, env, foreign, rewritePolicy) : taken.value
       }
+      const cases = match.cases.map(([, arm]) => judge(arm, env, foreign, rewritePolicy))
+      const otherwise = Option.map(match.otherwise, arm => judge(arm, env, foreign, rewritePolicy))
       return openChoice(
         on,
-        [...match.cases.map(([, arm]) => arm), ...Option.toArray(match.otherwise)].map(arm =>
-          judge(arm, env, foreign, rewritePolicy),
-        ),
+        [...cases, ...Option.toArray(otherwise)],
+        on.cannotRefuse &&
+          cases.every(view.cannotRefuse) &&
+          Option.match(otherwise, {
+            onSome: view.cannotRefuse,
+            onNone: () => on.path !== undefined && casesCoverRead(match.cases, on.path),
+          }),
       )
     },
     Opaque: opaque => {
@@ -265,14 +276,21 @@ const judge = (
           Option.isSome(lookupPartial(env, segments, Option.none())),
         )
       ) {
-        const value = opaque.run(env)
+        const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
         return value === undefined ? null : value
       }
-      return new Leftover(Option.none(), false, undefined, undefined, opaque.reads, true, undefined)
+      return new Leftover(
+        Option.none(),
+        false,
+        undefined,
+        undefined,
+        Option.map(opaque.reads, list => list.map(segments => ({ segments }))),
+        true,
+        undefined,
+      )
     },
-    // Read by `rowsLoad.ts`, which whatever built the node loaded.
     Rows: rows =>
-      rowsJudgement()(
+      rows.fold.judge(
         rows,
         env,
         {
@@ -294,7 +312,7 @@ const judge = (
               undefined,
               undefined,
               Option.map(Option.all([readsOf(source), readsTogether(body)]), ([from, read]) =>
-                readsOfRows(kept.over, from, read, Node.rowsEach(kept)),
+                readsOfRows(kept, from, read),
               ),
               opaqueIn([source, ...body]),
               kept.op !== undefined && !Object.hasOwn(foreign, Node.foreignName(kept.op))
@@ -325,10 +343,15 @@ export type Settled = Data.TaggedEnum<{
 
 export const Settled = Data.taggedEnum<Settled>()
 
-const once = (reads: Reads): Reads =>
-  Option.map(reads, paths => [
-    ...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values(),
-  ])
+/** Each read of the environment once; a read of an element no fold around holds is a malformed term. */
+const once = (reads: Found): Reads =>
+  Option.map(reads, found => {
+    const paths = found.map(({ segments, bound }) => {
+      if (bound !== undefined) throw Node.escaped()
+      return segments
+    })
+    return [...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values()]
+  })
 
 /**
  * Settle `node` against `partialEnv`. A foreign call over known arguments
@@ -369,26 +392,32 @@ const missing = (reads: Reads): Verdict.Verdict<never> => {
   )
 }
 
+/** What a guard that evaluates to `value` is judged: held, false, or refused as evaluation refuses it. */
+export const knownVerdict = (value: unknown): Verdict.Verdict<Node.Refusal> => {
+  if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))
+  // Evaluation refuses a guard that is neither a boolean, null nor undefined.
+  if (typeof value === 'boolean' || value === null || value === undefined)
+    return Verdict.False<Node.Refusal>(Option.none())
+  return Verdict.False<Node.Refusal>(
+    Option.some(
+      Node.isRefusal(value) ? value : Node.illTyped('transition guard', 'a boolean', value),
+    ),
+  )
+}
+
 /**
- * Judge a boolean `Node` against `partialEnv`, as a Kleene $K_3$ `Verdict`:
- * `True` where it is known to hold, `False` where it is known not to (a known
- * null does not hold), `Unknown` where the environment or the evaluator
- * leaves it open, a refusal among them.
+ * Judge a boolean `Node` against `partialEnv`: `True` where it is known to
+ * hold, `False` where it is known not to (false, null, or refused, and then
+ * the refusal is its `witness`), `Unknown` where the environment or the
+ * evaluator leaves it open.
  */
 export const judgeNode = (
   node: Node.Node,
   partialEnv: unknown,
   foreign: ForeignImplementations = {},
   rewritePolicy?: ForeignRewritePolicy,
-): Verdict.Verdict<never> =>
+): Verdict.Verdict<Node.Refusal> =>
   Settled.$match(settleNode(node, partialEnv, foreign, rewritePolicy), {
-    Known: ({ value }) => {
-      if (value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))
-      if (!Node.isRefusal(value)) return Verdict.False<never>()
-      return Verdict.Unknown(
-        `evaluation refused: ${value.message}`,
-        Option.some({ kind: 'refused', detail: value.message }),
-      )
-    },
+    Known: ({ value }) => knownVerdict(value),
     Open: ({ verdict }) => verdict,
   })

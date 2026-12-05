@@ -5,9 +5,9 @@ export default [
     name: 'Transition.step allows a null guard to pass',
     edits: [
       {
-        file: '../src/transition.ts',
-        find: 'if (evalNode(transition.when.node, env, options?.foreign) !== true) {',
-        replace: 'if (evalNode(transition.when.node, env, options?.foreign) === false) {',
+        file: '../src/transitionStep.ts',
+        find: 'if (answer !== true) {',
+        replace: 'if (answer !== true && answer !== null && answer !== undefined) {',
       },
     ],
     tests,
@@ -16,7 +16,7 @@ export default [
     name: 'SQL lowerCheck treats absent optional key as failing',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprRules.ts',
         find: 'const isOptionalKey = SchemaAST.isOptional(prop.type)',
         replace: 'const isOptionalKey = false',
       },
@@ -27,7 +27,7 @@ export default [
     name: 'Prover skips optional key nullable guard on schema rules',
     edits: [
       {
-        file: '../src/expr.ts',
+        file: '../src/exprRules.ts',
         find: 'node: guardNullable(rule.node, childAt), message: rule.message',
         replace: 'node: rule.node, message: rule.message',
       },
@@ -38,7 +38,7 @@ export default [
     name: 'Rows.sum drops safe-integer range check on integer totals',
     edits: [
       {
-        file: '../src/ops/rows.ts',
+        file: '../src/ops/folds.ts',
         find: 'return exact <= BigInt(Number.MAX_SAFE_INTEGER) && exact >= BigInt(-Number.MAX_SAFE_INTEGER)',
         replace: 'return true',
       },

@@ -1,0 +1,235 @@
+/**
+ * Lowered pieces rendered as SQL text with numbered (`$1`) or positional
+ * (`?`) parameters: what `@doeixd/metakit/sql` and
+ * `@doeixd/metakit/aggregates/sql` write.
+ */
+import { Option, Result } from 'effect'
+import { lowerings, type ForeignLowerings } from './operationSql.js'
+import { literal, SqlPiece, SqlUnsupportedError, type Sql, type SqlDialect } from './sqlLowering.js'
+import { unsupported } from './sqlPieces.js'
+import {
+  bound,
+  columnNames,
+  inlineLiteral,
+  listParameter,
+  parameterCast,
+  relatedSubquery,
+  relationSql,
+  relationTables,
+  type RelationName,
+} from './sqlRender.js'
+
+/**
+ * Where the rows related to a row through a relation are: their table, the
+ * column of it that holds the id of the row they point at, and the column of
+ * the row's own table that id is (default `id`).
+ */
+export interface RelationTable {
+  readonly table: string
+  readonly foreignKey: string | ReadonlyArray<string>
+  readonly key?: string | ReadonlyArray<string>
+}
+
+/**
+ * The table of each relation a `Rows` node over related rows names, as
+ * `[relation, table]` pairs. A relation listed twice throws.
+ */
+export type RelationTables = ReadonlyArray<readonly [RelationName, RelationTable]>
+
+/**
+ * A value a statement binds, as the driver of `D` takes it: on SQLite a number
+ * or text (a boolean is bound as 1 or 0, a list as JSON text read through
+ * `json(?)`), which `node:sqlite`'s `run` and better-sqlite3 take; on Postgres
+ * also a boolean or a list of scalars and nulls, which PGlite and `pg` bind
+ * as an array. Null is never bound: it is written `NULL` or `IS NULL`.
+ */
+export type SqlParam<D extends SqlDialect = SqlDialect> = D extends 'sqlite'
+  ? string | number
+  : string | number | boolean | ReadonlyArray<string | number | boolean | null>
+
+/** A statement or a term of one, and the values it binds in the order its placeholders take them. */
+export interface SqlFragment<D extends SqlDialect = SqlDialect> {
+  readonly text: string
+  readonly params: ReadonlyArray<SqlParam<D>>
+}
+
+const isScalar = (value: unknown): value is string | number | boolean =>
+  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+
+/**
+ * `value` as a `SqlParam`. Every value a lowering binds passed `literal`, so
+ * any other is a defect of the lowering, not of the caller's input.
+ */
+export const asParam = (value: unknown): SqlParam => {
+  if (isScalar(value)) return value
+  if (Array.isArray(value) && value.every(each => each === null || isScalar(each))) return value
+  throw new Error(`[metakit/sql] a lowering bound ${String(value)}, which no SQL parameter holds`)
+}
+
+/** How a path under the row becomes SQL for its column; the default quotes its segments joined by `_`. */
+export type ColumnName = (segments: ReadonlyArray<string>) => string
+
+export const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
+
+export const defaultColumn: ColumnName = segments => quoteIdent(segments.join('_'))
+
+/** Renders pieces as text. One per statement: its parameters number in the order written. */
+export const renderer = <D extends SqlDialect>(options: {
+  readonly dialect: D
+  readonly column: ColumnName
+  readonly inline: boolean
+  readonly foreign?: ForeignLowerings | undefined
+  readonly table?: string | undefined
+  readonly relations?: RelationTables | undefined
+}) => {
+  const params: Array<SqlParam<D>> = []
+  let aliasCount = 0
+  const column = columnNames(options.column)
+  const foreign = options.foreign ?? lowerings()
+  const relations = relationTables(options.relations ?? [])
+  const render = (
+    sql: Sql,
+    related?: { readonly alias: string },
+  ): Result.Result<string, SqlUnsupportedError> => {
+    let text = ''
+    for (const piece of sql) {
+      const part = SqlPiece.$match(piece, {
+        Text: ({ text }) => Result.succeed(text),
+        Column: ({ segments }) => column(segments),
+        Value: ({ value, cast }) => {
+          if (options.inline) return inlineLiteral(value)
+          // cast: `bound` gives SQLite a number or text for every value `asParam` takes.
+          params.push(asParam(bound(value, options.dialect)) as SqlParam<D>)
+          if (listParameter(value, options.dialect)) return Result.succeed('json(?)')
+          const [before, after] = parameterCast(value, cast, options.dialect)
+          const placeholder = options.dialect === 'postgres' ? `$${params.length}` : '?'
+          return Result.succeed(`${before}${placeholder}${after}`)
+        },
+        // Each argument is rendered where the lowering writes it: SQLite's `?` binds in text order.
+        Foreign: ({ op, args }) =>
+          foreign.renderCall(
+            options.dialect,
+            op,
+            args,
+            arg => render(arg, related),
+            parts => parts.join(''),
+          ),
+        Each: ({ segments }) =>
+          related === undefined
+            ? Result.fail(
+                new SqlUnsupportedError({ reason: 'a related row is read outside its rows' }),
+              )
+            : Result.succeed(`${quoteIdent(related.alias)}.${options.column(segments)}`),
+        Rows: piece => renderRows(piece, render),
+      })
+      if (Result.isFailure(part)) return part
+      text += part.success
+    }
+    return Result.succeed(text)
+  }
+  const renderRows = (
+    piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>,
+    render: (
+      sql: Sql,
+      related?: { readonly alias: string },
+    ) => Result.Result<string, SqlUnsupportedError>,
+  ): Result.Result<string, SqlUnsupportedError> => {
+    const outer = options.table
+    if (piece.of.length > 0) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `rows related to a row reached through "${piece.of.join('.')}"`,
+        }),
+      )
+    }
+    if (outer === undefined) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `rows related through ${piece.relation} need the table they point at`,
+        }),
+      )
+    }
+    return Result.flatMap(relationSql(relations, piece.relation), related => {
+      const selfRef = related.table === outer
+      const alias = selfRef ? `__rel_${aliasCount++}` : related.table
+      const fkCols = Array.isArray(related.foreignKey) ? related.foreignKey : [related.foreignKey]
+      const pkCols =
+        related.key === undefined
+          ? ['id']
+          : Array.isArray(related.key)
+            ? related.key
+            : [related.key]
+      if (fkCols.length !== pkCols.length) {
+        return Result.fail(
+          new SqlUnsupportedError({
+            reason: `relation ${piece.relation} foreignKey (${fkCols.length}) and key (${pkCols.length}) column counts differ`,
+          }),
+        )
+      }
+      const matches = fkCols
+        .map(
+          (fk, i) =>
+            `${quoteIdent(alias)}.${quoteIdent(fk)} = ${quoteIdent(outer)}.${quoteIdent(pkCols[i]!)}`,
+        )
+        .join(' AND ')
+      const relCtx = { alias }
+      const body = (part: Option.Option<Sql>) =>
+        Option.match(part, {
+          onNone: () => Result.succeed(Option.none<string>()),
+          onSome: each => Result.map(render(each, relCtx), Option.some),
+        })
+      // The value, or a reduce's aggregate, before the filter: the subquery writes SELECT's
+      // value ahead of WHERE's filter, and SQLite's `?` takes parameters in the order the text
+      // names them. A reduce renders its value inside the aggregate, where the lowering writes it.
+      const reduced = piece.fold === 'reduce'
+      const aggregate = (): Result.Result<Option.Option<string>, SqlUnsupportedError> => {
+        const op = piece.op
+        if (!reduced || op === undefined) return Result.succeed(Option.none())
+        const rowValue = piece.value
+        if (Option.isNone(rowValue)) {
+          return unsupported('rows.reduce over related rows has no value to fold')
+        }
+        const identity = op.claims?.identity?.value
+        return Result.flatMap(literal(identity), idPieces =>
+          Result.flatMap(
+            foreign.renderAggregate(
+              options.dialect,
+              op,
+              rowValue.value,
+              each => render(each, relCtx),
+              parts => parts.join(''),
+            ),
+            agg =>
+              Result.map(render(idPieces, relCtx), idSql =>
+                Option.some(`COALESCE(${agg}, ${idSql})`),
+              ),
+          ),
+        )
+      }
+      return Result.flatMap(
+        reduced ? Result.succeed(Option.none<string>()) : body(piece.value),
+        value =>
+          Result.flatMap(aggregate(), agg =>
+            Result.flatMap(body(piece.where), where =>
+              relatedSubquery(
+                piece.fold,
+                {
+                  dialect: options.dialect,
+                  from: selfRef
+                    ? `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`
+                    : quoteIdent(related.table),
+                  matches,
+                  where,
+                  value,
+                  aggregate: Option.getOrUndefined(agg),
+                },
+                text => text,
+                chunks => chunks.join(''),
+              ),
+            ),
+          ),
+      )
+    })
+  }
+  return { params, column, render }
+}

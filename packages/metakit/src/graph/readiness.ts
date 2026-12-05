@@ -1,13 +1,13 @@
 /**
- * Dependent-query readiness (`metakit/graph/readiness`).
+ * Dependent-query readiness (`@doeixd/metakit/graph/readiness`).
  *
- * Kept in its own module so browser pages using `metakit/graph/match` never
+ * Kept in its own module so browser pages using `@doeixd/metakit/graph/match` never
  * load `sqlLowering` or `ops/residualize`.
  */
 import { Option, Result } from 'effect'
 import * as Expr from '../expr.js'
 import * as Path from '../path.js'
-import { lowerNode } from '../sqlLowering.js'
+import { defaultRowPrefix, lowerNode } from '../sqlLowering.js'
 import { minimizePaths } from './match.js'
 
 export type QueryReadiness<Env, A> =
@@ -31,22 +31,24 @@ export type QueryReadiness<Env, A> =
  */
 export const queryReadiness = <Env, A>(
   expr: Expr.Expr<Env, A>,
-  partialEnv: Expr.PartialEnv<NoInfer<Env>>,
+  partialEnv: NoInfer<Expr.PartialEnv<Env>>,
   options?: {
-    readonly rowPrefix?: ReadonlyArray<string>
+    readonly rowPrefix?: Path.AnyPath
     /** The selected backend's preparation, called after all parameters are bound. */
     readonly prepare?: (
       residual: Expr.Expr<Env, A>,
     ) => Result.Result<unknown, { readonly reason: string }>
   },
 ): QueryReadiness<Env, A> => {
-  const rowPrefix = options?.rowPrefix ?? ['row']
+  const rowPrefix = options?.rowPrefix ?? defaultRowPrefix
   const residual = Expr.residualize(expr, partialEnv)
   const reads = Expr.reads(residual)
   if (Option.isNone(reads)) {
     return { ready: false, missing: Option.none(), unsupported: Option.none(), residual }
   }
-  const missing = minimizePaths(reads.value.filter(segs => !Path.isPrefix(rowPrefix, segs)))
+  const missing = minimizePaths(
+    reads.value.filter(segs => !Path.isPrefix(rowPrefix.segments, segs)),
+  )
   if (missing.length > 0) {
     return { ready: false, missing: Option.some(missing), unsupported: Option.none(), residual }
   }

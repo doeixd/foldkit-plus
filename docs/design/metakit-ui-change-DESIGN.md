@@ -1,0 +1,171 @@
+# MetaKit UI: derived members and change plans
+
+**Status:** a design page, written 2026-12-05. It fills in sections 2 and 11 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, and is the detail behind [W12](./metakit/workstreams/W12.md) items 3, 21, 24 and 43 and W7's gates G1, G2, G12, G15 and G24. Nothing on this page is built unless it says **built**. **Measured** is a number with a source; **probed** was compiled or run for this page (`packages/metakit/.rdesign2/`, untracked); **proposed** does not exist.
+
+## The problem
+
+A cart shows a total. One row's quantity changes. Three things could happen next: the total is added up again from every row; the total is adjusted by the difference; or, if the change was a transfer between two rows, nothing is done because the total cannot have changed. A framework whose updates are functions can only do the first, or the second where the author wrote it by hand. This page says how MetaKit UI chooses among the three before the page runs, what it holds in memory to do so, and what a press then costs.
+
+Two terms from the main design are used throughout. A **derived member** is a value a machine declares as a formula over its stored fields, read exactly as a field is. A **change plan** is the answer, worked out ahead of time for one transition and one derived member, to "what must be done to this value when that transition commits".
+
+## Declaring a derived member
+
+*proposed* (W12 item 43):
+
+```ts
+const Line = Machine.make({
+  state: LineState,
+  transitions: ({ state }) => ({ /* … */ }),
+})
+  .derive(({ state }) => ({ total: Num.mul(state.price, state.qty) }))
+  .derive(({ state, total }) => ({ withFee: Num.add(total, state.fee) }))
+```
+
+`derive` takes a function from the machine's scope to a record of expressions and returns the machine with those members added to its scope. The function runs once. A second `derive` sees the first's members.
+
+**This revises item 43(a) and the main design's examples**, which wrote `derive` as one option of `Machine.make` whose members could read "members declared before it in the record". **Probed** (`derive.ts`): TypeScript cannot infer a record from a callback that both receives and returns it. Inside one record, a member read from the record itself has the type `Expr<unknown>`, and arithmetic over it is a type error. The staged form infers with no annotation through three stages. So one stage may hold any number of members that read stored fields and earlier stages, and a member that reads another member is in a later stage. A single `derive` option on `Machine.make` stays as the spelling of the first stage, which is what the main design's cart uses.
+
+Two things follow from stages and need no check at run time. A cycle has no spelling, since a stage cannot name a later one (**probed**: it is a type error on the line). And the order in which members are worked out is the order of the stages.
+
+### What a derived member is, to a reader
+
+It is its definition. `state.total`, read through a placement, is the expression `price * qty` over that row. No node kind is added to MetaKit's kernel, and no reader (the evaluator, SQL, the prover, a lowered step) can tell a derived member from the same expression written inline. That is what makes gate G24 hold by construction: a guard, a view and a child's declared read get a term, and where the term came from is not in it.
+
+### How a derived member is named
+
+A stored field is named by its path. A derived member is named by three things, held together as one value: the content hash of its definition after it is placed (row 140 gives every node a hash), the place of the machine that declares it, and the member's own handle, which carries its key for people to read (row 55). The plan, the footprints and the tools hold that value. Nothing holds the member's name as a string (plan rule 22).
+
+Naming by content has one useful consequence. Two members with the same definition at the same place are one member to the plan: they are kept once and updated once.
+
+### Where its value lives
+
+The main design lists five materialisations. The rule that picks one, in order, with the first that applies winning:
+
+1. **Elsewhere**, if it reads rows only the server holds.
+2. **Constant**, if no transition reachable on this page writes a place it reads. It is worked out at build or on the server and shipped as a value.
+3. **Inlined**, if nothing observes it except other derived members. Its definition is substituted into each reader and no value exists. A chain of five members of which only the last is shown is one expression.
+4. **Kept**, if it is observed and holds a fold over a collection (a sum, a count, a filter). It is held and moved by each commit's change.
+5. **On read**, otherwise: a cheap scalar formula over a few fields is worked out when a binding asks and not stored.
+
+"Observed" means a binding, a guard of a control on the page, the demand, or a tool reads it. The plan records the pick and the reason, and the agreement test (gate G3) runs every pick against the reference, so a wrong pick is a failed test and not a wrong page. There is no option for an author to force a pick in the first slice. If the slice shows a rule above to be wrong for a real case, the remedy is the rule.
+
+## A change plan
+
+A plan is one of four answers. As data (**probed**: `shapes.ts` compiles these as Effect Schemas):
+
+| Answer | Means | Evidence it carries | Cost when the transition commits |
+|---|---|---|---|
+| Unaffected | The transition's writes and the member's reads are disjoint places | The two footprints | None. The pair is not in any table |
+| Preserved | The writes meet the reads, and the value is provably equal after | A proof's receipt, by hash (row 109's store) | None |
+| Delta | A cheaper update from the old value exists | The rule's id, and what it must be handed: the row before and after, the written value, or the change of an upstream member | The rule's cost: constant for a sum |
+| Recompute | Nothing better was found | The reason, as text for the report | The definition evaluated again |
+
+A fifth shape, **conditional**, wraps two of these under a test evaluated at commit ("a write to `qty` changes the count of rows over ten only if the row crossed ten"). W12 item 3 names it. It is a delta whose rule may answer "no change", and the design treats it as that.
+
+### What exists to build a plan from
+
+**Built** (W12 item 2): `Transition.footprint` gives a transition's reads and writes by place, each as must or may, with a keyed row named by the expression that finds its key. `Graph.disjoint` decides whether a set of writes can meet a set of reads.
+
+**Probed** (`plans.ts`, run on the main design's cart of six transitions and three derived values): the footprints alone answer *unaffected* for 10 of the 18 pairs. `Pay`, `Settled`, `Refused` and `Cancel` cannot change the total or the count (eight pairs); `Add` and `Remove` cannot change whether the checkout is paying (two). Of the eight pairs left, one is answered too coarsely:
+
+- `Add` writes one row's `qty`. The count of rows reads the place `lines`, and a write to a field under `lines` meets it. A count depends on which rows exist and on no row's fields. So a fold's reads need a place for a list's **membership**, apart from its rows' fields, and a write to a row's field does not meet it. This is the coarseness the main design reported from `Graph.analyze`; it is in the footprint's vocabulary of places, and is added to item 3.
+- The same would hold for `Add` against any other fold that reads which rows exist and not `qty`. The cart has none.
+
+The other seven are real: `Add` and `Remove` change the total (a delta by the sum's rule), `Remove` changes the count (a delta), and the four checkout transitions change `paying` (a recompute of one comparison, which costs what a delta would).
+
+### The data structure: a commit program per transition
+
+The plan table is sparse and is never searched at run time. From it the build makes, for each transition, one **commit program**: the list of what to do after that transition's step, in order (**probed** as a Schema).
+
+- **Direct bindings.** For each place the transition writes, the bindings that read that field with no derived member between. For a row template these are indexed once by field, not once per row: the step reports its write as "field `qty` of the row with key `a`", the runtime finds that row's mounted instance by key, and the template's index says which of its holes show `qty`.
+- **Affected members, upstream first.** Each with its plan and the bindings that show it. A member that reads another member is later in the list, and its plan was worked out against the earlier member's change, not against the transition's raw write.
+
+What a commit then does:
+
+1. Run the step. It returns the new model and the writes it made, with keys.
+2. For each direct binding of a written place, assign the hole.
+3. For each affected member in order: apply its plan. If the value is equal to the one before, stop: its bindings and every member downstream of it alone are skipped.
+4. Hand the model's change to the demand (which is itself a kept member; see [effects](./metakit-ui-effects-DESIGN.md)).
+
+Nothing in these four steps walks a graph, subscribes, or allocates per binding. The lists were made at build.
+
+### Kept is decided for all transitions together
+
+A kept member is correct only if every transition that can change it either updates it or marks it to be rebuilt. So the build decides per member, not per pair: if any reachable transition's plan for a member is *recompute* and that transition is frequent, keeping the member buys nothing and it becomes *on read*. The report names the transition that forced it. Item 21 plans one pair; this decision over a machine's whole set is MetaKit UI's.
+
+## Keeping a derived value: one rule per kind
+
+A kept member holds its value and whatever index its rule needs. Each rule takes the change of a keyed collection as row 91 defines it: per key, the row before and the row after.
+
+| Kind | Rule | Holds besides the value | Per changed row | State |
+|---|---|---|---|---|
+| Sum, count | Subtract the old row's term, add the new | Nothing | Constant | **Built** in `@doeixd/metakit/aggregates` |
+| Every, any | Count the rows that fail (or pass); the answer is whether the count is zero | One number | Constant | **Built** in Remote (`maintained/aggregate.ts`) |
+| Minimum, maximum | Insert and remove in an ordered index; the answer is its first | An index ordered by the term | Logarithmic. Removing the current minimum is why the index is needed | **Built** in Remote (`maintained/indexes.ts`), above 400 rows |
+| Filter | Test the row before and after: it joined, left, changed in place or was never in | Nothing: the result is a keyed collection that shares rows with its source | Constant | Proposed (item 24) |
+| Sort | Move the row in an ordered index | The index | Logarithmic | **Built** in Remote for its lists |
+| Group, and a join on a key | Move the row between buckets found by the grouping key | A reverse index from key to bucket | Constant per bucket touched | **Built** in Remote (`maintained/join.ts`) |
+| A custom fold | A delta only if the operation claims the properties one needs (it can be undone, order does not matter), checked as row 46 checks any claim | By the claim | By the claim, or a recompute with the reason | **Built** in Remote (`maintained/classify.ts`, `reduce.ts`) |
+
+Six of the seven rules already run in `packages/remote/src/maintained/`, behind one small interface (a keeper takes a row's change and answers its value). They are written against Remote's store. Item 24 is those rules stated over MetaKit's change of a keyed collection, held to the kernel's fold by row 92. Whether the code moves or is written again was row 154, decided 2026-12-05: the rules move.
+
+A kept filter, sort or group gives a keyed collection, so a list in a view over it is driven by the same per-key changes as a list over stored rows, and a fold over it chains.
+
+**Folds over a filter** are the case to watch. `Arr.sum(Arr.filter(lines, inStock), total)` is one kept value if the two rules compose (the filter's per-key change feeds the sum), and a recompute if they do not. Item 24's done-when requires the composition.
+
+### What "behind" means for a kept value
+
+A kept member marked as allowed to run later holds, with its value, the version it is of. While it is behind, commits are queued as their changes and applied in order when the frame has time; it is never restarted. Its status type is the main design's (current, behind, waiting, failed). A member not so marked is updated inside the commit and has no status.
+
+## What a press costs, against Solid's signals
+
+Solid keeps a graph of signals at run time. A write notifies the computations that read the signal; each runs again; a memo compares its new value with its old and stops there if they are equal. The table sets the two side by side for the cart, one press of `Add` on one row among *n*.
+
+| Work | Solid | Here |
+|---|---|---|
+| The write | Set one signal | One step. **Measured**: 2 to 5 µs for a lowered keyed step at 100,000 rows; 22 to 36 µs interpreted through `Machine.each` |
+| Finding who reads it | The signal's list of subscribers | A lookup of the row's instance by key, then an index by field made at build |
+| The row's quantity text | Run one computation, assign | Assign |
+| The row's line total | Run one memo, assign | Evaluate one product, assign |
+| The cart's total | Run the memo: read every row, *n* products and a sum, unless the author keeps it by hand | Constant: subtract and add |
+| A count of rows | Run the memo if it read the list | Nothing: unaffected, once membership is a place |
+| A transfer between two rows, total shown | Run the memo, find it equal | Nothing: preserved |
+| Memory per mounted row | One computation, with its subscriptions, per binding | One array of hole references |
+
+Read as a model: here a commit costs one step, plus one rule per affected member, plus one assignment per changed hole. In Solid it costs one set, plus one run per subscribed computation, where a fold's run reads its whole collection. The two are level where every binding reads one field of one row. This design is ahead by a factor of *n* on a fold and by the whole cost on a preserved or unaffected pair, and behind by the fixed cost of a step over a signal set: microseconds against well under one.
+
+**None of the right-hand column is measured as a whole.** The step is measured. Change plans, commit programs and bindings are not built. Solid's column is its documented behaviour, not a reading of its source or a measurement.
+
+### Where this model can be wrong
+
+- **Many small commits.** A pointer dragging a slider commits per event. Each pays the fixed cost of a step. The remedy is the design's rule that such a value is host state until it is released, and it is why a step must be lowered on a production page.
+- **A wide transition.** One that replaces the whole list makes every member a recompute and every row a new instance. Solid's reconcile has the same shape. Both lose to a hand-written update.
+- **A cheap member.** For `count % 2 == 0`, finding and applying a plan can cost what evaluating does. The rule above makes it *on read*, so no plan is consulted.
+- **The index a minimum needs** is memory and a logarithm on every change, to save a scan that only happens when the current minimum is removed. Below Remote's 400-row threshold it holds nothing and scans.
+
+## What MetaKit must provide
+
+| Need | Item |
+|---|---|
+| `derive` in stages, a member read through a placement, a write to one refused by type, an address | 43 |
+| A place for a list's membership, apart from its rows' fields | 3 (added) |
+| The four answers as a value with evidence, per pair | 3, 21 |
+| The decider for *preserved*, with no solver imported by the classifier | 21, row 75 |
+| The rules of the table above over a keyed collection's change, composed | 1, 24 |
+| A term specialised under what is known, so a guard known true drops out of a plan | 20 |
+
+## What would prove it
+
+- **G1, the count.** One row's quantity changes among 1,000: one text assignment for the quantity, one for the line total, one for the cart's total, no other row's expression evaluated, on a fresh mount and after a resume. The test counts evaluations through `Interpreter.withObserver` and assignments through the headless host.
+- **G2, preserved.** A transfer between two rows with the total shown: zero evaluations of the total and zero assignments to its hole.
+- **G24, derived is stored.** One child machine, its declared read supplied once by a stored field and once by a derived member: the same Messages give the same model and the same writes.
+- **A new clause of G1: membership.** `Add` on a row with the row count shown: zero evaluations of the count. It fails today for the reason above.
+- **G15, costs.** On the 100,000-row cart with a filter, a sort and a group kept beside the totals: per update, the rules that ran and the rows each read. A rule that reads every row shows as a count equal to *n*.
+- **G12, times, five ways.** The same Messages under recompute, footprints only, footprints with the equality stop, kept values, and change plans, so each step's gain is seen alone (W7 step 3).
+
+## What is not known
+
+- Whether the prover decides *preserved* for real pairs often enough to matter. A transfer is the textbook case; nobody has counted the pairs in `domains-plus`.
+- The cost of a commit program in bytes. Each affected member adds a line to a Message's chunk. A machine with many kept members and many transitions could ship more plan than code.
+- Whether folds over filters compose in the cases real pages write.
+- How the equality stop compares a keyed collection. By identity it is free and stops only when nothing changed; by value it is a scan.

@@ -37,7 +37,19 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +7,500 on 2026-11-26 (CI read 162,989): foldkit-bundle placement machine-lifting and mixins-ui
 // widget/surface updates across the toolbar and window-list start chunks. Ceiling: CI's reading
 // plus ~500, rounded up.
-const CEILING = 163_500
+// +273 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
+// 164,281 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+// 164,314 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
+// 164,653 bytes in CI on 2026-11-30 (+339 over the last reading): the same MetaKit fixes as todo-app's, not measured commit by commit (list writes, `Transition.lift`'s absent child, the split node-path and transition modules), which the start chunk's `@doeixd/metakit` share carries; the prover stays out of the page. Ceiling: CI's reading plus ~150, rounded up.
+// 165,816 bytes in CI at a4d12d0c7 (+1,163 over the last reading): the same MetaKit work as todo-app's, 2026-12-01 (697c7dff3, f2d138224: `variantWrite` and the checks in `transitionRun`; `path`), and whatever the start chunk's other packages grew since 2026-11-30. Ceiling: CI's reading plus ~400, rounded up.
+// 2026-12-04: 166,200 to 167,000 (166,961 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+// 2026-12-04: 167,000 to 168,800 (168,378 measured, CI 168,699): W12 item 41 (i) (61da4af6a), a
+// transition records what its step reads, and this page builds its transitions. Against the
+// packages' dist at 759c65044 (166,961), @doeixd/metakit moved +1.4 kB brotli with the same eight
+// modules new to the start chunk as design-system's (checkOf, valueCheck, pathSchema, pathStore,
+// schemaNumericChecks, transitionAssemble, intCheck, flatChecks). `app-keys` reads `Behaviors.Keys`
+// by member now, -0.3 kB. Ceiling: the reading plus ~400, rounded up.
+const CEILING = 168_800
 
 clientBudget({
   name: 'widgets',

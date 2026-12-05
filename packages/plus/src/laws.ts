@@ -1,7 +1,7 @@
 /**
  * `foldkit-plus laws <module>[#export]`: loads a module of the project and
  * prints `Laws.show` of the report it holds, or the list an obligations
- * report holds (`Temporal.registry.report()` of `metakit/temporal`: open,
+ * report holds (`Temporal.report(evidence)` of `@doeixd/metakit/temporal`: open,
  * discharged, and decided without a test). It reads `tsx` and
  * `foldkit-entity` from the project, never its own copies: a report is the
  * project's data, and Effect values from a second copy of a library do not
@@ -41,7 +41,7 @@ const isReport = (value: unknown) =>
   isRecord(value) &&
   ['pairs', 'arrows', 'states', 'findings'].every(key => Array.isArray(value[key]))
 
-/** What `Temporal.registry.report()` returns: the lists of obligations and the text of them. */
+/** What `Temporal.report(evidence)` returns: the lists of obligations and the text of them. */
 const isObligations = (value: unknown): value is { readonly format: () => string } =>
   isRecord(value) &&
   ['open', 'discharged', 'decided'].every(key => Array.isArray(value[key])) &&
@@ -175,7 +175,7 @@ const printed = async (
   }
   if (!isReport(value) && !isWrites(value))
     return failed(
-      `The ${named} of ${file} is ${describeValue(value)}: expected a LawReport (Laws.check's result), { writes }, or the report of obligations (Temporal.registry.report()).`,
+      `The ${named} of ${file} is ${describeValue(value)}: expected a LawReport (Laws.check's result), { writes }, or the report of obligations (Temporal.report(evidence)).`,
     )
 
   let laws: unknown

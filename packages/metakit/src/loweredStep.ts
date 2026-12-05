@@ -1,0 +1,179 @@
+/**
+ * A lowered step's writes into a state held as plain objects and arrays, the
+ * checks a write makes of a union's variant, and the outcomes the step gives
+ * for a guard that is not true, a refusal, and a row machine's own step.
+ */
+import {
+  ABSENT,
+  Blocked,
+  format,
+  ill,
+  Refusal,
+  refusalOf,
+  shown,
+  type Answer,
+  type Outcome,
+} from './loweredBase.js'
+import { keyOf } from './loweredRows.js'
+
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+
+const store = (
+  current: unknown,
+  target: ReadonlyArray<string>,
+  index: number,
+  value: unknown,
+): unknown => {
+  const key = target[index]!
+  const base =
+    current !== null && typeof current === 'object' ? (current as Record<string, unknown>) : {}
+  const child =
+    index === target.length - 1
+      ? value
+      : store(Object.hasOwn(base, key) ? base[key] : undefined, target, index + 1, value)
+  if (Array.isArray(current) && ARRAY_INDEX.test(key) && Number(key) <= current.length) {
+    const next = [...current]
+    next[Number(key)] = child
+    return next
+  }
+  return { ...base, [key]: child }
+}
+
+/**
+ * `state` with `value` at `target`, copied along the spine, or `state`
+ * itself where it holds that value there already; null written onto an
+ * absent key leaves it absent. Throws `Blocked` for a write under a parent
+ * that holds no value.
+ */
+export const put = <State>(state: State, target: ReadonlyArray<string>, value: unknown): State => {
+  let current: unknown = state
+  for (let index = 0; index < target.length - 1; index++) {
+    const key = target[index]!
+    current =
+      current !== null && typeof current === 'object' && Object.hasOwn(current, key)
+        ? (current as Record<string, unknown>)[key]
+        : undefined
+    if (current === null || current === undefined)
+      throw new Blocked(
+        target,
+        `is under "${format(target.slice(0, index + 1))}", which holds no value: write the whole value`,
+      )
+  }
+  const last = target[target.length - 1]!
+  const owned = current !== null && typeof current === 'object' && Object.hasOwn(current, last)
+  if (!owned && value === null) return state
+  if (owned && Object.is((current as Record<string, unknown>)[last], value)) return state
+  // cast: a write copies `state`'s own shape with one value replaced
+  return store(state, target, 0, value) as State
+}
+
+/** The tag the union at `at` holds in `state`, or undefined where the union holds no value. */
+const heldTag = (
+  state: unknown,
+  at: ReadonlyArray<string>,
+  tag: string,
+): { tag: unknown } | undefined => {
+  let current = state
+  for (const key of at) {
+    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, key))
+      return undefined
+    current = (current as Record<string, unknown>)[key]
+  }
+  if (current === null || current === undefined) return undefined
+  return {
+    tag:
+      typeof current === 'object' && Object.hasOwn(current, tag)
+        ? (current as Record<string, unknown>)[tag]
+        : undefined,
+  }
+}
+
+/** Refuses writing `value` to the tag at `at` where the state holds another variant there. */
+export const keepsTag = (
+  before: unknown,
+  target: ReadonlyArray<string>,
+  value: unknown,
+  at: ReadonlyArray<string>,
+  tag: string,
+): void => {
+  const held = heldTag(before, at, tag)
+  if (held !== undefined && !Object.is(held.tag, value))
+    throw new Blocked(
+      target,
+      `changes the variant of "${format(at)}" from ${shown(held.tag)} to ${shown(value)}: write the whole value`,
+    )
+}
+
+/** Refuses a write to a field only the `allowed` variants of the union at `at` declare, where it holds another. */
+export const variant = (
+  before: unknown,
+  target: ReadonlyArray<string>,
+  at: ReadonlyArray<string>,
+  tag: string,
+  allowed: ReadonlyArray<unknown>,
+): void => {
+  const held = heldTag(before, at, tag)
+  if (held === undefined || allowed.some(each => Object.is(each, held.tag))) return
+  const owners =
+    allowed.length === 0
+      ? 'a field of no variant'
+      : `a field of the variant${allowed.length > 1 ? 's' : ''} ${allowed.map(each => JSON.stringify(each)).join(', ')} only`
+  throw new Blocked(
+    target,
+    `is ${owners}, and "${format(at)}" holds the variant ${JSON.stringify(held.tag)}: write the whole value`,
+  )
+}
+
+// The step --------------------------------------------------------------
+
+/** What a guard that is not true gives: `Guard` for false or null, and the refusal of anything else. */
+export const unguarded = (answer: unknown): Outcome<never, never> =>
+  answer === false || answer === null
+    ? { ok: false, why: { _tag: 'Guard', answer } }
+    : {
+        ok: false,
+        why: { _tag: 'GuardRefused', refusal: ill('transition guard', 'a boolean', answer) },
+      }
+
+/** What a guard that threw gives. */
+export const guardRefused = (error: unknown): Outcome<never, never> => ({
+  ok: false,
+  why: { _tag: 'GuardRefused', refusal: refusalOf(error) },
+})
+
+/** What a write, an emitted value or a row machine's step that threw gives. */
+export const refused = (error: unknown): Outcome<never, never> => {
+  if (error instanceof Blocked)
+    return { ok: false, why: { _tag: 'Unwritable', target: error.target, detail: error.detail } }
+  const refusal = refusalOf(error)
+  return {
+    ok: false,
+    why: refusal.cause === undefined ? { _tag: 'Evaluation', refusal } : refusal.cause,
+  }
+}
+
+/** Throws the refusal of a write whose place the state cannot hold, known when the step was written. */
+export const blocked = (target: ReadonlyArray<string>, detail: string): never => {
+  throw new Blocked(target, detail)
+}
+
+/** The key a fold's pinned test names, or undefined where its value is refused or no key a row may hold. */
+export const pin = (value: () => unknown): unknown => {
+  try {
+    return keyOf(value())
+  } catch (error) {
+    refusalOf(error)
+    return undefined
+  }
+}
+
+/** What an expression that threw gives. */
+export const answerRefused = (error: unknown): Answer<never> => ({
+  ok: false,
+  refusal: refusalOf(error),
+})
+/** What a machine's step gives a message whose tag names no transition. */
+export const unknownMessage = (tag: string): Outcome<never, never> => ({
+  ok: false,
+  why: { _tag: 'UnknownMessage', tag },
+})

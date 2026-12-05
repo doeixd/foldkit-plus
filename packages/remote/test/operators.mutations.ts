@@ -132,8 +132,9 @@ export default [
     edits: [
       {
         file: '../src/layers.ts',
-        find: '[pages, layers, kept, entities, connections, operators],\n    `placed:${identity}`',
-        replace: '[pages, layers, kept, entities, connections],\n    `placed:${identity}`',
+        find: '[pages, layers, kept, entities, connections, operators, lists.foreign ?? noForeign],\n    `placed:${identity}`',
+        replace:
+          '[pages, layers, kept, entities, connections, lists.foreign ?? noForeign],\n    `placed:${identity}`',
       },
     ],
     tests,

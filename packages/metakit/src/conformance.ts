@@ -1,286 +1,135 @@
 /**
- * Conformance (`metakit/conformance`): every primitive operator, over the
+ * Conformance (`@doeixd/metakit/conformance`): every primitive operator, over the
  * values that trip readers up, held to one answer.
  *
  * `checkOpSoundness` takes an operator and, for each choice of awkward
  * operands and of Schemas that admit them, compares what evaluation gives
- * with what partial evaluation and the Tier 3 checker say: the residual must
- * evaluate alike, a `True` or `False` of the checker must be the value, an
- * interval must hold it, and assuming what is so must not be a contradiction.
- * The operators and their operand kinds are tables over `CoreOpId`, so a new
- * primitive fails to compile until it is covered here.
+ * with what partial evaluation, `Expr.judge` and the Tier 3 checker say: the
+ * residual must evaluate alike with nothing, one operand or everything known,
+ * a `True` of the judge or the checker must be true, the judge's `False`
+ * false or null, or refused for its witness's reason, and the checker's
+ * `False` false, an interval must hold it, and assuming what is so must not
+ * be a contradiction.
+ * `checkOpLowerings` holds the SQL lowerings and the solver to the same
+ * answers through runners the caller passes. The operators and their operand
+ * kinds are tables over `CoreOpId`, so a new primitive fails to compile until
+ * it is covered here.
  */
 import { Arbitrary, Effect, Match, Option, Result, Schema, Struct } from 'effect'
-import { AbstractState, abstractOps, collectFields, type FieldInfo } from './abstract/check.js'
+import { AbstractState, abstractOps } from './abstract/readers.js'
 import * as Interval from './abstract/interval.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
-import { evalNode } from './ops/eval.js'
-import { residualizeNode } from './ops/residualize.js'
-import { coreOps } from './ops/table.js'
+import { coreOps, evalNode, residualizeNode } from './build.js'
+import { judgeNode } from './ops/judge.js'
+import { kindOf } from './ops/kind.js'
+import { sameAnswer } from './ops/sameAnswer.js'
 import { checkFoldProperties } from './foldChecks.js'
-import { foldProperties, opProperties, writeProperties } from './properties.js'
-import { checkProperties, sameAnswer, type PropertyReport } from './propertyChecks.js'
+import { folds } from './ops/folds.js'
+import { foldProperties, writeProperties } from './properties.js'
+import { checkProperties, type PropertyReport } from './propertyChecks.js'
 import { checkWriteProperties, type WriteReport } from './writeChecks.js'
+import {
+  cases,
+  fieldKey,
+  operands,
+  tally,
+  type OpReport,
+  type Reader,
+} from './conformanceSamples.js'
 import * as Verdict from './verdict.js'
 
-export { coreOps } from './ops/table.js'
 export { checkProperties, type PropertyFailure, type PropertyReport } from './propertyChecks.js'
 export { checkFoldProperties } from './foldChecks.js'
 export { checkWriteProperties, type WriteReport } from './writeChecks.js'
 export { residualSettled, residualVerdict } from './residualJudge.js'
+export type { OpFailure, OpReport, Reader } from './conformanceSamples.js'
+export {
+  checkAllLowerings,
+  checkOpLowerings,
+  type LoweringOptions,
+  type LoweringReport,
+  type SqlRunner,
+  type SqlStatement,
+} from './conformanceLowerings.js'
 
 /** `checkFoldProperties` of every fold, against what `foldProperties` declares of it. */
 export const checkAllFoldProperties = (): ReadonlyArray<PropertyReport> =>
-  Struct.keys(foldProperties).map(fold => checkFoldProperties(fold, foldProperties[fold]))
+  Struct.keys(foldProperties).map(fold => checkFoldProperties(folds[fold], foldProperties[fold]))
 
 /** `checkWriteProperties` of every way of writing, against what `writeProperties` lists of it. */
 export const checkAllWriteProperties = (): ReadonlyArray<WriteReport> =>
   Struct.keys(writeProperties).map(way => checkWriteProperties(way, writeProperties[way]))
 
-/** What an operand is drawn from: a field of a kind, or a literal the call is written with. */
-type Operand =
-  | 'number'
-  | 'boolean'
-  | 'text'
-  | 'items'
-  | 'value'
-  | 'candidates'
-  | 'shift'
-  | 'rounding'
-  | 'onZero'
-  | 'day'
-
-/** Each primitive's operands. */
-const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> = {
-  'bool.and': ['boolean', 'boolean'],
-  'bool.or': ['boolean', 'boolean'],
-  'bool.not': ['boolean'],
-  'eq.is': ['value', 'value'],
-  'eq.isNot': ['value', 'value'],
-  'eq.in': ['number', 'candidates'],
-  'eq.equals': ['value', 'value'],
-  'eq.among': ['number', 'candidates'],
-  'null.isNull': ['value'],
-  'null.coalesce': ['value', 'value'],
-  'str.lowerAscii': ['text'],
-  'str.upperAscii': ['text'],
-  'str.trim': ['text'],
-  'str.concat': ['text', 'text'],
-  'str.lt': ['text', 'text'],
-  'str.lte': ['text', 'text'],
-  'str.gt': ['text', 'text'],
-  'str.gte': ['text', 'text'],
-  'ord.lt': ['number', 'number'],
-  'ord.lte': ['number', 'number'],
-  'ord.gt': ['number', 'number'],
-  'ord.gte': ['number', 'number'],
-  'num.add': ['number', 'number'],
-  'num.sub': ['number', 'number'],
-  'num.mul': ['number', 'number'],
-  'num.neg': ['number'],
-  'num.mulScaled': ['number', 'number', 'shift'],
-  'num.div': ['number', 'number', 'rounding', 'onZero'],
-  'num.rem': ['number', 'number', 'onZero'],
-  'time.addDays': ['number', 'number'],
-  'time.addMonths': ['number', 'number'],
-  'time.daysBetween': ['number', 'number'],
-  'time.startOfMonth': ['number'],
-  'time.overlaps': ['day', 'day', 'day', 'day'],
-  'str.len': ['text'],
-  'str.startsWith': ['text', 'text'],
-  'str.endsWith': ['text', 'text'],
-  'str.contains': ['text', 'text'],
-  'arr.count': ['items'],
-  'arr.isEmpty': ['items'],
-  'arr.has': ['items', 'value'],
-  'arr.append': ['items', 'value'],
-  'arr.include': ['items', 'text'],
-  'arr.exclude': ['items', 'text'],
-  'arr.move': ['items', 'day', 'day', 'day'],
-  'set.union': ['items', 'items'],
-  'set.intersect': ['items', 'items'],
-  'set.difference': ['items', 'items'],
-  'set.subset': ['items', 'items'],
-  'set.disjoint': ['items', 'items'],
-}
-
-/** One operand: what the environment holds, and a Schema that admits it (none: a literal). */
-interface Sample {
-  readonly label: string
-  readonly value: unknown
-  /** The key is left out of the environment. */
-  readonly absent: boolean
-  readonly schema: Option.Option<Schema.Top>
-}
-
-const field = (label: string, value: unknown, schema: Schema.Top): Sample => ({
-  label,
-  value,
-  absent: false,
-  schema: Option.some(schema),
-})
-
-const MAX = Number.MAX_SAFE_INTEGER
-
-const near = (value: number, pad: number) =>
-  Schema.isBetween({ minimum: Math.max(-MAX, value - pad), maximum: Math.min(MAX, value + pad) })
-
-const integers = [0, 1, -3, MAX, -MAX].flatMap(value => [
-  field(`${value} as itself`, value, Schema.Int.check(near(value, 0))),
-  field(`${value} within 3`, value, Schema.Int.check(near(value, 3))),
-  field(`${value} as an integer`, value, Schema.Int),
-])
-
-const numbers: ReadonlyArray<Sample> = [
-  ...integers,
-  field('0.5 within 3', 0.5, Schema.Finite.check(near(0.5, 3))),
-  field('0.5 as a float', 0.5, Schema.Finite),
-  field('1e200 as a float', 1e200, Schema.Finite),
-  field('NaN', NaN, Schema.Number),
-  field('Infinity', Infinity, Schema.Number),
-  field('null integer', null, Schema.NullOr(Schema.Int)),
-  field('null bounded float', null, Schema.NullOr(Schema.Finite.check(near(0, 3)))),
-  {
-    label: 'absent integer',
-    value: null,
-    absent: true,
-    schema: Option.some(Schema.optionalKey(Schema.Int)),
-  },
-]
-
-const booleans: ReadonlyArray<Sample> = [
-  field('true', true, Schema.Boolean),
-  field('false', false, Schema.Boolean),
-  field('true or null', true, Schema.NullOr(Schema.Boolean)),
-  field('null boolean', null, Schema.NullOr(Schema.Boolean)),
-  {
-    label: 'absent boolean',
-    value: null,
-    absent: true,
-    schema: Option.some(Schema.optionalKey(Schema.Boolean)),
-  },
-]
-
-const texts: ReadonlyArray<Sample> = [
-  field('empty text', '', Schema.String),
-  field('"ab"', 'ab', Schema.String),
-  field('"🚀x"', '🚀x', Schema.String),
-  field('" Ab\\t", upper case between white space', ' Ab\t', Schema.String),
-  field('"\\uD83D", half of an astral character', '\uD83D', Schema.String),
-  field('"a\\u0000b"', 'a\u0000b', Schema.String),
-  field('"ab" or null', 'ab', Schema.NullOr(Schema.String)),
-  field('null text', null, Schema.NullOr(Schema.String)),
-]
-
-const items: ReadonlyArray<Sample> = [
-  field('no items', [], Schema.Array(Schema.String)),
-  field('one item', ['x'], Schema.Array(Schema.String)),
-  field('two items or null', ['x', 'y'], Schema.NullOr(Schema.Array(Schema.String))),
-  field('null items', null, Schema.NullOr(Schema.Array(Schema.String))),
-]
-
-const literal = (value: unknown): Sample => ({
-  label: `the literal ${JSON.stringify(value)}`,
-  value,
-  absent: false,
-  schema: Option.none(),
-})
-
-const samples: Readonly<Record<Operand, ReadonlyArray<Sample>>> = {
-  number: numbers,
-  boolean: booleans,
-  text: texts,
-  items,
-  value: [
-    ...numbers.filter((_, index) => index % 3 === 0),
-    ...booleans,
-    ...texts,
-    literal(null),
-    literal(1),
-    literal('ab'),
-  ],
-  candidates: [literal([]), literal([1]), literal([0, MAX]), literal([null]), literal([1, null])],
-  // The places a decimal product moves: none, down, up.
-  shift: [literal(0), literal(2), literal(-1)],
-  rounding: [literal('half-even'), literal('floor'), literal('toward-zero')],
-  onZero: [literal('refuse'), literal('null')],
-  day: [
-    field('0 as itself', 0, Schema.Int.check(near(0, 0))),
-    field('1 within 3', 1, Schema.Int.check(near(1, 3))),
-    field('10 as an integer', 10, Schema.Int),
-    field('0.5 as a float', 0.5, Schema.Finite),
-    field('null integer', null, Schema.NullOr(Schema.Int)),
-  ],
-}
-
-export interface OpFailure {
-  readonly op: Node.CoreOpId
-  /** Each operand, as its sample is named. */
-  readonly operands: ReadonlyArray<string>
-  /** What was claimed and is not so. */
-  readonly claim: string
-}
-
-export interface OpReport {
-  readonly op: Node.CoreOpId
-  readonly ok: boolean
-  readonly checked: number
-  readonly failures: ReadonlyArray<OpFailure>
-}
-
-/** Every choice of one sample for each operand. */
-const choices = (kinds: ReadonlyArray<Operand>): ReadonlyArray<ReadonlyArray<Sample>> =>
-  kinds.reduce<ReadonlyArray<ReadonlyArray<Sample>>>(
-    (chosen, kind) => chosen.flatMap(prefix => samples[kind].map(sample => [...prefix, sample])),
-    [[]],
-  )
-
 /**
  * Hold one operator to one answer over every awkward operand: null, an absent
- * key, NaN, an infinity, the ends of the safe range, a float, the empty string
- * and an astral character, the empty array, each under Schemas that pin it,
- * bound it loosely or say only its type.
+ * key, NaN, an infinity, the ends of the safe range, a float, the empty string,
+ * an astral character and text with a NUL, the empty array and arrays holding
+ * null, NaN or a NUL, each under Schemas that pin it, bound it loosely or say
+ * only its type.
  */
-export const checkOpSoundness = (id: Node.CoreOpId): OpReport => {
-  const op: Node.Op = coreOps[id]
-  const failures: Array<OpFailure> = []
-  let checked = 0
-  for (const chosen of choices(operands[id])) {
-    const shape: Record<string, Schema.Top> = {}
-    const env: Record<string, unknown> = {}
-    chosen.forEach((sample, index) => {
-      if (Option.isNone(sample.schema)) return
-      shape[`x${index}`] = sample.schema.value
-      if (!sample.absent) env[`x${index}`] = sample.value
-    })
-    const schema = Schema.Struct(shape)
-    const fields = new Map<string, FieldInfo>()
-    collectFields(schema.ast, [], fields)
-    const args = chosen.map((sample, index) =>
-      Option.match(sample.schema, {
-        onNone: () => Node.Lit({ value: sample.value }),
-        onSome: each => Node.Path({ segments: [`x${index}`], ast: Option.some(each.ast) }),
-      }),
-    )
-    const call = Node.Call({ op, args })
+export const checkOpSoundness = (op: Node.Op): OpReport => {
+  const id = op.id
+  const checks = tally(id)
+  for (const { chosen, fields, env, args, call } of cases(op)) {
     const concrete = evalNode(call, env)
-    const fail = (claim: string): void => {
-      failures.push({ op: id, operands: chosen.map(sample => sample.label), claim })
-    }
-    const expect = (holds: boolean, claim: string): void => {
-      checked++
-      if (!holds) fail(claim)
-    }
+    const expect = (reader: Reader, holds: boolean, claim: string): void =>
+      checks.expect(reader, chosen, holds, claim)
 
-    expect(
-      sameAnswer(evalNode(residualizeNode(call, {}), env), concrete),
-      'the residual over an unknown environment evaluates as the call does',
-    )
-    expect(
-      sameAnswer(evalNode(residualizeNode(call, env), env), concrete),
-      'the residual over the whole environment evaluates as the call does',
-    )
+    // What partial evaluation and the judge are given: nothing, everything, each operand
+    // alone, and an absent key given as null rather than left out.
+    const partials: Array<readonly [partial: Readonly<Record<string, unknown>>, known: string]> = [
+      [{}, 'over an unknown environment'],
+      [env, 'over the whole environment'],
+    ]
+    if (chosen.length > 1) {
+      chosen.forEach((sample, index) => {
+        if (Option.isNone(sample.schema) || sample.absent) return
+        const key = fieldKey(index)
+        partials.push([{ [key]: env[key] }, `with ${key} alone known`])
+      })
+    }
+    const absent = chosen.flatMap((sample, index) => (sample.absent ? [fieldKey(index)] : []))
+    if (absent.length > 0) {
+      const nulled = { ...env, ...Object.fromEntries(absent.map(key => [key, null])) }
+      expect(
+        'evaluation',
+        sameAnswer(evalNode(call, nulled), concrete),
+        'an absent key given as null evaluates as one left out',
+      )
+      partials.push([nulled, 'with an absent key known as null'])
+    }
+    for (const [partial, known] of partials) {
+      expect(
+        'residual',
+        sameAnswer(evalNode(residualizeNode(call, partial), env), concrete),
+        `the residual ${known} evaluates as the call does`,
+      )
+      if (op.returns !== 'boolean') continue
+      const verdict = judgeNode(call, partial)
+      expect(
+        'judge',
+        !Verdict.isTrue(verdict) || concrete === true,
+        `judged True ${known}, it is true`,
+      )
+      expect(
+        'judge',
+        !Verdict.isFalse(verdict) ||
+          Option.isSome(verdict.witness) ||
+          concrete === false ||
+          concrete === null,
+        `judged False ${known}, it is false or null`,
+      )
+      expect(
+        'judge',
+        !Verdict.isFalse(verdict) ||
+          Option.match(verdict.witness, {
+            onNone: () => true,
+            onSome: refusal => sameAnswer(refusal, concrete),
+          }),
+        `judged False with a refusal ${known}, evaluation refuses for that reason`,
+      )
+    }
 
     /** What a state says of the operands is so of the environment. */
     const facts = (state: AbstractState, when: string): void => {
@@ -288,15 +137,25 @@ export const checkOpSoundness = (id: Node.CoreOpId): OpReport => {
         const arg = args[index]!
         const value = sample.value
         if (!Node.$is('Path')(arg)) return
-        const known = state.nullFacts.get(Node.key(arg))
-        expect(known !== true || value === null, `${when}, x${index} is null`)
-        expect(known !== false || value !== null, `${when}, x${index} is not null`)
+        const known = state.nullness(arg)
         expect(
+          'tier3',
+          !Option.contains(known, true) || value === null,
+          `${when}, x${index} is null`,
+        )
+        expect(
+          'tier3',
+          !Option.contains(known, false) || value !== null,
+          `${when}, x${index} is not null`,
+        )
+        expect(
+          'tier3',
           !state.hasValue(arg) || (value !== null && !Number.isNaN(value)),
           `${when}, x${index} has a value`,
         )
         if (typeof value === 'number' && !Number.isNaN(value)) {
           expect(
+            'tier3',
             Interval.contains(state.evalInterval(arg), value),
             `${when}, x${index} lies in its interval`,
           )
@@ -305,9 +164,10 @@ export const checkOpSoundness = (id: Node.CoreOpId): OpReport => {
     }
 
     const state = new AbstractState([call], fields)
-    expect(state.propagate(), 'the Schemas of a real environment are satisfiable')
+    expect('tier3', state.propagate(), 'the Schemas of a real environment are satisfiable')
     facts(state, 'under the Schemas')
     expect(
+      'tier3',
       !state.hasValue(call) || (concrete !== null && !Node.isRefusal(concrete)),
       'a call said to have a value has one',
     )
@@ -316,14 +176,22 @@ export const checkOpSoundness = (id: Node.CoreOpId): OpReport => {
       if (truth) next.assume(call)
       else next.refute(call)
       const reachable = next.propagate()
-      expect(reachable, `assuming the call ${truth} is not a contradiction`)
+      expect('tier3', reachable, `assuming the call ${truth} is not a contradiction`)
       if (reachable) facts(next, `assuming the call ${truth}`)
     }
     Match.valueTags(abstractOps[id], {
       Predicate: () => {
         const verdict = state.decide(call)
-        expect(!Verdict.isTrue(verdict) || concrete === true, 'a call decided True is true')
-        expect(!Verdict.isFalse(verdict) || concrete === false, 'a call decided False is false')
+        expect(
+          'tier3',
+          !Verdict.isTrue(verdict) || concrete === true,
+          'a call decided True is true',
+        )
+        expect(
+          'tier3',
+          !Verdict.isFalse(verdict) || concrete === false,
+          'a call decided False is false',
+        )
         if (typeof concrete === 'boolean') assumed(concrete)
       },
       // Text or an operand: what is checked of it is that a value said to be one is.
@@ -331,26 +199,29 @@ export const checkOpSoundness = (id: Node.CoreOpId): OpReport => {
       Term: () => {
         if (typeof concrete !== 'number') return
         expect(
+          'tier3',
           Interval.contains(state.evalInterval(call), concrete),
           'the result lies in its interval',
         )
         expect(
+          'tier3',
           !state.isIntNode(call) || Number.isInteger(concrete),
           'an integer term is an integer',
         )
       },
     })
   }
-  return { op: id, ok: failures.length === 0, checked, failures }
+  return checks.report()
 }
 
 /** `checkOpSoundness` of every primitive. */
-export const checkAllOps = (): ReadonlyArray<OpReport> => Struct.keys(coreOps).map(checkOpSoundness)
+export const checkAllOps = (): ReadonlyArray<OpReport> =>
+  Object.values(coreOps).map(checkOpSoundness)
 
-/** `checkProperties` of every primitive, against what `opProperties` declares of it. */
+/** `checkProperties` of every primitive, against what its descriptor declares of it. */
 export const checkAllProperties = (): ReadonlyArray<PropertyReport> =>
   Struct.keys(coreOps).map(id =>
-    checkProperties(coreOps[id], opProperties[id], {
+    checkProperties(coreOps[id], coreOps[id].properties, {
       arity: operands[id].length,
       resolve: other => coreOps[other],
     }),
@@ -360,24 +231,29 @@ export const checkAllProperties = (): ReadonlyArray<PropertyReport> =>
  * Property-test Tier 2 partial evaluation soundness against Tier 1 evaluation:
  *   ∀ env ~ schema:
  *     eval(residualize(expr, mask(env)), env) === eval(expr, env)
- * and where `judge` returns True or False, that is what `eval` gives.
+ * and, for a boolean `expr`, where `judge` returns True or False, that is
+ * what `eval` gives. The environments are drawn by `seed` (default 1), which
+ * the report gives back to reproduce a mismatch.
  */
 export const checkResidualizeSoundness = <S extends Schema.Top, A>(
   expr: Expr.Expr<S['Type'], A>,
   schema: S,
   mask: (env: S['Type']) => Expr.PartialEnv<S['Type']>,
-  options?: { readonly samples?: number },
+  options?: { readonly samples?: number; readonly seed?: number },
 ): {
   readonly ok: boolean
   readonly checked: number
+  readonly seed: number
   readonly mismatch?: {
     readonly env: S['Type']
     readonly full: Outcome<A>
     readonly residual: Outcome<A>
   }
 } => {
-  const arb = Arbitrary.schema(schema as unknown as Schema.Codec<S['Type']>)
-  const envs = Effect.runSync(Arbitrary.sampleEffect(arb, { count: options?.samples ?? 60 }))
+  const seed = options?.seed ?? 1
+  const arb = Arbitrary.schema(schema)
+  const envs = Effect.runSync(Arbitrary.sampleEffect(arb, { count: options?.samples ?? 60, seed }))
+  const judged = Option.exists(kindOf(expr.node), kind => kind === 'boolean')
   let checked = 0
   for (const env of envs) {
     const partial = mask(env)
@@ -385,19 +261,23 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
     const residual = Expr.evalResult(Expr.residualize(expr, partial), env)
     checked++
     if (!sameOutcome(full, residual)) {
-      return { ok: false, checked, mismatch: { env, full, residual } }
+      return { ok: false, checked, seed, mismatch: { env, full, residual } }
     }
-    const v = Expr.judge(expr as unknown as Expr.Expr<S['Type'], boolean>, partial)
+    if (!judged) continue
+    const v = judgeNode(expr.node, partial)
     const holds = Result.isSuccess(full) && full.success === true
-    // `True` says it holds; `False` says it was answered and does not.
-    if (
-      (Verdict.isTrue(v) && !holds) ||
-      (Verdict.isFalse(v) && (holds || Result.isFailure(full)))
-    ) {
-      return { ok: false, checked, mismatch: { env, full, residual } }
+    // `True` says it holds; `False` that it does not: false or null with no
+    // witness, refused for the witness's reason with one.
+    const falseAgrees = (witness: Option.Option<Node.Refusal>): boolean =>
+      Option.match(witness, {
+        onNone: () => Result.isSuccess(full) && !holds,
+        onSome: refusal => Result.isFailure(full) && sameAnswer(refusal, full.failure),
+      })
+    if ((Verdict.isTrue(v) && !holds) || (Verdict.isFalse(v) && !falseAgrees(v.witness))) {
+      return { ok: false, checked, seed, mismatch: { env, full, residual } }
     }
   }
-  return { ok: true, checked }
+  return { ok: true, checked, seed }
 }
 
 /** What evaluation gave: a value, null, or the refusal. */
@@ -411,8 +291,19 @@ export const sameOutcome = <A>(left: Outcome<A>, right: Outcome<A>): boolean =>
   )
 
 export {
+  bundleVectors,
+  slotProblem,
+  type BundleOutcome,
+  type BundleVector,
+  type EmittedRecord,
+  type Scalar,
+} from './conformanceVectors.js'
+
+export {
   checkOperation,
   lawObligations,
   type OperationReport,
   type ParityRunner,
 } from './operationChecks.js'
+
+export { valuesForSchema, type ValuesOptions, type ValuesReport } from './conformanceValues.js'

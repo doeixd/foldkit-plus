@@ -1,34 +1,40 @@
 /**
- * Which pairs of a machine's transitions need a test (`metakit/pairs`).
+ * Which pairs of a machine's transitions need a test (`@doeixd/metakit/pairs`).
  *
- * Two transitions whose footprints overlap can be answered in either order.
- * For each such pair `Transition.commutes` answers: `True` needs no test, and
+ * For each pair whose footprints overlap, `commutes` asks whether either
+ * order gives the same outcome. `True` needs no test, and
  * `pairs` says which rule decided it; `Unknown` is an obligation of the kind
  * `walk`. `walkPair` runs both orders from states and inputs generated from
  * the machine's Schemas and compares what they leave: the state, the records
- * emitted, and which of the two steps were refused. `settle` declares a
- * machine's pairs in a registry and walks them all: the pairs `commutes`
- * decided too, so a rule that decides wrongly turns a walk red.
+ * emitted, and which of the two steps were refused. `settle` walks all of a
+ * machine's pairs and returns them as `Temporal.Evidence`: the pairs
+ * `commutes` decided too, so a rule that decides wrongly turns a walk red.
  *
  * It is a development and test tool: it carries the checker and the
  * generators, and no page imports it. The pairs come from the machine's own
- * footprints, the overlap `metakit/temporal` already names, not from
- * `metakit/graph`: a machine's footprints are paths of its own state, and the
+ * footprints, the overlap `@doeixd/metakit/temporal` already names, not from
+ * `@doeixd/metakit/graph`: a machine's footprints are paths of its own state, and the
  * graph adds only the bridges between rows and Model paths that none has.
  */
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
-import type { Machine } from './machine.js'
+import type { ReaderOptions } from './expr.js'
+import type { ArmOf, Machine } from './machine.js'
+import { dispatch as dispatchMessage } from './machineRun.js'
+import { memberName } from './member.js'
 import * as Path from './path.js'
 import { writeProperties, type CommuteCondition } from './properties.js'
 import * as Temporal from './temporal.js'
 import * as Transition from './transition.js'
 import { commutes } from './transitionCommutes.js'
+import { wayOf } from './transitionWay.js'
 import * as Verdict from './verdict.js'
+
+export { commutes, idempotent } from './transitionCommutes.js'
 
 type Segments = ReadonlyArray<string>
 type AnyTransition = Transition.Transition<unknown, unknown, unknown, unknown>
 
-/** One pair of transitions whose footprints overlap, and what `Transition.commutes` says of it. */
+/** One pair of transitions whose footprints overlap, and what `Pairs.commutes` says of it. */
 export interface Pair<Tag extends string = string> {
   readonly name: `${Tag}/${Tag}`
   readonly over: readonly [Tag, Tag]
@@ -54,28 +60,30 @@ const ofWay = (tag: string): string => (/^[aeiou]/.test(tag) ? `an ${tag}` : `a 
 
 /** The rule behind a `True` pair: each pair of writes that meet, the way of each and the condition that held. */
 const ruleOf = (first: AnyTransition, second: AnyTransition): string => {
-  const rules = first.writes.flatMap(a =>
-    second.writes
+  const rules = first.writes.flatMap(a => {
+    const left = wayOf(a)._tag
+    return second.writes
       .filter(b => Path.meets(a.target, b.target))
-      .map(
-        b =>
-          `${ofWay(a.way._tag)} and ${ofWay(b.way._tag)} of "${Path.format(a.target)}": ${
-            conditions[writeProperties[a.way._tag].commutes[b.way._tag] ?? 'always']
-          }`,
-      ),
-  )
+      .map(b => {
+        const right = wayOf(b)._tag
+        const condition = writeProperties[left].commutes[right] ?? 'always'
+        return `${ofWay(left)} and ${ofWay(right)} of "${Path.format(a.target)}": ${conditions[condition]}`
+      })
+  })
   return rules.length === 0 ? 'neither reads what the other writes' : rules.join('; ')
 }
 
 /**
  * Every pair of `machine`'s transitions whose footprints overlap (a
- * transition that writes pairs with itself), each with `Transition.commutes`'
+ * transition that writes pairs with itself), each with `Pairs.commutes`'
  * answer. A pair on disjoint state is left out: it commutes by construction.
  * An opaque transition is `Unknown` against every pair that overlaps its
- * declared reads and writes.
+ * declared reads and writes. `options` are what `Pairs.commutes` takes:
+ * without a rewrite policy no operation's claims decide a pair.
  */
 export const pairs = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
+  options?: ReaderOptions,
 ): ReadonlyArray<Pair<keyof Transitions & string>> =>
   Temporal.obligations(machine).map(({ over }) => {
     const [first, second] = over as readonly [
@@ -84,7 +92,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
     ]
     const a = machine.transitions[first] as AnyTransition
     const b = machine.transitions[second] as AnyTransition
-    const verdict = commutes(a, b)
+    const verdict = commutes(a, b, options)
     return {
       name: `${first}/${second}` as const,
       over: [first, second] as const,
@@ -97,16 +105,21 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
     }
   })
 
-/** The pairs `Transition.commutes` left to a walk, as obligations. */
+/** The pairs `Pairs.commutes` left to a walk, as obligations. */
 export const owed = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
+  options?: ReaderOptions,
 ): ReadonlyArray<
   Temporal.WalkObligation<
     `${keyof Transitions & string}/${keyof Transitions & string}`,
     keyof Transitions & string
   >
-> =>
-  pairs(machine).flatMap(pair =>
+> => owedOf(pairs(machine, options))
+
+const owedOf = <Tag extends string>(
+  all: ReadonlyArray<Pair<Tag>>,
+): ReadonlyArray<Temporal.WalkObligation<`${Tag}/${Tag}`, Tag>> =>
+  all.flatMap(pair =>
     Verdict.isTrue(pair.verdict)
       ? []
       : [
@@ -164,7 +177,7 @@ const withLeaf = (value: unknown, at: number, next: string | number): unknown =>
 const meeting = (
   input: unknown,
   state: unknown,
-  schema: Option.Option<Schema.Codec<unknown>>,
+  schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
   next: () => number,
 ): unknown => {
   const pool = leavesOf(state)
@@ -222,22 +235,19 @@ type Dispatch = (
  * `runs: 1` runs the same case again. `interleaving` is the order that
  * differed from `a` then `b`, and `minimal` the same: a pair has no shorter one.
  *
- * Throws for a tag the machine does not declare.
+ * Throws for an arm that is not one of `machine.transitions`.
  */
 export const walkPair = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
-  over: readonly [keyof Transitions & string, keyof Transitions & string],
+  over: readonly [NoInfer<ArmOf<Transitions>>, NoInfer<ArmOf<Transitions>>],
   options?: Temporal.WalkOptions,
 ): Temporal.WalkResult<keyof Transitions & string> => {
-  const [first, second] = over
-  for (const tag of over) {
-    if (!Object.hasOwn(machine.transitions, tag)) {
-      throw new Error(`[metakit] Pairs.walkPair: the machine declares no transition "${tag}"`)
-    }
-  }
+  const [first, second] = over.map(arm =>
+    memberName(machine.transitions, arm, 'Pairs.walkPair', 'transition'),
+  ) as [keyof Transitions & string, keyof Transitions & string]
   const a = machine.transitions[first] as AnyTransition
   const b = machine.transitions[second] as AnyTransition
-  const slice = (schema: Option.Option<Schema.Codec<unknown>>) =>
+  const slice = (schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>) =>
     Option.match(schema, {
       onNone: () => Arbitrary.Constant<unknown>({}),
       onSome: codec => Arbitrary.schema(codec) as Arbitrary.Arbitrary<unknown>,
@@ -249,7 +259,9 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
     inputB: slice(b.inputSchema),
     suppliedB: slice(b.suppliedSchema),
   })
-  const dispatch = machine.dispatch as unknown as Dispatch
+  // cast: Machine types dispatch by its own State and Transitions; the walk drives it with unknown values it generated from the schemas
+  const dispatch = ((state, message) =>
+    dispatchMessage(machine, state as never, message as never)) as Dispatch
 
   /** What running `steps` in order leaves: the state, the records emitted and the steps refused. */
   const outcome = (state: unknown, steps: ReadonlyArray<Parameters<Dispatch>[1]>): Outcome => {
@@ -318,10 +330,11 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
 /** Why a walk that drew no state is `Broken`: it ran no case, so it answers nothing about the order. */
 const unsampled = 'no state was sampled for this pair'
 
-/** What a machine's pairs ask of the registry that holds them. */
-export interface SettleOptions extends Temporal.Scope {
-  /** The registry the pairs go into: the shared one unless given. */
-  readonly registry?: Temporal.Registry
+/** Whose pairs they are, and what `Pairs.commutes` reads claims under (`ReaderOptions`). */
+export interface DeclareOptions extends Temporal.Scope, ReaderOptions {}
+
+/** Whose pairs they are, what claims are read under, and how hard to walk them. */
+export interface SettleOptions extends DeclareOptions {
   /** The first seed of every walk. `1` unless given. */
   readonly seed?: number
   /** How many cases a walk of an undecided pair tries. `100` unless given. */
@@ -331,51 +344,63 @@ export interface SettleOptions extends Temporal.Scope {
 }
 
 /**
- * Declare `machine`'s pairs in a registry without walking any: each `Unknown`
- * pair is an obligation, open until a walk covers it, and each `True` pair is
- * recorded with the rule that decided it.
+ * `machine`'s pairs as evidence with no walk: each `Unknown` pair is an
+ * obligation, open until a walk covers it, and each `True` pair is decided by
+ * the rule that decided it.
  */
 export const declare = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
-  options: SettleOptions,
-): void => {
-  const target = options.registry ?? Temporal.registry
-  target.declare(options, owed(machine))
-  for (const pair of pairs(machine)) {
-    if (Verdict.isTrue(pair.verdict)) target.decide(options, { name: pair.name, reason: pair.why })
-  }
+  options: DeclareOptions,
+): Temporal.Evidence => {
+  const all = pairs(machine, options)
+  return Temporal.evidence(options, {
+    owed: owedOf(all),
+    decided: all
+      .filter(({ verdict }) => Verdict.isTrue(verdict))
+      .map(({ name, why }) => ({ name, reason: why })),
+  })
 }
 
 /**
- * `declare`, then walk every pair. An `Unknown` pair is discharged by its walk
- * when it sampled a state: held, the pair commutes over the cases tried;
- * broken, the order matters and the discharge carries a seed and the case. A
- * walk that sampled no state discharges nothing and the pair stays open. A `True` pair
- * is walked too, and a walk that breaks is a decision the report refutes.
+ * `machine`'s pairs as evidence, every pair walked. An `Unknown` pair is
+ * discharged by its walk when it sampled a state: held, the pair commutes over
+ * the cases tried; broken, the order matters and the discharge carries a seed
+ * and the case. A walk that sampled no state discharges nothing and the pair
+ * stays open. A `True` pair is walked too, and a walk that breaks is a
+ * decision the report refutes.
  */
 export const settle = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options: SettleOptions,
-): void => {
-  const target = options.registry ?? Temporal.registry
-  declare(machine, options)
+): Temporal.Evidence => {
   const walking = { seed: options.seed ?? 1 }
-  for (const pair of pairs(machine)) {
-    if (Verdict.isTrue(pair.verdict)) {
-      target.decide(options, {
-        name: pair.name,
-        reason: pair.why,
-        checked: walkPair(machine, pair.over, { ...walking, runs: options.checks ?? 40 }),
-      })
-    } else {
-      const result = walkPair(machine, pair.over, { ...walking, runs: options.runs ?? 100 })
-      // A walk that sampled nothing answers nothing: it stays open.
-      const answers = Temporal.WalkResult.$is('Broken')(result) && result.reason !== unsampled
-      target.record(options, {
-        obligation: pair.name,
-        result,
-        ...(answers ? { answer: 'order-matters' as const } : {}),
-      })
-    }
-  }
+  const armsAt = (over: readonly [string, string]) =>
+    // cast: map over a tuple returns an array and the record index is the wide Transitions member type; the tags were checked by the caller
+    over.map(tag => machine.transitions[tag]) as unknown as readonly [
+      ArmOf<Transitions>,
+      ArmOf<Transitions>,
+    ]
+  const all = pairs(machine, options)
+  return Temporal.evidence(options, {
+    owed: owedOf(all),
+    discharges: all
+      .filter(({ verdict }) => !Verdict.isTrue(verdict))
+      .map(({ name, over }) => {
+        const result = walkPair(machine, armsAt(over), { ...walking, runs: options.runs ?? 100 })
+        // A walk that sampled nothing answers nothing: it stays open.
+        const answers = Temporal.WalkResult.$is('Broken')(result) && result.reason !== unsampled
+        return {
+          obligation: name,
+          result,
+          ...(answers ? { answer: 'order-matters' as const } : {}),
+        }
+      }),
+    decided: all
+      .filter(({ verdict }) => Verdict.isTrue(verdict))
+      .map(({ name, why, over }) => ({
+        name,
+        reason: why,
+        checked: walkPair(machine, armsAt(over), { ...walking, runs: options.checks ?? 40 }),
+      })),
+  })
 }

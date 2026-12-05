@@ -77,9 +77,10 @@ import { DerivedBy } from './derived.js'
 import type { MutationStatus } from './ledger.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { OptimisticOperation } from './optimistic.js'
+import type { ReplayOptions } from './replay.js'
 import { deadlineOf, plan, refreshedOf, type Deadline, type PlanOptions } from './plan.js'
 import { RemotePolicy } from './policy.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import type { ConnectionSpec, QueryDescriptor, QueryRef, QueryWindow } from './query.js'
 import { remoteDataSchema, type RemoteData, type RemoteError } from './remoteData.js'
 import { heldForHistory, type ConnectionRoot, type RetentionRoots } from './retain.js'
@@ -168,7 +169,7 @@ export type SelectsEntity<Entity extends string, Of extends string> = [Entity] e
   ? unknown
   : Invalid<`the selection is of "${Entity}", but the query lists "${Of}"`>
 
-export interface RemoteDescriptor<
+export interface RemoteDefinition<
   Entities extends readonly EntityLike[] = readonly EntityLike[],
   Queries extends readonly QueryDescriptor<any, any, any>[] = readonly QueryDescriptor<
     any,
@@ -187,7 +188,6 @@ export interface RemoteDescriptor<
   readonly Model: Schema.Codec<RemoteModel, unknown>
   readonly initial: RemoteModel
   readonly Message: Schema.Schema<RemoteMessage>
-  readonly rpc: typeof RemoteRpc
   /** Name-keyed lookups built from the declared entities, queries, and mutations. */
   readonly registry: {
     readonly entities: ReadonlyMap<string, EntityDescriptor<any, any>>
@@ -210,10 +210,31 @@ export interface RemoteDescriptor<
   }
 }
 
+export interface RemoteDescriptor<
+  Entities extends readonly EntityLike[] = readonly EntityLike[],
+  Queries extends readonly QueryDescriptor<any, any, any>[] = readonly QueryDescriptor<
+    any,
+    any,
+    any
+  >[],
+  Mutations extends readonly MutationDescriptor<any, any, any>[] = readonly MutationDescriptor<
+    any,
+    any,
+    any
+  >[],
+> extends RemoteDefinition<Entities, Queries, Mutations> {
+  readonly rpc: typeof RemoteRpc
+}
+
 declare const boundRemoteNames: unique symbol
 
-export interface BoundRemote<AppModel, Store extends RemoteModel, Names extends string = string> {
-  readonly definition: RemoteDescriptor
+export interface RemoteBinding<
+  AppModel,
+  Store extends RemoteModel,
+  Names extends string = string,
+  Definition extends RemoteDefinition = RemoteDefinition,
+> {
+  readonly definition: Definition
   /** The focus of the store's place in the application Model. */
   readonly store: Focus<AppModel, Store>
   /** For `Module`: owns the store's Model path. */
@@ -234,6 +255,12 @@ export interface BoundRemote<AppModel, Store extends RemoteModel, Names extends 
   /** Phantom: the entity names this Remote definition registers. */
   readonly [boundRemoteNames]?: Names
 }
+
+export interface BoundRemote<
+  AppModel,
+  Store extends RemoteModel,
+  Names extends string = string,
+> extends RemoteBinding<AppModel, Store, Names, RemoteDescriptor> {}
 
 /**
  * `unknown` on a domain that registers a mutation; on one that registers none,
@@ -453,12 +480,10 @@ export interface MutationStarted<AppModel> {
 }
 
 /**
- * A Remote domain bound to its place in the application Model: the descriptor
- * (`Remote.define`), the binding (`Remote.at`), and the application-facing
- * operations over them. Every method compiles to the `Remote.*` function of the
- * same name, which stays exported for tooling, SSR, and tests.
+ * A definition bound to its place in the application Model, with operations
+ * that read or update the bound store.
  */
-export interface RemoteDomain<
+export interface ClientDomain<
   AppModel,
   Store extends RemoteModel,
   Entities extends readonly EntityLike[],
@@ -466,8 +491,8 @@ export interface RemoteDomain<
   Mutations extends readonly MutationDescriptor<any, any, any>[],
 >
   extends
-    BoundRemote<AppModel, Store, EntityName<Entities[number]>>,
-    RemoteDescriptor<Entities, Queries, Mutations> {
+    RemoteBinding<AppModel, Store, EntityName<Entities[number]>>,
+    RemoteDefinition<Entities, Queries, Mutations> {
   /** `Remote.select`: a Projection reading one entity through a selection of a registered entity. */
   get<Value, Name extends string, Id extends string = string>(
     selection: EntitySelection<Value, Name, Id> &
@@ -776,6 +801,19 @@ export interface RemoteDomain<
   readonly verifiesPredictions: boolean
 }
 
+export interface RemoteDomain<
+  AppModel,
+  Store extends RemoteModel,
+  Entities extends readonly EntityLike[],
+  Queries extends readonly QueryDescriptor<any, any, any>[],
+  Mutations extends readonly MutationDescriptor<any, any, any>[],
+>
+  extends
+    ClientDomain<AppModel, Store, Entities, Queries, Mutations>,
+    RemoteDescriptor<Entities, Queries, Mutations> {
+  readonly definition: RemoteDescriptor
+}
+
 /** What `Remote.fold(Data, …).mutate` starts: `Data.mutate`'s result with its Command lifted. */
 export type FoldedMutationStarted<AppModel, ParentMessage> = Omit<
   MutationStarted<AppModel>,
@@ -796,7 +834,7 @@ export type FoldedMutationStarted<AppModel, ParentMessage> = Omit<
 export interface RemoteFold<
   AppModel,
   ParentMessage,
-  Domain extends RemoteDomain<AppModel, any, any, any, any>,
+  Domain extends ClientDomain<AppModel, any, any, any, any>,
 > {
   (
     model: AppModel,
@@ -823,7 +861,7 @@ export interface RemoteFold<
 
 /** The application Model a bound domain is over. */
 export type ModelOfDomain<Domain> =
-  Domain extends RemoteDomain<infer AppModel, any, any, any, any> ? AppModel : never
+  Domain extends ClientDomain<infer AppModel, any, any, any, any> ? AppModel : never
 
 /** A projection's connection requirement with the `QueryRef` that runs it. */
 export interface QueryRequirement extends ConnectionRequirement {
@@ -953,7 +991,7 @@ export interface ReadMeta {
 }
 
 export const metaOf = (
-  bound: BoundRemote<any, any>,
+  bound: RemoteBinding<any, any>,
   remote: RemoteModel,
   asked: Asked,
 ): ReadMeta => {
@@ -1013,7 +1051,7 @@ export const metaOf = (
  * not planned as a fetch.
  */
 export const storeOf = <AppModel, Store extends RemoteModel, Names extends string>(
-  bound: BoundRemote<AppModel, Store, Names>,
+  bound: RemoteBinding<AppModel, Store, Names>,
   model: AppModel,
 ): EntityStore => {
   return visibleOf(bound[Capability], bound.store.get(model), bound.operators)
@@ -1025,7 +1063,7 @@ export const storeOf = <AppModel, Store extends RemoteModel, Names extends strin
  * a read confirmed — no read has to know it is being read confirmed.
  */
 const withoutOptimistic = <AppModel, Store extends RemoteModel, Names extends string>(
-  bound: BoundRemote<AppModel, Store, Names>,
+  bound: RemoteBinding<AppModel, Store, Names>,
   model: AppModel,
 ): AppModel => {
   const remote = bound.store.get(model)
@@ -1040,7 +1078,7 @@ const withoutOptimistic = <AppModel, Store extends RemoteModel, Names extends st
  * connection overlays left off. See the bound `Remote.confirmed`.
  */
 export const confirmed = <AppModel, Store extends RemoteModel, P extends Projection<AppModel, any>>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   projection: P,
 ): P => ({
   ...projection,
@@ -1063,7 +1101,7 @@ export const selectReaders = new WeakMap<
 const HANDLES_KEPT = 4096
 
 export const selectReader = <AppModel, Store extends RemoteModel, Names extends string, Value>(
-  bound: BoundRemote<AppModel, Store, Names>,
+  bound: RemoteBinding<AppModel, Store, Names>,
   selection: Selection<Value, string, 'entity'>,
 ): ((id: string) => Projection<AppModel, RemoteData<Value>>) => {
   assertRegistered(bound, 'Entity', bound.definition.registry.entities, selection.entity)
@@ -1341,51 +1379,55 @@ const derivedMembersBy = (
   return byPointing
 }
 
-/** Declares a Remote domain: its entities, queries, and mutations, plus the submodel. */
-export const defineRemote = <
-  const Entities extends readonly EntityLike[],
-  const Queries extends readonly QueryDescriptor<any, any, any>[] = readonly QueryDescriptor<
-    any,
-    any,
-    any
-  >[],
-  const Mutations extends readonly MutationDescriptor<any, any, any>[] =
-    readonly MutationDescriptor<any, any, any>[],
->(config: {
-  readonly entities: Entities
-  readonly queries?: Queries
-  readonly mutations?: Mutations
-}): RemoteDescriptor<Entities, Queries, Mutations> => {
-  const entities = config.entities.map(descriptorOf)
-  return {
-    entities: entities as unknown as Entities,
-    queries: (config.queries ?? []) as unknown as Queries,
-    mutations: (config.mutations ?? []) as unknown as Mutations,
-    Model: remoteModelSchema(),
-    initial: initialRemoteModel,
-    Message: remoteMessageSchema,
-    rpc: RemoteRpc,
-    registry: {
-      entities: new Map(entities.map(entity => [entity.name, entity])),
-      queries: new Map((config.queries ?? []).map(query => [query.name, query])),
-      mutations: new Map((config.mutations ?? []).map(mutation => [mutation.name, mutation])),
-      // Read from the Entities as given: a descriptor keeps no metadata.
-      filtered: new Map(
-        config.entities.flatMap(entity =>
-          DomainEntity.is(entity) ? [[entity.name, ReadFilter.members(entity.metadata)]] : [],
-        ),
-      ),
-      derived: derivedMembersBy(config.entities),
-      cached: new Map(
-        config.entities.flatMap(entity =>
-          Option.toArray(
-            Option.map(EdgeCache.policyOf(entity), policy => [entity.name, policy] as const),
+export const withDefinition =
+  <const Extensions extends object>(extensions: Extensions) =>
+  <
+    const Entities extends readonly EntityLike[],
+    const Queries extends readonly QueryDescriptor<any, any, any>[] = readonly QueryDescriptor<
+      any,
+      any,
+      any
+    >[],
+    const Mutations extends readonly MutationDescriptor<any, any, any>[] =
+      readonly MutationDescriptor<any, any, any>[],
+  >(config: {
+    readonly entities: Entities
+    readonly queries?: Queries
+    readonly mutations?: Mutations
+  }): RemoteDefinition<Entities, Queries, Mutations> & Extensions => {
+    const entities = config.entities.map(descriptorOf)
+    return {
+      entities: entities as unknown as Entities,
+      queries: (config.queries ?? []) as unknown as Queries,
+      mutations: (config.mutations ?? []) as unknown as Mutations,
+      Model: remoteModelSchema(),
+      initial: initialRemoteModel,
+      Message: remoteMessageSchema,
+      ...extensions,
+      registry: {
+        entities: new Map(entities.map(entity => [entity.name, entity])),
+        queries: new Map((config.queries ?? []).map(query => [query.name, query])),
+        mutations: new Map((config.mutations ?? []).map(mutation => [mutation.name, mutation])),
+        // Read from the Entities as given: a descriptor keeps no metadata.
+        filtered: new Map(
+          config.entities.flatMap(entity =>
+            DomainEntity.is(entity) ? [[entity.name, ReadFilter.members(entity.metadata)]] : [],
           ),
         ),
-      ),
-    },
+        derived: derivedMembersBy(config.entities),
+        cached: new Map(
+          config.entities.flatMap(entity =>
+            Option.toArray(
+              Option.map(EdgeCache.policyOf(entity), policy => [entity.name, policy] as const),
+            ),
+          ),
+        ),
+      },
+    }
   }
-}
+
+/** Declares a Remote domain with its Effect RPC group. */
+export const defineRemote = /* @__PURE__ */ withDefinition({ rpc: RemoteRpc })
 
 /** Binds a Remote domain to its store's location in the application Model. */
 export const bindRemote = <
@@ -1394,14 +1436,22 @@ export const bindRemote = <
   Entities extends readonly EntityLike[],
   Queries extends readonly QueryDescriptor<any, any, any>[],
   Mutations extends readonly MutationDescriptor<any, any, any>[],
+  Extensions extends object,
 >(
-  definition: RemoteDescriptor<Entities, Queries, Mutations>,
+  definition: RemoteDefinition<Entities, Queries, Mutations> & Extensions,
   ref: ModelRef<AppModel, Store>,
   operators: Option.Option<MemoryOperators>,
-): BoundRemote<AppModel, Store, EntityName<Entities[number]>> => {
+  replay?: ReplayOptions | undefined,
+): RemoteBinding<
+  AppModel,
+  Store,
+  EntityName<Entities[number]>,
+  RemoteDefinition<Entities, Queries, Mutations> & Extensions
+> => {
   const store = ModelRef.focus(ref)
   const name = store.dependency.join('.') || 'remote'
   const capabilities = noCapabilities(name)
+  capabilities.replay = Option.fromUndefinedOr(replay)
   for (const mutation of definition.mutations) mutation[Installs](capabilities)
   for (const query of definition.queries) query[Installs]?.(capabilities)
   return {
@@ -1533,7 +1583,7 @@ const missingRows = (
 }
 
 export const planAsked = (
-  bound: BoundRemote<any, any>,
+  bound: RemoteBinding<any, any>,
   remote: RemoteModel,
   asked: Asked,
   options: PlanOptions,
@@ -1940,7 +1990,7 @@ let readEntries = 0
  * to the restart; a page and its refresh are one `ConnectionMerged`.
  */
 export const observeEntry = <AppModel, Store extends RemoteModel, Message>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   asked: AskedRead<AppModel>,
   toMessage: (message: RemoteMessage) => Message,
   options: ObserveOptions<AppModel>,

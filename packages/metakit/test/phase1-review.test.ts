@@ -10,7 +10,7 @@ import * as Abstract from '../src/abstract/check.js'
 import * as Expr from '../src/expr.js'
 import * as Node from '../src/node.js'
 import * as Eq from '../src/ops/eq.js'
-import * as Null from '../src/ops/null.js'
+import * as Opt from '../src/ops/opt.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Str from '../src/ops/str.js'
 import { judgeNode } from '../src/ops/judge.js'
@@ -33,9 +33,9 @@ describe('Phase 1 adversarial soundness regressions', () => {
     expect(Verdict.isTrue(proved)).toBe(false)
   })
 
-  it('Z3 nulOf does not constrain untaken Null.coalesce / If branches in hypotheses', async () => {
+  it('Z3 nulOf does not constrain untaken Opt.getOrElse / If branches in hypotheses', async () => {
     const State = Schema.Struct({ a: Schema.String, b: Schema.String }).pipe(
-      Expr.refine($ => Eq.is(Null.coalesce($.a, $.b), 'ok')),
+      Expr.refine($ => Eq.is(Opt.getOrElse($.a, $.b), 'ok')),
     )
     const s = Path.forSchema(State)
     const goal = Eq.is(s.b, s.b)
@@ -45,7 +45,7 @@ describe('Phase 1 adversarial soundness regressions', () => {
     expect(Verdict.isTrue(proved)).toBe(false)
   })
 
-  it('Prove.transition does not prove non-nullable preservation for Null.coalesce of two nullables', async () => {
+  it('Prove.transition does not prove non-nullable preservation for Opt.getOrElse of two nullables', async () => {
     const State = Schema.Struct({ x: Schema.Int })
     const Input = Schema.Struct({
       a: Schema.NullOr(Schema.Int),
@@ -57,7 +57,7 @@ describe('Phase 1 adversarial soundness regressions', () => {
       apply: ({ state, input }) => [
         Transition.set(
           state.x,
-          Null.coalesce(input.a, input.b) as unknown as Expr.Expr<any, number>,
+          Opt.getOrElse(input.a, input.b) as unknown as Expr.Expr<any, number>,
         ),
       ],
     })
@@ -65,10 +65,10 @@ describe('Phase 1 adversarial soundness regressions', () => {
     expect(Verdict.isTrue(proved)).toBe(false)
   })
 
-  it('Abstract.checkInvariant does not take Null.coalesce of a nullable number to be finite', () => {
+  it('Abstract.checkInvariant does not take Opt.getOrElse of a nullable number to be finite', () => {
     const State = Schema.Struct({ x: Schema.NullOr(Schema.Number) })
     const s = Path.forSchema(State)
-    const goal = Expr.when(Ord.lte(Null.coalesce(s.x, 0), 5), { then: true, else: true })
+    const goal = Expr.when(Ord.lte(Opt.getOrElse(s.x, 0), 5), { then: true, else: true })
     // { x: NaN } makes the condition's operand NaN, which the comparison refuses.
     expect(() => Expr.evaluate(goal, { x: Number.NaN })).toThrow(/NaN/)
     expect(Verdict.isTrue(Abstract.checkInvariant(State, goal))).toBe(false)
@@ -119,7 +119,7 @@ describe('Phase 1 adversarial soundness regressions', () => {
     const tr = Transition.make({
       state: State,
       input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.y, Null.coalesce(state.x, 0))],
+      apply: ({ state }) => [Transition.set(state.y, Opt.getOrElse(state.x, 0))],
     })
     // { x: NaN, y: null } produces NaN, which violates Schema.NullOr(Schema.Finite)
     expect(Verdict.isTrue(Abstract.checkTransition(State, tr))).toBe(false)

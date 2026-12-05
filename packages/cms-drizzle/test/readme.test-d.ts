@@ -5,6 +5,7 @@ import { Cms } from 'foldkit-cms'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Form } from 'foldkit-form'
 import { Mutation } from 'foldkit-remote'
 import { DrizzleDatabase, bind, source } from 'foldkit-remote-drizzle'
@@ -65,7 +66,7 @@ const G = Guards.declare(
   }),
   { key: user => user.id, unguarded: 'allow' },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAuthor: principal => Option.exists(principal, user => user.role !== 'reader'),
   isEditor: principal => Option.exists(principal, user => user.role === 'editor'),
 })

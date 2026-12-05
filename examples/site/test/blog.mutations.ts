@@ -282,8 +282,31 @@ export default [
     edits: [
       {
         file: style,
-        find: "fontSize: '1.125rem',\n      lineHeight: '1.65',",
+        find: "fontSize: '1.09375rem',\n      lineHeight: '1.65',",
         replace: "fontSize: '1rem',\n      lineHeight: '1.65',",
+      },
+    ],
+    tests: browser,
+  },
+  {
+    name: 'the title and tags keep their former sizes',
+    edits: [
+      {
+        file: style,
+        find: "Theme.fluidType({ min: '1.9375rem', max: '3.0625rem' })",
+        replace: "Theme.fluidType({ min: '1.875rem', max: '3rem' })",
+      },
+      { file: style, find: "    fontSize: '0.6875rem',\n    padding:", replace: '    padding:' },
+    ],
+    tests: browser,
+  },
+  {
+    name: 'an h2 keeps its former size and leading',
+    edits: [
+      {
+        file: style,
+        find: "fontSize: '1.8125rem',\n      lineHeight: '1.3',",
+        replace: "fontSize: '1.75rem',\n      lineHeight: '1.25',",
       },
     ],
     tests: browser,
@@ -298,8 +321,19 @@ export default [
     edits: [
       {
         file: style,
-        find: "Style.media(PHONE, { fontSize: '1.0625rem', lineHeight: '1.6' })",
+        find: "Style.media(PHONE, { fontSize: '1.03125rem', lineHeight: '1.6' })",
         replace: 'Style.media(PHONE, {})',
+      },
+    ],
+    tests: browser,
+  },
+  {
+    name: 'a diagram shrinks past three quarters of its width instead of scrolling',
+    edits: [
+      {
+        file: style,
+        find: "Style.nest('.diagram svg', { minInlineSize: 'calc(var(--diagram-width) * 0.75)' }),",
+        replace: '',
       },
     ],
     tests: browser,

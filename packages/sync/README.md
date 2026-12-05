@@ -648,7 +648,7 @@ const App = Surface.application({
 })
 -->
 ```ts
-import { Arr, Num, Path, Transition } from 'metakit'
+import { Arr, Num, Path, Transition } from '@doeixd/metakit'
 import { SyncDeclared } from 'foldkit-sync/metakit'
 
 const todos = Projection.pick(App.model.todos)
@@ -703,8 +703,8 @@ import { defineMessageUnion } from 'foldkit/message'
 import { MessageSet, Projection, Surface } from 'foldkit-surface'
 import { DocumentId, forApplication } from 'foldkit-sync'
 import { SyncDeclared } from 'foldkit-sync/metakit'
-import { Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
+import { Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 const Model = Schema.Struct({
   todos: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
   filter: Schema.String,
@@ -768,13 +768,14 @@ guard refuses.
 Two replicas edit at once. Each shows its own edit at the moment it is made;
 when the server has put the edits in one order, each replays its own after the
 other's (a rebase). If the two edits commute, nothing a person saw changes.
-`convergence(machine, tags)` reads which pairs of durable Messages might
-change it, from the transitions you already declared:
+`convergence(machine, arms)` reads which pairs of durable Messages might
+change it, from the transitions you already declared. You name each durable
+Message by the transition the machine holds for it, `machine.transitions.Titled`:
 
 <!-- docs-check standalone
 import { Schema } from 'effect'
-import { Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
+import { Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 const Model = Schema.Struct({
   title: Schema.String,
   tags: Schema.Array(Schema.String),
@@ -806,7 +807,8 @@ const machine = Machine.make({
   },
 })
 
-const { pairs, redelivery } = convergence(machine, ['Titled', 'Tagged', 'Cleared'])
+const { Titled, Tagged, Cleared } = machine.transitions
+const { pairs, redelivery } = convergence(machine, [Titled, Tagged, Cleared])
 for (const pair of pairs) console.log(`${pair.name}: ${pair.rebase}`)
 for (const entry of redelivery) console.log(`${entry.tag}: ${entry.copy}`)
 ```
@@ -822,20 +824,25 @@ Tagged: removed by id
 Cleared: harmless
 ```
 
-A pair is listed when one Message writes a path the other reads or writes; a pair left out touches
-different state and never changes the other. `never` is
-`Transition.commutes` answering true (two clears of the done items), and
-`possible` is it not deciding (two titles: the later one stays, so the order
-shows). An immediate back-to-back copy of a Message is `harmless` when every way it
-writes is idempotent (`Transition.idempotent`: a `set` from the input, an
+A pair appears when one Message writes a path the other reads or writes.
+`never` means `commutes` from `@doeixd/metakit/pairs` can show that either
+order has the same effect (two clears of the done items). An undecided pair
+gets `possible` (two titles keep the later title). A Message gets `harmless`
+when `idempotent` from the same entry can show that repeating it immediately
+leaves the same result (a `set` from the input, an
 `insert`, a `remove`), and `removed by id` otherwise (an `append` would list
 twice, so the operation's id removes the copy); a copy arriving later after another
 write still relies on id deduplication unless the Message also commutes with every
-durable Message. The answers say what the
-declaration lets a rebase do; they run nothing. `settleConvergence(machine,
-tags, { owner, walkPair, walkRedelivery })` files each `possible` pair and each
-copy as an obligation of `metakit/temporal`, and discharges them with the
-two-replica walks you give it. `examples/todo-app/test/sync.convergence.ts` is
+durable Message. A `Transition.combine` of a custom operation is read from its
+claims only when you pass a rewrite policy as the third argument:
+`{ foreign: table, rewritePolicy: Expr.RewritePolicy.verified(evidence) }`, with the
+evidence `checkOperation(op, table)` returned; without one such a pair is `possible`
+and its copy `removed by id`. The answers say what the
+declaration lets a rebase do; they run nothing. `await settleConvergence(machine,
+arms, { owner, walkPair, walkRedelivery })` makes each `possible` pair and each
+copy an obligation, discharges them with the two-replica walks you give it, and
+returns the result as evidence: `Temporal.report(evidence)` from
+`@doeixd/metakit/temporal` lists what is still open. `examples/todo-app/test/sync.convergence.ts` is
 one, over the real replica and journal.
 
 ### Stamp what only the commit decides

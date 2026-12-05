@@ -1,0 +1,89 @@
+/**
+ * Rule 26 (W12 item 41 part b): every module has a role, no value or shared
+ * module imports a reader or an entry outside the debt list, an entry
+ * declares nothing, and an edge that goes leaves the list.
+ *   `pnpm mutate packages/metakit/test/values-readers.mutations.ts`
+ *
+ * `import-graph.test.ts` reads `src` with `readFileSync`, which the mutation
+ * plugin never sees, so each mutation edits the test's own read of one source
+ * file (as `operator-facts.mutations.ts` does), or the list of roles.
+ */
+const tests = ['packages/metakit/test/import-graph.test.ts']
+const find =
+  '[file, ts.createSourceFile(file, read(file, srcDir), ts.ScriptTarget.Latest)] as const,'
+const reading = (edit: string, target: string) =>
+  `[file, ts.createSourceFile(file, file === '${target}' ? ${edit} : read(file, srcDir), ts.ScriptTarget.Latest)] as const,`
+const appending = (appended: string, target: string) =>
+  reading(`read(file, srcDir) + ${JSON.stringify(appended)}`, target)
+
+export default [
+  {
+    name: 'a transition’s shape hashes',
+    edits: [
+      {
+        file: './import-graph.test.ts',
+        find,
+        replace: appending("\nimport { sha256Hex } from './hashSha256.js'\n", 'transitionShape.ts'),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a shared helper hashes',
+    edits: [
+      {
+        file: './import-graph.test.ts',
+        find,
+        replace: appending("\nimport { sha256Hex } from './hashSha256.js'\n", 'pathSegments.ts'),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a shared helper imports an entry',
+    edits: [
+      {
+        file: './import-graph.test.ts',
+        find,
+        replace: appending("\nimport { define } from './operation.js'\n", 'member.ts'),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the root entry declares a value',
+    edits: [
+      {
+        file: './import-graph.test.ts',
+        find,
+        replace: appending('\nexport const answer = 42\n', 'index.ts'),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a listed edge goes and stays listed',
+    edits: [
+      {
+        file: './import-graph.test.ts',
+        find,
+        replace: reading(
+          `read(file, srcDir).replace("from './ops/eval.js'", "from './ops/core.js'")`,
+          'aggregates.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a module has no role',
+    edits: [
+      {
+        file: './support/valuesAndReaders.ts',
+        find: "  'plain.ts': 'shared',\n",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+]

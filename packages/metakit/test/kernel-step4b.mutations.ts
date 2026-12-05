@@ -5,7 +5,6 @@
  * `Text.schema`:
  *   `pnpm mutate packages/metakit/test/kernel-step4b.mutations.ts`
  */
-const node = '../src/node.ts'
 const eq = '../src/ops/eq.ts'
 const bool = '../src/ops/bool.ts'
 const kind = '../src/ops/kind.ts'
@@ -18,7 +17,6 @@ const abstractOps = '../src/abstract/ops.ts'
 const values = '../src/abstract/values.ts'
 const fields = '../src/abstract/fields.ts'
 const state = '../src/abstract/state.ts'
-const proveLower = '../src/prove/lower.ts'
 const proveText = '../src/prove/text.ts'
 const shape = '../src/prove/shape.ts'
 
@@ -54,15 +52,15 @@ export default [
   mutation(
     step,
     'partial evaluation takes a value that may be refused as among no candidate',
-    laws,
-    'list.length === 0 && (view.isRead(left) || view.cannotRefuse(left))',
+    '../src/ops/eq.ts',
+    'list.length === 0 && (view.isRead(value) || view.cannotRefuse(value))',
     'list.length === 0',
   ),
   mutation(
     step,
     'the checker decides nothing among no candidate',
     abstractOps,
-    "      if (noCandidate(candidates)) {\n        return state.notRefused(needle!) ? refuted() : Verdict.Unknown('the value may be refused')\n      }\n",
+    "      if (noCandidate(candidates)) {\n        return state.notRefused(needle!)\n          ? refuted()\n          : undecided('refused', 'the value may be refused', 'eq.among')\n      }\n",
     '',
   ),
   mutation(
@@ -75,14 +73,14 @@ export default [
   mutation(
     step,
     'among no candidate marks its value portable, which it never read',
-    state,
+    '../src/abstract/facts.ts',
     "if (call.op.id === 'eq.among' && noCandidate(call.args[1])) return",
     '',
   ),
   mutation(
     step,
     'the solver takes a null value among no candidate as null',
-    proveLower,
+    '../src/prove/lowerOpsCore.ts',
     'if (candidates.length === 0) return nullSafe([needle!], never)',
     '',
   ),
@@ -94,13 +92,18 @@ export default [
     "  refuses: value => Node.refusedForEquality('eq.equals', value),\n",
     '',
   ),
-  mutation(
-    step,
-    'an equality takes NaN',
-    node,
-    'return Number.isNaN(value) ? unordered(at) : undefined',
-    'return undefined',
-  ),
+  {
+    name: 'an equality takes NaN',
+    edits: [
+      {
+        file: '../src/nodeText.ts',
+        find: "if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined",
+        replace: "if (typeof value === 'number') return undefined",
+        all: true,
+      },
+    ],
+    tests: step,
+  },
   mutation(
     step,
     'the checker takes a comparison of a number that may be NaN as not refused',
@@ -113,8 +116,8 @@ export default [
       step,
       'the checker takes what coalesce gives back as never NaN',
       values,
-      "Call: ({ op, args }) => op.returns !== 'operand' || args.every(arg => notNaN.call(this, arg)),",
-      'Call: () => true,',
+      "        : op.returns !== 'operand' || args.every(arg => notNaN.call(this, arg)),",
+      '        : true,',
     ),
     survives:
       'notRefused asks notNaN only of operands it already holds not refused, and a coalesce (a Value row) is that only where it has a value, which rules out NaN; the guard keeps the claim true should that change.',
@@ -123,7 +126,7 @@ export default [
   mutation(
     step,
     'null decides before an operand a strict operation refuses',
-    node,
+    '../src/nodeOps.ts',
     '    const refuses = isForeign(op) ? undefined : op.refuses',
     '    if (values.includes(null)) return null\n    const refuses = isForeign(op) ? undefined : op.refuses',
   ),
@@ -151,7 +154,7 @@ export default [
   mutation(
     step,
     'the checker lets a decided operand absorb one that may be refused',
-    abstractOps,
+    '../src/abstract/opsDecide.ts',
     '  if (!decisive(direct)) return direct\n  const settled',
     '  return direct\n  const settled',
   ),
@@ -165,7 +168,7 @@ export default [
   mutation(
     step,
     'the solver lets a decided operand absorb a refusal',
-    proveLower,
+    '../src/prove/lowerTerms.ts',
     '      const refused = anyRefused(args)\n      const settled = z3.And(z3.Not(refused), z3.Or(...args.map(settles)))',
     '      const settled = z3.Or(...args.map(settles))\n      const refused = z3.And(z3.Not(settled), anyRefused(args))',
   ),
@@ -188,8 +191,8 @@ export default [
     step,
     'a path cannot be refused whatever its Schema',
     kind,
-    'Path: ({ ast }) => Option.exists(ast, admitsNoRefusable),',
-    'Path: () => true,',
+    'Path: ({ ast }) => withKind(Option.exists(ast, admitsNoRefusable)),',
+    'Path: () => withKind(true),',
   ),
   mutation(
     step,
@@ -202,7 +205,7 @@ export default [
   mutation(
     step,
     'every string is Text',
-    kind,
+    '../src/schemaAdmits.ts',
     'export const isText = (ast: SchemaAST.AST): boolean =>\n  SchemaAST.isString(ast) &&',
     'export const isText = (ast: SchemaAST.AST): boolean =>\n  SchemaAST.isString(ast) ||',
   ),
@@ -238,7 +241,7 @@ export default [
   mutation(
     step,
     'the solver gives a lone surrogate a code of its own',
-    proveLower,
+    '../src/prove/lowerContext.ts',
     'const text = Node.wellFormed(raw)',
     'const text = raw',
   ),
@@ -252,7 +255,7 @@ export default [
   mutation(
     step,
     'the checker keeps a raw literal as a fact',
-    abstractOps,
+    '../src/abstract/opsDecide.ts',
     'Node.textIdentity(lit.value ?? null)',
     'lit.value ?? null',
   ),
@@ -268,14 +271,14 @@ export default [
     step,
     'the checker fits text to a check it does not model',
     '../src/abstract/fits.ts',
-    '      if (!checks.modelled) return unknown\n',
+    "      if (!checks.modelled) return undecided('unsupported', reason, show(value))\n",
     '',
   ),
   mutation(
     step,
     'the checker fits text that may hold a NUL to Text',
     '../src/abstract/fits.ts',
-    '      if (checks.nulFree && !made && !state.portable(value)) return unknown\n',
+    "      if (checks.nulFree && !made && !state.portable(value)) {\n        return undecided('refused', reason, show(value))\n      }\n",
     '',
   ),
   mutation(
@@ -295,28 +298,28 @@ export default [
   mutation(
     step,
     'the solver fits text to a check it does not model',
-    '../src/prove/transition.ts',
-    "  if (!checks.modelled) throw new Unsupported('a check on text the solver does not model')\n",
+    '../src/prove/fits.ts',
+    "  if (!checks.modelled) {\n    const id = unmodelledTextCheckId(info.ast)\n    throw new Unsupported(\n      id !== undefined\n        ? `a check on text (${id}) the solver does not model`\n        : 'a check on text the solver does not model',\n    )\n  }\n",
     '',
   ),
   mutation(
     step,
     'the solver ignores a minimum length',
-    '../src/prove/transition.ts',
+    '../src/prove/fits.ts',
     'checks.minLength > 0 ?',
     'false ?',
   ),
   mutation(
     step,
     'the solver ignores a maximum length',
-    '../src/prove/transition.ts',
+    '../src/prove/fits.ts',
     '...(Number.isFinite(checks.maxLength)',
     '...(false',
   ),
   mutation(
     step,
     'the solver fits text that may hold a NUL to Text',
-    '../src/prove/transition.ts',
+    '../src/prove/fits.ts',
     'checks.nulFree && !made && !isPortableRead(value)',
     'false',
   ),
@@ -331,7 +334,7 @@ export default [
   mutation(
     foreign,
     'a throw is refused as unsupported',
-    evaluate,
+    '../src/ops/foreignCall.ts',
     'return Node.failed(op, error)',
     'return Node.unsupported(op)',
   ),

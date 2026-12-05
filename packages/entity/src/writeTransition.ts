@@ -1,6 +1,6 @@
 /**
  * A declared write as a metakit `Transition`, so the checker, the prover,
- * `Transition.commutes` and the graph read an Entity's writes as they read
+ * `Pairs.commutes` and the graph read an Entity's writes as they read
  * any other transition (the kernel convergence note, "How are an insert and a
  * delete transitions"). Its own entry, `foldkit-entity/transition`: a page
  * that declares writes does not carry it.
@@ -17,7 +17,13 @@
  * - an insert is `set` of `present` to true, and a delete to false.
  */
 import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
-import { Bool, Eq, Expr, Node, Null, Num, Path, Transition } from 'metakit'
+import { Node } from '@doeixd/metakit'
+import * as Bool from '@doeixd/metakit/bool'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Expr from '@doeixd/metakit/expr'
+import * as Opt from '@doeixd/metakit/opt'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
 import type { ExprContext } from './context.js'
 import { matchContext, viewerIdOf } from './context.js'
 import type { OneRelation } from './expr/operand.js'
@@ -49,7 +55,7 @@ export type WriteSupplied = Readonly<Record<string, unknown>>
 /** The transition of a declared write. */
 export type WriteTransition = Transition.Transition<WriteState, WriteInput, never, WriteSupplied>
 
-type Equation = WriteTransition['writes'][number]
+type Equation = Transition.WriteEquation<WriteState, WriteInput, unknown, WriteSupplied>
 
 const VIEWER = 'viewer'
 const NOW = 'now'
@@ -186,7 +192,6 @@ const build = (write: AnyWrite): WriteTransition => {
     _tag: 'WriteEquation',
     target,
     value: wrap(value),
-    way: Transition.Way.set(),
   })
   const optional = ({ key, field }: WriteSet) => {
     const decodeKey = Schema.decodeUnknownSync(inputFields[key] as Schema.Codec<unknown>)
@@ -194,7 +199,7 @@ const build = (write: AnyWrite): WriteTransition => {
     const before = rowOf(field)
     if (!holdsNull(field.schema as Schema.Top)) {
       return Node.If({
-        cond: Node.Call({ op: Null.isNullOp, args: [given] }),
+        cond: Node.Call({ op: Opt.isNullOp, args: [given] }),
         then: before,
         otherwise: given,
       })
@@ -243,7 +248,7 @@ const build = (write: AnyWrite): WriteTransition => {
         // An amount left out moves nothing.
         const amount = mayBeLeftOut(inputFields[key]!)
           ? Node.If({
-              cond: Node.Call({ op: Null.isNullOp, args: [given] }),
+              cond: Node.Call({ op: Opt.isNullOp, args: [given] }),
               then: Node.Lit({ value: 0 }),
               otherwise: given,
             })
@@ -253,7 +258,6 @@ const build = (write: AnyWrite): WriteTransition => {
           _tag: 'WriteEquation',
           target: ['row', field.key],
           value: wrap(Node.Call({ op: Num.addOp, args: [rowOf(field), by] })),
-          way: Transition.Way.add({ amount: by }),
         }
       }),
     )
@@ -293,8 +297,7 @@ const build = (write: AnyWrite): WriteTransition => {
       )
     }
   }
-  return Object.assign(Object.create(Transition.transitionProto), {
-    _tag: 'Transition' as const,
+  return Transition.assemble<WriteState, WriteInput, never, WriteSupplied>({
     stateSchema: Option.some(
       Schema.Struct({
         present: Schema.Boolean,
@@ -308,6 +311,7 @@ const build = (write: AnyWrite): WriteTransition => {
     when: wrap(joined(Bool.andOp, guard)) as WriteTransition['when'],
     writes,
     emits: [],
+    ensures: Option.none(),
   })
 }
 

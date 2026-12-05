@@ -1,18 +1,28 @@
 /**
  * Static dependency graph, SSR live-frontier pruning, and dependent-query
- * readiness (`metakit/graph`).
+ * readiness (`@doeixd/metakit/graph`).
  *
- * Browser code that only needs path matching should import `metakit/graph/match`
+ * Browser code that only needs path matching should import `@doeixd/metakit/graph/match`
  * (which imports only `path.ts` and never loads `ops/residualize` or `sqlLowering`).
  */
 import { Option } from 'effect'
-import * as Expr from './expr.js'
+import type * as Expr from './expr.js'
+import {
+  of,
+  ofState,
+  readPaths,
+  readsOf,
+  stateWritePaths,
+  writePaths,
+  type Footprint,
+} from './footprint.js'
 import type { Machine } from './machine.js'
+import type { Transition } from './transitionShape.js'
 import { minimizePaths } from './graph/match.js'
 import {
   build,
   knownEdge,
-  modelPath,
+  modelAddress,
   unknownEdge,
   type DependencyGraph,
   type PathEdge,
@@ -41,7 +51,55 @@ export {
   type WriterNode,
 } from './graph/structure.js'
 export { pruneStatic, type PrunedBindings } from './graph/prune.js'
-export { queryReadiness, type QueryReadiness } from './graph/readiness.js'
+export {
+  Access,
+  access,
+  disjoint,
+  Dynamic,
+  exact,
+  ofState,
+  readPaths,
+  readsOf,
+  segmentsOf,
+  writePaths,
+  type Footprint,
+  type Place,
+  type Reads,
+  type Segment,
+  type Writes,
+} from './footprint.js'
+
+/**
+ * What each arm of `machine` reads and writes, by its tag: `Transition.footprint`
+ * of the arm, found when it is first asked, so a page that only steps the
+ * machine carries no footprint walk.
+ */
+export const footprints = <State, Transitions extends Readonly<Record<string, unknown>>>(
+  machine: Machine<State, Transitions>,
+): { readonly [K in keyof Transitions & string]: Footprint } =>
+  Object.fromEntries(
+    Object.entries(machine.transitions).map(([tag, arm]) => [
+      tag,
+      // cast: every arm of a machine is a transition over its state; `Transitions` only names them
+      of(arm as Transition<State, never, unknown>),
+    ]),
+  ) as { readonly [K in keyof Transitions & string]: Footprint }
+
+/**
+ * The state paths each arm of `machine` may assign, by its tag. Unlike
+ * `footprints` it does not walk what the arms read, so a page that only needs
+ * what a Message changes carries no read walk.
+ */
+export const writes = <State, Transitions extends Readonly<Record<string, unknown>>>(
+  machine: Machine<State, Transitions>,
+): { readonly [K in keyof Transitions & string]: ReadonlyArray<ReadonlyArray<string>> } =>
+  Object.fromEntries(
+    Object.entries(machine.transitions).map(([tag, arm]) => [
+      tag,
+      // cast: every arm of a machine is a transition over its state; `Transitions` only names them
+      stateWritePaths(arm as Transition<State, never, unknown>),
+    ]),
+  ) as { readonly [K in keyof Transitions & string]: ReadonlyArray<ReadonlyArray<string>> }
 
 export interface GraphAnalysis<
   Transitions extends Readonly<Record<string, unknown>>,
@@ -82,7 +140,7 @@ export const analyze = <
 
   const readers: Array<ReaderNode<keyof Bindings & string>> = []
   for (const id of bindingIds) {
-    const r = Expr.reads(bindings[id]!)
+    const r = readPaths(readsOf(bindings[id]!))
     bindingReadsMap[id] = r
     if (Option.isNone(r)) {
       unboundedModel = true
@@ -91,7 +149,7 @@ export const analyze = <
       const readEdges: Array<PathEdge> = []
       for (const segs of r.value) {
         modelPaths.push(segs)
-        readEdges.push(knownEdge(modelPath(segs), 'derived'))
+        readEdges.push(knownEdge(modelAddress(segs), 'derived'))
       }
       readers.push({ id, kind: 'binding', reads: readEdges })
     }
@@ -99,26 +157,25 @@ export const analyze = <
 
   const writers: Array<WriterNode<keyof Transitions & string>> = []
   const tags: Array<keyof Transitions & string> = []
-  for (const [tag, fp] of Object.entries(machine.footprints)) {
+  for (const [tag, footprint] of Object.entries<Footprint>(footprints(machine))) {
     const typedTag = tag as keyof Transitions & string
     tags.push(typedTag)
+    const fp = ofState(footprint)
     const readEdges: Array<PathEdge> = []
-    if (Option.isNone(fp.reads)) {
+    const reads = readPaths(fp.reads)
+    if (Option.isNone(reads)) {
       unboundedModel = true
       readEdges.push(unknownEdge())
     } else {
-      for (const segs of fp.reads.value) {
-        if (segs[0] === 'state') {
-          const modelSegs = segs.slice(1)
-          modelPaths.push(modelSegs)
-          readEdges.push(knownEdge(modelPath(modelSegs), 'derived'))
-        }
+      for (const segs of reads.value) {
+        modelPaths.push(segs)
+        readEdges.push(knownEdge(modelAddress(segs), 'derived'))
       }
     }
     const writeEdges: Array<PathEdge> = []
-    for (const w of fp.writes) {
+    for (const w of writePaths(fp.writes)) {
       modelPaths.push(w)
-      writeEdges.push(knownEdge(modelPath(w), 'derived'))
+      writeEdges.push(knownEdge(modelAddress(w), 'derived'))
     }
     writers.push({ id: typedTag, kind: 'transition', writes: writeEdges, reads: readEdges })
   }

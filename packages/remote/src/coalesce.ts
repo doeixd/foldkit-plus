@@ -20,7 +20,7 @@ import {
 import { RemoteClient } from './client.js'
 import { withDeadline } from './deadline.js'
 import { Requirement, type RelationRequirement } from './requirement.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import {
   REMOTE_PROTOCOL_VERSION,
   RemoteMutationError,

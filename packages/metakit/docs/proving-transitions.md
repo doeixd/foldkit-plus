@@ -6,15 +6,15 @@ A state machine here is a set of named transitions over one Effect `Schema`: eac
 
 ## Pin critical transitions and allow opaque ones explicitly
 
-Install `metakit` and `effect`, and `z3-solver` as a dev dependency: the opaque transition below cannot be proved by the built-in checks, so this example needs the solver (see "`Prove.*` fails with `SolverUnavailableError`"). Run the file as an ES module, since it uses top-level `await`, or put the call inside a test.
+Install `@doeixd/metakit` and `effect`, and `z3-solver` as a dev dependency: the opaque transition below cannot be proved by the built-in checks, so this example needs the solver (see "`Prove.*` fails with `SolverUnavailableError`"). Run the file as an ES module, since it uses top-level `await`, or put the call inside a test.
 
-Pass `pin` and `allowUnknown` to `Prove.machine`. Both keys are checked against the machine's transition names at compile time, so a typo fails typechecking.
+Pass `pin` and `allowUnknown` to `Prove.machine`. Each names a transition by the value the machine holds for it, `AccountMachine.transitions.Withdraw`, so a misspelt name fails typechecking on its line. `allowUnknown` is a list of `[transition, reason]` pairs.
 
 ```ts
 import { Effect, Schema } from 'effect'
-import { Eq, Expr, Num, Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
+import { Eq, Expr, Num, Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
 
 const Account = Schema.Struct({
   balance: Schema.Int,
@@ -54,10 +54,10 @@ const AccountMachine = Machine.make({
 
 const report = await Effect.runPromise(
   Prove.machine(AccountMachine, {
-    pin: ['Withdraw'],
-    allowUnknown: {
-      ExternalReconcile: 'Calls external fraudCheck callback',
-    },
+    pin: [AccountMachine.transitions.Withdraw],
+    allowUnknown: [
+      [AccountMachine.transitions.ExternalReconcile, 'Calls external fraudCheck callback'],
+    ],
   }),
 )
 // report.ok -> true
@@ -76,7 +76,7 @@ By default (`strict: true`), `Prove.machine` sets `report.ok = false` when any t
 2. **`undecided` without an entry in `allowUnknown`**: an `Opaque` term, a non-linear expression, a solver timeout (`timeoutMs`, default 10,000) or a proposal that did not replay prevented a proof, and no reason was documented.
 3. **`pinBroken`**: a transition listed in `pin` returned `undecided` or `refuted` instead of `proved`, even with `strict: false`.
 
-`Prove.machine` throws when it is called, before it proves anything, if `allowUnknown` has an empty or whitespace-only reason, if `pin` or `allowUnknown` names a transition the machine does not have, or if one transition is in both. A pinned transition must be proved, so there is nothing to allow.
+`Prove.machine` throws when it is called, before it proves anything, if `allowUnknown` has an empty or whitespace-only reason or names one transition twice, if `pin` or `allowUnknown` holds a transition taken from another machine, or if one transition is in both. A pinned transition must be proved, so there is nothing to allow.
 
 To see what a failed result asks of you: a `refuted` transition needs its guard or writes fixed (read the witness below); an `undecided` one needs the cause removed (an `Opaque` term, a non-linear expression, a number field that may be `NaN`), a higher `timeoutMs` if the solver gave up, or an entry in `allowUnknown` that says why it is acceptable.
 
@@ -86,11 +86,11 @@ The checkers treat every number as ordered: `x <= 0` is what is left when `x > 0
 
 ## A rule over text stays `undecided`
 
-Postgres cannot store text holding a NUL character (U+0000), so evaluation refuses every text operation and equality that meets one, before it looks at a null, and `and` or `or` do not let their other side decide past a refusal. Plain `Schema.String` accepts a NUL, so a rule that reads such a field may be refused and the checkers leave it `undecided`. Declare the field `Text.schema` from `metakit/domain`, which refuses a NUL where it is decoded:
+Postgres cannot store text holding a NUL character (U+0000), so evaluation refuses every text operation and equality that meets one, before it looks at a null, and `and` or `or` do not let their other side decide past a refusal. Plain `Schema.String` accepts a NUL, so a rule that reads such a field may be refused and the checkers leave it `undecided`. Declare the field `Text.schema` from `@doeixd/metakit/domain`, which refuses a NUL where it is decoded:
 
 ```ts
 import { Schema } from 'effect'
-import { Text } from 'metakit/domain'
+import { Text } from '@doeixd/metakit/domain'
 
 const Owned = Schema.Struct({ owner: Text.schema, balance: Schema.Int })
 ```
@@ -99,7 +99,7 @@ A rule over `Owned`'s `owner` can then be proved, and partial evaluation answers
 
 ## A transition is `refuted` by a null, or by a number past 2^53 − 1
 
-The solver reads a rule as `Expr.eval` does. A field that may be null (`Schema.NullOr`, `Schema.optionalKey`, a field under a nullable parent) makes every comparison of it null, and a rule holds only where it is true: say what a null means with `Expr.any(Null.isNull(x), …)` (`Null` is imported from `metakit` like `Num`). An integer result outside ±(2^53 − 1) is refused by evaluation, so a rule over unbounded integers that adds or multiplies them is refuted at the edge: bound the fields.
+The solver reads a rule as `Expr.eval` does. A field that may be null (`Schema.NullOr`, `Schema.optionalKey`, a field under a nullable parent) makes every comparison of it null, and a rule holds only where it is true: say what a null means with `Expr.any(Opt.isNone(x), …)` (`Null` is imported from `@doeixd/metakit` like `Num`). An integer result outside ±(2^53 − 1) is refused by evaluation, so a rule over unbounded integers that adds or multiplies them is refuted at the edge: bound the fields.
 
 A transition that writes a whole struct is checked against the rules that read its fields, and a written value is held to the bounds its field declares, also inside `Schema.NullOr`.
 
@@ -108,6 +108,24 @@ A transition that writes a whole struct is checked against the rules that read i
 `z3-solver` is an optional peer, the solver `Prove.*` hands a goal to when the built-in checks cannot decide it. A goal the built-in checks prove never loads it; one they leave undecided needs it, and without it the Effect fails with `SolverUnavailableError`. Install it as a dev dependency (`pnpm add -D z3-solver`, or the same with your package manager).
 
 To use a different solver, pass your `SolverBackend` to `Layer.succeed(Prove.Solver, backend)` and apply that layer with `Effect.provide` to `Prove.machine(...)`. The supplied backend handles escalation in place of Z3. Its `solve` runs in a scope that closes on completion or interruption. Unsatisfiable results name the backend and its encoding, and MetaKit replays candidate counterexamples.
+
+## Prove only what changed since the last run
+
+Proving every transition on every CI run spends solver time on transitions nobody touched. Provide an `Artifact.EvidenceStore` and `Prove.machine` and `Prove.fn` keep each proof under a key made from the transition's or function's contract hash (its body, its `ensures`, the Schemas it assumes and the hashes of what it calls), the solver's name, encoding and version, MetaKit's version and `timeoutMs`. A later run with the same key takes the proof from the store and marks the entry `reused`; a transition whose key changed, because it or something it calls changed, is proved again. `EvidenceStore.layerFileSystem(directory)` keeps one file per proof and reads files through Effect's `FileSystem`, which `@effect/platform-node` provides:
+
+```ts
+import { Layer } from 'effect'
+import { NodeServices } from '@effect/platform-node'
+import * as Artifact from '@doeixd/metakit/artifact'
+
+const store = Artifact.EvidenceStore.layerFileSystem('.metakit/evidence').pipe(
+  Layer.provide(NodeServices.layer),
+)
+const kept = await Effect.runPromise(Prove.machine(AccountMachine).pipe(Effect.provide(store)))
+// kept.entries[i].reused: true for a proof the store already held
+```
+
+Only a proof is kept. A transition left undecided (a timeout included) or refuted is asked again on every run, so a stored answer never stands in for a pass. A solver backend that sets no `version` keeps nothing. `EvidenceStore.layerMemory` keeps proofs for one process; `EvidenceStore.layer` takes any Effect `KeyValueStore`, so the directory can be one your CI caches between runs. On this repository's `examples/metakit`, proving its nine machines and one function took 1.7–1.9 s cold and 0.27–0.30 s warm, Z3 asked 10 times and then 3 (the arms left undecided).
 
 ## Reading a counterexample witness
 

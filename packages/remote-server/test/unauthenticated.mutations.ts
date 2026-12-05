@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../../remote/src/wire.ts',
-        find: 'error: Schema.Union([RemoteReadError, RemoteProtocolError, RemoteUnauthenticated]),',
-        replace: 'error: Schema.Union([RemoteReadError, RemoteProtocolError]),',
+        find: '    RemoteReadError,\n    RemoteProtocolError,\n    RemoteUnauthenticated,',
+        replace: '    RemoteReadError,\n    RemoteProtocolError,',
       },
     ],
     tests,

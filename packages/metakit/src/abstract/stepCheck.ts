@@ -1,0 +1,481 @@
+/**
+ * The Tier 3 check of one step of a transition and of a function's result,
+ * apart from `check.ts` (whose every export is public) so the prover can read
+ * which facts of the state or result Schema it could not show.
+ */
+import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
+import * as Expr from '../expr.js'
+import * as Node from '../node.js'
+import { notOp } from '../ops/bool.js'
+import { isNullOp } from '../ops/optOps.js'
+import * as Path from '../path.js'
+import type { Transition } from '../transition.js'
+import * as Verdict from '../verdict.js'
+import { afterWrites, type Write } from './afterWrites.js'
+import { collectFields, pathKey, takesAbsence, type FieldInfo } from './fields.js'
+import { normalize } from './normalize.js'
+import { isRecordWrite, readRecordWrite } from './recordFits.js'
+import { takesExactly } from '../variantWrite.js'
+import { AbstractState } from './state.js'
+import { kleeneAnd, proved, refuted, undecided } from './support.js'
+
+/** A read no checker can see into: part of a value the transition wrote as a whole. */
+const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
+  Node.Opaque({
+    name: `written:${Path.format(segments)}`,
+    reads: Option.none(),
+    run: () => null,
+  })
+
+/** `node` over the state the writes leave; a read it cannot follow is one no checker sees into. */
+export const afterWritesRead = (node: Node.Node, writes: ReadonlyArray<Write>): Node.Node =>
+  afterWrites(node, writes, unreadable)
+
+/** The rules of `schema`, read under `under`. */
+export const rulesUnder = (
+  schema: Schema.Top,
+  under: ReadonlyArray<string>,
+): ReadonlyArray<Node.Node> => Expr.rulesOf(schema).map(rule => Node.prefix(rule.expr.node, under))
+
+/**
+ * `verdict`, except that a refutation by a state that left out an assumption
+ * is `Unknown`: the counterexample may be one the dropped rule excludes. A
+ * proof stays one, since it holds with fewer assumptions.
+ */
+export const unlessDropped = (state: AbstractState, verdict: Verdict.Verdict<never>) => {
+  const [first] = state.dropped
+  return first === undefined || !Verdict.isFalse(verdict)
+    ? verdict
+    : Verdict.Unknown(
+        `refuted only without the rule it could not read: ${first.detail}`,
+        Option.some(first),
+      )
+}
+
+/**
+ * What a step of `transition` from a state `stateSchema` admits lets the
+ * checker assume: the rules of the state, the input and the supplied values,
+ * the guard, `extra`, and that no written value was refused. `goals` are
+ * collected into the state's terms. None where the assumptions contradict,
+ * so no step is taken.
+ */
+export const stepState = <S extends Schema.Top, I, Emit, Sup>(
+  stateSchema: S,
+  transition: Transition<S['Type'], I, Emit, Sup>,
+  extra: ReadonlyArray<Node.Node>,
+  goals: (
+    writes: ReadonlyArray<Write>,
+    preInvariants: ReadonlyArray<Node.Node>,
+  ) => ReadonlyArray<Node.Node>,
+  reader?: Expr.ReaderOptions,
+) => {
+  const fields = new Map<string, FieldInfo>()
+  collectFields(stateSchema.ast, ['state'], fields)
+  const preInvariants = rulesUnder(stateSchema, ['state'])
+
+  const otherInvariants: Array<Node.Node> = []
+  const slices: ReadonlyArray<readonly [string, Option.Option<Schema.Top>]> = [
+    ['input', transition.inputSchema],
+    ['supplied', transition.suppliedSchema],
+  ]
+  for (const [slice, schema] of slices) {
+    if (Option.isNone(schema)) continue
+    collectFields(schema.value.ast, [slice], fields)
+    otherInvariants.push(...rulesUnder(schema.value, [slice]))
+  }
+
+  const writes: ReadonlyArray<Write> = transition.writes.map(eq => ({
+    target: eq.target,
+    value: normalize(eq.value.node),
+  }))
+  const postGoals = goals(writes, preInvariants).map(normalize)
+  // A write under a field that holds no value refuses the step, so a step
+  // taken has a value at every proper prefix of every target; one inside an
+  // `Option` refuses it whatever the Option holds, so no step is taken.
+  const parentsPresent = writes.flatMap(({ target }) =>
+    target.slice(0, -1).flatMap((_, at): ReadonlyArray<Node.Node> => {
+      const segments = ['state', ...target.slice(0, at + 1)]
+      const parent = fields.get(pathKey(segments))
+      if (parent?.absent.none === true) return [Node.Lit({ value: false })]
+      return parent?.nullable === true
+        ? [
+            Node.Call({
+              op: notOp,
+              args: [
+                Node.Call({ op: isNullOp, args: [Node.Path({ segments, ast: Option.none() })] }),
+              ],
+            }),
+          ]
+        : []
+    }),
+  )
+  const hypotheses = [
+    ...preInvariants,
+    ...otherInvariants,
+    transition.when.node,
+    ...parentsPresent,
+    ...extra,
+  ].map(normalize)
+  const state = new AbstractState(
+    [...hypotheses, ...postGoals, ...writes.map(write => write.value)],
+    fields,
+    undefined,
+    reader,
+  )
+  for (const hypothesis of hypotheses) state.assume(hypothesis)
+  // A write whose value is refused refuses the transition, so no state follows it.
+  for (const write of writes) state.assumeEvaluated(write.value)
+  return { state, fields, writes, postGoals, reachable: state.propagate() }
+}
+
+/** `Unknown` for a check no reader reads, on a whole the value is written within or over. */
+const unreadGap = (
+  state: AbstractState,
+  check: Expr.UnreadCheck,
+  root: ReadonlyArray<string>,
+): Verdict.Verdict<never> =>
+  state.gap(
+    `the check "${check.describe}" on "${Path.format([...root, ...check.at])}" is one no reader can read, and a value is written within it`,
+    check.describe,
+  )
+
+/**
+ * Whether `value` is one the field at `written` takes, recording in
+ * `state.gaps` each fact of the Schema no reader can show. `unread` are the
+ * checks of the Schema whose root is `root`. A failure is the answer of the
+ * whole check: the field has no Schema, or a struct is copied from a path
+ * that may be null.
+ */
+const fitsAt = (
+  state: AbstractState,
+  fields: ReadonlyMap<string, FieldInfo>,
+  unread: ReadonlyArray<Expr.UnreadCheck>,
+  root: ReadonlyArray<string>,
+  written: ReadonlyArray<string>,
+  value: Node.Node,
+): Result.Result<Verdict.Verdict<never>, Verdict.Verdict<never>> => {
+  const whole = fields.get(pathKey(written))
+  if (whole === undefined) {
+    return Result.fail(
+      undecided('unsupported', `no Schema for "${Path.format(written)}"`, Path.format(written)),
+    )
+  }
+  const inside = Array.from(fields.values()).filter(
+    info =>
+      info.kind !== 'struct' &&
+      Path.isPrefix(written, info.segments) &&
+      info.segments.length > written.length,
+  )
+  if (inside.length === 0 || !Node.$is('Path')(value)) {
+    return Result.succeed(state.fits(value, whole))
+  }
+  // A struct written from a path: each field takes the field of the same name.
+  if (!whole.nullable && !state.hasValue(value)) {
+    return Result.fail(
+      undecided(
+        'refused',
+        `"${Path.format(value.segments)}" may be null`,
+        Path.format(value.segments),
+      ),
+    )
+  }
+  let verdict: Verdict.Verdict<never> = proved('zone')
+  for (const info of inside) {
+    const part = Node.Path({
+      segments: [...value.segments, ...info.segments.slice(written.length)],
+      ast: Option.none(),
+    })
+    verdict = kleeneAnd(verdict, state.fits(part, info))
+  }
+  // `fits` reads every way a field holds no value as null; the copy keeps the source's way.
+  for (const info of fields.values()) {
+    if (info.segments.length <= written.length || !Path.isPrefix(written, info.segments)) continue
+    const source = fields.get(pathKey([...value.segments, ...info.segments.slice(written.length)]))
+    if (source !== undefined && !takesAbsence(info.absent, source.absent)) {
+      verdict = kleeneAnd(
+        verdict,
+        undecided(
+          'imprecise',
+          `"${Path.format(source.segments)}" may hold no value in a way "${Path.format(info.segments)}" does not take`,
+          Path.format(info.segments),
+        ),
+      )
+    }
+  }
+  // Field by field leaves out a check on a struct at or under the target.
+  for (const check of unread) {
+    const at = [...root, ...check.at]
+    if (Path.isPrefix(written, at) && fields.get(pathKey(at))?.kind === 'struct') {
+      verdict = kleeneAnd(verdict, unreadGap(state, check, root))
+    }
+  }
+  return Result.succeed(verdict)
+}
+
+/**
+ * Whether a record write at `target` (`isRecordWrite`), whose field's Schema
+ * is `held`, is a value it takes: each record's fields against the member it
+ * is a value of, as a write of each field would be, the key present. A
+ * conditional's branches each fit, or the answer is `Unknown`: a branch that
+ * does not fit may never be taken.
+ */
+const recordFits = (
+  state: AbstractState,
+  held: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+  value: Node.Node,
+): Verdict.Verdict<never> => {
+  const unless = (reason: string, ...parts: ReadonlyArray<Verdict.Verdict<never>>) =>
+    parts.every(Verdict.isTrue) ? proved('zone') : undecided('imprecise', reason)
+  return readRecordWrite(held, target, value, {
+    record: (member, given) => {
+      if ((member.checks ?? []).length > 0) {
+        return state.gap(
+          `a check on a variant of "${Path.format(target)}" is one no reader can read, and the variant is written whole`,
+          'a check on a variant',
+        )
+      }
+      const own = new Map<string, FieldInfo>()
+      collectFields(member, ['state', ...target], own)
+      let verdict: Verdict.Verdict<never> = proved('zone')
+      for (const [name, field] of given) {
+        const at = [...target, name]
+        const info = own.get(pathKey(['state', ...at]))
+        if (info === undefined) {
+          return undecided('unsupported', `no Schema for "${Path.format(at)}"`, Path.format(at))
+        }
+        // The record holds the key, so null is a value of the field only where it takes one.
+        const present: FieldInfo = {
+          ...info,
+          optional: false,
+          nullable: info.absent.null || info.absent.undefined || info.absent.none,
+        }
+        if (isRecordWrite(field, at)) {
+          verdict = kleeneAnd(verdict, recordFits(state, info.ast, at, field))
+          continue
+        }
+        // The checker holds no field of a union's variants, so what it cannot show of one is
+        // its own blindness, not a fact no reader reads: the prover reads the variant's Schema.
+        const recorded = state.gaps.length
+        verdict = kleeneAnd(verdict, state.fits(field, present))
+        state.gaps.splice(recorded)
+      }
+      return verdict
+    },
+    whole: literal =>
+      Option.match(literal, {
+        onNone: () => proved('zone'),
+        onSome: each => (takesExactly(held, each) ? proved('concrete') : refuted()),
+      }),
+    stray: () =>
+      undecided(
+        'imprecise',
+        `a record of no member of "${Path.format(target)}" is written`,
+        Path.format(target),
+      ),
+    branch: (_, then, otherwise) =>
+      unless('a branch of the value written whole may not fit, if it is taken', then, otherwise),
+    match: (_, arms, otherwise) =>
+      unless(
+        'an arm of the value written whole may not fit, if it is taken',
+        ...arms,
+        ...Option.toArray(otherwise),
+      ),
+  })
+}
+
+/** Where the value written at `written` takes a case its field refuses (`AbstractState.refusedCases`). */
+const refusedAt = (
+  state: AbstractState,
+  fields: ReadonlyMap<string, FieldInfo>,
+  written: ReadonlyArray<string>,
+  value: Node.Node,
+): Option.Option<Node.Node> =>
+  Option.flatMap(Option.fromUndefinedOr(fields.get(pathKey(written))), whole =>
+    state.refusedCases(value, whole),
+  )
+
+/** What Tier 3 decided of a result against its Schema, and so what is left to the solver. */
+export type ResultFit = Data.TaggedEnum<{
+  /** A fact of the Schema it cannot show (a check it cannot read, a union member, a finite number, an integer). */
+  Gap: { readonly verdict: Verdict.Verdict<never> }
+  /** Every result is refused: the solver is asked only for a witness, one that takes a case of `refused`. */
+  Refuted: { readonly verdict: Verdict.Verdict<never>; readonly refused: Option.Option<Node.Node> }
+  /** The solver decides, and must show `refused` (where the result takes a refused case) never holds. */
+  Solve: { readonly refused: Option.Option<Node.Node> }
+}>
+export const ResultFit = Data.taggedEnum<ResultFit>()
+
+/**
+ * Tier 3's fit of `value` to `schema`, where the parameters `paramsSchema`
+ * admits and each of `given` hold. `value` reads the parameters under
+ * `params`. The solver reads a Schema no further, so `Prove.fn` does not
+ * prove past a gap, and it keeps a refutation.
+ */
+export const resultFit = (
+  paramsSchema: Schema.Top,
+  given: ReadonlyArray<Node.Node>,
+  value: Node.Node,
+  schema: Schema.Top,
+): ResultFit => {
+  const fields = new Map<string, FieldInfo>()
+  collectFields(paramsSchema.ast, ['params'], fields)
+  collectFields(schema.ast, ['result'], fields)
+  const hypotheses = [...rulesUnder(paramsSchema, ['params']), ...given].map(normalize)
+  const result = normalize(value)
+  const state = new AbstractState([...hypotheses, result], fields)
+  for (const hypothesis of hypotheses) state.assume(hypothesis)
+  // A refused result is the definedness goal's to find, so the fit is asked of one that is not.
+  state.assumeEvaluated(result)
+  if (!state.propagate()) return ResultFit.Solve({ refused: Option.none() })
+  const { unread } = Expr.rulesOfExact(schema)
+  const solve = () =>
+    Option.match(Option.fromUndefinedOr(state.gaps[0]), {
+      onSome: verdict => ResultFit.Gap({ verdict }),
+      onNone: () => ResultFit.Solve({ refused: refusedAt(state, fields, ['result'], result) }),
+    })
+  return Result.match(fitsAt(state, fields, unread, ['result'], ['result'], result), {
+    onFailure: verdict => ResultFit.Gap({ verdict }),
+    onSuccess: verdict =>
+      Verdict.match(verdict, {
+        True: solve,
+        Unknown: solve,
+        False: () => {
+          const kept = unlessDropped(state, verdict)
+          return Verdict.isFalse(kept)
+            ? ResultFit.Refuted({
+                verdict: kept,
+                refused: refusedAt(state, fields, ['result'], result),
+              })
+            : solve()
+        },
+      }),
+  })
+}
+
+/**
+ * Each custom operation `guard` calls whose claims the reader may not read
+ * (`RewritePolicy.applies` of its `monotone` claim, the one the checker
+ * reads): to the checker such a call is a term it knows nothing of, so a
+ * bound the guard puts through it does not reach the goal.
+ */
+const unreadCalls = (guard: Node.Node, options: Expr.ReaderOptions | undefined) => {
+  const names = new Set<string>()
+  const seen = new Set<Node.Node>()
+  const visit = (node: Node.Node): void => {
+    if (seen.has(node)) return
+    seen.add(node)
+    Node.$match(node, {
+      Lit: () => {},
+      Path: () => {},
+      Opaque: () => {},
+      Rows: rows => Node.rowsBody(rows).forEach(visit),
+      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
+      Match: ({ on, cases, otherwise }) =>
+        [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].forEach(visit),
+      Call: ({ op, args }) => {
+        if (
+          Node.isForeign(op) &&
+          !Expr.RewritePolicy.applies(options?.rewritePolicy, op, 'monotone', options?.foreign)
+        ) {
+          names.add(Node.foreignName(op))
+        }
+        args.forEach(visit)
+      },
+    })
+  }
+  visit(guard)
+  return [...names]
+}
+
+/**
+ * An `Unknown` that names each custom operation the guard calls and the
+ * checker cannot read, since that call is a likely reason no bound reached
+ * the goal: the prover names its operation, and a reader choosing between
+ * them should see it here too.
+ */
+const namingUnreadGuardCalls = (
+  verdict: Verdict.Verdict<never>,
+  guard: Node.Node,
+  options: Expr.ReaderOptions | undefined,
+): Verdict.Verdict<never> => {
+  if (!Verdict.isUnknown(verdict)) return verdict
+  const names = unreadCalls(guard, options)
+  if (names.length === 0) return verdict
+  const listed = names.map(name => `"${name}"`).join(', ')
+  return Verdict.Unknown(
+    `${verdict.reason}; the guard calls the custom operation${names.length > 1 ? 's' : ''} ${listed}, which the checker reads as a term it knows nothing of`,
+    verdict.obligation,
+  )
+}
+
+/**
+ * The verdict of `checkTransition`, with each fact of the state Schema it
+ * could not show (a check it cannot read on what a write changes, a union
+ * member, a finite number): none where it is `True`. The prover reads a
+ * Schema no further, so it does not prove past one. An `Unknown` names the
+ * first of them where there is one. `refused` are the terms, over the state
+ * before the step, true where a write takes a case its field refuses
+ * (`AbstractState.refusedCases`): the prover must show each never holds.
+ */
+export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
+  stateSchema: S,
+  transition: Transition<S['Type'], I, Emit, Sup>,
+  options?: Expr.ReaderOptions,
+): {
+  readonly verdict: Verdict.Verdict<never>
+  readonly gaps: ReadonlyArray<Verdict.Verdict<never>>
+  readonly refused: ReadonlyArray<Node.Node>
+} => {
+  const { state, fields, writes, postGoals, reachable } = stepState(
+    stateSchema,
+    transition,
+    [],
+    (writes, preInvariants) => preInvariants.map(inv => afterWritesRead(inv, writes)),
+    options,
+  )
+  const refused: Array<Node.Node> = []
+  const done = (verdict: Verdict.Verdict<never>) => {
+    const [gap] = state.gaps
+    return {
+      verdict:
+        gap !== undefined && Verdict.isUnknown(verdict)
+          ? gap
+          : namingUnreadGuardCalls(verdict, transition.when.node, options),
+      gaps: state.gaps,
+      refused,
+    }
+  }
+  if (!reachable) return done(proved('zone'))
+
+  const { unread } = Expr.rulesOfExact(stateSchema)
+  let overall: Verdict.Verdict<never> = proved('zone')
+  for (const { target, value } of writes) {
+    // A check on a whole above the write sees the written value among its parts.
+    for (const check of unread) {
+      if (check.at.length < target.length && Path.isPrefix(check.at, target)) {
+        overall = kleeneAnd(overall, unreadGap(state, check, ['state']))
+      }
+    }
+    const written = ['state', ...target]
+    const whole = fields.get(pathKey(written))
+    if (whole !== undefined && isRecordWrite(value, target)) {
+      overall = kleeneAnd(overall, recordFits(state, whole.ast, target, value))
+      if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
+      continue
+    }
+    const fit = fitsAt(state, fields, unread, ['state'], written, value)
+    if (Result.isFailure(fit)) return done(fit.failure)
+    // A refutation too: one `unlessDropped` turns into `Unknown` leaves the solver to decide.
+    if (!Verdict.isTrue(fit.success)) {
+      refused.push(...Option.toArray(refusedAt(state, fields, written, value)))
+    }
+    overall = kleeneAnd(overall, fit.success)
+    if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
+  }
+  for (const goal of postGoals) {
+    overall = kleeneAnd(overall, state.entails(goal))
+    if (Verdict.isFalse(overall)) break
+  }
+  return done(unlessDropped(state, overall))
+}

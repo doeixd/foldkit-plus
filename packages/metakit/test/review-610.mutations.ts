@@ -12,7 +12,7 @@ export default [
     name: 'emit accepts a payload field named _tag',
     edits: [
       {
-        file: '../src/transition.ts',
+        file: '../src/transitionMake.ts',
         find: '  for (const name of Object.keys(fields)) rejectReservedField(name)\n',
         replace: '',
       },
@@ -23,9 +23,9 @@ export default [
     name: 'a hand-built emission may overwrite its tag',
     edits: [
       {
-        file: '../src/transition.ts',
-        find: '      for (const [name] of fields) rejectReservedField(name)\n',
-        replace: '',
+        file: '../src/transitionMake.ts',
+        find: '        rejectReservedField(name)\n        closed(value',
+        replace: '        closed(value',
       },
     ],
     tests,
@@ -34,19 +34,22 @@ export default [
     name: 'updateDelta carries a difference past the safe range',
     edits: [
       {
-        file: '../src/aggregates.ts',
-        find: `    updateDelta: (before, after) => {
-      const delta = BigInt(valueOf(after)) - BigInt(valueOf(before))
-      if (delta > SAFE_TOTAL || delta < -SAFE_TOTAL) {
-        throw new Node.Refusal({
-          reason: 'unsafe-integer',
-          at: \`Rows.\${fold}\`,
-          detail: 'the update delta is past ±(2^53−1); replaceTotal keeps the exact total',
-        })
-      }
-      return Number(delta) as A
-    },`,
-        replace: '    updateDelta: (before, after) => (valueOf(after) - valueOf(before)) as A,',
+        file: '../src/aggregatesRun.ts',
+        find: `  const [was, now] = [contributionOf(aggregate, before), contributionOf(aggregate, after)]
+  if (!Number.isSafeInteger(was) || !Number.isSafeInteger(now)) {
+    return exactTotal(aggregate, [now, -was]) as A
+  }
+  const delta = BigInt(now) - BigInt(was)
+  if (delta > SAFE_TOTAL || delta < -SAFE_TOTAL) {
+    throw new Node.Refusal({
+      reason: 'unsafe-integer',
+      at: \`Rows.\${foldNames[aggregate._tag]}\`,
+      detail: 'the update delta is past ±(2^53−1); replaceTotal keeps the exact total',
+    })
+  }
+  return Number(delta) as A`,
+        replace:
+          '  return (contributionOf(aggregate, after) - contributionOf(aggregate, before)) as A',
       },
     ],
     tests,
@@ -55,11 +58,17 @@ export default [
     name: 'replaceTotal does not check its final total',
     edits: [
       {
-        file: '../src/aggregates.ts',
-        find: `    replaceTotal: (total, before, after) =>
-      withinSafe(fold, BigInt(total) - BigInt(valueOf(before)) + BigInt(valueOf(after))) as A,`,
-        replace: `    replaceTotal: (total, before, after) =>
-      Number(BigInt(total) - BigInt(valueOf(before)) + BigInt(valueOf(after))) as A,`,
+        file: '../src/aggregatesRun.ts',
+        find: `): A =>
+  exactTotal(aggregate, [
+    total,
+    -contributionOf(aggregate, before),
+    contributionOf(aggregate, after),
+  ]) as A`,
+        replace: `): A =>
+  Number(
+    BigInt(total) - BigInt(contributionOf(aggregate, before)) + BigInt(contributionOf(aggregate, after)),
+  ) as A`,
       },
     ],
     tests,
@@ -68,11 +77,11 @@ export default [
     name: 'symbolic deltas subtract a missing contribution as null',
     edits: [
       {
-        file: '../src/aggregates.ts',
-        find: `    symbolicInsertDelta: Null.coalesce(liftNumber('row'), missing),
+        file: '../src/aggregatesMake.ts',
+        find: `    symbolicInsertDelta: Opt.getOrElse(liftNumber('row'), missing),
     symbolicUpdateDelta: Num.sub(
-      Null.coalesce(liftNumber('after'), missing),
-      Null.coalesce(liftNumber('before'), missing),
+      Opt.getOrElse(liftNumber('after'), missing),
+      Opt.getOrElse(liftNumber('before'), missing),
     ),`,
         replace: `    symbolicInsertDelta: liftNumber('row') as never,
     symbolicUpdateDelta: Num.sub(liftNumber('after') as never, liftNumber('before') as never),`,

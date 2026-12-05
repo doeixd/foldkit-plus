@@ -1,40 +1,46 @@
 /**
- * What `metakit/sql` and `metakit/drizzle` share to render lowered pieces:
- * the entry of a foreign operation, a literal written into DDL, the value a
- * driver binds, one column per path, and the shape of a subquery over the
- * rows related to the row a predicate is asked of.
+ * What `@doeixd/metakit/sql` and `@doeixd/metakit/drizzle` share to render lowered pieces:
+ * a literal written into DDL, the value a driver binds, one column per path,
+ * and the shape of a subquery over the rows related to the row a predicate
+ * is asked of.
  */
 import { Option, Result } from 'effect'
-import * as Node from './node.js'
 import * as Path from './path.js'
+import type { Relation } from './relation.js'
 import { SqlUnsupportedError, type RelatedFold, type SqlDialect } from './sqlLowering.js'
+import type { ParameterCast } from './sqlPieces.js'
 
 const unsupported = (reason: string): Result.Result<never, SqlUnsupportedError> =>
   Result.fail(new SqlUnsupportedError({ reason }))
 
-/** The SQL of a foreign operation for a dialect, from its lowered arguments, in some form of SQL. */
-export interface ForeignSql<S> {
-  readonly sql: (args: ReadonlyArray<S>, dialect: SqlDialect) => S
-}
+/** A relation as a table of relations names it: the `Relation` value, by its name. */
+export type RelationName = Pick<Relation<unknown>, '_tag' | 'name'>
 
-/** The entry of `table` for a foreign call, by `id@version`, refused by that name where it has none. */
-export const foreignSql = <S>(
-  table: Readonly<Record<string, ForeignSql<S>>>,
-  op: Node.ForeignOp,
-): Result.Result<ForeignSql<S>, SqlUnsupportedError> => {
-  const name = Node.foreignName(op)
-  const entry = Object.hasOwn(table, name) ? table[name] : undefined
-  return entry !== undefined
-    ? Result.succeed(entry)
-    : unsupported(`no SQL is given for the foreign operation ${name}`)
+/**
+ * The entries of a list of `[relation, table]` pairs by the relation's name.
+ * A relation listed twice throws.
+ */
+export const relationTables = <R>(
+  pairs: ReadonlyArray<readonly [RelationName, R]>,
+): ReadonlyMap<string, R> => {
+  const entries = new Map<string, R>()
+  for (const [relation, value] of pairs) {
+    if (entries.has(relation.name)) {
+      throw new Error(
+        `[metakit/sql] relations: ${relation.name} is listed twice; list each relation once.`,
+      )
+    }
+    entries.set(relation.name, value)
+  }
+  return entries
 }
 
 /** The entry of `table` for a relation, refused by name where it has none. */
 export const relationSql = <R>(
-  table: Readonly<Record<string, R>>,
+  table: ReadonlyMap<string, R>,
   relation: string,
 ): Result.Result<R, SqlUnsupportedError> => {
-  const entry = Object.hasOwn(table, relation) ? table[relation] : undefined
+  const entry = table.get(relation)
   return entry === undefined
     ? unsupported(`no table is given for the rows related through ${relation}`)
     : Result.succeed(entry)
@@ -48,9 +54,62 @@ export const inlineLiteral = (value: unknown): Result.Result<string, SqlUnsuppor
   return unsupported(`cannot inline a literal of type ${typeof value}`)
 }
 
-/** The value a driver binds: SQLite has no boolean, and its drivers refuse one. */
-export const bound = (value: unknown, dialect: SqlDialect): unknown =>
-  dialect === 'sqlite' && typeof value === 'boolean' ? (value ? 1 : 0) : value
+const fitsInt4 = (value: number): boolean => value >= -(2 ** 31) && value < 2 ** 31
+
+const postgresType = (value: unknown, cast: ParameterCast): Option.Option<string> => {
+  if (typeof value === 'boolean') return Option.some('boolean')
+  if (typeof value === 'string') return Option.some('text')
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value)) return Option.some('double precision')
+    return Option.some(cast === 'argument' && fitsInt4(value) ? 'integer' : 'bigint')
+  }
+  if (!Array.isArray(value)) return Option.none()
+  const types = new Set(
+    value
+      .filter(each => each !== null)
+      .map(each => Option.getOrElse(postgresType(each, cast), () => '')),
+  )
+  const [only] = types
+  return types.size === 1 && only !== '' ? Option.some(`${only}[]`) : Option.none()
+}
+
+/**
+ * The text written before and after a bound parameter where `cast` is set:
+ * on Postgres, its type from its value's kind (nothing beside it types it);
+ * on SQLite, `INTEGER` around an integer, an operand or a custom operation's
+ * argument, as SQLite's drivers bind every number as `REAL` and integer
+ * arithmetic over it turns floating point (`2 / ?` with 9007199254740991 is
+ * 2.2e-16, not 0; a lowering's `(? + 5) / 6` of 12 is 2.83, not 2).
+ */
+export const parameterCast = (
+  value: unknown,
+  cast: ParameterCast | undefined,
+  dialect: SqlDialect,
+): readonly [before: string, after: string] => {
+  if (cast === undefined) return ['', '']
+  if (dialect === 'sqlite') {
+    return Number.isInteger(value) ? ['CAST(', ' AS INTEGER)'] : ['', '']
+  }
+  return Option.match(postgresType(value, cast), {
+    onNone: () => ['', ''] as const,
+    onSome: type => ['', `::${type}`] as const,
+  })
+}
+
+/**
+ * The value a driver binds: SQLite has no boolean, and its drivers refuse one,
+ * and it reads a list as JSON text, which `listParameter` writes through
+ * `json(…)`. Postgres's drivers bind a list as an array.
+ */
+export const bound = (value: unknown, dialect: SqlDialect): unknown => {
+  if (dialect !== 'sqlite') return value
+  if (typeof value === 'boolean') return value ? 1 : 0
+  return Array.isArray(value) ? JSON.stringify(value) : value
+}
+
+/** Whether a bound parameter is a list SQLite reads as JSON, written `json(?)`. */
+export const listParameter = (value: unknown, dialect: SqlDialect): boolean =>
+  dialect === 'sqlite' && Array.isArray(value)
 
 /**
  * Names each path's column once. Two paths that come to one name (`a_b` and
@@ -72,20 +131,70 @@ export const columnNames = (
   }
 }
 
+const SAFE = String(Number.MAX_SAFE_INTEGER)
+
+/**
+ * A related sum as evaluation gives it (`total` in `ops/folds.ts`), over the
+ * values of a derived table's column `"v"`: where every value is a safe
+ * integer, their exact total, null past ±(2^53−1). The lowering refuses a sum
+ * of a value that may hold a fraction, whose total depends on the order of the
+ * rows; a value that is not a safe integer here breaks its Schema, and its
+ * total is null too, as no order is kept to add it in. Null is how SQL writes
+ * the refusal.
+ *
+ * - `wholes`: every value is a safe integer (true over none).
+ * - `exact`: the exact total of those integers, null past the safe range.
+ */
+const sumParts = (() => {
+  const exactOf = (whole: string): string =>
+    `(CASE WHEN COALESCE(SUM(${whole}), 0) BETWEEN -${SAFE} AND ${SAFE} THEN COALESCE(SUM(${whole}), 0) END)`
+  const f = 'CAST("v" AS DOUBLE PRECISION)'
+  return {
+    postgres: {
+      wholes: `COALESCE(SUM(CASE WHEN ${f} <> trunc(${f}) OR ${f} NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 0 END), 0) = 0`,
+      exact: exactOf(`CASE WHEN ${f} BETWEEN -${SAFE} AND ${SAFE} THEN CAST(${f} AS BIGINT) END`),
+    },
+    sqlite: {
+      wholes: `COALESCE(SUM(CASE WHEN "v" <> CAST("v" AS INTEGER) OR "v" NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 0 END), 0) = 0`,
+      exact: exactOf(`CASE WHEN "v" BETWEEN -${SAFE} AND ${SAFE} THEN CAST("v" AS INTEGER) END`),
+    },
+  } as const
+})()
+
+/**
+ * Every value of a derived table's column `"v"` is finite, as a related `min`
+ * or `max` needs (`numberOf` in `ops/folds.ts` refuses one that is not), even
+ * where the value's Schema says it is: a `DOUBLE PRECISION` or `REAL` column
+ * holds what it is given. SQLite stores NaN as null, which the fold skips.
+ */
+const finite = (() => {
+  const nonFinite = (dialect: SqlDialect) =>
+    dialect === 'postgres'
+      ? `CAST("v" AS DOUBLE PRECISION) IN ('Infinity'::float8, '-Infinity'::float8, 'NaN'::float8)`
+      : `"v" IN (9e999, -9e999)`
+  const none = (dialect: SqlDialect) =>
+    `COALESCE(MAX(CASE WHEN ${nonFinite(dialect)} THEN 1 ELSE 0 END), 0) = 0`
+  return { postgres: none('postgres'), sqlite: none('sqlite') } as const
+})()
+
 /**
  * A correlated subquery over the related rows, in a renderer's form of SQL:
  * `from` is their table, `matches` says a row points at the row asked of,
  * and an element passes only where `where` is true. Over none that passes,
  * `count` and `sum` are 0, `min` and `max` null, `any` false and `every` true.
+ * A sum is held to safe integers and the safe range as evaluation holds it,
+ * and `min` and `max` to finite values.
  */
 export const relatedSubquery = <S>(
   fold: RelatedFold,
   parts: {
+    readonly dialect: SqlDialect
     readonly from: S
     readonly matches: S
     readonly where: Option.Option<S>
     readonly value: Option.Option<S>
-    readonly aggregate?: ((value: S) => Result.Result<S, SqlUnsupportedError>) | undefined
+    /** For `reduce`: the aggregate, already rendered, since it is written where it is rendered. */
+    readonly aggregate?: S | undefined
   },
   text: (sql: string) => S,
   join: (chunks: ReadonlyArray<S>) => S,
@@ -134,18 +243,30 @@ export const relatedSubquery = <S>(
     case 'count':
       return Result.succeed(select('COUNT(*)', [], ''))
     case 'sum':
-      return ofValue(value => select('COALESCE(SUM(', [value], '), 0)'))
-    case 'min':
-      return ofValue(value => select('MIN(', [value], ')'))
-    case 'max':
-      return ofValue(value => select('MAX(', [value], ')'))
-    case 'reduce':
-      return Option.match(parts.value, {
-        onNone: () => unsupported('rows.reduce over related rows has no value to fold'),
-        onSome: value =>
-          parts.aggregate === undefined
-            ? unsupported('rows.reduce over related rows has no aggregate lowering')
-            : Result.map(parts.aggregate(value), agg => select('', [agg], '')),
+      return ofValue(value => {
+        // Each value once, under "v", so SQLite's `?` binds in the order the text names it.
+        const values = select('', [value], ' AS "v"')
+        const { wholes, exact } = sumParts[parts.dialect]
+        return join([
+          text(`(SELECT CASE WHEN ${wholes} THEN ${exact} END FROM `),
+          values,
+          text(' AS "__sum")'),
+        ])
       })
+    case 'min':
+    case 'max':
+      return ofValue(value =>
+        join([
+          text(
+            `(SELECT CASE WHEN ${finite[parts.dialect]} THEN ${fold.toUpperCase()}("v") END FROM `,
+          ),
+          select('', [value], ' AS "v"'),
+          text(` AS "__${fold}")`),
+        ]),
+      )
+    case 'reduce':
+      return parts.aggregate === undefined
+        ? unsupported('rows.reduce over related rows has no aggregate lowering')
+        : Result.succeed(select('', [parts.aggregate], ''))
   }
 }

@@ -3,7 +3,7 @@
  * `pnpm mutate packages/mixins/test/scrollDivider.mutations.ts`.
  */
 const tests = ['packages/mixins/test/scrollDivider.browser.test.ts']
-const file = '../src/utilities.ts'
+const file = '../src/utilitiesMembers.ts'
 
 export default [
   {

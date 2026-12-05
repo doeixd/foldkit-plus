@@ -1,5 +1,5 @@
 /**
- * `metakit/artifact` guards broken in turn:
+ * `@doeixd/metakit/artifact` guards broken in turn:
  * `pnpm mutate packages/metakit/test/artifact.mutations.ts` checks that a test
  * fails for every one.
  */
@@ -10,15 +10,15 @@ export default [
     name: 'encodeExpr allows Opaque nodes instead of failing',
     edits: [
       {
-        file: '../src/artifact.ts',
-        find: `        Opaque: ({ name }) =>
-          Effect.fail(
-            new UnsupportedNodeError({
-              nodeTag: 'Opaque',
-              detail: \`opaque node "\${name}" cannot be serialized as a portable artifact\`,
-            }),
-          ),`,
-        replace: `        Opaque: () => Effect.succeed({ _tag: 'Lit' as const, value: null }),`,
+        file: '../src/artifactTable.ts',
+        find: `          Opaque: ({ name }) =>
+            Effect.fail(
+              new UnsupportedNodeError({
+                nodeTag: 'Opaque',
+                detail: \`opaque node "\${name}" cannot be serialized as a portable artifact\`,
+              }),
+            ),`,
+        replace: `          Opaque: () => Effect.succeed({ _tag: 'Lit' as const, value: null } satisfies ArtifactEntry),`,
       },
     ],
     tests,
@@ -27,7 +27,7 @@ export default [
     name: 'registry ignores conflicting duplicate operations',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactRegistry.ts',
         find: `        if (existing !== undefined) {
           if (!compatibleOps(existing, op)) {`,
         replace: `        if (existing !== undefined) {
@@ -40,24 +40,22 @@ export default [
     name: 'decode skips allowlist check for foreign operations',
     edits: [
       {
-        file: '../src/artifact.ts',
-        find: `      if (foreignAllow !== undefined && !foreignAllow.has(key)) {
+        file: '../src/artifactDecode.ts',
+        find: `      if (!Node.isForeignAllowed(key, foreignAllow)) {
         return Effect.fail(`,
-        replace: `      if (false && foreignAllow !== undefined && !foreignAllow.has(key)) {
+        replace: `      if (false && !Node.isForeignAllowed(key, foreignAllow)) {
         return Effect.fail(`,
       },
     ],
     tests,
   },
   {
-    name: 'decode skips arity validation on core operators',
+    name: 'decode skips arity validation',
     edits: [
       {
-        file: '../src/artifact.ts',
-        find: `                    const expectedArity = coreArity[id]
-                    if (args.length !== expectedArity) {`,
-        replace: `                    const expectedArity = coreArity[id]
-                    if (false && args.length !== expectedArity) {`,
+        file: '../src/artifactDecode.ts',
+        find: 'yield* checkArity(resolvedOp, rebuiltArgs)',
+        replace: '',
       },
     ],
     tests,
@@ -66,7 +64,7 @@ export default [
     name: 'decode skips result type compatibility check',
     edits: [
       {
-        file: '../src/artifact.ts',
+        file: '../src/artifactDecode.ts',
         find: `    const inferredKind = inferNodeKind(decodedNode)
     if (!kindCompatible(inferredKind, options.result.ast)) {`,
         replace: `    const inferredKind = inferNodeKind(decodedNode)
@@ -79,11 +77,11 @@ export default [
     name: 'decode skips path scope validation',
     edits: [
       {
-        file: '../src/artifact.ts',
-        find: `            const resolved = resolveRootSegment(segments)
-            if (Option.isNone(resolved)) {`,
-        replace: `            const resolved = resolveRootSegment(segments)
-            if (false && Option.isNone(resolved)) {`,
+        file: '../src/artifactDecode.ts',
+        find: `        const resolved = resolveRootSegment(segments)
+        if (Option.isNone(resolved)) {`,
+        replace: `        const resolved = resolveRootSegment(segments)
+        if (false && Option.isNone(resolved)) {`,
       },
     ],
     tests,
@@ -92,10 +90,10 @@ export default [
     name: 'evidenceKey caches across unidentified foreign implementations',
     edits: [
       {
-        file: '../src/artifact.ts',
-        find: `        const identity = input.foreignIdentities[key]!
+        file: '../src/artifactEvidence.ts',
+        find: `        const identity = identities.get(key)!
         if (Option.isNone(identity)) return Effect.succeed(Option.none())`,
-        replace: `        const identity = input.foreignIdentities[key]!
+        replace: `        const identity = identities.get(key)!
         if (false && Option.isNone(identity)) return Effect.succeed(Option.none())`,
       },
     ],
@@ -106,10 +104,8 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: `          const existingSlot = target[opName]
-          if (existingSlot !== undefined && existingSlot !== op) {`,
-        replace: `          const existingSlot = target[opName]
-          if (false && existingSlot !== undefined && existingSlot !== op) {`,
+        find: 'if (existingSlot !== undefined && !sameOperation(existingSlot, op)) {',
+        replace: 'if (false && existingSlot !== undefined && !sameOperation(existingSlot, op)) {',
       },
     ],
     tests,
@@ -118,13 +114,34 @@ export default [
     name: 'Language.readiness marks Opaque nodes as supported in SQL',
     edits: [
       {
-        file: '../src/language.ts',
-        find: `        Opaque: ({ name }) => {
-          portable = false
-          if (target._tag !== 'js') {`,
-        replace: `        Opaque: ({ name }) => {
-          portable = false
-          if (false && target._tag !== 'js') {`,
+        file: '../src/languageReadiness.ts',
+        find: `      Opaque: ({ name }) => {
+        portable = false
+        if (target._tag !== 'js') {`,
+        replace: `      Opaque: ({ name }) => {
+        portable = false
+        if (false && target._tag !== 'js') {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Language.readiness returns a suspended report',
+    edits: [
+      {
+        file: '../src/languageReadiness.ts',
+        find: "import { Match, Option } from 'effect'",
+        replace: "import { Effect, Match, Option } from 'effect'",
+      },
+      {
+        file: '../src/languageReadiness.ts',
+        find: '): ReadinessReport => {',
+        replace: '): Effect.Effect<ReadinessReport> => Effect.sync(() => {',
+      },
+      {
+        file: '../src/languageReadiness.ts',
+        find: '    unsupportedNodes: unsupported,\n  }\n}',
+        replace: '    unsupportedNodes: unsupported,\n  }\n})',
       },
     ],
     tests,

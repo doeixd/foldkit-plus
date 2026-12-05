@@ -1,0 +1,96 @@
+# MetaKit plan: the reviews
+
+Part of [the MetaKit plan](../metakit-PLAN.md), which holds the rules, the order and the list of parts. A rule is the plan's §4, a row is a file in [decisions](./decisions/README.md).
+
+Work in this plan is not done because its tests pass. Each kind of work also needs a review of a kind that can find what its own tests cannot. This page names those kinds once, says when each applies, and points to where its rule is written. It carries `AGENTS.md`'s review checklist as one list a reviewer works through (below), with `AGENTS.md` as its source: where the two differ, `AGENTS.md` wins and this page is corrected. It ends with the reviews owed for work already built.
+
+## What every review checks
+
+The questions below are `AGENTS.md`'s ("Reviewing a bout of work", "De-slop", "Tests", "What a delegated judgement aims for"), gathered in one place. A bout review asks all of them of the diff; the other kinds ask the ones in their own column of the table under "The kinds", and every reviewer is given this list with the source, never the author's conclusions.
+
+**Does it do what it says?**
+- *Logic and correctness:* trace the real control flow, not the intended one; check every sentence of the commit message, the comments and the docs against the code, negative claims included.
+- *Edge cases:* empty, missing, duplicate, already aborted, out of order, called twice, called after dispose; in MetaKit also null, NaN, NUL, a lone surrogate, the ends of the safe range, `-0`, and a value of the wrong type.
+- *Tests:* each can fail, shown by a mutation (`AGENTS.md`, "Tests"); none passes for the wrong reason (key order agreeing with position, an old path already invalid, `toBeDefined()` on an always-defined value); no assertion weakened to pass; a claim about focus, layout or the pointer is a browser test.
+
+**Is it the best design?** (judged by "What a delegated judgement aims for", not by the smallest change)
+- *Powerful, elegant, flexible:* one idea explains it; no special cases, flags, options nobody passes, or a second way to do the same thing.
+- *Synergistic:* it composes with what exists (a rule written once and read by evaluation, SQL, the prover and a form), and does not bolt a parallel mechanism on.
+- *Functional and at home in Effect:* values and pure functions, effects at the edge as typed Effects; Effect's Schema, traits, Layers and data types where their meaning is ours, and a stated reason where ours parts from Effect's.
+- *The plan's rules:* values never import readers (rule 26); a fact travels with its value (rule 27); checking a definition is a reader (rule 28); a namespace is a module with its own entry (rule 29); a defined thing is named by typed reference, never a string (rule 22).
+
+**Are the types right?** (the **types** kind asks these in full)
+- A call site infers with no annotation and no cast; a mistake is a type error on the line it was made, with a message that names it.
+- No accidental `any` (`Parameters<>` on an intersection, a circular conditional); no cast that makes a promise nothing enforces; no parameter typed wider than what works.
+- Tag branching the checker can see: a union's own `match` or Effect `Match`, never an `if` run or a ternary over a tag (`pnpm tags:check`).
+- Absence is an `Option`, not `null` or `undefined`, except at a boundary that speaks it.
+
+**What does it cost?**
+- *Performance:* work done once at definition time, not per call; no lookup in a loop, no derivation repeated per row or per render, no listener held longer than its interaction.
+- *Bundle and tree-shaking:* a page pays only for what it runs; a raised ceiling names what grew and why it could not travel with its value (§4.4).
+- *Type-checking:* instantiations and check time stay flat as programs grow; declarations still emit.
+
+**Is it safe?**
+- Untrusted input crosses a validation boundary first; capability and authorization checks cannot be skipped; failures do not leak internals; a cache shared across principals or inputs keys on everything that changes its answer.
+
+**Is it clean?** (De-slop)
+- No dead abstraction, unused export, comment that restates the code, doc-comment padding, ceremonial defensiveness, copy-paste test or inflated prose.
+- No misunderstood tool (code written from a plausible model of a library instead of its source), quiet fallback, or claim the code does not keep.
+- Comments say why, in words (`pnpm comments:check` refuses plan labels in MetaKit source).
+
+**Is it documented?** A public change has its changelog entry, its README and skill reference updated, and every snippet compiled; a document has had its cold reader (`docs/agents/writing-docs.md`).
+
+## The kinds
+
+A workstream step or a W12 item says what review it needs in a line that starts *Reviewed*, written with the names in the first column. That line is a clause of its done-when.
+
+| Name | What it is | When it applies | The rule |
+|---|---|---|---|
+| **bout** | The builder re-reads the whole diff of a piece of work against the review list (logic, edge cases, synergy, types and DX, comments, tests that can fail, security, performance, design) and the De-slop list, and fixes what it finds in a follow-up commit. | Every piece of work. | `AGENTS.md`, "Reviewing a bout of work" and "De-slop" |
+| **mutations** | Each behaviour has a mutation that a test kills, declared beside the tests and run with `pnpm mutate`; a survivor has its reason written. | Every change of behaviour (rule 18). | `AGENTS.md`, "Tests"; `docs/agents/traps-tests-mutation.md` |
+| **Jev** | `npx jev-pref review --hunks`, with the README and skill reference the change updates included; commit on approval, at most three rounds. | A change to what a published package exports or promises. Not internal code, tests, examples or documents alone. | `AGENTS.md`, "Jev preference review"; `docs/agents/traps-tooling-ci-npm.md`, "Jev" |
+| **types** | A review of what TypeScript sees, in three parts. *Inference:* every call site in the change's examples and tests infers with no annotation and no cast, and the inferred types read as the author would write them (hover them). *Errors:* each likely mistake is a type error on the line of the mistake, with a message that names the problem, held by a negative type test (`@ts-expect-error` that must fire). *Cost:* type-checking stays flat as the program grows, measured with `tsc --extendedDiagnostics` (instantiations, types, check time) on a fixture that scales (twenty machines, a tree ten deep, a long `pipe`), held as a ceiling; no declaration emit fails (TS7056, an inferred type too long to serialize); no accidental `any` from `Parameters<>` on an intersection or a circular conditional. | A change to a public type, a generic signature, a builder or anything an application writes against (the DX bar of `AGENTS.md`: "a call site infers with no annotation and no cast, a mistake is an error on the line it was made"). The cost part also whenever a type grows with the program (a machine tree, a union of arms, a path type). | `AGENTS.md`, "What a delegated judgement aims for" (great types, inference and DX), "Reviewing a bout of work" (types and TypeScript DX); `docs/agents/traps-types.md`; the type budgets of W12 items 39 (f) and 44 (e) and gate G32 |
+| **cold reader** | An agent with no context reads only the document, briefed as a reader and not as a reviewer, and what it reports is fixed. A second agent reads it again when the first screen or the first example changed. | Every README, guide, skill reference and design note, before it is called done. | `docs/agents/writing-docs.md`, step 9 and "Briefing the cold reader"; `docs/agents/skill.md` |
+| **design review** | An independent review of a design note, a decision row or an API's shape, by the model family that did not write it or by the most capable model. It is given the document and the source, not the author's conclusions, and judges by "What a delegated judgement aims for". | A design note; a row that shapes a published API, a guarantee or a stored format; before code relies on it. | `AGENTS.md`, "Delegating to subagents"; rule 20; §9.1 |
+| **reader review** | One answering reader per run, by the family that did not build it, given that reader's source and the reference. The reviewer writes each probe to a file before running it and logs each result; a run that was cut off is no verdict, and its probes are rerun. The date and commit go in the inventory's review column. | Every reader that answers (rule 24), when it is built or its answers change. It finds what the generated test missed; it does not replace that test (row 68). | Rule 20; row 79; §8.0; W1 step 11 |
+| **security review** | An independent review on the most capable model, given the diff, of code where untrusted input crosses a boundary, authority is checked, or a cache is shared. | The wire (a posted Message, a decoded artifact or bundle, an address), authorization (`/policy`, Guard), a resume envelope, a cache key. | `AGENTS.md`, "Delegating to subagents" and "Reviewing a bout of work" (security hardening); rule 13 |
+| **close** | The coordinator reads each commit's diff, reruns the deciding check where a report quotes no last lines, and closes on a CI run that finished on the head commit. | Every step and workstream. Every *Reviewed* line includes it without naming it. | §8.0, "A builder's report is a claim" and "A workstream closes on a run that finished"; rule 25 |
+| **audit** | W10: three auditors per dimension, one from each family, then merge, fix and audit again until a round finds no High or Medium. | Once, after W11, before the release. | [W10](./workstreams/W10.md) |
+
+Two rules hold for every kind. A review that finds a High is run again after the fixes, by a fresh run and not by replaying the probe that found it (W2's audit). A review's approval, Jev's included, is not the generated test that rule 24 asks for. And a *Reviewed* line that names Jev includes a **types** review without naming it: a change to what a package exports is a change to what TypeScript infers, reports and spends checking, and Jev reads a diff, not the compiler's view of it.
+
+## Where reviews sit in the order
+
+- **A design review comes before the code it shapes.** A W12 item starts as a design note and an admission under §4.3; the note is reviewed before the item's code starts.
+- **A reader review comes before anything relies on the reader's answer**, as rule 24 orders its test: before the corpus records it, before a change plan trusts it, before a page is built on it.
+- **A cold reader comes before a document is called done** and before a step that cites the document as adopted.
+- **The close comes before a status note says "done" or "CI green"** (rule 25).
+- **W10 comes last**: after W11 and before W8 step 4, the release (§7).
+
+## Owed
+
+Work built without the review its kind needs. It is not counted as done until the review has run and its findings are fixed or recorded. Strike a line when its review finishes, with the date and commit of the review.
+
+- **W12 item 2, footprints** (`270ede715`): a reader review of `Transition.footprint` and `Graph.disjoint`; Jev.
+- **W12 item 13, lowering to plain code** (`d94901f61`, `9c0d5684b`, `85fdf237a`): a reader review of `Compile`'s lowered step against `Transition.step`; Jev over `/compile` and `/lowered`.
+- **The keyed table** shared by the interpreter and the lowered step (`9e9f6aa05`, `2fee13c6d`): a reader review against the same list held as an array (a duplicate key, a missing key, a write that moves a row); Jev.
+- **W12 item 41 (b), the rule 26 migration** (`25d9343c1` to `075cf29cf`, `207b448e3`): an independent review, one area per run (the machine's reader functions, `Fn.run`, `Policy.allow`, `Rows.evaluate`, the split of `expr.ts`), each checking that no answer changed; Jev over the renamed exports.
+- **W12 item 41 (f), `loadables()`** (`dfcf4ec9f`): a bout by the other family; Jev.
+- **W12 item 42, a keyed list held as a table** (`9e9f6aa05`, `450b39de0`, `41c7ee5bc`, `29b80fee5`, `bd5bb08e6`): a reader review of the evaluator's keyed path and of the prover's verdicts on keyed writes; Jev.
+- **W12 item 44, the model as a tree of named states** (`e64d137c0`, `d336dcb2e`, `8863854e5`), with **`Machine.states`** (`4225e7a86`): a design review of the states API, since its tier is judgement; a reader review of the phase readers over a child's states; Jev.
+- **W12 item 45 (d), one writer per part of the model** (`b6a572616`): a design review of the rule's shape; Jev.
+- **W12 item 50 (a) and (b)** (`f9b87be50`, `5e7204f5a`, `bc9fc0d84`): a reader review of the guard's explanation and of the judge's answer from a known phase; Jev.
+- **W12 item 52 (a), `Machine.messages`** (`2d8dc479e`): a security review of decoding an unknown value into a Message; Jev.
+- **W12 item 46 (g), `Machine.stepObserved` with values, and item 53, a transition's own Message and record Schemas** (`9f3f43cad`): a reader review of the reported values and of `Machine.applyObserved`'s replay against the step; a security review of decoding a posted body with one arm's Message Schema; Jev.
+- **W12 item 38 (g)**, a decoded artifact's carried interfaces checked against the receiver's: a security review of the check, since it decides whether foreign data is accepted.
+- **The query identity fix in Remote's `stableStringify`** (`450b5b8c1`): a security review, since two inputs with one identity share a cached answer.
+- ~~**A types review of today's public types**~~: ran 2026-12-05 at `645623296`, all five areas below, in [the types review](./probes/types-review-2026-12-05.md). It found two Highs: `to` does not check for extra keys, so a misspelled field compiles and the step writes it into the state or drops it; and a nested machine's declaration fails with TS7056 from five levels deep under TypeScript 7. Its Medium and Low findings are listed there. The line stays owed until those findings are fixed, and a fresh run follows the fixes because the review found Highs. The areas it covered:
+  - **`Machine.make({ states: Machine.states(…) })` and child placement (item 44):** inference over the design's Checkout and Cart; the TS7056 failure from nine levels deep (a transition's type repeats each child's whole machine type; it should carry the child's state type); the ten-deep budget held.
+  - **`Machine.messages`, `.cases`, `Machine.records` (items 52 (a), 53):** that each case's type is exactly its arm's, with no union narrowing.
+  - **The reader functions of the rule 26 migration (item 41 (b)):** `Machine.update(machine, …)`, `Fn.run`, `Rows.evaluate` infer as the methods did.
+  - **`Compile.Held<State>` and `keyed('id', rows)` (item 13):** no cast at a page.
+  - **`Arr.keyed`, `Keyed` and `KeyedArray` (item 42):** path types over a keyed list.
+- **The answering readers of W1 and W3**: a reader review of each of the 25 rows of the inventory's table but `Pairs`, one per run.
+- **The Nix note** ([`metakit-nix-DESIGN.md`](../metakit-nix-DESIGN.md), `6137cb94e`) and **the Alchemy note** ([`metakit-alchemy-DESIGN.md`](../metakit-alchemy-DESIGN.md), `b676c3029`): a cold reader each; both skipped it.
+- **The arrays guide** (`packages/metakit/docs/arrays-schema-and-arr.md`, `6bd5323ed`): its second cold read, which was skipped.
+- **The MetaKit UI design and its four detail pages** ([design](../metakit-ui-DESIGN.md), [change](../metakit-ui-change-DESIGN.md), [effects](../metakit-ui-effects-DESIGN.md), [view core](../metakit-ui-view-core-DESIGN.md), [devtools](../metakit-ui-devtools-DESIGN.md)): a cold reader each (W7 step 1), none run; and a design review of the five before W7's slice builds views.

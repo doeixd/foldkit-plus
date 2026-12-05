@@ -1,0 +1,286 @@
+/** The seven node kinds, a `Rows` node's folds, and the walks over a node's parts. */
+import { Data, Option, type SchemaAST } from 'effect'
+import type { AnyOp, ForeignOp } from './nodeOps.js'
+
+/** A constant. */
+export interface Lit {
+  readonly _tag: 'Lit'
+  readonly value: unknown
+}
+
+/**
+ * The identity a fold or a list write gives the element it binds. A bound
+ * `Path` names it, so no field name of the environment is reserved and
+ * nothing is renamed when terms compose; a reader holds the element under
+ * `slot`, which no path a Schema field spells can reach.
+ */
+export interface Binder {
+  readonly slot: symbol
+}
+
+/** A new binder, distinct from every other. */
+export const binder = (): Binder => ({ slot: Symbol('element') })
+
+/**
+ * A read at `segments`, typed by the Schema it was built from: of the
+ * environment, or, where `bound` is set, of the element that binder holds.
+ */
+export interface PathNode {
+  readonly _tag: 'Path'
+  readonly segments: ReadonlyArray<string>
+  readonly ast: Option.Option<SchemaAST.AST>
+  readonly bound?: Binder | undefined
+}
+
+/** An operator applied to arguments. */
+export interface Call {
+  readonly _tag: 'Call'
+  readonly op: AnyOp
+  readonly args: ReadonlyArray<Node>
+}
+
+/** A two-way choice on a boolean; a null condition gives null. */
+export interface If {
+  readonly _tag: 'If'
+  readonly cond: Node
+  readonly then: Node
+  readonly otherwise: Node
+}
+
+/**
+ * A choice on a value among literal cases. With no `otherwise`, the cases
+ * cover every value the Schema of `on` allows and a null `on` gives null;
+ * with one, it takes null and every value no case names. A subject holding
+ * a NUL is refused (`unportable`).
+ */
+export interface Match {
+  readonly _tag: 'Match'
+  readonly on: Node
+  readonly cases: ReadonlyArray<readonly [value: string, then: Node]>
+  readonly otherwise: Option.Option<Node>
+}
+
+/** One implementation of a foreign operation. */
+export interface ForeignImplementation {
+  /**
+   * The operation on argument values, after its null rule. It returns a
+   * value, null, or a `Node.Refusal`; a throw is refused as `failed`.
+   */
+  readonly run: (args: ReadonlyArray<unknown>, foreign?: ForeignImplementations) => unknown
+}
+
+/**
+ * The implementations a reader is given, by `id@version` (`Node.foreignName`),
+ * so two versions of one operation each have theirs.
+ */
+export type ForeignImplementations = Readonly<Record<string, ForeignImplementation>>
+
+/**
+ * Arbitrary code no reader can see into. It declares what it reads (none:
+ * everything), runs in evaluation with the caller's foreign implementations,
+ * and leaves every static reader undecided. The reader that runs it hands
+ * `run` its own `evaluate`, so code that reads a term (a lifted child's
+ * guard, its step) is walked by that reader, as a fold's body is, and the
+ * term imports none.
+ */
+export interface Opaque {
+  readonly _tag: 'Opaque'
+  readonly name: string
+  readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
+  readonly run: (env: unknown, foreign: ForeignImplementations, evaluate: Evaluate) => unknown
+}
+
+/** A reader's evaluation of `node` against a concrete `env`: a value, null, or a `Refusal`. */
+export type Evaluate = (node: Node, env: unknown) => unknown
+
+/** The question a `Rows` node asks of each element. */
+export type RowsFold =
+  | 'any'
+  | 'every'
+  | 'count'
+  | 'sum'
+  | 'min'
+  | 'max'
+  | 'reduce'
+  | 'find'
+  | 'keep'
+  | 'patch'
+
+/**
+ * What a `Rows` node asks its question of: the elements of a list the
+ * environment holds (`List`), or the rows of another kind pointing at the row
+ * `of` reads through `relation` (`Related`), held under that row at the
+ * segment `<relation>` as `{ rows, whole }`, where `whole` says whether these
+ * are all of them.
+ */
+export type RowsOver = Data.TaggedEnum<{
+  List: { readonly list: Node }
+  Related: {
+    readonly of: Node
+    readonly relation: string
+    readonly cardinality?: 'one' | 'optional' | 'many'
+  }
+}>
+
+export const RowsOver = Data.taggedEnum<RowsOver>()
+
+/** The segment under a row at which the rows pointing at it through `relation` are held. */
+export const relatedSegment = (relation: string): string => `<${relation}`
+
+/** How a reader evaluates a body, shows a value, and keeps a `Rows` node it cannot decide. */
+export interface RowsReader<T> {
+  readonly judge: (node: Node, env: unknown) => T
+  readonly known: (judged: T) => Option.Option<unknown>
+  readonly value: (value: unknown) => T
+  readonly kept: (rows: Rows, source: T, outer: unknown) => T
+}
+
+/**
+ * The question a `Rows` node asks, as a `Call` holds its `Op`: its name, by
+ * which every static reader's table is keyed, and the reference reading of
+ * it, concrete evaluation and partial judgement. A page carries only the
+ * folds it builds.
+ */
+export interface Fold {
+  readonly id: RowsFold
+  readonly evaluate: (
+    rows: Rows,
+    source: unknown,
+    env: unknown,
+    at: (node: Node, env: unknown) => unknown,
+    foreign?: ForeignImplementations,
+  ) => unknown
+  readonly judge: <T>(
+    rows: Rows,
+    partialEnv: unknown,
+    reader: RowsReader<T>,
+    lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
+    foreign?: ForeignImplementations,
+  ) => T
+}
+
+/**
+ * One question asked of each element of a list, or each related row: whether
+ * any or every one passes `where`, how many do, the sum, least or greatest of
+ * `value` over those that do, the first that does (`find`), the ones that do
+ * (`keep`), or each that does changed by `set` (`patch`). `where`, `value`
+ * and `set` read the element through paths bound to `binder`; an element
+ * passes only where `where` is true.
+ */
+export interface Rows {
+  readonly _tag: 'Rows'
+  readonly fold: Fold
+  readonly over: RowsOver
+  readonly where: Option.Option<Node>
+  readonly value: Option.Option<Node>
+  readonly set: ReadonlyArray<readonly [field: string, value: Node]>
+  /** The custom operation a `reduce` fold combines its elements' values with. */
+  readonly op?: ForeignOp | undefined
+  /** The binder the body's reads of the element name. */
+  readonly binder: Binder
+}
+
+export type Node = Lit | PathNode | Call | If | Match | Opaque | Rows
+
+export const { Lit, Path, Call, If, Match, Opaque, Rows, $match, $is } = Data.taggedEnum<Node>()
+
+/** The node a `Rows` node asks its question of: the list, or the row the related rows point at. */
+export const rowsSource = (over: RowsOver): Node =>
+  RowsOver.$match(over, { List: ({ list }) => list, Related: ({ of }) => of })
+
+/** `rows` with its source passed through `source` and each node of its body through `body`. */
+export const mapRows = (
+  rows: Rows,
+  source: (node: Node) => Node,
+  body: (node: Node) => Node,
+): Rows =>
+  Rows({
+    fold: rows.fold,
+    over: RowsOver.$match(rows.over, {
+      List: ({ list }) => RowsOver.List({ list: source(list) }),
+      Related: ({ of, relation, cardinality }) =>
+        RowsOver.Related({
+          of: source(of),
+          relation,
+          ...(cardinality === undefined ? {} : { cardinality }),
+        }),
+    }),
+    where: Option.map(rows.where, body),
+    value: Option.map(rows.value, body),
+    set: rows.set.map(([field, value]) => [field, body(value)] as const),
+    ...(rows.op === undefined ? {} : { op: rows.op }),
+    binder: rows.binder,
+  })
+
+/** The nodes of a `Rows` body: its test, its value and what `set` writes. */
+export const rowsBody = (rows: Rows): ReadonlyArray<Node> => [
+  ...Option.toArray(rows.where),
+  ...Option.toArray(rows.value),
+  ...rows.set.map(([, value]) => value),
+]
+
+/** The element a reader holds in `env` for `binder`, where it holds one. */
+export const held = (env: unknown, binder: Binder): Option.Option<unknown> =>
+  env !== null && typeof env === 'object' && Object.hasOwn(env, binder.slot)
+    ? Option.some((env as Readonly<Record<symbol, unknown>>)[binder.slot])
+    : Option.none()
+
+/**
+ * The element `binder` holds in `env`, which a bound path reads; throws where
+ * the environment holds none, as for a reference outside every fold that
+ * binds it (a malformed term).
+ */
+export const element = (env: unknown, binder: Binder): unknown =>
+  Option.getOrThrowWith(held(env, binder), escaped)
+
+/** The error of a bound read outside every fold or write that binds it. */
+export const escaped = (): Error =>
+  new Error('[metakit] a path bound to an element was read outside the fold or write that binds it')
+
+/** The binder of a read in `node` that no fold or write inside `node` holds: none where `node` is closed. */
+export const unbound = (node: Node): Option.Option<Binder> => {
+  // The answer depends on the binders around a node, so a node shared in two scopes is
+  // asked once in each: keyed by scope, then node. A scope is made once per fold visited.
+  const memo = new WeakMap<ReadonlyArray<Binder>, WeakMap<Node, Option.Option<Binder>>>()
+  const visit = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<Binder> => {
+    let inScope = memo.get(scope)
+    if (inScope === undefined) {
+      inScope = new WeakMap()
+      memo.set(scope, inScope)
+    }
+    const known = inScope.get(current)
+    if (known !== undefined) return known
+    const found = ask(current, scope)
+    inScope.set(current, found)
+    return found
+  }
+  const ask = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<Binder> =>
+    $match(current, {
+      Lit: () => Option.none(),
+      Path: ({ bound }) =>
+        bound !== undefined && !scope.includes(bound) ? Option.some(bound) : Option.none(),
+      Call: ({ args }) => first(args, arg => visit(arg, scope)),
+      If: ({ cond, then, otherwise }) => first([cond, then, otherwise], part => visit(part, scope)),
+      Match: ({ on, cases, otherwise }) =>
+        first([on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)], part =>
+          visit(part, scope),
+        ),
+      Opaque: () => Option.none(),
+      Rows: rows =>
+        Option.orElse(visit(rowsSource(rows.over), scope), () =>
+          first(rowsBody(rows), part => visit(part, [...scope, rows.binder])),
+        ),
+    })
+  return visit(node, [])
+}
+
+const first = <A>(
+  items: ReadonlyArray<A>,
+  find: (item: A) => Option.Option<Binder>,
+): Option.Option<Binder> => {
+  for (const item of items) {
+    const found = find(item)
+    if (Option.isSome(found)) return found
+  }
+  return Option.none()
+}

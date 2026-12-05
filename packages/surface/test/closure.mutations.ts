@@ -59,18 +59,18 @@ export default [
     'closed is ignored: the flag is always false',
     'closed: config.closed ?? false,',
     'closed: false,',
-    '../src/index.ts',
+    '../src/core.ts',
   ),
   edit(
     'the application drops the closed flag',
     '      closed: surfaceConfig.closed,\n',
     '',
-    '../src/index.ts',
+    '../src/core.ts',
   ),
   edit(
     'the contract omits the closed flag',
     '...(surface.closed ? { closed: true as const } : {})',
     '...{}',
-    '../src/index.ts',
+    '../src/core.ts',
   ),
 ]

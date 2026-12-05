@@ -2,11 +2,12 @@ import { PGlite } from '@electric-sql/pglite'
 import { Option, Result } from 'effect'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Expr, Node, Ord, Path, Transition, Verdict } from 'metakit'
-import * as Conformance from 'metakit/conformance'
-import * as Operation from 'metakit/operation'
-import * as Sql from 'metakit/sql'
-import * as Temporal from 'metakit/temporal'
+import { Expr, Node, Ord, Path, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Conformance from '@doeixd/metakit/conformance'
+import * as Operation from '@doeixd/metakit/operation'
+import * as Sql from '@doeixd/metakit/sql'
+import * as Temporal from '@doeixd/metakit/temporal'
 import {
   effectivePermissions,
   Flags,
@@ -22,30 +23,31 @@ import {
   Revoke,
   serverLowerings,
   Toggle,
+  UserRoles,
 } from '../src/permissions.js'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 describe('examples/metakit permissions (checked custom algebras)', () => {
   it('checks all 4 operations in memory and discharges every reachable obligation', () => {
-    const reg = Temporal.makeRegistry()
     const scope = { owner: 'permissions', where: 'examples/metakit/test/permissions.test.ts:1' }
     const owed = Conformance.lawObligations(PermissionsMachine, [pageImplementations])
-    reg.declare(scope, owed)
-    expect(reg.report().ok).toBe(false)
+    expect(Temporal.report(Temporal.evidence(scope, { owed })).ok).toBe(false)
 
-    for (const op of [flagsOr, flagsXor, flagsAndNot, flagsClamp]) {
+    const discharges = [flagsOr, flagsXor, flagsAndNot, flagsClamp].flatMap(op => {
       const report = Conformance.checkOperation(op, pageImplementations)
       expect(report.failures).toEqual([])
       expect(report.ok).toBe(true)
-      for (const discharge of report.discharges) reg.record(scope, discharge)
-    }
+      return report.discharges
+    })
 
-    expect(reg.report().ok).toBe(true)
-    expect(reg.report().open).toEqual([])
+    const report = Temporal.report(Temporal.evidence(scope, { owed, discharges }))
+    expect(report.ok).toBe(true)
+    expect(report.open).toEqual([])
   })
 
   it('proves SQLite and PGlite parity against memory for flagsOr, flagsXor, flagsAndNot, and flagsClamp', async () => {
     const sqlite = new DatabaseSync(':memory:')
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     try {
       const sqliteRunner: Conformance.ParityRunner = {
         dialect: 'sqlite',
@@ -56,6 +58,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
               'sqlite',
               op,
               args.map((_, i) => `?${i + 1}`),
+              Result.succeed,
               parts => parts.join(''),
             )
             if (Result.isFailure(rendered)) throw new Error(rendered.failure.reason)
@@ -94,7 +97,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
       const pgWhere = Sql.toWhere(Ord.gte(relatedEffectivePermissions, 5), {
         dialect: 'postgres',
         table: 'users',
-        relations: { 'Role.userId': { table: 'roles', foreignKey: 'user_id' } },
+        relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
         foreign: serverLowerings,
       })
       expect(Result.isSuccess(pgWhere)).toBe(true)
@@ -110,7 +113,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
       const sqliteWhere = Sql.toWhere(Ord.gte(relatedEffectivePermissions, 5), {
         dialect: 'sqlite',
         table: 'users',
-        relations: { 'Role.userId': { table: 'roles', foreignKey: 'user_id' } },
+        relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
         foreign: serverLowerings,
       })
       expect(Result.isFailure(sqliteWhere)).toBe(true)
@@ -123,34 +126,62 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
   it('acts on claims across partial eval, abstract checker, Arr.reduce, Transition.combine, and describe/compare', () => {
     const $ = Path.forSchema(PermissionState)
 
-    // Partial eval & judge: identity and absorbing rewrites.
+    // Partial eval & judge: identity and absorbing rewrites authorized by checkOperation evidence.
+    const verifiedFlagsOr = Expr.RewritePolicy.verified(
+      Conformance.checkOperation(flagsOr, pageImplementations).evidence,
+    )
     expect(
       Node.$is('Path')(
-        Expr.residualize(flagsOr($.granted, 0), {}, { foreign: pageImplementations }).node,
+        Expr.residualize(
+          flagsOr($.granted, 0),
+          {},
+          {
+            foreign: pageImplementations,
+            rewritePolicy: verifiedFlagsOr,
+          },
+        ).node,
       ),
     ).toBe(true)
     expect(
       Node.$is('Lit')(
-        Expr.residualize(flagsOr($.granted, 0x7fff_ffff), {}, { foreign: pageImplementations })
-          .node,
+        Expr.residualize(
+          flagsOr($.granted, 0x7fff_ffff),
+          {},
+          {
+            foreign: pageImplementations,
+            rewritePolicy: verifiedFlagsOr,
+          },
+        ).node,
       ),
     ).toBe(true)
 
-    // Abstract checker: monotone clamp is Unknown without implementations, True with them.
+    // Every claim the four operations showed for these implementations.
+    const verified = {
+      foreign: pageImplementations,
+      rewritePolicy: Expr.RewritePolicy.verified(
+        [flagsOr, flagsXor, flagsAndNot, flagsClamp].flatMap(
+          op => Conformance.checkOperation(op, pageImplementations).evidence,
+        ),
+      ),
+    }
+
+    // Abstract checker: monotone clamp is Unknown without its claim's evidence, True with it.
     const clamped = Ord.lte(flagsClamp($.granted, 0, 10), 10)
     expect(Verdict.isUnknown(Abstract.checkInvariant(PermissionState, clamped))).toBe(true)
     expect(
-      Verdict.isTrue(
+      Verdict.isUnknown(
         Abstract.checkInvariant(PermissionState, clamped, { foreign: pageImplementations }),
       ),
     ).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkInvariant(PermissionState, clamped, verified))).toBe(true)
 
-    // Transition.combine commutes / idempotent verdicts.
-    expect(Verdict.isTrue(Transition.commutes(Grant, Grant))).toBe(true)
-    expect(Verdict.isTrue(Transition.idempotent(Grant))).toBe(true)
-    expect(Verdict.isTrue(Transition.commutes(Toggle, Toggle))).toBe(true)
-    expect(Verdict.isUnknown(Transition.idempotent(Toggle))).toBe(true)
-    expect(Verdict.isUnknown(Transition.commutes(Revoke, Revoke))).toBe(true)
+    // Transition.combine commutes / idempotent verdicts, under the evidence.
+    expect(Verdict.isTrue(Pairs.commutes(Grant, Grant, verified))).toBe(true)
+    expect(Verdict.isTrue(Pairs.idempotent(Grant, verified))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(Toggle, Toggle, verified))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.idempotent(Toggle, verified))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(Revoke, Revoke, verified))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(Grant, Grant))).toBe(true)
 
     // Arr.reduce in memory matches Postgres bit_or.
     expect(

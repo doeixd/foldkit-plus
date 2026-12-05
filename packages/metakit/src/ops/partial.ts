@@ -4,33 +4,105 @@
  * environment holds it whole.
  */
 import { Option, SchemaAST } from 'effect'
+import * as Node from '../node.js'
 import * as Path from '../path.js'
-import { present } from './kind.js'
+import { isPlainObject } from '../plain.js'
+import { normalizeRead } from './eval.js'
+import { present } from '../schemaAdmits.js'
 
-const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
+const structWhole = (
+  value: Readonly<Record<string, unknown>>,
+  struct: SchemaAST.Objects,
+): boolean =>
+  // A Record declares no keys, so no partial value can be known to hold them all.
+  struct.indexSignatures.length === 0 &&
+  struct.propertySignatures.every(property => {
+    if (typeof property.name !== 'string') return false
+    const held = Object.hasOwn(value, property.name) ? value[property.name] : undefined
+    return held !== undefined && isWhole(held, Option.some(property.type))
+  })
+
+const narrowsToVariant = (
+  value: Readonly<Record<string, unknown>>,
+  structs: ReadonlyArray<SchemaAST.Objects>,
+): Option.Option<SchemaAST.Objects> => {
+  const compatible = structs.filter(struct =>
+    struct.propertySignatures.every(property => {
+      if (typeof property.name !== 'string') return true
+      if (!SchemaAST.isLiteral(property.type)) return true
+      if (!Object.hasOwn(value, property.name)) return true
+      return value[property.name] === property.type.literal
+    }),
+  )
+  if (compatible.length !== 1) return Option.none()
+  const only = compatible[0]!
+  const pinnedByLiteral = only.propertySignatures.some(
+    property =>
+      typeof property.name === 'string' &&
+      SchemaAST.isLiteral(property.type) &&
+      Object.hasOwn(value, property.name) &&
+      value[property.name] === property.type.literal,
+  )
+  return pinnedByLiteral ? Option.some(only) : Option.none()
 }
+
+/** The Schema of a list's element by its index, where `ast` describes one list. */
+const elementAsts = (
+  ast: Option.Option<SchemaAST.AST>,
+): ((index: number) => Option.Option<SchemaAST.AST>) => {
+  const lists = Option.match(ast, {
+    onNone: () => [],
+    onSome: list => present(list).filter(SchemaAST.isArrays),
+  })
+  if (lists.length !== 1) return () => Option.none()
+  const { elements, rest } = lists[0]!
+  const after = rest.length === 1 ? Option.some(rest[0]!) : Option.none()
+  return index => (index < elements.length ? Option.some(elements[index]!) : after)
+}
+
+const relatedPrefix = Node.relatedSegment('')
+
+/**
+ * Whether every set of related rows `row` holds (`{ rows, whole }` under a
+ * `<relation>` key, which its Schema does not declare) is held whole: both
+ * keys present and each row whole. No Schema describes a related row here,
+ * so one that is a plain object is never known whole; a fold over them reads
+ * the slot itself (`partialRows`), judging each row by its body's reads.
+ */
+const relatedWhole = (row: Readonly<Record<string, unknown>>): boolean =>
+  Object.keys(row).every(key => {
+    if (!key.startsWith(relatedPrefix) || row[key] === undefined) return true
+    const slot = row[key]
+    return (
+      isPlainObject(slot) &&
+      Array.isArray(slot['rows']) &&
+      typeof slot['whole'] === 'boolean' &&
+      isWhole(slot['rows'], Option.none())
+    )
+  })
 
 /**
  * Whether `value` is all of what `ast` describes. A partial environment may
  * hold some of a struct's fields, so a plain object is whole only against a
- * struct Schema whose every required key it holds; with no Schema to compare
- * it to, it may be a part and the read stays unknown.
+ * struct Schema (or a tagged-union variant pinned by its literal tag) whose
+ * every declared key it holds. A missing optional key still leaves the read
+ * open to a completion that supplies it. A list is whole only where each of
+ * its elements is: data decoded from the wire may hold an element in part.
  */
 const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => {
+  if (Array.isArray(value)) {
+    const elementAt = elementAsts(ast)
+    return value.every((element, index) => isWhole(element, elementAt(index)))
+  }
   if (!isPlainObject(value)) return true
+  if (!relatedWhole(value)) return false
   if (Option.isNone(ast)) return false
   const structs = present(ast.value).filter(SchemaAST.isObjects)
-  if (structs.length !== 1) return false
-  return structs[0]!.propertySignatures.every(property => {
-    if (typeof property.name !== 'string') return false
-    const held = Object.hasOwn(value, property.name) ? value[property.name] : undefined
-    return held === undefined
-      ? SchemaAST.isOptional(property.type)
-      : isWhole(held, Option.some(property.type))
-  })
+  if (structs.length === 1) return structWhole(value, structs[0]!)
+  if (structs.length > 1) {
+    return Option.exists(narrowsToVariant(value, structs), struct => structWhole(value, struct))
+  }
+  return false
 }
 
 /**
@@ -58,5 +130,13 @@ export const lookupPartial = (
   }
   current = Path.readable(current)
   if (current === undefined) return Option.none()
-  return raw || isWhole(current, ast) ? Option.some(current) : Option.none()
+  return raw || isWhole(current, ast) ? Option.some(normalizeRead(current)) : Option.none()
 }
+
+/** The value `partial` holds whole where `path` reads: of the element its binder holds, for a bound read. */
+export const lookupRead = (partial: unknown, path: Node.PathNode): Option.Option<unknown> =>
+  path.bound === undefined
+    ? lookupPartial(partial, path.segments, path.ast)
+    : Option.flatMap(Node.held(partial, path.bound), element =>
+        lookupPartial(element, path.segments, path.ast),
+      )

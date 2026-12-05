@@ -1,13 +1,16 @@
 /**
  * The ways of writing a list, the records a step emits, and
- * `Transition.commutes`: each rule of the note's six, and a seeded run of
+ * `Pairs.commutes`: each rule of the note's six, and a seeded run of
  * both orders of every pair it calls commuting.
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Ord, Path, Str, Transition, Verdict } from 'metakit'
-import { Text } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
+import { Arr, Bool, Eq, Expr, Num, Ord, Path, Str, Transition, Verdict } from '@doeixd/metakit'
+import * as Build from '@doeixd/metakit/build'
+import { Text } from '@doeixd/metakit/domain'
+import * as Graph from '@doeixd/metakit/graph'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 // Ids hold no NUL: a removal by a key that may hold one is refused by some elements and not others.
 const Todo = Schema.Struct({
@@ -180,30 +183,41 @@ describe('the ways of writing a list', () => {
     expect(Result.getOrThrow(Transition.run(Untagged, start, { tag: 'z' }))).toBe(start)
   })
 
-  it('a patch writes each field it sets of every element, and reads the key and its set', () => {
-    expect(Transition.footprint(Toggled)).toEqual({
-      reads: Option.some([
-        ['state', 'todos', '*', 'id'],
-        ['input', 'id'],
-        ['state', 'todos', '*', 'completed'],
-      ]),
-      stateReads: Option.some([
-        ['todos', '*', 'id'],
-        ['todos', '*', 'completed'],
-      ]),
-      writes: [['todos', '*', 'completed']],
-    })
-    expect(Transition.footprint(Cleared).writes).toEqual([['todos']])
+  it('a patch writes each field it sets of the rows its key finds, and reads the key and its set', () => {
+    const toggled = Transition.footprint(Toggled)
+    // A list not declared keyed is scanned: every key is read, the set only on the row found.
+    // The input's check reads its key on every step.
+    expect(toggled.reads.must).toEqual([
+      ['state', 'todos', '*', 'id'],
+      ['input', 'id'],
+    ])
+    expect(toggled.reads.may).toEqual(Option.some([['state', 'todos', '*', 'completed']]))
+    const [written] = toggled.writes.may
+    expect(toggled.writes.must).toEqual([])
+    expect(written?.slice(0, 2)).toEqual(['state', 'todos'])
+    expect(written?.[3]).toBe('completed')
+    const found = written?.[2]
+    expect(
+      found !== undefined &&
+        typeof found !== 'string' &&
+        Graph.Dynamic.$is('Key')(found) &&
+        found.field === 'id' &&
+        Build.evalNode(found.value, { input: { id: 'b' } }),
+    ).toBe('b')
+    expect(Graph.writePaths(Graph.ofState(toggled).writes)).toEqual([['todos', '*', 'completed']])
+    expect(Transition.footprint(Cleared).writes.must).toEqual([['state', 'todos']])
   })
 
   it('a write names its way, and a lifted write keeps it, its nodes moved under the path', () => {
-    expect(Toggled.writes.map(write => write.way._tag)).toEqual(['patch'])
+    expect(Toggled.writes.map(write => Transition.wayOf(write)._tag)).toEqual(['patch'])
     const at = Path.field<{ readonly inner: Model }, 'inner'>('inner')
     const lifted = Transition.lift(at, Toggled)
-    expect(lifted.writes.map(write => write.way._tag)).toEqual(['patch'])
-    expect(Transition.footprint(lifted).writes).toEqual([['inner', 'todos', '*', 'completed']])
+    expect(lifted.writes.map(write => Transition.wayOf(write)._tag)).toEqual(['patch'])
+    expect(Graph.writePaths(Graph.ofState(Transition.footprint(lifted)).writes)).toEqual([
+      ['inner', 'todos', '*', 'completed'],
+    ])
     // The lift's guard reads whether the child is there, which every write under it meets.
-    expect(Verdict.isUnknown(Transition.commutes(lifted, Transition.lift(at, Renamed)))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(lifted, Transition.lift(at, Renamed)))).toBe(true)
   })
 })
 
@@ -242,21 +256,25 @@ describe('the records a step emits', () => {
   })
 
   it('reads what each entry reads, its condition too', () => {
-    expect(Transition.footprint(Undone).reads).toEqual(
-      Option.some([
+    // A record's fields are read where its condition holds; one with none, on every step.
+    expect(Transition.footprint(Undone).reads).toEqual({
+      must: [
         ['state', 'todos', '*', 'id'],
         ['input', 'id'],
         ['state', 'title'],
         ['state', 'count'],
         ['state', 'loose'],
-      ]),
-    )
+      ],
+      may: Option.some([]),
+    })
   })
 
   it('Machine.update gives the records, and none for a refused step', () => {
     const machine = Machine.make({ state: Model, transitions: { Undone } })
     const start = model([todo('a')])
-    expect(machine.update(start, { _tag: 'Undone', input: { id: 'a' } })[1]).toHaveLength(1)
+    expect(Machine.update(machine, start, { _tag: 'Undone', input: { id: 'a' } })[1]).toHaveLength(
+      1,
+    )
   })
 })
 
@@ -307,44 +325,36 @@ const RenamedFromCompleted = Transition.make({
   ],
 })
 
-describe('Transition.commutes', () => {
+describe('Pairs.commutes', () => {
   it.each([
-    ['a toggle and a rename', () => Transition.commutes(Toggled, Renamed), true],
-    ['a rename and a clear of the completed', () => Transition.commutes(Renamed, Cleared), true],
-    ['a toggle and a clear of the completed', () => Transition.commutes(Toggled, Cleared), false],
-    ['a removal by id and a toggle', () => Transition.commutes(Deleted, Toggled), true],
-    ['two removals', () => Transition.commutes(Deleted, Cleared), true],
-    ['two inserts: the order shows', () => Transition.commutes(Submitted, Restored), false],
-    ['two appends', () => Transition.commutes(Appended, Appended), false],
-    ['an insert and a toggle', () => Transition.commutes(Submitted, Toggled), false],
-    ['two includes', () => Transition.commutes(Tagged, Tagged), true],
-    [
-      'an include and an exclude of input values',
-      () => Transition.commutes(Tagged, Untagged),
-      false,
-    ],
-    ['two adds to a bounded total', () => Transition.commutes(Counted, Counted), true],
-    ['two adds to an unbounded total', () => Transition.commutes(Loosened, Loosened), false],
-    ['two adds to a fraction', () => Transition.commutes(Scaled, Scaled), false],
-    ['two sets of one literal', () => Transition.commutes(SetTitle('x'), SetTitle('x')), true],
-    [
-      'two sets of different literals',
-      () => Transition.commutes(SetTitle('x'), SetTitle('y')),
-      false,
-    ],
+    ['a toggle and a rename', () => Pairs.commutes(Toggled, Renamed), true],
+    ['a rename and a clear of the completed', () => Pairs.commutes(Renamed, Cleared), true],
+    ['a toggle and a clear of the completed', () => Pairs.commutes(Toggled, Cleared), false],
+    ['a removal by id and a toggle', () => Pairs.commutes(Deleted, Toggled), true],
+    ['two removals', () => Pairs.commutes(Deleted, Cleared), true],
+    ['two inserts: the order shows', () => Pairs.commutes(Submitted, Restored), false],
+    ['two appends', () => Pairs.commutes(Appended, Appended), false],
+    ['an insert and a toggle', () => Pairs.commutes(Submitted, Toggled), false],
+    ['two includes', () => Pairs.commutes(Tagged, Tagged), true],
+    ['an include and an exclude of input values', () => Pairs.commutes(Tagged, Untagged), false],
+    ['two adds to a bounded total', () => Pairs.commutes(Counted, Counted), true],
+    ['two adds to an unbounded total', () => Pairs.commutes(Loosened, Loosened), false],
+    ['two adds to a fraction', () => Pairs.commutes(Scaled, Scaled), false],
+    ['two sets of one literal', () => Pairs.commutes(SetTitle('x'), SetTitle('x')), true],
+    ['two sets of different literals', () => Pairs.commutes(SetTitle('x'), SetTitle('y')), false],
     [
       'an opaque term that may read anything',
-      () => Transition.commutes(opaqueReadingAll, Tagged),
+      () => Pairs.commutes(opaqueReadingAll, Tagged),
       false,
     ],
-    ['a guard reading what the other writes', () => Transition.commutes(Guarded, Toggled), false],
-    ['an amount reading the total', () => Transition.commutes(Doubled, Counted), false],
+    ['a guard reading what the other writes', () => Pairs.commutes(Guarded, Toggled), false],
+    ['an amount reading the total', () => Pairs.commutes(Doubled, Counted), false],
     [
       'a set reading a field the other patch sets',
-      () => Transition.commutes(RenamedFromCompleted, Toggled),
+      () => Pairs.commutes(RenamedFromCompleted, Toggled),
       false,
     ],
-    ['writes to different paths', () => Transition.commutes(Tagged, Counted), true],
+    ['writes to different paths', () => Pairs.commutes(Tagged, Counted), true],
   ] as const)('%s', (_, decide, commuting) => {
     const verdict = decide()
     expect(Verdict.isTrue(verdict)).toBe(commuting)
@@ -367,8 +377,8 @@ describe('Transition.commutes', () => {
         input: None,
         apply: ({ state }) => [Transition.exclude(state.tags, tag)],
       })
-    expect(Verdict.isTrue(Transition.commutes(include('a'), exclude('b')))).toBe(true)
-    expect(Verdict.isTrue(Transition.commutes(include('a'), exclude('a')))).toBe(false)
+    expect(Verdict.isTrue(Pairs.commutes(include('a'), exclude('b')))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(include('a'), exclude('a')))).toBe(false)
   })
 })
 
@@ -400,7 +410,7 @@ const entry = <I, E>(
 ): Entry => ({
   name,
   runs: inputs.map(input => (state: Model) => Transition.step(transition, state, input)),
-  commutesWith: other => other.against(theirs => Transition.commutes(transition, theirs)),
+  commutesWith: other => other.against(theirs => Pairs.commutes(transition, theirs)),
   against: visit => visit(transition),
 })
 
@@ -498,7 +508,7 @@ const alike = (left: Outcome, right: Outcome): boolean =>
       }),
   })
 
-describe('every pair Transition.commutes calls commuting gives one outcome in either order', () => {
+describe('every pair Pairs.commutes calls commuting gives one outcome in either order', () => {
   const pairs = entries.flatMap(a => entries.map(b => [a, b] as const))
   const commuting = () => pairs.filter(([a, b]) => Verdict.isTrue(a.commutesWith(b)))
 

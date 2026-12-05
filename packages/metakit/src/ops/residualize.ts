@@ -6,7 +6,7 @@
  * (`laws.ts`) without building what is left.
  *
  * A call whose arguments are all known is evaluated; otherwise each
- * operator's row of `opLaws` shrinks it. A law is applied only where it holds
+ * operator's own rule and properties (its descriptor) shrink it. A law is applied only where it holds
  * for every value evaluation can meet, null and a refusal included, so the
  * residual evaluates as the expression does on every completion of the
  * environment.
@@ -17,18 +17,12 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { applyForeign, evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { applyForeign } from './foreignCall.js'
 import { callCannotRefuse, cannotRefuse, isPortableRead, isSafeRead, kindOf } from './kind.js'
-import {
-  foreignCallCannotRefuse,
-  nullBesideUnrefused,
-  rewrite,
-  rewriteForeign,
-  type ForeignRewritePolicy,
-  type View,
-} from './laws.js'
-import { lookupPartial } from './partial.js'
-import { partialRows } from './partialRows.js'
+import { nullBesideUnrefused, rewrite } from './laws.js'
+import { lookupPartial, lookupRead } from './partial.js'
+import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
   Node.$is('Path')(node)
@@ -38,7 +32,8 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
         Option.some(Schema.NullOr(node.op.result).ast)
       : Option.none()
 
-const baseView: View<Node.Node> = {
+/** A node as the laws see it, before a policy says which foreign calls cannot refuse. */
+export const nodeView: Node.View<Node.Node> = {
   known: node => (Node.$is('Lit')(node) ? Option.some(node.value) : Option.none()),
   kind: kindOf,
   cannotRefuse,
@@ -59,18 +54,18 @@ const baseView: View<Node.Node> = {
 const viewFor = (
   foreign: ForeignImplementations,
   rewritePolicy?: ForeignRewritePolicy,
-): View<Node.Node> => {
+): Node.View<Node.Node> => {
   const nodeCannotRefuse = (node: Node.Node): boolean =>
     !Node.$is('Call')(node)
       ? cannotRefuse(node)
       : Node.isForeign(node.op)
-        ? foreignCallCannotRefuse(residualView, node.op, node.args, foreign, rewritePolicy)
+        ? rewritePolicy?.callCannotRefuse(residualView, node.op, node.args, foreign) === true
         : cannotRefuse(node) ||
           callCannotRefuse(
             node.op,
             node.args.map(arg => [nodeCannotRefuse(arg), kindOf(arg)] as const),
           )
-  const residualView: View<Node.Node> = { ...baseView, cannotRefuse: nodeCannotRefuse }
+  const residualView: Node.View<Node.Node> = { ...nodeView, cannotRefuse: nodeCannotRefuse }
   return residualView
 }
 
@@ -91,7 +86,7 @@ export const residualizeNode = (
     Node.$match(current, {
       Lit: lit => lit,
       Path: path =>
-        Option.match(lookupPartial(env, path.segments, path.ast), {
+        Option.match(lookupRead(env, path), {
           onNone: () => path,
           onSome: value => Node.Lit({ value }),
         }),
@@ -110,18 +105,21 @@ export const residualizeNode = (
               ),
             })
           }
-          return Option.match(rewriteForeign(residual, op, nextArgs, foreign[key], rewritePolicy), {
-            onNone: () => Node.Call({ op, args: nextArgs }),
-            onSome: (made): Node.Node =>
-              'value' in made
-                ? Node.Lit({ value: made.value })
-                : 'call' in made
-                  ? Node.Call({
-                      op: made.call,
-                      args: [made.operand, Node.Lit({ value: made.literal })],
-                    })
-                  : made.operand,
-          })
+          return Option.match(
+            rewritePolicy?.rewrite(residual, op, nextArgs, foreign) ?? Option.none(),
+            {
+              onNone: () => Node.Call({ op, args: nextArgs }),
+              onSome: (made): Node.Node =>
+                'value' in made
+                  ? Node.Lit({ value: made.value })
+                  : 'call' in made
+                    ? Node.Call({
+                        op: made.call,
+                        args: [made.operand, Node.Lit({ value: made.literal })],
+                      })
+                    : made.operand,
+            },
+          )
         }
         if (nextArgs.every(Node.$is('Lit'))) {
           return Node.Lit({
@@ -176,12 +174,14 @@ export const residualizeNode = (
             Option.isSome(lookupPartial(env, segments, Option.none())),
           )
         ) {
-          return Node.Lit({ value: opaque.run(env) })
+          return Node.Lit({
+            value: opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign)),
+          })
         }
         return opaque
       },
       Rows: rows =>
-        partialRows(
+        rows.fold.judge(
           rows,
           env,
           {

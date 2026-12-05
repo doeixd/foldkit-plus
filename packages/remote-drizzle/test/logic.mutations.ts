@@ -5,7 +5,6 @@
  */
 const compile = '../src/compile.ts'
 const lowering = '../src/lowering.ts'
-const sqlLowering = '../../metakit/src/sqlLowering.ts'
 const tests = [
   'packages/remote-drizzle/test/compile.test.ts',
   'packages/remote-drizzle/test/conformance.test.ts',
@@ -46,9 +45,9 @@ export default [
     name: 'lt is written as lte',
     edits: [
       {
-        file: sqlLowering,
-        find: "'ord.lt': numeric(() => '<'),",
-        replace: "'ord.lt': numeric(() => '<='),",
+        file: '../../metakit/src/sqlOperators.ts',
+        find: "'ord.lt': numberOrder('<'),",
+        replace: "'ord.lt': numberOrder('<='),",
       },
     ],
     tests,
@@ -68,9 +67,10 @@ export default [
     name: 'a not compiles to its operand',
     edits: [
       {
-        file: sqlLowering,
-        find: "'bool.not': (args, ctx) => one(args, ctx, inner => q`(NOT ${inner})`),",
-        replace: "'bool.not': (args, ctx) => one(args, ctx, inner => q`(${inner})`),",
+        file: '../../metakit/src/sqlOperators.ts',
+        find: "'bool.not': (args, ctx) =>\n    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(NOT ${inner})`),",
+        replace:
+          "'bool.not': (args, ctx) =>\n    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(${inner})`),",
       },
     ],
     tests,
@@ -78,7 +78,11 @@ export default [
   {
     name: 'an or compiles as an and',
     edits: [
-      { file: sqlLowering, find: "'bool.or': infix('OR'),", replace: "'bool.or': infix('AND')," },
+      {
+        file: '../../metakit/src/sqlOperators.ts',
+        find: 'both(args, inner, (left, right) => q`(${left} OR ${right})`),',
+        replace: 'both(args, inner, (left, right) => q`(${left} AND ${right})`),',
+      },
     ],
     tests,
   },

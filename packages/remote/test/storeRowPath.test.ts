@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
-import { Eq, Expr, Path, Transition, Verdict } from 'metakit'
-import * as Machine from 'metakit/machine'
+import { Eq, Expr, Path, Transition, Verdict } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import { describe, expect, it } from 'vitest'
 import { Can, CanRefusal, initialRemoteModel, storeRowPath } from '../src/index.js'
 import { entityKey } from '../src/store.js'
@@ -87,8 +87,9 @@ describe('Remote storeRowPath & Can.withMachine (Phase 3 Bout 3.6)', () => {
       },
     })
 
-    const lockedVerdict = Machine.canDispatch(M, 'Edit', { state: { locked: true } })
-    const unlockedVerdict = Machine.canDispatch(M, 'Edit', { state: { locked: false } })
+    const edit = Machine.intent(M.transitions.Edit)
+    const lockedVerdict = edit.can({ state: { locked: true } })
+    const unlockedVerdict = edit.can({ state: { locked: false } })
 
     // Allowed by Remote + False in Machine => False(Unmet).
     const refused = Can.withMachine(Verdict.True(), lockedVerdict)

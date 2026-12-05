@@ -7,7 +7,7 @@
  */
 import { Effect, Match, Option, Record, Schema } from 'effect'
 import { Derived, Entity, type AnyEntity, type Forbids, type Predict } from 'foldkit-entity'
-import { Verdict } from 'metakit'
+import { Verdict } from '@doeixd/metakit'
 import { attached, type InteractionKey } from './attach.js'
 import { Condition, deciding, type MemberRead, type RowRule } from './condition.js'
 
@@ -35,14 +35,36 @@ export type MayAnswer = typeof MaySchema.Type
 
 type MemberKeys<E extends AnyEntity> = (keyof E['fields'] | keyof E['derived']) & string
 
-/** What the answer says of a row interaction: `Unknown` where it does not name it. */
-const answer = (may: MayAnswer, interaction: string): Verdict.Verdict<never> =>
+/**
+ * What the answer says of the row's rule for `interaction`, as a metakit
+ * `Verdict`: `True`, it let the reader when the row was read; `False`, it
+ * refused; `Unknown`, the answer does not say, since the rule reads another
+ * row and one row cannot decide it. The server decides that one when the
+ * write reaches it.
+ *
+ * ```ts
+ * Verdict.match(May.answer(todo.may, 'Update'), {
+ *   True: () => 'yes',
+ *   False: () => 'no',
+ *   Unknown: () => 'the server will say',
+ * })
+ * ```
+ */
+export const answer = (
+  may: MayAnswer,
+  interaction: 'Update' | 'Delete' | InteractionKey,
+): Verdict.Verdict<never> =>
   Option.match(Record.get(may.row, interaction), {
     onNone: () => Verdict.Unknown(`the answer does not say ${interaction}`),
     onSome: said => (said ? Verdict.True() : Verdict.False<never>()),
   })
 
-const can = (may: MayAnswer, interaction: string): boolean =>
+/**
+ * Whether the answer says yes to `interaction`: `false` both where the rule
+ * refused and where the answer does not say. For what is drawn only on a
+ * certain yes; to hide or disable only what was refused, read `refused`.
+ */
+export const can = (may: MayAnswer, interaction: 'Update' | 'Delete' | InteractionKey): boolean =>
   Verdict.isTrue(answer(may, interaction))
 
 /** Whether `answers` names `key`, and says no to it. */
@@ -52,14 +74,6 @@ const refuses = (answers: Readonly<Record<string, boolean>>, key: string): boole
 /** Whether the relation has a rule of its own for the direction, and it said no. */
 const refusesLink = (may: MayAnswer, relation: string, interaction: 'Link' | 'Unlink'): boolean =>
   Option.exists(Record.get(may.relations, relation), said => !said[interaction])
-
-/** A yes to the row's `Update`, and no refusal from the member's own rule. */
-const setting = (may: MayAnswer, member: string): boolean =>
-  can(may, 'Update') && !refuses(may.members, member)
-
-/** A yes to the row's `Update`, and no refusal from the relation's own rule for the direction. */
-const linking = (may: MayAnswer, relation: string, interaction: 'Link' | 'Unlink'): boolean =>
-  can(may, 'Update') && !refusesLink(may, relation, interaction)
 
 const isMay = Schema.is(MaySchema)
 const sameMay = Schema.toEquivalence(MaySchema)
@@ -195,8 +209,9 @@ export const answerOf = (
 /**
  * `may` foreseen for a row the client writes, foreseen only when the whole
  * of it is. What the client cannot know (the principal's fields, a rule over
- * a row or field the store lacks, a refusal the server would meet) leaves a
- * rule `Unknown` in metakit's judgement (`Condition.judge`). A principal
+ * a row or field the store lacks) leaves a rule `Unknown` in metakit's
+ * judgement (`Condition.judge`); a rule known to refuse is decided as not
+ * allowed, as the server decides it. A principal
  * guard's body is the server's: it is decided both ways, and the answer
  * stands only where both agree, which settles it, since no part of a
  * condition is negated.
@@ -255,104 +270,84 @@ const forbids: Forbids = (value, surface) => {
   return member || relation ? Option.some({ reason: Option.none() }) : Option.none()
 }
 
-export const May = {
-  /**
-   * Adds the `may` member to an Entity, after its guards are attached:
-   * `TodoFields.pipe(Guards.attach(G, { … }), Guards.may)`. Select it as any
-   * member (`may: true`); `GuardServer.filter` answers it. A client holding it
-   * refuses, where it is made, a write it says no to (`Forbidden`).
-   */
-  member: Entity.derived({ may: Derived.make(MaySchema, { predict, forbids }) }),
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as May from './mayMembers.js'
 
-  /**
-   * What the answer says of the row's rule for `interaction`, as a metakit
-   * `Verdict`: `True`, it let the reader when the row was read; `False`, it
-   * refused; `Unknown`, the answer does not say, since the rule reads another
-   * row and one row cannot decide it. The server decides that one when the
-   * write reaches it.
-   *
-   * ```ts
-   * Verdict.match(May.answer(todo.may, 'Update'), {
-   *   True: () => 'yes',
-   *   False: () => 'no',
-   *   Unknown: () => 'the server will say',
-   * })
-   * ```
-   */
-  answer: (
-    may: MayAnswer,
-    interaction: 'Update' | 'Delete' | InteractionKey,
-  ): Verdict.Verdict<never> => answer(may, interaction),
+/**
+ * Adds the `may` member to an Entity, after its guards are attached:
+ * `TodoFields.pipe(Guards.attach(G, { … }), Guards.may)`. Select it as any
+ * member (`may: true`); `GuardServer.filter` answers it. A client holding it
+ * refuses, where it is made, a write it says no to (`Forbidden`).
+ */
+export const member = /* @__PURE__ */ Entity.derived({
+  may: /* @__PURE__ */ Derived.make(MaySchema, { predict, forbids }),
+})
 
-  /**
-   * Whether the answer says yes to `interaction`: `false` both where the rule
-   * refused and where the answer does not say. For what is drawn only on a
-   * certain yes; to hide or disable only what was refused, read `refused`.
-   */
-  can: (may: MayAnswer, interaction: 'Update' | 'Delete' | InteractionKey): boolean =>
-    can(may, interaction),
+/**
+ * Whether the answer says no to `interaction`: `false` both where the rule
+ * let the reader and where the answer does not say. What a hint hides,
+ * disables or refuses on: what was not said is left for the server.
+ */
+export const refused = (
+  may: MayAnswer,
+  interaction: 'Update' | 'Delete' | InteractionKey,
+): boolean => refuses(may.row, interaction)
 
-  /**
-   * Whether the answer says no to `interaction`: `false` both where the rule
-   * let the reader and where the answer does not say. What a hint hides,
-   * disables or refuses on: what was not said is left for the server.
-   */
-  refused: (may: MayAnswer, interaction: 'Update' | 'Delete' | InteractionKey): boolean =>
-    refuses(may.row, interaction),
+/**
+ * Why the row's rule for `interaction` refused, when it was refused with an
+ * `explain`: words for whoever asked. None where it was allowed (the server
+ * gives none then), or refused without one.
+ */
+export const reason = (
+  may: MayAnswer,
+  interaction: 'Update' | 'Delete' | InteractionKey,
+): Option.Option<string> => Record.get(may.reasons, interaction)
 
-  /**
-   * Why the row's rule for `interaction` refused, when it was refused with an
-   * `explain`: words for whoever asked. None where it was allowed (the server
-   * gives none then), or refused without one.
-   */
-  reason: (
-    may: MayAnswer,
-    interaction: 'Update' | 'Delete' | InteractionKey,
-  ): Option.Option<string> => Record.get(may.reasons, interaction),
+/**
+ * Whether the answer says the principal may set `member` on this row: a
+ * yes to the row's `Update`, and no refusal from the member's own rule.
+ * `false` where the row's `Update` was not said: to lock only what was
+ * refused, read `locks`.
+ */
+export const canSet = <E extends AnyEntity>(
+  may: MayAnswer,
+  _entity: E,
+  member: MemberKeys<E>,
+): boolean => can(may, 'Update') && !refuses(may.members, member)
 
-  /**
-   * Whether the answer says the principal may set `member` on this row: a
-   * yes to the row's `Update`, and no refusal from the member's own rule.
-   * `false` where the row's `Update` was not said: to lock only what was
-   * refused, read `locks`.
-   */
-  canSet: <E extends AnyEntity>(may: MayAnswer, _entity: E, member: MemberKeys<E>): boolean =>
-    setting(may, member),
+/**
+ * Whether the answer says the principal may point `relation` at a row, or
+ * away from one: a yes to the row's `Update`, and no refusal from the
+ * relation's own rule. `false` where the row's `Update` was not said.
+ */
+export const canLink = <E extends AnyEntity>(
+  may: MayAnswer,
+  _entity: E,
+  relation: keyof E['relations'] & string,
+  interaction: 'Link' | 'Unlink',
+): boolean => can(may, 'Update') && !refusesLink(may, relation, interaction)
 
-  /**
-   * Whether the answer says the principal may point `relation` at a row, or
-   * away from one: a yes to the row's `Update`, and no refusal from the
-   * relation's own rule. `false` where the row's `Update` was not said.
-   */
-  canLink: <E extends AnyEntity>(
-    may: MayAnswer,
-    _entity: E,
-    relation: keyof E['relations'] & string,
-    interaction: 'Link' | 'Unlink',
-  ): boolean => linking(may, relation, interaction),
-
-  /**
-   * `foldkit-crud`'s `locks` for `entity`: an editor loads `may` beside the
-   * form's members and locks each the answer refuses: the row's `Update`, or
-   * the member's own rule, said no. A relation is locked where its `Unlink`
-   * or its `Link` said no. Nothing is locked on what was not said: a row's
-   * `Update` whose rule reads another row, or a `may` not answered at all (a
-   * Source without the filter). The write is checked anyway, and its refusal
-   * is the server's to give.
-   *
-   * ```ts
-   * Crud.editor('todo', { form, mutation: EditTodo, locks: May.locks(Todo) })
-   * ```
-   */
-  locks: (entity: AnyEntity) => ({
-    select: { may: true } as const,
-    locked: (row: Readonly<Record<string, unknown>>, member: string): boolean => {
-      const may = row.may
-      if (!isMay(may)) return false
-      if (refuses(may.row, 'Update')) return true
-      return Object.hasOwn(entity.relations, member)
-        ? refusesLink(may, member, 'Unlink') || refusesLink(may, member, 'Link')
-        : refuses(may.members, member)
-    },
-  }),
-}
+/**
+ * `foldkit-crud`'s `locks` for `entity`: an editor loads `may` beside the
+ * form's members and locks each the answer refuses: the row's `Update`, or
+ * the member's own rule, said no. A relation is locked where its `Unlink`
+ * or its `Link` said no. Nothing is locked on what was not said: a row's
+ * `Update` whose rule reads another row, or a `may` not answered at all (a
+ * Source without the filter). The write is checked anyway, and its refusal
+ * is the server's to give.
+ *
+ * ```ts
+ * Crud.editor('todo', { form, mutation: EditTodo, locks: May.locks(Todo) })
+ * ```
+ */
+export const locks = (entity: AnyEntity) => ({
+  select: { may: true } as const,
+  locked: (row: Readonly<Record<string, unknown>>, member: string): boolean => {
+    const may = row.may
+    if (!isMay(may)) return false
+    if (refuses(may.row, 'Update')) return true
+    return Object.hasOwn(entity.relations, member)
+      ? refusesLink(may, member, 'Unlink') || refusesLink(may, member, 'Link')
+      : refuses(may.members, member)
+  },
+})

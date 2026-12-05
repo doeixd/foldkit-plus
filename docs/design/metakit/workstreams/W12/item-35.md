@@ -1,0 +1,14 @@
+# W12 item 35: `For`: iteration over a shape known when the term is built
+
+An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 35". The workstream's needs and its closing done-when are in its index.
+
+**Status (2026-12-04).** In progress. `For.every`, `any`, `count`, `sum`, `first`, `fields` and `range` are built (`48c0cacf4`, `5e9cdea62`, `6e821dc9e`). Not met: no `For.fold` or `For.tuple`, the printer does not show the iteration, `semantics.md` has no sentence for it. Audited by reading at HEAD, nothing run.
+
+(row 131). A section of item 25's design note, with an admission under §4.3 for each function as a helper.
+- **(a) Probe.** The type tests of the body's argument: a union of pairs narrowed by a literal `index` or `name` in a destructured parameter, over a tuple of mixed types, a struct, a constant table and a range. The node count of tic-tac-toe's win rule expanded, against K7's bound.
+- **(b) The sources and the combinations:** `every`, `any`, `count`, `sum`, `first`, `tuple`, `fold`; `fields`, `range` and, as the note decides, `zip`.
+- **(c) The origin table**, read by `Expr.show`, the description and a refusal's text, and carried by `rewriteReads`.
+
+*Needs:* item 25(b) and (c) (`Rec.get`, `Arr.at` at a literal index typed per position, `Arr.make`); `Arr.at` and `Arr.with` over lists and tuples have landed (`9808972e8`, `1078757d2`), so (a) and the tuple and table sources may start on them. *Tier:* judgement for the types and the origin table; ordinary for each function. *Done when:* tic-tac-toe's win rule is the two nested `For` calls of row 131 over the constant lines, with no loop, `map` or `reduce` of TypeScript's building a term anywhere in the example, and item 25's done-when for the example holds with it; the draw is a fold, and a test holds that `For.every` and `Arr.every` over the board answer alike; `Expr.show` and `Play`'s description print the rule as an iteration over `lines` and a tool can ask for the expansion; the rule's hash equals the hash of the same conjunction written by hand, and it encodes into a bundle of the profile `metakit/safe-int-k3@1`; `Prove.machine` proves or refutes the three state rules with no fold left to unroll in the win rule, and `Sql.toCheck` writes it with no subquery; a `For` over a computed range, a `Schema.Array` and a rest is a type error on its own line and a throw naming the fold; a `For` past K7's bound throws naming the source; `For.fold` refuses an operation without the two claims; the agreement with the folds under `cannotRefuse` is a sentence of `semantics.md` with a generated test; a page that imports no `For` function ships none of it; a mutation spec. W8 step 7 teaches it.
+
+*Reviewed* ([kinds](../../reviews.md)): bout, mutations and Jev; a reader review of each reader's answer for a `For` term, one per run.

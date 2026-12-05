@@ -10,7 +10,7 @@ export default [
     name: "a ref's members sit beside its fields as string keys",
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: 'const node: Record<PropertyKey, unknown> = { [RefTypeId]: focus }',
         replace: 'const node: Record<PropertyKey, unknown> = { ...focus, [RefTypeId]: focus }',
       },
@@ -21,8 +21,8 @@ export default [
     name: 'Projection.struct tells a ref by a member name',
     edits: [
       {
-        file: '../src/index.ts',
-        find: 'if (ModelRef.is(entry)) {',
+        file: '../src/core.ts',
+        find: 'if (modelRefIs(entry)) {',
         replace: "if (!('dependencies' in entry)) {",
       },
     ],
@@ -32,7 +32,7 @@ export default [
     name: 'every value is a ref',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: "typeof value === 'object' && value !== null && RefTypeId in value",
         replace: "typeof value === 'object' && value !== null",
       },
@@ -43,7 +43,7 @@ export default [
     name: 'a field named like a member is skipped',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '      // Defined, not assigned: assigning `__proto__` would set the prototype.\n',
         replace: '      if (key in focus) continue\n',
       },

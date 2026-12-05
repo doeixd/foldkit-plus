@@ -81,7 +81,7 @@ export default [
   },
   {
     name: 'collect keeps nothing',
-    edits: [{ file, find: '          reported.push(diagnostic)', replace: '' }],
+    edits: [{ file, find: '        reported.push(diagnostic)', replace: '' }],
     tests,
   },
   {

@@ -7,8 +7,9 @@
  */
 import { Option, Schema } from 'effect'
 import type { AnyQuery } from 'foldkit-entity'
-import { Abstract, Bool, type Expr, Node, Transition, Verdict } from 'metakit'
-import { wrap } from 'metakit/build'
+import { Bool, type Expr, Node, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { wrap } from '@doeixd/metakit/build'
 
 const readInputPath = (
   input: Readonly<Record<string, unknown>>,
@@ -64,6 +65,8 @@ export interface CoverageOptions {
   readonly heldInput?: Readonly<Record<string, unknown>> | undefined
   readonly askedInput?: Readonly<Record<string, unknown>> | undefined
   readonly foreign?: Expr.ReaderOptions['foreign'] | undefined
+  /** What lets the checker bound a custom operation from its `monotone` claim (`Expr.RewritePolicy`). */
+  readonly rewritePolicy?: Expr.ReaderOptions['rewritePolicy'] | undefined
 }
 
 /**
@@ -104,5 +107,6 @@ export const covers = (
   return Abstract.checkGoal(stateSchema, noop, {
     goal: heldExpr,
     ...(options?.foreign === undefined ? {} : { foreign: options.foreign }),
+    ...(options?.rewritePolicy === undefined ? {} : { rewritePolicy: options.rewritePolicy }),
   })
 }

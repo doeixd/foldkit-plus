@@ -3,7 +3,10 @@
  * operations: `eq.equals` and `eq.among` (SQL's `=` and `in`, null-giving),
  * `null.isNull`, and Kleene's `bool.and`, `bool.or`, `bool.not`.
  */
-import { Bool, Eq, Node, Null } from 'metakit'
+import { Node } from '@doeixd/metakit'
+import * as Bool from '@doeixd/metakit/bool'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Opt from '@doeixd/metakit/opt'
 import { kindOf } from './kind.js'
 import {
   exprOf,
@@ -79,13 +82,13 @@ export const eq = Object.assign(eqCall, {
  * opposite is `isNotNull`, which has no unknown for a `not` to keep.
  */
 export const isNull = <L extends Operand<any>>(operand: L): Predicate & Reads<ReadsOf<L>> =>
-  exprOf(call(Null.isNullOp, [toNode(operand)]))
+  exprOf(call(Opt.isNullOp, [toNode(operand)]))
 
 /** Whether a value is present. */
 export const isNotNull = <L extends Operand<any>>(operand: L): Predicate & Reads<ReadsOf<L>> => {
   const node = toNode(operand)
   return exprOf(
-    made(call(Bool.notOp, [call(Null.isNullOp, [node])]), { _tag: 'NotNull', operand: node }),
+    made(call(Bool.notOp, [call(Opt.isNullOp, [node])]), { _tag: 'NotNull', operand: node }),
   )
 }
 

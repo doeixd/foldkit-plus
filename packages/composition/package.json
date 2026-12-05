@@ -79,7 +79,8 @@
     "foldkit-metadata": "workspace:*"
   },
   "devDependencies": {
-    "effect": "4.1.4",
+    "@types/react": "^19.3.3",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-bundle": "workspace:*",
     "foldkit-entity": "workspace:*",
@@ -90,11 +91,10 @@
     "foldkit-richtext-dom": "workspace:*",
     "foldkit-ssr": "workspace:*",
     "foldkit-surface": "workspace:*",
-    "@types/react": "^19.3.0",
     "jsdom": "30.1.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   },
   "peerDependenciesMeta": {

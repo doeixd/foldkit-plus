@@ -1,13 +1,13 @@
 /**
- * One check per declared property, generated from `opProperties` and run
+ * One check per declared property, generated from an operator's `properties` and run
  * against the evaluator over the values that trip readers up: null, a
  * refusal, NaN and the infinities, zero, the ends of the safe range, a
  * fraction, the empty text, an astral character, a lone surrogate and a NUL.
  * A property whose check fails must not be declared.
  */
-import { Equal } from 'effect'
+import { sameAnswer } from './ops/sameAnswer.js'
 import * as Node from './node.js'
-import { isSafeNumber } from './ops/kind.js'
+import { isPortableValue, isSafeNumber } from './ops/kind.js'
 import { wellFormed } from './ops/str.js'
 import { EARLIEST_DAY, LATEST_DAY } from './ops/time.js'
 import type { Domain, OpProperties, Side } from './properties.js'
@@ -70,12 +70,6 @@ const within = (
 
 const holdsNul = (value: unknown): boolean => typeof value === 'string' && value.includes('\u0000')
 
-/** Two answers that are one: equal values, or refusals for one reason. */
-export const sameAnswer = (left: unknown, right: unknown): boolean =>
-  Node.isRefusal(left) || Node.isRefusal(right)
-    ? Node.isRefusal(left) && Node.isRefusal(right) && left.reason === right.reason
-    : Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)
-
 const label = (value: unknown): string => {
   if (Node.isRefusal(value)) return 'a refusal'
   if (typeof value === 'number') return Object.is(value, -0) ? '-0' : String(value)
@@ -107,7 +101,7 @@ const placed = (side: Side, x: unknown, value: unknown): ReadonlyArray<ReadonlyA
 
 /**
  * Check each property `properties` declares of `op` against `op`'s evaluator.
- * `opProperties[op.id]` is the table's declaration; a test passes another to
+ * `op.properties` is the descriptor's declaration; a test passes another to
  * show that a false one is caught.
  */
 export const checkProperties = (
@@ -168,7 +162,8 @@ export const checkProperties = (
     }
   }
   if (reflexive !== undefined) {
-    for (const x of awkward.filter(value => !Node.isRefusal(value) && !holdsNul(value))) {
+    // The reflexive law applies to a read no equality refuses (`isPortableRead`): no NUL text, no NaN.
+    for (const x of awkward.filter(isPortableValue)) {
       expect('reflexive', [x, x], sameAnswer(run([x, x]), reflexive.value), 'of one read')
     }
   }

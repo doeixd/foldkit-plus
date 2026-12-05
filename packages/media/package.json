@@ -90,15 +90,15 @@
     "unpic": "^4.0.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261112.1",
-    "@effect/platform-node": "4.1.4",
-    "effect": "4.1.4",
+    "@cloudflare/workers-types": "5.20261203.1",
+    "@effect/platform-node": "4.2.0",
+    "effect": "4.2.0",
     "miniflare": "4.20260730.0",
     "sharp": "^0.35.5",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2",
     "unpic": "^4.2.2",
-    "vite": "8.3.5"
+    "vite": "8.4.1"
   },
   "peerDependenciesMeta": {
     "sharp": {

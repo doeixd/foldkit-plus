@@ -423,17 +423,17 @@ required as the case holds it, and sent only in its case.
 ## Limits and guards from a metakit declaration (`foldkit-form/metakit`)
 
 When the input Schema's rules and the action's guard are written with
-`metakit` ([metakit.md](metakit.md)), read them instead of restating them in the view:
+`@doeixd/metakit` ([metakit.md](metakit.md)), read them instead of restating them in the view:
 
 ```ts standalone
 import { Schema } from 'effect'
 import { Form } from 'foldkit-form'
 import { Declared } from 'foldkit-form/metakit'
-import { Eq, Expr, Transition, Verdict } from 'metakit'
-import { Money } from 'metakit/domain'
+import { Eq, Expr, Transition, Verdict } from '@doeixd/metakit'
+import { Money } from '@doeixd/metakit/domain'
 
 const Usd = Money.make('USD')
-const Input = Schema.Struct({ amount: Usd.pipe(Expr.refine($ => Money.gt($, Money.minor('USD', 0)))) })
+const Input = Schema.Struct({ amount: Usd.pipe(Expr.refine($ => Money.gt($, Money.minor(Usd, 0)))) })
 const Withdraw = Transition.make({
   state: Schema.Struct({ balance: Usd, frozen: Schema.Boolean }),
   input: Input,
@@ -444,7 +444,7 @@ const WithdrawForm = Form.make('Withdraw', Form.input(Input), { inputs: Declared
 const { constraints, can } = Declared.of(WithdrawForm)
 
 constraints.amount.attributes // min Some('0.01'), step Some('0.01'), type Some('number'): Options
-const refused = Verdict.isFalse(can(WithdrawForm.initial, Withdraw, { balance: Money.minor('USD', 5000), frozen: false }))
+const refused = Verdict.isFalse(can(WithdrawForm.initial, Withdraw, { balance: Money.minor(Usd, 5000), frozen: false }))
 ```
 
 - `constraints[key]` is `Inspect.fieldSpecs`' reading (bounds, `literals`,
@@ -473,7 +473,8 @@ const refused = Verdict.isFalse(can(WithdrawForm.initial, Withdraw, { balance: M
   valid yet, no state given, an opaque term) is neither allowed nor refused:
   set `aria-disabled` only on `False`, and run the `Transition` in `update`
   on submit. Known values the guard cannot be evaluated over (an integer
-  result past ±(2^53−1)) are `False`, as `Transition.run` refuses them.
+  result past ±(2^53−1)) are `False`, as `Transition.run` refuses them, and
+  the `False`'s `witness` holds the refusal (`Option.some(refusal)`).
 - The transition's input must be the form's value type exactly; a key the form
   lacks is a type error.
 - `failures(model)`: the input struct's own `Expr.refine` rules (not a single

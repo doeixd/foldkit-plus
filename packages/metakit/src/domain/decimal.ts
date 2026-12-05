@@ -1,16 +1,16 @@
 /**
- * Fixed-scale integer-backed `Decimal` Schema (`metakit/domain`) with
+ * Fixed-scale integer-backed `Decimal` Schema (`@doeixd/metakit/domain`) with
  * compile-time scale safety, exact decimal text parsing and formatting,
  * half-even integer rounding, and symbolic arithmetic lowering to `num.*`,
  * `ord.*` and `eq.*`.
  */
-import { Option, Result, Schema } from 'effect'
-import type { EnvOfInput, ExprInput, ValueOfInput } from '../ops/core.js'
+import { type BigDecimal, Option, Result, Schema } from 'effect'
+import type { EnvOfInput, ExprInput, ValueOfInput } from '../build.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 import * as Fixed from './fixed.js'
 
-export const DecimalScaleBrand: unique symbol = Symbol.for('metakit/DecimalScale')
+export const DecimalScaleBrand: unique symbol = /*#__PURE__*/ Symbol('metakit/DecimalScale')
 
 /** Integer count of fixed-scale decimal units (`10^-S`). */
 export type DecimalValue<S extends number = 2> = number & {
@@ -34,7 +34,21 @@ export const make = <const S extends number = 2>(options?: {
   Fixed.assertScale(scale, 'Decimal.make')
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'decimal', scale },
-  } as Schema.Annotations.Annotations) as unknown as Schema.Codec<DecimalValue<S>, number>
+  } as Schema.Annotations.Annotations) as Schema.Codec<DecimalValue<S>, number>
+}
+
+/**
+ * Construct a `BigDecimal` codec backed by exact safe-integer units at `scale`
+ * (default `2`), refusing any value with more fractional digits than `scale`
+ * or outside the safe integer range without rounding.
+ */
+export const fromBigDecimal = (options?: {
+  readonly scale?: number
+}): Schema.Codec<BigDecimal.BigDecimal, number> => {
+  const scale = options?.scale ?? 2
+  Fixed.assertScale(scale, 'Decimal.fromBigDecimal')
+  const normalizedScale = scale === 0 ? 0 : scale
+  return Fixed.fromBigDecimalCodec(normalizedScale, { kind: 'decimal', scale: normalizedScale })
 }
 
 /** Construct a typed `DecimalValue<S>` from a safe integer unit count (default `scale: 2`). */

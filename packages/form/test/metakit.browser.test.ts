@@ -9,8 +9,8 @@
 import { Option, Schema } from 'effect'
 import type { HtmlBuilder } from 'foldkit/html'
 import * as Runtime from 'foldkit/runtime'
-import { Eq, Expr, Transition, Verdict } from 'metakit'
-import { Money } from 'metakit/domain'
+import { Eq, Expr, Transition, Verdict } from '@doeixd/metakit'
+import { Money } from '@doeixd/metakit/domain'
 import { afterEach, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { Form } from '../src/index.js'
@@ -21,7 +21,7 @@ const Account = Schema.Struct({ balance: Usd, frozen: Schema.Boolean })
 const WithdrawInput = Schema.Struct({
   amount: Usd.pipe(
     Expr.refine($ =>
-      Expr.all(Money.gt($, Money.minor('USD', 0)), Money.lte($, Money.minor('USD', 1_000_000))),
+      Expr.all(Money.gt($, Money.minor(Usd, 0)), Money.lte($, Money.minor(Usd, 1_000_000))),
     ),
   ),
 })
@@ -38,7 +38,7 @@ const WithdrawForm = Form.make('Withdraw', Form.input(WithdrawInput), {
   inputs: Declared.inputs(WithdrawInput),
 })
 const { constraints, can } = Declared.of(WithdrawForm)
-const account = { balance: Money.minor('USD', 10_000), frozen: false }
+const account = { balance: Money.minor(Usd, 10_000), frozen: false }
 
 type Model = typeof WithdrawForm.initial
 type Message = typeof WithdrawForm.Message.Type

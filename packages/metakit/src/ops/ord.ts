@@ -25,7 +25,7 @@ const nan =
   (value: unknown): Node.Refusal | undefined =>
     Number.isNaN(value) ? Node.unordered(id) : undefined
 
-const order = <Id extends 'ord.lt' | 'ord.lte' | 'ord.gt' | 'ord.gte'>(
+const orderOp = <Id extends 'ord.lt' | 'ord.lte' | 'ord.gt' | 'ord.gte'>(
   id: Id,
   decide: (a: number, b: number) => boolean,
 ): Node.Op<Id> => ({
@@ -34,13 +34,15 @@ const order = <Id extends 'ord.lt' | 'ord.lte' | 'ord.gt' | 'ord.gte'>(
   nulls: 'strict',
   refuses: nan(id),
   evaluate: comparison(id, decide),
+  properties: {},
+  total: { over: 'number' },
 })
 
 // Pure: a page that names no order keeps none.
-export const ltOp = /* @__PURE__ */ order('ord.lt', (a, b) => a < b)
-export const lteOp = /* @__PURE__ */ order('ord.lte', (a, b) => a <= b)
-export const gtOp = /* @__PURE__ */ order('ord.gt', (a, b) => a > b)
-export const gteOp = /* @__PURE__ */ order('ord.gte', (a, b) => a >= b)
+export const ltOp = /* @__PURE__ */ orderOp('ord.lt', (a, b) => a < b)
+export const lteOp = /* @__PURE__ */ orderOp('ord.lte', (a, b) => a <= b)
+export const gtOp = /* @__PURE__ */ orderOp('ord.gt', (a, b) => a > b)
+export const gteOp = /* @__PURE__ */ orderOp('ord.gte', (a, b) => a >= b)
 
 export const lt = <L extends NullableNumber, R extends NullableNumber>(
   left: L,
@@ -77,3 +79,5 @@ export const between = <
   EnvOfInput<X> & EnvOfInput<Lo> & EnvOfInput<Hi>,
   boolean | NullOf<X> | NullOf<Lo> | NullOf<Hi>
 > => call(Bool.andOp, [gte(value, lo), lte(value, hi)])
+
+export { order } from './traits.js'

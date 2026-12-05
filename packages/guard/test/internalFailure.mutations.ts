@@ -3,8 +3,8 @@
  * rule broken in turn: this side's words told, and a rule's own explanation
  * withheld. `pnpm mutate packages/guard/test/internalFailure.mutations.ts`.
  */
-const drizzle = '../src/drizzle.ts'
-const server = '../src/server.ts'
+const drizzle = '../src/drizzleMembers.ts'
+const server = '../src/serverMembers.ts'
 const canary = 'packages/guard/test/internalFailure.test.ts'
 
 export default [
@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: "                  message: `${name}'s Read rule could not be compiled to SQL`,\n                  cause,\n",
-        replace: '                  message: String(cause),\n                  told: true,\n',
+        find: "                message: `${name}'s Read rule could not be compiled to SQL`,\n                cause,\n",
+        replace: '                message: String(cause),\n                told: true,\n',
       },
     ],
     tests: [canary],
@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: "                  message: `${name}'s Read rule could not be compiled to SQL`,\n                  cause,\n",
-        replace: "                  message: `${name}'s Read rule could not be compiled to SQL`,\n",
+        find: "                message: `${name}'s Read rule could not be compiled to SQL`,\n                cause,\n",
+        replace: "                message: `${name}'s Read rule could not be compiled to SQL`,\n",
       },
     ],
     tests: [canary],
@@ -46,9 +46,9 @@ export default [
     edits: [
       {
         file: server,
-        find: '                    message: `${entity.name} ${id} changed while it was written`,\n',
+        find: '                  message: `${entity.name} ${id} changed while it was written`,\n',
         replace:
-          '                    message: `${entity.name} ${id} changed while it was written`,\n                    told: true,\n',
+          '                  message: `${entity.name} ${id} changed while it was written`,\n                  told: true,\n',
       },
     ],
     tests: ['packages/guard/test/pinned.test.ts'],

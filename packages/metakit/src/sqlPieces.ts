@@ -1,0 +1,259 @@
+/** The pieces of lowered SQL and the context a lowering runs in. */
+import { Data, Option, Result } from 'effect'
+import { isFraction, isIntegerTerm } from './ops/integerTerm.js'
+import * as Node from './node.js'
+
+export type SqlDialect = 'postgres' | 'sqlite'
+
+export class SqlUnsupportedError extends Data.TaggedError('SqlUnsupportedError')<{
+  readonly reason: string
+}> {}
+
+/** One piece of lowered SQL. */
+export type SqlPiece = Data.TaggedEnum<{
+  Text: { readonly text: string }
+  /**
+   * A value the reader binds as a parameter or inlines; never null. `cast` is set
+   * where Postgres cannot type the parameter from what it meets (`ParameterCast`).
+   */
+  Value: { readonly value: unknown; readonly cast?: ParameterCast }
+  /** A column, by its path under the row. */
+  Column: { readonly segments: ReadonlyArray<string> }
+  /** A call of a foreign operation over its lowered arguments, which the renderer's own table writes. */
+  Foreign: { readonly op: Node.ForeignOp; readonly args: ReadonlyArray<ReadonlyArray<SqlPiece>> }
+  /** A column of the related row a `Rows` body reads, by its path under the row. */
+  Each: { readonly segments: ReadonlyArray<string> }
+  /**
+   * A question asked of the rows pointing through `relation` at the row (at
+   * `of` under it: none is the row itself), which the renderer writes as a
+   * correlated subquery from its own table of relations.
+   */
+  Rows: {
+    readonly fold: RelatedFold
+    readonly relation: string
+    readonly of: ReadonlyArray<string>
+    readonly where: Option.Option<ReadonlyArray<SqlPiece>>
+    readonly value: Option.Option<ReadonlyArray<SqlPiece>>
+    readonly op?: Node.ForeignOp | undefined
+  }
+}>
+
+/** The folds SQL asks of related rows: the others answer in an order, or with a list. */
+export type RelatedFold = Extract<
+  Node.RowsFold,
+  'any' | 'every' | 'count' | 'sum' | 'min' | 'max' | 'reduce'
+>
+
+const relatedFolds: ReadonlySet<string> = new Set<RelatedFold>([
+  'any',
+  'every',
+  'count',
+  'sum',
+  'min',
+  'max',
+  'reduce',
+])
+
+export const isRelatedFold = (fold: Node.RowsFold): fold is RelatedFold => relatedFolds.has(fold)
+
+/**
+ * How a parameter's cast types an integer on Postgres:
+ * - `'operand'`: an operand of SQL's own operators, cast `bigint`, so
+ *   arithmetic over literals keeps 64 bits and a literal past 32 bits meets an
+ *   `INTEGER` column; on SQLite cast `INTEGER`, as its drivers bind a number
+ *   as `REAL`.
+ * - `'argument'`: a literal argument of a custom operation's lowering, cast
+ *   `integer` while it fits 32 bits, which every function taking an integer
+ *   resolves (`left(text, integer)` has no `bigint` form) and which Postgres
+ *   widens where a `bigint` is taken; on SQLite cast `INTEGER`, as an operand is.
+ */
+export type ParameterCast = 'operand' | 'argument'
+
+export const SqlPiece = Data.taggedEnum<SqlPiece>()
+
+/** Lowered SQL: its pieces in the order they are written. */
+export type Sql = ReadonlyArray<SqlPiece>
+
+export type Lowered = Result.Result<Sql, SqlUnsupportedError>
+
+export const unsupported = (reason: string): Result.Result<never, SqlUnsupportedError> =>
+  Result.fail(new SqlUnsupportedError({ reason }))
+
+/** Lowered SQL from a template whose holes are lowered SQL or plain text. */
+export const q = (strings: TemplateStringsArray, ...holes: ReadonlyArray<Sql | string>): Sql => {
+  const out: Array<SqlPiece> = []
+  strings.forEach((text, index) => {
+    if (text !== '') out.push(SqlPiece.Text({ text }))
+    const hole = holes[index]
+    if (typeof hole === 'string') out.push(SqlPiece.Text({ text: hole }))
+    else if (hole !== undefined) out.push(...hole)
+  })
+  return out
+}
+
+const hasColumn = (sql: Sql): boolean =>
+  sql.some(piece =>
+    SqlPiece.$match(piece, {
+      Text: () => false,
+      Value: () => false,
+      Column: () => true,
+      Each: () => true,
+      Rows: () => true,
+      Foreign: ({ args }) => args.some(hasColumn),
+    }),
+  )
+
+const castValues = (sql: Sql): Sql =>
+  sql.map(piece =>
+    SqlPiece.$match(piece, {
+      Text: each => each,
+      Column: each => each,
+      Each: each => each,
+      Rows: each => each,
+      Value: ({ value, cast }) => SqlPiece.Value({ value, cast: cast ?? 'operand' }),
+      Foreign: ({ op, args }) => SqlPiece.Foreign({ op, args: args.map(castValues) }),
+    }),
+  )
+
+/**
+ * A custom call's literal argument, its scalar value marked for a cast: the
+ * lowering may only test it (`$1 IS NULL`), which leaves Postgres no type for
+ * it even beside a column. It stays one `Value` piece, so a renderer that
+ * types an argument by the operation's declared input still finds it.
+ */
+export const markArgument = (sql: Sql): Sql =>
+  sql.map(piece =>
+    SqlPiece.$is('Value')(piece)
+      ? Array.isArray(piece.value)
+        ? SqlPiece.Value({ value: piece.value })
+        : SqlPiece.Value({ value: piece.value, cast: 'argument' })
+      : piece,
+  )
+
+/**
+ * A call's lowered SQL, its values marked for a cast when no column or related
+ * row is among its operands: Postgres types a parameter by the column it meets
+ * and cannot type one that meets none (`$1 IS NULL`).
+ */
+export const markUntyped = (sql: Sql): Sql => (hasColumn(sql) ? sql : castValues(sql))
+
+export const joined = (parts: ReadonlyArray<Sql>, separator: string): Sql =>
+  parts.flatMap((part, index) => (index === 0 ? part : [...q`${separator}`, ...part]))
+
+/** Why a column cannot hold `value` as evaluation reads it, or none where it can. */
+const unheld = (value: unknown): Option.Option<string> => {
+  if (Node.isRefusal(value)) {
+    // A refusal folded from a known input or environment: SQL has no value to bind for it.
+    return Option.some(`a refused value (${value.reason}, ${value.message}) is not written as SQL`)
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return Option.some(`non-finite number literal: ${value}`)
+    if (Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+      return Option.some(`number literal past ±(2^53−1): ${value}`)
+    }
+    return Option.none()
+  }
+  if (typeof value === 'string') {
+    return value.includes('\u0000')
+      ? Option.some('text literal holds a NUL character')
+      : Option.none()
+  }
+  if (typeof value === 'boolean') return Option.none()
+  return Option.some(`a literal of type ${typeof value} is not a value a column holds`)
+}
+
+/** Text is left to take the type of what it meets (a column of an enum type, say); other values are cast. */
+const castByValue = (value: unknown): boolean =>
+  typeof value === 'number' ||
+  typeof value === 'boolean' ||
+  (Array.isArray(value) && value.every(each => each === null || typeof each !== 'string'))
+
+/**
+ * A constant: a scalar, or a list of scalars and nulls. Postgres refuses a
+ * NUL in text, and neither dialect stores NaN or an infinity as JavaScript
+ * compares them, nor a number past ±(2^53−1) as a double holds it, so those
+ * are refused here, for a bound parameter as for an inlined literal, and so is
+ * a refusal and any other value no column holds.
+ *
+ * A number, a boolean, or a list of them is cast (`'operand'`), as evaluation
+ * reads it: Postgres types a bare parameter by what it meets (`integer` beside
+ * an `INTEGER` column, which a wider literal overflows, and `text` alone in a
+ * `SELECT` list), and SQLite's drivers bind every number as `REAL`.
+ */
+export const literal = (value: unknown): Lowered => {
+  if (value === null || value === undefined) return Result.succeed(q`NULL`)
+  const why = Array.isArray(value)
+    ? Option.firstSomeOf(value.map(item => (item === null ? Option.none() : unheld(item))))
+    : unheld(value)
+  if (Option.isSome(why)) return unsupported(why.value)
+  const plain = Array.isArray(value) ? value.map(item => (Object.is(item, -0) ? 0 : item)) : value
+  const constant = Object.is(plain, -0) ? 0 : plain
+  return Result.succeed([
+    castByValue(constant)
+      ? SqlPiece.Value({ value: constant, cast: 'operand' })
+      : SqlPiece.Value({ value: constant }),
+  ])
+}
+
+/**
+ * Refuse a fraction beside an integer term. Postgres types a parameter by the
+ * column it meets, so `"n" + $1` with 0.5 is an error there and a number in
+ * SQLite; a conversion would have to name a rounding, and none is declared.
+ */
+export const fractionBesideInteger = (): Result.Result<never, SqlUnsupportedError> =>
+  unsupported(
+    'a fraction beside an integer column: declare the column a non-integer number, or scale the constant to an integer',
+  )
+
+export const noFractionBesideInteger = (
+  left: Node.Node,
+  right: Node.Node,
+): Result.Result<void, SqlUnsupportedError> => {
+  const mixed = (term: Node.Node, other: Node.Node) =>
+    isIntegerTerm(term) && Node.$is('Lit')(other) && isFraction(other.value)
+  return mixed(left, right) || mixed(right, left)
+    ? fractionBesideInteger()
+    : Result.succeed(undefined)
+}
+
+/**
+ * How an enclosing SQL position observes a node's result:
+ * - `'truth'`: only TRUE matters (FALSE and NULL both fail to hold).
+ * - `'falsity'`: only FALSE matters (TRUE and NULL both fail to hold under NOT).
+ * - `'value'`: NULL is distinguished from concrete values.
+ */
+export type SqlObserve = 'truth' | 'falsity' | 'value'
+
+export const flipObserve = (observe: SqlObserve): SqlObserve =>
+  observe === 'truth' ? 'falsity' : observe === 'falsity' ? 'truth' : 'value'
+
+export interface SqlContext {
+  readonly dialect: SqlDialect
+  readonly observe: SqlObserve
+  readonly lower: (node: Node.Node, observe?: SqlObserve) => Lowered
+}
+
+export type SqlLowerer = (args: ReadonlyArray<Node.Node>, ctx: SqlContext) => Lowered
+
+export interface LoweringContext extends SqlContext {
+  /** The enclosing CASE already tests this term's refusal. */
+  readonly covered?: boolean
+  /** The SQL is a `CHECK`, which holds no subquery. */
+  readonly check?: boolean
+  readonly lowerCovered?: SqlContext['lower']
+  /** Lower a body of the fold that binds `binder`, its reads of that element as columns of the related row. */
+  readonly lowerEach?: (
+    binder: Node.Binder,
+    node: Node.Node,
+    observe: SqlObserve,
+    covered?: boolean,
+  ) => Lowered
+  readonly rowPrefix?: ReadonlyArray<string>
+  /**
+   * Whether the caller's rewrite policy lets the lowering answer from a custom
+   * operation's `total` claim (`RewritePolicy.applies`); absent, no claim is read.
+   */
+  readonly total?: (op: Node.ForeignOp) => boolean
+}
+
+export type InternalLowerer = (args: ReadonlyArray<Node.Node>, ctx: LoweringContext) => Lowered

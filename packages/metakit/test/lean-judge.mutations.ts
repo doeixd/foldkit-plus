@@ -23,8 +23,8 @@ const mutation = (name: string, find: string, replace: string) => ({
 export default [
   mutation(
     'two reads of one path are taken as two terms',
-    'left.path.segments.length === right.path.segments.length &&',
-    'false &&',
+    'Node.key(left.path) === Node.key(right.path)',
+    'false',
   ),
   mutation(
     'two calls of one operation on one argument are taken as two terms',
@@ -75,8 +75,10 @@ export default [
   ),
   mutation(
     'an opaque term left over is not marked',
-    'return new Leftover(Option.none(), false, undefined, undefined, opaque.reads, true, undefined)',
-    'return new Leftover(Option.none(), false, undefined, undefined, opaque.reads, false, undefined)',
+    `Option.map(opaque.reads, list => list.map(segments => ({ segments }))),
+        true,`,
+    `Option.map(opaque.reads, list => list.map(segments => ({ segments }))),
+        false,`,
   ),
   mutation(
     'a strict call beside a known null is not folded',
@@ -90,7 +92,7 @@ export default [
   ),
   mutation(
     'a body left over reads its element unexpanded',
-    'readsOfRows(kept.over, from, read, Node.rowsEach(kept)),',
+    'readsOfRows(kept, from, read),',
     'read,',
   ),
   mutation(
@@ -100,7 +102,7 @@ export default [
   ),
   mutation(
     'a path read twice is named twice',
-    '...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values(),',
-    '...paths,',
+    'return [...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values()]',
+    'return paths',
   ),
 ]

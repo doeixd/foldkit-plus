@@ -1,4 +1,5 @@
 import { Data, Schema } from 'effect'
+import * as ClosureMembers from './closureMembers.js'
 import type { DependencyTree, Projection } from './index.js'
 import { hasTagIn, messageTags } from './messageTags.js'
 
@@ -81,7 +82,7 @@ const equivalence = <Value>(codec: Schema.Schema<Value>): ((a: Value, b: Value) 
  *
  * It runs `update` again and so does what `update` does: no Command it returns is run.
  */
-const reads = <Root, Value, Message>(
+export const reads = <Root, Value, Message>(
   app: {
     readonly initial: Root
     readonly update: (model: Root, message: Message) => { readonly model: Root }
@@ -185,7 +186,7 @@ const moved = <Root>(
  * must not change from `before` to `after`. A Surface not declared closed is never tested.
  * A Surface with params is refused here: it has no one projection to test.
  */
-const violations = <Root, Message>(
+export const violations = <Root, Message>(
   app: {
     readonly initial: Root
     readonly update: (model: Root, message: Message) => { readonly model: Root }
@@ -218,5 +219,4 @@ export const movedOutside = <Root, Message>(
     )
 }
 
-/** Checks that a projection is closed under `update`: `Closure.reads` names what it still depends on. */
-export const Closure = { reads, violations }
+export { ClosureMembers as Closure }

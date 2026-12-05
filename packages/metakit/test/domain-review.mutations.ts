@@ -7,8 +7,10 @@ const calendarDay = '../src/domain/calendarDay.ts'
 const fixed = '../src/domain/fixed.ts'
 const decimal = '../src/domain/decimal.ts'
 const money = '../src/domain/money.ts'
+const id = '../src/domain/id.ts'
 const mulScaled = '../src/ops/mulScaled.ts'
-const aggregates = '../src/aggregates.ts'
+const aggregates = '../src/aggregatesMake.ts'
+const aggregatesRun = '../src/aggregatesRun.ts'
 const aggregatesSql = '../src/aggregatesSql.ts'
 
 const domainTests = ['packages/metakit/test/domain-review.test.ts']
@@ -93,16 +95,16 @@ export default [
   mutation(
     'Money.format divides in floating point',
     money,
-    "`${Fixed.formatUnits(amount, options.scale, 'Money.format')} ${code}`",
-    '`${(amount / 10 ** options.scale).toFixed(options.scale)} ${code}`',
+    "`${Fixed.formatUnits(amount, scale, 'Money.format')} ${code}`",
+    '`${(amount / 10 ** scale).toFixed(scale)} ${code}`',
     domainTests,
   ),
   // 5. One operation set
   mutation(
     'isNot is equality',
     fixed,
-    'call(Eq.isNotOp, [left, right])',
-    'call(Eq.isOp, [left, right])',
+    'isNot: (left: AnyNum, right: AnyNum) => Eq.isNot(left, right),',
+    'isNot: (left: AnyNum, right: AnyNum) => Eq.is(left, right),',
     domainTests,
   ),
   mutation('min is max', fixed, 'Num.min(left, right)', 'Num.max(left, right)', domainTests),
@@ -146,7 +148,7 @@ export default [
   mutation(
     'sum accepts any contribution',
     aggregates,
-    "if (domains.includes('integers') && !isIntegerValued(contribution.node)) {",
+    'if (Option.isSome(part)) {',
     'if (false) {',
     aggregateTests,
   ),
@@ -167,50 +169,52 @@ export default [
   mutation(
     'every literal is an integer',
     aggregates,
-    'Lit: ({ value }) => value === null || Number.isSafeInteger(value),',
-    'Lit: () => true,',
+    'value === null || Number.isSafeInteger(value) ? Option.none() : Option.some(node),',
+    'Option.none(),',
     aggregateTests,
   ),
   mutation(
     "an operation's arguments are not read",
     aggregates,
-    '(integerOps.has(op.id) && args.every(isIntegerValued))',
-    'integerOps.has(op.id)',
+    '          ? firstNonInteger(args)\n',
+    '          ? Option.none()\n',
     aggregateTests,
   ),
   mutation(
     'an opaque term is an integer',
     aggregates,
-    'Opaque: () => false,',
-    'Opaque: () => true,',
+    'Opaque: () => Option.some(node),',
+    'Opaque: () => Option.none(),',
+    aggregateTests,
+  ),
+  mutation(
+    'the refusal of a contribution does not name the read it found',
+    aggregates,
+    '    Path: ({ segments }) => Path.format(segments),\n',
+    "    Path: () => 'a read',\n",
     aggregateTests,
   ),
   mutation(
     'a missing contribution is not zero',
-    aggregates,
-    'return isMissing(value) ? zero : value',
-    'return value',
+    aggregatesRun,
+    'return isMissing(value) ? aggregate.identity : (value as A)',
+    'return value as A',
     aggregateTests,
   ),
+  // `evaluate` is the kernel's fold (#706): its null skip is `numbers` in `ops/folds.ts`,
+  // and a NaN is refused there (`aggregates-kernel-conformance.mutations.ts`).
   mutation(
     'min and max do not skip a null',
-    aggregates,
-    'if (isMissing(value)) return current',
-    '',
-    aggregateTests,
-  ),
-  mutation(
-    'a NaN wins only when it comes last',
-    aggregates,
-    'Number.isNaN(value) || better(value, prev)',
-    'better(value, prev)',
+    aggregatesRun,
+    'onNone: () => current,',
+    'onNone: () => Option.none(),',
     aggregateTests,
   ),
   mutation(
     'an unknown predicate holds',
-    aggregates,
-    'Expr.eval(expr, row) === true',
-    'Expr.eval(expr, row) !== false',
+    '../src/ops/rows.ts',
+    '  return test === true\n}',
+    '  return test !== false\n}',
     aggregateTests,
   ),
   mutation(
@@ -231,8 +235,8 @@ export default [
     ...mutation(
       "Postgres's min stays a bigint",
       aggregatesSql,
-      '`MIN(${x})::DOUBLE PRECISION`',
-      '`MIN(${x})`',
+      'postgres ? `${fold}(${x})::DOUBLE PRECISION` : `${fold}(${x})`',
+      '`${fold}(${x})`',
       aggregateTests,
     ),
     survives:
@@ -250,4 +254,40 @@ export default [
     survives:
       'pnpm mutate edits the module in memory, and the test walks the imports of the source on disk; checked by hand by adding the import to the file',
   },
+  // 9. Money and Id read their Schema
+  mutation(
+    'Id.value checks emptiness only, not the prefix or the lengths',
+    id,
+    'Schema.decodeUnknownSync(id)(raw)',
+    '(raw.length === 0 ? Schema.decodeUnknownSync(id)(raw) : (raw as IdValue<Entity>))',
+    domainTests,
+  ),
+  mutation(
+    'Money.parse reads a fixed scale of 2 and not the Schema',
+    money,
+    "Fixed.parseUnits(text, moneyOf(money, 'Money.parse').scale)",
+    "Fixed.parseUnits(text, (moneyOf(money, 'Money.parse'), 2))",
+    domainTests,
+  ),
+  mutation(
+    'Money.format uses a fixed scale of 2 and not the Schema',
+    money,
+    "const { currency: code, scale } = moneyOf(money, 'Money.format')",
+    "const { currency: code } = moneyOf(money, 'Money.format'); const scale = 2",
+    domainTests,
+  ),
+  mutation(
+    'Money.format prints USD whatever the Schema says',
+    money,
+    "const { currency: code, scale } = moneyOf(money, 'Money.format')",
+    "const { scale } = moneyOf(money, 'Money.format'); const code = 'USD'",
+    domainTests,
+  ),
+  mutation(
+    'Money.minor accepts a Schema that carries no money annotation',
+    money,
+    "  moneyOf(money, 'Money.minor')\n",
+    '',
+    domainTests,
+  ),
 ]

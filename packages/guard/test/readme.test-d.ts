@@ -9,6 +9,7 @@ import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { Entity, Expr, type Selected } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import type { CellChange } from 'foldkit-guard/sync'
 import { Surface } from 'foldkit-surface'
 import type { Operation, Sync } from 'foldkit-sync'
@@ -46,7 +47,7 @@ const G = Guards.declare(
 )
 
 // Server: the body of every principal guard, and nothing else.
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
@@ -151,7 +152,7 @@ class Memberships extends Context.Service<
   { readonly admins: ReadonlyArray<string> }
 >()('app/Memberships') {}
 
-const Checked = G.implement({
+const Checked = GuardPolicy.implement(G, {
   isAdmin: principal =>
     Effect.map(Memberships, ({ admins }) =>
       Option.exists(principal, user => admins.includes(user.id)),

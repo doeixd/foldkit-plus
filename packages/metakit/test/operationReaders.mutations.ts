@@ -1,4 +1,4 @@
-const laws = '../src/ops/laws.ts'
+const laws = '../src/ops/lawsForeign.ts'
 const rowOf = '../src/abstract/rowOf.ts'
 const tests = ['packages/metakit/test/operationReaders.test.ts']
 
@@ -33,10 +33,20 @@ export default [
     'if (iv.lo !== iv.hi && (!shape.convex || (shape.isInt && isInts[i] !== true))) {',
     'if (false && iv.lo !== iv.hi && (!shape.convex || (shape.isInt && isInts[i] !== true))) {',
   ),
+  {
+    ...edit(
+      'verified ignores bound implementation identity on rebind',
+      laws,
+      'entry.implementation === boundImpl &&',
+      'true &&',
+    ),
+    survives:
+      'equivalent: evidence from checkOperation records the whole table in its dependencies, op included, so dependenciesMatch already refuses a rebound implementation; evidence cannot be built any other way',
+  },
   edit(
-    'permitsForeignRewrite ignores bound implementation identity on rebind',
-    laws,
-    'entry.implementation === boundImpl &&',
-    'true &&',
+    'the checker bounds a monotone call with no policy (K29)',
+    rowOf,
+    "    RewritePolicy.applies(reader.rewritePolicy, op, 'monotone', foreign) &&\n",
+    '',
   ),
 ]

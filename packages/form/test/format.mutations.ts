@@ -3,7 +3,7 @@
  * in turn: `pnpm mutate packages/form/test/format.mutations.ts`.
  */
 const input = '../src/input.ts'
-const index = '../src/index.ts'
+const index = '../src/form.ts'
 const tests = ['packages/form/test/format.test.ts', 'packages/form/test/choices.test.ts']
 
 export default [
@@ -68,9 +68,9 @@ export default [
     edits: [
       {
         file: input,
-        find: 'choices: (options: ReadonlyArray<string | number>): Control => Choices.of({ options }),',
+        find: 'export const choices = (options: ReadonlyArray<string | number>): Control => Choices.of({ options })',
         replace:
-          'choices: (options: ReadonlyArray<string | number>): Control => Choices.of({ options: [] }),',
+          'export const choices = (options: ReadonlyArray<string | number>): Control => Choices.of({ options: [] })',
       },
     ],
     tests,

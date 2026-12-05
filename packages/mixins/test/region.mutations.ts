@@ -9,7 +9,7 @@ export default [
     name: 'a region compares only the first path it reads',
     edits: [
       {
-        file: '../../surface/src/index.ts',
+        file: '../../surface/src/core.ts',
         find: 'values.every((value, index) => Object.is(value, before.values[index]))',
         replace: 'Object.is(values[0], before.values[0])',
       },
@@ -20,7 +20,7 @@ export default [
     name: 'a region keeps its value whatever its paths hold',
     edits: [
       {
-        file: '../../surface/src/index.ts',
+        file: '../../surface/src/core.ts',
         find: '        const hit =\n          before !== undefined &&\n          !always &&',
         replace:
           '        const hit =\n          before !== undefined || true ||\n          !always &&',
@@ -32,7 +32,7 @@ export default [
     name: 'a region takes a read holding the same fields as a new value',
     edits: [
       {
-        file: '../../surface/src/index.ts',
+        file: '../../surface/src/core.ts',
         find: ': keepAlike(before.value, derive(root))',
         replace: ': derive(root)',
       },

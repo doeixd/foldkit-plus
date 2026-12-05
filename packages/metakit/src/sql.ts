@@ -1,27 +1,44 @@
 /**
- * SQL text for Postgres and SQLite (`metakit/sql`): a Schema's rules as a
+ * SQL text for Postgres and SQLite (`@doeixd/metakit/sql`): a Schema's rules as a
  * `CHECK`, a boolean expression as a `WHERE` predicate with its parameters,
  * and a transition as a guarded `UPDATE`.
  *
- * The lowering itself is `sqlLowering.ts`, which `metakit/drizzle` renders
+ * The lowering itself is `sqlLowering.ts`, which `@doeixd/metakit/drizzle` renders
  * too; this module renders its pieces as text.
  */
 import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
-import * as Node from './node.js'
-import { isForeignLowerings, type ForeignLowerings } from './operationSql.js'
-import { literal, SqlPiece, SqlUnsupportedError, type Sql, type SqlDialect } from './sqlLowering.js'
-import { lowerCheck, lowerUpdate, lowerWhere } from './sqlStatements.js'
+import { fieldOf } from './fieldSelector.js'
+import type * as Path from './path.js'
+import type { ForeignLowerings } from './operationSql.js'
 import {
-  bound,
-  columnNames,
-  foreignSql,
-  inlineLiteral,
-  relatedSubquery,
-  relationSql,
-  type ForeignSql,
-} from './sqlRender.js'
+  defaultRowPrefix,
+  literal,
+  SqlPiece,
+  type Sql,
+  type SqlDialect,
+  type SqlUnsupportedError,
+} from './sqlLowering.js'
+import {
+  lowerCheckExact,
+  lowerUpdate,
+  lowerWhere,
+  namingTransition,
+  totalUnder,
+  updateGuard,
+  updateProblem,
+  type ClaimOptions,
+} from './sqlStatements.js'
+import type { ReadinessTarget } from './languageReadiness.js'
+import {
+  defaultColumn,
+  quoteIdent,
+  renderer,
+  type ColumnName,
+  type RelationTables,
+  type SqlFragment,
+} from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 
 export {
@@ -35,208 +52,87 @@ export {
   type SqlDialect,
   type SqlLowerer,
 } from './sqlLowering.js'
-export { relatedSubquery, type ForeignSql } from './sqlRender.js'
+export { relatedSubquery } from './sqlRender.js'
+export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
+export type { ClaimOptions } from './sqlStatements.js'
 
 /**
- * Where the rows related to a row through a relation are: their table, the
- * column of it that holds the id of the row they point at, and the column of
- * the row's own table that id is (default `id`).
+ * The dialect `options` names, `postgres` where it names none.
+ * cast: `D` is inferred from `options.dialect`, and defaults to `postgres` where it is absent.
  */
-export interface RelationTable {
-  readonly table: string
-  readonly foreignKey: string | ReadonlyArray<string>
-  readonly key?: string | ReadonlyArray<string>
-}
+const dialectOf = <D extends SqlDialect>(options?: { readonly dialect?: D }): D =>
+  (options?.dialect ?? 'postgres') as D
 
-/** The table of each relation a `Rows` node over related rows names, by relation. */
-export type RelationTables = Readonly<Record<string, RelationTable>>
-
-/**
- * The SQL of each foreign operation, by `id@version` (`Node.foreignName`):
- * pieces from the lowered arguments, which this module renders with the
- * rest. A foreign call with no entry is refused by that name.
- */
-export type ForeignSqlTable = Readonly<Record<string, ForeignSql<Sql>>>
-
-export interface SqlFragment {
-  readonly text: string
-  readonly params: ReadonlyArray<unknown>
-}
-
-/** How a path under the row becomes SQL for its column; the default quotes its segments joined by `_`. */
-export type ColumnName = (segments: ReadonlyArray<string>) => string
-
-export interface SqlOptions {
-  readonly dialect?: SqlDialect
+export interface SqlOptions<D extends SqlDialect = SqlDialect> {
+  /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
+  readonly dialect?: D
   /**
    * The slice of the environment that is the row: a path under it is a
-   * column, any other must be given in `env`. Default `['row']`; `[]` reads
-   * every path as a column.
+   * column, any other must be given in `env`. Default `row`; `Path.root()`
+   * reads every path as a column.
    */
-  readonly rowPrefix?: ReadonlyArray<string>
+  readonly rowPrefix?: Path.AnyPath
   readonly column?: ColumnName
   readonly env?: Readonly<Record<string, unknown>>
-  readonly foreign?: ForeignSqlTable | ForeignLowerings
+  /**
+   * The SQL of each foreign operation called, from `lowerings(...)` in
+   * `@doeixd/metakit/operation/sql`; a call it has no lowering of for the
+   * dialect is refused by its `id@version`.
+   */
+  readonly foreign?: ForeignLowerings
   /** The table of the row the predicate is asked of, which a subquery over its related rows names. */
   readonly table?: string
   readonly relations?: RelationTables
 }
 
-const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
-
-const defaultColumn: ColumnName = segments => quoteIdent(segments.join('_'))
-
-/** Renders pieces as text. One per statement: its parameters number in the order written. */
-const renderer = (options: {
-  readonly dialect: SqlDialect
-  readonly column: ColumnName
-  readonly inline: boolean
-  readonly foreign: ForeignSqlTable | ForeignLowerings
-  readonly table?: string | undefined
-  readonly relations?: RelationTables | undefined
-}) => {
-  const params: Array<unknown> = []
-  let aliasCount = 0
-  const column = columnNames(options.column)
-  const render = (
-    sql: Sql,
-    related?: { readonly alias: string },
-  ): Result.Result<string, SqlUnsupportedError> => {
-    let text = ''
-    for (const piece of sql) {
-      const part = SqlPiece.$match(piece, {
-        Text: ({ text }) => Result.succeed(text),
-        Column: ({ segments }) => column(segments),
-        Value: ({ value }) => {
-          if (options.inline) return inlineLiteral(value)
-          params.push(bound(value, options.dialect))
-          return Result.succeed(options.dialect === 'postgres' ? `$${params.length}` : '?')
-        },
-        // Pieces, not text: a parameter keeps its place however the entry orders the arguments.
-        Foreign: ({ op, args }) => {
-          const table = options.foreign
-          if (isForeignLowerings(table)) {
-            return Result.flatMap(Result.all(args.map(arg => render(arg, related))), rendered =>
-              table.renderCall(options.dialect, op, rendered, parts => parts.join('')),
-            )
-          }
-          return Result.flatMap(foreignSql(table, op), entry =>
-            render(entry.sql(args, options.dialect), related),
-          )
-        },
-        Each: ({ segments }) =>
-          related === undefined
-            ? Result.fail(
-                new SqlUnsupportedError({ reason: 'a related row is read outside its rows' }),
-              )
-            : Result.succeed(`${quoteIdent(related.alias)}.${options.column(segments)}`),
-        Rows: piece => renderRows(piece, render),
-      })
-      if (Result.isFailure(part)) return part
-      text += part.success
-    }
-    return Result.succeed(text)
+/**
+ * A SQL target for `Language.readiness` and `Tooling.explain` that also asks
+ * of a transition what `toUpdate` asks, through its own lowering, with every
+ * path read as a column of its Schema so the answer holds of every input:
+ * a transition whose `UPDATE` `toUpdate` refuses is reported at the path
+ * `update` with `toUpdate`'s reason. `lowerings`, `rewritePolicy` and
+ * `implementations` are what `toUpdate` would be given.
+ */
+export const target = (
+  dialect: SqlDialect,
+  options?: { readonly lowerings?: ForeignLowerings } & ClaimOptions,
+): ReadinessTarget => {
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  return {
+    _tag: 'sql',
+    dialect,
+    ...(options?.lowerings === undefined ? {} : { lowerings: options.lowerings }),
+    update: transition =>
+      Option.map(updateProblem(transition, dialect, total), ({ reason }) => reason),
   }
-  const renderRows = (
-    piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>,
-    render: (
-      sql: Sql,
-      related?: { readonly alias: string },
-    ) => Result.Result<string, SqlUnsupportedError>,
-  ): Result.Result<string, SqlUnsupportedError> => {
-    const outer = options.table
-    if (piece.of.length > 0) {
-      return Result.fail(
-        new SqlUnsupportedError({
-          reason: `rows related to a row reached through "${piece.of.join('.')}"`,
-        }),
-      )
-    }
-    if (outer === undefined) {
-      return Result.fail(
-        new SqlUnsupportedError({
-          reason: `rows related through ${piece.relation} need the table they point at`,
-        }),
-      )
-    }
-    return Result.flatMap(relationSql(options.relations ?? {}, piece.relation), related => {
-      const selfRef = related.table === outer
-      const alias = selfRef ? `__rel_${aliasCount++}` : related.table
-      const fkCols = Array.isArray(related.foreignKey) ? related.foreignKey : [related.foreignKey]
-      const pkCols =
-        related.key === undefined
-          ? ['id']
-          : Array.isArray(related.key)
-            ? related.key
-            : [related.key]
-      if (fkCols.length !== pkCols.length) {
-        return Result.fail(
-          new SqlUnsupportedError({
-            reason: `relation ${piece.relation} foreignKey (${fkCols.length}) and key (${pkCols.length}) column counts differ`,
-          }),
-        )
-      }
-      const matches = fkCols
-        .map(
-          (fk, i) =>
-            `${quoteIdent(alias)}.${quoteIdent(fk)} = ${quoteIdent(outer)}.${quoteIdent(pkCols[i]!)}`,
-        )
-        .join(' AND ')
-      const relCtx = { alias }
-      const body = (part: Option.Option<Sql>) =>
-        Option.match(part, {
-          onNone: () => Result.succeed(Option.none<string>()),
-          onSome: each => Result.map(render(each, relCtx), Option.some),
-        })
-      // Value before filter: the subquery writes SELECT's value ahead of WHERE's filter,
-      // and SQLite's `?` takes parameters in the order the text names them.
-      return Result.flatMap(body(piece.value), value =>
-        Result.flatMap(body(piece.where), where =>
-          relatedSubquery(
-            piece.fold,
-            {
-              from: selfRef
-                ? `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`
-                : quoteIdent(related.table),
-              matches,
-              where,
-              value,
-              aggregate:
-                piece.fold === 'reduce' && piece.op !== undefined
-                  ? val => {
-                      const op = piece.op!
-                      if (!isForeignLowerings(options.foreign)) {
-                        return Result.fail(
-                          new SqlUnsupportedError({
-                            reason: `[metakit/sql] Arr.reduce over "${Node.foreignName(op)}" has no ${options.dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${options.dialect} } }) or read the rows into memory.`,
-                          }),
-                        )
-                      }
-                      const foreign = options.foreign
-                      const identity = op.claims?.identity?.value
-                      return Result.flatMap(literal(identity), idPieces =>
-                        Result.flatMap(
-                          foreign.renderAggregate(options.dialect, op, val, parts =>
-                            parts.join(''),
-                          ),
-                          agg =>
-                            Result.map(
-                              render(idPieces, relCtx),
-                              idSql => `COALESCE(${agg}, ${idSql})`,
-                            ),
-                        ),
-                      )
-                    }
-                  : undefined,
-            },
-            text => text,
-            chunks => chunks.join(''),
-          ),
-        ),
-      )
-    })
-  }
-  return { params, column, render }
+}
+
+/** Rendered SQL `CHECK (...)` clause alongside every Schema check that could not be lowered into it. */
+export interface SqlCheck {
+  readonly sql: string
+  readonly omitted: ReadonlyArray<Expr.UnreadCheck>
+}
+
+/**
+ * Every rule of `schema` as a SQL `CHECK (...)` clause, plus `omitted`:
+ * every Schema check `Expr.rulesOfExact` could not express as an `Expr`
+ * (such as `effect/schema/isPattern` or `effect/schema/isMaxLength` on strings).
+ * The check fails where a rule is unknown of a null, as the Schema refuses
+ * that value. Literals are written into the text, since DDL takes no parameters.
+ */
+export const toCheckExact = <S extends Schema.Top>(
+  schema: S,
+  options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
+): Result.Result<SqlCheck, SqlUnsupportedError> => {
+  const dialect = options?.dialect ?? 'postgres'
+  const { render } = renderer({
+    dialect,
+    column: options?.column ?? defaultColumn,
+    inline: true,
+  })
+  return Result.flatMap(lowerCheckExact(schema, dialect), ({ sql, omitted }) =>
+    Result.map(render(sql), clause => ({ sql: `CHECK (${clause})`, omitted })),
+  )
 }
 
 /**
@@ -247,38 +143,54 @@ const renderer = (options: {
 export const toCheck = <S extends Schema.Top>(
   schema: S,
   options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
-): Result.Result<string, SqlUnsupportedError> => {
-  const dialect = options?.dialect ?? 'postgres'
-  const { render } = renderer({
-    dialect,
-    column: options?.column ?? defaultColumn,
-    inline: true,
-    foreign: {},
-  })
-  return Result.map(
-    Result.flatMap(lowerCheck(schema, dialect), sql => render(sql)),
-    text => `CHECK (${text})`,
-  )
-}
+): Result.Result<string, SqlUnsupportedError> =>
+  Result.map(toCheckExact(schema, options), ({ sql }) => sql)
 
-/** A boolean `Expr` as a parameterized SQL `WHERE` predicate, which keeps a row only where it is true. */
-export const toWhere = <Env>(
+/**
+ * A boolean `Expr` as a parameterized SQL `WHERE` predicate. Only true keeps
+ * a row. Where an enclosing operator could read refusal as a value, lowering
+ * tests for refusal or names the operand in `SqlUnsupportedError`.
+ */
+export const toWhere = <Env, D extends SqlDialect = 'postgres'>(
   expr: Expr.Expr<Env, boolean | null>,
-  options?: SqlOptions,
-): Result.Result<SqlFragment, SqlUnsupportedError> => {
-  const dialect = options?.dialect ?? 'postgres'
+  options?: SqlOptions<D>,
+): Result.Result<SqlFragment<D>, SqlUnsupportedError> => fragment(expr, options, 'truth')
+
+/**
+ * An `Expr` as a parameterized SQL value, for a `SELECT` list: null is
+ * `NULL`, a boolean stays apart from null, and a refusal is `NULL` or an
+ * error the database raises. That `NULL` is an answer only where nothing uses
+ * it as a value: an aggregate, an `UPDATE` and an operation that handles null
+ * itself would, so there the lowering writes the test of refusal beside the
+ * value, and refuses a term it cannot write that test for. A SQL value has one
+ * type, so a conditional whose arms are different kinds of value (a number and
+ * text) is refused, and SQL keeps no order of rows, so a related `sum` of a
+ * value that may hold a fraction, whose total depends on that order, is too.
+ */
+export const toValue = <Env, D extends SqlDialect = 'postgres'>(
+  expr: Expr.Expr<Env, unknown>,
+  options?: SqlOptions<D>,
+): Result.Result<SqlFragment<D>, SqlUnsupportedError> => fragment(expr, options, 'value')
+
+const fragment = <Env, D extends SqlDialect>(
+  expr: Expr.Expr<Env, unknown>,
+  options: SqlOptions<D> | undefined,
+  observe: 'truth' | 'value',
+): Result.Result<SqlFragment<D>, SqlUnsupportedError> => {
+  const dialect = dialectOf(options)
   const { params, render } = renderer({
     dialect,
     column: options?.column ?? defaultColumn,
     inline: false,
-    foreign: options?.foreign ?? {},
+    foreign: options?.foreign,
     table: options?.table,
     relations: options?.relations,
   })
   const lowered = lowerWhere(expr, {
     dialect,
-    rowPrefix: options?.rowPrefix ?? ['row'],
+    rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
     env: options?.env,
+    observe,
   })
   return Result.map(
     Result.flatMap(lowered, sql => render(sql)),
@@ -288,53 +200,89 @@ export const toWhere = <Env>(
 
 /**
  * A `Transition` and one `input` as a guarded, parameterized SQL `UPDATE` of
- * `table`: it writes only the rows the guard holds of. `whereId` narrows it
- * to the row whose key column holds a value. An input the transition's input
- * Schema refuses is `Refused`.
+ * `table`: it writes only the rows the guard holds of and whose step does not
+ * refuse, each row being its own step (a refused one is left as it was, as
+ * `Transition.run` leaves it; ask `Transition.run` why). `whereId` narrows it
+ * to the row whose key field holds a value (`{ field: state => state.id,
+ * value }`, a null value the row whose key is null), written as the column
+ * `column` names for it. A write under a struct that may hold null refuses the
+ * step where it does, told by a field under it that is never null otherwise;
+ * a struct with no such field, or a write inside an `Option`, is
+ * `SqlUnsupportedError`. An input the transition's input Schema refuses is
+ * `Refused`. A written value that calls a custom operation is refused, since
+ * SQL cannot tell where the operation refuses, unless `rewritePolicy` lets
+ * the lowering read the operation's `total` claim (`ClaimOptions`).
+ * Where `transition` is a machine's arm, a `SqlUnsupportedError`
+ * names it: `the transition "ApiSpend": [metakit/sql] no sqlite lowering of …`.
  */
-export const toUpdate = <State, Input, Emit>(
+export const toUpdate = <
+  State,
+  Input,
+  Emit,
+  K extends keyof State & string,
+  D extends SqlDialect = 'postgres',
+>(
   table: string,
   transition: Transition<State, Input, Emit>,
   input: Input,
   options?: {
-    readonly dialect?: SqlDialect
+    /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
+    readonly dialect?: D
     readonly column?: ColumnName
     readonly whereId?: {
-      readonly [K in keyof State & string]: { readonly column: K; readonly value: State[K] }
-    }[keyof State & string]
-    readonly foreign?: ForeignSqlTable | ForeignLowerings
-  },
-): Result.Result<SqlFragment, SqlUnsupportedError | Refused> => {
-  const dialect = options?.dialect ?? 'postgres'
+      readonly field: Path.Selector<NoInfer<State>, K>
+      readonly value: NoInfer<State[K]>
+    }
+    readonly foreign?: ForeignLowerings
+  } & ClaimOptions,
+): Result.Result<SqlFragment<D>, SqlUnsupportedError | Refused> => {
+  const dialect = dialectOf(options)
+  const key = Option.map(Option.fromUndefinedOr(options?.whereId), ({ field, value }) => ({
+    field: fieldOf(
+      Option.map(transition.stateSchema, schema => schema.ast),
+      field,
+      'Sql.toUpdate',
+    ),
+    value,
+  }))
   const { params, column, render } = renderer({
     dialect,
     column: options?.column ?? defaultColumn,
     inline: false,
-    foreign: options?.foreign ?? {},
+    foreign: options?.foreign,
   })
-  return Result.flatMap(lowerUpdate(transition, input, dialect), ({ sets, when }) => {
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect, total), update => {
+    const when = updateGuard(update)
     const assignments: Array<string> = []
-    for (const [target, value] of sets) {
+    for (const [target, value] of update.sets) {
       const name = column(target)
       if (Result.isFailure(name)) return Result.fail(name.failure)
       const rhs = render(value)
       if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
       assignments.push(`${name.success} = ${rhs.success}`)
     }
-    const key = options?.whereId
-    const where: Sql =
-      key === undefined
-        ? when
-        : [
-            SqlPiece.Column({ segments: [key.column] }),
-            SqlPiece.Text({ text: ' = ' }),
-            SqlPiece.Value({ value: key.value }),
+    const where: Result.Result<Sql, SqlUnsupportedError> = Option.match(key, {
+      onNone: () => Result.succeed(when),
+      // A key that holds null is the row's key as evaluation compares it, where null equals null.
+      onSome: ({ field, value }) =>
+        Result.map(
+          value === null || value === undefined
+            ? Result.succeed([SqlPiece.Text({ text: ' IS NULL' })])
+            : Result.map(literal(value), bound => [SqlPiece.Text({ text: ' = ' }), ...bound]),
+          test => [
+            SqlPiece.Column({ segments: [field] }),
+            ...test,
             SqlPiece.Text({ text: ' AND ' }),
             ...when,
-          ]
-    return Result.map(render(where), predicate => ({
+          ],
+        ),
+    })
+    if (Result.isFailure(where)) return Result.fail(where.failure)
+    return Result.map(render(where.success), predicate => ({
       text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${predicate}`,
       params,
     }))
   })
+  return namingTransition(transition, lowered)
 }

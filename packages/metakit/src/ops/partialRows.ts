@@ -7,22 +7,13 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
-import type { ForeignImplementations } from './eval.js'
-import { foldLaws } from './laws.js'
-import { Elements, elementsOf, foldAnswers, passing, withEach } from './rows.js'
+import { foldLaws } from './foldLaws.js'
+import { type Combine, Elements, elementsOf, passing, withEach } from './rows.js'
 
-/** How a reader evaluates a body, shows a value, and keeps a `Rows` node it cannot decide. */
-export interface RowsReader<T> {
-  readonly judge: (node: Node.Node, env: unknown) => T
-  readonly known: (judged: T) => Option.Option<unknown>
-  readonly value: (value: unknown) => T
-  readonly kept: (rows: Node.Rows, source: T, outer: unknown) => T
-}
-
-/** `env` without a value under `each`, which inside a body is the body's element. */
-const withoutEach = (env: unknown, each: string): unknown => {
-  if (env === null || typeof env !== 'object' || !Object.hasOwn(env, each)) return env
-  const { [each]: _, ...rest } = env as Record<string, unknown>
+/** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
+const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
+  if (env === null || typeof env !== 'object' || !Object.hasOwn(env, binder.slot)) return env
+  const { [binder.slot]: _, ...rest } = env as Record<PropertyKey, unknown>
   return rest
 }
 
@@ -37,10 +28,10 @@ const decidedBy = <T>(
   rows: Node.Rows,
   whole: boolean,
   tests: ReadonlyArray<T>,
-  known: RowsReader<T>['known'],
+  known: Node.RowsReader<T>['known'],
 ): Option.Option<unknown> => {
-  const laws =
-    rows.fold === 'any' || rows.fold === 'every' ? Option.some(foldLaws[rows.fold]) : Option.none()
+  const id = rows.fold.id
+  const laws = id === 'any' || id === 'every' ? Option.some(foldLaws[id]) : Option.none()
   const decisive = Option.flatMap(laws, ({ absorbing, monotone }) =>
     whole
       ? Option.fromUndefinedOr(absorbing)
@@ -55,31 +46,33 @@ const decidedBy = <T>(
 }
 
 /**
- * `rows` over `partialEnv` as `reader` judges it. `lookup` reads a value the
- * environment holds at a path, which is how related rows are found under a
- * row only part of which is known.
+ * `rows` over `partialEnv` as `reader` judges it, its fold combining known
+ * answers with `combine`. `lookup` reads a value the environment holds at a
+ * path, which is how related rows are found under a row only part of which
+ * is known.
  */
 export const partialRows = <T>(
+  combine: Combine,
   rows: Node.Rows,
   partialEnv: unknown,
-  reader: RowsReader<T>,
+  reader: Node.RowsReader<T>,
   lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
-  foreign?: ForeignImplementations,
+  foreign?: Node.ForeignImplementations,
 ): T => {
-  const each = Node.rowsEach(rows)
   const source = reader.judge(Node.rowsSource(rows.over), partialEnv)
-  const outer = withoutEach(partialEnv, each)
+  const outer = withoutEach(partialEnv, rows.binder)
   const kept = (): T => reader.kept(rows, source, outer)
   const sourceValue = reader.known(source)
   const held: Option.Option<Elements> = Option.isSome(sourceValue)
-    ? Option.some(elementsOf(rows, sourceValue.value))
+    ? Option.some(elementsOf(rows, sourceValue.value, true))
     : Node.RowsOver.$match(rows.over, {
         List: () => Option.none(),
         // The row may be known only in part: its related rows can be held all the same.
+        // `lookup` reads the environment, so a row that is a fold's element is left to `source`.
         Related: ({ of, relation }) =>
-          Node.$is('Path')(of)
+          Node.$is('Path')(of) && of.bound === undefined
             ? Option.map(lookup([...of.segments, Node.relatedSegment(relation)]), slot =>
-                elementsOf(rows, { [Node.relatedSegment(relation)]: slot }),
+                elementsOf(rows, { [Node.relatedSegment(relation)]: slot }, true),
               )
             : Option.none(),
       })
@@ -89,7 +82,7 @@ export const partialRows = <T>(
   if (Elements.$is('Absent')(held.value)) return kept()
   const { elements, whole } = held.value
   const answer = (node: Node.Node, index: number): T =>
-    reader.judge(node, withEach(outer, elements[index], each))
+    reader.judge(node, withEach(outer, elements[index], rows.binder))
   const tests = Option.match(rows.where, {
     onNone: () => elements.map(() => reader.value(true)),
     onSome: where => elements.map((_, index) => answer(where, index)),
@@ -109,7 +102,7 @@ export const partialRows = <T>(
     const valueOf = (judged: T | undefined): unknown =>
       judged === undefined ? null : Option.getOrNull(reader.known(judged))
     return reader.value(
-      foldAnswers(
+      combine(
         rows,
         elements,
         {
@@ -117,7 +110,7 @@ export const partialRows = <T>(
           value: index => valueOf(values[index]),
           set: (index, field) => valueOf(sets[index]!.find(([name]) => name === field)?.[1]),
         },
-        foreign,
+        foreign ?? {},
       ),
     )
   }

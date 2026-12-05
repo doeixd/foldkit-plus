@@ -9,8 +9,9 @@
  * Its own file, imported by `laws.ts` alone: a page never carries the checker.
  */
 import { Data, Match, Option, Schema } from 'effect'
-import { Abstract, Expr, Node, Verdict } from 'metakit'
-import { evalNode } from 'metakit/build'
+import { Expr, Node, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { evalNode } from '@doeixd/metakit/build'
 import { finiteValues } from './enumerate.js'
 import { judgeAgainst, readsBefore, type Invariant } from './invariant.js'
 import type { Row } from './evaluate.js'
@@ -233,8 +234,7 @@ const literalsOf = (node: Node.Node): ReadonlyArray<number> =>
 /** What a number's Schema holds: whether it is one, and where it ends. */
 const rangeOf = (schema: Schema.Top) => {
   const encoded = Schema.toEncoded(schema)
-  const infos = new Map<string, Abstract.FieldInfo>()
-  Abstract.collectFields(encoded.ast, ['v'], infos)
+  const infos = Abstract.fieldsOf([[['v'], encoded]])
   const info = [...infos.values()].find(each => each.segments.length === 1)
   return {
     number: info !== undefined && info.kind === 'number',

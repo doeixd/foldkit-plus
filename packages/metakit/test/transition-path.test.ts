@@ -3,7 +3,8 @@
  * and `Expr.match`.
  */
 import { Option, Result, Schema } from 'effect'
-import { Expr, Num, Ord, Path, Transition } from 'metakit'
+import { Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
 import { describe, expect, it } from 'vitest'
 
 const Child = Schema.Struct({ count: Schema.Int })
@@ -92,14 +93,14 @@ describe('Transition', () => {
 
     it('gives the reads of the state from the state, as its writes are', () => {
       const footprint = Transition.footprint(Transition.lift(child, Bump))
-      expect(footprint.writes).toEqual([['child', 'count']])
-      expect(footprint.stateReads).toEqual(Option.some([['child'], ['child', 'count']]))
-      expect(footprint.reads).toEqual(
-        Option.some([
-          ['state', 'child'],
-          ['state', 'child', 'count'],
-        ]),
-      )
+      expect(Graph.ofState(footprint)).toEqual({
+        reads: { must: [['child'], ['child', 'count']], may: Option.some([]) },
+        writes: { must: [['child', 'count']], may: [] },
+      })
+      expect(footprint.reads.must).toEqual([
+        ['state', 'child'],
+        ['state', 'child', 'count'],
+      ])
     })
   })
 })
