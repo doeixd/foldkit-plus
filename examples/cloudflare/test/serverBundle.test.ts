@@ -88,7 +88,12 @@ import { record } from '../../../scripts/perf-report.mjs'
 // +5,100 bytes on 2026-12-05 (CI read 4,843,757 raw at 1060237e0): Effect 4.2.0, and with it
 // @effect/sql-d1 4.2.0 and workers-types 5.20261203.1 (492cc386e), plus the reader moves of W12
 // item 41 (b). Ceiling: CI's reading plus about 300.
-const CEILING = 4_844_100
+// +3,900 bytes on 2026-12-05 (CI read 4,847,999 raw at df199f008): W12 items 27, 28 and 30 (the check
+// table's readers `readNumericCheck` and `readTextCheck`, `Opt` in place of `Null`, keyed proofs). The
+// footprints (item 2) and `Machine.each` commits came after that reading and were not measured on
+// Linux (a Windows build reads 4,840,745 with them); about 1,700 bytes are left for them.
+// Ceiling: CI's reading plus about 300, plus that.
+const CEILING = 4_850_000
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.
