@@ -88,6 +88,10 @@ It keeps a table from a member's identity to its `Stop` and a number that change
 
 Known edges, each to be a schedule before it is code: an abort while a response body is being read; a retry timer firing in the same tick as a state exit; a browser slowing timers in a background tab (so a delay is "at least", on the real clock, and exact only on the virtual one); a socket that closes and is reconnected by a retry policy while messages from the old connection are still queued.
 
+## Streams
+
+A request that answers many times (the rows of a report, the tokens of an AI answer, a live feed) is a description of this set whose elements each arrive as an answer that stays in its state, with the end and a failure leaving it. The state holds the request's id and the stream's cursor, so a late or repeated element is refused by the guard, and a reconnect, a reload and a handoff from the server all resume from the cursor in the model. A server render streams the same way: each committed entry is sent with the markup of the places it wrote. Element kinds (deltas and snapshots), the buffer and idle policies, eight laws added to the seven above, the `Live.states` helper, streamed server rendering and its handoff, and a comparison with Solid 2.0's `live` and `broadcast` are on [the streams page](./metakit-ui-streams-DESIGN.md) (W12 item 60).
+
 ## A chain of waits
 
 Three waits in a row are three states and their transitions, each holding what the next needs. Written by hand that is tedious, and item 47 says a helper is admitted once a build shows the tedium. Its shape, so the question is settled before then:
@@ -203,6 +207,7 @@ The header and entries, redacted as above, are exported as a file. A developer l
 | The entry, header and retention Schemas; replay with its law; redaction by `Schema.Redacted`; replay by recorded outcome | 46 |
 | The reachable slice the envelope carries | 14 |
 | An installation as the second way in | 52(b), (c) |
+| Streams: element kinds, cursors, the stream laws, `Live.states`, the streamed chunk's entry | 60 |
 
 ## What would prove it
 

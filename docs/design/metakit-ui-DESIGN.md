@@ -202,6 +202,8 @@ The rules, each with the failure it prevents.
 
 The closed set of effects with their policies, what identifies a piece of running work, the plain runner, the helper for a chain of waits, and what a server hands a browser to resume are specified on [the effects page](./metakit-ui-effects-DESIGN.md).
 
+**Streams.** A subscription whose answers stay in the state is also how a stream works: the rows of a report, the tokens of an AI answer, a live read. The waiting state holds the request's id and the stream's cursor, each element is an answer admitted only past the cursor, and a reconnect, a reload or a handoff from the server resumes from the cursor in the model. A streamed server render sends each committed entry with the markup of the places it wrote, in journal order. [The streams page](./metakit-ui-streams-DESIGN.md) specifies it, with a comparison with Solid 2.0's `live` and `broadcast` (W12 item 60; gates G34 and G35).
+
 ## Async as defunctionalized delimited continuations
 
 The maintainer asked (2026-12-05) how the derived model, incremental view maintenance and delimited continuations relate, and how that relates to Effect: "I think the async model with the derivations is related to delimited continuation somehow." It is, exactly, and saying how explains why sections 2 to 4 fit together. This section adds no mechanism. It names the one that is already there.
@@ -886,6 +888,8 @@ The slice is the cart, in three cuts (W7 step 2). The sketch's gates G1 to G28 s
 | **G31 a view-local root** (new) | A menu's machine placed by a view has named states, appears in the tools, adds no field to the application's Schema and no entry to its journal, and is gone when unmounted | Block |
 | **G32 types stay flat** (new, second pass) | On fixtures of 50 to 400 placed machines, one module each: type instantiations and check time per added machine stay constant, and a completion at the deepest view answers in under 200 ms | Block, before cut B's views |
 | **G33 a form is its intent** (new, second pass) | On the cart's `AddLine`: an input the Schema refuses and one the guard refuses each show an error beside the right field, with script and without, from one view; a required field with no control is refused where the view is built | Block |
+| **G34 a streamed server render** (new, streams page) | The cart's suggestions streamed as 1,000 rows in about 20 chunks: the shell is sent before the first row is read; each chunk carries only the regions its entry wrote; the final DOM and carried state equal an unstreamed render of the final model; nothing but the listener and the swapper loads before the first press | Block, in cut C |
+| **G35 resume mid-stream** (new, streams page) | A stream of 1,000 elements handed off after 400, and generated reloads and drops: the browser resumes from the cursor in the state, every element is admitted exactly once, and the final writes equal an uninterrupted run's, on both runners | Block, in step 6 |
 
 The second pass sharpened five of the gates above without renumbering them. **G1** gains a clause: a press of `Add` with the row count shown evaluates the count zero times. **G6 and G7** have a method: Brotli of every script inlined or fetched until the first press has painted, from the build and again from the browser; and total blocking time at a fourfold CPU slowdown, the median of ten runs, on the 1,000-row cart. **G28** has a budget per application: the bytes left for the view after the measured step. **G29** names its three tools. **G30** holds the runners to seven laws, not five. Each is stated in full on its detail page.
 
@@ -923,7 +927,7 @@ The maintainer asked, after adopting the design, for everything still open or un
 
 **Found and not resolved**, each listed under "What is not known" on its detail page: whether check time stays linear with machines in separate modules; whether the prover decides *preserved* often enough to matter; the size of the plain runner and of a lowered view; the size of an envelope for a page of many rows; and that a keyed cart's step alone is larger than Marko 6's whole cart, which the proposed array form for a small bounded list answers only if it is built and measured.
 
-**Not addressed by this pass, and still open:** routing beyond "the URL is a root"; streaming a server render; internationalisation beyond formatting operations; what a host does when an opaque region throws; a testing API over the headless host. None blocks the slice's cut A.
+**Not addressed by this pass, and still open:** routing beyond "the URL is a root"; internationalisation beyond formatting operations; what a host does when an opaque region throws; a testing API over the headless host. None blocks the slice's cut A. Streaming a server render, open here when this pass was written, is specified on [the streams page](./metakit-ui-streams-DESIGN.md).
 
 ## What was read, run and not
 
