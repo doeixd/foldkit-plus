@@ -191,6 +191,9 @@ export const roles = {
   'ops/foldLaws.ts': 'value',
   'ops/folds.ts': 'value',
   'ops/for.ts': 'value',
+  // What a call of a custom operation answers, beside `Node.applying`: the
+  // implementation is passed in, and every reader applies a call through it.
+  'ops/foreignCall.ts': 'value',
   'ops/format.ts': 'shared',
   // What a term cannot do whatever the row holds (refuse, give a fraction),
   // read off its shape and its paths' Schemas without evaluating: a builder
@@ -211,7 +214,9 @@ export const roles = {
   'ops/opt.ts': 'value',
   'ops/ord.ts': 'value',
   'ops/partial.ts': 'reader',
-  'ops/partialRows.ts': 'reader',
+  // A fold's own reading, as an operator's implementation is its own: the
+  // reader that walks the body is passed in (`run`, `reader`), never imported.
+  'ops/partialRows.ts': 'value',
   'ops/reads.ts': 'value',
   'ops/rec.ts': 'value',
   'ops/recGet.ts': 'value',
@@ -219,7 +224,8 @@ export const roles = {
   'ops/reduceProperties.ts': 'reader',
   'ops/residualize.ts': 'reader',
   'ops/rewritePolicy.ts': 'reader',
-  'ops/rows.ts': 'reader',
+  // As `ops/partialRows.ts`.
+  'ops/rows.ts': 'value',
   'ops/sameAnswer.ts': 'reader',
   'ops/set.ts': 'value',
   'ops/str.ts': 'value',
@@ -333,9 +339,6 @@ export const debt: Readonly<Record<string, string>> = {
   'fnBuild.ts → fnRun.ts': 'a built function’s callable is its checked run',
   'machineEach.ts → ops/eval.ts': '`Machine.each` steps a child by evaluating its key and guard',
   'machinePhases.ts → exprShow.ts': 'a phase prints its guard in its error',
-  'ops/folds.ts → ops/eval.ts': 'a fold carries its reading, which applies a custom operation',
-  'ops/folds.ts → ops/partialRows.ts': 'a fold carries its reading over a partly known row',
-  'ops/folds.ts → ops/rows.ts': 'a fold carries its reading, which reads its rows',
   'policy.ts → abstract/check.ts':
     '`Policy.checkImplication` and `checkConsistent` sit in the module of `Policy.make`',
   'policy.ts → abstract/readers.ts':

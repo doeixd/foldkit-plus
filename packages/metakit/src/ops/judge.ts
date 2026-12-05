@@ -16,7 +16,8 @@ import { Data, Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
-import { applyForeign, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { applyForeign } from './foreignCall.js'
 import {
   admitted,
   callCannotRefuse,

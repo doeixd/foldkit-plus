@@ -334,7 +334,7 @@ export default [
   mutation(
     foreign,
     'a throw is refused as unsupported',
-    evaluate,
+    '../src/ops/foreignCall.ts',
     'return Node.failed(op, error)',
     'return Node.unsupported(op)',
   ),

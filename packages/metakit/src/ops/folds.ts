@@ -17,7 +17,8 @@ import { Absent } from '../absent.js'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
 import { isHeldList, type HeldList } from '../pathStore.js'
-import { applyForeign, type ForeignImplementations } from './eval.js'
+import type { ForeignImplementations } from './eval.js'
+import { applyForeign } from './foreignCall.js'
 import { partialRows } from './partialRows.js'
 import {
   type Answers,

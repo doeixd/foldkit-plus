@@ -5,7 +5,7 @@ import { Arr, Eq, Expr, Ord, Path, reduceProperties, Transition } from '../src/i
 import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import * as OperationSql from '../src/operationSql.js'
-import * as Eval from '../src/ops/eval.js'
+import { applyForeign } from '../src/ops/foreignCall.js'
 import { judgeNode } from '../src/ops/judge.js'
 import * as Relation from '../src/relation.js'
 import * as Sql from '../src/sql.js'
@@ -86,7 +86,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
       at: 'test',
       detail: 'origin refusal',
     })
-    const result = Eval.applyForeign(ownCoalesce.descriptor, [refused], impls)
+    const result = applyForeign(ownCoalesce.descriptor, [refused], impls)
     expect(Node.isRefusal(result)).toBe(true)
     if (Node.isRefusal(result)) {
       expect(result.reason).toBe('failed')

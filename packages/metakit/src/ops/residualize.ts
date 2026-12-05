@@ -17,7 +17,8 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { applyForeign, evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { applyForeign } from './foreignCall.js'
 import { callCannotRefuse, cannotRefuse, isPortableRead, isSafeRead, kindOf } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'

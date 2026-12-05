@@ -1,5 +1,5 @@
 const operationSchema = '../src/operationSchema.ts'
-const evalFile = '../src/ops/eval.ts'
+const foreignCallFile = '../src/ops/foreignCall.ts'
 const tests = ['packages/metakit/test/operation-record.test.ts']
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -47,7 +47,7 @@ export default [
   ),
   edit(
     'kindOfValue treats non-plain objects (arrays, Dates) as record objects',
-    evalFile,
+    foreignCallFile,
     "        : isPlainObject(value)\n          ? 'object'",
     "        : typeof value === 'object' && value !== null\n          ? 'object'",
   ),

@@ -3,7 +3,7 @@ const operationImplementations = '../src/operationImplementations.ts'
 const operationSchema = '../src/operationSchema.ts'
 const operationDefine = '../src/operationDefine.ts'
 const operationSql = '../src/operationSql.ts'
-const evalFile = '../src/ops/eval.ts'
+const foreignCallFile = '../src/ops/foreignCall.ts'
 const tests = ['packages/metakit/test/operation.test.ts']
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -81,25 +81,25 @@ export default [
   ),
   edit(
     'a refused argument names no issue',
-    evalFile,
+    foreignCallFile,
     'outside its Schema (${guard.issue(value)})',
     'outside its Schema ()',
   ),
   edit(
     'a refused result names no issue',
-    evalFile,
+    foreignCallFile,
     'outside its result Schema (${op.checkResult.issue(result)})',
     'outside its result Schema ()',
   ),
   edit(
     'applyForeign skips argument Schema validation',
-    evalFile,
+    foreignCallFile,
     'if (op.checkArgs !== undefined) {',
     'if (false && op.checkArgs !== undefined) {',
   ),
   edit(
     'applyForeign skips result Schema validation',
-    evalFile,
+    foreignCallFile,
     'if (op.checkResult !== undefined && !op.checkResult.is(result)) {',
     'if (false && op.checkResult !== undefined && !op.checkResult.is(result)) {',
   ),

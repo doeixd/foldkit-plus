@@ -1,6 +1,7 @@
 import { Data, Option, type Schema } from 'effect'
 import * as Node from '../node.js'
-import { applyForeign, type ForeignImplementations } from './eval.js'
+import type { ForeignImplementations } from './eval.js'
+import { applyForeign } from './foreignCall.js'
 import { issueForeignEvidence, type ForeignRewriteEvidence } from './lawsForeign.js'
 import type { ForeignClaimKind } from './rewritePolicy.js'
 import { sameAnswer } from './sameAnswer.js'

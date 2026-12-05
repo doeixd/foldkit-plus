@@ -124,7 +124,7 @@ export default [
   ),
   edit(
     'a custom operation that handles null itself runs on a refused argument',
-    'ops/eval.ts',
+    'ops/foreignCall.ts',
     '  const refused = args.find(Node.isRefusal)\n  if (refused !== undefined) return refused\n',
     '',
   ),

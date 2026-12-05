@@ -5,7 +5,7 @@ export default [
     name: 'the dispatcher does not pass the evaluating table',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/ops/foreignCall.ts',
         find: 'result = implementation.run(values, implementations)',
         replace: 'result = implementation.run(values)',
       },

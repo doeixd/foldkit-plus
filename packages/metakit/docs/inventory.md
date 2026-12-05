@@ -47,6 +47,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/eval.ts` | kernel |
 | `ops/folds.ts` | kernel |
 | `ops/for.ts` | kernel |
+| `ops/foreignCall.ts` | kernel |
 | `ops/format.ts` | kernel |
 | `ops/integerTerm.ts` | kernel |
 | `ops/judge.ts` | kernel |

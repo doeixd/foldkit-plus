@@ -39,8 +39,8 @@ export {
   type NullOf,
   type ValueOfInput,
 } from './ops/core.js'
+export { applyForeign } from './ops/foreignCall.js'
 export {
-  applyForeign,
   evalNode,
   matchArm,
   normalizeRead,
