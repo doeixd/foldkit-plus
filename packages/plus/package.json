@@ -373,6 +373,16 @@
       "types": "./dist/metakit/loadables.d.mts",
       "import": "./dist/metakit/loadables.mjs"
     },
+    "./metakit/compile": {
+      "foldkit-plus:source": "./src/metakit/compile.ts",
+      "types": "./dist/metakit/compile.d.mts",
+      "import": "./dist/metakit/compile.mjs"
+    },
+    "./metakit/lowered": {
+      "foldkit-plus:source": "./src/metakit/lowered.ts",
+      "types": "./dist/metakit/lowered.d.mts",
+      "import": "./dist/metakit/lowered.mjs"
+    },
     "./metakit/vite": {
       "foldkit-plus:source": "./src/metakit/vite.ts",
       "types": "./dist/metakit/vite.d.mts",
