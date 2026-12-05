@@ -8,7 +8,7 @@
  */
 import { Result, type Schema } from 'effect'
 import * as Node from './node.js'
-import type { AnyOperation, Operation } from './operation.js'
+import { bindingKey, type ArgsOf, type Implementable } from './operationImplementations.js'
 import { SqlUnsupportedError } from './sqlLowering.js'
 
 const PIECE_TAG = Symbol('metakit/operation/sqlPiece')
@@ -110,8 +110,8 @@ export type PieceArgs<Args extends ReadonlyArray<Schema.Top>> = {
 
 export type SqlDialect = 'sqlite' | 'postgres'
 
-/** SQL lowering functions for one custom operation across dialects. */
-export interface SqlLowering<O extends AnyOperation = AnyOperation> {
+/** SQL lowering functions for one custom operation (or every instantiation of a generic one) across dialects. */
+export interface SqlLowering<O extends Implementable = Implementable> {
   readonly op: O
   readonly key: string
   readonly sqlite?: (...args: ReadonlyArray<SqlPiece>) => SqlPiece
@@ -122,36 +122,33 @@ export interface SqlLowering<O extends AnyOperation = AnyOperation> {
   }
 }
 
-/** Declare SQL lowerings for `op`, typed by `op`'s argument arity. */
-export const lowering = <
-  Id extends string,
-  V extends number,
-  Args extends ReadonlyArray<Schema.Top>,
-  R extends Schema.Top,
-  N extends 'strict' | 'own',
-  C extends object,
->(
-  op: Operation<Id, V, Args, R, N, C>,
+/**
+ * Declare SQL lowerings for `op`, typed by `op`'s argument arity. Given a
+ * generic operation, one lowering serves every instantiation.
+ */
+export const lowering = <O extends Implementable>(
+  op: O,
   spec: {
-    readonly sqlite?: (...args: PieceArgs<Args>) => SqlPiece
-    readonly postgres?: (...args: PieceArgs<Args>) => SqlPiece
+    readonly sqlite?: (...args: PieceArgs<ArgsOf<O>>) => SqlPiece
+    readonly postgres?: (...args: PieceArgs<ArgsOf<O>>) => SqlPiece
     readonly aggregate?: {
       readonly sqlite?: (arg: SqlPiece) => SqlPiece
       readonly postgres?: (arg: SqlPiece) => SqlPiece
     }
   },
-): SqlLowering<Operation<Id, V, Args, R, N, C>> => ({
+): SqlLowering<O> => ({
   op,
-  key: Node.foreignName(op.descriptor),
+  key: bindingKey(op, 'lowering'),
   ...(spec.sqlite !== undefined
     ? {
-        sqlite: (...args: ReadonlyArray<SqlPiece>) => spec.sqlite!(...(args as PieceArgs<Args>)),
+        sqlite: (...args: ReadonlyArray<SqlPiece>) =>
+          spec.sqlite!(...(args as PieceArgs<ArgsOf<O>>)),
       }
     : {}),
   ...(spec.postgres !== undefined
     ? {
         postgres: (...args: ReadonlyArray<SqlPiece>) =>
-          spec.postgres!(...(args as PieceArgs<Args>)),
+          spec.postgres!(...(args as PieceArgs<ArgsOf<O>>)),
       }
     : {}),
   ...(spec.aggregate !== undefined ? { aggregate: spec.aggregate } : {}),

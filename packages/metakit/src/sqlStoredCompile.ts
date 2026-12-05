@@ -14,6 +14,7 @@ import type * as Expr from './expr.js'
 import { fieldOf } from './fieldSelector.js'
 import { canonical, type Digest, type Hashable, Unhashable } from './hash.js'
 import * as Node from './node.js'
+import { namedBy } from './operationImplementations.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type * as Path from './path.js'
 import { schemaFingerprint } from './schemaInterface.js'
@@ -87,7 +88,7 @@ const lowerings = (
         `[metakit/sql/stored] the lowering of "${key}" has no identity in loweringIdentities, so a statement it writes cannot be kept`,
       )
     }
-    pairs.push([op, Option.some(identity)])
+    pairs.push([namedBy(op, 'loweringIdentities'), Option.some(identity)])
   }
   return { foreignIdentities: pairs }
 }

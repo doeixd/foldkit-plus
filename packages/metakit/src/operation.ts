@@ -11,12 +11,18 @@
  */
 export {
   define,
+  type AnyGenericOperation,
   type AnyOperation,
   type Claims,
   type EnvOfAll,
+  type GenericOperation,
+  type GenericSignature,
   type NotCore,
   type NullOfAll,
   type Operation,
+  type Shape,
+  type Signature,
+  type StoredClaims,
 } from './operationDefine.js'
 export { compare, describe, validate, type OperationDescription } from './operationSchema.js'
 export {
@@ -24,7 +30,11 @@ export {
   implement,
   implementations,
   implementationsMeta,
+  type ArgsOf,
+  type Implementable,
   type Implementation,
+  type NullsOf,
+  type ResultOf,
   type ImplementationsMeta,
   type OperationImplementations,
   type RunArgs,

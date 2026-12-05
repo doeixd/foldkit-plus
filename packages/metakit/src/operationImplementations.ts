@@ -1,7 +1,12 @@
 import type { Schema } from 'effect'
 import * as Node from './node.js'
 import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
-import type { AnyOperation, Operation } from './operationDefine.js'
+import {
+  genericHead,
+  type AnyGenericOperation,
+  type AnyOperation,
+  type Operation,
+} from './operationDefine.js'
 
 /** Argument tuple for `implement`, adding `null` only when `N` is `'own'`. */
 export type RunArgs<Args extends ReadonlyArray<Schema.Top>, N extends 'strict' | 'own'> = {
@@ -12,8 +17,57 @@ export type RunArgs<Args extends ReadonlyArray<Schema.Top>, N extends 'strict' |
     : never
 }
 
-/** One typed implementation binding an `Operation` to its JavaScript function. */
-export interface Implementation<O extends AnyOperation = AnyOperation> {
+/** What an implementation or a lowering binds: an operation, or a generic one, which binds every instantiation. */
+export type Implementable = AnyOperation | AnyGenericOperation
+
+/** The operation `O` binds: itself, or a generic operation's instantiation at `over`'s constraint. */
+type Bound<O extends Implementable> = O extends AnyOperation
+  ? O
+  : O extends (...schemas: never) => infer At
+    ? At
+    : never
+
+/** The argument Schemas an implementation or lowering of `O` is typed by. */
+export type ArgsOf<O extends Implementable> =
+  Bound<O> extends Operation<
+    infer _Id,
+    infer _V,
+    infer Args extends ReadonlyArray<Schema.Top>,
+    infer _R,
+    infer _N,
+    infer _C
+  >
+    ? Args
+    : never
+
+/** The result Schema an implementation of `O` gives. */
+export type ResultOf<O extends Implementable> =
+  Bound<O> extends Operation<
+    infer _Id,
+    infer _V,
+    infer _Args,
+    infer R extends Schema.Top,
+    infer _N,
+    infer _C
+  >
+    ? R
+    : never
+
+/** The null rule of `O`. */
+export type NullsOf<O extends Implementable> =
+  Bound<O> extends Operation<
+    infer _Id,
+    infer _V,
+    infer _Args,
+    infer _R,
+    infer N extends 'strict' | 'own',
+    infer _C
+  >
+    ? N
+    : never
+
+/** One typed implementation binding an `Operation` (or every instantiation of a generic one) to its JavaScript function. */
+export interface Implementation<O extends Implementable = Implementable> {
   readonly op: O
   readonly key: string
   readonly entry: ForeignImplementation
@@ -22,22 +76,37 @@ export interface Implementation<O extends AnyOperation = AnyOperation> {
 }
 
 /**
+ * `op` as a table names it: an operation by its descriptor, a generic one by
+ * the id and version every instantiation shares. A function `define` did not
+ * make is refused, naming `caller`.
+ */
+export const namedBy = (op: Implementable, caller: string): Node.ForeignOperation => {
+  if ('descriptor' in op) return op
+  const head = genericHead(op)
+  if (head === undefined) {
+    throw new Error(
+      `[metakit] ${caller}: the function given is neither an operation nor a generic operation made by Operation.define.`,
+    )
+  }
+  return { descriptor: head }
+}
+
+/** The `id@version` an operation or a generic operation is bound under (`namedBy`). */
+export const bindingKey = (op: Implementable, caller: string): string =>
+  Node.foreignName(namedBy(op, caller).descriptor)
+
+/**
  * Bind a JavaScript implementation to `op`. Strict operations receive non-null
  * arguments; `nulls: 'own'` operations receive `T | null`. Throw to refuse.
- * For a derived operation, use its own `.implementation`.
+ * For a derived operation, use its own `.implementation`. Given a generic
+ * operation, it binds every instantiation, typed at `over`'s constraint, and
+ * each instantiation checks its own Schemas around the call.
  */
-export const implement = <
-  Id extends string,
-  V extends number,
-  Args extends ReadonlyArray<Schema.Top>,
-  R extends Schema.Top,
-  N extends 'strict' | 'own',
-  C extends object,
->(
-  op: Operation<Id, V, Args, R, N, C> & { readonly implementation?: never },
-  run: (...args: RunArgs<Args, N>) => Schema.Schema.Type<R> | null,
-): Implementation<Operation<Id, V, Args, R, N, C>> => {
-  const key = Node.foreignName(op.descriptor)
+export const implement = <O extends Implementable>(
+  op: O & { readonly implementation?: never },
+  run: (...args: RunArgs<ArgsOf<O>, NullsOf<O>>) => Schema.Schema.Type<ResultOf<O>> | null,
+): Implementation<O> => {
+  const key = bindingKey(op, 'Operation.implement')
   if ('implementation' in op) {
     throw new Error(
       `[metakit] Operation.implement: "${key}" is derived; use the operation's own .implementation.`,
@@ -47,7 +116,8 @@ export const implement = <
     op,
     key,
     entry: {
-      run: values => run(...(values as RunArgs<Args, N>)),
+      // cast: an instantiation checks each argument against its Schema before it runs (`applyForeign`).
+      run: values => run(...(values as RunArgs<ArgsOf<O>, NullsOf<O>>)),
     },
   }
 }
@@ -66,9 +136,11 @@ export type OperationImplementations<K extends string = string> = ForeignImpleme
     readonly [IMPLEMENTATIONS_META]: ImplementationsMeta
   }
 
-type BindingKey<Op extends AnyOperation> = Op extends AnyOperation
+type BindingKey<Op extends Implementable> = Op extends AnyOperation
   ? `${Op['descriptor']['id']}@${Op['descriptor']['version']}`
-  : never
+  : Op extends (...schemas: never) => AnyOperation
+    ? `${ReturnType<Op>['descriptor']['id']}@${ReturnType<Op>['descriptor']['version']}`
+    : never
 
 /**
  * Collect implementations under a `name` (used in reports and obligation names).

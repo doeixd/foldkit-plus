@@ -99,7 +99,14 @@ export const operator = <const In extends ReadonlyArray<Schema.Top>, Out extends
           returns: Schema.toEncoded(descriptor.output),
           nulls: descriptor.nulls,
           claims: adaptClaims(descriptor.claims),
-        } as Parameters<typeof Operation.define>[0]).descriptor,
+        } as Operation.Signature<
+          string,
+          number,
+          ReadonlyArray<Schema.Top>,
+          Schema.Top,
+          'strict' | 'own',
+          Operation.Claims<ReadonlyArray<Schema.Top>, Schema.Top>
+        >).descriptor,
     )
   }
   return made

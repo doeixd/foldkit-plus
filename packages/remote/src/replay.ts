@@ -174,7 +174,8 @@ export const applyCombine = (
 ): Option.Option<unknown> => {
   if (foreign === undefined) return Option.none()
   const entry = implementationsMeta(foreign).entries.get(opKey)
-  if (entry === undefined) return Option.none()
+  // A generic operation's implementation serves instantiations whose Schemas the key does not name.
+  if (entry === undefined || !('descriptor' in entry.op)) return Option.none()
   const next = applyForeign(entry.op.descriptor, [current, value], foreign)
   return Node.isRefusal(next) ? Option.none() : Option.some(next)
 }
@@ -230,7 +231,7 @@ const replayed = (
       if (replay === undefined) return Option.none()
       const { foreign, rewritePolicy } = replay
       const entry = implementationsMeta(foreign).entries.get(combined.op)
-      if (entry === undefined) return Option.none()
+      if (entry === undefined || !('descriptor' in entry.op)) return Option.none()
       const op = entry.op.descriptor
       // The claims say so, and the policy lets this page answer from them for its implementation.
       if (

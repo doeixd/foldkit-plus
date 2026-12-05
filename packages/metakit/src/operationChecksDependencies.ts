@@ -5,11 +5,12 @@ import * as Node from './node.js'
 import {
   implementationsMeta,
   type AnyOperation,
+  type Implementable,
   type Implementation,
   type OperationImplementations,
 } from './operation.js'
 
-const bodyNodeOf = (op: AnyOperation): Node.Node | undefined => {
+const bodyNodeOf = (op: Implementable): Node.Node | undefined => {
   if (!('definition' in op)) return undefined
   const def = (op as { readonly definition?: unknown }).definition
   if ((typeof def !== 'object' && typeof def !== 'function') || def === null || !('body' in def)) {
@@ -23,7 +24,7 @@ const bodyNodeOf = (op: AnyOperation): Node.Node | undefined => {
     : undefined
 }
 
-const derivedImplementationOf = (op: AnyOperation): Implementation | undefined =>
+const derivedImplementationOf = (op: Implementable): Implementation | undefined =>
   'implementation' in op
     ? (op as { readonly implementation?: Implementation }).implementation
     : undefined
@@ -48,7 +49,7 @@ export const collectDependencies = (
   }
 
   const enqueueFrom = (
-    targetOp: AnyOperation,
+    targetOp: Implementable,
     targetEntry: ForeignImplementation | undefined,
     record: Implementation | undefined,
   ): void => {

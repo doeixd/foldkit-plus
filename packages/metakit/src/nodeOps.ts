@@ -304,10 +304,11 @@ export const foreignAllowlist = (
 
 /**
  * An operation as `Operation.define` returns it, named by the descriptor it
- * holds: what a table of `[operation, value]` pairs names each entry by.
+ * holds: what a table of `[operation, value]` pairs names each entry by. Only
+ * the name is read, so a generic operation is named by its id and version.
  */
 export interface ForeignOperation {
-  readonly descriptor: ForeignOp
+  readonly descriptor: Pick<ForeignOp, 'id' | 'version'>
 }
 
 /**

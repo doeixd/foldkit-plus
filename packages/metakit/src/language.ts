@@ -1,7 +1,9 @@
 /** Group typed custom operations into families. */
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import * as Node from './node.js'
+import { genericOf } from './operationDefine.js'
 import {
+  compare,
   describe as describeOp,
   implementationsMeta,
   validate,
@@ -38,25 +40,47 @@ export interface LanguageOptions {
   readonly lowerings?: LoweringEntries | undefined
 }
 
-/** Define a domain language from named families of operations, each refused by `Operation.validate` if malformed. */
+/**
+ * Whether `a` and `b` are two instantiations of one generic operation: one
+ * operation at two tuples of Schemas, which a language holds together under
+ * its one `id@version`.
+ */
+const instantiationsOfOne = (a: AnyOperation, b: AnyOperation): boolean => {
+  const generic = genericOf(a.descriptor)
+  return a !== b && generic !== undefined && generic === genericOf(b.descriptor)
+}
+
+/**
+ * Whether `a` and `b` are one operation: the same value, or instantiations of
+ * one generic operation at Schemas of one content (two builds of one Schema).
+ */
+const sameOperation = (a: AnyOperation, b: AnyOperation): boolean =>
+  a === b || (instantiationsOfOne(a, b) && Option.isNone(compare(describeOp(a), describeOp(b))))
+
+/**
+ * Define a domain language from named families of operations, each refused by
+ * `Operation.validate` if malformed. An operation appears once, but for the
+ * instantiations of one generic operation, which share its `id@version`.
+ */
 export const make = <const Families extends FamilyMap>(
   families: Families,
   options?: LanguageOptions,
 ): Language<Families> => {
   const operations: Array<AnyOperation> = []
-  const seen = new Set<string>()
+  const seen = new Map<string, AnyOperation>()
 
   for (const familyName of Object.keys(families)) {
     const family = families[familyName]!
     for (const opName of Object.keys(family)) {
       const op = family[opName]!
       const key = Node.foreignName(op.descriptor)
-      if (seen.has(key)) {
+      const previous = seen.get(key)
+      if (previous !== undefined && !instantiationsOfOne(previous, op)) {
         throw new Error(
           `[metakit/language] Language.make: operation "${key}" appears more than once in the language.`,
         )
       }
-      seen.add(key)
+      seen.set(key, op)
       operations.push(validate(op))
     }
   }
@@ -130,7 +154,8 @@ export type ComposedFamilies<A extends FamilyMap, B extends FamilyMap> = {
 
 /**
  * Compose two `Language`s into one while preserving literal operation IDs and types.
- * Identical `AnyOperation` references are merged idempotently; conflicting
+ * Identical `AnyOperation` references, and instantiations of one generic
+ * operation at Schemas of one content, are merged idempotently; conflicting
  * operations or distinct default lowerings for the same operation and dialect
  * throw `LanguageConflictError`.
  */
@@ -149,7 +174,7 @@ export const compose = <A extends FamilyMap, B extends FamilyMap>(
         const op = family[opName]!
         const slot = `${familyName}.${opName}`
         const existingSlot = target[opName]
-        if (existingSlot !== undefined && existingSlot !== op) {
+        if (existingSlot !== undefined && !sameOperation(existingSlot, op)) {
           throw new LanguageConflictError({
             location: slot,
             detail: `slot "${slot}" is defined differently by both languages`,
@@ -157,7 +182,12 @@ export const compose = <A extends FamilyMap, B extends FamilyMap>(
         }
         const key = Node.foreignName(op.descriptor)
         const existingKey = byOpKey.get(key)
-        if (existingKey !== undefined && (existingKey.op !== op || existingKey.slot !== slot)) {
+        if (
+          existingKey !== undefined &&
+          !(existingKey.slot === slot
+            ? sameOperation(existingKey.op, op)
+            : instantiationsOfOne(existingKey.op, op))
+        ) {
           throw new LanguageConflictError({
             location: key,
             detail: `operation "${key}" conflicts between "${existingKey.slot}" and "${slot}"`,
