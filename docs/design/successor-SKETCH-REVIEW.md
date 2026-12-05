@@ -92,3 +92,101 @@ Documents that now lag the sketch, which this change did not edit: the files of 
 7. **What happens on GitHub.** Closing `#644`, and saying on `#612` that its 2026-11-26 comments are superseded and its 14:59 comment is the one followed, are yours to do or to ask for. *Recommendation:* both, once the plan adopts row 14 and row A.
 
 8. **Is "faster than Solid" the sentence to keep?** It is the goal in the 2026-11-28 post, and Effect UI's own benchmark puts Solid well ahead of it on small updates. The second post already says a fine-grained system could run the same specialised updates. *Recommendation:* keep Solid as the baseline that decides, and publish the sentence only per fixture won, as row 35 says.
+
+## Against the maintainer's goals
+
+**Status:** written 2026-12-05 by a third session, asked for a second and independent review. It measures the sketch against the maintainer's goals in his own words, and against his proposal, made while the review ran, of "one central store with declarative and static derivations/projections in metakit" as the foundation. It was asked not to confirm the review above, and it disagrees with it in seven places, listed below. The sketch was edited in the same change. What was read and run is in the sketch's last section; the probes are in `packages/metakit/.rsketch2/`.
+
+### The verdict per goal
+
+| Goal | Verdict | Evidence | Gap | What would close it |
+|---|---|---|---|---|
+| "Tree of type State machines" | Partly | Machines place under a field and over a keyed list with no cast; one machine has named states with typed edges and a diagram; a placed row machine now steps in 64 µs at 1,000 rows and 79 µs at 100,000 | The states do not survive placement: the parent has no phase table. A parent can write a child's state field and skip its edges. A child cannot be placed inside one state. No parent and child protocol was designed. The sketch barely mentioned named states | Four MetaKit needs (the sketch's needs 11 to 14) and gate G20 |
+| "Potentially faster than solid" | Unproven; likely on folds, unlikely as designed on the public benchmark | A sum takes a delta in O(1) (built); a keyed step is flat (measured) | Nothing measured against Solid. Every fixture chosen favours the design. A step is interpreted and costs 6 to 79 µs. The second revision took lowering out of the slice | The rows of js-framework-benchmark as G19; a lowered step and bindings in Cut B |
+| "Potentially more correct than Effect UI" | Yes in design; partly in code | Named states, guards as data, footprints, a prover, typed refusals, row incarnations: each built somewhere | Named states are lost on placement; opaque reads are trusted; nothing says what answers an emitted record | The sketch's table of bug classes; one writer per region (row E) |
+| "Preserves lots of information… resume… compile away" | Mostly yes | Thirteen things read from definitions, about half of them built | `Machine.each` itself emits opaque nodes for a nested write; what answers an emit is undeclared, so the reachable set is everything; no formatting operations | G23; W12 item 39(e); formatting operations |
+| "Renderer agnostic" | Partly; the view type as written was HTML's | A headless host in the first cut; `#637`'s vocabularies and lowerings | `tag`, `attrs`, `EventName` and `HostNode` in the node type; one vocabulary in the slice; a 66-line DOM renderer against Effect UI's three hosts | The view parametric in its vocabulary; a second vocabulary and a text plan in the slice (G21) |
+| "Graceful degradation / progressive enhancement seamlessly" | Partly; yes for buttons, links and forms | Built on Foldkit with three Playwright tests; the form is the default output of a control | Nothing said where the store lives between two requests with no script. Drag, per-keystroke input, timers and live data have no form | One declaration per root of where it lives (G22); the build lists what has no form |
+| "Elegant, correct. Type safe. Agnostic." | Partly | Expressions and substitution explain most of it; the cart compiles with no cast | See "Casts, strings and second ways" below | The store as the stated foundation; the listed removals |
+
+### Each goal, concretely
+
+**The tree.** In the second revision the tree of machines was the structure of state and of nothing else. Rendering followed views, data followed views (demand was "the reads named in the parts of the view whose conditions hold"), and code followed Messages. A view not being part of the tree is right and should stay. Data following the view is wrong, for the three reasons the sketch now gives, and it is changed. Parent and child did not communicate at all in the second revision: a placement gave a view `state` and `send`, and nothing said how a child reads a fact its parent owns or how a parent hears a child. The sketch now has three typed channels: declared reads supplied by the placement, emitted records taken by the placement in the same commit, and the store for everything else. All three are proposed.
+
+**Solid.** Solid already routes a write to the text node that reads it, so fine-grained drawing wins nothing against it. What this design skips is discovering dependencies by running, building a computation per binding per row, re-running a memo to find it unchanged, and re-reading a list to fold it. What it adds is an interpreter on every step and binding, and a persistent store, a delta and an index walk on every commit. The per-frame cost is therefore in the step and the bindings, which is the opposite of where Solid's is. The fixtures that decide it are named in the sketch: every row of js-framework-benchmark (select, partial update, swap, remove, create 1,000 and 10,000, replace, append, clear, memory, startup); one row changed among 100,000 with a sum, a filter and a sort kept; a transfer with a displayed total; and a chain fifty deep. My expectation, unmeasured: ahead on the kept folds and the transfer, level on select, swap and remove, behind on create, replace and partial update until a step is lowered to plain code.
+
+**Effect UI.** Eleven classes of bug are in the sketch's new table, each with what it rests on. The strongest are the ones that need no prover: a state with no spelling, an intent evaluated against the store when the event arrives and not against what was drawn, an invalidation list that is computed, and a prediction that is the same transition as the change. The weakest is the one the project talks about most: a proof is only as good as the tests that hold the prover to the evaluator (rule 24), and only one of 25 readers has a finished outside review.
+
+**Information.** The sketch now has the ledger: what is read from a definition, and the five places a function is run and cannot be read. Two of the five are the project's own and are defects: `Machine.each` building opaque nodes, and an emit that does not say what may answer it.
+
+**Renderer.** The view nodes are now parametric in a vocabulary and name no host. Three leaks remain in the sketch's examples and are marked as the HTML vocabulary's: `h.div`, `onClick`, and a button's `disabled`. The no-script form is restated as HTML's lowering of a host-neutral fact. Against Effect UI: it has three hosts and a view per host; this has one view for several hosts on paper and one small host in code.
+
+**Progressive enhancement.** An intent whose input comes from the store, the row or a form's fields becomes a form post with nothing written. A link, a filter, a sort and a page number work when their value is part of the route. A field's Schema checks can be written as HTML constraints, which the sketch had not said. Optimistic update needs script by definition. It breaks down at input only a program can supply, and at state that lives nowhere a request can find it, which is why each root must say where it lives.
+
+**Casts, strings and second ways** that remain, in the sketch or in the code it stands on:
+
+- Strings: a tag written as text (`Eq.is(state.step, 'idle')`, item 32); `compose` and `attach` naming a child's transitions by joining two strings; `lazyChild(prefix: string)`; a row's key typed `string`; an emitted record's tag.
+- Casts and annotations: no cast in any compiled block. One annotation, the parameter type of every view function. A start value reaches through a reference for its string (`phase.Closed.name`).
+- Second ways: `Machine.make`, `compose` and `attach` for one job; `Machine.intent` beside `send`; `Aggregates.sum` beside `Arr.sum`; `Expr.in` (built) beside the sketch's `Expr.over` (proposed); `h.span(expr)` beside `h.text(expr)` in the sketch's own cart; `Surface.of` beside a parameter type; a transition beside an installation, which is deliberate and is the only pair here that should stay.
+
+### One central store
+
+The proposal is right, and the sketch already depended on it without saying so: a placement rewrites a part's reads into "the whole application's state". It is now the sketch's foundation section, with a compiled example of two regions and a projection across both. `#612`'s comment of 2026-11-28 14:59 says the same thing in other words: "one logical authoritative Model, one application transition relation and one coherent commit boundary".
+
+**Store and tree are both true.** The store is the state. The tree of machines is the store's Schema read as ownership: which region each machine owns, which named states a region has, and who may write it. A machine is a lens over a region, which is what `Machine.lift` and `each` already build. A view is projections laid out. A store-first design does not replace the machines; it says what they are machines *of*.
+
+**What static projections buy**, each with its state: routing a change (built); keeping a value by a delta (built for sums and counts and for Remote's lists by hand-written keepers; designed in general); resume, because a projection is a hashed definition and never a closure (designed; the loadable form is built for transitions only); SQL for a projection over server rows (built); sync through one sequence of commits (built in pieces: Sync's journal, the successor's event-sourced machine); compiling away what nothing observes or nothing can change (designed); and any renderer, because a view holds projections and not host calls (designed).
+
+**Three amendments**, without which it would be wrong:
+
+1. *Roots with one authority each.* Browser fields, server rows, the URL and a replicated document are regions of the one store with different owners. One store with no roots would give a server's answer and a user's edit the same standing.
+2. *Installations beside transitions.* An authority's already-decided value enters as a commit with no guard. Foldkit Plus has this split today (`ModelRef.set` against `Message → update`), and `docs/state-model.md` explains why.
+3. *Host state outside.* Focus, hover, scroll, a caret and animation are not fields. One commit sequence is the single real bottleneck of one store, and a pointer move must not be a commit.
+
+**Costs.** A commit costs what it writes (measured flat to 100,000 rows), so size is not the bottleneck; ordering is, and amendment 3 answers it. Scoping is by what a view function is handed and by one writer per region. Code splitting is unaffected, because a store is data: a region whose machine has not loaded is held as the value its Schema encodes. Type-checking the root's product type is the open risk and is unmeasured.
+
+**Reuse and replace.** Reused as they are: MetaKit's paths, expressions, `Keyed`, aggregates, path index, footprints and observed step. Reused as a root: `foldkit-remote`'s normalised store, with its maintained reads as the first users of general kept collections. Replaced: `foldkit-surface`'s function-shaped `Projection` and `ModelRef` (an expression and an installation), `modifyFields` (a transition's writes), Remote's keeper per kind of definition (item 24), and `packages/successor`'s `Block` and `Surface`.
+
+### Blocks
+
+The question: does the design need a unit of authorship and reuse, a named thing, a type, or nothing beyond a machine and a view function?
+
+| Choice | Reuse across applications | A widget library | Editor and CMS | Code splitting | Progressive enhancement |
+|---|---|---|---|---|---|
+| Nothing beyond a machine and view functions | Import both; place the machine | A module exporting a machine and views; its type says everything | Not enough: a document stores a kind by name | By Message and by row template | Unaffected |
+| A word only (the review above) | Same | Same | The word then means two things in one repository | Same | Unaffected |
+| A named value pairing a machine with a view | Same, less free: one view per machine | A registry to look names up in, which rule 9 forbids | What a catalog needs | A natural cut | Unaffected |
+| A type | Adds a wrapper over `Machine` that carries nothing more; it was written once (`packages/successor/src/block.ts`) and is a name and a machine | Same | Same | Same | Unaffected |
+
+**Recommendation: no Block in MetaKit UI, as a type or as a word, and keep `packages/composition`'s Block where a name is the point.**
+
+- *In the core, the unit is the machine.* Once a machine declares the reads it needs and the records it emits, its type is the whole contract of a reusable piece: fields, intents, inputs, outputs and the Layers its handlers need. A view is a function over a placement. A library is modules. Nothing is left for a Block to say. This is also what the maintainer's first goal says: a tree of state machines, not of Blocks.
+- *The word is worse than no word.* "Block" already means three things here: `direction.md`'s unit of authorship, `packages/successor`'s named machine, and `packages/composition`'s kind of content. `docs/direction.md` records what four meanings of "capability" cost.
+- *Where a named thing is needed, it exists and is a different concept.* An editor's document stores "a `Hero` with these props" and must find it again after a deploy. That needs a persisted name, a props Schema and words for a person. `packages/composition`'s Block is exactly that, holds no view, and says so. On this design it becomes a catalog entry: name, props Schema, an optional machine for a node with state placed over the document's nodes, and a view per vocabulary. The page is an `h.each` over nodes with an `h.match` over the catalog's kinds, and a kind is where code is cut.
+- *Progressive enhancement and code splitting do not need it.* A form comes from an intent, and a chunk from a Message or a kind.
+
+This differs from the review above in two ways: the word goes too, and the claim "a placement gives everything a piece needs" was not true until reads and emits were added.
+
+### Where the review above was wrong or too generous
+
+1. **Its measured defect is already fixed, and its compiled cart no longer compiled.** `Machine.each` in the working tree takes two arguments and steps in flat time. The sketch's block is corrected and rerun.
+2. **"Where you cut changes nothing" was accepted on one probe of one kind of machine.** It never placed a machine with named states. Doing so shows the states dropped, a parent skipping a child's edges, and no way to place a child inside a state. For a goal that begins "tree of type State machines" this is the largest gap in the design, and the review's own list of what it did not fix does not mention it.
+3. **It kept "faster than Solid" while removing the one thing that claim needs.** It moved lowering to plain code out of the slice because resuming no longer needed it, and chose only fixtures the design should win. The public benchmark was not named.
+4. **Demand derived from the view** contradicts its own position that a view is not where things live, and fails for an agent, for two renderers and for a guard that reads a server row.
+5. **"A Block is a word"** left three meanings of the word and no account of what `packages/composition` needs.
+6. **Progressive enhancement was accepted without asking where state lives with no script.** "The server runs the same step" needs a state to run it on.
+7. **The view type it wrote is the DOM's** with general names, in a design whose goals say "agnostic" twice, and it put a second vocabulary after the slice.
+
+What it got right and this review keeps: the placement as a value; the intent as a call; compiling what claims to compile; the gates as counts; putting routing and a read in the first cut; and its section on what is against the design, which this review adds to and does not soften.
+
+### Questions only the maintainer can answer, added by this review
+
+9. **Is the store the foundation, with the three amendments?** *Recommendation:* yes (row D). It is your proposal; the amendments are roots with one authority each, installations, and host state outside.
+10. **Does "Block" leave the core entirely?** *Recommendation:* yes, word and type, with `packages/composition`'s kept as a catalog entry. This replaces question 1 above.
+11. **May a parent write a child's fields?** *Recommendation:* no (row E). It breaks any existing machine that does, and it is what makes a child's named states true.
+12. **Is a build step acceptable for the speed claim?** Interpretation stays the default and nothing is required to run. *Recommendation:* yes: lower steps and bindings to plain functions in a Vite plugin, hold them to the interpreter by test, and make the Solid claim only with it on. Without this I expect the claim to fail on the public benchmark.
+13. **Is a second vocabulary worth its cost in the first slice?** *Recommendation:* yes, four tags and a text plan, as a blocking gate. It is the only thing that tests "renderer agnostic" before the view language sets.
+14. **Where does local state live with no script, by default?** *Recommendation:* a root that declares nothing is script-only and the build lists the intents that read it; the route is in the URL; a root opts in to being carried in the page. A default of carrying everything in the page would put private state in a hidden field by accident.
+15. **Does stage 1 take the four needs of the tree now?** Named states through a placement, a placement inside a state, one writer per region, and declared reads and emits are MetaKit constructors. *Recommendation:* yes, before the successor plan is written, for the reason question 2 above gives: the plan cannot be checked by compiling without them.
+
+Documents that now lag, which this change did not edit: `docs/direction.md` still says "a Block is what an author writes" and lists Block in its table of what a component fuses; W12 items 5 and 6 do not say the successor depends on them; item 39 has no part for reads and emits or for one writer per region; W7 step 3 does not name js-framework-benchmark.
