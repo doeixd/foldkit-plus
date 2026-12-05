@@ -3,6 +3,23 @@
  * page that builds a checked call carries these numbers and not every operator.
  */
 import type * as Node from '../node.js'
+import { isForeign, type AnyOp } from '../node.js'
+import type { Expr } from '../path.js'
+import { call as callNode, type ExprInput } from './core.js'
+
+/** Build a core or foreign call. Throws if a core operator gets the wrong number of arguments. */
+export const call = <Env, A>(
+  op: AnyOp,
+  args: ReadonlyArray<ExprInput<Env, unknown>>,
+): Expr<Env, A> => {
+  if (!isForeign(op)) {
+    const expected = coreArity[op.id]
+    if (args.length !== expected) {
+      throw new Error(`[metakit] ${op.id} expects ${expected} arguments, got ${args.length}`)
+    }
+  }
+  return callNode(op, args)
+}
 
 /** Expected argument count for each core primitive: a new `CoreOpId` fails to compile until it is here. */
 export const coreArity: Readonly<Record<Node.CoreOpId, number>> = {

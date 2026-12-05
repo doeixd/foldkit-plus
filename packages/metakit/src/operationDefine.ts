@@ -5,7 +5,7 @@
  */
 import { Result, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
-import { toNode, wrap, type ExprInput, type NullOf } from './build.js'
+import { toNode, wrap, type ExprInput, type NullOf } from './ops/core.js'
 import type { Claims, StoredClaims } from './operationClaims.js'
 import type { Expr } from './path.js'
 

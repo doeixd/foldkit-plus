@@ -20,11 +20,6 @@
  * is `str.lt`), so a bundle keeps only the descriptors it names.
  * `Facts` exposes what a reader can establish about a term, Schema or value.
  */
-import { isForeign, type AnyOp } from './node.js'
-import { call as callNode, type ExprInput } from './ops/core.js'
-import { coreArity } from './ops/arity.js'
-import type { Expr } from './path.js'
-
 export { absenceOf, type AbsenceForms, type AbsenceInfo, type NullWritePolicy } from './absence.js'
 export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
 export { CheckMeaning, KNOWN_CHECK_IDS, readCheck, type CheckKind } from './schemaChecks.js'
@@ -61,7 +56,7 @@ export { attestClaims, ClaimResult, type ClaimSamples } from './ops/lawEquations
 export { readsOfNode, readsOfTerm } from './ops/reads.js'
 export { caseProblem } from './exprMatch.js'
 export { declaresNoNul } from './schemaAdmits.js'
-export { coreArity } from './ops/arity.js'
+export { call, coreArity } from './ops/arity.js'
 export { coreOps, isCoreOpId } from './ops/table.js'
 export * as RewritePolicy from './ops/rewritePolicy.js'
 export type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
@@ -69,17 +64,3 @@ export { reduceProperties } from './ops/reduceProperties.js'
 export { foreignArgsWithin } from './ops/lawsForeign.js'
 export { residualizeNode } from './ops/residualize.js'
 export { sameAnswer } from './ops/sameAnswer.js'
-
-/** Build a core or foreign call. Throws if a core operator gets the wrong number of arguments. */
-export const call = <Env, A>(
-  op: AnyOp,
-  args: ReadonlyArray<ExprInput<Env, unknown>>,
-): Expr<Env, A> => {
-  if (!isForeign(op)) {
-    const expected = coreArity[op.id]
-    if (args.length !== expected) {
-      throw new Error(`[metakit] ${op.id} expects ${expected} arguments, got ${args.length}`)
-    }
-  }
-  return callNode(op, args)
-}

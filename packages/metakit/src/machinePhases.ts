@@ -10,7 +10,8 @@
  * `Machine.reachability` and `Machine.phaseTable` read.
  */
 import { Option, Schema, SchemaAST } from 'effect'
-import { absenceOf, discriminantOf } from './build.js'
+import { absenceOf } from './absence.js'
+import { discriminantOf } from './unionDiscriminant.js'
 import type {
   From,
   Held,

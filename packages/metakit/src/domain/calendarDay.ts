@@ -5,7 +5,8 @@
  */
 import { Data, Result, Schema } from 'effect'
 import * as Bool from '../ops/bool.js'
-import { call, type EnvOfInput, type ExprInput } from '../build.js'
+import { call } from '../ops/arity.js'
+import type { EnvOfInput, ExprInput } from '../ops/core.js'
 import * as Eq from '../ops/eq.js'
 import * as Ord from '../ops/ord.js'
 import * as Time from '../ops/time.js'

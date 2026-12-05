@@ -72,7 +72,7 @@ export const roles = {
   'artifactSchema.ts': 'reader',
   'artifactTable.ts': 'reader',
   'artifactWire.ts': 'reader',
-  'build.ts': 'value',
+  'build.ts': 'entry',
   'bundle.ts': 'reader',
   'bundleDecode.ts': 'reader',
   'bundleLoadable.ts': 'reader',
@@ -312,24 +312,6 @@ export const roles = {
  */
 export const debt: Readonly<Record<string, string>> = {
   'aggregates.ts → ops/eval.ts': 'an aggregate evaluates its body per row in memory',
-  'build.ts → facts.ts': 'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/eval.ts': 'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/judge.ts':
-    'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/lawEquations.ts':
-    'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/lawsForeign.ts':
-    'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/reduceProperties.ts':
-    'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/residualize.ts':
-    'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/rewritePolicy.ts':
-    'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/sameAnswer.ts':
-    'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/table.ts':
-    'build.ts declares the checked `call` beside the readers it re-exports',
   'expr.ts → exprShow.ts': '`Expr.show` sits in the module of the constructors',
   'expr.ts → ops/eval.ts':
     '`Expr.eval`, `evalResult` and `holds` sit in the module of the constructors',

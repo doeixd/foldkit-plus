@@ -1,5 +1,5 @@
 import { Option, Schema, SchemaAST } from 'effect'
-import { CheckMeaning, readCheck } from './build.js'
+import { CheckMeaning, readCheck } from './schemaChecks.js'
 import { rulesOfExact, type UnreadCheck } from './expr.js'
 import * as Node from './node.js'
 import { bodyOf, rowsOver } from './ops/arr.js'

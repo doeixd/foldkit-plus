@@ -22,7 +22,7 @@ import { fieldsOf } from './fieldSelector.js'
 import type * as Path from './path.js'
 import * as Node from './node.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
-import { toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './build.js'
+import { toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './ops/core.js'
 import { readsOfNode } from './ops/reads.js'
 import {
   anyFold,

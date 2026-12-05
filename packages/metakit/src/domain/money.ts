@@ -8,7 +8,7 @@
  */
 import { type BigDecimal, Option, Result, Schema } from 'effect'
 import * as Node from '../node.js'
-import { toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../build.js'
+import { toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../ops/core.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY, domainOfAst } from './annotation.js'
 import type { DecimalValue } from './decimal.js'
