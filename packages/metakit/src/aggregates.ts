@@ -33,7 +33,6 @@ import { Option, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import { evaluate as evaluateTerm } from './exprRead.js'
-import { show } from './exprShow.js'
 import { lift, lit, when } from './exprTerms.js'
 import { isIntCheck } from './intCheck.js'
 import * as Node from './node.js'
@@ -143,24 +142,52 @@ const integerOps: ReadonlySet<string> = new Set<Node.CoreOpId>([
   'num.mulScaled',
 ])
 
-/** True when every value `node` can take is a safe integer or null. */
-const isIntegerValued = (node: Node.Node): boolean =>
+const firstNonInteger = (nodes: ReadonlyArray<Node.Node>): Option.Option<Node.Node> => {
+  for (const each of nodes) {
+    const part = nonIntegerPart(each)
+    if (Option.isSome(part)) return part
+  }
+  return Option.none()
+}
+
+/**
+ * The first part of `node` that may take a value other than a safe integer
+ * or null, or none where every value it can take is one: what the refusal
+ * of a contribution names.
+ */
+const nonIntegerPart = (node: Node.Node): Option.Option<Node.Node> =>
   Node.$match(node, {
-    Lit: ({ value }) => value === null || Number.isSafeInteger(value),
-    Path: ({ ast }) => Option.match(ast, { onNone: () => false, onSome: isIntegerAst }),
+    Lit: ({ value }) =>
+      value === null || Number.isSafeInteger(value) ? Option.none() : Option.some(node),
+    Path: ({ ast }) => (Option.exists(ast, isIntegerAst) ? Option.none() : Option.some(node)),
     Call: ({ op, args }) =>
-      op.id === 'str.len' ||
-      op.id === 'arr.count' ||
-      (integerOps.has(op.id) && args.every(isIntegerValued)),
-    If: ({ then, otherwise }) => isIntegerValued(then) && isIntegerValued(otherwise),
+      op.id === 'str.len' || op.id === 'arr.count'
+        ? Option.none()
+        : integerOps.has(op.id)
+          ? firstNonInteger(args)
+          : Option.some(node),
+    If: ({ then, otherwise }) => firstNonInteger([then, otherwise]),
     Match: ({ cases, otherwise }) =>
-      cases.every(([, branch]) => isIntegerValued(branch)) &&
-      Option.match(otherwise, { onNone: () => true, onSome: isIntegerValued }),
-    Opaque: () => false,
+      firstNonInteger([...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)]),
+    Opaque: () => Option.some(node),
     Rows: ({ fold: { id: fold }, value }) =>
-      fold === 'count' ||
-      ((fold === 'sum' || fold === 'min' || fold === 'max') &&
-        Option.exists(value, isIntegerValued)),
+      fold === 'count'
+        ? Option.none()
+        : fold === 'sum' || fold === 'min' || fold === 'max'
+          ? Option.match(value, { onNone: () => Option.some(node), onSome: nonIntegerPart })
+          : Option.some(node),
+  })
+
+/** A part `nonIntegerPart` found, named as a refusal names it: no term is printed whole. */
+const partText = (part: Node.Node): string =>
+  Node.$match(part, {
+    Lit: ({ value }) => (typeof value === 'bigint' ? `${value}n` : JSON.stringify(value)),
+    Path: ({ segments }) => Path.format(segments),
+    Call: ({ op }) => `a call of ${op.id}`,
+    If: () => 'a conditional',
+    Match: () => 'a match',
+    Opaque: ({ name }) => `the opaque term ${name}`,
+    Rows: ({ fold }) => `${fold.id} over rows`,
   })
 
 const isMissing = (value: unknown): value is null | undefined =>
@@ -242,9 +269,10 @@ const groupAggregate = <Row, A extends number>(
   if (identity === undefined || domains.includes(undefined)) {
     throw new Error(`[metakit] Rows.${fold}: its fold keeps no total by deltas`)
   }
-  if (domains.includes('integers') && !isIntegerValued(contribution.node)) {
+  const part = domains.includes('integers') ? nonIntegerPart(contribution.node) : Option.none()
+  if (Option.isSome(part)) {
     throw new Error(
-      `[metakit] Rows.${fold} needs an integer-valued contribution (a Schema.Int, Money or Decimal field, integer literals, and + - * over them), got ${show(contribution)}: its O(1) deltas are exact only over integers`,
+      `[metakit] Rows.${fold} needs an integer-valued contribution (a Schema.Int, Money or Decimal field, integer literals, and + - * over them), and ${partText(part.value)} in it may not be an integer: its O(1) deltas are exact only over integers`,
     )
   }
   const zero = identity.value as A

@@ -199,14 +199,16 @@ describe('every and any count an unknown predicate as false', () => {
 describe('sum keeps exact deltas by reading only integers', () => {
   it('refuses a contribution that may not be an integer', () => {
     const Reading = Schema.Struct({ x: Schema.Number, n: Schema.Int })
-    expect(() => Rows.sum(Reading, $ => $.x)).toThrow(/integer-valued/)
+    expect(() => Rows.sum(Reading, $ => $.x)).toThrow(/integer-valued.*, and x in it/)
     const Maybe = Schema.Struct({ x: Schema.NullOr(Schema.Number) })
-    expect(() => Rows.sum(Maybe, $ => $.x)).toThrow(/integer-valued/)
-    expect(() => Rows.sum(Reading, $ => Num.add($.n, 0.5))).toThrow(/integer-valued/)
-    expect(() => Rows.sum(Reading, $ => Num.mul($.n, $.x))).toThrow(/integer-valued/)
+    expect(() => Rows.sum(Maybe, $ => $.x)).toThrow(/integer-valued.*, and x in it/)
+    expect(() => Rows.sum(Reading, $ => Num.add($.n, 0.5))).toThrow(
+      /integer-valued.*, and 0\.5 in it/,
+    )
+    expect(() => Rows.sum(Reading, $ => Num.mul($.n, $.x))).toThrow(/integer-valued.*, and x in it/)
     expect(() =>
       Rows.sum(Reading, $ => Expr.opaque({ name: 'n' }, (row: typeof Reading.Type) => row.n)),
-    ).toThrow(/integer-valued/)
+    ).toThrow(/integer-valued.*, and the opaque term n in it/)
   })
 
   it('accepts Int, Money and Decimal fields and integer arithmetic over them', () => {

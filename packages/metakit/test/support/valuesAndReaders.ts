@@ -334,7 +334,6 @@ export const roles = {
  */
 export const debt: Readonly<Record<string, string>> = {
   'aggregates.ts → exprRead.ts': 'a group aggregate evaluates its contribution per row',
-  'aggregates.ts → exprShow.ts': 'an aggregate prints the contribution it refuses in its error',
   'aggregates.ts → ops/eval.ts': 'an aggregate evaluates its body per row in memory',
   'exprRules.ts → ops/eval.ts': '`Expr.refine` makes the Schema check by evaluating the rule',
   'fnBuild.ts → fnRun.ts': 'a built function’s callable is its checked run',
