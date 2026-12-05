@@ -4,6 +4,9 @@
  * this way where its Schema is `Arr.keyed(Line, each => each.id)`; build a
  * value with `Keyed.empty(Lines)` or `Keyed.make(Lines, rows)`, or decode the
  * array a keyed list encodes to. Every reader of an expression reads it as
- * the list of its rows in order.
+ * the list of its rows in order. A page running a lowered step holds the
+ * same table without Effect (`@doeixd/metakit/lowered`); `Keyed.fromTable`
+ * reads one as a `Keyed` without copying it.
  */
-export { empty, isKeyed, make, toArray, type Keyed } from './keyedList.js'
+export { empty, fromTable, isKeyed, make, toArray, type Keyed } from './keyedList.js'
+export type { KeyedTable } from './keyedTable.js'

@@ -11,11 +11,14 @@ import { Option } from 'effect'
 import * as J from './compileJs.js'
 import { fresh, hoist, refuse, temp, use, type Scope } from './compileScope.js'
 import { pinOf } from './keyedPin.js'
+import type * as Lowered from './lowered.js'
 import * as Node from './node.js'
 import { declaredKeyOfNode } from './ops/arrKeyed.js'
 
 /** The runtime function of each core operator a lowering writes as one call, by id. */
-const calls: Partial<Record<Node.CoreOpId, { readonly fn: string; readonly arity?: number }>> = {
+const calls: Partial<
+  Record<Node.CoreOpId, { readonly fn: keyof typeof Lowered; readonly arity?: number }>
+> = {
   'bool.and': { fn: 'and' },
   'bool.or': { fn: 'or' },
   'bool.not': { fn: 'not', arity: 1 },
@@ -110,14 +113,12 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     if (Option.isNone(keyed) && !Node.$is('Path')(args[0]!) && !Node.$is('Lit')(args[0]!))
       return refuse(scope, 'arr.append to a list that is not read from the state')
     const lowered = args.map(arg => lower(scope, arg))
-    return Option.match(keyed, {
-      onNone: () => J.invoke(use(unit, 'append'), lowered),
-      onSome: field =>
-        J.invoke(use(unit, 'appendKeyed'), [lowered[0]!, J.value(field), ...lowered.slice(1)]),
-    })
+    return J.invoke(use(unit, Option.isSome(keyed) ? 'appendKeyed' : 'append'), lowered)
   }
   const known = calls[op.id]
   if (known === undefined) return refuse(scope, `the operator ${op.id} has no lowering`)
+  // A page holds a keyed list as a table, which only a fold and `arr.append` read.
+  if (args.some(keyedValued)) return refuse(scope, `${op.id} of a keyed list`)
   if (known.arity !== undefined && args.length !== known.arity)
     return refuse(scope, `${op.id} of ${args.length} operands`)
   return J.invoke(
@@ -204,30 +205,32 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
           )
         : []
   const over = (elements: J.Js): J.Js => J.invoke(use(unit, id), [elements, where, ...rest])
-  const scanned = over(J.invoke(use(unit, 'rows'), [J.value(id), J.name(list)]))
+  const elements = J.invoke(use(unit, Option.isSome(keyed) ? 'keyedRows' : 'rows'), [
+    J.value(id),
+    J.name(list),
+  ])
   const read = J.sequence([J.assign(list, lower(scope, source)), ...bodies])
-  if (Option.isNone(keyed)) return J.sequence([read, scanned])
+  if (Option.isNone(keyed)) return J.sequence([read, over(elements)])
   const field = J.value(keyed.value)
   const result = temp(scope)
-  // A fold that writes a keyed list holds what it gives by key, as the list's `rebuild` does.
+  // A fold that writes a keyed list holds what it gives by key, as the list's `rebuild` does;
+  // where it gives the rows it read, the list is kept.
+  const scanned = temp(scope)
   const scan =
     id === 'keep' || id === 'patch'
       ? J.choose(
-          J.binary('===', J.assign(result, scanned), J.name(list)),
+          J.binary('===', J.assign(result, over(J.assign(scanned, elements))), J.name(scanned)),
           J.name(list),
           J.invoke(use(unit, 'rebuild'), [J.name(result), field]),
         )
-      : scanned
+      : over(elements)
   const pin = pinOf(rows)
   if (Option.isNone(pin) || pin.value.field !== keyed.value) return J.sequence([read, scan])
   const { negated } = pin.value
   if (negated && id !== 'keep') return J.sequence([read, scan])
   const key = temp(scope)
   const one = temp(scope)
-  const pinnedRows = J.assign(
-    one,
-    J.invoke(use(unit, 'pinned'), [J.name(list), field, J.name(key)]),
-  )
+  const pinnedRows = J.assign(one, J.invoke(use(unit, 'pinned'), [J.name(list), J.name(key)]))
   // What the fold gives from its answer over the pinned row, as `fromPinned` gives it.
   const answered = (() => {
     switch (id) {
@@ -243,7 +246,7 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
           ? J.choose(
               J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
               J.name(list),
-              J.invoke(use(unit, 'remove'), [J.name(list), field, J.name(key)]),
+              J.invoke(use(unit, 'remove'), [J.name(list), J.name(key)]),
             )
           : J.choose(
               J.binary(
@@ -260,7 +263,6 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
           J.name(list),
           J.invoke(use(unit, 'replace'), [
             J.name(list),
-            field,
             J.name(key),
             J.member(J.name(result), '0'),
           ]),
@@ -276,7 +278,7 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
     J.choose(
       J.binary(
         '&&',
-        J.invoke(J.member(J.name('Array'), 'isArray'), [J.name(list)]),
+        J.invoke(use(unit, 'isTable'), [J.name(list)]),
         J.binary(
           '!==',
           J.assign(

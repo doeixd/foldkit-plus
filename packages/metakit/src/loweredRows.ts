@@ -1,9 +1,20 @@
 /**
  * The folds a lowering writes as loops, each with its body as a function of
- * one row, and the keyed list a page holds as an array: its rows found by
- * key through an index kept beside the array, and its writes refused where
- * two rows would hold one key, as `Keyed` refuses them.
+ * one row, and the keyed list a page holds as the table `Keyed` is held in
+ * (`keyedTable.ts`): a row found, replaced, added or dropped by its key in
+ * O(log n), and a write refused where two rows would hold one key, as `Keyed`
+ * refuses it.
  */
+import {
+  appended,
+  isTable,
+  KeyedTable,
+  ordOf,
+  partsOf,
+  removedAt,
+  replacedAt,
+  rowAt,
+} from './keyedTable.js'
 import { ABSENT, equalityRefusal, ill, Refusal, refusalOf, wellFormed } from './loweredBase.js'
 import { elementOf } from './loweredOps.js'
 
@@ -13,6 +24,10 @@ export const rows = (id: string, source: unknown): ReadonlyArray<unknown> | null
   if (!Array.isArray(source)) throw ill(`rows.${id}`, 'a list', source)
   return source
 }
+
+/** The rows of a fold's source the state declares a keyed list: a keyed table's in order, as `rows` reads any other. */
+export const keyedRows = (id: string, source: unknown): ReadonlyArray<unknown> | null =>
+  isTable(source) ? source.toArray() : rows(id, source)
 
 const passes = (where: (row: unknown) => unknown, row: unknown): boolean => where(row) === true
 
@@ -165,110 +180,66 @@ const duplicate = (field: string, key: unknown): Refusal =>
     `two rows would hold the key ${typeof key === 'string' ? JSON.stringify(key) : String(key)} on field "${field}"`,
   )
 
-/**
- * Where each key sits in a list, kept beside the list for as long as it
- * lives. A list that appends to or patches another shares its map: a key's
- * place is read back from the row there, so a map shared by two lists that
- * went different ways is noticed, and the list's own map is made again.
- */
-const indexes = new WeakMap<ReadonlyArray<unknown>, Map<unknown, number>>() // state: each list's index, made once; a list never changes
-
-const indexOf = (
-  list: ReadonlyArray<unknown>,
-  field: string,
-  fresh = false,
-): Map<unknown, number> => {
-  let index = fresh ? undefined : indexes.get(list)
-  if (index === undefined) {
-    index = new Map()
-    list.forEach((row, place) => index!.set(rowKey(row, field), place))
-    indexes.set(list, index)
-  }
-  return index
-}
-
-/** The place of the row whose key is `key`, or -1. */
-const placeOf = (list: ReadonlyArray<unknown>, field: string, key: unknown): number => {
-  const place = indexOf(list, field).get(key)
-  if (place === undefined) return -1
-  if (place < list.length && Object.is(rowKey(list[place], field), key)) return place
-  const own = indexOf(list, field, true).get(key)
-  return own === undefined ? -1 : own
-}
-
-/** The rows of a keyed list a fold's pinned test can pass: the one whose key is `key`, or none. */
-export const pinned = (
-  list: ReadonlyArray<unknown>,
-  field: string,
-  key: unknown,
-): ReadonlyArray<unknown> => {
-  const place = placeOf(list, field, key)
-  return place === -1 ? [] : [list[place]]
-}
-
-/** The keyed `list` with its row at `key` replaced by `row`; refused where `row` takes another row's key. */
-export const replace = (
-  list: ReadonlyArray<unknown>,
-  field: string,
-  key: unknown,
-  row: unknown,
-): ReadonlyArray<unknown> => {
-  const place = placeOf(list, field, key)
-  if (place === -1 || Object.is(list[place], row)) return list
-  if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-  const next = rowKey(row, field)
-  if (next instanceof Refusal) throw next
-  const out = list.slice()
-  out[place] = row
-  if (Object.is(next, key)) {
-    indexes.set(out, indexOf(list, field))
-    return out
-  }
-  if (placeOf(list, field, next) !== -1) throw duplicate(field, next)
-  return out
-}
-
-/** The keyed `list` without the row at `key`. */
-export const remove = (
-  list: ReadonlyArray<unknown>,
-  field: string,
-  key: unknown,
-): ReadonlyArray<unknown> => {
-  const place = placeOf(list, field, key)
-  return place === -1 ? list : [...list.slice(0, place), ...list.slice(place + 1)]
-}
-
-/** `arr.append` on a keyed list: refused where a row holds the new row's key. */
-export const appendKeyed = (
-  list: unknown,
-  field: string,
-  ...rest: ReadonlyArray<unknown>
-): unknown => {
-  if (list === null) return null
-  if (!Array.isArray(list)) throw ill('arr.append', 'an array', list)
-  const row = elementOf(rest)
+/** The key of a row about to be written, or the refusal of a row that is no record or holds no key a row may hold. */
+const writtenKey = (row: unknown, field: string): unknown => {
   if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
   const key = rowKey(row, field)
   if (key instanceof Refusal) throw key
-  const index = indexOf(list, field)
-  if (placeOf(list, field, key) !== -1) throw duplicate(field, key)
-  const out = [...list, row]
-  index.set(key, list.length)
-  indexes.set(out, index)
-  return out
+  return key
 }
 
-/** `rows` held as a keyed list: refused where one is no record, holds no key a row may hold, or takes another's. */
-export const rebuild = (rows: unknown, field: string): unknown => {
-  if (!Array.isArray(rows)) return rows
-  const index = new Map<unknown, number>()
-  rows.forEach((row, place) => {
-    const key =
-      row === null || typeof row !== 'object' ? ill('keyed', 'a record', row) : rowKey(row, field)
-    if (key instanceof Refusal) throw key
-    if (index.has(key)) throw duplicate(field, key)
-    index.set(key, place)
-  })
-  indexes.set(rows, index)
-  return rows
+/** The rows of a keyed table a fold's pinned test can pass: the one whose key is `key`, or none. */
+export const pinned = (list: KeyedTable, key: unknown): ReadonlyArray<unknown> => {
+  const ord = ordOf(list, key)
+  return ord === undefined ? [] : [rowAt(list, ord)]
+}
+
+/** The keyed `list` with its row at `key` replaced by `row`; refused where `row` takes another row's key. */
+export const replace = (list: KeyedTable, key: unknown, row: unknown): KeyedTable => {
+  const ord = ordOf(list, key)
+  if (ord === undefined || Object.is(rowAt(list, ord), row)) return list
+  const next = writtenKey(row, list.keyField)
+  if (next !== key && ordOf(list, next) !== undefined) throw duplicate(list.keyField, next)
+  return new KeyedTable(list.keyField, ...replacedAt(list, ord, key, next, row))
+}
+
+/** The keyed `list` without the row at `key`. */
+export const remove = (list: KeyedTable, key: unknown): KeyedTable => {
+  const ord = ordOf(list, key)
+  return ord === undefined ? list : new KeyedTable(list.keyField, ...removedAt(list, ord, key))
+}
+
+/** `arr.append` on a keyed table: refused where a row holds the new row's key. */
+export const appendKeyed = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown => {
+  if (list === null) return null
+  if (!isTable(list)) throw ill('arr.append', 'an array', list)
+  const row = elementOf(rest)
+  const key = writtenKey(row, list.keyField)
+  if (ordOf(list, key) !== undefined) throw duplicate(list.keyField, key)
+  return new KeyedTable(list.keyField, ...appended(list, key, row))
+}
+
+/** `rows` held as a keyed table: refused where one is no record, holds no key a row may hold, or takes another's. */
+export const rebuild = (rows: unknown, field: string): unknown =>
+  Array.isArray(rows) ? keyed(field, rows) : rows
+
+/**
+ * The keyed table of `rows` in order, found by the field `field`, as a page
+ * builds the state a lowered step takes: `keyed('id', lines)`. Throws the
+ * `Refusal` of a row that is no record, of a key no row may hold (NaN, text
+ * holding a NUL), or of a key two rows hold.
+ */
+export const keyed = <Row, K extends keyof Row & string>(
+  field: K,
+  rows: ReadonlyArray<Row>,
+): KeyedTable<Row, K> => {
+  const keys: Array<unknown> = []
+  const seen = new Set<unknown>()
+  for (const row of rows) {
+    const key = writtenKey(row, field)
+    if (seen.has(key)) throw duplicate(field, key)
+    seen.add(key)
+    keys.push(key)
+  }
+  return new KeyedTable(field, ...partsOf(keys, rows))
 }

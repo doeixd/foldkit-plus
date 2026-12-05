@@ -6,11 +6,12 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Ord, Str, Transition } from '../src/index.js'
 import * as Compile from '../src/compile.js'
 import * as Keyed from '../src/keyed.js'
+import * as Lowered from '../src/lowered.js'
 import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
 import { evaluateStep } from '../src/transitionRun.js'
@@ -125,9 +126,25 @@ const lineInput = (random: Random) =>
 
 type Outcome = Compile.Outcome<unknown, unknown>
 
+/** A table's rows read from its tree one by one, not from the array it keeps once asked. */
+const walked = (table: Lowered.KeyedTable): ReadonlyArray<unknown> => {
+  const held = Keyed.fromTable(table)
+  return Array.from({ length: held.size }, (_, i) => Option.getOrThrow(held.at(i)))
+}
+
+/** `value` with each keyed table, a page's or a `Keyed`, as its rows: what a reader reads of it. */
+const plain = (value: unknown): unknown =>
+  Lowered.isTable(value)
+    ? walked(value)
+    : Array.isArray(value)
+      ? value.map(plain)
+      : typeof value === 'object' && value !== null
+        ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, plain(each)]))
+        : value
+
 /** The two outcomes as one: the same answer, and the state given back where nothing changed. */
 const agree = (lowered: Outcome, reference: Outcome, given: unknown, at: string) => {
-  expect(lowered, at).toEqual(reference)
+  expect(plain(lowered), at).toEqual(plain(reference))
   if (lowered.ok && reference.ok)
     expect(lowered.state === given, `${at}: kept the state`).toBe(reference.state === given)
 }
@@ -282,32 +299,96 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
     const lowered = await printed(compiled)
     for (const seed of SEEDS) {
       const random = seeded(seed)
-      let state: unknown = { lines: rowsOf(random) }
-      // Lists the interpreter holds as keyed tables refuse rows a page would never send.
-      if (
-        (state as { lines: ReadonlyArray<{ id: string }> }).lines.some(row =>
-          row.id.includes('\u0000'),
-        )
-      )
-        continue
+      const first = rowsOf(random)
+      // A keyed table refuses rows a page would never send.
+      if (first.some(row => row.id.includes('\u0000'))) continue
+      // Each step goes from a state picked among the walk's earlier ones, so two
+      // states stepped from one parent share its table and must not see each other.
+      const states: Array<{ readonly state: unknown; readonly rows: unknown }> = []
+      const keep = (state: unknown) => states.push({ state, rows: plain(state) })
+      keep({ lines: Lowered.keyed('id', first) })
       for (let n = 0; n < STEPS; n++) {
+        const { state } = random() < 0.5 ? states[states.length - 1]! : pick(random, states)
         const sent = message(random, tags) as never
         const reference = compiled(state as never, sent)
-        agree(lowered(state as never, sent), reference, state, `seed ${seed} step ${n}`)
+        const answer = lowered(state as never, sent)
+        agree(answer, reference, state, `seed ${seed} step ${n}`)
+        // The same step again from the same parent gives the same answer.
+        expect(plain(lowered(state as never, sent)), `seed ${seed} step ${n} again`).toEqual(
+          plain(answer),
+        )
         if (reference.ok) {
-          // The interpreter's own keyed state holds the same rows.
+          // The interpreter's own keyed state, built from the rows, holds the same rows.
           const direct = Machine.dispatch(
             definition as typeof Placed,
-            { lines: Keyed.make(Lines, (state as { lines: never }).lines) } as never,
+            { lines: Keyed.make(Lines, (plain(state) as { lines: never }).lines) } as never,
             sent,
           )
           if (Result.isSuccess(direct))
-            expect(Keyed.toArray((direct.success.state as { lines: never }).lines)).toEqual(
-              (reference.state as { lines: unknown }).lines,
-            )
-          state = reference.state
+            expect(plain(direct.success.state)).toEqual(plain(reference.state))
+          if (answer.ok) keep(answer.state)
         }
       }
+      // No step changed a state it was given.
+      for (const [n, { state, rows }] of states.entries())
+        expect(plain(state), `seed ${seed} state ${n}`).toEqual(rows)
+    }
+  })
+
+  it('a page keyed table agrees with an array over random writes, every older table unchanged', () => {
+    // Keys of several types, some printing alike (1 and "1"), so the index holds colliding hashes.
+    const keys: ReadonlyArray<unknown> = [
+      ...Array.from({ length: 300 }, (_, i) => `k${i}`),
+      ...Array.from({ length: 40 }, (_, i) => i),
+      ...Array.from({ length: 40 }, (_, i) => `${i}`),
+      true,
+      'true',
+      null,
+      'null',
+    ]
+    for (const seed of SEEDS) {
+      const random = seeded(seed)
+      const versions: Array<readonly [Lowered.KeyedTable, ReadonlyArray<unknown>]> = []
+      let table: Lowered.KeyedTable = Lowered.keyed('k', [])
+      let model: ReadonlyArray<{ readonly k: unknown; readonly n: number }> = []
+      for (let n = 0; n < 1_500; n++) {
+        if (random() < 0.1 && versions.length > 0) {
+          // Go on from an older table, as a second step from one parent does.
+          const [older, rows] = pick(random, versions)
+          table = older
+          model = rows as typeof model
+        }
+        const key = pick(random, keys)
+        const held = model.findIndex(row => row.k === key)
+        const choice = random()
+        if (choice < 0.55) {
+          const row = { k: key, n }
+          if (held === -1) {
+            table = Lowered.appendKeyed(table, row) as Lowered.KeyedTable
+            model = [...model, row]
+          } else expect(() => Lowered.appendKeyed(table, row)).toThrow(Lowered.Refusal)
+        } else if (choice < 0.8) {
+          table = Lowered.remove(table, key)
+          model = model.filter(row => row.k !== key)
+        } else if (held !== -1) {
+          // A replacement under another key, refused where a row holds that key.
+          const next = pick(random, keys)
+          const taken = next !== key && model.some(row => row.k === next)
+          if (taken)
+            expect(() => Lowered.replace(table, key, { k: next, n })).toThrow(Lowered.Refusal)
+          else {
+            table = Lowered.replace(table, key, { k: next, n })
+            model = model.map((row, i) => (i === held ? { k: next, n } : row))
+          }
+        }
+        expect(table.toArray(), `seed ${seed} write ${n}`).toEqual(model)
+        expect(Lowered.pinned(table, key)).toEqual(model.filter(row => row.k === key))
+        versions.push([table, model])
+      }
+      for (const [older, rows] of versions) expect(walked(older)).toEqual(rows)
+      // Every key the table holds is found, and no other.
+      for (const key of keys)
+        expect(Lowered.pinned(table, key)).toEqual(model.filter(row => row.k === key))
     }
   })
 })
@@ -429,6 +510,18 @@ describe('what lowering cannot write as plain code is refused, naming the part',
           ],
         }),
       /input check: a check that has no plain form/,
+    ],
+    [
+      // A page holds a keyed list as a table, which only a fold and an append read.
+      'an operator of a keyed list',
+      () =>
+        Transition.make({
+          state: Schema.Struct({ lines: Lines }),
+          input: Schema.Struct({}),
+          when: ({ state }) => Eq.is(state.lines, state.lines),
+          apply: ({ state }) => [Transition.remove(state.lines, 'a')],
+        }),
+      /eq\.is of a keyed list/,
     ],
   ] as const)('%s', (_, make, message) => {
     expect(() => Compile.transition(make() as never)).toThrow(message)

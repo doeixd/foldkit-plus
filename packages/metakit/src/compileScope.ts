@@ -6,6 +6,7 @@
  */
 import { Data } from 'effect'
 import * as J from './compileJs.js'
+import type * as Lowered from './lowered.js'
 import type * as Node from './node.js'
 
 /** The entry a lowered module imports its runtime from. */
@@ -44,7 +45,7 @@ export interface Scope {
 export const fresh = (unit: Unit, prefix: string): string => `${prefix}${unit.count++}`
 
 /** The runtime function `name`, imported by the module. */
-export const use = (unit: Unit, name: string): J.Js => {
+export const use = (unit: Unit, name: keyof typeof Lowered): J.Js => {
   unit.imports.add(name)
   return J.name(name)
 }

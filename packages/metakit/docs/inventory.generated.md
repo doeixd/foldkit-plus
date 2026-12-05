@@ -360,6 +360,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `Answer` | type |
 | `Evaluation` | type |
+| `Held` | type |
 | `MachineStep` | type |
 | `Outcome` | type |
 | `Refusal` | type |
@@ -696,7 +697,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `Keyed` | type |
+| `KeyedTable` | type |
 | `empty` | const |
+| `fromTable` | const |
 | `isKeyed` | const |
 | `make` | const |
 | `toArray` | const |
@@ -742,6 +745,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ABSENT` | const |
 | `Answer` | type |
 | `Blocked` | class |
+| `KeyedTable` | type |
 | `Outcome` | type |
 | `Refusal` | class |
 | `Why` | type |
@@ -771,9 +775,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `is` | const |
 | `isIn` | const |
 | `isNull` | const |
+| `isTable` | const |
 | `keep` | const |
 | `keepsTag` | const |
 | `keyOf` | const |
+| `keyed` | const |
+| `keyedRows` | const |
 | `len` | const |
 | `lowerAscii` | const |
 | `lt` | const |

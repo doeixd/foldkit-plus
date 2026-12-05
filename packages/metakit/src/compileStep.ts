@@ -3,15 +3,16 @@
  * plain function, whose module `source` prints. In the process the function
  * steps the definition as it is, through `Transition.step`, the reference;
  * on a page built with `loadables()` the plugin puts the printed module in
- * its place. Both take and give a state whose keyed lists are arrays, which
- * is how a page holds them, and `test/lower.test.ts` holds the two to one
- * answer.
+ * its place. Both take and give a state whose keyed lists are keyed tables
+ * (`Held`), which is how a page holds them and what a `Keyed` list is, and
+ * `test/lower.test.ts` holds the two to one answer.
  */
 import { Option, Result, SchemaAST } from 'effect'
 import { printModule, type Module } from './compileJs.js'
 import { lowerExpression, lowerMachine, lowerTransition } from './compileLower.js'
 import type { Expr } from './path.js'
-import { isKeyed, keyedFromRows } from './keyedList.js'
+import { fromTable, isKeyed, type Keyed } from './keyedList.js'
+import { isTable, type KeyedTable } from './keyedTable.js'
 import * as Lowered from './lowered.js'
 import type { EmitOf, Machine, MessageOf } from './machineTypes.js'
 import * as Node from './node.js'
@@ -28,18 +29,30 @@ type SuppliedArg<Supplied> = [keyof Supplied] extends [never]
   ? [supplied?: Supplied]
   : [supplied: Supplied]
 
+/**
+ * A state as a page holds it: each `Keyed` list as the keyed table it is
+ * held in (`keyed('id', rows)` of `@doeixd/metakit/lowered` builds one), so
+ * the interpreter's own state, whose lists are tables too, is one as well.
+ */
+export type Held<S> =
+  S extends Keyed<infer Row, infer K>
+    ? KeyedTable<Row, K>
+    : S extends object
+      ? { [P in keyof S]: Held<S[P]> }
+      : S
+
 /** A transition's step as a plain function: the next state, what it emitted and what it wrote, or why it could not run. */
 export type Step<State, Input, Emit = never, Supplied = never> = (
-  state: State,
+  state: Held<State>,
   input: Input,
   ...supplied: SuppliedArg<Supplied>
-) => Lowered.Outcome<State, Emit>
+) => Lowered.Outcome<Held<State>, Emit>
 
 /** A machine's step as a plain function of a message `{ _tag, input, supplied? }`. */
 export type MachineStep<State, Transitions extends Readonly<Record<string, unknown>>> = (
-  state: State,
+  state: Held<State>,
   message: MessageOf<Transitions>,
-) => Lowered.Outcome<State, EmitOf<Transitions>>
+) => Lowered.Outcome<Held<State>, EmitOf<Transitions>>
 
 /** An expression as a plain function of its environment. */
 export type Evaluation<Env, A> = (env: Env) => Lowered.Answer<A>
@@ -66,14 +79,13 @@ const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Modu
 
 // The state a page holds and the state the interpreter reads --------------------------
 
-/** Where the state holds a keyed list, through records only, and the field it is keyed by. */
+/** Where the state holds a keyed list, through records only. */
 const keyedPlaces = (
   ast: SchemaAST.AST,
   at: ReadonlyArray<string> = [],
-): ReadonlyArray<readonly [ReadonlyArray<string>, string]> => {
+): ReadonlyArray<ReadonlyArray<string>> => {
   const current = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  const key = declaredKeyOfAst(current)
-  if (Option.isSome(key)) return [[at, key.value]]
+  if (Option.isSome(declaredKeyOfAst(current))) return [at]
   if (!SchemaAST.isObjects(current)) return []
   return current.propertySignatures.flatMap(property =>
     typeof property.name === 'string' ? keyedPlaces(property.type, [...at, property.name]) : [],
@@ -95,27 +107,26 @@ const writeIn = (value: unknown, at: ReadonlyArray<string>, next: unknown): unkn
   return { ...record, [at[0]!]: writeIn(record[at[0]!], at.slice(1), next) }
 }
 
-/** The state the interpreter reads for a page's state, and the page's state for the one it gives back. */
-const holding = (places: ReadonlyArray<readonly [ReadonlyArray<string>, string]>) => ({
+/**
+ * The state the interpreter reads for a page's state, each keyed table read
+ * as the `Keyed` list it is without a copy, and the page's state for the one
+ * it gives back: a list the step left as it was is the page's own table again.
+ */
+const holding = (places: ReadonlyArray<ReadonlyArray<string>>) => ({
   read: (state: unknown): unknown =>
-    places.reduce((held, [at, field]) => {
-      const rows = readIn(held, at)
-      if (!Array.isArray(rows)) return held
-      const keyed = keyedFromRows(field, rows)
-      if (Node.isRefusal(keyed)) throw new Error(`[metakit] Compile: ${keyed.message}`)
-      return writeIn(held, at, keyed)
+    places.reduce((held, at) => {
+      const list = readIn(held, at)
+      return isTable(list) && !isKeyed(list) ? writeIn(held, at, fromTable(list)) : held
     }, state),
   give: (given: unknown, read: unknown, next: unknown): unknown =>
     Object.is(next, read)
       ? given
-      : places.reduce((out, [at]) => {
+      : places.reduce((out, at) => {
           const list = readIn(out, at)
-          if (!isKeyed(list)) return out
-          return writeIn(
-            out,
-            at,
-            Object.is(list, readIn(read, at)) ? readIn(given, at) : list.toArray(),
-          )
+          const before = readIn(read, at)
+          return Object.is(list, before) && !Object.is(before, readIn(given, at))
+            ? writeIn(out, at, readIn(given, at))
+            : out
         }, next),
 })
 
@@ -141,10 +152,15 @@ const plainWhy = (refused: Refused): Lowered.Why =>
 
 const referenceStep = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
-  places: ReadonlyArray<readonly [ReadonlyArray<string>, string]>,
+  places: ReadonlyArray<ReadonlyArray<string>>,
 ) => {
   const held = holding(places)
-  return (state: State, input: Input, supplied?: Supplied): Lowered.Outcome<State, Emit> => {
+  return (
+    state: Held<State>,
+    input: Input,
+    supplied?: Supplied,
+  ): Lowered.Outcome<Held<State>, Emit> => {
+    // cast: the interpreter's state of the page's, each table read as the `Keyed` it is
     const read = held.read(state) as State
     const writes: Array<ReadonlyArray<string>> = []
     const stepped = evaluateStep(transition, read, input, [supplied] as never, write =>
@@ -155,7 +171,7 @@ const referenceStep = <State, Input, Emit, Supplied>(
       onSuccess: ({ state: next, emitted }) => ({
         ok: true,
         // cast: the page's state of the state the interpreter gave back
-        state: held.give(state, read, next) as State,
+        state: held.give(state, read, next) as Held<State>,
         emitted,
         writes,
       }),
@@ -209,7 +225,7 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
       referenceStep(arm as Transition<State, unknown, unknown, unknown>, places),
     ]),
   )
-  const step = (state: State, message: MessageOf<Transitions>) => {
+  const step = (state: Held<State>, message: MessageOf<Transitions>) => {
     const arm = arms.get(message._tag)
     if (arm === undefined) return Lowered.unknownMessage(message._tag)
     return arm(state, message.input, 'supplied' in message ? message.supplied : {})

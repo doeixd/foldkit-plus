@@ -42,8 +42,8 @@ const entries = [
   },
   // Lowering runs where the build runs: no SQL, solver or law checks.
   { entry: './compile', excludes: [...inMemory, lawChecks, checker] },
-  // What a lowered step calls on a page: its own modules and nothing else, not even Effect.
-  { entry: './lowered', excludes: [/^(?!lowered\w*\.ts$)/] },
+  // What a lowered step calls on a page: its own modules and the keyed table, not even Effect.
+  { entry: './lowered', excludes: [/^(?!(?:lowered\w*|keyedTable)\.ts$)/] },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
     entry: './graph/match',

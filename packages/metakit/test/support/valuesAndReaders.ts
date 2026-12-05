@@ -156,6 +156,8 @@ export const roles = {
   'interpreterRun.ts': 'reader',
   'keyed.ts': 'shared',
   'keyedList.ts': 'shared',
+  // The table a keyed list is held in, by the interpreter and on a page alike: storage.
+  'keyedTable.ts': 'shared',
   // Which key a fold's test pins, read off the test's shape: no evaluation.
   'keyedPin.ts': 'value',
   // `Language.make` validates each operation it groups (rule 28 names it

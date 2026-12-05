@@ -20,7 +20,7 @@ export default [
     name: 'a keyed list reports no length to a length check',
     edits: [
       {
-        file: '../src/keyedList.ts',
+        file: '../src/keyedTable.ts',
         find: '  get length(): number {\n    return this.tree.size\n  }',
         replace: '  get length(): number {\n    return 0\n  }',
       },

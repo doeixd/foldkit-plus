@@ -375,8 +375,9 @@ const ceilings: Record<string, number> = {
   // 25,135 on 2026-12-05, plus 3%: lowering and, in the process, the step it lowers (W12 item 13).
   // A page built with `loadables()` imports `./lowered` in its place.
   './compile': 25900,
-  // 4,052 on 2026-12-05, plus 3%: every runtime function a lowered step may call (W12 item 13).
-  './lowered': 4200,
+  // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
+  // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
+  './lowered': 5740,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -524,7 +525,9 @@ export const Add = Transition.make({
  * `loadables()` writes each export's page module, saved as `<file>` for the uses to import.
  */
 const g28Definitions = `import { Schema } from 'effect'
+import * as Arr from '@doeixd/metakit/arr'
 import * as Compile from '@doeixd/metakit/compile'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Num from '@doeixd/metakit/num'
 import * as Eq from '@doeixd/metakit/eq'
 import * as Transition from '@doeixd/metakit/transition'
@@ -555,6 +558,27 @@ export const AddItemLowered = Compile.transition(
     apply: ({ state, input }) => [
       Transition.insert(state.items, input),
     ],
+  }),
+)
+const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int })
+const KeyedCart = Schema.Struct({ lines: Arr.keyed(Line, each => each.id) })
+export const KeyedCartLowered = Compile.machine(
+  Machine.make({
+    state: KeyedCart,
+    transitions: {
+      Insert: Transition.make({
+        state: KeyedCart,
+        input: Line,
+        apply: ({ state, input }) => [Transition.insert(state.lines, input)],
+      }),
+      SetQty: Transition.make({
+        state: KeyedCart,
+        input: Line,
+        apply: ({ state, input }) => [
+          Transition.patch(state.lines, input.id, () => ({ qty: input.qty })),
+        ],
+      }),
+    },
   }),
 )
 export const AddLowered = Compile.transition(
@@ -608,6 +632,7 @@ const writeLoaded = async () => {
     'IncrementLoaded',
     'IncrementLowered',
     'AddItemLowered',
+    'KeyedCartLowered',
     'AddLowered',
   ])
   const file = join(root, 'counter.loadable.mjs')
@@ -952,6 +977,16 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 4,271 / 4,406 on 2026-12-05 (Brotli 1,713 / 1,771), plus 2%: against 113,254 as it is.
     ceilings: { rolldown: 4_360, esbuild: 4_500 },
   },
+  // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
+  // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
+  keyedCartLowered: {
+    source: `import { keyed } from '@doeixd/metakit/lowered'
+import Cart from './KeyedCartLowered.mjs'
+console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a', qty: 1 } }))`,
+    modules: ['keyedTable', 'loweredBase', 'loweredOps', 'loweredRows', 'loweredStep'],
+    // 10,472 / 10,757 on 2026-12-05 (Brotli 3,818 / 3,920), plus 2%: two arms and the table.
+    ceilings: { rolldown: 10_690, esbuild: 10_980 },
+  },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
     source: `import Add from './AddLowered.mjs'
@@ -1027,7 +1062,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
     ceilings: { rolldown: 113_620, esbuild: 379_880 },
   },
-  // A keyed write: the list held as a table (W12 item 42), its index Effect's `HashMap`.
+  // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
     source: `import { Schema } from 'effect'
 import * as Arr from '@doeixd/metakit/arr'
@@ -1052,6 +1087,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'intCheck',
       'keyedList',
       'keyedPin',
+      'keyedTable',
       'nodeKey',
       'nodeOps',
       'nodeText',
@@ -1086,10 +1122,11 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'valueCheck',
       'variantWrite',
     ],
-    // 132,340 / 432,891 on 2026-12-05, plus 2%: `step`'s modules, the keyed list (`keyedList`,
-    // with Effect's `HashMap`), the pin it reads off a fold (`keyedPin`), the Schema that declares
-    // it (`ops/arrKeyed`) and the folds.
-    ceilings: { rolldown: 134_990, esbuild: 441_550 },
+    // 127,473 / 440,798 on 2026-12-05, plus 2%: `step`'s modules, the keyed list (`keyedList`,
+    // over the table `keyedTable` with its own index, where Effect's `HashMap` was; esbuild keeps
+    // `HashMap` for Schema anyway), the pin it reads off a fold (`keyedPin`), the Schema that
+    // declares it (`ops/arrKeyed`) and the folds.
+    ceilings: { rolldown: 130_030, esbuild: 449_620 },
   },
   judge: {
     source: `import * as Bool from '@doeixd/metakit/bool'
@@ -1316,13 +1353,14 @@ const withoutSchema = ['path', 'stepAlone', 'load', 'counterLoaded']
 
 // Gate G28 (W12 item 13): a lowered step keeps no module of Effect, and of MetaKit only the
 // runtime its printed module imports (`@doeixd/metakit/lowered`): no evaluator, no interpreter.
-const lowered = ['counterLowered', 'cartLowered', 'stepLowered']
+const lowered = ['counterLowered', 'cartLowered', 'keyedCartLowered', 'stepLowered']
 const g28Forms = [
   'counter',
   'counterLoaded',
   'counterLowered',
   'cart',
   'cartLowered',
+  'keyedCartLowered',
   'step',
   'load',
   'stepLowered',
@@ -1333,7 +1371,8 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
   async ({ name, bundler }) => {
     const kept = await reading(name, bundler)
     expect(kept.effect, `${name} in ${bundler} keeps a module of Effect`).toBe(false)
-    expect(kept.modules.filter(module => !/^lowered\w*$/.test(module))).toEqual([])
+    // The runtime is the `lowered*` modules and the keyed table they hold a keyed list in.
+    expect(kept.modules.filter(module => !/^(lowered\w*|keyedTable)$/.test(module))).toEqual([])
   },
   120_000,
 )
@@ -1380,11 +1419,13 @@ test.each(withoutSchema.flatMap(name => bundlers.map(bundler => ({ name, bundler
 )
 
 // Rule 14 for a keyed list (W12 item 42): the evaluator reads a held list through what the value
-// carries, so a page with no keyed list keeps neither its module nor Effect's `HashMap`, and one
-// that steps a keyed write keeps both.
+// carries, so a page with no keyed list keeps neither its modules nor Effect's `HashMap`; one that
+// steps a keyed write keeps the table (`keyedTable`, its own index, no `HashMap`), and the
+// interpreter's `keyedList` beside it unless the step is lowered (W12 item 13).
+const holdingKeyed = ['keyedStep', 'keyedCartLowered']
 test.each(
   Object.keys(uses)
-    .filter(name => name !== 'keyedStep')
+    .filter(name => !holdingKeyed.includes(name))
     .flatMap(name => bundlers.map(bundler => ({ name, bundler }))),
 )(
   'the use $name, built by $bundler, keeps no module of a keyed list and no HashMap',
@@ -1399,11 +1440,25 @@ test.each(
 )
 
 test.each(bundlers)(
-  'the use keyedStep, built by %s, keeps the keyed list and HashMap',
+  'the use keyedStep, built by %s, keeps the keyed list and its table',
   async bundler => {
     const kept = await reading('keyedStep', bundler)
-    expect(kept.modules).toContain('keyedList')
-    expect(kept.hashMap).toBe(true)
+    expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual([
+      'keyedList',
+      'keyedPin',
+      'keyedTable',
+    ])
+    if (bundler === 'rolldown') expect(kept.hashMap, 'keeps HashMap').toBe(false)
+  },
+  120_000,
+)
+
+test.each(bundlers)(
+  'the use keyedCartLowered, built by %s, keeps the table and none of the interpreter',
+  async bundler => {
+    const kept = await reading('keyedCartLowered', bundler)
+    expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual(['keyedTable'])
+    expect(kept.hashMap).toBe(false)
   },
   120_000,
 )

@@ -1,9 +1,10 @@
 /**
  * What a lowered step calls on a page (`@doeixd/metakit/lowered`): each
  * operator a lowering knows as a plain function, the reads and writes of a
- * state held as plain objects and arrays, and the index a keyed list's rows
- * are found in. Nothing here imports Effect or any other module of MetaKit,
- * so a page that runs a step `Compile` wrote holds these functions and
+ * state held as plain objects and arrays, and the table a keyed list is held
+ * in, which a page builds with `keyed('id', rows)` and `Keyed` is too.
+ * Nothing here imports Effect or any module of MetaKit but these and the
+ * table, so a page that runs a step `Compile` wrote holds these functions and
  * nothing else; a bundler keeps the ones the step names.
  *
  * Every function gives evaluation's answer for the operator it is named
@@ -64,6 +65,8 @@ export {
   every,
   find,
   keep,
+  keyed,
+  keyedRows,
   keyOf,
   patch,
   pinned,
@@ -72,6 +75,7 @@ export {
   replace,
   rows,
 } from './loweredRows.js'
+export { isTable, type KeyedTable } from './keyedTable.js'
 export {
   answerRefused,
   blocked,

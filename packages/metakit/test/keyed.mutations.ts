@@ -2,6 +2,7 @@
 const folds = '../src/ops/folds.ts'
 const pin = '../src/keyedPin.ts'
 const keyed = '../src/keyedList.ts'
+const table = '../src/keyedTable.ts'
 const run = '../src/transitionStep.ts'
 const observe = '../src/transitionObserve.ts'
 
@@ -93,7 +94,7 @@ export default [
     edits: [
       {
         file: keyed,
-        find: 'if (HashMap.has(this.index, next)) return duplicate(this.keyField, next)',
+        find: 'if (next !== key && ordOf(this, next) !== undefined) return duplicate(this.keyField, next)',
         replace: '',
       },
     ],
@@ -104,7 +105,7 @@ export default [
     edits: [
       {
         file: keyed,
-        find: 'if (HashMap.has(this.index, key)) return duplicate(this.keyField, key)',
+        find: 'if (ordOf(this, key) !== undefined) return duplicate(this.keyField, key)',
         replace: '',
       },
     ],
@@ -115,7 +116,7 @@ export default [
     edits: [
       {
         file: keyed,
-        find: 'else if (HashMap.has(map, key)) refused = duplicate(keyField, key)',
+        find: 'if (seen.has(key)) return duplicate(keyField, key)',
         replace: '',
       },
     ],
@@ -123,7 +124,7 @@ export default [
   },
   {
     name: 'renumbering a window leaves the old order keys',
-    edits: [{ file: keyed, find: 'next[i] = ords[i - from]!', replace: '' }],
+    edits: [{ file: table, find: 'next[i] = ords[i - from]!', replace: '' }],
     tests: [value],
   },
   {
