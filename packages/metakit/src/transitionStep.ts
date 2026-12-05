@@ -19,7 +19,6 @@ import type {
   WriteEquation,
 } from './transitionShape.js'
 import { admits } from './valueCheck.js'
-import { hold } from './writeHolds.js'
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{
@@ -123,7 +122,8 @@ export const stepWith = <State, Input, Emit, Supplied>(
     const { target } = write
     const variant = variantRefusal(state, target, computedValue, write.variant)
     if (Option.isSome(variant)) return Result.fail(variant.value)
-    const value = write.holds === undefined ? computedValue : hold(computedValue, write.holds)
+    // What the written place's keyed list carries, so a step over a state with none keeps none of it.
+    const value = write.holds === undefined ? computedValue : write.holds(computedValue)
     if (Node.isRefusal(value)) {
       return Result.fail(new Refused({ why: Why.Evaluation({ refusal: value }) }))
     }

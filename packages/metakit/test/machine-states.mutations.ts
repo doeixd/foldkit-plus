@@ -56,6 +56,28 @@ export default [
     tests: states,
   },
   {
+    name: "a transition does not find the reading its state's keyed list carries",
+    edits: [
+      {
+        file: '../src/transitionAssemble.ts',
+        find: '    ? Option.some(keyed.holdsOf as HoldsOf)',
+        replace: '    ? Option.none()',
+      },
+    ],
+    tests: states,
+  },
+  {
+    name: 'a transition finds no keyed list inside a union of its state',
+    edits: [
+      {
+        file: '../src/transitionAssemble.ts',
+        find: '  if (SchemaAST.isUnion(ast)) return first(ast.types)',
+        replace: '',
+      },
+    ],
+    tests: states,
+  },
+  {
     name: 'two transitions that share a tag: the later wins',
     edits: [{ file: make, find: '    if (first !== undefined) {', replace: '    if (false) {' }],
     tests: states,

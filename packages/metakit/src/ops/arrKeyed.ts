@@ -25,6 +25,7 @@ import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
 import { structAstOf, structFromAst, withRecordSchema } from './recSchema.js'
+import { holdsOf } from '../writeHoldsOf.js'
 import type { ElementOf, NullableItems } from './arr.js'
 
 export { KEYED_ANNOTATION_KEY }
@@ -258,12 +259,15 @@ export const keyed = <S extends Schema.Top, K extends ScalarKeyOf<S['Type']>>(
     },
     {
       representation: { id: KEYED_ANNOTATION_KEY, payload: { field: key } },
-      // What a reader of a path to the list reads (`pathSchema.ts`), and how a step holds rows
-      // written there by their key (`writeHoldsOf.ts`), so a step loads this module only through it.
+      // What a reader of a path to the list reads (`pathSchema.ts`); how rows are held by their
+      // key; and the reading of a state Schema that tells a step where a written value holds a
+      // keyed list (`holdsOf`), which a transition calls through the list it finds in its state,
+      // so a page with no keyed list keeps neither this module nor that reading (rule 27).
       [KEYED_ANNOTATION_KEY]: {
         field: key,
         list: list.ast,
         rows: (rows: ReadonlyArray<unknown>) => keyedFromRows(key, rows),
+        holdsOf,
       },
       expected: `a keyed list by "${key}"`,
       toEquivalence:

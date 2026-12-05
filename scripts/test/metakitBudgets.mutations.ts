@@ -211,14 +211,25 @@ export default [
     edits: [
       {
         file: '../../packages/metakit/src/machineMake.ts',
-        find: 'import type {\n  PlacedTransitions,',
-        replace:
-          "import { states } from './machineMakeStates.js'\nimport type {\n  PlacedTransitions,",
+        find: 'import type {\n  OwnSpecs,',
+        replace: "import { states } from './machineMakeStates.js'\nimport type {\n  OwnSpecs,",
       },
       {
         file: '../../packages/metakit/src/machineMake.ts',
         find: 'config.states[lowerStates](config, makeOver)',
         replace: 'states(config.states.spec)[lowerStates](config, makeOver)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a transition reads where its state holds a keyed list itself',
+    edits: [
+      {
+        file: '../../packages/metakit/src/transitionAssemble.ts',
+        find: "import { variantOf } from './variantWrite.js'",
+        replace:
+          "import { variantOf } from './variantWrite.js'\nimport { holdsOf as eager } from './writeHoldsOf.js'\nconsole.log(eager)",
       },
     ],
     tests,

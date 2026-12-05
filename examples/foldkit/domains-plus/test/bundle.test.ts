@@ -65,6 +65,10 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // (`writeHolds`, W12 item 44 a) and `Machine.make`'s one-writer check (item 45 d), about 720 brotli;
 // the states lowering is off the page (`Machine.states`). To come back down when the write check
 // travels with the keyed-list declaration (item 44's open list). Ceiling: the reading plus ~400.
+// Later on 2026-12-05: the keyed-list write check now travels with `Arr.keyed`'s declaration, so
+// this page, which has no keyed list, keeps none of it (`writeHolds`, `writeHoldsOf`); the
+// one-writer check stays, a free check every machine keeps. Not re-measured: example budgets
+// report only for now, so the ceiling is left as it was.
 const CEILING = 214_600
 
 test('the search page loads at most the budgeted brotli JavaScript', async () => {

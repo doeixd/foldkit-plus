@@ -1,16 +1,16 @@
 /**
  * Where a value written at a target of the state holds a keyed list, read
  * once from the state Schema when a transition is assembled, so the step
- * (`writeHolds.ts`) holds a list written there by its key and reads no
- * Schema. It reads the declaration `Arr.keyed` annotates, which carries the
- * function that holds rows by their key, so a transition over a state with
- * no keyed list loads no keyed list.
+ * holds a list written there by its key (`writeHolds.ts`) and reads no
+ * Schema. `Arr.keyed`'s declaration carries this module in its annotation,
+ * and `transitionAssemble` calls what a state's keyed list carries, so a
+ * transition over a state with no keyed list loads none of it.
  */
 import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
 import type { VariantTag } from './transitionShape.js'
-import type { Holds } from './writeHolds.js'
+import { hold, type Holds } from './writeHolds.js'
 
 /**
  * The members of `ast` that can hold a keyed list: its structs and
@@ -114,12 +114,16 @@ const astAt = (
   return Option.some(ast)
 }
 
-/** Where a value written at `target` of a state of Schema `state` holds keyed lists. */
+/**
+ * What the step does to a value written at `target` of a state of Schema
+ * `state`: hold each list where a keyed list is declared by its key. None
+ * where no keyed list is declared there.
+ */
 export const holdsOf = (
-  state: Option.Option<SchemaAST.AST>,
+  state: SchemaAST.AST,
   target: ReadonlyArray<string>,
-): Option.Option<Holds> =>
-  Option.flatMap(
-    Option.flatMap(state, ast => astAt(ast, target)),
-    holdsAt,
+): Option.Option<(value: unknown) => unknown> =>
+  Option.map(
+    Option.flatMap(astAt(state, target), holdsAt),
+    holds => (value: unknown) => hold(value, holds),
   )

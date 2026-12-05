@@ -9,7 +9,6 @@ import type * as Node from './node.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
 import type { Check } from './valueCheck.js'
-import type { Holds } from './writeHolds.js'
 
 /** A transition that takes no supplied input. */
 export type NoSupplied = { readonly [K in never]: never }
@@ -116,8 +115,12 @@ export interface TransitionWrite<
   Supplied = NoSupplied,
 > extends WriteEquation<State, Input, V, Supplied> {
   readonly variant: Result.Result<VariantWrite, string>
-  /** Where the written value holds a keyed list, which the step holds by its key; none where the Schema declares none. */
-  readonly holds?: Holds | undefined
+  /**
+   * Where the written value holds a keyed list, the step holds it by its key
+   * through this, which the list's declaration carries; none where the
+   * Schema declares none.
+   */
+  readonly holds?: ((value: unknown) => unknown) | undefined
 }
 
 /** What a step requires of its input and supplied values, read from their Schemas when the transition was assembled. */

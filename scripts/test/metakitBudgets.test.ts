@@ -762,14 +762,15 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'transitionStep',
       'valueCheck',
       'variantWrite',
-      'writeHolds',
-      'writeHoldsOf',
     ],
     // 102,533 / 366,376 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: a page that builds its definition now also reads
     // the input check and each write's variant record from the Schemas (`checkOf`,
     // `transitionAssemble`), which `stepAlone` leaves out (W12 item 41 i).
     // 106,062 in Rolldown on 2026-12-05, plus 2%: a write's keyed-list record (W12 item 44).
-    ceilings: { rolldown: 108_200, esbuild: 373_710 },
+    // 104,543 / 369,005 later on 2026-12-05: the keyed-list write check travels with `Arr.keyed`'s
+    // declaration (W12 item 44), so this use, which has no keyed list, keeps none of it. Rolldown
+    // lowered to that plus 2%; esbuild's ceiling was already lower.
+    ceilings: { rolldown: 106_640, esbuild: 373_710 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -815,13 +816,12 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'transitionStep',
       'valueCheck',
       'variantWrite',
-      'writeHolds',
-      'writeHoldsOf',
     ],
     // 102,624 / 366,620 on 2026-12-05, plus 2%: W12 item 41 (g)'s counter, its definition built
     // in the page (95,425 in Rolldown at its first number, before the step's records).
     // 104,999 in Rolldown on 2026-12-05, plus 2%: a write's keyed-list record (W12 item 44).
-    ceilings: { rolldown: 107_100, esbuild: 373_960 },
+    // 103,480 / 367,873 later on 2026-12-05: no keyed-list write check (W12 item 44); Rolldown plus 2%.
+    ceilings: { rolldown: 105_550, esbuild: 373_960 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -884,8 +884,6 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'transitionStep',
       'valueCheck',
       'variantWrite',
-      'writeHolds',
-      'writeHoldsOf',
     ],
     // 113,076 / 374,931 on 2026-12-05, plus 2%: W12 item 41 (g)'s cart `AddItem` shape, its
     // definition built in the page (105,403 in Rolldown at its first number).
@@ -910,7 +908,6 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
-      'writeHolds',
     ],
     // 25,498 / 33,484 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: the step reads its transition's records (`admits`,
     // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
@@ -918,7 +915,9 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // 26,061 in Rolldown on 2026-12-05: the step is `transitionStep`'s `stepWith`, handed
     // evaluation by `transitionRun` (W12 item 41 b); the ceiling is that plus 2%.
     // 34,540 in esbuild on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
-    ceilings: { rolldown: 26_590, esbuild: 35_240 },
+    // 26,020 / 34,064 later on 2026-12-05, plus 2%: the step calls the hold a keyed list's
+    // declaration carries, so it keeps no `writeHolds` (W12 item 44).
+    ceilings: { rolldown: 26_540, esbuild: 34_750 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -949,14 +948,14 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
-      'writeHolds',
     ],
     // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
     // (`interpreterLoad`, `transitionRecorded`), the two operators (`ops/eq`, `ops/arith` with
     // `ops/nonFinite`) and the definition itself, at most 1.5 kB of the bytes as JSON (W12 item 41 f).
     // 33,072 / 43,846 later that day, written by `loadables()` where it was written by hand.
     // 33,543 / 44,420 on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
-    ceilings: { rolldown: 34_220, esbuild: 45_310 },
+    // 33,083 / 43,940 later on 2026-12-05, plus 2%: no `writeHolds` (W12 item 44).
+    ceilings: { rolldown: 33_750, esbuild: 44_820 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -985,7 +984,6 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
-      'writeHolds',
     ],
     // 31,515 / 42,298 on 2026-12-05 (Brotli 10,291 / 13,867), plus 2%.
     ceilings: { rolldown: 32_150, esbuild: 43_150 },
@@ -1087,14 +1085,17 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'transitionStep',
       'valueCheck',
       'variantWrite',
-      'writeHolds',
-      'writeHoldsOf',
     ],
     // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
     // 126,420 / 387,973 on 2026-12-05 with `Machine.make({ states })`'s lowering in every machine.
     // 113,738 / 375,598 later on 2026-12-05, plus 2%: the states carry their lowering
     // (`Machine.states`), so a machine of a given state keeps none of it (W12 item 44).
-    ceilings: { rolldown: 116_020, esbuild: 383_110 },
+    // 112,260 / 373,928 later on 2026-12-05, plus 2%: the keyed-list write check travels with
+    // `Arr.keyed`'s declaration, so a machine with no keyed list keeps none of it (W12 item 44).
+    // The one-writer check stays in `Machine.make`: it reads only the arms' placements and write
+    // targets (a free check, rule 28), and `Machine.lift`, which places a child, is kept by every
+    // machine's prototype, so carrying the check on a placement would drop no byte.
+    ceilings: { rolldown: 114_510, esbuild: 381_410 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1524,6 +1525,30 @@ test.each(bundlers)(
     const kept = await reading('machine', bundler)
     expect(kept.modules).toContain('machineMake')
     expect(kept.modules.filter(module => statesLowering.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+// Rule 27, W12 item 44: the keyed-list write check travels with the keyed list's declaration
+// (`Arr.keyed`'s annotation carries `holdsOf`, whose answer the step calls), so a use with no
+// keyed list keeps none of it, and the keyed write keeps both.
+const writeCheck = ['writeHolds', 'writeHoldsOf']
+const withoutKeyed = ['step', 'counter', 'cart', 'machine', 'stepAlone', 'load', 'counterLoaded']
+
+test.each(withoutKeyed.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, has no keyed list and keeps no write-check module',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.modules.filter(module => writeCheck.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+test.each(bundlers)(
+  'the use keyedStep, built by %s, keeps the write check its keyed list carries',
+  async bundler => {
+    const kept = await reading('keyedStep', bundler)
+    expect(writeCheck.filter(module => !kept.modules.includes(module))).toEqual([])
   },
   120_000,
 )
