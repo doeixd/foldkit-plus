@@ -102,7 +102,7 @@ A compiled SQL statement or native artifact is keyed by the executable hash, so 
 
 Never in a hash: names, documentation, source positions, test evidence, the TypeScript variable a definition was assigned to.
 
-**What a hash is not.** Not an authorization token, not a proof of correctness, not a result-cache key (a result also depends on the data, the principal and freshness), and not Remote's `QueryRef.identity` (a query's name plus its input, which stays as it is).
+**What a hash is not.** Not an authorization token, not a proof of correctness, not a result-cache key (a result also depends on the data, the principal and freshness), and not Remote's `QueryRef.identity` (a query's name plus its input, which stays as it is). It is also not a row's name. An instance (a root, a row of a keyed list, a journal's stream) is named by its *address*: the root's declared name and a path whose keyed segments hold keys, which must stay the same when a rule is edited, where a hash must change. The two kinds, the laws a key keeps and which kind each cache's key is are in [`metakit-identity-DESIGN.md`](../metakit-identity-DESIGN.md) (row 155; W12 items 55 to 58).
 
 **The manifest.** A build can emit one deterministic file: every definition's hash, kind, references and canonical form, and a separate table from names to hashes. Comparing two manifests then says exactly what happened: *renamed* (same hash, new name), *changed*, *added*, *removed*, and *affected* (everything whose hash changed because something it refers to did). Nothing at run time needs the manifest; it is for tooling and build comparison.
 
