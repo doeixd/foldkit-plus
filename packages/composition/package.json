@@ -79,7 +79,7 @@
     "foldkit-metadata": "workspace:*"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "effect": "4.1.4",
     "foldkit": "0.170.0",
     "foldkit-bundle": "workspace:*",
