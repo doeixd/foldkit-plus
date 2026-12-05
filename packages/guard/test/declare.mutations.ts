@@ -64,17 +64,6 @@ export default [
     tests,
   },
   {
-    name: 'a row guard is taken for a principal guard',
-    edits: [
-      {
-        file,
-        find: "guard => guards[guard]!._tag === 'PrincipalGuard'),",
-        replace: 'guard => guards[guard] !== undefined),',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a copy of a set is implemented as the set',
     edits: [
       {

@@ -3,7 +3,7 @@
  * table it was given: `pnpm mutate packages/entity/test/sites.mutations.ts`
  * checks that a test fails for every one (expr-operations-DESIGN §5.5).
  */
-const guard = '../../guard/src/declare.ts'
+const guard = '../../guard/src/policy.ts'
 const condition = '../../guard/src/condition.ts'
 const guardServer = '../../guard/src/server.ts'
 const server = '../../remote-server/src/index.ts'
@@ -32,8 +32,8 @@ export default [
   edit(
     'a guard asked alone runs with the kernel',
     guard,
-    '                () => false,\n                operators,\n',
-    '                () => false,\n                Operators.kernel,\n',
+    '              () => false,\n              operators,\n',
+    '              () => false,\n              Operators.kernel,\n',
   ),
   edit(
     'a condition runs with the kernel',

@@ -78,7 +78,7 @@ export default [
   ),
   edit(
     'a strict primitive operator is given nulls',
-    '../src/expr/operator.ts',
+    '../src/expr/defineOperator.ts',
     'nulls: descriptor.nulls,',
     "nulls: 'own',",
   ),
