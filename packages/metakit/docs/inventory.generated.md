@@ -32,6 +32,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/keyed` | derived abstraction | a keyed list held as a table, read as its rows |
 | `@doeixd/metakit/language` | derived abstraction | vocabularies of operations, composed and restricted |
 | `@doeixd/metakit/language/sql` | boundary | a reader: SQL for a language |
+| `@doeixd/metakit/loadables` | boundary | the definitions this build wrote, by hash |
 | `@doeixd/metakit/machine` | domain contract | machine |
 | `@doeixd/metakit/node` | formation rule | the node kinds and their keys |
 | `@doeixd/metakit/null` | formation rule | apply: null tests and defaults |
@@ -58,6 +59,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/tooling` | boundary | the semantic index of definitions |
 | `@doeixd/metakit/transition` | domain contract | transition |
 | `@doeixd/metakit/verdict` | formation rule | the judgement: what a reader may say of a term |
+| `@doeixd/metakit/vite` | boundary | the build step that writes definitions for a page |
 
 ## `@doeixd/metakit`
 
@@ -676,6 +678,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `sql` | const |
+
+## `@doeixd/metakit/loadables`
+
+| Export | Kind |
+| --- | --- |
+| `trusted` | const |
 
 ## `@doeixd/metakit/machine`
 
@@ -1366,6 +1374,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `include` | const |
 | `insert` | const |
 | `isLazy` | const |
+| `isTransition` | const |
 | `lazy` | const |
 | `lift` | const |
 | `make` | const |
@@ -1404,3 +1413,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isTrue` | const |
 | `isUnknown` | const |
 | `match` | const |
+
+## `@doeixd/metakit/vite`
+
+| Export | Kind |
+| --- | --- |
+| `loadables` | const |

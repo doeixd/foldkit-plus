@@ -9,10 +9,11 @@
  */
 import { rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { brotliCompressSync } from 'node:zlib'
 import * as esbuild from 'esbuild'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { build as buildPage } from 'vite'
+import { build as buildPage, createServer } from 'vite'
 import { buildPublished, packages, scratchIn } from './pageBuild.js'
 
 type Manifest = { readonly exports: Record<string, { readonly import: string }> }
@@ -66,6 +67,7 @@ let index = ''
 beforeAll(async () => {
   root = scratchIn('metakit', 'budget-')
   index = await buildPublished('metakit', root)
+  await writeLoaded()
 }, 240_000)
 afterAll(() => {
   if (root !== '') rmSync(root, { recursive: true, force: true })
@@ -314,13 +316,22 @@ const ceilings: Record<string, number> = {
   './rec': 29700,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   './sets': 16600,
+  // 3,339 on 2026-12-05, plus 3%: the index of definitions without the plugin (W12 item 41 f).
+  './loadables': 3500,
 }
 
-test('every entry in the package manifest has a ceiling, and no ceiling names a missing entry', () => {
-  expect(Object.keys(ceilings).sort()).toEqual(Object.keys(manifest.exports).sort())
+/** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
+const buildOnly = ['./vite']
+
+test('every entry a page may import has a ceiling, and no ceiling names a missing entry', () => {
+  expect(Object.keys(ceilings).sort()).toEqual(
+    Object.keys(manifest.exports)
+      .filter(subpath => !buildOnly.includes(subpath))
+      .sort(),
+  )
 })
 
-test.each(Object.keys(manifest.exports))(
+test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(subpath)))(
   'a page reading every export of metakit entry %s stays under its byte ceiling',
   async subpath => {
     const file = join(dirname(index), manifest.exports[subpath]!.import.replace('./dist/', ''))
@@ -427,51 +438,53 @@ type Use = {
   readonly ceilings: Readonly<Record<Bundler, number>>
 }
 
-const int = { _tag: 'Number', checks: [{ id: 'effect/schema/isInt', payload: null }] }
+/**
+ * The `step` use's transition in a definitions module, which `loadables()` of
+ * `@doeixd/metakit/vite` (the package's build, as an application gets it)
+ * writes for a page: `beforeAll` saves the module it writes for `Add` as
+ * `loaded.mjs`, and the `load` use imports that.
+ */
+const counterDefinitions = `import { Schema } from 'effect'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Transition from '@doeixd/metakit/transition'
+import * as Num from '@doeixd/metakit/num'
+export const Add = Transition.make({
+  state: Schema.Struct({ count: Schema.Int, last: Schema.Int, status: Schema.String }),
+  input: Schema.Struct({ by: Schema.Int }),
+  when: ({ state }) => Eq.is(state.status, 'open'),
+  apply: ({ state, input }) => [
+    Transition.set(state.count, Num.add(state.count, input.by)),
+    Transition.set(state.last, input.by),
+  ],
+})
+`
 
-/** `Artifact.encodeLoadable` of the `step` use's transition, as a build writes it into a module. */
-const loadableAdd = {
-  bundle: {
-    _tag: 'Transition',
-    codecVersion: 2,
-    profile: 'metakit/safe-int-k3@1',
-    fingerprint: 'sha256:073dc21bd3f72f65090f53d945a72aeef2463b41b8484bd15a3a2911bfb8a298',
-    slots: [
-      { path: ['input', 'by'], kind: 'int', nullable: false },
-      { path: ['state', 'count'], kind: 'int', nullable: false },
-      { path: ['state', 'status'], kind: 'text', nullable: false },
-    ],
-    nodes: [
-      { _tag: 'Path', segments: ['state', 'status'], read: { _tag: 'String', checks: [] } },
-      { _tag: 'Lit', value: 'open' },
-      { _tag: 'Call', op: { _tag: 'Core', id: 'eq.is' }, args: [0, 1] },
-      { _tag: 'Path', segments: ['state', 'count'], read: int },
-      { _tag: 'Path', segments: ['input', 'by'], read: int },
-      { _tag: 'Call', op: { _tag: 'Core', id: 'num.add' }, args: [3, 4] },
-    ],
-    input: {
-      _tag: 'Objects',
-      checks: [],
-      indexSignatures: [],
-      properties: [{ isOptional: false, name: 'by', type: int }],
-    },
-    supplied: { _tag: 'Objects', checks: [], indexSignatures: [], properties: [] },
-    when: 2,
-    writes: [
-      { target: ['count'], kind: 'int', nullable: false, way: 'add', value: 5 },
-      { target: ['last'], kind: 'int', nullable: false, way: 'set', value: 4 },
-    ],
-    emits: [],
-  },
-  accepts: {
-    input: {
-      _tag: 'Struct',
-      fields: [
-        { name: 'by', check: { _tag: 'Number', rules: [{ _tag: 'Int' }] }, optional: false },
-      ],
-    },
-    supplied: { _tag: 'Struct', fields: [] },
-  },
+/** What `loadables()` writes for `Add` of `counterDefinitions`, saved where the `load` use imports it. */
+const writeLoaded = async () => {
+  const file = join(root, 'counter.loadable.mjs')
+  writeFileSync(file, counterDefinitions)
+  const plugin: typeof import('../../packages/metakit/src/vite.js') = await import(
+    pathToFileURL(join(dirname(index), 'vite.js')).href
+  )
+  const server = await createServer({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    appType: 'custom',
+    plugins: [plugin.loadables()],
+    resolve: { alias: subpathAliases() },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+  })
+  try {
+    const container = server.environments.client.pluginContainer
+    const reexports = String(await container.load(file.replaceAll('\\', '/')))
+    const specifier = /export \{ default as Add \} from "([^"]+)"/.exec(reexports)?.[1]
+    const resolved = specifier === undefined ? null : await container.resolveId(specifier)
+    if (resolved === null) throw new Error(`loadables() wrote no module for Add: ${reexports}`)
+    writeFileSync(join(root, 'loaded.mjs'), String(await container.load(resolved.id)))
+  } finally {
+    await server.close()
+  }
 }
 
 const uses: Record<string, Use> = {
@@ -584,17 +597,13 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // Item 41's measurement of this shape before the records was 86,829 in Rolldown.
     ceilings: { rolldown: 26_010, esbuild: 34_160 },
   },
-  // A definition this build wrote (`Artifact.encodeLoadable`), loaded with the two operators its
-  // table calls and stepped: the page holds no Schema, no decoder and no other operator.
+  // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
+  // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
+  // no other operator.
   load: {
-    source: `import { Result } from 'effect'
-import { isOp } from '@doeixd/metakit/eq'
-import { load } from '@doeixd/metakit/interpreter'
-import { addOp } from '@doeixd/metakit/num'
+    source: `import Add from './loaded.mjs'
 import { step } from '@doeixd/metakit/transition'
-const definition = ${JSON.stringify(loadableAdd)}
-const loaded = Result.getOrThrow(load(definition, [isOp, addOp]))
-console.log(step(loaded, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
+console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
       'absent',
       'artifactOpRef',
@@ -619,6 +628,7 @@ console.log(step(loaded, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
     // (`interpreterLoad`, `transitionRecorded`), the two operators (`ops/eq`, `ops/arith` with
     // `ops/nonFinite`) and the definition itself, at most 1.5 kB of the bytes as JSON (W12 item 41 f).
+    // 33,072 / 43,846 later that day, written by `loadables()` where it was written by hand.
     ceilings: { rolldown: 33_210, esbuild: 44_130 },
   },
   machine: {

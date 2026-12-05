@@ -368,10 +368,15 @@
       "types": "./dist/metakit/interpreter.d.mts",
       "import": "./dist/metakit/interpreter.mjs"
     },
-    "./metakit/keyed": {
-      "foldkit-plus:source": "./src/metakit/keyed.ts",
-      "types": "./dist/metakit/keyed.d.mts",
-      "import": "./dist/metakit/keyed.mjs"
+    "./metakit/loadables": {
+      "foldkit-plus:source": "./src/metakit/loadables.ts",
+      "types": "./dist/metakit/loadables.d.mts",
+      "import": "./dist/metakit/loadables.mjs"
+    },
+    "./metakit/vite": {
+      "foldkit-plus:source": "./src/metakit/vite.ts",
+      "types": "./dist/metakit/vite.d.mts",
+      "import": "./dist/metakit/vite.mjs"
     },
     "./metakit/graph": {
       "foldkit-plus:source": "./src/metakit/graph.ts",
@@ -547,6 +552,11 @@
       "foldkit-plus:source": "./src/metakit/arr.ts",
       "types": "./dist/metakit/arr.d.mts",
       "import": "./dist/metakit/arr.mjs"
+    },
+    "./metakit/keyed": {
+      "foldkit-plus:source": "./src/metakit/keyed.ts",
+      "types": "./dist/metakit/keyed.d.mts",
+      "import": "./dist/metakit/keyed.mjs"
     },
     "./metakit/for": {
       "foldkit-plus:source": "./src/metakit/for.ts",

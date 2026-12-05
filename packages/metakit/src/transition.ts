@@ -63,7 +63,7 @@ export { Way, wayOf, type WaysByTag } from './transitionWay.js'
 export type { WayOfWriting } from './properties.js'
 export { checkOf } from './checkOf.js'
 export { assemble } from './transitionAssemble.js'
-export type { TransitionParts } from './transitionRecorded.js'
+export { isTransition, type TransitionParts } from './transitionRecorded.js'
 export * from './transitionRun.js'
 export * from './transitionShape.js'
 export {

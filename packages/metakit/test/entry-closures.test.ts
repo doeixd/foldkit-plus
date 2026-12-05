@@ -33,6 +33,13 @@ const entries = [
   { entry: './machine', excludes: inMemory },
   { entry: './inspect', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
   { entry: './interpreter', excludes: [...inMemory, lawChecks] },
+  // The index of definitions a build wrote, as a page has it without the plugin: no MetaKit at all.
+  { entry: './loadables', excludes: [/^(?!(?:loadables\.ts|effect)$)/] },
+  // The build step: it reads MetaKit through the server it evaluates definitions with, never by import.
+  {
+    entry: './vite',
+    excludes: [/^(?!(?:vite\.ts|loadableWrite\.ts|effect|vite|node:fs\/promises|node:path)$)/],
+  },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
     entry: './graph/match',
@@ -100,7 +107,8 @@ it.each(entries)(
       format: 'esm',
       platform: 'browser',
       conditions: ['foldkit-plus:source'],
-      external: ['effect', 'drizzle-orm', 'z3-solver'],
+      // `vite` and Node's modules: only the build step (`./vite`) imports them.
+      external: ['effect', 'drizzle-orm', 'z3-solver', 'vite', 'node:*'],
       // Check the entry's whole runtime closure, including code a caller could shake out.
       treeShaking: false,
     })

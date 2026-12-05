@@ -21,13 +21,14 @@ export default [
     tests,
   },
   {
-    name: 'the load fixture is also given an operator its definition does not call',
+    // `loadables()` then writes an import of `bool.not` too, and the use keeps `ops/bool`.
+    name: "the load fixture's definition also calls bool.not",
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: 'const loaded = Result.getOrThrow(load(definition, [isOp, addOp]))',
+        find: "  when: ({ state }) => Eq.is(state.status, 'open'),\n  apply: ({ state, input }) => [\n    Transition.set(state.count, Num.add(state.count, input.by)),\n    Transition.set(state.last, input.by),\n  ],\n})\n`",
         replace:
-          "const { notOp } = await import('@doeixd/metakit/bool')\nconst loaded = Result.getOrThrow(load(definition, [isOp, addOp, notOp]))",
+          "  when: ({ state }) => Eq.isNot(state.status, 'shut'),\n  apply: ({ state, input }) => [\n    Transition.set(state.count, Num.add(state.count, input.by)),\n    Transition.set(state.last, input.by),\n  ],\n})\n`",
       },
     ],
     tests,

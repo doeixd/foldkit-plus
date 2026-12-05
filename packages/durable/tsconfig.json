@@ -31,6 +31,7 @@
       "@doeixd/metakit/keyed": ["../metakit/src/keyed.ts"],
       "@doeixd/metakit/language": ["../metakit/src/language.ts"],
       "@doeixd/metakit/language/sql": ["../metakit/src/language/sql.ts"],
+      "@doeixd/metakit/loadables": ["../metakit/src/loadables.ts"],
       "@doeixd/metakit/machine": ["../metakit/src/machine.ts"],
       "@doeixd/metakit/node": ["../metakit/src/node.ts"],
       "@doeixd/metakit/null": ["../metakit/src/ops/null.ts"],
@@ -57,6 +58,7 @@
       "@doeixd/metakit/tooling": ["../metakit/src/tooling.ts"],
       "@doeixd/metakit/transition": ["../metakit/src/transition.ts"],
       "@doeixd/metakit/verdict": ["../metakit/src/verdict.ts"],
+      "@doeixd/metakit/vite": ["../metakit/src/vite.ts"],
       "foldkit-durable": ["./src/index.ts"],
       "foldkit-durable/core": ["./src/core.ts"]
     }

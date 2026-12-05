@@ -69,6 +69,16 @@ export interface RecordedParts<
   readonly writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>>
 }
 
+/**
+ * Whether `u` is a `Transition` this module built (through `Transition.make`,
+ * `assemble` or `Interpreter.load`), not a value of the same shape such as a
+ * transition bundle, whose `_tag` is also `'Transition'`.
+ */
+export const isTransition = (
+  u: unknown,
+): u is Transition<unknown, unknown, unknown, unknown, unknown> =>
+  typeof u === 'object' && u !== null && Object.getPrototypeOf(u) === transitionProto
+
 /** The `Transition` of `parts`, its records taken as given. */
 export const recorded = <
   State,
