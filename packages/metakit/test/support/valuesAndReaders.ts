@@ -139,7 +139,8 @@ export const roles = {
   'interpreterRun.ts': 'reader',
   'keyed.ts': 'shared',
   'keyedList.ts': 'shared',
-  'keyedPin.ts': 'reader',
+  // Which key a fold's test pins, read off the test's shape: no evaluation.
+  'keyedPin.ts': 'value',
   // `Language.make` validates each operation it groups (rule 28 names it
   // among the checkers), so it is a reader, and a page that runs operations
   // imports `Operation.define`, not the language.
@@ -191,9 +192,14 @@ export const roles = {
   'ops/folds.ts': 'value',
   'ops/for.ts': 'value',
   'ops/format.ts': 'shared',
-  'ops/integerTerm.ts': 'reader',
+  // What a term cannot do whatever the row holds (refuse, give a fraction),
+  // read off its shape and its paths' Schemas without evaluating: a builder
+  // asks it to leave out a guard that could never fire, so the term it builds
+  // depends on it, and the judge and SQL ask it too.
+  'ops/integerTerm.ts': 'value',
   'ops/judge.ts': 'reader',
-  'ops/kind.ts': 'reader',
+  // As `ops/integerTerm.ts`: `cannotRefuse` and the kinds are shape facts.
+  'ops/kind.ts': 'value',
   'ops/lawEquations.ts': 'reader',
   'ops/laws.ts': 'reader',
   'ops/lawsForeign.ts': 'reader',
@@ -325,15 +331,8 @@ export const debt: Readonly<Record<string, string>> = {
   'exprMatch.ts → exprShow.ts': 'a `Match` builder prints the term it refuses in its error',
   'exprRules.ts → ops/eval.ts': '`Expr.refine` makes the Schema check by evaluating the rule',
   'fnBuild.ts → fnRun.ts': 'a built function’s callable is its checked run',
-  'fnGuardedCall.ts → ops/integerTerm.ts':
-    'the guarded call leaves out an integer check a term’s shape already settles',
-  'fnGuardedCall.ts → ops/kind.ts':
-    'the guarded call leaves out a guard the judge’s `cannotRefuse` settles',
-  'keyedList.ts → keyedPin.ts': 'a held list answers which row a fold’s test pins, for evaluation',
   'machineEach.ts → ops/eval.ts': '`Machine.each` steps a child by evaluating its key and guard',
   'machinePhases.ts → exprShow.ts': 'a phase prints its guard in its error',
-  'operationDerived.ts → ops/kind.ts':
-    'a derived operation leaves out a guard the judge’s `cannotRefuse` settles',
   'ops/folds.ts → ops/eval.ts': 'a fold carries its reading, which applies a custom operation',
   'ops/folds.ts → ops/partialRows.ts': 'a fold carries its reading over a partly known row',
   'ops/folds.ts → ops/rows.ts': 'a fold carries its reading, which reads its rows',
