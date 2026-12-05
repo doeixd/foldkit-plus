@@ -55,14 +55,15 @@ type Message = typeof Message.Type
 
 const update = (model: Model, message: Message): Model => {
   const [account] = Message.match(message, {
-    Withdraw: input => AccountMachine.update(model.account, { _tag: 'Withdraw', input }),
-    Freeze: () => AccountMachine.update(model.account, { _tag: 'Freeze', input: {} }),
+    Withdraw: input =>
+      Machine.update(AccountMachine, model.account, { _tag: 'Withdraw', input }),
+    Freeze: () => Machine.update(AccountMachine, model.account, { _tag: 'Freeze', input: {} }),
   })
   return account === model.account ? model : { account }
 }
 ```
 
-`AccountMachine.update(state, { _tag, input })` returns a pair: the next state, then the list of records the transition emits (empty here). When the guard refuses, the state is the one you gave it, so `update` returns the Model unchanged. `defineMessageUnion` declares the Messages, and `Message.match` picks the arm for the Message's tag.
+`Machine.update(AccountMachine, state, { _tag, input })` returns a pair: the next state, then the list of records the transition emits (empty here). When the guard refuses, the state is the one you gave it, so `update` returns the Model unchanged. `defineMessageUnion` declares the Messages, and `Message.match` picks the arm for the Message's tag.
 
 `machineTools` takes your agent builder (`Agent.forModel<Model>()`, which fixes your Model's type for every callback), the machine, and a function that reads the machine's state out of your Model. It returns one function per transition, named as the machine names them. Call one with a description and put the result under the Message it sends:
 
