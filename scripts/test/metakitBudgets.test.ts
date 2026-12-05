@@ -417,10 +417,10 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
  */
 // 34,360 on 2026-12-04 (share 10,003; Check and Rule became tagged unions), plus 3%; was 34,452 plus 3%: building the transition in the page now reads its input check and
 // write records from the Schemas (W12 item 41 i); a page handed a built definition skips that.
-// 35,822 on 2026-12-05, plus a little: a write records where its value holds a keyed list, which
+// 35,856 on 2026-12-05, plus 0.4%: a write records where its value holds a keyed list, which
 // the step holds by its key (`writeHolds`, `writeHoldsOf`), so a state entered with an empty list
 // of rows holds it keyed (W12 item 44).
-const coldStepCeiling = 35_850
+const coldStepCeiling = 36_000
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
