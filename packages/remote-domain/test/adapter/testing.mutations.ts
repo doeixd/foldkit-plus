@@ -11,7 +11,7 @@ export default [
     name: 'the given events are not seeded',
     edits: [
       {
-        file: '../../src/testing.ts',
+        file: '../../src/fixture.ts',
         find: 'of config.given ?? []',
         replace: 'of []',
       },
@@ -20,14 +20,14 @@ export default [
   },
   {
     name: 'a View delivery is not held until drained',
-    edits: [{ file: '../../src/testing.ts', find: 'manual: true', replace: 'manual: false' }],
+    edits: [{ file: '../../src/fixture.ts', find: 'manual: true', replace: 'manual: false' }],
     tests,
   },
   {
     name: 'a call carries no actor headers',
     edits: [
       {
-        file: '../../src/testing.ts',
+        file: '../../src/fixture.ts',
         find: 'headers: { ...headers, ...options?.headers } }',
         replace: 'headers: { ...options?.headers } }',
       },
@@ -38,7 +38,7 @@ export default [
     name: 'a call’s own headers are replaced by the actor’s',
     edits: [
       {
-        file: '../../src/testing.ts',
+        file: '../../src/fixture.ts',
         find: 'headers: { ...headers, ...options?.headers } }',
         replace: 'headers }',
       },
@@ -47,12 +47,12 @@ export default [
   },
   {
     name: 'a command takes its options second, as a read does',
-    edits: [{ file: '../../src/testing.ts', find: 'commands.has(name) ? 2 : 1', replace: '1' }],
+    edits: [{ file: '../../src/fixture.ts', find: 'commands.has(name) ? 2 : 1', replace: '1' }],
     tests,
   },
   {
     name: 'a live read is built as an Effect, so its headers arrive as no headers',
-    edits: [{ file: '../../src/testing.ts', find: 'streamed.has(read)', replace: 'false' }],
+    edits: [{ file: '../../src/fixture.ts', find: 'streamed.has(read)', replace: 'false' }],
     tests,
   },
 ]

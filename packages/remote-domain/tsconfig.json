@@ -66,6 +66,7 @@
       "foldkit-guard/check": ["../guard/src/check.ts"],
       "foldkit-guard/drizzle": ["../guard/src/drizzle.ts"],
       "foldkit-guard/media": ["../guard/src/media.ts"],
+      "foldkit-guard/policy": ["../guard/src/policy.ts"],
       "foldkit-guard/server": ["../guard/src/server.ts"],
       "foldkit-guard/sync": ["../guard/src/sync.ts"],
       "foldkit-metadata": ["../metadata/src/index.ts"],
