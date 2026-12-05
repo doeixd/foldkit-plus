@@ -82,7 +82,11 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // 256,992 bytes in CI at a4d12d0c7 (+192 over the last ceiling): 2026-12-01's MetaKit fixes in modules the page's writes run (697c7dff3, f2d138224: `variantWrite`, 1.6 kB minified, and the variant checks in `transitionRun`, memoised per transition; `path`). Ceiling: CI's reading plus ~400, rounded up.
 // 2026-12-04: 257,400 to 257,700 (257,686 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
 // 2026-12-04: CI's build reads 257,916 where a local one reads 257,686; the ceiling follows CI's.
-const CEILING = 258_000
+// 2026-12-04: 258,000 to 248,400 (248,062 measured at ec32af377, plus 300 for CI's build): W12 item 41's
+// work of the day, not measured step by step: a rewrite policy carries its claim readers (7889b741a), a
+// step reads records instead of Schemas (61da4af6a), namespaces are modules in guard, form, entity and
+// remote, and a declared guard set no longer holds the code that runs its bodies (0ea4e03e2).
+const CEILING = 248_400
 
 clientBudget({
   name: 'chirp',

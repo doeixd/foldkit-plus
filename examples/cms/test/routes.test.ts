@@ -38,7 +38,10 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // 2026-12-04: CI's build reads the studio at 385,543 where a local one reads 385,476; the ceiling follows
 // CI's. The site read 339,520 locally and CI stopped before reading it; its ceiling allows the 250 bytes
 // CI has read above a local build on the other examples.
-const CEILINGS = { studio: 385_600, site: 339_800 }
+// 2026-12-04: studio 385,600 to 373,700 (373,391 measured at ec32af377) and site 339,800 to 327,800
+// (327,498), each the reading plus 300 for CI's build: the same W12 item 41 work as `bundle.test.ts`'s
+// ceiling (rewrite policies, a step reading records, namespaces as modules, entity's lazy-route modules).
+const CEILINGS = { studio: 373_700, site: 327_800 }
 
 /** Strings only the editor's code writes: its form control's kind, its toolbar's keys. */
 const EDITOR = ['RichTextInput', 'FormattingToolbarKeys']

@@ -71,7 +71,11 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +323 bytes over the last ceiling: MetaKit W3 steps since 93aeacf0d (2026-11-29: Expr.lit's PlainLiteral descriptor walk, a Rows node's fold descriptor, the node.ts split, one wellFormed/isPlainObject, frozen arms).
 // 173,922 bytes in CI at 4436e66d4 (+22 over the last ceiling): the same later fixes as the other entity pages (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Ceiling: CI's reading plus ~200, rounded up.
 // 2026-12-04: 174,200 to 175,400 (175,343 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
-const CEILING = 175_400
+// 2026-12-04: 175,400 to 165,500 (165,162 measured at ec32af377, plus 300 for CI's build): W12 item 41's
+// work of the day, not measured step by step: a rewrite policy carries its claim readers (7889b741a), a
+// step reads records instead of Schemas (61da4af6a), namespaces are modules in guard, form, entity and
+// remote, and `Expr.operator` and `Entity.sets` leave the start chunk (28713ceb3, the operation validator).
+const CEILING = 165_500
 
 clientBudget({
   name: 'cms',
