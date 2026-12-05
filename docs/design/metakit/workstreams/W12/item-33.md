@@ -10,3 +10,5 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - **(c)** The hand writer deleted; a title in witnesses and refusals; `examples` shown, and drawn first by item 29.
 
 *Tier:* ordinary; it is W9's kind of work and is listed here because it changes a published function's output. *Done when:* `inspect.ts` builds no JSON Schema of its own; (a)'s differences are each listed in the changelog as a fix or a change; a field given a `title`, a `description` and an `examples` once appears with them in an operation's description, in a transition's description of its reads, in a witness and in a refusal, by one test; a documented and an undocumented copy of one definition have one hash; row 8's probe file asserts the functions used.
+
+*Reviewed* ([kinds](../../reviews.md)): bout, mutations and Jev.

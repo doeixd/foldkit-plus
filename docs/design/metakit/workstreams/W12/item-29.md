@@ -11,3 +11,5 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - **(d) The same function exported from `Conformance`**, and `checkOperation`'s bare `catch` replaced by a report.
 
 *Tier:* ordinary, with judgement for (b)'s table. It adds no answer and no surface but (d)'s, so (a) to (c) may start now, as item 7(a) did. *Done when:* a test hands the function one Schema holding every construct rows 114 to 126 admit and asserts each position drew each shape that applies to it; no generator file holds a pool of values for one fixture's field; every sweep counts its shapes and fails at zero; a mutation that drops an injection is killed by a sweep; the ceilings are re-recorded once, in the commit that moves the sweeps, with the counts before and after and the reason; the corpus of row 103 is rebuilt unchanged; the step "re-record the ceilings" is in the Effect bump's checklist.
+
+*Reviewed* ([kinds](../../reviews.md)): bout and mutations; a design review of (b)'s table.

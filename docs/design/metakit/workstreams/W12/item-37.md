@@ -30,3 +30,5 @@ The final audit (W10) lists every cast with its justification. That is too late 
 *Needs:* row 139 for family 1; item 34 for families 2 and 4. Families 3 and 5 and the tests' list need nothing and may start. *Tier:* judgement for families 1 to 3 (each is a public type's shape); ordinary for the rest.
 
 *Done when:* no `as unknown as` and no `as never` remains on a value an exported function returns or accepts, each either designed out or, where TypeScript cannot say it, checked at run time where it is built with a type test of the public signature; every remaining cast in `src` carries a `// cast:` line with its reason, held by a lint script that counts them and fails on a new one without it; `packages/metakit/test` and `examples/metakit` hold no cast but the named ill-typed helper; the count is recorded here before and after, by the same script; W10's type-safety row reads this item's result instead of repeating it.
+
+*Reviewed* ([kinds](../../reviews.md)): bout and mutations per family; Jev where a family changes an exported signature.

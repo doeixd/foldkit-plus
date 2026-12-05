@@ -17,3 +17,5 @@ A design note first, written from an inventory of Guard's exports and tests (`#6
 A check that runs an Effect on the server is not in the list: it reaches a policy as a fact the host supplies (§1).
 
 *Done when:* the note and its admissions are rows of §9.3; what is admitted is drawn by `policy-conformance.test.ts` with row 78's shapes (rule 24); the composition table has the `Policy` rows with no skipped cell; a rule over the stored and the proposed row refuses the two-field change in evaluation and in both SQL dialects; a composition that would drop an always-applying rule throws where it is built (rule 11).
+
+*Reviewed* ([kinds](../../reviews.md)): bout, mutations and Jev; a design review of the note; a security review of composition and refusal, since `/policy` decides authorization; a reader review of each `Policy` reader that answers.

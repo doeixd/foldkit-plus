@@ -67,3 +67,5 @@ The four classes are not four tags but fall out of two lists: *must* (read on ev
 - **Item 20**: a residual's reads are `readsOf(residual)`, classed the same way, so what ships is `must ∪ may` of the residual.
 - **Item 14**: the slice per transition is `ofState(footprint).reads`; *unknown* widens to everything, and an opaque arm widens to its declared reads.
 - **Item 1 and 24**: a write's `Key` place is the key of the row change a kept collection receives.
+
+*Reviewed* ([kinds](../../reviews.md)): bout, mutations and Jev; a reader review of `Transition.footprint` and `Graph.disjoint`, owed for what was built on 2026-12-05.
