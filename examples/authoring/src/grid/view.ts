@@ -36,8 +36,6 @@ import {
   type Model,
 } from './app.js'
 
-const { Keys } = Behaviors
-
 export const GridSlots = Slots.define({
   root: Slot.make({ capability: Capability.Container, events: [Event.KeyDown] }),
   grid: Slot.make({ capability: Capability.Interactive, events: [Event.KeyDown] }),
@@ -53,15 +51,19 @@ export const Navigates = GridNavigation.behavior(Nav, navArgs)(Grid)({
   item: 'cell',
   items: () => cells,
   routes: [
-    Keys.route<Model, Message>('Choose', {
-      on: [Keys.chord(' '), Keys.chord(' ', { shift: true }), Keys.chord(' ', { ctrl: true })],
+    Behaviors.Keys.route<Model, Message>('Choose', {
+      on: [
+        Behaviors.Keys.chord(' '),
+        Behaviors.Keys.chord(' ', { shift: true }),
+        Behaviors.Keys.chord(' ', { ctrl: true }),
+      ],
       handle: ({ input, modifiers }) =>
         Option.map(currentRow(input), id =>
           Message.Chose({ id, shift: modifiers.shiftKey, toggle: modifiers.ctrlKey }),
         ),
     }),
-    Keys.route<Model, Message>('ChooseAll', {
-      on: [Keys.chord('a', { ctrl: true })],
+    Behaviors.Keys.route<Model, Message>('ChooseAll', {
+      on: [Behaviors.Keys.chord('a', { ctrl: true })],
       handle: () => Option.some(Message.ChoseAll()),
     }),
   ],
@@ -123,12 +125,15 @@ const rowAt = (model: Model, step: number): Option.Option<string> =>
  * Shift+arrow extends the range to the row the grid's focus lands on. It stays a root route, not a
  * grid `route`: the grid owns Shift+arrow, and a route on it would throw `mixins:key-conflict`.
  */
-export const GridKeys = Keys.behavior(Grid)({
+export const GridKeys = Behaviors.Keys.behavior(Grid)({
   slot: 'root',
   name: 'GridKeys',
   routes: [
-    Keys.route<Model, Message>('Extend', {
-      on: [Keys.chord('ArrowDown', { shift: true }), Keys.chord('ArrowUp', { shift: true })],
+    Behaviors.Keys.route<Model, Message>('Extend', {
+      on: [
+        Behaviors.Keys.chord('ArrowDown', { shift: true }),
+        Behaviors.Keys.chord('ArrowUp', { shift: true }),
+      ],
       handle: ({ key, input }) =>
         Option.map(rowAt(input, key === 'ArrowDown' ? 1 : -1), id =>
           Message.Chose({ id, shift: true, toggle: false }),

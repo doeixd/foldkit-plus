@@ -20,8 +20,6 @@ import { LiveAnnounce, FocusRecovery, Presence, Reorder } from 'foldkit-primitiv
 import { control, dimmed, focus, heldRow, panel, t } from '../style.js'
 import { Message, Rows, editId, editorId, phaseOf, type Model } from './app.js'
 
-const { Keys } = Behaviors
-
 export const ListSlots = Slots.define({
   root: Slot.make({ capability: Capability.Container }),
   list: Slot.make({ capability: Capability.Container }),
@@ -73,16 +71,16 @@ export const Recovers = FocusRecovery.behavior(List)({
     ),
 })
 
-export const EditorKeys = Keys.behavior(List)({
+export const EditorKeys = Behaviors.Keys.behavior(List)({
   slot: 'editor',
   name: 'EditorKeys',
   routes: [
-    Keys.route<Model, Message>('Commit', {
-      on: [Keys.chord('Enter')],
+    Behaviors.Keys.route<Model, Message>('Commit', {
+      on: [Behaviors.Keys.chord('Enter')],
       handle: () => Option.some(Message.Committed()),
     }),
-    Keys.route<Model, Message>('Cancel', {
-      on: [Keys.chord('Escape')],
+    Behaviors.Keys.route<Model, Message>('Cancel', {
+      on: [Behaviors.Keys.chord('Escape')],
       handle: () => Option.some(Message.Cancelled()),
     }),
   ],
