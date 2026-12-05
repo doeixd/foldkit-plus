@@ -3347,6 +3347,9 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+      vite:
+        specifier: 8.4.1
+        version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       z3-solver:
         specifier: 5.4.1
         version: 5.4.1
