@@ -128,7 +128,7 @@ New on this page:
 
 ## Alchemy
 
-Alchemy's Domain is event sourcing with durable execution: it hosts an event store and aggregates, and runs handlers that decide. The fit, in one sentence each: this journal's entries can be stored in its event store, one stream per root; a MetaKit transition can stand where a Domain handler does, and is then provable and lowerable where a handler is a function; and Alchemy, not MetaKit, hosts the log and keeps aggregates alive. Another session is writing that design as `docs/design/metakit-alchemy-DESIGN.md` (not yet in the repository when this page was written). This page says nothing more about Alchemy, and nothing here was checked against Alchemy's documentation or source.
+Alchemy's Domain is event sourcing with durable execution: it hosts an event store and aggregates, and runs handlers that decide. The fit, in one sentence each: this journal's entries can be stored in its event store, one stream per root; a MetaKit transition can stand where a Domain handler does, and is then provable and lowerable where a handler is a function; and Alchemy, not MetaKit, hosts the log and keeps aggregates alive. That design is [`metakit-alchemy-DESIGN.md`](./metakit-alchemy-DESIGN.md): one transition lowers to one Domain command, each event carries the values the step wrote so Domain's `evolve` needs no author code, and the transition's hash rides in an event field. This page says nothing more about Alchemy, and nothing here was checked against Alchemy's documentation or source.
 
 ## What would prove it
 
