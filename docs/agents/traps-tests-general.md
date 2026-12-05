@@ -74,5 +74,7 @@ Read before writing or reviewing any test, fixture, seeded walk or race test.
   `Scope.addFinalizer` on a closed scope runs at once, so it can interrupt the Deferred.
 - **`esbuild`'s `dispose()` waits for an `onEnd` still running,** so a rebuild's swap can run on a stack being stopped.
   Guard the swap on "stopping", not on the harness being closed.
+- **Never time MetaKit's evaluator through `tsx`: bundle the probe with esbuild and run it with `node`.**
+  `tsx` compiles with esbuild's `keepNames`, which wraps each of the closures the evaluator makes per element in a `__name` call, so W12 item 39's keyed step read 28 ms, 312 ms and 2.7 s at 1,000, 10,000 and 100,000 rows, 6 to 7 times the bundled figures, with 23 percent of a profile in `__name`; run `esbuild <probe>.ts --bundle --platform=node --format=esm --external:effect --outfile=<out>.mjs` then `node <out>.mjs` (`docs/design/metakit/probes/r39-results.md`, "Method").
 - **`writeFile` empties the file before it writes, and a watcher can read it then.**
   On CI esbuild's watch rebuilt the stack's entry from that empty moment, the empty Worker failed to start ("internal error") and the stack stopped with its D1. The stack now refuses a bundle with no code; a test editing a watched file writes a temporary and renames it over (`save` in `workers.test.ts`).
