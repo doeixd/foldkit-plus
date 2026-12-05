@@ -86,7 +86,11 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // work of the day, not measured step by step: a rewrite policy carries its claim readers (7889b741a), a
 // step reads records instead of Schemas (61da4af6a), namespaces are modules in guard, form, entity and
 // remote, and a declared guard set no longer holds the code that runs its bodies (0ea4e03e2).
-const CEILING = 248_400
+// 2026-12-05: 248,400 to 248,700 (248,399 measured locally, plus 300 for CI's build, which read 248.5 kB at 1e1058e1d).
+// None of W12 item 38's modules (`hashSha256`, `artifactTable`, `artifactEntry`, the bundle codec) is in the start
+// chunks (the report lists no hashing module); the 337 bytes since ec32af377 are not attributed to a single
+// commit: the Vite 8.4.1 build and changes to metakit modules the page keeps landed in between.
+const CEILING = 248_700
 
 clientBudget({
   name: 'chirp',

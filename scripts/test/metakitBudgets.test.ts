@@ -122,7 +122,10 @@ const ceilings: Record<string, number> = {
   // 58,200 on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an EvidenceStore"):
   // `EvidenceStore` and its layers over Effect's KeyValueStore.
   // 62,183 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  './artifact': 64100,
+  // 64,344 on 2026-12-05, plus 3%: W12 item 38 (a hash per node) adds `artifactTable` (7,378 minified bytes),
+  // `artifactEntry` (5,548), `artifactCalls` (3,203), `hashSha256` (2,560, the synchronous digest) and, for bundles,
+  // `bundleSlots` (7,005), `bundleDecode` (6,261) and `bundleSchema` (1,693), and takes the tree form's encoder out of `artifactCanonical` and `artifactEncode`.
+  './artifact': 66300,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -193,7 +196,9 @@ const ceilings: Record<string, number> = {
   // 42,707 bytes measured on 2026-11-29; 47,441 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 49,173 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 52,929 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
-  './syntax': 54600,
+  // 56,144 on 2026-12-05, plus 3%: W12 item 38 (a hash per node): `artifactTable` (7,378 minified bytes), `artifactEntry` (5,548),
+  // `artifactCalls` (3,053) and `hashSha256` (2,560) join what `artifactDecode` (10,013) already kept; `Expr.fingerprint` hashes each node.
+  './syntax': 57900,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
