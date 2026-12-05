@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 39". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Found by the successor sketch. Three of its claims about the source are to be probed first. Nothing built.
+**Status (2026-12-05).** Found by the successor sketch. The three probes are run and recorded in [`probes/r39-results.md`](../../probes/r39-results.md); nothing else is built. Results: (d) a keyed write is linear in the list, 3.5 to 4.5 microseconds a row, 75 to 150 times slower at 100,000 rows than at 1,000 where gate G4 allows 2, and it reads every row's key (G1's "0 sibling evaluations" fails); the cost is the per-row interpretation of the key test in `patchFold`/`answersBy`, and a plain array's copy is linear even with a free predicate, so the held form must be indexed and persistent (a key index beside a flat array measured 100 times, a 32-way persistent vector 0.4 times). `Machine.intent` takes plain values only, and its message Schema is `Schema.Unknown`, so nothing refuses an expression put in a message (a); no other item defines an intent value or a keyed input (a, c). The sketch's `Arr.keyed` is built as `Arr.uniqueBy`.
 
 [The successor sketch](../../../successor-SKETCH.md) wrote the smallest application as it should read, a counter and a keyed cart, and listed what in MetaKit's constructors stands between today's authoring and that. None of it changes what a transition means; all of it is in constructors, which §4.3 keeps apart from the nodes they build. Six parts, each with an admission under §4.3 before it is built:
 
