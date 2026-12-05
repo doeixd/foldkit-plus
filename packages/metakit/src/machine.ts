@@ -36,7 +36,10 @@ export { startsOf } from './machineStart.js'
 export { each, type EachLifted } from './machineEach.js'
 export { states } from './machineMakeStates.js'
 export type {
+  ChildValue,
   EachPlace,
+  ShapeMember,
+  StateShape,
   States,
   StateEntry,
   Leaving,

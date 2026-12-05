@@ -77,7 +77,9 @@ const L8 = Machine.make({
     Close8: from(state.On).to(state.Off),
   }),
 })
-const L9 = Machine.make({
+// The root is exported, so its type must print in a declaration (no TS7056): each arm's type
+// names the machine's state, and a child's state type, never the child's whole machine type.
+export const L9 = Machine.make({
   states: Machine.states({ Off: {}, On: { inner: L8, n: Schema.Int } }),
   start: ({ state }) => state.Off(),
   transitions: ({ state, from }) => ({
@@ -86,9 +88,7 @@ const L9 = Machine.make({
   }),
 })
 
-// The deepest child's transition, reached through the root, and the root's start. The machines
-// are not exported: a declaration of the root's type exceeds what the compiler will print
-// (TS7056) from nine levels on, since each arm's type repeats the states below it.
+// The deepest child's transition, reached through the root, and the root's start.
 const deepest: Machine.InputOf<typeof L9.transitions.Open0> = {}
 export const deepestFields: number = Object.keys(deepest).length
 export const deepestTag: string = L9.transitions.Open0.name

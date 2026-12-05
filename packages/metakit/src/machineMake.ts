@@ -29,6 +29,7 @@ import type {
   States,
   StatesConfig,
   StatesEnv,
+  StateShape,
   StatesSpec,
 } from './machineMakeStateTypes.js'
 import { checkedState } from './machineStart.js'
@@ -76,16 +77,17 @@ const machineProto = /*#__PURE__*/ (() => ({
  * share a tag throw.
  */
 export function make<
-  const Spec extends StatesSpec,
-  Own extends Readonly<Record<string, AnyTransition<StateOf<Spec>>>> = {},
+  Shape extends StateShape,
+  Spec extends StatesSpec,
+  Own extends Readonly<Record<string, AnyTransition<StateOf<Shape>>>> = {},
 >(config: {
-  readonly states: States<Spec>
+  readonly states: States<Shape, Spec>
   readonly start?:
-    | StateOf<NoInfer<Spec>>
-    | ((env: StatesEnv<NoInfer<Spec>>) => StateOf<NoInfer<Spec>>)
-  readonly transitions?: (env: StatesEnv<NoInfer<Spec>>) => Own
-}): Machine<StateOf<Spec>, Arms<Own & PlacedTransitions<Spec>>> & {
-  readonly states: StateRefs<Spec>
+    | StateOf<NoInfer<Shape>>
+    | ((env: StatesEnv<NoInfer<Shape>>) => StateOf<NoInfer<Shape>>)
+  readonly transitions?: (env: StatesEnv<NoInfer<Shape>>) => Own
+}): Machine<StateOf<Shape>, Arms<Own & PlacedTransitions<StateOf<Shape>, Spec>>> & {
+  readonly states: StateRefs<Shape>
 }
 /**
  * Construct a declarative state machine from a `Schema` and a map of

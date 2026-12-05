@@ -10,10 +10,12 @@ import { Option, Schema } from 'effect'
 import type {
   AnyEachPlace,
   Member,
+  ShapeMember,
   StateRef,
   StateRefs,
   States,
   StatesEnv,
+  StateShape,
   StatesSpec,
 } from './machineMakeStateTypes.js'
 import { phasesWith } from './machinePhases.js'
@@ -120,7 +122,7 @@ const plainOf = (value: unknown): unknown =>
         : value
 
 /** Build the machine `Machine.make` is given `states` for. */
-const makeStates: States<StatesSpec>[typeof lowerStates] = (given, make) => {
+const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, make) => {
   const config = { ...given, states: given.states.spec }
   const names = Object.keys(config.states)
   if (names.length === 0) throw new Error('[metakit] Machine.make: states names no state')
@@ -182,8 +184,8 @@ const makeStates: States<StatesSpec>[typeof lowerStates] = (given, make) => {
   // cast: a reference names a phase of this machine's own state, whatever its type
   const { phase, from } = phasesWith(stateSchema, state => state, refOf as never)
   // cast: phasesWith keyed one reference per state by its name, each made by refOf
-  const state = phase as unknown as StateRefs<StatesSpec>
-  type Ref = StateRef<StatesSpec, string>
+  const state = phase as unknown as StateRefs<StateShape>
+  type Ref = StateRef<StateShape, string>
 
   const childFields = (name: string): ReadonlySet<string> =>
     new Set(places.filter(place => place.state === name).map(place => place.field))
@@ -281,7 +283,7 @@ const makeStates: States<StatesSpec>[typeof lowerStates] = (given, make) => {
   })
   const env = { state, on, from: on(Schema.Struct({})).from }
   // cast: the env is built for the spec the machine was given
-  const own = config.transitions?.(env as unknown as StatesEnv<StatesSpec>) ?? {}
+  const own = config.transitions?.(env as unknown as StatesEnv<StateShape>) ?? {}
 
   const transitions = new Map<string, readonly [AnyTransition<unknown>, string]>()
   const add = (tag: string, transition: AnyTransition<unknown>, source: string) => {
@@ -354,9 +356,16 @@ const makeStates: States<StatesSpec>[typeof lowerStates] = (given, make) => {
  * the members it holds (a field's Schema, a child machine, or
  * `Machine.each(list, child)`). The value carries what builds the machine
  * from them, so `Machine.make` imports it only where a machine declares its
- * states.
+ * states. Its type carries the states' shape (each child as its value) for
+ * the machine's own types, written here with no alias so that a declaration
+ * prints the shape, never the child machines it was read from.
  */
-export const states = <const Spec extends StatesSpec>(spec: Spec): States<Spec> => ({
+export const states = <const Spec extends StatesSpec>(
+  spec: Spec,
+): States<
+  { readonly [N in keyof Spec]: { readonly [F in keyof Spec[N]]: ShapeMember<Spec[N][F]> } },
+  Spec
+> => ({
   spec,
   [lowerStates]: makeStates,
 })
