@@ -310,6 +310,16 @@ Most of this is not a plan. It is built, measured and in use here, on top of a r
 
 The order and the slice rule below are unchanged: a package moves, is redesigned and is republished with the slice that first needs it.
 
+**What the refactors must take off a page.** Measured on 2026-12-05 ([`page-composition-2026-12-05.md`](./design/metakit/probes/page-composition-2026-12-05.md)): the four example pages load 166 to 214 kB Brotli at start, of which Effect is about 48 to 55 kB, upstream Foldkit about 41 to 44 kB, MetaKit 12 to 17 kB and the style system 10 to 35 kB; no MetaKit reader (prover, SQL, judge) ships. The examples' budgets report and do not fail until MetaKit UI runs them (the MetaKit plan, §4.4), so these are not fixes to make now. They are requirements each package's stage 3 refactor meets, checked by a use fixture with its modules named, as MetaKit's are:
+
+1. **A stylesheet is built before the page, never compiled in the browser** (`foldkit-mixins`' style pipeline; about 11 to 16 kB on each page that compiles today). domains-plus already does it.
+2. **A definition runs compiled, and a fact travels with its value** (W12 item 13's `Compile`, rules 27 and 28): 6 to 10 kB of MetaKit's evaluator, and 5 to 10 kB of Effect's Schema once nothing on the page builds a Schema at run time.
+3. **No page keeps a whole namespace it reads one member of** (rule 29): the view builder's `html` (12 kB on every page today, from upstream Foldkit; MetaKit UI's capability builder must not repeat it) and Remote's modules a page does not call (about 22 kB minified on domains-plus, unconfirmed). 5 to 9 kB.
+4. **What a page does not show at start loads when it is used**: the agent adapter and WebMCP (10 to 14 kB on todo-app), and the listbox, dialog, window list and floating positioning on pages that open them later (3 to 7 kB); hydration, devtools and the crash screen only on pages that hydrate (about 6 kB).
+5. **Effect off the emitted page** (row 150): 25 to 30 kB, the largest single saving, and only possible in MetaKit UI's runtime.
+
+The estimates are the probe's, not measured builds; each refactor measures its own.
+
 **The size of it**, measured on 2026-11-28:
 
 - 50 packages, about 291,000 lines of source.
