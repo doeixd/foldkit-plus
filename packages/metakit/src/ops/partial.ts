@@ -8,7 +8,7 @@ import * as Node from '../node.js'
 import * as Path from '../path.js'
 import { isPlainObject } from '../plain.js'
 import { normalizeRead } from './eval.js'
-import { present } from './kind.js'
+import { present } from '../schemaAdmits.js'
 
 const structWhole = (
   value: Readonly<Record<string, unknown>>,

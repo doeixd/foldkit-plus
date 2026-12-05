@@ -7,7 +7,7 @@
  * target, which tags the union at each place may hold for the write to go.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
-import { present } from './ops/kind.js'
+import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import type { TagWrite, VariantCheck, VariantTag, VariantWrite } from './transitionShape.js'
 

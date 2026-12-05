@@ -249,6 +249,7 @@ export const roles = {
   'prove/witness.ts': 'reader',
   'relation.ts': 'value',
   'residualJudge.ts': 'reader',
+  'schemaAdmits.ts': 'value',
   'schemaChecks.ts': 'value',
   'schemaInterface.ts': 'reader',
   'schemaNumericChecks.ts': 'shared',
@@ -315,7 +316,6 @@ export const debt: Readonly<Record<string, string>> = {
   'build.ts → ops/eval.ts': 'build.ts declares the checked `call` beside the readers it re-exports',
   'build.ts → ops/judge.ts':
     'build.ts declares the checked `call` beside the readers it re-exports',
-  'build.ts → ops/kind.ts': 'build.ts declares the checked `call` beside the readers it re-exports',
   'build.ts → ops/lawEquations.ts':
     'build.ts declares the checked `call` beside the readers it re-exports',
   'build.ts → ops/lawsForeign.ts':
@@ -337,15 +337,12 @@ export const debt: Readonly<Record<string, string>> = {
   'expr.ts → ops/residualize.ts': '`Expr.residualize` sits in the module of the constructors',
   'expr.ts → ops/rewritePolicy.ts': '`Expr.RewritePolicy` sits in the module of the constructors',
   'exprMatch.ts → exprShow.ts': 'a `Match` builder prints the term it refuses in its error',
-  'exprMatch.ts → ops/kind.ts': '`present`, a Schema fact, sits among the judge’s kind readers',
   'exprRules.ts → ops/eval.ts': '`Expr.refine` makes the Schema check by evaluating the rule',
   'fnBuild.ts → fnRun.ts': 'a built function’s callable is its checked run',
-  'fnGuardPlan.ts → ops/kind.ts': '`present`, a Schema fact, sits among the judge’s kind readers',
   'fnGuardedCall.ts → ops/integerTerm.ts':
     'the guarded call leaves out an integer check a term’s shape already settles',
   'fnGuardedCall.ts → ops/kind.ts':
     'the guarded call leaves out a guard the judge’s `cannotRefuse` settles',
-  'fnSubstitute.ts → ops/kind.ts': '`present`, a Schema fact, sits among the judge’s kind readers',
   'keyedList.ts → keyedPin.ts': 'a held list answers which row a fold’s test pins, for evaluation',
   'language.ts → languageReadiness.ts':
     '`Language.readiness` and `safeIntK3` are re-exported from the language module',
@@ -358,16 +355,11 @@ export const debt: Readonly<Record<string, string>> = {
     '`Machine.stepObserved` sits in the module of `Machine.make`',
   'machineEach.ts → ops/eval.ts': '`Machine.each` steps a child by evaluating its key and guard',
   'machinePhases.ts → exprShow.ts': 'a phase prints its guard in its error',
-  'machinePhases.ts → ops/kind.ts': '`present`, a Schema fact, sits among the judge’s kind readers',
   'operationDerived.ts → ops/kind.ts':
-    'Schema facts, and the judge’s `cannotRefuse` that drops a guard, sit among the kind readers',
-  'ops/arrIndex.ts → ops/kind.ts': '`present`, a Schema fact, sits among the judge’s kind readers',
+    'a derived operation leaves out a guard the judge’s `cannotRefuse` settles',
   'ops/folds.ts → ops/eval.ts': 'a fold carries its reading, which applies a custom operation',
   'ops/folds.ts → ops/partialRows.ts': 'a fold carries its reading over a partly known row',
   'ops/folds.ts → ops/rows.ts': 'a fold carries its reading, which reads its rows',
-  'ops/for.ts → ops/kind.ts': '`present`, a Schema fact, sits among the judge’s kind readers',
-  'ops/traits.ts → ops/kind.ts':
-    '`isFiniteNumber` and `isText`, Schema facts, sit among the judge’s kind readers',
   'policy.ts → abstract/check.ts':
     '`Policy.checkImplication` and `checkConsistent` sit in the module of `Policy.make`',
   'policy.ts → abstract/readers.ts':
@@ -378,7 +370,4 @@ export const debt: Readonly<Record<string, string>> = {
   'transition.ts → can.ts': '`Transition.can` sits in the module of `Transition.make`',
   'transition.ts → transitionRun.ts':
     '`Transition.step` and `run` sit in the module of `Transition.make`',
-  'transitionReplace.ts → ops/kind.ts':
-    '`present`, a Schema fact, sits among the judge’s kind readers',
-  'variantWrite.ts → ops/kind.ts': '`present`, a Schema fact, sits among the judge’s kind readers',
 }

@@ -10,7 +10,7 @@ import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { countOp } from '../ops/arr.js'
 import { countFold } from '../ops/folds.js'
-import { isFiniteNumber, present } from '../ops/kind.js'
+import { isFiniteNumber, present } from '../schemaAdmits.js'
 import { addOp } from '../ops/num.js'
 
 const countOf = (list: Node.Node): Node.Node => Node.Call({ op: countOp, args: [list] })

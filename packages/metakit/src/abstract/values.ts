@@ -5,7 +5,7 @@
  */
 import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { isFiniteNumber, isText, present } from '../ops/kind.js'
+import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
 import { countBounds, refusesNothing } from './lists.js'
 import { resolveMatchArm } from './matches.js'
 import { abstractOf } from './rowOf.js'

@@ -1,7 +1,7 @@
 import { Option, Predicate, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
-import { isFiniteNumber, isInteger, isText, present } from '../ops/kind.js'
+import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
 import * as Interval from './interval.js'
 import type { Slice } from './unordered.js'
 

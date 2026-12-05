@@ -6,7 +6,7 @@
 import { Option, Result, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import * as Node from './node.js'
-import { present } from './ops/kind.js'
+import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import { unsupported, type SqlUnsupportedError } from './sqlPieces.js'
 

@@ -2,7 +2,7 @@
 import { Option, SchemaAST } from 'effect'
 import { flatChecks } from '../flatChecks.js'
 import { optionInner } from '../path.js'
-import { present } from './kind.js'
+import { present } from '../schemaAdmits.js'
 
 const sameCheck = (have: SchemaAST.Check<unknown>, need: SchemaAST.Check<unknown>): boolean => {
   if (have === need) return true

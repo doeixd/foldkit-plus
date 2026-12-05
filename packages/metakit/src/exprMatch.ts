@@ -13,7 +13,7 @@ import {
   type UnionToIntersection,
   type ValueOfInput,
 } from './ops/core.js'
-import { present } from './ops/kind.js'
+import { present } from './schemaAdmits.js'
 import { showNode } from './exprShow.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'

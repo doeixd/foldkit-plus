@@ -4,7 +4,7 @@
  * the length bounds a string Schema sets.
  */
 import { Predicate, SchemaAST } from 'effect'
-import { declaresNoNul } from './kind.js'
+import { declaresNoNul } from '../schemaAdmits.js'
 
 /**
  * What the checks on a string Schema ask of a value: a length in UTF-16

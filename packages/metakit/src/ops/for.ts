@@ -25,7 +25,7 @@ import {
   type UnionToIntersection,
   type ValueOfInput,
 } from './core.js'
-import { present } from './kind.js'
+import { present } from '../schemaAdmits.js'
 import * as Null from './null.js'
 import * as Num from './num.js'
 

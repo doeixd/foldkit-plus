@@ -6,7 +6,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { isInteger } from './kind.js'
+import { isInteger } from '../schemaAdmits.js'
 
 const isIntAst = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isUnion(ast)

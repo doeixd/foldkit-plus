@@ -6,7 +6,7 @@ import { Option, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
-import { present } from './ops/kind.js'
+import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import {

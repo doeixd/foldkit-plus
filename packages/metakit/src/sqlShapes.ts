@@ -2,15 +2,8 @@
 import { Option, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
 import { isIntegerOperand } from './ops/integerTerm.js'
-import {
-  cannotRefuse,
-  isFiniteNumber,
-  isSafeRead,
-  isText,
-  kindOf,
-  maxAbsOfAst,
-  present,
-} from './ops/kind.js'
+import { cannotRefuse, isSafeRead, kindOf, maxAbsOfAst } from './ops/kind.js'
+import { isFiniteNumber, isText, present } from './schemaAdmits.js'
 import { isRoundingMode } from './ops/num.js'
 import * as Node from './node.js'
 

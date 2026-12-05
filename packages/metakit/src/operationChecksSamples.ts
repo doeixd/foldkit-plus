@@ -2,7 +2,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { sampleArbitrary } from './conformanceValues.js'
 import * as Node from './node.js'
-import { present } from './ops/kind.js'
+import { present } from './schemaAdmits.js'
 
 const AWKWARD_NUMBERS: ReadonlyArray<number> = [
   0,

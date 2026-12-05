@@ -20,7 +20,7 @@ import {
   type UnionToIntersection,
   type ValueOfInput,
 } from './core.js'
-import { present } from './kind.js'
+import { present } from '../schemaAdmits.js'
 
 /**
  * The refusal of a number that names no position: NaN or an infinity

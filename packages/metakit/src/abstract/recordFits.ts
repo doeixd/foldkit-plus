@@ -6,7 +6,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { present } from '../ops/kind.js'
+import { present } from '../schemaAdmits.js'
 import { memberOfRecord, recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
 

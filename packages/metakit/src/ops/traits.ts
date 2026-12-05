@@ -13,7 +13,7 @@ import type { Equivalence, Order, Ordering, Schema } from 'effect'
 import { absenceOf } from '../absence.js'
 import { optionInner } from '../absenceShape.js'
 import * as Node from '../node.js'
-import { isFiniteNumber, isText } from './kind.js'
+import { isFiniteNumber, isText } from '../schemaAdmits.js'
 
 type OrderKind = 'number' | 'text' | 'boolean'
 

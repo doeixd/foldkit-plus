@@ -11,7 +11,7 @@
 import { Option, SchemaAST } from 'effect'
 import { flatChecks } from '../flatChecks.js'
 import * as Node from '../node.js'
-import { present } from './kind.js'
+import { present } from '../schemaAdmits.js'
 import { EARLIEST_DAY, LATEST_DAY } from './calendarRange.js'
 
 /**
