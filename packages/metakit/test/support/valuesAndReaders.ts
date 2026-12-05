@@ -140,7 +140,10 @@ export const roles = {
   'keyed.ts': 'shared',
   'keyedList.ts': 'shared',
   'keyedPin.ts': 'reader',
-  'language.ts': 'value',
+  // `Language.make` validates each operation it groups (rule 28 names it
+  // among the checkers), so it is a reader, and a page that runs operations
+  // imports `Operation.define`, not the language.
+  'language.ts': 'reader',
   'language/sql.ts': 'reader',
   'languageReadiness.ts': 'reader',
   'loadableWrite.ts': 'reader',
@@ -327,10 +330,6 @@ export const debt: Readonly<Record<string, string>> = {
   'fnGuardedCall.ts → ops/kind.ts':
     'the guarded call leaves out a guard the judge’s `cannotRefuse` settles',
   'keyedList.ts → keyedPin.ts': 'a held list answers which row a fold’s test pins, for evaluation',
-  'language.ts → languageReadiness.ts':
-    '`Language.readiness` and `safeIntK3` are re-exported from the language module',
-  'language.ts → operation.ts':
-    '`Language.make` validates each operation (rule 28) and compares two by their description',
   'machineEach.ts → ops/eval.ts': '`Machine.each` steps a child by evaluating its key and guard',
   'machinePhases.ts → exprShow.ts': 'a phase prints its guard in its error',
   'operationDerived.ts → ops/kind.ts':
