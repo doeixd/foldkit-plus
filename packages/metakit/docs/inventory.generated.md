@@ -769,7 +769,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `endsWith` | const |
 | `equals` | const |
 | `every` | const |
-| `field` | const |
 | `find` | const |
 | `gt` | const |
 | `gte` | const |
@@ -805,7 +804,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `replace` | const |
 | `rows` | const |
 | `startsWith` | const |
-| `stepped` | const |
 | `sub` | const |
 | `subject` | const |
 | `textGt` | const |
@@ -829,6 +827,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Arms` | type |
 | `Composed` | type |
 | `EachLifted` | interface |
+| `EachPlace` | interface |
 | `EmitOf` | type |
 | `Entry` | type |
 | `From` | interface |
@@ -838,8 +837,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Intent` | interface |
 | `LazyChild` | interface |
 | `LazyMachineLike` | interface |
+| `Leaving` | interface |
 | `Lifted` | interface |
 | `Machine` | interface |
+| `Member` | type |
 | `MessageOf` | type |
 | `MessageServicesOf` | type |
 | `Messages` | type |
@@ -857,8 +858,18 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PhaseTable` | interface |
 | `PhaseTransition` | type |
 | `Phases` | interface |
+| `Placement` | interface |
 | `Reachability` | interface |
 | `SharedTags` | type |
+| `StateEntry` | type |
+| `StateFields` | type |
+| `StateOf` | type |
+| `StateRef` | type |
+| `StateRefs` | type |
+| `StateValue` | type |
+| `StatesEnv` | interface |
+| `StatesSpec` | type |
+| `StepPaths` | interface |
 | `SuppliedOf` | type |
 | `Taken` | const, type |
 | `affordances` | const |
@@ -866,11 +877,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `compose` | const |
 | `diagram` | const |
 | `dispatch` | const |
-| `each` | const |
+| `each` | function |
 | `intent` | const |
 | `lazyChild` | const |
 | `lift` | const |
-| `make` | const |
+| `make` | function |
 | `messages` | const |
 | `phaseTable` | const |
 | `phases` | const |
