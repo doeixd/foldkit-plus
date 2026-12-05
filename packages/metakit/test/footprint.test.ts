@@ -167,6 +167,20 @@ describe('a transition’s footprint', () => {
     expect(byTag.Add).toEqual(Transition.footprint(Add))
   })
 
+  it('names the state paths an arm writes without walking what it reads', () => {
+    const machine = Machine.make({ state: State, transitions: { Add, Close } })
+    const byTag = Graph.writes(machine)
+    expect(byTag).toEqual({
+      Add: [['lines', '*', 'qty']],
+      Close: [['open']],
+    })
+    for (const tag of ['Add', 'Close'] as const) {
+      expect(byTag[tag]).toEqual(
+        Graph.writePaths(Graph.ofState(Graph.footprints(machine)[tag]).writes),
+      )
+    }
+  })
+
   it('reads its guard on every step, and is exact where nothing else is read', () => {
     const close = Transition.footprint(Close)
     expect(close).toEqual({

@@ -11,7 +11,7 @@
 import { Option, type Schema } from 'effect'
 import { createLazy, type Html } from 'foldkit/html'
 import type { MessageUnion } from 'foldkit/message'
-import { footprints as footprintsOf, ofState, writePaths } from '@doeixd/metakit/graph'
+import { writes as armWritesOf } from '@doeixd/metakit/graph'
 import { affectedTags, covers, pathsOverlap } from '@doeixd/metakit/graph/match'
 import type { Machine } from '@doeixd/metakit/machine'
 import {
@@ -141,9 +141,9 @@ export const of = <
     const existing = merged.get(tag) ?? []
     merged.set(tag, [...existing, ...paths])
   }
-  const armFootprints = footprintsOf(machine)
+  const armWrites = armWritesOf(machine)
   for (const tag of Object.keys(machine.transitions)) {
-    addWrites(tag, writePaths(ofState(armFootprints[tag as Tag]).writes))
+    addWrites(tag, armWrites[tag as Tag])
   }
   const transitionTags = new Set(Object.keys(machine.transitions))
   // A transition's writes are exact; a contract's `owns` are its whole slice. Merged, they

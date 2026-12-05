@@ -112,8 +112,8 @@ export default [
   ),
   mutation(
     'a patch writes every row',
-    'onSome: ({ field, value }) => Dynamic.Key({ field, value }),\n    })\n    return',
-    'onSome: () => EVERY,\n    })\n    return',
+    'onSome: ({ field, value }) => Dynamic.Key({ field, value }),\n    },\n  )',
+    'onSome: () => EVERY,\n    },\n  )',
   ),
   mutation(
     'a patch writes on every step',
@@ -144,5 +144,10 @@ export default [
     'every segment meets every other',
     'return a === b || a === EVERY || b === EVERY',
     'return true',
+  ),
+  mutation(
+    'the state paths a transition writes keep the state root',
+    'return writePaths({ must: under(writes.must), may: under(writes.may) })',
+    'return writePaths(writes)',
   ),
 ]

@@ -267,8 +267,27 @@ type AnyTransition = Pick<
   'when' | 'writes' | 'emits' | 'accepts'
 >
 
-/** The places one write assigns: a patch's fields of the rows it finds, or its whole target. */
-const written = (write: AnyTransition['writes'][number]): Writes => {
+/** The element a patch reaches, as the row its key finds or as every element. */
+const rowFound = (node: Node.Rows): Segment =>
+  Option.match(
+    Option.filter(pinOf(node), each => !each.negated),
+    {
+      onNone: () => EVERY,
+      onSome: ({ field, value }) => Dynamic.Key({ field, value }),
+    },
+  )
+
+const everyRow = (): Segment => EVERY
+
+/**
+ * The places one write assigns: a patch's fields of the rows it finds, or its
+ * whole target. `rowOf` names a patch's element; a caller that only wants
+ * paths passes `everyRow`, which keeps `pinOf` out of what it carries.
+ */
+const written = (
+  write: AnyTransition['writes'][number],
+  rowOf: (node: Node.Rows) => Segment,
+): Writes => {
   const target: Place = ['state', ...write.target]
   const { node } = write.value
   const readsTarget = readsTargetOf(write.target)
@@ -279,11 +298,7 @@ const written = (write: AnyTransition['writes'][number]): Writes => {
     Node.RowsOver.$is('List')(node.over) &&
     readsTarget(node.over.list)
   ) {
-    const pin = Option.filter(pinOf(node), each => !each.negated)
-    const element: Segment = Option.match(pin, {
-      onNone: () => EVERY,
-      onSome: ({ field, value }) => Dynamic.Key({ field, value }),
-    })
+    const element = rowOf(node)
     return { must: [], may: node.set.map(([field]) => [...target, element, field]) }
   }
   if (
@@ -360,13 +375,17 @@ export const of = (transition: AnyTransition): Footprint => {
     ...checked('supplied', transition.accepts.supplied),
   ])
     found.out({ place, must: true })
-  const writes = transition.writes.map(written)
-  const footprint: Footprint = {
-    reads: found.reads(),
-    writes: { must: writes.flatMap(each => each.must), may: writes.flatMap(each => each.may) },
-  }
+  const footprint: Footprint = { reads: found.reads(), writes: writesWith(transition, rowFound) }
   memo.set(transition, footprint)
   return footprint
+}
+
+const writesWith = (
+  transition: Pick<AnyTransition, 'writes'>,
+  rowOf: (node: Node.Rows) => Segment,
+): Writes => {
+  const writes = transition.writes.map(write => written(write, rowOf))
+  return { must: writes.flatMap(each => each.must), may: writes.flatMap(each => each.may) }
 }
 
 /** Whether `reads` are exactly what every step reads: nothing is read on some steps only, and nothing is unknown. */
@@ -401,6 +420,18 @@ export const ofState = (footprint: Footprint): Footprint => ({
   reads: { must: under(footprint.reads.must), may: Option.map(footprint.reads.may, under) },
   writes: { must: under(footprint.writes.must), may: under(footprint.writes.may) },
 })
+
+/**
+ * Every state path `transition` may assign, found segments as every element.
+ * It walks neither what the transition reads nor the keys that find its rows,
+ * so a page that only needs what a Message changes carries neither.
+ */
+export const stateWritePaths = (
+  transition: Pick<AnyTransition, 'writes'>,
+): ReadonlyArray<ReadonlyArray<string>> => {
+  const writes = writesWith(transition, everyRow)
+  return writePaths({ must: under(writes.must), may: under(writes.may) })
+}
 
 /**
  * Whether two segments can name one place: equal, or either every element; a

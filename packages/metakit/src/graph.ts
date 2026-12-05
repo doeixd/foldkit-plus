@@ -7,7 +7,15 @@
  */
 import { Option } from 'effect'
 import type * as Expr from './expr.js'
-import { of, ofState, readPaths, readsOf, writePaths, type Footprint } from './footprint.js'
+import {
+  of,
+  ofState,
+  readPaths,
+  readsOf,
+  stateWritePaths,
+  writePaths,
+  type Footprint,
+} from './footprint.js'
 import type { Machine } from './machine.js'
 import type { Transition } from './transitionShape.js'
 import { minimizePaths } from './graph/match.js'
@@ -76,6 +84,22 @@ export const footprints = <State, Transitions extends Readonly<Record<string, un
       of(arm as Transition<State, never, unknown>),
     ]),
   ) as { readonly [K in keyof Transitions & string]: Footprint }
+
+/**
+ * The state paths each arm of `machine` may assign, by its tag. Unlike
+ * `footprints` it does not walk what the arms read, so a page that only needs
+ * what a Message changes carries no read walk.
+ */
+export const writes = <State, Transitions extends Readonly<Record<string, unknown>>>(
+  machine: Machine<State, Transitions>,
+): { readonly [K in keyof Transitions & string]: ReadonlyArray<ReadonlyArray<string>> } =>
+  Object.fromEntries(
+    Object.entries(machine.transitions).map(([tag, arm]) => [
+      tag,
+      // cast: every arm of a machine is a transition over its state; `Transitions` only names them
+      stateWritePaths(arm as Transition<State, never, unknown>),
+    ]),
+  ) as { readonly [K in keyof Transitions & string]: ReadonlyArray<ReadonlyArray<string>> }
 
 export interface GraphAnalysis<
   Transitions extends Readonly<Record<string, unknown>>,
