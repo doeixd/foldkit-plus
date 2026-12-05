@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 41". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Decided (row 141), then measured the same day and rewritten from the measurement: part (a) is recorded at the end of this file with (g)'s first number, and this text follows it. Built so far: MetaKit's half of (h), seventeen subpath entries, and (e)'s first two fixtures in both bundlers with their mutation spec (`13311ca00`, `packages/metakit/test/use-budgets.test.ts`).
+**Status (2026-12-04).** Decided (row 141), then measured the same day and rewritten from the measurement: part (a) is recorded at the end of this file with (g)'s first number, and this text follows it. Built so far: MetaKit's half of (h), seventeen subpath entries, and (e)'s first two fixtures in both bundlers with their mutation spec (`13311ca00`; moved by `acc7eb023` into the `uses` table of `scripts/test/metakitBudgets.test.ts`, which builds the package itself and is where every use fixture of (e) goes).
 
 A page that reads a few fields and runs a few operators keeps 30 to 40 kB of minified MetaKit today, in 25 to 32 modules, and eighteen bundle ceilings were raised on 2026-12-04 because three days of kernel work landed on every page. Part (a) found where those bytes come from, and it is not where this item first looked:
 
