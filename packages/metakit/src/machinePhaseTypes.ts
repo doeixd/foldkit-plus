@@ -1,5 +1,5 @@
 /**
- * The types of phases (plan §5.2): the references `Machine.phases` returns,
+ * The types of phases: the references `Machine.phases` returns,
  * the edges a transition built with `from` records, and what its callbacks
  * are given and give back. `machinePhases.ts` builds them.
  */

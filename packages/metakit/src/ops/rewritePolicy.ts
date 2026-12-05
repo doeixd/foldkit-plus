@@ -3,7 +3,7 @@
  * declared `claims`, and the code that does. A policy is a value made here and
  * holding its own reader of claims, so `judge` and `residualize` call what the
  * policy holds and import none of it: a page that passes no policy holds no
- * reader of claims (W12 item 41 part c, rule 27).
+ * reader of claims.
  */
 import type { Option } from 'effect'
 import type * as Node from '../node.js'

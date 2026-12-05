@@ -16,9 +16,9 @@ import {
 /**
  * One rewrite of a term's reads: `free` gives the node for each read of the
  * environment and `opaque` the node for each opaque term; a bound read names
- * its binder, not a scope (row 41), so it is left as it is. The function
+ * its binder, not a scope, so it is left as it is. The function
  * returned visits a node object once across all its calls and gives one node
- * for it, so a subterm shared in its input is shared in its output (#703).
+ * for it, so a subterm shared in its input is shared in its output.
  * Its memo is its own: two rewrites never share one.
  */
 export const rewriteReads = (

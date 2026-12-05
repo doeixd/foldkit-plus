@@ -9,7 +9,7 @@
  * 3. A write of one meeting a read of the other (in its guard, a written
  *    value or an emitted record) is `Unknown`. The reads that belong to a way
  *    of writing on the path it writes (the total `add` adds to; the key, test
- *    and `set` of a list write) are left to rule 4.
+ *    and `set` of a list write) are left to point 4.
  * 4. Two writes whose targets meet commute only where `writeProperties`
  *    lists their ways as commuting, on its condition; any other pair is
  *    `Unknown`. A condition read off an operation's claims holds only where
@@ -117,7 +117,7 @@ const opaqueIn = (node: Node.Node): boolean =>
  * 5. Otherwise `True`. (A transition never writes a path and one under it,
  *    so no write undoes another.)
  *
- * A `combine` meets rule 4 only where its operation's `idempotent` and
+ * A `combine` meets point 4 only where its operation's `idempotent` and
  * `associative` claims apply under `options.rewritePolicy`, as in `commutes`.
  *
  * It never answers `False`. A copy delivered later, after other writes, is

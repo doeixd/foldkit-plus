@@ -1,5 +1,5 @@
 /**
- * Phases: a machine whose states are named (plan §5.2). A phase is one string
+ * Phases: a machine whose states are named. A phase is one string
  * literal of a field of the state, or one variant of a tagged union there
  * (`Schema.TaggedStruct`s, each carrying its own fields). A transition built
  * with `from` names the phases it leaves and the phase it enters, and lowers

@@ -1,6 +1,6 @@
 /**
  * What a write reads and sets, and the checks `commutes` and `idempotent`
- * make of two writes to one path (rules 4 and 5 of `transitionCommutes.ts`).
+ * make of two writes to one path (points 4 and 5 of `transitionCommutes.ts`).
  */
 import { Option, SchemaAST, type Schema } from 'effect'
 import { Abstract, Interval } from './abstract.js'

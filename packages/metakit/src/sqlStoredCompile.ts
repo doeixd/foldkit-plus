@@ -1,5 +1,5 @@
 /**
- * SQL kept in an `EvidenceStore` (W4 C6): a statement is keyed by the
+ * SQL kept in an `EvidenceStore`: a statement is keyed by the
  * executable hash of what it is compiled from, the compiler's identity (the
  * package version and the SQL format), the dialect and every option that
  * changes its text, so a changed definition, compiler or option is compiled

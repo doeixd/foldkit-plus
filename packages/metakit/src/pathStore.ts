@@ -1,7 +1,7 @@
 /**
  * Reading and writing a value by its segments, with nothing of a Schema: the
  * storage half of `Path.get` and `Path.set`, which the step calls directly so
- * a page that only steps keeps no reader of a path's Schema (W12 item 41).
+ * a page that only steps keeps no reader of a path's Schema.
  */
 import { Option } from 'effect'
 

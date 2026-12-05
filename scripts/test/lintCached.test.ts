@@ -38,6 +38,7 @@ test('every check the repository CI runs by hand is in the table', () => {
       'tags:check',
       'rtl:check',
       'namespaces:check',
+      'comments:check',
       'writes:check',
       'icons:check',
       'paths:check',

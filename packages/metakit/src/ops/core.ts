@@ -68,7 +68,7 @@ export const isExpr = (value: unknown): value is Expr<never, unknown> =>
 /** A value outside MetaKit's value domain, which no reader can hold: `undefined`, a bigint, a symbol, a function, or an object that is neither a plain array nor plain (a `Date`, a `Map`, a class instance, an `Array` subclass), at any depth. */
 const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set()): boolean => {
   // `undefined` has no wire form (JSON drops it from an object and writes null in an array),
-  // and readers disagree on it: evaluation takes it as present, residualize as null (#722).
+  // and readers disagree on it: evaluation takes it as present, residualize as null.
   if (
     value === undefined ||
     typeof value === 'bigint' ||

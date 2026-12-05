@@ -201,7 +201,7 @@ const positionsOf = (
 
 /**
  * Throw, where `name` builds a term over `list` at the literal `index`, if
- * its Schema is a tuple with no rest that has no such position (rule 11).
+ * its Schema is a tuple with no rest that has no such position.
  */
 const checkPosition = (list: Node.Node, index: unknown, name: string): void => {
   if (typeof index !== 'number') return

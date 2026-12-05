@@ -330,7 +330,7 @@ export class AbstractState {
       // A branch's propagation bounds every term the state holds, this `If` among them when a term
       // contains it; splitting it again there never ends. Inside its own split, both branches unnarrowed.
       // Nor does a branch's propagation split another `If` the state holds: each such split
-      // propagates again and splits the next, so a sum of n conditionals took n! rounds (#730).
+      // propagates again and splits the next, so a sum of n conditionals took n! rounds.
       if (splitting.has(node) || propagatingBranch > 0) {
         return Interval.join(this.evalInterval(node.then), this.evalInterval(node.otherwise))
       }

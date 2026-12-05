@@ -109,7 +109,7 @@ const rowsChildren = (
 
 export const assertNoOpaque = (root: Node.Node): void => {
   const stack: Array<Node.Node> = [root]
-  // A shared subterm is checked once, not once per use (#703).
+  // A shared subterm is checked once, not once per use.
   const seen = new Set<Node.Node>()
   while (stack.length > 0) {
     const current = stack.pop()!

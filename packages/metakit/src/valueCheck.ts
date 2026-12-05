@@ -1,7 +1,7 @@
 /**
  * What a value must be, written as plain data: the record a transition keeps
  * of its input and supplied Schemas, so a step tests a value with `admits`
- * and reads no Schema (W12 item 41, rule 5). `checkOf` (`checkOf.ts`) reads
+ * and reads no Schema. `checkOf` (`checkOf.ts`) reads
  * a Schema into a `Check` once, when the transition is built; this module
  * imports nothing of Effect's Schema.
  */

@@ -1,5 +1,5 @@
 /**
- * Proofs kept in an `EvidenceStore` (W4 C6): a proof is keyed by the contract
+ * Proofs kept in an `EvidenceStore`: a proof is keyed by the contract
  * hash of what it proves, the prover's and the solver's identity, the Schema
  * it assumes and the timeout, and only a proof is kept, so an `Unknown` or a
  * timeout is asked again on the next run.

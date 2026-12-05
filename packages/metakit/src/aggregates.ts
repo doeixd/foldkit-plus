@@ -164,8 +164,8 @@ const isMissing = (value: unknown): value is null | undefined =>
   value === null || value === undefined
 
 /**
- * The kernel's `fold` over the rows, asking each row `parts` (plan §9.3 row
- * 92: an aggregate and the same fold in an expression have one reference).
+ * The kernel's `fold` over the rows, asking each row `parts` (an aggregate
+ * and the same fold in an expression have one reference).
  * A refused row settles as the fold settles it: `any` past it where another
  * row holds, `every` where another fails. A refusal of the whole is thrown.
  */

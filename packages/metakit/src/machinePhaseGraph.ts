@@ -1,6 +1,6 @@
 /**
- * What falls out of a machine whose transitions are built with `from`
- * (plan §5.2): its state diagram, the phases its start cannot reach or never
+ * What falls out of a machine whose transitions are built with `from`: its
+ * state diagram, the phases its start cannot reach or never
  * leaves, and for each phase what each message does. Each reads the edges the
  * transitions record; a transition not built with `from` never moves the
  * phase, and one that writes the phase field all the same is refused by name.

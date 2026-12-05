@@ -1,7 +1,7 @@
 /**
  * `EvidenceStore`: where a proof or compiled output is kept under its
  * evidence key, so a later run with the same definition, reader and
- * assumptions takes it instead of doing the work again (W4 C6).
+ * assumptions takes it instead of doing the work again.
  */
 import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { KeyValueStore } from 'effect/persistence'

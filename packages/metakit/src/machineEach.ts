@@ -47,7 +47,7 @@ export interface EachLifted<
  * (`state.<list>.*.<field>`), what a fold's reads would give, since a
  * declared read is a path of the environment and cannot name a binder.
  * A node object is rewritten once, so a subterm shared in the child is
- * shared in the lift (#703). One rewriter per binder: its answer names the
+ * shared in the lift. One rewriter per binder: its answer names the
  * binder, so a memo kept across two binders would bind one element's reads
  * to the other's.
  */

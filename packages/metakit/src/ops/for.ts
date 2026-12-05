@@ -213,7 +213,7 @@ const isForFields = (
 /**
  * Static inclusive integer range `[start, end]`, matching Effect's
  * `Array.range`. Both bounds must be literal safe integers with `start <= end`
- * and length within K7's node limit.
+ * and length within the node limit.
  */
 export const range = <const Start extends number, const End extends number>(
   start: Start & LiteralInt<Start>,
@@ -347,7 +347,7 @@ const resolveSource = (source: unknown, combination: ForCombination): ResolvedSo
   )
 }
 
-/** Count nodes in `root`, stopping once `limit` is exceeded (K7 bound). */
+/** Count nodes in `root`, stopping once `limit` is exceeded. */
 const countNodesBounded = (root: Node.Node, limit: number): number => {
   let count = 0
   const stack: Array<Node.Node> = [root]

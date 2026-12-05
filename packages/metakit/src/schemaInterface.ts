@@ -1,7 +1,6 @@
 /**
  * A Schema's interface: what a definition reading a value of it relies on,
- * written as a canonical value a hash covers (decision row 8 of the MetaKit
- * plan). It is a projection of Effect's `SchemaRepresentation` of the Schema's
+ * written as a canonical value a hash covers. It is a projection of Effect's `SchemaRepresentation` of the Schema's
  * decoded side: types, literals, optional keys, unions, identified checks and
  * `metakit/domain` metadata stay; names and documentation go. The rules are in
  * `docs/semantics.md` ("The interface of a Schema").

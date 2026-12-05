@@ -234,7 +234,7 @@ export const escaped = (): Error =>
 /** The binder of a read in `node` that no fold or write inside `node` holds: none where `node` is closed. */
 export const unbound = (node: Node): Option.Option<Binder> => {
   // The answer depends on the binders around a node, so a node shared in two scopes is
-  // asked once in each: keyed by scope, then node (#703). A scope is made once per fold visited.
+  // asked once in each: keyed by scope, then node. A scope is made once per fold visited.
   const memo = new WeakMap<ReadonlyArray<Binder>, WeakMap<Node, Option.Option<Binder>>>()
   const visit = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<Binder> => {
     let inScope = memo.get(scope)

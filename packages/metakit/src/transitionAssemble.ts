@@ -1,6 +1,6 @@
 /**
  * The one function that builds a `Transition`. It reads, once, what the step
- * needs of the Schemas (rule 5 of W12 item 41: a step holds no Schema): the
+ * needs of the Schemas (a step holds no Schema): the
  * check of the input and of the supplied values (`checkOf`), and what the
  * state must hold for each write to go (`variantOf`). `make`, `lift`,
  * `opaque` and `Machine.each` all build through it, so no transition lacks

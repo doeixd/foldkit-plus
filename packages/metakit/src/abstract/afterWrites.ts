@@ -115,7 +115,7 @@ export const afterWrites = (
     path.bound !== undefined
       ? path
       : Option.getOrElse(resolve(path.segments, writes, nullOnly, unfollowable), () => path)
-  // A node object is rewritten once, so a subterm shared in `node` is shared in the result (#703).
+  // A node object is rewritten once, so a subterm shared in `node` is shared in the result.
   const memo = new WeakMap<Node.Node, Node.Node>()
   const visit = (current: Node.Node): Node.Node => {
     const known = memo.get(current)
