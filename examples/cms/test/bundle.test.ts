@@ -75,12 +75,18 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // work of the day, not measured step by step: a rewrite policy carries its claim readers (7889b741a), a
 // step reads records instead of Schemas (61da4af6a), namespaces are modules in guard, form, entity and
 // remote, and `Expr.operator` and `Entity.sets` leave the start chunk (28713ceb3, the operation validator).
-const CEILING = 165_500
+// 2026-12-05: 165,500 to 141,700 (141,345 measured, from 163,756, plus 300 for CI's build): W12 item 41
+// (j). The entry reached `Query` for `stableStringify` and `Query.define` installs the body capability,
+// so the entry kept the matcher, the judge and 29 MetaKit modules; the identity facts are
+// `foldkit-remote`'s `queryIdentity` module now, and the entry keeps no MetaKit (`absentPackages`).
+const CEILING = 141_700
 
 clientBudget({
   name: 'cms',
   dir: resolve(import.meta.dirname, '..'),
   ceiling: CEILING,
+  // The start chunk runs no MetaKit: the judge and the matcher belong to the lazy apps that write.
+  absentPackages: ['@doeixd/metakit'],
   childProcess: true,
   // Its lists read nothing live, so none of Remote's live reads may come with Crud.
   absent: ['foldkit-remote/live', 'foldkit-remote/liveReads', 'foldkit-remote/liveEvents'],

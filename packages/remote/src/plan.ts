@@ -10,7 +10,7 @@
  * concrete requirements for the targets. Time enters through `PlanFreshness`,
  * never from ambient state; `force` plans every field.
  */
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import { targetsOf } from './relation.js'
 import { Requirement, type RelationRequirement } from './requirement.js'
 import type { Schema } from 'effect'

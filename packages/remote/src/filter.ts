@@ -16,7 +16,7 @@ import type {
 import { innerOf } from './inner.js'
 import { matching, type Judged, type Matched } from './matching.js'
 import type { QueryDescriptor } from './query.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import { assertRegistered, type QueryNames } from './registered.js'
 import { readRow } from './rowRead.js'
 import { relationOf } from './selection.js'

@@ -25,7 +25,7 @@ import { RemoteClient } from './client.js'
 import { Law } from './law.js'
 import type { ClientDomain } from './index.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import { REMOTE_PROTOCOL_VERSION } from './wire.js'
 import { Walk } from './walk.js'
 

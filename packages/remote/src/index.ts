@@ -147,6 +147,7 @@ export {
 export * from './plan.js'
 export { RemotePolicy } from './policy.js'
 export * from './query.js'
+export * from './queryIdentity.js'
 export * from './reaches.js'
 export * from './relation.js'
 export {

@@ -4,7 +4,8 @@
  * names what differs, #504), record the reading, and hold it between the
  * ceiling and 90% of it. A drop of more than 10% means the ceiling is stale.
  * `absent` names modules the page must not load at start, as `package/file`
- * without an extension (`foldkit-surface/graph`).
+ * without an extension (`foldkit-surface/graph`); `absentPackages` names whole
+ * packages, by the name the report prints (`@doeixd/metakit`).
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -37,6 +38,7 @@ export const clientBudget = ({
   ceiling,
   childProcess = false,
   absent = [],
+  absentPackages = [],
   // Build twice to assert bit-identical output on main (and whenever opted in);
   // on PRs, building every example twice costs ~30 redundant production Vite
   // builds while `examples/cloudflare` keeps `determinism: true` on every PR.
@@ -69,6 +71,12 @@ export const clientBudget = ({
       expect(
         report.included.filter(module => absent.includes(module.replace(/\.(m?js|ts)$/, ''))),
         'modules the page must not load at start',
+      ).toEqual([])
+      expect(
+        report.included.filter(module =>
+          absentPackages.some(name => module.startsWith(`${name}/`)),
+        ),
+        'packages the page must not load at start',
       ).toEqual([])
       const message = `${formatReport(report)}\n\nbudget: ${ceiling} bytes`
       expect(report.total.brotli, message).toBeLessThanOrEqual(ceiling)
