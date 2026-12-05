@@ -608,13 +608,13 @@ const evidenceText = (record: Evidence): string =>
  * Graph.toMarkdown(Shop, { evidence }) // the Laws section
  * ```
  */
-export const /**
-   * The contracts' laws as a graph: what each contract's `laws` declare, a
-   * level and a `closure:<name>` law per closed Surface, which level refines
-   * which, and a `keeps` edge per record of `evidence` that is issued and
-   * joins its pair. Pure, and computed each time it is asked.
-   */
-  graphOf = <
+/**
+ * The contracts' laws as a graph: what each contract's `laws` declare, a
+ * level and a `closure:<name>` law per closed Surface, which level refines
+ * which, and a `keeps` edge per record of `evidence` that is issued and
+ * joins its pair. Pure, and computed each time it is asked.
+ */
+export const graphOf = <
     Root,
     F extends Schema.Struct.Fields,
     Cases extends Record<string, Schema.Struct.Fields>,

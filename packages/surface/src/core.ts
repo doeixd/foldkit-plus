@@ -101,11 +101,11 @@ const makeFocus = <Root, Value>(
   modify: (root, fn) => set(root, fn(get(root))),
 })
 
-export const /**
-   * Low-level escape hatch for a focus with no Model path of its own. Prefer
-   * the `App.model` tree; use this for an optic that is not part of the Model.
-   */
-  modelRefFromOptic = <Root, Value>(
+/**
+ * Low-level escape hatch for a focus with no Model path of its own. Prefer
+ * the `App.model` tree; use this for an optic that is not part of the Model.
+ */
+export const modelRefFromOptic = <Root, Value>(
     Schema: Schema.Schema<Value>,
     optic: Optic.Optional<Root, Value>,
     dependency: readonly string[] = [],
@@ -1338,13 +1338,13 @@ export type MergeConstructors<Subs extends readonly MessageSet<any, any, any, an
     : []
 
 /** Typed Message subsets of one application, by constructor reference. */
-export const /**
-   * Selects a typed Message subset by constructor reference:
-   * `MessageSet.make(App, [Message.CreatedTodo, Message.RenamedTodo])`. Each
-   * constructor must be this application's own variant; a duplicate or a variant
-   * from another union throws.
-   */
-  messageSetMake = <
+/**
+ * Selects a typed Message subset by constructor reference:
+ * `MessageSet.make(App, [Message.CreatedTodo, Message.RenamedTodo])`. Each
+ * constructor must be this application's own variant; a duplicate or a variant
+ * from another union throws.
+ */
+export const messageSetMake = <
     Root,
     F extends Schema.Struct.Fields,
     Cases extends Record<string, Schema.Struct.Fields>,
@@ -1488,12 +1488,12 @@ export const actionDefine = <const Name extends string, Input, Encoded, Message>
 
 export { ActionMembers as Action }
 
-export const /**
-   * A Surface as the Model activates it. `params` is the value, or a function
-   * of the Model returning it (none while the Surface is inactive, e.g. on
-   * another route); the Surface's requirements then follow the Model.
-   */
-  surfaceAt = <Root, Model, Message, Params>(
+/**
+ * A Surface as the Model activates it. `params` is the value, or a function
+ * of the Model returning it (none while the Surface is inactive, e.g. on
+ * another route); the Surface's requirements then follow the Model.
+ */
+export const surfaceAt = <Root, Model, Message, Params>(
     surface: Surface<Root, Model, Message, Params>,
     params: Params | ((model: Root) => Option.Option<Params>),
   ): ActiveSurface<Root, Model> & SurfaceSource<Root> => {
