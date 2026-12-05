@@ -80,6 +80,32 @@ The probe computed 243 digests over 32 kB in 1.8 ms for a term the tree form has
 
 If a browser measurement of the ten small terms and of row 42's term still shows the per-node form more than twice the tree form on small terms, the fallback is a synchronous SHA-256 in the package, weighed against its bytes under §4.4. That is decided from the number and recorded in row 140.
 
+### The measurement (step 1, 2026-12-04): the fallback is taken
+
+**Method.** A temporary module beside the tests (`test/hash-cost.probe.ts`, not committed) builds the ten small terms of row 140's probe 5 and row 42's term with all three contracts at depths one to five, and times, per term, in microseconds per call (median of seven batches; 400 calls a batch for a small term, 50 for depths one and two, 5 for three to five): **tree**, today's form, the canonical text of the whole expanded term and one `subtle.digest`; and three per-node forms, each building the node table (every distinct encoding once, children as indices, a path with its `read`) and then hashing every entry with its children replaced by their hashes: **sync**, a SHA-256 written in TypeScript, entry after entry; **await each**, `subtle.digest` awaited entry after entry; **by level**, every entry whose children are done digested together and awaited once (`Promise.all`), so the round trips are the term's depth. **fingerprint** is `Artifact.fingerprint` as it stands, for scale. The three per-node forms gave the same root hash on every term, so the TypeScript SHA-256 agrees with Web Crypto there. Run under Node 24 (Vitest's `unit` project) and in headless Chromium 156 (its `browser` project), on one Windows machine, warm, noisy to 10 to 20 percent; the browser's clock is coarse, so its small numbers are averages of batches.
+
+| term | entries | depth | Node: tree | sync | await each | by level | fingerprint | Chromium: tree | sync | await each | by level | fingerprint |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| literal | 1 | 1 | 69 | 16 | 68 | 61 | 106 | 15 | 8 | 11 | 17 | 61 |
+| path | 1 | 1 | 64 | 7 | 62 | 67 | 112 | 10 | 12 | 18 | 15 | 52 |
+| arithmetic | 3 | 2 | 74 | 25 | 196 | 123 | 138 | 17 | 35 | 63 | 51 | 92 |
+| conjunction | 7 | 3 | 79 | 49 | 414 | 196 | 166 | 33 | 89 | 139 | 150 | 142 |
+| null and text | 5 | 4 | 65 | 31 | 360 | 314 | 217 | 26 | 54 | 82 | 104 | 98 |
+| conditional | 4 | 3 | 92 | 44 | 313 | 246 | 230 | 22 | 41 | 65 | 65 | 99 |
+| match | 4 | 2 | 94 | 54 | 631 | 250 | 388 | 23 | 51 | 73 | 74 | 115 |
+| derived call | 2 | 2 | 90 | 21 | 161 | 163 | 164 | 17 | 19 | 41 | 49 | 75 |
+| nested derived call | 2 | 2 | 81 | 20 | 162 | 162 | 165 | 20 | 23 | 45 | 38 | 71 |
+| fold (any + every) | 8 | 4 | 125 | 99 | 635 | 353 | 291 | 49 | 100 | 155 | 161 | 168 |
+| row 42, depth 1 | 46 | 13 | 254 | 478 | 5,465 | 1,811 | 1,465 | 190 | 580 | 798 | 732 | 930 |
+| row 42, depth 2 | 81 | 25 | 3,448 | 993 | 8,241 | 2,955 | 15,148 | 1,010 | 848 | 1,018 | 1,290 | 36,110 |
+| row 42, depth 3 | 116 | 37 | refused | 1,890 | 9,060 | 4,400 | refused | refused | 1,720 | 2,480 | 1,520 | refused |
+| row 42, depth 4 | 151 | 49 | refused | 1,653 | 11,763 | 5,801 | refused | refused | 2,080 | 2,860 | 2,500 | refused |
+| row 42, depth 5 | 186 | 61 | refused | 1,961 | 14,103 | 6,890 | refused | refused | 1,720 | 2,460 | 4,100 | refused |
+
+**What it shows.** Under Node a `subtle.digest` costs about 60 microseconds of round trip whatever its size, so awaiting one per node is three to seven times the tree form on the small terms, and hashing a level at a time still 1.6 to 3.8 times. In Chromium a digest is cheap (a few microseconds), but both awaited forms are still 1.5 to 4.2 times the tree form on the small terms. The synchronous SHA-256 is the cheapest per-node form in both: under Node it is below the tree form on every small term (0.1 to 0.8 times, since it pays no round trip); in Chromium it is 0.8 to 2.7 times, and that browser's tree form of a small term is 10 to 50 microseconds against a whole `fingerprint` call of 50 to 170. Past depth two it is the only form that hashes row 42's term at all within a few milliseconds.
+
+**Decided.** The fallback is taken, in the design's step 1 and before any per-node hash is built: MetaKit computes SHA-256 itself, synchronously (`src/hashSha256.ts`, checked against the FIPS 180-4 vectors and against Node's `crypto` at every length to 300 bytes). It costs 1,711 bytes minified, 911 Brotli, in a page that hashes, and removes the asynchronous step from every hash: a node's hash is a plain function of the node, kept beside it, and `Artifact.Hash.digest` stays an `Effect` that no longer waits. Hashing by level, the second remedy above, is not built; it was for round trips there no longer are. This changes the design in one place, this section: the per-node hash is computed with the package's SHA-256, not Web Crypto's. Row 140 should record the line (the register is the coordinator's to edit).
+
 ## What changes for a caller
 
 - Every stored hash is invalid: every golden hash, the corpus of `metakit/safe-int-k3@1`, every evidence key. The changelog says so. They are rebuilt once, by rows 103's and 110's procedure, and the only differences read should be hashes: no answer changes.

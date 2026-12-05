@@ -4,6 +4,7 @@
  * ("Content hashes") so a consumer outside this repository can recompute a hash.
  */
 import { Effect, Result, Schema } from 'effect'
+import { sha256Hex } from './hashSha256.js'
 
 /**
  * What a hash is of, and the version of its canonical form. Its `tag`
@@ -141,23 +142,19 @@ export const canonical = (value: Hashable): Result.Result<string, Unhashable> =>
   return failed === undefined ? Result.succeed(out.join('')) : Result.fail(failed)
 }
 
-/** Lowercase hex SHA-256 of a string's UTF-8 bytes (Web Crypto). */
-const sha256Hex = (text: string): Effect.Effect<string> =>
-  Effect.promise(async () => {
-    const bytes = new TextEncoder().encode(text)
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
-    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
-  })
+/** `digest` as a `Result`, for the node hasher, which hashes many small payloads in one walk. */
+export const digestResult = <Kind extends string>(
+  domain: HashDomain<Kind>,
+  payload: Hashable,
+): Result.Result<Digest<Kind>, Unhashable> =>
+  // cast: the text is the canonical form of a payload of `domain`, which is what `Digest<Kind>` names.
+  Result.map(canonical([domain.tag, payload]), text => `sha256:${sha256Hex(text)}` as Digest<Kind>)
 
 /**
  * Hash `payload` as a value of `domain`: SHA-256 of the canonical JSON of
- * `[domain.tag, payload]`, written `sha256:<hex>`.
+ * `[domain.tag, payload]`, written `sha256:<hex>`. It runs synchronously.
  */
 export const digest = <Kind extends string>(
   domain: HashDomain<Kind>,
   payload: Hashable,
-): Effect.Effect<Digest<Kind>, Unhashable> =>
-  Effect.fromResult(canonical([domain.tag, payload])).pipe(
-    Effect.flatMap(sha256Hex),
-    Effect.map(hex => `sha256:${hex}` as Digest<Kind>),
-  )
+): Effect.Effect<Digest<Kind>, Unhashable> => Effect.fromResult(digestResult(domain, payload))
