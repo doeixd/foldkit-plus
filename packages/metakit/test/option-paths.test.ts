@@ -94,6 +94,17 @@ describe('Path.get and Path.set read and write the logical value', () => {
     expect(() => Path.set($.undo.title, busy, 'x')).toThrow(/inside the Option at "undo"/)
   })
 
+  it('writes through a composed path as through the path it ends with', () => {
+    const Outer = Schema.Struct({ model: Model })
+    const inner = Path.make<Model, string | null>(
+      ['editingId'],
+      Option.some(Model.fields.editingId.ast),
+    )
+    const composed = Path.compose(Path.forSchema(Outer).model, inner)
+    expect(Path.set(composed, { model: busy }, null).model.editingId).toEqual(Option.none())
+    expect(Path.set(composed, { model: idle }, 't3').model.editingId).toEqual(Option.some('t3'))
+  })
+
   it('leaves a raw path on storage, an Option included', () => {
     expect(Path.get(Path.make<Model, unknown>(['editingId']), busy)).toEqual(
       Option.some(Option.some('t1')),

@@ -434,7 +434,7 @@ const options = [
     optionTests,
     'a path to an Option of a nullable value is made',
     '../src/path.ts',
-    'if (absence.isNullableOption) {',
+    'if (schema.value.nullableOption) {',
     'if (false) {',
   ),
   mutation(

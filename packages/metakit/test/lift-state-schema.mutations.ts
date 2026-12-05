@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: 'Option.some(schema.ast), undefined, Option.some(schema)',
-        replace: 'Option.some(schema.ast), undefined, Option.none()',
+        find: '    undefined,\n    Option.some(schema),\n',
+        replace: '    undefined,\n    Option.none(),\n',
       },
     ],
     tests,
@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '[...segments, prop], childAst, element, root)',
-        replace: '[...segments, prop], childAst, element, Option.none())',
+        find: '[...segments, prop], fieldOf(prop), element, root)',
+        replace: '[...segments, prop], fieldOf(prop), element, Option.none())',
       },
     ],
     tests,

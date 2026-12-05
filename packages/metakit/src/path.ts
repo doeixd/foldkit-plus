@@ -5,12 +5,14 @@
  * brand and `node` field), so paths drop straight into expressions while
  * `Transition.set` requires a path from the transition's state accessor.
  */
-import { Equal, Hash, Inspectable, Option, Pipeable, SchemaAST } from 'effect'
-import type { Schema } from 'effect'
-import { optionInner, optionShape } from './absenceShape.js'
+import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
+import type { Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
+import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
 
+export { optionInner } from './absenceShape.js'
+export { declaredFields } from './pathSchema.js'
 export { EVERY, isPrefix, meets, sameSegment } from './pathSegments.js'
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
@@ -94,23 +96,38 @@ const pathProto = /*#__PURE__*/ (() => ({
   },
 }))()
 
-/** Construct a `Path` from raw segments and an optional Schema AST; with `bound`, a read of that binder's element. */
-export const make = <Env, A>(
+/** Whether the path's value is an `Option`, read from its Schema when it was built (`readOf`). */
+const HoldsOption: unique symbol = Symbol.for('metakit/Path.holdsOption') // global: a path built by another copy of the package writes an Option as this one does only through this shared key
+
+const holdsOption = (path: object): boolean =>
+  (path as { readonly [HoldsOption]?: boolean })[HoldsOption] === true
+
+/** A `Path` over `read`, what was read of its Schema; none for a path of raw segments. */
+const carrier = <Env, A>(
   segments: ReadonlyArray<string>,
-  ast: Option.Option<SchemaAST.AST> = Option.none(),
-  bound?: Node.Binder,
+  read: Option.Option<PathRead>,
+  bound: Node.Binder | undefined,
 ): Path<Env, A> => {
   const frozen = Object.freeze([...segments])
+  const ast = Option.map(read, ({ ast }) => ast)
   const node = Node.Path({ segments: frozen, ast, ...(bound === undefined ? {} : { bound }) })
   return Object.assign(Object.create(pathProto) as Path<Env, A>, {
     // cast: the type ids are phantom brands that exist only in the type, so no value is read from them
     [ExprTypeId]: undefined as never,
     [PathTypeId]: undefined as never,
+    [HoldsOption]: Option.exists(read, ({ option }) => option),
     node,
     segments: frozen,
     ast,
   })
 }
+
+/** Construct a `Path` from raw segments and an optional Schema AST; with `bound`, a read of that binder's element. */
+export const make = <Env, A>(
+  segments: ReadonlyArray<string>,
+  ast: Option.Option<SchemaAST.AST> = Option.none(),
+  bound?: Node.Binder,
+): Path<Env, A> => carrier(segments, Option.map(ast, readOf), bound)
 
 /** The identity path `Env -> Env`. */
 export const root = <Env>(ast: Option.Option<SchemaAST.AST> = Option.none()): Path<Env, Env> =>
@@ -136,14 +153,14 @@ export function compose<Outer, Mid, Inner>(
   inner: Path<Mid, Inner>,
 ): Path<Outer, Inner> {
   return withRoot(
-    make<Outer, Inner>([...outer.segments, ...inner.segments], inner.ast, outer.node.bound),
+    carrier<Outer, Inner>(
+      [...outer.segments, ...inner.segments],
+      Option.map(inner.ast, ast => ({ ast, option: holdsOption(inner) })),
+      outer.node.bound,
+    ),
     rootOf(outer),
   )
 }
-
-/** True for a path whose Schema declares it an `Option` (`Schema.Option`, `Schema.OptionFromNullOr`, including optional/nullable wrappers). */
-const optionPath = <Env, A>(path: Path<Env, A>): boolean =>
-  Option.exists(path.ast, ast => optionShape(ast).isOption)
 
 /**
  * Read the value at `path` from `env`, or `Option.none()` if any segment is
@@ -191,9 +208,9 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
     return Object.is(env, value) ? env : (value as unknown as Env)
   }
   const logical = Option.isSome(path.ast)
-  const stored =
-    logical && optionPath(path) ? (value === null ? Option.none() : Option.some(value)) : value
-  if (logical && !optionPath(path)) {
+  const option = holdsOption(path)
+  const stored = option ? (value === null ? Option.none() : Option.some(value)) : value
+  if (logical && !option) {
     let current: unknown = env
     for (let index = 0; index < path.segments.length - 1; index++) {
       if (current === null || typeof current !== 'object') break
@@ -291,98 +308,6 @@ type AccessorFields<Env, A, Writable extends boolean> = [NonNullable<A>] extends
       }
     : unknown
 
-export { optionInner }
-
-const admitsNull = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNull(ast) ||
-  SchemaAST.isUndefined(ast) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(admitsNull))
-
-/** The struct a path into `ast` reads fields of: through an `Option` and a null or absent alternative. */
-const structOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) return structOf(inner.value)
-  if (SchemaAST.isObjects(ast)) return Option.some(ast)
-  if (!SchemaAST.isUnion(ast)) return Option.none()
-  const present = ast.types.filter(member => !admitsNull(member))
-  return present.length === 1 ? structOf(present[0]!) : Option.none()
-}
-
-/** The structs of a union a path reads fields of, through an `Option` and a null or absent alternative; empty where any member is not one. */
-const unionStructs = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Objects> => {
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) return unionStructs(inner.value)
-  if (!SchemaAST.isUnion(ast)) return []
-  const present = ast.types.filter(member => !admitsNull(member))
-  return present.every(SchemaAST.isObjects) ? present : []
-}
-
-/**
- * The Schema of each field of a union of structs that every member declares:
- * the one they share, or, where each declares a literal (a tag), the union of
- * those literals. A field only some members declare has none, as a read of
- * it may be any member's.
- */
-const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, SchemaAST.AST> => {
-  const map = new Map<string, SchemaAST.AST>()
-  const [first, ...rest] = members
-  if (first === undefined) return map
-  for (const prop of first.propertySignatures) {
-    const name = prop.name
-    if (typeof name !== 'string') continue
-    const types = [prop.type]
-    for (const member of rest) {
-      const other = member.propertySignatures.find(each => each.name === name)
-      if (other !== undefined) types.push(other.type)
-    }
-    if (types.length !== members.length) continue
-    if (types.every(type => type === prop.type)) map.set(name, prop.type)
-    else if (types.every(type => SchemaAST.isLiteral(type) && !SchemaAST.isOptional(type))) {
-      map.set(name, new SchemaAST.Union(types))
-    }
-  }
-  return map
-}
-
-/** The members of `ast` a path reads a value of: through an `Option`, without null and undefined. */
-const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) return presentMembers(inner.value)
-  if (SchemaAST.isUnion(ast)) return ast.types.flatMap(presentMembers)
-  return admitsNull(ast) ? [] : [ast]
-}
-
-const propertyAsts = (ast: Option.Option<SchemaAST.AST>): ReadonlyMap<string, SchemaAST.AST> => {
-  const map = new Map<string, SchemaAST.AST>()
-  if (Option.isNone(ast)) return map
-  // A tuple's fixed positions, each by its index, as JavaScript names an array's element.
-  const tuples = presentMembers(ast.value).filter(SchemaAST.isArrays)
-  if (tuples.length === 1) {
-    tuples[0]!.elements.forEach((element, index) => map.set(String(index), element))
-    return map
-  }
-  const struct = structOf(ast.value)
-  if (Option.isNone(struct)) return sharedAsts(unionStructs(ast.value))
-  for (const prop of struct.value.propertySignatures) {
-    if (typeof prop.name === 'string') map.set(prop.name, prop.type)
-  }
-  return map
-}
-
-/** The names of the fields the Schema `ast` declares, where it is one struct (or an `Option` or nullable of one); none where it is not known to be. */
-export const declaredFields = (
-  ast: Option.Option<SchemaAST.AST>,
-): Option.Option<ReadonlySet<string>> =>
-  Option.map(
-    Option.flatMap(ast, structOf),
-    struct =>
-      new Set(
-        struct.propertySignatures.flatMap(prop =>
-          typeof prop.name === 'string' ? [prop.name] : [],
-        ),
-      ),
-  )
-
 /** What evaluation reads of a held value: an `Option`'s value, or null for none. */
 export const readable = (value: unknown): unknown =>
   Option.isOption(value) ? Option.getOrNull(value) : value
@@ -424,39 +349,46 @@ export const accessor = <Env, A>(
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST>,
   element?: Element,
-): PathAccessor<Env, A> => rootedAccessor(segments, ast, element, Option.none())
+): PathAccessor<Env, A> =>
+  rootedAccessor(segments, Option.map(ast, schemaOf), element, Option.none())
 
 /** The text an expression or a path gives where JavaScript turns it into a key (`toString`). */
 const COERCED_EXPR = /^(?:Expr|Path)\(.*\)$/s
 
-/** `accessor`, whose paths are read from the root of `root` (`Path.from`). */
+/**
+ * `accessor` over what was read of its Schema, whose paths are read from the
+ * root of `root` (`Path.from`). It reads no Schema itself: each child's
+ * `PathSchema` comes from its parent's, so `Path.of` keeps no Schema reader.
+ */
 const rootedAccessor = <Env, A>(
   segments: ReadonlyArray<string>,
-  ast: Option.Option<SchemaAST.AST>,
+  schema: Option.Option<PathSchema>,
   element: Element | undefined,
   root: Option.Option<Schema.Top>,
 ): PathAccessor<Env, A> => {
-  if (Option.isSome(ast)) {
-    const absence = optionShape(ast.value)
+  if (Option.isSome(schema)) {
     // An `Option` of a nullable value or another `Option`: two absences collapse into one null in expressions.
-    if (absence.isNullableOption) {
+    if (schema.value.nullableOption) {
       throw new Error(
         `[metakit] Path: "${format(segments)}" is an Option of a value that may be null, which a path cannot tell from none`,
       )
     }
-    if (absence.isNestedOption) {
+    if (schema.value.nestedOption) {
       throw new Error(
         `[metakit] Path: "${format(segments)}" is a nested Option (Option of an Option), whose two absences collapse into one null in expressions`,
       )
     }
   }
-  const base = make<Env, A>(segments, ast, element?.binder)
-  const props = propertyAsts(ast)
+  const base = carrier<Env, A>(segments, schema, element?.binder)
+  const fieldOf = (name: string): Option.Option<PathSchema> =>
+    Option.flatMap(schema, ({ field }) => field(name))
+  const declares = (name: string): boolean => Option.isSome(fieldOf(name))
   const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
   const target: Record<PropertyKey, unknown> = withRoot(
     Object.assign(Object.create(pathProto), {
       [ExprTypeId]: base[ExprTypeId],
       [PathTypeId]: base[PathTypeId],
+      [HoldsOption]: holdsOption(base),
       [ElementKey]: element,
       segments: base.segments,
       ast: base.ast,
@@ -482,7 +414,7 @@ const rootedAccessor = <Env, A>(
         Object.hasOwn(obj, prop) ||
         prop === Equal.symbol ||
         prop === Hash.symbol ||
-        ((prop === 'pipe' || prop === 'toString' || prop === 'toJSON') && !props.has(prop))
+        ((prop === 'pipe' || prop === 'toString' || prop === 'toJSON') && !declares(prop))
       ) {
         return Reflect.get(obj, prop, receiver)
       }
@@ -490,13 +422,12 @@ const rootedAccessor = <Env, A>(
       if (child === undefined) {
         // `$.board[input.cell]`: JavaScript names the key by the expression's text, which no
         // element has, so the read would be null wherever it runs (#727).
-        if (COERCED_EXPR.test(prop) && !props.has(prop)) {
+        if (COERCED_EXPR.test(prop) && !declares(prop)) {
           throw new Error(
             `[metakit] Path: "${format(segments)}" is indexed by the expression ${prop}, which a path cannot hold; read the element with Arr.at(list, index)`,
           )
         }
-        const childAst = Option.fromUndefinedOr(props.get(prop))
-        child = rootedAccessor<Env, unknown>([...segments, prop], childAst, element, root)
+        child = rootedAccessor<Env, unknown>([...segments, prop], fieldOf(prop), element, root)
         children.set(prop, child)
       }
       return child
@@ -505,11 +436,17 @@ const rootedAccessor = <Env, A>(
 }
 
 /** Build a `PathAccessor` for any TypeScript type `Env` (e.g. `Path.of<AppModel>().account`). */
-export const of = <Env>(): PathAccessor<Env, Env> => accessor<Env, Env>([], Option.none())
+export const of = <Env>(): PathAccessor<Env, Env> =>
+  rootedAccessor<Env, Env>([], Option.none(), undefined, Option.none())
 
 /** Build a `PathAccessor` for a single Schema's `Type`. */
 export const forSchema = <S extends Schema.Top>(schema: S): PathAccessor<S['Type'], S['Type']> =>
-  rootedAccessor<S['Type'], S['Type']>([], Option.some(schema.ast), undefined, Option.some(schema))
+  rootedAccessor<S['Type'], S['Type']>(
+    [],
+    Option.some(schemaOf(schema.ast)),
+    undefined,
+    Option.some(schema),
+  )
 
 /** Alias for `forSchema` matching `Path.from(Account).balance`. */
 export { forSchema as from }

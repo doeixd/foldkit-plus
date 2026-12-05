@@ -142,8 +142,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    if (absence.isNestedOption) {',
-        replace: '    if (false && absence.isNestedOption) {',
+        find: '    if (schema.value.nestedOption) {',
+        replace: '    if (false && schema.value.nestedOption) {',
       },
     ],
     tests,
@@ -153,8 +153,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    if (absence.isNullableOption) {',
-        replace: '    if (false && absence.isNullableOption) {',
+        find: '    if (schema.value.nullableOption) {',
+        replace: '    if (false && schema.value.nullableOption) {',
       },
     ],
     tests,

@@ -383,8 +383,8 @@ const uses: Record<string, Use> = {
   path: {
     source: `import * as Path from '@doeixd/metakit/path'
 console.log(Path.of().segments)`,
-    modules: ['absenceShape', 'nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'plain'],
-    ceilings: { rolldown: 33_100, esbuild: 88_100 },
+    modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'plain'],
+    ceilings: { rolldown: 18_050, esbuild: 26_550 },
   },
   literal: {
     source: `import * as Expr from '@doeixd/metakit/expr'
@@ -442,6 +442,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'ops/num',
       'path',
       'pathRoot',
+      'pathSchema',
       'pathSegments',
       'plain',
       'transition',
@@ -496,6 +497,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'ops/reads',
       'path',
       'pathRoot',
+      'pathSchema',
       'pathSegments',
       'plain',
       'transition',
@@ -541,6 +543,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'ops/reads',
       'path',
       'pathRoot',
+      'pathSchema',
       'plain',
       'verdict',
     ],
@@ -576,7 +579,12 @@ console.log(double(Expr.lit(2)))`,
 const rootLiteral = `import { Expr } from 'pkg'
 console.log(Expr.lit(1))`
 
-type Reading = { readonly bytes: number; readonly modules: ReadonlyArray<string> }
+type Reading = {
+  readonly bytes: number
+  readonly modules: ReadonlyArray<string>
+  /** The modules of Effect's Schema family the build keeps (`Schema`, `SchemaAST`, `internal/schema/*`, ...). */
+  readonly schema: ReadonlyArray<string>
+}
 
 /** The module a kept file is of the built package, by its path under `dist`; none for Effect's. */
 const metakitModule = (id: string): ReadonlyArray<string> => {
@@ -584,8 +592,18 @@ const metakitModule = (id: string): ReadonlyArray<string> => {
   return found === undefined ? [] : [found]
 }
 
-const modulesOf = (ids: Iterable<string>): ReadonlyArray<string> =>
-  [...new Set([...ids].flatMap(metakitModule))].sort()
+const effectSchemaModule = (id: string): ReadonlyArray<string> => {
+  const found = /\/effect\/dist\/(Schema\w*|internal\/schema\/.+)\.js$/.exec(
+    id.replaceAll('\\', '/'),
+  )?.[1]
+  return found === undefined ? [] : [found]
+}
+
+const readingOf = (bytes: number, ids: ReadonlyArray<string>): Reading => ({
+  bytes,
+  modules: [...new Set(ids.flatMap(metakitModule))].sort(),
+  schema: [...new Set(ids.flatMap(effectSchemaModule))].sort(),
+})
 
 // An application build, not `measure`'s library one: a library build of an ES module leaves its whitespace in.
 const inRolldown = async (source: string): Promise<Reading> => {
@@ -607,16 +625,14 @@ const inRolldown = async (source: string): Promise<Reading> => {
     .flat()
     .flatMap(built => ('output' in built ? built.output : []))
     .flatMap(chunk => (chunk.type === 'chunk' ? [chunk] : []))
-  return {
-    bytes: chunks.reduce((total, chunk) => total + Buffer.byteLength(chunk.code), 0),
-    modules: modulesOf(
-      chunks.flatMap(chunk =>
-        Object.entries(chunk.modules).flatMap(([id, rendered]) =>
-          rendered.renderedLength > 0 ? [id] : [],
-        ),
+  return readingOf(
+    chunks.reduce((total, chunk) => total + Buffer.byteLength(chunk.code), 0),
+    chunks.flatMap(chunk =>
+      Object.entries(chunk.modules).flatMap(([id, rendered]) =>
+        rendered.renderedLength > 0 ? [id] : [],
       ),
     ),
-  }
+  )
 }
 
 const inEsbuild = async (source: string): Promise<Reading> => {
@@ -635,14 +651,12 @@ const inEsbuild = async (source: string): Promise<Reading> => {
     logLevel: 'silent',
   })
   const [output] = Object.values(result.metafile.outputs)
-  return {
-    bytes: result.outputFiles.reduce((total, file) => total + file.contents.byteLength, 0),
-    modules: modulesOf(
-      Object.entries(output?.inputs ?? {}).flatMap(([id, input]) =>
-        input.bytesInOutput > 0 ? [id] : [],
-      ),
+  return readingOf(
+    result.outputFiles.reduce((total, file) => total + file.contents.byteLength, 0),
+    Object.entries(output?.inputs ?? {}).flatMap(([id, input]) =>
+      input.bytesInOutput > 0 ? [id] : [],
     ),
-  }
+  )
 }
 
 const read = { rolldown: inRolldown, esbuild: inEsbuild } as const satisfies Record<
@@ -687,6 +701,18 @@ test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bun
     expect(kept.bytes, `${name} in ${bundler} reads ${kept.bytes} bytes`).toBeLessThanOrEqual(
       use.ceilings[bundler],
     )
+  },
+  120_000,
+)
+
+// Rule 5 of W12 item 41, a step holds no Schema: the uses here keep no module of Effect's Schema.
+const withoutSchema = ['path']
+
+test.each(withoutSchema.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, keeps no module of Effect’s Schema',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.schema, `${name} in ${bundler} keeps ${kept.schema.join(', ')}`).toEqual([])
   },
   120_000,
 )

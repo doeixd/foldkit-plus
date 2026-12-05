@@ -48,8 +48,8 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: 'ceilings: { rolldown: 33_100,',
-        replace: 'ceilings: { rolldown: 30_000,',
+        find: 'ceilings: { rolldown: 18_050,',
+        replace: 'ceilings: { rolldown: 17_000,',
       },
     ],
     tests,
@@ -59,8 +59,20 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: "modules: ['absenceShape', 'nodeKey',",
-        replace: "modules: ['absenceShape', 'ops/judge', 'nodeKey',",
+        find: "modules: ['nodeKey', 'nodeOps',",
+        replace: "modules: ['nodeKey', 'ops/judge', 'nodeOps',",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the path fixture reads a Schema',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "source: `import * as Path from '@doeixd/metakit/path'",
+        replace:
+          "source: `import { SchemaAST } from 'effect'\nimport * as Path from '@doeixd/metakit/path'\nconsole.log(SchemaAST.isUnion(globalThis.ast))",
       },
     ],
     tests,

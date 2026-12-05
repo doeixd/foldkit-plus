@@ -79,7 +79,7 @@ export default [
     name: 'a field of a union every member declares as a literal has no Schema',
     edits: [
       {
-        file: '../src/path.ts',
+        file: '../src/pathSchema.ts',
         find: '      map.set(name, new SchemaAST.Union(types))\n',
         replace: '      void types\n',
       },

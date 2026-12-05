@@ -22,8 +22,41 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  const stored =\n    logical && optionPath(path) ? (value === null ? Option.none() : Option.some(value)) : value',
+        find: '  const stored = option ? (value === null ? Option.none() : Option.some(value)) : value',
         replace: '  const stored = value',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a path forgets that its Schema declares an Option',
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: '    option: absence.isOption,',
+        replace: '    option: false,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a composed path forgets that its inner Schema declares an Option',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: '({ ast, option: holdsOption(inner) })',
+        replace: '({ ast, option: false })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "an accessor's path forgets that its Schema declares an Option",
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: '      [HoldsOption]: holdsOption(base),\n',
+        replace: '',
       },
     ],
     tests,
@@ -33,7 +66,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  if (logical && !optionPath(path)) {',
+        find: '  if (logical && !option) {',
         replace: '  if (false) {',
       },
     ],
