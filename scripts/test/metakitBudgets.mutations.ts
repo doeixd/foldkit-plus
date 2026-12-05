@@ -25,9 +25,11 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: "source: `import * as Expr from '@doeixd/metakit/expr'",
+        find: "source: `import * as Expr from '@doeixd/metakit/expr'
+console.log(Expr.lit(1))",
         replace:
-          "source: `import { Schema } from 'effect'\nimport * as Expr from '@doeixd/metakit/expr'\nconsole.log(Schema.Struct({ a: Schema.String }))",
+          "source: `import { Schema } from 'effect'\nimport * as Expr from '@doeixd/metakit/expr'\nconsole.log(Schema.Struct({ a: Schema.String }))
+console.log(Expr.lit(1))",
       },
     ],
     tests,
