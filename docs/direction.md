@@ -7,7 +7,7 @@
 Foldkit, the framework this repository extended, has been turned into Effect UI. The maintainer does not want to build on that implementation, so the project takes its own route, in three stages:
 
 1. **MetaKit.** A framework for building small typed languages and correct software in TypeScript and Effect. A rule or a state change is written once, as data, and read by many consumers: evaluation, SQL, a prover, a form, a native target.
-2. **MetaKit UI, a successor to Foldkit and Effect UI**, built on MetaKit and Effect. Its aims: correct software, with transitions that are checked rather than hoped; performance that is the best in its class; pages that resume instead of hydrating; views kept up to date incrementally; sync; and TypeScript that infers well.
+2. **MetaKit UI, a successor to Foldkit and Effect UI**, built on MetaKit and Effect. An application is one model, as in Elm, whose type is the tree of its named states; everything else, the screen included, is a derivation of that model. Its aims: correct software, with transitions that are checked rather than hoped; performance that is the best in its class; pages that resume instead of hydrating; views kept up to date incrementally; sync; and TypeScript that infers well.
 3. **Foldkit Plus rebuilt on the successor.** Every package in this repository that depends on upstream Foldkit moves onto MetaKit UI. Upstream Foldkit will never be updated (decided 2026-12-05): `foldkit` stays at 0.170.0 until nothing here depends on it, and no upgrade waits for a Foldkit release; where its peer range lags (Effect), the range is widened here.
 
 Each stage is the foundation of the next, and each must be sound before the next is built on it.
@@ -53,14 +53,14 @@ The successor separates what a component fuses (`#612`):
 
 | Concern | In Effect UI | In the successor |
 |---|---|---|
-| Who wrote this, and what may be reused | Component | **Block**: authorship, ownership, a unit of reuse |
-| Where state lives and changes atomically | Each component's Model | **Machine**: many Blocks, one commit |
+| Who wrote this, and what may be reused | Component | A **machine**: named states and the transitions between them, placed wherever it is needed |
+| Where state lives and changes atomically | Each component's Model | **One model**: every machine is a part of it, and a change is one commit |
 | What re-renders | The changed component | A **binding**: one text node, one attribute, one keyed range |
 | What data is fetched, and when | Each component's queries, on mount | The **Surface's declared reads**, planned for the whole route |
 | What code loads | A lazily loaded component | The **Message** that needs it |
 | What the server sends | Every instance's Model | The slice that reachable transitions read |
 
-A Block is still something to write and reuse; nothing here says reuse is outdated. What goes is the rule that the unit you write is also the unit that renders, fetches and owns state. Moving a piece of UI should not move its state, and splitting a file should not change performance.
+A machine is still something to write and reuse; nothing here says reuse is outdated. What goes is the rule that the unit you write is also the unit that renders, fetches and owns state. (`#612` and the post of 2026-11-28 call the reusable unit a Block. The sketch of 2026-12-05 proposes dropping the word from MetaKit UI, because a machine already is that unit and `packages/composition` uses "Block" for a kind of content in a document.) Moving a piece of UI should not move its state, and splitting a file should not change performance.
 
 One caution for us: components are also how people reason locally. The successor has to keep that, which is what `#643` means by borrowing "callable component ergonomics": a small counter must not require assembling a graph by hand.
 
@@ -112,7 +112,18 @@ The successor needs four things from MetaKit that are not finished: named phases
 
 ## Stage 2: the successor, MetaKit UI
 
-**The design on record** is issue `#612`, "Foldkit successor and Foldkit Plus rebase on MetaKit with fine-grained rendering and resumability". Its frame stands: a **Block** is what an author writes, a **Machine** executes, a **Surface** presents, a **Layer** provides services, and a **commit** is the one atomic change observers see.
+**The foundation, in the maintainer's words** (2026-12-05): "something like Elm's model. It's type safe but it's type safe in a particular way, where it's a type state of all of the subtree of type states. Then you can do async and stuff and time slicing by doing a derivation of the model. You don't actually have to clone everything. You can keep everything because everything's declarative and inspectable. Also a derivation of the central model, the central store, is itself a part of the central store, theoretically."
+
+In plain words, four things:
+
+1. **One model.** Everything an application knows that can be replayed, stored or sent is in one value. There is no state per component.
+2. **Its type is the tree of named states.** A machine is in one of its named states. A state holds fields and child machines, each in one of its own. So the model's type says which states can exist together: a draft that belongs to `Editing` does not exist while the dialog is `Closed`. A rule between two parts that sit side by side is not a shape; it is an invariant, and a prover shows every transition keeps it.
+3. **A derivation of the model is part of the model.** A total, a filtered list, the rows a query returns and the screen itself are expressions over the model, read the same way a stored field is. Whether one is kept up to date, worked out when asked, or worked out on the server is a decision the framework can make and change. Only a stored field can be written.
+4. **Work that takes time is in the model too.** A request being waited on is a named state. What should be running is derived from the model, so leaving the state stops the work, and a page that resumes in that state starts it again. A change that is pending, a branch and an older version are each the model plus a list of transitions, so nothing is copied to have them.
+
+How this is built, what care each statement needs and what it does not yet have is in [`docs/design/successor-SKETCH.md`](./design/successor-SKETCH.md), "The foundation: one model". It is a proposal until the successor plan adopts it.
+
+**The design on record** is issue `#612`, "Foldkit successor and Foldkit Plus rebase on MetaKit with fine-grained rendering and resumability". Its frame stands, read on that foundation: a **Machine** is what an author writes and what executes, a **Surface** presents, a **Layer** provides services, and a **commit** is the one atomic change observers see. The issue also names a **Block** as what an author writes; its own comment of 2026-11-28 asks that the Block be derived and not a second thing, and the sketch proposes it is the machine.
 
 **One thing in that issue is now superseded.** Its comments of 2026-11-26, written after upstream declined a second rendering model, made Effect UI the first integration target and said "do not require a second renderer for v1" (issue `#644` is the spike for that). The direction on this page reverses it: the successor has its own runtime and renderer. Effect UI becomes the baseline to measure against (`#643`) and a source of ideas, not the host. `#644` should be closed or narrowed to an optional interoperability adapter.
 
@@ -330,7 +341,7 @@ Decisions for this direction are made the way the MetaKit plan records (its §9.
 4. Whether the first application is the keyed cart of `#612` or `domains-plus`, where measurements already exist.
 5. Which Effect UI ideas to adopt outright: the `Scene` and `Story` test style, headless parts, `Query` services.
 
-On 2026-12-04 a design sketch, [`docs/design/successor-SKETCH.md`](./design/successor-SKETCH.md), proposed answers to questions 2, 3 and 4 (rows 14, 35 and 17 of the MetaKit plan's register). They are proposals until the successor plan adopts them.
+On 2026-12-04 a design sketch, [`docs/design/successor-SKETCH.md`](./design/successor-SKETCH.md), proposed answers to questions 2, 3 and 4 (rows 14, 35 and 17 of the MetaKit plan's register). On 2026-12-05 it was reviewed twice and reworked onto the foundation stated under "Stage 2"; [`successor-SKETCH-REVIEW.md`](./design/successor-SKETCH-REVIEW.md) holds the reviews, a map from each capability the blog posts promise to its mechanism, and the questions that are the maintainer's. All of it is a proposal until the successor plan adopts it.
 
 ## What this page rests on
 

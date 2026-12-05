@@ -20,6 +20,8 @@ The first version had the right idea and stated it well: write the state change 
 
 5. **A measured defect in the composition the design rests on.** A row machine's transition placed by `Machine.each` over a `Keyed` list steps in 2.2 ms at 1,000 rows and 404 ms at 100,000, and reports the whole list as written. The same change written by hand as `Transition.patch` takes about 50 µs at both sizes and reports one field of one row. Item 42 fixed the hand-written form and its probe had listed `each` as not tested. So gates G1 and G4 pass for a flat machine and fail for one cut into pieces, which is the opposite of the design's claim that where you cut changes nothing. The revision records it as a need, makes the slice use `each` so it cannot be hidden (row 17), and adds gate G16: the same counts however the application is cut.
 
+   *2026-12-05, fixed (W12 item 42, part (h)):* measured again on the cart's row machine before the fix, `Add` took 2.9 ms at 1,000 rows and 649 ms at 100,000, `Rename` 6.0 ms and 607 ms, and a write below a row's top level 1.5 ms and 226 ms (and wrote null over the list); a guard reading a list of the row's own refused every step. After it, each takes 22 to 47 µs at both sizes, reads the fields of the addressed row and of no other, and reports the fields of that row it changed, as the hand-written `Transition.patch` does. G16 is held by `each-agreement.test.ts` (equal states, refusals, reported writes and rows read over random walks) and `each-step-time.test.ts` (the ratio at 100,000 rows to 1,000 within 2).
+
 6. **Six smaller findings about today's authoring**, each now in the list of what must change: `Machine.each` restates a key the list's Schema already declares; a transition with no input must declare an empty one; `Machine.compose` takes no `start` and `Machine.make` no children, so a machine with parts and a start is assembled by hand; `compose` names a child's transitions by joining two strings; `Graph.analyze` says a write to one row's field reaches a count of the rows; and `Machine.intent`'s message Schema is `Schema.Unknown` (the last is from item 39's probe, not this one).
 
 7. **The resume section follows what was built on 2026-12-05.** The first version said the first press loads "no schema library and no interpreter", after row 37. Item 41(f) built a different path: a definition written by the build, found by its hash, loaded with the operators it calls and run by the interpreter, with no Schema, at 33,072 bytes minified. That is probably near 10 kB of Brotli, under the 20 kB bar, though nobody has compressed it. So lowering a step to plain code moves from the condition of resuming to an optimisation, and row 36 and part of row 37 are reopened on one measurement. The section also gives the envelope's shape and says what a Message's chunk holds: the transition and the bindings `Graph.analyze` already says it can reach.
@@ -131,6 +133,8 @@ Documents that now lag the sketch, which this change did not edit: the files of 
 
 ### One central store
 
+*The maintainer later said more exactly what he means by the store. The last section of this note answers that, and the sketch's foundation was rewritten to it; what follows is the first answer and still holds.*
+
 The proposal is right, and the sketch already depended on it without saying so: a placement rewrites a part's reads into "the whole application's state". It is now the sketch's foundation section, with a compiled example of two regions and a projection across both. `#612`'s comment of 2026-11-28 14:59 says the same thing in other words: "one logical authoritative Model, one application transition relation and one coherent commit boundary".
 
 **Store and tree are both true.** The store is the state. The tree of machines is the store's Schema read as ownership: which region each machine owns, which named states a region has, and who may write it. A machine is a lens over a region, which is what `Machine.lift` and `each` already build. A view is projections laid out. A store-first design does not replace the machines; it says what they are machines *of*.
@@ -189,4 +193,123 @@ What it got right and this review keeps: the placement as a value; the intent as
 14. **Where does local state live with no script, by default?** *Recommendation:* a root that declares nothing is script-only and the build lists the intents that read it; the route is in the URL; a root opts in to being carried in the page. A default of carrying everything in the page would put private state in a hidden field by accident.
 15. **Does stage 1 take the four needs of the tree now?** Named states through a placement, a placement inside a state, one writer per region, and declared reads and emits are MetaKit constructors. *Recommendation:* yes, before the successor plan is written, for the reason question 2 above gives: the plan cannot be checked by compiling without them.
 
-Documents that now lag, which this change did not edit: `docs/direction.md` still says "a Block is what an author writes" and lists Block in its table of what a component fuses; W12 items 5 and 6 do not say the successor depends on them; item 39 has no part for reads and emits or for one writer per region; W7 step 3 does not name js-framework-benchmark.
+Documents that now lag, which this change did not edit: W12 items 5 and 6 do not say the successor depends on them; item 39 has no part for reads and emits or for one writer per region; W7 step 3 does not name js-framework-benchmark. (`docs/direction.md` lagged too and was brought up to date by the next section's change.)
+
+## The model as the maintainer described it, and what the posts promise
+
+**Status:** written 2026-12-05 by the same third session, after the maintainer said what he means by the central store:
+
+> "When I say a store I'm imagining something like Elm's model. It's type safe but it's type safe in a particular way, where it's a type state of all of the subtree of type states. Then you can do async and stuff and time slicing by doing a derivation of the model. You don't actually have to clone everything. You can keep everything because everything's declarative and inspectable. Also a derivation of the central model, the central store, is itself a part of the central store, theoretically. Theoretically it's the same thing. What this enables is everything I laid out in the blog post. Does that all make sense?"
+
+The four posts in `docs/blog/` (2026-11-25, 11-26, 11-28 and the untracked 12-01, "A Query Planner for the Whole Application") were read whole for this section. The sketch's foundation section was rewritten to it, and `docs/direction.md`'s stage 2 now says it in plain words. Nothing new was run.
+
+### Does it make sense?
+
+Yes. It is one idea, and it is a better statement of the design than either earlier revision had. Said in one sentence: the application is one value whose type is the tree of named states, and everything else, including what is shown, what is being fetched and what the world looks like with a pending change applied, is a derivation of that value and can be treated as part of it.
+
+**Where it is strong.**
+
+- *It removes distinctions the earlier revisions carried.* Stored against derived, local state against server data, a command against a subscription, the current model against an optimistic one: each pair is one thing with one difference (writable or not, who is the authority, nothing, and a list of pending transitions).
+- *Each claim has code under it.* MetaKit's kernel already treats a path as an expression. Named states with typed edges are built. A version sharing structure with the one before is how a step works, and a one-row step is flat from 1,000 to 100,000 rows. "Base plus pending, refolded" is what Remote's optimistic layers and Sync's outbox do today.
+- *It is what the posts need.* The post of 2026-12-01 turns on choosing which derived values exist at run time and where they are worked out. That choice is only free if no reader can tell a stored value from a derived one, which is exactly the fourth sentence of the statement.
+
+**How I read each sentence, and one place I read it differently from the coordinating session.**
+
+1. *"A type state of all of the subtree of type states."* The model's Schema is sums of products: a machine is one of its named states, a state holds fields and child machines. Agreed with the coordinator's reading.
+2. *"Async and time slicing by doing a derivation of the model."* The coordinator read this as: pending work is a derived value with its status in the model. I think the sentence means two things, and the design should have both. First, a derived *model*: the world with a pending change applied is a derivation of the committed model and that change, so work can go on against it while the committed model keeps answering, and nothing is copied to make it. That is how the next two sentences ("you don't have to clone everything… you can keep everything") follow from this one. Second, what is *running* is a derived set over the model, and a value that is not yet current says so as a status. The sketch has both: statement 3 and statement 4 of its foundation.
+3. *"You don't have to clone everything."* Read by the coordinator as history. I read it first as about the derived model above (a branch, an optimistic layer, a slice of work), with history as a consequence. Both are in the sketch.
+4. *"A derivation is itself a part of the store."* Agreed: the difference between stored and derived is where a value is held and where it is worked out, not what kind of thing it is.
+
+**Where it needs care.** Each of these has a paragraph in the sketch under "Where each statement needs care"; this is the short form.
+
+| Hard part | The risk | The rule proposed |
+|---|---|---|
+| Typing the whole tree | A type that multiplies every region's states, or a view typed by the root, makes the editor crawl. `#612`'s first comment reports that of the nearest earlier attempt | Everything is typed against its own machine. Only the one place a child is placed sees the parent's type, and sees the child as a name. Unmeasured |
+| What the type cannot say | "Which states can coexist" is true along the nesting only. A rule between two side-by-side regions is not a shape | It is an invariant on the Schema, shown by the prover. Say so wherever the claim is made |
+| Derived is stored: cycles | A derived member that reads itself through another | A member reads stored members and members declared before it; a cycle built another way is refused by name |
+| Derived is stored: writing | "The same thing" must not mean a derived value can be assigned | A write to one is a type error. Only stored fields are journaled, sent as truth or restored |
+| Derived is stored: cost | Keeping every derivation up to date; or, per the 12-01 post's own example, leaving an intermediate stale because one transition did not need it | Kept only while observed; kept-or-rebuilt decided over all of a machine's transitions together; held to the reference on generated sequences |
+| Keeping everything | An old version pins every row it had; a journal holds every input, secrets included | History is the journal plus checkpoints held on purpose, with a retention policy and redaction. Kept values belong to the head |
+| Async as a derivation: cancelling | If leaving a state always interrupts, a payment can be cut off by a click | Work that must finish belongs to a state the user's transitions cannot leave |
+| Async as a derivation: races | Interrupting a fiber does not stop an answer already sent | The answer names its request; a transition from a state that no longer holds it is refused |
+| Async as a derivation: starting again | A resumed or reloaded page runs the work again | At least once, never exactly once. The request's id is a field of the state, and the other side deduplicates on it |
+| Async as a derivation: effects | A derivation is pure; an effect is not | The derived set holds descriptions. A handler supplied by an Effect Layer runs each, typed `Effect<Message, never, R>` |
+| Time slicing | Showing a value that is behind beside ones that are current is two versions in one paint | "Behind" is part of the value's type, the same status a server read has, and a view must handle it |
+
+### What the posts promise, and the mechanism for each
+
+Each row is a capability a post states, the mechanism in the revised sketch that delivers it from the one model, and how far that mechanism exists. "Built" means in the repository today, not in MetaKit UI, which has no runtime.
+
+**From "Beyond Components" (2026-11-28).**
+
+| Promised | Mechanism | State |
+|---|---|---|
+| Layout does not decide state, re-rendering or fetching | One model; a view is a derivation of it and owns nothing | Designed |
+| Reuse without a mini-application per widget; splitting a file never changes speed | A machine placed by substitution; gate G16 | Half built |
+| Plain TEA stays available for a small counter | An ordinary handler as an opaque transition, with a wide footprint | Built |
+| Named states; a transition typed by the state it leaves and enters; invalid states have no spelling | The model's type is the tree of named states | Built for one machine; not through placement |
+| Parallel regions without listing every combination | A state is a product of fields and children | Built (a struct) |
+| One transition across regions as one atomic commit (`Logout`) | Steps taken together against one state (row 28) | Planned |
+| One declaration read by evaluation, SQL, an interval checker and a solver, each agreeing or refusing | MetaKit's readers and rule 1 | Built |
+| Invariants proved, or a counterexample | `Prove`; cross-region invariants on the Schema | Built for one machine's Schema |
+| A total left alone by a transfer, with nothing run | A change plan answering *preserved* (W12 items 3, 21) | Planned |
+| A derived value updated from the change, per operation | Each operation's delta rule; kept collections (items 1, 21, 24) | Built for sum and count |
+| The compiler chooses among preserving, a delta and recomputing, and falls back | The plan per transition and value; gate G3 | Planned |
+| Abstractions vanish in the browser; a counter ships no math engine | Lowering to plain functions (item 13); a module per operation; a chunk per Message | Chunk built; lowering planned |
+| A pure sequence that nets to nothing writes nothing | `Transition.sequence` and simplification | Planned (row 28) |
+| A value known from a refinement folds to a constant | Specialising under what the Schema says (item 20) | Planned |
+| A screen's reads say what to fetch; missing fields batched; a write returns the fields it changed | A read is a derivation over the server's root; demand is derived | Built on Foldkit; designed here |
+| A write's footprint compared with each query before it runs | `reaches` | Built, one caller |
+| Offline journal; which pairs of edits merge safely | Base plus pending; `/pairs` and the invariant (row 39) | Built in part |
+| A page resumes with only the state reachable transitions read; later stages deferred by named state | The slice and the reachable set (item 14); chunks by hash | Planned; chunk built |
+| One rule in the UI, the API, SQL and native code | MetaKit's targets (W6) | Built for JS and SQL |
+| One machine on a web page, a terminal and native; an agent, a command line and a test as targets | A view parametric in its vocabulary; a Surface | Designed; one small DOM host |
+| Tools that say why an action is disabled, what a screen will fetch, why a computation was skipped | A refusal carries its reason; a plan carries its evidence (W9) | Built for guards |
+| Tests generated from the machine | W12 item 16 | Planned |
+| One typed Message as UI event, test input, agent command and journal entry | An intent | Designed |
+
+**From "A Query Planner for the Whole Application" (2026-12-01).**
+
+| Promised | Mechanism | State |
+|---|---|---|
+| The change in a derived value worked out from the operation, by rules per operator | Delta rules on operations (item 21) | Planned |
+| A delta that simplifies to nothing means no maintenance | *Preserved*, under the laws of the number type; floats refuse | Planned; laws built |
+| A chain of a hundred derived values updated in one step when only the last is observed | Substituting a derived value's definition into its reader, and keeping only what is observed | **In no item.** Needs derived values as first-class terms, which the model now gives |
+| The stale intermediate (its "Something went wrong") avoided | Kept-or-rebuilt decided over all transitions together | **In no item** |
+| Grouped sums over related rows, with changes that cancel per key | Kept collections with keyed deltas (item 24); `/relation` | Planned; relations built |
+| A count that changes only when a threshold is crossed | A delta with a condition, specialised under known facts (items 20, 21) | Planned |
+| A summary nobody declared, discovered by differentiating and factoring | Synthesising an auxiliary kept value | **In no item.** The post calls it research, and it should stay that until the rest is measured |
+| Choosing between algorithms by cost | A cost model over the workload | **In no item.** Research |
+| Work limited to what an operation can affect and an observer needs | Keeping only what is observed; the derived running set | Designed |
+| The same observation worked out on the client or the server, by what the client may see and already has | Where a derivation is worked out is a decision, not part of its kind; the slice per principal (item 14(c)); row 90 | Designed |
+| Database, server, sync and client programs from one declaration | SQL lowering; server-side keeping; revisioned patches; bindings | Built for SQL; the rest designed |
+| Independent branches run at the same time | Effect; ready reads run together | Designed |
+| The maintenance law as test, proof and explanation | Row 135; item 1; gate G3 | Planned |
+| A preserved remote observation sends nothing | Sync publishes only observations whose value changed | Designed |
+
+**From "Stop writing the same business rule four times" (2026-11-26) and "One declarative kernel" (2026-11-25).** These describe what exists, and the model reuses each as it is: a rule on a Schema as a database check; a guard judged on partial input to disable a button; a transition as a parameterised SQL update; a proof with a replayable counterexample; functions with contracts; the interpreter as an Effect service; a subpath per namespace; one machine driving `update`, graphs, forms and agents; Messages held for a chunk that has not loaded; a write placed into 100,000 loaded rows in 17 comparisons; journal replay from a cursor; and a page that answers a press before the framework loads. All built, the last four on Foldkit.
+
+**What the map shows.** Every promise has a mechanism on this foundation. Four are in no plan item, all from the 12-01 post, and two of those are research by the post's own account. The async and time-slicing sentence of the maintainer's statement is in no post at all: it is new, and the sketch's row F and gates G25 and G26 are its first design.
+
+### Proposed W12 items
+
+Not added to the plan files; listed for the coordinating session. Each is a MetaKit constructor or reader, so each passes §4.3 before it is built.
+
+1. **A machine declares its named states, and a state holds fields and child machines.** The Schema is derived from the states. Subsumes item 6's focus through a variant for this use, and widens item 5: a placed machine keeps its states and edges.
+2. **One writer per part of the model.** A write into a placed machine's part by another machine's transition is refused where it is built.
+3. **A machine's declared reads and emitted records, supplied and taken by its placement** (row 85).
+4. **Derived members.** Declared on a machine, read through its handle as a stored field is, not writable, with a cycle refused. A reader cannot tell which it has.
+5. **What a state runs, and what answers it.** A description of work on a named state, with its answering transitions named by value and checked to leave that state. Replaces item 39(e).
+6. **One status type for a value that may be behind, waiting or failed**, with the maintenance law extended to say what *behind* promises.
+7. **Which derived values to keep, decided per machine**, with an unobserved chain folded into its last value. Extends item 21, which plans one transition against one value.
+8. **A history**: a journal of transitions by definition hash with inputs, checkpoints, retention and redaction; and a derived model (a base and pending transitions) whose kept values move by deltas.
+9. **A type-check fixture for a tree ten states deep**, added to item 39(f).
+10. **Research, not gated:** an auxiliary summary found by differentiating and factoring, and a cost model for choosing a plan.
+
+### Questions for the maintainer, added by this section
+
+16. **Is my reading of "async by a derivation" yours?** Both a derived model that work proceeds against, and a derived set of what is running. *Recommendation:* both; if you meant only one, the other still follows from it.
+17. **May work with a result stop being an emitted command and become a state?** It changes how every asynchronous flow is written, and it is what makes a reloaded page resume its work. *Recommendation:* yes (row F).
+18. **Is "at least once" acceptable for work restarted on resume?** *Recommendation:* yes, with the type requiring an id on any state that runs something.
+19. **Does a derived member get a name on its machine, or stay a `const`?** The posts name them with strings (`Derived.make("total", …)`); item 7 chose a `const`. *Recommendation:* a member of the machine it belongs to, reached by value, and a `const` for one that crosses machines. No string either way.
+20. **Do the two research items of the 12-01 post wait?** *Recommendation:* yes, until the count gates and the Solid comparison are in. They are where the largest gains are and also the least certain.

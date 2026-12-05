@@ -1,6 +1,6 @@
 # MetaKit UI: a design sketch
 
-**Status:** a sketch for the maintainer, written 2026-12-04 by a delegated session and revised 2026-12-05 by a second one after a review he asked for. It gathers what the project has said about stage 2 into one place and takes positions. It is not the plan. The plan is `docs/design/successor-PLAN.md`, which does not exist yet and is step 1 of [workstream W7](./metakit/workstreams/W7.md). What the revision changed, and why, is in [`successor-SKETCH-REVIEW.md`](./successor-SKETCH-REVIEW.md). A third session revised it again the same day against the maintainer's seven goals and his proposal of one central store; that review is the note's section "Against the maintainer's goals", and what it changed here is the two sections after the opening page, the demand, the no-script and rendering sections, and five gates.
+**Status:** a sketch for the maintainer, written 2026-12-04 by a delegated session and revised 2026-12-05 by a second one after a review he asked for. It gathers what the project has said about stage 2 into one place and takes positions. It is not the plan. The plan is `docs/design/successor-PLAN.md`, which does not exist yet and is step 1 of [workstream W7](./metakit/workstreams/W7.md). What the revision changed, and why, is in [`successor-SKETCH-REVIEW.md`](./successor-SKETCH-REVIEW.md). A third session revised it again the same day against the maintainer's seven goals and his proposal of one central store; that review is the note's section "Against the maintainer's goals", and what it changed here is the two sections after the opening page, the demand, the no-script and rendering sections, and five gates. It then reworked the foundation to the maintainer's fuller statement of it: one model, like Elm's, whose type is the tree of named states, with derivations as parts of it and asynchronous work as a derivation.
 
 **How to read the claims.** Each claim about the state of things carries one of four words. **Built** means the code is in the repository and I saw it or a document cites it. **Measured** means a number with a source. **Designed** means written down and not built. **Hoped** means it follows from the design if the design works, and nothing shows it yet.
 
@@ -35,38 +35,72 @@ The second consequence is how parts are reused. An expression means something on
 
 That is the whole design: expressions, and substitution. The rest of this page is its parts, what they are called, how each reaches the browser, and what is against it.
 
-## The foundation: one store
+## The foundation: one model
 
-The maintainer's proposal (2026-12-05): "one central store with declarative and static derivations/projections in metakit? As the foundation? And everything can build off this". This page adopts it, with three amendments, because it is what the design above already assumed without saying so. A placement rewrites a part's reads "to its new place", and that place is in one state. Saying it first makes every later section shorter.
+The maintainer's statement of it (2026-12-05), in two parts. First: "one central store with declarative and static derivations/projections in metakit? As the foundation? And everything can build off this". Then, asked what the store is: "something like Elm's model. It's type safe but it's type safe in a particular way, where it's a type state of all of the subtree of type states. Then you can do async and stuff and time slicing by doing a derivation of the model. You don't actually have to clone everything. You can keep everything because everything's declarative and inspectable. Also a derivation of the central model, the central store, is itself a part of the central store, theoretically. Theoretically it's the same thing."
 
-**The store is one value with one Schema.** Everything an application knows that can be replayed, stored or sent is a field of it. Four kinds of thing are defined over it, and nothing else touches it:
+This page adopts it whole. It is what the design above already assumed without saying so: a placement rewrites a part's reads "to its new place", and that place is in one state. This section says it in four statements, then says what care each needs. "Model" and "store" name the same thing below; the page says model, as Elm does.
 
-| Over the store | Is | Reads or writes |
+**1. One model, and its type is the tree of named states.** Everything an application knows that can be replayed, stored or sent is in one value with one Schema. The Schema is built from two things only. A machine's state is one of a set of named states: a sum. A named state holds fields and child machines: a product. So the model's type is the typestate of the root, which holds the typestates of its subtrees, all the way down, and the type alone says which states can exist together. A draft that is a field of `Editing` cannot exist while the dialog is `Closed`. A checkout that is a child of `SignedIn` cannot be active for nobody. Nothing checks that at run time, because there is no value to check.
+
+Two limits, stated here so the claim is not read as more than it is. The type says what can coexist *along the nesting*. A rule between two regions that sit side by side ("the cart's total never exceeds the account's limit") is not a shape; it is an invariant on the Schema, and a prover shows that every transition keeps it. And TypeScript sees the nested unions, while the invariant lives in the Schema, where MetaKit's readers see it and TypeScript does not.
+
+**2. A derivation of the model is part of the model.** A stored field and a derived value are the same kind of thing: a typed expression over the model. MetaKit's kernel already says so (a path is an expression). What differs is not kind but three facts about each: whether it can be written (only a stored field), where its value is held (stored, kept up to date, worked out when asked, or never present at run time at all), and where it is worked out (here, later, on another thread, on the server, in the database). The first is fixed by the definition. The other two are decisions a planner may make and change, and no reader of the value can tell.
+
+So a machine declares derived members beside its stored ones, and everything that reads the machine reads them the same way: a view's binding, another derivation, a guard, a child's declared read, a server query, a proof. A view is itself a derivation, from the model to a tree of a host's terms, and the screen is that derivation kept up to date.
+
+**3. Work in flight is a state, and what is running is a derivation.** Nothing asynchronous lives beside the model. A request being waited on is a named state (`Paying { orderId }`), so the type says what is pending. What should be running right now (the requests, the subscriptions, the timers) is a derived set over the model, and the runtime's only job is to keep one Effect fiber per member of that set. Leaving the state removes the member, which interrupts the fiber. A result comes back as a Message that names the state it answers, and admission refuses it if the model has moved on. Time slicing is the same idea applied to computing: a derivation is pure, so it can be put off, done in pieces, moved to a worker or dropped, and when its value is not current the model says so as a status the view must handle.
+
+**4. Nothing is cloned, and everything can be kept.** A version of the model shares every untouched part with the version before it. A transition is data, so a version is also "that version, then this transition with this input", which is a derivation, not a copy. An optimistic update, an offline queue, a branch, a slice being computed against an older version and a step back in history are all the same construction: a base and an ordered list of transitions. A kept derived value needs no copy for a branch either: its value there is its value at the base moved by the deltas of the branch's transitions, under the same law that keeps it up to date at all.
+
+Four kinds of thing are defined over the model, and nothing else touches it:
+
+| Over the model | Is | Reads or writes |
 |---|---|---|
-| A **projection** | An expression, named with a `const` | Reads |
+| A **derivation** | An expression: a member of a machine, or a `const` | Reads |
 | A **transition** | A guard, writes and emitted records | Writes, through a commit |
-| A **machine** | The transitions that own one region, and the region's named states | Says who may write where |
-| A **view** | Markup whose changing parts are projections and intents | Reads, and sends |
+| A **machine** | The named states of one region and the transitions that own it | Says what can exist, and who may write where |
+| A **view** | A derivation whose value is a tree of a host's terms, with intents on its controls | Reads, and sends |
 
-A projection is declared, not discovered: it exists before anything runs, so what a write reaches is a lookup. This is what "static" buys, and each consumer is a reader of the same definitions:
+A derivation is declared, not discovered: it exists before anything runs, so what a write reaches is a lookup. This is what "static" buys, and each consumer is a reader of the same definitions:
 
-- **Routing a change.** A commit's delta selects the projections that read what was written. **Built**: the path index, the observed delta.
-- **Keeping a projection instead of recomputing it.** A sum takes a delta; a filtered or sorted collection re-tests one row. **Built** for sums and counts and, by a keeper written per kind, for Remote's lists (`packages/remote/src/maintained/`). **Designed** in general (W12 items 3, 21 and 24).
-- **Resuming.** A projection is a definition with a hash, never a closure, so a page carries its value or a mark to rebuild it, and the code is found by the hash.
-- **The server and the database.** A projection over rows the server owns lowers to SQL (**built** for expressions and aggregates), so the same definition is the query, the kept value and the check.
-- **Sync.** Every write is a commit in one sequence, so one journal is the history, the outbox and the undo stack.
-- **Compiling away.** A projection nothing observes costs nothing. One with no reachable writer is a constant in the HTML.
-- **Any renderer.** A view holds projections and intents, not host calls, so a host is whatever can show a value and report an event.
+- **Routing a change.** A commit's delta selects the derivations that read what was written. **Built**: the path index, the observed delta.
+- **Keeping a value instead of recomputing it.** A sum takes a delta; a filtered or sorted collection re-tests one row; a transfer between two rows leaves their total alone, and nothing is run to find that out. **Built** for sums and counts and, by a keeper written per kind, for Remote's lists (`packages/remote/src/maintained/`). **Designed** in general (W12 items 3, 21 and 24).
+- **Choosing what to keep.** Whether a derived value is held, rebuilt when asked or folded into the update of the value that reads it is a decision, made from what is observed and what can change. An intermediate value nobody reads need not exist. **Designed**; the post of 2026-12-01 is its statement, and no item of the plan holds the decision yet.
+- **Resuming.** A derivation is a definition with a hash, never a closure, so a page carries its value or a mark to rebuild it, and the code is found by the hash. Work in flight is a named state, so a reloaded page in `Paying` wants the same request again, by the same id.
+- **The server and the database.** A derivation over rows the server owns lowers to SQL (**built** for expressions and aggregates), so the same definition is the query, the kept value and the check, and where it is worked out is a choice.
+- **Sync and history.** Every write is a commit in one sequence, so one journal is the history, the outbox and the undo stack.
+- **Compiling away.** A derivation nothing observes costs nothing. One with no reachable writer is a constant in the HTML.
+- **Any renderer.** A view holds derivations and intents, not host calls, so a host is whatever can show a value and report an event.
 
-**The three amendments.**
+**Three things the statement needs added**, each from what Foldkit Plus already learned.
 
-1. **One store, several roots, each with one authority.** The fields the browser owns, the rows the server owns, the URL and a replicated document are regions of the one store, each with an owner whose word is final and its own revision. A commit names the revision of each root it changed, and one paint shows one commit. What a view reads is always *visible = confirmed + pending* for that root, the rule Remote and Sync both keep today (`docs/state-model.md`). The second revision of this page called server rows "a second root"; they are a root like the others.
-2. **Two ways in, not one.** A transition is the only way an application changes the store. An authority installing what it already decided (a server answer, a Sync checkpoint, a URL on Back, the state a resumed page carries) is an *installation*: a commit with a delta and no guard. Foldkit Plus has this split today as `Message → update` against `ModelRef.set` and `WritableProjection.set`. Without it every server answer has to pretend to be a user's Message.
-3. **What only the host knows stays in the host.** Focus, hover, scroll position, a caret, text being composed and a running animation are not fields. The test is `docs/state-model.md`'s: is it replayed, stored, sent, or read by a transition to decide something? When a transition does need one (the scroll offset at the moment of a drop), it arrives as a field of the event.
+1. **Roots, each with one authority.** The fields the browser owns, the rows the server owns, the URL and a replicated document are parts of the one model, each with an owner whose word is final and its own revision. A commit names the revision of each root it changed, and one paint shows one commit. What a view reads is always *visible = confirmed + pending* for that root, the rule Remote and Sync both keep today (`docs/state-model.md`), and "visible" is a derivation of the other two. The second revision of this page called server rows "a second root"; they are a root like the others.
+2. **Two ways in.** A transition is the only way an application changes the model. An authority installing what it already decided (a server answer, a Sync checkpoint, a URL on Back, the state a resumed page carries) is an *installation*: a commit with a delta and no guard. Foldkit Plus has this split today as `Message → update` against `ModelRef.set` and `WritableProjection.set`. Without it every server answer has to pretend to be a user's Message.
+3. **What only the host knows stays in the host.** Focus, hover, scroll position, a caret, text being composed and a running animation are not in the model. The test is `docs/state-model.md`'s: is it replayed, stored, sent, or read by a transition to decide something? When a transition does need one (the scroll offset at the moment of a drop), it arrives as a field of the event.
 
-**How the rest sits on it.** The tree of machines is the shape of the store's Schema and the rule for who writes each region (next section). A view is projections laid out. The data a screen needs is the part of the server's root that live projections and reachable transitions read. The state a resumed page carries is the same question asked of the browser's root. A page without script is the store kept by the server and the URL between two requests.
+**How the rest sits on it.** The tree of machines is the model's type (next section). A view is a derivation. The data a screen needs is the part of the server's root that live derivations and reachable transitions read. The state a resumed page carries is the same question asked of the browser's root. A page without script is the model kept by the server and the URL between two requests.
 
-The smallest example is two regions holding one machine, and a projection across both.
+### Where each statement needs care
+
+**The type of the whole tree, without a type-check that never ends.** A Schema of nested unions is an ordinary type and TypeScript handles it. The risk is elsewhere: a transition typed by the whole root, a view's environment that is the whole root, and a product of states multiplied out. Three rules keep it flat. A machine, its transitions and its views are typed against its own region and never the root. A transition's "from" and "to" name states of its own machine, so two regions side by side are never multiplied. Only assembly, the one place children are placed, sees a parent's whole type, and it sees each child as one named type, not its expansion. Whether that is enough is unmeasured; W12 item 39(f)'s fixture of twenty placed machines is where it shows, and it should gain a tree ten states deep.
+
+**Derived and stored being the same, without cycles and without paying for everything.** Three rules. A derived member may read stored members and derived members declared before it, so a cycle has no spelling; the constructor refuses one that is built another way, naming the members. A derived member cannot be written, and that is a type error on the line that tries. Nothing derived is authoritative: only stored fields are journaled, sent as truth or restored, and a derived value is always rebuilt or carried as a cache that its definition's hash can invalidate. On cost: a value is kept only while something observes it. The post of 2026-12-01 shows the trap in deciding per transition (a kept intermediate left stale because one transition's update did not need it); a kept value is either updated by every transition that can change it or marked to rebuild, decided over all of a machine's transitions together, and held to the reference by G3.
+
+**Keeping everything, without keeping everything in memory.** Sharing structure makes an old version cheap, and holding one still pins every row it had. So what is kept is a policy, not a consequence: the journal is the history, a checkpoint is a version held on purpose, and versions between checkpoints are rebuilt by replaying. Kept derived values and their indexes belong to the head; an old version's are rebuilt when it is looked at. A journal also holds whatever inputs it was given, so a field marked secret is redacted before it is written (`#612`, 2026-11-28 15:05, §3).
+
+**Async as a derivation, without losing what Effect gives.** Four cares.
+
+- *Effects stay at the edge, typed.* A member of the running set is a description. What runs it is a handler an Effect Layer supplies, of type `Effect<Message, never, R>`, so its requirements and its possible answers are in its type. The model never holds a fiber, a promise or a closure.
+- *Cancelling is leaving the state.* There is no cancel call to forget. It also means leaving a state always interrupts, so work that must finish whatever the user does next (a payment once sent) belongs to a state the user's transitions cannot leave.
+- *A race is settled by admission, not by timing.* Interrupting a fiber does not stop an answer already on its way. The answer names the request it is for, and a transition from a state that no longer holds that request is refused. This is the row incarnation of a keyed list, applied to requests.
+- *Starting again is at least once, never exactly once.* A reloaded or resumed page in `Paying` runs the request again. That is the point, and it is only safe if the request carries an id the other side deduplicates on. The id is a field of the state, which the type can require.
+
+What this replaces: an emitted record that expects an answer. In the second revision a transition emitted a record, a handler ran, and its result came back as some Message, with nothing saying which. Now work that has a result is a state, and what may answer it is the transitions that leave that state, which the machine's own diagram lists. Emitted records remain for two things with no answer: a child telling its parent something in the same commit, and a notification at the root (a log line, an analytics event).
+
+**Time slicing, without showing two versions of the truth.** A derivation put off is behind the model. If its old value is simply shown, one paint mixes two versions. So "behind" is part of the value: a derivation that may be worked out later has the type of a read (current, behind with the last value, waiting, failed), and a view must say what behind looks like, exactly as it must for rows from a server. A server read is then nothing special. It is a derivation worked out somewhere else.
+
+The smallest example is two regions holding one machine, and a derivation across both.
 
 *compiles today*
 
@@ -106,11 +140,72 @@ const reached = Graph.analyze(App, { total, scoreShown }).affectedBy
 
 `reached` is `{ AddQuantity: ['total'], AddScore: ['total', 'scoreShown'] }`. Stepping `AddQuantity` from zero gives `{ quantity: { count: 1 }, score: { count: 0 } }` and reports one write, the path `quantity.count`. So before anything is drawn, the program says a press on the quantity's button leaves the score's text alone.
 
+The same foundation with all four statements in view: a machine whose named states hold a child, a derived member, work in flight as a state, and a derivation that may run later.
+
+*proposed*
+
+```ts
+const Checkout = Machine.make({
+  states: {
+    Idle: {},
+    Paying: { orderId: OrderId }, // work in flight is a state
+    Paid: { receipt: Receipt },
+    Declined: { reason: Schema.String },
+  },
+  start: ({ state }) => state.Idle(),
+  transitions: ({ state, on }) => ({
+    Pay: on(Schema.Struct({ orderId: OrderId })).from(state.Idle).to(state.Paying, ({ input }) => input),
+    Settled: on(Schema.Struct({ orderId: OrderId, receipt: Receipt }))
+      .from(state.Paying)
+      .when(({ state, input }) => Eq.is(state.orderId, input.orderId)) // a late answer is refused here
+      .to(state.Paid, ({ input }) => ({ receipt: input.receipt })),
+    Refused: on(Schema.Struct({ orderId: OrderId, reason: Schema.String }))
+      .from(state.Paying)
+      .to(state.Declined, ({ input }) => ({ reason: input.reason })),
+  }),
+  // What runs while the machine is in a state: a description, answered by the transitions that leave it.
+  runs: ({ state }) => ({
+    [state.Paying]: ({ orderId }) => Charge({ orderId }).answers(send => [send.Settled, send.Refused]),
+  }),
+})
+
+const Cart = Machine.make({
+  states: {
+    Empty: {},
+    Open: { lines: Arr.keyed(LineState, each => each.id), checkout: Checkout }, // a child inside a state
+  },
+  derive: ({ state }) => ({
+    // Derived members of Open, read exactly as its stored ones are.
+    total: Arr.sum(state.Open.lines, lineTotal),
+    byCategory: Arr.groupBy(state.Open.lines, line => line.category).pipe(Derive.later), // may be behind
+  }),
+})
+
+// The handler is an Effect, supplied by a Layer. Its type says what it needs and what it can answer.
+const ChargeLive = Charge.handler(({ orderId }) =>
+  Effect.gen(function* () {
+    const payments = yield* Payments
+    return yield* payments.charge(orderId) // Settled | Refused
+  }),
+)
+```
+
+What each part is for:
+
+- `states` gives the machine's sum. `Open` holds `lines` and a `checkout`, so no checkout exists for an empty cart, and leaving `Open` ends it and anything it was running.
+- `derive` adds members to a state. In a view, `open.total` and `open.lines` are both expressions; `set(open.total, …)` is a type error.
+- `runs` says what is wanted while the machine is in `Paying`. The runtime starts `Charge` on entering and interrupts it on leaving. `answers` names, by value, the transitions its result may be sent as; both leave `Paying`, and the constructor refuses one that does not.
+- `Settled`'s guard compares the order's id, so the answer to an abandoned payment is refused with that guard as the reason.
+- `Derive.later` marks a derivation that may be worked out after the commit that changed it. Its type in a view becomes a status, and `h.match` over it must say what "behind" shows.
+
+None of this compiles today. `Machine.phases` (**built**) gives named states over a field of a struct; states holding children, derived members, `runs` and `Derive.later` are proposed.
+
 **What the repository already has toward it, and what it would replace.**
 
 | Have | Becomes |
 |---|---|
-| MetaKit's paths, expressions, `Keyed` lists, aggregates, the path index, footprints, the observed step | The store's core, used as they are |
+| MetaKit's paths, expressions, `Keyed` lists, aggregates, the path index, footprints, the observed step, named states | The model's core, used as they are |
+| `foldkit-durable`'s journal and replay from a cursor | The history |
 | `foldkit-remote`'s normalised entity store and its maintained reads | The server's root, and the first users of the general kept collections |
 | `foldkit-surface`'s `Projection` and `ModelRef`; `modifyFields` | A projection is an expression; `ModelRef.set` is an installation; `modifyFields` is a transition's writes |
 | `foldkit-sync`'s journal and outbox; `packages/successor`'s event-sourced machine | The store's commit sequence and pending list |
@@ -118,22 +213,23 @@ const reached = Graph.analyze(App, { total, scoreShown }).affectedBy
 
 **What it costs, and the answer to each.**
 
-- **One store as a bottleneck.** A commit shares every untouched part with the state before it and costs what it wrote, not the store's size (**measured**: a one-row step is flat from 1,000 to 100,000 rows). What does go through one door is ordering: every commit is in one sequence. Input that arrives 120 times a second and decides nothing (a pointer moving) must not be a commit, which is amendment 3.
+- **One model as a bottleneck.** A commit shares every untouched part with the state before it and costs what it wrote, not the model's size (**measured**: a one-row step is flat from 1,000 to 100,000 rows). What does go through one door is ordering: every commit is in one sequence. Input that arrives 120 times a second and decides nothing (a pointer moving) must not be a commit, which is why what only the host knows stays in the host.
 - **Privacy of local state.** A machine's region is written only by its own transitions (next section), and a view function receives only the placement it is given, so reach is decided by what is passed, as with any function. Nothing is private from a devtool or the journal, by design.
 - **Splitting the code of a store.** The store is data and needs no code to hold a region. A region whose machine has not loaded is held as the plain value its Schema encodes, and its transitions arrive by Message. `Machine.lazyChild` is **built** for the machine half.
 - **Type-checking.** The root Schema's type is the product of every region. A placement is typed against its own region, so only assembly sees the whole. Unmeasured; W12 item 39(f) is the fixture.
-- **State nobody else should see, and state nobody should keep.** A draft in an open dialog is a field of the region that exists only while the dialog's state does (next section). Hover is the host's.
+- **State nobody else should see, and state nobody should keep.** A draft in an open dialog is a field of the state that exists only while the dialog is open (next section). Hover is the host's.
 
 ## The tree of typestate machines
 
-The maintainer's first goal is a "tree of type State machines". This section says what that tree is over one store, what holds today, and four things found by running it that the second revision did not know.
+The maintainer's first goal is a "tree of type State machines", and his account of the model is that its type is "a type state of all of the subtree of type states". This section says what that tree is, what holds today, and four things found by running it that the second revision did not know.
 
-**What the tree is.** A machine owns a region of the store. Its state is one of a set of named states (MetaKit calls them phases), each with its own fields, and each transition says which state it leaves and which it enters. A machine's children are machines placed at fields of its region: under a field, over each row of a keyed list, or inside one named state. The root machine owns the whole store. So the tree is the store's Schema, read as who owns what:
+**What the tree is.** A machine is a part of the model. Its state is one of a set of named states (MetaKit calls them phases), each with its own fields, and each transition says which state it leaves and which it enters. A machine's children are machines placed at fields of its states: under a field, over each row of a keyed list, or inside one named state. The root machine is the whole model. So the tree is the model's Schema, and it is the structure of four things at once:
 
 - **State.** A region exists while the state that holds it does. Leaving `Editing` drops the draft, because the draft is a field of `Editing` and of nothing else.
 - **Rendering.** `h.match` over a machine's state has one case per named state, and inside a case the view is handed that state's fields and only the intents that can leave it.
 - **Data.** A read whose parameters come from one state's fields is wanted exactly while the machine is in that state.
 - **Code.** The transitions that leave a state are what a page in that state can send, so they are what its chunk holds.
+- **Work.** What a state says is running starts when the state is entered and is interrupted when it is left.
 
 A view is not part of the tree. One machine has any number of views or none, a view may take pieces of several machines, and moving a view moves nothing. The tree says what is true and what may happen; a view says what is shown.
 
@@ -190,16 +286,16 @@ A fifth, read in the source and not run: `Machine.each` builds a write below a r
 
 | Piece | What it is | State |
 |---|---|---|
-| **Store** | One value with one Schema, in roots that each have one authority, changed only by commits | Designed here; its parts are built |
-| **Machine** | A region's schema, its named states, a start value and transitions. The unit you write and reuse | Built in MetaKit; named states do not survive placement |
-| **Expression** | A typed formula over state. A projection is one, named with a `const` | Built |
+| **Model** | One value whose type is the tree of named states, in roots that each have one authority, changed only by commits | Designed here; its parts are built |
+| **Machine** | A part of the model: its named states, what each holds, a start value and transitions. The unit you write and reuse | Built in MetaKit; named states do not survive placement and cannot hold a child |
+| **Expression** | A typed formula over the model. A stored field is one and a derivation is one; a derivation is a member of a machine or a `const` | Built; derived members are designed |
 | **Placement** | A machine at a place in the store: typed handles to its fields, its transitions ready to send, the reads its parent supplies and the records its parent takes | Half built |
 | **Intent** | A transition with its input filled by expressions. What a control sends | Designed; probed below |
 | **Read** | A query with its parameters filled by expressions | Built on Foldkit, differently shaped |
 | **View** | A tree of markup whose changing parts are expressions, intents and reads | Designed here |
 | **Binding** | One changing place in a mounted view: an expression and a target | Built, small |
 | **Commit** | One atomic change everyone sees: a version, what changed, what was emitted | Built, partial |
-| **Demand** | What the outside world must be doing for the current state: the reads and subscriptions that are active | Designed here |
+| **Demand** | What must be running for the current model: the reads, the subscriptions and the work its states say is in flight. A derivation | Designed here |
 | **Layer** | Effect's Layer, unchanged. It supplies whatever runs effects | Built in Effect |
 
 Four of these carry the design and need more than a row.
@@ -220,7 +316,7 @@ A reusable piece of interface with state is therefore a machine and a plain Type
 
 **A Surface is the parameter of a view function.** `#612` and the 2026-11-28 post define a Surface as what a piece of interface may read and which Messages it may send, with no markup. A placement is the widest Surface one machine offers. A narrower one, or one across several machines, is a record of expressions and intents that you pass instead. TypeScript's parameter type is its declaration, and the runtime can list what a view actually used. You give it a name (`Surface.of({ reads, intents })`) only when something other than your own view consumes it: an agent, an authorization check, a second renderer. This follows the post and Foldkit Plus's built `foldkit-surface`, not `packages/successor/src/surface.ts`, where a Surface is a list of slots.
 
-**Demand is a derived value, and it is the resume slice asked of another root.** Which rows must be loaded and which subscriptions must be running is the part of the server's root that two things read: the projections something is observing, and the guards and writes of the transitions that can be sent from the current state. The second revision derived demand from the view alone. That left three cases wrong: an agent or a test has no view and still needs the rows; two renderers of one application would ask for different data; and a guard that reads a server row (`stock`) needs it whether or not anything shows it. Observation is the general fact, and a mounted binding is one observer among several. The same formula over the browser's root is the state a resumed page must carry, so the two analyses are one (W12 item 14). The runtime keeps one Effect fiber per member of the set and stops it when the member leaves. No view evaluation starts a request, and a route needs no loader.
+**Demand is a derived value, and it is the resume slice asked of another root.** Which rows must be loaded and which subscriptions must be running is the part of the server's root that two things read: the projections something is observing, and the guards and writes of the transitions that can be sent from the current state. The second revision derived demand from the view alone. That left three cases wrong: an agent or a test has no view and still needs the rows; two renderers of one application would ask for different data; and a guard that reads a server row (`stock`) needs it whether or not anything shows it. Observation is the general fact, and a mounted binding is one observer among several. The same formula over the browser's root is the state a resumed page must carry, so the two analyses are one (W12 item 14). The set has a third kind of member besides reads and subscriptions: the work a named state says is in flight ("The foundation: one model", statement 3). The runtime keeps one Effect fiber per member of the set and stops it when the member leaves. No view evaluation starts a request, and a route needs no loader.
 
 What this cut breaks: `packages/successor`'s `Block` and `Surface` modules are replaced (about 290 private lines; the event-sourced machine and journals stay). `Machine.lift`, `each` and `make` gain members. `Machine.intent` is replaced by the intent value. Nothing published depends on any of it.
 
@@ -432,6 +528,10 @@ Each line is a constructor's shape. None changes what a transition means, so the
 12. **A machine placed inside one named state.** No path leads into a variant's fields. Item 6.
 13. **A region has one writer.** A parent's write into a placed child's region is refused where it is built. In no item.
 14. **A machine's `reads` and `emits`, and a placement that supplies the first and takes the second.** Row 85 leaves it to this stage; the constructor is MetaKit's. In no item.
+15. **Named states declared by the machine, each holding fields and children.** `Machine.phases` names the states of one field of a struct that already exists. Needed: `states` as the machine's own shape, so the Schema is derived from the states and a child can be a member of one.
+16. **Derived members.** A derivation declared on a machine and read through its handle as a stored field is, with a write to one a type error and a cycle refused. In no item.
+17. **What a state runs, and what answers it.** A description of work attached to a named state, with the transitions that may answer it named by value and checked to leave that state. Replaces item 39(e).
+18. **A derivation's status.** One type for a value that may be behind, waiting or failed, used by a server read and by a derivation run later alike. In no item.
 
 ## What a view is made of
 
@@ -498,7 +598,8 @@ The press on `+` for row B, in order. Each step says what exists.
 8. **Stopping.** A derived value whose result did not change stops there. Nothing that reads only it is visited.
 9. **The bindings.** Each changed value maps to its mounted targets. **Built** in miniature: `packages/successor/src/surface.ts` holds five slot kinds and reports which were evaluated and which patched.
 10. **The patch.** Structure first (rows inserted, removed, moved), then leaves, each once. All values in one paint come from one version.
-11. **After the commit.** Emitted records go to their handlers, which Layers supply, and the demand is reconciled. A handler's result comes back as a new Message. The step never ran an effect and never started a fiber.
+11. **After the commit.** The demand is reconciled: a fiber starts for each member that joined the running set and is interrupted for each that left. A handler's result comes back as a new Message, one of the transitions that leave the state that asked for it. Emitted records with no answer go to their handlers, which Layers supply. The step never ran an effect and never started a fiber.
+12. **Later, where marked.** A derivation marked as allowed to run later is given its turn when the frame has time, against the version it was scheduled for or, if commits arrived meanwhile, moved forward by their deltas. Until then its status is *behind*, which was patched in step 10 like any other value.
 
 **The claim, as a count** (`#612` §10): among 1,000 rows, this press costs one step, one row read, three or four expression evaluations, and three or four DOM writes. Zero for the other 999 rows. Zero view calls. Zero writes to the disabled property unless the row reached its stock. **Hoped**; `packages/successor`'s Todo fixture asserts the binding half of it for five slot kinds, and item 42's `keyed-reads.test.ts` asserts the row-read half for a hand-written keyed write.
 
@@ -615,7 +716,7 @@ The goal: "preserves lots of information, so it can save work and potentially be
 - `Transition.opaque`: an ordinary handler. Its footprint is everything unless the author narrows it, and the narrowing is trusted. 8 of `domains-plus`'s 39 Messages.
 - `h.opaque`: a drawn region. Its reads are trusted.
 - **`Machine.each` itself**, for a write below a row's top level (the fifth finding above). The framework's own composition should never be a place where information is lost. This one is a defect to fix, not a boundary to accept.
-- **What answers an emitted record.** A handler is an Effect, which is right: effects belong at the edge. But nothing declares which Messages its result may come back as, so the set of Messages a page can still send widens to all of them (item 39(e)).
+- **What answers an emitted record.** A handler is an Effect, which is right: effects belong at the edge. But nothing declares which Messages its result may come back as, so the set of Messages a page can still send widens to all of them (item 39(e)). Row F closes it: work with a result is a state, and its answers are the transitions that leave the state.
 - A formatting or host function with no operation behind it, which forces an opaque region.
 - Plain TypeScript in a view function is not lost: it runs once, when the view is built, and its result is static.
 
@@ -675,11 +776,13 @@ An agent, a command line and a test are targets too. They consume a Surface dire
 
 ## Sync, offline, branches and undo
 
-One mechanism covers all four: **the visible state is a base plus an ordered list of pending intents, folded by the reference step with emitted records held back.**
+One mechanism covers all four, and it is statement 4 of the foundation: **the visible model is a derivation of a base and an ordered list of pending intents, folded by the reference step with nothing started.** No version is copied to make it, and a kept derived value on it is the base's value moved by the pending intents' deltas.
 
 - **Optimistic update:** one pending intent. Acknowledged, it leaves the list once the base includes its result.
 - **Offline:** the list is stored. On reconnect each intent is sent again under its original id.
 - **Branch:** a base checkpoint and a list of its own. State values are immutable and share structure, so a branch costs nothing until it writes. Promoting a branch submits its intents to the current authority. It never overwrites.
+- **A transition that is not urgent:** the same construction for time. An intent marked as able to wait is applied on a branch, its derivations are worked out in pieces while the committed model keeps answering input, and the branch is promoted when they are ready or dropped if the user moved on.
+- **History:** the journal of transitions and inputs, with checkpoints held on purpose. Looking at an old version replays from the nearest checkpoint.
 - **Undo:** dropping a pending intent is always safe. Undoing a committed change is a new transition. Where one operation is claimed to undo another (item 36's retraction claim), the undo can be derived; otherwise you write it. An effect that left the process is never undone by restoring state.
 
 **Built** on Foldkit: the outbox, replicated documents, typed refusals, and layers that rebase. Remote's reducer was checked against eight temporal laws in 42 cases, of which four are recorded as differences and one as a missing test (`docs/design/482-temporal-laws-MATRIX.md`). **Built** in `packages/successor`: journals, replay, atomic commits across streams. **Not built**: forking, branches, general undo, and a conflict policy per operation.
@@ -737,10 +840,13 @@ Against W12's items and the decision rows, as of 2026-12-05.
 7. **The tree's four needs** (needs 11 to 14 above): named states kept through a placement, a placement inside a named state, one writer per region, and declared reads and emits.
 8. **Formatting operations** whose implementation a host supplies.
 9. **An installation**: a commit an authority makes with a delta and no guard, beside a transition.
+10. **The model's four needs** (needs 15 to 18 above): states declared by the machine and holding children, derived members, what a state runs and what answers it, and one status type for a value that may be behind.
+11. **Which derived values to keep**, decided over all of a machine's transitions and what is observed, with an unobserved chain folded into the update of its last value (the post of 2026-12-01). Item 21 plans one transition against one value.
+12. **A history**: a journal of transitions by hash with their inputs, checkpoints, a retention policy and redaction. `foldkit-durable` and `packages/successor` have journals; MetaKit has none.
 
 ## Proposed answers to the open rows
 
-The first version proposed answers to rows 14, 17, 35, 36 and 39 and the open part of row 28. The second revision kept three, changed two and proposed three new rows. The third amended rows 35, 36, A and C and proposes rows D and E. Each is a proposal until the successor plan adopts it.
+The first version proposed answers to rows 14, 17, 35, 36 and 39 and the open part of row 28. The second revision kept three, changed two and proposed three new rows. The third amended rows 35, 36, A and C and proposes rows D, E and F. Each is a proposal until the successor plan adopts it.
 
 **Row 14. Keep an Effect UI adapter? No. Unchanged.** Close `#644`. An adapter can run a MetaKit transition inside an Effect UI `update`. It cannot give bindings, the slice or resume, because Effect UI's renderer draws a component and compares. Read again at `9a74c82` (2026-11-30): it still redraws the instance that received the message, its routes are still a flat union, a query still starts when its component mounts, and "clicks and submits aren't kept" before hydration. What to adopt outright is its test style, a `Scene` and a `Story` over the reference step, which answers question 5 of `docs/direction.md`. *Would change it:* a user who asks for an adapter, or Effect UI publishing a hook that patches below the component.
 
@@ -767,7 +873,9 @@ The first version proposed answers to rows 14, 17, 35, 36 and 39 and the open pa
 
 **New row C. What says which data a screen needs: demand, derived.** Proposed, as amended by the third revision: the part of the server's root read by observed projections and by the transitions that can be sent, evaluated as an expression of the state, with `#679`'s safety rules and without its authored graph or a loader. The second revision derived it from the view alone. *Would change it:* stated under "Routing, declared data and the server".
 
-**New row D. What the foundation is: one store.** Proposed: yes, as the maintainer put it, with the three amendments of "The foundation: one store": roots that each have one authority, installations beside transitions, and host state outside. *Rejected:* a store per machine (Effect UI's shape, and the reason a parent and a child need a protocol to agree on a fact); one store with no roots (a server answer and a user's edit would have the same standing); host state as fields (a commit per pointer move). *Would change it:* a measured cost of one commit sequence on a page with two busy independent regions.
+**New row D. What the foundation is: one model.** Proposed: yes, as the maintainer put it, in the four statements of "The foundation: one model": its type is the tree of named states; a derivation is part of it; work in flight is a state and what runs is a derivation; nothing is cloned. With three additions: roots that each have one authority, installations beside transitions, and host state outside. *Rejected:* a model per machine (Effect UI's shape, and the reason a parent and a child need a protocol to agree on a fact); one model with no roots (a server answer and a user's edit would have the same standing); host state as fields (a commit per pointer move); a derived value that can be written (it would need a rule for which stored fields to change, and there is rarely one answer). *Would change it:* a measured cost of one commit sequence on a page with two busy independent regions, or a type-check of a ten-deep tree that an editor cannot keep up with.
+
+**New row F. How work that takes time is written: a state, and a derived running set.** Proposed: work with a result is a named state; what is running is derived from the model; the answer is one of the transitions that leave the state, named by value; emitted records are kept for what has no answer. *Rejected:* a command emitted by a transition and answered by any Message (nothing says what may answer, so the set of Messages a page can still send is all of them, and a reloaded page has lost the command); a fiber or a promise held in the model (it cannot be stored, sent or resumed). *Would change it:* real work that has no natural state to be in. None is known; a fire-and-forget notification is an emitted record.
 
 **New row E. Who may write a region: its machine.** Proposed: a transition may write a field of a placed machine's region only if it is that machine's transition, lifted. A parent changes a child by running the child's transitions together with its own. *Rejected:* leaving it to convention (probed: a parent moves a child along an edge its diagram does not have, and everything compiles); a runtime check (a mistake found where it is made is the aim). *Would change it:* a real application in which parents need bulk writes over children that no child transition can express. Then the child gains a transition, which is the point.
 
@@ -777,7 +885,7 @@ One page, the cart, built in three cuts. Each cut ends with its gates measured. 
 
 **Cut A: the core, headless, with a route and a read in it.** A cart machine made of a row machine placed by `each` and a checkout with named states placed by `lift`. The totals and the costly derived set. Two routes as a field, one read with a parameter from state, and the demand evaluated for each route. A posted Message answered by the same step. One Message stays an ordinary TypeScript handler (`Transition.opaque`). The headless host. No DOM and no HTTP.
 
-The checkout is placed inside the cart's `Open` state, so it exists only while the cart is open; a parent's write into it is refused; and the cart's diagram shows the checkout's states.
+The checkout is placed inside the cart's `Open` state, so it exists only while the cart is open; a parent's write into it is refused; and the cart's diagram shows the checkout's states. The checkout's `Paying` state runs a charge through a recording handler. The total is a derived member, and the grouped collection is marked to run later.
 
 **Cut B: the DOM host and the measurements.** The HTML vocabulary, the three tables, keyed ranges, the four baselines. The row's view in the four-tag semantic vocabulary, lowered to HTML and to a terminal text plan. A step and a row template's bindings lowered to plain functions, measured against the interpreter.
 
@@ -810,6 +918,10 @@ Not in the slice: streaming, a second interactive host, sync, branches, a second
 | G21 Two vocabularies | The row's view, written once in the semantic vocabulary, gives the same Messages and the same store on HTML and on the text plan, and G1's counts hold on both | Blocks |
 | G22 State without script | Each root declares where it lives between requests; a three-step sequence with script disabled ends in the store the scripted page ends in | Blocks |
 | G23 Nothing opaque from composing | No opaque node in any transition of the slice except the one Message chosen to be opaque | Blocks |
+| G24 Derived is stored | A child's declared read supplied once by a stored field and once by a derived member gives the same Messages, the same model and the same counts; a write to a derived member does not compile | Blocks |
+| G25 Work is a state | Leaving `Paying` interrupts the charge; an answer for an abandoned order is refused with the guard as its reason; a page reloaded in `Paying` runs the charge again under the same id, and the recording handler sees one order | Blocks |
+| G26 Later, not torn | With the grouped collection marked to run later, a burst of ten commits keeps input answered within a frame, and no paint shows the collection as current when it is behind | Blocks |
+| G27 Nothing copied | A branch of ten pending intents over 100,000 rows allocates in proportion to the rows it wrote; its kept total equals the reference | Recorded |
 
 G4 is met today by a hand-written keyed write (**measured**, `keyed-step-time.test.ts`) and, with the uncommitted fix, through `each`: 79 µs at 100,000 rows against 64 µs at 1,000 (**measured** for this page; the second revision measured a ratio of about 180 before the fix). The thresholds in G4 and G7's slowdown are proposals. The plan should set them after a first run and say so.
 
@@ -860,10 +972,11 @@ Any one of the first three is a reason to stop and decide, not to tune.
 |---|---|---|
 | Host | `#612` 2026-11-26: Effect UI first. `docs/direction.md`: own runtime | `docs/direction.md` |
 | Unit | `#612` body: Block-based runtime. Its 11-28 14:59 comment: Block derived, placement named. Its 15:05 comment: "consider making Machine the execution host and Block a package of state and transition definitions, not a second independent semantic object" | The comments; no Block at all in the core |
-| Foundation | `#612` 14:59: "one logical authoritative Model". The maintainer, 2026-12-05: one central store with static projections. Effect UI: a Model per component | One store |
+| Foundation | `#612` 14:59: "one logical authoritative Model". The maintainer, 2026-12-05: one central store, like Elm's model, typed as the typestate of its subtrees, a derivation being part of it. Effect UI: a Model per component | One model |
+| Work that takes time | `#612` 15:05 §8 and both posts: a transition emits a command; its result is another Message. The maintainer, 2026-12-05: "async and stuff and time slicing by doing a derivation of the model" | A state, and a derived running set; `#612` §8's `Idle → Loading(id) → Ready` is already this shape |
 | Demand | Second revision: from the view. `#679`: "Machine declares domain demand, Surface observes" | Observation and reachable transitions |
 | Surface | Slots (`successor/surface.ts`); reads and intents (post, `foldkit-surface`) | Reads and intents |
-| Naming a derived value | `#635`: `Derived.make("lineTotal", …)`. Item 7: a `const` | A `const` |
+| Naming a derived value | `#635` and the post of 2026-12-01: `Derived.make("lineTotal", …)`. Item 7: a `const` | A member of its machine where it belongs to one, a `const` otherwise; never a string |
 | Transition syntax | Fluent `.when().set()` (`#612`, post). Built: a record and a write list | The built form |
 | Typestate syntax | Post: `Machine.define({ states })`. Built: `Machine.phases` | The built form |
 | Loaders | `#679`: a resource graph. `docs/direction.md`: none | None |
@@ -889,6 +1002,6 @@ On shared context: inside one application a tooltip's active id is a field, and 
 
 **Not read:** Solid's, Marko's or Qwik's source; items 8 to 12, 17 to 19, 22, 25 to 35, 37, 38 and 40 beyond their index lines; `architecture.md`; the ledger of defects; the site's guides, which a research agent reported do not mention the successor.
 
-**The third revision** (2026-12-05, a different session). *Read whole:* this page and its review note; `docs/direction.md`; the plan's map; `W7.md`; W12 items 5, 6, 14 and 39; row 85; `#612`'s body and its comments of 2026-11-28 14:59, 15:05 and the "less work than Solid" section of 19:29; `#643` and `#644` with their comments; `machineMake.ts`, `machineTypes.ts`, `machineRun.ts`, `machineEach.ts` and the head of `machinePhases.ts`, `footprint.ts`, `interpreterLoad.ts`, `loadables.ts` and `can.ts`; `examples/metakit/src/dialog`; the head of `packages/composition/src/block.ts` and `stateful.ts`, `packages/successor/src/block.ts`; `docs/state-model.md` to its presentation-state section. *Read by their headers only:* `packages/surface`, `packages/remote/src/maintained/`. *Not read:* `packages/sync`, `packages/ssr`, `packages/cms` beyond one file's head, Solid's source, Effect UI's source. *Ran* (`packages/metakit/.rsketch2/`, type-checked with a deliberate error as control, bundled with esbuild, run with `node`): the store example; the counter and cart as printed above; `Add` placed by `each` at 1,000 and 100,000 rows, the median of 21 calls after 20, once; a machine with named states placed by `lift`, its phase table before and after, a parent writing its state field, and a path into a variant. The expectations in "Against Solid" are predictions and nothing behind them was run.
+**The third revision** (2026-12-05, a different session). *Read whole:* this page and its review note; `docs/direction.md`; the plan's map; `W7.md`; W12 items 5, 6, 14 and 39; row 85; `#612`'s body and its comments of 2026-11-28 14:59, 15:05 and the "less work than Solid" section of 19:29; `#643` and `#644` with their comments; `machineMake.ts`, `machineTypes.ts`, `machineRun.ts`, `machineEach.ts` and the head of `machinePhases.ts`, `footprint.ts`, `interpreterLoad.ts`, `loadables.ts` and `can.ts`; `examples/metakit/src/dialog`; the head of `packages/composition/src/block.ts` and `stateful.ts`, `packages/successor/src/block.ts`; `docs/state-model.md` to its presentation-state section. *Read by their headers only:* `packages/surface`, `packages/remote/src/maintained/`. *Not read:* `packages/sync`, `packages/ssr`, `packages/cms` beyond one file's head, Solid's source, Effect UI's source. *Ran* (`packages/metakit/.rsketch2/`, type-checked with a deliberate error as control, bundled with esbuild, run with `node`): the store example; the counter and cart as printed above; `Add` placed by `each` at 1,000 and 100,000 rows, the median of 21 calls after 20, once; a machine with named states placed by `lift`, its phase table before and after, a parent writing its state field, and a path into a variant. The expectations in "Against Solid" are predictions and nothing behind them was run. For the rework to one model it also read whole the four posts in `docs/blog/` (2026-11-25, 11-26, 11-28 and 12-01); nothing new was run, and every block that shows states holding children, derived members, `runs` or `Derive.later` is proposed.
 
 **Not done:** no proposed block was compiled, so "infers with no annotation" is a design intent for the view layer. The Brotli size of a loaded chunk was not measured. The cold-reader check that `writing-docs.md` asks for was not run.
