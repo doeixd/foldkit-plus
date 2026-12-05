@@ -267,7 +267,7 @@ A prepared plan (`Interpreter.prepare`) is not kept. It is a tree of closures bo
 
 ### The golden hashes
 
-`packages/metakit/test/fixtures/golden.ts` holds 36 definitions (Schemas, expressions, derived operations, functions, transitions, machines) and `golden-hashes.ts` their hashes; `c7-golden.test.ts` recomputes them. A change to the canonical form that bumps no domain version fails it. To change the form on purpose, bump the version of each domain whose payload changed (`metakit/transition@4` to `@5`), which moves every hash of that kind at once, regenerate the file, and say in the commit which domains moved.
+`packages/metakit/test/fixtures/golden.ts` holds 35 definitions (Schemas, expressions, derived operations, functions, transitions, machines) and `golden-hashes.ts` their hashes; `c7-golden.test.ts` recomputes them. A change to the canonical form that bumps no domain version fails it. To change the form on purpose, bump the version of each domain whose payload changed (`metakit/transition@4` to `@5`), which moves every hash of that kind at once, regenerate the file, and say in the commit which domains moved.
 
 ## 6. A step
 

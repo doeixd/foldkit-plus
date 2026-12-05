@@ -1644,10 +1644,8 @@ describe('§5 kept evidence', () => {
 })
 
 describe('§5 the golden hashes', () => {
-  // FINDING: semantics.md says 36 definitions; golden.ts holds 35 (six schemas, nine expressions,
-  // four operations, five functions, seven transitions, four machines). The count in the document is stale.
-  it.fails('golden.ts holds 36 definitions (Schemas, expressions, derived operations, functions, transitions, machines)', () => {
-    expect(goldens).toHaveLength(36)
+  it('golden.ts holds 35 definitions (Schemas, expressions, derived operations, functions, transitions, machines)', () => {
+    expect(goldens).toHaveLength(35)
     const kinds = new Set(goldens.map(([name]) => name.split(' ')[0]))
     expect([...kinds].sort()).toEqual([
       'expr',
