@@ -1,5 +1,7 @@
 # Review of the MetaKit UI sketch
 
+> **Superseded (2026-12-05).** The sketch it reviews is replaced by [`metakit-ui-DESIGN.md`](./metakit-ui-DESIGN.md) and rows 144 to 152 of the [decision register](./metakit/decisions/README.md), which the maintainer decided that day. This review is kept for the record. Questions in it that rows 144 to 152 answer are answered there.
+
 **Status:** written 2026-12-05 by a delegated session, for the maintainer, who asked for a review of [`successor-SKETCH.md`](./successor-SKETCH.md) by six measures: powerful, flexible, retains information, achieves the aim, maintains type safety, elegant. The sketch was revised in the same change. This note says what changed and why, what in the first version was weak, what the revision still does not fix, and what only the maintainer can answer.
 
 **What the review rests on.** The sketch's own last section lists what was read and run. In short: the plan, W7, W12's items and the rows the sketch touches were read whole; the issues, Effect UI's source and the existing packages were read by three research agents; and five probes were compiled and run against MetaKit at `1060237e0`. The probes are in the untracked folder `packages/metakit/.rsketch/`, kept so a number here can be rerun.
