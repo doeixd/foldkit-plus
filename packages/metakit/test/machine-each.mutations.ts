@@ -67,12 +67,12 @@ export default [
       'Only the time changes: every field reads the same step of the same row, and no row machine here writes below two top fields.',
   },
   {
-    name: "a key named like a field of the child's input is added beside it, overwriting it",
+    name: "a key named like a placed child's key is added beside the child's input, overwriting it",
     edits: [
       {
-        file: '../src/machineEach.ts',
-        find: 'const nested = Option.exists(inputSchema, schema => Option.isSome(keyPropertyOf(schema.ast, key)))',
-        replace: 'const nested = false',
+        file: '../src/machineEachInput.ts',
+        find: 'Option.exists(place.key, inner => inner === key)',
+        replace: 'false',
       },
     ],
     tests: nestedKeys,

@@ -177,6 +177,7 @@ export const roles = {
   'loweredStep.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',
+  'machineEachInput.ts': 'value',
   'machineEachSubstitute.ts': 'value',
   'machineMake.ts': 'value',
   'machineMakeStateTypes.ts': 'value',

@@ -235,6 +235,7 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
               machine: machine as Machine<unknown, Readonly<Record<string, unknown>>>,
               tag,
               each: false,
+              key: Option.none(),
             },
           ),
           tag,

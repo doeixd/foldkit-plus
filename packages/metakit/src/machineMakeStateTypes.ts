@@ -5,7 +5,7 @@
  * `machineMakeStates.ts` builds them.
  */
 import type { Option, Schema } from 'effect'
-import type { KeyedInput } from './machineEach.js'
+import type { KeyedInput } from './machineEachInput.js'
 import type { Phase, PhaseTransition } from './machinePhaseTypes.js'
 import type {
   AnyTransition,
@@ -367,7 +367,7 @@ type PlacedBy<M> =
         readonly [Tag in keyof T & string]: SpecOf<
           T[Tag],
           'placed',
-          KeyedInput<InputOf<T[Tag]>, K, Row[K & keyof Row]>
+          KeyedInput<T[Tag], InputOf<T[Tag]>, K, Row[K & keyof Row]>
         >
       }
     : // A child that declares its states hands its specs on, read once where it was made.

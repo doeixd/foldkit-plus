@@ -339,6 +339,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
                 machine: member,
                 tag,
                 each: false,
+                key: Option.none(),
               },
             ),
           ]),

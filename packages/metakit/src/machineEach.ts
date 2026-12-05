@@ -27,6 +27,13 @@ import { anyFold, findFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import { substitute } from './machineEachSubstitute.js'
+import {
+  childInputOf,
+  keyPropertyOf,
+  placedInputSchema,
+  placedRead,
+  type KeyedInput,
+} from './machineEachInput.js'
 import { assemble } from './transitionAssemble.js'
 import { of as footprint, readPaths } from './footprint.js'
 import type * as Transition from './transitionShape.js'
@@ -42,23 +49,18 @@ export interface EachLifted<
   readonly transitions: {
     readonly [K in keyof Transitions & string]: Transition.Transition<
       Outer,
-      KeyedInput<InputOf<Transitions[K]>, KeyField, KeyValue>,
+      KeyedInput<Transitions[K], InputOf<Transitions[K]>, KeyField, KeyValue>,
       TransitionEmit<Transitions[K]>,
       SuppliedOf<Transitions[K]>,
       InputServicesOf<Transitions[K]>
-    > & { readonly name: K; readonly place: Placement }
+    > & {
+      readonly name: K
+      readonly place: Placement
+      /** The key this arm's input carries, which a placement around it reads. */
+      readonly _placedKey?: () => KeyField
+    }
   }
 }
-
-/**
- * A placed transition's input: the child's input with the row's key beside
- * its fields, or, where the child's input already has a field of the key's
- * name (a nested placement keyed alike, or the child's own field), the key
- * beside the child's whole input under `input`, so each key reads its own row.
- */
-export type KeyedInput<Input, KeyField extends string, KeyValue> = [KeyField] extends [keyof Input]
-  ? { readonly [P in KeyField]: KeyValue } & { readonly input: Input }
-  : Input & { readonly [P in KeyField]: KeyValue }
 
 /** The key a list Schema declares with `Arr.keyed`, or `never` for a list that declares none. */
 type KeyOfList<L extends Schema.Top> = L['Type'] extends Keyed<unknown, infer K> ? K : never
@@ -169,16 +171,6 @@ const stateToEach = (
   return visit
 }
 
-const keyPropertyOf = (
-  ast: SchemaAST.AST,
-  key: string,
-): Option.Option<SchemaAST.PropertySignature> => {
-  const unwrapped = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (!SchemaAST.isObjects(unwrapped)) return Option.none()
-  const found = unwrapped.propertySignatures.find(property => property.name === key)
-  return found === undefined ? Option.none() : Option.some(found)
-}
-
 /**
  * Whether `ast` is a plain scalar with no transformation. A check's `run` is
  * synchronous and takes no context, so only an `encoding` (a transformation's
@@ -198,83 +190,6 @@ const isServiceFreeScalar = (ast: SchemaAST.AST): boolean => {
     SchemaAST.isTemplateLiteral(unwrapped)
   )
 }
-
-/**
- * The child's input with the key field added: every field and every check of
- * the child's input struct kept, and the key checked by the element's Schema.
- * A child input that is not a plain struct (a transformation, a class) has
- * no fields to add the key beside, and is refused where `each` is called.
- * Where the child's input has a field of the key's name, the key goes beside
- * the child's whole input, under `input` (`nested`), so neither overwrites
- * the other (`KeyedInput`).
- */
-const extendInputSchema = (
-  inputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
-  key: string,
-  keyAst: SchemaAST.AST,
-  tag: string,
-): {
-  readonly schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
-  readonly nested: boolean
-} => {
-  const keyField = Schema.make(keyAst)
-  const nested = Option.exists(inputSchema, schema => Option.isSome(keyPropertyOf(schema.ast, key)))
-  if (nested) {
-    return {
-      schema: Option.some(
-        Schema.Struct({ [key]: keyField, input: Option.getOrThrow(inputSchema) }) as Schema.Codec<
-          unknown,
-          unknown,
-          unknown,
-          unknown
-        >,
-      ),
-      nested,
-    }
-  }
-  const schema = Option.some(
-    Option.match(inputSchema, {
-      onNone: () => Schema.Struct({ [key]: keyField }),
-      onSome: schema => {
-        if (
-          !SchemaAST.isObjects(schema.ast) ||
-          schema.ast.encoding !== undefined ||
-          !('mapFields' in schema)
-        ) {
-          throw new Error(
-            `[metakit] Machine.each: the input of transition "${tag}" is not a plain struct, so the key "${key}" cannot be added beside its fields; give it a Schema.Struct input, with any checks on the struct.`,
-          )
-        }
-        // cast: an Objects AST with no encoding and a `mapFields` is a Struct's
-        const struct = schema as unknown as Schema.Struct<Schema.Struct.Fields>
-        // The child's checks read its own fields, which the key leaves as they were.
-        return struct.mapFields(fields => ({ ...fields, [key]: keyField }), {
-          unsafePreserveChecks: true,
-        })
-      },
-    }) as Schema.Codec<unknown, unknown, unknown, unknown>,
-  )
-  return { schema, nested }
-}
-
-/**
- * A place the child reads, as the placed transition reads it: the child's
- * state as every row of the list, and its input under `input` where the
- * placed input holds it there.
- */
-const placedRead =
-  (listSegments: ReadonlyArray<string>, nested: boolean) =>
-  (segs: ReadonlyArray<string>): ReadonlyArray<string> =>
-    segs[0] === 'state'
-      ? ['state', ...listSegments, Path.EVERY, ...segs.slice(1)]
-      : nested && segs[0] === 'input'
-        ? ['input', ...segs]
-        : segs
-
-/** The child's input, where the placed input holds it under `input`. */
-const childInputOf = (input: unknown): unknown =>
-  // cast: the placed input Schema, which the step decoded the input by, holds the child's under `input`
-  (input as { readonly input: unknown }).input
 
 const rewriteFootprintReads = (
   reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>,
@@ -296,12 +211,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   transition: Transition.Transition<Child, unknown, unknown, unknown>,
   tag: string,
 ): Transition.Transition<Outer, unknown, unknown, unknown> => {
-  const { schema: inputSchema, nested } = extendInputSchema(
-    transition.inputSchema,
-    key,
-    keyAst,
-    tag,
-  )
+  const { schema: inputSchema, nested } = placedInputSchema(transition, key, keyAst, tag)
   const listNode = Node.Path({ segments: ['state', ...list.segments], ast: list.ast })
   const binder = Node.binder()
   const keyFieldNode = Node.Path({ segments: [key], ast: Option.none(), bound: binder })
@@ -536,6 +446,7 @@ export const eachAt = <
               machine: child as Machine<unknown, Readonly<Record<string, unknown>>>,
               tag,
               each: true,
+              key: Option.some(key),
             },
           ),
           tag,

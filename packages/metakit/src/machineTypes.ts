@@ -92,8 +92,9 @@ export const armsOf = <Transitions extends Readonly<Record<string, object>>>(
  * Where a lifted arm's machine is placed in the machine that holds it, so a
  * reader of phases answers for the parent with the child's states nested:
  * the place, the parent state that holds it (none where every state does),
- * the child, the child's own tag for the arm, and whether the child is
- * placed over each row of a keyed list there.
+ * the child, the child's own tag for the arm, whether the child is placed
+ * over each row of a keyed list there, and that list's key, which the arm's
+ * input carries.
  */
 export interface Placement {
   readonly at: ReadonlyArray<string>
@@ -101,6 +102,7 @@ export interface Placement {
   readonly machine: Machine<unknown, Readonly<Record<string, unknown>>>
   readonly tag: string
   readonly each: boolean
+  readonly key: Option.Option<string>
 }
 
 /** A frozen copy of the lifted `transition` that records where its child is placed. */

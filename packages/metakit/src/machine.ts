@@ -33,7 +33,8 @@ export {
 } from './machineMessages.js'
 export { records, type Records } from './machineRecords.js'
 export { startsOf } from './machineStart.js'
-export { each, type EachLifted, type KeyedInput } from './machineEach.js'
+export { each, type EachLifted } from './machineEach.js'
+export type { KeyedInput } from './machineEachInput.js'
 export { states } from './machineMakeStates.js'
 export type {
   ArmKind,
