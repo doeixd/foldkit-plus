@@ -6,7 +6,7 @@ const tests = [
   'packages/remote/test/persistenceWiring.test.ts',
   'packages/remote/test/persistenceFirstFrame.test.ts',
 ]
-const file = '../src/persistence.ts'
+const file = '../src/persistenceCore.ts'
 const model = '../src/model.ts'
 
 export default [

@@ -267,7 +267,7 @@ export default [
     name: 'a trace runs no outbox, so a durable write is never sent',
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: '...Object.entries(config.outbox?.subscriptions ?? {})',
         replace: '...Object.entries({})',
       },

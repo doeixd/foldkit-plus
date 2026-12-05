@@ -94,7 +94,7 @@ const nothingCompared = (mutation: string): never => {
  * Fails when nothing was compared: two sides that both said nothing agree,
  * and that agreement is no evidence.
  */
-const check = <AppModel>(
+export const check = <AppModel>(
   Data: ClientDomain<AppModel, any, any, any, any>,
   config: LawConfig<AppModel>,
 ): Effect.Effect<LawReport, unknown, RemoteClient> =>
@@ -308,4 +308,5 @@ const check = <AppModel>(
     return { agreed: [...new Set(agreed)].filter(part => !wrong.has(part)), disagreed, unknown }
   })
 
-export const Law = { check }
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Law from './lawMembers.js'

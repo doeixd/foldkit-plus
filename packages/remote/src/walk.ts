@@ -103,7 +103,7 @@ export interface WalkCases<Model, Message, Table> {
  * without an entry, or an entry for no variant, does not compile, so a new
  * Message cannot be left out of the walk.
  */
-const cases =
+export const cases =
   <Model, Message extends { readonly _tag: string }>() =>
   <const Table extends Tables<Model, Message>>(
     table: Table & { readonly [Tag in Exclude<keyof Table, Message['_tag']>]: never },
@@ -149,7 +149,9 @@ const walkFrom = async <Model, Message>(
   return { path, broken: [] }
 }
 
-const run = async <Model, Message>(options: WalkOptions<Model, Message>): Promise<WalkResult> => {
+export const run = async <Model, Message>(
+  options: WalkOptions<Model, Message>,
+): Promise<WalkResult> => {
   if (options.from.length === 0) throw new Error('Walk.run: `from` has no starts to walk from')
   if (options.cases.length === 0) throw new Error('Walk.run: `cases` has nothing to walk with')
   if (options.laws.length === 0) throw new Error('Walk.run: `laws` names nothing it judges')
@@ -279,7 +281,7 @@ const build = (
  * start list that silently skipped it would test a smaller space than it
  * claims. Give such a Schema's states by hand.
  */
-const states = <A, I>(
+export const states = <A, I>(
   schema: Schema.Codec<A, I>,
   options: { readonly count: number; readonly seed: number },
 ): ReadonlyArray<Start<A>> => {
@@ -300,4 +302,5 @@ const states = <A, I>(
   })
 }
 
-export const Walk = { cases, run, states }
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Walk from './walkMembers.js'

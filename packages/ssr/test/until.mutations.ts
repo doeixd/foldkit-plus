@@ -71,8 +71,8 @@ export default [
     edits: [
       {
         file: '../../remote/src/remoteData.ts',
-        find: '      Loading: () => false,\n      Ready: () => true,',
-        replace: '      Loading: () => true,\n      Ready: () => true,',
+        find: '    Loading: () => false,\n    Ready: () => true,',
+        replace: '    Loading: () => true,\n    Ready: () => true,',
       },
     ],
     tests: ['packages/remote/test/remoteData.test.ts'],

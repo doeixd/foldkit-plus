@@ -25,6 +25,7 @@ import {
   type PendingPatch,
 } from './ledger.js'
 import { overKept, unincluded, type Kept } from './kept.js'
+import * as ConnectionChangeMembers from './connectionChangeMembers.js'
 import { put } from './record.js'
 import { isPatch } from './shown.js'
 import {
@@ -102,30 +103,29 @@ const change = (
     ? { _tag: 'Remove', connection: connectionIdentity(connection), edge: edge(ref) }
     : { _tag: 'Insert', connection: connectionIdentity(connection), position, edge: edge(ref) }
 
-/**
- * Constructors for connection changes: what a request shows optimistically
- * (`MutateOptions.optimistic`) and what a mutation source reports it made
- * (`MutationOutcome.connections`).
- */
-export const ConnectionChange = {
-  /** Show `ref` at the front of the connection until the request settles. */
-  prepend: (
-    connection: ConnectionIdentity,
-    ref: { readonly entity: string; readonly id: string },
-  ): ConnectionChange => change(connection, ref, 'prepend'),
+/** `ConnectionChange.prepend`: show `ref` at the front of the connection until the request settles. */
+export const prependChange = (
+  connection: ConnectionIdentity,
+  ref: { readonly entity: string; readonly id: string },
+): ConnectionChange => change(connection, ref, 'prepend')
 
-  /** Show `ref` at the end of the connection until the request settles. */
-  append: (
-    connection: ConnectionIdentity,
-    ref: { readonly entity: string; readonly id: string },
-  ): ConnectionChange => change(connection, ref, 'append'),
+/** `ConnectionChange.append`: show `ref` at the end of the connection until the request settles. */
+export const appendChange = (
+  connection: ConnectionIdentity,
+  ref: { readonly entity: string; readonly id: string },
+): ConnectionChange => change(connection, ref, 'append')
 
-  /** Hide `ref` from the connection until the request settles. */
-  remove: (
-    connection: ConnectionIdentity,
-    ref: { readonly entity: string; readonly id: string },
-  ): ConnectionChange => change(connection, ref, 'remove'),
-}
+/** `ConnectionChange.remove`: hide `ref` from the connection until the request settles. */
+export const removeChange = (
+  connection: ConnectionIdentity,
+  ref: { readonly entity: string; readonly id: string },
+): ConnectionChange => change(connection, ref, 'remove')
+
+// Constructors for connection changes: what a request shows optimistically
+// (`MutateOptions.optimistic`) and what a mutation source reports it made
+// (`MutationOutcome.connections`). A namespace, not an object, so a page keeps
+// only the members it reads (rule 29); exported under the type's name.
+export { ConnectionChangeMembers as ConnectionChange }
 
 /**
  * Applies a request's operations: its patches and deletions become one layer

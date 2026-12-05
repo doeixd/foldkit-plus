@@ -135,7 +135,7 @@ export default [
     name: 'a trace answers at the real time',
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: '}).pipe(Effect.provideService(Clock.Clock, clock)),',
         replace: '}),',
       },
@@ -146,7 +146,7 @@ export default [
     name: "a trace's Commands read the real time",
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: 'Effect.provideService(Clock.Clock, clock),',
         replace: '',
       },

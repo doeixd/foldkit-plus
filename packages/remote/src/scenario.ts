@@ -113,7 +113,7 @@ const lands = (expect: WriteExpectation): boolean =>
     Unauthenticated: () => false,
   })
 
-const expectedDecision = ({ expect }: { readonly expect: WriteExpectation }): Decision =>
+export const expectedDecision = ({ expect }: { readonly expect: WriteExpectation }): Decision =>
   Match.valueTags(expect, {
     Accepted: (): Decision => ({ _tag: 'Accepted' }),
     Forbidden: (): Decision => ({ _tag: 'Forbidden' }),
@@ -122,7 +122,7 @@ const expectedDecision = ({ expect }: { readonly expect: WriteExpectation }): De
   })
 
 /** The id of the row the write is aimed at, read from its encoded input. */
-const target = ({ when: [mutation, input] }: WriteScenario<unknown>): string => {
+export const target = ({ when: [mutation, input] }: WriteScenario<unknown>): string => {
   const key = mutation.write.id.key
   const encoded = Schema.encodeUnknownSync(mutation.Input)(input) as Readonly<
     Record<string, unknown>
@@ -141,7 +141,7 @@ const seeded = (scenario: WriteScenario<unknown>): Row => {
 }
 
 /** The fields the scenario says the row holds afterwards: what the write changes, or the seeded ones. */
-const expectedRow = (scenario: WriteScenario<unknown>): Row =>
+export const expectedRow = (scenario: WriteScenario<unknown>): Row =>
   Match.valueTags(scenario.expect, {
     Accepted: ({ row }) => row,
     Refused: () => seeded(scenario),
@@ -150,7 +150,7 @@ const expectedRow = (scenario: WriteScenario<unknown>): Row =>
   })
 
 /** The fields of `row` that `of` names. */
-const pick = (row: Row, of: Row): Row =>
+export const pick = (row: Row, of: Row): Row =>
   Object.fromEntries(Object.keys(of).map(key => [key, row[key]]))
 
 const decodeRefusalOf = (mutation: AnyMutation, refusal: unknown) =>
@@ -184,7 +184,7 @@ const failedAs = (
   )
 
 /** Whatever a mutation call answered, as one `Decision`. */
-const decisionOf = <E extends { readonly _tag: string }, R>(
+export const decisionOf = <E extends { readonly _tag: string }, R>(
   mutation: AnyMutation,
   call: Effect.Effect<unknown, E, R>,
 ): Effect.Effect<Decision, never, R> =>
@@ -196,11 +196,11 @@ const decisionOf = <E extends { readonly _tag: string }, R>(
 const same = (left: unknown, right: unknown): boolean =>
   stableStringify(left) === stableStringify(right)
 
-const mismatches = (steps: ReadonlyArray<ScenarioStep>): ReadonlyArray<ScenarioStep> =>
+export const mismatches = (steps: ReadonlyArray<ScenarioStep>): ReadonlyArray<ScenarioStep> =>
   steps.filter(({ expected, actual }) => !same(expected, actual))
 
 /** A mismatch as a line: which backend, which step, and both sides. */
-const describeMismatch = ({ backend, step, expected, actual }: ScenarioStep): string =>
+export const describeMismatch = ({ backend, step, expected, actual }: ScenarioStep): string =>
   `${backend} / ${step}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`
 
 /** What `Scenario.remote` is made from. */
@@ -233,7 +233,7 @@ const encodedInput = (scenario: WriteScenario<unknown>) =>
  * `operation` is sent with the write, but `Law.check` does not take one: a
  * runner that asserts a ledger is an example's.
  */
-const remote = <AppModel, Principal>(
+export const remote = <AppModel, Principal>(
   options: RemoteRunnerOptions<AppModel, Principal>,
 ): ScenarioRunner<Principal> => ({
   name: 'remote',
@@ -391,7 +391,7 @@ const checkAgainst = (scenario: WriteScenario<unknown>, report: LawsReport): voi
  * With `report`, a scenario that expects what enumeration disproved throws
  * here, before any runner runs. The runners run in order.
  */
-const run = <Principal>(
+export const run = <Principal>(
   scenario: WriteScenario<Principal>,
   runners: ReadonlyArray<ScenarioRunner<Principal>>,
   options: { readonly report?: LawsReport | undefined } = {},
@@ -455,7 +455,7 @@ const setOver = (write: AnyWrite, encoded: Row): Row =>
  * author's word (`Declared`), an undecided one and an undeclared arrow
  * imply none, since the report decided nothing there.
  */
-const fromReport = <Principal>(
+export const fromReport = <Principal>(
   report: LawsReport,
   options: FromReportOptions<Principal>,
 ): ReadonlyArray<WriteScenario<Principal>> => {
@@ -594,7 +594,7 @@ const reader = <Model>(
 }
 
 /** Applies the history and `when` over the Model, and judges `expect`. */
-const runMessages = <Model, Message>(
+export const runMessages = <Model, Message>(
   scenario: MessageScenario<Message>,
   options: MessageRunOptions<Model, Message>,
 ): ScenarioResult => {
@@ -640,33 +640,40 @@ const runMessages = <Model, Message>(
   return { steps, mismatches: wrong, evidence }
 }
 
-export const Scenario = {
-  /** A write scenario; the types are the declaration. */
-  write: <Principal>(scenario: WriteScenario<Principal>): WriteScenario<Principal> => scenario,
-  /** The write lands; `row` holds the fields it changes. */
-  accepted: (row: Row): WriteExpectation => ({ _tag: 'Accepted', row }),
-  /** Refused by an invariant (or a write's `ensures`), or by `'Unmet'`, `'Conflict'`, `'Taken'`, `'Referenced'`. */
-  refused: (refusal: RefusalMatch): WriteExpectation => ({ _tag: 'Refused', refusal }),
-  forbidden: { _tag: 'Forbidden' } as WriteExpectation,
-  unauthenticated: { _tag: 'Unauthenticated' } as WriteExpectation,
-  remote,
-  run,
-  fromReport,
-  /** A Message scenario. */
-  messages: <Message>(scenario: MessageScenario<Message>): MessageScenario<Message> => scenario,
-  reads: (reader: string, equals: unknown): MessageExpectation => ({
-    _tag: 'Reads',
-    reader,
-    equals,
-  }),
-  breaks: (law: string): MessageExpectation => ({ _tag: 'Breaks', law }),
-  runMessages,
-  /** For a runner of another package: the decision a failed call reads as, and the scenario's own sides. */
-  decisionOf,
-  expectedDecision,
-  expectedRow,
-  target,
-  pick,
-  mismatches,
-  describeMismatch,
-}
+/** `Scenario.write`: a write scenario; the types are the declaration. */
+export const scenarioWrite = <Principal>(
+  scenario: WriteScenario<Principal>,
+): WriteScenario<Principal> => scenario
+
+/** `Scenario.accepted`: the write lands; `row` holds the fields it changes. */
+export const scenarioAccepted = (row: Row): WriteExpectation => ({ _tag: 'Accepted', row })
+
+/** `Scenario.refused`: refused by an invariant (or a write's `ensures`), or by `'Unmet'`, `'Conflict'`, `'Taken'`, `'Referenced'`. */
+export const scenarioRefused = (refusal: RefusalMatch): WriteExpectation => ({
+  _tag: 'Refused',
+  refusal,
+})
+
+export const scenarioForbidden = { _tag: 'Forbidden' } as WriteExpectation
+
+export const scenarioUnauthenticated = { _tag: 'Unauthenticated' } as WriteExpectation
+
+/** `Scenario.messages`: a Message scenario. */
+export const scenarioMessages = <Message>(
+  scenario: MessageScenario<Message>,
+): MessageScenario<Message> => scenario
+
+/** `Scenario.reads`: the reader named `reader` reads `equals` after the Message. */
+export const scenarioReads = (reader: string, equals: unknown): MessageExpectation => ({
+  _tag: 'Reads',
+  reader,
+  equals,
+})
+
+/** `Scenario.breaks`: the Message breaks the law named `law`. */
+export const scenarioBreaks = (law: string): MessageExpectation => ({ _tag: 'Breaks', law })
+
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+// `decisionOf` and the members after it are for a runner of another package: the
+// decision a failed call reads as, and the scenario's own sides.
+export * as Scenario from './scenarioMembers.js'
