@@ -26,7 +26,7 @@
     "foldkit-remote-server": "workspace:*",
     "foldkit-site": "workspace:*",
     "foldkit-surface": "workspace:*",
-    "sql.js": "1.15.1"
+    "sql.js": "1.17.0"
   },
   "devDependencies": {
     "@foldkit/ui": "0.170.0",

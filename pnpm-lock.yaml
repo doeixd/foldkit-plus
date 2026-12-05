@@ -57,7 +57,7 @@ importers:
         version: 5.1.2(playwright@1.64.1)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.2)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -155,8 +155,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sync
       ws:
-        specifier: ^8.22.0
-        version: 8.22.0
+        specifier: ^8.23.1
+        version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
         specifier: ^4.1.4
@@ -258,7 +258,7 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -308,8 +308,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/surface
       sql.js:
-        specifier: 1.15.1
-        version: 1.15.1
+        specifier: 1.17.0
+        version: 1.17.0
     devDependencies:
       '@foldkit/ui':
         specifier: 0.170.0
@@ -349,13 +349,13 @@ importers:
         version: 0.1.0-beta.47(effect@4.1.4)
       '@yielded/auth-persistence-drizzle':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)
+        version: 0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)
       '@yielded/auth-platform-workerd':
         specifier: 0.1.0-beta.47
         version: 0.1.0-beta.47(effect@4.1.4)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -446,7 +446,7 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-agent:
         specifier: workspace:*
         version: link:../../packages/agent
@@ -538,8 +538,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/surface
       sql.js:
-        specifier: 1.15.1
-        version: 1.15.1
+        specifier: 1.17.0
+        version: 1.17.0
     devDependencies:
       '@effect/platform-browser':
         specifier: ^4.1.4
@@ -681,7 +681,7 @@ importers:
         version: link:../../packages/metakit
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -725,8 +725,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/surface
       sql.js:
-        specifier: 1.15.1
-        version: 1.15.1
+        specifier: 1.17.0
+        version: 1.17.0
     devDependencies:
       '@effect/platform-browser':
         specifier: ^4.1.4
@@ -937,8 +937,8 @@ importers:
         specifier: 0.169.0-canary.90746b32d2ca
         version: 0.169.0-canary.90746b32d2ca(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4)
       parse5:
-        specifier: ^8.0.1
-        version: 8.0.1
+        specifier: ^8.1.1
+        version: 8.1.1
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.14.1
@@ -1028,8 +1028,8 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/surface
       parse5:
-        specifier: ^8.0.1
-        version: 8.0.1
+        specifier: ^8.1.1
+        version: 8.1.1
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.14.1
@@ -1661,7 +1661,7 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-agent:
         specifier: workspace:*
         version: link:../../packages/agent
@@ -1759,13 +1759,13 @@ importers:
         version: 0.5.11
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
         specifier: 4.1.4
         version: 4.1.4
       z3-solver:
-        specifier: 5.4.1
-        version: 5.4.1
+        specifier: 5.5.0
+        version: 5.5.0
     devDependencies:
       typescript:
         specifier: 7.0.2
@@ -1841,8 +1841,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sync
       ws:
-        specifier: ^8.22.0
-        version: 8.22.0
+        specifier: ^8.23.1
+        version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
         specifier: ^4.1.4
@@ -1919,13 +1919,13 @@ importers:
         version: 0.1.0-beta.47(effect@4.1.4)
       '@yielded/auth-persistence-drizzle':
         specifier: 0.1.0-beta.47
-        version: 0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)
+        version: 0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)
       '@yielded/auth-platform-workerd':
         specifier: 0.1.0-beta.47
         version: 0.1.0-beta.47(effect@4.1.4)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -1980,7 +1980,7 @@ importers:
         version: 0.1.2
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-bundle:
         specifier: workspace:*
         version: link:../../packages/bundle
@@ -2033,11 +2033,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sync
       sql.js:
-        specifier: 1.15.1
-        version: 1.15.1
+        specifier: 1.17.0
+        version: 1.17.0
       ws:
-        specifier: ^8.22.0
-        version: 8.22.0
+        specifier: ^8.23.1
+        version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
         specifier: ^4.1.4
@@ -2140,8 +2140,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/richtext-markdown
       shiki:
-        specifier: 4.5.0
-        version: 4.5.0
+        specifier: 4.6.0
+        version: 4.6.0
     devDependencies:
       '@effect/platform-browser':
         specifier: ^4.1.4
@@ -2238,17 +2238,17 @@ importers:
         specifier: ^3.0.0
         version: 3.0.0
       parse5:
-        specifier: ^8.0.1
-        version: 8.0.1
+        specifier: ^8.1.1
+        version: 8.1.1
       pele:
-        specifier: 1.12.0
-        version: 1.12.0
+        specifier: 1.13.0
+        version: 1.13.0
       prettier:
         specifier: ^3.10.2
         version: 3.10.2
       shiki:
-        specifier: 4.5.0
-        version: 4.5.0
+        specifier: 4.6.0
+        version: 4.6.0
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -2280,8 +2280,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sync
       ws:
-        specifier: ^8.22.0
-        version: 8.22.0
+        specifier: ^8.23.1
+        version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
         specifier: ^4.1.4
@@ -2409,8 +2409,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sync
       ws:
-        specifier: ^8.22.0
-        version: 8.22.0
+        specifier: ^8.23.1
+        version: 8.23.1
     devDependencies:
       '@effect/platform-browser':
         specifier: ^4.1.4
@@ -2512,7 +2512,7 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../packages/entity
@@ -2552,7 +2552,7 @@ importers:
         version: 2.0.0-beta.86(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.2.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.3)(effect@4.1.4)(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       foldkit-entity:
         specifier: workspace:*
         version: link:../../packages/entity
@@ -2675,7 +2675,7 @@ importers:
     devDependencies:
       '@agent-native/core':
         specifier: 0.214.0
-        version: 0.214.0(7ff86df82d56e8ca484b204db9631c77)
+        version: 0.214.0(e269fc9fb3107e9c827143f2c820944d)
       '@effect/platform-browser':
         specifier: ^4.1.4
         version: 4.1.4(effect@4.1.4)
@@ -2938,7 +2938,7 @@ importers:
         version: 4.1.4(effect@4.1.4)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -3234,7 +3234,7 @@ importers:
         version: 0.5.11
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -3337,7 +3337,7 @@ importers:
         version: 0.5.11
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -3351,8 +3351,8 @@ importers:
         specifier: 8.4.1
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       z3-solver:
-        specifier: 5.4.1
-        version: 5.4.1
+        specifier: 5.5.0
+        version: 5.5.0
 
   packages/mirror:
     dependencies:
@@ -3385,8 +3385,8 @@ importers:
   packages/mixins:
     dependencies:
       csstype:
-        specifier: ^3.2.3
-        version: 3.2.3
+        specifier: ^3.2.4
+        version: 3.2.4
       foldkit-surface:
         specifier: workspace:*
         version: link:../surface
@@ -3898,8 +3898,8 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
       ws:
-        specifier: ^8.22.0
-        version: 8.22.0
+        specifier: ^8.23.1
+        version: 8.23.1
 
   packages/react:
     devDependencies:
@@ -4061,7 +4061,7 @@ importers:
         version: 0.5.11
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -4154,8 +4154,8 @@ importers:
         specifier: 4.1.4
         version: 4.1.4
       shiki:
-        specifier: 4.5.0
-        version: 4.5.0
+        specifier: 4.6.0
+        version: 4.6.0
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -4416,8 +4416,8 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
       ws:
-        specifier: ^8.22.0
-        version: 8.22.0
+        specifier: ^8.23.1
+        version: 8.23.1
 
 packages:
 
@@ -6704,36 +6704,36 @@ packages:
     resolution: {integrity: sha512-SX+MzWM3nz5ttKT48rlfktm0ERyIpDLma+b6pYeWgW2oFHKcpIu0g0qMGJrZs4lKM3MlgV7IqLa4texMqTp9kQ==}
     engines: {node: '>=18'}
 
-  '@shikijs/core@4.5.0':
-    resolution: {integrity: sha512-6CIgwq+bt2JZ3OSjb/nBkkwEf/CfpHcbam+Mg5Pllco7HAGRQ2/EFhZrrJtbyNTgKwknfVS+llsXGygiDGwJWw==}
+  '@shikijs/core@4.6.0':
+    resolution: {integrity: sha512-bfd4OKgvoyXYiYmMRuleA656P4V7M/Du9lcTl38Ngm6KszMj7bq4J1IGZwSYR4c95Tv5UQALtYNWUwaI9UT3xw==}
     engines: {node: '>=20'}
 
-  '@shikijs/engine-javascript@4.5.0':
-    resolution: {integrity: sha512-Ed6UdEj84LyYkwnxM5CvSMWAD+id9ExTYri0/+x41U9zrgNifPSS9lZm0JqBP0VfYI8yr8tY5nbNq9+p9R0kFA==}
+  '@shikijs/engine-javascript@4.6.0':
+    resolution: {integrity: sha512-K0oqxFoL+kEMdz89mHLFO15Tsbv3kFZ6WR1cXZKMvLSc+oqaM00A6pyga1qSeXB22dP0tTiSApRcGBaKWsEccg==}
     engines: {node: '>=20'}
 
-  '@shikijs/engine-oniguruma@4.5.0':
-    resolution: {integrity: sha512-dKVmbJecVdB9recl8a/CU4jdpNXyjJQrIcesIkpS70s5HS02ohpnCSpMUbotPnEUzbAcLQ+S4hwZYbkBBiTcJw==}
+  '@shikijs/engine-oniguruma@4.6.0':
+    resolution: {integrity: sha512-aggd6Q7SuJOXNnsUbfG2XesxBJKBMAw/PDTUo9PyRjMaaJJ2dNrI+q0C+25ARXAK9yLHAlwxc9oRT2u68YKZ7w==}
     engines: {node: '>=20'}
 
-  '@shikijs/langs@4.5.0':
-    resolution: {integrity: sha512-wwBTqwduXSz0X4v9Qa2EWeFaYJEw1clCncWjoRNQRbVDu3SPRTRWucnouYapKj3b8Q+sk/41Vbc4B5c8nuYzLA==}
+  '@shikijs/langs@4.6.0':
+    resolution: {integrity: sha512-1yMEX3oCVV54LUq/ovfpRkDQoYDkcvjSWFFa/YLUDMiSoRzMi2uxLJYbv41ahT8Lu9lFMaa7hecd3Q39trqUyg==}
     engines: {node: '>=20'}
 
-  '@shikijs/primitive@4.5.0':
-    resolution: {integrity: sha512-UM7ShlA8oz0OWxLLO8BmO9Ip6fVqdkt8yF0EH7nOCqHfrx1eEAzF0ZUVK7L+I8NEgeu1PEWSRlxaiPPeCb4iDg==}
+  '@shikijs/primitive@4.6.0':
+    resolution: {integrity: sha512-c54+TQEo9ToqgfL/AU8FpjnV09+GA9Oa7M5ROkkXteZfp5XzpAJGXjjvZQFQioJOwm/w/6Z3lIzQstAkl8coag==}
     engines: {node: '>=20'}
 
-  '@shikijs/themes@4.5.0':
-    resolution: {integrity: sha512-zGb87H3UBbpuI4yoh5UguB1XbU+2BDU3kflM7UfZ+Cy2hWo9lBtqjSVK20gmLY6ukYl040hAypGXMgud9vul8Q==}
+  '@shikijs/themes@4.6.0':
+    resolution: {integrity: sha512-qHAVAs80RiGD+IRuH9G+JPDOEc9A/kHsng4EzCUCwB9bLzW6Z0y9WETh2YyCcADJBmfrIaJ1Jp7KBNP6FHkgtQ==}
     engines: {node: '>=20'}
 
-  '@shikijs/types@4.5.0':
-    resolution: {integrity: sha512-drtPrtD8N0DENyD2cyt6Ajy+IWsiCLgMxODwLTpvH1UsN6a9jf90tNTPjqwHvA+0Lzu9e0txk8DjfqH1p9UJRw==}
+  '@shikijs/types@4.6.0':
+    resolution: {integrity: sha512-+ENG1adsKt/X7cRYw1Nl7BEpBmPOjmQ7bR/eGmHuMlT8gtOFf3KEi5l31DJYyAWhW6Y6bjP1plU7FmaxWGENFw==}
     engines: {node: '>=20'}
 
-  '@shikijs/vscode-textmate@10.0.2':
-    resolution: {integrity: sha512-83yeghZ2xxin3Nj8z1NMd/NCuca+gsYXswywDy5bHvwlWL8tpTQmzGeUuHd9FC3E/SBEMvzJRwWEOz5gGes9Qg==}
+  '@shikijs/vscode-textmate@10.1.0':
+    resolution: {integrity: sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ==}
 
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
@@ -7555,6 +7555,9 @@ packages:
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
 
+  csstype@3.2.4:
+    resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
+
   data-urls@8.0.0:
     resolution: {integrity: sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ==}
     engines: {node: ^22.14.0 || >=24.0.0}
@@ -7942,6 +7945,10 @@ packages:
     resolution: {integrity: sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==}
     engines: {node: '>=20.19.0'}
 
+  entities@9.0.0:
+    resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
+    engines: {node: '>=20.19.0'}
+
   env-runner@0.2.3:
     resolution: {integrity: sha512-S8EFBKyznRwPVwayK187cYjvnpgC92xy+q0BIF++V965pfjMVVRbQ/HoTYGA/1EHmZ7E68k6Heq+4WnvVhOL5w==}
     hasBin: true
@@ -8166,8 +8173,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hast-util-to-html@9.0.5:
-    resolution: {integrity: sha512-OguPdidb+fbHQSU4Q4ZiLKnzWo8Wwsf5bZfbvu7//a9oTYoqD/fWpe96NuHkoS9h0ccGOTe0C4NGXdtS0iObOw==}
+  hast-util-to-html@9.0.7:
+    resolution: {integrity: sha512-HYNDA3qdnzUPitY/LcQm1nWs8z0cWFNH1Nz09jdI/tXifAqF7h3+jrLl4S/b9Mi4VSjn0Dsn54ctuTV6zhBthA==}
 
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
@@ -8759,6 +8766,9 @@ packages:
   parse5@8.0.1:
     resolution: {integrity: sha512-z1e/HMG90obSGeidlli3hj7cbocou0/wa5HacvI3ASx34PecNjNQeaHNo5WIZpWofN9kgkqV1q5YvXe3F0FoPw==}
 
+  parse5@8.1.1:
+    resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
+
   patch-console@2.0.0:
     resolution: {integrity: sha512-0YNdUceMdaQwoKce1gatDScmMo5pu/tfABfnzEqeG0gtTmd7mh/WcwgUjtAeOU7N8nFFlbQBnFK2gXW5fGvmMA==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
@@ -8788,8 +8798,8 @@ packages:
     resolution: {integrity: sha512-o8MolyzirkkLrcdsae/HEOiIcXWI7DS5zGpvqW8xTC2YUsW30rltFw2bDGvw/fskUdEMrQm2br68jzDS5BH2vw==}
     engines: {node: '>=22.13.0 || >=24'}
 
-  pele@1.12.0:
-    resolution: {integrity: sha512-3OdOK6rvkaTB569R4/I8U0H82MqPRxj7vfkbowa2rRhgSBPFhvWlfFy5eae0jP+2A6hE8abE17nsdyxJz2VBiQ==}
+  pele@1.13.0:
+    resolution: {integrity: sha512-Ie8UKY9x00MsuR3jO6AzUwzK2Z6MIV3Tf4EDdITiuk8Uaz8K7g0R082WqsqNaSU8DdgkrRvZThzhit83mi/uiw==}
     engines: {node: '>=20'}
 
   pg-cloudflare@1.4.0:
@@ -9109,8 +9119,8 @@ packages:
     resolution: {integrity: sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==}
     engines: {node: '>=8'}
 
-  shiki@4.5.0:
-    resolution: {integrity: sha512-OcRW72ngQvc+MSVWBRIovC/BTW589iUE/Vxav7VeM4RcY9MUjqB+IR6ILG1k9nuW6LiG/nct9uma4/MBtnZbmQ==}
+  shiki@4.6.0:
+    resolution: {integrity: sha512-imjLsVHgPuWhvpU3P+zOekvMYqnel7QmKsFC4Sn0fCuAvaaalBsxwKEsrU8Ko5BdFnZA6Go/8a0RzahS634UgA==}
     engines: {node: '>=20'}
 
   signal-exit@3.0.7:
@@ -9149,8 +9159,8 @@ packages:
   sprintf-js@1.0.3:
     resolution: {integrity: sha512-D9cPgkvLlV3t3IzL0D0YLvGA9Ahk4PcvVwUbN0dSGr1aP0Nrt4AEnTUbuGvquEC0mA64Gqt1fzirlRs5ibXx8g==}
 
-  sql.js@1.15.1:
-    resolution: {integrity: sha512-i0M/6s+lcl67Flm/1m8/AeVU5caDramlILXU/udUwpTQym2qKMSe2sJiXB5d5WXFB272aj4B2v1JbtQ93ID3Pg==}
+  sql.js@1.17.0:
+    resolution: {integrity: sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA==}
 
   srvx@1.0.5:
     resolution: {integrity: sha512-KvSKRpgPG/oaq3cyT614OQ2bAa7DynuGamivCZeoZzIUULOdbQz6wUtnnVuC4+DCx2Zglzo8v5gBYmWIWYhDxA==}
@@ -9661,18 +9671,6 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.22.2:
-    resolution: {integrity: sha512-/rEZ2ejown2N5gxVTHUu9bVVC7ttu0/Tgzf5hbTOixR3Fs7mbbXgn2DbdbcKgJOmpQMtrIUWivtYuVMnp/W/yA==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   ws@8.23.1:
     resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
@@ -9746,8 +9744,8 @@ packages:
       '@yuku-toolchain/wasm':
         optional: true
 
-  z3-solver@5.4.1:
-    resolution: {integrity: sha512-HyRpufMZ1NuaYfnxzc34qw9tLzwoUipv8ySfRewnCwXaKVuT5LHs313+edFfaWs0MLmk1v9yg4V44QqtdFLtDg==}
+  z3-solver@5.5.0:
+    resolution: {integrity: sha512-veHTRw8nhnR/oTEUofs1w5/VlKSsyMTI0BVC4afAJPQXPJPTerZrru8uAtOmNRW8snSEdKiTKrAm3qWFhgbEFg==}
     engines: {node: '>=16'}
 
   zen-observable@0.10.0:
@@ -9776,7 +9774,7 @@ snapshots:
       '@ag-ui/core': 0.0.59
       '@noble/hashes': 2.4.0
 
-  '@agent-native/core@0.214.0(7ff86df82d56e8ca484b204db9631c77)':
+  '@agent-native/core@0.214.0(e269fc9fb3107e9c827143f2c820944d)':
     dependencies:
       '@agent-native/agentkit': 0.214.0
       '@agent-native/recap-cli': 0.5.83(playwright@1.64.1)
@@ -9796,12 +9794,12 @@ snapshots:
       '@tanstack/query-persist-client-core': 5.101.2
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
-      better-auth: 1.7.6(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1))(pg@8.23.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
+      better-auth: 1.7.6(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))(pg@8.23.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
       cron-parser: 5.10.0
       diff: 9.0.0
       diff-match-patch: 1.0.5
       dotenv: 17.4.2
-      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)
+      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
       entities: 8.1.0
       esbuild: 0.28.2
       fast-xml-parser: 5.11.1
@@ -9825,7 +9823,7 @@ snapshots:
       safe-regex2: 5.1.1
       turndown: 7.2.4
       undici: 7.29.1
-      ws: 8.22.0
+      ws: 8.23.1
       y-protocols: 1.0.7(yjs@13.6.33)
       yaml: 2.9.1
       yjs: 13.6.33
@@ -10208,12 +10206,12 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
 
-  '@better-auth/drizzle-adapter@1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1))':
+  '@better-auth/drizzle-adapter@1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))':
     dependencies:
       '@better-auth/core': 1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3)
       '@better-auth/utils': 0.4.2
     optionalDependencies:
-      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)
+      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
 
   '@better-auth/kysely-adapter@1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(kysely@0.29.5)':
     dependencies:
@@ -10381,7 +10379,7 @@ snapshots:
     dependencies:
       '@types/ws': 8.18.2
       effect: 4.1.4
-      ws: 8.22.2
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -10636,7 +10634,7 @@ snapshots:
       magic-string: 1.4.3
       vite: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       vitefu: 1.1.3(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - redis
@@ -11528,45 +11526,45 @@ snapshots:
       - supports-color
     optional: true
 
-  '@shikijs/core@4.5.0':
+  '@shikijs/core@4.6.0':
     dependencies:
-      '@shikijs/primitive': 4.5.0
-      '@shikijs/types': 4.5.0
-      '@shikijs/vscode-textmate': 10.0.2
+      '@shikijs/primitive': 4.6.0
+      '@shikijs/types': 4.6.0
+      '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
-      hast-util-to-html: 9.0.5
+      hast-util-to-html: 9.0.7
 
-  '@shikijs/engine-javascript@4.5.0':
+  '@shikijs/engine-javascript@4.6.0':
     dependencies:
-      '@shikijs/types': 4.5.0
-      '@shikijs/vscode-textmate': 10.0.2
+      '@shikijs/types': 4.6.0
+      '@shikijs/vscode-textmate': 10.1.0
       oniguruma-to-es: 4.3.6
 
-  '@shikijs/engine-oniguruma@4.5.0':
+  '@shikijs/engine-oniguruma@4.6.0':
     dependencies:
-      '@shikijs/types': 4.5.0
-      '@shikijs/vscode-textmate': 10.0.2
+      '@shikijs/types': 4.6.0
+      '@shikijs/vscode-textmate': 10.1.0
 
-  '@shikijs/langs@4.5.0':
+  '@shikijs/langs@4.6.0':
     dependencies:
-      '@shikijs/types': 4.5.0
+      '@shikijs/types': 4.6.0
 
-  '@shikijs/primitive@4.5.0':
+  '@shikijs/primitive@4.6.0':
     dependencies:
-      '@shikijs/types': 4.5.0
-      '@shikijs/vscode-textmate': 10.0.2
+      '@shikijs/types': 4.6.0
+      '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
 
-  '@shikijs/themes@4.5.0':
+  '@shikijs/themes@4.6.0':
     dependencies:
-      '@shikijs/types': 4.5.0
+      '@shikijs/types': 4.6.0
 
-  '@shikijs/types@4.5.0':
+  '@shikijs/types@4.6.0':
     dependencies:
-      '@shikijs/vscode-textmate': 10.0.2
+      '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
 
-  '@shikijs/vscode-textmate@10.0.2': {}
+  '@shikijs/vscode-textmate@10.1.0': {}
 
   '@sindresorhus/is@7.2.0': {}
 
@@ -11706,7 +11704,7 @@ snapshots:
     dependencies:
       '@types/node': 22.20.5
       '@types/tough-cookie': 4.0.5
-      parse5: 8.0.1
+      parse5: 8.1.1
       undici-types: 8.11.2
 
   '@types/jsonwebtoken@9.0.6':
@@ -11897,11 +11895,11 @@ snapshots:
   '@xstate/fsm@1.6.5':
     optional: true
 
-  '@yielded/auth-persistence-drizzle@0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)':
+  '@yielded/auth-persistence-drizzle@0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1))(effect@4.1.4)':
     dependencies:
       '@yielded/auth': 0.1.0-beta.47(effect@4.1.4)
       '@yielded/auth-persistence': 0.1.0-beta.47(effect@4.1.4)
-      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1)
       effect: 4.1.4
     optionalDependencies:
       '@effect/sql-d1': 4.1.4(effect@4.1.4)
@@ -12052,10 +12050,10 @@ snapshots:
   base64url@3.0.1:
     optional: true
 
-  better-auth@1.7.6(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1))(pg@8.23.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2):
+  better-auth@1.7.6(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))(pg@8.23.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2):
     dependencies:
       '@better-auth/core': 1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3)
-      '@better-auth/drizzle-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1))
+      '@better-auth/drizzle-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0))
       '@better-auth/kysely-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)(kysely@0.29.5)
       '@better-auth/memory-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)
       '@better-auth/mongo-adapter': 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.1)(better-call@1.4.0(zod@4.6.1))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3))(@better-auth/utils@0.4.2)
@@ -12072,7 +12070,7 @@ snapshots:
       nanostores: 1.5.3
       zod: 4.6.1
     optionalDependencies:
-      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)
+      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)
       pg: 8.23.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -12292,6 +12290,8 @@ snapshots:
 
   csstype@3.2.3: {}
 
+  csstype@3.2.4: {}
+
   data-urls@8.0.0(@noble/hashes@2.4.0):
     dependencies:
       whatwg-mimetype: 5.0.0
@@ -12381,7 +12381,7 @@ snapshots:
 
   dotenv@17.4.2: {}
 
-  drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1):
+  drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0):
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261112.1
       '@electric-sql/pglite': 0.5.11
@@ -12391,9 +12391,9 @@ snapshots:
       kysely: 0.29.5
       pg: 8.23.0
       postgres: 3.4.9
-      sql.js: 1.15.1
+      sql.js: 1.17.0
 
-  drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1):
+  drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261112.1)(@effect/sql-d1@4.1.4(effect@4.1.4))(@effect/sql-pg@4.1.4(effect@4.1.4))(@effect/sql-sqlite-node@4.1.4(effect@4.1.4))(@effect/sql-sqlite-wasm@4.1.4(@effect/wa-sqlite@0.1.2)(effect@4.1.4))(@electric-sql/pglite@0.5.11)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/sql.js@1.4.11)(effect@4.1.4)(pg@8.23.0)(postgres@3.4.9)(sql.js@1.17.0)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.1):
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261112.1
       '@effect/sql-d1': 4.1.4(effect@4.1.4)
@@ -12407,7 +12407,7 @@ snapshots:
       effect: 4.1.4
       pg: 8.23.0
       postgres: 3.4.9
-      sql.js: 1.15.1
+      sql.js: 1.17.0
       valibot: 1.5.0(typescript@7.0.2)
       zod: 4.6.1
 
@@ -12446,6 +12446,8 @@ snapshots:
   entities@7.0.1: {}
 
   entities@8.1.0: {}
+
+  entities@9.0.0: {}
 
   env-runner@0.2.3:
     dependencies:
@@ -12620,7 +12622,7 @@ snapshots:
     dependencies:
       '@effect/platform-browser': 4.1.4(effect@4.1.4)
       effect: 4.1.4
-      parse5: 8.0.1
+      parse5: 8.1.1
 
   foldkit@0.170.0(@effect/platform-browser@4.1.4(effect@4.1.4))(effect@4.1.4):
     dependencies:
@@ -12700,7 +12702,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -12718,7 +12720,7 @@ snapshots:
       function-bind: 1.1.2
     optional: true
 
-  hast-util-to-html@9.0.5:
+  hast-util-to-html@9.0.7:
     dependencies:
       '@types/hast': 3.0.5
       '@types/unist': 3.0.3
@@ -12837,7 +12839,7 @@ snapshots:
       type-fest: 5.10.0
       widest-line: 6.0.0
       wrap-ansi: 9.0.2
-      ws: 8.22.0
+      ws: 8.23.1
       yoga-layout: 3.2.1
     optionalDependencies:
       '@types/react': 19.3.3
@@ -13560,6 +13562,10 @@ snapshots:
     dependencies:
       entities: 8.1.0
 
+  parse5@8.1.1:
+    dependencies:
+      entities: 9.0.0
+
   patch-console@2.0.0: {}
 
   path-browserify@1.0.1:
@@ -13581,7 +13587,7 @@ snapshots:
       '@napi-rs/canvas': 1.0.9
     optional: true
 
-  pele@1.12.0: {}
+  pele@1.13.0: {}
 
   pg-cloudflare@1.4.0:
     optional: true
@@ -13992,15 +13998,15 @@ snapshots:
 
   shebang-regex@3.0.0: {}
 
-  shiki@4.5.0:
+  shiki@4.6.0:
     dependencies:
-      '@shikijs/core': 4.5.0
-      '@shikijs/engine-javascript': 4.5.0
-      '@shikijs/engine-oniguruma': 4.5.0
-      '@shikijs/langs': 4.5.0
-      '@shikijs/themes': 4.5.0
-      '@shikijs/types': 4.5.0
-      '@shikijs/vscode-textmate': 10.0.2
+      '@shikijs/core': 4.6.0
+      '@shikijs/engine-javascript': 4.6.0
+      '@shikijs/engine-oniguruma': 4.6.0
+      '@shikijs/langs': 4.6.0
+      '@shikijs/themes': 4.6.0
+      '@shikijs/types': 4.6.0
+      '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
 
   signal-exit@3.0.7: {}
@@ -14033,7 +14039,7 @@ snapshots:
   sprintf-js@1.0.3:
     optional: true
 
-  sql.js@1.15.1: {}
+  sql.js@1.17.0: {}
 
   srvx@1.0.5: {}
 
@@ -14516,8 +14522,6 @@ snapshots:
 
   ws@8.22.0: {}
 
-  ws@8.22.2: {}
-
   ws@8.23.1: {}
 
   wsl-utils@0.1.0:
@@ -14583,7 +14587,7 @@ snapshots:
       '@yuku-toolchain/win32-arm64': 0.30.0
       '@yuku-toolchain/win32-x64': 0.30.0
 
-  z3-solver@5.4.1:
+  z3-solver@5.5.0:
     dependencies:
       async-mutex: 0.3.2
 

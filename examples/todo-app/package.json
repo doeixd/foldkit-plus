@@ -29,7 +29,7 @@
     "foldkit-primitives": "workspace:*",
     "foldkit-surface": "workspace:*",
     "foldkit-sync": "workspace:*",
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@effect/platform-browser": "4.1.4",

@@ -29,8 +29,8 @@
     "foldkit-remote-server": "workspace:*",
     "foldkit-surface": "workspace:*",
     "foldkit-sync": "workspace:*",
-    "sql.js": "1.15.1",
-    "ws": "^8.22.0"
+    "sql.js": "1.17.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@effect/platform-browser": "4.1.4",

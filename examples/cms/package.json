@@ -42,7 +42,7 @@
     "foldkit-site": "workspace:*",
     "foldkit-ssr": "workspace:*",
     "foldkit-surface": "workspace:*",
-    "sql.js": "1.15.1"
+    "sql.js": "1.17.0"
   },
   "devDependencies": {
     "@effect/platform-browser": "4.1.4",
