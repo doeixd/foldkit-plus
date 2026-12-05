@@ -35,7 +35,7 @@ Solid 2.0's `live` yields snapshots only, and says so (each yield is "the curren
 
 ```ts
 const Report = Machine.make({
-  states: Live.states({ element: Row, key: row => row.id, cursor: Live.sequence }),
+  states: Live.states({ params: { month: Month }, element: Row, key: row => row.id, cursor: Live.sequence }),
   transitions: ({ state, on }) => ({
     Open: on(Schema.Struct({ requestId: RequestId, month: Month })).from(state.Idle).to(state.Loading, ({ input }) => input),
   }),
@@ -78,15 +78,17 @@ A member of the demand is named, as before, by its root, its machine's place, it
 
 ## The status union
 
-*proposed*. `Live.states(…)` returns a spec for `Machine.make({ states })` built on `Machine.states` (**built**, W12 item 44), with four states and the transitions between them:
+*proposed*. `Live.states(…)` returns a spec for `Machine.make({ states })` built on `Machine.states` (**built**, W12 item 44), with five states and the transitions between them. *params* are the fields the description reads (the report's month, the AI answer's prompt), held while the stream runs so a reconnect, a retry and a reload can send them again:
 
 | State | Holds | Entered by |
 |---|---|---|
 | `Idle` | nothing | the start |
-| `Loading` | `requestId` | the application's transition that opens the stream |
-| `Streaming` | `requestId`, `items` (a keyed list), `cursor` | the first element |
+| `Loading` | `requestId`, *params* | the application's transition that opens the stream |
+| `Streaming` | `requestId`, *params*, `items` (a keyed list), `cursor` | the first element |
 | `Ready` | `items`, `cursor` | `Done` |
-| `Failed` | `requestId`, `items` so far, `cursor`, `failure` | `Failed` |
+| `Failed` | `requestId`, *params*, `items` so far, `cursor`, `failure` | `Failed` |
+
+In `Loading` the description is handed the cursor's start (zero for `Live.sequence`), so one description serves the first connection and every later one.
 
 Five states, not the four of `Loading | Streaming | Ready | Failed` one might expect: `Idle` is where a stream that has not been asked for sits, and every machine needs a start. `Failed` keeps what was received and the cursor, so a retry from it resumes and does not start again. The generated transitions are ordinary ones, read by the prover, the diagram and SQL as any other:
 
@@ -203,7 +205,7 @@ So the runner has one loop for all of them, and a live read on a resumed page re
 
 ## Compared with Solid 2.0's live and broadcast
 
-The maintainer asked, the same day, for Solid 2.0's `live` and `broadcast` to be looked up, with what each does, how it works and what our equivalent is. Solid 2.0 shipped on 2026-11-16. Its server-function design record ([RFC 10, `10-server-functions.md`](https://github.com/solidjs/solid/blob/main/documentation/solid-2.0/10-server-functions.md), frozen at 2.0.0) describes both as shipped. What follows was read from that record, from [RFC 5 on async data](https://github.com/solidjs/solid/blob/main/documentation/solid-2.0/05-async-data.md), [RFC 12 on SSR](https://github.com/solidjs/solid/blob/main/documentation/solid-2.0/12-ssr-http.md), and the pull requests that built them ([#3653](https://github.com/solidjs/solid/pull/3653), live over event streams; [#4191](https://github.com/solidjs/solid/pull/4191), broadcast of a server render; [#4230](https://github.com/solidjs/solid/pull/4230), broadcast of data), through a summarising fetch on 2026-12-05; no Solid source was read or run. The router's experimental `liveQuery` is from the installed `solid-2-full-stack` skill (`references/router-2.md`).
+The maintainer asked, the same day, for Solid 2.0's `live` and `broadcast` to be looked up, with what each does, how it works and what our equivalent is. Solid 2.0 reached stable on 2026-11-16, by [one news report](https://news.lavx.hu/article/solid-2-0-reaches-stable-with-async-built-into-its-reactive-graph) not checked against a release tag. Its server-function design record ([RFC 10, `10-server-functions.md`](https://github.com/solidjs/solid/blob/main/documentation/solid-2.0/10-server-functions.md), frozen at 2.0.0) describes both as shipped. What follows was read from that record, from [RFC 5 on async data](https://github.com/solidjs/solid/blob/main/documentation/solid-2.0/05-async-data.md), [RFC 12 on SSR](https://github.com/solidjs/solid/blob/main/documentation/solid-2.0/12-ssr-http.md), and the pull requests that built them ([#3653](https://github.com/solidjs/solid/pull/3653), live over event streams; [#4191](https://github.com/solidjs/solid/pull/4191), broadcast of a server render; [#4230](https://github.com/solidjs/solid/pull/4230), broadcast of data), through a summarising fetch on 2026-12-05; no Solid source was read or run. The router's experimental `liveQuery` is from the installed `solid-2-full-stack` skill (`references/router-2.md`).
 
 ### What each does, and how
 
@@ -262,7 +264,7 @@ All *proposed*; none compiles.
 
 ```ts
 const Answer = Machine.make({
-  states: Live.states({ element: Token, key: token => token.index, cursor: Live.sequence }),
+  states: Live.states({ params: { prompt: Schema.String }, element: Token, key: token => token.index, cursor: Live.sequence }),
   transitions: ({ state, on }) => ({
     Ask: on(Schema.Struct({ requestId: RequestId, prompt: Schema.String })).from(state.Idle, state.Ready).to(state.Loading, ({ input }) => input),
   }),
