@@ -92,7 +92,7 @@ export type SolverAnswer = Data.TaggedEnum<{
   Unsat: {}
   /** The solver's assignment, as an environment and as `path -> value`. */
   Sat: { readonly env: unknown; readonly flat: Readonly<Record<string, unknown>> }
-  /** The solver could not tell; `obligation` names why (row 80 counts declines by its kind). */
+  /** The solver could not tell; `obligation` names why (the conformance sweeps count declines by its kind). */
   Undecided: { readonly reason: string; readonly obligation: Verdict.Obligation }
 }>
 export const SolverAnswer = Data.taggedEnum<SolverAnswer>()

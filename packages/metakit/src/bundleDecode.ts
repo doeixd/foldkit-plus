@@ -165,10 +165,14 @@ const checkReads = (
         })
       }
       const on = nodes[entry.on]!
-      const narrowings =
-        on._tag === 'Path' && on.segments.length > 0
-          ? caseNarrowings(undefined, on.segments, readAt(narrowed, on.segments.slice(0, -1))[0]!)
-          : new Map<string, Narrowing>()
+      // Only a match on a path narrows its cases; any other subject leaves them as they were.
+      let narrowings: ReadonlyMap<string, Narrowing> = new Map()
+      if (on._tag === 'Path' && on.segments.length > 0)
+        narrowings = caseNarrowings(
+          undefined,
+          on.segments,
+          readAt(narrowed, on.segments.slice(0, -1))[0]!,
+        )
       return Effect.andThen(
         visit(entry.on, narrowed),
         Effect.forEach(

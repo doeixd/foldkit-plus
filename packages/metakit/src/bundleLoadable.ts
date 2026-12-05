@@ -3,7 +3,7 @@
  * the records its step reads, written at build time for a page that trusts
  * its own build, or made from a received bundle after every check.
  */
-import { Effect, Option, type Schema } from 'effect'
+import { Effect, Match, Option, type Schema } from 'effect'
 import { ArtifactDecodeError, type ArtifactEntry } from './artifactSchema.js'
 import { encodeTransitionBundle } from './bundle.js'
 import { decodeBundle } from './bundleDecode.js'
@@ -85,14 +85,19 @@ export const decodeLoadable = <S extends Schema.Top, I extends Schema.Top, Sup e
   },
 ): Effect.Effect<Loadable<S['Type'], I['Type'], unknown, Sup['Type']>, BundleError> =>
   Effect.gen(function* () {
-    const bundle = yield* decodeBundle(raw, options)
-    if (bundle._tag !== 'Transition') {
-      return yield* new ArtifactDecodeError({
-        phase: 'schema',
-        path: '$._tag',
-        detail: 'a loadable definition is a transition bundle; this one is of an expression',
-      })
-    }
+    const bundle = yield* Effect.flatMap(decodeBundle(raw, options), decoded =>
+      Match.valueTags(decoded, {
+        Expr: () =>
+          Effect.fail(
+            new ArtifactDecodeError({
+              phase: 'schema',
+              path: '$._tag',
+              detail: 'a loadable definition is a transition bundle; this one is of an expression',
+            }),
+          ),
+        Transition: transition => Effect.succeed(transition),
+      }),
+    )
     return {
       bundle,
       accepts: { input: checkOf(options.env.input), supplied: checkOf(options.env.supplied) },

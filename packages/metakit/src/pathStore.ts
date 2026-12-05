@@ -18,8 +18,8 @@ export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') 
 
 /**
  * A list held as something other than an array, which evaluation reads in
- * place. The value carries what a reader asks of it (rule 27), so the
- * evaluator imports nothing of the value's own module (rule 26): a page that
+ * place. The value carries what a reader asks of it, so the evaluator imports
+ * nothing of the value's own module and the value never imports a reader: a page that
  * holds no such list keeps none of it. `Keyed` (`@doeixd/metakit/keyed`) is
  * the one there is: a list whose rows are found by a declared key. Every
  * write returns the list it was given where it changes nothing.

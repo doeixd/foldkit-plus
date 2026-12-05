@@ -42,7 +42,7 @@ export const proved = (tier: Verdict.ProofTier): Verdict.Verdict<never> =>
 
 export const refuted = (): Verdict.Verdict<never> => Verdict.False<never>()
 
-/** `Unknown` for `reason`, naming why the checker left the goal (row 80 counts declines by `kind`). */
+/** `Unknown` for `reason`, naming why the checker left the goal (the conformance sweeps count declines by `kind`, each against a ceiling). */
 export const undecided = (
   kind: Verdict.Obligation['kind'],
   reason: string,

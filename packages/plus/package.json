@@ -368,6 +368,11 @@
       "types": "./dist/metakit/interpreter.d.mts",
       "import": "./dist/metakit/interpreter.mjs"
     },
+    "./metakit/keyed": {
+      "foldkit-plus:source": "./src/metakit/keyed.ts",
+      "types": "./dist/metakit/keyed.d.mts",
+      "import": "./dist/metakit/keyed.mjs"
+    },
     "./metakit/graph": {
       "foldkit-plus:source": "./src/metakit/graph.ts",
       "types": "./dist/metakit/graph.d.mts",
