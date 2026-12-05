@@ -21,6 +21,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `expr.ts` | kernel |
 | `exprMatch.ts` | kernel |
 | `exprRead.ts` | kernel |
+| `exprRefine.ts` | kernel |
 | `exprRules.ts` | kernel |
 | `exprShow.ts` | kernel |
 | `exprTerms.ts` | kernel |
@@ -91,9 +92,11 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `transitionAssemble.ts` | kernel |
 | `transitionLift.ts` | kernel |
 | `transitionLists.ts` | kernel |
+| `transitionMake.ts` | kernel |
 | `transitionOpaque.ts` | kernel |
 | `transitionRun.ts` | kernel |
 | `transitionShape.ts` | kernel |
+| `transitionStep.ts` | kernel |
 | `transitionWay.ts` | kernel |
 | `unionDiscriminant.ts` | kernel |
 | `valueCheck.ts` | kernel |

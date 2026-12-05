@@ -8,7 +8,7 @@ const sqlText = '../src/sqlMulScaled.ts'
 const checker = '../src/abstract/mulScaled.ts'
 const stateOf = '../src/abstract/state.ts'
 const solver = '../src/prove/mulScaled.ts'
-const aggregates = '../src/aggregates.ts'
+const aggregates = '../src/aggregatesMake.ts'
 
 const unit = ['packages/metakit/test/decimal-mul.test.ts']
 const parity = ['packages/metakit/test/decimal-mul-parity.test.ts']

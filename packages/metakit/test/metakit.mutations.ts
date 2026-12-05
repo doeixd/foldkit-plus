@@ -4,7 +4,7 @@
  *   `pnpm mutate packages/metakit/test/metakit.mutations.ts`
  */
 const partial = '../src/ops/partial.ts'
-const transition = '../src/transition.ts'
+const transition = '../src/transitionMake.ts'
 const zone = '../src/abstract/zone.ts'
 const sql = '../src/sqlLowering.ts'
 const proveMachine = '../src/prove/machine.ts'
@@ -159,7 +159,7 @@ export default [
     name: 'Transition.step skips when guard',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'if (answer !== true) {',
         replace: 'if (false) {',
       },

@@ -166,7 +166,7 @@ const compileNode = (
       Opaque: ({ run }): CompiledFn => {
         hybrid = true
         return (env: unknown) => {
-          const out = run(env, foreign)
+          const out = run(env, foreign, (body, at) => evalNode(body, at, foreign))
           return out === undefined ? null : out
         }
       },

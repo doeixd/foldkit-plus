@@ -120,7 +120,9 @@ describe('AggregatesSql.toSql sum over values its Schema rejects', () => {
         const rows = await store(dialect, table, values)
         // The fixture holds what makes `evaluate` depend on order: its second and third rows swapped.
         const [first, second, third, ...after] = rows
-        expect(sumA.evaluate(rows)).not.toBe(sumA.evaluate([first!, third!, second!, ...after]))
+        expect(Rows.evaluate(sumA, rows)).not.toBe(
+          Rows.evaluate(sumA, [first!, third!, second!, ...after]),
+        )
         for (const aggregate of aggregates) {
           expect(await sqlSum(dialect, table, aggregate)).toEqual({ value: null, refused: true })
         }
@@ -136,7 +138,7 @@ describe('AggregatesSql.toSql sum over values its Schema rejects', () => {
         const rows = await store(dialect, 'big', values)
         for (const aggregate of [sumA, sumAPlusOne]) {
           expect(await sqlSum(dialect, 'big', aggregate)).toEqual({
-            value: aggregate.evaluate(rows),
+            value: Rows.evaluate(aggregate, rows),
             refused: false,
           })
         }

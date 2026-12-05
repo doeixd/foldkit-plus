@@ -252,7 +252,7 @@ describe('a function returning a struct parameter', () => {
     const params = under(Option.getOrThrow(verdict.witness), 'params')
     expect(Schema.is(fn.paramsSchema)(params)).toBe(true)
     if (Schema.is(fn.paramsSchema)(params))
-      expect(Result.isFailure(fn.runChecked(params))).toBe(true)
+      expect(Result.isFailure(Fn.runChecked(fn, params))).toBe(true)
   })
 
   it('is not proved where a field of the result asks a maximum length', async () => {

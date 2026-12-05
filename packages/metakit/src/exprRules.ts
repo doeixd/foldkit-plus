@@ -1,51 +1,19 @@
 /**
- * Rules attached to a Schema: `Expr.refine` writes one, `Expr.rulesOf`
- * and `Expr.rulesOfExact` read them back.
+ * Rules attached to a Schema: `Expr.refine` (`exprRefine.ts`) writes one,
+ * `Expr.rulesOf` and `Expr.rulesOfExact` read them back.
  */
 import { Match, Option, Schema, SchemaAST, type SchemaRepresentation } from 'effect'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
-import { toNode, wrap, type ExprInput } from './ops/core.js'
-import { evalNode } from './ops/eval.js'
+import { wrap } from './ops/core.js'
 import { isNullOp } from './ops/null.js'
 import * as Path from './path.js'
-import type { Expr as ExprType, PathAccessor } from './path.js'
+import type { Expr as ExprType } from './path.js'
 import { readerAst } from './pathSchema.js'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
 
 /** Annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
 export const REFINEMENT_ANNOTATION_KEY = 'metakit/expr' as const
-
-/**
- * Attach a symbolic `Expr` invariant to an Effect `Schema`.
- *
- * Compiles to a real `Schema.makeFilter` (so `Schema.decodeUnknownSync`
- * enforces it at runtime) AND stores the `Expr` `Node` in the filter's
- * `SchemaAST` annotations (so SQL, Zone, Z3, and Forms read the AST straight
- * off the Schema).
- */
-export const refine =
-  <S extends Schema.Top>(
-    build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
-    options?: { readonly message?: string },
-  ) =>
-  (schema: S): S['Rebuild'] => {
-    const exprNode = toNode(build(Path.forSchema(schema)))
-    const annotations: Record<string, unknown> = {
-      [REFINEMENT_ANNOTATION_KEY]: exprNode,
-      toJsonSchema: jsonSchemaForRefine(exprNode),
-    }
-    if (options?.message !== undefined) {
-      annotations['message'] = options.message
-    }
-    const filter = Schema.makeFilter<S['Type']>(input => {
-      // A rule holds only where it is true: null and a refusal do not pass.
-      return evalNode(exprNode, input) === true
-        ? undefined
-        : (options?.message ?? 'Refinement failed')
-    }, annotations as Schema.Annotations.Filter)
-    return schema.check(filter) as S['Rebuild']
-  }
 
 /** One rule `Expr.rulesOf` reads off a Schema. */
 export interface Refinement<A> {
@@ -157,7 +125,10 @@ const boundFromCompare = (node: Node.Node): readonly [NumericBoundKey, number] |
   return undefined
 }
 
-const jsonSchemaForRefine = (exprNode: Node.Node): SchemaRepresentation.ToJsonSchema.Check => {
+/** The JSON Schema bounds a rule's comparisons of the root with literals state; `Expr.refine` records them. */
+export const jsonSchemaForRefine = (
+  exprNode: Node.Node,
+): SchemaRepresentation.ToJsonSchema.Check => {
   let minimum: number | undefined
   let exclusiveMinimum: number | undefined
   let maximum: number | undefined

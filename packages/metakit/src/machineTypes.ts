@@ -3,7 +3,7 @@
  * transitions it holds, each named by its tag), and the `Machine` interface.
  * `machine.ts` builds one; `machineEach.ts` lifts one over a list.
  */
-import type { Option, Pipeable, Result, Schema } from 'effect'
+import type { Option, Pipeable, Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Transition from './transition.js'
 
@@ -101,30 +101,6 @@ export interface Machine<State, Transitions extends Readonly<Record<string, unkn
    * `Prove.machine`'s `pin` to name that transition.
    */
   readonly transitions: Transitions
-  /**
-   * Dispatch a tagged message `{ _tag, input }` against `state`: the next
-   * state and the records the step emits, or `Result.fail(Refused)` if the
-   * message is unknown or the transition refuses. A no-op keeps `state`'s identity.
-   * `options.foreign` holds the implementations of the foreign operations
-   * the transitions call.
-   */
-  readonly dispatch: (
-    state: State,
-    message: MessageOf<Transitions>,
-    options?: Expr.ReaderOptions,
-  ) => Result.Result<
-    { readonly state: State; readonly emitted: ReadonlyArray<EmitOf<Transitions>> },
-    Transition.Refused
-  >
-  /**
-   * TEA-style `update`: `[nextState, emitted]`, with `state` itself and
-   * nothing emitted where the step is refused.
-   */
-  readonly update: (
-    state: State,
-    message: MessageOf<Transitions>,
-    options?: Expr.ReaderOptions,
-  ) => readonly [State, ReadonlyArray<EmitOf<Transitions>>]
   /** Exact static read/write footprints for every declared transition. */
   readonly footprints: {
     readonly [K in keyof Transitions & string]: {

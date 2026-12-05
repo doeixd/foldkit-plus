@@ -11,7 +11,7 @@ export default [
     name: 'Transition.run writes a field the variant held lacks',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: '    if (Option.isSome(variant)) return Result.fail(variant.value)\n',
         replace: '',
       },
@@ -44,7 +44,7 @@ export default [
     name: "a transition's footprint leaves out the tag a write goes under",
     edits: [
       {
-        file: '../src/transition.ts',
+        file: '../src/transitionMake.ts',
         find: '  for (const segs of variantReads(transition)) seen.set(JSON.stringify(segs), segs)\n',
         replace: '',
       },

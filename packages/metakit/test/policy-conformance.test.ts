@@ -34,12 +34,15 @@ const report = (reader: string, failures: ReadonlyArray<string>): string =>
 /** An admitted environment `From` allows and `To` does not, or none. */
 const leak = ({ policy, envs }: GeneratedPolicy) =>
   Option.fromNullishOr(
-    envs.find(env => policy.allow(policy.rules.From, env) && !policy.allow(policy.rules.To, env)),
+    envs.find(
+      env =>
+        Policy.allow(policy, policy.rules.From, env) && !Policy.allow(policy, policy.rules.To, env),
+    ),
   )
 
 /** An admitted environment `rule` allows, or none. */
 const allowed = ({ policy, envs }: GeneratedPolicy, rule: Policy.RuleOf<typeof policy.rules>) =>
-  Option.fromNullishOr(envs.find(env => policy.allow(rule, env)))
+  Option.fromNullishOr(envs.find(env => Policy.allow(policy, rule, env)))
 
 /** The environment a witness gives, where both Schemas admit it. */
 const envOf = (g: GeneratedPolicy, witness: Readonly<Record<string, unknown>>) => {
@@ -201,7 +204,7 @@ describe('policy conformance, Z3', () => {
         counts.impliesReplayed++
         const replays = Option.match(envOf(g, implies.witness.value), {
           onNone: () => false,
-          onSome: env => policy.allow(From, env) && !policy.allow(To, env),
+          onSome: env => Policy.allow(policy, From, env) && !Policy.allow(policy, To, env),
         })
         if (!replays) {
           failures.push(
@@ -245,7 +248,7 @@ describe('policy conformance, Z3', () => {
             counts.consistentReplayed++
             const replays = Option.match(envOf(g, reached.witness.value), {
               onNone: () => false,
-              onSome: env => policy.allow(rule, env),
+              onSome: env => Policy.allow(policy, rule, env),
             })
             if (!replays) {
               failures.push(

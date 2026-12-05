@@ -9,6 +9,7 @@ import { fnHashes } from '../definitionHash.js'
 import { project, ResultFit, resultFit } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
+import { runChecked } from '../fnRun.js'
 import * as Node from '../node.js'
 import { notOp, orOp } from '../ops/bool.js'
 import { coalesceOp, isNullOp } from '../ops/null.js'
@@ -194,7 +195,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
       for (const w of fn.whereClauses) {
         if (!holdsOf(w.node, paramsVal)) return false
       }
-      const checked = fn.runChecked(paramsVal)
+      const checked = runChecked(fn, paramsVal)
       return Result.isFailure(checked)
     }),
     ({ verdict }) => verdict,

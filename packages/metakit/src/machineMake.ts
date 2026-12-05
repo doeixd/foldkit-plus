@@ -1,16 +1,16 @@
 /**
  * Building a machine (`Machine.make`, `lift`, `lazyChild`, `compose`,
  * `attach`), apart from the readers the `Machine` namespace also groups
- * (`intent`, `affordances`, the phase diagram, `stepObserved`), so building
- * one reaches no reader. `machine.ts` groups both.
+ * (`dispatch`, `update`, `intent`, `affordances`, the phase diagram,
+ * `stepObserved`), so building one reaches no reader. `machine.ts` groups
+ * both.
  */
-import { Option, Pipeable, Result, Schema } from 'effect'
+import { Option, Pipeable, Schema } from 'effect'
 import {
   armOf,
   armsOf,
   type AnyTransition,
   type Arms,
-  type EmitOf,
   type InputOf,
   type InputServicesOf,
   type Machine,
@@ -19,7 +19,9 @@ import {
 } from './machineTypes.js'
 import { checkedState } from './machineStart.js'
 import * as Path from './path.js'
-import * as Transition from './transition.js'
+import { footprint } from './transitionMake.js'
+import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
+import type * as Transition from './transitionShape.js'
 
 const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // Bundle can lift machines from both copies without importing the runtime. The same key resolves to a separate method slot on each copy's prototype.
 
@@ -74,7 +76,7 @@ export const make = <
     }
   > = {}
   for (const [tag, tr] of Object.entries(config.transitions)) {
-    footprints[tag] = Transition.footprint(tr as Transition.Transition<State, never, unknown>)
+    footprints[tag] = footprint(tr as Transition.Transition<State, never, unknown>)
   }
   const arms = armsOf(config.transitions)
   const stateSchema = config.state as Schema.Codec<State, unknown, unknown, unknown>
@@ -82,54 +84,10 @@ export const make = <
     checkedState(stateSchema, value as State, 'Machine.make start'),
   )
 
-  // A tag may come from outside the types (an agent's tool call): `constructor`
-  // names a member of `Object.prototype`, not a transition.
-  const transitionOf = (
-    tag: string,
-  ): Option.Option<Transition.Transition<State, unknown, unknown, unknown>> =>
-    Object.hasOwn(arms, tag)
-      ? Option.some(
-          (arms as Readonly<Record<string, unknown>>)[tag] as Transition.Transition<
-            State,
-            unknown,
-            unknown,
-            unknown
-          >,
-        )
-      : Option.none()
-
-  const dispatch: Machine<State, Transitions>['dispatch'] = (state, message, options) =>
-    Option.match(transitionOf(message._tag), {
-      onNone: () =>
-        Result.fail(
-          new Transition.Refused({ why: Transition.Why.UnknownMessage({ tag: message._tag }) }),
-        ),
-      onSome: tr =>
-        Transition.step(
-          tr,
-          state,
-          message.input,
-          'supplied' in message ? message.supplied : {},
-          options,
-        ) as Result.Result<
-          { readonly state: State; readonly emitted: ReadonlyArray<EmitOf<Transitions>> },
-          Transition.Refused
-        >,
-    })
-
-  const update: Machine<State, Transitions>['update'] = (state, message, options) => {
-    const res = dispatch(state, message, options)
-    return Result.isSuccess(res)
-      ? ([res.success.state, res.success.emitted] as const)
-      : ([state, []] as const)
-  }
-
   return Object.assign(Object.create(machineProto) as Machine<State, Transitions>, {
     stateSchema,
     start,
     transitions: arms,
-    dispatch,
-    update,
     footprints: footprints as Machine<State, Transitions>['footprints'],
   })
 }
@@ -157,13 +115,13 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
   path: Path.Path<Outer, Child | null | undefined>,
   machine: Machine<Child, Transitions>,
 ): Lifted<Outer, Transitions> => {
-  Transition.assertLiftablePath(path)
+  assertLiftablePath(path)
   return {
     transitions: Object.fromEntries(
       Object.entries(machine.transitions).map(([tag, transition]) => [
         tag,
         armOf(
-          Transition.lift(
+          liftTransition(
             path,
             transition as Transition.Transition<Child, unknown, unknown, unknown>,
           ),
@@ -346,7 +304,7 @@ export const compose = <
 
 /**
  * Return a new `Machine` with a resolved lifted child merged under `prefix`
- * (so `dispatch`, `update`, and `affordances` handle `${prefix}${tag}`
+ * (so `Machine.dispatch`, `Machine.update` and `affordances` handle `${prefix}${tag}`
  * directly without mutating the original machine).
  */
 export const attach = <

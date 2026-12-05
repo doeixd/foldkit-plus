@@ -2,7 +2,7 @@
 const folds = '../src/ops/folds.ts'
 const pin = '../src/keyedPin.ts'
 const keyed = '../src/keyedList.ts'
-const run = '../src/transitionRun.ts'
+const run = '../src/transitionStep.ts'
 const observe = '../src/transitionObserve.ts'
 
 const reads = 'packages/metakit/test/keyed-reads.test.ts'

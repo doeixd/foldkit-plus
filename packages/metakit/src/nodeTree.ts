@@ -78,14 +78,20 @@ export type ForeignImplementations = Readonly<Record<string, ForeignImplementati
 /**
  * Arbitrary code no reader can see into. It declares what it reads (none:
  * everything), runs in evaluation with the caller's foreign implementations,
- * and leaves every static reader undecided.
+ * and leaves every static reader undecided. The reader that runs it hands
+ * `run` its own `evaluate`, so code that reads a term (a lifted child's
+ * guard, its step) is walked by that reader, as a fold's body is, and the
+ * term imports none.
  */
 export interface Opaque {
   readonly _tag: 'Opaque'
   readonly name: string
   readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-  readonly run: (env: unknown, foreign: ForeignImplementations) => unknown
+  readonly run: (env: unknown, foreign: ForeignImplementations, evaluate: Evaluate) => unknown
 }
+
+/** A reader's evaluation of `node` against a concrete `env`: a value, null, or a `Refusal`. */
+export type Evaluate = (node: Node, env: unknown) => unknown
 
 /** The question a `Rows` node asks of each element. */
 export type RowsFold =

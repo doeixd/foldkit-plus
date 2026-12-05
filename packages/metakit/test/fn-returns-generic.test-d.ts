@@ -11,9 +11,9 @@ const inferred = constant({ a: Schema.Int, b: Schema.String })
 expectTypeOf(inferred).toEqualTypeOf<
   Fn.Fn<{ a: typeof Schema.Int; b: typeof Schema.String }, number>
 >()
-expectTypeOf<Parameters<typeof inferred.run>[0]>().toEqualTypeOf<{
-  readonly a: number
-  readonly b: string
-}>()
+expectTypeOf(Fn.run(inferred, { a: 1, b: 'x' })).toEqualTypeOf<number>()
+expectTypeOf(Fn.run<{ a: typeof Schema.Int; b: typeof Schema.String }, number>)
+  .parameter(1)
+  .toEqualTypeOf<{ readonly a: number; readonly b: string }>()
 // @ts-expect-error the open P is the caller's: a missing parameter is refused
-inferred.run({ a: 1 })
+Fn.run(inferred, { a: 1 })

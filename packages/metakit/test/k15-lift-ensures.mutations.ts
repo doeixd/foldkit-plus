@@ -30,7 +30,7 @@ export default [
     name: 'Transition.make omits ensures instead of setting Option.none()',
     edits: [
       {
-        file: '../src/transition.ts',
+        file: '../src/transitionMake.ts',
         find: '    ensures: ensuresExpr,',
         replace: '    ...(Option.isSome(ensuresExpr) ? { ensures: ensuresExpr } : {}),',
       },

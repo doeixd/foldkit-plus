@@ -18,24 +18,24 @@ describe('W2 r4 finding B: omitted optional-key argument in guarded Fn call', ()
   const optional = Fn.make({ a: Schema.optionalKey(Schema.Int) }, () => 1)
 
   it('accepts an omitted optional-key parameter, matching runChecked', () => {
-    expect(optional.runChecked({})).toEqual(Result.succeed(1))
-    expect(Expr.evalResult(optional({}), {})).toEqual(optional.runChecked({}))
-    expect(Expr.evalResult(optional({ a: 2 }), {})).toEqual(optional.runChecked({ a: 2 }))
+    expect(Fn.runChecked(optional, {})).toEqual(Result.succeed(1))
+    expect(Expr.evalResult(optional({}), {})).toEqual(Fn.runChecked(optional, {}))
+    expect(Expr.evalResult(optional({ a: 2 }), {})).toEqual(Fn.runChecked(optional, { a: 2 }))
     expect(() => optional({ a: 2.5 })).toThrow()
   })
 
   it('reads an omitted optional-key parameter as null in body', () => {
     const readOpt = Fn.make({ a: Schema.optionalKey(Schema.Int) }, ({ a }) => Opt.getOrElse(a, 0))
-    expect(readOpt.runChecked({})).toEqual(Result.succeed(0))
-    expect(Expr.evalResult(readOpt({}), {})).toEqual(readOpt.runChecked({}))
+    expect(Fn.runChecked(readOpt, {})).toEqual(Result.succeed(0))
+    expect(Expr.evalResult(readOpt({}), {})).toEqual(Fn.runChecked(readOpt, {}))
   })
 
   it('keeps an omitted optional key absent in whole-params ensures', () => {
     const whole = Fn.params({ a: Schema.optionalKey(Schema.Int) })
       .ensures(({ params }) => Eq.is(params, {}))
       .body(() => 1)
-    expect(whole.runChecked({})).toEqual(Result.succeed(1))
-    expect(Expr.evalResult(whole({}), {})).toEqual(whole.runChecked({}))
+    expect(Fn.runChecked(whole, {})).toEqual(Result.succeed(1))
+    expect(Expr.evalResult(whole({}), {})).toEqual(Fn.runChecked(whole, {}))
   })
 })
 
@@ -47,13 +47,13 @@ describe('W2 r4 finding C: explicit null for an optional-key parameter', () => {
   ).a
 
   it('throws at build for a literal null when the optional parameter does not admit null', () => {
-    expect(Result.isFailure(optional.runChecked({ a: null }))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(optional, { a: null }))).toBe(true)
     // @ts-expect-error explicit null is rejected at compile time and at build time
     expect(() => optional({ a: null })).toThrow()
   })
 
   it('throws at build (pointing to f.bare) for a non-literal argument when the optional parameter does not admit null', () => {
-    expect(Result.isFailure(optional.runChecked({ a: null }))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(optional, { a: null }))).toBe(true)
     expect(() => optional({ a: aPath })).toThrow(/parameter "a".*f\.bare/s)
   })
 
@@ -61,15 +61,15 @@ describe('W2 r4 finding C: explicit null for an optional-key parameter', () => {
     const optNullable = Fn.make({ a: Schema.optionalKey(Schema.NullOr(Schema.Int)) }, () => 1)
     const call = optNullable({ a: aOptNullablePath })
     for (const input of [{}, { a: null }, { a: 2 }]) {
-      expect(optNullable.runChecked(input)).toEqual(Result.succeed(1))
-      expect(Expr.evalResult(call, input)).toEqual(optNullable.runChecked(input))
+      expect(Fn.runChecked(optNullable, input)).toEqual(Result.succeed(1))
+      expect(Expr.evalResult(call, input)).toEqual(Fn.runChecked(optNullable, input))
     }
     expect(Expr.evalResult(optNullable({}), {})).toEqual(Result.succeed(1))
     expect(Expr.evalResult(optNullable({ a: null }), {})).toEqual(Result.succeed(1))
 
     const openPath = Path.make<Open, number | null>(['a'])
     const openCall = optNullable({ a: openPath })
-    expect(Result.isFailure(optNullable.runChecked({ a: 2.5 }))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(optNullable, { a: 2.5 }))).toBe(true)
     expect(Result.isFailure(Expr.evalResult(openCall, { a: 2.5 }))).toBe(true)
   })
 })
@@ -87,9 +87,9 @@ describe('W2 r4 finding D: parameter type enforced when argument is not known to
   it('refuses a non-string value for Schema.String over an Unknown path, and skips check for a typed String path', () => {
     const f = Fn.make({ a: Schema.String }, () => 1)
     const call = f({ a: unknownStr })
-    expect(Result.isFailure(f.runChecked({ a: 3 }))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(f, { a: 3 }))).toBe(true)
     expect(Result.isFailure(Expr.evalResult(call, { a: 3 }))).toBe(true)
-    expect(Expr.evalResult(call, { a: 'ok' })).toEqual(f.runChecked({ a: 'ok' }))
+    expect(Expr.evalResult(call, { a: 'ok' })).toEqual(Fn.runChecked(f, { a: 'ok' }))
 
     const typed = Path.from(Schema.Struct({ a: Schema.String })).a
     const typedCall = f({ a: typed })
@@ -100,27 +100,27 @@ describe('W2 r4 finding D: parameter type enforced when argument is not known to
   it('refuses a non-number value for Schema.Number and non-boolean for Schema.Boolean over Unknown paths', () => {
     const numFn = Fn.make({ a: Schema.Number }, () => 1)
     const numCall = numFn({ a: unknownNum })
-    expect(Result.isFailure(numFn.runChecked({ a: 'bad' }))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(numFn, { a: 'bad' }))).toBe(true)
     expect(Result.isFailure(Expr.evalResult(numCall, { a: 'bad' }))).toBe(true)
-    expect(Expr.evalResult(numCall, { a: 3 })).toEqual(numFn.runChecked({ a: 3 }))
+    expect(Expr.evalResult(numCall, { a: 3 })).toEqual(Fn.runChecked(numFn, { a: 3 }))
 
     const typedNum = Path.from(Schema.Struct({ a: Schema.Number })).a
     expect(JSON.stringify(numFn({ a: typedNum }).node)).not.toContain('ord.lte')
 
     const boolFn = Fn.make({ a: Schema.Boolean }, () => 1)
     const boolCall = boolFn({ a: unknownBool })
-    expect(Result.isFailure(boolFn.runChecked({ a: 3 }))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(boolFn, { a: 3 }))).toBe(true)
     expect(Result.isFailure(Expr.evalResult(boolCall, { a: 3 }))).toBe(true)
-    expect(Expr.evalResult(boolCall, { a: false })).toEqual(boolFn.runChecked({ a: false }))
+    expect(Expr.evalResult(boolCall, { a: false })).toEqual(Fn.runChecked(boolFn, { a: false }))
   })
 
   it('refuses a wrong array element type for Schema.Array(Schema.String) over an Unknown path', () => {
     const strings = Fn.make({ a: Schema.Array(Schema.String) }, () => 1)
     const call = strings({ a: unknownArr })
-    expect(Result.isFailure(strings.runChecked({ a: [3] }))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(strings, { a: [3] }))).toBe(true)
     expect(Result.isFailure(Expr.evalResult(call, { a: [3] }))).toBe(true)
     expect(Result.isFailure(Expr.evalResult(call, { a: 3 }))).toBe(true)
-    expect(Expr.evalResult(call, { a: ['ok'] })).toEqual(strings.runChecked({ a: ['ok'] }))
+    expect(Expr.evalResult(call, { a: ['ok'] })).toEqual(Fn.runChecked(strings, { a: ['ok'] }))
 
     const typedArr = Path.from(Schema.Struct({ a: Schema.Array(Schema.String) })).a
     expect(JSON.stringify(strings({ a: typedArr }).node)).not.toContain('str.startsWith')
@@ -129,7 +129,7 @@ describe('W2 r4 finding D: parameter type enforced when argument is not known to
   it('throws at build for a non-empty Struct parameter when the argument is not known to be an object', () => {
     const OptStruct = Schema.Struct({ x: Schema.optionalKey(Schema.NullOr(Schema.Int)) })
     const shape = Fn.make({ a: OptStruct }, () => 1)
-    expect(Result.isFailure(shape.runChecked({ a: 3 }))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(shape, { a: 3 }))).toBe(true)
     expect(() => shape({ a: unknownStruct })).toThrow(/parameter "a".*f\.bare/s)
 
     const typed = Path.from(Schema.Struct({ a: OptStruct })).a

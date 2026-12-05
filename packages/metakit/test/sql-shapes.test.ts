@@ -647,7 +647,10 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
         const flag = Option.getOrElse(refused, () => ({ text: 'FALSE', params: [] }))
         const expected = groups.map(group => {
           try {
-            const answer = aggregates[fold].evaluate(shpRows.filter(each => each.grp === group))
+            const answer = Rows.evaluate(
+              aggregates[fold],
+              shpRows.filter(each => each.grp === group),
+            )
             return {
               group,
               value: Option.isOption(answer) ? Option.getOrNull(answer) : answer,

@@ -63,7 +63,7 @@ Both build one core operation, `num.mulScaled` (`Num.mulScaled(left, right, { sh
 import * as Rows from '@doeixd/metakit/aggregates'
 
 const totalVat = Rows.sum(Line, $ => Money.mul($.net, $.vat, { rateScale: 3 }))
-totalVat.evaluate([{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }])
+Rows.evaluate(totalVat, [{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }])
 // 247
 ```
 
@@ -143,8 +143,9 @@ const rows = [
   { amount: 100, active: true },
   { amount: 40, active: false },
 ]
-const initial = activeSum.evaluate(rows) // 100
-const afterInsert = activeSum.apply(initial, activeSum.insertDelta({ amount: 25, active: true })) // 125
+const initial = Rows.evaluate(activeSum, rows) // 100
+const inserted = Rows.insertDelta(activeSum, { amount: 25, active: true })
+const afterInsert = Rows.apply(activeSum, initial, inserted) // 125
 const { value, refused } = Result.getOrThrow(RowsSql.toSql(activeSum, { dialect: 'postgres' }))
 // value: a CASE around the sum that is NULL when the total is out of range.
 // value.params -> [0], the parameter for else: 0.

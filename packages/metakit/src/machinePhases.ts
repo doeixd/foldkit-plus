@@ -32,7 +32,7 @@ import { isOp } from './ops/eq.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
-import * as Transition from './transition.js'
+import * as Transition from './transitionMake.js'
 import { recordOf } from './transitionReplace.js'
 import { pathsOf, type TransitionEnv } from './transitionShape.js'
 

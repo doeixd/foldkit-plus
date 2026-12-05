@@ -257,7 +257,9 @@ describe('the records a step emits', () => {
   it('Machine.update gives the records, and none for a refused step', () => {
     const machine = Machine.make({ state: Model, transitions: { Undone } })
     const start = model([todo('a')])
-    expect(machine.update(start, { _tag: 'Undone', input: { id: 'a' } })[1]).toHaveLength(1)
+    expect(Machine.update(machine, start, { _tag: 'Undone', input: { id: 'a' } })[1]).toHaveLength(
+      1,
+    )
   })
 })
 

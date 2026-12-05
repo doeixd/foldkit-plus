@@ -9,7 +9,7 @@ export default [
     name: 'null/absent parent check removed',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: '  if (missing !== -1) {',
         replace: '  if (false) {',
       },
@@ -20,7 +20,7 @@ export default [
     name: 'checks only the immediate parent instead of every proper prefix',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: `  const missing = target.slice(0, -1).findIndex((_, index) => {
     const held = readAt(target.slice(0, index + 1), state, false)
     return Option.isNone(held) || held.value === null || held.value === undefined
@@ -42,7 +42,7 @@ export default [
     name: 'skips null parents while keeping absent-key refusal',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'return Option.isNone(held) || held.value === null || held.value === undefined',
         replace: 'return Option.isNone(held) || held.value === undefined',
       },
@@ -53,7 +53,7 @@ export default [
     name: 'skips absent keys while keeping null-parent refusal',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'return Option.isNone(held) || held.value === null || held.value === undefined',
         replace: 'return Option.isSome(held) && (held.value === null || held.value === undefined)',
       },
@@ -64,7 +64,7 @@ export default [
     name: 'skips undefined parents while keeping null and absent refusal',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'return Option.isNone(held) || held.value === null || held.value === undefined',
         replace: 'return Option.isNone(held) || held.value === null',
       },

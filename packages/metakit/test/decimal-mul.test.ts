@@ -225,17 +225,17 @@ describe('Decimal.mul and Money.mul build the operation', () => {
     })
     // 12.50 * 0.0825 = 1.03125 -> 1.03; 0.50 * 0.0100 = 0.005 -> 0.00 (a tie to even).
     const rows = [row(1250, 825), row(50, 100), row(1000, 2500)]
-    expect(total.evaluate(rows)).toBe(103 + 0 + 250)
-    let value: number = total.evaluate(rows)
-    value += total.deleteDelta(rows[0]!)
-    value += total.updateDelta(rows[1]!, row(50, 300))
-    value += total.insertDelta(row(7, 5000))
-    expect(value).toBe(total.evaluate([row(50, 300), row(1000, 2500), row(7, 5000)]))
+    expect(Rows.evaluate(total, rows)).toBe(103 + 0 + 250)
+    let value: number = Rows.evaluate(total, rows)
+    value += Rows.deleteDelta(total, rows[0]!)
+    value += Rows.updateDelta(total, rows[1]!, row(50, 300))
+    value += Rows.insertDelta(total, row(7, 5000))
+    expect(value).toBe(Rows.evaluate(total, [row(50, 300), row(1000, 2500), row(7, 5000)]))
     // The amount and rate sum the docs show: 12.35 USD at 0.200.
     const totalVat = Rows.sum(Bill, $ => Money.mul($.net, $.vat, { rateScale: 3 }))
-    expect(totalVat.evaluate([{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }])).toBe(
-      247,
-    )
+    expect(
+      Rows.evaluate(totalVat, [{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }]),
+    ).toBe(247)
     const loose = Schema.Struct({ n: Schema.Finite, m: Schema.Int })
     expect(() => Rows.sum(loose, $ => Num.mulScaled($.n, $.m, { shift: 2 }))).toThrow(
       /integer-valued/,

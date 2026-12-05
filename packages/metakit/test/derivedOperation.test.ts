@@ -229,7 +229,7 @@ it('keeps a call with an integer or custom check that rulesOfExact cannot discha
   expect(Sql.toWhere(Ord.gt(evenExpanded, 0))).toMatchObject({
     failure: { reason: expect.stringContaining('test.addEven@1') },
   })
-  expect(AddEven.definition.runChecked({ a: 1, b: 2 })).toMatchObject({
+  expect(Fn.runChecked(AddEven.definition, { a: 1, b: 2 })).toMatchObject({
     failure: { phase: 'returns' },
   })
   const foreign = Operation.implementations('even', AddEven.implementation)

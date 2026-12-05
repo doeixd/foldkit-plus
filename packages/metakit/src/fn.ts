@@ -30,6 +30,7 @@ export {
 export { DEFAULT_MAX_EXPANSION_NODES } from './fnSubstitute.js'
 export { compose, map, partial } from './fnBuild.js'
 export { make, params } from './fnSpec.js'
+export { run, runChecked } from './fnRun.js'
 export {
   and,
   constant,

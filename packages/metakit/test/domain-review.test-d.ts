@@ -74,7 +74,7 @@ Expr.in({ row: Line }, ({ row }) =>
 const Ledger = Schema.Struct({ net: Usd, note: Schema.String })
 const total = Rows.sum(Ledger, $ => $.net)
 const identity: Money.MoneyValue<'USD', 2> = total.identity
-const delta: Money.MoneyValue<'USD', 2> = total.insertDelta({
+const delta: Money.MoneyValue<'USD', 2> = Rows.insertDelta(total, {
   net: Money.minor(Usd, 1),
   note: '',
 })

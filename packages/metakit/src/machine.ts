@@ -1,7 +1,8 @@
 /**
  * Framework-independent declarative state machine (`@doeixd/metakit/machine`) built
- * over `Transition`s: one declaration drives runtime `dispatch` (TEA `update`
- * / Sync journal) and per-message read/write `footprints`; `intent` and
+ * over `Transition`s: one declaration drives `Machine.dispatch` (and
+ * `Machine.update`, a TEA runtime's `update`, or a Sync journal) and
+ * per-message read/write `footprints`; `intent` and
  * `affordances` ask what a partial state allows (UI and agents).
  *
  * Opaque transitions (for arbitrary JS) can coexist beside declarative
@@ -23,6 +24,7 @@ export {
   type Lifted,
   type SharedTags,
 } from './machineMake.js'
+export { dispatch, update } from './machineRun.js'
 export { startsOf } from './machineStart.js'
 export { each, type EachLifted } from './machineEach.js'
 export {

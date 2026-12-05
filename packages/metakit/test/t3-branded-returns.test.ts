@@ -9,9 +9,9 @@ const f = Fn.params({ x: Schema.Number })
   .body(({ x }) => Num.add(x, 1))
 
 it('keeps direct and symbolic calls from returning values outside the branded Schema', () => {
-  const result = Result.try(() => f.run({ x: -2 }))
+  const result = Result.try(() => Fn.run(f, { x: -2 }))
   expect(Result.isFailure(result)).toBe(true)
-  expect(f.run({ x: 1 })).toSatisfy(Schema.is(USD))
+  expect(Fn.run(f, { x: 1 })).toSatisfy(Schema.is(USD))
 
   expect(Result.isFailure(Expr.evalResult(f({ x: -2 }), {}))).toBe(true)
   expect(Expr.evaluate(f({ x: 1 }), {})).toSatisfy(Schema.is(USD))
@@ -19,8 +19,8 @@ it('keeps direct and symbolic calls from returning values outside the branded Sc
 })
 
 it('checks a branded return Schema in runChecked', () => {
-  expect(f.runChecked({ x: 1 })).toEqual(Result.succeed(Schema.decodeUnknownSync(USD)(2)))
-  expect(Result.flip(f.runChecked({ x: -2 }))).toEqual(
+  expect(Fn.runChecked(f, { x: 1 })).toEqual(Result.succeed(Schema.decodeUnknownSync(USD)(2)))
+  expect(Result.flip(Fn.runChecked(f, { x: -2 }))).toEqual(
     Result.succeed(expect.objectContaining({ phase: 'returns' })),
   )
 })

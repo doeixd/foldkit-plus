@@ -74,7 +74,7 @@ const kernel = (
 /** `evaluate`'s outcome; anything it throws but a `Refusal` fails the test. */
 const evaluated = (aggregate: Rows.Aggregate<Row>, rows: ReadonlyArray<Row>): Outcome => {
   try {
-    const value: unknown = aggregate.evaluate(rows)
+    const value: unknown = Rows.evaluate(aggregate, rows)
     return answered(Option.isOption(value) ? Option.getOrNull(value) : value)
   } catch (error) {
     if (Node.isRefusal(error)) return refusedBy(error)

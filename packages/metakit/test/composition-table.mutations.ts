@@ -103,8 +103,8 @@ export default [
     edits: [
       {
         file: '../src/operationDerived.ts',
-        find: 'const result = definition.runChecked(env, { foreign })',
-        replace: 'const result = definition.runChecked(env, { foreign: spec.foreign ?? {} })',
+        find: 'const result = runChecked(definition, env, { foreign })',
+        replace: 'const result = runChecked(definition, env, { foreign: spec.foreign ?? {} })',
       },
     ],
     tests,
@@ -148,8 +148,15 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '                        { foreign },',
-        replace: '                        {},',
+        find: '                        evaluate,\n                        transition,',
+        replace:
+          '                        (node, env) => evalNode(node, env),\n                        transition,',
+      },
+      {
+        file: '../src/machineEach.ts',
+        find: "import { rowsOver } from './ops/arr.js'",
+        replace:
+          "import { rowsOver } from './ops/arr.js'\nimport { evalNode } from './ops/eval.js'",
       },
     ],
     tests,

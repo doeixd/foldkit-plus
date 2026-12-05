@@ -36,7 +36,9 @@ describe('the checker does not refute past an assumption it reads in part', () =
         allow: Expr.all(Eq.is(row.child, { x: 1 }), Eq.is(row.child, { x: 1 })),
       }),
     })
-    expect(policy.allow(policy.rules.allow, { row: { child: { x: 1 } }, principal: {} })).toBe(true)
+    expect(
+      Policy.allow(policy, policy.rules.allow, { row: { child: { x: 1 } }, principal: {} }),
+    ).toBe(true)
     expect(Verdict.isFalse(Policy.checkConsistent(policy, policy.rules.allow))).toBe(false)
   })
 

@@ -306,7 +306,7 @@ describe('the month operations refuse outside the calendar', () => {
       ).toEqual(
         cells.map(cell => {
           try {
-            return { value: Option.getOrNull(largest.evaluate([cell])), refused: false }
+            return { value: Option.getOrNull(Rows.evaluate(largest, [cell])), refused: false }
           } catch {
             return { value: null, refused: true }
           }

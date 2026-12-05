@@ -36,10 +36,10 @@ const Composed = Machine.compose({
 
 const sample: typeof AppModel.Type = { todos: [] }
 
-Composed.dispatch(sample, { _tag: 'Renamed', input: { id: 'a', title: 'Next' } })
+Machine.dispatch(Composed, sample, { _tag: 'Renamed', input: { id: 'a', title: 'Next' } })
 
 // @ts-expect-error child Message is missing the required key field `id`
-Composed.dispatch(sample, { _tag: 'Renamed', input: { title: 'Next' } })
+Machine.dispatch(Composed, sample, { _tag: 'Renamed', input: { title: 'Next' } })
 
 // @ts-expect-error key field `id` must be string, not number
-Composed.dispatch(sample, { _tag: 'Renamed', input: { id: 42, title: 'Next' } })
+Machine.dispatch(Composed, sample, { _tag: 'Renamed', input: { id: 42, title: 'Next' } })

@@ -71,6 +71,7 @@ export {
 } from './nodeTree.js'
 export type {
   Binder,
+  Evaluate,
   Fold,
   ForeignImplementation,
   ForeignImplementations,

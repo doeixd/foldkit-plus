@@ -174,7 +174,9 @@ export const residualizeNode = (
             Option.isSome(lookupPartial(env, segments, Option.none())),
           )
         ) {
-          return Node.Lit({ value: opaque.run(env, foreign) })
+          return Node.Lit({
+            value: opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign)),
+          })
         }
         return opaque
       },

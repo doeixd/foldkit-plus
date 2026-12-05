@@ -3,7 +3,7 @@ export default [
     name: 'Transition.lazy does not clear inflight on rejection',
     edits: [
       {
-        file: '../src/transition.ts',
+        file: '../src/transitionMake.ts',
         find: '        err => {\n          inflight = undefined\n          throw err\n        },',
         replace: '        err => {\n          throw err\n        },',
       },

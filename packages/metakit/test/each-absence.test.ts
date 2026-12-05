@@ -64,9 +64,9 @@ const item = (id: string, n: number) => ({ id, n, meta: { m: 0 } })
 describe('Machine.each keeps the child input checks', () => {
   it.each(['SetN', 'SetM'] as const)('%s refuses an input the child refuses', tag => {
     const state: Outer = { items: [item('a', 1)] }
-    const lifted = app.dispatch(state, { _tag: tag, input: { id: 'a', v: -5 } })
+    const lifted = Machine.dispatch(app, state, { _tag: tag, input: { id: 'a', v: -5 } })
     expect(Result.isFailure(lifted)).toBe(true)
-    const accepted = app.dispatch(state, { _tag: tag, input: { id: 'a', v: 5 } })
+    const accepted = Machine.dispatch(app, state, { _tag: tag, input: { id: 'a', v: 5 } })
     expect(Result.isSuccess(accepted)).toBe(true)
   })
 
@@ -100,7 +100,9 @@ describe('Machine.each keeps the child input checks', () => {
 describe('Machine.each addresses an element by Eq.is', () => {
   it.each(['Bump', 'BumpM'] as const)('%s matches a lone surrogate to U+FFFD', tag => {
     const state: Outer = { items: [item('�', 1)] }
-    const stepped = Result.getOrThrow(app.dispatch(state, { _tag: tag, input: { id: '\uD800' } }))
+    const stepped = Result.getOrThrow(
+      Machine.dispatch(app, state, { _tag: tag, input: { id: '\uD800' } }),
+    )
     expect(stepped.emitted).toEqual([{ _tag: 'Saw', n: 1 }])
     expect(stepped.state).not.toBe(state)
   })
@@ -109,7 +111,9 @@ describe('Machine.each addresses an element by Eq.is', () => {
 describe('Machine.each asks the guard only of the addressed element', () => {
   it.each(['Bump', 'BumpM'] as const)('%s on "a" ignores a guard refused on "b"', tag => {
     const state: Outer = { items: [item('a', 1), item('b', Number.MAX_SAFE_INTEGER)] }
-    const stepped = Result.getOrThrow(app.dispatch(state, { _tag: tag, input: { id: 'a' } }))
+    const stepped = Result.getOrThrow(
+      Machine.dispatch(app, state, { _tag: tag, input: { id: 'a' } }),
+    )
     expect(stepped.emitted).toEqual([{ _tag: 'Saw', n: 1 }])
     expect(stepped.state.items[1]).toBe(state.items[1])
   })
@@ -182,7 +186,8 @@ describe('a step writes absence as absence', () => {
       children: { '': Machine.each(Path.from(OptionalList).items, each => each.id, DropChild) },
     })
     const stepped = Result.getOrThrow(
-      lifted.dispatch(
+      Machine.dispatch(
+        lifted,
         {
           items: [
             { id: 'a', o: 1 },

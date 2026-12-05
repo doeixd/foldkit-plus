@@ -9,7 +9,8 @@ const decimal = '../src/domain/decimal.ts'
 const money = '../src/domain/money.ts'
 const id = '../src/domain/id.ts'
 const mulScaled = '../src/ops/mulScaled.ts'
-const aggregates = '../src/aggregates.ts'
+const aggregates = '../src/aggregatesMake.ts'
+const aggregatesRun = '../src/aggregatesRun.ts'
 const aggregatesSql = '../src/aggregatesSql.ts'
 
 const domainTests = ['packages/metakit/test/domain-review.test.ts']
@@ -195,8 +196,8 @@ export default [
   ),
   mutation(
     'a missing contribution is not zero',
-    aggregates,
-    'return isMissing(value) ? zero : value',
+    aggregatesRun,
+    'return isMissing(value) ? aggregate.identity : value',
     'return value',
     aggregateTests,
   ),
@@ -204,7 +205,7 @@ export default [
   // and a NaN is refused there (`aggregates-kernel-conformance.mutations.ts`).
   mutation(
     'min and max do not skip a null',
-    aggregates,
+    aggregatesRun,
     'onNone: () => current,',
     'onNone: () => Option.none(),',
     aggregateTests,

@@ -14,7 +14,7 @@ const mut = (name: string, file: string, find: string, replace: string) => ({
 export default [
   mut(
     'Expr.refine omits toJsonSchema callback',
-    '../src/exprRules.ts',
+    '../src/exprRefine.ts',
     '    const annotations: Record<string, unknown> = {\n      [REFINEMENT_ANNOTATION_KEY]: exprNode,\n      toJsonSchema: jsonSchemaForRefine(exprNode),\n    }',
     '    const annotations: Record<string, unknown> = {\n      [REFINEMENT_ANNOTATION_KEY]: exprNode,\n    }',
   ),

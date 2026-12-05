@@ -61,30 +61,30 @@ describe('metakit/aggregates (totals by delta, extremes by rescan)', () => {
     const e2Updated: Entry = { id: 'e2', amount: -20, settled: true }
 
     list.push(e1)
-    sumAcc += TotalAmount.insertDelta(e1)
-    countAcc += SettledCount.insertDelta(e1)
-    expect(sumAcc).toBe(TotalAmount.evaluate(list))
-    expect(countAcc).toBe(SettledCount.evaluate(list))
+    sumAcc += Rows.insertDelta(TotalAmount, e1)
+    countAcc += Rows.insertDelta(SettledCount, e1)
+    expect(sumAcc).toBe(Rows.evaluate(TotalAmount, list))
+    expect(countAcc).toBe(Rows.evaluate(SettledCount, list))
 
     list.push(e2)
-    sumAcc += TotalAmount.insertDelta(e2)
-    countAcc += SettledCount.insertDelta(e2)
-    expect(sumAcc).toBe(TotalAmount.evaluate(list))
-    expect(countAcc).toBe(SettledCount.evaluate(list))
+    sumAcc += Rows.insertDelta(TotalAmount, e2)
+    countAcc += Rows.insertDelta(SettledCount, e2)
+    expect(sumAcc).toBe(Rows.evaluate(TotalAmount, list))
+    expect(countAcc).toBe(Rows.evaluate(SettledCount, list))
 
     // Update
     list = [e1, e2Updated]
-    sumAcc += TotalAmount.updateDelta(e2, e2Updated)
-    countAcc += SettledCount.updateDelta(e2, e2Updated)
-    expect(sumAcc).toBe(TotalAmount.evaluate(list))
-    expect(countAcc).toBe(SettledCount.evaluate(list))
+    sumAcc += Rows.updateDelta(TotalAmount, e2, e2Updated)
+    countAcc += Rows.updateDelta(SettledCount, e2, e2Updated)
+    expect(sumAcc).toBe(Rows.evaluate(TotalAmount, list))
+    expect(countAcc).toBe(Rows.evaluate(SettledCount, list))
 
     // Delete
     list = [e2Updated]
-    sumAcc += TotalAmount.deleteDelta(e1)
-    countAcc += SettledCount.deleteDelta(e1)
-    expect(sumAcc).toBe(TotalAmount.evaluate(list))
-    expect(countAcc).toBe(SettledCount.evaluate(list))
+    sumAcc += Rows.deleteDelta(TotalAmount, e1)
+    countAcc += Rows.deleteDelta(SettledCount, e1)
+    expect(sumAcc).toBe(Rows.evaluate(TotalAmount, list))
+    expect(countAcc).toBe(Rows.evaluate(SettledCount, list))
   })
 
   it('matches PGlite SQL execution across sum, count, min, max, every, and any', async () => {
@@ -130,12 +130,12 @@ describe('metakit/aggregates (totals by delta, extremes by rescan)', () => {
       [...qAny.success.value.params],
     )
     const row = res.rows[0]!
-    expect(row.s).toBe(TotalAmount.evaluate(sample))
-    expect(row.c).toBe(SettledCount.evaluate(sample))
-    expect(Option.some(row.lo)).toEqual(MinAmount.evaluate(sample))
-    expect(Option.some(row.hi)).toEqual(MaxAmount.evaluate(sample))
-    expect(row.ev).toBe(AllSettled.evaluate(sample))
-    expect(row.an).toBe(AnyPositive.evaluate(sample))
+    expect(row.s).toBe(Rows.evaluate(TotalAmount, sample))
+    expect(row.c).toBe(Rows.evaluate(SettledCount, sample))
+    expect(Option.some(row.lo)).toEqual(Rows.evaluate(MinAmount, sample))
+    expect(Option.some(row.hi)).toEqual(Rows.evaluate(MaxAmount, sample))
+    expect(row.ev).toBe(Rows.evaluate(AllSettled, sample))
+    expect(row.an).toBe(Rows.evaluate(AnyPositive, sample))
   })
 
   it('proves unbounded balance conservation (balance == sum(entries)) via group delta in Z3', async () => {

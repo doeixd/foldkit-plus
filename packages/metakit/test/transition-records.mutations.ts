@@ -5,7 +5,7 @@ export default [
     name: 'the step ignores a write variant record',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'variantRefusal(state, target, value, write.variant)',
         replace:
           'variantRefusal(state, target, value, Result.succeed({ checks: [], tagWrite: Option.none() }))',
@@ -17,7 +17,7 @@ export default [
     name: 'the step ignores the input check',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'if (!admits(transition.accepts.input, input)) {',
         replace: 'if (false) {',
       },

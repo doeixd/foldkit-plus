@@ -59,14 +59,14 @@ export default [
   ),
   edit(
     'policy.allow evaluates any expression it is given',
-    '../src/policyMake.ts',
+    '../src/policyRun.ts',
     "evalResult(ruleOf(policy, rule, 'Policy.allow'), env)",
     'evalResult(rule, env)',
     policy,
   ),
   edit(
     'policy.can judges any expression it is given',
-    '../src/policyMake.ts',
+    '../src/policyRun.ts',
     "judge(ruleOf(policy, rule, 'Policy.can'), partial)",
     'judge(rule, partial)',
     policy,

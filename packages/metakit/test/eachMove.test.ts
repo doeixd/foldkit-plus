@@ -93,8 +93,8 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
     let eachState = start
     let patchState = start
     for (const input of steps) {
-      const [nextEach] = EachApp.update(eachState, { _tag: 'Renamed', input })
-      const [nextPatch] = PatchApp.update(patchState, { _tag: 'Renamed', input })
+      const [nextEach] = Machine.update(EachApp, eachState, { _tag: 'Renamed', input })
+      const [nextPatch] = Machine.update(PatchApp, patchState, { _tag: 'Renamed', input })
       expect(nextEach).toEqual(nextPatch)
       if (nextPatch === patchState) {
         expect(nextEach).toBe(eachState)
@@ -111,13 +111,13 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
         { id: 'b', title: 'Eggs', completed: true },
       ],
     }
-    const refused = EachApp.dispatch(state, {
+    const refused = Machine.dispatch(EachApp, state, {
       _tag: 'ArchiveIfDone',
       input: { id: 'a', title: '[archived] Milk' },
     })
     expect(Result.isFailure(refused)).toBe(true)
 
-    const accepted = EachApp.dispatch(state, {
+    const accepted = Machine.dispatch(EachApp, state, {
       _tag: 'ArchiveIfDone',
       input: { id: 'b', title: '[archived] Eggs' },
     })
@@ -184,21 +184,36 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
     }
 
     // Move 'c' to index 0 -> ['c', 'a', 'b']
-    const [m1] = EachApp.update(start, { _tag: 'MovedTodo', input: { id: 'c', toIndex: 0 } })
+    const [m1] = Machine.update(EachApp, start, {
+      _tag: 'MovedTodo',
+      input: { id: 'c', toIndex: 0 },
+    })
     expect(m1.todos.map(t => t.id)).toEqual(['c', 'a', 'b'])
 
     // Moving 'c' to index 0 again is a no-op keeping identity!
-    const [m1Again] = EachApp.update(m1, { _tag: 'MovedTodo', input: { id: 'c', toIndex: 0 } })
+    const [m1Again] = Machine.update(EachApp, m1, {
+      _tag: 'MovedTodo',
+      input: { id: 'c', toIndex: 0 },
+    })
     expect(m1Again).toBe(m1)
 
     // Clamping out-of-range indices: toIndex 99 -> end; toIndex -5 -> start.
-    const [m2] = EachApp.update(m1, { _tag: 'MovedTodo', input: { id: 'c', toIndex: 99 } })
+    const [m2] = Machine.update(EachApp, m1, {
+      _tag: 'MovedTodo',
+      input: { id: 'c', toIndex: 99 },
+    })
     expect(m2.todos.map(t => t.id)).toEqual(['a', 'b', 'c'])
-    const [m3] = EachApp.update(m2, { _tag: 'MovedTodo', input: { id: 'c', toIndex: -5 } })
+    const [m3] = Machine.update(EachApp, m2, {
+      _tag: 'MovedTodo',
+      input: { id: 'c', toIndex: -5 },
+    })
     expect(m3.todos.map(t => t.id)).toEqual(['c', 'a', 'b'])
 
     // Missing key keeps identity.
-    const [mMissing] = EachApp.update(m3, { _tag: 'MovedTodo', input: { id: 'z', toIndex: 1 } })
+    const [mMissing] = Machine.update(EachApp, m3, {
+      _tag: 'MovedTodo',
+      input: { id: 'z', toIndex: 1 },
+    })
     expect(mMissing).toBe(m3)
 
     // Algebraic properties: idempotent, commutes with nothing.
@@ -220,9 +235,15 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
         { id: 'a', title: 'second', completed: false },
       ],
     }
-    const [d1] = EachApp.update(dupes, { _tag: 'MovedTodo', input: { id: 'a', toIndex: 2 } })
+    const [d1] = Machine.update(EachApp, dupes, {
+      _tag: 'MovedTodo',
+      input: { id: 'a', toIndex: 2 },
+    })
     expect(d1.todos.map(t => `${t.id}:${t.title}`)).toEqual(['b:mid', 'a:first', 'a:second'])
-    const [d2] = EachApp.update(d1, { _tag: 'MovedTodo', input: { id: 'a', toIndex: 2 } })
+    const [d2] = Machine.update(EachApp, d1, {
+      _tag: 'MovedTodo',
+      input: { id: 'a', toIndex: 2 },
+    })
     expect(d2).toBe(d1)
   })
 
@@ -258,7 +279,8 @@ describe('Machine.each & Transition.move (Bout 3.2)', () => {
     expect(Schema.is(schema)({ id: 123 })).toBe(false)
 
     // C1 + H4: nested Rows guard evaluates against the matched element AND emit reads element.title.
-    const res = Parent.dispatch(
+    const res = Machine.dispatch(
+      Parent,
       { items: [{ id: '1', title: 'Buy milk', primaryTag: 'urgent', tags: ['urgent', 'home'] }] },
       { _tag: 'Notify', input: { id: '1' } },
     )

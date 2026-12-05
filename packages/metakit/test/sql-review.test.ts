@@ -258,7 +258,7 @@ describe('an aggregate extremum is refused over NaN, as evaluate is', () => {
     Object.fromEntries(
       Object.entries(extremes).map(([name, each]) => {
         try {
-          return [name, { value: Option.getOrNull(each.evaluate(rows)), refused: false }]
+          return [name, { value: Option.getOrNull(Rows.evaluate(each, rows)), refused: false }]
         } catch {
           return [name, { value: null, refused: true }]
         }

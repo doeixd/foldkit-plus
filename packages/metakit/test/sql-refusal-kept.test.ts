@@ -196,7 +196,7 @@ describe('an aggregate says refused where evaluate refuses', () => {
   /** `evaluate`'s answer, `refused` where it throws, as the database spells it. */
   const reference = (name: keyof typeof aggregates, rows: ReadonlyArray<typeof Entry.Type>) => {
     try {
-      const value = aggregates[name].evaluate(rows)
+      const value = Rows.evaluate(aggregates[name], rows)
       return { value: Option.isOption(value) ? Option.getOrNull(value) : value, refused: false }
     } catch {
       return { value: null, refused: true }

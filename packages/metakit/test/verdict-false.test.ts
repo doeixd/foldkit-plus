@@ -54,7 +54,7 @@ describe('the judge answers False for false, null and a refusal', () => {
       principal: Schema.Struct({}),
       rules: ({ row }) => ({ read: Ord.gt(Num.add(row.n, 1), 0) }),
     })
-    const verdict = policy.can(policy.rules.read, { row: { n: max } })
+    const verdict = Policy.can(policy, policy.rules.read, { row: { n: max } })
     expect(verdict).toEqual(Verdict.False(Option.some(refusalOf({ n: max }))))
   })
 })

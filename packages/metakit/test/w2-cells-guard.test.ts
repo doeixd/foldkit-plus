@@ -24,7 +24,7 @@ describe('a guarded symbolic Fn call states isInt', () => {
     .body(({ x }) => Num.mul(x, 0.5))
 
   it('refuses a fractional result of a returns(Schema.Int) body, as runChecked does', () => {
-    expect(half.runChecked({ x: 3 })).toMatchObject({ failure: { phase: 'returns' } })
+    expect(Fn.runChecked(half, { x: 3 })).toMatchObject({ failure: { phase: 'returns' } })
     expect(Expr.evalResult(half({ x: xInt }), { x: 3 })).toMatchObject({
       failure: { reason: 'ill-typed', at: 'num.rem' },
     })
@@ -67,7 +67,7 @@ describe('a guarded symbolic Fn call states a literal type', () => {
     const yes = Fn.params({ flag: Schema.Boolean })
       .returns(Schema.Literal(true))
       .body(() => Path.make<{ readonly flag: boolean }, true>(['flag']))
-    expect(yes.runChecked({ flag: false })).toMatchObject({ failure: { phase: 'returns' } })
+    expect(Fn.runChecked(yes, { flag: false })).toMatchObject({ failure: { phase: 'returns' } })
     expect(Expr.evalResult(yes({ flag: flagOpen }), { flag: false })).toMatchObject({
       failure: { reason: 'unmatched', detail: expect.stringContaining('returns') },
     })

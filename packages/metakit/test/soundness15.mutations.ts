@@ -5,7 +5,7 @@ export default [
     name: 'Transition.step allows a null guard to pass',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'if (answer !== true) {',
         replace: 'if (answer !== true && answer !== null && answer !== undefined) {',
       },

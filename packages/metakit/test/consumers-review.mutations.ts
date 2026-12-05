@@ -4,7 +4,7 @@
  * unguarded:
  *   `pnpm mutate packages/metakit/test/consumers-review.mutations.ts`
  */
-const machine = '../src/machineMake.ts'
+const machine = '../src/machineRun.ts'
 const render = '../src/sqlRender.ts'
 const statements = '../src/sqlStatements.ts'
 const inspect = '../src/inspect.ts'
@@ -15,7 +15,7 @@ const proveShape = '../src/prove/shape.ts'
 const proveSolve = '../src/prove/solve.ts'
 const proveTransition = '../src/prove/fits.ts'
 const proveWitness = '../src/prove/witness.ts'
-const policy = '../src/policyMake.ts'
+const policy = '../src/policyRun.ts'
 const proveTests = ['packages/metakit/test/prove-review.test.ts']
 const graph = '../src/graph.ts'
 const readiness = '../src/graph/readiness.ts'
@@ -36,8 +36,8 @@ export default [
   mutation(
     'a tag naming a member of Object.prototype is taken for a transition',
     machine,
-    'Object.hasOwn(arms, tag)',
-    '(arms as Readonly<Record<string, unknown>>)[tag] !== undefined',
+    'Object.hasOwn(transitions, tag)',
+    '(transitions as Readonly<Record<string, unknown>>)[tag] !== undefined',
     integrationTests,
   ),
   mutation(

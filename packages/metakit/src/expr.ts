@@ -52,9 +52,9 @@ export {
   type ReaderOptions,
 } from './exprRead.js'
 export { match, matchOrElse, matchTags, matchTagsExhaustive } from './exprMatch.js'
+export { refine } from './exprRefine.js'
 export {
   REFINEMENT_ANNOTATION_KEY,
-  refine,
   refinementsOf,
   rulesOf,
   rulesOfExact,

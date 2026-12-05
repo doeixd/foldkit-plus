@@ -4,7 +4,7 @@
  * refused `any` and `every` on any refused row or let a non-finite extreme by.
  *   `pnpm mutate packages/metakit/test/aggregates-kernel-conformance.mutations.ts`
  */
-const aggregates = '../src/aggregates.ts'
+const aggregates = '../src/aggregatesRun.ts'
 const aggregatesSql = '../src/aggregatesSql.ts'
 const tests = ['packages/metakit/test/aggregates-kernel-conformance.test.ts']
 
@@ -14,9 +14,15 @@ export default [
     edits: [
       {
         file: aggregates,
-        find: 'const evaluate = kernelFold(fold, { where: expr.node }) as (rows: ReadonlyArray<Row>) => boolean',
+        find: 'Every: ({ expr }) => kernelFold(everyFold, { where: expr.node }),',
         replace:
-          'const evaluate = (rows: ReadonlyArray<Row>) => rows.reduce((acc, row) => (decisive ? acc || Expr.eval(expr, row) === true : acc && Expr.eval(expr, row) === true), !decisive)',
+          'Every: ({ expr }) => (rows: ReadonlyArray<unknown>) => rows.reduce((acc: boolean, row) => acc && evaluateTerm(expr, row) === true, true),',
+      },
+      {
+        file: aggregates,
+        find: 'Any: ({ expr }) => kernelFold(anyFold, { where: expr.node }),',
+        replace:
+          'Any: ({ expr }) => (rows: ReadonlyArray<unknown>) => rows.reduce((acc: boolean, row) => acc || evaluateTerm(expr, row) === true, false),',
       },
     ],
     tests,
@@ -26,9 +32,15 @@ export default [
     edits: [
       {
         file: aggregates,
-        find: 'const evaluate = (rows: ReadonlyArray<Row>) => Option.fromNullOr(of(rows) as number | null)',
+        find: 'const of = kernelFold(minFold, { value: expr.node })\n      return (rows: ReadonlyArray<unknown>) => Option.fromNullOr(of(rows))',
         replace:
-          'const evaluate = (rows: ReadonlyArray<Row>) => rows.reduce((acc: Option.Option<number>, row) => { const v = Expr.eval(expr, row); return isMissing(v) ? acc : Option.isNone(acc) || Number.isNaN(v) || better(v, acc.value) ? Option.some(v) : acc }, Option.none<number>()); void of',
+          'return (rows: ReadonlyArray<unknown>) => rows.reduce((acc: Option.Option<number>, row) => { const v = evaluateTerm(expr, row) as number | null; return isMissing(v) ? acc : Option.isNone(acc) || Number.isNaN(v) || v < acc.value ? Option.some(v) : acc }, Option.none<number>())',
+      },
+      {
+        file: aggregates,
+        find: 'const of = kernelFold(maxFold, { value: expr.node })\n      return (rows: ReadonlyArray<unknown>) => Option.fromNullOr(of(rows))',
+        replace:
+          'return (rows: ReadonlyArray<unknown>) => rows.reduce((acc: Option.Option<number>, row) => { const v = evaluateTerm(expr, row) as number | null; return isMissing(v) ? acc : Option.isNone(acc) || Number.isNaN(v) || v > acc.value ? Option.some(v) : acc }, Option.none<number>())',
       },
     ],
     tests,
@@ -38,9 +50,9 @@ export default [
     edits: [
       {
         file: aggregates,
-        find: 'kernelFold(sumFold, { value: contribution.node }),',
+        find: 'Sum: ({ contribution }) => kernelFold(sumFold, { value: contribution.node }),',
         replace:
-          '(rows: ReadonlyArray<unknown>) => Number(rows.reduce<bigint>((acc, row) => acc + BigInt((Expr.eval(contribution, row as never) as number | null) ?? 0), 0n)),',
+          'Sum: ({ contribution }) => (rows: ReadonlyArray<unknown>) => Number(rows.reduce<bigint>((acc, row) => acc + BigInt((evaluateTerm(contribution, row) as number | null) ?? 0), 0n)),',
       },
     ],
     tests,

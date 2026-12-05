@@ -118,7 +118,7 @@ export type ReturnCarrier<R> = R extends number
  * Scoped intermediate contract obligation preserved across `Fn` composition
  * (`compose`, `map`, `not`, `and`, `or`, `ifElse`, `partial`, `contramap`).
  *
- * Checked by `fn.runChecked` (evaluating `expr` once when active) and proved
+ * Checked by `Fn.runChecked` (evaluating `expr` once when active) and proved
  * by `Prove.fn` under the path guard `when` (if present).
  */
 export interface FnObligation<Env> {
@@ -136,7 +136,7 @@ export interface FnObligation<Env> {
   >
 }
 
-/** Error returned by `fn.runChecked` when a contract boundary fails at runtime. */
+/** Error returned by `Fn.runChecked` when a contract boundary fails at runtime. */
 export class FnContractError extends Data.TaggedError('FnContractError')<{
   readonly phase: 'params' | 'where' | 'body' | 'returns' | 'ensures'
   readonly detail: string
@@ -215,7 +215,8 @@ export class UnstatedGuard extends Data.TaggedError('UnstatedGuard')<{
   readonly reason: Unstated
 }> {
   override get message(): string {
-    const unguarded = 'call f.bare(args) for the unguarded body, or f.runChecked to check a value'
+    const unguarded =
+      'call f.bare(args) for the unguarded body, or Fn.runChecked(f, args) to check a value'
     const sentence = Unstated.$match(this.reason, {
       SchemaCheck: ({ subject, at, describe }) =>
         `${subjectText(subject)}${fieldText(at)}: the guarded call cannot state the Schema check ${describe}; ${unguarded}`,
@@ -226,7 +227,7 @@ export class UnstatedGuard extends Data.TaggedError('UnstatedGuard')<{
       ExplicitNull: ({ param }) =>
         `parameter "${param}": the guarded call cannot tell an explicit null from absence for an optional parameter; ${unguarded}`,
       OpaqueSubstitution: ({ name }) =>
-        `cannot substitute arguments into Opaque node "${name}", which reads its original environment; call f.run or f.runChecked instead`,
+        `cannot substitute arguments into Opaque node "${name}", which reads its original environment; call Fn.run(f, args) or Fn.runChecked(f, args) instead`,
       WholeParams: () =>
         `ensures: the guarded call cannot read all of params with a symbolic argument; ${unguarded}`,
     })
@@ -280,9 +281,9 @@ export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pi
  *   including a symbolic argument that needs decoding or a read of all
  *   `params` in `ensures` with any symbolic argument. Use `fn.bare(args)`
  *   for the unguarded substituted body.
- * - **Direct runtime (`fn.run(args)`)**: runs `fn.runChecked(args)` and throws
+ * - **Direct runtime (`Fn.run(fn, args)`)**: runs `Fn.runChecked(fn, args)` and throws
  *   `FnContractError` on contract violation.
- * - **Checked runtime (`fn.runChecked(args)`)**: validates `params`, `where`,
+ * - **Checked runtime (`Fn.runChecked(fn, args)`)**: validates `params`, `where`,
  *   all scoped intermediate `obligations`, `body`, `returns`, and `ensures`.
  * - **Formal verification (`Prove.fn(fn)`)**: proves well-definedness, all
  *   scoped `obligations`, `returns`, and `ensures` in Z3.
@@ -324,13 +325,6 @@ export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
   readonly precondition: <Args extends ArgInputs<P>>(
     args: Args,
   ) => ExprType<MergedArgEnv<Args>, boolean | null>
-  /** Checked direct runtime evaluation over concrete parameter values; throws `FnContractError` on failure. */
-  readonly run: (args: ParamValues<P>, options?: Expr.ReaderOptions) => R
-  /** Checked runtime evaluation verifying params Schema, `where`, intermediate `obligations`, `body`, `returns`, and `ensures`. */
-  readonly runChecked: (
-    args: unknown,
-    options?: Expr.ReaderOptions,
-  ) => Result.Result<R, FnContractError>
   /** Sequential composition with a single-parameter `Fn`: feeds this function's output into `next`. */
   readonly andThen: <K extends string, S extends SchemaOf, R2>(
     next: Fn<Readonly<Record<K, S>>, R2> &

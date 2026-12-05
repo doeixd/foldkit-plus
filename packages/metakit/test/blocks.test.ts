@@ -95,8 +95,8 @@ describe('a child Message on the composed Machine does what it does on the child
     'Added from %i by %i',
     (count, amount) => {
       const model: Board = { ...start, left: counter(count) }
-      const alone = Counters.dispatch(model.left, { _tag: 'Added', input: { amount } })
-      const composed = Boards.dispatch(model, { _tag: 'LeftAdded', input: { amount } })
+      const alone = Machine.dispatch(Counters, model.left, { _tag: 'Added', input: { amount } })
+      const composed = Machine.dispatch(Boards, model, { _tag: 'LeftAdded', input: { amount } })
       expect(Result.isSuccess(composed)).toBe(Result.isSuccess(alone))
       if (Result.isSuccess(alone) && Result.isSuccess(composed)) {
         expect(composed.success.state).toEqual({ ...model, left: alone.success.state })
@@ -131,14 +131,14 @@ describe('a child Message on the composed Machine does what it does on the child
 
   it('a no-op gives back the Model it was given', () => {
     const model: Board = { ...start, left: counter(3) }
-    const same = Boards.dispatch(model, { _tag: 'LeftLabelled', input: { label: 'c' } })
+    const same = Machine.dispatch(Boards, model, { _tag: 'LeftLabelled', input: { label: 'c' } })
     expect(Result.isSuccess(same) && same.success.state).toBe(model)
   })
 })
 
 it('one child Machine at two paths writes each place alone', () => {
-  const [left] = Boards.update(start, { _tag: 'LeftAdded', input: { amount: 2 } })
-  const [both] = Boards.update(left, { _tag: 'RightAdded', input: { amount: 5 } })
+  const [left] = Machine.update(Boards, start, { _tag: 'LeftAdded', input: { amount: 2 } })
+  const [both] = Machine.update(Boards, left, { _tag: 'RightAdded', input: { amount: 5 } })
   expect(both).toEqual({ ...start, left: counter(2), right: counter(9) })
   expect(left.right).toBe(start.right)
   expect(both.left).toBe(left.left)
@@ -147,9 +147,9 @@ it('one child Machine at two paths writes each place alone', () => {
 describe('a child at a path that may hold none', () => {
   it('is refused where there is none, and no child is invented', () => {
     for (const tag of ['SpareLabelled', 'ExtraLabelled'] as const) {
-      const refused = Boards.dispatch(start, { _tag: tag, input: { label: 'new' } })
+      const refused = Machine.dispatch(Boards, start, { _tag: tag, input: { label: 'new' } })
       expect(Result.isFailure(refused)).toBe(true)
-      expect(Boards.update(start, { _tag: tag, input: { label: 'new' } })[0]).toBe(start)
+      expect(Machine.update(Boards, start, { _tag: tag, input: { label: 'new' } })[0]).toBe(start)
     }
   })
 
@@ -171,10 +171,12 @@ describe('a child at a path that may hold none', () => {
 
   it('runs where there is one', () => {
     const model: Board = { ...start, spare: counter(1), extra: counter(2) }
-    expect(Boards.update(model, { _tag: 'SpareAdded', input: { amount: 1 } })[0].spare).toEqual(
-      counter(2),
+    expect(
+      Machine.update(Boards, model, { _tag: 'SpareAdded', input: { amount: 1 } })[0].spare,
+    ).toEqual(counter(2))
+    expect(Machine.update(Boards, model, { _tag: 'ExtraReset', input: {} })[0].extra).toEqual(
+      counter(0),
     )
-    expect(Boards.update(model, { _tag: 'ExtraReset', input: {} })[0].extra).toEqual(counter(0))
   })
 })
 
@@ -233,16 +235,16 @@ describe('nesting', () => {
   it('a composed Machine is lifted as any other', () => {
     expect(Tables.footprints.FrontRightAdded.writes).toEqual([['front', 'right', 'count']])
     const table = { front: pair, back: pair }
-    const [next] = Tables.update(table, { _tag: 'BackLeftReset', input: {} })
+    const [next] = Machine.update(Tables, table, { _tag: 'BackLeftReset', input: {} })
     expect(next).toEqual({ front: pair, back: { left: counter(0), right: counter(2) } })
     expect(next.front).toBe(pair)
   })
 
   it('is refused where an outer child is missing', () => {
     const table = { front: pair, back: null }
-    expect(Result.isFailure(Tables.dispatch(table, { _tag: 'BackLeftReset', input: {} }))).toBe(
-      true,
-    )
+    expect(
+      Result.isFailure(Machine.dispatch(Tables, table, { _tag: 'BackLeftReset', input: {} })),
+    ).toBe(true)
   })
 })
 
@@ -261,7 +263,9 @@ describe('names', () => {
       children: { '': lifted, Board: Machine.make({ state: Board, transitions: { Renamed } }) },
     })
     expect(Object.keys(Flat.transitions)).toEqual(['Added', 'Reset', 'Labelled', 'BoardRenamed'])
-    expect(Flat.update(start, { _tag: 'Added', input: { amount: 1 } })[0].left.count).toBe(1)
+    expect(Machine.update(Flat, start, { _tag: 'Added', input: { amount: 1 } })[0].left.count).toBe(
+      1,
+    )
   })
 
   it('refuses a child tag that is one of its own', () => {
@@ -320,9 +324,13 @@ describe('names', () => {
       transitions: {},
       children: { Spare: Machine.lift(board.spare, Guarded) },
     })
-    expect(Opaque.update(start, { _tag: 'SpareCleared', input: {} })[0]).toBe(start)
+    expect(Machine.update(Opaque, start, { _tag: 'SpareCleared', input: {} })[0]).toBe(start)
     expect(
-      Opaque.update({ ...start, spare: counter(3) }, { _tag: 'SpareCleared', input: {} })[0].spare,
+      Machine.update(
+        Opaque,
+        { ...start, spare: counter(3) },
+        { _tag: 'SpareCleared', input: {} },
+      )[0].spare,
     ).toEqual(counter(0))
   })
 })

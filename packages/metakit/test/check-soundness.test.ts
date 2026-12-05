@@ -369,7 +369,7 @@ const refutedWithWitness =
     const witness = Verdict.isFalse(verdict) ? Option.getOrUndefined(verdict.witness) : undefined
     expect(witness).toBeDefined()
     const params = admitted(fn.paramsSchema, under(witness ?? {}, 'params'))
-    expect(Result.isFailure(fn.runChecked(params))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(fn, params))).toBe(true)
   }
 const OddFive = Fn.make({ n: Small }, () => 5)
 const refusedResults: ReadonlyArray<readonly [string, () => Promise<void>]> = [

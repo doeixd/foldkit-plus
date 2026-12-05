@@ -79,7 +79,7 @@ const Rename = Transition.make({
 const machine = Machine.make({ state: GuardState, transitions: { Guarded } })
 const unknownMessage = () =>
   // @ts-expect-error Exercise the runtime check for a tag from outside the message union.
-  machine.dispatch({ ready: true }, { _tag: 'Missing', input: {} })
+  Machine.dispatch(machine, { ready: true }, { _tag: 'Missing', input: {} })
 
 const List = Schema.Struct({ items: Schema.Array(Item) })
 const each = Machine.compose({
@@ -196,7 +196,7 @@ it.each<
   ],
   [
     'nested child refusal',
-    () => each.dispatch({ items: [{ id: 'x' }] }, { _tag: 'Rename', input: { id: 'x' } }),
+    () => Machine.dispatch(each, { items: [{ id: 'x' }] }, { _tag: 'Rename', input: { id: 'x' } }),
     () => unwritable(missingParent),
     `"profile.name" ${missingParent}`,
   ],

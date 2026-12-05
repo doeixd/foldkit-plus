@@ -36,11 +36,11 @@ Num.mulScaled(1, 2, { shift: '2' })
 const total = Rows.sum(Pair, $ =>
   Decimal.mul($.price, $.rate, { leftScale: 2, rightScale: 4, scale: 2 }),
 )
-const answer: Decimal.DecimalValue<2> = total.evaluate([])
+const answer: Decimal.DecimalValue<2> = Rows.evaluate(total, [])
 void answer
 
 // The same, for an amount and a rate, as `domain-types.md` writes it.
 const Usd = Money.make('USD')
 const Bill = Schema.Struct({ net: Usd, vat: Decimal.make({ scale: 3 }) })
 const totalVat = Rows.sum(Bill, $ => Money.mul($.net, $.vat, { rateScale: 3 }))
-totalVat.evaluate([{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }])
+Rows.evaluate(totalVat, [{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }])

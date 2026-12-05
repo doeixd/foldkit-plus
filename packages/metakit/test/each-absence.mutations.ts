@@ -19,7 +19,7 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '): unknown => evalNode(matchesKey, { ...outer, [binder.slot]: item }, foreign)',
+        find: '): unknown => evaluate(matchesKey, { ...outer, [binder.slot]: item })',
         replace: '): unknown => (item as Record<string, unknown>)[key] === outer.input[key]',
       },
     ],
@@ -64,7 +64,7 @@ export default [
     name: 'a step writes null onto an absent key',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'if (Option.isNone(held) && (value === null || value === Absent)) return',
         replace: 'if (Option.isNone(held) && value === Absent) return',
       },
@@ -75,7 +75,7 @@ export default [
     name: 'a step writes a deletion as null',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)',
         replace: 'if (value === Absent) return Result.succeed(Path.set(path, state, null))',
       },

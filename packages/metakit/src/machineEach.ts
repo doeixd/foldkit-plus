@@ -16,11 +16,13 @@ import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
-import { evalNode } from './ops/eval.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
-import * as Transition from './transition.js'
+import { assemble } from './transitionAssemble.js'
+import { footprint } from './transitionMake.js'
+import type * as Transition from './transitionShape.js'
+import { stepWith } from './transitionStep.js'
 
 /** A child Machine's transitions, each lifted to run on one keyed element of a list (`Machine.each`). */
 export interface EachLifted<
@@ -89,7 +91,7 @@ const stateToEach = (
               segs[0] === 'state' ? ['state', ...listSegments, Path.EVERY, ...segs.slice(1)] : segs,
             ),
           ),
-          run: (env, foreign) => {
+          run: (env, foreign, evaluate) => {
             const e = env as {
               readonly input: unknown
               readonly supplied: unknown
@@ -107,12 +109,12 @@ const stateToEach = (
                 projected.set(env, perElem)
               }
               const known = perElem.get(elem)
-              if (known !== undefined) return run(known, foreign)
+              if (known !== undefined) return run(known, foreign, evaluate)
               const childEnv = { state: elem, input: e.input, supplied: e.supplied }
               perElem.set(elem, childEnv)
-              return run(childEnv, foreign)
+              return run(childEnv, foreign, evaluate)
             }
-            return run({ state: elem, input: e.input, supplied: e.supplied }, foreign)
+            return run({ state: elem, input: e.input, supplied: e.supplied }, foreign, evaluate)
           },
         }),
     })
@@ -226,39 +228,36 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const projected = new WeakMap<object, WeakMap<object, unknown>>()
   const toElement = stateToEach(projected, binder, list.segments)
 
-  const childFootprint = Transition.footprint(transition)
+  const childFootprint = footprint(transition)
   const liftedReads = rewriteFootprintReads(childFootprint.reads, list.segments, key)
 
   /**
    * Whether `item` is addressed by the input's key: the same `Eq.is` the
    * list-patch shape below evaluates, so lone surrogates compare as U+FFFD
-   * in both shapes and a key holding a NUL is refused in both.
+   * in both shapes and a key holding a NUL is refused in both. Each opaque
+   * term below reads through the `evaluate` of the reader running it.
    */
   const matchElement = (
     outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,
     item: unknown,
-    foreign: Node.ForeignImplementations,
-  ): unknown => evalNode(matchesKey, { ...outer, [binder.slot]: item }, foreign)
+    evaluate: Node.Evaluate,
+  ): unknown => evaluate(matchesKey, { ...outer, [binder.slot]: item })
 
   const findMatchedElement = (
     outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,
-    foreign: Node.ForeignImplementations,
+    evaluate: Node.Evaluate,
   ): Option.Option<Child> | Node.Refusal => {
     const current = Path.get(list, outer.state)
     if (Option.isNone(current) || !Array.isArray(current.value)) return Option.none()
     for (const item of current.value) {
-      const matched = matchElement(outer, item, foreign)
+      const matched = matchElement(outer, item, evaluate)
       if (Node.isRefusal(matched)) return matched
       if (matched !== true) continue
-      const guard = evalNode(
-        transition.when.node,
-        {
-          state: item,
-          input: outer.input,
-          supplied: outer.supplied,
-        },
-        foreign,
-      )
+      const guard = evaluate(transition.when.node, {
+        state: item,
+        input: outer.input,
+        supplied: outer.supplied,
+      })
       if (Node.isRefusal(guard)) return guard
       if (guard === true) return Option.some(item)
     }
@@ -272,14 +271,14 @@ const liftEachTransition = <Outer, Child, K extends string>(
     return Node.Opaque({
       name: `Machine.each.emit(${Path.format(list.segments)})`,
       reads: rewriteFootprintReads(nodeReads, list.segments, key),
-      run: (env, foreign) => {
+      run: (env, _foreign, evaluate) => {
         const outer = env as Transition.TransitionEnv<Outer, Record<string, unknown>>
-        const matched = findMatchedElement(outer, foreign)
+        const matched = findMatchedElement(outer, evaluate)
         if (Node.isRefusal(matched)) return matched
         return Option.match(matched, {
           onNone: () => null,
           onSome: item =>
-            evalNode(node, { state: item, input: outer.input, supplied: outer.supplied }, foreign),
+            evaluate(node, { state: item, input: outer.input, supplied: outer.supplied }),
         })
       },
     })
@@ -314,10 +313,10 @@ const liftEachTransition = <Outer, Child, K extends string>(
         Node.Opaque({
           name: `Machine.each.when(${Path.format(list.segments)})`,
           reads: liftedReads,
-          run: (env, foreign) => {
+          run: (env, _foreign, evaluate) => {
             const matched = findMatchedElement(
               env as Transition.TransitionEnv<Outer, Record<string, unknown>>,
-              foreign,
+              evaluate,
             )
             return Node.isRefusal(matched) ? matched : Option.isSome(matched)
           },
@@ -351,39 +350,35 @@ const liftEachTransition = <Outer, Child, K extends string>(
                 Node.Opaque({
                   name: `Machine.each(${Path.format(list.segments)})`,
                   reads: liftedReads,
-                  run: (env, foreign) => {
+                  run: (env, _foreign, evaluate) => {
                     const outer = env as Transition.TransitionEnv<Outer, Record<string, unknown>>
                     const current = Path.get(list, outer.state)
                     if (Option.isNone(current) || !Array.isArray(current.value)) return null
                     let changed = false
                     const next: Array<unknown> = []
                     for (const item of current.value) {
-                      const matched = matchElement(outer, item, foreign)
+                      const matched = matchElement(outer, item, evaluate)
                       if (Node.isRefusal(matched)) return matched
                       if (matched !== true) {
                         next.push(item)
                         continue
                       }
-                      const guard = evalNode(
-                        transition.when.node,
-                        {
-                          state: item,
-                          input: outer.input,
-                          supplied: outer.supplied,
-                        },
-                        foreign,
-                      )
+                      const guard = evaluate(transition.when.node, {
+                        state: item,
+                        input: outer.input,
+                        supplied: outer.supplied,
+                      })
                       if (Node.isRefusal(guard)) return guard
                       if (guard !== true) {
                         next.push(item)
                         continue
                       }
-                      const stepped = Transition.step(
+                      const stepped = stepWith(
+                        evaluate,
                         transition,
                         item,
                         outer.input,
                         outer.supplied,
-                        { foreign },
                       )
                       if (Result.isFailure(stepped)) {
                         // Expression readers propagate a Node.Refusal. The step recovers its child failure.
@@ -406,7 +401,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
             },
           ]
 
-  return Transition.assemble<Outer, unknown, unknown, unknown>({
+  return assemble<Outer, unknown, unknown, unknown>({
     stateSchema: Option.none(),
     inputSchema,
     suppliedSchema: transition.suppliedSchema,

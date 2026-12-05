@@ -34,7 +34,7 @@ describe('custom discriminant unions (kind)', () => {
     expect(plan.portable).toBe(true)
 
     for (const sample of samples) {
-      expect(score.run({ state: sample.state })).toBe(sample.expected)
+      expect(Fn.run(score, { state: sample.state })).toBe(sample.expected)
       expect(plan.evaluateSync({ state: sample.state })).toBe(sample.expected)
     }
 
@@ -169,14 +169,22 @@ describe('custom discriminant unions (kind)', () => {
     })
 
     const started = Result.getOrThrow(
-      machine.dispatch({ base: 9, status: { kind: 'idle' } }, { _tag: 'Start', input: {} }),
+      Machine.dispatch(
+        machine,
+        { base: 9, status: { kind: 'idle' } },
+        { _tag: 'Start', input: {} },
+      ),
     ).state
     expect(started).toEqual({ base: 9, status: { kind: 'active', count: 9 } })
 
-    const bumped = Result.getOrThrow(machine.dispatch(started, { _tag: 'Bump', input: {} })).state
+    const bumped = Result.getOrThrow(
+      Machine.dispatch(machine, started, { _tag: 'Bump', input: {} }),
+    ).state
     expect(bumped).toEqual({ base: 9, status: { kind: 'active', count: 10 } })
 
-    const finished = Result.getOrThrow(machine.dispatch(bumped, { _tag: 'Bump', input: {} })).state
+    const finished = Result.getOrThrow(
+      Machine.dispatch(machine, bumped, { _tag: 'Bump', input: {} }),
+    ).state
     expect(finished).toEqual({ base: 9, status: { kind: 'idle' } })
 
     const Bounded = State.pipe(

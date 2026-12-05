@@ -56,7 +56,9 @@ export const roles = {
   'abstract/unordered.ts': 'reader',
   'abstract/values.ts': 'reader',
   'abstract/zone.ts': 'reader',
-  'aggregates.ts': 'value',
+  'aggregates.ts': 'entry',
+  'aggregatesMake.ts': 'value',
+  'aggregatesRun.ts': 'reader',
   'aggregatesSql.ts': 'reader',
   'artifact.ts': 'reader',
   'artifactCalls.ts': 'reader',
@@ -104,13 +106,16 @@ export const roles = {
   'expr.ts': 'entry',
   'exprMatch.ts': 'value',
   'exprRead.ts': 'reader',
+  // The Schema `Expr.refine` returns holds an Effect filter that evaluates the
+  // rule: a reader applied to the rule, which stays a value on the AST.
+  'exprRefine.ts': 'reader',
   'exprRules.ts': 'value',
   'exprShow.ts': 'reader',
   'exprTerms.ts': 'value',
   'facts.ts': 'reader',
   'fieldSelector.ts': 'value',
   'flatChecks.ts': 'shared',
-  'fn.ts': 'value',
+  'fn.ts': 'entry',
   'fnBuild.ts': 'value',
   'fnCombinators.ts': 'value',
   'fnGuard.ts': 'value',
@@ -154,6 +159,7 @@ export const roles = {
   'machine.ts': 'entry',
   'machineEach.ts': 'value',
   'machineMake.ts': 'value',
+  'machineRun.ts': 'reader',
   'machinePhaseGraph.ts': 'reader',
   'machinePhaseTypes.ts': 'value',
   'machinePhases.ts': 'value',
@@ -246,6 +252,7 @@ export const roles = {
   'policy.ts': 'entry',
   'policyChecks.ts': 'reader',
   'policyMake.ts': 'value',
+  'policyRun.ts': 'reader',
   'properties.ts': 'value',
   'propertyChecks.ts': 'reader',
   'prove.ts': 'reader',
@@ -307,12 +314,13 @@ export const roles = {
   'toolingAnalysis.ts': 'reader',
   'toolingDefinitions.ts': 'reader',
   'toolingManifest.ts': 'reader',
-  'transition.ts': 'value',
+  'transition.ts': 'entry',
   'transitionAssemble.ts': 'value',
   'transitionCommutes.ts': 'reader',
   'transitionHash.ts': 'reader',
   'transitionLift.ts': 'value',
   'transitionLists.ts': 'value',
+  'transitionMake.ts': 'value',
   'transitionObserve.ts': 'reader',
   'transitionOpaque.ts': 'value',
   'transitionPatch.ts': 'value',
@@ -320,6 +328,10 @@ export const roles = {
   'transitionReplace.ts': 'value',
   'transitionRun.ts': 'reader',
   'transitionShape.ts': 'value',
+  // The step written over any evaluation, handed the evaluator, as a fold's
+  // reading is: `Transition.step` hands it evaluation, and a lifted child's
+  // opaque term the evaluator of whichever reader runs the term.
+  'transitionStep.ts': 'value',
   'transitionWay.ts': 'value',
   'transitionWrites.ts': 'reader',
   'unionDiscriminant.ts': 'shared',
@@ -335,13 +347,6 @@ export const roles = {
  * edge that goes leaves this list too, so it only shrinks.
  */
 export const debt: Readonly<Record<string, string>> = {
-  'aggregates.ts → exprRead.ts': 'a group aggregate evaluates its contribution per row',
-  'aggregates.ts → ops/eval.ts': 'an aggregate evaluates its body per row in memory',
-  'exprRules.ts → ops/eval.ts': '`Expr.refine` makes the Schema check by evaluating the rule',
-  'fnBuild.ts → fnRun.ts': 'a built function’s callable is its checked run',
-  'machineEach.ts → ops/eval.ts': '`Machine.each` steps a child by evaluating its key and guard',
-  'policyMake.ts → exprRead.ts': 'a policy’s `allow` and `can` evaluate and judge its rule',
-  'transition.ts → can.ts': '`Transition.can` sits in the module of `Transition.make`',
-  'transition.ts → transitionRun.ts':
-    '`Transition.step` and `run` sit in the module of `Transition.make`',
+  'operationDerived.ts → fnRun.ts':
+    'a derived operation’s implementation is its definition’s checked run, and a foreign implementation is handed no evaluator',
 }

@@ -141,7 +141,7 @@ describe('metakit Effect 4.1.4 native integration (Phase 1)', () => {
     })
     expect(
       pol.pipe(p =>
-        p.allow(p.rules.read, { row: { id: 'a', balance: 1 }, principal: { id: 'u' } }),
+        Policy.allow(p, p.rules.read, { row: { id: 'a', balance: 1 }, principal: { id: 'u' } }),
       ),
     ).toBe(true)
 

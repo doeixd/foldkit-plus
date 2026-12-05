@@ -592,7 +592,7 @@ describe('generated updates, aggregates and own-null calls whose operands may ov
   /** `evaluate` over a group: its value, or `refused` where it throws. */
   const evaluated = (aggregate: Folds[keyof Folds], rows: ReadonlyArray<Gen>) => {
     try {
-      const value = aggregate.evaluate(rows)
+      const value = Rows.evaluate(aggregate, rows)
       return { value: Option.isOption(value) ? Option.getOrNull(value) : value, refused: false }
     } catch {
       return { value: null, refused: true }
@@ -1852,7 +1852,10 @@ describe('generated terms over lists named like json_each, lists of lists and ca
       ).toEqual(
         groups.map(group => {
           try {
-            const answer = aggregates[fold].evaluate(sweepRows.filter(each => each.grp === group))
+            const answer = Rows.evaluate(
+              aggregates[fold],
+              sweepRows.filter(each => each.grp === group),
+            )
             return {
               group,
               value: Option.isOption(answer) ? Option.getOrNull(answer) : answer,

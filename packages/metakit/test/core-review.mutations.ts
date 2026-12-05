@@ -6,7 +6,7 @@
 const expr = '../src/exprRead.ts'
 const exprRules = '../src/exprRules.ts'
 const exprMatch = '../src/exprMatch.ts'
-const transition = '../src/transition.ts'
+const transition = '../src/transitionMake.ts'
 const evaluate = '../src/ops/eval.ts'
 const laws = '../src/ops/laws.ts'
 const partial = '../src/ops/partial.ts'
@@ -222,7 +222,7 @@ const transitions = [
   mutation(
     edges,
     'an input outside its Schema is run',
-    '../src/transitionRun.ts',
+    '../src/transitionStep.ts',
     '!admits(transition.accepts.input, input)',
     'false',
   ),
@@ -304,7 +304,7 @@ export default [
   mutation(
     nullStrict,
     'a rule that is null passes a refinement',
-    exprRules,
+    '../src/exprRefine.ts',
     'return evalNode(exprNode, input) === true',
     'return evalNode(exprNode, input) !== false',
   ),
@@ -318,14 +318,14 @@ export default [
   mutation(
     nullStrict,
     'a guard that is null fires',
-    '../src/transitionRun.ts',
+    '../src/transitionStep.ts',
     'if (answer !== true) {',
     'if (answer !== true && answer !== null && answer !== undefined) {',
   ),
   mutation(
     nullStrict,
     'a refused write is written',
-    '../src/transitionRun.ts',
+    '../src/transitionStep.ts',
     'if (refusal !== undefined) {',
     'if (false) {',
   ),

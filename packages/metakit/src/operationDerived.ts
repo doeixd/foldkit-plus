@@ -1,6 +1,7 @@
 import { Option, Record, Result, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import type { Fn, ParamSchemas, UnstatedGuard } from './fn.js'
+import { runChecked } from './fnRun.js'
 import * as Node from './node.js'
 import { orOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
@@ -196,7 +197,7 @@ export const derived = <
     entry: {
       run: (values, foreign = {}) => {
         const env = Object.fromEntries(order.map((name, index) => [name, values[index]]))
-        const result = definition.runChecked(env, { foreign })
+        const result = runChecked(definition, env, { foreign })
         if (Result.isSuccess(result)) return result.success
         // A refusal a term gave comes back unchanged, as the expansion's does; thrown, it
         // would become `failed`. A contract that did not hold keeps its own reason.

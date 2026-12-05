@@ -25,10 +25,10 @@ export default [
     name: 'a write reads the column an earlier write of its step set',
     edits: [
       {
-        file: '../src/transitionRun.ts',
+        file: '../src/transitionStep.ts',
         find: 'const computed = transition.writes.map(eq => valueOf(eq.value.node))',
         replace:
-          'let seen = state\n  const computed = transition.writes.map(eq => { const value = evalNode(eq.value.node, { ...env, state: seen }, options?.foreign); if (Node.isRefusal(value)) refusals.push(value); else { const written = writeAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } return value })',
+          'let seen = state\n  const computed = transition.writes.map(eq => { const value = evaluate(eq.value.node, { ...env, state: seen }); if (Node.isRefusal(value)) refusals.push(value); else { const written = writeAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } return value })',
       },
     ],
     tests,

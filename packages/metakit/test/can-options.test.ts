@@ -88,10 +88,10 @@ it('Machine.intent builds from the arm it is given: a child arm is refused by th
   const stale = Machine.intent(child.transitions.Add)
 
   expect(own.message({})).toEqual({ _tag: 'cart/Add', input: {} })
-  expect(Result.isSuccess(attached.dispatch(state, own.message({})))).toBe(true)
+  expect(Result.isSuccess(Machine.dispatch(attached, state, own.message({})))).toBe(true)
 
   // @ts-expect-error the child arm's message is tagged `Add`; the attached machine takes `cart/Add`
-  const refused = attached.dispatch(state, stale.message({}))
+  const refused = Machine.dispatch(attached, state, stale.message({}))
   expect(Result.isFailure(refused)).toBe(true)
   expect(refused).toMatchObject({ failure: { why: { _tag: 'UnknownMessage', tag: 'Add' } } })
 })

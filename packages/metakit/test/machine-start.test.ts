@@ -28,7 +28,7 @@ describe('Machine.make start (plan §9.3 row 38)', () => {
   it('a machine without a start has none and still dispatches', () => {
     const m = Machine.make({ state: Account, transitions: { Freeze } })
     expect(Option.isNone(m.start)).toBe(true)
-    expect(m.update(opened, { _tag: 'Freeze', input: {} })[0].status).toBe('frozen')
+    expect(Machine.update(m, opened, { _tag: 'Freeze', input: {} })[0].status).toBe('frozen')
   })
 
   it('throws at definition, naming the failing field', () => {

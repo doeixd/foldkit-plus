@@ -1,5 +1,13 @@
 const tests = ['packages/metakit/test/t4-each-foreign.test.ts']
 
+// A plain `evalNode` has no foreign table: each of these mutations evaluates one term without
+// the `evaluate` the reader handed the opaque term.
+const evalNodeImport = {
+  file: '../src/machineEach.ts',
+  find: "import { rowsOver } from './ops/arr.js'",
+  replace: "import { rowsOver } from './ops/arr.js'\nimport { evalNode } from './ops/eval.js'",
+}
+
 export default [
   {
     name: 'findMatchedElement drops foreign implementations when evaluating child guard',
@@ -7,22 +15,11 @@ export default [
       {
         file: '../src/machineEach.ts',
         find: `      if (matched !== true) continue
-      const guard = evalNode(
-        transition.when.node,
-        {
-          state: item,
-          input: outer.input,
-          supplied: outer.supplied,
-        },
-        foreign,
-      )`,
+      const guard = evaluate(transition.when.node, {`,
         replace: `      if (matched !== true) continue
-      const guard = evalNode(transition.when.node, {
-        state: item,
-        input: outer.input,
-        supplied: outer.supplied,
-      })`,
+      const guard = evalNode(transition.when.node, {`,
       },
+      evalNodeImport,
     ],
     tests,
   },
@@ -32,10 +29,11 @@ export default [
       {
         file: '../src/machineEach.ts',
         find: `          onSome: item =>
-            evalNode(node, { state: item, input: outer.input, supplied: outer.supplied }, foreign),`,
+            evaluate(node, { state: item, input: outer.input, supplied: outer.supplied }),`,
         replace: `          onSome: item =>
             evalNode(node, { state: item, input: outer.input, supplied: outer.supplied }),`,
       },
+      evalNodeImport,
     ],
     tests,
   },
@@ -48,47 +46,28 @@ export default [
                         next.push(item)
                         continue
                       }
-                      const guard = evalNode(
-                        transition.when.node,
-                        {
-                          state: item,
-                          input: outer.input,
-                          supplied: outer.supplied,
-                        },
-                        foreign,
-                      )`,
+                      const guard = evaluate(transition.when.node, {`,
         replace: `                      if (matched !== true) {
                         next.push(item)
                         continue
                       }
-                      const guard = evalNode(transition.when.node, {
-                        state: item,
-                        input: outer.input,
-                        supplied: outer.supplied,
-                      })`,
+                      const guard = evalNode(transition.when.node, {`,
       },
+      evalNodeImport,
     ],
     tests,
   },
   {
-    name: 'Machine.each write loop drops foreign implementations when calling Transition.step',
+    name: 'Machine.each write loop drops foreign implementations when calling stepWith',
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: `                      const stepped = Transition.step(
-                        transition,
-                        item,
-                        outer.input,
-                        outer.supplied,
-                        { foreign },
-                      )`,
-        replace: `                      const stepped = Transition.step(
-                        transition,
-                        item,
-                        outer.input,
-                        outer.supplied,
-                      )`,
+        find: `                      const stepped = stepWith(
+                        evaluate,`,
+        replace: `                      const stepped = stepWith(
+                        (node, env) => evalNode(node, env),`,
       },
+      evalNodeImport,
     ],
     tests,
   },

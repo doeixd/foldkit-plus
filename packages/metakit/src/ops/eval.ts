@@ -124,7 +124,7 @@ export const evalNode = (
       return 'arm' in taken ? evalNode(taken.arm, env, foreign) : taken.value
     },
     Opaque: ({ run }) => {
-      const value = run(env, foreign)
+      const value = run(env, foreign, (body, at) => evalNode(body, at, foreign))
       return value === undefined ? null : value
     },
     Rows: rows =>

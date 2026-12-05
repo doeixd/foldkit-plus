@@ -16,7 +16,7 @@ import { Data, Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
-import { ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
 import {
   admitted,
@@ -276,7 +276,7 @@ const judge = (
           Option.isSome(lookupPartial(env, segments, Option.none())),
         )
       ) {
-        const value = opaque.run(env, foreign)
+        const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
         return value === undefined ? null : value
       }
       return new Leftover(

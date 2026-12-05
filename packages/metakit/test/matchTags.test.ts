@@ -40,7 +40,7 @@ describe('Expr.matchTags & Expr.matchTagsExhaustive (#648 #5)', () => {
     expect(plan.portable).toBe(true)
 
     for (const s of samples) {
-      expect(nextCount.run({ state: s.state, msg: s.msg })).toBe(s.expected)
+      expect(Fn.run(nextCount, { state: s.state, msg: s.msg })).toBe(s.expected)
       expect(plan.evaluateSync({ state: s.state, msg: s.msg })).toBe(s.expected)
     }
 

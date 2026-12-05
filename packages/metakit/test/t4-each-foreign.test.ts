@@ -164,7 +164,8 @@ const startState: Box = {
 
 describe('Machine.each foreign implementations and refused child guards (T4, #663)', () => {
   it('steps and emits a nested-path child whose guard, write, and emit use foreign ops', () => {
-    const res = ParentMachine.dispatch(
+    const res = Machine.dispatch(
+      ParentMachine,
       startState,
       { _tag: 'Advance', input: { id: 'a', delta: 3 } },
       { foreign },
@@ -195,7 +196,8 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
   })
 
   it('runs a flat child emit with the caller foreign implementations', () => {
-    const res = FlatParentMachine.dispatch(
+    const res = Machine.dispatch(
+      FlatParentMachine,
       { items: [{ id: 'a', count: 2 }] },
       { _tag: 'Bump', input: { id: 'a', delta: 4 } },
       { foreign },
@@ -208,7 +210,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
   })
 
   it('refuses unsupported (not silent no-match) when dispatched without foreign implementations', () => {
-    const res = ParentMachine.dispatch(startState, {
+    const res = Machine.dispatch(ParentMachine, startState, {
       _tag: 'Advance',
       input: { id: 'a', delta: 3 },
     })
@@ -225,7 +227,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     const overflowing: Box = {
       items: [{ id: 'a', meta: { count: Number.MAX_SAFE_INTEGER } }],
     }
-    const res = ParentMachine.dispatch(overflowing, {
+    const res = Machine.dispatch(ParentMachine, overflowing, {
       _tag: 'CheckedAdd',
       input: { id: 'a', delta: 1 },
     })
@@ -237,7 +239,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     }
 
     // A child guard with rows is asked through the opaque guard, which propagates it too.
-    const rowsRes = ParentMachine.dispatch(overflowing, {
+    const rowsRes = Machine.dispatch(ParentMachine, overflowing, {
       _tag: 'RowsCheckedAdd',
       input: { id: 'a', deltas: [1] },
     })
@@ -253,7 +255,7 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
         { id: 'a', meta: { count: Number.MAX_SAFE_INTEGER } },
       ],
     }
-    const dupRes = ParentMachine.dispatch(dupes, {
+    const dupRes = Machine.dispatch(ParentMachine, dupes, {
       _tag: 'CheckedAdd',
       input: { id: 'a', delta: 1 },
     })
@@ -361,7 +363,8 @@ describe('Machine.each foreign implementations and refused child guards (T4, #66
     )
     expect(prepOut).toBe(true)
 
-    const lifted = LiftedParent.dispatch(
+    const lifted = Machine.dispatch(
+      LiftedParent,
       { box: startState },
       { _tag: 'Advance', input: { id: 'a', delta: 3 } },
       { foreign },

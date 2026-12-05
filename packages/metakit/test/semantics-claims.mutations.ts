@@ -173,7 +173,7 @@ export default [
   ),
   edit(
     'Transition.make keeps a guard reading an element outside its fold',
-    'transition.ts',
+    'transitionMake.ts',
     '  if (Option.isSome(Node.unbound(node))) {',
     '  if (false) {',
   ),

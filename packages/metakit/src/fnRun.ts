@@ -3,10 +3,47 @@
  * every intermediate obligation, the body, the return Schema and `ensures`, in that order.
  */
 import { Option, Result, Schema } from 'effect'
-import * as Expr from './expr.js'
-import { FnContractError, type FnParts, type ParamSchemas, type ParamValues } from './fnTypes.js'
+import * as Expr from './exprRead.js'
+import {
+  FnContractError,
+  type Fn,
+  type FnParts,
+  type ParamSchemas,
+  type ParamValues,
+} from './fnTypes.js'
 
-export const checkedRunner = <P extends ParamSchemas, R>(
+type Runner = (rawArgs: unknown, options?: Expr.ReaderOptions) => Result.Result<unknown, unknown>
+
+// The decoders and checks are built once per function, on its first run.
+const runners = new WeakMap<object, Runner>()
+
+/**
+ * Run `fn` over `args`, checking the parameters' Schemas, `where`, every
+ * intermediate obligation, the body, `returns` and `ensures`, in that order:
+ * the result, or `Result.fail(FnContractError)` naming the phase that failed.
+ */
+export const runChecked = <P extends ParamSchemas, R>(
+  fn: Fn<P, R>,
+  args: unknown,
+  options?: Expr.ReaderOptions,
+): Result.Result<R, FnContractError> => {
+  let runner = runners.get(fn)
+  if (runner === undefined) {
+    runner = checkedRunner(fn)
+    runners.set(fn, runner)
+  }
+  // cast: the runner cached for `fn` was built from `fn`'s own parts
+  return runner(args, options) as Result.Result<R, FnContractError>
+}
+
+/** `runChecked`, throwing the `FnContractError` where a contract does not hold. */
+export const run = <P extends ParamSchemas, R>(
+  fn: Fn<P, R>,
+  args: NoInfer<ParamValues<P>>,
+  options?: Expr.ReaderOptions,
+): R => Result.getOrThrow(runChecked(fn, args, options))
+
+const checkedRunner = <P extends ParamSchemas, R>(
   parts: FnParts<P, R>,
 ): ((rawArgs: unknown, options?: Expr.ReaderOptions) => Result.Result<R, FnContractError>) => {
   const decodeParams = Schema.decodeUnknownResult(parts.paramsSchema)

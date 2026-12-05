@@ -27,10 +27,10 @@ expectTypeOf(message).toEqualTypeOf<{
 }>()
 expectTypeOf(child.transitions.Add.name).toEqualTypeOf<'Add'>()
 add.can({ input: { amount: 4 }, supplied: { limit: 5 } })
-child.dispatch({ total: 0 }, { ...message, supplied: { limit: 5 } })
+Machine.dispatch(child, { total: 0 }, { ...message, supplied: { limit: 5 } })
 
 // @ts-expect-error client intent needs host-supplied data before dispatch
-child.dispatch({ total: 0 }, message)
+Machine.dispatch(child, { total: 0 }, message)
 // @ts-expect-error the add arm does not take a label
 add.message({ label: 'x' })
 // @ts-expect-error the add arm does not accept the rename arm's supplied fields

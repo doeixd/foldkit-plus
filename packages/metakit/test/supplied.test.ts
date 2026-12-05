@@ -59,7 +59,7 @@ describe('supplied values', () => {
 
   it('travel in the message a machine runs', () => {
     const machine = Machine.make({ state: State, transitions: { Submitted } })
-    const [next] = machine.update(empty, {
+    const [next] = Machine.update(machine, empty, {
       _tag: 'Submitted',
       input: { title: 'b' },
       supplied: { id: 't2', now: 9 },

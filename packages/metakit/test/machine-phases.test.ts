@@ -40,7 +40,7 @@ const Tickets = Machine.make({
 })
 
 const stateAfter = (state: Ticket, message: Machine.MessageOf<typeof Tickets.transitions>) =>
-  Result.getOrThrow(Tickets.dispatch(state, message)).state
+  Result.getOrThrow(Machine.dispatch(Tickets, state, message)).state
 
 describe('Machine.phases', () => {
   it('gives one reference per literal, in the order the Schema declares them', () => {
@@ -72,7 +72,7 @@ describe('from and to', () => {
     expect(stateAfter(ticket('Review'), { _tag: 'Approve', input: {} }).stage).toBe('Done')
     expect(stateAfter(ticket('Done'), { _tag: 'Reopen', input: {} }).stage).toBe('Open')
     expect(stateAfter(ticket('Review'), { _tag: 'Reopen', input: {} }).stage).toBe('Open')
-    const refused = Tickets.dispatch(ticket('Open'), { _tag: 'Approve', input: {} })
+    const refused = Machine.dispatch(Tickets, ticket('Open'), { _tag: 'Approve', input: {} })
     expect(Result.isFailure(refused) && refused.failure.why._tag).toBe('Guard')
   })
 

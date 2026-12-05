@@ -54,7 +54,7 @@ const Timers = Machine.make({
 })
 
 const after = (state: Timer, message: Machine.MessageOf<typeof Timers.transitions>) =>
-  Result.getOrThrow(Timers.dispatch(state, message)).state
+  Result.getOrThrow(Machine.dispatch(Timers, state, message)).state
 
 describe('Machine.phases over a tagged union', () => {
   it('gives one reference per variant, by its tag, in the order the union declares them', () => {
@@ -109,7 +109,7 @@ describe('to and choose with a variant’s fields', () => {
 
   it('reads variant as the variants left hold it: a field each declares', () => {
     expect(Stop.writes.map(write => write.target)).toEqual([['phase'], ['limit']])
-    expect(Result.isFailure(Timers.dispatch(idle, { _tag: 'Stop', input: {} }))).toBe(true)
+    expect(Result.isFailure(Machine.dispatch(Timers, idle, { _tag: 'Stop', input: {} }))).toBe(true)
   })
 
   it('throws where a variant with fields is entered without them, or with given to one with none', () => {

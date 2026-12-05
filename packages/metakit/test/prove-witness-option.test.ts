@@ -86,8 +86,8 @@ describe('a policy witness over an Option field replays through the Schemas and 
       )
       const env = envOf(pol, witness)
       expect(held(env.row.o)).toBe(true)
-      expect(pol.allow(From, env)).toBe(true)
-      expect(pol.allow(To, env)).toBe(false)
+      expect(Policy.allow(pol, From, env)).toBe(true)
+      expect(Policy.allow(pol, To, env)).toBe(false)
     },
     30_000,
   )
@@ -108,7 +108,7 @@ describe('a policy witness over an Option field replays through the Schemas and 
       )
       const env = envOf(pol, witness)
       expect(held(env.row.o)).toBe(true)
-      expect(pol.allow(From, env)).toBe(true)
+      expect(Policy.allow(pol, From, env)).toBe(true)
     },
     30_000,
   )

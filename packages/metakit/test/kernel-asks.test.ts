@@ -157,8 +157,10 @@ describe('a transition that calls a foreign operation', () => {
     })
     const machine = Machine.make({ state: Counter, transitions: { Doubled } })
     const message = { _tag: 'Doubled', input: { by: 2 } } as const
-    expect(Result.getOrThrow(machine.dispatch(start, message, { foreign })).state.loose).toBe(4)
-    expect(machine.update(start, message, { foreign })[0].loose).toBe(4)
+    expect(
+      Result.getOrThrow(Machine.dispatch(machine, start, message, { foreign })).state.loose,
+    ).toBe(4)
+    expect(Machine.update(machine, start, message, { foreign })[0].loose).toBe(4)
   })
 
   it('runs a guard that calls one, and does not fire it without', () => {
@@ -181,8 +183,8 @@ describe('a transition that calls a foreign operation', () => {
     ).toBe(true)
     const machine = Machine.make({ state: Counter, transitions: { Doubled } })
     const message = { _tag: 'Doubled', input: { by: 2 } } as const
-    expect(Result.isFailure(machine.dispatch(start, message))).toBe(true)
-    expect(machine.update(start, message)[0]).toBe(start)
+    expect(Result.isFailure(Machine.dispatch(machine, start, message))).toBe(true)
+    expect(Machine.update(machine, start, message)[0]).toBe(start)
   })
 })
 
@@ -217,26 +219,32 @@ describe('a total past the safe range is refused', () => {
   })
 
   it('in an aggregate evaluated over rows, by the final total', () => {
-    expect(Total.evaluate([entry('a', MAX), entry('b', 1), entry('c', -1)])).toBe(MAX)
-    expect(refusal(() => Total.evaluate([entry('a', MAX), entry('b', 1)]))).toBe('unsafe-integer')
-    expect(Total.evaluate([entry('a', -MAX), entry('b', -1), entry('c', 1)])).toBe(-MAX)
-    expect(refusal(() => Total.evaluate([entry('a', -MAX), entry('b', -1)]))).toBe('unsafe-integer')
+    expect(Rows.evaluate(Total, [entry('a', MAX), entry('b', 1), entry('c', -1)])).toBe(MAX)
+    expect(refusal(() => Rows.evaluate(Total, [entry('a', MAX), entry('b', 1)]))).toBe(
+      'unsafe-integer',
+    )
+    expect(Rows.evaluate(Total, [entry('a', -MAX), entry('b', -1), entry('c', 1)])).toBe(-MAX)
+    expect(refusal(() => Rows.evaluate(Total, [entry('a', -MAX), entry('b', -1)]))).toBe(
+      'unsafe-integer',
+    )
   })
 
   it('in an aggregate kept by deltas, when a delta takes it past the range', () => {
-    const total = Total.apply(Total.identity, Total.insertDelta(entry('a', MAX)))
+    const total = Rows.apply(Total, Total.identity, Rows.insertDelta(Total, entry('a', MAX)))
     expect(total).toBe(MAX)
-    expect(refusal(() => Total.apply(total, Total.insertDelta(entry('b', 1))))).toBe(
+    expect(refusal(() => Rows.apply(Total, total, Rows.insertDelta(Total, entry('b', 1))))).toBe(
       'unsafe-integer',
     )
     expect(
-      refusal(() => Total.apply(total, Total.updateDelta(entry('a', MAX), entry('a', MAX)))),
+      refusal(() =>
+        Rows.apply(Total, total, Rows.updateDelta(Total, entry('a', MAX), entry('a', MAX))),
+      ),
     ).toBe(undefined)
-    expect(Total.apply(total, Total.deleteDelta(entry('a', MAX)))).toBe(0)
-    expect(refusal(() => Total.apply(-MAX, Total.deleteDelta(entry('a', 1))))).toBe(
+    expect(Rows.apply(Total, total, Rows.deleteDelta(Total, entry('a', MAX)))).toBe(0)
+    expect(refusal(() => Rows.apply(Total, -MAX, Rows.deleteDelta(Total, entry('a', 1))))).toBe(
       'unsafe-integer',
     )
-    expect(Tally.apply(2, Tally.insertDelta(entry('a', 1)))).toBe(3)
+    expect(Rows.apply(Tally, 2, Rows.insertDelta(Tally, entry('a', 1)))).toBe(3)
   })
 })
 
@@ -271,8 +279,9 @@ describe('the same total in SQL', () => {
     { group: 'interleaved cancellation', amounts: interleaved, expected: 0 },
   ])('agrees with exact evaluation for $group', async ({ amounts, expected }) => {
     const entries = amounts.map((amount, index) => entry(String(index), amount))
-    if (expected === null) expect(refusal(() => Total.evaluate(entries))).toBe('unsafe-integer')
-    else expect(Total.evaluate(entries)).toBe(expected)
+    if (expected === null)
+      expect(refusal(() => Rows.evaluate(Total, entries))).toBe('unsafe-integer')
+    else expect(Rows.evaluate(Total, entries)).toBe(expected)
 
     const sum = Result.getOrThrow(
       RowsSql.toSql(Total, {

@@ -49,7 +49,7 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
     const policy = split(Schema.Number)
     const env = { row: { x: NaN }, principal: { userId: 'u', role: 'guest' as const } }
     const { Update, Read, Neither } = policy.rules
-    expect([Update, Read, Neither].map(rule => policy.allow(rule, env))).toEqual([
+    expect([Update, Read, Neither].map(rule => Policy.allow(policy, rule, env))).toEqual([
       true,
       false,
       false,
@@ -121,7 +121,9 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       }),
     })
     const { Update, Read } = policy.rules
-    expect(policy.allow(Read, { row: {}, principal: { userId: 'u', role: 'guest' } })).toBe(false)
+    expect(Policy.allow(policy, Read, { row: {}, principal: { userId: 'u', role: 'guest' } })).toBe(
+      false,
+    )
     expect(Verdict.isUnknown(Policy.checkImplication(policy, Update, Read))).toBe(true)
   })
 
@@ -141,7 +143,11 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
     })
     const env = { row: { x: null }, principal: { userId: 'u', role: 'guest' as const } }
     const { Zeroed, Zero, Empty } = policy.rules
-    expect([Zeroed, Zero, Empty].map(rule => policy.allow(rule, env))).toEqual([false, false, true])
+    expect([Zeroed, Zero, Empty].map(rule => Policy.allow(policy, rule, env))).toEqual([
+      false,
+      false,
+      true,
+    ])
     // The synchronous check may leave it undecided; it may not refute it.
     expect(Verdict.isFalse(Policy.checkImplication(policy, Zeroed, Zero))).toBe(false)
     expect(Verdict.isTrue(Policy.checkImplication(policy, Empty, Empty))).toBe(true)
@@ -215,13 +221,15 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
     const guest = { userId: 'u2', role: 'guest' as const }
 
     const { Update, AdminOnly } = DocPolicy.rules
-    expect(DocPolicy.allow(Update, { row: doc, principal: owner })).toBe(true)
-    expect(DocPolicy.allow(Update, { row: doc, principal: guest })).toBe(false)
+    expect(Policy.allow(DocPolicy, Update, { row: doc, principal: owner })).toBe(true)
+    expect(Policy.allow(DocPolicy, Update, { row: doc, principal: guest })).toBe(false)
 
     // Partial evaluation with only { principal }: AdminOnly is False for guest without needing any row!
-    expect(Verdict.isFalse(DocPolicy.can(AdminOnly, { principal: guest }))).toBe(true)
+    expect(Verdict.isFalse(Policy.can(DocPolicy, AdminOnly, { principal: guest }))).toBe(true)
     // Partial evaluation with only { row: frozen }: Update is False without needing principal!
-    expect(Verdict.isFalse(DocPolicy.can(Update, { row: { ...doc, status: 'frozen' } }))).toBe(true)
+    expect(
+      Verdict.isFalse(Policy.can(DocPolicy, Update, { row: { ...doc, status: 'frozen' } })),
+    ).toBe(true)
   })
 
   it('proves non-disclosure (Update => Read) and refutes leaky policies with a concrete counterexample', async () => {
@@ -345,15 +353,17 @@ describe('a policy names its rules', () => {
     expect(policy.rules.Update.name).toBe('Update')
     expect(policy.rules.Delete.name).toBe('Delete')
     expect(policy.rules.Update).not.toBe(policy.rules.Delete)
-    expect(policy.allow(policy.rules.Delete, env)).toBe(true)
+    expect(Policy.allow(policy, policy.rules.Delete, env)).toBe(true)
   })
 
   it('refuses a rule of another policy in every taker, though its name is one of this policy', async () => {
     const policy = make()
     const other = make().rules.Update
     const refused = 'the rule named "Update" is not a member of this definition'
-    expect(() => policy.allow(other, env)).toThrow(`Policy.allow: ${refused}`)
-    expect(() => policy.can(other, { principal: env.principal })).toThrow(`Policy.can: ${refused}`)
+    expect(() => Policy.allow(policy, other, env)).toThrow(`Policy.allow: ${refused}`)
+    expect(() => Policy.can(policy, other, { principal: env.principal })).toThrow(
+      `Policy.can: ${refused}`,
+    )
     expect(() => Policy.checkConsistent(policy, other)).toThrow(
       `Policy.checkConsistent: ${refused}`,
     )

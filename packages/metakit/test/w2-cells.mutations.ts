@@ -16,9 +16,9 @@ export default [
     edits: [
       {
         file: '../src/operationDerived.ts',
-        find: 'const result = definition.runChecked(env, { foreign })',
+        find: 'const result = runChecked(definition, env, { foreign })',
         replace:
-          'const result = definition.runChecked(env, { foreign: { ...spec.foreign, ...foreign } })',
+          'const result = runChecked(definition, env, { foreign: { ...spec.foreign, ...foreign } })',
       },
     ],
     tests: allowlist,

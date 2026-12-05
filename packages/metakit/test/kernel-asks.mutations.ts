@@ -4,8 +4,8 @@
  * refused past the safe range:
  *   `pnpm mutate packages/metakit/test/kernel-asks.mutations.ts`
  */
-const machine = '../src/machineMake.ts'
-const aggregates = '../src/aggregates.ts'
+const machine = '../src/machineRun.ts'
+const aggregates = '../src/aggregatesRun.ts'
 
 const tests = ['packages/metakit/test/kernel-asks.test.ts']
 
@@ -29,16 +29,10 @@ export default [
     ': integerOf(transition, operand)',
   ),
   mutation(
-    'step: a written value is evaluated with no foreign implementations',
+    'step: a guard and the written values are evaluated with no foreign implementations',
     '../src/transitionRun.ts',
-    'const value = evalNode(node, env, options?.foreign)',
-    'const value = evalNode(node, env)',
-  ),
-  mutation(
-    'step: a guard is evaluated with no foreign implementations',
-    '../src/transitionRun.ts',
-    'const answer = evalNode(transition.when.node, env, options?.foreign)',
-    'const answer = evalNode(transition.when.node, env)',
+    '(node, env) => evalNode(node, env, options?.foreign),',
+    '(node, env) => evalNode(node, env),',
   ),
   mutation(
     'run: the options are dropped before the step',
@@ -49,14 +43,14 @@ export default [
   mutation(
     'dispatch: the options are not given to the step',
     machine,
-    "          'supplied' in message ? message.supplied : {},\n          options,\n",
-    "          'supplied' in message ? message.supplied : {},\n",
+    "        'supplied' in message ? message.supplied : {},\n        options,\n",
+    "        'supplied' in message ? message.supplied : {},\n",
   ),
   mutation(
     'update: the options are not given to dispatch',
     machine,
-    'const res = dispatch(state, message, options)',
-    'const res = dispatch(state, message)',
+    'Result.match(dispatch(machine, state, message, options), {',
+    'Result.match(dispatch(machine, state, message), {',
   ),
   mutation(
     'aggregate: the total past the range is refused only above',
@@ -74,7 +68,7 @@ export default [
   mutation(
     'aggregate: a delta takes the total past the range unchecked',
     aggregates,
-    'apply: (total, delta) => exactTotal(fold, [total, delta]) as A,',
-    'apply: (total, delta) => (total + delta) as A,',
+    '): A => exactTotal(aggregate, [total, delta]) as A',
+    '): A => (total + delta) as A',
   ),
 ]

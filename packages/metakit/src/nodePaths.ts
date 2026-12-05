@@ -63,7 +63,7 @@ export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
           Opaque({
             name,
             reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
-            run: (env, foreign) => {
+            run: (env, foreign, evaluate) => {
               let sub: unknown = env
               for (const seg of segments) {
                 if (
@@ -76,7 +76,7 @@ export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
                 }
                 sub = (sub as Record<string, unknown>)[seg]
               }
-              return run(keepSlots(env, sub), foreign)
+              return run(keepSlots(env, sub), foreign, evaluate)
             },
           }),
       )(node)

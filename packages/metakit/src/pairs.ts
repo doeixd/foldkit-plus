@@ -19,6 +19,7 @@
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
 import type { ReaderOptions } from './expr.js'
 import type { ArmOf, Machine } from './machine.js'
+import { dispatch as dispatchMessage } from './machineRun.js'
 import { memberName } from './member.js'
 import * as Path from './path.js'
 import { writeProperties, type CommuteCondition } from './properties.js'
@@ -259,7 +260,8 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
     suppliedB: slice(b.suppliedSchema),
   })
   // cast: Machine types dispatch by its own State and Transitions; the walk drives it with unknown values it generated from the schemas
-  const dispatch = machine.dispatch as unknown as Dispatch
+  const dispatch = ((state, message) =>
+    dispatchMessage(machine, state as never, message as never)) as Dispatch
 
   /** What running `steps` in order leaves: the state, the records emitted and the steps refused. */
   const outcome = (state: unknown, steps: ReadonlyArray<Parameters<Dispatch>[1]>): Outcome => {

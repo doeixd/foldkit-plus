@@ -6,7 +6,6 @@ import { Option, Pipeable, Result, Schema, SchemaAST } from 'effect'
 import type * as Expr from './expr.js'
 import { conjoin } from './fnGuardPlan.js'
 import { buildCall, callPlansOf, deferredInteger, guardedInteger } from './fnGuardedCall.js'
-import { checkedRunner } from './fnRun.js'
 import {
   assertReturnSchemaUnset,
   ensuresPathsOf,
@@ -53,7 +52,6 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
       .map(([name]) => name),
   )
   const plans = callPlansOf(parts)
-  const runChecked = checkedRunner(parts)
 
   const bare = <Args extends ArgInputs<P>>(
     args: Args,
@@ -109,9 +107,6 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
       conjoin(parts.whereClauses.map(w => substituteArgs(w.node, paramNames, args, optionalNames))),
     )
 
-  const run = (args: ParamValues<P>, options?: Expr.ReaderOptions): R =>
-    Result.getOrThrow(runChecked(args, options))
-
   const self: Fn<P, R> = Object.assign(callSymbolic, {
     _tag: 'Fn' as const,
     params: parts.params,
@@ -158,8 +153,6 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
     bare,
     deferred,
     precondition,
-    run,
-    runChecked,
     andThen: <K extends string, S extends SchemaOf, R2>(
       next: Fn<Readonly<Record<K, S>>, R2> &
         ([R] extends [ReturnCarrier<S['Type']>] ? unknown : never),

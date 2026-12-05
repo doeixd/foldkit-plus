@@ -107,10 +107,9 @@ export default [
     name: 'fn.run skips contract checking',
     edits: [
       {
-        file: '../src/fnBuild.ts',
-        find: '  const run = (args: ParamValues<P>, options?: Expr.ReaderOptions): R =>\n    Result.getOrThrow(runChecked(args, options))',
-        replace:
-          '  const run = (args: ParamValues<P>, options?: Expr.ReaderOptions): R =>\n    Expr.evaluate(parts.body, args, options)',
+        file: '../src/fnRun.ts',
+        find: '): R => Result.getOrThrow(runChecked(fn, args, options))',
+        replace: '): R => Expr.evaluate(fn.body, args, options)',
       },
     ],
     tests,
@@ -120,7 +119,7 @@ export default [
     edits: [
       {
         file: '../src/interpreterBackend.ts',
-        find: '    runFn: (fn, args) => Effect.fromResult(fn.runChecked(args, readerOptions)),',
+        find: '    runFn: (fn, args) => Effect.fromResult(runChecked(fn, args, readerOptions)),',
         replace:
           '    runFn: (fn, args) => Effect.fromResult(Expr.evalResult(fn.body, args, readerOptions)) as never,',
       },

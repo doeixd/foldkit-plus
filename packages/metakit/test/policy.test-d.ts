@@ -16,8 +16,8 @@ const policy = Policy.make({
 const env = { row: { ownerId: 'u' }, principal: { userId: 'u' } }
 
 expectTypeOf(policy.rules.Owner.name).toEqualTypeOf<'Owner'>()
-policy.allow(policy.rules.Owner, env)
-policy.can(policy.rules.Anyone, { row: env.row })
+Policy.allow(policy, policy.rules.Owner, env)
+Policy.can(policy, policy.rules.Anyone, { row: env.row })
 Policy.checkImplication(policy, policy.rules.Owner, policy.rules.Anyone)
 Policy.checkConsistent(policy, policy.rules.Owner)
 void Prove.policyImplies(policy, policy.rules.Owner, policy.rules.Anyone)
@@ -27,10 +27,10 @@ void Interpreter.allow(policy, policy.rules.Owner, env)
 // @ts-expect-error a misspelt rule is an unknown property on its line
 void policy.rules.Ownr
 // @ts-expect-error a rule is taken, not its name
-policy.allow('Owner', env)
+Policy.allow(policy, 'Owner', env)
 // @ts-expect-error a rule is taken, not its name
 Policy.checkConsistent(policy, 'Owner')
 // @ts-expect-error a rule is taken, not its name
 void Interpreter.allow(policy, 'Owner', env)
 // @ts-expect-error an expression the policy never declared is not one of its rules
-policy.allow(Expr.lit(true), env)
+Policy.allow(policy, Expr.lit(true), env)

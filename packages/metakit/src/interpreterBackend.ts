@@ -2,6 +2,7 @@
 import { Context, Effect, Result } from 'effect'
 import * as Expr from './expr.js'
 import type * as Fn from './fn.js'
+import { runChecked } from './fnRun.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
 import type * as Policy from './policy.js'
@@ -186,7 +187,7 @@ const memoryBackendOf = (
       const callArgs = [supplied, mergedOptions] as Transition.SuppliedArgs<Supplied>
       return Effect.fromResult(Transition.step(transition, state, input, ...callArgs))
     },
-    runFn: (fn, args) => Effect.fromResult(fn.runChecked(args, readerOptions)),
+    runFn: (fn, args) => Effect.fromResult(runChecked(fn, args, readerOptions)),
     allow: (policy, rule, env) =>
       Effect.sync(() => {
         memberName(policy.rules, rule, 'Interpreter.allow', 'rule')

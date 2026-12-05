@@ -13,7 +13,7 @@ const relation = '../src/relation.ts'
 const arr = '../src/ops/arr.ts'
 const arrOps = '../src/ops/arrOps.ts'
 const lists = '../src/transitionLists.ts'
-const transition = '../src/transition.ts'
+const transition = '../src/transitionMake.ts'
 const abstractLists = '../src/abstract/lists.ts'
 const path = '../src/path.ts'
 const properties = '../src/properties.ts'
@@ -261,7 +261,7 @@ export default [
   mutation(
     transitionTests,
     'an entry is emitted whatever its condition',
-    '../src/transitionRun.ts',
+    '../src/transitionStep.ts',
     'const fires = Option.match(entry.when, { onNone: () => true, onSome: valueOf })',
     'const fires = true',
   ),

@@ -62,7 +62,7 @@ interface Reading {
 }
 
 const readFn = <R>(fn: Fn.Fn<typeof Params, R>, env: Env): Reading => {
-  const checked = fn.runChecked(env)
+  const checked = Fn.runChecked(fn, env)
   return {
     called: outcomeOf(Expr.evalResult(fn(args), env)),
     checked: Result.isSuccess(checked) ? { value: checked.success } : 'failed',
@@ -164,8 +164,8 @@ describe('Fn.compose and Fn.contramap are strict, as a call is (#702)', () => {
     ).toEqual(refused)
     expect(outcomeOf(Expr.evalResult(composed({ a: $i.a, b: $i.b }), env))).toEqual(refused)
     expect(outcomeOf(Expr.evalResult(adapted({ a: $i.a, b: $i.b }), env))).toEqual(refused)
-    expect(Result.isFailure(composed.runChecked(env))).toBe(true)
-    expect(Result.isFailure(adapted.runChecked(env))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(composed, env))).toBe(true)
+    expect(Result.isFailure(Fn.runChecked(adapted, env))).toBe(true)
     expect(outcomeOf(Expr.evalResult(composed({ a: $i.a, b: $i.b }), { a: 1, b: 2 }))).toEqual({
       value: 1,
     })

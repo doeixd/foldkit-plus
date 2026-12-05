@@ -146,8 +146,10 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
     expect(Verdict.isFalse(withdraw.can({ state: frozen }))).toBe(true)
     const message = withdraw.message({ amount: 25 })
     expect(message).toEqual({ _tag: 'Withdraw', input: { amount: 25 } })
-    expect(Result.getOrThrow(AccountMachine.dispatch(open, message)).state.balance).toBe(75)
-    expect(Result.isFailure(AccountMachine.dispatch(frozen, message))).toBe(true)
+    expect(Result.getOrThrow(Machine.dispatch(AccountMachine, open, message)).state.balance).toBe(
+      75,
+    )
+    expect(Result.isFailure(Machine.dispatch(AccountMachine, frozen, message))).toBe(true)
   })
 
   it('judges supplied facts independently of the client intent', () => {
@@ -167,7 +169,7 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
     const message = approve.message(input)
     expect(message).toEqual({ _tag: 'Approve', input })
     const open: Account = { id: 'u1', balance: 100, reserved: 20, status: 'open' }
-    const applied = machine.dispatch(open, { ...message, supplied: { threshold: 5 } })
+    const applied = Machine.dispatch(machine, open, { ...message, supplied: { threshold: 5 } })
     expect(Result.getOrThrow(applied).state.reserved).toBe(25)
   })
 
@@ -196,7 +198,7 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
 
     expect(AccountMachine.footprints.Freeze.writes).toEqual([['status']])
 
-    const [next, emitted] = AccountMachine.update(open, {
+    const [next, emitted] = Machine.update(AccountMachine, open, {
       _tag: 'Withdraw',
       input: { amount: 25 },
     })
@@ -204,7 +206,7 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
     expect(emitted).toEqual([{ _tag: 'Debited', id: 'u1', amount: 25 }])
 
     // Refused update returns the exact same state reference
-    const [same, noEmit] = AccountMachine.update(frozen, {
+    const [same, noEmit] = Machine.update(AccountMachine, frozen, {
       _tag: 'Withdraw',
       input: { amount: 10 },
     })
@@ -221,9 +223,9 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
       const stray = { _tag: tag, input: {} } as unknown as Machine.MessageOf<
         typeof AccountMachine.transitions
       >
-      const refused = AccountMachine.dispatch(open, stray)
+      const refused = Machine.dispatch(AccountMachine, open, stray)
       expect(Result.isFailure(refused) && refused.failure.reason).toBe(`unknown message "${tag}"`)
-      expect(AccountMachine.update(open, stray)[0]).toBe(open)
+      expect(Machine.update(AccountMachine, open, stray)[0]).toBe(open)
     },
   )
 })

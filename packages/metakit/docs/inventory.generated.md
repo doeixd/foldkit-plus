@@ -134,15 +134,28 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Any` | interface |
 | `Count` | interface |
 | `Every` | interface |
+| `Group` | interface |
+| `GroupAggregate` | interface |
 | `Max` | interface |
 | `Min` | interface |
+| `RowOf` | type |
+| `Runnable` | type |
+| `Semilattice` | type |
+| `SemilatticeAggregate` | interface |
 | `Sum` | interface |
 | `any` | const |
+| `apply` | const |
 | `count` | const |
+| `deleteDelta` | const |
+| `evaluate` | const |
 | `every` | const |
+| `insertDelta` | const |
+| `insertStep` | const |
 | `max` | const |
 | `min` | const |
+| `replaceTotal` | const |
 | `sum` | const |
+| `updateDelta` | const |
 
 ## `@doeixd/metakit/aggregates/sql`
 
@@ -521,6 +534,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `or` | const |
 | `params` | const |
 | `partial` | const |
+| `run` | const |
+| `runChecked` | const |
 
 ## `@doeixd/metakit/for`
 
@@ -729,6 +744,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `attach` | const |
 | `compose` | const |
 | `diagram` | const |
+| `dispatch` | const |
 | `each` | const |
 | `intent` | const |
 | `lazyChild` | const |
@@ -739,6 +755,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `reachability` | const |
 | `startsOf` | const |
 | `stepObserved` | const |
+| `update` | const |
 
 ## `@doeixd/metakit/node`
 
@@ -751,6 +768,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Call` | const, interface |
 | `ClaimSide` | type |
 | `CoreOpId` | type |
+| `Evaluate` | type |
 | `Fold` | interface |
 | `ForeignClaims` | interface |
 | `ForeignDefinition` | interface |
@@ -1013,6 +1031,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PolicyEnv` | interface |
 | `RuleOf` | type |
 | `Rules` | type |
+| `allow` | const |
+| `can` | const |
 | `checkConsistent` | const |
 | `checkImplication` | const |
 | `make` | const |
@@ -1393,6 +1413,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `set` | const |
 | `setAt` | const |
 | `step` | const |
+| `stepWith` | const |
 | `targetOf` | const |
 | `wayOf` | const |
 | `writtenPaths` | const |

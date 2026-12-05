@@ -3,14 +3,11 @@
  * synchronous checks (`policyChecks.ts`), so building one reaches none of
  * the abstract checker. `policy.ts` groups both.
  */
-import { Pipeable, Result, type Schema } from 'effect'
+import { Pipeable, type Schema } from 'effect'
 import type * as Expr from './expr.js'
-import { evalResult, judge } from './exprRead.js'
 import { memberName } from './member.js'
-import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import * as Path from './path.js'
-import type * as Verdict from './verdict.js'
 
 export interface PolicyEnv<Row, Principal> {
   readonly row: Row
@@ -62,15 +59,7 @@ export interface Policy<
   Principal,
   Rules extends Readonly<Record<string, Expr.Expr<PolicyEnv<Row, Principal>, boolean>>>,
 >
-  extends Definition<Row, Principal, Rules>, Pipeable.Pipeable {
-  /** Evaluate `rule`, one of `policy.rules`, against a concrete `{ row, principal }`. */
-  readonly allow: (rule: RuleOf<Rules>, env: PolicyEnv<Row, Principal>) => boolean
-  /** Partially evaluate `rule`, one of `policy.rules`, against `{ row }`, `{ principal }`, or both. */
-  readonly can: (
-    rule: RuleOf<Rules>,
-    partial: Expr.PartialEnv<PolicyEnv<Row, Principal>>,
-  ) => Verdict.Verdict<Node.Refusal>
-}
+  extends Definition<Row, Principal, Rules>, Pipeable.Pipeable {}
 
 /** The rule `rule` of `policy`, checked by identity: a rule of another policy throws. */
 export const ruleOf = <R extends Expr.Expr<never, boolean>>(
@@ -87,8 +76,8 @@ export const ruleOf = <R extends Expr.Expr<never, boolean>>(
  *
  * Rules are built with typed `PathAccessor`s for `row` and `principal`, and
  * may include `Expr.opaque` predicates for server-only principal checks.
- * The policy's `rules` carry their keys as `name`: hand one to `allow`,
- * `can`, the checks and `Prove`.
+ * The policy's `rules` carry their keys as `name`: hand one to
+ * `Policy.allow`, `Policy.can`, the checks and `Prove`.
  */
 export const make = <
   SRow extends Schema.Top,
@@ -122,21 +111,9 @@ export const make = <
     ]),
   ) as Named
 
-  const policy: Policy<Row, Principal, Named> = Object.assign(
-    Object.create(policyProto) as Policy<Row, Principal, Named>,
-    {
-      rowSchema: config.row,
-      principalSchema: config.principal,
-      rules,
-      // A rule allows only where it is true: not where it is null, and not where it is refused.
-      allow: (rule: RuleOf<Named>, env: PolicyEnv<Row, Principal>) =>
-        Result.match(evalResult(ruleOf(policy, rule, 'Policy.allow'), env), {
-          onSuccess: value => value === true,
-          onFailure: () => false,
-        }),
-      can: (rule: RuleOf<Named>, partial: Expr.PartialEnv<PolicyEnv<Row, Principal>>) =>
-        judge(ruleOf(policy, rule, 'Policy.can'), partial),
-    },
-  )
-  return policy
+  return Object.assign(Object.create(policyProto) as Policy<Row, Principal, Named>, {
+    rowSchema: config.row,
+    principalSchema: config.principal,
+    rules,
+  })
 }

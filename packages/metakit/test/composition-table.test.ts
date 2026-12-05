@@ -121,13 +121,13 @@ interface Probe {
 type X = typeof xOpen
 
 const probeInt = (f: IntFn, x: X): Probe => ({
-  checked: (args, options) => f.runChecked(args, options),
+  checked: (args, options) => Fn.runChecked(f, args, options),
   symbolic: f({ x }),
   predicate: Ord.gte(f({ x }), 0),
   runFive: Interpreter.runFn(f, { x: 5 }),
 })
 const probeBool = (f: BoolFn, x: X): Probe => ({
-  checked: (args, options) => f.runChecked(args, options),
+  checked: (args, options) => Fn.runChecked(f, args, options),
   symbolic: f({ x }),
   predicate: f({ x }),
   runFive: Interpreter.runFn(f, { x: 5 }),
@@ -414,11 +414,11 @@ describe('composition table: Fn combinators', () => {
   ]
 
   it.each(strictRows)('$name', ({ fn, nested }) => {
-    expect(fn.runChecked({ x: 0 })).toEqual(Result.succeed(1))
+    expect(Fn.runChecked(fn, { x: 0 })).toEqual(Result.succeed(1))
     expect(Expr.evalResult(fn({ x: xOpen }), { x: 0 })).toEqual(Result.succeed(1))
     expect(Expr.evalResult(nested, { x: 0 })).toEqual(Result.succeed(1))
 
-    expect(fn.runChecked({ x: 1 })).toMatchObject({ failure: { phase: 'body' } })
+    expect(Fn.runChecked(fn, { x: 1 })).toMatchObject({ failure: { phase: 'body' } })
     expect(Expr.evalResult(fn({ x: xOpen }), { x: 1 })).toMatchObject({
       failure: { reason: 'unsafe-integer' },
     })

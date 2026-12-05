@@ -49,18 +49,17 @@ export default [
     tests,
   },
   {
-    name: 'Operation.derived runs definition.run instead of runChecked',
+    name: 'Operation.derived runs Fn.run instead of runChecked',
     edits: [
       {
         file: '../src/operationDerived.ts',
-        find: `        const result = definition.runChecked(env, { foreign })
+        find: `        const result = runChecked(definition, env, { foreign })
         if (Result.isSuccess(result)) return result.success
         // A refusal a term gave comes back unchanged, as the expansion's does; thrown, it
         // would become \`failed\`. A contract that did not hold keeps its own reason.
         if (Node.isRefusal(result.failure.cause)) return result.failure.cause
         throw result.failure`,
-        replace:
-          '        return definition.run(env as Parameters<typeof definition.run>[0], { foreign })',
+        replace: '        return Result.getOrThrow(runChecked(definition, env, { foreign }))',
       },
     ],
     tests: [...tests, 'packages/metakit/test/t5-derived-foreign.test.ts'],
