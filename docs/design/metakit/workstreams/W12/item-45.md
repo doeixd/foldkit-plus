@@ -2,7 +2,11 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 45". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-05).** Not started. Added from [the MetaKit UI design](../../../metakit-ui-DESIGN.md), section 1. Row 85 left "a feature that declares the observations it needs" to stage 2; the constructors are MetaKit's. Probed (the sketch's `.rsketch2/tree.ts`): a parent's transition that writes a placed child's state field compiles and steps along an edge the child's diagram does not have. Row 28 decided that overlapping writes fail where a transition is built and left the sequencing form open.
+**Status (2026-12-05, evening).** Part (d) built; (a), (b) and (c) not started, nor the removal of `Machine.compose` and `Machine.attach`.
+
+**Built (2026-12-05), part (d), `b6a572616`.** `Machine.make` refuses, naming the transition, the place and the child, a transition that writes inside a placed child's part unless it is that child's own transition, lifted (each lifted arm records its `Placement`): a write below a place of `Machine.lift` or of a state's child, or a patch of the rows of a list `Machine.each` places. Replacing a child whole, and adding or removing rows, stay the parent's, as entering a state that holds a child starts it. In `Machine.make({ states })` a transition that stays in its state cannot name a child among the fields it changes: a type error (`machine-states.test-d.ts`) and a throw. `one-writer.test.ts` holds the sketch's probe refused, with a mutation spec; no machine in the repository wrote into a placed child, so nothing else broke.
+
+Added from [the MetaKit UI design](../../../metakit-ui-DESIGN.md), section 1. Row 85 left "a feature that declares the observations it needs" to stage 2; the constructors are MetaKit's. Probed (the sketch's `.rsketch2/tree.ts`): a parent's transition that writes a placed child's state field compiles and steps along an edge the child's diagram does not have. Row 28 decided that overlapping writes fail where a transition is built and left the sequencing form open.
 
 A placement today gives a parent the child's transitions and nothing else. Three typed channels are missing, and one rule. Each has an admission under §4.3.
 
