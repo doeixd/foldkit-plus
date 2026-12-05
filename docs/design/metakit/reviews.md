@@ -44,6 +44,7 @@ Work built without the review its kind needs. It is not counted as done until th
 - **W12 item 45 (d), one writer per part of the model** (`b6a572616`): a design review of the rule's shape; Jev.
 - **W12 item 50 (a) and (b)** (`f9b87be50`, `5e7204f5a`, `bc9fc0d84`): a reader review of the guard's explanation and of the judge's answer from a known phase; Jev.
 - **W12 item 52 (a), `Machine.messages`** (`2d8dc479e`): a security review of decoding an unknown value into a Message; Jev.
+- **W12 item 46 (g), `Machine.stepObserved` with values, and item 53, a transition's own Message and record Schemas** (`9f3f43cad`): a reader review of the reported values and of `Machine.applyObserved`'s replay against the step; a security review of decoding a posted body with one arm's Message Schema; Jev.
 - **W12 item 38 (g)**, a decoded artifact's carried interfaces checked against the receiver's: a security review of the check, since it decides whether foreign data is accepted.
 - **The query identity fix in Remote's `stableStringify`** (`450b5b8c1`): a security review, since two inputs with one identity share a cached answer.
 - **The answering readers of W1 and W3**: a reader review of each of the 25 rows of the inventory's table but `Pairs`, one per run.
