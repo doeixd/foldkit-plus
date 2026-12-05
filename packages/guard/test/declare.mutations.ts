@@ -2,7 +2,7 @@
  * A guard set's declaration and decisions, broken in turn:
  * `pnpm mutate packages/guard/test/declare.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/declare.ts'
 const tests = ['packages/guard/test/declare.test.ts']
 
 export default [
@@ -111,7 +111,7 @@ export default [
     name: 'a key is its claims as JSON alone keeps them',
     edits: [
       {
-        file: '../src/index.ts',
+        file,
         find: 'onSome: user => `user:${JSON.stringify(asJson(user))}`,',
         replace: 'onSome: user => `user:${JSON.stringify(inputOf(user))}`,',
       },

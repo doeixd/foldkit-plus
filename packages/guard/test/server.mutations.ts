@@ -28,7 +28,7 @@ export default [
     name: 'provide hands the bodies nothing',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/declare.ts',
         find: 'Effect.provide(effect, context)',
         replace: 'Effect.provide(effect, Context.empty() as Context.Context<Provided>)',
       },
@@ -236,8 +236,8 @@ export default [
     edits: [
       {
         file,
-        find: '            onSome: plan => [...new Set([...fields, ...plan.fields])],',
-        replace: '            onSome: () => fields,',
+        find: '          onSome: plan => [...new Set([...fields, ...plan.fields])],',
+        replace: '          onSome: () => fields,',
       },
     ],
     tests,
@@ -472,7 +472,7 @@ export default [
     name: 'a second provide drops what the first gave',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/declare.ts',
         find: 'provide: more => provided(next, more),',
         replace: 'provide: more => provided(policy as never, more),',
       },
@@ -483,7 +483,7 @@ export default [
     name: 'a provided Policy decides without what it was given',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/declare.ts',
         find: 'decide: (guard, request) => run(policy.decide(guard, request)),',
         replace: 'decide: (guard, request) => policy.decide(guard, request) as never,',
       },
@@ -494,7 +494,7 @@ export default [
     name: 'a provided Policy rules writes without what it was given',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/declare.ts',
         find: 'run(policy.writable(entity, principal, interaction)),',
         replace: 'policy.writable(entity, principal, interaction) as never,',
       },
@@ -505,7 +505,7 @@ export default [
     name: 'a provided Policy rules written members without what it was given',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/declare.ts',
         find: 'run(policy.writeMembers(entity, principal, members, interaction)),',
         replace: 'policy.writeMembers(entity, principal, members, interaction) as never,',
       },
@@ -514,7 +514,7 @@ export default [
   },
   {
     name: 'a body may reach what a Read rule hides through a path',
-    edits: [{ file, find: '                ...reached,', replace: '' }],
+    edits: [{ file, find: '              ...reached,', replace: '' }],
     tests,
   },
   {

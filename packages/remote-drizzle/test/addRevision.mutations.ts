@@ -47,7 +47,7 @@ export default [
   edit(
     'a guarded writer declares no revision',
     guard,
-    '      revision: revision ?? writer.revision,\n',
+    '    revision: revision ?? writer.revision,\n',
     '',
   ),
 ]

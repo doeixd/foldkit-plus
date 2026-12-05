@@ -3,12 +3,12 @@
  * table it was given: `pnpm mutate packages/entity/test/sites.mutations.ts`
  * checks that a test fails for every one (expr-operations-DESIGN §5.5).
  */
-const guard = '../../guard/src/index.ts'
+const guard = '../../guard/src/declare.ts'
 const condition = '../../guard/src/condition.ts'
 const guardServer = '../../guard/src/server.ts'
 const server = '../../remote-server/src/index.ts'
 const remote = '../../remote/src/index.ts'
-const form = '../../form/src/index.ts'
+const form = '../../form/src/form.ts'
 const tests = [
   'packages/guard/test/server.test.ts',
   'packages/remote-server/test/memory.test.ts',
@@ -32,8 +32,8 @@ export default [
   edit(
     'a guard asked alone runs with the kernel',
     guard,
-    '                  () => false,\n                  operators,\n',
-    '                  () => false,\n                  Operators.kernel,\n',
+    '                () => false,\n                operators,\n',
+    '                () => false,\n                Operators.kernel,\n',
   ),
   edit(
     'a condition runs with the kernel',
@@ -44,7 +44,7 @@ export default [
   edit(
     'a server starts with a rule calling an operator its policy lacks',
     guardServer,
-    '            ...operatorProblems,',
+    '          ...operatorProblems,',
     '',
   ),
   edit(
@@ -56,8 +56,8 @@ export default [
   edit(
     'a guarded read in memory runs with the kernel',
     guardServer,
-    '                policy.operators,\n              )',
-    '                Operators.kernel,\n              )',
+    '              policy.operators,\n            )',
+    '              Operators.kernel,\n            )',
   ),
   edit(
     'the in-memory server ignores its table',
@@ -92,7 +92,7 @@ export default [
   edit(
     'a form judges with the kernel',
     form,
-    '        operators: options.operators,\n        over:',
-    '        over:',
+    '      operators: options.operators,\n      over:',
+    '      over:',
   ),
 ]

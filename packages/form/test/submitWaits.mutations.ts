@@ -2,7 +2,7 @@
  * Whether a submit waits for a running check, broken in turn:
  * `pnpm mutate packages/form/test/submitWaits.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = [
   'packages/form/test/checks.test.ts',
   'packages/mixins-form/test/strictSubmit.browser.test.ts',

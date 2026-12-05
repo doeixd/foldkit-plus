@@ -27,8 +27,8 @@ export default [
     edits: [
       {
         file: '../src/server.ts',
-        find: '    enforced(entity)\n    return memberRules',
-        replace: '    return memberRules',
+        find: '  enforced(entity)\n  return memberRules',
+        replace: '  return memberRules',
       },
     ],
     tests,
@@ -38,9 +38,9 @@ export default [
     edits: [
       {
         file: '../src/server.ts',
-        find: 'enforced(entity), {\n      onNone: () => [],\n      onSome: attachment => reachingRules(attachment, interaction),',
+        find: 'enforced(entity), {\n    onNone: () => [],\n    onSome: attachment => reachingRules(attachment, interaction),',
         replace:
-          'Option.none(), {\n      onNone: () => [],\n      onSome: attachment => reachingRules(attachment, interaction),',
+          'Option.none(), {\n    onNone: () => [],\n    onSome: attachment => reachingRules(attachment, interaction),',
       },
     ],
     tests,
@@ -61,8 +61,8 @@ export default [
     edits: [
       {
         file: '../src/sync.ts',
-        find: '    Option.map(enforced(entity), attachment => {',
-        replace: '    Option.map(Option.none<never>(), attachment => {',
+        find: '  Option.map(enforced(entity), attachment => {',
+        replace: '  Option.map(Option.none<never>(), attachment => {',
       },
     ],
     tests,

@@ -84,7 +84,7 @@ export default [
   edit(
     'the incremented member needs no Update rule',
     guard,
-    '            ...Object.keys(context.increments),\n',
+    '          ...Object.keys(context.increments),\n',
     '',
   ),
   edit(

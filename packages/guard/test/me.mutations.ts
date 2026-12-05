@@ -31,8 +31,8 @@ export default [
     edits: [
       {
         file,
-        find: '        filter: GuardServer.filter(entity, policy),\n      }),',
-        replace: '      }),',
+        find: '      filter: filter(entity, policy),\n    }),',
+        replace: '    }),',
       },
     ],
     tests,
@@ -53,7 +53,7 @@ export default [
     edits: [
       {
         file: '../src/me.ts',
-        find: 'row: { Read: [Attaching.anyone], Write: [] },',
+        find: 'row: { Read: [anyone], Write: [] },',
         replace: 'row: { Write: [] },',
       },
     ],
@@ -64,8 +64,8 @@ export default [
     edits: [
       {
         file: '../src/me.ts',
-        find: 'row: { Read: [Attaching.anyone], Write: [] },',
-        replace: 'row: { Read: [Attaching.anyone] },',
+        find: 'row: { Read: [anyone], Write: [] },',
+        replace: 'row: { Read: [anyone] },',
       },
     ],
     tests,

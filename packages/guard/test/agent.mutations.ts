@@ -48,8 +48,8 @@ export default [
     edits: [
       {
         file,
-        find: 'decided(row(model), interaction) === true,',
-        replace: 'true,',
+        find: 'decided(row(model), interaction) === true',
+        replace: 'true',
       },
     ],
     tests,

@@ -187,7 +187,7 @@ export default [
   edit(
     'a computed member needs no Update rule',
     guard,
-    '            ...Object.keys(context.assignments),\n',
+    '          ...Object.keys(context.assignments),\n',
     '',
     guardTests,
   ),
@@ -201,7 +201,7 @@ export default [
   edit(
     'an assignment over a hidden member passes validate',
     guard,
-    '              ...computed,\n',
+    '            ...computed,\n',
     '',
     ['packages/guard/test/write.test.ts'],
   ),

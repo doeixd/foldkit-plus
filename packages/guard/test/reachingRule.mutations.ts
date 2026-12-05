@@ -37,8 +37,8 @@ export default [
   edit(
     'a document is declared over a rule that reads another row',
     sync,
-    'if (reaching.length > 0)\n        fail(',
-    'if (false)\n        fail(',
+    'if (reaching.length > 0)\n      fail(',
+    'if (false)\n      fail(',
   ),
   edit(
     'a document is held to the Delete rule',

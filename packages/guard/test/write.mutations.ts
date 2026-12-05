@@ -88,8 +88,8 @@ export default [
     edits: [
       {
         file,
-        find: "'Unlink'),\n            policy.linkable(entity, principal, relation, 'Link'),",
-        replace: "'Link'),\n            policy.linkable(entity, principal, relation, 'Link'),",
+        find: "'Unlink'),\n          policy.linkable(entity, principal, relation, 'Link'),",
+        replace: "'Link'),\n          policy.linkable(entity, principal, relation, 'Link'),",
       },
     ],
     tests,

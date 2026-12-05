@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: "                  message: `${name}'s Read rule could not be compiled to SQL`,\n                  cause,\n",
-        replace: '                  message: String(cause),\n                  told: true,\n',
+        find: "                message: `${name}'s Read rule could not be compiled to SQL`,\n                cause,\n",
+        replace: '                message: String(cause),\n                told: true,\n',
       },
     ],
     tests: [canary],
@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: "                  message: `${name}'s Read rule could not be compiled to SQL`,\n                  cause,\n",
-        replace: "                  message: `${name}'s Read rule could not be compiled to SQL`,\n",
+        find: "                message: `${name}'s Read rule could not be compiled to SQL`,\n                cause,\n",
+        replace: "                message: `${name}'s Read rule could not be compiled to SQL`,\n",
       },
     ],
     tests: [canary],
@@ -46,9 +46,9 @@ export default [
     edits: [
       {
         file: server,
-        find: '                    message: `${entity.name} ${id} changed while it was written`,\n',
+        find: '                  message: `${entity.name} ${id} changed while it was written`,\n',
         replace:
-          '                    message: `${entity.name} ${id} changed while it was written`,\n                    told: true,\n',
+          '                  message: `${entity.name} ${id} changed while it was written`,\n                  told: true,\n',
       },
     ],
     tests: ['packages/guard/test/pinned.test.ts'],

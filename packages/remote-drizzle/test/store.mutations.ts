@@ -67,8 +67,8 @@ export default [
   },
   edit(
     'a guarded writer says a weaker store than its writer does',
-    '      store: writer.store,\n',
-    "      store: { name: 'guard', isolation: 'eventual', parentRowLock: false },\n",
+    '    store: writer.store,\n',
+    "    store: { name: 'guard', isolation: 'eventual', parentRowLock: false },\n",
     guard,
   ),
 ]

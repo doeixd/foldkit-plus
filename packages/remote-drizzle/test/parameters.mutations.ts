@@ -84,7 +84,7 @@ export default [
     edits: [
       {
         file: '../../guard/src/drizzle.ts',
-        find: '                  operators: { memory: policy.operators, sql: sqlOperators },\n',
+        find: '                operators: { memory: policy.operators, sql: sqlOperators },\n',
         replace: '',
       },
     ],

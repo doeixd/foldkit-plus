@@ -32,7 +32,7 @@ export default [
   },
   {
     name: 'an unpinned write is not reported',
-    edits: [{ file: server, find: '    if (unpinned.length > 0) {', replace: '    if (false) {' }],
+    edits: [{ file: server, find: '  if (unpinned.length > 0) {', replace: '  if (false) {' }],
     tests: pinned,
   },
   {
@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '        diagnostics === undefined\n',
-        replace: '        true\n',
+        find: '      diagnostics === undefined\n',
+        replace: '      true\n',
       },
     ],
     tests: pinned,

@@ -16,13 +16,13 @@ export default [
   edit(
     'a principal’s unportable field is judged in memory',
     condition,
-    '    !refusesInput(condition, input) &&\n',
+    '  !refusesInput(condition, input) &&\n',
     '',
   ),
   edit(
     'a principal’s unportable field reaches the statement',
     condition,
-    '    if (refusesInput(condition, input)) return never\n',
+    '  if (refusesInput(condition, input)) return never\n',
     '',
   ),
   edit(
@@ -34,14 +34,14 @@ export default [
   edit(
     'a refused or null rule holds',
     condition,
-    '      { Known: ({ value }) => value === true, Open: () => false },',
-    '      { Known: ({ value }) => value !== false, Open: () => false },',
+    '    { Known: ({ value }) => value === true, Open: () => false },',
+    '    { Known: ({ value }) => value !== false, Open: () => false },',
   ),
   edit(
     'a rule one row cannot judge holds',
     condition,
-    '      { Known: ({ value }) => value === true, Open: () => false },',
-    '      { Known: ({ value }) => value === true, Open: () => true },',
+    '    { Known: ({ value }) => value === true, Open: () => false },',
+    '    { Known: ({ value }) => value === true, Open: () => true },',
   ),
   edit(
     'a refused guard is absorbed beside one that allows',
@@ -52,7 +52,7 @@ export default [
   edit(
     'a refused guard left for the statement is dropped',
     condition,
-    '              if (Node.isRefusal(value)) refused = true\n',
+    '            if (Node.isRefusal(value)) refused = true\n',
     '',
   ),
   edit(
@@ -70,8 +70,8 @@ export default [
   edit(
     'the page judges a rule over who asks without them',
     condition,
-    '          readsPrincipal(each.guard)\n            ? open\n',
-    '          false\n            ? open\n',
+    '        readsPrincipal(each.guard)\n          ? open\n',
+    '        false\n          ? open\n',
   ),
   edit(
     'the page foresees what it decided of a partly decided answer',
@@ -87,7 +87,7 @@ export default [
   ),
   edit(
     'Policy.decide lets a visitor pass a rule over the principal',
-    '../src/index.ts',
+    '../src/declare.ts',
     '!(Option.isNone(principal) && readsPrincipal(rowGuard)) &&',
     '',
   ),

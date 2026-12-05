@@ -88,8 +88,8 @@ export default [
   edit(
     'one row decides a rule that reads another, as false',
     condition,
-    '          if (reachesOther(row.guard)) return each',
-    '          if (false) return each',
+    '        if (reachesOther(row.guard)) return each',
+    '        if (false) return each',
   ),
   edit(
     'may answers what one row cannot decide, as false',

@@ -29,8 +29,8 @@ export default [
   ),
   edit(
     'an update is told as its writer said',
-    'told(context.ensures),\n        ),',
-    'error => error,\n        ),',
+    'told(context.ensures),\n      ),',
+    'error => error,\n      ),',
   ),
   edit(
     'a guarded writer hides that its writer judges postconditions',

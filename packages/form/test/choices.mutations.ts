@@ -1,7 +1,7 @@
 /**
  * A key of any number of literals, broken in turn: `pnpm mutate packages/form/test/choices.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = ['packages/form/test/choices.test.ts']
 
 export default [
