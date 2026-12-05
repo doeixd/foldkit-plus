@@ -129,7 +129,6 @@ const lowerStep = (
     at: 'state',
     temps: [],
     elements: new Map(),
-    stepped: new Map(),
     root: segments =>
       segments[0] === 'state'
         ? [J.name('state'), segments.slice(1)]
@@ -251,28 +250,7 @@ const lowerStep = (
 }
 
 const unitOf = (): Unit => {
-  const children = new Map<unknown, J.Js>()
-  const unit: Unit = {
-    imports: new Set(),
-    constants: [],
-    count: 0,
-    child: (child, scope) => {
-      const known = children.get(child)
-      if (known !== undefined) return known
-      if (!isTransition(child)) return refuse(scope, 'a row machine that steps no transition')
-      const made = hoist(
-        unit,
-        'c',
-        lowerStep(
-          unit,
-          child,
-          Option.map(child.stateSchema, schema => schema.ast),
-        ),
-      )
-      children.set(child, made)
-      return made
-    },
-  }
+  const unit: Unit = { imports: new Set(), constants: [], count: 0 }
   return unit
 }
 
@@ -350,7 +328,6 @@ export const lowerExpression = (node: Node.Node): J.Module => {
     at: 'expression',
     temps: [],
     elements: new Map(),
-    stepped: new Map(),
     root: segments => [J.name('env'), segments],
   }
   const lowered = lower(scope, node)

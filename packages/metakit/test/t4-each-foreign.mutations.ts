@@ -10,20 +10,6 @@ const evalNodeImport = {
 
 export default [
   {
-    name: 'rewriteEmitNode drops foreign implementations when evaluating child emit',
-    edits: [
-      {
-        file: '../src/machineEach.ts',
-        find: `          onSome: item =>
-            evaluate(node, { state: item, input: outer.input, supplied: outer.supplied }),`,
-        replace: `          onSome: item =>
-            evalNode(node, { state: item, input: outer.input, supplied: outer.supplied }),`,
-      },
-      evalNodeImport,
-    ],
-    tests,
-  },
-  {
     name: 'Machine.each drops foreign implementations when stepping the child on a row',
     edits: [
       {

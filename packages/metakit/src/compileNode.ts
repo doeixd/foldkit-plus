@@ -151,7 +151,6 @@ const overElement = (scope: Scope, binder: Node.Binder, body: (inner: Scope) => 
     ...scope,
     temps: [],
     elements: new Map(scope.elements).set(binder, element),
-    stepped: new Map(),
   }
   const result = body(inner)
   return J.arrow([element], [J.lets(inner.temps), J.returns(result)])
@@ -294,33 +293,6 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
   ])
 }
 
-const lowerOpaque = (scope: Scope, opaque: Node.Opaque): J.Js => {
-  const stands = opaque.stands
-  if (stands === undefined) return refuse(scope, `the opaque term ${opaque.name}`)
-  const element = scope.elements.get(stands.binder)
-  if (element === undefined) return refuse(scope, `${opaque.name} outside the fold it is placed in`)
-  const unit = scope.unit
-  const stepOf = unit.child(stands.child, scope)
-  // The row's step runs once, where the first field that needs it is asked for.
-  let row = scope.stepped.get(stands.child)
-  if (row === undefined) {
-    row = temp(scope)
-    scope.stepped.set(stands.child, row)
-  }
-  const [input, supplied] = [scope.root(['input'])[0], scope.root(['supplied'])[0]]
-  return J.invoke(use(unit, 'field'), [
-    J.choose(
-      J.binary('===', J.name(row), J.value(undefined)),
-      J.assign(
-        row,
-        J.invoke(use(unit, 'stepped'), [J.invoke(stepOf, [J.name(element), input, supplied])]),
-      ),
-      J.name(row),
-    ),
-    J.value(stands.field),
-  ])
-}
-
 /** `node` as an expression of the function `scope` writes. */
 export const lower = (scope: Scope, node: Node.Node): J.Js =>
   Node.$match(node, {
@@ -366,6 +338,6 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
         chosen,
       ])
     },
-    Opaque: opaque => lowerOpaque(scope, opaque),
+    Opaque: opaque => refuse(scope, `the opaque term ${opaque.name}`),
     Rows: rows => lowerRows(scope, rows),
   })

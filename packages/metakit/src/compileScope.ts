@@ -22,22 +22,19 @@ export class Unlowerable extends Data.TaggedError('Unlowerable')<{
   }
 }
 
-/** The module being written: the runtime names it calls, its constants, and the step of a row machine it places. */
+/** The module being written: the runtime names it calls, and its constants. */
 export interface Unit {
   readonly imports: Set<string>
   readonly constants: Array<readonly [string, J.Js]>
-  /** The module's function stepping `child`, a transition a row machine places, written once. */
-  readonly child: (child: unknown, scope: Scope) => J.Js
   count: number
 }
 
-/** A function of the module being written: its temporaries, the elements its folds bind, and the rows its row machines step. */
+/** A function of the module being written: its temporaries, and the elements its folds bind. */
 export interface Scope {
   readonly unit: Unit
   readonly at: string
   readonly temps: Array<string>
   readonly elements: ReadonlyMap<Node.Binder, string>
-  readonly stepped: Map<unknown, string>
   /** The value an unbound read starts from, and the segments it then reads. */
   readonly root: (segments: ReadonlyArray<string>) => readonly [J.Js, ReadonlyArray<string>]
 }

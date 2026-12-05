@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: 'where: matchesKey, set: [...fields], binder',
-        replace: 'where: elementCond, set: [...fields], binder',
+        find: 'where: matchesKey, set: fields, binder',
+        replace: 'where: elementCond, set: fields, binder',
       },
     ],
     tests: agreement,
@@ -35,8 +35,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '    then: toElement(transition.when.node),',
-        replace: '    then: Node.Lit({ value: true }),',
+        find: '    then: [toElement(transition.when.node), ...conditions]',
+        replace: '    then: [Node.Lit({ value: true }), ...conditions]',
       },
     ],
     tests: agreement,
@@ -45,20 +45,9 @@ export default [
     name: 'a keyed list the child sets is written as the array it was given',
     edits: [
       {
-        file: '../src/machineEach.ts',
-        find: '      !fields.has(field) &&\n      !Option.exists(',
-        replace: '      !fields.has(field) &&\n      !!Option.exists(',
-      },
-    ],
-    tests: agreement,
-  },
-  {
-    name: 'a field below the top is read on the row as the write is, not off the child step',
-    edits: [
-      {
-        file: '../src/machineEach.ts',
-        find: '      write.target.length === 1 &&',
-        replace: '      write.target.length >= 1 &&',
+        file: '../src/ops/folds.ts',
+        find: 'isHeldList(held) && Array.isArray(value) ? held.rebuild(value) : value',
+        replace: 'value',
       },
     ],
     tests: agreement,

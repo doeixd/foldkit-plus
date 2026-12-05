@@ -16,12 +16,14 @@ import {
 } from './machineTypes.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
-import { declaredKeyOfAst, declaredKeyOfNode } from './ops/arrKeyed.js'
+import { declaredKeyOfNode } from './ops/arrKeyed.js'
+import { andOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
-import { anyFold, patchFold } from './ops/folds.js'
+import { anyFold, findFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
+import { substitute } from './machineEachSubstitute.js'
 import { assemble } from './transitionAssemble.js'
 import { of as footprint, readPaths } from './footprint.js'
 import type * as Transition from './transitionShape.js'
@@ -187,6 +189,11 @@ const extendInputSchema = (
         }
         // cast: an Objects AST with no encoding and a `mapFields` is a Struct's
         const struct = schema as unknown as Schema.Struct<Schema.Struct.Fields>
+        if (Object.hasOwn(struct.fields, key)) {
+          throw new Error(
+            `[metakit] Machine.each: the input of transition "${tag}" already has a field "${key}", the key the list declares, so the row it addresses would be ambiguous; rename the input's field.`,
+          )
+        }
         // The child's checks read its own fields, which the key leaves as they were.
         return struct.mapFields(fields => ({ ...fields, [key]: keyField }), {
           unsafePreserveChecks: true,
@@ -232,37 +239,13 @@ const liftEachTransition = <Outer, Child, K extends string>(
     key,
   )
 
-  /**
-   * The row the input's key addresses, found through the keyed list's index:
-   * an emitted field reads it once `when` has held, so it is there and the
-   * child's guard holds on it (`when` has refused a key the index cannot
-   * hold: null, NaN, text holding a NUL).
-   */
-  const addressed = (
-    outer: Transition.TransitionEnv<Outer, Record<string, unknown>>,
-  ): Option.Option<unknown> => {
-    const current = Option.getOrNull(Path.get(list, outer.state)) as unknown
-    return Path.isHeldList(current)
-      ? Option.flatMap(current.keyOf(outer.input[key]), found => current.get(found))
-      : Option.none()
-  }
-
+  // An emitted field that reads the row is the child's field read on the row the key finds,
+  // which a held list finds through its index.
   const rewriteEmitNode = (node: Node.Node): Node.Node => {
     const nodeReads = readsOfNode(node)
     const readsState = Option.isNone(nodeReads) || nodeReads.value.some(segs => segs[0] === 'state')
     if (!readsState) return node
-    return Node.Opaque({
-      name: `Machine.each.emit(${Path.format(list.segments)})`,
-      reads: rewriteFootprintReads(nodeReads, list.segments, key),
-      run: (env, _foreign, evaluate) => {
-        const outer = env as Transition.TransitionEnv<Outer, Record<string, unknown>>
-        return Option.match(addressed(outer), {
-          onNone: () => null,
-          onSome: item =>
-            evaluate(node, { state: item, input: outer.input, supplied: outer.supplied }),
-        })
-      },
-    })
+    return rowsOver(findFold, listNode, { where: matchesKey, value: toElement(node), binder })
   }
 
   const emits: ReadonlyArray<Transition.EmitSpec> = transition.emits.map(entry => ({
@@ -271,25 +254,12 @@ const liftEachTransition = <Outer, Child, K extends string>(
     when: Option.map(entry.when, rewriteEmitNode),
   }))
 
-  // The child's guard is asked only of the addressed row: `and` would pass on
-  // a refusal of the guard on another row and refuse the whole step. A held
-  // list reads the key this test pins and asks the guard of that row alone.
-  const elementCond = Node.If({
-    cond: matchesKey,
-    then: toElement(transition.when.node),
-    otherwise: Node.Lit({ value: false }),
-  })
-
-  const when: Expr.Expr<Transition.TransitionEnv<Outer, unknown, unknown>, boolean | null> = wrap(
-    rowsOver(anyFold, listNode, { where: elementCond, binder }),
-  )
-
   /**
    * The child stepped on the row `env` holds, once for the row's environment
-   * however many fields read it (a fold builds one environment per row): a
-   * field the child writes below its top (`state.meta.note`), or one holding
-   * a keyed list, is read off the row the child's own step gives, so every
-   * check of the child's write holds as it does in the child.
+   * however many fields read it (a fold builds one environment per row): an
+   * opaque write below the row's top may delete a key, which no record
+   * expression can say, so that field is read off the row the child's own
+   * step gives.
    */
   const stepped = new WeakMap<object, Readonly<Record<string, unknown>> | Node.Refusal>()
   const stepRow = (
@@ -317,7 +287,6 @@ const liftEachTransition = <Outer, Child, K extends string>(
     Node.Opaque({
       name: `Machine.each(${Path.format(list.segments)}).${field}`,
       reads: liftedReads,
-      stands: { child: transition, field, binder },
       run: (env, _foreign, evaluate) => {
         const row = stepRow(env as object, evaluate)
         if (Node.isRefusal(row)) return row
@@ -325,35 +294,43 @@ const liftEachTransition = <Outer, Child, K extends string>(
       },
     })
 
-  // One field per top segment the child writes: a single write of the field
-  // itself is read on the row as the child writes it; one below it, a second
-  // write of it, or one to a keyed list (which the child's step rebuilds as
-  // that list) is the field of the child's stepped row.
-  const fields = new Map<string, Node.Node>()
-  for (const write of transition.writes) {
-    const field = write.target[0]!
-    const own =
-      write.target.length === 1 &&
-      !fields.has(field) &&
-      !Option.exists(keyPropertyOf(rowAst, field), property =>
-        Option.isSome(declaredKeyOfAst(property.type)),
-      )
-    fields.set(field, own ? toElement(write.value.node) : steppedField(field))
-  }
+  const { fields, conditions } = substitute(
+    transition,
+    rowAst,
+    binder,
+    toElement,
+    steppedField,
+    tag,
+  )
+
+  // The child's guard is asked only of the addressed row: `and` would pass on
+  // a refusal of the guard on another row and refuse the whole step. A held
+  // list reads the key this test pins and asks the guard of that row alone.
+  // The conditions are where the child's own step refuses a write below the
+  // row's top: under a field that holds null, or a field of another variant.
+  const elementCond = Node.If({
+    cond: matchesKey,
+    then: [toElement(transition.when.node), ...conditions].reduce((left, right) =>
+      Node.Call({ op: andOp, args: [left, right] }),
+    ),
+    otherwise: Node.Lit({ value: false }),
+  })
+
+  const when: Expr.Expr<Transition.TransitionEnv<Outer, unknown, unknown>, boolean | null> = wrap(
+    rowsOver(anyFold, listNode, { where: elementCond, binder }),
+  )
 
   // A patch at the input's key, as `Transition.patch` writes one: a held list
   // replaces the row at that key, and `Machine.stepObserved` reports the
   // fields of that row the step changed. `when` has asked the child's guard.
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
-    fields.size === 0
+    fields.length === 0
       ? []
       : [
           {
             _tag: 'WriteEquation' as const,
             target: list.segments,
-            value: wrap(
-              rowsOver(patchFold, listNode, { where: matchesKey, set: [...fields], binder }),
-            ),
+            value: wrap(rowsOver(patchFold, listNode, { where: matchesKey, set: fields, binder })),
           },
         ]
 

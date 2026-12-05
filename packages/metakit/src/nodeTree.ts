@@ -88,20 +88,6 @@ export interface Opaque {
   readonly name: string
   readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
   readonly run: (env: unknown, foreign: ForeignImplementations, evaluate: Evaluate) => unknown
-  /** What the term computes, where MetaKit built it from parts a reader can read: a lowering reads this, and every other reader runs `run`. */
-  readonly stands?: SteppedField | undefined
-}
-
-/**
- * A field of a row machine's step (`Machine.each`): `field` of the row the
- * transition `child` gives when stepped on the element `binder` holds, with
- * the outer step's input and supplied values; absent where that step leaves
- * the field out, and refused with the child's reason where it refuses.
- */
-export interface SteppedField {
-  readonly child: unknown
-  readonly field: string
-  readonly binder: Binder
 }
 
 /** A reader's evaluation of `node` against a concrete `env`: a value, null, or a `Refusal`. */

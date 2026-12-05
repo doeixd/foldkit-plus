@@ -15,12 +15,12 @@ export default [
     tests,
   },
   {
-    name: 'each finds the emitted row by the key as given, not as Eq.is reads it',
+    name: 'each reads an emitted field on the first row, not the one the key addresses',
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: 'Option.flatMap(current.keyOf(outer.input[key]), found => current.get(found))',
-        replace: 'current.get(outer.input[key])',
+        find: 'return rowsOver(findFold, listNode, { where: matchesKey,',
+        replace: 'return rowsOver(findFold, listNode, { where: Node.Lit({ value: true }),',
       },
     ],
     tests,
@@ -31,9 +31,9 @@ export default [
       {
         file: '../src/machineEach.ts',
         find: `    cond: matchesKey,
-    then: toElement(transition.when.node),`,
+    then: [toElement(transition.when.node), ...conditions]`,
         replace: `    then: matchesKey,
-    cond: toElement(transition.when.node),`,
+    cond: [toElement(transition.when.node), ...conditions]`,
       },
     ],
     // \`any\` holds where one row passes, whatever another refuses, so the guard asked of

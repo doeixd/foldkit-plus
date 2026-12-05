@@ -152,13 +152,6 @@ export const refused = (error: unknown): Outcome<never, never> => {
   }
 }
 
-/** A row machine's step on its row, refused with the child's reason where it could not run. */
-export const stepped = (outcome: Outcome<unknown, unknown>): Readonly<Record<string, unknown>> => {
-  if (!outcome.ok) throw new Refusal('failed', 'Machine.each', outcome.why._tag, outcome.why)
-  // cast: a row machine's state is a row, a record
-  return outcome.state as Readonly<Record<string, unknown>>
-}
-
 /** Throws the refusal of a write whose place the state cannot hold, known when the step was written. */
 export const blocked = (target: ReadonlyArray<string>, detail: string): never => {
   throw new Blocked(target, detail)
@@ -179,10 +172,6 @@ export const answerRefused = (error: unknown): Answer<never> => ({
   ok: false,
   refusal: refusalOf(error),
 })
-/** A field of a row machine's stepped row, or `ABSENT` where its step left the field out. */
-export const field = (row: Readonly<Record<string, unknown>>, name: string): unknown =>
-  Object.hasOwn(row, name) ? row[name] : ABSENT
-
 /** What a machine's step gives a message whose tag names no transition. */
 export const unknownMessage = (tag: string): Outcome<never, never> => ({
   ok: false,

@@ -79,13 +79,11 @@ export { isTable, type KeyedTable } from './keyedTable.js'
 export {
   answerRefused,
   blocked,
-  field,
   guardRefused,
   keepsTag,
   pin,
   put,
   refused,
-  stepped,
   unguarded,
   unknownMessage,
   variant,

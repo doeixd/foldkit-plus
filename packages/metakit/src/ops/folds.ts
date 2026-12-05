@@ -211,12 +211,14 @@ const extreme =
  * `element` with each of `entries` written: a field that holds an `Option`
  * takes the value as `Option.some`, or null as `Option.none()`, as a write
  * of a transition does: null onto an absent field leaves it absent, and
- * `Absent` deletes the field. An element no entry changes is returned as it was.
+ * `Absent` deletes the field, and a list written where a held list is is held
+ * as that list, as a write of a transition holds it. An element no entry
+ * changes is returned as it was.
  */
 const writeFields = (
   element: Readonly<Record<string, unknown>>,
   entries: ReadonlyArray<readonly [string, unknown]>,
-): Readonly<Record<string, unknown>> => {
+): Readonly<Record<string, unknown>> | Node.Refusal => {
   let next: Record<string, unknown> | undefined
   for (const [field, value] of entries) {
     const owned = Object.hasOwn(element, field)
@@ -228,8 +230,10 @@ const writeFields = (
     }
     const held = owned ? element[field] : undefined
     if (Object.is(readable(held), value)) continue
+    const kept = isHeldList(held) && Array.isArray(value) ? held.rebuild(value) : value
+    if (Node.isRefusal(kept)) return kept
     next ??= { ...element }
-    next[field] = Option.isOption(held) ? Option.fromNullOr(value) : value
+    next[field] = Option.isOption(held) ? Option.fromNullOr(kept) : kept
   }
   return next ?? element
 }
@@ -351,6 +355,7 @@ export const patchFold: Node.Fold = /* @__PURE__ */ fold(
         entries.push([field, value === undefined ? null : value])
       }
       const next = writeFields(element, entries)
+      if (Node.isRefusal(next)) return next
       changed ||= next !== element
       out.push(next)
     }
