@@ -2,7 +2,43 @@
 
 Part of [the MetaKit plan](../metakit-PLAN.md), which holds the rules, the order and the list of parts. A rule is the plan's §4, a row is a file in [decisions](./decisions/README.md).
 
-Work in this plan is not done because its tests pass. Each kind of work also needs a review of a kind that can find what its own tests cannot. This page names those kinds once, says when each applies, and points to where its rule is written; it copies none of them. It ends with the reviews owed for work already built.
+Work in this plan is not done because its tests pass. Each kind of work also needs a review of a kind that can find what its own tests cannot. This page names those kinds once, says when each applies, and points to where its rule is written. It carries `AGENTS.md`'s review checklist as one list a reviewer works through (below), with `AGENTS.md` as its source: where the two differ, `AGENTS.md` wins and this page is corrected. It ends with the reviews owed for work already built.
+
+## What every review checks
+
+The questions below are `AGENTS.md`'s ("Reviewing a bout of work", "De-slop", "Tests", "What a delegated judgement aims for"), gathered in one place. A bout review asks all of them of the diff; the other kinds ask the ones in their own column of the table under "The kinds", and every reviewer is given this list with the source, never the author's conclusions.
+
+**Does it do what it says?**
+- *Logic and correctness:* trace the real control flow, not the intended one; check every sentence of the commit message, the comments and the docs against the code, negative claims included.
+- *Edge cases:* empty, missing, duplicate, already aborted, out of order, called twice, called after dispose; in MetaKit also null, NaN, NUL, a lone surrogate, the ends of the safe range, `-0`, and a value of the wrong type.
+- *Tests:* each can fail, shown by a mutation (`AGENTS.md`, "Tests"); none passes for the wrong reason (key order agreeing with position, an old path already invalid, `toBeDefined()` on an always-defined value); no assertion weakened to pass; a claim about focus, layout or the pointer is a browser test.
+
+**Is it the best design?** (judged by "What a delegated judgement aims for", not by the smallest change)
+- *Powerful, elegant, flexible:* one idea explains it; no special cases, flags, options nobody passes, or a second way to do the same thing.
+- *Synergistic:* it composes with what exists (a rule written once and read by evaluation, SQL, the prover and a form), and does not bolt a parallel mechanism on.
+- *Functional and at home in Effect:* values and pure functions, effects at the edge as typed Effects; Effect's Schema, traits, Layers and data types where their meaning is ours, and a stated reason where ours parts from Effect's.
+- *The plan's rules:* values never import readers (rule 26); a fact travels with its value (rule 27); checking a definition is a reader (rule 28); a namespace is a module with its own entry (rule 29); a defined thing is named by typed reference, never a string (rule 22).
+
+**Are the types right?** (the **types** kind asks these in full)
+- A call site infers with no annotation and no cast; a mistake is a type error on the line it was made, with a message that names it.
+- No accidental `any` (`Parameters<>` on an intersection, a circular conditional); no cast that makes a promise nothing enforces; no parameter typed wider than what works.
+- Tag branching the checker can see: a union's own `match` or Effect `Match`, never an `if` run or a ternary over a tag (`pnpm tags:check`).
+- Absence is an `Option`, not `null` or `undefined`, except at a boundary that speaks it.
+
+**What does it cost?**
+- *Performance:* work done once at definition time, not per call; no lookup in a loop, no derivation repeated per row or per render, no listener held longer than its interaction.
+- *Bundle and tree-shaking:* a page pays only for what it runs; a raised ceiling names what grew and why it could not travel with its value (§4.4).
+- *Type-checking:* instantiations and check time stay flat as programs grow; declarations still emit.
+
+**Is it safe?**
+- Untrusted input crosses a validation boundary first; capability and authorization checks cannot be skipped; failures do not leak internals; a cache shared across principals or inputs keys on everything that changes its answer.
+
+**Is it clean?** (De-slop)
+- No dead abstraction, unused export, comment that restates the code, doc-comment padding, ceremonial defensiveness, copy-paste test or inflated prose.
+- No misunderstood tool (code written from a plausible model of a library instead of its source), quiet fallback, or claim the code does not keep.
+- Comments say why, in words (`pnpm comments:check` refuses plan labels in MetaKit source).
+
+**Is it documented?** A public change has its changelog entry, its README and skill reference updated, and every snippet compiled; a document has had its cold reader (`docs/agents/writing-docs.md`).
 
 ## The kinds
 
