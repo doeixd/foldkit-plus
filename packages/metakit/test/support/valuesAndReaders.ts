@@ -119,6 +119,7 @@ export const roles = {
   'fnSubstitute.ts': 'value',
   'fnTypes.ts': 'value',
   'foldChecks.ts': 'reader',
+  'foldPropertiesOf.ts': 'reader',
   'graph.ts': 'reader',
   'graph/match.ts': 'reader',
   'graph/prune.ts': 'reader',
@@ -182,6 +183,7 @@ export const roles = {
   'ops/divRem.ts': 'value',
   'ops/eq.ts': 'value',
   'ops/eval.ts': 'reader',
+  'ops/foldLaws.ts': 'value',
   'ops/folds.ts': 'value',
   'ops/for.ts': 'value',
   'ops/format.ts': 'shared',
@@ -345,9 +347,6 @@ export const debt: Readonly<Record<string, string>> = {
   'policy.ts → abstract/readers.ts':
     '`Policy.checkImplication` and `checkConsistent` sit in the module of `Policy.make`',
   'policy.ts → exprRead.ts': 'a policy’s `allow` and `can` evaluate and judge its rule',
-  'properties.ts → ops/partialRows.ts':
-    'the fold properties are read from the partial reader’s laws',
-  'properties.ts → ops/reduceProperties.ts': '`reduceProperties` is re-exported beside the tables',
   'transition.ts → can.ts': '`Transition.can` sits in the module of `Transition.make`',
   'transition.ts → transitionRun.ts':
     '`Transition.step` and `run` sit in the module of `Transition.make`',

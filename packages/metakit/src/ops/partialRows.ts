@@ -7,26 +7,8 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
-import type { Direction } from '../properties.js'
+import { foldLaws } from './foldLaws.js'
 import { type Combine, Elements, elementsOf, passing, withEach } from './rows.js'
-
-/** What partial evaluation reads of `any` and `every`: the answer that decides each. */
-export interface FoldLaws {
-  /** One element whose test gives `value` decides the answer, `result`, whatever the others give. */
-  readonly absorbing?: { readonly value: boolean; readonly result: unknown }
-  /** More elements never give a smaller answer (`up`), or never a larger one (`down`), where neither is refused. */
-  readonly monotone: Direction
-}
-
-/**
- * `any` and `every` absorb on true and false respectively, stated directly so
- * `partialRows` does not pull `bool.or` and `bool.and` (whose `absorbing` it
- * repeats) onto a page that runs a list fold without them.
- */
-export const foldLaws: { readonly any: FoldLaws; readonly every: FoldLaws } = {
-  any: { absorbing: { value: true, result: true }, monotone: 'up' },
-  every: { absorbing: { value: false, result: false }, monotone: 'down' },
-}
 
 /** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
 const withoutEach = (env: unknown, binder: Node.Binder): unknown => {

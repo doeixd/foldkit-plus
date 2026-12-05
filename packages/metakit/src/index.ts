@@ -42,10 +42,10 @@ export {
   reduceFold,
   sumFold,
 } from './ops/folds.js'
+export { foldPropertiesOf } from './foldPropertiesOf.js'
+export { reduceProperties } from './ops/reduceProperties.js'
 export {
   foldProperties,
-  foldPropertiesOf,
-  reduceProperties,
   type Direction,
   type Domain,
   type FoldProperties,

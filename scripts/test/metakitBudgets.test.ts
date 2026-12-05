@@ -733,6 +733,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'ops/core',
       'ops/eq',
       'ops/eval',
+      'ops/foldLaws',
       'ops/folds',
       'ops/format',
       'ops/kind',

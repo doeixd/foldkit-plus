@@ -28,10 +28,8 @@
  * page that replays a pending write carries (`foldkit-remote`).
  */
 import type * as Node from './node.js'
-import type { ReaderOptions } from './expr.js'
 import { addOp } from './ops/arith.js'
-import { foldLaws } from './ops/partialRows.js'
-import { reduceProperties } from './ops/reduceProperties.js'
+import { foldLaws } from './ops/foldLaws.js'
 
 export {
   writeProperties,
@@ -149,17 +147,3 @@ export const foldProperties: { readonly [Fold in Node.RowsFold]: FoldProperties 
   keep: {},
   patch: {},
 }
-
-export { reduceProperties }
-
-/**
- * The properties of a `Rows` fold, deriving a `reduce` fold's row from its
- * operation under `options` (`reduceProperties`).
- */
-export const foldPropertiesOf = (
-  rows: Pick<Node.Rows, 'fold' | 'op'>,
-  options?: ReaderOptions,
-): FoldProperties =>
-  rows.fold.id === 'reduce' && rows.op !== undefined
-    ? reduceProperties(rows.op, options)
-    : foldProperties[rows.fold.id]
