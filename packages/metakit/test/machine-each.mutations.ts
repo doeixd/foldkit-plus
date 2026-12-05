@@ -6,6 +6,7 @@
  *   `pnpm mutate packages/metakit/test/machine-each.mutations.ts`
  */
 const agreement = ['packages/metakit/test/each-agreement.test.ts']
+const nestedKeys = ['packages/metakit/test/each-nested-keys.test.ts']
 
 export default [
   {
@@ -64,5 +65,60 @@ export default [
     tests: agreement,
     survives:
       'Only the time changes: every field reads the same step of the same row, and no row machine here writes below two top fields.',
+  },
+  {
+    name: "a key named like a field of the child's input is added beside it, overwriting it",
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: 'const nested = Option.exists(inputSchema, schema => Option.isSome(keyPropertyOf(schema.ast, key)))',
+        replace: 'const nested = false',
+      },
+    ],
+    tests: nestedKeys,
+  },
+  {
+    name: "a read of the child's input reads the placed input's top, not the child's under `input`",
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: "            : nested && path.segments[0] === 'input'",
+        replace: "            : false && path.segments[0] === 'input'",
+      },
+    ],
+    tests: nestedKeys,
+  },
+  {
+    name: 'an opaque child is handed the placed input, not its own',
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: '(nested ? childInputOf(input) : input)',
+        replace: 'input',
+      },
+    ],
+    tests: nestedKeys,
+  },
+  {
+    name: 'a record that reads only the input reads it at the top of the placed input',
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: 'return nested ? toElement(node) : node',
+        replace: 'return node',
+      },
+    ],
+    tests: nestedKeys,
+  },
+  {
+    name: "an opaque child's environment drops the rows outer folds hold",
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: '                ...(env as Readonly<Record<PropertyKey, unknown>>),\n',
+        replace: '',
+      },
+    ],
+    tests: nestedKeys,
   },
 ]

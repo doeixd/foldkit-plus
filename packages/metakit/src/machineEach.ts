@@ -42,13 +42,23 @@ export interface EachLifted<
   readonly transitions: {
     readonly [K in keyof Transitions & string]: Transition.Transition<
       Outer,
-      InputOf<Transitions[K]> & { readonly [P in KeyField]: KeyValue },
+      KeyedInput<InputOf<Transitions[K]>, KeyField, KeyValue>,
       TransitionEmit<Transitions[K]>,
       SuppliedOf<Transitions[K]>,
       InputServicesOf<Transitions[K]>
     > & { readonly name: K; readonly place: Placement }
   }
 }
+
+/**
+ * A placed transition's input: the child's input with the row's key beside
+ * its fields, or, where the child's input already has a field of the key's
+ * name (a nested placement keyed alike, or the child's own field), the key
+ * beside the child's whole input under `input`, so each key reads its own row.
+ */
+export type KeyedInput<Input, KeyField extends string, KeyValue> = [KeyField] extends [keyof Input]
+  ? { readonly [P in KeyField]: KeyValue } & { readonly input: Input }
+  : Input & { readonly [P in KeyField]: KeyValue }
 
 /** What a list with no declared key is told where `Machine.each` is called: the brand names the fix. */
 type KeyedList<K> = [K] extends [never]
@@ -64,13 +74,17 @@ type KeyedList<K> = [K] extends [never]
  * A node object is rewritten once, so a subterm shared in the child is
  * shared in the lift. One rewriter per binder: its answer names the
  * binder, so a memo kept across two binders would bind one element's reads
- * to the other's.
+ * to the other's. Where the placed input holds the child's under `input`
+ * (`nested`), a read of the child's input reads it there.
  */
 const stateToEach = (
   projected: WeakMap<object, WeakMap<object, unknown>>,
   binder: Node.Binder,
   listSegments: ReadonlyArray<string>,
+  nested: boolean,
 ): ((node: Node.Node) => Node.Node) => {
+  const inputOf = (input: unknown): unknown => (nested ? childInputOf(input) : input)
+  const moveRead = placedRead(listSegments, nested)
   const memo = new WeakMap<Node.Node, Node.Node>()
   const visit = (node: Node.Node): Node.Node => {
     const known = memo.get(node)
@@ -83,9 +97,13 @@ const stateToEach = (
     Node.$match(node, {
       Lit: lit => lit,
       Path: path =>
-        path.bound === undefined && path.segments[0] === 'state'
-          ? Node.Path({ segments: path.segments.slice(1), ast: path.ast, bound: binder })
-          : path,
+        path.bound !== undefined
+          ? path
+          : path.segments[0] === 'state'
+            ? Node.Path({ segments: path.segments.slice(1), ast: path.ast, bound: binder })
+            : nested && path.segments[0] === 'input'
+              ? Node.Path({ segments: ['input', ...path.segments], ast: path.ast })
+              : path,
       Call: ({ op, args }) => Node.Call({ op, args: args.map(visit) }),
       If: ({ cond, then, otherwise }) =>
         Node.If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
@@ -99,11 +117,7 @@ const stateToEach = (
       Opaque: ({ name, reads, run }) =>
         Node.Opaque({
           name,
-          reads: Option.map(reads, list =>
-            list.map(segs =>
-              segs[0] === 'state' ? ['state', ...listSegments, Path.EVERY, ...segs.slice(1)] : segs,
-            ),
-          ),
+          reads: Option.map(reads, list => list.map(moveRead)),
           run: (env, foreign, evaluate) => {
             const e = env as {
               readonly input: unknown
@@ -123,11 +137,21 @@ const stateToEach = (
               }
               const known = perElem.get(elem)
               if (known !== undefined) return run(known, foreign, evaluate)
-              const childEnv = { state: elem, input: e.input, supplied: e.supplied }
+              // The elements outer folds hold stay held, so a placement nested in this one finds its row.
+              const childEnv = {
+                ...(env as Readonly<Record<PropertyKey, unknown>>),
+                state: elem,
+                input: inputOf(e.input),
+                supplied: e.supplied,
+              }
               perElem.set(elem, childEnv)
               return run(childEnv, foreign, evaluate)
             }
-            return run({ state: elem, input: e.input, supplied: e.supplied }, foreign, evaluate)
+            return run(
+              { state: elem, input: inputOf(e.input), supplied: e.supplied },
+              foreign,
+              evaluate,
+            )
           },
         }),
     })
@@ -169,15 +193,35 @@ const isServiceFreeScalar = (ast: SchemaAST.AST): boolean => {
  * the child's input struct kept, and the key checked by the element's Schema.
  * A child input that is not a plain struct (a transformation, a class) has
  * no fields to add the key beside, and is refused where `each` is called.
+ * Where the child's input has a field of the key's name, the key goes beside
+ * the child's whole input, under `input` (`nested`), so neither overwrites
+ * the other (`KeyedInput`).
  */
 const extendInputSchema = (
   inputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
   key: string,
   keyAst: SchemaAST.AST,
   tag: string,
-): Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>> => {
+): {
+  readonly schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
+  readonly nested: boolean
+} => {
   const keyField = Schema.make(keyAst)
-  return Option.some(
+  const nested = Option.exists(inputSchema, schema => Option.isSome(keyPropertyOf(schema.ast, key)))
+  if (nested) {
+    return {
+      schema: Option.some(
+        Schema.Struct({ [key]: keyField, input: Option.getOrThrow(inputSchema) }) as Schema.Codec<
+          unknown,
+          unknown,
+          unknown,
+          unknown
+        >,
+      ),
+      nested,
+    }
+  }
+  const schema = Option.some(
     Option.match(inputSchema, {
       onNone: () => Schema.Struct({ [key]: keyField }),
       onSome: schema => {
@@ -199,19 +243,38 @@ const extendInputSchema = (
       },
     }) as Schema.Codec<unknown, unknown, unknown, unknown>,
   )
+  return { schema, nested }
 }
+
+/**
+ * A place the child reads, as the placed transition reads it: the child's
+ * state as every row of the list, and its input under `input` where the
+ * placed input holds it there.
+ */
+const placedRead =
+  (listSegments: ReadonlyArray<string>, nested: boolean) =>
+  (segs: ReadonlyArray<string>): ReadonlyArray<string> =>
+    segs[0] === 'state'
+      ? ['state', ...listSegments, Path.EVERY, ...segs.slice(1)]
+      : nested && segs[0] === 'input'
+        ? ['input', ...segs]
+        : segs
+
+/** The child's input, where the placed input holds it under `input`. */
+const childInputOf = (input: unknown): unknown =>
+  // cast: the placed input Schema, which the step decoded the input by, holds the child's under `input`
+  (input as { readonly input: unknown }).input
 
 const rewriteFootprintReads = (
   reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>,
   listSegments: ReadonlyArray<string>,
   key: string,
+  nested: boolean,
 ): Option.Option<ReadonlyArray<ReadonlyArray<string>>> =>
   Option.map(reads, paths => [
     ['state', ...listSegments],
     ['input', key],
-    ...paths.map(segs =>
-      segs[0] === 'state' ? ['state', ...listSegments, Path.EVERY, ...segs.slice(1)] : segs,
-    ),
+    ...paths.map(placedRead(listSegments, nested)),
   ])
 
 const liftEachTransition = <Outer, Child, K extends string>(
@@ -222,19 +285,25 @@ const liftEachTransition = <Outer, Child, K extends string>(
   transition: Transition.Transition<Child, unknown, unknown, unknown>,
   tag: string,
 ): Transition.Transition<Outer, unknown, unknown, unknown> => {
-  const inputSchema = extendInputSchema(transition.inputSchema, key, keyAst, tag)
+  const { schema: inputSchema, nested } = extendInputSchema(
+    transition.inputSchema,
+    key,
+    keyAst,
+    tag,
+  )
   const listNode = Node.Path({ segments: ['state', ...list.segments], ast: list.ast })
   const binder = Node.binder()
   const keyFieldNode = Node.Path({ segments: [key], ast: Option.none(), bound: binder })
   const inputKeyNode = Node.Path({ segments: ['input', key], ast: Option.none() })
   const matchesKey = Node.Call({ op: isOp, args: [keyFieldNode, inputKeyNode] })
   const projected = new WeakMap<object, WeakMap<object, unknown>>()
-  const toElement = stateToEach(projected, binder, list.segments)
+  const toElement = stateToEach(projected, binder, list.segments, nested)
 
   const liftedReads = rewriteFootprintReads(
     readPaths(footprint(transition).reads),
     list.segments,
     key,
+    nested,
   )
 
   // An emitted field that reads the row is the child's field read on the row the key finds,
@@ -242,7 +311,8 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const rewriteEmitNode = (node: Node.Node): Node.Node => {
     const nodeReads = readsOfNode(node)
     const readsState = Option.isNone(nodeReads) || nodeReads.value.some(segs => segs[0] === 'state')
-    if (!readsState) return node
+    // A field that reads only the input reads it where the placed input holds the child's.
+    if (!readsState) return nested ? toElement(node) : node
     return rowsOver(findFold, listNode, { where: matchesKey, value: toElement(node), binder })
   }
 
@@ -268,7 +338,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
     if (already !== undefined) return already
     const { input, supplied } = env as Transition.TransitionEnv<Outer, unknown, unknown>
     const row = Option.getOrNull(Node.held(env, binder)) as Child
-    const next = stepWith(evaluate, transition, row, input, supplied)
+    const next = stepWith(evaluate, transition, row, nested ? childInputOf(input) : input, supplied)
     const result = Result.isFailure(next)
       ? // Expression readers propagate a Node.Refusal. The step recovers its child failure.
         Object.assign(
