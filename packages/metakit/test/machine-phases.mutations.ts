@@ -31,14 +31,14 @@ export default [
   edit(
     'a later alternative is not negated by the earlier ones',
     phases,
-    '...conditions.slice(0, index).map(negate),',
-    '',
+    'conditions.slice(0, index),',
+    '[],',
   ),
   edit(
     'without an otherwise the guard ignores the conditions',
     phases,
-    'conditions.length < outcomes.length ? fromGuard : within([anyOf(conditions)])',
-    'fromGuard',
+    'if (conditions.length > 0) {',
+    'if (conditions.length > 0 && conditions.length < outcomes.length) {',
   ),
   edit(
     'a transition to its own phase writes the phase anyway',
@@ -91,8 +91,8 @@ export default [
   edit(
     'readers accept the phases of two fields',
     graph,
-    'else if (space.value.phases !== own.value.phases) {',
-    'else if (false) {',
+    'space.value.phases.length !== own.value.phases.length ||\n      space.value.phases.some((phase, index) => phase !== own.value.phases[index])',
+    'false',
   ),
   edit(
     'readers accept a transition that writes the phase unseen',

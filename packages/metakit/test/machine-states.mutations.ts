@@ -26,8 +26,8 @@ export default [
     edits: [
       {
         file: make,
-        find: '          return [field, plainOf(Option.getOrThrow(childStart(member, target, field)))] as const',
-        replace: '          return [field, null] as const',
+        find: '          return [[field, plainOf(Option.getOrThrow(childStart(member, target, field)))]]',
+        replace: '          return [[field, null]]',
       },
     ],
     tests: states,

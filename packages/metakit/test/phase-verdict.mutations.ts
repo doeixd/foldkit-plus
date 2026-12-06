@@ -15,8 +15,8 @@ export default [
     edits: [
       {
         file: phases,
-        find: ': Node.If({ cond: fromGuard, then: allOf(asked), otherwise: Node.Lit({ value: false }) })',
-        replace: ': allOf([fromGuard, ...asked])',
+        find: 'Node.If({ cond: fromGuard, then: asked, otherwise: Node.Lit({ value: false }) })',
+        replace: 'negate(Node.Call({ op: orOp, args: [negate(fromGuard), negate(asked)] }))',
       },
     ],
     tests,

@@ -197,6 +197,7 @@ export const roles = {
   'machineEachInput.ts': 'value',
   'machineEachSubstitute.ts': 'value',
   'machineMake.ts': 'value',
+  'machineMakeStateShapeTypes.ts': 'value',
   'machineMakeStateTypes.ts': 'value',
   'machineMakeStates.ts': 'value',
   'machineMessages.ts': 'reader',

@@ -31,6 +31,13 @@ export type PhaseNameOf<Transitions> = {
     : never
 }[keyof Transitions]
 
+/** The phase names of a machine: from its `from` transitions, or its declared state tags when it has none. */
+type PhaseNameFor<State, Transitions> = [PhaseNameOf<Transitions>] extends [never]
+  ? State extends { readonly _tag: infer Tag extends string }
+    ? Tag
+    : never
+  : PhaseNameOf<Transitions>
+
 type AnyPhase = Phase<unknown, string, unknown>
 type AnyEdges = PhaseEdges<unknown, unknown, string>
 type AnyMachine = Machine<unknown, Readonly<Record<string, unknown>>>
@@ -41,9 +48,12 @@ interface Arm {
   readonly edges: Option.Option<ReadonlyArray<PhaseEdge<unknown, unknown, string>>>
 }
 
-interface Graph {
+interface PhaseSpace {
   readonly phases: ReadonlyArray<AnyPhase>
   readonly path: ReadonlyArray<string>
+}
+
+interface Graph extends PhaseSpace {
   readonly arms: ReadonlyArray<Arm>
 }
 
@@ -63,18 +73,29 @@ const phaseEdgesOf = (arm: unknown): Option.Option<AnyEdges> =>
     ? Option.some(arm.phaseEdges as AnyEdges)
     : Option.none()
 
-/** The phases and arms of `machine`'s own phases; none where no transition was built with `from`. */
+const phaseSpaceOf = (machine: object): Option.Option<PhaseSpace> =>
+  'states' in machine
+    ? Option.some({
+        phases: Object.values(machine.states as Readonly<Record<string, AnyPhase>>),
+        path: ['_tag'],
+      })
+    : Option.none()
+
+/** The phases and arms of `machine`'s own phases; none where no transition was built with `from` and no states were declared. */
 const ownGraphOf = (
   machine: Pick<AnyMachine, 'transitions'>,
   reader: string,
 ): Option.Option<Graph> => {
   const entries = Object.entries(machine.transitions)
-  let space: Option.Option<AnyEdges> = Option.none()
+  let space = phaseSpaceOf(machine)
   for (const [tag, arm] of entries) {
     const own = phaseEdgesOf(arm)
     if (Option.isNone(own)) continue
     if (Option.isNone(space)) space = own
-    else if (space.value.phases !== own.value.phases) {
+    else if (
+      space.value.phases.length !== own.value.phases.length ||
+      space.value.phases.some((phase, index) => phase !== own.value.phases[index])
+    ) {
       throw new Error(
         `[metakit] ${reader}: "${tag}" moves the phases of another Machine.phases than the machine's other transitions`,
       )
@@ -331,15 +352,15 @@ const reachabilityOf = (
 export const reachability = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options?: { readonly from?: ReadonlyArray<NoInfer<State>> },
-): Reachability<State, PhaseNameOf<Transitions> & string> => {
+): Reachability<State, PhaseNameFor<State, Transitions>> => {
   const any = machine as unknown as AnyMachine
   const graph = graphOf(any, 'Machine.reachability')
-  // cast: every phase here came from the edges of a transition typed by PhaseNameOf<Transitions>
+  // cast: phases come from the transition edges or the declared state references
   return reachabilityOf(any, graph, own =>
     startsOf(machine, 'Machine.reachability', options?.from).map(state =>
       phaseOf(own, state, 'Machine.reachability start'),
     ),
-  ) as unknown as Reachability<State, PhaseNameOf<Transitions> & string>
+  ) as unknown as Reachability<State, PhaseNameFor<State, Transitions>>
 }
 
 /** One phase's row of `Machine.phaseTable`. */
@@ -456,13 +477,13 @@ const tableOf = (
 export const phaseTable = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options?: Expr.ReaderOptions,
-): PhaseTable<State, PhaseNameOf<Transitions> & string, keyof Transitions & string> => {
+): PhaseTable<State, PhaseNameFor<State, Transitions>, keyof Transitions & string> => {
   const any = machine as unknown as AnyMachine
-  // cast: the rows' phases and tags came from the machine's own transitions and its children's, named by it
+  // cast: phases come from the transition edges or the declared state references
   return tableOf(
     any,
     graphOf(any, 'Machine.phaseTable'),
     tag => tag,
     options,
-  ) as unknown as PhaseTable<State, PhaseNameOf<Transitions> & string, keyof Transitions & string>
+  ) as unknown as PhaseTable<State, PhaseNameFor<State, Transitions>, keyof Transitions & string>
 }

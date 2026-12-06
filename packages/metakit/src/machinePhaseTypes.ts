@@ -174,7 +174,7 @@ export type Alternative<
   N extends string = PhaseName<P>,
 > = N extends unknown
   ? {
-      readonly when: ExprInput<TransitionEnv<State, Input>, boolean>
+      readonly when: ExprInput<TransitionEnv<State, Input>, boolean | null>
       readonly to: Phase<State, N, Held<P, N>>
       readonly writes?: Writes<State, Input>
     } & With<State, Input, P, L, N>

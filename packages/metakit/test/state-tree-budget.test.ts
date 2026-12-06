@@ -25,10 +25,16 @@ import { expect, test } from 'vitest'
 // declaration under typescript 7 is 6,106 characters, about 600 a level (it was 7.1 kB at two
 // levels and TS7056 from five). Ceilings about 10% above, and 4 s for the time, which other
 // builds on the machine can stretch.
+// 2026-12-06 (machine core review M3: Schema.optionalKey in Machine.states, on top of
+// 252abe9aa's answers): `answers` brought the ten-deep tree to 19,691 instantiations
+// (1,885/level, 5,368 types); checking `OptionalFieldKeys` in `StateValue` (needed so states
+// without optional keys keep a flat non-intersected object type for `toEqualTypeOf`) and
+// `RequiredFieldKeys` brings it to 25,664 instantiations (2,294/level, 7,144 types;
+// declaration size unchanged). Ceilings ~10% above.
 const ceiling = {
-  instantiations: 20_000,
-  perLevel: 1_900,
-  types: 5_800,
+  instantiations: 28_200,
+  perLevel: 2_520,
+  types: 7_900,
   milliseconds: 4_000,
   declaration: 6_800,
 }

@@ -1,12 +1,7 @@
-/**
- * A machine that declares its own states (`Machine.make({ states })`): its
- * state Schema is the tagged union of them, each state is reached by a
- * value, and a state's member may be a child machine, placed there with its
- * transitions lifted to it. A transition between states lowers to the phases
- * of the union (`Machine.phases` over the machine's own value), so every
- * reader of phases and of transitions reads it as it is.
- */
+/** Builds declared states as a tagged union, with child transitions lifted into their states. */
 import { Option, Schema } from 'effect'
+import { absenceOf } from './absence.js'
+import { impossibleInState } from './variantWrite.js'
 import type {
   AnswersEnv,
   AnyEachPlace,
@@ -42,12 +37,7 @@ import { set } from './transitionMake.js'
 import { lift } from './transitionLift.js'
 import type { Transition } from './transitionShape.js'
 
-/**
- * A child's transition lifted into one state of the machine: refused unless
- * the machine is in `state`, which its guard asks first, so the refusal
- * names the state the child lives in (`Transition.explain` gives
- * `state._tag == "Open"` and the tag the machine holds).
- */
+/** A lifted child arm checks the state that holds it before evaluating its guard. */
 const insideState = (
   transition: Transition<unknown, unknown, unknown, unknown>,
   state: string,
@@ -91,6 +81,9 @@ interface Place {
   readonly member: AnyMachine | AnyEachPlace
 }
 
+const isOptionalMember = (member: Member): boolean =>
+  Schema.isSchema(member) && absenceOf(member.ast).forms.omitted
+
 const schemaOfMember = (member: Member): Schema.Top =>
   Schema.isSchema(member)
     ? member
@@ -115,10 +108,7 @@ const childStart = (member: Member, state: string, field: string): Option.Option
         )
       : Option.none()
 
-/**
- * `value` as a literal may hold it: each keyed list as its rows, which the
- * step holds keyed again where the state Schema declares one.
- */
+/** A literal holds a keyed list as rows, which the step holds keyed again. */
 const plainOf = (value: unknown): unknown =>
   Path.isHeldList(value)
     ? value.toArray().map(plainOf)
@@ -172,13 +162,12 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
     }
     return Object.fromEntries([
       ['_tag', name],
-      ...Object.entries(members).map(([field, member]) => {
-        if (Object.hasOwn(given, field)) return [field, given[field]] as const
+      ...Object.entries(members).flatMap(([field, member]) => {
+        if (Object.hasOwn(given, field)) return [[field, given[field]] as const]
         const start = childStart(member, name, field)
-        if (Option.isNone(start)) {
-          throw new Error(`[metakit] Machine.make: the value of state ${name} needs its "${field}"`)
-        }
-        return [field, start.value] as const
+        if (Option.isSome(start)) return [[field, start.value] as const]
+        if (isOptionalMember(member)) return []
+        throw new Error(`[metakit] Machine.make: the value of state ${name} needs its "${field}"`)
       }),
     ])
   }
@@ -245,17 +234,16 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
     const children = childFields(target)
     const read = given as Readonly<Record<string, unknown>>
     return Object.fromEntries(
-      Object.entries(config.states[target]!).map(([field, member]) => {
+      Object.entries(config.states[target]!).flatMap(([field, member]) => {
         if (children.has(field)) {
-          return [field, plainOf(Option.getOrThrow(childStart(member, target, field)))] as const
+          return [[field, plainOf(Option.getOrThrow(childStart(member, target, field)))]]
         }
         const value = read[field]
-        if (value === undefined) {
-          throw new Error(
-            `[metakit] Machine.make: the transition into ${target} does not give "${field}"`,
-          )
-        }
-        return [field, value] as const
+        if (value !== undefined) return [[field, value]]
+        if (isOptionalMember(member)) return []
+        throw new Error(
+          `[metakit] Machine.make: the transition into ${target} does not give "${field}"`,
+        )
       }),
     )
   }
@@ -307,6 +295,66 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
         },
       ])
     },
+    choose: (
+      alternatives: (paths: never) => ReadonlyArray<{
+        readonly when?: unknown
+        readonly otherwise?: true
+        readonly to: Ref
+        readonly with?: object
+      }>,
+    ) => {
+      // cast: refs are this machine's phases, which phasesWith's builder takes
+      const builder = (from as unknown as (...refs: ReadonlyArray<Ref>) => Builder)(...refs).input(
+        input,
+      )
+      return builder.choose((env: Paths) => {
+        const outerCond =
+          conditions.length === 0
+            ? Option.none<Node.Node>()
+            : Option.some(
+                conditions
+                  .map(holds => toNode(holds(pathsOf(env) as never) as ExprInput<never, unknown>))
+                  .reduce((left, right) => Node.Call({ op: andOp, args: [left, right] })),
+              )
+        const givenAlternatives = alternatives(pathsOf(env) as never)
+        let targets: string | undefined
+        return givenAlternatives.map((alt, index) => {
+          const stays = refs.length === 1 && refs[0] === alt.to
+          const given = alt.with ?? {}
+          const empty = Object.keys(config.states[alt.to.name]!).length === 0
+          const writes = stays || empty ? changed(alt.to.name, env, given) : []
+          const signature = JSON.stringify(stays ? writes.map(write => write.target) : [[]])
+          // The phase lowering can only express a fixed list of write targets.
+          targets ??= signature
+          if (targets !== signature) {
+            throw new Error(
+              '[metakit] Machine.states: choose needs the same write targets in every alternative',
+            )
+          }
+          const payload = stays || empty ? { writes } : { with: entered(alt.to.name, given) }
+          if ('otherwise' in alt) {
+            if (index !== givenAlternatives.length - 1) {
+              throw new Error('[metakit] Machine.states: otherwise must be the last alternative')
+            }
+            return Option.match(outerCond, {
+              onNone: () => ({ otherwise: true as const, to: alt.to, ...payload }),
+              onSome: outer => ({ when: wrap(outer), to: alt.to, ...payload }),
+            })
+          }
+          const ownCond = toNode(alt.when as ExprInput<never, unknown>)
+          const combined = Option.match(outerCond, {
+            onNone: () => ownCond,
+            onSome: outer =>
+              Node.If({
+                cond: Node.Call({ op: isOp, args: [outer, Node.Lit({ value: true })] }),
+                then: ownCond,
+                otherwise: Node.Lit({ value: false }),
+              }),
+          })
+          return { when: wrap(combined), to: alt.to, ...payload }
+        })
+      })
+    },
   })
 
   const on = (input: Schema.Top) => ({
@@ -357,6 +405,16 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
               `[metakit] Machine.make: transition "${tag}" cannot answer state ${entry.state.name} because it does not leave ${entry.state.name}`,
             )
           }
+        } else if (
+          'when' in arm &&
+          impossibleInState(
+            (arm as { readonly when: { readonly node: Node.Node } }).when.node,
+            entry.state.name,
+          )
+        ) {
+          throw new Error(
+            `[metakit] Machine.make: transition "${tag}" cannot answer state ${entry.state.name} because it does not leave ${entry.state.name}`,
+          )
         }
         const list = answerStatesByTag.get(tag) ?? []
         if (!list.includes(entry.state.name)) list.push(entry.state.name)

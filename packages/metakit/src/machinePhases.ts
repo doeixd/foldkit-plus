@@ -28,7 +28,7 @@ import type {
 import { Taken } from './machinePhaseTypes.js'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
-import { andOp, notOp, orOp } from './ops/bool.js'
+import { notOp, orOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
@@ -109,13 +109,24 @@ const at = (root: unknown, segments: ReadonlyArray<string>): Path.AnyPath =>
     root,
   ) as Path.AnyPath
 
-const allOf = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
-  nodes.reduce((left, right) => Node.Call({ op: andOp, args: [left, right] }))
-
 const anyOf = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
   nodes.reduce((left, right) => Node.Call({ op: orOp, args: [left, right] }))
 
 const negate = (node: Node.Node): Node.Node => Node.Call({ op: notOp, args: [node] })
+
+/** A predicate holds only when `true`: `null` (and `false`) fall through to the next alternative. */
+const isTrue = (node: Node.Node): Node.Node =>
+  Node.Call({ op: isOp, args: [node, Node.Lit({ value: true })] })
+
+const firstMatch = (
+  conditions: ReadonlyArray<Node.Node>,
+  whenMatched: boolean,
+  fallback: Node.Node,
+): Node.Node =>
+  conditions.reduceRight(
+    (otherwise, cond) => Node.If({ cond, then: Node.Lit({ value: whenMatched }), otherwise }),
+    fallback,
+  )
 
 type AnyPhase<State> = Phase<State, string, unknown>
 
@@ -229,21 +240,34 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
     // The phase decides first: a condition is asked only in a phase it is written for, so one
     // that would refuse elsewhere (a field of another variant, a NUL, a zero divisor) is never
     // evaluated there, and a state known to be in another phase is refused whatever else is unknown.
-    const within = (asked: ReadonlyArray<Node.Node>): Node.Node =>
-      asked.length === 0
-        ? fromGuard
-        : Node.If({ cond: fromGuard, then: allOf(asked), otherwise: Node.Lit({ value: false }) })
-    const conditions = outcomes.flatMap(outcome => Option.toArray(outcome.condition))
+    const within = (asked: Node.Node): Node.Node =>
+      Node.If({ cond: fromGuard, then: asked, otherwise: Node.Lit({ value: false }) })
+    const conditions = outcomes.flatMap(outcome =>
+      Option.toArray(Option.map(outcome.condition, isTrue)),
+    )
     const edges = outcomes.map((outcome, index) => ({
       from: leaving,
       to: outcome.to,
       when: wrap<Env, boolean | null>(
-        within([...conditions.slice(0, index).map(negate), ...Option.toArray(outcome.condition)]),
+        within(
+          firstMatch(
+            conditions.slice(0, index),
+            false,
+            conditions[index] ?? Node.Lit({ value: true }),
+          ),
+        ),
       ),
       taken: outcome.taken,
     }))
-    // Disjoint by order: the last outcome is taken wherever the guard holds and no earlier one is.
-    const guard = conditions.length < outcomes.length ? fromGuard : within([anyOf(conditions)])
+    // Even a choice that writes nothing must evaluate the predicates before its fallback.
+    let guard = fromGuard
+    if (conditions.length > 0) {
+      guard = within(
+        outcomes.length === 1
+          ? Option.getOrThrow(outcomes[0]!.condition)
+          : firstMatch(conditions, true, Node.Lit({ value: conditions.length < outcomes.length })),
+      )
+    }
     const perOutcome = outcomes.map(outcome => {
       for (const write of outcome.writes) {
         if (Path.meets(write.target, path)) {
@@ -288,7 +312,7 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
       let value = valueIn(outcomes.length - 1, target)
       for (let index = outcomes.length - 2; index >= 0; index--) {
         value = Node.If({
-          cond: Option.getOrThrow(outcomes[index]!.condition),
+          cond: isTrue(Option.getOrThrow(outcomes[index]!.condition)),
           then: valueIn(index, target),
           otherwise: value,
         })
