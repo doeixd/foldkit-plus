@@ -180,7 +180,7 @@ export const segmentCount = (key: KeySchema): number => unflatten(key.ast, [], 0
 export const segmentsEncoder = (key: KeySchema): ((value: unknown) => ReadonlyArray<string>) => {
   const encode = Schema.encodeUnknownResult(Schema.toCodecStringTree(key))
   return value => {
-    const tree = encode(normalized(value))
+    const tree = encode(normalized(value), strict)
     if (Result.isFailure(tree)) throw invalid('invalid', tree.failure.message)
     const out: Array<string> = []
     flatten(key.ast, tree.success, out)
