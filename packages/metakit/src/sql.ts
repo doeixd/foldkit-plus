@@ -270,7 +270,15 @@ export const toUpdate = <
         Result.map(
           value === null || value === undefined
             ? Result.succeed([SqlPiece.Text({ text: ' IS NULL' })])
-            : Result.map(literal(value), bound => [SqlPiece.Text({ text: ' = ' }), ...bound]),
+            : Result.map(literal(value), bound => [
+                SqlPiece.Text({
+                  text:
+                    dialect === 'sqlite' && typeof value === 'string'
+                      ? ' COLLATE BINARY = '
+                      : ' = ',
+                }),
+                ...bound,
+              ]),
           test => [
             SqlPiece.Column({ segments: [field] }),
             ...test,

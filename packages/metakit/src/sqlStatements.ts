@@ -13,6 +13,7 @@ import * as RewritePolicy from './ops/rewritePolicy.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { residualizeNode } from './ops/residualize.js'
 import * as Path from './path.js'
+import { present } from './schemaAdmits.js'
 import {
   lowerKept,
   lowerNode,
@@ -25,7 +26,7 @@ import {
 import { joined, q } from './sqlPieces.js'
 import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
-import { variantChecks } from './variantWrite.js'
+import { taggedUnion, variantChecks } from './variantWrite.js'
 
 type Lowered = Result.Result<Sql, SqlUnsupportedError>
 
@@ -146,6 +147,29 @@ const parentRefusal = (
   return Result.succeed(joined(checks, ' OR '))
 }
 
+const astsAt = (
+  root: SchemaAST.AST,
+  segments: ReadonlyArray<string>,
+): ReadonlyArray<SchemaAST.AST> => {
+  let current: ReadonlyArray<SchemaAST.AST> = [root]
+  for (const name of segments) {
+    current = current.flatMap(parent =>
+      structsOf(parent).flatMap(member =>
+        member.propertySignatures.filter(field => field.name === name).map(field => field.type),
+      ),
+    )
+    if (current.length === 0) return []
+  }
+  return current
+}
+
+const hasStringTag = (state: SchemaAST.AST, at: ReadonlyArray<string>): boolean =>
+  astsAt(state, at).some(ast =>
+    Option.exists(taggedUnion(present(ast)), ({ tags }) =>
+      tags.some(tag => typeof tag === 'string'),
+    ),
+  )
+
 /**
  * The SQL true where a union `target` passes through holds a variant that
  * does not declare the field written, where `Transition.run` refuses the
@@ -156,6 +180,7 @@ const variantRefusal = (
   state: Option.Option<SchemaAST.AST>,
   target: ReadonlyArray<string>,
   value: Sql,
+  dialect: SqlDialect,
 ): Lowered => {
   if (Option.isNone(state)) return Result.succeed([])
   const walked = variantChecks(state.value, target)
@@ -173,7 +198,11 @@ const variantRefusal = (
         ...Option.toArray(tagWrite).map(({ at, tag }): Sql => [
           text('NOT COALESCE('),
           SqlPiece.Column({ segments: [...at, tag] }),
-          text(' = ('),
+          text(
+            dialect === 'sqlite' && hasStringTag(state.value, at)
+              ? ' COLLATE BINARY = ('
+              : ' = (',
+          ),
           ...value,
           text('), FALSE)'),
         ]),
@@ -182,7 +211,11 @@ const variantRefusal = (
             ? [text('TRUE')]
             : [
                 SqlPiece.Column({ segments: [...at, tag] }),
-                text(' NOT IN ('),
+                text(
+                  dialect === 'sqlite' && allowed.some(each => typeof each === 'string')
+                    ? ' COLLATE BINARY NOT IN ('
+                    : ' NOT IN (',
+                ),
                 ...allowed.flatMap((value, index) => [
                   ...(index === 0 ? [] : [text(', ')]),
                   SqlPiece.Value({ value }),
@@ -380,7 +413,10 @@ export const lowerUpdate = <State, Input, Emit>(
   if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
     return Result.fail(new Refused({ why: Why.Input() }))
   }
-  return lowerStep(transition, node => residualizeNode(node, { input }), {
+  if (Option.exists(transition.suppliedSchema, schema => !Schema.is(schema)({}))) {
+    return Result.fail(new Refused({ why: Why.Supplied() }))
+  }
+  return lowerStep(transition, node => residualizeNode(node, { input, supplied: {} }), {
     dialect,
     rowPrefix: stateRow,
     ...(total === undefined ? {} : { total }),
@@ -436,7 +472,7 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     const columns = wholeColumns(state, write.target)
     if (Option.isSome(columns)) {
       // A struct or variant written whole: each column of the row under it, from its field.
-      const variant = variantRefusal(state, write.target, [])
+      const variant = variantRefusal(state, write.target, [], options.dialect)
       if (Result.isFailure(variant)) return Result.fail(variant.failure)
       refusals.push(variant.success)
       for (const rest of columns.value) {
@@ -453,7 +489,7 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     }
     const kept = lowerKept(value, options, operator)
     if (Result.isFailure(kept)) return Result.fail(kept.failure)
-    const variant = variantRefusal(state, write.target, kept.success.value)
+    const variant = variantRefusal(state, write.target, kept.success.value, options.dialect)
     if (Result.isFailure(variant)) return Result.fail(variant.failure)
     refusals.push(variant.success)
     sets.push([write.target, kept.success.value])
