@@ -1,6 +1,6 @@
 # MetaKit UI: the design
 
-**Status:** a design for the maintainer, written 2026-12-05. It is the one statement of stage 2 of [`docs/direction.md`](../direction.md): the successor to Foldkit (this project's earlier Elm-style UI framework) and Effect UI (Effect-TS's now-archived UI framework). It replaces [`successor-SKETCH.md`](./successor-SKETCH.md) (referred to below as *the sketch*), which stays as the record of how each position was reached and of the probes behind it, and it takes in [`metakit-ui-views-DESIGN.md`](./metakit-ui-views-DESIGN.md), with three amendments. The maintainer adopted it on 2026-12-05 by deciding rows 144 to 152 of the [decision register](./metakit/decisions/README.md) (the project's log of numbered architectural decisions, cited below as *decision rows*) as recommended, and then rows 14, 17, 35, 36 and 39, so every row it depends on is decided. How it is built, in what order and behind which verification gates (`G1`–`G35`, listed under "The gates") is [workstream W7](./metakit/workstreams/W7.md) (the MetaKit UI build plan); what MetaKit's core must gain first is [workstream W12](./metakit/workstreams/W12.md) items 43 to 52.
+**Status:** a design for the maintainer, written 2026-12-05 and **revised 2026-12-06 after the design review** ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); revision log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)). It is the one statement of stage 2 of [`docs/direction.md`](../direction.md): the successor to Foldkit (this project's earlier Elm-style UI framework) and Effect UI (Effect-TS's now-archived UI framework). It replaces [`successor-SKETCH.md`](./successor-SKETCH.md) (referred to below as *the sketch*), which stays as the record of how each position was reached and of the probes behind it, and it takes in [`metakit-ui-views-DESIGN.md`](./metakit-ui-views-DESIGN.md), as amended by decision rows 149, 161 and 166. The maintainer adopted it on 2026-12-05 (decision rows 144 to 154, plus rows 14, 17, 35, 36 and 39) and decided the review's six questions on 2026-12-06 (rows 157 to 162); the 2026-12-06 revision writes those six rows into the pages and records design decisions rows 163 to 173 (hierarchical child transition routing, dependency-ordered machine builder with per-state derivations, enter/stay/cases/choose and collection-membership ownership, wire/refusal/stream security hardening, multi-root composition, the parent–child protocol, Schema-typed routing, unified async status, and canonical view signatures). How it is built, in what order and behind which verification gates (`G1`–`G35`, listed under "The gates") is [workstream W7](./metakit/workstreams/W7.md) (the MetaKit UI build plan); what MetaKit's core must gain first is [workstream W12](./metakit/workstreams/W12.md).
 
 **Detail pages.** This page states the design. A follow-up pass later the same day (*the second pass*) wrote four detail pages giving the data shapes, examples, costs and gates for the parts this page left open: [derived members and change plans](./metakit-ui-change-DESIGN.md) (sections 2 and 11); [work in flight, effects, resume and history](./metakit-ui-effects-DESIGN.md) (sections 3, 4 and 7); [the view core](./metakit-ui-view-core-DESIGN.md) (sections 1, 8 and 9: nodes, placements, lowering, view-local roots, windows, focus, animation, forms); and [devtools](./metakit-ui-devtools-DESIGN.md) (section 10). Two further detail pages specify [streams and streamed server rendering](./metakit-ui-streams-DESIGN.md) (section 4) and [event sourcing](./metakit-ui-event-sourcing-DESIGN.md) (section 3). Where a detail page revises this one, this page says so at the place. "What a second reading found" lists every such place.
 
@@ -44,11 +44,55 @@ The maintainer's statement (2026-12-05): "something like Elm's model. It's type 
 
 What the type then says, with no check at run time: which things can exist together along the nesting. A draft that is a field of `Editing` does not exist while the dialog is `Closed`. A checkout that is a child of the cart's `Open` state does not exist for an empty cart, and leaving `Open` ends it and whatever it was running.
 
-**Built** today: named states with typed edges and fields per state, for one machine (`Machine.phases`); a machine placed under a field (`Machine.lift`) or over each row of a **keyed list** — a collection of records each identified by a unique key field with stable row order (`Machine.each`). **Probed** for this page: a cart holding a row machine over a keyed list and a checkout whose `Paying` state holds the order's id compiles and runs with no cast and no annotation. **Not built** when this page was written, and W12 item 44: a state that holds a child machine; a placed machine keeping its named states (`Machine.lift` returns plain transitions, so the parent's diagram cannot show the child's states); and one writer per part of the model (a parent's transition can write a child's state field and skip an edge the child's diagram does not have, and it compiles). Other sessions were building W12 items 44 and 45(d) on the same day; item 44's file has their state.
+**Built** today: named states with typed edges and fields per state (`Machine.phases`, `Machine.states`); a machine placed under a field (`Machine.lift`) or over each row of a **keyed list** — a collection of records each identified by a unique key field with stable row order (`Machine.each`); a placed machine keeping its states in `Machine.diagram`, `reachability`, and `phaseTable` (`machinePhaseGraph.ts`); and a first version of one-writer checking (`oneWriter`). **Revised for W12 items 43–45 and 52 (decision row 163):** the first build of `Machine.states` flattened child transitions into one parent map (blocking placing a machine twice), forbade parent collection-membership writes on `Machine.each`, conflated entering and staying on multi-origin `.from(Empty, Open).to(Open)`, lacked `.choose(...)`, and let `Machine.lift` overwrite a child whole. The revised model fixes all five with one structure:
 
-A machine is placed in one of three ways, and code written over it cannot tell which: at the root, under a field of a parent, or over each row of a keyed list. A **placement** is the value you get back. It holds `state`, whose members are the machine's fields as expressions over the whole model, and `send`, one function per transition. For example, `send.Add()` returns an **intent**: a transition with its input filled by expressions, kept as data. An intent is what a control sends, what a form posts, what an agent calls and what a test steps.
+- **Hierarchical transition addressing.** A parent never flattens child transitions into its own `transitions` record. A machine keeps its own transitions and its `children` placements (per state and field). On the wire, in `Machine.messages`/`Machine.answers`, and in the journal, child messages are routed structurally by placement path: `{ _tag: 'AddLine', input }` for an own transition, `{ _tag: 'Open/checkout', message }` for a single child, and `{ _tag: 'Open/lines', key, message }` for a `Machine.each` child (`/` is forbidden in state, field, and transition names). Any machine — including two streams or sibling counters — can be placed arbitrarily many times with zero collisions, and nested `Machine.each` keys never collide with each other or with a child's input fields.
+- **Collection membership vs row fields, and strict `oneWriter`.** For a `Machine.each` child, the parent owns *collection membership* (initial rows on entry, `Transition.insert`, `append`, `remove`, `move`) and never writes row fields (`Transition.patch` or replacing existing rows whole is refused). For a single child machine (in `Machine.states` or `Machine.lift`), the parent may never overwrite the child with an arbitrary literal state — only enter the enclosing state (initializing the child at its `start`), reset to `child.start`, or run a child transition through the parent–child protocol.
+- **Explicit enter, stay, cases, and choose.** `.from(s1, s2).to(target, ...)` is strictly for entering `target` (`target` may not appear in `from`), initializing every single child of `target` at its `start`. Staying in one state uses `.in(state.Open).stay(...)`, preserving sibling children. A transition that enters from one state and stays from another uses `.cases({ Empty: ..., Open: ... })` with explicit `enter(...)` and `stay(...)` outcomes. Both `.from(...)` and `.in(...)` take `.choose(...)` for conditional branching.
 
-A parent and a child talk through the placement, in three typed ways (W12 item 45): (1) a child declares the facts it needs and does not own, and the placement supplies each as an expression over the parent, so nothing is copied; (2) a child emits a record, and the placement may name a parent transition that takes it in the same atomic change; and (3) a parent never writes a child's fields directly — it runs the child's transitions. Two machines that are not parent and child do not talk: each reads the model, and a change to both is a transition of their common ancestor.
+A machine is placed in one of three ways, and code written over it cannot tell which: at the root, under a field of a parent, or over each row of a keyed list. A **placement** is the value you get back. It separates read-only expressions from child machines (decision row 166): `state` holds the machine's fields and derived members as expressions over the model, `children` holds placed child machines (such as `open.children.lines` and `open.children.checkout`), and `send` holds one function per client-callable transition. For example, `send.Add()` returns an **intent**: a transition with its input filled by expressions, kept as data. An intent is what a control sends, what a form posts, what an agent calls and what a test steps.
+
+### How a parent and a child talk (W12 item 45, decision row 171)
+
+A parent and a child talk through the placement in three typed, inspectable channels, all executing within **one atomic commit** with strict directional acyclicity. Two machines that are not parent and child do not talk directly: each reads through its ancestor or app-level `needs`, and a change to both is a transition of their common ancestor.
+
+1. **Child declared reads (`needs`, item 45(a)).** A child declares read-only external facts as a Schema record via `.needs(...)`. Its placement must supply a typed expression for every key (a missing or mistyped key is a compile error on the placement line). Lowering substitutes each `needs.<k>` path with the supplied expression, so nothing is copied and footprints, SQL, and the prover see the exact read.
+2. **Child emitted records -> atomic parent reaction (`onEmit`, item 45(b)).** A child transition emits a typed record (with its own Schema, W12 item 53). The placement may map an emitted record to a parent transition reference (`onEmit: { OrderPaid: ({ send }) => send.ArchiveCart }`), which runs in the **same atomic commit** with the emitted record as its input. If the parent transition refuses, the whole commit refuses, keeping parent invariants. Because `onEmit` flows strictly upward (child -> parent -> ancestor), chains terminate in at most tree depth.
+3. **Parent invoking a child transition (`runChild`, item 45(c)).** A parent transition includes `Transition.runChild(children.checkout.send.Cancel())` in its `stay` writes. The child's guard is conjoined into the parent's guard (refusing the whole commit with the child's explanation if false), and its writes and emits apply atomically. `runChild` flows strictly downward and does not re-trigger `onEmit` back into the invoking parent transition, preventing cycles by construction.
+
+*designed* (W12 item 45; assumes `LineState`, `Lines`, `Checkout`, and `OrderPaid` are defined):
+
+```ts
+const Line = Machine.state(LineState)
+  .needs({ taxRate: Schema.Finite })
+  .derive(({ state, needs }) => ({
+    total: Num.mul(state.price, state.qty),
+    tax: Num.mul(Num.mul(state.price, state.qty), needs.taxRate),
+  }))
+  .transitions(({ state }) => ({
+    Add: {
+      when: Ord.lt(state.qty, state.stock),
+      apply: [Transition.set(state.qty, Num.add(state.qty, 1))],
+    },
+  }))
+
+const CartWithProtocol = Machine.states({
+  Empty: {},
+  Open: {
+    taxRate: Schema.Finite,
+    lines: Machine.each(Lines, Line, { needs: ({ state }) => ({ taxRate: state.taxRate }) }),
+    checkout: Machine.child(Checkout, {
+      onEmit: { OrderPaid: ({ send }) => send.Archive },
+    }),
+  },
+  Archived: { receipt: Receipt },
+})
+  .transitions(({ state, on, from, children }) => ({
+    // `internal` marks a parent reaction not callable from clients (row 164).
+    Archive: on(OrderPaid).internal().from(state.Open).to(state.Archived, ({ input }) => ({ receipt: input.receipt })),
+    AbortCheckout: from(state.Open).stay(() => [Transition.runChild(children.checkout.send.Cancel())]),
+  }))
+```
 
 ### Three limits on the claim
 
@@ -58,16 +102,83 @@ A parent and a child talk through the placement, in three typed ways (W12 item 4
 
 **TypeScript must never see the whole tree at once.** A machine, its transitions and its views are typed against that machine's own part. Only the one line that places a child sees the parent's type, and it sees the child as one named type. Whether that keeps an editor fast on a tree ten states deep is unmeasured; W12 item 39(f)'s benchmark fixture is where it shows, and the first comment on issue `#612` (the earlier successor design issue) reports editor latency in the nearest earlier attempt.
 
-### Roots: one model, more than one authority
+### Roots: one model, more than one authority (decision row 170)
 
-"One model" is true of how you read it and false of who decides. The fields the browser owns, the rows the server owns, the URL and a replicated document are all parts of the model, and each has a different owner whose word is final. The design calls each a **root**. A root has one authority and its own revision number.
+"One model" is true of how you read it and false of who decides. The fields the browser owns, the rows the server owns, the URL, browser storage, and a replicated document are all parts of the model, and each has a different owner whose word is final. The design calls each a **root**. A root has one authority, its own revision number, and its own journal sequence.
+
+An application composes its roots with `App.make`. Cross-root reads reuse the exact same `needs` mechanism as child machines (read-only, acyclic by declaration order; one root never writes another root's state). App-level cross-root derivations live in `.derive(...)` on `App.make`:
+
+*designed* (decision rows 170, 172, 173; assumes `Routes`, `CatalogRoot`, `Cart`, and `Prefs` are defined):
+
+```ts
+const App = App.make({
+  roots: {
+    route: Root.url(Routes),
+    server: Root.server(CatalogRoot, { persist: 'server' }),
+    prefs: Root.storage(Prefs, { area: 'local', key: 'shop-prefs' }),
+    cart: Root.client(Cart, {
+      needs: ({ route, server }) => ({
+        category: route.state.category,
+        stock: server.state.inventory,
+      }),
+      persist: 'signed-hidden',
+      ttl: '30 minutes',
+    }),
+  },
+}).derive(({ cart, prefs }) => ({
+  currency: prefs.state.currency,
+  headerCount: cart.state.lineCount,
+}))
+```
 
 Two rules follow, both already kept by Foldkit Plus (the existing UI framework in this repository; `docs/state-model.md`).
 
-- **Two ways in.** A transition is the only way *the application* changes the model. An authority handing over something it already decided (a server's answer, the URL on Back, the state a resumed page carries) is an **installation**: an atomic change with no guard. Without it every server answer has to pretend to be a user's Message.
+- **Two ways in.** A transition is the only way *the application* changes a root. An authority handing over something it already decided (a server's answer, the URL on Back, an async IndexedDB load or cross-tab `storage` update, the state a resumed page carries) is an **installation**: an atomic change with no guard. Without it every server answer has to pretend to be a user's Message.
 - **What you see is confirmed plus pending.** For a root whose authority is elsewhere, a view reads the authority's last word with the application's unacknowledged intents applied on top. That is a derivation, like any other.
 
-A **commit** is one atomic change everyone sees: the new version, which paths changed (the **delta**), and what was emitted. One paint shows one commit.
+A **commit** is one atomic change within a root: its new immutable version, which paths changed (the **delta**), and what was emitted. **One paint shows one consistent snapshot:** each root commit advances that root's slot in the runtime's current multi-root snapshot tuple and marks affected holes; in the single microtask flush after the committing task, all marked holes are evaluated against that one latest snapshot tuple and written together before paint ([view core](./metakit-ui-view-core-DESIGN.md)). A single paint never observes a half-committed root or two different versions of the same root.
+
+### Routing: the URL as a typed root (decision row 172)
+
+Routing is part of the first slice (`docs/direction.md`), not an afterthought. A **route tree** is data that derives both a bidirectional Effect Schema codec (between URL `(pathname, search)` and a nested tagged union of route values, held to round-trip laws) and typed route constructors (Plan rule 22 — no hand-assembled URL strings):
+
+*designed* (decision row 172; assumes `AppShell`, `ShopLayout`, `Category`, `SortOrder`, `Sku`, `HomeView`, `ListView`, `ItemView`, `CartView`, and `NotFoundView` are defined):
+
+```ts
+const Routes = Route.tree({
+  layout: AppShell,
+  children: {
+    Home: Route.leaf('/'),
+    Catalog: Route.branch('/shop/:category', {
+      params: { category: Category },
+      search: { sort: Schema.optionalKey(SortOrder), page: Schema.optionalKey(Schema.Int) },
+      layout: ShopLayout,
+      children: {
+        List: Route.leaf('/'),
+        Item: Route.leaf('/:sku', { params: { sku: Sku } }),
+      },
+    }),
+    Cart: Route.leaf('/cart'),
+    NotFound: Route.fallback({ status: 404 }),
+  },
+})
+
+// Nested layouts lower to `Ui.match`: navigating List -> Item keeps AppShell and ShopLayout mounted.
+const routeView = (app: App.Placed<typeof App>) =>
+  Route.view(app.roots.route, {
+    Home: () => HomeView(app),
+    Catalog: (catalog, outlet) => ShopLayout(catalog, outlet),
+    'Catalog/List': catalog => ListView(app, catalog),
+    'Catalog/Item': item => ItemView(app, item),
+    Cart: () => CartView(app),
+    NotFound: () => NotFoundView(),
+  })
+```
+
+- **Navigation and links.** `Root.url(Routes)` creates a URL root machine with client transitions `Navigate(route)` and `SetSearch(patch)` (mirrored into `history.pushState`/`replaceState`); Back and Forward arrive as installations. `Ui.link({ to: Routes.Catalog.Item({ category, sku }), label })` renders `<a href="...">`, dispatching `Navigate` with script and navigating natively without script.
+- **GET forms.** `Ui.form(app.roots.route.send.SetSearch, (f, form) => ...)` targeting a URL-root transition lowers to `<form method="get">` with query parameters matching `search`, working identically with and without script.
+- **No route loaders.** Route data demand is derived from `route.state` via ordinary `.deriveIn` and cross-root reads.
+- **Status and redirects.** Any route node may declare a static `status` (default `200`, `404` on `Route.fallback`) or an expression `status: ({ route, server }) => ...`, and declarative redirects `Route.redirect(when, targetRoute, { status: 302 | 303 })` (used both for auth gates and POST-Redirect-GET after no-script form posts). On the server, requests run in a fixed order: decode URL -> authenticate principal -> evaluate redirects -> evaluate demand and run ready reads in parallel -> hold first flush only for reads reaching `<head>` or `status` -> render once into the sink.
 
 ### What stays out of the model, and view-local roots
 
@@ -105,9 +216,9 @@ For a kept value, each pair of a transition and a derived member has a **change 
 
 Three rules keep "the same thing" from going wrong.
 
-- **No cycles.** A derived member reads stored fields and members declared before it. **Revised by the second pass:** "before it" is a stage, not a position in one record. TypeScript cannot infer a record whose members read each other (probed), so members are declared in stages, `machine.derive(…).derive(…)`, and a stage sees the ones before it. A cycle then has no spelling.
+- **Dependency-ordered stages, no cycles, and per-state scope (decision row 163).** A machine is built in data-dependency order: `Machine.states(...)` -> `.deriveIn(s => s.Open, ...)` (per-state derivations, repeatable in stages) -> `.derive(...)` (machine-wide derivations, repeatable in stages) -> `.transitions(...)` -> `.runs(...)`. Because derivations precede transitions and `runs`, every guard, write, `runs` expression, and view reads all stored and derived members through the same `state` handle with full inference and zero annotations, and a cycle has no spelling. A per-state derivation exists only while the machine is in that state: its kept indexes are created on entry and torn down on exit, and a remote read declared inside `Open` joins `demand` only while `Open` is active. `Machine.each(Lines, Line)` exposes `Line`'s derived members on each row handle inside parent folds (`Arr.sum(state.lines, line => line.total)`).
 - **Kept is decided for all transitions together.** A kept value is updated by every transition that can change it, or marked to rebuild. Deciding per transition leaves a stale intermediate, which is the failure the project's 2026-12-01 design post on incremental derivation walks through.
-- **A value that may be behind says so in its type.** A derivation marked as allowed to run after the commit that changed it, and a read worked out on the server, have one status type: current, behind with the last value, waiting, or failed. A view cannot reach the value without saying what the other three look like. An ordinary derived member has no status and is simply its value.
+- **A value that may be behind says so in its type (decision row 169).** A derivation marked as allowed to run after the commit that changed it, and a read worked out on the server (including a streamed server read), have one 4-variant status type `Async<T, E>`: `Waiting`, `Behind` (carrying the value so far plus `reason: 'stale' | 'streaming'`), `Current`, or `Failed` (carrying the last value if any). A view cannot reach the value without saying what the other cases look like. An ordinary derived member has no status and is simply its value.
 
 ## 3. Nothing is copied to keep the past
 
@@ -132,14 +243,12 @@ So one construction covers what are usually five features. The **visible model**
 **Where "keep everything" stops.** These are limits of the statement, not of the implementation.
 
 - **Memory.** Sharing makes an old version cheap to make. Holding one still pins every row it had. So what is kept is a declared **retention policy** (W12 item 46): how much journal, which checkpoints. Kept derived values and their indexes belong to the newest version; an old version's are rebuilt when it is looked at.
-- **Secrets.** A journal holds the inputs it was given. A field whose Schema marks it secret is redacted before the entry is written.
+- **Secrets (decision row 168).** A field of `Schema.Redacted(T)` is replaced by a redaction marker before any journal entry is written. In transition inputs it needs no wrapper (`Journal.replay` applies writes and never reads inputs). In a journaled root's state Schema, a secret field must allow absence (`Schema.Option(Schema.Redacted(T))`), replaying as `Option.none()` so every rebuilt state remains Schema-valid; a required `Schema.Redacted` field in a journaled state is refused at definition time.
 - **The world.** State is kept; effects are not. Restoring a version does not un-send an email. Replaying a journal reproduces state and never I/O.
-- **Code.** An entry names its transition by content hash. A replay under code that no longer has that definition refuses that entry by name, or migrates it (W12 item 11).
+- **Code (decision row 167).** Playback is two operations: `Journal.replay` applies recorded writes under the segment's Schema with no transition code loaded (crossing Schema migrations at segment checkpoints); `Journal.verify` re-runs recorded commands by executable content hash against a build and refuses by name on the first entry whose definition changed or differs.
 - **Another thread.** Sharing structure works inside one JavaScript heap. A worker gets its own copy and is kept in step by being sent the same journal entries. That is the same construction, and it is a copy.
 
-What an entry holds, the header, checkpoints, the retention policy, redaction through Effect's own `Schema.Redacted`, time travel and replaying a production journal are specified on [the effects page](./metakit-ui-effects-DESIGN.md), "History".
-
-The maintainer asked whether recording transitions gives event sourcing. It does, and [the event sourcing page](./metakit-ui-event-sourcing-DESIGN.md) says how: a committed entry records both the command (the Message) and the event (what the step wrote, with values), the event is the truth, commands travel toward an authority and events away from it, and a change of Schema starts a new segment at a checkpoint. It also says what does not come free (effects, versioning, privacy, more than one owner) and how Alchemy fits (detailed on that page).
+What an entry holds, the header, checkpoints, the retention policy, redaction through Effect's `Schema.Redacted`, `Journal.replay` vs `Journal.verify`, time travel and event sourcing are specified once on [the event sourcing page](./metakit-ui-event-sourcing-DESIGN.md) and linked from [the effects page](./metakit-ui-effects-DESIGN.md) ("History").
 
 ## 4. Work that takes time is a named state
 
@@ -151,18 +260,17 @@ The design reads this as two things, and has both. A *derived model* (the last s
 
 **What is running is a derivation.** Each state may declare what runs while the machine is in it: a description, as data, of a request, a timer or a subscription, with its parameters as expressions. The set of all such descriptions for the current model, together with the reads that observed derivations need, is the **demand**. After each commit the runtime compares the demand with what is running, starts what joined and stops what left. That is its whole job. No view starts a request, and a route needs no loader.
 
-*proposed* (W12 item 47):
+*designed* (W12 item 47; rows 163, 164, 173; assumes `OrderId`, `Receipt`, and `chargeUrl` are defined):
 
 ```ts
-const Checkout = Machine.make({
-  states: {
-    Idle: {},
-    Paying: { orderId: OrderId },
-    Paid: { receipt: Receipt },
-    Declined: { reason: Schema.String },
-  },
-  start: ({ state }) => state.Idle(),
-  transitions: ({ state, on }) => ({
+const Checkout = Machine.states({
+  Idle: {},
+  Paying: { orderId: OrderId },
+  Paid: { receipt: Receipt },
+  Declined: { reason: Schema.String },
+})
+  .start(({ state }) => state.Idle())
+  .transitions(({ state, on }) => ({
     Pay: on(Schema.Struct({ orderId: OrderId })).from(state.Idle).to(state.Paying, ({ input }) => input),
     Settled: on(Schema.Struct({ orderId: OrderId, receipt: Receipt }))
       .from(state.Paying)
@@ -172,24 +280,27 @@ const Checkout = Machine.make({
       .from(state.Paying)
       .when(({ state, input }) => Eq.is(state.orderId, input.orderId))
       .to(state.Declined, ({ input }) => ({ reason: input.reason })),
-  }),
-  runs: ({ state, send }) => [
+  }))
+  .runs(({ state, send }) => [
     state.Paying.runs(({ orderId }) =>
-      Http.post(chargeUrl, { body: { orderId }, retry: Retry.times(3, Backoff.doubling('200 millis')) })
-        .answers(send.Settled, send.Refused),
+      Http.post(chargeUrl, {
+        id: orderId,
+        body: { orderId },
+        retry: Retry.times(3, Backoff.doubling('200 millis')),
+      }).answers(send.Settled, send.Refused),
     ),
-  ],
-})
+  ])
 ```
 
-The transitions of this block compile today in another spelling and were run for this page (`Machine.phases` over a tagged union; "The smallest complete example"). `states` on `Machine.make`, `runs`, `Http.post` and `answers` are proposed.
+The transitions of this block compile today in another spelling and were run for this page (`Machine.phases` over a tagged union; "The smallest complete example"). The chained `Machine.states(...).transitions(...).runs(...)` builder, `Http.post`, and `answers` inside `runs` are designed (standalone `state.<Name>.answers(...)` on `Machine.make` is **built**, 2026-12-06).
 
 The rules, each with the failure it prevents.
 
 - **Cancelling is leaving the state.** There is no cancel call to forget. Leaving `Paying` removes its member from the demand and the runtime stops it.
 - **A race is settled by admission, not by timing.** Stopping a request does not stop an answer already on its way. The answer is a Message that names the request it answers, and a transition from a state that no longer holds that request is refused. **Probed**: with the checkout waiting on order `o-2`, `Settled` for `o-1` is refused with the guard as the reason, and `Settled` for `o-2` is admitted. Because the model is protected by the guard, *when* the request was stopped cannot be seen in the model. Section 7 leans on this.
-- **Starting again is at least once.** A page reloaded or resumed in `Paying` runs the request again. That is safe only if the request carries an id the other side deduplicates on, so the id is a field of the state, and a state that runs a request with no such field is refused where the machine is built.
-- **What may answer is named by value.** `answers(send.Settled, send.Refused)` lists transitions, not strings. So the Messages a page can still send are known, which **resume analysis** (computing which state fields and transitions a server-rendered page must carry so the browser can resume without re-running the app) needs (W12 item 14).
+- **Starting again is at least once.** A page reloaded or resumed in `Paying` runs the request again. That is safe only if a mutating request carries an id the other side deduplicates on, so every mutating `Http` description (`post`, `put`, `patch`, `delete`, `POST` streams) requires an explicit `id` bound to a field of the waiting state, checked where the machine is built (decision row 173). Safe `GET`/`HEAD` reads do not require an id.
+- **What may answer is named by value — and clients cannot forge it (decision row 164).** `.answers(send.Settled, send.Refused)` marks those arms `origin: 'answer'`, which excludes them from `Machine.messages(machine)` (client-callable wire Messages, **built** 2026-12-06) and puts them only in `Machine.answers(machine)` (runner-only, **built** 2026-12-06). View controls refuse `'answer'` and `'internal'` intents at compile time, and `Machine.messages` refuses any wire payload carrying a `supplied` field (**built** 2026-12-06). Because answers are named by value, **resume analysis** (computing which state fields and transitions a server-rendered page must carry; W12 item 14) still knows every reachable transition.
+- **Optimistic demand is split by purity (decision row 162).** On a server-owned root with unconfirmed optimistic intents, read-only descriptions (`effectKind: 'read'`: framework reads, `Http.get`, `Http.head`, `GET` streams, `Signal.of`) read the **visible model** so optimistic changes prefetch and cancel cleanly on rejection; side-effecting descriptions (`effectKind: 'write'`: `Http.post`, charges, timers, sockets, server intents) read only the **confirmed model** (equal to visible on browser-owned roots), so a rejected optimistic transition never triggers an external side effect.
 - **A request's answers leave the state; a subscription's may stay.** A request is answered once. A socket or a timer answers many times, with transitions that stay in the state. The runtime gives each running member a token and drops events from a retired one, so a subscription that was stopped and started again cannot deliver the old stream's events. This amends the sketch, which required every answer to leave the state.
 - **Stopping the waiting is not stopping the work.** Leaving `Paying` stops the browser's request. Whether the charge happened is the server's knowledge. Work that must finish is the server's work, in the server's root; the client's state only waits on it.
 - **Effects stay at the edge.** The model never holds a promise, a fiber or a closure. A description is run by a handler that an Effect Layer supplies, typed by what it needs and by the Messages it can answer with. Work written as ordinary Effect code is allowed and is opaque: it runs, and nothing reads it (section 5).
@@ -356,8 +467,8 @@ The design splits this into two things that the sketch had as one.
 | Way | When | What runs | For | State |
 |---|---|---|---|---|
 | Interpreted | Never compiled | The reference evaluator walks the definitions | The reference; a test; a first run | Built for steps and expressions |
-| Prepared | In the process, at start | Closures made from the plan: a path is a property read, a step is one function | A server; development; a long-lived page | Built for an expression (`Interpreter.prepare`) |
-| Emitted | At build | Modules printed from the plan: one per Message, each importing only what it calls | A production page | Built for a step (W12 item 13, 2026-12-05): `Compile.transition`, `Compile.machine` and `Compile.expr` of `@doeixd/metakit/compile` lower to a plain function, `Compile.source` prints its module, and `loadables()` of `@doeixd/metakit/vite` puts it on a page. A view's bindings are not built |
+| Prepared | In the process, at start | Closures made from the plan: a path is a property read, a step is one function | A server; development; a long-lived page | Built for an expression (`Interpreter.prepare`; falls back to `evalNode` in `hybrid` mode for `Rows` folds and uses `Effect` for SHA-256 fingerprinting) |
+| Emitted | At build | Modules printed from the plan: one per Message, each importing only what it calls | A production page | Built for a step (`Compile.transition`, `Compile.machine`, `Compile.expr`, `Compile.source`, `loadables()` with hash-indexed zero-Effect `@doeixd/metakit/loadables`, `Schema.Option` lowering per row 157, and zero-Effect `@doeixd/metakit/lowered/observed`, 2026-12-06). **Still needed before Cut B (W12 item 13):** keyed/valued write deltas from lowered steps, per-arm lowering for placed / `Machine.each` transitions, and inlineable binding lowering (`sum`/`min`/`max`/`reduce`, formatting) |
 
 Interpretation stays the default, and nothing needs a build to run (MetaKit plan rule 10). The emitted program is held to the interpreted one on generated sequences of Messages, refusals included (gate G3; see "The gates").
 
@@ -432,49 +543,20 @@ The answer to the maintainer's question is **largely yes, on the emitted page, a
 
 **Layer 1, Schema: done.** A loaded page holds no module of Effect's Schema (**measured**). The checks a step needs are written by the build as plain data. A press's own input is checked by predicates derived from its Schema, or the Message is not answered on the **cold path** (the first interaction before fallback validation chunks load; decision row 37). The trust this rests on is stated there: the server decoded the state before it rendered it, never trusts what a page sends back, and the page carries the hash of the code it was rendered with.
 
-**Layer 2, data types: yes, with one that is not only a representation.** `Option` and `Result` are shapes. An emitted step returns early or returns a plain tagged record, and needs neither module. The keyed table is different. Decision row 143 holds a keyed list as Effect's `HashMap` plus a persistent tree, for two guarantees: a keyed write copies nothing, and key equality means what MetaKit's does. A "tiny keyed helper" keeps both only in these cases:
+**Layer 2, data types: yes, with `Option` lowered to plain shapes (decision row 157, built 2026-12-06).** `Option` and `Result` are shapes. Models keep `Schema.Option` (per `AGENTS.md`), and `Compile` lowers `Schema.Option` fields and inputs to plain `{ _tag: 'None' }` / `{ _tag: 'Some', value }` records on emitted pages so no module of Effect loads. The keyed table (`keyedTable.ts`, **built**) is MetaKit's own zero-import persistent HAMT + 32-way order-statistic B-tree, shared by the interpreted and lowered steps (decision row 143). What it costs a small page is the difference between the cart's two steps (1,713 and 3,818 bytes), and [the view core page](./metakit-ui-view-core-DESIGN.md) specifies the adaptive/single-runtime strategy (decision row 173).
 
-- the key is text or a number, normalised as MetaKit's equality normalises it, so a native `Map` agrees; and
-- either nothing on the page holds an older version (then the table is written in place), or the helper is a small persistent structure of our own, which is a second implementation held to the first by a test.
+A value that crosses into ordinary Effect code must be what that code expects. Decision row 143 already has every reader go through a small protocol the value carries (its length, the row at a key, the rows in order), so a plain table that implements the protocol needs no conversion for MetaKit's own readers. For Effect's own traits (`Equal`, `Hash`) and `Option` instances, conversion happens at the boundary where Effect loads anyway.
 
-**Since built** (W12 item 42): the keyed table is now MetaKit's own (`keyedTable.ts`), a persistent structure with its own index that imports nothing, shared by the interpreted and the lowered step. So the second case above is what exists, as the one implementation and not a second. What it costs a small page is the difference between the cart's two steps, 1,713 and 3,818 bytes, and the view core page proposes holding a small bounded list as an array.
-
-A value that crosses into ordinary Effect code must be what that code expects. Decision row 143 already has every reader go through a small protocol the value carries (its length, the row at a key, the rows in order), so a plain table that implements the protocol needs no conversion for MetaKit's own readers. For Effect's own traits (`Equal`, `Hash`) the conversion happens at the boundary, and the boundary is where Effect loads anyway.
-
-**Layer 3, the effect runtime: yes for declared effects, and this is the part to be careful with.**
+**Layer 3, the effect runtime: scoped to the first-press path (decision row 158, amending row 150).**
 
 - *Pure steps and derivations need no runtime.* They are functions.
-- *Declared effects compile to direct code.* Section 4 makes work in flight a description, as data. A description built from a closed set of standard effects can be run by a few hundred lines of plain code: start it, stop it with an `AbortController` when its state is left, deliver its answer as a Message. No fiber and no scheduler.
-- *Ordinary Effect code cannot be compiled away.* An opaque handler (`Effect.gen`) is a closure. Effect then loads in the chunk that runs it, after the first press.
+- *First-press declared effects compile to small, tree-shaken micro-runners.* `Http.request`, `Timer`, and the framework's own reads and server intents — the small set needed on a first press — each have a separate tree-shaken plain micro-runner (a few hundred lines, no fiber and no scheduler) held to the seven laws on [the effects page](./metakit-ui-effects-DESIGN.md).
+- *Streams, sockets, and ordinary Effect code run on Effect, loaded after the first press.* `Http.stream`, `Events.source`, `Socket.connect`, `Signal.of`, and author-written `Effect.gen` handlers keep Effect in a post-first-press chunk (with the server-rendered stream swapper remaining tiny and Effect-free before the first press). This prevents building a second streaming concurrency runtime beside Effect unless a measured page proves a plain streaming micro-runner is needed for G6 or G28.
 - *The server, development and tests keep Effect.* There the program runs on Effect as written, with Layers, tracing, typed errors and supervision.
 
-**The statement:** a page of declared state, derived members, views and standard effects ships no module of Effect.
+**The statement:** a page's first-press path of declared state, derived members, views, and requests/timers/framework reads ships no module of Effect.
 
-**The vocabulary that must be closed and declared for it** (W12 item 51). On this design most of what an application calls an effect is not written by its author at all: a read and an intent whose authority is the server are the framework's own, fully declared by construction. What is left is small.
-
-| Effect | Declares | Answers |
-|---|---|---|
-| The framework's read | A query with its parameters as expressions | An installation into the server's root |
-| The framework's intent to a server | A Message and a retry id | A **disposition** (admitted or refused, and why) and the reads the write reached |
-| `Http` request | Method, URL, headers and body as expressions; a Schema for the response | One of the named transitions, once |
-| `Timer` | After a duration, or every duration | A named transition, once or repeatedly |
-| `Socket` and server-sent events | A URL; a Schema per message | Named transitions that stay in the state |
-| `Storage` | A key and a Schema, in local, session or indexed storage | A named transition with the value |
-| The clock and randomness | Nothing: a time or a random value is an input to a Message, recorded in the journal | |
-
-Each takes the same three **policies**, as data: a timeout, a retry (a count and a backoff of fixed or doubling delays up to a cap), and what leaving the state does (stop it). Jitter is left out or seeded from a recorded input, because an unrecorded random delay cannot be replayed.
-
-**Why the semantics can be made to agree.** An earlier design-review concern was that interruption and retry timing must be identical between Effect and the direct code. They need not be, and the reason is section 4's rule: the model is protected by admission, so the moment a request was stopped cannot be observed in the model. What both runners must keep is a contract about the *sequence of commits*, stated as laws and tested with a virtual clock and a scripted transport:
-
-1. A member starts after the commit that added it to the demand, and at most one runs per member.
-2. An answer is delivered as one of the declared transitions, at most once per attempt of a request.
-3. After a member leaves the demand, no answer from it reaches admission (the token), and an answer already delivered is refused or admitted by the guard alone.
-4. A retry happens only after a failure the policy names, at the delays the policy gives on the virtual clock, at most the declared number of times.
-5. A response that fails its Schema is the failure answer, never a value.
-
-The Effect runner and the direct runner are run on the same generated schedules of answers, failures, delays and state exits, and must produce the same journal. That is gate G30.
-
-Writing the test found two laws missing, and [the effects page](./metakit-ui-effects-DESIGN.md) adds them: members that join in one commit start in a fixed order, and every attempt of a retry sends the id the state holds. It also amends the effect boundary and table above in three places: navigation is a root rather than an effect, writing to storage is where a root lives and only watching a key is work in flight, and a host may define a description of its own, named by value.
+**The canonical effect vocabulary, policies, and seven laws** live in one place: [the effects page](./metakit-ui-effects-DESIGN.md) ("The effects a page can declare" and "The contract a runner keeps"). Navigation is a URL root (section 1), browser storage is a storage root (`Root.storage`, decision row 173), and clock/randomness (`Fresh.id()`) are host-supplied Message inputs (decision row 25). Because admission protects the model (section 4), the Effect runner and the plain micro-runners need not match fiber timing; they are held to produce the same journal on generated schedules under a virtual clock (gate G30).
 
 **What is lost or risked.**
 
@@ -490,7 +572,7 @@ This section adopts [`metakit-ui-views-DESIGN.md`](./metakit-ui-views-DESIGN.md)
 
 A view is data, built once: the function that builds it runs one time, with handles standing for the model's fields. It is a tree of **terms**. A term is made of **capabilities**: typed tokens that say what the part is and can do (lays out children, shows text, can be pressed, takes text, scrolls, shows a picture, takes focus). Each capability brings typed properties, which a view writes as a constant or an expression, and typed **events**, each with a small payload Schema. A view answers an event with an intent, never with a host's event object and never with a closure.
 
-A **host** is whatever draws: the browser's DOM, a string writer on the server, a terminal, a native toolkit, a headless test. A host says which capabilities it provides. The view's type records the capabilities it uses, inferred from its terms with no annotation, so mounting a view on a host that lacks one is a type error that names the capability (**probed** in `.rviews/`). This is Effect's own shape: an Effect records the services it needs, a Layer provides them, and running with one missing does not compile.
+A **host** is whatever draws: the browser's DOM, a string writer on the server, a terminal, a native toolkit, a headless test. A host says which capabilities it provides. The view's type `View<Roots, R>` records both the nominal root tokens it reads (`Roots`) and the capabilities it requires (`R`), inferred from its terms with no annotation, so mounting a view on a host that lacks a capability or against an app missing a root is a type error naming what is missing (decision rows 149, 166). Events are bound with capability-scoped tokens (`on(Pressable.events.press, ...)`, decision row 161), eliminating cross-capability `onChange` payload collisions and upholding Plan rule 22; closed `Ui.*` tags whose capability bundle has disjoint event names may offer short prop keys (`onPress`) as sugar. This is Effect's own shape: an Effect records the services it needs, a Layer provides them, and running with one missing does not compile.
 
 Two **vocabularies**, which are sets of builders that make terms, sit over that one model:
 
@@ -499,17 +581,19 @@ Two **vocabularies**, which are sets of builders that make terms, sit over that 
 
 They mix in one view, `Ui.refine` gives a portable term a better HTML form where the host has one, and `Ui` reaches the DOM through a **lowering**: a pure function from portable terms to HTML terms, which carries each binding through. Both vocabularies are written over a placement, and a machine never names a vocabulary, so one placed cart can have a view on the DOM and another in a terminal at the same time, on the same commits.
 
-Only three node kinds are structure that a host must understand, and each is stated in terms of the model: a term; a branch over a machine's named states or a tagged value (one case per variant, with only the intents that can leave that state in scope); and a list over a keyed collection (one row template, run once).
+Only four node kinds are structure that a host or lowering must understand, and each is stated in terms of the model: a term; a branch over a machine's named states or a tagged value (one case per variant, with only the intents that can leave that state in scope); a list over a keyed collection (one row template, run once); and `Refine` (`Ui.refine`), the typed cross-platform escape hatch. Two more node kinds (`Local` and `Region`) are handled by the runtime.
 
-### Three amendments
+### Amendments to the views page (decision rows 149, 161, 166)
 
-**A form is an intent's input, laid out.** The views page has a form report `submit: { fields }` and types `event.fields.title` from the fields found below it. That makes a field's name a string that must match, and asks TypeScript to infer a record from a tree. Proposed instead: `Ui.form(send.AddLine, f => …)` takes the intent, and hands the callback one typed handle per field of the transition's input Schema. `f.qty.field({ label: 'Quantity' })` is a control for that field. Its constraints come from the Schema's checks, its name on the wire is the field's path, and a required field with no control is refused where the view is built. One idea then covers a scripted form, a posted form and an agent's tool call, and it is what `foldkit-form` already does from a Schema.
+**A form is an intent's input, laid out.** The views page had a form report `submit: { fields }` and type `event.fields.title` from fields found below it. Instead: `Ui.form(send.AddLine, (f, form) => …)` takes the intent, hands `f` strictly as typed field handles (one per field of the input Schema, never colliding with form controls) and `form` for form-level controls (`form.submit`, `form.pending`, `form.errors`, `form.fill(f.field, expr)`). Every required input field must have a control or an explicit `form.fill`, or building the view refuses it (gate G33).
 
-**Widget state is a view-local root** (section 1). The views page leaves open where a **Behavior's** state (a reusable headless interaction pattern from the repository's mixins library, such as a menu or listbox) lives without the HTML builder. A roving focus or an open menu is a machine placed for the life of its mount: `Ui.local(Menu, placed => …)`.
+**Capability-scoped event tokens (decision row 161).** Events are bound by capability token (`on(Pressable.events.press, send.Add())`, `on(Toggleable.events.change, e => ...)`), with short keys only as sugar on closed `Ui.*` tags whose events are disjoint. Portable capability prop names are disjoint (`Scrollable.direction` in place of `axis`), and composing incompatible prop types under one key throws at tag definition time.
 
-**A large list declares its window.** The views page has `Keyed` (a keyed list node) with `reachEnd` (an event fired when scrolling near the end). A list of 100,000 rows must not mount 100,000 row templates, and which rows are visible decides what is fetched, so by the state-model test the window is not only host state. Proposed: a virtualised `Ui.each` reports its visible range as an event at a bounded rate, an intent may store it, and the demand reads it. Not in the first slice.
+**Widget state is a view-local root** (section 1, decision row 148). A roving focus or an open menu is a machine placed for the life of its mount: `Ui.local(Menu, { needs }, placed => …)`.
 
-[The view core page](./metakit-ui-view-core-DESIGN.md) specifies what these three and the rest of the section leave open: the five kinds of node; how a view is written over a placement and what TypeScript then costs (measured: a view adds about 270 type instantiations to a machine's 1,613, flat from 50 to 400 placed machines); the three tables a view lowers to; a view-local root's identity and lifetime; the window as a machine that is local by default and placed in the model when it decides what is fetched; focus, animation, and a form's draft, errors and refused post.
+**A large list declares its window.** A virtualised `Ui.each` takes a `Ui.window(...)` machine (view-local by default, or placed in the model when demand reads it). Not in the first slice.
+
+[The view core page](./metakit-ui-view-core-DESIGN.md) is the canonical specification of `View<Roots, R>`, the six node kinds, lowering, view-local roots, windows, focus, animation, binding refusal boundaries, and forms.
 
 The word **capability** stays for this meaning, which is the maintainer's. The three other things the repository calls a capability are renamed when next touched (decision row 149).
 
@@ -525,11 +609,11 @@ Every intent whose input is known when the page is written, or is collected by c
 | An intent whose guard is false | The control written disabled |
 | A filter, a sort, a page number held in the route | A GET form or links |
 
-**Where the model lives between two requests** is the one declaration a scripted page does not need. With script the browser holds the model. Without it each root says where it lives: in the URL; on the server (rows, a session); in the page, posted back in a signed hidden field and decoded and authorised again on arrival; or in script only, in which case it starts again on each page and the build lists the intents that read it. A root that says nothing is script only, so nothing private reaches a hidden field by default.
+**Where the model lives between two requests** is declared per root in `App.make` (decision rows 170, 173). With script the browser holds client roots (and `Root.storage` persists them across visits in local, session, or indexed storage, delivering cross-tab changes as installations). Without script each root declares one persistence mode: in the URL (`'url'`); on the server (`'server'`); in the page as a signed hidden field (`'signed-hidden'`); or `'script-only'` (the default, so nothing private reaches HTML unless opted in). **Security of `'signed-hidden'` (decision row 173):** hidden state is **AEAD-encrypted** (never plaintext JSON in HTML), excludes `Schema.Redacted` fields, and binds `(principalOrSessionId, routePath, buildHash, issuedAt, expiresAt, nonce)` as authenticated associated data; on POST arrival the server verifies the AEAD tag, expiry, principal/session, route, build hash, and replay nonce before stepping. **SSR cache control (decision row 173):** derived automatically from the union of all rendered roots' and read policies' `principal`/`session` footprints — any principal/session read, opaque policy, or streamed handoff emits `Cache-Control: private, no-store`; only provably principal-free pages allow public caching keyed by `(url, buildHash)`.
 
 **Where it stops.** An intent whose input only a running program can supply has no form: a drag position, a value on every keystroke, anything from a timer or a socket. Live data does not arrive. An optimistic update has nothing to predict with. A view-local root does not exist, so a menu opens only if the lowering knows an element that opens by itself (`<details>`). Focus after a post is where the browser puts it. The build lists every intent with no form, and the view gives each a fallback or marks it script only.
 
-**Probed** for this page, and a gap that has since closed: a machine had no Schema for its own Messages, so nothing decoded a request body into "one of this machine's Messages" without a cast. **Built the same day** (W12 item 52(a), `2d8dc479e`): `Machine.messages(machine)` is that Schema, and a posted body decodes into a Message and steps with `Machine.dispatch`. What a refused post renders is on the view core page, "Forms".
+**Built (2026-12-06, W12 item 52(a) & decision row 164):** `Machine.messages(machine)` decodes only client-callable arms (excluding runner-only `.answers(...)` arms and forbidding any `supplied` key on the wire), and `Transition.refusal` returns a wire-safe `PublicRefusal` (input-field issues and author-declared `Transition.label` text only — never state places or runtime values from `Transition.explain`). What a refused post renders is on [the view core page](./metakit-ui-view-core-DESIGN.md), "Forms".
 
 ## 10. Devtools
 
@@ -539,13 +623,13 @@ Other tools show what happened. These can say why, and what can and cannot happe
 |---|---|---|
 | **Time travel**: step backward and forward, without copies | The journal and checkpoints; a version is a replay | Journals with replay (`packages/successor`, memory and SQLite; `foldkit-durable`). Not keyed by definition hash; no cursor UI |
 | **What a transition touches**: its reads and writes by place, before it runs | Footprints | `Transition.footprint`, `Graph.footprints` |
-| **Why a control is disabled**: the failing clause (`and`-ed condition, or conjunct) of its guard, with the values it read | A guard is an expression; sub-expressions can be evaluated and printed | The verdict is built (`Machine.affordances`, `Machine.intent`); the condition prints (`Machine.diagram` labels an edge `Settled when (state.step.orderId == input.orderId)`). The explanation by sub-expression was not built when this was written (**probed**: a refusal's reason was the text "transition guard evaluated to false") and was built the same day (W12 item 50(a), `Transition.explain`) |
+| **Why a control is disabled**: the failing clause (`and`-ed condition, or conjunct) of its guard, with the values it read | A guard is an expression; sub-expressions can be evaluated and printed | **Built** (`Machine.affordances`, `Machine.intent`, `Transition.explain` for devtools with `Schema.Redacted` stripped; `Transition.refusal` for wire-safe HTTP/form errors, decision row 164) |
 | **Why a Message was refused**: bad input, a guard that is false, a guard that could not be evaluated, a write that cannot be made, an unknown Message | A refusal is a typed value | `Refused.why` distinguishes them |
 | **Which derived values recomputed, and why**: per commit, each value as unaffected, preserved, delta or recompute, with the evidence | The change plan | `Graph.analyze(...).affectedBy` lists what a transition can reach. `foldkit-remote/why` does this for remote reads. Change plans are planned |
-| **Live diagrams**: the tree of machines with the current state of each lit; the graph from fields to derived members to bindings | The machine's edges; the lookup | `Machine.diagram` (Mermaid text), `Machine.reachability`, `Machine.phaseTable`, for one machine. Not through a placement |
+| **Live diagrams**: the tree of machines with the current state of each lit; the graph from fields to derived members to bindings | The machine's edges; the lookup | **Built** (`Machine.diagram`, `Machine.reachability`, `Machine.phaseTable` in `machinePhaseGraph.ts` already work through placements; updating for hierarchical routing per row 163) |
 | **The prover's verdicts in the editor**: a rule proved, or the input that breaks it, on the transition's line | Definitions are indexed by content hash | `Prove.machine`; `@doeixd/metakit/tooling`'s semantic index as an Effect service. No editor integration yet (workstream W9) |
 | **An agent driving the application**: the same tree a screen reader hears (role, name, state, intent, availability), and "press" is sending the term's intent | The headless host | Transitions as an agent's tools with the guard as availability (`foldkit-agent/metakit`). The semantic tree is proposed |
-| **Replaying a production journal**: on a developer's machine, with no effects started, refused by name where the code differs | Entries name definitions by hash; answers are Messages; secrets were redacted when written | Journals; not the hash or the redaction |
+| **Replaying and verifying a production journal**: rebuild state with `Journal.replay` (no transitions needed) and check build compatibility with `Journal.verify` (refusing changed hashes by name), with no effects started | Entries hold both writes and command hashes; answers are Messages; secrets redacted per row 168 | Journals in `packages/successor`; hash table, redaction, and `replay`/`verify` planned (W12 item 46, row 167) |
 | **A diff of two builds by meaning**: which definitions changed, which only moved or were renamed, and what each change reaches | Content hashes | `Tooling.manifest` and `semanticDiff` (workstream W4, checkpoint C5); a hash per node (W12 item 38) |
 | **What this page will ship, and why**: per Message, its chunk; per opaque term, its cost | The plan's report | The module list per use is built for MetaKit's own budgets; the report is proposed |
 
@@ -712,69 +796,89 @@ What running it showed, with two rows, `a` below its stock and `b` at it:
 
 ### As it should read
 
-*proposed*
+*designed* (canonical revised syntax per decision rows 161, 163, 166, 169):
 
 ```ts
 import { Schema } from 'effect'
-import { Machine, Num, set } from '@doeixd/metakit'
-import { Ui } from '@doeixd/metakit-ui'
+import { Machine, Num, Transition } from '@doeixd/metakit'
+import { Pressable, Ui, on } from '@doeixd/metakit-ui'
 import { Dom } from '@doeixd/metakit-ui/dom'
 
 const Counter = Machine.make({
   state: Schema.Struct({ count: Schema.Int }),
   start: { count: 0 },
   transitions: ({ state }) => ({
-    Increment: { apply: [set(state.count, Num.add(state.count, 1))] },
+    Increment: { apply: [Transition.set(state.count, Num.add(state.count, 1))] },
   }),
 })
 
 const { state, send } = Machine.place(Counter)
 
-const view = Ui.row({}, Ui.text(state.count), Ui.action({ label: 'Add one', onPress: send.Increment() }))
+const view = Ui.row(
+  {},
+  Ui.text(state.count),
+  Ui.action({ label: 'Add one', on: [on(Pressable.events.press, send.Increment())] }),
+)
 
 Dom.mount(Counter, view, document.body)
 ```
 
-What happens: the page shows `0` and a button. A press writes `count`, and one text node changes. No view function runs, because the code above ran once. The same `view` mounts in a terminal. With script off, the button is a form, and the server answers the post with the next page.
+What happens: the page shows `0` and a button. A press writes `count`, and one text node changes. No view function runs, because the code above ran once. The same `view` mounts in a terminal. With script off, the button is a form, and the server answers the post with the next page. (Closed `Ui.*` tags with disjoint event names, like `Ui.action`, may also accept `onPress: send.Increment()` as sugar for `on(Pressable.events.press, ...)` per decision row 161.)
 
-The cart, with a keyed list, a read from the server and a form (assuming `LineState`, `Category`, `NewLine`, `LineId` and `currency` are defined Schemas/formatters, and `Products` is a server-side query table):
+The cart, with a keyed list, per-state derivations, a read from the server, explicit `enter`/`stay`/`.cases`/`.choose`, separated `.state` vs `.children`, and a form (assuming `LineState`, `Lines`, `Category`, `NewLine`, `LineId`, `Checkout`, `Fresh`, and `currency` are defined, and `Products` is a server-side query table):
 
-*proposed*
+*designed* (decision rows 161, 163, 166, 169):
 
 ```ts
-const Line = Machine.make({
-  state: LineState,
-  derive: ({ state }) => ({ total: Num.mul(state.price, state.qty) }),
-  transitions: ({ state }) => ({
-    Add: { when: Ord.lt(state.qty, state.stock), apply: [set(state.qty, Num.add(state.qty, 1))] },
-  }),
-})
-
-const Cart = Machine.make({
-  states: {
-    Empty: {},
-    Open: {
-      lines: Machine.each(Arr.keyed(LineState, each => each.id), Line),
-      checkout: Checkout, // section 4; exists only while the cart is open
-      category: Category,
+const Line = Machine.state(LineState)
+  .derive(({ state }) => ({ total: Num.mul(state.price, state.qty) }))
+  .transitions(({ state }) => ({
+    Add: {
+      when: Transition.label(Ord.lt(state.qty, state.stock), 'Not enough stock'),
+      apply: [Transition.set(state.qty, Num.add(state.qty, 1))],
     },
+  }))
+
+const Cart = Machine.states({
+  Empty: {},
+  Open: {
+    lines: Machine.each(Lines, Line),
+    checkout: Checkout, // section 4; exists only while the cart is open
+    category: Category,
   },
-  start: ({ state }) => state.Empty(),
-  derive: ({ state }) => ({
-    total: Arr.sum(state.Open.lines, line => line.total),
-    suggestions: Products.where({ category: state.Open.category }), // worked out on the server
-  }),
-  transitions: ({ state, on }) => ({
-    AddLine: on(NewLine).from(state.Empty, state.Open).to(state.Open, /* … */),
-    Remove: on(Schema.Struct({ id: LineId })).from(state.Open).choose(/* Open, or Empty when it was the last */),
-  }),
 })
+  .start(({ state }) => state.Empty())
+  .deriveIn(
+    s => s.Open,
+    ({ state }) => ({
+      total: Arr.sum(state.lines, line => line.total),
+      suggestions: Products.where({ category: state.category }), // Async<Keyed<Product>>, worked out on the server
+    }),
+  )
+  .transitions(({ state, on, enter, stay }) => ({
+    AddLine: on(NewLine).cases({
+      Empty: ({ input }) =>
+        enter(state.Open, {
+          lines: Keyed.of(Lines, [input]),
+          category: input.category,
+        }), // checkout starts at Checkout.start automatically
+      Open: ({ state, input }) => stay([Transition.insert(state.lines, input)]), // checkout untouched
+    }),
+    Remove: on(Schema.Struct({ id: LineId }))
+      .in(state.Open)
+      .when(({ state, input }) => Opt.isSome(Arr.byKey(state.lines, input.id)))
+      .choose(({ state, input }) => [
+        { when: Eq.is(Arr.count(state.lines), 1), then: enter(state.Empty) },
+        { otherwise: stay([Transition.remove(state.lines, row => Eq.is(row.id, input.id))]) },
+      ]),
+  }))
 
 const LineView = ({ state, send }: Machine.Placed<typeof Line>) =>
-  Ui.row({},
+  Ui.row(
+    {},
     Ui.text(state.name),
     Ui.text(state.qty),
-    Ui.action({ label: 'Add one', onPress: send.Add() }), // disabled when Add's guard is false
+    Ui.action({ label: 'Add one', on: [on(Pressable.events.press, send.Add())] }),
     Ui.text(Num.format(state.total, currency)),
   )
 
@@ -783,36 +887,47 @@ const cart = Machine.place(Cart)
 const view = Ui.match(cart.state, {
   Empty: () => Ui.text('Your cart is empty'),
   Open: open =>
-    Ui.column({},
-      Ui.each(open.state.lines, row =>
-        Ui.row({},
+    Ui.column(
+      {},
+      Ui.each(open.children.lines, row =>
+        Ui.row(
+          {},
           LineView(row),
-          Ui.action({ label: 'Remove', onPress: open.send.Remove({ id: row.state.id }) }),
+          Ui.action({
+            label: 'Remove',
+            on: [on(Pressable.events.press, open.send.Remove({ id: row.state.id }))],
+          }),
         ),
       ),
       Ui.text(Num.format(open.state.total, currency)),
       Ui.match(open.state.suggestions, {
         Waiting: () => Ui.text('Loading suggestions'),
         Failed: () => Ui.text('Suggestions are unavailable'),
-        Current: rows => Ui.each(rows, product => Ui.text(product.name)),
-        Behind: rows => Ui.each(rows, product => Ui.text(product.name)),
+        Behind: s => Ui.each(s.value, product => Ui.text(product.name)),
+        Current: s => Ui.each(s.value, product => Ui.text(product.name)),
       }),
-      Ui.form(open.send.AddLine, f =>
-        Ui.row({}, f.name.field({ label: 'Product' }), f.qty.field({ label: 'Quantity' }), f.submit({ label: 'Add' })),
+      Ui.form(open.send.AddLine, (f, form) =>
+        Ui.row(
+          {},
+          f.name.field({ label: 'Product' }),
+          f.qty.field({ label: 'Quantity' }),
+          form.fill(f.id, Fresh.id()),
+          form.fill(f.category, open.state.category),
+          form.submit({ label: 'Add' }),
+        ),
       ),
     ),
 })
 ```
 
-What each new part is for:
+What each part is for:
 
-- `derive` adds members read like fields. `line.total` is used per row and inside the cart's sum, from one definition.
-- `states` makes the cart `Empty` or `Open`. The lines, the checkout and the suggestions exist only in `Open`, and the `Open` case of the view is handed a placement narrowed to it, so a `Remove` button cannot be written in the `Empty` case.
-- `Products.where(…)` is a derived member worked out on the server. Its parameter is an expression, so the rows this screen needs are known from the model with nothing drawn. Its value has the status type, so the view says what waiting and failed look like.
-- `Ui.each` runs its function once, with `row` standing for the placement of `Line` at any row. A press on one row among 1,000 changes that row's quantity text, its line total and the cart's total, and reads no other row.
-- `Ui.form(open.send.AddLine, …)` lays out the intent's input. The same form posts with no script.
+- `Machine.states(...).deriveIn(s => s.Open, ...).transitions(...)` declares per-state derivations before transitions and `runs`. `open.state.total` and `open.state.suggestions` exist only while `Cart` is `Open`; their kept indexes tear down on exit and `Products.where` never runs in `Empty`. `line.total` is exposed on row handles inside `Arr.sum(state.lines, line => line.total)`.
+- `AddLine` uses `.cases({ Empty, Open })` so entering `Open` initializes `lines` and starts `checkout` at `Idle`, while staying in `Open` inserts into `lines` without disturbing `checkout`. `Remove` uses `.in(state.Open).when(...).choose(...)` to branch between staying in `Open` and moving to `Empty`.
+- `open.children.lines` is the placed `Machine.each` child (`Ui.each` hands each row a `Machine.Placed<typeof Line>` with `row.state` and `row.send`), distinct from `open.state.suggestions`'s plain keyed list (`Ui.each` hands each product a read-only expression accessor).
+- `Ui.form(open.send.AddLine, (f, form) => ...)` separates input field handles (`f`) from form controls (`form.submit`, `form.pending`, `form.fill`), satisfying gate G33 (no required field omitted) and posting identically with no script.
 
-None of the second pair compiles. What MetaKit must gain for it is the next list.
+None of the second pair compiles yet. What MetaKit must gain for it is the next list.
 
 ## What it depends on, and what it breaks
 
@@ -833,15 +948,19 @@ None of the second pair compiles. What MetaKit must gain for it is the next list
 
 Already in the plan and on the path: item 2 (footprints, built), 3 and 21 (change plans), 13 (a step as a plain function, in progress), 14 (what can still happen), 20, 24 (kept collections), 39 (placement handles and the intent value), 42 (keyed lists, built).
 
-**It breaks:**
+**It breaks (including built MetaKit code reshaped by the 2026-12-06 revision, row 163):**
 
+- `packages/metakit/src/machineMakeStates.ts` and `machineMakeStateTypes.ts` (~700–900 lines): replace flat child transition merging with hierarchical `children` + structural routing (`State/field`), add the dependency-ordered pipeline (`.deriveIn`/`.derive`/`.transitions`/`.runs`), add `.in`/`.cases`/`.choose`, and allow parent membership writes on `EachPlace`.
+- `packages/metakit/src/machineMake.ts` (~120 lines): tighten `oneWriter` so `Machine.lift` refuses overwriting `place.at` whole unless resetting to `child.start`, and carry `children` beside `transitions`.
+- `packages/metakit/src/machineEach.ts`, `machineEachInput.ts`, `machineEachSubstitute.ts` (~300–400 lines): structural `{ key, message }` routing (eliminating key-name collisions across nested `each` and child `input`), exposing row derived members on fold handles, and admitting multi-state row machines sharing the key field.
+- `packages/metakit/src/machineMessages.ts`, `machineRun.ts`, `machinePhaseGraph.ts` (~200 lines): nested tagged-union wire Schemas and dispatch along placement paths.
+- `packages/metakit/src/footprint.ts` (~150 lines): distinct `Membership` place segment (so `Arr.count` does not meet row-field writes) and hierarchical / derived-member footprints.
 - `packages/successor`'s `Block`, `Surface` and `dom` modules are replaced (about 360 private lines). Its event-sourced machine and journals stay and gain the hash.
-- `Machine.phases` as a separate constructor gives way to `states` on `Machine.make`, which amends decision rows 12 and 105 (decision row 145). `Machine.compose` and `Machine.attach` go: a machine with parts is one constructor.
-- A parent's transition that writes a field of a placed child stops compiling (decision row 145).
+- `Machine.phases` as a separate constructor gives way to `Machine.states` (decision rows 145, 163). `Machine.compose` and `Machine.attach` go.
 - A transition that emits a command and is answered by any Message becomes a state that runs it (decision row 146). Every asynchronous flow in the examples is written again.
-- `foldkit-surface`'s (an existing Foldkit package) function-shaped `Projection` and `ModelRef` become an expression and an installation, in stage 3.
-- `packages/mixins`'s (the existing widget-behavior library) capability tokens gain properties, events and laws and lose the global registry and the raw string; every Behavior stops returning HTML attributes. Stage 3, and the largest migration in it: about 71,000 lines of package code that draw views (the views page counts them).
-- Nothing published depends on any of this.
+- `foldkit-surface`'s function-shaped `Projection` and `ModelRef` become an expression and an installation, in stage 3.
+- `packages/mixins`'s capability tokens gain properties, events and laws and lose the global registry and the raw string; every Behavior stops returning HTML attributes. Stage 3, and the largest migration in it: about 71,000 lines of package code that draw views (the views page counts them).
+- Nothing published depends on any of this. Total built-code churn in `packages/metakit` for row 163 is roughly 1,800–2,100 lines including updated tests.
 
 **It rests on, unbuilt:** change plans and kept collections (the speed claim); the emitted program (the size claim and the claim about Solid); the reachable set and the slice (resume); every view constructor (the claim that views infer with no annotation).
 
@@ -884,12 +1003,12 @@ Each **gate** is a numbered verification check that proves a part of the design 
 | G12 times, G13 small page, G14 replay, G15 costs, G19 the public benchmark, G27 nothing copied | Wall-clock time and memory against Solid, Effect UI at `9a74c82`, a hand-written update, Marko 6 | Recorded; gate the words "faster than" |
 | G28 small by a function | Brotli bytes of the counter and cart three ways, against Solid and Marko 6 | Agreement blocks; size recorded, and gates the word "minuscule" |
 | **G29 the tools need no code** (new) | On the cart, each row of section 10's table that is marked for the slice is answered from the plan and the journal alone: why `Add` is disabled on row `b` names the conjunct and the two values | Block |
-| **G30 no Effect on the page** (new) | The modules of the emitted cart's path to its first press name no module of `effect`; the Effect runner and the direct runner produce the same journal on generated schedules under a virtual clock | Agreement blocks; the module list is recorded |
+| **G30 no Effect on the page** (new; row 158) | The modules of the emitted cart's path to its first press name no module of `effect`; the Effect runner and the plain micro-runners (requests, timers, framework reads/intents) produce the same journal on generated schedules under a virtual clock | Agreement blocks; the module list is recorded |
 | **G31 a view-local root** (new) | A menu's machine placed by a view has named states, appears in the tools, adds no field to the application's Schema and no entry to its journal, and is gone when unmounted | Block |
-| **G32 types stay flat** (new, second pass) | On fixtures of 50 to 400 placed machines, one module each: type instantiations and check time per added machine stay constant, and a completion at the deepest view answers in under 200 ms | Block, before cut B's views |
-| **G33 a form is its intent** (new, second pass) | On the cart's `AddLine`: an input the Schema refuses and one the guard refuses each show an error beside the right field, with script and without, from one view; a required field with no control is refused where the view is built | Block |
-| **G34 a streamed server render** (new, streams page) | The cart's suggestions streamed as 1,000 rows in about 20 chunks: the shell is sent before the first row is read; each chunk carries only the regions its entry wrote; the final DOM and carried state equal an unstreamed render of the final model; nothing but the listener and the swapper loads before the first press | Block, in cut C |
-| **G35 resume mid-stream** (new, streams page) | A stream of 1,000 elements handed off after 400, and generated reloads and drops: the browser resumes from the cursor in the state, every element is admitted exactly once, and the final writes equal an uninterrupted run's, on both runners | Block, in W7 step 6 |
+| **G32 types stay flat** (new, second pass) | On fixtures of 50 to 400 placed machines, one module each, against the real 20-capability `Ui`, `h`, and nested `Machine.states`: type instantiations and check time per added machine stay constant, and a completion at the deepest view answers in under 200 ms | Block, before cut B's views |
+| **G33 a form is its intent** (new, second pass) | On the cart's `AddLine`: an input the Schema refuses and one the guard refuses each show an error beside the right field (via wire-safe `Transition.refusal`), with script and without, from one view; a required field with no control or `form.fill` is refused where the view is built | Block |
+| **G34 a streamed server render** (new, streams page; row 160) | The cart's suggestions streamed as 1,000 rows in about 20 chunks: the shell is sent before the first row is read; each chunk carries only the regions its entry wrote; the final DOM and carried state equal an unstreamed render of the final model; nothing but the listener and the swapper loads before the first press; with script disabled, regions stream in document order in light DOM (out-of-order regions buffered; no shadow DOM) and produce the identical DOM tree | Block, in cut C |
+| **G35 resume mid-stream** (new, streams page; rows 158, 165) | A stream of 1,000 elements handed off after 400, and generated reloads, drops, and mid-stream session revocations: the browser resumes on the Effect runner from the cursor in the state, every element is admitted exactly once, final writes equal an uninterrupted run's, and a revoked session receives zero elements after revocation | Block, in W7 step 6 |
 
 The second pass sharpened five of the gates above without renumbering them. **G1** gains a clause: a press of `Add` with the row count shown evaluates the count zero times. **G6 and G7** have a method: Brotli of every script inlined or fetched until the first press has painted, from the build and again from the browser; and total blocking time at a fourfold CPU slowdown, the median of ten runs, on the 1,000-row cart. **G28** has a budget per application: the bytes left for the view after the measured step. **G29** names its three tools. **G30** holds the runners to seven laws, not five. Each is stated in full on its detail page.
 
@@ -897,7 +1016,7 @@ The second pass sharpened five of the gates above without renumbering them. **G1
 
 **Proven by code in the repository:** a transition and an expression as data, read by an evaluator, SQL and a prover; a step that reports what it wrote; a keyed write that reads one row, flat to 100,000 rows; a machine placed under a field and over a keyed list; named states with fields for one machine, with a diagram; footprints; the lookup from a write to its readers; sums and counts by delta; a definition loaded by hash with no Schema at 33 kB; journals with replay; a form posted to the same `update` on Foldkit; capability tokens checked when a behavior attaches.
 
-**Built since this page was first written, on the same day:** a step lowered to plain code with no Effect, at 1 to 4 kB of Brotli and 2 to 5 µs on 100,000 keyed rows; a row machine placed with no opaque node; a machine's Messages as one Schema; a verdict that uses the state alone.
+**Built since this page was first written (2026-12-05 and 2026-12-06):** a step lowered to plain code with no Effect, at 1 to 4 kB of Brotli and 2 to 5 µs on 100,000 keyed rows; `Schema.Option` lowering in `Compile` (row 157); zero-Effect `@doeixd/metakit/loadables` hash index (including compiled steps) and zero-Effect `@doeixd/metakit/lowered/observed`; a row machine placed with no opaque node; client-only `Machine.messages` (excluding `.answers(...)` and forbidding `supplied`), runner-only `Machine.answers`, and wire-safe `Transition.refusal` (row 164); `Machine.diagram`/`reachability`/`phaseTable` through placements; a verdict that uses the state alone.
 
 **Proven for this page by running it:** the cart with a checkout whose state holds the request, with no cast; a late answer refused by the guard; the checkout's diagram; what can be sent from each state. **By the second pass:** a view over a placement, with a form, a list, a match and a view-local root, infers with no annotation in reduced types over the real machine constructors, and each of nine mistakes is an error on its own line; that view layer costs a constant number of type instantiations per placed machine from 50 to 400; members of one record cannot read each other and members in stages can; MetaKit's footprints answer *unaffected* for 10 of the cart's 18 pairs of a transition and a derived value; the proposed shapes of a change plan, a journal entry, an envelope and an inspection event compile as Effect Schemas.
 
@@ -927,7 +1046,9 @@ The maintainer asked, after adopting the design, for everything still open or un
 
 **Found and not resolved**, each listed under "What is not known" on its detail page: whether check time stays linear with machines in separate modules; whether the prover decides *preserved* often enough to matter; the size of the plain runner and of a lowered view; the size of an **envelope** (the serialized state payload a server sends in HTML for the browser to resume from) for a page of many rows; and that a keyed cart's step alone is larger than Marko 6's whole cart, which the proposed array form for a small bounded list answers only if it is built and measured.
 
-**Not addressed by this pass, and still open:** routing beyond "the URL is a root"; internationalisation beyond formatting operations; what a host does when an opaque region throws; a testing API over the headless host. None blocks the slice's cut A. Streaming a server render, open here when this pass was written, is specified on [the streams page](./metakit-ui-streams-DESIGN.md).
+**Resolved by the 2026-12-06 design revision pass** ([`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md), rows 157 to 173): all eleven Highs, six Mediums, and three Lows of the independent design review — including routing (`Route.tree`, `Root.url`), multi-root composition (`App.make`), the parent–child protocol (`needs`, `onEmit`, `runChild`), optimistic demand purity, hierarchical transition addressing, per-state derivations and `enter`/`stay`/`cases`/`choose`, wire/refusal/stream/cache/hidden-field/bridge security, persistent O(log n) kept indexes, canonical view signatures (`View<Roots, R>`, `on(Capability.events.x, ...)`, `Ui.each`, `Ui.form`, `Refine`), `Journal.replay` vs `Journal.verify`, Schema-valid redaction, `Live.make`, `Root.storage`, and binding refusal boundaries (`Ui.boundary`).
+
+**Still open after the revision (none blocks Cut A):** internationalisation beyond formatting operations; a testing API over the headless host; a second design review on the revised pages before W7 step 2 writes view code.
 
 ## What was read, run and not
 
