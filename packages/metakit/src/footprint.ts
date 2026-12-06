@@ -3,6 +3,7 @@ import { Data, Option } from 'effect'
 import {
   changesKey,
   collector,
+  declaredKeyOfList,
   keyOf,
   readsOf,
   walk,
@@ -11,7 +12,6 @@ import {
   type Reads,
 } from './footprintWalk.js'
 import * as Node from './node.js'
-import { keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { isOp } from './ops/eq.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, type Place, type Segment } from './place.js'
@@ -50,7 +50,7 @@ type AnyTransition = Pick<
 >
 
 const rowFound = (node: Node.Rows): Segment =>
-  Option.getOrElse(keyOf(node, keyDeclarationOfNode(Node.rowsSource(node.over))), () => EVERY)
+  Option.getOrElse(keyOf(node, declaredKeyOfList(Node.rowsSource(node.over))), () => EVERY)
 
 const everyRow = (): Segment => EVERY
 
@@ -69,7 +69,7 @@ const written = (
     Node.RowsOver.$is('List')(node.over) &&
     readsTarget(node.over.list)
   ) {
-    if (changesKey(node, keyDeclarationOfNode(node.over.list))) {
+    if (changesKey(node, declaredKeyOfList(node.over.list))) {
       return { must: [target], may: [] }
     }
     const element = rowOf(node)
@@ -81,7 +81,7 @@ const written = (
     node.args.length === 3 &&
     readsTarget(node.args[0]!)
   )
-    return keyDeclarationOfNode(node.args[0]!)?.structured !== undefined
+    return declaredKeyOfList(node.args[0]!)?.structured !== undefined
       ? { must: [target], may: [] }
       : { must: [[...target, Dynamic.At({ index: node.args[1]! })]], may: [] }
   return { must: [target], may: [] }

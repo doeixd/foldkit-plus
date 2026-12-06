@@ -32,6 +32,46 @@ const scansEvery = new Set<Node.RowsFold>(['count', 'sum', 'min', 'max', 'reduce
 const isLit = (node: Node.Node, value: unknown): boolean =>
   Node.$is('Lit')(node) && node.value === value
 
+const isNullLit = (node: Node.Node): boolean =>
+  Node.$is('Lit')(node) && (node.value === null || node.value === undefined)
+
+/**
+ * The key declaration carried by a list expression for footprint soundness.
+ * `If` only inherits one arm's declaration when the opposite arm is a null
+ * literal; mixing a keyed list with an unkeyed list yields `undefined`.
+ */
+export const declaredKeyOfList = (node: Node.Node): ReturnType<typeof keyDeclarationOfNode> => {
+  if (Node.$is('Rows')(node)) {
+    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
+      Node.RowsOver.$is('List')(node.over)
+      ? declaredKeyOfList(node.over.list)
+      : undefined
+  }
+  if (
+    Node.$is('Call')(node) &&
+    !Node.isForeign(node.op) &&
+    (node.op.id === 'arr.append' || node.op.id === 'arr.move' || node.op.id === 'arr.with') &&
+    node.args.length > 0
+  ) {
+    return declaredKeyOfList(node.args[0]!)
+  }
+  if (Node.$is('If')(node)) {
+    if (isLit(node.cond, true)) return declaredKeyOfList(node.then)
+    if (isLit(node.cond, false)) return declaredKeyOfList(node.otherwise)
+    if (isNullLit(node.then)) return declaredKeyOfList(node.otherwise)
+    if (isNullLit(node.otherwise)) return declaredKeyOfList(node.then)
+    const left = declaredKeyOfList(node.then)
+    const right = declaredKeyOfList(node.otherwise)
+    return left !== undefined &&
+      right !== undefined &&
+      left.field === right.field &&
+      left.structured === right.structured
+      ? left
+      : undefined
+  }
+  return Node.$is('Path')(node) ? keyDeclarationOfNode(node) : undefined
+}
+
 type KeyPlace = Extract<Dynamic, { readonly _tag: 'Key' }>
 
 /** A negated pin can select a single row to exclude only for `keep`. */
@@ -62,8 +102,13 @@ export const changesKey = (
   rows: Node.Rows,
   declared: ReturnType<typeof keyDeclarationOfNode>,
 ): boolean => {
-  if (declared === undefined) return false
-  const fields = declared.structured?.fields ?? [declared.field]
+  const fields =
+    declared !== undefined
+      ? (declared.structured?.fields ?? [declared.field])
+      : Option.match(pinOf(rows), {
+          onNone: () => [],
+          onSome: found => [found.field],
+        })
   return rows.set.some(([field]) => fields.includes(field))
 }
 
@@ -155,7 +200,7 @@ export const walkRows = (
     must: held,
   }))
   const declared = Node.RowsOver.$is('List')(rows.over)
-    ? keyDeclarationOfNode(rows.over.list)
+    ? declaredKeyOfList(rows.over.list)
     : undefined
   const key = declared === undefined ? Option.none<KeyPlace>() : keyOf(rows, declared)
   const scans = Option.isNone(key) && scansEvery.has(rows.fold.id)
