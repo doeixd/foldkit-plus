@@ -5,23 +5,34 @@
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { isHeldList, readable } from '../pathStore.js'
+import { isPlainObject } from '../plain.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
 import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
 
 /** A value of `ast` is neither text holding a NUL character nor NaN. */
-const holdsNoNulText = (ast: SchemaAST.AST): boolean =>
-  present(ast).every(
-    member =>
-      isFiniteNumber(member) ||
-      SchemaAST.isBoolean(member) ||
-      SchemaAST.isObjects(member) ||
-      (SchemaAST.isArrays(member) &&
-        member.elements.every(holdsNoNulText) &&
-        member.rest.every(holdsNoNulText)) ||
-      isText(member) ||
-      (SchemaAST.isLiteral(member) &&
-        Node.refusedForEquality('eq.is', member.literal) === undefined),
-  )
+const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  try {
+    return present(ast).every(
+      member =>
+        isFiniteNumber(member) ||
+        SchemaAST.isBoolean(member) ||
+        (SchemaAST.isObjects(member) &&
+          member.indexSignatures.every(sig => holdsNoNulText(sig.type, seen)) &&
+          member.propertySignatures.every(prop => holdsNoNulText(prop.type, seen))) ||
+        (SchemaAST.isArrays(member) &&
+          member.elements.every(element => holdsNoNulText(element, seen)) &&
+          member.rest.every(element => holdsNoNulText(element, seen))) ||
+        isText(member) ||
+        (SchemaAST.isLiteral(member) &&
+          Node.refusedForEquality('eq.is', member.literal) === undefined),
+    )
+  } finally {
+    seen.delete(ast)
+  }
+}
 
 /**
  * A literal or a path that holds neither text with a NUL character nor NaN:
@@ -50,11 +61,43 @@ export const isSafeRead = (node: Node.Node): boolean =>
 export const isPortableValue = (value: unknown): boolean =>
   !Node.isRefusal(value) && Node.refusedForEquality('eq.is', value) === undefined
 
+const admittedInner = (value: unknown, seen: Set<object>): boolean => {
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'string') return !value.includes('\u0000')
+  if (value === null || value === undefined || typeof value !== 'object') return true
+  if (Node.isRefusal(value)) return false
+  if (seen.has(value)) return true
+  seen.add(value)
+  const unwrapped = readable(value)
+  if (unwrapped !== value) return admittedInner(unwrapped, seen)
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (!admittedInner(value[i], seen)) return false
+    }
+    return true
+  }
+  if (isHeldList(value)) return value.toArray().every(item => admittedInner(item, seen))
+  if (value instanceof Set) {
+    for (const item of value) {
+      if (!admittedInner(item, seen)) return false
+    }
+    return true
+  }
+  if (isPlainObject(value)) {
+    for (const key of Object.keys(value)) {
+      if (!admittedInner(value[key], seen)) return false
+    }
+    return true
+  }
+  return !Node.holdsNul([value])
+}
+
 /** A value no operation refuses for itself: not a refusal, no text holding a NUL, no NaN or infinity. */
 export const admitted = (value: unknown): boolean => {
-  if (Array.isArray(value)) return value.every(admitted)
   if (typeof value === 'number') return Number.isFinite(value)
-  return !Node.isRefusal(value) && !Node.holdsNul([value])
+  if (typeof value === 'string') return !value.includes('\u0000')
+  if (value === null || value === undefined || typeof value !== 'object') return true
+  return admittedInner(value, new Set())
 }
 
 /** Every value of `ast`, null aside, is one `admitted` takes. */
@@ -224,24 +267,43 @@ export const foldCannotRefuse = (
 ): boolean =>
   (rows.fold.id === 'any' || rows.fold.id === 'every') && sourceHolds && testCannotRefuse
 
-/** Whether a known source is what `over` folds, or null: a list of values `admitted` takes, or a row. */
+const isRecordObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Whether a known source is what `over` folds, or null: a list of values `admitted` takes, or a row with a complete admitted related slot. */
 export const holdsValue = (over: Node.RowsOver, value: unknown): boolean =>
   value === null ||
   value === undefined ||
   Node.RowsOver.$match(over, {
-    List: () => Array.isArray(value) && admitted(value),
-    Related: () => typeof value === 'object' && !Array.isArray(value) && !Node.isRefusal(value),
+    List: () => (Array.isArray(value) || isHeldList(value)) && admitted(value),
+    Related: ({ relation }) => {
+      if (!isRecordObject(value) || Node.isRefusal(value)) return false
+      const row = readable(value)
+      if (row === null || row === undefined) return true
+      if (!isRecordObject(row)) return false
+      const segment = Node.relatedSegment(relation)
+      if (!Object.hasOwn(row, segment)) return true
+      const slot = row[segment]
+      if (slot === undefined) return true
+      return (
+        isRecordObject(slot) &&
+        Array.isArray(slot['rows']) &&
+        slot['whole'] === true &&
+        admitted(slot['rows'])
+      )
+    },
   })
 
 /**
  * Whether a read is what `over` folds, or null, wherever it is read: a path
- * whose Schema admits only lists; over related rows any read, which is a row
- * or null, the rows pointing at it held as `{ rows, whole }` or not at all.
+ * whose Schema admits only lists. Related rows carry no Schema guarantee that
+ * their `<relation>` slot is well-formed and complete (`whole: true`), so
+ * `Related` stays false.
  */
 export const holdsRead = (over: Node.RowsOver, path: Node.PathNode): boolean =>
   Node.RowsOver.$match(over, {
     List: () => Option.exists(path.ast, ast => present(ast).every(SchemaAST.isArrays)),
-    Related: () => true,
+    Related: () => false,
   })
 
 /** Max absolute value of a bounded numeric Schema AST, if both sides are finite. */

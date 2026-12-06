@@ -66,9 +66,8 @@ export default [
     edits: [
       {
         file: '../src/ops/kind.ts',
-        find: '      isFiniteNumber(member) ||\n      SchemaAST.isBoolean(member) ||\n      SchemaAST.isObjects(member) ||',
-        replace:
-          '      SchemaAST.isNumber(member) ||\n      SchemaAST.isBoolean(member) ||\n      SchemaAST.isObjects(member) ||',
+        find: '        isFiniteNumber(member) ||\n        SchemaAST.isBoolean(member) ||',
+        replace: '        SchemaAST.isNumber(member) ||\n        SchemaAST.isBoolean(member) ||',
       },
     ],
     tests,
