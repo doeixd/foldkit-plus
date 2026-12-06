@@ -73,15 +73,8 @@ const machineProto = /*#__PURE__*/ (() => ({
 }))()
 
 /**
- * A machine that declares its states: `states` (`Machine.states({ … })`)
- * names each with the members it holds (a field's Schema, a child machine,
- * or `Machine.each(list, child)`), and the state Schema is their tagged
- * union. `transitions` and
- * `start` are handed `state`, one reference per state, and `on` and `from`,
- * which build the transitions between them. A child exists only while the
- * machine is in its state; its transitions are the machine's, lifted to it,
- * and refused while the machine is in another state. Two transitions that
- * share a tag throw.
+ * Build a machine from named states (`Machine.states({ … })`); children live
+ * only while the machine is in their state.
  */
 export function make<
   Shape extends StateShape,
@@ -165,18 +158,34 @@ const containsOpaque = (node: Node.Node): boolean =>
   })
 
 /**
- * One writer per part of the model: a write inside a placed child's part is
- * refused unless the arm is that child's own, lifted, or runs only in a
- * disjoint state. Inside means below the place, an opaque write to an
- * enclosing ancestor, or, for a child over each row of a list, a patch,
- * indexed replacement (`setAt`), or opaque write of the rows at the place;
- * replacing a child whole, and adding or removing rows, is the parent's, as
- * entering a state that holds a child starts it.
+ * One writer per part: refuse overlapping child placements and any write
+ * inside a placed child's part (below its path, opaque ancestor write, or
+ * row-mutating write on `Machine.each`), unless by that child or in a disjoint state.
  */
 const oneWriter = (arms: Readonly<Record<string, object>>): void => {
   const places = Object.values(arms).flatMap(arm => Option.toArray(placementOf(arm)))
   for (const [tag, arm] of Object.entries(arms)) {
     const own = placementOf(arm)
+    if (Option.isSome(own)) {
+      const mine = own.value
+      const conflict = places.find(
+        place =>
+          (place.machine !== mine.machine || !sameAt(place.at, mine.at)) &&
+          (isPrefix(place.at, mine.at) || isPrefix(mine.at, place.at)) &&
+          (Option.isNone(mine.state) ||
+            Option.isNone(place.state) ||
+            mine.state.value === place.state.value),
+      )
+      if (conflict !== undefined) {
+        const where = Option.match(conflict.state, {
+          onNone: () => '',
+          onSome: state => ` of state ${state}`,
+        })
+        throw new Error(
+          `[metakit] Machine.make: transition "${tag}" places a second child at "${Path.format(mine.at)}", overlapping the child "${Path.format(conflict.at)}"${where}; one part has one writer`,
+        )
+      }
+    }
     const shape = arm as ArmShape
     const writes = shape.writes ?? []
     for (const write of writes) {
