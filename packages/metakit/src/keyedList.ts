@@ -15,7 +15,9 @@
  */
 import { Equal, Hash, Inspectable, Option, Pipeable, Predicate } from 'effect'
 import type { Schema } from 'effect'
+import type { SelectedKey, StructuredKey } from './keySelection.js'
 import {
+  appended,
   entryAt,
   insertedAt,
   KeyedTable,
@@ -45,8 +47,8 @@ export declare const KeyedBy: unique symbol
  * The brand property is optional so a plain array remains assignable where an
  * expression of the list is expected.
  */
-export type KeyedArray<E, K extends string = string> = ReadonlyArray<E> & {
-  readonly [KeyedBy]?: K
+export type KeyedArray<E, K extends string = string, Q = unknown> = ReadonlyArray<E> & {
+  readonly [KeyedBy]?: unknown extends Q ? K : Q
 }
 
 /**
@@ -54,7 +56,8 @@ export type KeyedArray<E, K extends string = string> = ReadonlyArray<E> & {
  * well-formed, -0 as 0, an `Option` as its value or null. Refused where
  * `eq.is` refuses (NaN, text holding a NUL) and for a value that is no scalar.
  */
-const keyFrom = (raw: unknown): unknown => {
+const keyFrom = (raw: unknown, structured?: StructuredKey): unknown => {
+  if (structured !== undefined) return structured.encode(raw)
   const value = readable(raw)
   if (value === undefined || value === null) return null
   const refused = refusedForEquality('keyed', value)
@@ -65,12 +68,14 @@ const keyFrom = (raw: unknown): unknown => {
   return illTyped('keyed', 'a scalar key', value)
 }
 
-const rowKey = (row: unknown, field: string): unknown =>
-  keyFrom(
-    typeof row === 'object' && row !== null && Object.hasOwn(row, field)
-      ? (row as Readonly<Record<string, unknown>>)[field]
-      : undefined,
-  )
+export const rowKey = (row: unknown, field: string, structured?: StructuredKey): unknown =>
+  structured !== undefined
+    ? structured.rowKey(row)
+    : keyFrom(
+        typeof row === 'object' && row !== null && Object.hasOwn(row, field)
+          ? (row as Readonly<Record<string, unknown>>)[field]
+          : undefined,
+      )
 
 const duplicate = (field: string, key: unknown): Refusal =>
   new Refusal({
@@ -82,14 +87,15 @@ const duplicate = (field: string, key: unknown): Refusal =>
 const notARow = (row: unknown): Refusal => illTyped('keyed', 'a record', row)
 
 /** A list whose rows are found by the field `K`: see the module's documentation. */
-export class Keyed<out Row, out K extends string = string>
+export class Keyed<out Row, out K extends string = string, out Q = unknown>
   extends KeyedTable<Row, K>
   implements HeldList, Equal.Equal, Pipeable.Pipeable, Inspectable.Inspectable
 {
   readonly [HeldListId] = true as const
+  declare readonly [KeyedBy]?: Q
 
-  #with(parts: Parts): Keyed<Row, K> {
-    return new Keyed(this.keyField, parts[0], parts[1])
+  #with(parts: Parts): Keyed<Row, K, Q> {
+    return new Keyed(this.keyField, parts[0], parts[1], this.structured)
   }
 
   at(index: number): Option.Option<Row> {
@@ -100,8 +106,8 @@ export class Keyed<out Row, out K extends string = string>
   }
 
   keyOf(value: unknown): Option.Option<unknown> {
-    const key = keyFrom(value)
-    return key === null || key instanceof Refusal ? Option.none() : Option.some(key)
+    const key = keyFrom(value, this.structured)
+    return key == null || key instanceof Refusal ? Option.none() : Option.some(key)
   }
 
   get(key: unknown): Option.Option<Row> {
@@ -114,26 +120,30 @@ export class Keyed<out Row, out K extends string = string>
     return Option.map(Option.fromUndefinedOr(ordOf(this, key)), ord => rankOf(this, ord))
   }
 
-  replace(key: unknown, row: unknown): Keyed<Row, K> | Refusal {
+  replace(key: unknown, row: unknown): Keyed<Row, K, Q> | Refusal {
     const ord = ordOf(this, key)
     return ord === undefined ? this : this.#rewrite(ord, key, row)
   }
 
-  remove(key: unknown): Keyed<Row, K> {
+  remove(key: unknown): Keyed<Row, K, Q> {
     const ord = ordOf(this, key)
     return ord === undefined ? this : this.#with(removedAt(this, ord, key))
   }
 
-  append(row: unknown): Keyed<Row, K> | Refusal {
-    return this.#insertAt(this.size, row)
+  append(row: unknown): Keyed<Row, K, Q> | Refusal {
+    if (typeof row !== 'object' || row === null) return notARow(row)
+    const key = rowKey(row, this.keyField, this.structured)
+    if (key instanceof Refusal) return key
+    if (ordOf(this, key) !== undefined) return duplicate(this.keyField, key)
+    return this.#with(appended(this, key, row))
   }
 
-  setAt(index: number, row: unknown): Keyed<Row, K> | Refusal {
+  setAt(index: number, row: unknown): Keyed<Row, K, Q> | Refusal {
     const [ord, key] = entryAt(this, index)
     return this.#rewrite(ord, key, row)
   }
 
-  move(key: unknown, index: number): Keyed<Row, K> {
+  move(key: unknown, index: number): Keyed<Row, K, Q> {
     const ord = ordOf(this, key)
     if (ord === undefined) return this
     const to = Math.max(0, Math.min(this.size - 1, index))
@@ -143,40 +153,34 @@ export class Keyed<out Row, out K extends string = string>
   }
 
   pinOf(rows: Rows): Option.Option<Pin> {
-    return pinOf(rows)
+    return pinOf(rows, this.structured)
   }
 
-  rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K> | Refusal {
+  rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K, Q> | Refusal {
     // cast: a fold over this list's rows gives rows of its type
-    return keyedFromRows(this.keyField, rows as ReadonlyArray<Row>)
+    return keyedFromRows(this.keyField, rows as ReadonlyArray<Row>, this.structured)
   }
 
   /** The row at `ord`, whose key is `key`, replaced by `row`. */
-  #rewrite(ord: number, key: unknown, row: unknown): Keyed<Row, K> | Refusal {
-    if (Object.is(rowAt(this, ord), row)) return this
+  #rewrite(ord: number, key: unknown, row: unknown): Keyed<Row, K, Q> | Refusal {
+    const before = rowAt(this, ord)
+    if (Object.is(before, row)) return this
     if (typeof row !== 'object' || row === null) return notARow(row)
-    const next = rowKey(row, this.keyField)
+    const next = this.structured?.unchanged(before, row)
+      ? key
+      : rowKey(row, this.keyField, this.structured)
     if (next instanceof Refusal) return next
     if (next !== key && ordOf(this, next) !== undefined) return duplicate(this.keyField, next)
     return this.#with(replacedAt(this, ord, key, next, row))
   }
 
-  /** The list with `row` at `index` (0 to its size), refused where a row holds its key. */
-  #insertAt(index: number, row: unknown): Keyed<Row, K> | Refusal {
-    if (typeof row !== 'object' || row === null) return notARow(row)
-    const key = rowKey(row, this.keyField)
-    if (key instanceof Refusal) return key
-    if (ordOf(this, key) !== undefined) return duplicate(this.keyField, key)
-    return this.#with(insertedAt(this, index, key, row))
-  }
-
   [Equal.symbol](that: unknown): boolean {
-    if (!(that instanceof Keyed) || that.size !== this.size || that.keyField !== this.keyField)
-      return false
-    const mine = this.toArray()
-    const theirs = that.toArray()
-    for (let i = 0; i < mine.length; i++) if (!Equal.equals(mine[i], theirs[i])) return false
-    return true
+    return (
+      that instanceof Keyed &&
+      that.keyField === this.keyField &&
+      !that.structured === !this.structured &&
+      Equal.equals(this.toArray(), that.toArray())
+    )
   }
 
   [Hash.symbol](): number {
@@ -196,25 +200,23 @@ export class Keyed<out Row, out K extends string = string>
   }
 }
 
-/** A list of no rows found by `keyField`. */
-export const keyedEmpty = <Row, K extends string>(keyField: K): Keyed<Row, K> =>
-  new Keyed(keyField, ...partsOf([], []))
-
 /** The list of `rows` in order found by `keyField`, or the refusal of a key two rows hold or one no row may hold. */
-export const keyedFromRows = <Row, K extends string>(
+export const keyedFromRows = <Row, K extends string, Q = unknown>(
   keyField: K,
   rows: ReadonlyArray<Row>,
-): Keyed<Row, K> | Refusal => {
+  structured?: StructuredKey,
+): Keyed<Row, K, Q> | Refusal => {
   const keys: Array<unknown> = []
   const seen = new Set<unknown>()
   for (const row of rows) {
-    const key = typeof row !== 'object' || row === null ? notARow(row) : rowKey(row, keyField)
+    const key =
+      typeof row !== 'object' || row === null ? notARow(row) : rowKey(row, keyField, structured)
     if (key instanceof Refusal) return key
     if (seen.has(key)) return duplicate(keyField, key)
     seen.add(key)
     keys.push(key)
   }
-  return new Keyed(keyField, ...partsOf(keys, rows))
+  return new Keyed(keyField, ...partsOf(keys, rows), structured)
 }
 
 /**
@@ -222,32 +224,44 @@ export const keyedFromRows = <Row, K extends string>(
  * its index and rows: O(1), and the table itself where it is one already.
  */
 export const fromTable = <Row, K extends string>(table: KeyedTable<Row, K>): Keyed<Row, K> =>
-  table instanceof Keyed ? table : new Keyed(table.keyField, table.index, table.tree)
+  table instanceof Keyed
+    ? table
+    : new Keyed(table.keyField, table.index, table.tree, table.structured)
 
 /** The key field the Schema `Arr.keyed` declared names. */
-const keyFieldOf = <K extends string>(schema: Schema.Schema<Keyed<unknown, K>>): K => {
+const keyOfSchema = <K extends string>(
+  schema: Schema.Schema<Keyed<unknown, K>>,
+): {
+  readonly field: K
+  readonly structured?: StructuredKey
+} => {
   const meta: unknown = schema.ast.annotations?.[KEYED_ANNOTATION_KEY]
   if (!Predicate.isObject(meta) || typeof meta['field'] !== 'string') {
     throw new Error('[metakit] Keyed: the Schema is not one Arr.keyed declared')
   }
   // cast: `Arr.keyed` records the key its type names
-  return meta['field'] as K
+  return meta as { readonly field: K; readonly structured?: StructuredKey }
 }
 
 /** A keyed list of no rows, of the Schema `Arr.keyed` declared: `Keyed.empty(Lines)`. */
-export const empty = <Row, K extends string>(schema: Schema.Schema<Keyed<Row, K>>): Keyed<Row, K> =>
-  keyedEmpty(keyFieldOf(schema))
+export const empty = <Row, K extends string, Q>(
+  schema: Schema.Schema<Keyed<Row, K, Q>>,
+): Keyed<Row, K, Q> => {
+  const { field, structured } = keyOfSchema(schema)
+  return new Keyed(field, ...partsOf([], []), structured)
+}
 
 /**
  * The keyed list of `rows` in order, of the Schema `Arr.keyed` declared:
  * `Keyed.make(Lines, rows)`. Throws the `Refusal` of a key two rows hold, or
  * of one no row may hold (NaN, text holding a NUL).
  */
-export const make = <Row, K extends string>(
-  schema: Schema.Schema<Keyed<Row, K>>,
+export const make = <Row, K extends string, Q>(
+  schema: Schema.Schema<Keyed<Row, K, Q>>,
   rows: ReadonlyArray<NoInfer<Row>>,
-): Keyed<Row, K> => {
-  const made = keyedFromRows<Row, K>(keyFieldOf(schema), rows)
+): Keyed<Row, K, Q> => {
+  const { field, structured } = keyOfSchema(schema)
+  const made = keyedFromRows<Row, K, Q>(field, rows, structured)
   if (made instanceof Refusal) throw made
   return made
 }
@@ -256,14 +270,16 @@ export const make = <Row, K extends string>(
 export const isKeyed = (value: unknown): value is Keyed<unknown> => value instanceof Keyed
 
 const lookupOrd = (list: KeyedTable, key: unknown): number | undefined => {
-  const held = keyFrom(key)
-  return held instanceof Refusal ? undefined : ordOf(list, held)
+  const held = keyFrom(key, list.structured)
+  return held === undefined || held instanceof Refusal ? undefined : ordOf(list, held)
 }
 
+type KeyOf<Row, K, Q> = unknown extends Q ? Row[K & keyof Row] : SelectedKey<Q>
+
 /** The row of `list` whose key is `key`, or `Option.none()` where no row holds it. */
-export const get = <Row, K extends keyof Row & string>(
-  list: Keyed<Row, K>,
-  key: NoInfer<Row[K]>,
+export const get = <Row, K extends string, Q>(
+  list: Keyed<Row, K, Q>,
+  key: NoInfer<KeyOf<Row, K, Q>>,
 ): Option.Option<Row> => {
   const ord = lookupOrd(list, key)
   // cast: the tree holds this list's rows, which are `Row`s
@@ -271,24 +287,32 @@ export const get = <Row, K extends keyof Row & string>(
 }
 
 /** Whether a row of `list` holds `key`. */
-export const has = <Row, K extends keyof Row & string>(
-  list: Keyed<Row, K>,
-  key: NoInfer<Row[K]>,
+export const has = <Row, K extends string, Q>(
+  list: Keyed<Row, K, Q>,
+  key: NoInfer<KeyOf<Row, K, Q>>,
 ): boolean => lookupOrd(list, key) !== undefined
 
 /** The index of the row of `list` whose key is `key`, or `Option.none()` where no row holds it. */
-export const indexOf = <Row, K extends keyof Row & string>(
-  list: Keyed<Row, K>,
-  key: NoInfer<Row[K]>,
+export const indexOf = <Row, K extends string, Q>(
+  list: Keyed<Row, K, Q>,
+  key: NoInfer<KeyOf<Row, K, Q>>,
 ): Option.Option<number> => {
   const ord = lookupOrd(list, key)
   return ord === undefined ? Option.none() : Option.some(rankOf(list, ord))
 }
 
 /** The keys of `list` in row order. */
-export const keys = <Row, K extends keyof Row & string>(
-  list: Keyed<Row, K>,
-): ReadonlyArray<Row[K]> => list.toArray().map(row => row[list.keyField])
+export const keys = <Row, K extends string, Q>(
+  list: Keyed<Row, K, Q> & (unknown extends Q ? (K extends keyof Row ? unknown : never) : unknown),
+): ReadonlyArray<KeyOf<Row, K, Q>> => {
+  const { structured } = list
+  // cast: the declaration reads the key type it carries, or the declared scalar field.
+  return list
+    .toArray()
+    .map(row =>
+      structured === undefined ? row[list.keyField as K & keyof Row] : structured.read(row),
+    ) as ReadonlyArray<KeyOf<Row, K, Q>>
+}
 
 /** The rows of `list` in order. */
 export const toArray = <Row>(list: Keyed<Row>): ReadonlyArray<Row> => list.toArray()

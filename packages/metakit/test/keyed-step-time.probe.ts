@@ -1,8 +1,10 @@
 // What `keyed-step-time.test.ts` bundles and runs with `node`: the median time of
-// one `Transition.step` of each of the cart's keyed writes at 1,000 and 100,000
+// one `Transition.step` of the cart and inventory writes at 1,000 and 100,000
 // rows, in microseconds, as JSON on stdout. Not a test file itself.
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { Arr, Bool, Eq, Num, Ord, Transition } from '../src/index.js'
+import { Id } from '../src/domain.js'
+import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
 
 const Line = Schema.Struct({
@@ -15,6 +17,28 @@ const Line = Schema.Struct({
 const Lines = Arr.keyed(Line, each => each.id)
 const State = Schema.Struct({ total: Schema.Int, lines: Lines })
 const ById = Schema.Struct({ id: Schema.String })
+const TenantId = Id.make('Tenant')
+const WarehouseId = Id.make('Warehouse')
+const Stock = Schema.Struct({
+  tenant: TenantId,
+  warehouse: WarehouseId,
+  product: Schema.Int,
+  qty: Schema.Int,
+})
+const Inventory = Arr.keyed(
+  Stock,
+  Key.by(each => [each.tenant, each.warehouse, each.product]),
+)
+const SetStockQty = Transition.make({
+  state: Schema.Struct({ inventory: Inventory }),
+  input: Schema.Struct({
+    key: Schema.Tuple([TenantId, WarehouseId, Schema.Int]),
+    qty: Schema.Int,
+  }),
+  apply: ({ state, input }) => [
+    Transition.patch(state.inventory, input.key, () => ({ qty: input.qty })),
+  ],
+})
 
 const transitions = {
   SetQty: Transition.make({
@@ -82,10 +106,37 @@ for (const n of [1_000, 100_000]) {
     ),
   }
   const mid = `id${n >> 1}`
+  const tenant = Id.value(TenantId, 'north')
+  const warehouse = Id.value(WarehouseId, '1/2,"3"')
+  const key = [tenant, warehouse, n >> 1] as const
+  const inventory = Keyed.make(
+    Inventory,
+    Array.from({ length: n }, (_, i) => ({
+      tenant,
+      warehouse,
+      product: i,
+      qty: 1 + (i % 50),
+    })),
+  )
+  const patched = Result.getOrThrow(Transition.step(SetStockQty, { inventory }, { key, qty: -1 }))
+  if (Option.getOrThrow(Keyed.get(patched.state.inventory, key)).qty !== -1)
+    throw new Error('SetStockQty missed its row')
   out[n] = {
     SetQty: timed(
       succeeding('SetQty', i =>
         Transition.step(transitions.SetQty, state, { id: mid, qty: 2 + (i % 90) }),
+      ),
+    ),
+    SetStockQty: timed(
+      succeeding('SetStockQty', i =>
+        Transition.step(
+          SetStockQty,
+          { inventory },
+          {
+            key,
+            qty: 2 + (i % 90),
+          },
+        ),
       ),
     ),
     Add: timed(succeeding('Add', () => Transition.step(transitions.Add, state, { id: mid }))),

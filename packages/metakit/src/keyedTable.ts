@@ -98,8 +98,8 @@ const dissoc = (slot: Index, hash: number, key: unknown, shift: number): Index =
     if (slot.keys.length === 1) return undefined
     return {
       hash,
-      keys: slot.keys.filter((_, i) => i !== at),
-      ords: slot.ords.filter((_, i) => i !== at),
+      keys: spliced(slot.keys, at, 1),
+      ords: spliced(slot.ords, at, 1),
     }
   }
   const bit = bitOf(hash, shift)
@@ -365,6 +365,8 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
     readonly index: Index,
     /** The rows. */
     readonly tree: Tree,
+    /** The key's codec is carried by a structured declaration. */
+    readonly structured?: import('./keySelection.js').StructuredKey,
   ) {}
 
   get size(): number {
@@ -449,12 +451,17 @@ export const removedAt = (table: KeyedTable, ord: number, key: unknown): Parts =
   removed(table.tree, ord) ?? EMPTY,
 ]
 
+const insertAtOrder = (table: KeyedTable, ord: number, key: unknown, row: unknown): Parts => [
+  assoc(table.index, hashOf(key), key, ord, 0),
+  rooted(inserted(table.tree, ord, key, row)),
+]
+
 /** The table with `row`, of key `key` no row holds, after its last row: what a page's append needs, without renumbering. */
 export const appended = (table: KeyedTable, key: unknown, row: unknown): Parts => {
   let node = table.tree
   while (!node.leaf) node = node.kids[node.kids.length - 1]!
   const ord = node.size === 0 ? 0 : node.ords[node.size - 1]! + 1
-  return [assoc(table.index, hashOf(key), key, ord, 0), rooted(inserted(table.tree, ord, key, row))]
+  return insertAtOrder(table, ord, key, row)
 }
 
 /**
@@ -472,7 +479,7 @@ export const insertedAt = (table: KeyedTable, index: number, key: unknown, row: 
   const before = index > 0 ? ordAt(tree, index - 1) : undefined
   if (before === undefined || after - before >= 2 * minGap(before, after)) {
     const ord = before === undefined ? after - 1 : before + (after - before) / 2
-    return [assoc(table.index, hashOf(key), key, ord, 0), rooted(inserted(tree, ord, key, row))]
+    return insertAtOrder(table, ord, key, row)
   }
   for (let reach = 8; ; reach *= 2) {
     const lo = Math.max(0, index - reach)

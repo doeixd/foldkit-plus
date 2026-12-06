@@ -9,49 +9,33 @@ import { Option, type SchemaAST } from 'effect'
 import * as Node from './node.js'
 import * as Path from './path.js'
 
-const selected = (
+const selected = <A>(
   element: Option.Option<SchemaAST.AST>,
   select: (each: never) => unknown,
   name: string,
-  composite: boolean,
-  declaredOnly = false,
-): string | ReadonlyArray<string> => {
+  read: (value: unknown, binder: Node.Binder) => A,
+): A => {
   const binder = Node.binder()
   let open = true
   try {
     const result = (select as (each: unknown) => unknown)(
       Path.accessor([], element, { binder, open: () => open, name }),
     )
-    const tuple = composite && Array.isArray(result)
-    const parts: ReadonlyArray<unknown> = tuple ? result : [result]
-    const names = parts.map(part =>
-      Path.isPath(part) && part.segments.length === 1 && part.node.bound === binder
-        ? part.segments[0]
-        : undefined,
-    )
-    if (parts.length === 0 || names.some(field => field === undefined)) {
-      throw new Error(
-        `[metakit] ${name}: a key selector returns one field of the element it is handed${composite ? ', or a non-empty tuple of them' : ''}, as each => each.id`,
-      )
-    }
-    const declared = Path.declaredFields(element)
-    if (declaredOnly && Option.isSome(declared)) {
-      const missing = (names as ReadonlyArray<string>).find(field => !declared.value.has(field))
-      if (missing !== undefined) {
-        throw new Error(`[metakit] ${name}: the element has no field "${missing}"`)
-      }
-    }
-    if (new Set(names).size !== names.length) {
-      throw new Error(
-        `[metakit] ${name}: a composite key names the field "${names.find(
-          (field, index) => names.indexOf(field) !== index,
-        )}" twice`,
-      )
-    }
-    return tuple ? (names as ReadonlyArray<string>) : names[0]!
+    return read(result, binder)
   } finally {
     open = false
   }
+}
+
+const invalid = (name: string, extra = '') =>
+  new Error(
+    `[metakit] ${name}: a key selector returns one field of the element it is handed${extra}, as each => each.id`,
+  )
+
+const field = (part: unknown, binder: Node.Binder, name: string, extra?: string): string => {
+  if (Path.isPath(part) && part.segments.length === 1 && part.node.bound === binder)
+    return part.segments[0]!
+  throw invalid(name, extra)
 }
 
 /** The name of the one field `select` picks of an element whose Schema is `element`. */
@@ -59,18 +43,39 @@ export const fieldOf = (
   element: Option.Option<SchemaAST.AST>,
   select: (each: never) => unknown,
   name: string,
-): string => selected(element, select, name, false) as string
+): string => selected(element, select, name, (value, binder) => field(value, binder, name))
 
 /** The name of the field `select` picks of an element, or the names of the non-empty tuple of fields. */
 export const fieldsOf = (
   element: Option.Option<SchemaAST.AST>,
   select: (each: never) => unknown,
   name: string,
-): string | ReadonlyArray<string> => selected(element, select, name, true)
+): string | ReadonlyArray<string> =>
+  selected(element, select, name, (value, binder) => {
+    const extra = ', or a non-empty tuple of them'
+    if (!Array.isArray(value)) return field(value, binder, name, extra)
+    if (value.length === 0) throw invalid(name, extra)
+    const names = new Set<string>()
+    for (const part of value) {
+      const key = field(part, binder, name, extra)
+      if (names.has(key)) {
+        throw new Error(`[metakit] ${name}: a composite key names the field "${key}" twice`)
+      }
+      names.add(key)
+    }
+    return Array.from(names)
+  })
 
 /** `fieldOf`, refusing a field the element's Schema does not declare, where that Schema is known: a write keyed by it would match nothing. */
 export const declaredFieldOf = (
   element: Option.Option<SchemaAST.AST>,
   select: (each: never) => unknown,
   name: string,
-): string => selected(element, select, name, false, true) as string
+): string => {
+  const key = fieldOf(element, select, name)
+  const declared = Path.declaredFields(element)
+  if (Option.isSome(declared) && !declared.value.has(key)) {
+    throw new Error(`[metakit] ${name}: the element has no field "${key}"`)
+  }
+  return key
+}

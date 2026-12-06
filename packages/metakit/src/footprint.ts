@@ -1,9 +1,6 @@
 /**
- * What a transition or an expression reads and writes, found by walking its
- * terms once, without running it. Each place is classed: read on every step
- * the transition takes (`must`), or on some only (`may`); a term that does not
- * say what it reads makes the reads unknown. A footprint is what the outcome
- * can depend on, for a state its Schema accepts.
+ * What a transition or an expression reads and writes, found without running it.
+ * A place is reached on every step taken (`must`), or on some only (`may`).
  *
  * A place is a path from the environment's root whose segments are fields,
  * every element of a list (`Path.EVERY`), or an element a term finds: the row
@@ -12,9 +9,11 @@
  * knows the input can say which row a step reaches before it runs the step.
  */
 import { Data, Option } from 'effect'
+import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
 import { pinOf } from './keyedPin.js'
-import { declaredKeyOfNode } from './ops/arrKeyed.js'
+import { keyDeclarationOfNode } from './ops/arrKeyed.js'
+import { isOp } from './ops/eq.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, type Place, type Segment } from './place.js'
 import { readsTargetOf } from './transitionPatch.js'
@@ -80,17 +79,27 @@ const isLit = (node: Node.Node, value: unknown): boolean =>
  * declared with, so evaluation reads only the row at that key. A negated pin
  * is read that way only by `keep`, which drops the one row.
  */
-const keyOf = (rows: Node.Rows): Option.Option<{ field: string; value: Node.Node }> => {
-  if (!Node.RowsOver.$is('List')(rows.over)) return Option.none()
-  const declared = declaredKeyOfNode(rows.over.list)
-  return Option.flatMap(
-    Option.filter(pinOf(rows), pin => !pin.negated || rows.fold.id === 'keep'),
-    pin =>
-      Option.exists(declared, field => field === pin.field)
-        ? Option.some({ field: pin.field, value: pin.value })
-        : Option.none(),
+type KeyPlace = Extract<Dynamic, { readonly _tag: 'Key' }>
+
+const keyOf = (
+  rows: Node.Rows,
+  declared: ReturnType<typeof keyDeclarationOfNode>,
+): KeyPlace | undefined => {
+  const structured = declared?.structured
+  const found = Option.getOrUndefined(pinOf(rows, structured))
+  if (
+    found === undefined ||
+    (found.negated && rows.fold.id !== 'keep') ||
+    (declared !== undefined && declared.field !== found.field)
   )
+    return undefined
+  const { field, value } = found
+  const parts = structured?.parts(value)
+  return parts === undefined ? Dynamic.Key({ field, value }) : Dynamic.Key({ field, value, parts })
 }
+
+const changesKey = (rows: Node.Rows, key: StructuredKey | undefined): boolean =>
+  key !== undefined && rows.set.some(([field]) => key.fields.includes(field))
 
 /**
  * Every place `node` reads, each with whether it is read wherever `node` is
@@ -160,15 +169,13 @@ const walk = (
         }),
         must: held,
       }))
-      const key = keyOf(rows)
-      const scans = Option.isNone(key) && scansEvery.has(rows.fold.id)
+      const declared = Node.RowsOver.$is('List')(rows.over)
+        ? keyDeclarationOfNode(rows.over.list)
+        : undefined
+      const key = declared === undefined ? undefined : keyOf(rows, declared)
+      const scans = key === undefined && scansEvery.has(rows.fold.id)
       const listMust = lists.every(list => list.must)
-      const bases = lists.map(({ place }) =>
-        Option.match(key, {
-          onNone: () => [...place, EVERY],
-          onSome: ({ field, value }) => [...place, Dynamic.Key({ field, value })],
-        }),
-      )
+      const bases = lists.map(({ place }) => [...place, key ?? EVERY])
       // An enclosing fold's element is read in this body on some steps only: there may be no element here.
       const outer = new Map(
         Array.from(scope, ([binder, bound]) => [binder, { ...bound, must: false }]),
@@ -180,20 +187,22 @@ const walk = (
         return used
       }
       let readsElement = false
-      Option.match(key, {
-        onNone: () => {},
-        onSome: ({ field, value }) => {
-          // The key is evaluated only where the list is held; which row holds it reads every key.
-          walk(value, false, inBody, scope, out, unknown)
-          for (const { place } of lists) out({ place: [...place, EVERY, field], must: false })
-        },
-      })
+      if (key !== undefined) {
+        // The key is evaluated only where the list is held; finding its row reads every key.
+        walk(key.value, false, inBody, scope, out, unknown)
+        for (const { place } of lists)
+          for (const field of declared?.structured?.fields ?? [key.field])
+            out({ place: [...place, EVERY, field], must: false })
+      }
       for (const where of Option.toArray(rows.where))
         readsElement = bodyOf(where, scans) || readsElement
       const all = scans && Option.isNone(rows.where)
       for (const value of Option.toArray(rows.value))
         readsElement = bodyOf(value, all) || readsElement
       for (const [, set] of rows.set) readsElement = bodyOf(set, all) || readsElement
+      // A patch that changes a key part moves the row to a new key, copying its other fields.
+      if (rows.fold.id === 'patch' && changesKey(rows, declared?.structured))
+        for (const base of bases) out({ place: base, must: false })
       // A body that reads nothing of its element still reads which elements there are.
       if (!readsElement) for (const list of lists) out(list)
     },
@@ -258,13 +267,7 @@ type AnyTransition = Pick<
 
 /** The element a patch reaches, as the row its key finds or as every element. */
 const rowFound = (node: Node.Rows): Segment =>
-  Option.match(
-    Option.filter(pinOf(node), each => !each.negated),
-    {
-      onNone: () => EVERY,
-      onSome: ({ field, value }) => Dynamic.Key({ field, value }),
-    },
-  )
+  keyOf(node, keyDeclarationOfNode(Node.rowsSource(node.over))) ?? EVERY
 
 const everyRow = (): Segment => EVERY
 
@@ -287,6 +290,9 @@ const written = (
     Node.RowsOver.$is('List')(node.over) &&
     readsTarget(node.over.list)
   ) {
+    if (changesKey(node, keyDeclarationOfNode(node.over.list)?.structured)) {
+      return { must: [target], may: [] }
+    }
     const element = rowOf(node)
     return { must: [], may: node.set.map(([field]) => [...target, element, field]) }
   }
@@ -296,7 +302,9 @@ const written = (
     node.args.length === 3 &&
     readsTarget(node.args[0]!)
   )
-    return { must: [[...target, Dynamic.At({ index: node.args[1]! })]], may: [] }
+    return keyDeclarationOfNode(node.args[0]!)?.structured !== undefined
+      ? { must: [target], may: [] }
+      : { must: [[...target, Dynamic.At({ index: node.args[1]! })]], may: [] }
   return { must: [target], may: [] }
 }
 
@@ -429,16 +437,24 @@ export const stateWritePaths = (
  */
 const meetSegment = (a: Segment, b: Segment): boolean => {
   if (typeof a === 'string' && typeof b === 'string') return a === b || a === EVERY || b === EVERY
-  return !(
-    typeof a !== 'string' &&
-    typeof b !== 'string' &&
-    Dynamic.$is('Key')(a) &&
-    Dynamic.$is('Key')(b) &&
-    a.field === b.field &&
-    Node.$is('Lit')(a.value) &&
-    Node.$is('Lit')(b.value) &&
-    Node.key(a.value) !== Node.key(b.value)
+  if (
+    typeof a === 'string' ||
+    typeof b === 'string' ||
+    !Dynamic.$is('Key')(a) ||
+    !Dynamic.$is('Key')(b) ||
+    a.field !== b.field
   )
+    return true
+  const apart = (left: Node.Node, right: Node.Node): boolean =>
+    Node.$is('Lit')(left) &&
+    Node.$is('Lit')(right) &&
+    isOp.evaluate([left.value, right.value]) === false
+  if (a.parts === undefined || b.parts === undefined) return !apart(a.value, b.value)
+  const parts = b.parts
+  return !a.parts.some(([field, value], index) => {
+    const other = parts[index]
+    return other !== undefined && field === other[0] && apart(value, other[1])
+  })
 }
 
 /** Whether `a` and `b` can name one place: one at or under the other. */

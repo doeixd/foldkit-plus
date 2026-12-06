@@ -1,7 +1,8 @@
 import { Data, Option } from 'effect'
 import * as Node from './node.js'
-import { appendOp, excludeOp, includeOp, moveOp } from './ops/arr.js'
+import { appendOp, excludeOp, includeOp } from './ops/arr.js'
 import { withOp } from './ops/arrIndex.js'
+import { keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
 import { addOp } from './ops/num.js'
@@ -144,10 +145,13 @@ const recognise = ({ target, value }: Write): Way => {
       return namesFieldTwice(args) ? Way.set() : Way.append({ element: appendParts(args) })
     }
     if (op === withOp && args.length === 3) return Way.setAt({ index: args[1]!, value: args[2]! })
-    if (op === moveOp && args.length === 4) {
+    if (op.id === 'arr.move' && !Node.isForeign(op) && args.length === 4) {
       const key = args[1]!
-      if (Node.$is('Lit')(key) && typeof key.value === 'string')
-        return Way.move({ key: key.value, value: args[2]!, toIndex: args[3]! })
+      if (Node.$is('Lit')(key)) {
+        const field =
+          typeof key.value === 'string' ? key.value : keyDeclarationOfNode(args[0]!)?.structured?.id
+        if (field !== undefined) return Way.move({ key: field, value: args[2]!, toIndex: args[3]! })
+      }
     }
     if (args.length !== 2) return Way.set()
     const by = args[1]!

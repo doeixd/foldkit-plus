@@ -1,5 +1,6 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import * as Path from '../path.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { readName, Unsupported, type Term, type ZArith, type ZBool } from './lowerTypes.js'
@@ -20,19 +21,32 @@ const distinctKeys = (ctx: LowerCtx, info: PathInfo, count: ZArith): void => {
   if (held === undefined || positions === undefined) return
   const keyed = Path.keyedListOf(held)
   if (Option.isNone(keyed)) return
-  const keys = Array.from({ length: positions.max }, (_, index) => {
-    const name = Path.format([...positionSegments(info.segments, index), keyed.value.field])
-    return [vars.get(name), shape.paths.get(name)] as const
-  })
+  const structured = keyDeclarationOfAst(held)?.structured
+  const fields = structured?.fields ?? [keyed.value.field]
+  const keys = Array.from({ length: positions.max }, (_, index) =>
+    fields.map(field => {
+      const name = Path.format([...positionSegments(info.segments, index), field])
+      return [vars.get(name), shape.paths.get(name)] as const
+    }),
+  )
   for (let later = 1; later < keys.length; later++) {
     for (let earlier = 0; earlier < later; earlier++) {
-      const [a, aInfo] = keys[earlier]!
-      const [b, bInfo] = keys[later]!
-      if (a === undefined || b === undefined || aInfo === undefined || bInfo === undefined) return
-      const aNull = anyOf(aInfo.flags)
-      const bNull = anyOf(bInfo.flags)
-      const same = z3.And(aNull.eq(bNull), z3.Or(aNull, a.eq(b)))
-      solver.add(z3.Or(count.le(later), z3.Not(same)))
+      const equal: ZBool[] = []
+      for (const [part, [a, aInfo]] of keys[earlier]!.entries()) {
+        const [b, bInfo] = keys[later]![part]!
+        if (a === undefined || b === undefined || aInfo === undefined || bInfo === undefined) {
+          if (structured !== undefined) {
+            throw new Unsupported(
+              `the structured key part "${fields[part]}" has no scalar solver term`,
+            )
+          }
+          return
+        }
+        const aNull = anyOf(aInfo.flags)
+        const bNull = anyOf(bInfo.flags)
+        equal.push(z3.And(aNull.eq(bNull), z3.Or(aNull, a.eq(b))))
+      }
+      solver.add(z3.Or(count.le(later), z3.Not(z3.And(...equal))))
     }
   }
 }

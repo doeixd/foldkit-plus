@@ -1,5 +1,16 @@
 export default [
   {
+    name: 'Key.by skips admission of the selected fields',
+    edits: [
+      {
+        file: '../src/key.ts',
+        find: 'const write = textEncoder(admitted(keySchema))',
+        replace: 'const write = textEncoder(keySchema)',
+      },
+    ],
+    tests: ['packages/metakit/test/keyed-structured.test.ts'],
+  },
+  {
     name: 'a table lookup compares only the first part of a colliding key',
     edits: [
       {
@@ -10,5 +21,73 @@ export default [
       },
     ],
     tests: ['packages/metakit/test/keyed-collision.test.ts'],
+  },
+  {
+    name: 'a structured pin accepts a missing part',
+    edits: [
+      {
+        file: '../src/keyedTerms.ts',
+        find: 'if (!fields.every(field => parts.has(field))) return undefined\n  return { value: termOf(shape, field => parts.get(field)!), exact: unpinned.length === 0 }',
+        replace:
+          'if (!fields.some(field => parts.has(field))) return undefined\n  return { value: termOf(shape, field => parts.get(field) ?? Node.Lit({ value: null })), exact: unpinned.length === 0 }',
+      },
+    ],
+    tests: ['packages/metakit/test/keyed-structured.test.ts'],
+  },
+  {
+    name: 'disjointness reads only the first part of the structured key',
+    edits: [
+      {
+        file: '../src/footprint.ts',
+        find: 'return !a.parts.some(([field, value], index) => {',
+        replace: 'return !a.parts.slice(0, 1).some(([field, value], index) => {',
+      },
+    ],
+    tests: ['packages/metakit/test/keyed-structured.test.ts'],
+  },
+  {
+    name: 'an observed key change is reported as a field write',
+    edits: [
+      {
+        file: '../src/keyedTerms.ts',
+        find: 'if (oldText !== text) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests: ['packages/metakit/test/keyed-structured.test.ts'],
+  },
+  {
+    name: 'the prover assumes the first part of a structured key is unique',
+    edits: [
+      {
+        file: '../src/prove/lowerLists.ts',
+        find: 'const fields = structured?.fields ?? [keyed.value.field]',
+        replace: 'const fields = structured?.fields.slice(0, 1) ?? [keyed.value.field]',
+      },
+    ],
+    tests: ['packages/metakit/test/keyed-structured-prove.test.ts'],
+  },
+  {
+    name: 'a SQL pin drops the last key column from the WHERE predicate',
+    edits: [
+      {
+        file: '../src/sqlKeyed.ts',
+        find: 'for (const [path, column] of declared.keyColumns) {',
+        replace: 'for (const [path, column] of declared.keyColumns.slice(0, -1)) {',
+      },
+    ],
+    tests: ['packages/metakit/test/key-sql.test.ts'],
+  },
+  {
+    name: 'a structured Id loses its composite foreign key',
+    edits: [
+      {
+        file: '../src/sqlKeyed.ts',
+        find: 'const composite = parts[0]!.path.length > id.path.length',
+        replace:
+          'const composite = parts[0]!.path.length > id.path.length\n    if (composite) continue',
+      },
+    ],
+    tests: ['packages/metakit/test/key-sql.test.ts'],
   },
 ]

@@ -213,8 +213,8 @@ export default [
     edits: [
       {
         file: lower,
-        find: ": J.invoke(use(unit, 'hold'), [value, hoist(unit, 'h', J.value(printable(plan)))]),",
-        replace: ': value,',
+        find: 'J.value(printable(plan, scope(`the write to ${Path.format(write.target)}`)))',
+        replace: "J.value({ _tag: 'Fields', fields: [] })",
       },
     ],
     tests,

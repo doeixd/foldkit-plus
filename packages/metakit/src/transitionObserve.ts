@@ -6,6 +6,7 @@
  * never reads the way of a write, so it must not load them.
  */
 import { Option, Result } from 'effect'
+import type { Json } from './keyCodec.js'
 import { isRefusal } from './nodeOps.js'
 import type * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
@@ -30,6 +31,8 @@ import { Way, wayOf } from './transitionWay.js'
  *   a change gave it is kept.
  * - `keyed-field`: the field's value in the row at the key, or `undefined`
  *   where the row no longer holds the field.
+ * - `keyed-remove`, `keyed-insert`: a structured key changed. Replay removes
+ *   the old key, then inserts the new row at its index.
  */
 export type ObservedWrite =
   | { readonly kind: 'path'; readonly path: ReadonlyArray<string>; readonly value: unknown }
@@ -37,10 +40,27 @@ export type ObservedWrite =
   | {
       readonly kind: 'keyed-field'
       readonly path: ReadonlyArray<string>
-      readonly key: { readonly field: string; readonly value: string | number | boolean }
+      readonly key: ObservedKey
       readonly field: string
       readonly value: unknown
     }
+  | {
+      readonly kind: 'keyed-remove'
+      readonly path: ReadonlyArray<string>
+      readonly key: ObservedKey
+    }
+  | {
+      readonly kind: 'keyed-insert'
+      readonly path: ReadonlyArray<string>
+      readonly key: ObservedKey
+      readonly index: number
+      readonly value: unknown
+    }
+
+interface ObservedKey {
+  readonly field: string
+  readonly value: Json
+}
 
 /** What `state` holds at `path`, as stored (an `Option` stays one). */
 const stored = (path: ReadonlyArray<string>, state: unknown): unknown =>
@@ -54,18 +74,15 @@ const readMember = (row: object, key: string): unknown =>
  * element it replaced. A held list is read at the patch's key alone: the row
  * before and the row after, with no other row read.
  */
-const observePatch = <State>(
+const observePatch = (
   path: ReadonlyArray<string>,
   key: string,
   fields: ReadonlyArray<readonly [string, Node.Node]>,
-  before: State,
-  after: State,
+  previous: unknown,
+  next: unknown,
+  whole: ReadonlyArray<ObservedWrite>,
   keyValue: () => unknown,
 ): ReadonlyArray<ObservedWrite> => {
-  const list = Path.make<State, unknown>(path)
-  const previous = Path.readable(Option.getOrUndefined(Path.get(list, before)))
-  const next = Path.readable(Option.getOrUndefined(Path.get(list, after)))
-  const whole: ReadonlyArray<ObservedWrite> = [{ kind: 'path', path, value: stored(path, after) }]
   const keys = new Set<string | number | boolean>()
   const changes: Array<ObservedWrite> = []
   /** The writes of `prior` replaced by `updated`, or false where they are not one row's fields. */
@@ -121,18 +138,17 @@ const observePatch = <State>(
   return changes.length === 0 ? whole : changes
 }
 
-const observeWrite = <State>(
+const observeWrite = (
   path: ReadonlyArray<string>,
   way: Way,
-  before: State,
-  after: State,
+  prior: unknown,
+  next: unknown,
+  after: unknown,
   valueOf: (node: Node.Node) => unknown,
 ): ReadonlyArray<ObservedWrite> => {
-  const subtree = (): ReadonlyArray<ObservedWrite> => [
-    { kind: 'path', path, value: stored(path, after) },
-  ]
+  const subtree = (): ReadonlyArray<ObservedWrite> => [{ kind: 'path', path, value: after }]
   const membership = (): ReadonlyArray<ObservedWrite> => [
-    { kind: 'membership', path, value: stored(path, after) },
+    { kind: 'membership', path, value: after },
   ]
   return Way.$match(way, {
     set: subtree,
@@ -142,7 +158,7 @@ const observeWrite = <State>(
     insert: membership,
     removeWhere: membership,
     patch: ({ key, set, value }) =>
-      observePatch(path, key, set, before, after, () => valueOf(value)),
+      observePatch(path, key, set, prior, next, subtree(), () => valueOf(value)),
     patchWhere: subtree,
     include: membership,
     exclude: membership,
@@ -169,7 +185,16 @@ export const stepObserved = <State, Input, Emit, Supplied>(
   const valueOf = (node: Node.Node): unknown => evalNode(node, env, args[1]?.foreign)
   return Result.map(
     evaluateStep(transition, state, input, args, (write, before, after) => {
-      for (const change of observeWrite(write.target, wayOf(write), before, after, valueOf))
+      const { target } = write
+      const latest = stored(target, after)
+      const prior = Path.readable(stored(target, before))
+      const next = Path.readable(latest)
+      const observed =
+        isHeldList(prior) && isHeldList(next)
+          ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
+          : undefined
+      for (const change of observed ??
+        observeWrite(target, wayOf(write), prior, next, latest, valueOf))
         writes.push(change)
     }),
     result => ({ ...result, writes }),
@@ -187,6 +212,8 @@ const replayKeyedField = (
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
   if (isHeldList(list)) {
+    if (list.keyField !== write.key.field)
+      throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
     const key = list.keyOf(write.key.value)
     const row = Option.flatMap(key, each => list.get(each))
     if (Option.isNone(key) || Option.isNone(row))
@@ -206,6 +233,16 @@ const replayKeyedField = (
   return list.map((row, index) => (index === at ? withField(row, write.field, write.value) : row))
 }
 
+const replayMembership = (
+  list: unknown,
+  write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
+): unknown => {
+  if (!isHeldList(list) || list.structured === undefined) {
+    throw new Error('[metakit] applyObserved: no list of the structured key named by the write')
+  }
+  return list.structured.replay(list, write)
+}
+
 /**
  * `state` with each of `writes` applied in order: the writes of
  * `Machine.stepObserved` replayed on the state before the step give the state
@@ -214,14 +251,16 @@ const replayKeyedField = (
  * not made on this state.
  */
 export const applyObserved = <State>(state: State, writes: ReadonlyArray<ObservedWrite>): State =>
-  writes.reduce<State>(
-    (current, write) =>
-      write.kind === 'keyed-field'
-        ? Path.set(
-            Path.make<unknown, unknown>(write.path),
-            current,
-            replayKeyedField(stored(write.path, current), write),
-          )
-        : Path.set(Path.make<unknown, unknown>(write.path), current, write.value),
-    state,
-  )
+  writes.reduce<State>((current, write) => {
+    const path = Path.make<unknown, unknown>(write.path)
+    switch (write.kind) {
+      case 'keyed-field':
+        return Path.set(path, current, replayKeyedField(stored(write.path, current), write))
+      case 'keyed-remove':
+      case 'keyed-insert':
+        return Path.set(path, current, replayMembership(stored(write.path, current), write))
+      case 'path':
+      case 'membership':
+        return Path.set(path, current, write.value)
+    }
+  }, state)

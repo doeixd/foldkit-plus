@@ -18,10 +18,11 @@
  * key Schema, and a Schema TypeScript can already see is not one (a part
  * that may be null, a bigint, a list of any length) is a type error there.
  */
-import { Hash } from 'effect'
+import { Hash, Schema, SchemaAST } from 'effect'
 import type { Equivalence, Order } from 'effect'
 import {
   admitted,
+  InvalidKey,
   jsonDecoder,
   jsonEncoder,
   segmentCount as countOf,
@@ -33,12 +34,122 @@ import {
   type Json,
   type KeySchema,
 } from './keyCodec.js'
+import type { KeySelector, Selection, SelectorShape, StructuredKey } from './keySelection.js'
 import type { KeyTypeCheck } from './keyTypes.js'
+import * as Node from './node.js'
+import {
+  observeStructured,
+  partsOf,
+  replayStructured,
+  structuredPin,
+  termOf,
+} from './keyedTerms.js'
 import { equivalence as equivalenceOf, order as orderOf } from './ops/traits.js'
 
 export { admit, NotAKey, reasons, Refusal, type Reason } from './keyAdmission.js'
 export { InvalidKey, type Decoder, type Json, type KeySchema } from './keyCodec.js'
 export type { KeyTypeCheck, KeyTypeRefusal } from './keyTypes.js'
+export type { KeySelector, SelectedField } from './keySelection.js'
+
+/** Select a tuple, a struct, or one structured field as an `Arr.keyed` key. */
+export const by = <Each, const Chosen extends Selection>(
+  select: (each: Each) => Chosen,
+): KeySelector<Each, Chosen> => ({
+  'Key.by': ast => {
+    if (!SchemaAST.isObjects(ast))
+      throw new Error('[metakit] Key.by: the row Schema must be a struct')
+    const entries = ast.propertySignatures.flatMap(({ name, type }) =>
+      typeof name === 'string'
+        ? [[name, { field: name, schema: Schema.make<KeySchema>(type) }] as const]
+        : [],
+    )
+    const fields = new Set<unknown>(entries.map(([, field]) => field))
+    const part = (value: unknown) => {
+      if (!fields.has(value))
+        throw new Error('[metakit] Key.by: select fields of the row passed to the selector')
+      // cast: only field references of this row are in the set.
+      return value as (typeof entries)[number][1]
+    }
+    const readField = (row: unknown, field: string): unknown =>
+      typeof row === 'object' && row !== null && Object.hasOwn(row, field)
+        ? Reflect.get(row, field)
+        : undefined
+    const make = (
+      shape: SelectorShape,
+      keySchema: KeySchema,
+      read: StructuredKey['read'],
+    ): StructuredKey => {
+      const write = textEncoder(admitted(keySchema))
+      const names =
+        'field' in shape
+          ? [shape.field]
+          : 'tuple' in shape
+            ? shape.tuple
+            : shape.struct.map(([, field]) => field)
+      const id = JSON.stringify(shape)
+      const encode = (value: unknown): string | undefined => {
+        try {
+          return write(value)
+        } catch (error) {
+          if (!(error instanceof InvalidKey)) throw error
+          return undefined
+        }
+      }
+      const structured: StructuredKey = {
+        id,
+        shape,
+        fields: names,
+        pins: new WeakMap(),
+        read,
+        rowKey: row => {
+          const key = read(row)
+          return encode(key) ?? Node.illTyped('keyed', 'a key admitted by Key.by', key)
+        },
+        unchanged: (before, after) =>
+          names.every(field => Object.is(readField(before, field), readField(after, field))),
+        term: field => termOf(shape, field),
+        parts: value => partsOf(shape, value),
+        pin: (test, bound, cannotRefuse) => {
+          const found = structuredPin(shape, test, bound, cannotRefuse)
+          return found === undefined ? undefined : { ...found, field: id }
+        },
+        observe: (path, node, prior, next, valueOf) =>
+          observeStructured(structured, path, node, prior, next, valueOf),
+        replay: (list, write) => replayStructured(structured, list, write),
+        encode,
+      }
+      return structured
+    }
+    // cast: the selector returns field references, which are inspected here and never evaluated as paths.
+    const chosen = select(Object.fromEntries(entries) as Each)
+    if (fields.has(chosen)) {
+      const { field, schema } = part(chosen)
+      if (!SchemaAST.isArrays(schema.ast) && !SchemaAST.isObjects(schema.ast)) {
+        throw new Error('[metakit] Key.by: use a direct selector for a scalar key')
+      }
+      return make({ field }, schema, row => readField(row, field))
+    }
+    if (Array.isArray(chosen)) {
+      const parts = Array.from(chosen, part)
+      const tuple = parts.map(({ field }) => field)
+      if (tuple.length === 0)
+        throw new Error('[metakit] Key.by: the tuple must select at least one field')
+      return make({ tuple }, Schema.Tuple(parts.map(({ schema }) => schema)), row =>
+        tuple.map(field => readField(row, field)),
+      )
+    }
+    if (chosen === null || typeof chosen !== 'object') part(chosen)
+    const parts = Object.entries(chosen).map(([name, path]) => [name, part(path)] as const)
+    if (parts.length === 0)
+      throw new Error('[metakit] Key.by: the struct must select at least one field')
+    const struct = parts.map(([name, { field }]) => [name, field] as const)
+    return make(
+      { struct },
+      Schema.Struct(Object.fromEntries(parts.map(([name, { schema }]) => [name, schema]))),
+      row => Object.fromEntries(struct.map(([name, field]) => [name, readField(row, field)])),
+    )
+  },
+})
 
 /** Two keys are the same key exactly where `Eq.is` says they are equal: part by part, `-0` as `0`. */
 export const equivalence = <S extends KeySchema>(

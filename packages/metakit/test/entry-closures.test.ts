@@ -9,7 +9,7 @@ const manifest: { readonly exports: Readonly<Record<string, { 'foldkit-plus:sour
   JSON.parse(readFileSync(new URL('package.json', packageDir), 'utf8'))
 
 const sql =
-  /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperandKinds|sqlRelatedRows|sqlOperators|sqlHas|sqlIntegerDivision|sqlRender|operationSql|aggregatesSql|drizzle|language\/sql)\.ts$/
+  /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperandKinds|sqlRelatedRows|sqlOperators|sqlHas|sqlIntegerDivision|sqlKeyed|sqlRender|operationSql|aggregatesSql|drizzle|language\/sql)\.ts$/
 const drizzle = /^drizzle-orm(?:\/|$)/
 const solver = /^(?:prove(?:\/.*)?\.ts|z3-solver(?:\/|$))/
 const lawChecks = /^(?:operationChecks\w*\.ts|temporal\w*\.ts|effect\/Arbitrary)$/
@@ -44,6 +44,8 @@ const entries = [
   { entry: './compile', excludes: [...inMemory, lawChecks, checker] },
   // What a lowered step calls on a page: its own modules and the keyed table, not even Effect.
   { entry: './lowered', excludes: [/^(?!(?:lowered\w*|keyedTable)\.ts$)/] },
+  // What a lowered step calls for a structured keyed list: its own runtime entry, not even Effect.
+  { entry: './lowered/structured', excludes: [/^(?!(?:lowered\w*|keyedTable)\.ts$)/] },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
     entry: './graph/match',
@@ -79,15 +81,15 @@ const entries = [
     entry: './keyed',
     excludes: [...inMemory, readers, /^ops\/(?!kind\.ts$)/, /^(?:expr\w*|transition\w*)\.ts$/],
   },
-  // A key's functions read its Schema and write the key: no operator, expression, transition,
-  // evaluator or SQL, only the canonical writer, the equality and order traits and Effect's codecs.
+  // Key.by builds selectors using the existing append and record terms. It brings no array
+  // builders or folds, transitions, evaluator or SQL into the key entry.
   {
     entry: './key',
     excludes: [
       ...inMemory,
       readers,
-      /^ops\/(?!traits\.ts$)/,
-      /^(?:expr\w*|transition\w*|keyed\w*|address)\.ts$/,
+      /^ops\/(?!(?:arrOps|bool|core|eq|opt|optOps|rec|recGet|recSchema|str|traits)\.ts$)/,
+      /^(?:expr\w*|transition\w*|keyed(?!Terms\.ts$)\w*|address)\.ts$/,
     ],
   },
   // An address holds keys: the key's codec, and nothing a key's equality or order needs.

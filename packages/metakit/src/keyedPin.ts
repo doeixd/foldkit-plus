@@ -5,6 +5,7 @@
  * list keeps none of it.
  */
 import { Option } from 'effect'
+import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
 import { cannotRefuse } from './ops/kind.js'
 
@@ -23,6 +24,8 @@ export interface Pin {
   readonly field: string
   readonly value: Node.Node
   readonly negated: boolean
+  /** Index equality answers the entire structured test when its pin is exact. */
+  readonly exact?: boolean
 }
 
 const callOf = (node: Node.Node, id: Node.CoreOpId): ReadonlyArray<Node.Node> | undefined =>
@@ -62,28 +65,30 @@ const pinned = (test: Node.Node, binder: Node.Binder): Omit<Pin, 'negated'> | un
 
 const pins = new WeakMap<Node.Rows, Option.Option<Pin>>() // state: each node's pin, read once; a node never changes
 
-/** The pin of `rows`'s test, recognised once per node. */
-export const pinOf = (rows: Node.Rows): Option.Option<Pin> => {
-  const known = pins.get(rows)
+/** The pin of `rows`'s test, recognised once per node and key declaration. */
+export const pinOf = (rows: Node.Rows, structured?: StructuredKey): Option.Option<Pin> => {
+  const cache = structured?.pins ?? pins
+  const known = cache.get(rows)
   if (known !== undefined) return known
   const found = Option.flatMap(rows.where, test => {
     const inner = callOf(test, 'bool.not')
-    if (inner === undefined || inner.length !== 1)
-      return Option.fromUndefinedOr(pinned(test, rows.binder)).pipe(
-        Option.map(pin => ({ ...pin, negated: false })),
-      )
-    const compared = callOf(inner[0]!, 'eq.is')
-    const operand =
-      compared !== undefined &&
-      compared.length === 2 &&
-      Node.$is('Lit')(compared[1]!) &&
-      compared[1].value === true
+    const negated = inner?.length === 1
+    const operand = negated ? inner[0]! : test
+    const compared = negated ? callOf(operand, 'eq.is') : undefined
+    const right = compared?.[1]
+    const subject =
+      compared?.length === 2 &&
+      right !== undefined &&
+      Node.$is('Lit')(right) &&
+      right.value === true
         ? compared[0]!
-        : inner[0]!
-    return Option.fromUndefinedOr(pinned(operand, rows.binder)).pipe(
-      Option.map(pin => ({ ...pin, negated: true })),
-    )
+        : operand
+    const pin =
+      structured === undefined
+        ? pinned(subject, rows.binder)
+        : structured.pin(subject, rows.binder, cannotRefuse)
+    return pin === undefined ? Option.none() : Option.some({ ...pin, negated })
   })
-  pins.set(rows, found)
+  cache.set(rows, found)
   return found
 }

@@ -8,7 +8,13 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { isKeyedCheckId, keyedListOf } from './pathSchema.js'
 import { flatChecks } from './flatChecks.js'
-import { NumericCheck, readNumericCheck, readTextCheck, TextCheck } from './schemaNumericChecks.js'
+import {
+  NumericCheck,
+  readNumericCheck,
+  readTextCheck,
+  TextCheck,
+  WELL_FORMED_ID,
+} from './schemaNumericChecks.js'
 import { Check, Rule } from './valueCheck.js'
 
 type Kind = 'number' | 'text' | 'list'
@@ -36,6 +42,10 @@ const rulesOfCheck = (
         Refused: () => Option.none(),
       }),
     )
+  }
+  if (kind === 'text' && check.annotations?.representation?.id === WELL_FORMED_ID) {
+    // Unicode mode treats a valid surrogate pair as one code point.
+    return Option.some([Rule.Pattern({ source: String.raw`^[^\uD800-\uDFFF]*$`, flags: 'u' })])
   }
   return Option.flatMap(readTextCheck(check), text =>
     TextCheck.$match(text, {

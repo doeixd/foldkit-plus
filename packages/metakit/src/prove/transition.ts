@@ -11,6 +11,7 @@ import {
 } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp, isOp } from '../ops/eq.js'
@@ -323,9 +324,19 @@ const solveTransition = <State, Input, Emit, Supplied>(
         return []
       }
       const row = value.args[1]
-      const field = keyed.value.field
-      const readKey = (segments: ReadonlyArray<string>) =>
+      const fields = keyDeclarationOfAst(list.held!)?.structured?.fields ?? [keyed.value.field]
+      const readKey = (segments: ReadonlyArray<string>, field: string) =>
         Node.Path({ segments: [...segments, field], ast: Option.none() })
+      const matches = (index: number): Node.Node =>
+        fields
+          .map(field =>
+            call(
+              isOp,
+              readKey(positionSegments(list.segments, index), field),
+              readKey(row.segments, field),
+            ),
+          )
+          .reduce((all, part) => call(andOp, all, part))
       return Array.from({ length: list.positions.max }, (_, index) =>
         call(
           orOp,
@@ -334,10 +345,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
             call(countOp, Node.Path({ segments: list.segments, ast: Option.none() })),
             lit(index),
           ),
-          call(
-            notOp,
-            call(isOp, readKey(positionSegments(list.segments, index)), readKey(row.segments)),
-          ),
+          call(notOp, matches(index)),
         ),
       )
     })

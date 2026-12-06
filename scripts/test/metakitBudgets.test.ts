@@ -144,7 +144,8 @@ const ceilings: Record<string, number> = {
   // 66,655 later on 2026-12-05, plus 3%: W12 item 38 (g) checks what an artifact carries (`artifactClaims`, with
   // `unionDiscriminant` for the variant a Match case narrows a read to), and item 41 (f) adds `encodeLoadable`,
   // `decodeLoadable` and `requiredOperators` (`bundleLoadable`, with `interpreterLoad`'s operator names).
-  './artifact': 68660,
+  // 68,941 on 2026-12-06: the artifact reader restores the structured selector in arr.move.
+  './artifact': 69100,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -195,7 +196,9 @@ const ceilings: Record<string, number> = {
   './keyed': 15600,
   // 32,040 bytes measured on 2026-12-05, plus 3%: a key's admission, equality and order (`ops/traits`)
   // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
-  './key': 33100,
+  // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and
+  // replay helpers (`keyedTerms`), carried on the declaration so scalar-only pages import none of it.
+  './key': 35700,
   // 30,773 bytes measured on 2026-12-05, plus 3%: an address over the key's codec (W12 item 55).
   './address': 31700,
   // 33,711 bytes measured on 2026-11-29.
@@ -287,7 +290,9 @@ const ceilings: Record<string, number> = {
   // 55,651 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 53,554 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 52,304.
-  './sql': 53900,
+  // 55,066 on 2026-12-06: W12 item 56 `Sql.toKeyedTable`, `toKeyWhere` and `toKeyedUpdate`
+  // (`sqlKeyed`) for structured keyed lists.
+  './sql': 56800,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -399,6 +404,9 @@ const ceilings: Record<string, number> = {
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
   // plan `Transition.step` holds them by, `rekeyed` and `all` (item 13's reader review).
   './lowered': 5880,
+  // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
+  // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
+  './lowered/structured': 1500,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */

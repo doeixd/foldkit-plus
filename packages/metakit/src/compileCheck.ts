@@ -2,7 +2,7 @@
  * A transition's input check as predicates: the `PortableCheck` it recorded
  * of its input Schema (`checkOf`), written as a test of `typeof`, a range, a
  * length, a pattern and the fields of a record. A check with no such form
- * (an `Option`, a keyed list, a tuple, a test only `Schema.is` makes) is
+ * (an `Option`, a keyed list, a tuple with a rest, a test only `Schema.is` makes) is
  * refused, so the page answers no press it cannot check.
  */
 import { Match } from 'effect'
@@ -84,6 +84,21 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
           ]),
     List: ({ keyed, elements, rest, rules }) => {
       if (keyed !== undefined) return refuse(scope, 'a keyed list in the input')
+      if (rest.length === 0) {
+        const length = J.member(value, 'length')
+        return and([
+          isArray(value),
+          J.binary('<=', length, J.value(elements.length)),
+          ...elements.map(({ check: element, optional }, index) =>
+            J.choose(
+              J.binary('>', length, J.value(index)),
+              admits(scope, element, J.member(value, String(index))),
+              J.value(optional),
+            ),
+          ),
+          ...rules.map(rule => obeys(scope.unit, rule, value)),
+        ])
+      }
       if (elements.length > 0 || rest.length !== 1) return refuse(scope, 'a tuple in the input')
       const element = fresh(scope.unit, 'x')
       return and([

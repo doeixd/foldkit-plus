@@ -35,6 +35,7 @@ const keyedOf = (ast: SchemaAST.AST): Option.Option<Holds> => {
     ? Option.some({
         _tag: 'Keyed',
         field: keyed.field,
+        structured: 'structured' in keyed && keyed.structured !== undefined,
         // cast: `Arr.keyed` stores the function that holds its rows by their key here
         keyed: keyed.rows as (rows: ReadonlyArray<unknown>) => unknown,
       })

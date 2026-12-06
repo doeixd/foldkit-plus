@@ -8,7 +8,6 @@ import {
   Effect,
   Function,
   Option,
-  Predicate,
   Schema,
   SchemaAST,
   SchemaGetter,
@@ -16,11 +15,21 @@ import {
   SchemaParser,
 } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
-import { isKeyed, keyedFromRows, type Keyed, type KeyedBy } from '../keyedList.js'
+import { flatChecks } from '../flatChecks.js'
+import type {
+  KeySelector,
+  SelectableFields,
+  Selection,
+  SelectorShape,
+  StructuredKey,
+} from '../keySelection.js'
+import type { KeyTypeCheck } from '../keyTypes.js'
+import type { SelectedKey } from '../keySelection.js'
+import { isKeyed, keyedFromRows, rowKey, type Keyed, type KeyedBy } from '../keyedList.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import { isKeyedCheckId, KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
+import { KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
@@ -41,11 +50,13 @@ export type ScalarKeyOf<E> = {
 /** What a non-scalar key field is told at `Arr.keyed`: the brand states the rule in words. */
 type ScalarKeyCheck<E, K extends keyof E & string> = [K] extends [ScalarKeyOf<E>]
   ? unknown
-  : { readonly 'Arr.keyed: a key must be text, a number, a boolean or null': never }
+  : UseKeyBy
+
+type UseKeyBy = { readonly 'Arr.keyed: use Key.by for a structured key': never }
 
 /** A Schema for a list of `S` rows uniquely keyed by field `K`, held as a `Keyed` and encoded as the array. */
-export type KeyedSchema<S extends Schema.Top, K extends keyof S['Type'] & string> = Schema.Codec<
-  Keyed<S['Type'], K>,
+export type KeyedSchema<S extends Schema.Top, K extends string, Q = unknown> = Schema.Codec<
+  Keyed<S['Type'], K, Q>,
   ReadonlyArray<S['Encoded']>,
   S['DecodingServices'],
   S['EncodingServices']
@@ -62,53 +73,49 @@ export type KeyNameOf<L> =
     : never
 
 /** The value type accepted by `Arr.byKey` for list `L`: the declared key field's readable type (or null), or `never` for an unkeyed list. */
-type KeyValueFor<L> = [KeyNameOf<L>] extends [never]
-  ? never
-  : Path.Read<ElementOf<L>[KeyNameOf<L> & keyof ElementOf<L>]> | null
+type KeyValueFor<L> =
+  NonNullable<ValueOfInput<L>> extends { readonly [KeyedBy]?: infer Q }
+    ? Q extends Selection
+      ? SelectedKey<Q> | null
+      : [KeyNameOf<L>] extends [never]
+        ? never
+        : Path.Read<ElementOf<L>[KeyNameOf<L> & keyof ElementOf<L>]> | null
+    : never
 
-/** The key field a `metakit/keyed` annotation or representation payload names. */
-const fieldOf = (meta: unknown): Option.Option<string> =>
-  Predicate.isObject(meta) && typeof meta['field'] === 'string'
-    ? Option.some(meta['field'])
-    : Option.none()
-
-/** The key field a check of the list a path reads names (`Arr.keyed`'s uniqueness check). */
-const keyOfChecks = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-): Option.Option<string> => {
-  if (checks === undefined) return Option.none()
-  for (let i = checks.length - 1; i >= 0; i--) {
-    const check = checks[i]!
-    const repr = check.annotations?.['representation']
-    if (Predicate.isObject(repr) && isKeyedCheckId(repr['id'])) {
-      const found = fieldOf(repr['payload'])
-      if (Option.isSome(found)) return found
-    }
-    if (check._tag === 'FilterGroup') {
-      const nested = keyOfChecks(check.checks)
-      if (Option.isSome(nested)) return nested
-    }
-  }
-  return Option.none()
+interface KeyDeclaration {
+  readonly field: string
+  readonly structured: StructuredKey | undefined
 }
+
+const declarationOf = (annotations: object | undefined): KeyDeclaration | undefined =>
+  // cast: Arr.keyed attaches the declaration to the codec and to its uniqueness check.
+  (annotations as { readonly [KEYED_ANNOTATION_KEY]?: KeyDeclaration } | undefined)?.[
+    KEYED_ANNOTATION_KEY
+  ]
 
 /**
  * Read the key field declared by `Arr.keyed` on a `SchemaAST.AST`: the
  * Schema's own (a keyed declaration) or the list a path reads of it,
  * unwrapping `Option` and nullish unions.
  */
-export const declaredKeyOfAst = (ast: SchemaAST.AST): Option.Option<string> => {
+export const keyDeclarationOfAst = (ast: SchemaAST.AST): KeyDeclaration | undefined => {
   const inner = Path.optionInner(ast)
-  if (Option.isSome(inner)) return declaredKeyOfAst(inner.value)
+  if (Option.isSome(inner)) return keyDeclarationOfAst(inner.value)
   if (SchemaAST.isUnion(ast)) {
     const present = ast.types.filter(
       member => !SchemaAST.isNull(member) && !SchemaAST.isUndefined(member),
     )
-    return present.length === 1 ? declaredKeyOfAst(present[0]!) : Option.none()
+    return present.length === 1 ? keyDeclarationOfAst(present[0]!) : undefined
   }
-  if (SchemaAST.isDeclaration(ast)) return fieldOf(ast.annotations?.[KEYED_ANNOTATION_KEY])
-  return keyOfChecks(ast.checks)
+  if (SchemaAST.isDeclaration(ast)) return declarationOf(ast.annotations)
+  return flatChecks(ast.checks)
+    .map(check => declarationOf(check.annotations))
+    .reverse()
+    .find(Boolean)
 }
+
+export const declaredKeyOfAst = (ast: SchemaAST.AST): Option.Option<string> =>
+  Option.fromUndefinedOr(keyDeclarationOfAst(ast)?.field)
 
 /** Read the key field declared by `Arr.keyed` on a `Schema`, if present. */
 export const declaredKeyOf = (schema: Schema.Top): Option.Option<string> =>
@@ -116,9 +123,13 @@ export const declaredKeyOf = (schema: Schema.Top): Option.Option<string> =>
 
 /** Read the key field declared by `Arr.keyed` on a `Node.Node` (via its Path AST), if present. */
 export const declaredKeyOfNode = (node: Node.Node): Option.Option<string> =>
+  Option.fromUndefinedOr(keyDeclarationOfNode(node)?.field)
+
+/** The key declaration carried by the list a path reads. */
+export const keyDeclarationOfNode = (node: Node.Node): KeyDeclaration | undefined =>
   Node.$is('Path')(node) && Option.isSome(node.ast)
-    ? declaredKeyOfAst(node.ast.value)
-    : Option.none()
+    ? keyDeclarationOfAst(node.ast.value)
+    : undefined
 
 /** Extract the element AST from a list Path node (mirrors `arr.ts`'s `elementAst` without a value import cycle). */
 const listElementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
@@ -172,39 +183,36 @@ const scalarKey = (ast: SchemaAST.AST): boolean => {
   )
 }
 
-/** A row's key as `eq.is` compares it: an `Option` as its value or null, text well-formed, -0 as 0. */
-const keyOfRow = (row: unknown, key: string): unknown => {
-  const raw =
-    row !== null && typeof row === 'object' && Object.hasOwn(row, key)
-      ? (row as Readonly<Record<string, unknown>>)[key]
-      : undefined
-  const normalized = Node.textIdentity(Path.readable(raw) ?? null)
-  return typeof normalized === 'number' ? normalized + 0 : normalized
-}
-
 /** The list of rows a keyed list encodes to and a reader of a path reads, with the key on its uniqueness check. */
-const listOf = <S extends Schema.Top>(row: S, key: string) =>
-  Schema.Array(row).check(
+const listOf = <S extends Schema.Top>(
+  row: S,
+  keyDeclaration: KeyDeclaration,
+  payload: { readonly field: string; readonly selector: SelectorShape },
+) => {
+  const { field: key, structured } = keyDeclaration
+  const keyOf = (each: unknown) => rowKey(each, key, structured)
+  return Schema.Array(row).check(
     Schema.makeFilter<ReadonlyArray<S['Type']>>(
       rows => {
         const seen = new Set<unknown>()
         for (const each of rows) {
-          const held = keyOfRow(each, key)
-          const refused = Node.refusedForEquality('arr.keyed', held)
-          if (refused !== undefined) return refused.detail
+          const held = keyOf(each)
+          if (Node.isRefusal(held)) return held.detail
           if (seen.has(held)) return `duplicate key ${String(held)} on field "${key}"`
           seen.add(held)
         }
         return undefined
       },
       {
-        representation: { id: KEYED_ANNOTATION_KEY, payload: { field: key } },
+        representation: { id: KEYED_ANNOTATION_KEY, payload },
+        [KEYED_ANNOTATION_KEY]: keyDeclaration,
         expected: `an array of records with unique "${key}"`,
         toJsonSchema: () => [{}, true],
-        arbitraryConstraint: { uniqueBy: (each: S['Type']) => keyOfRow(each, key) },
+        arbitraryConstraint: { uniqueBy: keyOf },
       },
     ),
   )
+}
 
 /**
  * Declare a keyed list: rows of `row` whose field `keySelector` picks
@@ -218,54 +226,72 @@ const listOf = <S extends Schema.Top>(row: S, key: string) =>
  * Throws where `row` is not a struct, or the key field does not read as text,
  * a number, a boolean or null.
  */
-export const keyed = <S extends Schema.Top, K extends keyof S['Type'] & string>(
+export function keyed<S extends Schema.Top, const Q extends Selection>(
+  row: S,
+  keySelector: KeySelector<SelectableFields<S['Type']>, Q>,
+  ...check: unknown extends KeyTypeCheck<SelectedKey<Q>> ? [] : [KeyTypeCheck<SelectedKey<Q>>]
+): KeyedSchema<S, string, Q>
+export function keyed<S extends Schema.Top, K extends keyof S['Type'] & string>(
   row: S,
   keySelector: (
     each: Path.Fields<S['Type']>,
-  ) => Path.Field<S['Type'], K> & ScalarKeyCheck<NoInfer<S['Type']>, NoInfer<K>>,
-): KeyedSchema<S, K> => {
+  ) => (Path.Field<S['Type'], K> & ScalarKeyCheck<NoInfer<S['Type']>, NoInfer<K>>) | UseKeyBy,
+): KeyedSchema<S, K>
+export function keyed<S extends Schema.Top>(
+  row: S,
+  keySelector: ((each: never) => unknown) | KeySelector<never, Selection>,
+): KeyedSchema<S, string> {
   const element = Option.some(row.ast)
   if (Option.isNone(Path.declaredFields(element))) {
     throw new Error('[metakit] Arr.keyed: the row Schema must be a struct')
   }
-  // cast: the selector picks a field by name, which `declaredFieldOf` checks against the struct
-  const key = declaredFieldOf(element, keySelector as (each: never) => unknown, 'Arr.keyed') as K
-  if (!Option.exists(schemaOf(row.ast).field(key), read => scalarKey(read.ast))) {
+  const selected =
+    typeof keySelector === 'function'
+      ? declaredFieldOf(element, keySelector, 'Arr.keyed (use Key.by)')
+      : keySelector['Key.by'](row.ast)
+  const structured = typeof selected === 'string' ? undefined : selected
+  const key = typeof selected === 'string' ? selected : selected.id
+  if (
+    structured === undefined &&
+    !Option.exists(schemaOf(row.ast).field(key), read => scalarKey(read.ast))
+  ) {
     throw new Error(
-      `[metakit] Arr.keyed: the key field "${key}" must read as text, a number, a boolean or null`,
+      `[metakit] Arr.keyed: the key field "${key}" must read as text, a number, a boolean or null; use Key.by`,
     )
   }
-  const list = listOf(row, key)
+  const payload = { field: key, selector: structured?.shape ?? { field: key } }
+  const keyDeclaration = { field: key, structured }
+  const list = listOf(row, keyDeclaration, payload)
   const rowType = Schema.toType(row)
   const fromRows = (
     rows: ReadonlyArray<S['Type']>,
-  ): Effect.Effect<Keyed<S['Type'], K>, SchemaIssue.Issue> => {
-    const made = keyedFromRows(key, rows)
+  ): Effect.Effect<Keyed<S['Type']>, SchemaIssue.Issue> => {
+    const made = keyedFromRows(key, rows, structured)
     return Node.isRefusal(made)
       ? Effect.fail(new SchemaIssue.InvalidValue({ message: made.detail }, rows))
       : Effect.succeed(made)
   }
-  const declaration = Schema.declareConstructor<Keyed<S['Type'], K>>()(
+  const declaration = Schema.declareConstructor<Keyed<S['Type']>>()(
     [rowType],
     ([rowCodec]) => {
       const rows = Schema.Array(rowCodec)
       return (input, ast, options) => {
-        if (!isKeyed(input) || input.keyField !== key) {
+        if (!isKeyed(input) || input.keyField !== key || !input.structured !== !structured) {
           return Effect.fail(new SchemaIssue.InvalidType(ast, Option.some(input), options))
         }
         const held = input.toArray()
         return Effect.flatMap(
           SchemaParser.decodeUnknownEffect(rows)(held, options),
-          // cast: the declaration's rows are `S['Type']`, which a keyed list of key `K` holds
+          // cast: the declaration's rows are `S['Type']`, which the decoded values have checked
           decoded =>
             decoded.every((each, index) => each === held[index])
-              ? Effect.succeed(input as Keyed<S['Type'], K>)
+              ? Effect.succeed(input as Keyed<S['Type']>)
               : fromRows(decoded),
         )
       }
     },
     {
-      representation: { id: KEYED_ANNOTATION_KEY, payload: { field: key } },
+      representation: { id: KEYED_ANNOTATION_KEY, payload },
       // What a reader of a path to the list reads (`pathSchema.ts`); how rows are held by their
       // key; and the reading of a state Schema that tells a step where a written value holds a
       // keyed list (`holdsOf`), which a transition calls through the list it finds in its state,
@@ -273,8 +299,9 @@ export const keyed = <S extends Schema.Top, K extends keyof S['Type'] & string>(
       // about a keyed list travels with its declaration.
       [KEYED_ANNOTATION_KEY]: {
         field: key,
+        structured,
         list: list.ast,
-        rows: (rows: ReadonlyArray<unknown>) => keyedFromRows(key, rows),
+        rows: (rows: ReadonlyArray<unknown>) => keyedFromRows(key, rows, structured),
         holdsOf,
       },
       expected: `a keyed list by "${key}"`,
@@ -287,7 +314,7 @@ export const keyed = <S extends Schema.Top, K extends keyof S['Type'] & string>(
         },
       // A list of rows with unique keys, drawn by the uniqueness check's `uniqueBy`, held as a `Keyed`.
       toCodecArbitrary: ({ typeParameters: [value] }) =>
-        Schema.link<Keyed<S['Type'], K>>()(listOf(value, key), {
+        Schema.link<Keyed<S['Type']>>()(listOf(value, keyDeclaration, payload), {
           decode: SchemaGetter.transformEffect(fromRows),
           encode: SchemaGetter.transform(held => held.toArray()),
         }),
@@ -299,7 +326,7 @@ export const keyed = <S extends Schema.Top, K extends keyof S['Type'] & string>(
       decode: SchemaGetter.transformEffect(fromRows),
       encode: SchemaGetter.transform(held => held.toArray()),
     }),
-  ) as unknown as KeyedSchema<S, K>
+  ) as unknown as KeyedSchema<S, string>
 }
 
 /**
@@ -308,7 +335,7 @@ export const keyed = <S extends Schema.Top, K extends keyof S['Type'] & string>(
  * `null`. Lowers directly to `Arr.find` + `Eq.is` with no new core operator.
  */
 export const byKey: {
-  <V extends ExprInput<never, unknown>>(
+  <const V extends ExprInput<never, unknown>>(
     keyValue: V,
   ): <L extends NullableItems>(
     list: L & (V extends ExprInput<never, NoInfer<KeyValueFor<L>>> ? unknown : never),
@@ -321,11 +348,11 @@ export const byKey: {
   2,
   (list: NullableItems, keyValue: ExprInput<never, unknown>): Expr<unknown, unknown> => {
     const source = toNode(list)
-    const declared = declaredKeyOfNode(source)
-    if (Option.isNone(declared)) {
+    const declared = keyDeclarationOfNode(source)
+    if (declared === undefined) {
       throw new Error('[metakit] Arr.byKey: the list has no key declared with Arr.keyed')
     }
-    const key = declared.value
+    const { field, structured } = declared
     const element = listElementAst(source)
     const binder = Node.binder()
     let open = true
@@ -336,7 +363,8 @@ export const byKey: {
         open: () => open,
         name: 'Arr.byKey',
       })
-      keyPathNode = (Reflect.get(each, key) as Path.AnyPath).node
+      const read = (name: string): Node.Node => (Reflect.get(each, name) as Path.AnyPath).node
+      keyPathNode = structured === undefined ? read(field) : structured.term(read)
     } finally {
       open = false
     }

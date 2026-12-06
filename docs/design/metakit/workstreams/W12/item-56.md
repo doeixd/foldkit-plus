@@ -2,6 +2,19 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 56". The workstream's needs and its closing done-when are in its index.
 
+**Status (2026-12-06).** Parts (a) through (f) and the [inventory example](../../../../../examples/metakit/src/inventory.ts) are implemented and tested in the working tree. The required commit command stops in the untracked Forma draft, whose imports of `metakit` and `metakit/domain` do not resolve. The compiler reports no item 56 diagnostics. The changes await a commit and independent reader reviews.
+
+**Built (2026-12-06, working tree).** `Key.by` carries the selector and codec. The interpreter and printed step use the same table and complete pins. The footprint and observed writes record a key change as list membership, with a removal and an insertion for replay. SQLite and Postgres use the declared key column order and reject incompatible collation. A structured `Id` stays together as a foreign key. The prover models uniqueness where it can read the key parts as scalar terms. The interval reader checks the keyed Schema on literal list writes. All eight structured-key mutations and the scalar bundle isolation mutation were killed. The collision and scalar-bundle gates build on `08102842d` and `ad3b2fa0c`.
+
+**Table measurement (2026-12-06).** At 1,000 and 100,000 rows, the first conjunction-based probe took 10.82 and 9.19 µs per inventory step against 7.53 and 4.75 µs for the scalar cart. The declared-key patch now encodes the probe once. It reuses the row's encoded key when the patch leaves each selected field alone. The final probe uses the inventory's branded tenant and warehouse IDs and checks that the step changes its selected row before starting the timer. The figures below are the medians of three Node runs, each using 500 warm-up steps and the median of 21 rounds of 200 steps.
+
+| Rows | Cart `SetQty` | Inventory `SetQty` | Inventory / cart |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 7.74 µs | 5.63 µs | 0.73× |
+| 100,000 | 4.89 µs | 4.67 µs | 0.95× |
+
+The inventory's 100,000-row step took 0.83× its 1,000-row time. Both comparisons are below the 1.5× threshold, so the table keeps the one-text encoding. The scalar keyed-step fixture retains no structured key codec and stays within its original minified ceilings at 130,175 bytes in Rolldown and 443,769 in esbuild.
+
 **Status (2026-12-06).** The declaration needs a way to bring its codec into a page. Both application bundlers retain item 55's admission and codec when `Arr.keyed` imports them and calls them only in its non-scalar path. The scalar fixture measured 144,547 minified bytes (43,063 Brotli) in Rolldown and 455,001 minified bytes (130,124 Brotli) in esbuild. Its ceilings are 130,200 and 449,620 minified bytes, respectively. The callback's shape is known when the declaration runs. The decision is whether to make the codec explicit at a structured declaration or specialize the declaration at build time.
 
 **Built (2026-12-06, `08102842d`).** The collision test passes item 55's encoded three-part keys into the existing table as text. It checks lookup, duplicate refusal and persistence through replacement, move, removal, append and a change of key. The test fails when lookup compares only the first part. The scalar bundle gate on both bundlers kills the non-scalar codec-import mutation. The four declaration probes failed on the existing implementation. The inventory `SetQty` timing at 1,000 and 100,000 rows needs a structured declaration and a pinned write. The choice between one-text storage and a Schema-derived hash and equality is open. Reader integration and golden regeneration are pending.

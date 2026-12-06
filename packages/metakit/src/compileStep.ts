@@ -36,8 +36,10 @@ type SuppliedArg<Supplied> = [keyof Supplied] extends [never]
  * the interpreter's own state, whose lists are tables too, is one as well.
  */
 export type Held<S> =
-  S extends Keyed<infer Row, infer K>
-    ? KeyedTable<Row, K>
+  S extends Keyed<infer Row, infer K, infer Q>
+    ? unknown extends Q
+      ? KeyedTable<Row, K>
+      : S
     : S extends object
       ? { [P in keyof S]: Held<S[P]> }
       : S

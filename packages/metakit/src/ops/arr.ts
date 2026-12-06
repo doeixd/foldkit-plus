@@ -46,6 +46,8 @@ export {
   declaredKeyOf,
   declaredKeyOfAst,
   declaredKeyOfNode,
+  keyDeclarationOfAst,
+  keyDeclarationOfNode,
   KEYED_ANNOTATION_KEY,
   keyed,
   type KeyedArray,

@@ -162,12 +162,14 @@ export const roles = {
   'key.ts': 'reader',
   'keyAdmission.ts': 'reader',
   'keyCodec.ts': 'reader',
+  'keySelection.ts': 'shared',
   // What TypeScript sees of a key Schema; `Id.make` imports its types only.
   'keyTypes.ts': 'value',
   'keyed.ts': 'shared',
   'keyedList.ts': 'shared',
   // The table a keyed list is held in, by the interpreter and on a page alike: storage.
   'keyedTable.ts': 'shared',
+  'keyedTerms.ts': 'value',
   // Which key a fold's test pins, read off the test's shape: no evaluation.
   'keyedPin.ts': 'value',
   // `Language.make` validates each operation it groups (rule 28 names it
@@ -184,6 +186,7 @@ export const roles = {
   'loweredOps.ts': 'reader',
   'loweredRows.ts': 'reader',
   'loweredStep.ts': 'reader',
+  'loweredStructured.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',
   'machineEachInput.ts': 'value',
@@ -325,6 +328,7 @@ export const roles = {
   'sqlBuilders.ts': 'reader',
   'sqlHas.ts': 'reader',
   'sqlIntegerDivision.ts': 'reader',
+  'sqlKeyed.ts': 'reader',
   'sqlLowering.ts': 'reader',
   'sqlMulScaled.ts': 'reader',
   'sqlOperandKinds.ts': 'reader',

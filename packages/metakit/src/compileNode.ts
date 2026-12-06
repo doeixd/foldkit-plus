@@ -9,11 +9,27 @@
  */
 import { Option } from 'effect'
 import * as J from './compileJs.js'
-import { fresh, hoist, refuse, temp, use, type Scope } from './compileScope.js'
+import { fresh, hoist, refuse, temp, use, useStructured, type Scope } from './compileScope.js'
+import type { StructuredKey } from './keySelection.js'
 import { pinOf } from './keyedPin.js'
 import type * as Lowered from './lowered.js'
+import type * as LoweredStructured from './loweredStructured.js'
 import * as Node from './node.js'
-import { declaredKeyOfNode } from './ops/arrKeyed.js'
+import { declaredKeyOfNode, keyDeclarationOfNode } from './ops/arrKeyed.js'
+
+const structuredKeyOf = (node: Node.Node): StructuredKey | undefined =>
+  Node.$match(node, {
+    Lit: () => undefined,
+    Path: path => keyDeclarationOfNode(path)?.structured,
+    Call: ({ op, args }) =>
+      ['arr.append', 'arr.move', 'arr.with'].some(id => op.id === id) && args.length > 0
+        ? structuredKeyOf(args[0]!)
+        : undefined,
+    If: () => undefined,
+    Match: () => undefined,
+    Opaque: () => undefined,
+    Rows: () => undefined,
+  })
 
 /** The runtime function of each core operator a lowering writes as one call, by id. */
 const calls: Partial<
@@ -73,7 +89,10 @@ export const keyedValued = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: () => false,
     Path: path => Option.isSome(declaredKeyOfNode(path)),
-    Call: ({ op, args }) => op.id === 'arr.append' && args.length > 0 && keyedValued(args[0]!),
+    Call: ({ op, args }) =>
+      ['arr.append', 'arr.move', 'arr.with'].some(id => op.id === id) &&
+      args.length > 0 &&
+      keyedValued(args[0]!),
     If: ({ then, otherwise }) => keyedValued(then) && keyedValued(otherwise),
     Match: () => false,
     Opaque: () => false,
@@ -121,10 +140,57 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   if (op.id === 'arr.append') {
     if (args.length < 2) return refuse(scope, 'arr.append without an element')
     const keyed = Option.isSome(keyedField(scope, args[0]!)) || eitherList(scope, args[0]!)
-    if (!keyed && !Node.$is('Path')(args[0]!) && !Node.$is('Lit')(args[0]!))
+    if (
+      !keyed &&
+      !Node.$is('Path')(args[0]!) &&
+      !Node.$is('Lit')(args[0]!) &&
+      !(Node.$is('Call')(args[0]!) && args[0]!.op.id === 'arr.append')
+    )
       return refuse(scope, 'arr.append to a list that is not read from the state')
     const lowered = args.map(arg => lower(scope, arg))
+    const structured = structuredKeyOf(args[0]!)
+    if (structured !== undefined)
+      return J.invoke(useStructured(unit, 'append'), [
+        lowered[0]!,
+        J.value(structured.id),
+        ...lowered.slice(1),
+      ])
     return J.invoke(use(unit, keyed ? 'appendKeyed' : 'append'), lowered)
+  }
+  if (op.id === 'arr.move' || op.id === 'arr.with') {
+    const [list, selector, third, fourth] = args
+    const declaration = list === undefined ? undefined : structuredKeyOf(list)
+    if (
+      declaration === undefined ||
+      list === undefined ||
+      selector === undefined ||
+      third === undefined
+    ) {
+      return refuse(scope, `the operator ${op.id} has no lowering for this list`)
+    }
+    if (op.id === 'arr.with' && args.length === 3) {
+      return J.invoke(useStructured(unit, 'setAt'), [
+        lower(scope, list),
+        J.value(declaration.id),
+        lower(scope, selector),
+        lower(scope, third),
+      ])
+    }
+    if (
+      op.id === 'arr.move' &&
+      fourth !== undefined &&
+      args.length === 4 &&
+      Node.$is('Lit')(selector) &&
+      JSON.stringify(selector.value) === declaration.id
+    ) {
+      return J.invoke(useStructured(unit, 'move'), [
+        lower(scope, list),
+        J.value(declaration.id),
+        lower(scope, third),
+        lower(scope, fourth),
+      ])
+    }
+    return refuse(scope, `the operator ${op.id} does not use the declared structured key`)
   }
   const known = calls[op.id]
   if (known === undefined) return refuse(scope, `the operator ${op.id} has no lowering`)
@@ -219,14 +285,23 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
           )
         : []
   const over = (elements: J.Js): J.Js => J.invoke(use(unit, id), [elements, where, ...rest])
-  const elements = J.invoke(use(unit, keyed ? 'keyedRows' : 'rows'), [J.value(id), J.name(list)])
+  const structured = keyDeclarationOfNode(source)?.structured
+  const structure = (member: keyof typeof LoweredStructured, ...args: ReadonlyArray<J.Js>) =>
+    J.invoke(useStructured(unit, member), [J.name(list), J.value(structured!.id), ...args])
+  const elements =
+    structured === undefined
+      ? J.invoke(use(unit, keyed ? 'keyedRows' : 'rows'), [J.value(id), J.name(list)])
+      : structure('rows')
   const read = J.sequence([J.assign(list, lower(scope, source)), ...bodies])
   if (!keyed) return J.sequence([read, over(elements)])
   const result = temp(scope)
   // A fold that writes a keyed table holds what it gives by key, as a held list's `rebuild`
   // does; where it gives the rows it read, the list is kept.
   const scanned = temp(scope)
-  const rekeyed = J.invoke(use(unit, 'rekeyed'), [J.name(list), J.name(result)])
+  const rekeyed =
+    structured === undefined
+      ? J.invoke(use(unit, 'rekeyed'), [J.name(list), J.name(result)])
+      : structure('rekeyed', J.name(result))
   const scan =
     id === 'keep' || id === 'patch'
       ? J.choose(
@@ -235,7 +310,7 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
           rekeyed,
         )
       : over(elements)
-  const pin = pinOf(rows)
+  const pin = pinOf(rows, structured)
   if (Option.isNone(pin) || Option.exists(declared, field => field !== pin.value.field))
     return J.sequence([read, scan])
   const { negated } = pin.value
@@ -258,7 +333,9 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
           ? J.choose(
               J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
               J.name(list),
-              J.invoke(use(unit, 'remove'), [J.name(list), J.name(key)]),
+              structured === undefined
+                ? J.invoke(use(unit, 'remove'), [J.name(list), J.name(key)])
+                : structure('remove', J.name(key)),
             )
           : J.choose(
               J.binary(
@@ -273,11 +350,13 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
         return J.choose(
           J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
           J.name(list),
-          J.invoke(use(unit, 'replace'), [
-            J.name(list),
-            J.name(key),
-            J.member(J.name(result), '0'),
-          ]),
+          structured === undefined
+            ? J.invoke(use(unit, 'replace'), [
+                J.name(list),
+                J.name(key),
+                J.member(J.name(result), '0'),
+              ])
+            : structure('replace', J.name(key), J.member(J.name(result), '0')),
         )
       default:
         return over(pinnedRows)
@@ -285,6 +364,7 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
   })()
   const inner: Scope = { ...scope, temps: [] }
   const pinValue = lower(inner, pin.value.value)
+  const evaluateKey = J.arrow([], [J.lets(inner.temps), J.returns(pinValue)])
   const table = J.invoke(use(unit, 'isTable'), [J.name(list)])
   return J.sequence([
     read,
@@ -292,18 +372,26 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
       J.binary(
         '&&',
         // Where the Schema cannot say, the table must be keyed by the field the test pins.
-        Option.isSome(declared)
+        Option.isSome(declared) && structured === undefined
           ? table
           : J.binary(
               '&&',
               table,
-              J.binary('===', J.member(J.name(list), 'keyField'), J.value(pin.value.field)),
+              structured === undefined
+                ? J.binary('===', J.member(J.name(list), 'keyField'), J.value(pin.value.field))
+                : J.binary(
+                    '&&',
+                    J.binary('!==', J.member(J.name(list), 'structured'), J.value(undefined)),
+                    J.binary('===', J.member(J.name(list), 'keyField'), J.value(pin.value.field)),
+                  ),
             ),
         J.binary(
           '!==',
           J.assign(
             key,
-            J.invoke(use(unit, 'pin'), [J.arrow([], [J.lets(inner.temps), J.returns(pinValue)])]),
+            structured === undefined
+              ? J.invoke(use(unit, 'pin'), [evaluateKey])
+              : structure('pin', evaluateKey),
           ),
           J.value(undefined),
         ),

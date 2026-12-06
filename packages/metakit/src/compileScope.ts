@@ -7,10 +7,14 @@
 import { Data } from 'effect'
 import * as J from './compileJs.js'
 import type * as Lowered from './lowered.js'
+import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
 
 /** The entry a lowered module imports its runtime from. */
 export const runtime = '@doeixd/metakit/lowered'
+
+/** The entry a lowered module imports its structured-key runtime from. */
+export const structuredRuntime = '@doeixd/metakit/lowered/structured'
 
 /** A part of a definition no lowering writes as plain code: `at` names the part, `detail` why. */
 export class Unlowerable extends Data.TaggedError('Unlowerable')<{
@@ -25,6 +29,7 @@ export class Unlowerable extends Data.TaggedError('Unlowerable')<{
 /** The module being written: the runtime names it calls, and its constants. */
 export interface Unit {
   readonly imports: Set<string>
+  readonly structuredImports: Set<string>
   readonly constants: Array<readonly [string, J.Js]>
   count: number
 }
@@ -51,6 +56,12 @@ export const fresh = (unit: Unit, prefix: string): string => `${prefix}${unit.co
 export const use = (unit: Unit, name: keyof typeof Lowered): J.Js => {
   unit.imports.add(name)
   return J.name(name)
+}
+
+/** The structured-key runtime function `name`, imported from its own entry. */
+export const useStructured = (unit: Unit, name: keyof typeof LoweredStructured): J.Js => {
+  unit.structuredImports.add(name)
+  return J.name(`ks_${name}`)
 }
 
 /** `js` as a constant of the module. */

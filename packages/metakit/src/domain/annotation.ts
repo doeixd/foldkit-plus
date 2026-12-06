@@ -8,7 +8,7 @@ import { Option, type Schema, type SchemaAST } from 'effect'
 export const DOMAIN_ANNOTATION_KEY = 'metakit/domain' as const
 
 /** The representation of the check `Text.wellFormed` adds, by which a reader knows text holds no lone surrogate. */
-export const WELL_FORMED_ID = 'metakit/text/wellFormed'
+export { WELL_FORMED_ID } from '../schemaNumericChecks.js'
 
 export type DomainMetadata =
   | {

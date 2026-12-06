@@ -9,14 +9,16 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
+import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import { valuesForSchema } from '../src/conformanceValues.js'
 import { keyedFromRows } from '../src/keyedList.js'
 import * as Node from '../src/node.js'
 import { evalNode } from '../src/ops/eval.js'
-import { isHeldList } from '../src/pathStore.js'
+import { isHeldList, type HeldList } from '../src/pathStore.js'
 import { isPlainObject } from '../src/plain.js'
 import { Bump, BumpInner, Freeze, Reopen, ReopenAndBump, UpdateCounter } from './corpus/rules.js'
 
@@ -25,6 +27,11 @@ interface Read {
   readonly value: unknown
   readonly evaluating: boolean
 }
+
+const rowSegment = (list: HeldList, row: unknown): string =>
+  list.structured !== undefined
+    ? (list.structured.encode(list.structured.read(row)) ?? String(row))
+    : String(isPlainObject(row) ? row[list.keyField] : row)
 
 /** `value` with a getter on every field of every record in it, logging each read under `path`. */
 const instrument = (
@@ -36,15 +43,8 @@ const instrument = (
   if (isHeldList(value)) {
     const rows = value
       .toArray()
-      .map(row =>
-        instrument(
-          row,
-          [...path, String(isPlainObject(row) ? row[value.keyField] : row)],
-          log,
-          evaluating,
-        ),
-      )
-    const held = keyedFromRows(value.keyField, rows)
+      .map(row => instrument(row, [...path, rowSegment(value, row)], log, evaluating))
+    const held = keyedFromRows(value.keyField, rows, value.structured)
     // Building the index reads every key, which is not the step's read.
     log.length = 0
     return held
@@ -69,7 +69,7 @@ const instrument = (
 /** The element of a list `list` the concrete segment `at` names: a held list's by key, an array's by index. */
 const elementAt = (list: unknown, at: string): unknown =>
   isHeldList(list)
-    ? list.toArray().find(row => isPlainObject(row) && String(row[list.keyField]) === at)
+    ? list.toArray().find(row => rowSegment(list, row) === at)
     : Array.isArray(list)
       ? list[Number(at)]
       : isPlainObject(list)
@@ -96,12 +96,17 @@ const coversRow = (
   if (place.length < list.length || !meets(place.slice(0, list.length), list, env)) return false
   if (place.length === list.length) return true
   const segment = place[list.length]!
+  const held = Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(list), env))
   const named =
     typeof segment === 'string'
       ? segment === Path.EVERY
       : Graph.Dynamic.$match(segment, {
           Key: ({ field, value }) =>
-            field === write.key.field && sameKey(write.key.value, evalNode(value, env)),
+            field === write.key.field &&
+            (isHeldList(held) && held.structured !== undefined
+              ? Option.getOrUndefined(held.keyOf(write.key.value)) ===
+                Option.getOrUndefined(held.keyOf(evalNode(value, env)))
+              : sameKey(write.key.value, evalNode(value, env))),
           At: () => true,
         })
   return named && (place.length === list.length + 1 || place[list.length + 1] === write.field)
@@ -123,7 +128,9 @@ const meets = (place: Graph.Place, path: ReadonlyArray<string>, env: unknown): b
         ? segment === concrete || segment === Path.EVERY
         : Graph.Dynamic.$match(segment, {
             Key: ({ field, value: key }) =>
-              isPlainObject(element) && sameKey(element[field], evalNode(key, env)),
+              isHeldList(value) && value.structured !== undefined
+                ? Option.exists(value.keyOf(evalNode(key, env)), k => k === concrete)
+                : isPlainObject(element) && sameKey(element[field], evalNode(key, env)),
             At: ({ index }) =>
               (isHeldList(value) ? value.toArray() : Array.isArray(value) ? value : []).indexOf(
                 element,
@@ -149,9 +156,7 @@ const expand = (
     throw new Error('a place read on every step has no found segment')
   if (segment === Path.EVERY) {
     const rows = isHeldList(value)
-      ? value
-          .toArray()
-          .map(row => [String(isPlainObject(row) ? row[value.keyField] : row), row] as const)
+      ? value.toArray().map(row => [rowSegment(value, row), row] as const)
       : Array.isArray(value)
         ? value.map((row, at) => [String(at), row] as const)
         : []
@@ -358,6 +363,32 @@ const Counter = Schema.Struct({
   status: Schema.Literals(['open', 'frozen']),
   note: Schema.NullOr(Schema.String),
 })
+const Stock = Schema.Struct({
+  tenant: Text.wellFormed,
+  product: Schema.Int,
+  qty: Schema.Int,
+})
+const Inventory = Arr.keyed(
+  Stock,
+  Key.by(each => [each.tenant, each.product]),
+)
+const Warehouse = Schema.Struct({ stock: Inventory })
+const StockKey = Schema.Tuple([Text.wellFormed, Schema.Int])
+const SetStockQty = Transition.make({
+  state: Warehouse,
+  input: Schema.Struct({ key: StockKey, qty: Schema.Int }),
+  apply: ({ state, input }) => [
+    Transition.patch(state.stock, input.key, () => ({ qty: input.qty })),
+  ],
+})
+const RenameStock = Transition.make({
+  state: Warehouse,
+  input: Schema.Struct({ key: StockKey, nextProduct: Schema.Int }),
+  apply: ({ state, input }) => [
+    Transition.patch(state.stock, input.key, () => ({ product: input.nextProduct })),
+  ],
+})
+
 const Empty = Schema.Struct({})
 
 describe('a footprint agrees with the steps it describes', () => {
@@ -404,7 +435,51 @@ describe('a footprint agrees with the steps it describes', () => {
       () =>
         agreesOver(Renamed, Todos, Renamed.inputSchema.pipe(Option.getOrThrow), todoKeys, keyable),
     ],
+    [
+      'SetStockQty (structured key)',
+      () =>
+        agreesOver(SetStockQty, Warehouse, SetStockQty.inputSchema.pipe(Option.getOrThrow), state =>
+          Array.from(state.stock, row => ({ key: [row.tenant, row.product] as const, qty: 4 })),
+        ),
+    ],
+    [
+      'RenameStock (structured key part write)',
+      () =>
+        agreesOver(RenameStock, Warehouse, RenameStock.inputSchema.pipe(Option.getOrThrow), state =>
+          Array.from(state.stock, row => ({
+            key: [row.tenant, row.product] as const,
+            nextProduct: row.product + 1000,
+          })),
+        ),
+    ],
   ] as const)('%s', (_, check) => add(check()))
+
+  it('holds two structured patches differing in one part apart and classes a key part write as membership', () => {
+    const $w = Path.forSchema(Warehouse)
+    const patchOne = Transition.make({
+      state: Warehouse,
+      input: Schema.Struct({ tenant: Text.wellFormed }),
+      apply: ({ state, input }) => [
+        Transition.patchWhere(
+          state.stock,
+          each => Bool.and(Eq.is(each.tenant, input.tenant), Eq.is(each.product, 1)),
+          () => ({ qty: 5 }),
+        ),
+      ],
+    })
+    const readsFor = (product: number) =>
+      Graph.readsOf(
+        Arr.find(
+          $w.stock,
+          each => Bool.and(Eq.is(each.tenant, 'acme'), Eq.is(each.product, product)),
+          each => each.qty,
+        ),
+      )
+    const writes = Graph.ofState(Transition.footprint(patchOne)).writes
+    expect(Graph.disjoint(writes, readsFor(2))).toBe(true)
+    expect(Graph.disjoint(writes, readsFor(1))).toBe(false)
+    expect(Transition.footprint(RenameStock).writes.must).toEqual([['state', 'stock']])
+  })
 
   it('a key no row may hold reads every row, and no answer depends on what they hold', () => {
     const rows = (qty: number) =>

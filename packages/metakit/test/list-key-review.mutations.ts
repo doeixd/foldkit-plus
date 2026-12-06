@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrOps.ts',
-        find: '? readable((item as Record<string, unknown>)[keyField])',
-        replace: '? (item as Record<string, unknown>)[keyField]',
+        find: '? readable((item as Record<string, unknown>)[field])',
+        replace: '? (item as Record<string, unknown>)[field]',
       },
     ],
     tests,
@@ -65,7 +65,7 @@ export default [
     edits: [
       {
         file: '../src/fieldSelector.ts',
-        find: 'if (declaredOnly && Option.isSome(declared)) {',
+        find: 'if (Option.isSome(declared) && !declared.value.has(key)) {',
         replace: 'if (false) {',
       },
     ],

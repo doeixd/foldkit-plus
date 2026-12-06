@@ -37,7 +37,7 @@ it('a keyed step at 100,000 rows takes within twice its time at 1,000', async ()
     }
     if ([...ratios.values()].every(ratio => ratio <= 2)) break
   }
-  expect([...ratios.keys()].sort()).toEqual(['Add', 'Insert', 'Remove', 'SetQty'])
+  expect([...ratios.keys()].sort()).toEqual(['Add', 'Insert', 'Remove', 'SetQty', 'SetStockQty'])
   for (const [name, ratio] of ratios)
     expect(ratio, `${name}: 100,000 rows / 1,000`).toBeLessThanOrEqual(2)
 }, 120_000)

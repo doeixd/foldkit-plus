@@ -8,7 +8,11 @@ import type * as Node from './node.js'
 
 /** A segment found by a term: the elements whose key `field` equals `value`, or the element at `index`. */
 export type Dynamic = Data.TaggedEnum<{
-  Key: { readonly field: string; readonly value: Node.Node }
+  Key: {
+    readonly field: string
+    readonly value: Node.Node
+    readonly parts?: ReadonlyArray<readonly [field: string, value: Node.Node]>
+  }
   At: { readonly index: Node.Node }
 }>
 

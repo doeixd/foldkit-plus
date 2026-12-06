@@ -83,7 +83,7 @@ const canonicalOnly = <W>(
 export const jsonEncoder = (key: KeySchema): ((value: unknown) => Json) => {
   const encode = Schema.encodeUnknownResult(Schema.toCodecJson(key))
   return value => {
-    const encoded = encode(normalized(value))
+    const encoded = encode(normalized(value), strict)
     if (Result.isFailure(encoded)) throw invalid('invalid', encoded.failure.message)
     // cast: `toCodecJson` writes JSON, and a key Schema admits no value it writes as anything else.
     return encoded.success as Json

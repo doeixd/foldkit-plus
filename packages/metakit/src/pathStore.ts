@@ -7,6 +7,7 @@
  */
 import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
+import type { StructuredKey } from './keySelection.js'
 import { isRefusal, type Refusal } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
 
@@ -30,6 +31,8 @@ export interface HeldList {
   readonly size: number
   /** The field each row is found by. */
   readonly keyField: string
+  /** The declaration's reading of a structured key, carried with the list. */
+  readonly structured?: StructuredKey | undefined
   /** The rows in order, as an array: the same array each time it is asked of one value. */
   readonly toArray: () => ReadonlyArray<unknown>
   /** The row at `index`, counted from 0, where there is one. */
@@ -38,6 +41,8 @@ export interface HeldList {
   readonly keyOf: (value: unknown) => Option.Option<unknown>
   /** The row whose key is `key` (as `keyOf` gives it). */
   readonly get: (key: unknown) => Option.Option<unknown>
+  /** The index of the row whose key is `key` (as `keyOf` gives it). */
+  readonly indexOf: (key: unknown) => Option.Option<number>
   /** The list with the row whose key is `key` replaced by `row`; refused where `row` takes a key another row holds. */
   readonly replace: (key: unknown, row: unknown) => HeldList | Refusal
   /** The list without the row whose key is `key`. */

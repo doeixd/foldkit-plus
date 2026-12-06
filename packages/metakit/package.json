@@ -97,6 +97,11 @@
       "types": "./dist/lowered.d.ts",
       "import": "./dist/lowered.js"
     },
+    "./lowered/structured": {
+      "foldkit-plus:source": "./src/loweredStructured.ts",
+      "types": "./dist/loweredStructured.d.ts",
+      "import": "./dist/loweredStructured.js"
+    },
     "./vite": {
       "foldkit-plus:source": "./src/vite.ts",
       "types": "./dist/vite.d.ts",

@@ -106,6 +106,7 @@ export const answersBy = (
   elements: ReadonlyArray<unknown>,
   env: unknown,
   run: (node: Node.Node, env: unknown) => unknown,
+  pinned?: boolean,
 ): Answers => {
   const envs = new Map<number, unknown>()
   const envOf = (index: number): unknown => {
@@ -119,7 +120,7 @@ export const answersBy = (
   const sets = new Map(rows.set)
   return {
     where: index =>
-      Option.match(rows.where, { onNone: () => true, onSome: n => run(n, envOf(index)) }),
+      pinned ?? Option.match(rows.where, { onNone: () => true, onSome: n => run(n, envOf(index)) }),
     value: index =>
       Option.match(rows.value, { onNone: () => null, onSome: n => run(n, envOf(index)) }),
     set: (index, field) => run(sets.get(field)!, envOf(index)),

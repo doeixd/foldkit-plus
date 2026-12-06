@@ -11,13 +11,13 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'a membership write reports the list before the step',
-    "{ kind: 'membership', path, value: stored(path, after) },",
-    "{ kind: 'membership', path, value: stored(path, before) },",
+    "{ kind: 'membership', path, value: after },",
+    "{ kind: 'membership', path, value: prior },",
   ),
   edit(
     'a path write reports the list before the step',
-    "{ kind: 'path', path, value: stored(path, after) },\n  ]",
-    "{ kind: 'path', path, value: stored(path, before) },\n  ]",
+    "{ kind: 'path', path, value: after }",
+    "{ kind: 'path', path, value: prior }",
   ),
   edit(
     'a keyed field reports the row before the step',

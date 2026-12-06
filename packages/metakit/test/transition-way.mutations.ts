@@ -18,7 +18,7 @@ export default [
     ['patchWhere', 'return Way.patchWhere({ test, set, binder })'],
     ['include', 'return Way.include({ value: by })'],
     ['exclude', 'return Way.exclude({ value: by })'],
-    ['move', 'return Way.move({ key: key.value, value: args[2]!, toIndex: args[3]! })'],
+    ['move', 'return Way.move({ key: field, value: args[2]!, toIndex: args[3]! })'],
   ].map(([way, find]) => edit(`wayOf: ${way}`, find!)),
   edit(
     'wayOf: append',
@@ -76,7 +76,7 @@ export default [
     edits: [
       {
         file: '../src/transitionLists.ts',
-        find: 'eachField(each, key).node',
+        find: 'eachField(each, field).node',
         replace: "eachField(each, 'title').node",
       },
     ],

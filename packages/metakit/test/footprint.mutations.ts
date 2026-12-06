@@ -47,23 +47,23 @@ export default [
   ),
   mutation(
     'a fold that stops at an answer asks every element',
-    'const scans = Option.isNone(key) && scansEvery.has(rows.fold.id)',
-    'const scans = Option.isNone(key)',
+    'const scans = key === undefined && scansEvery.has(rows.fold.id)',
+    'const scans = key === undefined',
   ),
   mutation(
     'a fold’s test never finds a row by its key',
-    'const key = keyOf(rows)',
-    'const key = Option.filter(keyOf(rows), () => false)',
+    'const key = declared === undefined ? undefined : keyOf(rows, declared)',
+    'const key = undefined as ReturnType<typeof keyOf>',
   ),
   mutation(
     'a key finds a row of a list not declared keyed',
-    'Option.exists(declared, field => field === pin.field)',
-    'true',
+    'const key = declared === undefined ? undefined : keyOf(rows, declared)',
+    'const key = keyOf(rows, declared)',
   ),
   mutation(
     'which row holds a key reads no key',
-    'for (const { place } of lists) out({ place: [...place, EVERY, field], must: false })',
-    '',
+    'out({ place: [...place, EVERY, field], must: false })',
+    'void field',
   ),
   mutation(
     'a body’s read outside its element is read on every evaluation',
@@ -112,8 +112,8 @@ export default [
   ),
   mutation(
     'a patch writes every row',
-    'onSome: ({ field, value }) => Dynamic.Key({ field, value }),\n    },\n  )',
-    'onSome: () => EVERY,\n    },\n  )',
+    'keyOf(node, keyDeclarationOfNode(Node.rowsSource(node.over))) ?? EVERY',
+    'EVERY',
   ),
   mutation(
     'a patch writes on every step',
@@ -122,12 +122,12 @@ export default [
   ),
   mutation(
     'an element written at an index is the whole list',
-    'return { must: [[...target, Dynamic.At({ index: node.args[1]! })]], may: [] }',
-    'return { must: [target], may: [] }',
+    ': { must: [[...target, Dynamic.At({ index: node.args[1]! })]], may: [] }',
+    ': { must: [target], may: [] }',
   ),
   mutation(
     'two keys known and unequal name one row',
-    'Node.key(a.value) !== Node.key(b.value)',
+    'isOp.evaluate([left.value, right.value]) === false',
     'false',
   ),
   mutation(

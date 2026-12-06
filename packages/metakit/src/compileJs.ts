@@ -57,6 +57,7 @@ export type Statement =
 export interface Module {
   readonly runtime: string
   readonly imports: ReadonlyArray<string>
+  readonly structured?: { readonly runtime: string; readonly imports: ReadonlyArray<string> }
   readonly constants: ReadonlyArray<readonly [string, Js]>
   readonly exported: Js
 }
@@ -150,6 +151,14 @@ export const printModule = (module: Module): string =>
       ? []
       : [
           `import {${[...module.imports].sort().join(',')}} from ${JSON.stringify(module.runtime)}`,
+        ]),
+    ...(module.structured === undefined || module.structured.imports.length === 0
+      ? []
+      : [
+          `import {${[...module.structured.imports]
+            .sort()
+            .map(name => `${name} as ks_${name}`)
+            .join(',')}} from ${JSON.stringify(module.structured.runtime)}`,
         ]),
     ...module.constants.map(([n, v]) => `const ${n}=${print(v)}`),
     `export default ${print(module.exported)}`,

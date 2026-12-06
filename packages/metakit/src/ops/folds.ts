@@ -56,7 +56,8 @@ const probe = (
   const key = list.keyOf(run(pin.value.value, env))
   if (Option.isNone(key)) return Option.none()
   const one = Option.toArray(list.get(key.value))
-  const result = combine(rows, one, answersBy(rows, one, env, run), foreign)
+  const where = pin.value.exact ? !pin.value.negated : undefined
+  const result = combine(rows, one, answersBy(rows, one, env, run, where), foreign)
   return fromPinned({ result, one, list, key: key.value, negated: pin.value.negated })
 }
 

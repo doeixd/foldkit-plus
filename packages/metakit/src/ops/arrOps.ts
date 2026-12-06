@@ -5,9 +5,11 @@
  * list of scalars). `arr.ts` builds the expressions that call them.
  */
 import { Option } from 'effect'
+import type { SelectorShape } from '../keySelection.js'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
 import { isHeldList, rowsOf } from '../pathStore.js'
+import { isOp } from './eq.js'
 import { byCodePoint, wellFormed } from './str.js'
 
 /** The number of rows of a list, an array's or a held list's, or the refusal of any other value. */
@@ -226,6 +228,28 @@ export const excludeOp: Node.Op<'arr.exclude'> = /* @__PURE__ */ setOp('arr.excl
  * `[0, rest.length]`). Returns `list` unchanged (preserving identity) when no
  * element matches or the block is already there, so `move` is idempotent.
  */
+const isShape = (v: unknown): v is SelectorShape =>
+  typeof v === 'object' &&
+  v !== null &&
+  (('field' in v && typeof v.field === 'string') ||
+    ('tuple' in v && Array.isArray(v.tuple) && v.tuple.every(f => typeof f === 'string')) ||
+    ('struct' in v &&
+      Array.isArray(v.struct) &&
+      v.struct.every(
+        p =>
+          Array.isArray(p) &&
+          p.length === 2 &&
+          typeof p[0] === 'string' &&
+          typeof p[1] === 'string',
+      )))
+
+const readShape = (shape: SelectorShape, item: object): unknown => {
+  const get = (k: string) => (Object.hasOwn(item, k) ? Reflect.get(item, k) : undefined)
+  if ('field' in shape) return get(shape.field)
+  if ('tuple' in shape) return shape.tuple.map(get)
+  return Object.fromEntries(shape.struct.map(([name, k]) => [name, get(k)]))
+}
+
 export const moveOp: Node.Op<'arr.move'> = {
   id: 'arr.move',
   returns: 'operand',
@@ -235,10 +259,10 @@ export const moveOp: Node.Op<'arr.move'> = {
     if (refused !== undefined) return refused
     const [held, keyField, keyValue, toIndex] = args
     if (held === null) return null
-    const rows = rowsOf(held)
-    if (Option.isNone(rows)) return Node.illTyped('arr.move', 'an array', held)
-    const list = rows.value
-    if (typeof keyField !== 'string')
+    const shape = isShape(keyField) ? keyField : undefined
+    if (!Array.isArray(held) && !isHeldList(held))
+      return Node.illTyped('arr.move', 'an array', held)
+    if (typeof keyField !== 'string' && shape === undefined)
       return Node.illTyped('arr.move', 'a string key field', keyField)
     if (keyValue === null) return held
     if (typeof keyValue === 'string' && Node.holdsNul([keyValue])) {
@@ -255,10 +279,14 @@ export const moveOp: Node.Op<'arr.move'> = {
       return Node.illTyped('arr.move', 'an integer index', toIndex)
     }
     // A held list found by this field moves the one row by its index.
-    if (isHeldList(held) && held.keyField === keyField) {
+    if (
+      isHeldList(held) &&
+      held.keyField === (shape === undefined ? keyField : JSON.stringify(shape))
+    ) {
       const key = held.keyOf(keyValue)
       if (Option.isSome(key)) return held.move(key.value, toIndex)
     }
+    const list = Array.isArray(held) ? held : held.toArray()
     if (list.length === 0) return held
     const normKey =
       typeof keyValue === 'string'
@@ -274,9 +302,17 @@ export const moveOp: Node.Op<'arr.move'> = {
         rest.push(item)
         continue
       }
+      if (shape !== undefined) {
+        const match = isOp.evaluate([readShape(shape, item), keyValue])
+        if (Node.isRefusal(match)) return match
+        ;(match === true ? matched : rest).push(item)
+        continue
+      }
       // As a path reads it, so `patch` and `insert` match the same elements: an `Option` is its value or null.
-      const candidate = Object.hasOwn(item, keyField)
-        ? readable((item as Record<string, unknown>)[keyField])
+      // The scalar selector guard above establishes the field name here.
+      const field = keyField as string
+      const candidate = Object.hasOwn(item, field)
+        ? readable((item as Record<string, unknown>)[field])
         : undefined
       if (typeof candidate === 'string' && Node.holdsNul([candidate])) {
         return Node.unportable('arr.move')

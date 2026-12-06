@@ -16,7 +16,16 @@ import { optionInner } from './absenceShape.js'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import { keyedValued, lower } from './compileNode.js'
-import { hoist, refuse, runtime, Unlowerable, use, type Scope, type Unit } from './compileScope.js'
+import {
+  hoist,
+  refuse,
+  runtime,
+  structuredRuntime,
+  Unlowerable,
+  use,
+  type Scope,
+  type Unit,
+} from './compileScope.js'
 import type * as Lowered from './lowered.js'
 import type { Machine } from './machineTypes.js'
 import * as Node from './node.js'
@@ -77,20 +86,22 @@ const refuseInsideKeyed = (
 }
 
 /** `plan` as data a page reads, without the functions the interpreter holds rows with. */
-const printable = (plan: Holds): Lowered.Plan => {
+const printable = (plan: Holds, at: Scope): Lowered.Plan => {
   switch (plan._tag) {
     case 'Keyed':
+      if (plan.structured)
+        return refuse(at, 'a write constructing a structured keyed list; hold it with Keyed.make')
       return { _tag: 'Keyed', field: plan.field }
     case 'Fields':
       return {
         _tag: 'Fields',
-        fields: plan.fields.map(([field, inner]) => [field, printable(inner)] as const),
+        fields: plan.fields.map(([field, inner]) => [field, printable(inner, at)] as const),
       }
     case 'Variants':
       return {
         _tag: 'Variants',
         tag: plan.tag,
-        members: plan.members.map(([tag, inner]) => [tag, printable(inner)] as const),
+        members: plan.members.map(([tag, inner]) => [tag, printable(inner, at)] as const),
       }
   }
 }
@@ -244,7 +255,14 @@ const lowerStep = (
                 Variants: () => false,
               })
             ? value
-            : J.invoke(use(unit, 'hold'), [value, hoist(unit, 'h', J.value(printable(plan)))]),
+            : J.invoke(use(unit, 'hold'), [
+                value,
+                hoist(
+                  unit,
+                  'h',
+                  J.value(printable(plan, scope(`the write to ${Path.format(write.target)}`))),
+                ),
+              ]),
     })
     return [
       ...variantChecks(unit, write, target, value),
@@ -300,13 +318,16 @@ const lowerStep = (
 }
 
 const unitOf = (): Unit => {
-  const unit: Unit = { imports: new Set(), constants: [], count: 0 }
+  const unit: Unit = { imports: new Set(), structuredImports: new Set(), constants: [], count: 0 }
   return unit
 }
 
 const moduleOf = (unit: Unit, exported: J.Js): J.Module => ({
   runtime,
   imports: [...unit.imports],
+  ...(unit.structuredImports.size === 0
+    ? {}
+    : { structured: { runtime: structuredRuntime, imports: [...unit.structuredImports] } }),
   constants: unit.constants,
   exported,
 })

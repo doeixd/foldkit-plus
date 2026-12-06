@@ -1,0 +1,70 @@
+import type { Option, SchemaAST } from 'effect'
+import type { Pin } from './keyedPin.js'
+import type { Binder, Node, Rows } from './node.js'
+import type { Read } from './path.js'
+import type { HeldList } from './pathStore.js'
+import type { ObservedWrite } from './transitionObserve.js'
+
+declare const FieldType: unique symbol
+
+/** A field reference supplied to a `Key.by` selector. */
+export interface SelectedField<Name extends string, Value> {
+  readonly [FieldType]: readonly [Name, Value]
+}
+
+export type SelectableFields<Row> = {
+  readonly [Name in keyof Row & string]: SelectedField<Name, Read<Row[Name]>>
+}
+
+type AnyField = SelectedField<string, unknown>
+export type Selection = AnyField | ReadonlyArray<AnyField> | Readonly<Record<string, AnyField>>
+
+/** The selected fields, in the order the author declares them. */
+export type SelectorShape =
+  | { readonly field: string }
+  | { readonly tuple: ReadonlyArray<string> }
+  | { readonly struct: ReadonlyArray<readonly [name: string, field: string]> }
+
+/** The declaration's reading of the key, carried with every table it builds. */
+export interface StructuredKey {
+  readonly id: string
+  readonly shape: SelectorShape
+  readonly fields: ReadonlyArray<string>
+  readonly pins: WeakMap<Rows, Option.Option<Pin>>
+  readonly read: (row: unknown) => unknown
+  readonly rowKey: (row: unknown) => unknown
+  readonly unchanged: (before: unknown, after: unknown) => boolean
+  readonly encode: (value: unknown) => string | undefined
+  readonly term: (field: (name: string) => Node) => Node
+  readonly parts: (value: Node) => ReadonlyArray<readonly [string, Node]> | undefined
+  readonly pin: (
+    test: Node,
+    bound: Binder,
+    cannotRefuse: (node: Node) => boolean,
+  ) => Omit<Pin, 'negated'> | undefined
+  readonly observe: (
+    path: ReadonlyArray<string>,
+    node: Node,
+    prior: HeldList,
+    next: HeldList,
+    valueOf: (node: Node) => unknown,
+  ) => ReadonlyArray<ObservedWrite> | undefined
+  readonly replay: (
+    list: HeldList,
+    write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
+  ) => unknown
+}
+
+declare const SelectionType: unique symbol
+
+/** A structured selector made by `Key.by`. */
+export interface KeySelector<in Each, out Chosen extends Selection> {
+  readonly [SelectionType]?: (each: Each) => Chosen
+  readonly 'Key.by': (row: SchemaAST.AST) => StructuredKey
+}
+
+type FieldValue<F> = F extends SelectedField<string, infer V> ? V : never
+
+export type SelectedKey<Chosen> = Chosen extends AnyField
+  ? FieldValue<Chosen>
+  : { readonly [K in keyof Chosen]: FieldValue<Chosen[K]> }

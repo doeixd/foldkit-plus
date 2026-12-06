@@ -383,6 +383,11 @@
       "types": "./dist/metakit/lowered.d.mts",
       "import": "./dist/metakit/lowered.mjs"
     },
+    "./metakit/lowered/structured": {
+      "foldkit-plus:source": "./src/metakit/lowered/structured.ts",
+      "types": "./dist/metakit/lowered/structured.d.mts",
+      "import": "./dist/metakit/lowered/structured.mjs"
+    },
     "./metakit/vite": {
       "foldkit-plus:source": "./src/metakit/vite.ts",
       "types": "./dist/metakit/vite.d.mts",

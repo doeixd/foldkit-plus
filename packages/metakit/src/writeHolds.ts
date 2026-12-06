@@ -21,6 +21,7 @@ export type Holds =
   | {
       readonly _tag: 'Keyed'
       readonly field: string
+      readonly structured?: boolean | undefined
       readonly keyed: (rows: ReadonlyArray<unknown>) => unknown
     }
   | { readonly _tag: 'Fields'; readonly fields: ReadonlyArray<readonly [string, Holds]> }

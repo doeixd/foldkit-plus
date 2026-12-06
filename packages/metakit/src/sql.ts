@@ -55,6 +55,7 @@ export {
 export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
 export type { ClaimOptions } from './sqlStatements.js'
+export { toKeyedTable, toKeyedUpdate, toKeyWhere, type KeyedSqlTable } from './sqlKeyed.js'
 
 /**
  * The dialect `options` names, `postgres` where it names none.

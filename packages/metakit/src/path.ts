@@ -281,8 +281,8 @@ export type Read<A> = [Exclude<A, undefined>] extends [Option.Option<infer T>]
 
 /** A keyed list or declared set as a reader reads it: the list of its elements. */
 type Listed<A> =
-  A extends Keyed<infer Row, infer K>
-    ? KeyedArray<Row, K>
+  A extends Keyed<infer Row, infer K, infer Q>
+    ? KeyedArray<Row, K, Q>
     : A extends ReadonlySet<infer E>
       ? ReadonlyArray<E>
       : A

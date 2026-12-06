@@ -37,6 +37,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/language/sql` | boundary | a reader: SQL for a language |
 | `@doeixd/metakit/loadables` | boundary | the definitions this build wrote, by hash |
 | `@doeixd/metakit/lowered` | boundary | what a lowered step calls on a page |
+| `@doeixd/metakit/lowered/structured` | boundary | what a lowered step calls for a structured keyed list |
 | `@doeixd/metakit/machine` | domain contract | machine |
 | `@doeixd/metakit/node` | formation rule | the node kinds and their keys |
 | `@doeixd/metakit/num` | formation rule | apply: number operators |
@@ -225,7 +226,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isEmpty` | const |
 | `isEmptyOp` | const |
 | `keep` | const |
-| `keyed` | const |
+| `keyDeclarationOfAst` | const |
+| `keyDeclarationOfNode` | const |
+| `keyed` | function |
 | `max` | const |
 | `min` | const |
 | `moveOp` | const |
@@ -724,12 +727,15 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `InvalidKey` | class |
 | `Json` | type |
 | `KeySchema` | type |
+| `KeySelector` | interface |
 | `KeyTypeCheck` | type |
 | `KeyTypeRefusal` | type |
 | `NotAKey` | class |
 | `Reason` | type |
 | `Refusal` | const, type |
+| `SelectedField` | interface |
 | `admit` | const |
+| `by` | const |
 | `decode` | const |
 | `decodeJson` | const |
 | `decodeSegments` | const |
@@ -870,6 +876,19 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `unmatched` | const |
 | `upperAscii` | const |
 | `variant` | const |
+
+## `@doeixd/metakit/lowered/structured`
+
+| Export | Kind |
+| --- | --- |
+| `append` | const |
+| `move` | const |
+| `pin` | const |
+| `rekeyed` | const |
+| `remove` | const |
+| `replace` | const |
+| `rows` | const |
+| `setAt` | const |
 
 ## `@doeixd/metakit/machine`
 
@@ -1331,6 +1350,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `ClaimOptions` | interface |
 | `ColumnName` | type |
+| `KeyedSqlTable` | interface |
 | `RelatedFold` | type |
 | `RelationTable` | interface |
 | `RelationTables` | type |
@@ -1350,6 +1370,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `target` | const |
 | `toCheck` | const |
 | `toCheckExact` | const |
+| `toKeyWhere` | const |
+| `toKeyedTable` | const |
+| `toKeyedUpdate` | const |
 | `toUpdate` | const |
 | `toValue` | const |
 | `toWhere` | const |

@@ -32,7 +32,7 @@ export default [
     edits: [
       {
         file: '../src/prove/lowerLists.ts',
-        find: 'solver.add(z3.Or(count.le(later), z3.Not(same)))',
+        find: 'solver.add(z3.Or(count.le(later), z3.Not(z3.And(...equal))))',
         replace: 'solver.add(z3.Bool.val(true))',
       },
     ],

@@ -51,7 +51,7 @@ const preservesFields = (outer: unknown, inner: unknown): boolean => {
   )
 }
 
-export const unwrapSchema = (schema: unknown): unknown => {
+export const unwrapSchema = (schema: unknown): StructSchema | undefined => {
   let current = schema
   for (let depth = 0; depth < 8; depth++) {
     if (!isObjectLike(current)) return undefined
@@ -91,13 +91,12 @@ export const structFromRoot = (
   let current: unknown = root
   for (const segment of segments) {
     const struct = unwrapSchema(current)
-    if (!isStructSchema(struct) || !Object.hasOwn(struct.fields, segment)) {
+    if (struct === undefined || !Object.hasOwn(struct.fields, segment)) {
       return Option.none()
     }
     current = struct.fields[segment]
   }
-  const final = unwrapSchema(current)
-  return isStructSchema(final) ? Option.some(final) : Option.none()
+  return Option.fromUndefinedOr(unwrapSchema(current))
 }
 
 export const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {

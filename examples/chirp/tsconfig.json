@@ -38,6 +38,7 @@
       "@doeixd/metakit/language/sql": ["../../packages/metakit/src/language/sql.ts"],
       "@doeixd/metakit/loadables": ["../../packages/metakit/src/loadables.ts"],
       "@doeixd/metakit/lowered": ["../../packages/metakit/src/lowered.ts"],
+      "@doeixd/metakit/lowered/structured": ["../../packages/metakit/src/loweredStructured.ts"],
       "@doeixd/metakit/machine": ["../../packages/metakit/src/machine.ts"],
       "@doeixd/metakit/node": ["../../packages/metakit/src/node.ts"],
       "@doeixd/metakit/num": ["../../packages/metakit/src/ops/num.ts"],
@@ -201,6 +202,9 @@
       "foldkit-plus/metakit/language/sql": ["../../packages/plus/src/metakit/language/sql.ts"],
       "foldkit-plus/metakit/loadables": ["../../packages/plus/src/metakit/loadables.ts"],
       "foldkit-plus/metakit/lowered": ["../../packages/plus/src/metakit/lowered.ts"],
+      "foldkit-plus/metakit/lowered/structured": [
+        "../../packages/plus/src/metakit/lowered/structured.ts"
+      ],
       "foldkit-plus/metakit/machine": ["../../packages/plus/src/metakit/machine.ts"],
       "foldkit-plus/metakit/node": ["../../packages/plus/src/metakit/node.ts"],
       "foldkit-plus/metakit/num": ["../../packages/plus/src/metakit/num.ts"],

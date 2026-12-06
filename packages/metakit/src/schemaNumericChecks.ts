@@ -2,6 +2,9 @@
 import { Data, Option, Predicate, type SchemaAST } from 'effect'
 import { INTEGER_CHECK_ID } from './intCheck.js'
 
+/** The check that admits text with no lone surrogate. */
+export const WELL_FORMED_ID = 'metakit/text/wellFormed'
+
 export type Comparison = '>' | '>=' | '<' | '<='
 
 export type NumericCheck = Data.TaggedEnum<{

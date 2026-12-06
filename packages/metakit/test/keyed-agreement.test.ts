@@ -1,7 +1,13 @@
-import { Schema } from 'effect'
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { evalNode } from '@doeixd/metakit/build'
+import * as Compile from '@doeixd/metakit/compile'
+import { Text } from '@doeixd/metakit/domain'
+import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 
 // Rule 24: a keyed list and the array of its rows give every fold and every
@@ -264,4 +270,211 @@ describe('a keyed list agrees with the array of its rows', () => {
     )
     expect([...kinds].sort()).toEqual(['absent', 'held', 'nul', 'null'])
   })
+})
+
+describe('a structured keyed list agrees with the array and the lowered step', () => {
+  const Stock = Schema.Struct({
+    tenant: Text.wellFormed,
+    product: Schema.Int,
+    qty: Schema.Int,
+    on: Schema.Boolean,
+  })
+  type Stock = typeof Stock.Type
+  const TupleRows = Arr.keyed(
+    Stock,
+    Key.by(each => [each.tenant, each.product]),
+  )
+  const StructRows = Arr.keyed(
+    Stock,
+    Key.by(each => ({ tenant: each.tenant, sku: each.product })),
+  )
+  const TupleKey = Schema.Tuple([Text.wellFormed, Schema.Int])
+  const StructKey = Schema.Struct({ tenant: Text.wellFormed, sku: Schema.Int })
+  const TupleState = Schema.Struct({ rows: TupleRows })
+  const TupleInput = Schema.Struct({
+    key: TupleKey,
+    row: Stock,
+    at: Schema.Int,
+  })
+  const $t = Path.forSchema(Schema.Struct({ rows: TupleRows, input: TupleInput }))
+  const $s = Path.forSchema(Schema.Struct({ rows: StructRows, key: StructKey }))
+
+  const tenants = ['a,b', 'a/b', '']
+  const products = [0, 1, 2]
+  const drawStructured = (seed: number) => {
+    const draw = prng(seed + 1000)
+    const rows: Array<Stock> = []
+    for (const tenant of tenants) {
+      for (const product of products) {
+        if (draw(3) !== 0) continue
+        rows.push({ tenant, product, qty: pick(draw, [0, 1, 4, 9]), on: draw(2) === 0 })
+      }
+    }
+    for (let i = rows.length - 1; i > 0; i--) {
+      const j = draw(i + 1)
+      ;[rows[i], rows[j]] = [rows[j]!, rows[i]!]
+    }
+    const tenant = pick(draw, [...tenants, 'missing', 'bad\u0000', '\uD800'])
+    const product = pick(draw, [...products, 9])
+    const nextProduct = pick(draw, [...products, 9])
+    return {
+      rows,
+      input: {
+        key: [tenant, product] as const,
+        row: { tenant, product: nextProduct, qty: pick(draw, [0, 2, 7]), on: draw(2) === 0 },
+        at: pick(draw, [0, 1, 2, 5, -1]),
+      },
+    }
+  }
+
+  const structuredSeeds = Array.from({ length: 40 }, (_, i) => i + 1)
+
+  const tupleFolds = {
+    'any, pinned by conjunction': Arr.any($t.rows, row =>
+      Bool.and(Eq.is(row.product, $t.input.key[1]), Eq.is(row.tenant, $t.input.key[0])),
+    ),
+    'every, pinned beside extra test': Arr.every($t.rows, row =>
+      Bool.and(
+        Bool.and(Eq.is(row.tenant, $t.input.key[0]), Eq.is(row.product, $t.input.key[1])),
+        row.on,
+      ),
+    ),
+    'count, pinned': Arr.count($t.rows, row =>
+      Bool.and(Eq.is(row.tenant, $t.input.key[0]), Eq.is(row.product, $t.input.key[1])),
+    ),
+    'sum, pinned': Arr.sum(
+      $t.rows,
+      row => row.qty,
+      row => Bool.and(Eq.is(row.tenant, $t.input.key[0]), Eq.is(row.product, $t.input.key[1])),
+    ),
+    'find, byKey': Arr.byKey($t.rows, $t.input.key),
+    'keep, negated pin': Arr.keep($t.rows, row =>
+      Bool.not(Bool.and(Eq.is(row.tenant, $t.input.key[0]), Eq.is(row.product, $t.input.key[1]))),
+    ),
+    'count, partial key region': Arr.count($t.rows, row => Eq.is(row.tenant, $t.input.key[0])),
+  }
+
+  it.each(Object.entries(tupleFolds))('tuple fold %s agrees with array', (_, expr) => {
+    for (const seed of structuredSeeds) {
+      const { rows, input } = drawStructured(seed)
+      const held = Keyed.make(TupleRows, rows)
+      expect(seen(evalNode(expr.node, { rows: held, input })), `seed ${seed}`).toEqual(
+        seen(evalNode(expr.node, { rows, input })),
+      )
+    }
+  })
+
+  it('struct key folds agree with array', () => {
+    const byStruct = Arr.byKey($s.rows, $s.key)
+    const countStruct = Arr.count($s.rows, row =>
+      Bool.and(Eq.is(row.product, $s.key.sku), Eq.is(row.tenant, $s.key.tenant)),
+    )
+    for (const seed of structuredSeeds) {
+      const { rows, input } = drawStructured(seed)
+      const held = Keyed.make(StructRows, rows)
+      const key = { tenant: input.key[0], sku: input.key[1] }
+      for (const expr of [byStruct, countStruct]) {
+        expect(seen(evalNode(expr.node, { rows: held, key })), `seed ${seed}`).toEqual(
+          seen(evalNode(expr.node, { rows, key })),
+        )
+      }
+    }
+  })
+
+  const structuredTransitions = {
+    patch: Transition.make({
+      state: TupleState,
+      input: TupleInput,
+      apply: ({ state, input }) => [
+        Transition.patch(state.rows, input.key, () => ({
+          product: input.row.product,
+          qty: input.row.qty,
+        })),
+      ],
+    }),
+    append: Transition.make({
+      state: TupleState,
+      input: TupleInput,
+      apply: ({ state, input }) => [Transition.append(state.rows, input.row)],
+    }),
+    insert: Transition.make({
+      state: TupleState,
+      input: TupleInput,
+      apply: ({ state, input }) => [Transition.insert(state.rows, input.row)],
+    }),
+    remove: Transition.make({
+      state: TupleState,
+      input: TupleInput,
+      apply: ({ state, input }) => [Transition.remove(state.rows, input.key)],
+    }),
+    move: Transition.make({
+      state: TupleState,
+      input: TupleInput,
+      apply: ({ state, input }) => [Transition.move(state.rows, input.key, input.at)],
+    }),
+    setAt: Transition.make({
+      state: TupleState,
+      input: TupleInput,
+      apply: ({ state, input }) => [Transition.setAt(state.rows, input.at, input.row)],
+    }),
+  }
+
+  it.each(Object.entries(structuredTransitions))(
+    'write %s agrees across array, Keyed and lowered step',
+    async (_, definition) => {
+      const compiled = Compile.transition(definition)
+      const folder = mkdtempSync(join(import.meta.dirname, '.keyed-agree-'))
+      const file = join(folder, 'step.mjs')
+      writeFileSync(file, Compile.source(compiled))
+      try {
+        const { default: lowered }: { readonly default: typeof compiled } = await import(
+          pathToFileURL(file).href
+        )
+        for (const seed of structuredSeeds) {
+          const { rows, input } = drawStructured(seed)
+          const before = { rows: Keyed.make(TupleRows, rows) }
+          const stepped = Transition.step(definition, before, input)
+          const printed = lowered(before, input)
+          // Exercise the same write against unheld rows. The step holds its result
+          // by the declared key, so it must also refuse a duplicate produced by the array.
+          const arrayState = { rows } as unknown as typeof before
+          const arrayStep = Transition.step(definition, arrayState, input)
+          if (Result.isSuccess(stepped)) {
+            expect(printed.ok, `seed ${seed}`).toBe(true)
+            expect(Result.map(arrayStep, result => Keyed.toArray(result.state.rows))).toEqual(
+              Result.succeed(Keyed.toArray(stepped.success.state.rows)),
+            )
+            if (printed.ok) {
+              expect(printed.state.rows.toArray(), `seed ${seed}`).toEqual(
+                Keyed.toArray(stepped.success.state.rows),
+              )
+            }
+            const plain = evalNode(definition.writes[0]!.value.node, { state: { rows }, input })
+            expect(Keyed.toArray(stepped.success.state.rows), `seed ${seed}`).toEqual(plain)
+          } else {
+            const why = stepped.failure.why
+            expect(Result.isFailure(arrayStep) && arrayStep.failure.why).toMatchObject({
+              _tag: why._tag,
+              ...(Transition.Why.$is('Evaluation')(why)
+                ? { refusal: { reason: why.refusal.reason } }
+                : {}),
+            })
+            expect(printed, `seed ${seed}`).toMatchObject({
+              ok: false,
+              why: {
+                _tag: why._tag,
+                ...(Transition.Why.$is('Evaluation')(why)
+                  ? { refusal: { reason: why.refusal.reason } }
+                  : {}),
+              },
+            })
+          }
+          expect(Keyed.toArray(before.rows), `seed ${seed}`).toEqual(rows)
+        }
+      } finally {
+        unlinkSync(file)
+        rmdirSync(folder)
+      }
+    },
+  )
 })

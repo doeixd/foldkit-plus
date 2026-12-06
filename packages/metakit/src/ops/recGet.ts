@@ -4,7 +4,6 @@
  * the record is `null` or the field is absent / `Option.none()`.
  */
 import { Function, Option } from 'effect'
-import type { Schema } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -12,7 +11,6 @@ import type { Expr } from '../path.js'
 import { isPlainObject } from '../plain.js'
 import { wrap } from './core.js'
 import {
-  isStructSchema,
   schemaOf,
   structAstOf,
   structFromAst,
@@ -76,17 +74,11 @@ export const get: {
     }),
   )
   if (Option.isSome(schema) && Object.hasOwn(schema.value.fields, fieldName)) {
-    const fieldSchema = schema.value.fields[fieldName]
+    const fieldSchema = schema.value.fields[fieldName]!
     const nested = unwrapSchema(fieldSchema)
-    if (isStructSchema(nested)) return withRecordSchema(expr, nested)
-    if (
-      (typeof fieldSchema === 'object' || typeof fieldSchema === 'function') &&
-      fieldSchema !== null &&
-      'ast' in fieldSchema
-    ) {
-      const nestedAst = structAstOf((fieldSchema as Schema.Top).ast)
-      if (Option.isSome(nestedAst)) return withRecordSchema(expr, structFromAst(nestedAst.value))
-    }
+    if (nested !== undefined) return withRecordSchema(expr, nested)
+    const nestedAst = structAstOf(fieldSchema.ast)
+    if (Option.isSome(nestedAst)) return withRecordSchema(expr, structFromAst(nestedAst.value))
   }
   return expr
 })
