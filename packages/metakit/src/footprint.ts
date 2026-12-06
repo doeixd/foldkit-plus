@@ -1,5 +1,6 @@
 /** Reads and writes described as paths, with list elements named by key, index or wildcard. */
-import { Data, Option } from 'effect'
+import { Data, Option, Result, SchemaAST, type Schema } from 'effect'
+import { absenceOf } from './absence.js'
 import {
   changesKey,
   collector,
@@ -47,7 +48,90 @@ export const Access = /* @__PURE__ */ Data.taggedEnum<Access>()
 type AnyTransition = Pick<
   Transition<never, never, unknown, never>,
   'when' | 'writes' | 'emits' | 'accepts'
->
+> & {
+  readonly stateSchema?: Option.Option<Schema.Top>
+}
+
+const isContainerAst = (ast: SchemaAST.AST): boolean => {
+  const current = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  return SchemaAST.isObjects(current) || SchemaAST.isArrays(current)
+}
+
+/**
+ * Ancestor prefixes of nested writes that `writeAt` inspects on every step to
+ * refuse writes under `Option`, `null`, `undefined`, or missing parents.
+ * Required container ancestors proven present by the state Schema are skipped.
+ */
+const ancestorReads = (transition: AnyTransition): ReadonlyArray<Place> => {
+  const stateAst = Option.map(transition.stateSchema ?? Option.none(), schema => schema.ast)
+  const places: Array<Place> = []
+  for (const write of transition.writes) {
+    const { target } = write
+    if (target.length <= 1) continue
+    if (Option.isNone(stateAst) || Result.isFailure(write.variant)) {
+      for (let k = 1; k < target.length; k++) places.push(['state', ...target.slice(0, k)])
+      continue
+    }
+    let current: ReadonlyArray<SchemaAST.AST> = absenceOf(stateAst.value).present
+    for (let index = 0; index < target.length - 1; index++) {
+      const segment = target[index]!
+      const next: Array<SchemaAST.AST> = []
+      let uncertain = current.length === 0
+      let matchedAny = false
+      for (const raw of current) {
+        const ast = SchemaAST.isSuspend(raw) ? raw.thunk() : raw
+        if (SchemaAST.isObjects(ast)) {
+          const prop = ast.propertySignatures.find(p => p.name === segment)
+          if (prop !== undefined) {
+            matchedAny = true
+            const info = absenceOf(prop.type)
+            if (
+              info.mayBeAbsent ||
+              info.present.length === 0 ||
+              !info.present.every(isContainerAst)
+            ) {
+              uncertain = true
+            }
+            next.push(...info.present)
+          } else if (ast.indexSignatures.length > 0) {
+            matchedAny = true
+            uncertain = true
+            for (const sig of ast.indexSignatures) next.push(...absenceOf(sig.type).present)
+          } else if (current.length === 1) {
+            uncertain = true
+          }
+          continue
+        }
+        if (SchemaAST.isArrays(ast)) {
+          const pos = Number(segment)
+          const fixed = Number.isInteger(pos) && pos >= 0 && pos < ast.elements.length
+          const element = fixed ? ast.elements[pos] : ast.rest[0]
+          if (element !== undefined) {
+            matchedAny = true
+            const info = absenceOf(element)
+            if (
+              !fixed ||
+              info.mayBeAbsent ||
+              info.present.length === 0 ||
+              !info.present.every(isContainerAst)
+            ) {
+              uncertain = true
+            }
+            next.push(...info.present)
+          } else {
+            uncertain = true
+          }
+          continue
+        }
+        uncertain = true
+      }
+      if (!matchedAny) uncertain = true
+      if (uncertain) places.push(['state', ...target.slice(0, index + 1)])
+      current = next
+    }
+  }
+  return places
+}
 
 const rowFound = (node: Node.Rows): Segment =>
   Option.getOrElse(keyOf(node, declaredKeyOfList(Node.rowsSource(node.over))), () => EVERY)
@@ -149,6 +233,7 @@ export const of = (transition: AnyTransition): Footprint => {
     for (const [, field] of entry.fields) visit(field, Option.isNone(entry.when))
   }
   for (const segments of variantReads(transition)) found.out({ place: segments, must: true })
+  for (const place of ancestorReads(transition)) found.out({ place, must: true })
   for (const place of [
     ...checked('input', transition.accepts.input),
     ...checked('supplied', transition.accepts.supplied),
