@@ -254,7 +254,9 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // finite, integer, text) was `ops/kind` code until W12 item 41 (b) moved it out of the judge's module.
   // `schemaNumericChecks` and `intCheck` are the one table of check identities `schemaAdmits` and
   // `ops/laws` now read through; before W12 item 28 they named the identities inline in those modules.
-  /^(node(Key|Ops|Paths|Text|Tree)?|plain|verdict|path|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck)$/,
+  // `pathSchema` exports `readerAst`, which `ops/partial` calls (f4f50610f, residualize R-H4/R-H5)
+  // to unwrap keyed/set declaration ASTs when deciding whether a partial value is whole.
+  /^(node(Key|Ops|Paths|Text|Tree)?|plain|verdict|path|pathSchema|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck)$/,
   /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,
