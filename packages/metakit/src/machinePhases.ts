@@ -30,6 +30,7 @@ import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
 import { notOp, orOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
+import { coalesceOp } from './ops/optOps.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
@@ -114,9 +115,19 @@ const anyOf = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
 
 const negate = (node: Node.Node): Node.Node => Node.Call({ op: notOp, args: [node] })
 
-/** A predicate holds only when `true`: `null` (and `false`) fall through to the next alternative. */
-const isTrue = (node: Node.Node): Node.Node =>
-  Node.Call({ op: isOp, args: [node, Node.Lit({ value: true })] })
+/** A predicate holds only when `true`: `null` (and `false`) fall through, while non-booleans refuse (`ill-typed`). */
+export const isTrue = (node: Node.Node): Node.Node =>
+  Node.Call({
+    op: coalesceOp,
+    args: [
+      Node.If({
+        cond: node,
+        then: Node.Lit({ value: true }),
+        otherwise: Node.Lit({ value: false }),
+      }),
+      Node.Lit({ value: false }),
+    ],
+  })
 
 const firstMatch = (
   conditions: ReadonlyArray<Node.Node>,

@@ -78,8 +78,19 @@ export default [
   edit(
     'H3: choose conditions/edges do not coerce nullable condition with isTrue',
     '../src/machinePhases.ts',
-    'const isTrue = (node: Node.Node): Node.Node =>\n  Node.Call({ op: isOp, args: [node, Node.Lit({ value: true })] })',
-    'const isTrue = (node: Node.Node): Node.Node => node',
+    `export const isTrue = (node: Node.Node): Node.Node =>
+  Node.Call({
+    op: coalesceOp,
+    args: [
+      Node.If({
+        cond: node,
+        then: Node.Lit({ value: true }),
+        otherwise: Node.Lit({ value: false }),
+      }),
+      Node.Lit({ value: false }),
+    ],
+  })`,
+    'export const isTrue = (node: Node.Node): Node.Node => node',
   ),
   edit(
     'H3: choosing the first match evaluates later conditions',

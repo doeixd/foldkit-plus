@@ -1,5 +1,5 @@
 /** Builds declared states as a tagged union, with child transitions lifted into their states. */
-import { Option, Schema } from 'effect'
+import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { impossibleInState } from './variantWrite.js'
 import type {
@@ -15,7 +15,7 @@ import type {
   StateShape,
   StatesSpec,
 } from './machineMakeStateTypes.js'
-import { phasesWith } from './machinePhases.js'
+import { isTrue, phasesWith } from './machinePhases.js'
 import type { Phase, PhaseEdges } from './machinePhaseTypes.js'
 import {
   armsOf,
@@ -32,6 +32,7 @@ import { andOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
+import { present } from './schemaAdmits.js'
 import { assemble } from './transitionAssemble.js'
 import { set } from './transitionMake.js'
 import { lift } from './transitionLift.js'
@@ -84,6 +85,20 @@ interface Place {
 const isOptionalMember = (member: Member): boolean =>
   Schema.isSchema(member) && absenceOf(member.ast).forms.omitted
 
+const unwrapAst = (ast: SchemaAST.AST): SchemaAST.AST =>
+  SchemaAST.isSuspend(ast) ? unwrapAst(ast.thunk()) : ast
+
+const pathDeclaresField = (path: Path.AnyPath, field: string): boolean =>
+  Option.match(path.ast, {
+    onNone: () => true,
+    onSome: ast => {
+      const structs = present(unwrapAst(ast)).map(unwrapAst).filter(SchemaAST.isObjects)
+      return (
+        structs.length === 0 || structs.every(m => m.propertySignatures.some(p => p.name === field))
+      )
+    },
+  })
+
 const schemaOfMember = (member: Member): Schema.Top =>
   Schema.isSchema(member)
     ? member
@@ -132,11 +147,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
         )
       }
       if (isEachPlace(member) || isMachine(member)) {
-        places.push({
-          state: name,
-          field,
-          member,
-        })
+        places.push({ state: name, field, member })
       }
     }
   }
@@ -176,10 +187,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
     const ref = (fields?: Readonly<Record<string, unknown>>) => valueOf(name, fields)
     Object.defineProperty(ref, 'name', { value: name })
     const answers = (...refs: ReadonlyArray<unknown>) =>
-      Object.freeze({
-        state: phaseRef,
-        answers: Object.freeze([...refs]),
-      })
+      Object.freeze({ state: phaseRef, answers: Object.freeze([...refs]) })
     const phaseRef = Object.freeze(Object.assign(ref, { _tag: 'Phase' as const, answers }))
     return phaseRef
   }
@@ -206,11 +214,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
   }
   const pathsOf = (env: Paths) => ({ state: env.variant, input: env.input, supplied: env.supplied })
 
-  /**
-   * Refuse, where the transition is made, a callback that gives a child or a
-   * member `target` does not hold. A path read whole gives the fields it
-   * holds, of which only the state's are read.
-   */
+  /** Refuse a callback that gives a child or an unknown member of `target`. */
   const checkGiven = (target: string, given: object): void => {
     if (Path.isPath(given)) return
     const children = childFields(target)
@@ -232,13 +236,14 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
   const entered = (target: string, given: object): object => {
     checkGiven(target, given)
     const children = childFields(target)
+    const isPath = Path.isPath(given)
     const read = given as Readonly<Record<string, unknown>>
     return Object.fromEntries(
       Object.entries(config.states[target]!).flatMap(([field, member]) => {
         if (children.has(field)) {
           return [[field, plainOf(Option.getOrThrow(childStart(member, target, field)))]]
         }
-        const value = read[field]
+        const value = isPath && !pathDeclaresField(given, field) ? undefined : read[field]
         if (value !== undefined) return [[field, value]]
         if (isOptionalMember(member)) return []
         throw new Error(
@@ -346,7 +351,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
             onNone: () => ownCond,
             onSome: outer =>
               Node.If({
-                cond: Node.Call({ op: isOp, args: [outer, Node.Lit({ value: true })] }),
+                cond: isTrue(outer),
                 then: ownCond,
                 otherwise: Node.Lit({ value: false }),
               }),
@@ -498,15 +503,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
   return Object.assign(machine, { states: state })
 }
 
-/**
- * A machine's states, for `Machine.make({ states })`: each state named with
- * the members it holds (a field's Schema, a child machine, or
- * `Machine.each(list, child)`). The value carries what builds the machine
- * from them, so `Machine.make` imports it only where a machine declares its
- * states. Its type carries the states' shape (each child as its value) for
- * the machine's own types, written here with no alias so that a declaration
- * prints the shape, never the child machines it was read from.
- */
+/** Declare named states for `Machine.make({ states })` (fields, child machines, or `Machine.each`). */
 export const states = <const Spec extends StatesSpec>(
   spec: Spec,
 ): States<
