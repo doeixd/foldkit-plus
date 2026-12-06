@@ -110,12 +110,12 @@ export default [
   ),
   mutation(
     'the check of a step’s input reads nothing',
-    "fields.flatMap(field => (Check.$is('Anything')(field.check) ? [] : [[slice, field.name]])),",
+    'fields.map(field => ({ place: [slice, field.name], must: !field.optional })),',
     '[],',
   ),
   mutation(
     'a patch writes every row',
-    'Option.getOrElse(keyOf(node, keyDeclarationOfNode(Node.rowsSource(node.over))), () => EVERY)',
+    'Option.getOrElse(keyOf(node, declaredKeyOfList(Node.rowsSource(node.over))), () => EVERY)',
     'EVERY',
   ),
   mutation(

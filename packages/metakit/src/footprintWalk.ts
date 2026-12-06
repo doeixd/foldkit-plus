@@ -102,13 +102,10 @@ export const changesKey = (
   rows: Node.Rows,
   declared: ReturnType<typeof keyDeclarationOfNode>,
 ): boolean => {
-  const fields =
-    declared !== undefined
-      ? (declared.structured?.fields ?? [declared.field])
-      : Option.match(pinOf(rows), {
-          onNone: () => [],
-          onSome: found => [found.field],
-        })
+  if (declared === undefined) {
+    return Option.exists(pinOf(rows), found => rows.set.some(([field]) => field === found.field))
+  }
+  const fields = declared.structured?.fields ?? [declared.field]
   return rows.set.some(([field]) => fields.includes(field))
 }
 

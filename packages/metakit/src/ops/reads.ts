@@ -73,9 +73,9 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
         for (const arg of args) visit(arg, onAux)
       },
       Rows: inner => {
-        const streams = inner.fold.id === 'keep' || inner.fold.id === 'patch'
-        const sources = visitRows(inner, onAux, !streams)
-        if (!streams) return
+        const returnsRows = inner.fold.id !== 'keep' && inner.fold.id !== 'patch'
+        const sources = visitRows(inner, onAux, returnsRows)
+        if (inner.fold.id !== 'keep' && inner.fold.id !== 'patch') return
         for (const source of sources) {
           onBase(
             Node.RowsOver.$match(inner.over, {
