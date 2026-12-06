@@ -1,6 +1,6 @@
 # MetaKit UI: derived members and change plans
 
-**Status:** a design page, written 2026-12-05 and **revised 2026-12-06 after the design review** ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); revision log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)). It fills in sections 2 and 11 of [the MetaKit UI design](./metakit-ui-DESIGN.md) and gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) items 3, 21, 24 and 43 and workstream W7's verification gates G1, G2, G12, G15 and G24. Changes in the 2026-12-06 revision: dependency-ordered builder with per-state `.deriveIn` before `.transitions`/`.runs` and row derived members exposed on `Machine.each` folds (row 163); reopened row 154 via row 159 (only algebraic rules move from `foldkit-remote/maintained/`; persistent O(log n) order-statistic B-tree indexes are built new on `keyedTable.ts`); typed `RowDelta` collection deltas giving an O(1) equality stop; unified `Async<T, E>` status (row 169); and explicit requirement that `Compile` emit keyed/valued write deltas before Cut B. Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**. **Measured** is a number with a source; **probed** was compiled or run for this page (`packages/metakit/.rdesign2/`, untracked); **designed** / **proposed** does not exist.
+**Status:** a design page, written 2026-12-05, revised 2026-12-06 after the first design review ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)), and **revised again 2026-12-06 after the second design review** ([`design-review-2-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-2-metakit-ui-2026-12-06.md); log [`design-revision-2-2026-12-06.md`](./metakit/probes/design-revision-2-2026-12-06.md)). Changes in the second revision (decision rows 176, 178, 179, 184): aligned the builder pipeline to include `.start`, `.needs`, `.wireIn` (after `.deriveIn`, satisfying G24), state-scoped `children` in `.transitions`, and `.onEmitIn` (row 176); replaced ambient `Products.where` with `Root.server`-wired `Server.query(needs.products, ...)` (row 178); keyed commit programs by placement-qualified arm identity `(placementPath, transitionHash)` (row 179); and noted structured-key list construction (`keyedStructured`) and Row 175's unified hold plan / explicit delete marker in `Compile` and `loweredObserved` (row 184). It fills in sections 2 and 11 of [the MetaKit UI design](./metakit-ui-DESIGN.md) and gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) items 3, 21, 24 and 43 and workstream W7's verification gates G1, G2, G12, G15 and G24. Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**. **Measured** is a number with a source; **probed** was compiled or run for this page (`packages/metakit/.rdesign2/`, untracked); **designed** / **proposed** does not exist.
 
 ## The problem
 
@@ -12,7 +12,7 @@ Two terms from the main design are used throughout. A **derived member** is a va
 
 Assuming `LineState` is an Effect `Schema.Struct` with numeric `price`, `qty` and `fee` fields, and `Lines` is `Arr.keyed(LineState, each => each.id)`:
 
-*designed* (W12 item 43; decision row 163):
+*designed* (W12 item 43; decision rows 163, 176, 178):
 
 ```ts
 const Line = Machine.state(LineState)
@@ -26,21 +26,27 @@ const Cart = Machine.states({
   Empty: {},
   Open: { lines: Machine.each(Lines, Line), category: Category, checkout: Checkout },
 })
+  .start(({ state }) => state.Empty())
+  .needs({ products: CatalogTables.products }) // wired to server.state.products in App.make (row 178)
   .deriveIn(
     s => s.Open,
-    ({ state }) => ({
+    ({ state, needs }) => ({
       total: Arr.sum(state.lines, line => line.total),
-      suggestions: Products.where({ category: state.category }),
+      suggestions: Server.query(needs.products, products =>
+        Arr.keep(products, p => Eq.is(p.category, state.category)),
+      ),
     }),
   )
-  .transitions(({ state, on, enter, stay }) => ({ /* guards and writes read state.total */ }))
+  .wireIn(s => s.Open, ({ state }) => ({ /* child needs may read stored fields and derived members (G24) */ }))
+  .transitions(({ state, on, enter, stay }) => ({ /* guards and writes read state.total; children scoped inside .in/.cases */ }))
+  .onEmitIn(s => s.Open, ({ children, send }) => [ /* child emitted records wired after transitions (zero cycle) */ ])
   .runs(({ state, send }) => [ /* demand reads all stored and derived members */ ])
 ```
 
-**Dependency-ordered pipeline and per-state scope (decision row 163).** A machine is built in data-dependency order: `Machine.state(...)` or `Machine.states(...)` -> per-state `.deriveIn(s => s.<State>, ...)` (repeatable in stages) -> machine-wide `.derive(...)` (repeatable in stages) -> `.transitions(...)` -> `.runs(...)`.
+**Dependency-ordered pipeline and per-state scope (decision rows 163, 176, 178).** A machine is built in strict data-dependency order: `Machine.state(...)` or `Machine.states(...)` -> `.start(...)` -> `.needs(...)` -> per-state `.deriveIn(s => s.<State>, ...)` (repeatable in stages) -> machine-wide `.derive(...)` (repeatable in stages) -> `.wireIn(s => s.<State>, ...)` (wiring child `needs` from stored and derived members) -> `.transitions(...)` (with state-scoped `children`) -> `.onEmitIn(s => s.<State>, ...)` (wiring child emitted records to already-declared parent transitions) -> `.runs(...)`.
 
-- **Why derivations precede transitions and `runs`.** Chaining `.derive(...)` *after* `Machine.make({ transitions })` prevented transition guards, writes, and `runs` from reading derived members, contradicting "everything reads them through the same handle". Placing `.deriveIn` and `.derive` before `.transitions` and `.runs` lets TypeScript infer every stage without annotation (**probed** in `derive.ts` across three stages) while giving guards, writes, `runs`, and views full access to every derived member.
-- **Per-state derivations (`.deriveIn`).** `total` and `suggestions` exist **only** while `Cart` is in `Open`. Their kept indexes are created when entering `Open` and torn down when leaving `Open`, `Products.where` never runs in `Empty`, and `Ui.match` puts `open.state.total` in scope only in the `Open` arm.
+- **Why derivations precede `.wireIn`, `.transitions`, and `.runs`.** Chaining `.derive(...)` *after* `Machine.make({ transitions })` prevented transition guards, writes, and `runs` from reading derived members, and wiring child `needs` inside `Machine.states(...)` blocked supplying derived members to children (violating G24). Ordering `.deriveIn`/`.derive` before `.wireIn`, `.transitions`, and `.runs` lets TypeScript infer every stage without annotation (**probed** in `derive.ts` across three stages) while giving child `needs`, guards, writes, `runs`, and views full access to every derived member.
+- **Per-state derivations (`.deriveIn`).** `total` and `suggestions` exist **only** while `Cart` is in `Open`. Their kept indexes are created when entering `Open` and torn down when leaving `Open`, `Server.query(needs.products, ...)` never runs in `Empty`, and `Ui.match` puts `open.state.total` in scope only in the `Open` arm.
 - **Child derived members in parent folds.** `Machine.each(Lines, Line)` exposes `Line`'s derived members (`line.total`, `line.withFee`) as read-only expressions on each row handle inside parent folds (`Arr.sum(state.lines, line => line.total)`).
 - **No cycles.** A stage sees only stored fields and earlier stages, so a cycle has no spelling (**probed**: it is a type error on the line), and evaluation order is stage order.
 
@@ -90,16 +96,16 @@ A fifth shape, **conditional**, wraps two of these under a test evaluated at com
 
 The other seven are real: `Add` and `Remove` change the total (a delta by the sum's rule), `Remove` changes the count (a delta), and the four checkout transitions change `paying` (a recompute of one comparison, which costs what a delta would).
 
-### The data structure: a commit program per transition
+### The data structure: a commit program per placed transition
 
-The plan table is sparse and is never searched at run time. From it the build makes, for each transition, one **commit program**: the list of what to do after that transition's step, in order (**probed** as a Schema).
+The plan table is sparse and is never searched at run time. From it the build makes, for each placed transition keyed by `(placementPath, transitionHash)` (decision row 179 — never leaf transition hash alone, so two placements of `Counter` keep distinct commit programs), one **commit program**: the list of what to do after that transition's step, in order (**probed** as a Schema).
 
 - **Direct bindings.** For each place the transition writes, the bindings that read that field with no derived member between. A view's static template marks each dynamic slot as a **hole** (such as a text node or attribute). For a row template, bindings are indexed once by field, not once per row: the step reports its write as "field `qty` of the row with key `a`", the runtime finds that row's mounted instance by key, and the template's index says which of its holes show `qty`.
 - **Affected members, upstream first.** Each with its plan and the bindings that show it. A member that reads another member is later in the list, and its plan was worked out against the earlier member's change, not against the transition's raw write.
 
 What a commit then does:
 
-1. Run the step. It returns the new model and the typed write deltas it made (including keys, fields, and old/new values — `Machine.stepObserved` is **built**; lowered steps in `Compile` must gain keyed/valued delta output before Cut B, W12 item 13).
+1. Run the step. It returns the new model and the typed write deltas it made (including keys, fields, old/new values, and explicit delete markers per row 175 — `Machine.stepObserved` is **built**; lowered steps in `Compile` must gain keyed/valued delta output and structured-key list construction `keyedStructured` before Cut B, W12 item 13 & row 184).
 2. For each direct binding of a written place, assign the hole.
 3. For each affected member in order: apply its plan. For scalar members, if the new value equals the old value, stop; for kept collections, each operator produces a typed **collection delta** (`ReadonlyArray<RowDelta>`, where `RowDelta` is `Added(key, row, at?) | Removed(key, row, at?) | Updated(key, before, after) | Moved(key, from, to, row)`), so an empty delta (`delta.length === 0`) is an **O(1) equality stop** — skipping its bindings and downstream members without scanning the collection.
 4. Hand the model's change to the demand (which is itself a kept member; see [effects](./metakit-ui-effects-DESIGN.md)).

@@ -1,6 +1,6 @@
 # MetaKit UI views: capabilities, events and vocabularies
 
-**Status:** a design for the maintainer, written 2026-12-05 by a delegated session and **revised 2026-12-06 after the design review** ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); revision log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)). Adopted in [the MetaKit UI design](./metakit-ui-DESIGN.md) as amended by decision rows 149, 161 and 166. This page owns the capability table, layout, style, accessibility, host interpreters, and the survey of other systems; [the view core page](./metakit-ui-view-core-DESIGN.md) is the canonical specification of node shapes, `View<Roots, R>`, `Ui.each`, `Ui.form`, `Ui.local`, `Ui.window`, and `mount`. Changes in the 2026-12-06 revision: switched event handlers to capability-scoped tokens (`on(Capability.events.<name>, ...)`, row 161), aligned the view type to `View<Roots, R>` with six canonical node kinds (`Term`, `Match`, `Each`, `Refine`, `Local`, `Region`, row 166), renamed `Scrollable.axis` to `Scrollable.direction` with definition-time prop collision checks, aligned all examples to the canonical signatures, and marked the closing open questions as decided. Nothing here is built unless marked **built**. A block headed *designed* / *proposed* is API that does not exist; *probed* was type-checked in `packages/metakit/.rviews/`.
+**Status:** a design for the maintainer, written 2026-12-05 by a delegated session, revised 2026-12-06 after the first design review ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)), and **revised again 2026-12-06 after the second design review** ([`design-review-2-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-2-metakit-ui-2026-12-06.md); log [`design-revision-2-2026-12-06.md`](./metakit/probes/design-revision-2-2026-12-06.md)). Changes in the second revision (decision rows 176, 182): closed the `Refine` capability-escape hole (`refined: View<Roots2, R | Cap>` instead of `Capability.Any`), removed the obsolete `submit: { fields }` event from `Submits` so `Ui.form(intent, (f, form) => ...)` is the sole form model, aligned `Counter` and `Cart` examples to canonical `Machine.state` and uniform state-scoped `Ui.match` arms, and cleaned up residual `Opaque`/`Ui.opaque`/`onPress` wording (L1). Adopted in [the MetaKit UI design](./metakit-ui-DESIGN.md) as amended by decision rows 149, 161, 166 and 182. This page owns the capability table, layout, style, accessibility, host interpreters, and the survey of other systems; [the view core page](./metakit-ui-view-core-DESIGN.md) is the canonical specification of node shapes, `View<Roots, R>`, `Ui.each`, `Ui.form`, `Ui.local`, `Ui.window`, and `mount`. Nothing here is built unless marked **built**. A block headed *designed* / *proposed* is API that does not exist; *probed* was type-checked in `packages/metakit/.rviews/`.
 
 **How to read the claims.** As in the sketch: **built** means the code is in this repository; **designed** means written down, not built; **proposed** means this page proposes it; **probed** means a small type-level experiment for this page passed.
 
@@ -20,14 +20,14 @@ A view is a tree of **terms**. A term is made of **capabilities**: what the node
 
 The sketch types a view as `View<Env, V extends Vocabulary>` and writes that "a tag, its properties and its events come from a vocabulary `V`". This design makes two changes (decision rows 149, 166): **the view's second type parameter is the set of capabilities `R` it requires (not the vocabulary it was written in), and its first type parameter is `Roots`, the flat union of nominal root tokens it reads or targets** (checked at `mount` with near-zero TypeScript cost). The six canonical node kinds (`Term`, `Match`, `Each`, `Refine`, `Local`, `Region`) are specified in full on [the view core page](./metakit-ui-view-core-DESIGN.md).
 
-*designed* (decision rows 149, 161, 166):
+*designed* (decision rows 149, 161, 166, 182):
 
 ```ts
 type View<Roots extends RootToken, R extends Capability.Any> =
   | { _tag: 'Term'; caps: ReadonlyArray<R>; props: Props<Roots, R>; on: ReadonlyArray<EventBinding<Roots, R>>; slot: Option<SlotRef>; children: ReadonlyArray<View<Roots, R>> }
   | { _tag: 'Match'; on: Expr<Roots, Tagged>; cases: Record<TagOf<Tagged>, View<Roots, R>> }
   | { _tag: 'Each'; rows: PlacedEach<Row> | Expr<Roots, KeyedRows<Row>>; row: View<Roots, R>; window?: WindowSpec }
-  | { _tag: 'Refine'; portable: View<Roots, R>; when: Capability.Any; refined: View<Roots, Capability.Any> }
+  | { _tag: 'Refine'; portable: View<Roots, R>; when: Cap; refined: View<Roots, R | Cap> } // existential over Cap; constructed via Ui.refine<Roots, Roots2, R, Cap>(portable, when, refined): View<Roots | Roots2, R>
   | { _tag: 'Local'; machine: AnyMachine; needs?: NeedsMap<Roots>; body: View<Roots, R> }
   | { _tag: 'Region'; reads: ReadonlyArray<Expr<Roots>>; draw: Draw<R> }
 ```
@@ -82,7 +82,7 @@ Derived from the survey: what every system has, and nothing a terminal or a nati
 | `Scrollable` | `direction` (`vertical`, `horizontal`, `both`) | `scroll: { offset }`, `reachEnd: {}` | RN `ScrollView`, Expo UI `ScrollView`, Lynx `scroll-view`, Exact `reachend` |
 | `Picture` | `source`, `alt` or `decorative` (one is required) | `load: {}`, `error: {}` | RN `Image`, Lynx `image`, Exact `image` |
 | `Navigates` | `to` (a route value) | none of its own; pressing it navigates | `<a href>`, Exact routes, native navigation |
-| `Submits` | none | `submit: { fields }` | Exact `submit=`, HTML forms |
+| `Submits` | bound intent (via `Ui.form(intent, (f, form) => ...)`, rows 149, 166, 182) | none of its own; submitting dispatches the bound intent with typed field handles `f` | Exact forms, HTML `<form>` |
 | `Keyed` | `rows`, `key` | `refresh: {}` | Exact `list` with `virtualized`, Expo UI `List`, `h.keyed` here |
 | `Semantic` | `role`, `level`, `region`, `live`, `label`, `describedBy` | none | ARIA, Compose semantics, Flutter `Semantics`, elm-ui `Element.Region` |
 | `Keys` | `bindings` (typed key names) | `key: { key, modifiers }` | Exact `key` and `keyup`, Ink `useInput`, every desktop toolkit |
@@ -154,7 +154,6 @@ An event is declared by its capability with a payload Schema. A view answers it 
 | press | `Pressable` | none | `send.Add()`; `send.Remove({ id: row.id })` |
 | input | `TextEntry` | `value: string` | `event => send.Edit({ value: event.value })` |
 | change | `TextEntry`, `Toggleable`, `Choosing` | `value`, `checked` or `key` | `event => send.SetDone({ done: event.checked })` |
-| submit | `Submits` | `fields`: the named entries below it, typed | `event => send.Create({ title: event.fields.title })` |
 | focus, blur | `Focusable` | none | rarely an intent; usually host state |
 | scroll, reachEnd | `Scrollable` | `offset`; none | `send.LoadMore()` on `reachEnd` |
 | key | `Keys` | `key` (a typed key name), `modifiers` | `send.Next()` bound to `Key.ArrowDown` |
@@ -196,7 +195,7 @@ Three cases, from strongest to weakest.
 
 1. **A type error at mount, naming the capability.** `mount(view, host)` requires the view's `R` to be covered by the host's capabilities. *probed*: a view using `Ui.action` and `Ui.field`, mounted on a host that provides only `Layout` and `Text`, fails with `missingCapability: "Focusable" | "Pressable" | "TextEntry"`; the same view mounts on the DOM host and on the terminal host with no annotation.
 2. **A lowering that fills the gap.** A host's capabilities are closed under the lowerings installed with it. `#637` defines a lowering as "a pure function from one vocabulary to another"; here it is a pure function from a capability's terms to terms of other capabilities. A terminal with no `Picture` gets `alt` as text through `Lower.pictureAsText`; a host with no `Choosing` gets a column of `Toggleable`s. A lowering is chosen at mount, so the type of `mount` counts it, and it carries each binding through, so one changed field still patches one target (the direction's point 4, `#637` step 4).
-3. **A refusal when the plan is prepared**, for what the types cannot see: an `Opaque` region, or a catalog kind loaded at run time (a document's `Hero`, sketch "The pieces"). The refusal is a typed value naming the capability and the term, given before anything is drawn. Never a silent drop.
+3. **A refusal when the plan is prepared**, for what the types cannot see: a `Region` escape hatch, or a catalog kind loaded at run time (a document's `Hero`, sketch "The pieces"). The refusal is a typed value naming the capability and the term, given before anything is drawn. Never a silent drop.
 
 The survey found no system that checks a renderer's support in the types. Exact refuses unsupported names and values at build time ("The build reports unsupported features rather than silently selecting a different result", [Contract for humans](https://raw.githubusercontent.com/expo/exact/main/docs/contract-for-humans.md)), but its kernel schema also records properties that some hosts ignore: `focusGuide` is tvOS-only and other hosts ignore it, `tip` shows nothing off Apple platforms ([Exact kernel schema](https://raw.githubusercontent.com/expo/exact/main/kernel/tables/schema.json)). React Native and react-native-web silently lack some props (`accessible`, `focusable`, selectors, [react-native-web accessibility](https://necolas.github.io/react-native-web/docs/accessibility/)). Compose comes closest: scope receivers make a modifier that does not apply in a scope a compile error (`weight` exists only in `RowScope` and `ColumnScope`, [Compose modifiers](https://developer.android.com/develop/ui/compose/modifiers)). The capability set in the view's type is that idea applied to the host.
 
@@ -205,8 +204,8 @@ The survey found no system that checks a renderer's support in the types. Exact 
 A platform-specific node is a term with a platform capability, so it is in the view's type.
 
 - **A host-only term**: `h.video({...})` requires `Html.Element`. A view containing it mounts on the DOM host and the string host, and on nothing else. *probed*: the same counter written with `h.div` and `h.button` mounts on the DOM host and fails on the terminal host with `missingCapability: "HtmlElement"`.
-- **A refinement**: `Ui.refine(portable, Html.Element, webView)` draws `webView` where the host provides `Html.Element` and `portable` everywhere else. Its type requires only what `portable` requires; `webView` may use `portable`'s capabilities plus the one named. *probed*. This is how one view is written once and refined per platform, with no platform files: Expo's universal components give one component tree that runs unmodified on Android, iOS and the web ([Expo UI universal](https://docs.expo.dev/versions/unversioned/sdk/ui/universal.md)), and Exact's guide recommends responsive branches over platform-specific files ([Contract for humans](https://raw.githubusercontent.com/expo/exact/main/docs/contract-for-humans.md)).
-- **An opaque region**: `Ui.opaque(reads, draw)` as the sketch defines it, where `draw` is written against one host and puts that host's capability in `R`.
+- **A refinement**: `Ui.refine<Roots, Roots2, R, Cap>(portable: View<Roots, R>, when: Cap, refined: View<Roots2, R | Cap>): View<Roots | Roots2, R>` draws `refined` where the host provides `Cap` and `portable` everywhere else (row 182). Its type requires only `R` (discharging `Cap` alone), and `refined` is strictly constrained to `R | Cap` so an unprovided capability can never escape `mount`'s check. *probed*. This is how one view is written once and refined per platform, with no platform files: Expo's universal components give one component tree that runs unmodified on Android, iOS and the web ([Expo UI universal](https://docs.expo.dev/versions/unversioned/sdk/ui/universal.md)), and Exact's guide recommends responsive branches over platform-specific files ([Contract for humans](https://raw.githubusercontent.com/expo/exact/main/docs/contract-for-humans.md)).
+- **An opaque region (`Region`)**: `Ui.region(reads, draw)` (renamed from the sketch's `Ui.opaque` per row 166), where `draw` is written against one host and puts that host's capability in `R`.
 - **A modifier list for one platform**, as Expo UI's `modifiers` prop is ("Android and iOS only. Platform-specific escape hatch", [Expo UI Row](https://docs.expo.dev/versions/unversioned/sdk/ui/universal/row.md)), is deliberately not offered: a prop that only some hosts read is the silent-ignore case above. A refinement says the same thing in the type.
 
 ## Two vocabularies over one model
@@ -224,7 +223,7 @@ A platform-specific node is a term with a platform capability, so it is in the v
 | `Ui.choice` | `Choosing`, `Focusable`, `Semantic`; label required | none (options are a prop) |
 | `Ui.scroll` | `Scrollable`, `Layout` | views |
 | `Ui.picture` | `Picture`; `alt` or `decorative` required | none |
-| `Ui.form` | `Submits`, `Layout` | views; its entries are the fields below it |
+| `Ui.form` | `Submits`, `Layout` | `Ui.form(intent, (f, form) => ...)` — field handles `f` derived from the intent's input Schema and form controls on `form` (`form.submit`, `form.pending`, `form.errors`, `form.fill`; [view core](./metakit-ui-view-core-DESIGN.md)) |
 | `Ui.each` | `Keyed` | a row template (the sketch's `h.each`) |
 
 `Ui.match` and `Ui.when` are the sketch's `Match` node and need no capability. The first slice needs four of these, as the sketch's G21 says (an action, a text, a field, a list), plus `row` and `column` to arrange them.
@@ -251,13 +250,11 @@ import { Pressable, Ui, on } from '@doeixd/metakit-ui'
 import { Dom } from '@doeixd/metakit-ui/dom'
 import { Terminal } from '@doeixd/metakit-ui/terminal'
 
-const Counter = Machine.make({
-  state: Schema.Struct({ count: Schema.Int }),
-  start: { count: 0 },
-  transitions: ({ state }) => ({
+const Counter = Machine.state(Schema.Struct({ count: Schema.Int }))
+  .start({ count: 0 })
+  .transitions(({ state }) => ({
     Increment: { apply: [Transition.set(state.count, Num.add(state.count, 1))] },
-  }),
-})
+  }))
 
 const { state, send } = Machine.place(Counter)
 
@@ -308,7 +305,7 @@ const LineView = ({ state, send }: Machine.Placed<typeof Line>) =>
   )
 
 const cartView = Ui.match(cart.state, {
-  Empty: () => Ui.text('Your cart is empty'),
+  Empty: _empty => Ui.text('Your cart is empty'),
   Open: open =>
     Ui.column(
       { gap: space.sm },
@@ -372,7 +369,7 @@ A terminal has no "no script" mode, but the same string host for the terminal vo
 - **Root and capability checking at `mount` (decision row 166).** A term's `Roots` and `R` are the unions of its own roots/capabilities and its children's, inferred with no annotation. `mount(app, view, target)` refuses both a missing root and a missing capability, naming each.
 - **Disjoint capability props and children rules.** Composing capabilities with colliding incompatible prop names throws at tag definition time. A tag's children type says what may go inside it (a row inside a text, a second label inside an action: errors on the line).
 - **Errors name the capability.** The probe's mount error reads `missingCapability: "HtmlElement"`. A branded error string is not ideal TypeScript; a type test pins the message so it cannot regress into an unreadable union.
-- **Where the type check stops:** an `Opaque` region's reads and a lazily loaded catalog kind are checked when the plan is prepared, with a typed refusal; and a capability's laws are checked by the conformance suite, not by the compiler.
+- **Where the type check stops:** a `Region`'s reads and a lazily loaded catalog kind are checked when the plan is prepared, with a typed refusal; and a capability's laws are checked by the conformance suite, not by the compiler.
 
 ## How this builds on what exists
 
@@ -390,7 +387,7 @@ A terminal has no "no script" mode, but the same string host for the terminal vo
 
 **What is in use today.** 215 source files in `packages/*/src` import `foldkit/html` (about 71,000 lines in those files), 127 of them in `packages/mixins-ui`, and 322 files under `examples/`. The most-used builders are `h.div` (465), `h.span` (257) and `h.button` (143); the most-used attributes are `h.DataAttribute` (464), `h.Role` (205), `h.Id` (195), `h.AriaLabel` (184) and `h.OnClick` (151). Counted with `grep` on 2026-12-05.
 
-Read against this design, those counts say what moves: `Role`, `AriaLabel`, `AriaPressed` and their siblings come from capabilities and props; `Id` and `AriaLabelledBy` become references; `DataAttribute` becomes Slot state; `OnClick` becomes `onPress`; most `h.div` with a layout Style become `Ui.row` or `Ui.column`.
+Read against this design, those counts say what moves: `Role`, `AriaLabel`, `AriaPressed` and their siblings come from capabilities and props; `Id` and `AriaLabelledBy` become references; `DataAttribute` becomes Slot state; `OnClick` becomes `on(Pressable.events.press, ...)` (with `onPress` sugar on closed `Ui.action` tags, row 161); most `h.div` with a layout Style become `Ui.row` or `Ui.column`.
 
 **An outline, in the order the stages allow.** Stage 2's own order (`docs/direction.md`, "Order for this part of stage 2") holds, and this page fills in its first two steps.
 
@@ -448,7 +445,7 @@ Its vocabulary is mostly the web's names (`column`, `row`, `text`, `button`, `in
 
 All eleven questions originally raised here have been decided in the [decision register](./metakit/decisions/README.md):
 
-1. **Capabilities as `R` (with nominal `Roots`):** decided in rows 149 and 166 (`View<Roots, R>`).
+1. **Capabilities as `R` (with nominal `Roots` and constrained `Ui.refine`):** decided in rows 149, 166, and 182 (`View<Roots, R>`, `refined: View<Roots2, R | Cap>`).
 2. **Event handlers:** initially flat keys (row 149 point 3), **reopened and amended 2026-12-06 by row 161** to capability-scoped tokens (`on(Pressable.events.press, ...)`), with short keys only as sugar on closed `Ui.*` tags with disjoint event names.
 3. **Stacks and grid only in portable layout:** decided in row 149 point 6.
 4. **Semantic portable tag names (`action`, `field`):** decided in row 149 point 6.
