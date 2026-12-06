@@ -148,7 +148,8 @@ const ceilings: Record<string, number> = {
   // `decodeLoadable` and `requiredOperators` (`bundleLoadable`, with `interpreterLoad`'s operator names).
   // 68,711 on 2026-12-06 after 837ba8fce (51 bytes from `Machine.each`'s single-error rewrite, which went over the
   // old ceiling), then 68,941 the same day: the artifact reader restores the structured selector in arr.move.
-  './artifact': 69100,
+  // 69,169 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partialRows`, `nodeKey`).
+  './artifact': 69900,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -194,7 +195,9 @@ const ceilings: Record<string, number> = {
   // 54,612 on 2026-12-05, plus 2%: every reader that runs an opaque term hands it its evaluate,
   // and a machine's dispatch and a function's checked run are reader functions (W12 item 41 b).
   // 55,947 on 2026-12-05, plus 1%: as `./machine`, the footprint walk (W12 item 2).
-  './interpreter': 56500,
+  // 56,615 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partial`,
+  // `ops/partialRows`, `ops/residualize`, `ops/judge`, `interpreterBackend` `rewritePolicy`).
+  './interpreter': 57200,
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
@@ -211,13 +214,15 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 31,192.
   // 34,082 on 2026-12-05, plus 2%: the footprint and its readers (`footprint`, `keyedPin`,
   // `ops/kind`, the declared key of `ops/arrKeyed`), which `analyze` reads (W12 item 2).
-  './graph': 34800,
+  // 34,981 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` (`holdsNoNulText`, `admitted`, `holdsValue`).
+  './graph': 35400,
   // 3,365 bytes measured on 2026-11-29. Effect 4.2: 3,226.
   './graph/match': 3400,
   // 32,048 bytes measured on 2026-11-29.
   // 30,974 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 29,594.
-  './graph/prune': 30500,
+  // 30,511 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partial`, `ops/residualize`).
+  './graph/prune': 30900,
   // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
   // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
@@ -391,7 +396,8 @@ const ceilings: Record<string, number> = {
   './str': 8000,
   // 39,940 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
   // `HashMap`, and `keyedPin` with `ops/kind`, which reads the key a fold's test pins; W12 item 42).
-  './arr': 41200,
+  // 41,460 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
+  './arr': 41900,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   './for': 16300,
@@ -1195,7 +1201,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // declares it (`ops/arrKeyed`) and the folds.
     // 130,035 later that day: a write's `holds` carries its plan beside `hold`, with each keyed
     // list's key field, so a lowering prints the plan the step holds by (W12 item 13's review, H2).
-    ceilings: { rolldown: 130_200, esbuild: 449_620 },
+    // 131,571 on 2026-12-06 in rolldown: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
+    ceilings: { rolldown: 132_900, esbuild: 449_620 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.
@@ -1272,7 +1279,8 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     // readers, so a judge given none keeps neither `ops/lawsForeign` nor `ops/lawsSchema` (W12 item 41 c).
     // 103,366 on 2026-12-05 in rolldown, plus 0.5%: a keyed list's declaration checks reach every
     // reader through `keyedListOf`, and `absenceOf` gives its `present` members (W12 items 27 and 30).
-    ceilings: { rolldown: 103_890, esbuild: 370_190 },
+    // 105,057 on 2026-12-06 in rolldown: residualize/judge reader-review soundness fixes in `ops/kind`, `ops/partial`, `ops/judge`, and `nodeKey`.
+    ceilings: { rolldown: 106_200, esbuild: 370_190 },
   },
   operation: {
     source: `import { Schema } from 'effect'
