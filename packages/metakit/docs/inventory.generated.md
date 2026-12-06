@@ -386,6 +386,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Held` | type |
 | `MachineStep` | type |
 | `Outcome` | type |
+| `PlainOption` | type |
 | `Refusal` | type |
 | `Step` | type |
 | `Unlowerable` | class |
@@ -886,6 +887,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `KeySelectorShape` | type |
+| `ObservedKey` | type |
 | `ObservedOptions` | interface |
 | `ObservedPlan` | type |
 | `ObservedWrite` | type |
@@ -947,7 +949,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `MessageOf` | type |
 | `MessageServicesOf` | type |
 | `Messages` | type |
-| `ObservedWrite` | type |
+| `ObservedKey` | const, type |
+| `ObservedWrite` | const, type |
 | `Otherwise` | type |
 | `Phase` | interface |
 | `PhaseEdge` | interface |
@@ -990,6 +993,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `compose` | const |
 | `diagram` | const |
 | `dispatch` | function |
+| `dispatchClient` | function |
 | `each` | function |
 | `intent` | const |
 | `lazyChild` | const |
