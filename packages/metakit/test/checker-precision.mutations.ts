@@ -203,15 +203,18 @@ export default [
     exists,
     'a literal source is taken for a list whatever it holds',
     kind,
-    'List: () => Array.isArray(value) && admitted(value),',
+    'List: () => (Array.isArray(value) || isHeldList(value)) && admitted(value),',
     'List: () => true,',
   ),
   mutation(
     exists,
     'a known source is taken for a row whatever it holds',
     kind,
-    "Related: () => typeof value === 'object' && !Array.isArray(value) && !Node.isRefusal(value),",
-    'Related: () => true,',
+    `    Related: ({ relation }) => {
+      if (!isRecordObject(value) || Node.isRefusal(value)) return false`,
+    `    Related: ({ relation }) => {
+      if (true) return true
+      if (!isRecordObject(value) || Node.isRefusal(value)) return false`,
   ),
   mutation(
     differential,

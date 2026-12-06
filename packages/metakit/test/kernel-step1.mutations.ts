@@ -146,8 +146,8 @@ const text = [
     unportableTests,
     'a path to text is a read no operation refuses',
     '../src/ops/kind.ts',
-    'isFiniteNumber(member) ||\n      SchemaAST.isBoolean(member) ||\n      SchemaAST.isObjects(member) ||',
-    'SchemaAST.isString(member) ||\n      isFiniteNumber(member) ||\n      SchemaAST.isBoolean(member) ||\n      SchemaAST.isObjects(member) ||',
+    'isFiniteNumber(member) ||\n        SchemaAST.isBoolean(member) ||',
+    'SchemaAST.isString(member) ||\n        isFiniteNumber(member) ||\n        SchemaAST.isBoolean(member) ||',
   ),
   mutation(
     unportableTests,

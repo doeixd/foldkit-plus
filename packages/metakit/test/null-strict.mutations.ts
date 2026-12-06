@@ -7,8 +7,8 @@ export default [
       {
         file: '../src/ops/kind.ts',
         find: `(SchemaAST.isArrays(member) &&
-        member.elements.every(holdsNoNulText) &&
-        member.rest.every(holdsNoNulText)) ||`,
+          member.elements.every(element => holdsNoNulText(element, seen)) &&
+          member.rest.every(element => holdsNoNulText(element, seen))) ||`,
         replace: 'SchemaAST.isArrays(member) ||',
       },
     ],
