@@ -10,7 +10,7 @@ import { Option, Predicate, Result } from 'effect'
 import type { Schema } from 'effect'
 import { type Expr, Transition, Verdict } from '@doeixd/metakit'
 import * as Inspect from '@doeixd/metakit/inspect'
-import { dispatch, type Machine, type MessageOf } from '@doeixd/metakit/machine'
+import { dispatch, type Machine, type WireMessageOf } from '@doeixd/metakit/machine'
 import type { OperationDescription } from '@doeixd/metakit/operation'
 import type { ExposedMessages, Variant } from './expose.js'
 import { type RefineInputJsonSchema, refineInputJsonSchema } from './jsonSchema.js'
@@ -199,6 +199,13 @@ export const machineTools = <
     options.state ?? ((model: Model) => model as unknown as State)
   const readerOptions: Expr.ReaderOptions | undefined =
     options.foreign === undefined ? undefined : { foreign: options.foreign }
+  // `Machine.dispatch`'s `HostSuppliedOnly` and `WireDispatchArgs` conditionals do not resolve for generic `Transitions`.
+  const dispatchMachine = dispatch as (
+    machine: Machine<State, Transitions>,
+    state: State,
+    message: WireMessageOf<Transitions> & { readonly supplied?: never },
+    options?: Expr.ReaderOptions & { readonly supplied?: unknown },
+  ) => Result.Result<unknown, unknown>
   const operations = options.operations
   // A transition may be named `__proto__`, which a plain object would take as its prototype.
   const tools: Record<string, unknown> = Object.create(null)
@@ -226,10 +233,10 @@ export const machineTools = <
     // unknown, and this is the evaluation `Machine.update` will run.
     const allows = (model: Model, decoded: unknown): boolean =>
       Result.isSuccess(
-        dispatch(
+        dispatchMachine(
           machine,
           state(model),
-          { _tag: tag, input: decoded } as MessageOf<Transitions>,
+          { _tag: tag, input: decoded } as WireMessageOf<Transitions>,
           readerOptions,
         ),
       )

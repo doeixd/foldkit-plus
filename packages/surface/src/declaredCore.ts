@@ -12,7 +12,7 @@ import {
   update as updateMachine,
   type EmitOf,
   type Machine,
-  type MessageOf,
+  type WireMessageOf,
 } from '@doeixd/metakit/machine'
 import type { AppScope } from './index.js'
 import { messageTag, tagOf, type OnlyMessages } from './messageTags.js'
@@ -333,7 +333,7 @@ export const of = <
   const isMachineMessage = (value: {
     readonly _tag: string
     readonly input: Message
-  }): value is typeof value & MessageOf<Transitions> => declaredTags.has(value._tag)
+  }): value is typeof value & WireMessageOf<Transitions> => declaredTags.has(value._tag)
 
   // `supply` is typed per tag, so the values made for a Message are its transition's.
   const isSuppliedStep = (value: {
@@ -351,18 +351,26 @@ export const of = <
   /** The transition's step with `supplied` (none for one that declares none), and its Commands. */
   const readerOptions: Expr.ReaderOptions | undefined =
     config?.foreign === undefined ? undefined : { foreign: config.foreign }
+  // `Machine.update`'s `HostSuppliedOnly` and `WireDispatchArgs` conditionals do not resolve for generic `Transitions`.
+  const stepMachine = updateMachine as (
+    machine: Machine<Root, Transitions>,
+    state: Root,
+    message: WireMessageOf<Transitions> & { readonly supplied?: never },
+    options?: Expr.ReaderOptions & { readonly supplied?: unknown },
+  ) => readonly [Root, ReadonlyArray<EmitOf<Transitions>>]
   const run = (
     model: Root,
     tag: string,
     message: Message,
     supplied: Option.Option<unknown>,
   ): Return => {
-    const machineMessage = Option.match(supplied, {
-      onNone: () => ({ _tag: tag, input: message }),
-      onSome: values => ({ _tag: tag, input: message, supplied: values }),
-    })
+    const machineMessage = { _tag: tag, input: message }
     if (!isMachineMessage(machineMessage)) return { model }
-    const [next, emitted] = updateMachine(machine, model, machineMessage, readerOptions)
+    const options = Option.match(supplied, {
+      onNone: () => readerOptions,
+      onSome: values => ({ ...readerOptions, supplied: values }),
+    })
+    const [next, emitted] = stepMachine(machine, model, machineMessage, options)
     if (emitted.length === 0) return { model: next }
     const commands: Array<CommandOf<Root, Message, Resources>> = []
     for (const emittedRecord of emitted) {
