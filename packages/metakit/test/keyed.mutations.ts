@@ -39,7 +39,7 @@ export default [
     edits: [
       {
         file: pin,
-        find: 'return conjuncts.every(other => other === conjunct || cannotRefuse(other))',
+        find: 'return conjuncts.every(other => other === conjunct || safeConjunct(other))',
         replace: 'return conjuncts.every(other => other === conjunct || true)',
       },
     ],

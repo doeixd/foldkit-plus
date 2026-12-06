@@ -7,7 +7,11 @@
 import { Option } from 'effect'
 import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
-import { cannotRefuse } from './ops/kind.js'
+import { cannotRefuse, kindOf } from './ops/kind.js'
+
+/** A conjunct that can neither refuse on its own nor make enclosing `bool.and` refuse `ill-typed`. */
+const safeConjunct = (node: Node.Node): boolean =>
+  cannotRefuse(node) && Option.exists(kindOf(node), kind => kind === 'boolean')
 
 /**
  * A test that pins a list's key: `is(each.k, v)`, a conjunction holding
@@ -56,9 +60,9 @@ const pinned = (test: Node.Node, binder: Node.Binder): Omit<Pin, 'negated'> | un
   if (conjuncts === undefined) return undefined
   for (const conjunct of conjuncts) {
     const found = pinned(conjunct, binder)
-    // `false and x` is refused where `x` is, so a conjunct that may refuse on another row is read on every row.
+    // `false and x` is refused where `x` is, or where `x` is non-boolean (`ill-typed`), so any unsafe conjunct must be read on every row.
     if (found !== undefined)
-      return conjuncts.every(other => other === conjunct || cannotRefuse(other)) ? found : undefined
+      return conjuncts.every(other => other === conjunct || safeConjunct(other)) ? found : undefined
   }
   return undefined
 }
@@ -86,7 +90,7 @@ export const pinOf = (rows: Node.Rows, structured?: StructuredKey): Option.Optio
     const pin =
       structured === undefined
         ? pinned(subject, rows.binder)
-        : structured.pin(subject, rows.binder, cannotRefuse)
+        : structured.pin(subject, rows.binder, safeConjunct)
     return pin === undefined ? Option.none() : Option.some({ ...pin, negated })
   })
   cache.set(rows, found)
