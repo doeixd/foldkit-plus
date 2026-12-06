@@ -52,7 +52,11 @@ export const inOp: Node.Op<'eq.in'> = {
     if (!Array.isArray(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)
     const screened = Node.refusedForEquality('eq.in', [needle, haystack])
     if (screened !== undefined) return screened
-    return haystack.some(item => sameValue(needle, item === undefined ? null : item))
+    for (let i = 0; i < haystack.length; i++) {
+      const item = haystack[i]
+      if (sameValue(needle, item === undefined ? null : item)) return true
+    }
+    return false
   },
   properties: {},
   partial: (view, args) =>
