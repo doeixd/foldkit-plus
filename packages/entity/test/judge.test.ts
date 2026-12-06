@@ -246,10 +246,12 @@ describe('the two-valued interpreter, given one row', () => {
     ).toBe(true)
   })
 
-  it('settles an or by its own row beside an exists that cannot be refused, without its rows', () => {
+  it('refuses an or beside an exists over unheld related rows even when its own side is true', () => {
+    // Residualize review R-H7 / judge review J-H8 (218412a8a, ecae4914a): a related-rows
+    // slot is unvalidated by Schema and may hold `whole: false`, so an exists over it may
+    // refuse and `or` must not short-circuit past it without its rows held whole.
     const beside = Expr.or(Expr.eq(M.fields.rank, 1), Expr.exists(B.relations.member))
-    expect(truthOver(beside, { id: 'm1', rank: 1 })).toBe(true)
-    // Its other side false, the exists decides, and its rows are not held.
+    expect(() => truthOver(beside, { id: 'm1', rank: 1 })).toThrow(RowsMissingError)
     expect(() => truthOver(beside, { id: 'm1', rank: 2 })).toThrow(RowsMissingError)
   })
 })

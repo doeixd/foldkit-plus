@@ -2,12 +2,13 @@
  * The law over a feed whose body counts other rows through an exists (#344):
  * Home, an account's own posts and those of everyone it follows, with a
  * follow and an unfollow run through the client and through a memory server.
- * The client judges no exists over rows its store may not hold, but Home's
- * cannot refuse (it compares stored ids with the input's), so an `or` is
- * settled by a post's own side beside it. While a follow is pending the client
- * decides every held post and agrees with the server; while an unfollow is
- * pending the followee's posts rest on follows it may lack, and Home is left
- * to the server, unless every follow of the account is held (#344, #409).
+ * Under residualize review R-H7 / judge review J-H8 (218412a8a, ecae4914a), an
+ * exists over incomplete related rows (`whole: false`) cannot be proved
+ * non-refusing, so an `or` does not fold past it without every follow of the
+ * account held whole (#344, #409). Without Following held whole, Home stays
+ * unknown on the viewer's own post; with Following held whole, the client
+ * decides every held post and agrees with the server on both follow and
+ * unfollow.
  */
 import { Effect, Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
@@ -209,8 +210,20 @@ const checked = (
   )
 
 describe('the law over a feed counting follows', () => {
-  it('agrees on the follow while it is pending, and on Home', async () => {
+  it('agrees on the follow while it is pending, leaving Home unknown without Following held whole', async () => {
+    // Residualize review R-H7 / judge review J-H8 (218412a8a, ecae4914a): without
+    // Following held whole, p1's exists over User:me's incomplete related rows may
+    // refuse, so `or` does not fold past it and Home is left to the server.
     const report = await checked(FollowAccount, { id: 'f2', followeeId: 'bo' })
+    expect(report.disagreed).toEqual([])
+    expect(report.agreed).toEqual(
+      expect.arrayContaining(['Follow:f2.follower', 'Follow:f2.followee']),
+    )
+    expect(report.unknown).toContain(home.identity)
+  })
+
+  it('agrees on the follow and on Home when Following is held whole', async () => {
+    const report = await checked(FollowAccount, { id: 'f2', followeeId: 'bo' }, [home, following])
     expect(report.disagreed).toEqual([])
     expect(report.agreed).toEqual(
       expect.arrayContaining(['Follow:f2.follower', 'Follow:f2.followee', home.identity]),

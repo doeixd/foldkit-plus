@@ -202,4 +202,15 @@ export default [
     ],
     tests: law,
   },
+  {
+    name: 'the law checks list membership without the lists held whole',
+    edits: [
+      {
+        file: '../src/law.ts',
+        find: '            context: listContext,\n            whole,\n',
+        replace: '            context: listContext,\n',
+      },
+    ],
+    tests: law,
+  },
 ]
