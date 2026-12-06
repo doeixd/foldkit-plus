@@ -247,6 +247,24 @@ export default [
     tests,
   },
   {
+    name: 'Arr.keyed imports the codec for its non-scalar branch',
+    edits: [
+      {
+        file: '../../packages/metakit/src/ops/arrKeyed.ts',
+        find: "import { declaredFieldOf } from '../fieldSelector.js'",
+        replace:
+          "import { declaredFieldOf } from '../fieldSelector.js'\nimport { admitted, textEncoder } from '../keyCodec.js'",
+      },
+      {
+        file: '../../packages/metakit/src/ops/arrKeyed.ts',
+        find: 'if (!Option.exists(schemaOf(row.ast).field(key), read => scalarKey(read.ast))) {',
+        replace:
+          'if (!Option.exists(schemaOf(row.ast).field(key), read => scalarKey(read.ast))) {\n    const selected = Option.getOrThrow(schemaOf(row.ast).field(key))\n    const encode = textEncoder(admitted(Schema.make(selected.ast)))\n    console.log(encode)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the package is built linked into its entries',
     edits: [
       {

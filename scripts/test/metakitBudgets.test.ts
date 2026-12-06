@@ -1583,6 +1583,19 @@ test.each(withoutKeyed.flatMap(name => bundlers.map(bundler => ({ name, bundler 
 // a scalar key compares it as the table does, and keeps none of it.
 const keyCodec = ['key', 'keyAdmission', 'keyCodec', 'address']
 
+test.each(bundlers)(
+  'a scalar Arr.keyed declaration in %s keeps no structured key codec',
+  async bundler => {
+    const kept = await reading('keyedStep', bundler)
+    expect(kept.modules).toContain('keyedList')
+    expect(
+      kept.modules.filter(module => keyCodec.includes(module)),
+      `scalar keyed step in ${bundler}: ${kept.bytes} bytes (${kept.brotli} Brotli)`,
+    ).toEqual([])
+  },
+  120_000,
+)
+
 test.each(
   [...withoutKeyed, 'keyedStep', 'keyedCartLowered'].flatMap(name =>
     bundlers.map(bundler => ({ name, bundler })),
