@@ -1,10 +1,11 @@
 /**
- * An `any` or `every` (an exists) that cannot be refused: over a list, or a
- * row's related rows, whose test reads only what cannot be refused. Partial
- * evaluation and the judge then drop it beside an `or` its other side settles,
- * as they drop any operand that cannot be refused; every other fold, and a
- * test that may be refused, keep it. The seeded check runs every exists said
- * not to refuse over environments its Schemas admit.
+ * An `any` or `every` (an exists) that cannot be refused: over a list whose
+ * Schema holds only lists and whose test reads only what cannot be refused.
+ * Partial evaluation and the judge then drop it beside an `or` its other side
+ * settles, as they drop any operand that cannot be refused; every other fold,
+ * related rows (whose `<relation>` slot is unvalidated by Schema and may hold
+ * `whole: false`), and a test that may be refused keep it. The seeded check
+ * runs every exists said not to refuse over environments its Schemas admit.
  */
 import { Option, Schema } from 'effect'
 import { Arr, Bool, Eq, Expr, Node, Ord, Path, Str, Verdict } from '@doeixd/metakit'
@@ -58,7 +59,6 @@ describe('an exists', () => {
   it.each([
     ['any over a list whose Schema holds only lists', rows('any', overList, unrefused)],
     ['every over a list', rows('every', overList, call(Str.containsOp, each('s'), lit('a')))],
-    ['any over a row’s related rows, with no test', rows('any', related)],
     ['any over a literal list', rows('any', Node.RowsOver.List({ list: lit([]) }), each('b'))],
   ])('cannot be refused: %s', (_, node) => {
     expect(cannotRefuse(node)).toBe(true)
@@ -74,6 +74,10 @@ describe('an exists', () => {
       rows('any', overList, call(Eq.equalsOp, each('t'), lit('a'))),
     ],
     ['a count, whose fold refuses what any absorbs', rows('count', overList, unrefused)],
+    [
+      'any over a row’s related rows (Schema cannot guarantee a complete well-formed slot)',
+      rows('any', related),
+    ],
     [
       'a list read with no Schema',
       rows(
