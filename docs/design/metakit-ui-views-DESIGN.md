@@ -1,6 +1,6 @@
 # MetaKit UI views: capabilities, events and vocabularies
 
-**Status:** a design for the maintainer, written 2026-12-05 by a delegated session. It works out the "vocabulary" story that [`successor-SKETCH.md`](./successor-SKETCH.md) leaves open ("What a view is made of", "Rendering on more than one target", gate G21) and that issue `#637` records as the design on record. Nothing here is built. A block headed *proposed* is API that does not exist; a block headed *probed* was type-checked for this page (sources in the untracked folder `packages/metakit/.rviews/`). Claims about other frameworks link their sources; the survey they come from is in "What the other systems do", at the end.
+**Status:** a design for the maintainer, written 2026-12-05 by a delegated session and **revised 2026-12-06 after the design review** ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); revision log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)). Adopted in [the MetaKit UI design](./metakit-ui-DESIGN.md) as amended by decision rows 149, 161 and 166. This page owns the capability table, layout, style, accessibility, host interpreters, and the survey of other systems; [the view core page](./metakit-ui-view-core-DESIGN.md) is the canonical specification of node shapes, `View<Roots, R>`, `Ui.each`, `Ui.form`, `Ui.local`, `Ui.window`, and `mount`. Changes in the 2026-12-06 revision: switched event handlers to capability-scoped tokens (`on(Capability.events.<name>, ...)`, row 161), aligned the view type to `View<Roots, R>` with six canonical node kinds (`Term`, `Match`, `Each`, `Refine`, `Local`, `Region`, row 166), renamed `Scrollable.axis` to `Scrollable.direction` with definition-time prop collision checks, aligned all examples to the canonical signatures, and marked the closing open questions as decided. Nothing here is built unless marked **built**. A block headed *designed* / *proposed* is API that does not exist; *probed* was type-checked in `packages/metakit/.rviews/`.
 
 **How to read the claims.** As in the sketch: **built** means the code is in this repository; **designed** means written down, not built; **proposed** means this page proposes it; **probed** means a small type-level experiment for this page passed.
 
@@ -18,18 +18,18 @@ A view is a tree of **terms**. A term is made of **capabilities**: what the node
 
 ## What changes from the sketch
 
-The sketch types a view as `View<Env, V extends Vocabulary>` and writes that "a tag, its properties and its events come from a vocabulary `V`". This page proposes one change to that: **the view's second type parameter is the set of capabilities it requires, not the vocabulary it was written in.**
+The sketch types a view as `View<Env, V extends Vocabulary>` and writes that "a tag, its properties and its events come from a vocabulary `V`". This design makes two changes (decision rows 149, 166): **the view's second type parameter is the set of capabilities `R` it requires (not the vocabulary it was written in), and its first type parameter is `Roots`, the flat union of nominal root tokens it reads or targets** (checked at `mount` with near-zero TypeScript cost). The six canonical node kinds (`Term`, `Match`, `Each`, `Refine`, `Local`, `Region`) are specified in full on [the view core page](./metakit-ui-view-core-DESIGN.md).
 
-*proposed*
+*designed* (decision rows 149, 161, 166):
 
 ```ts
-type View<Env, R extends Capability.Any> =
-  | { _tag: 'Term'; caps: ReadonlyArray<R>; props: Props<Env, R>; on: Routes<Env, R>; slot: Option<SlotRef>; children: ReadonlyArray<View<Env, R>> }
-  | { _tag: 'Text'; value: string | Expr<Env, string | number> }
-  | { _tag: 'Match'; on: Expr<Env, Tagged>; cases: Record<TagOf<Tagged>, View<Env, R>> }
-  | { _tag: 'Each'; rows: Expr<Env, KeyedRows<Row>>; row: View<Env & Bound<Row>, R> }
-  | { _tag: 'Refine'; portable: View<Env, R>; when: Capability.Any; refined: View<Env, Capability.Any> }
-  | { _tag: 'Opaque'; reads: ReadonlyArray<Expr<Env>>; draw: Draw<R> }
+type View<Roots extends RootToken, R extends Capability.Any> =
+  | { _tag: 'Term'; caps: ReadonlyArray<R>; props: Props<Roots, R>; on: ReadonlyArray<EventBinding<Roots, R>>; slot: Option<SlotRef>; children: ReadonlyArray<View<Roots, R>> }
+  | { _tag: 'Match'; on: Expr<Roots, Tagged>; cases: Record<TagOf<Tagged>, View<Roots, R>> }
+  | { _tag: 'Each'; rows: PlacedEach<Row> | Expr<Roots, KeyedRows<Row>>; row: View<Roots, R>; window?: WindowSpec }
+  | { _tag: 'Refine'; portable: View<Roots, R>; when: Capability.Any; refined: View<Roots, Capability.Any> }
+  | { _tag: 'Local'; machine: AnyMachine; needs?: NeedsMap<Roots>; body: View<Roots, R> }
+  | { _tag: 'Region'; reads: ReadonlyArray<Expr<Roots>>; draw: Draw<R> }
 ```
 
 Why: a vocabulary parameter answers "which builder namespace made this", and that is not the question a host asks. A host asks "can I draw everything in it". With the vocabulary as the parameter:
@@ -79,7 +79,7 @@ Derived from the survey: what every system has, and nothing a terminal or a nati
 | `TextEntry` | `value`, `kind` (`text`, `email`, `number`, `password`, `search`), `placeholder`, `required`, `multiline` | `input: { value }`, `change: { value }` | RN `TextInput`, Expo UI `TextInput`, Exact `input`/`textarea` with `input=` and `change=` |
 | `Toggleable` | `checked` | `change: { checked }` | Expo UI `Checkbox`/`Switch`, Exact checkbox/switch inputs |
 | `Choosing` | `options` (a keyed collection), `selected` | `change: { key }` | Expo UI `Picker`, Exact `select`/`option` |
-| `Scrollable` | `axis` | `scroll: { offset }`, `reachEnd: {}` | RN `ScrollView`, Expo UI `ScrollView`, Lynx `scroll-view`, Exact `reachend` |
+| `Scrollable` | `direction` (`vertical`, `horizontal`, `both`) | `scroll: { offset }`, `reachEnd: {}` | RN `ScrollView`, Expo UI `ScrollView`, Lynx `scroll-view`, Exact `reachend` |
 | `Picture` | `source`, `alt` or `decorative` (one is required) | `load: {}`, `error: {}` | RN `Image`, Lynx `image`, Exact `image` |
 | `Navigates` | `to` (a route value) | none of its own; pressing it navigates | `<a href>`, Exact routes, native navigation |
 | `Submits` | none | `submit: { fields }` | Exact `submit=`, HTML forms |
@@ -88,6 +88,8 @@ Derived from the survey: what every system has, and nothing a terminal or a nati
 | `Keys` | `bindings` (typed key names) | `key: { key, modifiers }` | Exact `key` and `keyup`, Ink `useInput`, every desktop toolkit |
 
 `Semantic` is on every term, not a separate wrapper. Flutter's `Semantics` widget and Compose's semantics tree are separate trees beside the drawing ([Flutter `Semantics`](https://api.flutter.dev/flutter/widgets/Semantics-class.html), [Compose semantics](https://developer.android.com/develop/ui/compose/accessibility/semantics)), and both have to be written by hand for custom parts: Compose says custom low-level composables "have to manually provide" semantics. Here a term's role comes from its capabilities (a `Pressable` without `Navigates` is a button), so a custom part has semantics unless it says otherwise.
+
+**Disjoint capability props (decision row 166).** Every capability in the portable set uses disjoint property names (`Scrollable.direction` rather than `Layout.axis`), and composing two capabilities that declare the same property name with incompatible Schemas on one tag throws at definition time. This prevents silent intersection to `never` when tags combine capabilities.
 
 Host-specific capabilities exist beside these and are ordinary capabilities: `Html.Element` (a DOM element, with the full attribute set), `Terminal.Cell` (character-cell drawing), `Native.View<Platform>` (a native view type), `Canvas` (immediate drawing). Using one puts it in the view's type.
 
@@ -145,7 +147,7 @@ Each host maps the same facts: ARIA roles and attributes on the web, accessibili
 
 ## Events: typed, host-neutral, answered by intents
 
-An event is declared by its capability with a payload Schema. A view answers it with an intent (sketch: `send.X(...)` is a transition's control). The handler key is derived from the capability's event record: `Pressable.events.press` gives `onPress`.
+An event is declared by its capability with a payload Schema. A view answers it with a client-callable intent (`send.X(...)`; `'answer'` and `'internal'` transitions are refused at compile time per decision row 164). **Handlers are bound by capability-scoped event tokens (decision row 161):** `on(Pressable.events.press, send.Add())`, `on(Toggleable.events.change, e => send.SetDone({ done: e.checked }))`, `on(TextEntry.events.change, e => send.SetName({ value: e.value }))`. Capability tokens prevent payload collisions between `TextEntry`, `Toggleable`, and `Choosing` (all three declare `change`), avoid `UnionToIntersection` over event records, and uphold Plan rule 22. Closed `Ui.*` convenience tags whose fixed capability bundle has disjoint event names (such as `Ui.action` with only `press`) may also accept short prop keys (`onPress`) as sugar.
 
 | Event | Capability | Payload (as expressions) | Typical intent |
 |---|---|---|---|
@@ -159,7 +161,7 @@ An event is declared by its capability with a payload Schema. A view answers it 
 
 Three rules, all from the sketch, made concrete:
 
-- **A handler runs once.** `onInput: event => send.Edit({ value: event.value })` is called at definition time with `event` standing for any input event; `event.value` is an expression over the payload Schema. So the event plan is data, a cold page needs no closure, and a terminal host fills `value` from its own line editor.
+- **A handler runs once.** `on(TextEntry.events.input, event => send.Edit({ value: event.value }))` is called at definition time with `event` standing for any input event; `event.value` is an expression over the payload Schema. So the event plan is data, a cold page needs no closure, and a terminal host fills `value` from its own line editor.
 - **The payload is the capability's, never the host's.** No `MouseEvent`, no `KeyboardEvent`, no `nativeEvent`. Effect UI does the same: "Events reach components as plain data, never a host event object" ([direction.md](../direction.md)); Lynx's background-thread handlers get plain JSON events too ([Lynx docs](https://lynxjs.org/llms-full.txt)).
 - **An intent's guard drives the control.** A term given an intent binds `disabled` to the intent's `can` unless `disabled` is set (sketch: "a button given an intent binds its `disabled` to the intent's guard"). The `Pressable` law then says a disabled control emits nothing, and every host is held to it.
 
@@ -240,11 +242,12 @@ Compare Expo UI's universal set (`Host`, `Row`, `Column`, `ScrollView`, `Spacer`
 
 ### A counter in the portable vocabulary
 
-*proposed*
+*designed* (decision rows 161, 166):
 
 ```ts
-import { Machine, Num, set } from '@doeixd/metakit'
-import { Ui } from '@doeixd/metakit-ui'
+import { Schema } from 'effect'
+import { Machine, Num, Transition } from '@doeixd/metakit'
+import { Pressable, Ui, on } from '@doeixd/metakit-ui'
 import { Dom } from '@doeixd/metakit-ui/dom'
 import { Terminal } from '@doeixd/metakit-ui/terminal'
 
@@ -252,63 +255,76 @@ const Counter = Machine.make({
   state: Schema.Struct({ count: Schema.Int }),
   start: { count: 0 },
   transitions: ({ state }) => ({
-    Increment: { apply: [set(state.count, Num.add(state.count, 1))] },
+    Increment: { apply: [Transition.set(state.count, Num.add(state.count, 1))] },
   }),
 })
 
 const { state, send } = Machine.place(Counter)
 
-const view = Ui.row({ gap: space.sm, align: 'center' },
+const view = Ui.row(
+  { gap: space.sm, align: 'center' },
   Ui.text(state.count),
-  Ui.action({ label: 'Add one', onPress: send.Increment() }),
+  Ui.action({ label: 'Add one', on: [on(Pressable.events.press, send.Increment())] }),
 )
 
 Dom.mount(Counter, view, document.body)
 Terminal.mount(Counter, view)
 ```
 
-What happens: the browser shows `0 [Add one]` as a `<span>` and a `<button>`; the terminal shows `0  [ Add one ]` with the button focused by Tab and pressed by Enter. A press on either writes `count`, and one text changes on each host. `view`'s type is `View<Env, Layout | Text | Pressable | Focusable | Semantic>`, inferred.
+What happens: the browser shows `0 [Add one]` as a `<span>` and a `<button>`; the terminal shows `0  [ Add one ]` with the button focused by Tab and pressed by Enter. A press on either writes `count`, and one text changes on each host. `view`'s type is `View<RootOf<typeof Counter>, Layout | Text | Pressable | Focusable | Semantic>`, inferred.
 
 ### The same counter in HTML
 
-*proposed*
+*designed*:
 
 ```ts
+import { Pressable, on } from '@doeixd/metakit-ui'
 import { h } from '@doeixd/metakit-ui/html'
 
-const view = h.div({ slot: CounterSlots.root },
+const view = h.div(
+  { slot: CounterSlots.root },
   h.span(state.count),
-  h.button({ onPress: send.Increment() }, 'Add one'),
+  h.button({ on: [on(Pressable.events.press, send.Increment())] }, 'Add one'),
 )
 
 Dom.mount(Counter, view, document.body)
-// Terminal.mount(Counter, view)  ← type error: missing capability Html.Element
+// Terminal.mount(Counter, view)  <- type error: missing capability Html.Element
 ```
 
-`onPress` on `h.button` is the same event as on `Ui.action`; HTML's `onClick` is not offered on a button, because a press is the meaning (pointer, Enter and Space alike) and a click is one way of making it. The layout props are gone because `div` has no `Layout` capability of its own; its layout is a Slot style, as on the web today.
+`Pressable.events.press` on `h.button` is the same event token as on `Ui.action`; HTML's `onClick` is not offered on a button, because a press is the meaning (pointer, Enter and Space alike) and a click is one way of making it. The layout props are gone because `div` has no `Layout` capability of its own; its layout is a Slot style, as on the web today.
 
 ### A list row
 
-*proposed*
+*designed* (using separated `open.children.lines` and `open.state.total`, decision rows 161, 163, 166):
 
 ```ts
 const LineView = ({ state, send }: Machine.Placed<typeof Line>) =>
-  Ui.row({ gap: space.md, slot: LineSlots.row },
+  Ui.row(
+    { gap: space.md, slot: LineSlots.row },
     Ui.text(state.name),
     Ui.text(state.qty),
-    Ui.action({ label: 'Add one', onPress: send.Add() }),   // disabled when Add's guard is false
-    Ui.text(Num.format(lineTotal(state), currency)),
+    Ui.action({ label: 'Add one', on: [on(Pressable.events.press, send.Add())] }), // disabled when Add's guard is false
+    Ui.text(Num.format(state.total, currency)),
   )
 
-const cartView = Ui.column({ gap: space.sm },
-  Ui.each(state.lines, row =>
-    Ui.row({},
-      LineView(parts.lines.at(row)),
-      Ui.action({ label: 'Remove', onPress: send.Remove({ id: row.id }) }),
+const cartView = Ui.match(cart.state, {
+  Empty: () => Ui.text('Your cart is empty'),
+  Open: open =>
+    Ui.column(
+      { gap: space.sm },
+      Ui.each(open.children.lines, row =>
+        Ui.row(
+          {},
+          LineView(row),
+          Ui.action({
+            label: 'Remove',
+            on: [on(Pressable.events.press, open.send.Remove({ id: row.state.id }))],
+          }),
+        ),
+      ),
+      Ui.text(['Total ', Num.format(open.state.total, currency)]),
     ),
-  ),
-  Ui.text(['Total ', Num.format(total, currency)]),
-)
+})
 ```
 
 In HTML the row is the same with `h.li`, `h.span` and `h.button`, inside an `h.ul`. The point of G21 is that the HTML version is not written by hand at all: `Lower.uiToHtml` produces it, and the semantic version is the one the application keeps.
@@ -351,10 +367,10 @@ A terminal has no "no script" mode, but the same string host for the terminal vo
 
 ## Type safety
 
-- **Defined things by reference.** A capability, an event, a Slot, a type role, a key name, a token and a label relationship are values. The only strings are the text a person reads.
-- **Event handler keys** are derived from the capability's event record (`onPress` from `Pressable.events.press`). They are object keys checked against the term's capabilities, in the same way a Schema struct's field names are; `Ui.column({ onPress })` is an error because `Layout` has no `press` (*probed*), and `event.checked` on an input event is an error because the payload has no `checked` (*probed*).
-- **Inference with no annotation.** A term's `R` is the union of its own capabilities and its children's, computed by the builder's signature (*probed*: a `const` tuple of capabilities per tag and a `const` rest of children). The one annotation a reusable view needs is its placement parameter, as in the sketch.
-- **Children rules are types.** A tag's children type says what may go inside it (a row inside a text, a second label inside an action: errors on the line).
+- **Defined things by reference.** A capability, an event token, a Slot, a type role, a key name, a token and a label relationship are values. The only strings are the text a person reads.
+- **Capability-scoped event tokens (decision row 161).** Events are bound via `on(Capability.events.<name>, handler)`. Binding `Pressable.events.press` on a term without `Pressable` is a type error on that line, and `Toggleable.events.change` vs `TextEntry.events.change` never collide. Short prop keys (`onPress`) are permitted only as sugar on closed `Ui.*` tags whose event names are disjoint.
+- **Root and capability checking at `mount` (decision row 166).** A term's `Roots` and `R` are the unions of its own roots/capabilities and its children's, inferred with no annotation. `mount(app, view, target)` refuses both a missing root and a missing capability, naming each.
+- **Disjoint capability props and children rules.** Composing capabilities with colliding incompatible prop names throws at tag definition time. A tag's children type says what may go inside it (a row inside a text, a second label inside an action: errors on the line).
 - **Errors name the capability.** The probe's mount error reads `missingCapability: "HtmlElement"`. A branded error string is not ideal TypeScript; a type test pins the message so it cannot regress into an unreadable union.
 - **Where the type check stops:** an `Opaque` region's reads and a lazily loaded catalog kind are checked when the plan is prepared, with a typed refusal; and a capability's laws are checked by the conformance suite, not by the compiler.
 
@@ -428,16 +444,18 @@ Its vocabulary is mostly the web's names (`column`, `row`, `text`, `button`, `in
 
 **What they share.** A container that lays out children in rows and columns; a text leaf that restricts what sits inside it; a pressable control, a text input, a scroll area, an image and a list; events that carry small payloads; a role-and-label accessibility layer; a style that is either an object, a modifier chain or tokens. **Where they differ.** Layout surface (flex properties, constraints, or stacks); native controls against painted pixels; whether the web is a native platform or the reference; whether a view is code (React, Flutter, Compose) or data (Exact, elm-ui's values, Effect UI's nodes). **What they get wrong, most often.** A property that one platform ignores, silently; accessibility as a second, optional tree; host event objects reaching application code; a second view per target.
 
-## Open questions, each with a recommendation
+## Decisions settled from this page's open questions
 
-1. **Is the view's type parameter the capabilities it requires (this page) or its vocabulary (the sketch)?** *Recommendation:* capabilities. Mixed views, supersets and refinements become set inclusion, and the probe shows inference holds with no annotation. The sketch's `V` becomes a builder namespace.
-2. **Event handlers as derived prop keys (`onPress`) or as tokens passed to a function (`on(Pressable.events.press, intent)`)?** *Recommendation:* prop keys, derived from the capability's event record, so a key exists only on a term that has the event. They are checked keys, as a Schema struct's field names are, not magic strings; if the maintainer reads plan rule 22 as forbidding them, the token form costs one word per handler and loses nothing in safety.
-3. **Stacks and grid only, or flex properties too, in the portable vocabulary?** *Recommendation:* stacks and grid with the four-way size model; flex properties stay in HTML and Slot styles. A layout the portable attributes cannot say is a refinement, visibly.
-4. **Should the portable vocabulary use the web's names, as Exact does?** *Recommendation:* no for tags (`action` and `field` say what a node does; `button` and `input` say how the web draws it), yes for style values where the meaning is the same (`padding`, `gap`, a colour token), so the HTML lowering is a rename.
-5. **Native controls or drawn controls on native hosts?** *Recommendation:* native by default, as Exact does (its README says hosts use each platform's own controls, typography and behaviour when presentation is left unspecified), with a Slot style switching a control to a drawn box. The capability's laws are the same either way.
-6. **"Capability" means four things in this repository** (direction: a UI token, a tree-shaking declaration `#378`, a child update helper `#495`, an agent-exposed Message). *Recommendation:* keep "capability" for this UI meaning, which is the oldest and the one the maintainer used; rename the other three when they are next touched (`#378` to a code unit, `#495` to a child update, the agent's to a tool).
-7. **How do two copies of the package agree on a capability without the global registry?** *Recommendation:* by MetaKit's content hash of the capability's definition (name, props, events, laws), the hash per node decided on 2026-12-04; identity in one copy, hash across copies, and no map.
-8. **Should tokens become portable values now, or only when a second styled host exists?** *Recommendation:* now, in the core (step 1). `Theme.ref` returning `var(--fk-…)` strings is the one place the theme pipeline is HTML-only, and a terminal text plan in G21 already needs colours and spacing as values.
-9. **Does the first slice need `grid`, `picture`, `choice` and `scroll`?** *Recommendation:* no. G21's four tags (action, text, field, list) plus `row` and `column` test the claim; each further tag is a capability and an interpreter per host, added after the slice.
-10. **Where does a Behavior's continuous listener (a drag, a roving focus) live without `h`?** *Recommendation:* as a capability-typed host service the Behavior requires (`Keys`, a pointer capability), so a Behavior that needs a pointer cannot attach where no host gives one; this also gives the built but unchecked slot platform requirements (`Requirement.Keyboard`, `Pointer`, `Clipboard`) their meaning, as capabilities.
-11. **Effect UI's repository was archived on 2026-12-01.** The direction page treats it as the baseline to measure against. *Recommendation:* keep measuring against its last commit, which is fixed now, and record that commit in `#643`.
+All eleven questions originally raised here have been decided in the [decision register](./metakit/decisions/README.md):
+
+1. **Capabilities as `R` (with nominal `Roots`):** decided in rows 149 and 166 (`View<Roots, R>`).
+2. **Event handlers:** initially flat keys (row 149 point 3), **reopened and amended 2026-12-06 by row 161** to capability-scoped tokens (`on(Pressable.events.press, ...)`), with short keys only as sugar on closed `Ui.*` tags with disjoint event names.
+3. **Stacks and grid only in portable layout:** decided in row 149 point 6.
+4. **Semantic portable tag names (`action`, `field`):** decided in row 149 point 6.
+5. **Native controls by default on native hosts:** adopted with row 149.
+6. **"Capability" keeps this UI meaning:** decided in row 149 point 4.
+7. **Cross-copy capability identity by content hash:** decided in row 149 and W12 item 49(d).
+8. **Portable token values now (step 1):** adopted with row 149.
+9. **First-slice tags (`row`, `column`, `text`, `action`, `field`, `each`):** adopted with row 149 (gate G21).
+10. **Behavior state and continuous listeners:** view-local roots (row 148) plus capability-typed host services (row 149 amendment b).
+11. **Effect UI archived 2026-12-01:** pinned at `9a74c82` (row 152).

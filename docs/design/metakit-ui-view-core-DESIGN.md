@@ -1,6 +1,6 @@
 # MetaKit UI: the view core
 
-**Status:** a design page, written 2026-12-05. It fills in sections 1, 6, 8 and 9 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, and builds on [the views design](./metakit-ui-views-DESIGN.md), which holds the capability table, layout, style and the survey of other systems. It gives the detail behind workstream W7 (the MetaKit UI build plan) step 2b, [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) item 49, and verification gates G11, G21, G28, G31 and two new ones, G32 and G33 (listed under "What would prove it"). Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**. **Probed** was compiled or measured for this page (`packages/metakit/.rdesign2/`, untracked); **measured** is a number with a source; **proposed** does not exist.
+**Status:** a design page, written 2026-12-05 and **revised 2026-12-06 after the design review** ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); revision log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)). It is the canonical specification of sections 1, 6, 8 and 9 of [the MetaKit UI design](./metakit-ui-DESIGN.md) (decision rows 148, 149, 161, 164, 166, 170 and 173), and builds on [the views design](./metakit-ui-views-DESIGN.md), which holds the capability table, layout, style, accessibility, host interpreters and the survey of other systems. Changes in the 2026-12-06 revision: canonical `View<Roots, R>` with root-tagged multi-root paths, six node kinds (restoring `Refine`), capability-scoped event tokens (row 161), separated `.state` vs `.children` with unified `Ui.each`/`Ui.form`/`mount`, `Ui.local` `needs`/SSR/exit lifecycle, `Ui.boundary` for binding refusals, wire-safe `Transition.refusal` for forms (row 164), adaptive/lazy cold-resume `KeyedTable` (row 173), multi-root microtask snapshots (row 170), and expanded gate G32. It gives the detail behind workstream W7 (the MetaKit UI build plan) step 2b, [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) item 49, and verification gates G11, G21, G28, G31, G32 and G33. Nothing on this page is built unless it says **built**. **Probed** was compiled or measured for this page (`packages/metakit/.rdesign2/`, untracked); **measured** is a number with a source; **designed** / **proposed** does not exist.
 
 ## The problem
 
@@ -10,40 +10,58 @@ Terms from the main design. A **placement** is what you get when a machine is pl
 
 ## What a view is, as data
 
-A view is a tree of five kinds of node. A host understands the first three; the runtime handles the other two and the host never sees them.
+A view is a tree of **six** kinds of node (decision rows 149, 166). A host or lowering understands the first four; the runtime handles the other two and the host never sees them.
 
 | Node | Holds | Who reads it |
 |---|---|---|
-| **Term** | Its capabilities; each property as a constant or an expression; each event as an intent; children | The host |
+| **Term** | Its capabilities; each property as a constant or an expression; each event bound by capability-scoped token (`on(Cap.events.x, intent)`); children | The host |
 | **Match** | An expression of a machine's named state or a tagged value; one subtree per variant | The host: it shows one case |
-| **Each** | An expression of a **keyed collection** (records each identified by a unique key field); one row subtree, built once over the row's placement; optionally a visible **window** (below) | The host: it keeps one instance per key |
-| **Local** | A machine and a subtree built over its placement | The runtime: it makes a **view-local root** (a machine owned by that mount, below) when the subtree mounts |
-| **Region** | An ordinary function that draws, with the reads it declares | The runtime: it calls it; this is the opaque escape hatch |
+| **Each** | A placed `Machine.each` child (`open.children.lines`) or a **keyed collection** expression; one row subtree, built once; optionally a visible **window** (below) | The host: it keeps one instance per key |
+| **Refine** | A portable subtree, a target capability `Cap`, and a refined subtree (`Ui.refine(portable, Cap, refined)`) | Lowering / host: draws `refined` where `Cap` is provided, `portable` elsewhere |
+| **Local** | A machine, optional `needs` expressions, and a subtree built over its placement | The runtime: makes a **view-local root** (a machine owned by that mount, below) when mounted |
+| **Region** | An ordinary function that draws, with the reads it declares | The runtime: calls it; this is the opaque escape hatch |
 
 Every node has a **content hash** (a hash computed from the node's data tree itself) made as MetaKit makes a definition's (W12 item 49(d)), so a template is cached by hash and two builds agree on what changed.
 
-A **capability** is a value: a name, a Schema for its properties, a Schema for each event's payload, and its laws as text and tests. Its TypeScript type is one nominal interface. That choice matters below.
+**Canonical type: `View<Roots, R>` (decision row 166).** A view carries two flat unions of nominal tokens:
+- `Roots`: the nominal root tokens read by expressions or targeted by intents inside the view. `Ui.local`, `Ui.each`, and `Ui.form` discharge their locally introduced root, row, or draft token from `Roots`. Mounting checks that the mounted app/root provides every token in `Roots`, so passing an expression from an unmounted machine is a compile-time error at `mount` naming the missing root.
+- `R`: the nominal capability tokens required by its terms (`Ui.refine` discharges the refined capability `Cap` from `R`).
+
+**Multi-root expression paths (decision row 166).** Because a single binding expression may combine reads from the application's roots, a view-local root, a row binder, a draft root, and an event payload, MetaKit's `PathNode` carries a typed `RootRef` tag (W12 items 49(b), 52(c)). Footprints record exact `(root, place)` pairs, and `Compile` lowers multi-root expressions to distinct parameters `(r0, r1, ...)` with zero name collisions.
+
+A **capability** is a value: a name, a Schema for its properties (with disjoint property names across portable capabilities; colliding property names with incompatible Schemas on one tag throw at definition time, row 166), a Schema for each event's payload, and its laws as text and tests. Its TypeScript type is one nominal interface. Event handlers are bound by capability-scoped event tokens (`on(Pressable.events.press, ...)`, `on(Toggleable.events.change, ...)`, decision row 161); closed `Ui.*` tags whose capabilities have disjoint event names may offer short prop keys (`onPress`) as sugar.
 
 ## Writing a view over a placement
 
-Assuming `Line` is a machine with `name` and `qty` fields and `Add` and `Rename` transitions, `Ui` is the portable view vocabulary, and `Dom` is the DOM host — *proposed*; the types of this block were checked in reduced form (**probed**, `view.ts` over MetaKit's real `Machine.make` and `Transition.make`):
+Assuming `Line` is a machine with `name` and `qty` fields and `Add` and `Rename` transitions, `Cart` places `lines: Machine.each(Lines, Line)` inside `Open`, `Ui` is the portable view vocabulary, and `Dom` is the DOM host — *designed* (decision rows 161, 163, 166; reduced types **probed** in `view.ts`):
 
 ```ts
 const LineView = ({ state, send }: Machine.Placed<typeof Line>) =>
-  Ui.row({},
+  Ui.row(
+    {},
     Ui.text(state.name),
     Ui.text(state.qty),
-    Ui.action({ label: 'Add one', onPress: send.Add() }),
+    Ui.action({ label: 'Add one', on: [on(Pressable.events.press, send.Add())] }),
     Ui.form(send.Rename, (f, form) =>
-      Ui.row({}, f.name.field({ label: 'Name' }), form.submit({ label: 'Save' }))),
+      Ui.row({}, f.name.field({ label: 'Name' }), form.submit({ label: 'Save' })),
+    ),
   )
 
-const line = Machine.place(Line)
-const view = Ui.column({}, Ui.each(line, row => LineView(row)))
-Dom.mount(view, document.body)
+const cart = Machine.place(Cart)
+const view = Ui.match(cart.state, {
+  Empty: () => Ui.text('Empty'),
+  Open: open => Ui.column({}, Ui.each(open.children.lines, row => LineView(row))),
+})
+Dom.mount(Cart, view, document.body)
 ```
 
-A view is a plain function from a placement to a node. The parameter's type, `Machine.Placed<typeof Line>`, is the only annotation, and it is one a function parameter needs in any TypeScript. Everything else is inferred: what the view requires of a host, the input each `send` takes, the handles a form gives.
+- **Separated `.state` vs `.children` and canonical `Ui.each` (row 166).** A placement exposes read-only expressions on `.state` and child-machine placements on `.children` (`open.children.lines`, `open.children.checkout`). `Ui.each` has two type-distinct overloads:
+  1. Over a placed `Machine.each` child (`Ui.each(open.children.lines, row => ...)`): `row` is `Machine.Placed<typeof Line>` (`row.state`, `row.send`, `row.children`).
+  2. Over a plain keyed-collection `Expr` (`Ui.each(rows, product => Ui.text(product.name))`): `product` is a read-only row `PathAccessor` (no `.state` wrapper, no `.send`).
+- **Canonical `mount` (row 166).** `Dom.mount(app, view, target)` (or `Dom.mount(Machine, view, target)` as single-root shorthand) checks both `Roots` and `R` at compile time.
+- **Client-only intents (row 164).** View controls (`Ui.action`, `Ui.form`, `on(...)`) accept only `'client'` transition intents; passing an `'answer'` or `'internal'` intent is a compile-time error.
+
+A view is a plain function from a placement to a node. The parameter's type, `Machine.Placed<typeof Line>`, is the only annotation, and it is one a function parameter needs in any TypeScript. Everything else is inferred: `Roots`, `R`, the input each `send` takes, and the handles a form gives.
 
 What the probe showed, each as an error on its own line: a `send` with a missing, wrong or mistyped input; a transition the machine lacks; a field the state lacks; a form handle for a field the input lacks; a `Ui.match` with a case missing, and a case reading a field its variant does not hold; a mount on a host that lacks a capability, naming it.
 
@@ -51,9 +69,9 @@ What the probe showed, each as an error on its own line: a `send` with a missing
 
 The risk the main design names is that a tree of many machines makes the editor slow. The design keeps three things small on purpose.
 
-- **A view's type is a union of capabilities, not a picture of its tree.** `Ui.row(…)` returns `View<Layout | Text | Pressable>`. However many children a view has, its type has at most as many members as there are capabilities, about twenty. Nesting adds nothing.
-- **A placement's type is computed once per machine.** `Machine.Placed<typeof Line>` is one alias applied to one argument, which TypeScript caches.
-- **A parent sees a child as one named type.** `LineView(row)` is a call whose result is `View<…>`. The parent's type does not contain the child's fields.
+- **A view's type is two flat unions of nominal tokens, not a picture of its tree.** `Ui.row(…)` returns `View<RootOf<typeof Cart>, Layout | Text | Pressable | Focusable | Semantic>`. However many children a view has, `Roots` has at most the number of roots in scope (typically 1–5) and `R` has at most the number of capabilities (about twenty). Nesting adds nothing.
+- **A placement's type is computed once per machine.** `Machine.Placed<typeof Line>` is one alias applied to one argument, which TypeScript caches; hierarchical `children` (row 163) eliminates the `UnionToIntersection` over descendants' arms.
+- **A parent sees a child as one named type.** `LineView(row)` is a call whose result is `View<Roots, R>`. The parent's type does not contain the child's fields.
 
 **Measured** for this page (`scale-gen.mjs`; TypeScript 7.0.2; one run each, on a machine other sessions were using; the run of 400 machines alone also reported one error in a source file another session was editing). Each fixture is one file of *n* machines of five fields and two transitions. The second column adds a view over each machine's placement, with a form, mounted in groups of ten that are nested twelve columns deep.
 
@@ -68,7 +86,7 @@ Read by differences: a machine costs 1,613 type instantiations at every size. A 
 
 Check time is not flat: the views' share grows from about 0.1 s at 100 to 1.7 s at 400. Instantiations do not explain it. One file of 400 machines and one mount of forty groups is not how an application is laid out, and each figure is a single run, so this is a caution and not a finding. The gate measures both.
 
-**Gate G32, types stay flat** (new). On generated fixtures of 50, 100, 200 and 400 placed machines, one module per machine, written against the real constructors: instantiations per added machine within a tenth of constant; check time per added machine within a quarter of constant, as the median of five runs; and a completion request at the deepest view answered in under 200 ms by the language server. It blocks cut B (the second incremental cut of the shopping-cart vertical slice in workstream W7), because a view layer that makes the editor slow has failed whatever else it does.
+**Gate G32, types stay flat** (new; sharpened 2026-12-06 per M4). On generated fixtures of 50, 100, 200 and 400 placed machines, **one module per machine**, written against the real 20-capability `Ui`, `h`, and nested `Machine.states` (including `TS7056` depth checks): instantiations per added machine within a tenth of constant; check time per added machine within a quarter of constant, as the median of five runs; and a completion request at the deepest view answered in under 200 ms by the language server. It blocks cut B (the second incremental cut of the shopping-cart vertical slice in workstream W7), because a view layer that makes the editor slow has failed whatever else it does.
 
 What the probe does not cover: `states` on `Machine.make` and a placement narrowed to one state, which are being built; a list over a machine placed inside a state; and the real `Ui`, which has more capabilities and properties than the six builders probed.
 
@@ -87,9 +105,13 @@ Three things are derived from the tables and not written by anyone: a control is
 The same tables run three ways (main design, section 6). Interpreted, the host walks them. Prepared, each expression is a closure made at start. Emitted, the build prints modules:
 
 - one **listener**, which finds a pressed element's event-plan entry and imports its chunk;
-- per Message, one **chunk**: the **lowered step** (the transition compiled to a plain function by `Compile.transition`, **built**), the predicates for its input, and one assignment per hole its **commit program** (the precomputed post-step update list; see [change plans](./metakit-ui-change-DESIGN.md)) can change. An assignment is an expression lowered by `Compile.expr` (**built**) and a write to a node: `holes[3].data = state.qty`.
+- per Message, one **chunk**: the **lowered step** (compiled by `Compile.arm` / `Compile.transition` with keyed/valued write deltas, W12 item 13; `Schema.Option` lowering **built** 2026-12-06 per row 157), the predicates for its input, and one inline assignment per hole its **commit program** (the precomputed post-step update list; see [change plans](./metakit-ui-change-DESIGN.md)) can change. Before Cut B, `Compile` must gain per-arm lowering for placed / `Machine.each` transitions, keyed/valued delta output, and inlineable expression lowering for `sum`/`min`/`max`/`reduce`, folds over filtered collections, and formatting operations (currently `Compile.expr` wraps each expression in a `{ ok, value }` module and declines those folds).
 
 A row instance on the DOM host is its cloned markup and one array of references to its holes. There is no object per binding.
+
+### Binding refusals (decision row 173)
+
+If a binding expression evaluates to a `Refusal` (for example safe-integer overflow or division by zero in a display formula), the host never crashes the page or writes a raw object string. A view may wrap a subtree in `Ui.boundary({ onRefusal: refusal => fallbackView })` to render a typed fallback. Without an enclosing boundary, the hole retains its last valid rendered value (or renders empty on initial mount), emits a `BindingRefused` event to `Inspect`, and throws in strict development/test mode so defects surface immediately.
 
 ### The byte budget for gate G28
 
@@ -101,33 +123,33 @@ G28 compares whole applications, and today only the steps exist. So the view has
 | Cart, list held as an array | 1,713 B | 4,730 B | 3,017 B | 2,807 B | 1,094 B |
 | Cart, list held as a keyed table | 3,818 B | 4,730 B | 912 B | 2,807 B | none: the step alone is larger |
 
-"The view" here is everything a page needs beyond the step: the listener, the event plan, the template where it is script, and the assignments.
+"The view" here is the full first-press closure beyond the step: the listener, the event plan, the template where it is script, keyed-list DOM reconciliation, delta aggregates, form errors, the plain micro-runner for first-press effects, the stream swapper where used, and the assignments.
 
-Two things this says plainly. Beating Solid on the counter and the array cart looks reachable: a listener and a handful of assignments in under 1.8 kB and 3 kB. Beating Marko 6 on the keyed cart is not possible at the keyed step's present size, whatever the view weighs.
-
-**So the plan chooses how a keyed list is held on a page** (*proposed*). A keyed list is held as a table so that a write to one row among 100,000 copies nothing. A cart of at most 99 lines does not need that. Where a keyed list's Schema declares a greatest length (`Schema.isMaxLength(n)`, which W12 item 42 already reads) and that length is small, the emitted page holds it as a plain array and its step is the 1,713-byte kind. The author writes `Arr.keyed` either way. The choice is a pass over the plan, held equal to the reference evaluator by the agreement test (gate G3) like every other. The threshold is set by measurement in G28, not here.
+Two things this says plainly. Beating Solid on the counter and the array cart looks reachable, while beating Marko 6's whole cart (2,807 B) with a full keyed cart closure is tight and unproved until emitted and measured. **Single keyed-list runtime per page (decision row 173):** a page must never ship *both* a plain-array keyed-list runtime and `KeyedTable`. Either `KeyedTable` uses a single adaptive representation (inline compact array below a small threshold, promoting to persistent HAMT + B-tree above it), or the plan eliminates `KeyedTable` for a whole page only when *every* keyed list on that page has a small static bound (`Schema.isMaxLength(n)`). Either choice is held equal to the reference evaluator by gate G3, and the threshold is set by measurement in G28.
 
 ## State that belongs to a piece of the screen
 
-Decision row 148 decided that a menu's open state is a **view-local root**: a machine placed by a view for as long as that part of the view is mounted. The detail (assuming `Menu` is a machine with `Closed` and `Open` states, and `Expr` is MetaKit's typed expression wrapper):
+Decision row 148 decided that a menu's open state is a **view-local root**: a machine placed by a view for as long as that part of the view is mounted. The detail (assuming `Menu` is a machine declaring `.needs({ items: Schema.Array(Item) })` with `Closed` and `Open` states, and `Expr` is MetaKit's typed expression wrapper):
 
-*proposed*; the typing of `Ui.local` was **probed**:
+*designed* (decision rows 148, 166, 173; base `Ui.local` typing **probed**):
 
 ```ts
 const MoreMenu = (items: Expr<ReadonlyArray<Item>>) =>
-  Ui.local(Menu, menu =>
+  Ui.local(Menu, { needs: { items } }, menu =>
     Ui.match(menu.state, {
-      Closed: () => Ui.action({ label: 'More', onPress: menu.send.Open() }),
-      Open: open => Ui.column({}, /* the items, with open.highlighted */),
-    }))
+      Closed: () =>
+        Ui.action({ label: 'More', on: [on(Pressable.events.press, menu.send.Open())] }),
+      Open: open => Ui.column({}, /* the items, with open.state.highlighted */),
+    }),
+  )
 ```
 
-- **Declaration.** `Ui.local(machine, placed => view)`. The machine is an ordinary machine with a `start`. Facts it needs from the application are its declared reads (W12 item 45), supplied here as expressions.
+- **Declaration.** `Ui.local(machine, { needs }?, placed => view)`. The machine is an ordinary machine with a `start`. Facts it needs from the application are its declared reads (`.needs(...)`, W12 item 45(a)), supplied in `{ needs }` as expressions; a machine with no `needs` omits the second argument. `Ui.local` discharges `RootOf<typeof Menu>` from the returned `View<Roots, R>`.
 - **Identity.** One root per mounted instance of the `Local` node: its position in the template, and the keys of the rows it sits under. Reordering a keyed list moves the instance and keeps its root. Removing the row, or leaving the case of a match it sits in, ends it.
-- **Reading.** A binding may read a view-local root and the application's model in one expression. A transition of the application may not read a view-local root. When the application needs a fact from one, the fact is an input of an intent, evaluated when the event arrives: `send.Choose({ id: open.highlighted })`.
+- **Reading.** A binding may read a view-local root and the application's model in one expression (using root-tagged paths, row 166). A transition of the application may not read a view-local root. When the application needs a fact from one, the fact is an input of an intent, evaluated when the event arrives: `send.Choose({ id: open.state.highlighted })`.
 - **Writing.** Its own transitions, through its own `send`. A commit to a view-local root is a commit like any other: a step, a change, the bindings that read it. It has its own revision and is not part of the application's sequence.
 - **Out of the Schema, and still inspectable.** It adds no field to the application's Schema and no entry to its journal, because it lives in a table the runtime keeps beside the model, keyed by identity. The tools list it under the view that mounted it, with its machine, state and transitions, and its commits appear in the inspection stream marked with its root (see [devtools](./metakit-ui-devtools-DESIGN.md)).
-- **On the server and on resume.** It is rendered at its `start` and is not in the **envelope** (the serialized state JSON a server sends in the page for resume). With no script it does not exist: the widget lowers to an element that works alone (`<details>`), or the build lists it as script only.
+- **On the server, on resume, and during exit animations (row 173).** On SSR, a view-local root renders at its `start` and its `runs` effects **never execute during SSR**. It is not in the **envelope** (the serialized state JSON a server sends in the page for resume). With no script it does not exist: the widget lowers to an element that works alone (`<details>`), or the build lists it as script only. When a row or subtree unmounts with an exit animation, the view-local root detaches immediately on logical unmount (stopping its `runs` and making its controls inert) while the exiting DOM clone freezes its last painted values until the animation finishes.
 
 ## A list that declares its window
 
@@ -156,7 +178,7 @@ The number is unmeasured. Gate G15 (the memory and cost benchmark gate on [the c
 
 ## When the screen is written
 
-A commit marks holes; it does not write them. Marked holes are written once, in a microtask after the task that committed. So several commits in one task (a socket delivering ten messages) give one write per hole, with the last value, and a test that awaits a microtask sees a settled screen. This is how "one paint shows one commit" is kept without a frame of delay on a press.
+Each root commits atomically, advancing its slot in the runtime's current multi-root snapshot tuple and marking affected holes without writing the DOM yet (decision row 170). Marked holes are evaluated against that one consistent snapshot tuple and written once, in a microtask after the task that committed. So several commits in one task (a socket delivering ten messages, or a server installation beside a click) give one write per hole, with the last consistent snapshot, and a test that awaits a microtask sees a settled screen. This is how "one paint shows one commit" holds across multiple roots without a frame of delay on a press.
 
 ## Focus
 
@@ -188,27 +210,31 @@ By default, in the host. The inputs hold their own text as a caret holds its pos
 
 When a view **reads** a field's draft (`f.qty.value`, for a live preview or a field that depends on another), that field becomes part of a **draft root**: a view-local root whose machine is derived from the intent's input Schema, with each field possibly absent and one transition per field. Nothing is declared. The plan sees the read and makes the root; a form no view reads into has none. (**Probed**: a form's handles are typed from the input, one per field, and a handle for a field the input lacks is a type error.)
 
-### Where errors come from
+### Where errors come from (decision row 164)
 
-Three sources, and one way of showing them.
+Three sources, and one wire-safe way of showing them: **`Transition.refusal` (`PublicRefusal`, built 2026-12-06)** — never raw `Transition.explain`, which belongs only to devtools and carries internal state readings that must not cross HTTP.
 
-1. **The input Schema's checks**, per field. W12 item 28's Schema-check table already gives each of Effect's checks as a term or a named refusal. A check on `qty` that fails is an error at `qty`.
-2. **The transition's guard.** W12 item 50's explanation gives each part of a guard that is false, with the places it read. A part that reads only input fields is an error at those fields. A part that reads the model (`qty` is at most the stock) is an error of the form, shown with the values it read.
-3. **The authority's refusal**, when the intent goes to a server. A refusal is a typed value with the same explanation, and maps the same way.
+1. **The input Schema's checks**, per field. W12 item 28's Schema-check table already gives each of Effect's checks as a term or a named refusal. A check on `qty` that fails is an `InputIssue` at `qty`.
+2. **The transition's guard.** `Transition.refusal` projects failing guard conjuncts into wire-safe issues: a part that reads only input fields produces an `InputIssue` at those fields; a part that reads state or `supplied` emits only its author-declared public label (`Transition.label(expr, 'Not enough stock')`, **built** 2026-12-06) onto `form.errors`, never exposing internal state names or values.
+3. **The authority's refusal**, when the intent goes to a server. The server returns the exact same `PublicRefusal`, and the form maps it the same way.
 
-`f.qty.errors` is an expression: a list of issues, each naming the check or the part of the guard by value and carrying its message. A message comes from the Schema's own annotation (decision row 128) or from a label on the guard's part. That label is an ask of MetaKit: a part of a guard that carries text for people, which no reader but an explanation looks at. It is recorded in workstream W7 step 4 for W12 item 50, whose file is being built by another session.
+`f.qty.errors` is an expression of `InputIssue`s for `qty`, and `form.errors` is an expression of form-level public labels. A field message comes from Effect Schema's own annotation (decision row 128) or from `Transition.label(...)`.
 
 When errors show is a property of the field: after it loses focus, or after a submit. That is host state for an uncontrolled field and a field of the draft root for a controlled one.
 
-### Submitting
+### Submitting and filling non-control fields (decision rows 166, 173)
 
-`form.submit` is a control whose intent is the form's. It is disabled when the guard is known false from what is typed so far, which is `Machine.intent(…).can(partial)` (**built**): it answers enabled, disabled or not yet decided. For an intent whose authority is a server, `f.pending` is true while the intent is in the pending list (unacknowledged intents sent to the server), and a second press sends the same retry id.
+`Ui.form(intent, (f, form) => ...)` keeps input field handles strictly on `f` and form-level controls on `form`, preventing collisions with any input field named `submit`, `pending`, `errors`, or `fill`:
+
+- `form.submit` is a control whose intent is the form's. It is disabled when the guard is known false from what is typed so far (`Machine.intent(…).can(partial)`, **built**).
+- `form.pending` is an `Expr<boolean>` that is true while an intent whose authority is a server is in the pending list; a second press sends the same retry id.
+- `form.fill(f.field, expr)` explicitly supplies a required input field that has no visible control (such as `form.fill(f.requestId, Fresh.id())` or `form.fill(f.category, open.state.category)`). Every required field of the intent's input Schema must have either a control (`f.x.field(...)`) or a `form.fill(f.x, ...)`; omitting one throws where the view is built (gate G33).
 
 ### With no script
 
-A posted form is decoded by `Machine.messages` (**built**, W12 item 52(a)) and stepped. If it is refused, the server renders the same page with the form's draft root installed from the post: the values the user typed, and the explanation. So the fields keep their text, each error is beside its field, and the first field in error has focus. The HTML constraints (`required`, `min`, `max`, `pattern`, `maxlength`) are printed from the checks that have one; a check with no HTML form is checked by the server only.
+A posted form is decoded by `Machine.messages` (**built** 2026-12-06, W12 item 52(a) & row 164 — client-callable arms only, excluding `.answers(...)` and forbidding any `supplied` field on the wire) and stepped with host-injected `supplied`. For a URL-root transition (`route.send.SetSearch`), `Ui.form` lowers to `<form method="get">`. Fields supplied via `form.fill` render as hidden inputs (`Fresh.id()` generates a fresh unique token per form render). If a post is refused, the server computes `Transition.refusal` (`PublicRefusal`, never `Transition.explain`) and renders the same page with the form's draft root installed from the post: the values the user typed, each field's `InputIssue`s beside its field, form-level public labels on `form.errors`, and `autofocus` on the first field in error. The HTML constraints (`required`, `min`, `max`, `pattern`, `maxlength`) are printed from the checks that have one; a check with no HTML form is checked by the server only.
 
-**Gate G33, a form is its intent** (new). On the cart's `AddLine` form: an input the Schema refuses and one the guard refuses each show an error beside the right field, with script and with script disabled, from one view and no code written for either case; a required field with no control is refused where the view is built; a submit while the intent is pending sends the same id.
+**Gate G33, a form is its intent** (new). On the cart's `AddLine` form: an input the Schema refuses and one the guard refuses each show an error beside the right field (through wire-safe `Transition.refusal`, leaking zero internal state), with script and with script disabled, from one view and no code written for either case; a required field with no control or `form.fill` is refused where the view is built; a submit while the intent is pending sends the same id.
 
 ## What MetaKit must provide
 
@@ -235,8 +261,8 @@ A posted form is decoded by `Machine.messages` (**built**, W12 item 52(a)) and s
 
 ## What is not known
 
-- Whether the real `Ui`, with twenty capabilities and their properties, keeps the instantiation count the probe's six builders gave.
+- Whether the real `Ui`, with twenty capabilities and capability-scoped event tokens, keeps the instantiation count the probe's six builders gave (measured by G32).
 - Whether check time stays linear when machines are in separate modules. The one-file fixture did not.
-- The size of the view's part of a page. The budget is known; nothing has been emitted.
+- The size of the view's full first-press closure on a real emitted page, and whether an adaptive `KeyedTable` or whole-page bounded array meets G28 against Marko 6.
+- Cold-resume latency of `JSON.parse(envelope)` + index build + 20-chunk fold on 1,000 rows at 4× CPU slowdown (measured inside G7 before Cut C).
 - Whether a draft root made from a read is clear to an author, or surprising. It is one idea in place of a flag; a build will show which it feels like.
-- Exit animations with a view-local root inside the leaving row: the root's lifetime is then longer than its row's.
