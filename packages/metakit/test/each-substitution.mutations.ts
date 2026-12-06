@@ -10,13 +10,23 @@ const file = '../src/machineEachSubstitute.ts'
 export default [
   {
     name: 'a write below a field that holds null is not refused',
-    edits: [{ file, find: '    if (absenceOf(ast).mayBeAbsent) {', replace: '    if (false) {' }],
+    edits: [
+      {
+        file,
+        find: '        if (absenceOf(prop.type).mayBeAbsent || Option.isSome(Path.optionInner(prop.type))) {',
+        replace: '        if (false) {',
+      },
+    ],
     tests,
   },
   {
     name: 'a write into a field of another variant is not refused',
     edits: [
-      { file, find: '    for (const check of checks) {', replace: '    for (const check of []) {' },
+      {
+        file: '../src/machineEachFold.ts',
+        find: '  for (const check of checks) {',
+        replace: '  for (const check of []) {',
+      },
     ],
     tests,
     survives:
@@ -38,15 +48,15 @@ export default [
     edits: [
       {
         file,
-        find: '    if (treeHoldsOpaque(entry)) return [field, stepped(field)]',
-        replace: '    return [field, stepped(field)]',
+        find: '    if (treeHoldsOpaque(entry)) {',
+        replace: '    if (true || treeHoldsOpaque(entry)) {',
       },
     ],
     tests,
   },
   {
     name: 'a union below the top keeps the variant whose field the child wrote',
-    edits: [{ file, find: '        declares(member)\n', replace: '        false\n' }],
+    edits: [{ file, find: '        declaresTree(member, below)\n', replace: '        false\n' }],
     tests,
   },
   {

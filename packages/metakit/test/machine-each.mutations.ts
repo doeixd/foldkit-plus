@@ -36,8 +36,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '    then: [toElement(transition.when.node), ...conditions]',
-        replace: '    then: [Node.Lit({ value: true }), ...conditions]',
+        find: '    then: toElement(transition.when.node),',
+        replace: '    then: Node.Lit({ value: true }),',
       },
     ],
     tests: agreement,
@@ -71,7 +71,7 @@ export default [
     edits: [
       {
         file: '../src/machineEachInput.ts',
-        find: 'Option.exists(place.key, inner => inner === key)',
+        find: 'Option.isSome(keyPropertyOf(childSchema.ast, key))',
         replace: 'false',
       },
     ],
@@ -93,7 +93,7 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '(nested ? childInputOf(input) : input)',
+        find: '(nested ? childInputOf(input) : stripKey(input, key))',
         replace: 'input',
       },
     ],
@@ -104,7 +104,7 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: 'return nested ? toElement(node) : node',
+        find: 'return nested || holdsOpaque(node) ? toElement(node) : node',
         replace: 'return node',
       },
     ],

@@ -3,24 +3,31 @@
  * (`Machine.each`): each field the child writes is the child's own
  * expression read on the row, and a field written below its top is the
  * record the row holds there with those writes made, built from the row's
- * Schema as `Rec.with` builds one. So the patch is what a hand-written
- * `Transition.patch` would be, and every reader reads it.
+ * Schema as `Rec.with` builds one. Write-time validity checks (nullable
+ * ancestors, variant membership, tag preservation) are returned separately
+ * for write-time enforcement rather than hoisted into `when`.
  */
 import { Option, Result, SchemaAST } from 'effect'
+import { Absent } from './absent.js'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
-import { declaredKeyOfAst } from './ops/arrKeyed.js'
-import { notOp, orOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
-import { isNullOp } from './ops/optOps.js'
-import { makeOp } from './ops/rec.js'
+import { makeOp, recordFields } from './ops/rec.js'
+import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
-import type { Transition } from './transitionShape.js'
+import type { Transition, VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
 
 /** The writes of a child under one place of its row, by the next segment: a value, or the writes below it. */
 type Tree = Map<string, Node.Node | Tree>
+
+/** A child write below the row's top whose parent/variant validity is checked at write time. */
+export interface WriteCheck {
+  readonly target: ReadonlyArray<string>
+  readonly variant: Result.Result<VariantWrite, string>
+  readonly rhs: Node.Node
+}
 
 /** Whether `node` holds a term no reader can see into. */
 export const holdsOpaque = (node: Node.Node): boolean =>
@@ -44,21 +51,55 @@ const treeHoldsOpaque = (tree: Tree): boolean =>
 
 const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => (SchemaAST.isSuspend(ast) ? ast.thunk() : ast)
 
-/** True where any of `nodes` is; false for none. */
-const anyOf = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
-  nodes.length === 0
-    ? Node.Lit({ value: false })
-    : nodes.reduce((left, right) => Node.Call({ op: orOp, args: [left, right] }))
+/** Whether any ancestor along `target` (excluding the leaf) in `rowAst` may be null/omitted or an Option. */
+const hasNullableAncestor = (rowAst: SchemaAST.AST, target: ReadonlyArray<string>): boolean => {
+  let asts: ReadonlyArray<SchemaAST.AST> = [rowAst]
+  for (const segment of target.slice(0, -1)) {
+    const next: Array<SchemaAST.AST> = []
+    for (const ast of asts) {
+      for (const member of present(unwrap(ast)).map(unwrap)) {
+        if (!SchemaAST.isObjects(member)) continue
+        const prop = member.propertySignatures.find(p => p.name === segment)
+        if (prop === undefined) continue
+        if (absenceOf(prop.type).mayBeAbsent || Option.isSome(Path.optionInner(prop.type))) {
+          return true
+        }
+        next.push(prop.type)
+      }
+    }
+    if (next.length === 0) return false
+    asts = next
+  }
+  return false
+}
+
+/** Whether `member` declares every top-level key of `tree`. */
+const declaresShallow = (member: SchemaAST.Objects, tree: Tree): boolean =>
+  [...tree.keys()].every(name => member.propertySignatures.some(property => property.name === name))
+
+/** Whether `member` recursively declares every written path of `tree`. */
+const declaresTree = (member: SchemaAST.Objects, tree: Tree): boolean => {
+  for (const [name, entry] of tree) {
+    const prop = member.propertySignatures.find(property => property.name === name)
+    if (prop === undefined) return false
+    if (entry instanceof Map) {
+      const subMembers = present(unwrap(prop.type)).map(unwrap)
+      const subStructs = subMembers.filter(SchemaAST.isObjects)
+      if (subStructs.length === 0 || subStructs.length !== subMembers.length) return false
+      if (!subStructs.some(sub => declaresTree(sub, entry))) return false
+    }
+  }
+  return true
+}
 
 /**
  * The fields of the patch that makes `transition`'s writes on the row
- * `binder` holds, and the conditions under which the child's own step would
- * take them: a place a write goes under holds a value, and a union a write
- * goes under holds a variant that declares the field. `onRow` reads one of
- * the child's expressions on the row; `stepped` is the field as the child's
- * own step leaves it, used only for an opaque write below the row's top,
- * whose deletion of a key no record can say. Refuses, naming `tag`, writes
- * that overlap and writes no state can take.
+ * `binder` holds, and the write-time checks (`writeChecks`) for writes below
+ * the row's top under a nullable field or a union. `onRow` reads one of the
+ * child's expressions on the row; `stepped` is the field as the child's own
+ * step leaves it, used only for an opaque write below the row's top or an
+ * opaque whole-row write. Refuses, naming `tag`, writes that overlap and
+ * writes no state can take.
  */
 export const substitute = <State>(
   transition: Transition<State, unknown, unknown, unknown>,
@@ -69,13 +110,65 @@ export const substitute = <State>(
   tag: string,
 ): {
   readonly fields: ReadonlyArray<readonly [string, Node.Node]>
-  readonly conditions: ReadonlyArray<Node.Node>
+  readonly writeChecks: ReadonlyArray<WriteCheck>
 } => {
   const refuse = (detail: string): never => {
     throw new Error(`[metakit] Machine.each: transition "${tag}" ${detail}`)
   }
   const read = (segments: ReadonlyArray<string>, ast: Option.Option<SchemaAST.AST>): Node.Node =>
     Node.Path({ segments, ast, bound: binder })
+
+  const wholeWrite = transition.writes.find(write => write.target.length === 0)
+  if (wholeWrite !== undefined) {
+    if (transition.writes.length > 1) {
+      refuse('writes the whole row alongside another write')
+    }
+    const members = present(unwrap(rowAst)).map(unwrap)
+    const structs = members.filter(SchemaAST.isObjects)
+    if (structs.length !== 1 || structs.length !== members.length) {
+      refuse('writes the whole row of a union state, which Machine.each cannot patch by field')
+    }
+    const member = structs[0]!
+    const props = member.propertySignatures.filter(
+      (property): property is SchemaAST.PropertySignature & { readonly name: string } =>
+        typeof property.name === 'string',
+    )
+    if (holdsOpaque(wholeWrite.value.node)) {
+      return {
+        fields: props.map(property => [property.name, stepped(property.name)] as const),
+        writeChecks: [],
+      }
+    }
+    const rec = recordFields(wholeWrite.value.node)
+    if (Option.isSome(rec)) {
+      const given = new Map(rec.value)
+      return {
+        fields: props.map(property => {
+          const val = given.get(property.name)
+          return val !== undefined
+            ? ([property.name, onRow(val)] as const)
+            : ([property.name, Node.Lit({ value: Absent })] as const)
+        }),
+        writeChecks: [],
+      }
+    }
+    if (props.some(property => absenceOf(property.type).forms.omitted)) {
+      refuse(
+        'writes the whole row from a non-record expression on a row with an optional key, which Machine.each cannot preserve as absent; use Rec.make or Schema.NullOr',
+      )
+    }
+    const rhs = onRow(wholeWrite.value.node)
+    return {
+      fields: props.map(
+        property =>
+          [
+            property.name,
+            Node.Call({ op: getOp, args: [rhs, Node.Lit({ value: property.name })] }),
+          ] as const,
+      ),
+      writeChecks: [],
+    }
+  }
 
   const tree: Tree = new Map()
   for (const write of transition.writes) {
@@ -96,31 +189,10 @@ export const substitute = <State>(
     })
   }
 
-  const conditions = new Map<string, Node.Node>()
   for (const write of transition.writes) {
-    const { checks, tagWrite } = Result.getOrElse(write.variant, detail =>
+    Result.getOrElse(write.variant, detail =>
       refuse(`writes "${Path.format(write.target)}", which ${detail}`),
     )
-    for (const check of checks) {
-      const tagRead = read([...check.at, check.tag], Option.none())
-      conditions.set(
-        JSON.stringify(['variant', check.at, check.allowed]),
-        anyOf(
-          check.allowed.map(allowed =>
-            Node.Call({ op: isOp, args: [tagRead, Node.Lit({ value: allowed })] }),
-          ),
-        ),
-      )
-    }
-    for (const written of Option.toArray(tagWrite)) {
-      conditions.set(
-        JSON.stringify(['tag', written.at]),
-        Node.Call({
-          op: isOp,
-          args: [read([...written.at, written.tag], Option.none()), onRow(write.value.node)],
-        }),
-      )
-    }
   }
 
   /** The record at `segments`, of Schema `ast`, with the writes of `below` made. */
@@ -129,24 +201,11 @@ export const substitute = <State>(
     if (Option.isSome(Path.optionInner(ast))) {
       refuse(`writes inside the Option at "${where}", which a step refuses: write the whole value`)
     }
-    if (absenceOf(ast).mayBeAbsent) {
-      conditions.set(
-        JSON.stringify(['present', segments]),
-        Node.Call({
-          op: notOp,
-          args: [Node.Call({ op: isNullOp, args: [read(segments, Option.some(ast))] })],
-        }),
-      )
-    }
     const members = present(unwrap(ast)).map(unwrap)
     const structs = members.filter(SchemaAST.isObjects)
     if (structs.length === 0 || structs.length !== members.length) {
       refuse(`writes below "${where}", which is not a struct`)
     }
-    const declares = (member: SchemaAST.Objects): boolean =>
-      [...below.keys()].every(name =>
-        member.propertySignatures.some(property => property.name === name),
-      )
     const build = (member: SchemaAST.Objects): Node.Node => {
       const spec: Array<readonly [string, boolean]> = []
       const values: Array<Node.Node> = []
@@ -154,19 +213,14 @@ export const substitute = <State>(
         if (typeof property.name !== 'string') continue
         const at = [...segments, property.name]
         const entry = below.get(property.name)
-        if (entry === undefined && absenceOf(property.type).forms.omitted) {
+        if (absenceOf(property.type).forms.omitted) {
+          if (entry === undefined) {
+            refuse(
+              `writes below "${where}", whose optional key "${property.name}" a record built there would hold as null; make it a nullable field (Schema.NullOr)`,
+            )
+          }
           refuse(
-            `writes below "${where}", whose optional key "${property.name}" a record built there would hold as null; make it a nullable field (Schema.NullOr)`,
-          )
-        }
-        if (
-          entry !== undefined &&
-          !(entry instanceof Map) &&
-          !Node.$is('Rows')(entry) &&
-          Option.isSome(declaredKeyOfAst(property.type))
-        ) {
-          refuse(
-            `sets the keyed list "${Path.format(at)}" below the row's top, which a record built there would hold as a plain list; write it with Transition.patch, insert or remove, or place its rows with Machine.each`,
+            `writes optional key "${Path.format(at)}" below the row's top, which a record built there cannot leave absent; make it a nullable field (Schema.NullOr) or write "${where}" whole`,
           )
         }
         spec.push([property.name, Option.isSome(Path.optionInner(property.type))])
@@ -181,14 +235,28 @@ export const substitute = <State>(
       return Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
     }
     const [only] = structs
-    if (structs.length === 1) return build(only!)
+    if (structs.length === 1) {
+      for (const name of below.keys()) {
+        if (!only!.propertySignatures.some(property => property.name === name)) {
+          refuse(`writes "${Path.format([...segments, name])}", which "${where}" does not declare`)
+        }
+      }
+      return build(only!)
+    }
     const tagged = Option.getOrElse(taggedUnion(structs), () =>
       refuse(`writes below "${where}", a union no literal field tells apart`),
     )
-    // A variant that does not declare a written field is refused by the conditions; any other keeps its fields.
+    if (
+      tagged.members.some(member => declaresShallow(member, below) && !declaresTree(member, below))
+    ) {
+      refuse(
+        `writes below "${where}", whose variants share a field with differing sub-structs where one lacks the written field; write "${where}" whole or guard by variant`,
+      )
+    }
+    // A variant that does not declare a written field is refused at write time; any other keeps its fields.
     return tagged.members.reduceRight<Node.Node>(
       (otherwise, member, index) =>
-        declares(member)
+        declaresTree(member, below)
           ? Node.If({
               cond: Node.Call({
                 op: isOp,
@@ -213,12 +281,34 @@ export const substitute = <State>(
         typeof property.name === 'string' ? [[property.name, property.type] as const] : [],
       ),
   )
+  const steppedFields = new Set<string>()
   const fields = [...tree].map(([field, entry]): readonly [string, Node.Node] => {
     if (!(entry instanceof Map)) return [field, onRow(entry)]
-    if (treeHoldsOpaque(entry)) return [field, stepped(field)]
+    if (treeHoldsOpaque(entry)) {
+      steppedFields.add(field)
+      return [field, stepped(field)]
+    }
     const ast = rowFields.get(field)
     if (ast === undefined) return refuse(`writes below "${field}", which the row does not declare`)
     return [field, record([field], ast, entry)]
   })
-  return { fields, conditions: [...conditions.values()] }
+
+  const writeChecks: Array<WriteCheck> = []
+  for (const write of transition.writes) {
+    if (write.target.length <= 1) continue
+    if (steppedFields.has(write.target[0]!)) continue
+    const variant = Result.getOrThrow(write.variant)
+    if (
+      variant.checks.length > 0 ||
+      Option.isSome(variant.tagWrite) ||
+      hasNullableAncestor(rowAst, write.target)
+    ) {
+      writeChecks.push({
+        target: write.target,
+        variant: write.variant,
+        rhs: onRow(write.value.node),
+      })
+    }
+  }
+  return { fields, writeChecks }
 }

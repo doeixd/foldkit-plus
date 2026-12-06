@@ -1,10 +1,10 @@
 /**
  * Two placements whose keys share a name: a row machine placed by
  * `Machine.each` inside another row machine's state, both lists keyed by a
- * field called `id`. Each placement's key reads its own row: where the
- * child is itself placed over a list keyed by the same name, the child's
- * input moves under `input` beside the key, so neither key overwrites the
- * other. A child's own input field named like the key is the row's key.
+ * field called `id`. Each placement's key reads its own row: wherever the
+ * child's input already declares a field named like the key (whether from an
+ * inner `Machine.each` or the child's own input), the child's input moves
+ * under `input` beside the key, so neither key overwrites the other.
  */
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -32,7 +32,7 @@ const ItemMachine = Machine.make({
       apply: ({ state, input }) => [Transition.set(state.label, input.to)],
       emits: ({ input }) => [Transition.emit('Relabelled', { to: input.to })],
     }),
-    // The child's own input has a field named like the list's key: the row's key.
+    // The child's own input has a field named like the list's key: nested under `input` so both stay addressable.
     Touch: Transition.make({
       state: Item,
       input: Schema.Struct({ id: Schema.String }),
@@ -109,15 +109,15 @@ describe('nested placements whose keys share a name', () => {
     expect(deep.emitted).toEqual([{ _tag: 'Relabelled', to: 'x' }])
   })
 
-  it("reads a child's own input field named like the key as the row's key", () => {
+  it("nests a child's own input field named like the key so both stay addressable", () => {
     const once = Machine.each(Path.from(Mid).items, ItemMachine).transitions.Touch
     const mid = { id: 'o', items: Keyed.make(Items, [{ id: 'p', qty: 1, label: '' }]) }
-    const stepped = Result.getOrThrow(Transition.step(once, mid, { id: 'p' }))
-    expect(Keyed.toArray(stepped.state.items)).toEqual([{ id: 'p', qty: 1, label: 'p' }])
+    const stepped = Result.getOrThrow(Transition.step(once, mid, { id: 'p', input: { id: 'tag' } }))
+    expect(Keyed.toArray(stepped.state.items)).toEqual([{ id: 'p', qty: 1, label: 'tag' }])
     const deep = Result.getOrThrow(
-      Transition.step(placed.Touch, root(), { id: 'm', input: { id: 'p' } }),
+      Transition.step(placed.Touch, root(), { id: 'm', input: { id: 'p', input: { id: 'deep' } } }),
     )
-    expect(items(deep.state)[1]).toEqual(['m', [{ id: 'p', qty: 10, label: 'p' }]])
+    expect(items(deep.state)[1]).toEqual(['m', [{ id: 'p', qty: 10, label: 'deep' }]])
   })
 
   it("runs an opaque child on its row with the child's own input", () => {

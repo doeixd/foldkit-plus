@@ -31,9 +31,9 @@ export default [
       {
         file: '../src/machineEach.ts',
         find: `    cond: matchesKey,
-    then: [toElement(transition.when.node), ...conditions]`,
+    then: toElement(transition.when.node),`,
         replace: `    then: matchesKey,
-    cond: [toElement(transition.when.node), ...conditions]`,
+    cond: toElement(transition.when.node),`,
       },
     ],
     // \`any\` holds where one row passes, whatever another refuses, so the guard asked of

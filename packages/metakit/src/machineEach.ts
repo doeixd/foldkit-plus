@@ -5,7 +5,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import type * as Expr from './expr.js'
-import { empty as emptyKeyed, type Keyed, type KeyedArray, type KeyedBy } from './keyedList.js'
+import { empty as emptyKeyed, type Keyed, type KeyedArray } from './keyedList.js'
 import {
   armOf,
   preserveAnswer,
@@ -20,21 +20,28 @@ import {
 } from './machineTypes.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
-import { declaredKeyOfAst, declaredKeyOfNode } from './ops/arrKeyed.js'
+import { declaredKeyOfNode, keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import type { EachPlace } from './machineMakeStateTypes.js'
-import { andOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
-import { anyFold, findFold, patchFold } from './ops/folds.js'
+import { findFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
-import { substitute } from './machineEachSubstitute.js'
+import { eachGuardFold, eachPatchFold, fieldHoldsOf, wrapRefused } from './machineEachFold.js'
+import { holdsOpaque, substitute } from './machineEachSubstitute.js'
 import {
   childInputOf,
   keyPropertyOf,
   placedInputSchema,
   placedRead,
+  rewriteFootprintReads,
+  stripKey,
+  type EachTarget,
   type KeyedInput,
+  type KeyedList,
+  type KeyOfTarget,
+  type OuterOfPath,
+  type RowOfTarget,
 } from './machineEachInput.js'
 import { assemble } from './transitionAssemble.js'
 import { of as footprint, readPaths } from './footprint.js'
@@ -64,45 +71,6 @@ export interface EachLifted<
   }
 }
 
-/** What `Machine.each` accepts as its list: a path to a keyed list in a parent state, or a keyed list Schema for a state member. */
-type EachTarget = Path.Path<never, ReadonlyArray<unknown>> | Schema.Top
-
-/** The key a list Schema declares with `Arr.keyed`, or `never` for a list that declares none. */
-type KeyOfList<L extends Schema.Top> = L['Type'] extends Keyed<unknown, infer K> ? K : never
-
-/** The row of a list Schema. */
-type RowOfList<L extends Schema.Top> =
-  L['Type'] extends Keyed<infer Row, string>
-    ? Row
-    : L['Type'] extends ReadonlyArray<infer Row>
-      ? Row
-      : never
-
-/** The key a list (Path or Schema) declares with `Arr.keyed`, or `never` where it declares none. */
-type KeyOfTarget<L extends EachTarget> =
-  L extends Path.Path<never, infer A>
-    ? typeof KeyedBy extends keyof A
-      ? Exclude<A[typeof KeyedBy], undefined> extends infer K extends string
-        ? string extends K
-          ? never
-          : K
-        : never
-      : never
-    : L extends Schema.Top
-      ? KeyOfList<L>
-      : never
-
-/** The row of a list (Path or Schema). */
-type RowOfTarget<L extends EachTarget> =
-  L extends Path.Path<never, ReadonlyArray<infer Row>>
-    ? Row
-    : L extends Schema.Top
-      ? RowOfList<L>
-      : never
-
-/** The outer state a list Path reads from. */
-type OuterOfPath<L> = L extends Path.Path<infer Outer, unknown> ? Outer : never
-
 /** What `Machine.each` returns for `L`: lifted transitions for a Path, a state member for a Schema. */
 type EachResult<
   L extends EachTarget,
@@ -117,11 +85,6 @@ type EachResult<
   : L extends Schema.Top
     ? EachPlace<L, RowOfTarget<L>, KeyOfTarget<L>, Transitions>
     : never
-
-/** What a list with no declared key is told where `Machine.each` is called: the brand names the fix. */
-type KeyedList<K> = [K] extends [never]
-  ? { readonly 'Machine.each places a machine over a list declared with Arr.keyed': never }
-  : unknown
 
 /**
  * A child's node read on one element of the list at `listSegments`: a read
@@ -139,9 +102,10 @@ const stateToEach = (
   projected: WeakMap<object, WeakMap<object, unknown>>,
   binder: Node.Binder,
   listSegments: ReadonlyArray<string>,
+  key: string,
   nested: boolean,
 ): ((node: Node.Node) => Node.Node) => {
-  const inputOf = (input: unknown): unknown => (nested ? childInputOf(input) : input)
+  const inputOf = (input: unknown): unknown => (nested ? childInputOf(input) : stripKey(input, key))
   const moveRead = placedRead(listSegments, nested)
   const memo = new WeakMap<Node.Node, Node.Node>()
   const visit = (node: Node.Node): Node.Node => {
@@ -253,18 +217,6 @@ const isServiceFreeScalar = (ast: SchemaAST.AST): boolean => {
   )
 }
 
-const rewriteFootprintReads = (
-  reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>,
-  listSegments: ReadonlyArray<string>,
-  key: string,
-  nested: boolean,
-): Option.Option<ReadonlyArray<ReadonlyArray<string>>> =>
-  Option.map(reads, paths => [
-    ['state', ...listSegments],
-    ['input', key],
-    ...paths.map(placedRead(listSegments, nested)),
-  ])
-
 const liftEachTransition = <Outer, Child, K extends string>(
   list: Path.Path<Outer, ReadonlyArray<Child>>,
   key: K,
@@ -280,7 +232,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const inputKeyNode = Node.Path({ segments: ['input', key], ast: Option.none() })
   const matchesKey = Node.Call({ op: isOp, args: [keyFieldNode, inputKeyNode] })
   const projected = new WeakMap<object, WeakMap<object, unknown>>()
-  const toElement = stateToEach(projected, binder, list.segments, nested)
+  const toElement = stateToEach(projected, binder, list.segments, key, nested)
 
   const liftedReads = rewriteFootprintReads(
     readPaths(footprint(transition).reads),
@@ -294,8 +246,9 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const rewriteEmitNode = (node: Node.Node): Node.Node => {
     const nodeReads = readsOfNode(node)
     const readsState = Option.isNone(nodeReads) || nodeReads.value.some(segs => segs[0] === 'state')
-    // A field that reads only the input reads it where the placed input holds the child's.
-    if (!readsState) return nested ? toElement(node) : node
+    // A field that reads only the input reads it where the placed input holds the child's
+    // (and strips the outer key for opaque terms when not nested).
+    if (!readsState) return nested || holdsOpaque(node) ? toElement(node) : node
     return rowsOver(findFold, listNode, { where: matchesKey, value: toElement(node), binder })
   }
 
@@ -321,13 +274,11 @@ const liftEachTransition = <Outer, Child, K extends string>(
     if (already !== undefined) return already
     const { input, supplied } = env as Transition.TransitionEnv<Outer, unknown, unknown>
     const row = Option.getOrNull(Node.held(env, binder)) as Child
-    const next = stepWith(evaluate, transition, row, nested ? childInputOf(input) : input, supplied)
+    const childInput = nested ? childInputOf(input) : stripKey(input, key)
+    const next = stepWith(evaluate, transition, row, childInput, supplied)
     const result = Result.isFailure(next)
       ? // Expression readers propagate a Node.Refusal. The step recovers its child failure.
-        Object.assign(
-          new Node.Refusal({ reason: 'failed', at: 'Machine.each', detail: next.failure.reason }),
-          { cause: next.failure },
-        )
+        wrapRefused(next.failure)
       : (next.success.state as Readonly<Record<string, unknown>>)
     stepped.set(env, result)
     return result
@@ -345,7 +296,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
       },
     })
 
-  const { fields, conditions } = substitute(
+  const { fields, writeChecks } = substitute(
     transition,
     rowAst,
     binder,
@@ -353,27 +304,28 @@ const liftEachTransition = <Outer, Child, K extends string>(
     steppedField,
     tag,
   )
+  const fieldHolds = fieldHoldsOf(rowAst, fields)
 
   // The child's guard is asked only of the addressed row: `and` would pass on
   // a refusal of the guard on another row and refuse the whole step. A held
   // list reads the key this test pins and asks the guard of that row alone.
-  // The conditions are where the child's own step refuses a write below the
-  // row's top: under a field that holds null, or a field of another variant.
   const elementCond = Node.If({
     cond: matchesKey,
-    then: [toElement(transition.when.node), ...conditions].reduce((left, right) =>
-      Node.Call({ op: andOp, args: [left, right] }),
-    ),
+    then: toElement(transition.when.node),
     otherwise: Node.Lit({ value: false }),
   })
 
   const when: Expr.Expr<Transition.TransitionEnv<Outer, unknown, unknown>, boolean | null> = wrap(
-    rowsOver(anyFold, listNode, { where: elementCond, binder }),
+    rowsOver(eachGuardFold(key), listNode, { where: elementCond, binder }),
   )
 
   // A patch at the input's key, as `Transition.patch` writes one: a held list
   // replaces the row at that key, and `Machine.stepObserved` reports the
   // fields of that row the step changed. `when` has asked the child's guard.
+  const fold =
+    writeChecks.length === 0 && fieldHolds.size === 0
+      ? patchFold
+      : eachPatchFold(writeChecks, fieldHolds)
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
     fields.length === 0
       ? []
@@ -381,7 +333,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
           {
             _tag: 'WriteEquation' as const,
             target: list.segments,
-            value: wrap(rowsOver(patchFold, listNode, { where: matchesKey, set: fields, binder })),
+            value: wrap(rowsOver(fold, listNode, { where: matchesKey, set: fields, binder })),
           },
         ]
 
@@ -420,9 +372,15 @@ export function each(
   child: Machine<unknown, Readonly<Record<string, unknown>>>,
 ): unknown {
   if (!Path.isPath(list)) {
-    if (Option.isNone(declaredKeyOfAst(list.ast))) {
+    const declared = keyDeclarationOfAst(list.ast)
+    if (declared === undefined) {
       throw new Error(
         '[metakit] Machine.each: the list declares no key; declare it with Arr.keyed(Row, each => each.id), so a step finds its row by the key.',
+      )
+    }
+    if (declared.structured !== undefined) {
+      throw new Error(
+        '[metakit] Machine.each: the list uses a structured Key.by key; use a single-field scalar key (Arr.keyed(Row, each => each.id)) or Transition.patch.',
       )
     }
     return {
@@ -455,6 +413,11 @@ export const eachAt = <
         `[metakit] Machine.each: the list "${Path.format(list.segments)}" declares no key; declare it with Arr.keyed(Row, each => each.id), so a step finds its row by the key.`,
       ),
   ) as K
+  if (keyDeclarationOfNode(list.node)?.structured !== undefined) {
+    throw new Error(
+      `[metakit] Machine.each: the list "${Path.format(list.segments)}" uses a structured Key.by key; use a single-field scalar key (Arr.keyed(Row, each => each.id)) or Transition.patch.`,
+    )
+  }
   const keyProp = keyPropertyOf(child.stateSchema.ast, key)
   if (Option.isNone(keyProp)) {
     throw new Error(

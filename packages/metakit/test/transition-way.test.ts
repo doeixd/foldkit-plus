@@ -204,7 +204,7 @@ it('reads the way of the value and requires the first operand to read the target
 it('reads the write of Machine.each as a patch at the input key, its guard left to when', () => {
   const Rename = Transition.make({
     state: Item,
-    input: Input,
+    input: Schema.Struct({ title: Schema.String }),
     when: ({ state }) => state.done,
     apply: ({ state, input }) => [Transition.set(state.title, input.title)],
   })

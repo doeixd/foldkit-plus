@@ -35,3 +35,39 @@ declare const root: typeof Root.Type
 Transition.step(placed, root, { id: 'o', input: { id: 'p', by: 1 } })
 // @ts-expect-error one `id` cannot address both rows: the inner key goes under `input`
 Transition.step(placed, root, { id: 'o', by: 1 })
+
+// Alternating keys (id -> code -> id) still nest the inner input when `id` repeats.
+const CodeMid = Schema.Struct({
+  code: Schema.String,
+  items: Arr.keyed(Item, each => each.id),
+})
+const CodeMidMachine = Machine.make({
+  state: CodeMid,
+  transitions: Machine.each(Path.from(CodeMid).items, ItemMachine).transitions,
+})
+const AltTop = Schema.Struct({ id: Schema.String, mids: Arr.keyed(CodeMid, each => each.code) })
+const AltTopMachine = Machine.make({
+  state: AltTop,
+  transitions: Machine.each(Path.from(AltTop).mids, CodeMidMachine).transitions,
+})
+const AltRoot = Schema.Struct({ tops: Arr.keyed(AltTop, each => each.id) })
+const altPlaced = Machine.each(Path.from(AltRoot).tops, AltTopMachine).transitions.Bump
+expectTypeOf<Machine.InputOf<typeof altPlaced>>().toEqualTypeOf<{
+  readonly id: string
+  readonly input: { readonly by: number; readonly id: string; readonly code: string }
+}>()
+
+// A child's own input field sharing the key name nests under `input` keeping its own type.
+const Collide = Transition.make({
+  state: Item,
+  input: Schema.Struct({ id: Schema.Int }),
+  apply: () => [],
+})
+const CollidePlaced = Machine.each(
+  Path.from(Mid).items,
+  Machine.make({ state: Item, transitions: { Collide } }),
+).transitions.Collide
+expectTypeOf<Machine.InputOf<typeof CollidePlaced>>().toEqualTypeOf<{
+  readonly id: string
+  readonly input: { readonly id: number }
+}>()
