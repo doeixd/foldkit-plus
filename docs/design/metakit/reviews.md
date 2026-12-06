@@ -83,6 +83,7 @@ Work built without the review its kind needs. It is not counted as done until th
 - **W12 item 41 (f), `loadables()`** (`dfcf4ec9f`): a bout by the other family; Jev.
 - **W12 item 42, a keyed list held as a table** (`9e9f6aa05`, `450b39de0`, `41c7ee5bc`, `29b80fee5`, `bd5bb08e6`): a reader review of the evaluator's keyed path and of the prover's verdicts on keyed writes; Jev.
 - **W12 item 44, the model as a tree of named states** (`e64d137c0`, `d336dcb2e`, `8863854e5`), with **`Machine.states`** (`4225e7a86`): a design review of the states API, since its tier is judgement; a reader review of the phase readers over a child's states; Jev.
+  - The reader review of `Machine.each` ran on 2026-12-06 at `9103deec6` by Gemini 4 Neon ([report](./probes/review-machine-each-2026-12-06.md)): 9 High findings (plus 5 Medium and 3 Low) across 36,116 cases; a fresh reader review is owed after the fixes.
 - **W12 item 45 (d), one writer per part of the model** (`b6a572616`): a design review of the rule's shape; Jev.
 - **W12 item 50 (a) and (b)** (`f9b87be50`, `5e7204f5a`, `bc9fc0d84`): a reader review of the guard's explanation and of the judge's answer from a known phase; Jev.
 - **W12 item 52 (a), `Machine.messages`** (`2d8dc479e`): a security review of decoding an unknown value into a Message; Jev.
