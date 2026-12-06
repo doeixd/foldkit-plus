@@ -82,16 +82,16 @@ export const residualizeNode = (
   rewritePolicy?: ForeignRewritePolicy,
 ): Node.Node => {
   const residual = viewFor(foreign, rewritePolicy)
-  const visit = (current: Node.Node, env: unknown): Node.Node =>
+  const visit = (current: Node.Node, env: unknown, inBranch = false): Node.Node =>
     Node.$match(current, {
-      Lit: lit => lit,
+      Lit: lit => (lit.value === undefined ? Node.Lit({ value: null }) : lit),
       Path: path =>
         Option.match(lookupRead(env, path), {
           onNone: () => path,
           onSome: value => Node.Lit({ value }),
         }),
       Call: ({ op, args }) => {
-        const nextArgs = args.map(arg => visit(arg, env))
+        const nextArgs = args.map(arg => visit(arg, env, inBranch))
         if (nullBesideUnrefused(residual, op, nextArgs)) return Node.Lit({ value: null })
         if (Node.isForeign(op)) {
           const key = Node.foreignName(op)
@@ -144,39 +144,39 @@ export const residualizeNode = (
       },
       // No `if c then a else a -> a`: a null or refused `c` gives neither.
       If: branch => {
-        const cond = visit(branch.cond, env)
+        const cond = visit(branch.cond, env, inBranch)
         if (Node.$is('Lit')(cond)) {
           const taken = ifArm(branch, evalNode(cond, undefined))
-          return 'arm' in taken ? visit(taken.arm, env) : Node.Lit({ value: taken.value })
+          return 'arm' in taken ? visit(taken.arm, env, inBranch) : Node.Lit({ value: taken.value })
         }
         return Node.If({
           cond,
-          then: visit(branch.then, env),
-          otherwise: visit(branch.otherwise, env),
+          then: visit(branch.then, env, true),
+          otherwise: visit(branch.otherwise, env, true),
         })
       },
       Match: match => {
-        const on = visit(match.on, env)
+        const on = visit(match.on, env, inBranch)
         if (Node.$is('Lit')(on)) {
           const taken = matchArm(match, evalNode(on, undefined))
-          return 'arm' in taken ? visit(taken.arm, env) : Node.Lit({ value: taken.value })
+          return 'arm' in taken ? visit(taken.arm, env, inBranch) : Node.Lit({ value: taken.value })
         }
         return Node.Match({
           on,
-          cases: match.cases.map(([value, arm]) => [value, visit(arm, env)] as const),
-          otherwise: Option.map(match.otherwise, arm => visit(arm, env)),
+          cases: match.cases.map(([value, arm]) => [value, visit(arm, env, true)] as const),
+          otherwise: Option.map(match.otherwise, arm => visit(arm, env, true)),
         })
       },
       Opaque: opaque => {
         if (
+          !inBranch &&
           Option.isSome(opaque.reads) &&
           opaque.reads.value.every(segments =>
             Option.isSome(lookupPartial(env, segments, Option.none())),
           )
         ) {
-          return Node.Lit({
-            value: opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign)),
-          })
+          const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
+          return Node.Lit({ value: value === undefined ? null : value })
         }
         return opaque
       },
@@ -185,14 +185,14 @@ export const residualizeNode = (
           rows,
           env,
           {
-            judge: (inner, innerEnv) => visit(inner, innerEnv),
+            judge: (inner, innerEnv) => visit(inner, innerEnv, inBranch),
             known: residual.known,
             value: value => Node.Lit({ value }),
             kept: (kept, source, outer) =>
               Node.mapRows(
                 kept,
                 () => source,
-                body => visit(body, outer),
+                body => visit(body, outer, true),
               ),
           },
           segments => lookupPartial(env, segments, Option.none(), true),

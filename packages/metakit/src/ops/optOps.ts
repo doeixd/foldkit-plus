@@ -29,7 +29,10 @@ export const coalesceOp: Node.Op<'null.coalesce'> = {
   partial: (view, args) =>
     args.length === 2
       ? Option.map(
-          Option.filter(view.known(args[0]!), first => first !== null),
+          Option.filter(
+            Option.filter(view.known(args[0]!), first => first !== null),
+            first => first !== undefined,
+          ),
           value => ({ value }),
         )
       : Option.none(),

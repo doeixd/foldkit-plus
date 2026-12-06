@@ -140,10 +140,14 @@ const openCall = (
   const [only] = args
   const unrefused =
     (Node.isForeign(op) && rewritePolicy?.callCannotRefuse(view, op, args, foreign) === true) ||
-    (args.length === 2 &&
+    (!Node.isForeign(op) &&
+      args.length === 2 &&
       view.cannotRefuse(args[0]) &&
       view.cannotRefuse(args[1]) &&
-      safeBoundedSum(op, maxAbsOfJudged(args[0]), maxAbsOfJudged(args[1]))) ||
+      (((op.id === 'eq.in' || op.id === 'eq.among') &&
+        !isLeftover(args[1]) &&
+        Array.isArray(args[1])) ||
+        safeBoundedSum(op, maxAbsOfJudged(args[0]), maxAbsOfJudged(args[1])))) ||
     callCannotRefuse(
       op,
       args.map(arg => [view.cannotRefuse(arg), kindOfJudged(arg)]),
@@ -185,6 +189,7 @@ const judge = (
   env: unknown,
   foreign: ForeignImplementations,
   rewritePolicy?: ForeignRewritePolicy,
+  inBranch = false,
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => (value === undefined ? null : value),
@@ -204,7 +209,7 @@ const judge = (
           ),
       ),
     Call: ({ op, args }) => {
-      const judged = args.map(arg => judge(arg, env, foreign, rewritePolicy))
+      const judged = args.map(arg => judge(arg, env, foreign, rewritePolicy, inBranch))
       if (nullBesideUnrefused(view, op, judged)) return null
       const known = !judged.some(isLeftover)
       if (Node.isForeign(op)) {
@@ -233,14 +238,16 @@ const judge = (
       })
     },
     If: branch => {
-      const cond = judge(branch.cond, env, foreign, rewritePolicy)
+      const cond = judge(branch.cond, env, foreign, rewritePolicy, inBranch)
       if (!isLeftover(cond)) {
         const taken = ifArm(branch, cond === undefined ? null : cond)
-        return 'arm' in taken ? judge(taken.arm, env, foreign, rewritePolicy) : taken.value
+        return 'arm' in taken
+          ? judge(taken.arm, env, foreign, rewritePolicy, inBranch)
+          : taken.value
       }
       const arms = [
-        judge(branch.then, env, foreign, rewritePolicy),
-        judge(branch.otherwise, env, foreign, rewritePolicy),
+        judge(branch.then, env, foreign, rewritePolicy, true),
+        judge(branch.otherwise, env, foreign, rewritePolicy, true),
       ]
       return openChoice(
         cond,
@@ -251,13 +258,17 @@ const judge = (
       )
     },
     Match: match => {
-      const on = judge(match.on, env, foreign, rewritePolicy)
+      const on = judge(match.on, env, foreign, rewritePolicy, inBranch)
       if (!isLeftover(on)) {
         const taken = matchArm(match, on === undefined ? null : on)
-        return 'arm' in taken ? judge(taken.arm, env, foreign, rewritePolicy) : taken.value
+        return 'arm' in taken
+          ? judge(taken.arm, env, foreign, rewritePolicy, inBranch)
+          : taken.value
       }
-      const cases = match.cases.map(([, arm]) => judge(arm, env, foreign, rewritePolicy))
-      const otherwise = Option.map(match.otherwise, arm => judge(arm, env, foreign, rewritePolicy))
+      const cases = match.cases.map(([, arm]) => judge(arm, env, foreign, rewritePolicy, true))
+      const otherwise = Option.map(match.otherwise, arm =>
+        judge(arm, env, foreign, rewritePolicy, true),
+      )
       return openChoice(
         on,
         [...cases, ...Option.toArray(otherwise)],
@@ -271,6 +282,7 @@ const judge = (
     },
     Opaque: opaque => {
       if (
+        !inBranch &&
         Option.isSome(opaque.reads) &&
         opaque.reads.value.every(segments =>
           Option.isSome(lookupPartial(env, segments, Option.none())),
@@ -294,11 +306,13 @@ const judge = (
         rows,
         env,
         {
-          judge: (inner, at) => judge(inner, at, foreign, rewritePolicy),
+          judge: (inner, at) => judge(inner, at, foreign, rewritePolicy, inBranch),
           known: view.known,
           value: value => value,
           kept: (kept, source, outer) => {
-            const body = Node.rowsBody(kept).map(each => judge(each, outer, foreign, rewritePolicy))
+            const body = Node.rowsBody(kept).map(each =>
+              judge(each, outer, foreign, rewritePolicy, true),
+            )
             return new Leftover(
               kindOf(kept),
               foldCannotRefuse(

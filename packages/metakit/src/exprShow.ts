@@ -22,7 +22,12 @@ const infixSymbols: Readonly<Partial<Record<string, string>>> = {
 
 export const showNode = (node: Node.Node): string =>
   Node.$match(node, {
-    Lit: ({ value }) => (typeof value === 'bigint' ? `${value}n` : JSON.stringify(value)),
+    Lit: ({ value }) =>
+      typeof value === 'bigint'
+        ? `${value}n`
+        : value === undefined
+          ? 'null'
+          : JSON.stringify(value),
     Path: readText,
     Call: ({ op, args }) => {
       if (op.id === 'bool.not' && args.length === 1) return `!${showNode(args[0]!)}`
