@@ -3,9 +3,22 @@
  * page that builds a checked call carries these numbers and not every operator.
  */
 import type * as Node from '../node.js'
-import { isForeign, type AnyOp } from '../node.js'
+import { $is, isForeign, type AnyOp } from '../node.js'
 import type { Expr } from '../path.js'
-import { call as callNode, type ExprInput } from './core.js'
+import { call as callNode, isExpr, type ExprInput } from './core.js'
+
+const recordFormExpected = (
+  op: Node.Op,
+  args: ReadonlyArray<ExprInput<never, unknown>>,
+): number | undefined => {
+  if (op.id !== 'arr.append' && op.id !== 'rec.make') return undefined
+  const base = coreArity[op.id]
+  const raw = args[base - 1]
+  if (raw === undefined) return undefined
+  const fields = isExpr(raw) ? ($is('Lit')(raw.node) ? raw.node.value : undefined) : raw
+  if (!Array.isArray(fields)) return undefined
+  return base + fields.length
+}
 
 /** Build a core or foreign call. Throws if a core operator gets the wrong number of arguments. */
 export const call = <Env, A>(
@@ -14,8 +27,18 @@ export const call = <Env, A>(
 ): Expr<Env, A> => {
   if (!isForeign(op)) {
     const expected = coreArity[op.id]
-    if (args.length !== expected) {
-      throw new Error(`[metakit] ${op.id} expects ${expected} arguments, got ${args.length}`)
+    const recordExpected = recordFormExpected(op, args)
+    const valid =
+      op.id === 'rec.make'
+        ? recordExpected !== undefined
+          ? args.length === recordExpected
+          : args.length === expected
+        : args.length === expected ||
+          (recordExpected !== undefined && args.length === recordExpected)
+    if (!valid) {
+      throw new Error(
+        `[metakit] ${op.id} expects ${recordExpected ?? expected} arguments, got ${args.length}`,
+      )
     }
   }
   return callNode(op, args)

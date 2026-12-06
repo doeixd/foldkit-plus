@@ -203,12 +203,13 @@ const dayShapes: ReadonlyArray<Shape> = [
   shapes.refusedReadBack,
   shapes.schemaRule,
 ]
-/** Row 80's ceilings for them; the other kinds as above. */
+/** Row 80's ceilings for them; the other kinds as above. Lowered 84 -> 67 on 2026-12-06 (expr core review H5: `arr.include`/`exclude` and `time.*` refuse before null, so sampled steps that previously wrote null now refuse cleanly). */
 const dayUnsupported =
   "a write into a list whose checks or elements' checks no goal says (a computed list, a length bound), or a `Time` step the checker's intervals cannot bound"
-const dayCheckerDeclines: Ceilings = { unsupported: [84, dayUnsupported], refused: [3, refused] }
+const dayCheckerDeclines: Ceilings = { unsupported: [67, dayUnsupported], refused: [3, refused] }
 const dayProverDeclines: Ceilings = {
-  unsupported: [18, dayUnsupported],
+  // Lowered 18 -> 15 on 2026-12-06 (expr core review H5: `arr.include`/`exclude` and `time.*` refuse before null, matching the prover).
+  unsupported: [15, dayUnsupported],
   unreplayed: [1, noReplay],
 }
 const dayProverBehindChecker: Ceilings = {}

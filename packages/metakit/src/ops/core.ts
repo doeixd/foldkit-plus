@@ -89,6 +89,10 @@ const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set(
     if (prototype !== Object.prototype && prototype !== null) return true
   } else if (Object.getPrototypeOf(value) !== Array.prototype) {
     return true
+  } else {
+    for (let i = 0; i < value.length; i++) {
+      if (!Object.hasOwn(value, i)) return true
+    }
   }
   const inside = new Set(ancestors).add(value)
   // Descriptors, not reads: an accessor is outside the domain and is never run; a symbol key holds no value a reader reaches.

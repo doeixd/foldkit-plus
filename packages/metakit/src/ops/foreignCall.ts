@@ -54,12 +54,12 @@ export const applyForeign = (
   args: ReadonlyArray<unknown>,
   implementations: Node.ForeignImplementations,
 ): unknown => {
+  // Refusals always propagate before implementation lookup and argument Schema checks, even for `nulls: 'own'`.
+  const refused = args.find(Node.isRefusal)
+  if (refused !== undefined) return refused
   const name = Node.foreignName(op)
   const implementation = Object.hasOwn(implementations, name) ? implementations[name] : undefined
   if (implementation === undefined) return Node.unsupported(op)
-  // Refusals always propagate before argument Schema checks, even for `nulls: 'own'`.
-  const refused = args.find(Node.isRefusal)
-  if (refused !== undefined) return refused
   return Node.applying(op, args, values => {
     if (op.checkArgs !== undefined) {
       for (let index = 0; index < op.checkArgs.length; index++) {
@@ -101,6 +101,6 @@ export const applyForeign = (
         detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.issue(result)})`,
       })
     }
-    return Node.holdsNul([result]) ? Node.unportable(op.id) : result
+    return Node.holdsNul([result]) ? Node.unportable(op.id) : Object.is(result, -0) ? 0 : result
   })
 }

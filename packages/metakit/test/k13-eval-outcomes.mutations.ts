@@ -43,7 +43,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arity.ts',
-        find: 'if (args.length !== expected)',
+        find: 'if (!valid)',
         replace: 'if (false)',
       },
     ],

@@ -87,21 +87,24 @@ const shapesOf = (sweep: ReadonlyArray<GeneratedPolicy>) => {
  * to 30, and the solver's `unnamed`, held by no ceiling, were all
  * counterexamples that do not replay.
  */
+// 2026-12-06 (expr core review H5, M9, M10): `str.endsWith`/`upperAscii`/`concat` total over text,
+// `isIntegerTerm` unwrapping `Option`, and refusal-before-null lowered `imprecise` 608 -> 598,
+// `refused` 88 -> 85, and `consistentDeclines.imprecise` 796 -> 790.
 const implicationDeclines: Ceilings = {
   imprecise: [
-    608,
+    598,
     'its intervals overlap, it does not know whether a value is null, the cases it splits disagree, or it refutes the consequent without knowing the antecedent can hold',
   ],
   refused: [
-    88,
+    85,
     'an operand may be null, absent, NaN, past the safe range or text holding a NUL, which evaluation refuses or reads as no value',
   ],
   unsupported: [40, '`null.coalesce` as a goal, which Tier 3 has no rule to decide'],
 }
-/** `seed` moved from 20261201 to 20261203 in `96d7d450d` to keep `trues > count / 10` and every shape in the first 120 policies, which moved this from 666 to 796. */
+/** `seed` moved from 20261201 to 20261203 in `96d7d450d` to keep `trues > count / 10` and every shape in the first 120 policies, which moved this from 666 to 796; lowered to 790 on 2026-12-06 (expr core review H5, M9, M10). */
 const consistentDeclines: Ceilings = {
   imprecise: [
-    796,
+    790,
     "Tier 3 shows a rule dead or says nothing: it never shows one reachable, which is `Prove.policyConsistent`'s, so every rule a sample satisfies is left to it",
   ],
 }

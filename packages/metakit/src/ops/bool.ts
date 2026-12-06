@@ -14,9 +14,9 @@ const kleene =
   (args: ReadonlyArray<unknown>): unknown => {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused
+    const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')
+    if (other >= 0) return Node.illTyped(id, 'a boolean', args[other])
     if (args.includes(decided)) return decided
-    const other = args.find(arg => arg !== null && typeof arg !== 'boolean')
-    if (other !== undefined) return Node.illTyped(id, 'a boolean', other)
     return args.includes(null) ? null : !decided
   }
 

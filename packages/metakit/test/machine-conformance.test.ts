@@ -203,10 +203,13 @@ const dayMachineShapes: ReadonlyArray<Shape> = [
  * Row 80's ceiling for them. `96d7d450d` drew the states from the Schema,
  * which moved `unsupported` from 32 to 20 and gave the one counterexample that
  * does not replay (the `unnamed` of `#735`, machine #21 of this seed).
+ * Lowered 19 -> 16 on 2026-12-06 (expr core review H5: `arr.include`/`exclude`
+ * and `time.*` refuse before null, so sampled arms that previously wrote null
+ * now refuse cleanly).
  */
 const dayMachineDeclines: Ceilings = {
   unsupported: [
-    19,
+    16,
     "a write into a list whose checks or whose elements' checks no goal says, or a `Time` step the checker's intervals cannot bound",
   ],
   unreplayed: [1, noReplay],

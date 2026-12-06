@@ -16,8 +16,8 @@ export default [
   edit(
     'bool.and absorbs a refused operand beside false',
     'ops/bool.ts',
-    'if (refused !== undefined) return refused\n    if (args.includes(decided)) return decided',
-    "if (id === 'bool.and' && args.includes(false)) return false\n    if (refused !== undefined) return refused\n    if (args.includes(decided)) return decided",
+    "if (refused !== undefined) return refused\n    const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')\n    if (other >= 0) return Node.illTyped(id, 'a boolean', args[other])\n    if (args.includes(decided)) return decided",
+    "if (id === 'bool.and' && args.includes(false)) return false\n    if (refused !== undefined) return refused\n    const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')\n    if (other >= 0) return Node.illTyped(id, 'a boolean', args[other])\n    if (args.includes(decided)) return decided",
   ),
   edit(
     'eq.is compares NaN as an ordinary value',
@@ -51,9 +51,9 @@ export default [
   ),
   edit(
     'a path leaves negative zero unchanged',
-    'ops/eval.ts',
-    'return current === undefined ? null : normalizeRead(current)',
-    'return current === undefined ? null : current',
+    'nodeText.ts',
+    '  if (Object.is(unwrapped, -0)) return 0',
+    '',
   ),
   edit(
     'a Match permits a case label containing a NUL',

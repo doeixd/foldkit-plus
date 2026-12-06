@@ -85,7 +85,7 @@ export const abs = <X extends Ord.NullableNumber>(
     Node.If({
       cond: Ord.lt(value, 0).node,
       then: neg(value).node,
-      otherwise: toNode(value),
+      otherwise: mul(value, 1).node,
     }),
   )
 

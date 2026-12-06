@@ -141,8 +141,8 @@ export const checkProperties = (
     }
   }
   if (absorbing !== undefined) {
-    const over =
-      absorbing.unlessRefused === true ? awkward.filter(x => !Node.isRefusal(x)) : awkward
+    const base = ofKind(op)
+    const over = absorbing.unlessRefused === true ? base.filter(x => !Node.isRefusal(x)) : base
     for (const x of over) {
       for (const args of placed(absorbing.side, x, absorbing.value)) {
         expect('absorbing', args, sameAnswer(run(args), absorbing.result), 'gives its result')

@@ -9,7 +9,7 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
+import { call, type EnvOfInput, type NullOf } from './core.js'
 import { notFinite } from './nonFinite.js'
 import { mulOp } from './arith.js'
 import type { NullableNumber } from './ord.js'
@@ -213,7 +213,7 @@ export const toDecimal = <X extends NullableNumber>(
   scale: number,
 ): Expr<EnvOfInput<X>, number | NullOf<X>> => {
   checkScale('Num.toDecimal', scale)
-  return scale === 0 ? wrap(toNode(value)) : call(mulOp, [value, 10 ** scale])
+  return call(mulOp, [value, 10 ** scale])
 }
 
 /** Convert decimal units at `scale` to an integer using explicit `rounding`. */
@@ -222,9 +222,7 @@ export const toInt = <X extends NullableNumber>(
   options: { readonly scale: number; readonly rounding: RoundingMode },
 ): Expr<EnvOfInput<X>, number | NullOf<X>> => {
   checkScale('Num.toInt', options.scale)
-  return options.scale === 0
-    ? wrap(toNode(value))
-    : call(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])
+  return call(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])
 }
 
 /** Round decimal units from `fromScale` to `toScale` using explicit `rounding`. */
@@ -239,7 +237,6 @@ export const round = <X extends NullableNumber>(
   checkScale('Num.round(fromScale)', options.fromScale)
   checkScale('Num.round(toScale)', options.toScale)
   const diff = options.fromScale - options.toScale
-  if (diff === 0) return wrap(toNode(value))
-  if (diff > 0) return call(divOp, [value, 10 ** diff, options.rounding, 'refuse'])
+  if (diff >= 0) return call(divOp, [value, 10 ** diff, options.rounding, 'refuse'])
   return call(mulOp, [value, 10 ** -diff])
 }

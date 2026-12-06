@@ -115,10 +115,19 @@ describe('Phase 1 Leftover 2: Soundness (Bout 1.5)', () => {
       Prove.invariant(NullableFinite, Ord.gte(Opt.getOrElse($nf.x, 0), 0)),
     )
     expect(Verdict.isTrue(coalesced)).toBe(true)
+    const SafeFinite = Schema.Struct({
+      x: Schema.Finite.check(Schema.isBetween({ minimum: -1e15, maximum: 1e15 })),
+    })
+    const $sf = Path.forSchema(SafeFinite)
     const absFinite = await Effect.runPromise(
-      Prove.invariant(BoundedFinite, Ord.gte(Num.abs($b.x), 0)),
+      Prove.invariant(SafeFinite, Ord.gte(Num.abs($sf.x), 0)),
     )
     expect(Verdict.isTrue(absFinite)).toBe(true)
+    // Past ±(2^53−1), Num.abs refuses symmetrically on both signs (unsafe-integer).
+    const absUnsafe = await Effect.runPromise(
+      Prove.invariant(BoundedFinite, Ord.gte(Num.abs($b.x), 0)),
+    )
+    expect(Verdict.isFalse(absUnsafe)).toBe(true)
 
     // H2: NullOr-level refinement rejecting null MUST NOT be bypassed in SQL CHECK or Z3.
     const NonNullViaRefine = Schema.Struct({

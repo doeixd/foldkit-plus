@@ -83,8 +83,9 @@ export const rewrite = <T>(
 
     if (laws.absorbing !== undefined) {
       const { value, result, side, unlessRefused } = laws.absorbing
-      // A refusal is not absorbed: the operand dropped must be one that cannot be refused.
-      const drops = (operand: T): boolean => unlessRefused !== true || view.cannotRefuse(operand)
+      // A refusal is not absorbed: the operand dropped must be of the operator's kind and cannot refuse.
+      const drops = (operand: T): boolean =>
+        ofKind(operand) && (unlessRefused !== true || view.cannotRefuse(operand))
       if ((side === 'left' || side === 'both') && isLit(left, value) && drops(right)) {
         return Option.some({ value: result })
       }

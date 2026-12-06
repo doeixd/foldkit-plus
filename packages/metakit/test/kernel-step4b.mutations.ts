@@ -134,8 +134,8 @@ export default [
     step,
     'false absorbs a refusal in and, and true in or',
     bool,
-    '    const refused = args.find(Node.isRefusal)\n    if (refused !== undefined) return refused\n    if (args.includes(decided)) return decided',
-    '    if (args.includes(decided)) return decided\n    const refused = args.find(Node.isRefusal)\n    if (refused !== undefined) return refused',
+    "    const refused = args.find(Node.isRefusal)\n    if (refused !== undefined) return refused\n    const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')\n    if (other >= 0) return Node.illTyped(id, 'a boolean', args[other])\n    if (args.includes(decided)) return decided",
+    "    if (args.includes(decided)) return decided\n    const refused = args.find(Node.isRefusal)\n    if (refused !== undefined) return refused\n    const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')\n    if (other >= 0) return Node.illTyped(id, 'a boolean', args[other])",
   ),
   mutation(
     step,
@@ -148,8 +148,8 @@ export default [
     withProperties,
     'the absorbing check skips a refusal whatever the table says',
     propertyChecks,
-    'absorbing.unlessRefused === true ? awkward.filter(x => !Node.isRefusal(x)) : awkward',
-    'awkward.filter(x => !Node.isRefusal(x))',
+    'absorbing.unlessRefused === true ? base.filter(x => !Node.isRefusal(x)) : base',
+    'base.filter(x => !Node.isRefusal(x))',
   ),
   mutation(
     step,

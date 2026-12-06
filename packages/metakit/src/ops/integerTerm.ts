@@ -5,14 +5,18 @@
  * what a reader that must refuse as SQL does asks first.
  */
 import { Option, SchemaAST } from 'effect'
+import { optionInner } from '../absenceShape.js'
 import * as Node from '../node.js'
 import { isInteger } from '../schemaAdmits.js'
 
-const isIntAst = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isUnion(ast)
+const isIntAst = (ast: SchemaAST.AST): boolean => {
+  const inner = optionInner(ast)
+  if (Option.isSome(inner)) return isIntAst(inner.value)
+  return SchemaAST.isUnion(ast)
     ? ast.types.some(isIntAst) &&
-      ast.types.every(t => isIntAst(t) || SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
+        ast.types.every(t => isIntAst(t) || SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
     : isInteger(ast)
+}
 
 const INTEGER_OP_IDS: ReadonlyArray<Node.CoreOpId> = [
   'num.add',
