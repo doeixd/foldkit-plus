@@ -149,6 +149,8 @@ export const roles = {
   'graph/readiness.ts': 'reader',
   'graph/structure.ts': 'reader',
   'guardExplain.ts': 'reader',
+  'guardExplainReadings.ts': 'reader',
+  'guardExplainRedact.ts': 'reader',
   'hash.ts': 'reader',
   'hashSha256.ts': 'reader',
   'heldForms.ts': 'shared',

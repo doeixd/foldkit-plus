@@ -111,6 +111,16 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'fnGuardedCall.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'records whether an argument may be left out of a call'),
   },
+  'guardExplainRedact.ts': {
+    'Option.isOption': heldValue(
+      2,
+      'checks whether a held value is an Option before skipping or descending into it while redacting',
+    ),
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      "a tagged union variant's `_tag` literal must be a required key to identify which variant holds secret fields",
+    ),
+  },
   'heldForms.ts': {
     'Option.isOption': heldValue(
       1,
@@ -178,6 +188,18 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'SchemaAST.isOptional': keyOmitted(
       3,
       "counts a tuple's required positions and passes a key's omission to `readShape`, which merges it with `absenceOf`'s forms",
+    ),
+  },
+  'transitionObserve.ts': {
+    'Option.isOption': heldValue(
+      5,
+      'compares held Option values, descends through a held Option on replay, and refuses deleting an Option as a record',
+    ),
+  },
+  'transitionObserveSchema.ts': {
+    'Option.isOption': heldValue(
+      8,
+      'checks held Option values when scanning for undefined, wiring Sets, reviving JSON Options, and rebuilding held values',
     ),
   },
   'transitionReplace.ts': {
@@ -271,6 +293,16 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     'SchemaAST.isUndefined': undefinedNode(
       1,
       'a parameter whose node is undefined needs no guard of its own',
+    ),
+  },
+  'guardExplainRedact.ts': {
+    'SchemaAST.isNull': nullNode(
+      3,
+      'skips null union members when matching a tagged variant or checking non-null members for Redacted, and checks whether a union admits null',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      3,
+      'skips undefined union members when matching a tagged variant or checking non-null members for Redacted, and checks whether a union admits undefined',
     ),
   },
   'inspect.ts': {
