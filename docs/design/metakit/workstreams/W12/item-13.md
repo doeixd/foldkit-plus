@@ -73,4 +73,15 @@ The review's probes (`packages/metakit/.rcompile/`) were rerun: p1 to p8 all agr
 
 - **2026-12-06 (row 157, design review H5 point 4):** `Compile` lowers `Schema.Option` in state, inputs, supplied values, record construction, reads, writes, folds, keyed-row patches and `Machine.each` to Effect 4's plain JSON-encoded shape (`{ _tag: 'None' } | { _tag: 'Some', value }`) via inline hoisted helpers with zero Effect imports (`test/lower-option.test.ts`, `test/lower-option.mutations.ts`).
 
+## Design updates for Cut B (2026-12-06, rows 175, 179, 183, 184)
+
+Before W7 Cut B, `Compile` and `@doeixd/metakit/lowered` must add five capabilities (keeping all built behavior and zero-Effect page closure):
+- **Keyed/valued write deltas (`observe: 'delta'`).** Emit typed write deltas (`keyed-field`, `keyed-insert`, `keyed-remove`, `path` with before/after values and row 175 point 5's explicit delete marker — never `value: undefined`) matching `Machine.stepObserved`.
+- **Per-placement arm lowering (`Compile.arm(machine, placementPath)`).** Key lowered chunks by placement-qualified identity `(placementPath, transitionHash)` (row 179) — never leaf transition hash alone, so two placements of `Counter` (`left` and `right`) keep distinct chunks and commit programs.
+- **Structured-key list construction (`keyedStructured`).** Lift `compileLower.ts`'s `Unlowerable` refusal on constructing a structured-key list so structured-key Cart/Inventory pages lower cleanly (row 184).
+- **Inlineable binding lowering and `Transition.label` metadata.** Lower `sum`/`min`/`max`/`reduce`, folds over filtered collections, and formatting operations inline for view bindings; preserve author-declared `Transition.label` strings in emitted form-refusal metadata (kept **outside** executable content hashes so rewording a label never invalidates hashes, row 184).
+- **Static whole-page `KeyedTable` elimination (row 183).** For G28 bundle bytes, emit the array-only lowered runtime (zero `KeyedTable` code) only when *every* keyed list on the page carries a small `Schema.isMaxLength(n)` bound; never ship both runtimes on one page, and keep lazy/adaptive index construction strictly as a G7 runtime-latency optimization, not a byte-reduction claim.
+
+*Added to done-when (2026-12-06):* `Compile.arm(Cart, ['Open', 'lines', 'Add'])` lowers as a standalone zero-Effect chunk emitting keyed/valued deltas with explicit delete markers matching `Machine.stepObserved`; two placements of `Counter` produce distinct `(placementPath, transitionHash)` chunks; a structured-key list write lowers without `Unlowerable`; cold emitted forms display `Transition.label` strings while rewording a label leaves the executable hash unchanged; and `Cart` total/line-total bindings lower inline with zero Effect imports.
+
 *Reviewed* ([kinds](../../reviews.md)): bout, mutations and Jev over `/compile` and `/lowered`; a reader review of the lowered step against `Transition.step`, and of the keyed table it holds against the same list as an array, owed for what was built on 2026-12-05.
