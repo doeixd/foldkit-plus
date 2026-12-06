@@ -9,7 +9,7 @@
 import { Option, Result } from 'effect'
 import { isRefusal } from './nodeOps.js'
 import { refusedForEquality, wellFormed } from './nodeText.js'
-import type * as Node from './node.js'
+import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
@@ -29,6 +29,7 @@ import {
   reviveOptions,
   wireSets,
 } from './transitionObserveSchema.js'
+import { readsTargetOf } from './transitionPatch.js'
 import { Way, wayOf } from './transitionWay.js'
 
 export { ObservedKey, ObservedWrite }
@@ -188,6 +189,17 @@ const normalizeObserved = (change: ObservedWrite): ObservedWrite => {
   return change.value instanceof Set ? { ...change, value: [...change.value] } : change
 }
 
+const rewritesTarget = (target: ReadonlyArray<string>, node: Node.Node): boolean => {
+  const readsTarget = readsTargetOf(target)
+  if (Node.$is('Rows')(node) && node.fold.id === 'patch') {
+    return Node.RowsOver.$is('List')(node.over) && readsTarget(node.over.list)
+  }
+  if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'arr.with') {
+    return node.args.length === 3 && readsTarget(node.args[0]!)
+  }
+  return false
+}
+
 /** Run one step and return the observed state writes when it succeeds. */
 export const stepObserved = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
@@ -215,7 +227,7 @@ export const stepObserved = <State, Input, Emit, Supplied>(
       const prior = Path.readable(beforeRaw)
       const next = Path.readable(latest)
       const observed =
-        isHeldList(prior) && isHeldList(next)
+        isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)
           ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
           : undefined
       for (const change of observed ??
