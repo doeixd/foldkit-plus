@@ -166,11 +166,10 @@ describe('replaying the observed writes on the state before gives the state afte
     ]
     const next = Machine.applyObserved({ rows }, [
       {
-        kind: 'keyed-field',
+        kind: 'keyed-field-delete',
         path: ['rows'],
         key: { field: 'id', value: 'a' },
         field: 'note',
-        value: undefined,
       },
     ])
     expect(next.rows).toEqual([{ id: 'a' }, { id: 'b', note: 'y' }])

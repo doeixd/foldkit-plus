@@ -49,7 +49,7 @@ const entries = [
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
   {
     entry: './lowered/observed',
-    excludes: [/^(?!(?:loweredObserved|loweredBase|keyedTable)\.ts$)/],
+    excludes: [/^(?!(?:loweredObserved\w*|loweredBase|keyedTable)\.ts$)/],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {

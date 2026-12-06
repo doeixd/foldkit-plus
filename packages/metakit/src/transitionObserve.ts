@@ -1,12 +1,12 @@
 /**
- * Which state paths a step changed (`Machine.stepObserved`).
+ * Which state paths a step changed (`Machine.stepObserved`), and replaying
+ * those writes (`Machine.applyObserved`).
  *
  * It lives apart from `transition.ts` because naming a write's way needs the
  * list, string and number evaluators. A page that only runs `Transition.step`
  * never reads the way of a write, so it must not load them.
  */
 import { Option, Result } from 'effect'
-import type { Json } from './keyCodec.js'
 import { isRefusal } from './nodeOps.js'
 import { refusedForEquality, wellFormed } from './nodeText.js'
 import type * as Node from './node.js'
@@ -20,47 +20,30 @@ import {
   type SuppliedArgs,
   type Transition,
 } from './transition.js'
+import {
+  isPlainRecord,
+  ObservedKey,
+  ObservedWrite,
+  rebuildHeld,
+  reviveAgainst,
+  reviveOptions,
+  wireSets,
+} from './transitionObserveSchema.js'
 import { Way, wayOf } from './transitionWay.js'
 
-/**
- * An observed change under a state path, with the value the place now holds
- * as the step computed it; reading it evaluates nothing. A keyed field names
- * the domain key, not a list index.
- *
- * - `path`: the subtree written.
- * - `membership`: the whole list as it now stands, by reference, so the order
- *   a change gave it is kept.
- * - `keyed-field`: the field's value in the row at the key, or `undefined`
- *   where the row no longer holds the field.
- * - `keyed-remove`, `keyed-insert`: a structured key changed. Replay removes
- *   the old key, then inserts the new row at its index.
- */
-export type ObservedWrite =
-  | { readonly kind: 'path'; readonly path: ReadonlyArray<string>; readonly value: unknown }
-  | { readonly kind: 'membership'; readonly path: ReadonlyArray<string>; readonly value: unknown }
-  | {
-      readonly kind: 'keyed-field'
-      readonly path: ReadonlyArray<string>
-      readonly key: ObservedKey
-      readonly field: string
-      readonly value: unknown
-    }
-  | {
-      readonly kind: 'keyed-remove'
-      readonly path: ReadonlyArray<string>
-      readonly key: ObservedKey
-    }
-  | {
-      readonly kind: 'keyed-insert'
-      readonly path: ReadonlyArray<string>
-      readonly key: ObservedKey
-      readonly index: number
-      readonly value: unknown
-    }
+export { ObservedKey, ObservedWrite }
 
-interface ObservedKey {
-  readonly field: string
-  readonly value: Json
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+
+const sameField = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true
+  if (Option.isOption(left) && Option.isOption(right)) {
+    return (
+      (Option.isNone(left) && Option.isNone(right)) ||
+      (Option.isSome(left) && Option.isSome(right) && Object.is(left.value, right.value))
+    )
+  }
+  return false
 }
 
 /** What `state` holds at `path`, as stored (an `Option` stays one). */
@@ -69,6 +52,15 @@ const stored = (path: ReadonlyArray<string>, state: unknown): unknown =>
 
 const readMember = (row: object, key: string): unknown =>
   Object.hasOwn(row, key) ? Path.readable((row as Record<string, unknown>)[key]) : undefined
+
+const scalarKey = (raw: unknown): string | number | boolean | undefined => {
+  if (raw === undefined || raw === null) return undefined
+  if (refusedForEquality('keyed', raw) !== undefined) return undefined
+  if (typeof raw === 'string') return wellFormed(raw)
+  if (typeof raw === 'number') return raw + 0
+  if (typeof raw === 'boolean') return raw
+  return undefined
+}
 
 /**
  * A patch preserves element order, so each changed reference identifies the
@@ -88,7 +80,16 @@ const observePatch = (
   const changes: Array<ObservedWrite> = []
   /** The writes of `prior` replaced by `updated`, or false where they are not one row's fields. */
   const observeRow = (prior: unknown, updated: unknown): boolean => {
-    if (Object.is(prior, updated)) return true
+    if (Object.is(prior, updated)) {
+      if (typeof prior === 'object' && prior !== null) {
+        const unchanged = scalarKey(readMember(prior, key))
+        if (unchanged !== undefined) {
+          if (keys.has(unchanged)) return false
+          keys.add(unchanged)
+        }
+      }
+      return true
+    }
     if (
       typeof prior !== 'object' ||
       prior === null ||
@@ -96,28 +97,37 @@ const observePatch = (
       updated === null
     )
       return false
-    const value = readMember(prior, key)
+    const value = scalarKey(readMember(prior, key))
     if (
-      (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') ||
-      !Object.is(value, readMember(updated, key)) ||
+      value === undefined ||
+      !Object.is(value, scalarKey(readMember(updated, key))) ||
       keys.has(value)
     )
       return false
     keys.add(value)
+    const priorRecord = prior as Readonly<Record<string, unknown>>
+    const record = updated as Readonly<Record<string, unknown>>
     for (const [field] of fields) {
       if (
-        Object.hasOwn(prior, field) !== Object.hasOwn(updated, field) ||
-        !Object.is(readMember(prior, field), readMember(updated, field))
+        Object.hasOwn(priorRecord, field) !== Object.hasOwn(record, field) ||
+        !sameField(priorRecord[field], record[field])
       ) {
-        changes.push({
-          kind: 'keyed-field',
-          path,
-          key: { field: key, value },
-          field,
-          value: Object.hasOwn(updated, field)
-            ? (updated as Record<string, unknown>)[field]
-            : undefined,
-        })
+        if (!Object.hasOwn(record, field) || record[field] === undefined) {
+          changes.push({
+            kind: 'keyed-field-delete',
+            path,
+            key: { field: key, value },
+            field,
+          })
+        } else {
+          changes.push({
+            kind: 'keyed-field',
+            path,
+            key: { field: key, value },
+            field,
+            value: wireSets(priorRecord[field], record[field]),
+          })
+        }
       }
     }
     return true
@@ -170,6 +180,14 @@ const observeWrite = (
   })
 }
 
+const normalizeObserved = (change: ObservedWrite): ObservedWrite => {
+  if (change.kind !== 'keyed-field') return change
+  if (change.value === undefined) {
+    return { kind: 'keyed-field-delete', path: change.path, key: change.key, field: change.field }
+  }
+  return change.value instanceof Set ? { ...change, value: [...change.value] } : change
+}
+
 /** Run one step and return the observed state writes when it succeeds. */
 export const stepObserved = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
@@ -187,8 +205,14 @@ export const stepObserved = <State, Input, Emit, Supplied>(
   return Result.map(
     evaluateStep(transition, state, input, args, (write, before, after) => {
       const { target } = write
-      const latest = stored(target, after)
-      const prior = Path.readable(stored(target, before))
+      const afterSlot = Path.get(Path.make<unknown, unknown>(target), after)
+      if (Option.isNone(afterSlot) || afterSlot.value === undefined) {
+        writes.push({ kind: 'delete', path: target })
+        return
+      }
+      const beforeRaw = stored(target, before)
+      const latest = wireSets(beforeRaw, afterSlot.value)
+      const prior = Path.readable(beforeRaw)
       const next = Path.readable(latest)
       const observed =
         isHeldList(prior) && isHeldList(next)
@@ -196,56 +220,127 @@ export const stepObserved = <State, Input, Emit, Supplied>(
           : undefined
       for (const change of observed ??
         observeWrite(target, wayOf(write), prior, next, latest, valueOf))
-        writes.push(change)
+        writes.push(normalizeObserved(change))
     }),
     result => ({ ...result, writes }),
   )
 }
 
+const requireDefined = (value: unknown): void => {
+  if (value === undefined) {
+    throw new Error(
+      '[metakit] applyObserved: undefined write value; use kind "delete" or "keyed-field-delete"',
+    )
+  }
+}
+
 const withField = (row: unknown, field: string, value: unknown): unknown => {
-  const record = row as Record<string, unknown>
-  const owned = Object.hasOwn(record, field)
-  if (value === undefined ? !owned : owned && Object.is(record[field], value)) return row
+  const record = row as Readonly<Record<string, unknown>>
+  const prior = Object.hasOwn(record, field) ? record[field] : undefined
+  const revived = rebuildHeld(prior, reviveAgainst(prior, value))
+  if (Object.hasOwn(record, field) && Object.is(record[field], revived)) return row
+  return { ...record, [field]: revived }
+}
+
+const withoutField = (row: unknown, field: string): unknown => {
+  const record = row as Readonly<Record<string, unknown>>
+  if (!Object.hasOwn(record, field)) return row
   const { [field]: _, ...rest } = record
-  return value === undefined ? rest : { ...rest, [field]: value }
+  return rest
 }
 
-const scalarKey = (raw: unknown): unknown => {
-  if (raw === undefined || raw === null) return undefined
-  if (refusedForEquality('keyed', raw) !== undefined) return undefined
-  if (typeof raw === 'string') return wellFormed(raw)
-  if (typeof raw === 'number') return raw + 0
-  if (typeof raw === 'boolean') return raw
-  return undefined
+const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => {
+  if (!Option.isOption(prior) || Option.isNone(prior)) return update(prior)
+  const next = update(prior.value)
+  return Object.is(next, prior.value) ? prior : Option.some(next)
 }
 
-const replayKeyedField = (
+const deleteAt = (segments: ReadonlyArray<string>, state: unknown): unknown => {
+  if (segments.length === 0) {
+    throw new Error('[metakit] applyObserved: cannot delete the root state')
+  }
+  const remove = (current: unknown, index: number): unknown => {
+    const key = segments[index]!
+    if (index === segments.length - 1) {
+      if (!isPlainRecord(current) || Option.isOption(current)) {
+        throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+      }
+      const record = current as Readonly<Record<string, unknown>>
+      if (!Object.hasOwn(record, key)) return current
+      const { [key]: _removed, ...rest } = record
+      return rest
+    }
+    if (isHeldList(current)) {
+      if (!ARRAY_INDEX.test(key)) {
+        throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+      }
+      const at = Number(key)
+      const row = current.at(at)
+      if (Option.isNone(row)) {
+        throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+      }
+      const nextRow = remove(row.value, index + 1)
+      if (Object.is(row.value, nextRow)) return current
+      const next = current.setAt(at, nextRow)
+      if (isRefusal(next)) throw next
+      return next
+    }
+    if (Array.isArray(current)) {
+      if (!ARRAY_INDEX.test(key) || Number(key) >= current.length) {
+        throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+      }
+      const at = Number(key)
+      const nextChild = remove(current[at], index + 1)
+      if (Object.is(current[at], nextChild)) return current
+      const next: Array<unknown> = [...current]
+      next[at] = nextChild
+      return next
+    }
+    if (
+      current === null ||
+      typeof current !== 'object' ||
+      Option.isOption(current) ||
+      !Object.hasOwn(current, key)
+    ) {
+      throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+    }
+    const record = current as Readonly<Record<string, unknown>>
+    const nextChild = remove(record[key], index + 1)
+    if (Object.is(record[key], nextChild)) return current
+    return { ...record, [key]: nextChild }
+  }
+  return remove(state, 0)
+}
+
+const replayKeyedRowUpdate = (
   list: unknown,
-  write: Extract<ObservedWrite, { readonly kind: 'keyed-field' }>,
+  path: ReadonlyArray<string>,
+  targetKey: ObservedKey,
+  updateRow: (row: unknown) => unknown,
 ): unknown => {
-  const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
+  const where = `${path.join('.')} at ${targetKey.field} = ${String(targetKey.value)}`
   if (isHeldList(list)) {
-    if (list.keyField !== write.key.field)
+    if (list.keyField !== targetKey.field)
       throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
-    const key = list.keyOf(write.key.value)
+    const key = list.keyOf(targetKey.value)
     const row = Option.flatMap(key, each => list.get(each))
     if (Option.isNone(key) || Option.isNone(row))
       throw new Error(`[metakit] applyObserved: no row of ${where}`)
-    const next = list.replace(key.value, withField(row.value, write.field, write.value))
+    const next = list.replace(key.value, updateRow(row.value))
     if (isRefusal(next)) throw new Error(`[metakit] applyObserved: ${where} refused`)
     return next
   }
   if (!Array.isArray(list)) throw new Error(`[metakit] applyObserved: ${where} is not a list`)
-  const key = scalarKey(write.key.value)
+  const key = scalarKey(targetKey.value)
   if (key === undefined) throw new Error(`[metakit] applyObserved: no row of ${where}`)
   const at = list.findIndex(
     row =>
       typeof row === 'object' &&
       row !== null &&
-      Object.is(scalarKey(readMember(row, write.key.field)), key),
+      Object.is(scalarKey(readMember(row, targetKey.field)), key),
   )
   if (at < 0) throw new Error(`[metakit] applyObserved: no row of ${where}`)
-  return list.map((row, index) => (index === at ? withField(row, write.field, write.value) : row))
+  return list.map((row, index) => (index === at ? updateRow(row) : row))
 }
 
 const replayMembership = (
@@ -253,40 +348,43 @@ const replayMembership = (
   write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
+  if (write.kind === 'keyed-insert') requireDefined(write.value)
+  const inserted =
+    write.kind === 'keyed-insert' ? { ...write, value: reviveOptions(write.value) } : write
   if (isHeldList(list)) {
     if (list.structured !== undefined) {
       if (
-        write.kind === 'keyed-insert' &&
-        (typeof write.index !== 'number' || !Number.isInteger(write.index))
+        inserted.kind === 'keyed-insert' &&
+        (typeof inserted.index !== 'number' || !Number.isInteger(inserted.index))
       )
         throw new Error('[metakit] applyObserved: invalid insert index')
-      return list.structured.replay(list, write)
+      return list.structured.replay(list, inserted)
     }
-    if (list.keyField !== write.key.field)
+    if (list.keyField !== inserted.key.field)
       throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
-    const heldKey = list.keyOf(write.key.value)
+    const heldKey = list.keyOf(inserted.key.value)
     if (Option.isNone(heldKey)) throw new Error(`[metakit] applyObserved: invalid key of ${where}`)
-    if (write.kind === 'keyed-remove') {
+    if (inserted.kind === 'keyed-remove') {
       const next = list.remove(heldKey.value)
       if (next === list) throw new Error('[metakit] applyObserved: the removed row is absent')
       return next
     }
-    if (typeof write.index !== 'number' || !Number.isInteger(write.index))
+    if (typeof inserted.index !== 'number' || !Number.isInteger(inserted.index))
       throw new Error('[metakit] applyObserved: invalid insert index')
     const rowKey =
-      typeof write.value === 'object' && write.value !== null
-        ? list.keyOf(readMember(write.value, write.key.field))
+      typeof inserted.value === 'object' && inserted.value !== null
+        ? list.keyOf(readMember(inserted.value, inserted.key.field))
         : Option.none()
     if (Option.isNone(rowKey) || !Object.is(rowKey.value, heldKey.value))
       throw new Error('[metakit] applyObserved: the inserted row has a different key')
-    const next = list.append(write.value)
+    const next = list.append(inserted.value)
     if (isRefusal(next)) throw next
-    return next.move(heldKey.value, write.index)
+    return next.move(heldKey.value, inserted.index)
   }
   if (!Array.isArray(list)) {
     throw new Error('[metakit] applyObserved: no list of the key named by the write')
   }
-  const key = scalarKey(write.key.value)
+  const key = scalarKey(inserted.key.value)
   if (key === undefined) {
     throw new Error('[metakit] applyObserved: no list of the structured key named by the write')
   }
@@ -294,24 +392,24 @@ const replayMembership = (
     row =>
       typeof row === 'object' &&
       row !== null &&
-      Object.is(scalarKey(readMember(row, write.key.field)), key),
+      Object.is(scalarKey(readMember(row, inserted.key.field)), key),
   )
-  if (write.kind === 'keyed-remove') {
+  if (inserted.kind === 'keyed-remove') {
     if (at < 0) throw new Error('[metakit] applyObserved: the removed row is absent')
     return list.filter((_, i) => i !== at)
   }
-  if (typeof write.index !== 'number' || !Number.isInteger(write.index))
+  if (typeof inserted.index !== 'number' || !Number.isInteger(inserted.index))
     throw new Error('[metakit] applyObserved: invalid insert index')
   if (
-    typeof write.value !== 'object' ||
-    write.value === null ||
-    !Object.is(scalarKey(readMember(write.value, write.key.field)), key)
+    typeof inserted.value !== 'object' ||
+    inserted.value === null ||
+    !Object.is(scalarKey(readMember(inserted.value, inserted.key.field)), key)
   ) {
     throw new Error('[metakit] applyObserved: the inserted row has a different key')
   }
   if (at >= 0) throw new Error(`[metakit] applyObserved: ${where} refused`)
-  const to = Math.max(0, Math.min(list.length, write.index))
-  return [...list.slice(0, to), write.value, ...list.slice(to)]
+  const to = Math.max(0, Math.min(list.length, inserted.index))
+  return [...list.slice(0, to), inserted.value, ...list.slice(to)]
 }
 
 /**
@@ -325,17 +423,42 @@ export const applyObserved = <State>(state: State, writes: ReadonlyArray<Observe
   writes.reduce<State>((current, write) => {
     const path = Path.make<unknown, unknown>(write.path)
     switch (write.kind) {
+      case 'delete':
+        // cast: deleteAt removes one optional key from `State`, keeping `State`'s shape.
+        return deleteAt(write.path, current) as State
       case 'keyed-field':
-        return Path.set(path, current, replayKeyedField(stored(write.path, current), write))
+        requireDefined(write.value)
+        return Path.set(
+          path,
+          current,
+          applyAtOption(stored(write.path, current), list =>
+            replayKeyedRowUpdate(list, write.path, write.key, row =>
+              withField(row, write.field, write.value),
+            ),
+          ),
+        )
+      case 'keyed-field-delete':
+        return Path.set(
+          path,
+          current,
+          applyAtOption(stored(write.path, current), list =>
+            replayKeyedRowUpdate(list, write.path, write.key, row =>
+              withoutField(row, write.field),
+            ),
+          ),
+        )
       case 'keyed-remove':
       case 'keyed-insert':
-        return Path.set(path, current, replayMembership(stored(write.path, current), write))
+        return Path.set(
+          path,
+          current,
+          applyAtOption(stored(write.path, current), list => replayMembership(list, write)),
+        )
       case 'path':
       case 'membership': {
+        requireDefined(write.value)
         const prior = stored(write.path, current)
-        const nextValue =
-          isHeldList(prior) && Array.isArray(write.value) ? prior.rebuild(write.value) : write.value
-        if (isRefusal(nextValue)) throw nextValue
+        const nextValue = rebuildHeld(prior, reviveAgainst(prior, write.value))
         return Path.set(path, current, nextValue)
       }
     }

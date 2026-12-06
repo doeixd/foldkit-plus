@@ -21,18 +21,18 @@ export default [
   ),
   edit(
     'a keyed field reports the row before the step',
-    'Object.hasOwn(updated, field)\n            ? (updated as Record<string, unknown>)[field]',
-    'Object.hasOwn(prior, field)\n            ? (prior as Record<string, unknown>)[field]',
+    'value: wireSets(priorRecord[field], record[field]),',
+    'value: priorRecord[field],',
   ),
   edit(
     'a keyed field replays onto the first row',
-    'const key = list.keyOf(write.key.value)',
-    'const key = list.keyOf(list.at(0).pipe(Option.getOrThrow)[write.key.field])',
+    'const key = list.keyOf(targetKey.value)',
+    'const key = list.keyOf(list.at(0).pipe(Option.getOrThrow)[targetKey.field])',
   ),
   edit('a replay skips the first write', 'writes.reduce<State>(', 'writes.slice(1).reduce<State>('),
   edit(
     'a field the row no longer holds is replayed as undefined',
-    'return value === undefined ? rest : { ...rest, [field]: value }',
-    'return { ...rest, [field]: value }',
+    '  const { [field]: _, ...rest } = record\n  return rest',
+    '  return { ...record, [field]: undefined }',
   ),
 ]

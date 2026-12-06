@@ -7,45 +7,32 @@
  *
  * Imports nothing from Effect and nothing of the interpreter, evaluator or
  * Schema readers, so a cold page folding streamed chunks pays only for this
- * module, `loweredBase` and `keyedTable`.
+ * module, `loweredObservedTable`, `loweredBase` and `keyedTable`.
  */
+import { entryAt, insertedAt, isTable, ordOf, removedAt, replacedAt, rowAt } from './keyedTable.js'
+import { isPlain } from './loweredBase.js'
 import {
-  entryAt,
-  insertedAt,
-  isTable,
-  KeyedTable,
-  ordOf,
-  partsOf,
-  removedAt,
-  replacedAt,
-  rowAt,
-  type Parts,
-} from './keyedTable.js'
-import { equalityRefusal, ill, isPlain, Refusal, wellFormed } from './loweredBase.js'
-import type { ObservedWrite } from './transitionObserve.js'
+  codecOf,
+  duplicate,
+  hold,
+  isOptionShape,
+  isPlainOption,
+  keyedStructured,
+  normalizeOptions,
+  NOT_SOME,
+  optionInnerPlan,
+  planAt,
+  readOwn,
+  rebuildTable,
+  scalarLookupKey,
+  unwrapSome,
+  type KeySelectorShape,
+  type ObservedPlan,
+} from './loweredObservedTable.js'
+import type { ObservedKey, ObservedWrite } from './transitionObserve.js'
 
-export type { ObservedWrite }
-
-/** Which row fields form a structured key (`Key.by`), as plain JSON data. */
-export type KeySelectorShape =
-  | { readonly field: string }
-  | { readonly tuple: ReadonlyArray<string> }
-  | { readonly struct: ReadonlyArray<readonly [name: string, field: string]> }
-
-/**
- * Where a state holds keyed lists, extending `@doeixd/metakit/lowered`'s `Plan`
- * with `KeyedStructured` so JSON-parsed states and streamed `path`/`membership`
- * writes rebuild both scalar and structured keyed lists into `KeyedTable`s.
- */
-export type ObservedPlan =
-  | { readonly _tag: 'Keyed'; readonly field: string }
-  | { readonly _tag: 'KeyedStructured'; readonly selector: KeySelectorShape }
-  | { readonly _tag: 'Fields'; readonly fields: ReadonlyArray<readonly [string, ObservedPlan]> }
-  | {
-      readonly _tag: 'Variants'
-      readonly tag: string
-      readonly members: ReadonlyArray<readonly [unknown, ObservedPlan]>
-    }
+export type { KeySelectorShape, ObservedKey, ObservedPlan, ObservedWrite }
+export { hold, keyedStructured }
 
 /** Options for `applyObserved` on a cold page. */
 export interface ObservedOptions {
@@ -54,266 +41,16 @@ export interface ObservedOptions {
 }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 const MISSING: unique symbol = Symbol('missing')
 
-// state: structured key selectors carried for cold-page `KeyedTable`s built without Effect's `Key.by`; dies with each table.
-const selectors = new WeakMap<KeyedTable, KeySelectorShape>()
+const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && isPlain(value)
 
-const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
-
-const readOwn = (value: object, field: string): unknown =>
-  Object.hasOwn(value, field) ? (value as Readonly<Record<string, unknown>>)[field] : undefined
-
-/** The canonical key string for a structured key value, matching `Key.encode` (`hash.ts` canonical JSON with `-0` as `0`). */
-const canonicalKey = (value: unknown): string | undefined => {
-  if (typeof value === 'string') {
-    if (value.includes('\u0000') || LONE_SURROGATE.test(value)) return undefined
-    return JSON.stringify(value)
-  }
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return undefined
-    return JSON.stringify(value + 0)
-  }
-  if (typeof value === 'boolean') return value ? 'true' : 'false'
-  if (Array.isArray(value)) {
-    const out: Array<string> = []
-    for (let i = 0; i < value.length; i++) {
-      const part = canonicalKey(value[i])
-      if (part === undefined) return undefined
-      out.push(part)
-    }
-    return `[${out.join(',')}]`
-  }
-  if (typeof value === 'object' && value !== null && isPlain(value)) {
-    const record = value as Readonly<Record<string, unknown>>
-    const keys = Object.keys(record).sort(byCodeUnits)
-    const out: Array<string> = []
-    for (const key of keys) {
-      const part = canonicalKey(record[key])
-      if (part === undefined) return undefined
-      out.push(`${JSON.stringify(key)}:${part}`)
-    }
-    return `{${out.join(',')}}`
-  }
-  return undefined
-}
-
-const selectorId = (selector: KeySelectorShape): string => {
-  if ('field' in selector) return JSON.stringify({ field: selector.field })
-  if ('tuple' in selector) return JSON.stringify({ tuple: selector.tuple })
-  return JSON.stringify({ struct: selector.struct })
-}
-
-const readSelector = (selector: KeySelectorShape, row: object): unknown => {
-  if ('field' in selector) return readOwn(row, selector.field)
-  if ('tuple' in selector) return selector.tuple.map(field => readOwn(row, field))
-  return Object.fromEntries(selector.struct.map(([name, field]) => [name, readOwn(row, field)]))
-}
-
-const duplicate = (field: string, key: unknown): Refusal =>
-  new Refusal(
-    'duplicate-key',
-    'keyed',
-    `two rows would hold the key ${typeof key === 'string' ? JSON.stringify(key) : String(key)} on field "${field}"`,
-  )
-
-const scalarKeyFrom = (raw: unknown): unknown => {
-  if (raw === undefined || raw === null) return null
-  const refused = equalityRefusal('keyed', raw)
-  if (refused !== undefined) return refused
-  if (typeof raw === 'string') return wellFormed(raw)
-  if (typeof raw === 'number') return raw + 0
-  if (typeof raw === 'boolean') return raw
-  return ill('keyed', 'a scalar key', raw)
-}
-
-const scalarLookupKey = (raw: unknown): unknown => {
-  const key = scalarKeyFrom(raw)
-  return key === null || key instanceof Refusal ? undefined : key
-}
-
-const writtenScalarKey = (row: unknown, field: string): unknown => {
-  if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-  const key = scalarKeyFrom(readOwn(row, field))
-  if (key instanceof Refusal) throw key
-  return key
-}
-
-const keyedScalar = (field: string, rows: ReadonlyArray<unknown>): KeyedTable => {
-  const keys: Array<unknown> = []
-  const seen = new Set<unknown>()
-  for (const row of rows) {
-    const key = writtenScalarKey(row, field)
-    if (seen.has(key)) throw duplicate(field, key)
-    seen.add(key)
-    keys.push(key)
-  }
-  return new KeyedTable(field, ...partsOf(keys, rows))
-}
-
-/**
- * Build a `KeyedTable` keyed by a structured `selector` (`Key.by` shape) with
- * no Effect import, indexing each row by its canonical JSON key string.
- */
-export const keyedStructured = <Row>(
-  selector: KeySelectorShape,
-  rows: ReadonlyArray<Row>,
-): KeyedTable<Row> => {
-  const field = selectorId(selector)
-  const keys: Array<unknown> = []
-  const seen = new Set<unknown>()
-  for (const row of rows) {
-    if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-    const raw = readSelector(selector, row)
-    const key = canonicalKey(raw)
-    if (key === undefined) throw ill('keyed', 'a key admitted by Key.by', raw)
-    if (seen.has(key)) throw duplicate(field, key)
-    seen.add(key)
-    keys.push(key)
-  }
-  const table = new KeyedTable<Row>(field, ...partsOf(keys, rows))
-  selectors.set(table, selector)
-  return table
-}
-
-const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
-  if (prior.structured !== undefined) {
-    const keys: Array<unknown> = []
-    const seen = new Set<unknown>()
-    for (const row of rows) {
-      if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-      const key = prior.structured.rowKey(row)
-      if (typeof key !== 'string') {
-        const refusal = key as {
-          readonly reason: string
-          readonly at: string
-          readonly detail: string
-        }
-        throw new Refusal(refusal.reason, refusal.at, refusal.detail)
-      }
-      if (seen.has(key)) throw duplicate(prior.keyField, key)
-      seen.add(key)
-      keys.push(key)
-    }
-    return new KeyedTable(prior.keyField, ...partsOf(keys, rows), prior.structured)
-  }
-  const selector = selectors.get(prior)
-  if (selector !== undefined) return keyedStructured(selector, rows)
-  return keyedScalar(prior.keyField, rows)
-}
-
-/**
- * `value` with every plain array at a keyed position of `plan` rebuilt into a
- * `KeyedTable` (scalar or structured). Leaves values that are already tables
- * untouched, returning `value` by reference where nothing changed.
- */
-export const hold = (value: unknown, plan: ObservedPlan): unknown => {
-  switch (plan._tag) {
-    case 'Keyed':
-      return Array.isArray(value) ? keyedScalar(plan.field, value) : value
-    case 'KeyedStructured':
-      return Array.isArray(value) ? keyedStructured(plan.selector, value) : value
-    case 'Fields': {
-      if (value === null || typeof value !== 'object' || Array.isArray(value) || isTable(value))
-        return value
-      const record = value as Readonly<Record<string, unknown>>
-      let next: Record<string, unknown> | undefined
-      for (const [field, inner] of plan.fields) {
-        if (!Object.hasOwn(record, field)) continue
-        const kept = hold(record[field], inner)
-        if (kept === record[field]) continue
-        next ??= { ...record }
-        next[field] = kept
-      }
-      return next ?? record
-    }
-    case 'Variants': {
-      if (value === null || typeof value !== 'object') return value
-      const tag = readOwn(value, plan.tag)
-      const member = plan.members.find(([each]) => Object.is(each, tag))
-      return member === undefined ? value : hold(value, member[1])
-    }
-  }
-}
-
-const planAt = (
-  plan: ObservedPlan,
-  state: unknown,
-  path: ReadonlyArray<string>,
-  index = 0,
-): ObservedPlan | undefined => {
-  if (index === path.length) return plan
-  switch (plan._tag) {
-    case 'Variants': {
-      if (state === null || typeof state !== 'object') return undefined
-      const tag = readOwn(state, plan.tag)
-      const member = plan.members.find(([each]) => Object.is(each, tag))
-      return member === undefined ? undefined : planAt(member[1], state, path, index)
-    }
-    case 'Keyed':
-    case 'KeyedStructured':
-      return undefined
-    case 'Fields': {
-      const segment = path[index]!
-      const found = plan.fields.find(([field]) => field === segment)
-      if (found === undefined) return undefined
-      const nextState =
-        state !== null && typeof state === 'object' ? readOwn(state, segment) : undefined
-      return planAt(found[1], nextState, path, index + 1)
-    }
-  }
-}
-
-interface TableCodec {
-  readonly encodeKey: (raw: unknown) => unknown
-  readonly rowKeyOf: (row: unknown) => unknown
-  readonly make: (parts: Parts) => KeyedTable
-}
-
-const codecOf = (table: KeyedTable): TableCodec => {
-  if (table.structured !== undefined) {
-    const structured = table.structured
-    return {
-      encodeKey: raw => structured.encode(raw),
-      rowKeyOf: row => {
-        if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-        const key = structured.rowKey(row)
-        if (typeof key !== 'string') {
-          const refusal = key as {
-            readonly reason: string
-            readonly at: string
-            readonly detail: string
-          }
-          throw new Refusal(refusal.reason, refusal.at, refusal.detail)
-        }
-        return key
-      },
-      make: parts => new KeyedTable(table.keyField, parts[0], parts[1], structured),
-    }
-  }
-  const selector = selectors.get(table)
-  if (selector !== undefined) {
-    return {
-      encodeKey: raw => canonicalKey(raw),
-      rowKeyOf: row => {
-        if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-        const raw = readSelector(selector, row)
-        const key = canonicalKey(raw)
-        if (key === undefined) throw ill('keyed', 'a key admitted by Key.by', raw)
-        return key
-      },
-      make: parts => {
-        const next = new KeyedTable(table.keyField, parts[0], parts[1])
-        selectors.set(next, selector)
-        return next
-      },
-    }
-  }
-  return {
-    encodeKey: scalarLookupKey,
-    rowKeyOf: row => writtenScalarKey(row, table.keyField),
-    make: parts => new KeyedTable(table.keyField, parts[0], parts[1]),
+const requireDefined = (value: unknown): void => {
+  if (value === undefined) {
+    throw new Error(
+      '[metakit] applyObserved: undefined write value; use kind "delete" or "keyed-field-delete"',
+    )
   }
 }
 
@@ -371,28 +108,112 @@ const setAt = (segments: ReadonlyArray<string>, env: unknown, value: unknown): u
   return storeAt(segments, env, value)
 }
 
-const withField = (row: unknown, field: string, value: unknown): unknown => {
-  const record = row as Record<string, unknown>
-  const owned = Object.hasOwn(record, field)
-  if (value === undefined ? !owned : owned && Object.is(record[field], value)) return row
-  const { [field]: _, ...rest } = record
-  return value === undefined ? rest : { ...rest, [field]: value }
+const deleteAt = (segments: ReadonlyArray<string>, env: unknown): unknown => {
+  if (segments.length === 0) {
+    throw new Error('[metakit] applyObserved: cannot delete the root state')
+  }
+  const remove = (current: unknown, index: number): unknown => {
+    const key = segments[index]!
+    if (index === segments.length - 1) {
+      if (!isPlainRecord(current) || isOptionShape(current)) {
+        throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+      }
+      if (!Object.hasOwn(current, key)) return current
+      const { [key]: _removed, ...rest } = current
+      return rest
+    }
+    if (isTable(current)) {
+      if (!ARRAY_INDEX.test(key)) {
+        throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+      }
+      const at = Number(key)
+      if (at >= current.size) {
+        throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+      }
+      const [ord, oldKey, oldRow] = entryAt(current, at)
+      const nextRow = remove(oldRow, index + 1)
+      if (Object.is(oldRow, nextRow)) return current
+      const codec = codecOf(current)
+      const nextKey = codec.rowKeyOf(nextRow)
+      if (nextKey !== oldKey && ordOf(current, nextKey) !== undefined)
+        throw duplicate(current.keyField, nextKey)
+      return codec.make(replacedAt(current, ord, oldKey, nextKey, nextRow))
+    }
+    if (Array.isArray(current)) {
+      if (!ARRAY_INDEX.test(key) || Number(key) >= current.length) {
+        throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+      }
+      const at = Number(key)
+      const nextChild = remove(current[at], index + 1)
+      if (Object.is(current[at], nextChild)) return current
+      const next: Array<unknown> = [...current]
+      next[at] = nextChild
+      return next
+    }
+    if (
+      current === null ||
+      typeof current !== 'object' ||
+      isOptionShape(current) ||
+      !Object.hasOwn(current, key)
+    ) {
+      throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+    }
+    const record = current as Readonly<Record<string, unknown>>
+    const nextChild = remove(record[key], index + 1)
+    if (Object.is(record[key], nextChild)) return current
+    return { ...record, [key]: nextChild }
+  }
+  return remove(env, 0)
 }
 
-const replayKeyedField = (
-  list: unknown,
-  write: Extract<ObservedWrite, { readonly kind: 'keyed-field' }>,
+const withField = (row: unknown, field: string, value: unknown): unknown => {
+  const record = row as Readonly<Record<string, unknown>>
+  const prior = Object.hasOwn(record, field) ? record[field] : undefined
+  const normalized = rebuildExisting(prior, normalizeOptions(value))
+  if (Object.hasOwn(record, field) && Object.is(record[field], normalized)) return row
+  return { ...record, [field]: normalized }
+}
+
+const withoutField = (row: unknown, field: string): unknown => {
+  const record = row as Readonly<Record<string, unknown>>
+  if (!Object.hasOwn(record, field)) return row
+  const { [field]: _, ...rest } = record
+  return rest
+}
+
+const applyAtOption = (
+  prior: unknown,
+  subPlan: ObservedPlan | undefined,
+  update: (inner: unknown) => unknown,
 ): unknown => {
-  const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
+  const unwrapped = unwrapSome(prior)
+  if (unwrapped === NOT_SOME) {
+    const held = subPlan !== undefined && Array.isArray(prior) ? hold(prior, subPlan) : prior
+    return update(held)
+  }
+  const innerPlan = optionInnerPlan(subPlan)
+  const held =
+    innerPlan !== undefined && Array.isArray(unwrapped) ? hold(unwrapped, innerPlan) : unwrapped
+  const next = update(held)
+  return isPlainOption(prior) && Object.is(next, unwrapped) ? prior : { _tag: 'Some', value: next }
+}
+
+const replayKeyedRowUpdate = (
+  list: unknown,
+  path: ReadonlyArray<string>,
+  targetKey: ObservedKey,
+  updateRow: (row: unknown) => unknown,
+): unknown => {
+  const where = `${path.join('.')} at ${targetKey.field} = ${String(targetKey.value)}`
   if (isTable(list)) {
-    if (list.keyField !== write.key.field)
+    if (list.keyField !== targetKey.field)
       throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
     const codec = codecOf(list)
-    const key = codec.encodeKey(write.key.value)
+    const key = codec.encodeKey(targetKey.value)
     const ord = key === undefined ? undefined : ordOf(list, key)
     if (ord === undefined) throw new Error(`[metakit] applyObserved: no row of ${where}`)
     const prior = rowAt(list, ord)
-    const nextRow = withField(prior, write.field, write.value)
+    const nextRow = updateRow(prior)
     if (Object.is(prior, nextRow)) return list
     const nextKey = codec.rowKeyOf(nextRow)
     if (nextKey !== key && ordOf(list, nextKey) !== undefined)
@@ -400,16 +221,16 @@ const replayKeyedField = (
     return codec.make(replacedAt(list, ord, key, nextKey, nextRow))
   }
   if (!Array.isArray(list)) throw new Error(`[metakit] applyObserved: ${where} is not a list`)
-  const key = scalarLookupKey(write.key.value)
+  const key = scalarLookupKey(targetKey.value)
   if (key === undefined) throw new Error(`[metakit] applyObserved: no row of ${where}`)
   const at = list.findIndex(
     row =>
       typeof row === 'object' &&
       row !== null &&
-      Object.is(scalarLookupKey(readOwn(row, write.key.field)), key),
+      Object.is(scalarLookupKey(readOwn(row, targetKey.field)), key),
   )
   if (at < 0) throw new Error(`[metakit] applyObserved: no row of ${where}`)
-  return list.map((row, index) => (index === at ? withField(row, write.field, write.value) : row))
+  return list.map((row, index) => (index === at ? updateRow(row) : row))
 }
 
 const replayKeyedMembership = (
@@ -417,6 +238,8 @@ const replayKeyedMembership = (
   write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
+  if (write.kind === 'keyed-insert') requireDefined(write.value)
+  const insertedValue = write.kind === 'keyed-insert' ? normalizeOptions(write.value) : undefined
   if (isTable(list)) {
     if (list.keyField !== write.key.field)
       throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
@@ -432,7 +255,7 @@ const replayKeyedMembership = (
       throw new Error('[metakit] applyObserved: invalid insert index')
     let rowKey: unknown
     try {
-      rowKey = codec.rowKeyOf(write.value)
+      rowKey = codec.rowKeyOf(insertedValue)
     } catch {
       throw new Error('[metakit] applyObserved: the inserted row has a different key')
     }
@@ -440,7 +263,7 @@ const replayKeyedMembership = (
       throw new Error('[metakit] applyObserved: the inserted row has a different key')
     if (ordOf(list, key) !== undefined) throw duplicate(list.keyField, key)
     const to = Math.max(0, Math.min(list.size, write.index))
-    return codec.make(insertedAt(list, to, key, write.value))
+    return codec.make(insertedAt(list, to, key, insertedValue))
   }
   if (!Array.isArray(list))
     throw new Error('[metakit] applyObserved: no list of the key named by the write')
@@ -460,24 +283,76 @@ const replayKeyedMembership = (
   if (typeof write.index !== 'number' || !Number.isInteger(write.index))
     throw new Error('[metakit] applyObserved: invalid insert index')
   if (
-    typeof write.value !== 'object' ||
-    write.value === null ||
-    !Object.is(scalarLookupKey(readOwn(write.value, write.key.field)), key)
+    typeof insertedValue !== 'object' ||
+    insertedValue === null ||
+    !Object.is(scalarLookupKey(readOwn(insertedValue, write.key.field)), key)
   )
     throw new Error('[metakit] applyObserved: the inserted row has a different key')
   if (indexOf >= 0) throw duplicate(write.key.field, key)
   const to = Math.max(0, Math.min(list.length, write.index))
-  return [...list.slice(0, to), write.value, ...list.slice(to)]
+  return [...list.slice(0, to), insertedValue, ...list.slice(to)]
+}
+
+const sameVariant = (
+  prior: Readonly<Record<string, unknown>>,
+  next: Readonly<Record<string, unknown>>,
+): boolean =>
+  !(
+    Object.hasOwn(prior, '_tag') &&
+    Object.hasOwn(next, '_tag') &&
+    !Object.is(prior._tag, next._tag)
+  )
+
+const rebuildExisting = (prior: unknown, nextValue: unknown): unknown => {
+  if (isTable(prior) && Array.isArray(nextValue)) return rebuildTable(prior, nextValue)
+  if (prior instanceof Set && Array.isArray(nextValue)) return new Set(nextValue)
+  const priorInner = unwrapSome(prior)
+  const nextInner = unwrapSome(nextValue)
+  if (priorInner !== NOT_SOME && nextInner !== NOT_SOME) {
+    const rebuilt = rebuildExisting(priorInner, nextInner)
+    return Object.is(rebuilt, nextInner) ? nextValue : { _tag: 'Some', value: rebuilt }
+  }
+  if (Array.isArray(prior) && Array.isArray(nextValue) && prior.length === nextValue.length) {
+    let out: Array<unknown> | undefined
+    for (let i = 0; i < nextValue.length; i++) {
+      const rebuilt = rebuildExisting(prior[i], nextValue[i])
+      if (!Object.is(rebuilt, nextValue[i])) {
+        out ??= nextValue.slice()
+        out[i] = rebuilt
+      }
+    }
+    return out ?? nextValue
+  }
+  if (
+    isPlainRecord(prior) &&
+    isPlainRecord(nextValue) &&
+    !isOptionShape(prior) &&
+    !isOptionShape(nextValue) &&
+    sameVariant(prior, nextValue)
+  ) {
+    let out: Record<string, unknown> | undefined
+    for (const key of Object.keys(nextValue)) {
+      if (!Object.hasOwn(prior, key)) continue
+      const rebuilt = rebuildExisting(prior[key], nextValue[key])
+      if (!Object.is(rebuilt, nextValue[key])) {
+        out ??= { ...nextValue }
+        out[key] = rebuilt
+      }
+    }
+    return out ?? nextValue
+  }
+  return nextValue
 }
 
 /**
  * `state` with each of `writes` applied in order, using no module of Effect:
- * agrees with `Machine.applyObserved` over `path`, `membership`, `keyed-field`,
- * `keyed-remove` and `keyed-insert` (scalar and structured keys). When `options.plan`
- * is given, JSON-parsed arrays at keyed positions in `state` and in `path` /
- * `membership` writes are rebuilt into `KeyedTable`s; when a write replaces an
- * existing `KeyedTable` with a plain array, it is rebuilt into a `KeyedTable`
- * by the existing table's key even without a plan.
+ * agrees with `Machine.applyObserved` over `path`, `delete`, `membership`,
+ * `keyed-field`, `keyed-field-delete`, `keyed-remove` and `keyed-insert`
+ * (scalar and structured keys). When `options.plan` is given, JSON-parsed
+ * arrays at keyed positions in `state` and in `path` / `membership` writes
+ * are rebuilt into `KeyedTable`s; when a write replaces an existing
+ * `KeyedTable` with a plain array, it is rebuilt into a `KeyedTable` by the
+ * existing table's key even without a plan.
  */
 export const applyObserved = <State>(
   state: State,
@@ -489,26 +364,56 @@ export const applyObserved = <State>(
   for (const write of writes) {
     const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path)
     switch (write.kind) {
+      case 'delete':
+        current = deleteAt(write.path, current)
+        break
       case 'keyed-field': {
-        let prior = readAt(write.path, current)
-        if (prior === MISSING) prior = undefined
-        if (subPlan !== undefined && Array.isArray(prior)) prior = hold(prior, subPlan)
-        current = setAt(write.path, current, replayKeyedField(prior, write))
+        requireDefined(write.value)
+        const prior = readAt(write.path, current)
+        const resolved = prior === MISSING ? undefined : prior
+        current = setAt(
+          write.path,
+          current,
+          applyAtOption(resolved, subPlan, list =>
+            replayKeyedRowUpdate(list, write.path, write.key, row =>
+              withField(row, write.field, write.value),
+            ),
+          ),
+        )
+        break
+      }
+      case 'keyed-field-delete': {
+        const prior = readAt(write.path, current)
+        const resolved = prior === MISSING ? undefined : prior
+        current = setAt(
+          write.path,
+          current,
+          applyAtOption(resolved, subPlan, list =>
+            replayKeyedRowUpdate(list, write.path, write.key, row =>
+              withoutField(row, write.field),
+            ),
+          ),
+        )
         break
       }
       case 'keyed-remove':
       case 'keyed-insert': {
-        let prior = readAt(write.path, current)
-        if (prior === MISSING) prior = undefined
-        if (subPlan !== undefined && Array.isArray(prior)) prior = hold(prior, subPlan)
-        current = setAt(write.path, current, replayKeyedMembership(prior, write))
+        const prior = readAt(write.path, current)
+        const resolved = prior === MISSING ? undefined : prior
+        current = setAt(
+          write.path,
+          current,
+          applyAtOption(resolved, subPlan, list => replayKeyedMembership(list, write)),
+        )
         break
       }
       case 'path':
       case 'membership': {
+        requireDefined(write.value)
         const prior = readAt(write.path, current)
-        let nextValue = subPlan === undefined ? write.value : hold(write.value, subPlan)
-        if (isTable(prior) && Array.isArray(nextValue)) nextValue = rebuildTable(prior, nextValue)
+        const normalized = normalizeOptions(write.value)
+        const held = subPlan === undefined ? normalized : hold(normalized, subPlan)
+        const nextValue = rebuildExisting(prior, held)
         current = setAt(write.path, current, nextValue)
         break
       }

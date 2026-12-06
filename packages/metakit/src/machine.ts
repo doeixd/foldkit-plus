@@ -113,4 +113,4 @@ export type {
   SuppliedOf,
   WireMessageOf,
 } from './machineTypes.js'
-export { applyObserved, stepObserved, type ObservedWrite } from './transitionObserve.js'
+export { applyObserved, ObservedKey, ObservedWrite, stepObserved } from './transitionObserve.js'

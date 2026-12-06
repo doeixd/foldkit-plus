@@ -185,13 +185,22 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
               value: target.qty + 1,
             })
           } else if (sub < 0.75) {
-            writes.push({
-              kind: 'keyed-field',
-              path: ['lines'],
-              key: { field: 'id', value: target.id },
-              field: 'note',
-              value: random() < 0.5 ? undefined : `m${++seq}`,
-            })
+            writes.push(
+              random() < 0.5
+                ? {
+                    kind: 'keyed-field-delete',
+                    path: ['lines'],
+                    key: { field: 'id', value: target.id },
+                    field: 'note',
+                  }
+                : {
+                    kind: 'keyed-field',
+                    path: ['lines'],
+                    key: { field: 'id', value: target.id },
+                    field: 'note',
+                    value: `m${++seq}`,
+                  },
+            )
           } else if (freeIds.length > 0) {
             writes.push({
               kind: 'keyed-field',
@@ -295,13 +304,23 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
           })
         } else if (roll < 0.72 && rows.length > 0) {
           const target = pick(rows)
-          writes.push({
-            kind: 'keyed-field',
-            path: ['rows'],
-            key: { field: fieldId, value: [target.tenant, target.product] },
-            field: random() < 0.7 ? 'qty' : 'note',
-            value: random() < 0.4 ? undefined : ++seq,
-          })
+          const field = random() < 0.7 ? 'qty' : 'note'
+          writes.push(
+            field === 'note' && random() < 0.4
+              ? {
+                  kind: 'keyed-field-delete',
+                  path: ['rows'],
+                  key: { field: fieldId, value: [target.tenant, target.product] },
+                  field,
+                }
+              : {
+                  kind: 'keyed-field',
+                  path: ['rows'],
+                  key: { field: fieldId, value: [target.tenant, target.product] },
+                  field,
+                  value: ++seq,
+                },
+          )
         } else if (roll < 0.85 && rows.length > 0 && free.length > 0) {
           const index = Math.floor(random() * rows.length)
           const target = rows[index]!
@@ -656,11 +675,10 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
         value: { id: 'b', qty: 2 },
       },
       {
-        kind: 'keyed-field',
+        kind: 'keyed-field-delete',
         path: ['rows'],
         key: { field: 'id', value: 'a' },
         field: 'note',
-        value: undefined,
       },
       {
         kind: 'keyed-remove',
@@ -887,6 +905,7 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
       'src/loadables.ts',
       'src/loweredBase.ts',
       'src/loweredObserved.ts',
+      'src/loweredObservedTable.ts',
     ])
   })
 })

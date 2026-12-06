@@ -1,0 +1,325 @@
+/**
+ * Wire type and Effect `Schema` for `ObservedWrite` and `ObservedKey`.
+ *
+ * Every observed write is plain JSON-serializable data with no `undefined`
+ * anywhere: removing an optional key or row field is its own variant
+ * (`delete` / `keyed-field-delete`) so journals round-trip through JSON
+ * without loss and `applyObserved` rebuilds the stepped state exactly.
+ */
+import { Option, Schema } from 'effect'
+import type { Json } from './keyCodec.js'
+import { isRefusal } from './nodeOps.js'
+import { isHeldList } from './pathStore.js'
+
+/** Whether `value` is a plain record (`Object.prototype` or `null` prototype). */
+export const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> => {
+  if (typeof value !== 'object' || value === null) return false
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/** Whether `value` is `undefined` or holds an `undefined` anywhere inside plain records, arrays, `Set`s, `Option`s or held lists. */
+export const hasUndefined = (value: unknown, seen: Set<object> = new Set()): boolean => {
+  if (value === undefined) return true
+  if (value === null || typeof value !== 'object') return false
+  if (seen.has(value)) return false
+  seen.add(value)
+  if (Array.isArray(value)) return value.some(item => hasUndefined(item, seen))
+  if (value instanceof Set) {
+    for (const item of value) {
+      if (hasUndefined(item, seen)) return true
+    }
+    return false
+  }
+  if (Option.isOption(value)) return Option.isSome(value) && hasUndefined(value.value, seen)
+  if (isHeldList(value)) return value.toArray().some(row => hasUndefined(row, seen))
+  if (isPlainRecord(value)) {
+    return Object.keys(value).some(key => hasUndefined(value[key], seen))
+  }
+  return false
+}
+
+const KeyJson: Schema.Codec<Json, Json> = Schema.suspend(() =>
+  Schema.Union([
+    Schema.String,
+    Schema.Number.check(
+      Schema.isFinite(),
+      Schema.makeFilter(n =>
+        !Object.is(n, -0) ? undefined : 'negative zero (-0) is not portable',
+      ),
+    ),
+    Schema.Boolean,
+    Schema.Array(KeyJson),
+    Schema.Record(Schema.String, KeyJson),
+  ]),
+)
+
+const DefinedValue = Schema.Unknown.check(
+  Schema.makeFilter(
+    value =>
+      !hasUndefined(value)
+        ? undefined
+        : 'an observed write carries no undefined value; use kind "delete" or "keyed-field-delete"',
+    { title: 'DefinedValue' },
+  ),
+)
+
+const PathSegments = Schema.Array(Schema.String)
+const NonEmptyPath = Schema.Array(Schema.String).check(Schema.isMinLength(1))
+const NonNegativeIndex = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+/** The declared key naming one row of a keyed list in an observed write. */
+export const ObservedKey = Schema.Struct({
+  field: Schema.String,
+  value: KeyJson,
+})
+export type ObservedKey = Schema.Schema.Type<typeof ObservedKey>
+
+/**
+ * An observed change under a state path, with the value the place now holds
+ * as the step computed it; reading it evaluates nothing. A keyed field names
+ * the domain key, not a list index. Carries no `undefined` anywhere.
+ *
+ * - `path`: the subtree written.
+ * - `delete`: an own key removed at a non-empty path (e.g. an `optionalKey`).
+ * - `membership`: the whole list as it now stands, by reference, so the order
+ *   a change gave it is kept.
+ * - `keyed-field`: the field's value in the row at the key.
+ * - `keyed-field-delete`: an own field removed from the row at the key.
+ * - `keyed-remove`, `keyed-insert`: a row removed or inserted by key (e.g.
+ *   when a structured key changes). Replay removes the old key, then inserts
+ *   the new row at its index.
+ */
+export const ObservedWrite = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('path'),
+    path: PathSegments,
+    value: DefinedValue,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('delete'),
+    path: NonEmptyPath,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('membership'),
+    path: PathSegments,
+    value: DefinedValue,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('keyed-field'),
+    path: PathSegments,
+    key: ObservedKey,
+    field: Schema.String,
+    value: DefinedValue,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('keyed-field-delete'),
+    path: PathSegments,
+    key: ObservedKey,
+    field: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('keyed-remove'),
+    path: PathSegments,
+    key: ObservedKey,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('keyed-insert'),
+    path: PathSegments,
+    key: ObservedKey,
+    index: NonNegativeIndex,
+    value: DefinedValue,
+  }),
+]).pipe(Schema.toTaggedUnion('kind'))
+
+export type ObservedWrite = Schema.Schema.Type<typeof ObservedWrite>
+
+const isJsonEffectNone = Schema.is(
+  Schema.Struct({ _id: Schema.Literal('Option'), _tag: Schema.Literal('None') }),
+)
+const isJsonEffectSome = Schema.is(
+  Schema.Struct({
+    _id: Schema.Literal('Option'),
+    _tag: Schema.Literal('Some'),
+    value: Schema.Unknown,
+  }),
+)
+const isPlainNone = Schema.is(Schema.Struct({ _tag: Schema.Literal('None') }))
+const isPlainSome = Schema.is(
+  Schema.Struct({ _tag: Schema.Literal('Some'), value: Schema.Unknown }),
+)
+
+const sameVariant = (
+  prior: Readonly<Record<string, unknown>>,
+  next: Readonly<Record<string, unknown>>,
+): boolean =>
+  !(
+    Object.hasOwn(prior, '_tag') &&
+    Object.hasOwn(next, '_tag') &&
+    !Object.is(prior._tag, next._tag)
+  )
+
+/** Convert JS `Set`s to plain arrays where `prior` also holds a `Set` so JSON round-trip preserves set members. */
+export const wireSets = (prior: unknown, value: unknown): unknown => {
+  if (prior instanceof Set && value instanceof Set) return [...value]
+  if (
+    Option.isOption(prior) &&
+    Option.isSome(prior) &&
+    Option.isOption(value) &&
+    Option.isSome(value)
+  ) {
+    const inner = wireSets(prior.value, value.value)
+    return Object.is(inner, value.value) ? value : Option.some(inner)
+  }
+  if (Array.isArray(prior) && Array.isArray(value) && prior.length === value.length) {
+    let next: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const wired = wireSets(prior[i], value[i])
+      if (!Object.is(wired, value[i])) {
+        next ??= value.slice()
+        next[i] = wired
+      }
+    }
+    return next ?? value
+  }
+  if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
+    let next: Record<string, unknown> | undefined
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(prior, key)) continue
+      const wired = wireSets(prior[key], value[key])
+      if (!Object.is(wired, value[key])) {
+        next ??= { ...value }
+        next[key] = wired
+      }
+    }
+    return next ?? value
+  }
+  return value
+}
+
+/** Revive Effect `Option.toJSON()` objects (`{ _id: 'Option', _tag: 'None' | 'Some' }`) after JSON round-trip. */
+export const reviveOptions = (value: unknown): unknown => {
+  if (value === null || typeof value !== 'object' || Option.isOption(value) || isHeldList(value)) {
+    return value
+  }
+  if (Array.isArray(value)) {
+    let next: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const revived = reviveOptions(value[i])
+      if (!Object.is(revived, value[i])) {
+        next ??= value.slice()
+        next[i] = revived
+      }
+    }
+    return next ?? value
+  }
+  if (!isPlainRecord(value)) return value
+  const keys = Object.keys(value)
+  if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
+  if (keys.length === 3 && isJsonEffectSome(value)) return Option.some(reviveOptions(value.value))
+  let next: Record<string, unknown> | undefined
+  for (const key of keys) {
+    const revived = reviveOptions(value[key])
+    if (!Object.is(revived, value[key])) {
+      next ??= { ...value }
+      next[key] = revived
+    }
+  }
+  return next ?? value
+}
+
+/** Revive `value` against `prior`: revives `{ _id: 'Option', ... }` everywhere and plain `{ _tag: 'None' | 'Some' }` where `prior` holds an `Option`. */
+export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
+  if (Option.isOption(prior)) {
+    if (Option.isOption(value)) return value
+    if (isPlainRecord(value)) {
+      const keys = Object.keys(value)
+      if (keys.length === 1 && isPlainNone(value)) return Option.none()
+      if (keys.length === 2 && isPlainSome(value)) {
+        const inner = Option.isSome(prior)
+          ? reviveAgainst(prior.value, value.value)
+          : reviveOptions(value.value)
+        return Option.some(inner)
+      }
+      if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
+      if (keys.length === 3 && isJsonEffectSome(value)) {
+        const inner = Option.isSome(prior)
+          ? reviveAgainst(prior.value, value.value)
+          : reviveOptions(value.value)
+        return Option.some(inner)
+      }
+    }
+    return reviveOptions(value)
+  }
+  if (Array.isArray(prior) && Array.isArray(value) && prior.length === value.length) {
+    let next: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const revived = reviveAgainst(prior[i], value[i])
+      if (!Object.is(revived, value[i])) {
+        next ??= value.slice()
+        next[i] = revived
+      }
+    }
+    return next ?? value
+  }
+  if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
+    const keys = Object.keys(value)
+    if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
+    if (keys.length === 3 && isJsonEffectSome(value)) return Option.some(reviveOptions(value.value))
+    let next: Record<string, unknown> | undefined
+    for (const key of keys) {
+      const revived = Object.hasOwn(prior, key)
+        ? reviveAgainst(prior[key], value[key])
+        : reviveOptions(value[key])
+      if (!Object.is(revived, value[key])) {
+        next ??= { ...value }
+        next[key] = revived
+      }
+    }
+    return next ?? value
+  }
+  return reviveOptions(value)
+}
+
+/** Rebuild JSON-parsed arrays back into held lists and `Set`s where `prior` holds them, recursively. */
+export const rebuildHeld = (prior: unknown, next: unknown): unknown => {
+  if (
+    Option.isOption(prior) &&
+    Option.isSome(prior) &&
+    Option.isOption(next) &&
+    Option.isSome(next)
+  ) {
+    const rebuilt = rebuildHeld(prior.value, next.value)
+    return Object.is(rebuilt, next.value) ? next : Option.some(rebuilt)
+  }
+  if (isHeldList(prior) && Array.isArray(next)) {
+    const rebuilt = prior.rebuild(next)
+    if (isRefusal(rebuilt)) throw rebuilt
+    return rebuilt
+  }
+  if (prior instanceof Set && Array.isArray(next)) return new Set(next)
+  if (Array.isArray(prior) && Array.isArray(next) && prior.length === next.length) {
+    let out: Array<unknown> | undefined
+    for (let i = 0; i < next.length; i++) {
+      const rebuilt = rebuildHeld(prior[i], next[i])
+      if (!Object.is(rebuilt, next[i])) {
+        out ??= next.slice()
+        out[i] = rebuilt
+      }
+    }
+    return out ?? next
+  }
+  if (isPlainRecord(prior) && isPlainRecord(next) && sameVariant(prior, next)) {
+    let out: Record<string, unknown> | undefined
+    for (const key of Object.keys(next)) {
+      if (!Object.hasOwn(prior, key)) continue
+      const rebuilt = rebuildHeld(prior[key], next[key])
+      if (!Object.is(rebuilt, next[key])) {
+        out ??= { ...next }
+        out[key] = rebuilt
+      }
+    }
+    return out ?? next
+  }
+  return next
+}

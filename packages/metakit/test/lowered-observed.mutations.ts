@@ -5,14 +5,16 @@
  */
 const tests = ['packages/metakit/test/lowered-observed.test.ts']
 const observed = '../src/loweredObserved.ts'
+const table = '../src/loweredObservedTable.ts'
 const interp = '../src/transitionObserve.ts'
+const schema = '../src/transitionObserveSchema.ts'
 
 export default [
   {
     name: 'hold leaves a scalar keyed array as a plain array',
     edits: [
       {
-        file: observed,
+        file: table,
         find: "    case 'Keyed':\n      return Array.isArray(value) ? keyedScalar(plan.field, value) : value",
         replace: "    case 'Keyed':\n      return value",
       },
@@ -23,7 +25,7 @@ export default [
     name: 'hold leaves a structured keyed array as a plain array',
     edits: [
       {
-        file: observed,
+        file: table,
         find: "    case 'KeyedStructured':\n      return Array.isArray(value) ? keyedStructured(plan.selector, value) : value",
         replace: "    case 'KeyedStructured':\n      return value",
       },
@@ -34,7 +36,7 @@ export default [
     name: 'canonicalKey does not sort struct key fields',
     edits: [
       {
-        file: observed,
+        file: table,
         find: 'const keys = Object.keys(record).sort(byCodeUnits)',
         replace: 'const keys = Object.keys(record)',
       },
@@ -45,7 +47,7 @@ export default [
     name: 'canonicalKey admits NUL and lone surrogates in structured keys',
     edits: [
       {
-        file: observed,
+        file: table,
         find: "if (value.includes('\\u0000') || LONE_SURROGATE.test(value)) return undefined",
         replace: '',
       },
@@ -56,7 +58,7 @@ export default [
     name: 'planAt resolves Variants against the old state instead of returning the Variants node at path end',
     edits: [
       {
-        file: observed,
+        file: table,
         find: '  if (index === path.length) return plan',
         replace: "  if (index === path.length && plan._tag !== 'Variants') return plan",
       },
@@ -68,7 +70,7 @@ export default [
     edits: [
       {
         file: observed,
-        find: 'if (isTable(prior) && Array.isArray(nextValue)) nextValue = rebuildTable(prior, nextValue)',
+        find: 'if (isTable(prior) && Array.isArray(nextValue)) return rebuildTable(prior, nextValue)',
         replace: '',
       },
     ],
@@ -123,7 +125,7 @@ export default [
     edits: [
       {
         file: interp,
-        find: 'return next.move(heldKey.value, write.index)',
+        find: 'return next.move(heldKey.value, inserted.index)',
         replace: 'return next',
       },
     ],
@@ -133,9 +135,9 @@ export default [
     name: 'Machine.applyObserved leaves a JSON-parsed membership array as a plain array over a HeldList',
     edits: [
       {
-        file: interp,
-        find: 'isHeldList(prior) && Array.isArray(write.value) ? prior.rebuild(write.value) : write.value',
-        replace: 'write.value',
+        file: schema,
+        find: '  if (isHeldList(prior) && Array.isArray(next)) {\n    const rebuilt = prior.rebuild(next)\n    if (isRefusal(rebuilt)) throw rebuilt\n    return rebuilt\n  }',
+        replace: '',
       },
     ],
     tests,
