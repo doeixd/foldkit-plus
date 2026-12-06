@@ -101,7 +101,7 @@ export const admitted = (value: unknown): boolean => {
 }
 
 /** Every value of `ast`, null aside, is one `admitted` takes. */
-const admitsNoRefusable = (ast: SchemaAST.AST): boolean =>
+export const admitsNoRefusable = (ast: SchemaAST.AST): boolean =>
   present(ast).every(
     member =>
       isFiniteNumber(member) ||

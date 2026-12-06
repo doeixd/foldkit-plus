@@ -307,10 +307,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'accepts a union of integers and undefined as an integer term',
     ),
   },
-  'ops/lawsSchema.ts': {
-    'SchemaAST.isNull': nullNode(1, 'a leaf kind a law may range over'),
-    'SchemaAST.isUndefined': undefinedNode(1, 'a leaf kind a law may range over'),
-  },
   'ops/rec.ts': {
     'SchemaAST.isNull': nullNode(1, 'a leaf kind a record field may hold'),
     'SchemaAST.isUndefined': undefinedNode(1, 'a leaf kind a record field may hold'),

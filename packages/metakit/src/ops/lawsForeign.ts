@@ -3,9 +3,10 @@
  * with the reader of claims each holds: what `judge` and `residualize` call
  * through a policy, so only a page that makes one imports this module.
  */
-import { Option } from 'effect'
+import { Option, type Schema } from 'effect'
 import * as Node from '../node.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
+import { admitted, admitsNoRefusable } from './kind.js'
 import { astWithin } from './lawsSchema.js'
 import { nodeView } from './residualize.js'
 import type { EvidenceAssurance, ForeignClaimKind, ForeignRewritePolicy } from './rewritePolicy.js'
@@ -186,15 +187,13 @@ const boundTo = (
   return foreign !== undefined && Object.hasOwn(foreign, key) ? foreign[key] : undefined
 }
 
-const operandWithinSchema = <T>(
+const valueWithinSchema = <T>(
   view: Node.View<T>,
-  op: Node.ForeignOp,
+  target: Schema.Top | undefined,
+  check: Node.ForeignSchemaCheck | undefined,
   operand: T,
-  index: number,
   allowNull: boolean,
 ): boolean => {
-  const target = op.args?.[index]
-  const check = op.checkArgs?.[index]
   if (target === undefined || check === undefined) return false
   const known = view.known(operand)
   if (Option.isSome(known)) {
@@ -205,11 +204,19 @@ const operandWithinSchema = <T>(
   return Option.exists(ast, source => astWithin(source, target.ast, check.is, allowNull))
 }
 
+const operandWithinSchema = <T>(
+  view: Node.View<T>,
+  op: Node.ForeignOp,
+  operand: T,
+  index: number,
+  allowNull: boolean,
+): boolean => valueWithinSchema(view, op.args?.[index], op.checkArgs?.[index], operand, allowNull)
+
 /**
  * Whether every one of `args` is known, from its value or its Schema, to be
- * within `op`'s argument Schema at its position (or null, which
- * `applyForeign` handles before `checkArgs`): where `op`'s `total` claim
- * applies, the call then refuses only where an argument does.
+ * within `op`'s argument Schema at its position (or null for a strict
+ * operation, which `applyForeign` handles before `checkArgs`): where `op`'s
+ * `total` claim applies, the call then refuses only where an argument does.
  */
 const argsWithinSchemas = <T>(
   view: Node.View<T>,
@@ -219,7 +226,7 @@ const argsWithinSchemas = <T>(
   op.args !== undefined &&
   op.checkArgs !== undefined &&
   args.length === op.args.length &&
-  args.every((arg, i) => operandWithinSchema(view, op, arg, i, true))
+  args.every((arg, i) => operandWithinSchema(view, op, arg, i, op.nulls === 'strict'))
 
 /**
  * Size-reducing rewrites for a declared custom operation (`ForeignOp`) from
@@ -286,19 +293,39 @@ const rewriteForeign = <T>(
       }
     }
 
+    // Returning an operand bare skips `applyForeign`'s non-finite, NUL, and result-Schema checks;
+    // any refusal from evaluating the operand itself is still preserved when it is returned.
+    const returnedDirectly = (operand: T): boolean => {
+      if (op.result === undefined || op.checkResult === undefined) return false
+      const known = view.known(operand)
+      if (Option.isSome(known)) {
+        if (known.value === null) return strict
+        return admitted(known.value) && op.checkResult.is(known.value)
+      }
+      const ast = view.ast === undefined ? Option.none() : view.ast(operand)
+      return Option.exists(
+        ast,
+        source =>
+          admitsNoRefusable(source) &&
+          astWithin(source, op.result!.ast, op.checkResult!.is, strict),
+      )
+    }
+
     if (claims.identity !== undefined && permits(op, boundImpl, 'identity', foreign)) {
       const { value, side } = claims.identity
       if (
         (side === 'left' || side === 'both') &&
         isLit(left, value) &&
-        withinSchema(right, 1, strict)
+        withinSchema(right, 1, strict) &&
+        returnedDirectly(right)
       ) {
         return Option.some({ operand: right })
       }
       if (
         (side === 'right' || side === 'both') &&
         isLit(right, value) &&
-        withinSchema(left, 0, strict)
+        withinSchema(left, 0, strict) &&
+        returnedDirectly(left)
       ) {
         return Option.some({ operand: left })
       }
@@ -309,7 +336,8 @@ const rewriteForeign = <T>(
       permits(op, boundImpl, 'idempotent', foreign) &&
       view.same(left, right) &&
       withinSchema(left, 0, strict) &&
-      withinSchema(right, 1, strict)
+      withinSchema(right, 1, strict) &&
+      returnedDirectly(left)
     ) {
       return Option.some({ operand: left })
     }

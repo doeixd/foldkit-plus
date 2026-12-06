@@ -1,7 +1,7 @@
 /** Whether a source Schema's values are all within a target's: the check a foreign claim's rewrite makes of an operand. */
-import { Option, SchemaAST } from 'effect'
+import { SchemaAST } from 'effect'
+import { absenceOf } from '../absence.js'
 import { flatChecks } from '../flatChecks.js'
-import { optionInner } from '../path.js'
 import { present } from '../schemaAdmits.js'
 
 const sameCheck = (have: SchemaAST.Check<unknown>, need: SchemaAST.Check<unknown>): boolean => {
@@ -29,19 +29,13 @@ const memberWithin = (
   return false
 }
 
-const admitsNull = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNull(ast) ||
-  SchemaAST.isUndefined(ast) ||
-  Option.isSome(optionInner(ast)) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(admitsNull))
-
 export const astWithin = (
   source: SchemaAST.AST,
   target: SchemaAST.AST,
   checkArg: (value: unknown) => boolean,
   allowNull: boolean,
 ): boolean => {
-  if (!allowNull && admitsNull(source)) return false
+  if (!allowNull && absenceOf(source).mayBeAbsent) return false
   if (source === target) return true
   const members = present(source)
   if (members.length === 0) return false
