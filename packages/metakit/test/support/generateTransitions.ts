@@ -709,7 +709,7 @@ const armWriteOf: WriteOf = (random, $, target, depth) => {
 
 /** Two states are one: the same keys, and each leaf the same by `Object.is` (NaN is NaN, -0 is not 0). */
 export const sameValue = (x: unknown, y: unknown): boolean => {
-  if (Object.is(x, y)) return true
+  if (Object.is(x, y) || (x === 0 && y === 0)) return true
   if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return false
   const left = Object.entries(x)
   const right = new Map(Object.entries(y))

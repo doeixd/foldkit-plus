@@ -180,7 +180,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'pathStore.ts': {
     'Option.isOption': heldValue(
-      2,
+      1,
       "the store's walk goes through a held Option when reading logical segments",
     ),
   },

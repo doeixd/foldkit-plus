@@ -9,7 +9,7 @@ import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
 import type { StructuredKey } from './keySelection.js'
 import { isRefusal, type Refusal } from './nodeOps.js'
-import { HeldListId, readable } from './nodeText.js'
+import { HeldListId, readable, readHeld } from './nodeText.js'
 import type { Rows } from './nodeTree.js'
 
 export { HeldListId, readable }
@@ -90,6 +90,7 @@ export const readAt = (
       current = current.value
     }
     if (logical && current === null) return Option.some(null)
+    if (logical && current === undefined) return Option.some(null)
     if (isHeldList(current)) {
       const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return row
@@ -101,7 +102,7 @@ export const readAt = (
     }
     current = (current as Record<string, unknown>)[segment]
   }
-  return Option.some(logical && Option.isOption(current) ? readable(current) : current)
+  return Option.some(logical ? readHeld(current) : current)
 }
 
 /**
