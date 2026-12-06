@@ -144,7 +144,8 @@ const ceilings: Record<string, number> = {
   // 66,655 later on 2026-12-05, plus 3%: W12 item 38 (g) checks what an artifact carries (`artifactClaims`, with
   // `unionDiscriminant` for the variant a Match case narrows a read to), and item 41 (f) adds `encodeLoadable`,
   // `decodeLoadable` and `requiredOperators` (`bundleLoadable`, with `interpreterLoad`'s operator names).
-  // 68,941 on 2026-12-06: the artifact reader restores the structured selector in arr.move.
+  // 68,711 on 2026-12-06 after 837ba8fce (51 bytes from `Machine.each`'s single-error rewrite, which went over the
+  // old ceiling), then 68,941 the same day: the artifact reader restores the structured selector in arr.move.
   './artifact': 69100,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
