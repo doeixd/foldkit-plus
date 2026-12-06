@@ -66,7 +66,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  if (logical && !option) {',
+        find: '  if (logical) {',
         replace: '  if (false) {',
       },
     ],

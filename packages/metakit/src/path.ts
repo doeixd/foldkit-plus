@@ -226,19 +226,18 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
   }
   const logical = Option.isSome(path.ast)
   const option = holdsOption(path)
-  if (logical && !option) {
+  if (logical) {
     let current: unknown = env
-    for (let index = 0; index < path.segments.length - 1; index++) {
-      if (current === null || typeof current !== 'object') break
-      const segment = path.segments[index]!
-      current = Object.hasOwn(current, segment)
-        ? (current as Record<string, unknown>)[segment]
-        : undefined
+    for (let index = 0; index < path.segments.length; index++) {
       if (Option.isOption(current)) {
         throw new Error(
-          `[metakit] Path: "${format(path.segments)}" is inside the Option at "${format(path.segments.slice(0, index + 1))}": write the whole value`,
+          `[metakit] Path: "${format(path.segments)}" is inside the Option at "${format(path.segments.slice(0, index))}": write the whole value`,
         )
       }
+      if (index === path.segments.length - 1) break
+      const next = readAt([path.segments[index]!], current, false)
+      if (Option.isNone(next)) break
+      current = next.value
     }
   }
   if (path.node.set !== undefined) {
@@ -273,11 +272,15 @@ export const format = (segments: ReadonlyArray<string>): string =>
         .join('.')
 
 /** What a path reads: an `Option` reads as its value or null, and an absent/undefined field reads as null. */
-export type Read<A> = [Exclude<A, undefined>] extends [Option.Option<infer T>]
-  ? Listed<T> | null
-  : undefined extends A
-    ? Listed<Exclude<A, undefined>> | null
-    : Listed<A>
+export type Read<A> = [Exclude<A, null | undefined>] extends [never]
+  ? undefined extends A
+    ? Exclude<A, undefined> | null
+    : A
+  : [Exclude<A, null | undefined>] extends [Option.Option<infer T>]
+    ? Listed<T> | null
+    : undefined extends A
+      ? Listed<Exclude<A, undefined>> | null
+      : Listed<A>
 
 /** A keyed list or declared set as a reader reads it: the list of its elements. */
 type Listed<A> =

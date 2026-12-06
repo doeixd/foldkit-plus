@@ -58,20 +58,23 @@ export const caseProblem = (
 ): string | undefined => {
   const nul = nulLabel(keys)
   if (nul !== undefined) return nul
-  const labels = new Set(keys)
-  if (labels.size !== keys.length) {
-    const twice = keys.find((key, index) => keys.indexOf(key) !== index)
+  const normalized = keys.map(Node.wellFormed)
+  const labels = new Set(normalized)
+  if (labels.size !== normalized.length) {
+    const twice = keys.find((_, index) => normalized.indexOf(normalized[index]!) !== index)
     return `case label ${JSON.stringify(twice)} is given twice`
   }
   if (!Node.$is('Path')(on)) return undefined
   const literals = literalsOf(on)
   if (Option.isNone(literals)) return undefined
-  const admitted = new Set(literals.value)
+  const admitted = new Set(literals.value.map(Node.wellFormed))
   const quote = (values: ReadonlyArray<string>): string =>
     values.map(value => JSON.stringify(value)).join(', ')
-  const extra = keys.filter(key => !admitted.has(key))
+  const extra = keys.filter((_, index) => !admitted.has(normalized[index]!))
   if (extra.length > 0) return `${quote(extra)} is not a value of ${readText(on)}`
-  const missing = exhaustive ? literals.value.filter(literal => !labels.has(literal)) : []
+  const missing = exhaustive
+    ? literals.value.filter(literal => !labels.has(Node.wellFormed(literal)))
+    : []
   if (missing.length > 0) return `no case for ${quote(missing)} of ${readText(on)}`
   return undefined
 }

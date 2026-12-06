@@ -23,6 +23,7 @@ import {
   admitted,
   jsonDecoder,
   jsonEncoder,
+  normalized,
   segmentCount,
   segmentsDecoder,
   segmentsEncoder,
@@ -163,7 +164,7 @@ export const make = <Steps extends ReadonlyArray<Step>>(
   const jsonKeys = shape.steps.flatMap(step =>
     typeof step === 'string' ? [] : [codecOf(step).json(keys[next++])],
   )
-  return build(shape, keys, jsonKeys)
+  return build(shape, normalized(keys) as KeysOf<Steps>, jsonKeys)
 }
 
 /**

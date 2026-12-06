@@ -9,6 +9,7 @@ import { Option, Schema } from 'effect'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
 import {
+  isExpr,
   literal,
   toNode,
   wrap,
@@ -81,6 +82,8 @@ export const implies = <
 ): ExprType<EnvOfInput<C> & EnvOfInput<T>, boolean | NullOf<C> | NullOf<T>> =>
   wrap(Node.Call({ op: Bool.orOp, args: [Bool.not(condition).node, toNode(then)] }))
 
+const RecordSchemaKey: unique symbol = Symbol.for('metakit/Rec.schema')
+
 /** Two-way conditional expression; a null condition gives null. */
 export const when = <
   C extends ExprInput<never, boolean | null>,
@@ -92,14 +95,31 @@ export const when = <
 ): ExprType<
   EnvOfInput<C> & EnvOfInput<T> & EnvOfInput<E>,
   ValueOfInput<T> | ValueOfInput<E> | NullOf<C>
-> =>
-  wrap(
+> => {
+  const expr = wrap<
+    EnvOfInput<C> & EnvOfInput<T> & EnvOfInput<E>,
+    ValueOfInput<T> | ValueOfInput<E> | NullOf<C>
+  >(
     Node.If({
       cond: toNode(cond),
       then: toNode(branches.then),
       otherwise: toNode(branches.else),
     }),
   )
+  const thenSchema = isExpr(branches.then)
+    ? (branches.then as { readonly [RecordSchemaKey]?: unknown })[RecordSchemaKey]
+    : undefined
+  const elseSchema = isExpr(branches.else)
+    ? (branches.else as { readonly [RecordSchemaKey]?: unknown })[RecordSchemaKey]
+    : undefined
+  const carried =
+    thenSchema !== undefined && (elseSchema === thenSchema || branches.else === null)
+      ? thenSchema
+      : elseSchema !== undefined && branches.then === null
+        ? elseSchema
+        : undefined
+  return carried === undefined ? expr : Object.assign(expr, { [RecordSchemaKey]: carried })
+}
 
 /**
  * First-class escape hatch for arbitrary JavaScript logic.

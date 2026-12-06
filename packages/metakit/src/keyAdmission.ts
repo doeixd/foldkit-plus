@@ -51,7 +51,20 @@ export class NotAKey extends Schema.TaggedError<NotAKey>()('NotAKey', {
 
 type Kind = 'text' | 'number' | 'boolean'
 
-const scalarKind = (ast: SchemaAST.AST): Kind | undefined => {
+const scalarKind = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): Kind | undefined => {
+  if (SchemaAST.isSuspend(ast)) {
+    if (seen.has(ast)) return undefined
+    return scalarKind(ast.thunk(), new Set([...seen, ast]))
+  }
+  if (SchemaAST.isUnion(ast)) {
+    if (ast.types.length === 0) return undefined
+    const kinds = new Set(ast.types.map(member => scalarKind(member, seen)))
+    if (kinds.size !== 1 || kinds.has(undefined)) return undefined
+    return [...kinds][0]
+  }
   if (SchemaAST.isString(ast)) return 'text'
   if (SchemaAST.isNumber(ast)) return 'number'
   if (SchemaAST.isBoolean(ast)) return 'boolean'
@@ -144,7 +157,7 @@ const walk = (
     return
   }
   if (SchemaAST.isUnion(ast)) {
-    const kinds = new Set(ast.types.map(scalarKind))
+    const kinds = new Set(ast.types.map(member => scalarKind(member)))
     if (ast.types.length === 0 || kinds.size !== 1 || kinds.has(undefined)) {
       return void refuse(
         'mixed-union',

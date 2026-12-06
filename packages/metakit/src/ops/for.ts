@@ -9,6 +9,7 @@
  * `Node.key`, hashes, and the codec.
  */
 import { Option, SchemaAST } from 'effect'
+import { absenceOf } from '../absence.js'
 import { DEFAULT_LIMITS } from '../artifactLimits.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -198,6 +199,9 @@ type StructPath<P> =
         : never
     : never
 
+/** `null` when a `For` tuple expression source may itself evaluate to null. */
+type SourceNull<S> = S extends Expr<never, infer A> ? (null extends A ? null : never) : never
+
 /** Intersect all required environments when a `For` body returns a union of `Expr`s or literals. */
 type InputEnv<R> = R extends Expr<infer Env, unknown> ? Env : never
 type BodyEnv<R> = [InputEnv<R>] extends [never] ? unknown : UnionToIntersection<InputEnv<R>>
@@ -284,6 +288,7 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
 interface ResolvedSource {
   readonly label: string
   readonly items: ReadonlyArray<{ readonly key: string | number; readonly arg: unknown }>
+  readonly nullableSource: Option.Option<Node.Node>
 }
 
 const resolveSource = (source: unknown, combination: ForCombination): ResolvedSource => {
@@ -292,7 +297,7 @@ const resolveSource = (source: unknown, combination: ForCombination): ResolvedSo
     for (let value = source.start, index = 0; value <= source.end; value++, index++) {
       items.push({ key: index, arg: { each: value, index } })
     }
-    return { label: `range(${source.start}..${source.end})`, items }
+    return { label: `range(${source.start}..${source.end})`, items, nullableSource: Option.none() }
   }
   if (isForFields(source)) {
     return {
@@ -301,6 +306,7 @@ const resolveSource = (source: unknown, combination: ForCombination): ResolvedSo
         key: name,
         arg: { name, each },
       })),
+      nullableSource: Option.none(),
     }
   }
   if (isExpr(source)) {
@@ -329,7 +335,11 @@ const resolveSource = (source: unknown, combination: ForCombination): ResolvedSo
       const each = ArrIndex.at(source as Expr<never, ReadonlyArray<unknown>>, index as never)
       items.push({ key: index, arg: { each, index } })
     }
-    return { label: Path.format(node.segments), items }
+    return {
+      label: Path.format(node.segments),
+      items,
+      nullableSource: absenceOf(node.ast.value).mayBeAbsent ? Option.some(node) : Option.none(),
+    }
   }
   if (Array.isArray(source)) {
     if (source.length > DEFAULT_LIMITS.maxNodes) {
@@ -340,6 +350,7 @@ const resolveSource = (source: unknown, combination: ForCombination): ResolvedSo
     return {
       label: `table(${source.length})`,
       items: source.map((each, index) => ({ key: index, arg: { each, index } })),
+      nullableSource: Option.none(),
     }
   }
   throw new Error(
@@ -405,15 +416,30 @@ const expand = (
     nodes.push(node)
   }
   const combined = combine(nodes)
-  const count = countNodesBounded(combined, DEFAULT_LIMITS.maxNodes)
+  const guarded = Option.match(resolved.nullableSource, {
+    onNone: () => combined,
+    onSome: sourceNode =>
+      Node.If({
+        cond: Node.Call({
+          op: Bool.notOp,
+          args: [Node.Call({ op: Opt.isNullOp, args: [sourceNode] })],
+        }),
+        then: combined,
+        otherwise: Node.Lit({ value: null }),
+      }),
+  })
+  const count = countNodesBounded(guarded, DEFAULT_LIMITS.maxNodes)
   if (count > DEFAULT_LIMITS.maxNodes) {
     throw new Error(
       `[metakit] For.${combination}: expansion over ${resolved.label} exceeds the ${DEFAULT_LIMITS.maxNodes}-node limit (at least ${count} nodes)`,
     )
   }
-  // A 1-element expansion returns the body's own node; clone it so recording the outer origin
+  // A 1-element expansion returns the body's own node; clone it (preserving prototype) so recording the outer origin
   // neither clobbers an inner `For`'s origin nor creates a WeakMap cycle.
-  const root: Node.Node = nodes.length === 1 && combined === nodes[0] ? { ...combined } : combined
+  const root: Node.Node =
+    nodes.length === 1 && guarded === nodes[0]
+      ? Object.assign(Object.create(Object.getPrototypeOf(guarded)), guarded)
+      : guarded
   origins.set(root, {
     combination,
     sourceLabel: resolved.label,
@@ -426,7 +452,7 @@ const expand = (
 export const every = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R>> =>
+): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R> | SourceNull<S>> =>
   wrap(
     expand('every', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Bool.andOp, true, nodes),
@@ -437,7 +463,7 @@ export const every = <const S extends ForSource, R extends ExprInput<never, bool
 export const any = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R>> =>
+): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R> | SourceNull<S>> =>
   wrap(
     expand('any', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Bool.orOp, false, nodes),
@@ -448,7 +474,7 @@ export const any = <const S extends ForSource, R extends ExprInput<never, boolea
 export const count = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R>> =>
+): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R> | SourceNull<S>> =>
   wrap(
     expand('count', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(
@@ -469,7 +495,7 @@ export const count = <const S extends ForSource, R extends ExprInput<never, bool
 export const sum = <const S extends ForSource, R extends ExprInput<never, number | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R>> =>
+): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R> | SourceNull<S>> =>
   wrap(
     expand('sum', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Num.addOp, 0, nodes),

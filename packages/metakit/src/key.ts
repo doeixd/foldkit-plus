@@ -79,13 +79,18 @@ export const by = <Each, const Chosen extends Selection>(
       keySchema: KeySchema,
       read: StructuredKey['read'],
     ): StructuredKey => {
-      const write = textEncoder(admitted(keySchema))
       const names =
         'field' in shape
           ? [shape.field]
           : 'tuple' in shape
             ? shape.tuple
             : shape.struct.map(([, field]) => field)
+      const seen = new Set<string>()
+      for (const field of names) {
+        if (seen.has(field)) throw new Error(`[metakit] Key.by: duplicate field "${field}"`)
+        seen.add(field)
+      }
+      const write = textEncoder(admitted(keySchema))
       const id = JSON.stringify(shape)
       const encode = (value: unknown): string | undefined => {
         try {
@@ -103,7 +108,11 @@ export const by = <Each, const Chosen extends Selection>(
         read,
         rowKey: row => {
           const key = read(row)
-          return encode(key) ?? Node.illTyped('keyed', 'a key admitted by Key.by', key)
+          const encoded = encode(key)
+          if (encoded !== undefined) return encoded
+          const refused = Node.refusedForEquality('keyed', key)
+          if (refused !== undefined) return refused
+          return Node.illTyped('keyed', 'a key admitted by Key.by', key)
         },
         unchanged: (before, after) =>
           names.every(field => Object.is(readField(before, field), readField(after, field))),

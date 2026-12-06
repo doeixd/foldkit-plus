@@ -5,6 +5,7 @@
  */
 import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
+import { absenceOf } from '../absence.js'
 import { fieldsOf } from '../fieldSelector.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -13,6 +14,7 @@ import { rootOf } from '../pathRoot.js'
 import * as Bool from './bool.js'
 import { toNode, wrap, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
+import { getOp } from './recGet.js'
 import {
   asStructSchema,
   carriedSchema,
@@ -59,23 +61,32 @@ export type WithFields<M> = {
 /** Result type of merging `A` with `B`, where `B`'s fields win on overlap. */
 export type Merged<A, B> = Simplify<Omit<A, keyof B> & B>
 
-/** A list of `[name, option]` pairs: anything else, from data, is refused, never thrown on. */
-const isFieldList = (value: unknown): value is ReadonlyArray<readonly [string, boolean]> =>
+type FieldSpec = readonly [string, boolean] | readonly [string, boolean, boolean]
+
+/** A list of `[name, option]` or `[name, option, omitNull]` tuples: anything else, from data, is refused, never thrown on. */
+const isFieldList = (value: unknown): value is ReadonlyArray<FieldSpec> =>
   Array.isArray(value) &&
   value.every(
     field =>
       Array.isArray(field) &&
-      field.length === 2 &&
+      (field.length === 2 || (field.length === 3 && typeof field[2] === 'boolean')) &&
       typeof field[0] === 'string' &&
       typeof field[1] === 'boolean',
   )
 
+const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
+  if (Option.isSome(Path.optionInner(type))) return [name, true]
+  const forms = absenceOf(type).forms
+  return forms.omitted && !forms.null ? [name, false, true] : [name, false]
+}
+
 /**
  * `rec.make(fields, ...values)`: the record of those fields to those values,
- * each field a `[name, option]` pair as `arr.append` takes them: where
- * `option` is true the Schema holds the field as an Effect `Option`, which
- * takes the value as some and null as none. A refused value refuses the
- * record; a null value is held as it is, for the Schema to take or refuse.
+ * each field a `[name, option]` (or `[name, false, true]` when an optional key
+ * omits the property on null) tuple: where `option` is true the Schema holds
+ * the field as an Effect `Option`, which takes the value as some and null as
+ * none. A refused value refuses the record; a null value is held as it is
+ * (or omitted when `omitNull` is true), for the Schema to take or refuse.
  */
 export const makeOp: Node.Op<'rec.make'> = {
   id: 'rec.make',
@@ -88,12 +99,14 @@ export const makeOp: Node.Op<'rec.make'> = {
     if (!isFieldList(fields) || fields.length !== values.length) {
       return Node.illTyped('rec.make', 'a field per value', fields)
     }
-    return Object.fromEntries(
-      fields.map(([name, option], index) => {
-        const value = values[index] ?? null
-        return [name, option ? Option.fromNullOr(value) : value] as const
-      }),
-    )
+    const entries: Array<readonly [string, unknown]> = []
+    for (let index = 0; index < fields.length; index++) {
+      const [name, option, omitNull] = fields[index]!
+      const value = values[index] ?? null
+      if (omitNull === true && value === null) continue
+      entries.push([name, option ? Option.fromNullOr(value) : value])
+    }
+    return Object.fromEntries(entries)
   },
   properties: {},
 }
@@ -211,7 +224,24 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
 
   const extracted = recordFields(innerNode)
   if (Option.isNone(extracted)) {
-    throw new Error(`[metakit] ${caller}: expected a struct path or record expression`)
+    const resolved = schemaOf(record)
+    if (Option.isNone(resolved)) {
+      throw new Error(`[metakit] ${caller}: expected a struct path or record expression`)
+    }
+    const struct = resolved.value
+    const ast = Option.getOrThrowWith(
+      structAstOf(struct.ast),
+      () => new Error(`[metakit] ${caller}: expected a struct record`),
+    )
+    const fields = new Map<string, Node.Node>()
+    for (const prop of ast.propertySignatures) {
+      if (typeof prop.name !== 'string') continue
+      fields.set(
+        prop.name,
+        Node.Call({ op: getOp, args: [record.node, Node.Lit({ value: prop.name })] }),
+      )
+    }
+    return { struct, ast, fields, presentCond: Option.some(Opt.isSome(record).node) }
   }
   const struct = carriedSchema(record)
   if (struct === undefined) {
@@ -230,7 +260,7 @@ const buildRecNode = (
   presentCond: Option.Option<Node.Node>,
   caller: string,
 ): Node.Node => {
-  const spec: Array<readonly [string, boolean]> = []
+  const spec: Array<FieldSpec> = []
   const values: Array<Node.Node> = []
   for (const prop of ast.propertySignatures) {
     if (typeof prop.name !== 'string') continue
@@ -239,7 +269,7 @@ const buildRecNode = (
       if (SchemaAST.isOptional(prop.type)) continue
       throw new Error(`[metakit] ${caller}: missing field "${prop.name}"`)
     }
-    spec.push([prop.name, Option.isSome(Path.optionInner(prop.type))])
+    spec.push(fieldSpec(prop.name, prop.type))
     values.push(found.value)
   }
   const recNode = Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
@@ -266,7 +296,7 @@ export const make = <
   }
   const given = fields as Readonly<Record<string, unknown>>
   const declared = new Set<string>()
-  const spec: Array<readonly [string, boolean]> = []
+  const spec: Array<FieldSpec> = []
   const values: Array<Node.Node> = []
   for (const property of ast.propertySignatures) {
     if (typeof property.name !== 'string') continue
@@ -281,7 +311,7 @@ export const make = <
       if (SchemaAST.isOptional(property.type)) continue
       throw new Error(`[metakit] Rec.make: missing required field "${name}"`)
     }
-    spec.push([name, Option.isSome(Path.optionInner(property.type))])
+    spec.push(fieldSpec(name, property.type))
     values.push(value.value)
   }
   const extra = Object.keys(given).find(name => !declared.has(name))

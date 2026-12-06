@@ -3,9 +3,11 @@
  * operations (`rec.ts`, `recGet.ts`).
  */
 import { Option, Schema, SchemaAST } from 'effect'
+import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
+import { present } from '../schemaAdmits.js'
 
 export type StructSchema = Schema.Struct<Schema.Struct.Fields>
 
@@ -116,15 +118,132 @@ export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchem
 export const carriedSchema = (record: Expr<never, unknown>): StructSchema | undefined =>
   (record as RecordCarrier)[RecordSchemaKey]
 
-/** The `Schema.Struct` carried by a `Rec` expression or a struct `Path`, when known. */
+const elementAstOfArray = (
+  ast: SchemaAST.AST,
+  index: number | undefined,
+): Option.Option<SchemaAST.AST> => {
+  const inner = Path.optionInner(ast)
+  if (Option.isSome(inner)) return elementAstOfArray(inner.value, index)
+  const arrays = present(ast).filter(SchemaAST.isArrays)
+  if (arrays.length !== 1) return Option.none()
+  const arr = arrays[0]!
+  if (index !== undefined && Number.isInteger(index) && index >= 0 && index < arr.elements.length) {
+    return Option.some(arr.elements[index]!)
+  }
+  if (arr.elements.length === 0 && arr.rest.length === 1) return Option.some(arr.rest[0]!)
+  return Option.none()
+}
+
+const fitsStructLit = (node: Node.Node, ast: SchemaAST.AST): boolean => {
+  if (!Node.$is('Lit')(node)) return false
+  if (node.value === null) return true
+  if (typeof node.value !== 'object' || Array.isArray(node.value)) return false
+  const struct = structAstOf(ast)
+  if (Option.isNone(struct)) return false
+  const declared = new Set(
+    struct.value.propertySignatures.flatMap(prop =>
+      typeof prop.name === 'string' ? [prop.name] : [],
+    ),
+  )
+  return Object.keys(node.value).every(key => declared.has(key))
+}
+
+const sameBranchAst = (leftNode: Node.Node, rightNode: Node.Node): Option.Option<SchemaAST.AST> => {
+  const left = astOfNode(leftNode)
+  const right = astOfNode(rightNode)
+  if (Option.isSome(left) && Option.isSome(right)) {
+    return left.value === right.value ? left : Option.none()
+  }
+  if (Option.isSome(left) && fitsStructLit(rightNode, left.value)) return left
+  if (Option.isSome(right) && fitsStructLit(leftNode, right.value)) return right
+  return Option.none()
+}
+
+const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
+  Node.$match(node, {
+    Lit: () => Option.none(),
+    Opaque: () => Option.none(),
+    Path: ({ ast }) => ast,
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return Option.none()
+      if (op.id === 'arr.at' && args.length >= 2) {
+        const listAst = astOfNode(args[0]!)
+        const index =
+          Node.$is('Lit')(args[1]!) && typeof args[1].value === 'number' ? args[1].value : undefined
+        return Option.flatMap(listAst, ast => elementAstOfArray(ast, index))
+      }
+      if (
+        op.id === 'rec.get' &&
+        args.length >= 2 &&
+        Node.$is('Lit')(args[1]!) &&
+        typeof args[1].value === 'string'
+      ) {
+        const fieldName = args[1].value
+        return Option.flatMap(astOfNode(args[0]!), ast =>
+          Option.flatMap(structAstOf(ast), struct => {
+            const prop = struct.propertySignatures.find(p => p.name === fieldName)
+            return prop === undefined ? Option.none() : Option.some(prop.type)
+          }),
+        )
+      }
+      if (op.id === 'null.coalesce' && args.length === 2) {
+        return sameBranchAst(args[0]!, args[1]!)
+      }
+      if (
+        (op.id === 'arr.append' || op.id === 'arr.move' || op.id === 'arr.with') &&
+        args.length > 0
+      ) {
+        return astOfNode(args[0]!)
+      }
+      return Option.none()
+    },
+    If: ({ then, otherwise }) => sameBranchAst(then, otherwise),
+    Match: ({ cases, otherwise }) => {
+      const branches = [
+        ...cases.map(([, arm]) => arm),
+        ...(Option.isSome(otherwise) ? [otherwise.value] : []),
+      ]
+      let current: Option.Option<SchemaAST.AST> = Option.none()
+      for (const branch of branches) {
+        const found = astOfNode(branch)
+        if (Option.isSome(found)) {
+          if (Option.isNone(current)) current = found
+          else if (current.value !== found.value) return Option.none()
+        }
+      }
+      if (Option.isNone(current)) return Option.none()
+      return branches.every(
+        branch => Option.isSome(astOfNode(branch)) || fitsStructLit(branch, current.value),
+      )
+        ? current
+        : Option.none()
+    },
+    Rows: rows => {
+      if (rows.fold.id === 'find') {
+        return Option.isSome(rows.value)
+          ? astOfNode(rows.value.value)
+          : Option.flatMap(astOfNode(Node.rowsSource(rows.over)), ast =>
+              elementAstOfArray(ast, undefined),
+            )
+      }
+      if (rows.fold.id === 'keep' || rows.fold.id === 'patch') {
+        return astOfNode(Node.rowsSource(rows.over))
+      }
+      return Option.none()
+    },
+  })
+
+/** The `Schema.Struct` carried by a `Rec` expression or a struct-yielding expression, when known. */
 export const schemaOf = (record: Expr<never, unknown>): Option.Option<StructSchema> => {
   const carried = carriedSchema(record)
   if (carried !== undefined) return Option.some(carried)
-  if (!Path.isPath(record) || Option.isNone(record.ast)) return Option.none()
-  const ast = structAstOf(record.ast.value)
-  if (Option.isNone(ast)) return Option.none()
-  return Option.orElse(
-    Option.flatMap(rootOf(record), root => structFromRoot(root, record.segments)),
-    () => Option.some(structFromAst(ast.value)),
-  )
+  if (Path.isPath(record) && Option.isSome(record.ast)) {
+    const ast = structAstOf(record.ast.value)
+    if (Option.isNone(ast)) return Option.none()
+    return Option.orElse(
+      Option.flatMap(rootOf(record), root => structFromRoot(root, record.segments)),
+      () => Option.some(structFromAst(ast.value)),
+    )
+  }
+  return Option.flatMap(astOfNode(record.node), ast => Option.map(structAstOf(ast), structFromAst))
 }

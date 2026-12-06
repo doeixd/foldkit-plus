@@ -45,7 +45,7 @@ export const admitted = (schema: KeySchema): KeySchema => {
 }
 
 // -0 is the key 0: the reference compares them equal, so they share one text.
-const normalized = (value: unknown): unknown => {
+export const normalized = (value: unknown): unknown => {
   if (typeof value === 'number') return value + 0
   if (Array.isArray(value)) return value.map(normalized)
   if (typeof value === 'object' && value !== null) {
@@ -151,7 +151,12 @@ const unflatten = (
     let next = at
     for (const prop of ast.propertySignatures) {
       const [part, after] = unflatten(prop.type, segments, next)
-      tree[prop.name] = part
+      Object.defineProperty(tree, prop.name, {
+        value: part,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
       next = after
     }
     return [tree, next]

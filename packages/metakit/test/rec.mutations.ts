@@ -54,7 +54,7 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: '    spec.push([name, Option.isSome(Path.optionInner(property.type))])',
+        find: '    spec.push(fieldSpec(name, property.type))',
         replace: '    spec.push([name, false])',
       },
     ],

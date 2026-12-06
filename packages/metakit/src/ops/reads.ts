@@ -28,6 +28,65 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
     if (!seen.has(k)) seen.set(k, read)
   }
 
+  const visitRows = (rows: Node.Rows, read: (read: Read) => void): ReadonlyArray<Read> => {
+    const source: Array<Read> = []
+    Node.RowsOver.$match(rows.over, {
+      List: ({ list }) => visitListSource(list, each => source.push(each), read),
+      Related: ({ of: row }) => visit(row, each => source.push(each)),
+    })
+    const body: Array<Read> = []
+    for (const part of Node.rowsBody(rows)) visit(part, each => body.push(each))
+    for (const each of readsOfRows(rows, source, body)) read(each)
+    return source
+  }
+
+  const visitListSource = (
+    current: Node.Node,
+    onBase: (read: Read) => void,
+    onAux: (read: Read) => void,
+  ): void => {
+    if (unbounded) return
+    Node.$match(current, {
+      Lit: () => {},
+      Path: ({ segments, bound }) =>
+        onBase(bound === undefined ? { segments } : { segments, bound }),
+      If: ({ cond, then, otherwise }) => {
+        visit(cond, onAux)
+        visitListSource(then, onBase, onAux)
+        visitListSource(otherwise, onBase, onAux)
+      },
+      Match: ({ on, cases, otherwise }) => {
+        visit(on, onAux)
+        for (const [, branch] of cases) visitListSource(branch, onBase, onAux)
+        if (Option.isSome(otherwise)) visitListSource(otherwise.value, onBase, onAux)
+      },
+      Call: ({ op, args }) => {
+        if (!Node.isForeign(op) && op.id === 'null.coalesce') {
+          for (const arg of args) visitListSource(arg, onBase, onAux)
+          return
+        }
+        // A call can inspect any part of its inputs before it produces a list.
+        for (const arg of args) visit(arg, onAux)
+      },
+      Rows: inner => {
+        const sources = visitRows(inner, onAux)
+        if (inner.fold.id !== 'keep' && inner.fold.id !== 'patch') return
+        for (const source of sources) {
+          onBase(
+            Node.RowsOver.$match(inner.over, {
+              List: () => source,
+              Related: ({ relation }) => ({
+                ...source,
+                segments: [...source.segments, Node.relatedSegment(relation)],
+              }),
+            }),
+          )
+        }
+      },
+      Opaque: () => visit(current, onAux),
+    })
+  }
+
   const visit = (current: Node.Node, read: (read: Read) => void): void => {
     if (unbounded) return
     Node.$match(current, {
@@ -53,13 +112,7 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
         }
         for (const segments of reads.value) read({ segments })
       },
-      Rows: rows => {
-        const source: Array<Read> = []
-        visit(Node.rowsSource(rows.over), each => source.push(each))
-        const body: Array<Read> = []
-        for (const part of Node.rowsBody(rows)) visit(part, each => body.push(each))
-        for (const each of readsOfRows(rows, source, body)) read(each)
-      },
+      Rows: rows => visitRows(rows, read),
     })
   }
 
