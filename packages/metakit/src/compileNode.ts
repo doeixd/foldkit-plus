@@ -271,7 +271,7 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
       const plain = plainLiteral(value)
       return plain !== null && typeof plain === 'object'
         ? hoist(scope.unit, 'k', J.value(plain))
-        : J.value(plain === undefined ? null : plain)
+        : J.value(plain === undefined ? null : Object.is(plain, -0) ? 0 : plain)
     },
     Path: path => lowerPath(scope, path),
     Call: call => lowerCall(scope, call),
