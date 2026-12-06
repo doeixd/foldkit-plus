@@ -17,6 +17,7 @@ import * as Lowered from '@doeixd/metakit/lowered'
 import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import { isHeldList } from '../src/pathStore.js'
+import { observedPlanOf } from '../src/transitionObservePlan.js'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -562,9 +563,13 @@ describe('ObservedWrite Schema, explicit delete refusal, and row 168 journal red
       [{ kind: 'delete', path: ['opt', 'x'] }],
       [{ kind: 'delete', path: ['tags', 't1'] }],
     ]
+    const badPlan: LoweredObserved.ObservedPlan = {
+      _tag: 'Fields',
+      fields: [['opt', { _tag: 'Option' }]],
+    }
     for (const writes of badWrites) {
       expect(() => Machine.applyObserved(state, writes)).toThrow()
-      expect(() => LoweredObserved.applyObserved(page, writes)).toThrow()
+      expect(() => LoweredObserved.applyObserved(page, writes, { plan: badPlan })).toThrow()
     }
   })
 
@@ -1283,5 +1288,355 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
     expect(admitted).toBeGreaterThanOrEqual(150)
     expect(deletesSeen).toBeGreaterThan(0)
     expect(renamesSeen).toBeGreaterThan(0)
+  })
+
+  it('replays generated transitions where prior lacks held values (Sets, Keyed, KeyedStructured, Option), writes optional undefined, and deletes inside { _tag: "Some", value }', () => {
+    const SetRow = Schema.Struct({
+      id: Text.wellFormed,
+      tags: Sets.of(Schema.String),
+      note: Schema.optional(Schema.String),
+    })
+    const SetRows = Arr.keyed(SetRow, r => r.id)
+    const Sub = Schema.Struct({ a: Schema.optional(Schema.Int), b: Schema.Int })
+    const UserSome = Schema.TaggedStruct('Some', {
+      value: Schema.Struct({ a: Schema.optionalKey(Schema.Int), b: Schema.Int }),
+    })
+    const IdleVariant = Schema.TaggedStruct('Idle', {})
+    const ActiveVariant = Schema.TaggedStruct('Active', {
+      items: PageRows,
+      tags: Sets.of(Schema.String),
+      grid: Grid,
+    })
+    const WideState = Schema.Struct({
+      phase: Schema.Union([IdleVariant, ActiveVariant]),
+      optTags: Schema.Option(Sets.of(Schema.String)),
+      nullTags: Schema.NullOr(Sets.of(Schema.String)),
+      maybeTags: Schema.optionalKey(Sets.of(Schema.String)),
+      optRows: Schema.Option(PageRows),
+      optGrid: Schema.Option(Grid),
+      setRows: SetRows,
+      sub: Sub,
+      box: UserSome,
+      tagList: Schema.Array(Schema.Struct({ tags: Sets.of(Schema.String) })),
+    })
+    type WideStateType = typeof WideState.Type
+
+    const rawPlan = observedPlanOf(WideState)
+    expect(rawPlan).toBeDefined()
+    const widePlan: LoweredObserved.ObservedPlan = JSON.parse(JSON.stringify(rawPlan))
+
+    const toWidePage = (value: unknown): unknown => {
+      const convert = (v: unknown): unknown => {
+        if (Option.isOption(v)) {
+          return Option.match(v, {
+            onNone: () => ({ _tag: 'None' }),
+            onSome: inner => ({ _tag: 'Some', value: convert(inner) }),
+          })
+        }
+        if (v instanceof Set) return new Set([...v].map(convert))
+        if (isHeldList(v)) return v.toArray().map(convert)
+        if (Array.isArray(v)) return v.map(convert)
+        if (isRecord(v)) {
+          return Object.fromEntries(Object.keys(v).map(k => [k, convert(v[k])]))
+        }
+        return v
+      }
+      return LoweredObserved.hold(convert(value), widePlan)
+    }
+
+    const wideMachine = Machine.make({
+      state: WideState,
+      transitions: {
+        EnterActive: Transition.opaque({
+          name: 'enterActive',
+          state: WideState,
+          input: Schema.Struct({ tag: Schema.String, qty: Schema.Int }),
+          reads: ({ state }) => [state.phase],
+          writes: ({ state }) => [state.phase],
+          run: (s, input): WideStateType => ({
+            ...s,
+            phase: {
+              _tag: 'Active',
+              items: Keyed.make(PageRows, [{ id: 'a', qty: input.qty, note: Option.none() }]),
+              tags: new Set([input.tag, 'base']),
+              grid: Keyed.make(Grid, [{ tenant: 't1', sku: 's1', qty: input.qty }]),
+            },
+          }),
+        }),
+        LeaveActive: Transition.opaque({
+          name: 'leaveActive',
+          state: WideState,
+          input: Schema.Struct({}),
+          reads: ({ state }) => [state.phase],
+          writes: ({ state }) => [state.phase],
+          run: (s): WideStateType => ({ ...s, phase: { _tag: 'Idle' } }),
+        }),
+        ToggleOptTags: Transition.opaque({
+          name: 'toggleOptTags',
+          state: WideState,
+          input: Schema.Struct({ fill: Schema.Boolean, tag: Schema.String }),
+          reads: ({ state }) => [state.optTags],
+          writes: ({ state }) => [state.optTags],
+          run: (s, input) => ({
+            ...s,
+            optTags: input.fill ? Option.some(new Set([input.tag])) : Option.none(),
+          }),
+        }),
+        ToggleNullTags: Transition.opaque({
+          name: 'toggleNullTags',
+          state: WideState,
+          input: Schema.Struct({ fill: Schema.Boolean, tag: Schema.String }),
+          reads: ({ state }) => [state.nullTags],
+          writes: ({ state }) => [state.nullTags],
+          run: (s, input) => ({
+            ...s,
+            nullTags: input.fill ? new Set([input.tag]) : null,
+          }),
+        }),
+        SetMaybeTags: Transition.opaque({
+          name: 'setMaybeTags',
+          state: WideState,
+          input: Schema.Struct({ tag: Schema.String }),
+          reads: ({ state }) => [state.maybeTags],
+          writes: ({ state }) => [state.maybeTags],
+          run: (s, input) => ({ ...s, maybeTags: new Set([input.tag]) }),
+        }),
+        DeleteMaybeTags: Transition.opaque({
+          name: 'deleteMaybeTags',
+          state: WideState,
+          input: Schema.Struct({}),
+          reads: ({ state }) => [state.maybeTags],
+          writes: ({ state }) => [state.maybeTags],
+          run: s => {
+            const { maybeTags: _removed, ...rest } = s
+            return rest
+          },
+        }),
+        ToggleOptRows: Transition.opaque({
+          name: 'toggleOptRows',
+          state: WideState,
+          input: Schema.Struct({ fill: Schema.Boolean, qty: Schema.Int }),
+          reads: ({ state }) => [state.optRows],
+          writes: ({ state }) => [state.optRows],
+          run: (s, input) => ({
+            ...s,
+            optRows: input.fill
+              ? Option.some(
+                  Keyed.make(PageRows, [{ id: 'r1', qty: input.qty, note: Option.some('ok') }]),
+                )
+              : Option.none(),
+          }),
+        }),
+        ToggleOptGrid: Transition.opaque({
+          name: 'toggleOptGrid',
+          state: WideState,
+          input: Schema.Struct({ fill: Schema.Boolean, qty: Schema.Int }),
+          reads: ({ state }) => [state.optGrid],
+          writes: ({ state }) => [state.optGrid],
+          run: (s, input) => ({
+            ...s,
+            optGrid: input.fill
+              ? Option.some(Keyed.make(Grid, [{ tenant: 't1', sku: 's1', qty: input.qty }]))
+              : Option.none(),
+          }),
+        }),
+        UpsertSetRow: Transition.opaque({
+          name: 'upsertSetRow',
+          state: WideState,
+          input: Schema.Struct({
+            id: Text.wellFormed,
+            tag: Schema.String,
+            undefNote: Schema.Boolean,
+          }),
+          reads: ({ state }) => [state.setRows],
+          writes: ({ state }) => [state.setRows],
+          run: (s, input) => {
+            const existing = Keyed.toArray(s.setRows).filter(r => r.id !== input.id)
+            const nextRow: typeof SetRow.Type = input.undefNote
+              ? { id: input.id, tags: new Set([input.tag]), note: undefined }
+              : { id: input.id, tags: new Set([input.tag]), note: input.tag }
+            return { ...s, setRows: Keyed.make(SetRows, [...existing, nextRow]) }
+          },
+        }),
+        WriteSub: Transition.opaque({
+          name: 'writeSub',
+          state: WideState,
+          input: Schema.Struct({ mode: Schema.Literals(['set', 'undef', 'omit']), b: Schema.Int }),
+          reads: ({ state }) => [state.sub],
+          writes: ({ state }) => [state.sub],
+          run: (s, input) => ({
+            ...s,
+            sub:
+              input.mode === 'set'
+                ? { a: input.b, b: input.b }
+                : input.mode === 'undef'
+                  ? { a: undefined, b: input.b }
+                  : { b: input.b },
+          }),
+        }),
+        SetBoxA: Transition.opaque({
+          name: 'setBoxA',
+          state: WideState,
+          input: Schema.Struct({ a: Schema.Int }),
+          reads: ({ state }) => [state.box],
+          writes: ({ state }) => [state.box.value.a],
+          run: (s, input): WideStateType => ({
+            ...s,
+            box: { _tag: 'Some', value: { ...s.box.value, a: input.a } },
+          }),
+        }),
+        DeleteBoxA: Transition.opaque({
+          name: 'deleteBoxA',
+          state: WideState,
+          input: Schema.Struct({}),
+          reads: ({ state }) => [state.box],
+          writes: ({ state }) => [state.box.value.a],
+          run: (s): WideStateType => ({
+            ...s,
+            box: { _tag: 'Some', value: { b: s.box.value.b } },
+          }),
+        }),
+        PushTagList: Transition.opaque({
+          name: 'pushTagList',
+          state: WideState,
+          input: Schema.Struct({ tag: Schema.String }),
+          reads: ({ state }) => [state.tagList],
+          writes: ({ state }) => [state.tagList],
+          run: (s, input) => ({
+            ...s,
+            tagList:
+              s.tagList.length >= 3
+                ? [{ tags: new Set([input.tag]) }]
+                : [...s.tagList, { tags: new Set([input.tag]) }],
+          }),
+        }),
+      },
+    })
+
+    const tagPool = ['x', 'y', 'z'] as const
+    const rowIds = ['k1', 'k2', 'k3'] as const
+    let cases = 0
+    let enteredActive = 0
+    let filledOptSet = 0
+    let filledOptKeyed = 0
+    let subUndefs = 0
+    let deletedUserSome = 0
+
+    for (const seed of [101, 202, 303, 404, 505]) {
+      const random = seeded(seed)
+      let state: WideStateType = {
+        phase: { _tag: 'Idle' },
+        optTags: Option.none(),
+        nullTags: null,
+        optRows: Option.none(),
+        optGrid: Option.none(),
+        setRows: Keyed.make(SetRows, [{ id: 'k1', tags: new Set(['init']) }]),
+        sub: { a: 1, b: 0 },
+        box: { _tag: 'Some', value: { a: 1, b: 2 } },
+        tagList: [],
+      }
+      let page = toWidePage(state)
+
+      for (let step = 0; step < 80; step++) {
+        const roll = random()
+        const tag = pick(random, tagPool)
+        const qty = Math.floor(random() * 20)
+        const obs = (() => {
+          if (roll < 0.14) {
+            if (state.phase._tag === 'Idle') {
+              enteredActive++
+              return Machine.stepObserved(wideMachine.transitions.EnterActive, state, { tag, qty })
+            }
+            return Machine.stepObserved(wideMachine.transitions.LeaveActive, state, {})
+          }
+          if (roll < 0.24) {
+            const fill = Option.isNone(state.optTags)
+            if (fill) filledOptSet++
+            return Machine.stepObserved(wideMachine.transitions.ToggleOptTags, state, { fill, tag })
+          }
+          if (roll < 0.34) {
+            const fill = state.nullTags === null
+            return Machine.stepObserved(wideMachine.transitions.ToggleNullTags, state, {
+              fill,
+              tag,
+            })
+          }
+          if (roll < 0.44) {
+            return Object.hasOwn(state, 'maybeTags')
+              ? Machine.stepObserved(wideMachine.transitions.DeleteMaybeTags, state, {})
+              : Machine.stepObserved(wideMachine.transitions.SetMaybeTags, state, { tag })
+          }
+          if (roll < 0.54) {
+            const fill = Option.isNone(state.optRows)
+            if (fill) filledOptKeyed++
+            return Machine.stepObserved(wideMachine.transitions.ToggleOptRows, state, { fill, qty })
+          }
+          if (roll < 0.64) {
+            const fill = Option.isNone(state.optGrid)
+            return Machine.stepObserved(wideMachine.transitions.ToggleOptGrid, state, { fill, qty })
+          }
+          if (roll < 0.76) {
+            return Machine.stepObserved(wideMachine.transitions.UpsertSetRow, state, {
+              id: pick(random, rowIds),
+              tag,
+              undefNote: random() < 0.5,
+            })
+          }
+          if (roll < 0.86) {
+            const mode = pick(random, ['set', 'undef', 'omit'] as const)
+            if (mode === 'undef') subUndefs++
+            return Machine.stepObserved(wideMachine.transitions.WriteSub, state, {
+              mode,
+              b: step,
+            })
+          }
+          if (roll < 0.94) {
+            if (Object.hasOwn(state.box.value, 'a')) {
+              deletedUserSome++
+              return Machine.stepObserved(wideMachine.transitions.DeleteBoxA, state, {})
+            }
+            return Machine.stepObserved(wideMachine.transitions.SetBoxA, state, { a: step })
+          }
+          return Machine.stepObserved(wideMachine.transitions.PushTagList, state, { tag })
+        })()
+
+        if (Result.isFailure(obs)) continue
+        cases++
+        const { state: nextState, writes } = obs.success
+
+        // 1. ObservedWrite Schema decode before and after JSON round-trip
+        expect(() => decodeWrites(writes)).not.toThrow()
+        const decoded = decodeWrites(JSON.parse(JSON.stringify(writes)))
+
+        // 2. Machine.applyObserved with { plan } and { schema } matches stepped state strictly
+        for (const ws of [writes, decoded]) {
+          const repPlan = Machine.applyObserved(state, ws, { plan: widePlan })
+          expect(strictDiff(nextState, repPlan), `wide seed ${seed} step ${step}`).toBeUndefined()
+          expect(Schema.is(WideState)(repPlan)).toBe(true)
+        }
+        const repSchema = Machine.applyObserved(state, decoded, { schema: WideState })
+        expect(strictDiff(nextState, repSchema), `schema seed ${seed} step ${step}`).toBeUndefined()
+
+        // 3. LoweredObserved.applyObserved with { plan } matches cold-page shape strictly
+        const expectedPage = toWidePage(nextState)
+        for (const ws of [writes, decoded]) {
+          const repPage = LoweredObserved.applyObserved(page, ws, { plan: widePlan })
+          expect(
+            strictDiff(expectedPage, repPage, '$', false),
+            `page seed ${seed} step ${step}`,
+          ).toBeUndefined()
+        }
+
+        state = nextState
+        page = expectedPage
+      }
+    }
+
+    expect(cases).toBe(400)
+    expect(enteredActive).toBeGreaterThan(0)
+    expect(filledOptSet).toBeGreaterThan(0)
+    expect(filledOptKeyed).toBeGreaterThan(0)
+    expect(subUndefs).toBeGreaterThan(0)
+    expect(deletedUserSome).toBeGreaterThan(0)
   })
 })

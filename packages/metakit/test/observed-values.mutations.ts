@@ -21,7 +21,7 @@ export default [
   ),
   edit(
     'a keyed field reports the row before the step',
-    'value: wireSets(priorRecord[field], record[field]),',
+    'value: record[field],',
     'value: priorRecord[field],',
   ),
   edit(

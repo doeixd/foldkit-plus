@@ -15,6 +15,7 @@ import {
   codecOf,
   duplicate,
   hold,
+  isExplicitOption,
   isOptionShape,
   isPlainOption,
   keyedStructured,
@@ -24,7 +25,10 @@ import {
   planAt,
   readOwn,
   rebuildTable,
+  resolveVariantPlan,
+  rowPlanOf,
   scalarLookupKey,
+  stepPlan,
   unwrapSome,
   type KeySelectorShape,
   type ObservedPlan,
@@ -108,20 +112,29 @@ const setAt = (segments: ReadonlyArray<string>, env: unknown, value: unknown): u
   return storeAt(segments, env, value)
 }
 
-const deleteAt = (segments: ReadonlyArray<string>, env: unknown): unknown => {
+const deleteAt = (
+  segments: ReadonlyArray<string>,
+  env: unknown,
+  rootPlan?: ObservedPlan,
+): unknown => {
   if (segments.length === 0) {
     throw new Error('[metakit] applyObserved: cannot delete the root state')
   }
-  const remove = (current: unknown, index: number): unknown => {
+  const remove = (current: unknown, index: number, nodePlan: ObservedPlan | undefined): unknown => {
+    const curPlan = resolveVariantPlan(nodePlan, current)
+    if (curPlan !== undefined && curPlan._tag === 'Option') {
+      throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
+    }
     const key = segments[index]!
     if (index === segments.length - 1) {
-      if (!isPlainRecord(current) || isOptionShape(current)) {
+      if (!isPlainRecord(current) || isExplicitOption(current)) {
         throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
       }
       if (!Object.hasOwn(current, key)) return current
       const { [key]: _removed, ...rest } = current
       return rest
     }
+    const nextPlan = stepPlan(curPlan, current, key)
     if (isTable(current)) {
       if (!ARRAY_INDEX.test(key)) {
         throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
@@ -131,7 +144,7 @@ const deleteAt = (segments: ReadonlyArray<string>, env: unknown): unknown => {
         throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
       }
       const [ord, oldKey, oldRow] = entryAt(current, at)
-      const nextRow = remove(oldRow, index + 1)
+      const nextRow = remove(oldRow, index + 1, nextPlan)
       if (Object.is(oldRow, nextRow)) return current
       const codec = codecOf(current)
       const nextKey = codec.rowKeyOf(nextRow)
@@ -144,7 +157,7 @@ const deleteAt = (segments: ReadonlyArray<string>, env: unknown): unknown => {
         throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
       }
       const at = Number(key)
-      const nextChild = remove(current[at], index + 1)
+      const nextChild = remove(current[at], index + 1, nextPlan)
       if (Object.is(current[at], nextChild)) return current
       const next: Array<unknown> = [...current]
       next[at] = nextChild
@@ -153,25 +166,33 @@ const deleteAt = (segments: ReadonlyArray<string>, env: unknown): unknown => {
     if (
       current === null ||
       typeof current !== 'object' ||
-      isOptionShape(current) ||
+      isExplicitOption(current) ||
       !Object.hasOwn(current, key)
     ) {
       throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
     }
     const record = current as Readonly<Record<string, unknown>>
-    const nextChild = remove(record[key], index + 1)
+    const nextChild = remove(record[key], index + 1, nextPlan)
     if (Object.is(record[key], nextChild)) return current
     return { ...record, [key]: nextChild }
   }
-  return remove(env, 0)
+  return remove(env, 0, rootPlan)
 }
 
-const withField = (row: unknown, field: string, value: unknown): unknown => {
+const withField = (
+  row: unknown,
+  field: string,
+  value: unknown,
+  rowPlan: ObservedPlan | undefined,
+): unknown => {
   const record = row as Readonly<Record<string, unknown>>
   const prior = Object.hasOwn(record, field) ? record[field] : undefined
-  const normalized = rebuildExisting(prior, normalizeOptions(value))
-  if (Object.hasOwn(record, field) && Object.is(record[field], normalized)) return row
-  return { ...record, [field]: normalized }
+  const normalized = normalizeOptions(value)
+  const fieldPlan = rowPlan === undefined ? undefined : planAt(rowPlan, row, [field])
+  const held = fieldPlan === undefined ? normalized : hold(normalized, fieldPlan)
+  const finalValue = rebuildExisting(prior, held)
+  if (Object.hasOwn(record, field) && Object.is(record[field], finalValue)) return row
+  return { ...record, [field]: finalValue }
 }
 
 const withoutField = (row: unknown, field: string): unknown => {
@@ -236,10 +257,15 @@ const replayKeyedRowUpdate = (
 const replayKeyedMembership = (
   list: unknown,
   write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
+  rowPlan: ObservedPlan | undefined,
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
   if (write.kind === 'keyed-insert') requireDefined(write.value)
-  const insertedValue = write.kind === 'keyed-insert' ? normalizeOptions(write.value) : undefined
+  const insertedRaw = write.kind === 'keyed-insert' ? normalizeOptions(write.value) : undefined
+  const insertedValue =
+    write.kind === 'keyed-insert' && rowPlan !== undefined
+      ? hold(insertedRaw, rowPlan)
+      : insertedRaw
   if (isTable(list)) {
     if (list.keyField !== write.key.field)
       throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
@@ -303,8 +329,40 @@ const sameVariant = (
     !Object.is(prior._tag, next._tag)
   )
 
+const rebuildTableRows = (
+  prior: import('./keyedTable.js').KeyedTable,
+  rows: ReadonlyArray<unknown>,
+): ReadonlyArray<unknown> => {
+  const codec = codecOf(prior)
+  let out: Array<unknown> | undefined
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    let key: unknown
+    try {
+      key = codec.rowKeyOf(row)
+    } catch {
+      continue
+    }
+    const ord = ordOf(prior, key)
+    if (ord === undefined) continue
+    const rebuilt = rebuildExisting(rowAt(prior, ord), row)
+    if (!Object.is(rebuilt, row)) {
+      out ??= rows.slice()
+      out[i] = rebuilt
+    }
+  }
+  return out ?? rows
+}
+
 const rebuildExisting = (prior: unknown, nextValue: unknown): unknown => {
-  if (isTable(prior) && Array.isArray(nextValue)) return rebuildTable(prior, nextValue)
+  if (isTable(prior) && Array.isArray(nextValue)) {
+    return rebuildTable(prior, rebuildTableRows(prior, nextValue))
+  }
+  if (isTable(prior) && isTable(nextValue)) {
+    const rows = nextValue.toArray()
+    const rebuilt = rebuildTableRows(prior, rows)
+    return rebuilt === rows ? nextValue : rebuildTable(nextValue, rebuilt)
+  }
   if (prior instanceof Set && Array.isArray(nextValue)) return new Set(nextValue)
   const priorInner = unwrapSome(prior)
   const nextInner = unwrapSome(nextValue)
@@ -365,18 +423,19 @@ export const applyObserved = <State>(
     const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path)
     switch (write.kind) {
       case 'delete':
-        current = deleteAt(write.path, current)
+        current = deleteAt(write.path, current, plan)
         break
       case 'keyed-field': {
         requireDefined(write.value)
         const prior = readAt(write.path, current)
         const resolved = prior === MISSING ? undefined : prior
+        const rowPlan = rowPlanOf(subPlan)
         current = setAt(
           write.path,
           current,
           applyAtOption(resolved, subPlan, list =>
             replayKeyedRowUpdate(list, write.path, write.key, row =>
-              withField(row, write.field, write.value),
+              withField(row, write.field, write.value, rowPlan),
             ),
           ),
         )
@@ -400,10 +459,11 @@ export const applyObserved = <State>(
       case 'keyed-insert': {
         const prior = readAt(write.path, current)
         const resolved = prior === MISSING ? undefined : prior
+        const rowPlan = rowPlanOf(subPlan)
         current = setAt(
           write.path,
           current,
-          applyAtOption(resolved, subPlan, list => replayKeyedMembership(list, write)),
+          applyAtOption(resolved, subPlan, list => replayKeyedMembership(list, write, rowPlan)),
         )
         break
       }

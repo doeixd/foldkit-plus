@@ -6,7 +6,7 @@
 const tests = ['packages/metakit/test/lowered-observed.test.ts']
 const observed = '../src/loweredObserved.ts'
 const table = '../src/loweredObservedTable.ts'
-const interp = '../src/transitionObserve.ts'
+const interp = '../src/transitionObserveReplay.ts'
 const schema = '../src/transitionObserveSchema.ts'
 
 export default [
@@ -15,7 +15,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "    case 'Keyed':\n      return Array.isArray(value) ? keyedScalar(plan.field, value) : value",
+        find: "    case 'Keyed':\n      return holdKeyed(value, plan.row, rows => keyedScalar(plan.field, rows))",
         replace: "    case 'Keyed':\n      return value",
       },
     ],
@@ -26,7 +26,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "    case 'KeyedStructured':\n      return Array.isArray(value) ? keyedStructured(plan.selector, value) : value",
+        find: "    case 'KeyedStructured':\n      return holdKeyed(value, plan.row, rows => keyedStructured(plan.selector, rows))",
         replace: "    case 'KeyedStructured':\n      return value",
       },
     ],
@@ -70,7 +70,7 @@ export default [
     edits: [
       {
         file: observed,
-        find: 'if (isTable(prior) && Array.isArray(nextValue)) return rebuildTable(prior, nextValue)',
+        find: '  if (isTable(prior) && Array.isArray(nextValue)) {\n    return rebuildTable(prior, rebuildTableRows(prior, nextValue))\n  }',
         replace: '',
       },
     ],
@@ -136,7 +136,7 @@ export default [
     edits: [
       {
         file: schema,
-        find: '  if (isHeldList(prior) && Array.isArray(next)) {\n    const rebuilt = prior.rebuild(next)\n    if (isRefusal(rebuilt)) throw rebuilt\n    return rebuilt\n  }',
+        find: '  if (isHeldList(prior) && Array.isArray(next)) {\n    const rebuilt = prior.rebuild(rebuildHeldListRows(prior, next))\n    if (isRefusal(rebuilt)) throw rebuilt\n    return rebuilt\n  }',
         replace: '',
       },
     ],

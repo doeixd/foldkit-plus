@@ -4,7 +4,7 @@
  *
  * Imports nothing from Effect: only `keyedTable` and `loweredBase`.
  */
-import { isTable, KeyedTable, partsOf, type Parts } from './keyedTable.js'
+import { entryAt, isTable, KeyedTable, partsOf, type Parts } from './keyedTable.js'
 import { equalityRefusal, ill, isPlain, Refusal, wellFormed } from './loweredBase.js'
 
 /** Which row fields form a structured key (`Key.by`), as plain JSON data. */
@@ -14,14 +14,27 @@ export type KeySelectorShape =
   | { readonly struct: ReadonlyArray<readonly [name: string, field: string]> }
 
 /**
- * Where a state holds keyed lists (including inside `Option`s, structs and
- * tagged union variants), extending `@doeixd/metakit/lowered`'s `Plan` with
- * `KeyedStructured` and `Option`.
+ * Where a state holds keyed lists, declared sets, or `Option`s (including
+ * inside structs, arrays, tuples, and tagged union variants), extending
+ * `@doeixd/metakit/lowered`'s `Plan` with `KeyedStructured`, `Set`, `Option`,
+ * `Array`, and `Tuple`.
  */
 export type ObservedPlan =
-  | { readonly _tag: 'Keyed'; readonly field: string }
-  | { readonly _tag: 'KeyedStructured'; readonly selector: KeySelectorShape }
-  | { readonly _tag: 'Option'; readonly inner: ObservedPlan }
+  | { readonly _tag: 'Keyed'; readonly field: string; readonly row?: ObservedPlan | undefined }
+  | {
+      readonly _tag: 'KeyedStructured'
+      readonly selector: KeySelectorShape
+      readonly row?: ObservedPlan | undefined
+    }
+  | { readonly _tag: 'Set' }
+  | { readonly _tag: 'Option'; readonly inner?: ObservedPlan | undefined }
+  | { readonly _tag: 'Array'; readonly element: ObservedPlan }
+  | {
+      readonly _tag: 'Tuple'
+      readonly elements: ReadonlyArray<readonly [number, ObservedPlan]>
+      readonly from?: number | undefined
+      readonly rest?: ObservedPlan | undefined
+    }
   | { readonly _tag: 'Fields'; readonly fields: ReadonlyArray<readonly [string, ObservedPlan]> }
   | {
       readonly _tag: 'Variants'
@@ -36,6 +49,7 @@ export interface TableCodec {
 }
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 const EFFECT_OPTION_KEY = '~effect/Option'
 const TAG_KEY = '_tag'
 
@@ -50,10 +64,10 @@ const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
 export const readOwn = (value: object, field: string): unknown =>
   Object.hasOwn(value, field) ? (value as Readonly<Record<string, unknown>>)[field] : undefined
 
-const isEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> =>
+export const isEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && EFFECT_OPTION_KEY in value
 
-const isJsonEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> => {
+export const isJsonEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> => {
   if (typeof value !== 'object' || value === null || !isPlain(value)) return false
   if (readOwn(value, '_id') !== 'Option') return false
   const tag = readOwn(value, TAG_KEY)
@@ -61,6 +75,10 @@ const isJsonEffectOption = (value: unknown): value is Readonly<Record<string, un
   if (tag === 'None') return keys.length === 2
   return tag === 'Some' && Object.hasOwn(value, 'value') && keys.length === 3
 }
+
+/** Whether `value` is unambiguously an Effect `Option` (live or `Option.toJSON()`), never a plain user struct. */
+export const isExplicitOption = (value: unknown): boolean =>
+  isEffectOption(value) || isJsonEffectOption(value)
 
 /** Whether `value` is a cold-page plain `Option` (`{ _tag: 'None' }` or `{ _tag: 'Some', value }`). */
 export const isPlainOption = (value: unknown): boolean => {
@@ -88,7 +106,7 @@ export const unwrapSome = (value: unknown): unknown => {
 }
 
 /** The canonical key string for a structured key value, matching `Key.encode` (`hash.ts` canonical JSON with `-0` as `0`). */
-const canonicalKey = (value: unknown): string | undefined => {
+export const canonicalKey = (value: unknown): string | undefined => {
   if (typeof value === 'string') {
     if (value.includes('\u0000') || LONE_SURROGATE.test(value)) return undefined
     return JSON.stringify(value)
@@ -121,13 +139,13 @@ const canonicalKey = (value: unknown): string | undefined => {
   return undefined
 }
 
-const selectorId = (selector: KeySelectorShape): string => {
+export const selectorId = (selector: KeySelectorShape): string => {
   if ('field' in selector) return JSON.stringify({ field: selector.field })
   if ('tuple' in selector) return JSON.stringify({ tuple: selector.tuple })
   return JSON.stringify({ struct: selector.struct })
 }
 
-const readSelector = (selector: KeySelectorShape, row: object): unknown => {
+export const readSelector = (selector: KeySelectorShape, row: object): unknown => {
   if ('field' in selector) return readOwn(row, selector.field)
   if ('tuple' in selector) return selector.tuple.map(field => readOwn(row, field))
   return Object.fromEntries(selector.struct.map(([name, field]) => [name, readOwn(row, field)]))
@@ -278,24 +296,74 @@ export const normalizeOptions = (value: unknown): unknown => {
   return next ?? value
 }
 
+const holdArray = (
+  items: ReadonlyArray<unknown>,
+  elementPlan: ObservedPlan,
+): ReadonlyArray<unknown> => {
+  let next: Array<unknown> | undefined
+  for (let i = 0; i < items.length; i++) {
+    const kept = hold(items[i], elementPlan)
+    if (!Object.is(kept, items[i])) {
+      next ??= items.slice()
+      next[i] = kept
+    }
+  }
+  return next ?? items
+}
+
+const holdKeyed = (
+  value: unknown,
+  rowPlan: ObservedPlan | undefined,
+  build: (rows: ReadonlyArray<unknown>) => KeyedTable,
+): unknown => {
+  if (Array.isArray(value)) return build(rowPlan === undefined ? value : holdArray(value, rowPlan))
+  if (isTable(value) && rowPlan !== undefined) {
+    const rows = value.toArray()
+    const kept = holdArray(rows, rowPlan)
+    return kept === rows ? value : rebuildTable(value, kept)
+  }
+  return value
+}
+
 /**
- * `value` with every plain array at a keyed position of `plan` rebuilt into a
- * `KeyedTable` (scalar or structured). Leaves values that are already tables
- * untouched, returning `value` by reference where nothing changed.
+ * `value` with every plain array at a keyed or set position of `plan` rebuilt
+ * into a `KeyedTable` (scalar or structured) or `Set`, and every `Option`
+ * normalized to plain `{ _tag }`. Leaves already-held values untouched,
+ * returning `value` by reference where nothing changed.
  */
 export const hold = (value: unknown, plan: ObservedPlan): unknown => {
   switch (plan._tag) {
+    case 'Set':
+      return Array.isArray(value) ? new Set(value) : value
     case 'Keyed':
-      return Array.isArray(value) ? keyedScalar(plan.field, value) : value
+      return holdKeyed(value, plan.row, rows => keyedScalar(plan.field, rows))
     case 'KeyedStructured':
-      return Array.isArray(value) ? keyedStructured(plan.selector, value) : value
+      return holdKeyed(value, plan.row, rows => keyedStructured(plan.selector, rows))
     case 'Option': {
       const inner = unwrapSome(value)
       if (inner === NOT_SOME) {
-        return isOptionShape(value) && !isPlainOption(value) ? { _tag: 'None' } : value
+        return isExplicitOption(value) ? { _tag: 'None' } : value
       }
-      const kept = hold(inner, plan.inner)
+      const kept = plan.inner === undefined ? inner : hold(inner, plan.inner)
       return isPlainOption(value) && Object.is(kept, inner) ? value : { _tag: 'Some', value: kept }
+    }
+    case 'Array':
+      return Array.isArray(value) ? holdArray(value, plan.element) : value
+    case 'Tuple': {
+      if (!Array.isArray(value)) return value
+      let next: Array<unknown> | undefined
+      const put = (i: number, inner: ObservedPlan) => {
+        const kept = hold(value[i], inner)
+        if (!Object.is(kept, value[i])) {
+          next ??= value.slice()
+          next[i] = kept
+        }
+      }
+      for (const [index, inner] of plan.elements) if (index < value.length) put(index, inner)
+      if (plan.rest !== undefined) {
+        for (let i = plan.from ?? 0; i < value.length; i++) put(i, plan.rest)
+      }
+      return next ?? value
     }
     case 'Fields': {
       if (value === null || typeof value !== 'object' || Array.isArray(value) || isTable(value))
@@ -312,10 +380,8 @@ export const hold = (value: unknown, plan: ObservedPlan): unknown => {
       return next ?? record
     }
     case 'Variants': {
-      if (value === null || typeof value !== 'object') return value
-      const tag = readOwn(value, plan.tag)
-      const member = plan.members.find(([each]) => Object.is(each, tag))
-      return member === undefined ? value : hold(value, member[1])
+      const resolved = resolveVariantPlan(plan, value)
+      return resolved === undefined ? value : hold(value, resolved)
     }
   }
 }
@@ -327,10 +393,85 @@ export const optionInnerPlan = (plan: ObservedPlan | undefined): ObservedPlan | 
       return plan.inner
     case 'Keyed':
     case 'KeyedStructured':
+    case 'Set':
+    case 'Array':
+    case 'Tuple':
     case 'Fields':
     case 'Variants':
       return plan
   }
+}
+
+export const rowPlanOf = (plan: ObservedPlan | undefined): ObservedPlan | undefined => {
+  const target = optionInnerPlan(plan)
+  if (target === undefined) return undefined
+  switch (target._tag) {
+    case 'Keyed':
+    case 'KeyedStructured':
+      return target.row
+    case 'Array':
+      return target.element
+    case 'Set':
+    case 'Option':
+    case 'Tuple':
+    case 'Fields':
+    case 'Variants':
+      return undefined
+  }
+}
+
+export const resolveVariantPlan = (
+  plan: ObservedPlan | undefined,
+  state: unknown,
+): ObservedPlan | undefined => {
+  let current = plan
+  while (current !== undefined && current._tag === 'Variants') {
+    if (state === null || typeof state !== 'object') return undefined
+    const tag = readOwn(state, current.tag)
+    const member = current.members.find(([each]) => Object.is(each, tag))
+    current = member?.[1]
+  }
+  return current
+}
+
+const tuplePlanAt = (
+  plan: Extract<ObservedPlan, { readonly _tag: 'Tuple' }>,
+  at: number,
+): ObservedPlan | undefined =>
+  plan.elements.find(([idx]) => idx === at)?.[1] ??
+  (plan.rest !== undefined && at >= (plan.from ?? 0) ? plan.rest : undefined)
+
+export const stepPlan = (
+  plan: ObservedPlan | undefined,
+  state: unknown,
+  segment: string,
+): ObservedPlan | undefined => {
+  const resolved = resolveVariantPlan(plan, state)
+  if (resolved === undefined) return undefined
+  switch (resolved._tag) {
+    case 'Fields':
+      return resolved.fields.find(([field]) => field === segment)?.[1]
+    case 'Keyed':
+    case 'KeyedStructured':
+      return ARRAY_INDEX.test(segment) ? resolved.row : undefined
+    case 'Array':
+      return ARRAY_INDEX.test(segment) ? resolved.element : undefined
+    case 'Tuple':
+      return ARRAY_INDEX.test(segment) ? tuplePlanAt(resolved, Number(segment)) : undefined
+    case 'Option':
+    case 'Set':
+    case 'Variants':
+      return undefined
+  }
+}
+
+const childAt = (state: unknown, segment: string): unknown => {
+  if (isTable(state)) {
+    const at = Number(segment)
+    return ARRAY_INDEX.test(segment) && at < state.size ? entryAt(state, at)[2] : undefined
+  }
+  if (Array.isArray(state)) return ARRAY_INDEX.test(segment) ? state[Number(segment)] : undefined
+  return state !== null && typeof state === 'object' ? readOwn(state, segment) : undefined
 }
 
 export const planAt = (
@@ -340,29 +481,16 @@ export const planAt = (
   index = 0,
 ): ObservedPlan | undefined => {
   if (index === path.length) return plan
-  switch (plan._tag) {
-    case 'Variants': {
-      if (state === null || typeof state !== 'object') return undefined
-      const tag = readOwn(state, plan.tag)
-      const member = plan.members.find(([each]) => Object.is(each, tag))
-      return member === undefined ? undefined : planAt(member[1], state, path, index)
-    }
-    case 'Keyed':
-    case 'KeyedStructured':
-      return undefined
-    case 'Option': {
-      const inner = unwrapSome(state)
-      return inner === NOT_SOME ? undefined : planAt(plan.inner, inner, path, index)
-    }
-    case 'Fields': {
-      const segment = path[index]!
-      const found = plan.fields.find(([field]) => field === segment)
-      if (found === undefined) return undefined
-      const nextState =
-        state !== null && typeof state === 'object' ? readOwn(state, segment) : undefined
-      return planAt(found[1], nextState, path, index + 1)
-    }
+  const resolved = resolveVariantPlan(plan, state)
+  if (resolved === undefined) return undefined
+  if (resolved._tag === 'Option') {
+    if (resolved.inner === undefined) return undefined
+    const inner = unwrapSome(state)
+    return inner === NOT_SOME ? undefined : planAt(resolved.inner, inner, path, index)
   }
+  const segment = path[index]!
+  const next = stepPlan(resolved, state, segment)
+  return next === undefined ? undefined : planAt(next, childAt(state, segment), path, index + 1)
 }
 
 export const codecOf = (table: KeyedTable): TableCodec => {

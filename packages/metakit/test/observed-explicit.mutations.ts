@@ -6,6 +6,8 @@
 const tests = ['packages/metakit/test/observed-explicit.test.ts']
 const schema = '../src/transitionObserveSchema.ts'
 const interp = '../src/transitionObserve.ts'
+const prepare = '../src/transitionObservePrepare.ts'
+const replay = '../src/transitionObserveReplay.ts'
 const lowered = '../src/loweredObserved.ts'
 const table = '../src/loweredObservedTable.ts'
 
@@ -59,9 +61,9 @@ export default [
     edits: [
       {
         file: interp,
-        find: "      if (Option.isNone(afterSlot) || afterSlot.value === undefined) {\n        writes.push({ kind: 'delete', path: target })\n        return\n      }",
+        find: "      if (Option.isNone(afterSlot)) {\n        writes.push({ kind: 'delete', path: target })\n        return\n      }",
         replace:
-          "      if (Option.isNone(afterSlot) || afterSlot.value === undefined) {\n        writes.push({ kind: 'path', path: target, value: undefined })\n        return\n      }",
+          "      if (Option.isNone(afterSlot)) {\n        writes.push({ kind: 'path', path: target, value: undefined })\n        return\n      }",
       },
     ],
     tests,
@@ -93,7 +95,7 @@ export default [
     name: 'Machine.applyObserved deleteAt stores undefined instead of deleting own key',
     edits: [
       {
-        file: interp,
+        file: replay,
         find: '      const { [key]: _removed, ...rest } = record\n      return rest',
         replace: '      return { ...record, [key]: undefined }',
       },
@@ -112,12 +114,12 @@ export default [
     tests,
   },
   {
-    name: 'wireSets leaves JS Set unserialized so JSON.stringify loses its members',
+    name: 'prepareObserved leaves JS Set unserialized so JSON.stringify loses its members',
     edits: [
       {
-        file: schema,
-        find: '  if (prior instanceof Set && value instanceof Set) return [...value]',
-        replace: '',
+        file: prepare,
+        find: '    return wireSets\n      ? { value: items, stripped }\n      : stripped\n        ? { value: new Set(items), stripped }\n        : { value, stripped }',
+        replace: '    return { value, stripped }',
       },
     ],
     tests,
@@ -160,8 +162,8 @@ export default [
     edits: [
       {
         file: interp,
-        find: 'const revived = rebuildHeld(prior, reviveAgainst(prior, value))',
-        replace: 'const revived = reviveAgainst(prior, value)',
+        find: 'const revived = rebuildHeld(prior, held)',
+        replace: 'const revived = held',
       },
     ],
     tests,
@@ -170,9 +172,9 @@ export default [
     name: 'Machine.applyObserved accepts undefined write value instead of throwing',
     edits: [
       {
-        file: interp,
-        find: 'const requireDefined = (value: unknown): void => {\n  if (value === undefined) {\n    throw new Error(\n      \'[metakit] applyObserved: undefined write value; use kind "delete" or "keyed-field-delete"\',\n    )\n  }\n}',
-        replace: 'const requireDefined = (_value: unknown): void => {}',
+        file: replay,
+        find: 'export const requireDefined = (value: unknown): void => {\n  if (value === undefined) {\n    throw new Error(\n      \'[metakit] applyObserved: undefined write value; use kind "delete" or "keyed-field-delete"\',\n    )\n  }\n}',
+        replace: 'export const requireDefined = (_value: unknown): void => {}',
       },
     ],
     tests,
@@ -237,7 +239,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "    case 'Option': {\n      const inner = unwrapSome(value)\n      if (inner === NOT_SOME) {\n        return isOptionShape(value) && !isPlainOption(value) ? { _tag: 'None' } : value\n      }\n      const kept = hold(inner, plan.inner)\n      return isPlainOption(value) && Object.is(kept, inner) ? value : { _tag: 'Some', value: kept }\n    }",
+        find: "    case 'Option': {\n      const inner = unwrapSome(value)\n      if (inner === NOT_SOME) {\n        return isExplicitOption(value) ? { _tag: 'None' } : value\n      }\n      const kept = plan.inner === undefined ? inner : hold(inner, plan.inner)\n      return isPlainOption(value) && Object.is(kept, inner) ? value : { _tag: 'Some', value: kept }\n    }",
         replace: "    case 'Option':\n      return value",
       },
     ],

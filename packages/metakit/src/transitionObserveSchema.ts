@@ -134,18 +134,18 @@ export const ObservedWrite = Schema.Union([
 
 export type ObservedWrite = Schema.Schema.Type<typeof ObservedWrite>
 
-const isJsonEffectNone = Schema.is(
+export const isJsonEffectNone = Schema.is(
   Schema.Struct({ _id: Schema.Literal('Option'), _tag: Schema.Literal('None') }),
 )
-const isJsonEffectSome = Schema.is(
+export const isJsonEffectSome = Schema.is(
   Schema.Struct({
     _id: Schema.Literal('Option'),
     _tag: Schema.Literal('Some'),
     value: Schema.Unknown,
   }),
 )
-const isPlainNone = Schema.is(Schema.Struct({ _tag: Schema.Literal('None') }))
-const isPlainSome = Schema.is(
+export const isPlainNone = Schema.is(Schema.Struct({ _tag: Schema.Literal('None') }))
+export const isPlainSome = Schema.is(
   Schema.Struct({ _tag: Schema.Literal('Some'), value: Schema.Unknown }),
 )
 
@@ -158,44 +158,6 @@ const sameVariant = (
     Object.hasOwn(next, '_tag') &&
     !Object.is(prior._tag, next._tag)
   )
-
-/** Convert JS `Set`s to plain arrays where `prior` also holds a `Set` so JSON round-trip preserves set members. */
-export const wireSets = (prior: unknown, value: unknown): unknown => {
-  if (prior instanceof Set && value instanceof Set) return [...value]
-  if (
-    Option.isOption(prior) &&
-    Option.isSome(prior) &&
-    Option.isOption(value) &&
-    Option.isSome(value)
-  ) {
-    const inner = wireSets(prior.value, value.value)
-    return Object.is(inner, value.value) ? value : Option.some(inner)
-  }
-  if (Array.isArray(prior) && Array.isArray(value) && prior.length === value.length) {
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < value.length; i++) {
-      const wired = wireSets(prior[i], value[i])
-      if (!Object.is(wired, value[i])) {
-        next ??= value.slice()
-        next[i] = wired
-      }
-    }
-    return next ?? value
-  }
-  if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
-    let next: Record<string, unknown> | undefined
-    for (const key of Object.keys(value)) {
-      if (!Object.hasOwn(prior, key)) continue
-      const wired = wireSets(prior[key], value[key])
-      if (!Object.is(wired, value[key])) {
-        next ??= { ...value }
-        next[key] = wired
-      }
-    }
-    return next ?? value
-  }
-  return value
-}
 
 /** Revive Effect `Option.toJSON()` objects (`{ _id: 'Option', _tag: 'None' | 'Some' }`) after JSON round-trip. */
 export const reviveOptions = (value: unknown): unknown => {
@@ -231,7 +193,13 @@ export const reviveOptions = (value: unknown): unknown => {
 /** Revive `value` against `prior`: revives `{ _id: 'Option', ... }` everywhere and plain `{ _tag: 'None' | 'Some' }` where `prior` holds an `Option`. */
 export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
   if (Option.isOption(prior)) {
-    if (Option.isOption(value)) return value
+    if (Option.isOption(value)) {
+      if (Option.isNone(value)) return value
+      const inner = Option.isSome(prior)
+        ? reviveAgainst(prior.value, value.value)
+        : reviveOptions(value.value)
+      return Object.is(inner, value.value) ? value : Option.some(inner)
+    }
     if (isPlainRecord(value)) {
       const keys = Object.keys(value)
       if (keys.length === 1 && isPlainNone(value)) return Option.none()
@@ -281,6 +249,31 @@ export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
   return reviveOptions(value)
 }
 
+const rebuildHeldListRows = (
+  prior: import('./pathStore.js').HeldList,
+  rows: ReadonlyArray<unknown>,
+): ReadonlyArray<unknown> => {
+  let out: Array<unknown> | undefined
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (typeof row !== 'object' || row === null) continue
+    const rawKey =
+      prior.structured !== undefined
+        ? prior.structured.read(row)
+        : Object.hasOwn(row, prior.keyField)
+          ? (row as Readonly<Record<string, unknown>>)[prior.keyField]
+          : undefined
+    const priorRow = Option.flatMap(prior.keyOf(rawKey), k => prior.get(k))
+    if (Option.isNone(priorRow)) continue
+    const rebuilt = rebuildHeld(priorRow.value, row)
+    if (!Object.is(rebuilt, row)) {
+      out ??= rows.slice()
+      out[i] = rebuilt
+    }
+  }
+  return out ?? rows
+}
+
 /** Rebuild JSON-parsed arrays back into held lists and `Set`s where `prior` holds them, recursively. */
 export const rebuildHeld = (prior: unknown, next: unknown): unknown => {
   if (
@@ -293,7 +286,15 @@ export const rebuildHeld = (prior: unknown, next: unknown): unknown => {
     return Object.is(rebuilt, next.value) ? next : Option.some(rebuilt)
   }
   if (isHeldList(prior) && Array.isArray(next)) {
-    const rebuilt = prior.rebuild(next)
+    const rebuilt = prior.rebuild(rebuildHeldListRows(prior, next))
+    if (isRefusal(rebuilt)) throw rebuilt
+    return rebuilt
+  }
+  if (isHeldList(prior) && isHeldList(next)) {
+    const rows = next.toArray()
+    const rebuiltRows = rebuildHeldListRows(prior, rows)
+    if (rebuiltRows === rows) return next
+    const rebuilt = next.rebuild(rebuiltRows)
     if (isRefusal(rebuilt)) throw rebuilt
     return rebuilt
   }
