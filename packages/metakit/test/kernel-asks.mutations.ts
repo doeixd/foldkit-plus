@@ -49,8 +49,8 @@ export default [
   mutation(
     'update: the options are not given to dispatch',
     machine,
-    'Result.match(dispatchImpl(machine, state, message, options), {',
-    'Result.match(dispatchImpl(machine, state, message), {',
+    'Result.match(dispatch<State, Transitions, M>(machine, state, message, ...args), {',
+    'Result.match(dispatch<State, Transitions, M>(machine, state, message, ...([] as unknown as typeof args)), {',
   ),
   mutation(
     'aggregate: the total past the range is refused only above',

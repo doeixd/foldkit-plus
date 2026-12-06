@@ -17,8 +17,8 @@ export default [
   edit(
     'the derived update returns a new Model for a step that changes nothing',
     '../../../packages/surface/src/declaredCore.ts',
-    '    const [next, emitted] = updateMachine(machine, model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: next }',
-    '    const [next, emitted] = updateMachine(machine, model, machineMessage, readerOptions)\n    if (emitted.length === 0) return { model: { ...next } }',
+    '    const [next, emitted] = stepMachine(machine, model, machineMessage, options)\n    if (emitted.length === 0) return { model: next }',
+    '    const [next, emitted] = stepMachine(machine, model, machineMessage, options)\n    if (emitted.length === 0) return { model: { ...next } }',
   ),
   edit(
     'a requested todo’s fact loses the request it answers',

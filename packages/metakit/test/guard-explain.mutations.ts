@@ -5,9 +5,10 @@
  */
 const tests = ['packages/metakit/test/guard-explain.test.ts']
 const explain = '../src/guardExplain.ts'
-const edit = (name: string, find: string, replace: string) => ({
+const readings = '../src/guardExplainReadings.ts'
+const edit = (name: string, find: string, replace: string, file = explain) => ({
   name,
-  edits: [{ file: explain, find, replace }],
+  edits: [{ file, find, replace }],
   tests,
 })
 
@@ -34,13 +35,13 @@ export default [
   ),
   edit(
     'a negation is a part whole',
-    "if (op.id === 'bool.not' && args.length === 1) return each(args)",
+    "if (op.id === 'bool.not' && args.length === 1) return each(args, dependsOnNonInput, !failure)",
     "if (op.id === 'bool.not' && args.length === 1) return whole()",
   ),
   edit(
     'a choice names the literal arm it takes',
-    "Node.$is('Lit')(taken) ? each([chooser]) : each([taken])",
-    'each([taken])',
+    "Node.$is('Lit')(taken)\n      ? each([chooser])\n      : each([taken], dependsOnNonInput || hasNonInputRead(chooser, scope))",
+    'each([taken], dependsOnNonInput || hasNonInputRead(chooser, scope))',
   ),
   edit(
     'a false condition takes the arm it does not choose',
@@ -51,6 +52,7 @@ export default [
     'a pinned any is a part whole',
     "if (rows.fold.id !== 'any' || Option.isNone(rows.where)",
     'if (true || Option.isNone(rows.where)',
+    readings,
   ),
   edit(
     "a pinned row is read whatever the fold's answer",
@@ -61,15 +63,18 @@ export default [
     'a bound read names no place',
     'Option.fromUndefinedOr(scope.get(path.bound))',
     'Option.fromUndefinedOr<Place>(undefined)',
+    readings,
   ),
   edit(
     "a row's place names another key",
-    'Dynamic.Key({ field: pin.field, value: Node.Lit({ value: key }) })',
+    'Dynamic.Key({ field: pin.field, value: Node.Lit({ value: publicKey }) })',
     'Dynamic.Key({ field: pin.field, value: Node.Lit({ value: null }) })',
+    readings,
   ),
   edit(
     'a read gives no value',
-    '({ place, value: settle(path, env) })',
-    '({ place, value: Option.none() })',
+    'value: Option.flatMap(roots, schemas =>\n          scrubOption(settle(path, env), pathAst(path, schemas, place)),\n        ),',
+    'value: Option.none(),',
+    readings,
   ),
 ]
