@@ -1207,6 +1207,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `meets` | const |
 | `of` | const |
 | `optionInner` | const |
+| `readAt` | const |
 | `readable` | const |
 | `readerAst` | const |
 | `reroot` | const |
@@ -1214,6 +1215,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `sameSegment` | const |
 | `set` | const |
 | `setListOf` | const |
+| `storeAt` | const |
 | `underOption` | const |
 
 ## `@doeixd/metakit/policy`

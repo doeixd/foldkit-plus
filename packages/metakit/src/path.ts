@@ -25,7 +25,9 @@ export {
   type SetListInfo,
 } from './pathSchema.js'
 export { EVERY, isPrefix, meets, sameSegment } from './pathSegments.js'
-export { HeldListId, isHeldList, readable, type HeldList } from './pathStore.js'
+// The held-value protocol a collection's own module reads through (a keyed list, a declared set):
+// how a value is held, and reading and storing a value at a path's segments.
+export { HeldListId, isHeldList, readable, readAt, storeAt, type HeldList } from './pathStore.js'
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
 export const PathTypeId: unique symbol = Symbol.for('metakit/Path') // global: same reason as ExprTypeId
