@@ -1,6 +1,6 @@
 # MetaKit and MetaKit UI: event sourcing
 
-**Status:** a design page, written 2026-12-05 in answer to the maintainer's question the same day: "If we just record our transitions, voilà, event sourcing pops out? Flesh this out? For MetaKit and MetaKit UI? And how it relates to alchemy.run?" It belongs to [the MetaKit UI design](./metakit-ui-DESIGN.md), section 3, and revises the "History" part of [its effects page](./metakit-ui-effects-DESIGN.md) in one place, marked below. It gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) item 46. Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**; **probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked).
+**Status:** a design page, written 2026-12-05 and **revised 2026-12-06 after the design review** ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); revision log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)). It is the single canonical specification of the journal, event sourcing, redaction, and replay for [the MetaKit UI design](./metakit-ui-DESIGN.md) section 3 and [the effects page](./metakit-ui-effects-DESIGN.md) ("History"), and gives the detail behind [workstream W12](./metakit/workstreams/W12.md) item 46 and gate G14. Changes in the 2026-12-06 revision: explicitly separated `Journal.replay` (applies writes, no transitions loaded) from `Journal.verify` (re-runs commands by hash and refuses mismatches, row 167); fixed redaction so every rebuilt state remains Schema-valid by requiring `Schema.Option(Schema.Redacted(T))` on secret fields in journaled states (row 168); added periodic/windowed compaction (`compactEvery`) for unbounded live feeds; and recorded built `Machine.stepObserved` / zero-Effect `@doeixd/metakit/lowered/observed` plus `Compile`'s remaining keyed/valued delta requirement. Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**; **probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked).
 
 ## The short answer
 
@@ -39,11 +39,11 @@ Two things can be written down for one step.
 
 They fail differently. A log of commands is only readable by the exact code that wrote it. Content hashes make that checkable, and old definitions can be kept and found by hash, but the store then depends on keeping every old definition for as long as the log lives. A log of events is readable by anything that knows the Schema, and has lost why each change was made.
 
-**Decided: a committed entry holds both, and they have different standing.**
+**Decided: a committed entry holds both, and playback is two distinct operations (decision row 167).**
 
-- **The event is the truth.** State is the start with every entry's writes applied in order. A store, a replica, a tool and a later build read events, and need no transition to do it.
-- **The command is the cause**, kept beside it. It is what makes "why did this change" answerable, what a **branch** (a local speculative timeline of pending commands over a checkpoint) re-decides against a different state, and what a test of determinism re-runs.
-- **Re-running a command and comparing with its recorded event is a check, not the replay.** Where they differ, the code is not the code that recorded the entry, and the check names the entry. This is the test that the step is deterministic, run against real history.
+- **`Journal.replay(journal, upTo?)` — the event is the truth.** State is the nearest checkpoint with every subsequent entry's writes applied in order, under the segment's Schema, with **no transition code loaded**. A store, a replica, time travel, and a later build read events directly.
+- **`Journal.verify(journal, machine)` — the command is the cause.** Re-steps each recorded command against `machine` by executable definition hash and compares outcome, writes, and emitted records with the recorded event. Any entry whose hash is absent or whose result differs is refused by name; entries whose input was redacted are reported as `skipped-redacted`. This is the determinism and build-compatibility check (e.g. loading a production journal onto a modified build to pinpoint which transition changed).
+- A **branch** (a local speculative timeline of pending commands over a checkpoint) re-decides its pending commands against the base state using ordinary transitions.
 
 Three reasons for both and not one.
 
@@ -51,18 +51,21 @@ Three reasons for both and not one.
 2. **Each alone leaves a hole the other fills.** Commands alone tie stored data to code. Events alone cannot be re-decided, so an optimistic update or a branch could not be rebased, and a refusal has no event at all.
 3. **It gives sync its shape with no further rule.** A pending entry is a command only: nothing has happened yet, because its authority has not decided. The authority decides it and answers with the event. So commands travel toward an authority and events travel away from it, and a replica that receives an event applies writes and runs no guard. This is what "an **intent** (a transition with its input expressions filled in as data) to a server is answered by an **installation**" (main design, section 7) already said; an installation is an event that arrived from elsewhere.
 
-**How this fits the three entry kinds.** The effects page has *stepped*, *installed* and *checkpoint*. They stay, and *stepped* gains two fields: its writes with their values, and its emitted records (**probed**: the revised Schema compiles).
+**Header and entries.** A **header** opens every journal segment: format version, build plan hash, table of definition hashes with human-readable names (so a 1,000-entry journal writes each hash once), and redacted places. Three entry kinds (**probed** as Effect Schemas):
 
 | Entry | Is, in event sourcing's terms | Holds |
 |---|---|---|
-| Stepped, admitted | A command and the event it caused | Definition, input, origin, instant; writes with values; emitted records |
-| Stepped, refused | A command that caused nothing | Definition, input, the reason. Kept or dropped by the retention policy; never needed to rebuild state |
-| Installed | An event decided elsewhere | The writes, and which authority |
-| Checkpoint | A snapshot | A whole state |
+| Stepped, admitted | A command and the event it caused | Sequence, root, revision, definition index, input, origin, instant; writes with values; emitted records |
+| Stepped, refused | A command that caused nothing | Sequence, root, revision, definition index, input, reason. Kept or dropped by the retention policy; never needed to rebuild state |
+| Installed | An event decided elsewhere | Sequence, root, new revision, writes with values, authority |
+| Checkpoint | A snapshot | Sequence, root, revision, whole state encoded through its Schema |
 
-What a wide transition costs is the one real price: a step that replaces a list of 10,000 rows records 10,000 rows. The entry then holds the written place with the new value once, which is what a snapshot of that place would hold anyway.
+What a wide transition costs is the one real price: a step that replaces a list of 10,000 rows records 10,000 rows (membership changes encode added/removed keys and rows, W12 item 60(e)).
 
-**This revises the effects page's rule for redaction.** That page let a replay "carry on from the recorded outcome" past a redacted input when no write read it. With writes recorded the rule is simpler and stronger: a replay never needs an input, so a redacted input never stops one. What must be redacted in an event is a written *place* whose Schema is secret, and such a place is replaced by a marker in the entry and is absent from any state rebuilt from the log.
+**Schema-valid redaction (decision row 168, amending row 153).** A field is secret when its Schema is Effect's `Schema.Redacted(T)`. Before an entry is written, any secret value in an input or written place is replaced by `{ _tag: 'Redacted' }` so no secret byte ever enters the journal:
+
+- **In transition inputs:** `Schema.Redacted(T)` needs no wrapper. Because `Journal.replay` applies recorded writes and never reads inputs, a redacted input (such as a login password) never stops replay. `Journal.verify` marks such entries `skipped-redacted`.
+- **In a journaled root's state Schema:** any secret field must allow absence (`Schema.Option(Schema.Redacted(T))`, or `Schema.NullOr` / `Schema.optionalKey`). A required `Schema.Redacted(T)` field in a journaled state is **refused at definition time** (`App.make` / `Journal.attach`). On `Journal.replay`, a redacted written place installs `Option.none()` (matching `absenceOf`), so every rebuilt state passes `Schema.is` and keeps downstream guards, derived members, checkpoints, and views sound.
 
 ## The four things that do not pop out
 
@@ -89,7 +92,7 @@ A change that only adds an optional field needs neither: old events never wrote 
 
 ### Privacy and retention
 
-An event log is meant never to change, and a person may have the right to be forgotten. Three things keep those apart: a secret place is replaced before an entry is written (`Schema.Redacted`); a production page records nothing unless the application turns it on (decision row 153, decided); and retention is a declared policy, so "keep the last *n* entries and a checkpoint" is a supported shape and not a violation of the model. Deleting one person's data from a kept log (by encrypting their fields under a key that can be destroyed, as event-sourced systems commonly do) is not designed here.
+An event log is meant never to change, and a person may have the right to be forgotten. Three things keep those apart: a secret place is replaced before an entry is written (`Schema.Redacted`, with `Schema.Option(Schema.Redacted(T))` required on journaled state fields per row 168); a production page records nothing unless the application turns it on (decision row 153, decided; development defaults to the last 1,000 entries in memory with a checkpoint every 100); and retention is a declared policy (`maxEntries`, `checkpointEvery`, `keepRefused`, `collapseStreamsOnExit`, and `compactEvery` for periodic compaction of unbounded live feeds that never leave `Streaming`). Deleting one person's data from a kept log (by encrypting their fields under a key that can be destroyed, as event-sourced systems commonly do) is not designed here.
 
 ### More than one owner
 
@@ -118,7 +121,7 @@ New on this page:
 3. **Commands go toward an authority and events come from it**, which makes a pending entry a command and an installation an event.
 4. **A migration starts a new segment at a checkpoint**; old segments are never rewritten; pending commands are upcast as `foldkit-sync` does; both are data where they can be.
 5. **Redaction is of written places**, and a redacted input never stops a replay.
-6. `Machine.stepObserved` must report **the value at each written place**, not only the place (read in MetaKit's `transitionObserve.ts`: it reports the place and, for a keyed row, the key and field). Moved into the plan as W12 item 46(g), 2026-12-05, to be built ahead of the journal.
+6. `Machine.stepObserved` reports the value at each written place (**built** 2026-12-06, W12 item 46(g)), and zero-Effect `@doeixd/metakit/lowered/observed` applies those observed writes on cold pages (**built** 2026-12-06). `Compile` must still gain keyed/valued write-delta emission for lowered steps before Cut B (W12 item 13).
 
 ## Who provides what
 
@@ -134,11 +137,11 @@ Alchemy's Domain is event sourcing with durable execution: it hosts an event sto
 
 Added to W12 item 46's done-when, and to verification gate G14 (replay, on [the effects page](./metakit-ui-effects-DESIGN.md)):
 
-- On generated Message sequences over the cart, the state rebuilt by applying recorded writes equals the stepped state at every prefix, with no transition loaded.
-- Re-running each recorded command gives its recorded writes; with one transition changed, the check names the first entry that differs.
+- On generated Message sequences over the cart, the state rebuilt by `Journal.replay` (applying recorded writes) equals the stepped state at every prefix, with no transition loaded, and passes `Schema.is` even when redacted written places are present (row 168).
+- `Journal.verify` passes when re-running each recorded command on the same build; with one transition changed, it refuses by name on the first entry that differs (row 167); entries with redacted inputs are reported as `skipped-redacted`.
 - A pending entry holds no writes, and an entry received from an authority is applied with no guard run (a counted observation).
 - A journal crossed by one migration rebuilds the current state from the old segment's checkpoint, the migration and the new segment; the old segment's bytes are unchanged.
-- A place whose Schema is `Schema.Redacted` appears in no byte of a stored entry, as an input or as a written value, and the session replays to its end.
+- A place whose Schema is `Schema.Redacted` appears in no byte of a stored entry, as an input or as a written value; a required `Schema.Redacted` field in a journaled state is refused at definition time; and a session with a redacted password replays to its end.
 
 ## What is not known
 

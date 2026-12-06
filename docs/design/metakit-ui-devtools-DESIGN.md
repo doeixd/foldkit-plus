@@ -1,6 +1,6 @@
 # MetaKit UI: devtools
 
-**Status:** a design page, written 2026-12-05. It turns section 10 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, into a data model and a first three tools. It gives the detail behind workstream W7 (the MetaKit UI build plan) step 5, [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) item 50 and verification gate G29 (under "What would prove it"). Nothing on this page is built unless it says **built**. **Probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked); **proposed** does not exist.
+**Status:** a design page, written 2026-12-05 and **revised 2026-12-06 after the design review** ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); revision log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)). It turns section 10 of [the MetaKit UI design](./metakit-ui-DESIGN.md) into a data model and a first three tools, giving the detail behind workstream W7 step 5, [workstream W12](./metakit/workstreams/W12.md) item 50, and verification gate G29. Changes in the 2026-12-06 revision: strictly separated developer `Transition.explain` (devtools only, redacting `Schema.Redacted`) from wire-safe `Transition.refusal` (`PublicRefusal`, **built**, row 164); hardened the `postMessage` bridge with explicit `targetOrigin`, strict `event.origin`/`event.source` verification, and `Schema.Redacted` scrubbing over the ring buffer (row 173); added `BindingRefused` and `StorageWriteFailed` events (row 173); aligned commit-log playback with `Journal.replay` vs `Journal.verify` (row 167); and updated `Machine.diagram`/`reachability`/`phaseTable` status to **built** through placements (`machinePhaseGraph.ts`). Nothing on this page is built unless it says **built**. **Probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked); **designed** / **proposed** does not exist.
 
 ## The problem
 
@@ -40,6 +40,8 @@ One versioned stream of events, each a plain value with a Schema (**probed**). T
 | Demand changed | The members that joined and the members that left | A commit changes what should be running |
 | Work | The member, the attempt, and one of: started, answered, failed, retrying, stopped, dropped | A runner acts |
 | Local root | The root, its machine, and mounted or unmounted | A view-local root begins or ends |
+| Binding refused | The hole, the expression hash, and the `Refusal` (row 173) | A binding expression refuses at render/patch time |
+| Storage write failed | The `Root.storage` key and the failure reason (row 173) | Browser storage refuses persistence (e.g. quota exceeded) |
 
 Three properties of the stream.
 
@@ -47,19 +49,19 @@ Three properties of the stream.
 - **It refers to the journal and does not repeat it.** A commit event points at its journal entry ([history](./metakit-ui-effects-DESIGN.md)). Inputs live in one place, and are redacted in one place.
 - **It carries what the journal leaves out.** An answer dropped because its work had been stopped never reached the model, so it is not in the journal. It is a `Work` event with `dropped`, because "my answer vanished" is a question a developer asks.
 
-### The explanation
+### The explanation (decision row 164)
 
-The value a `Refused` event carries, and the one a tool asks for to say why a control is disabled, is W12 item 50(a)'s, **built** while this page was being written (`Transition.explain` and `Expr.explain`, `f9b87be50`; its source and commit message were read, and it was not run for this page): a verdict, and the smallest parts of the guard that decide it, each with the sub-expression (subterm), the value it has, and every place it read with the value held there. For `Add` on a row at its stock, that is the part `qty < stock`, the value false, and the two readings `qty = 2` and `stock = 2` on the row with key `b`.
+The value a `Refused` event carries, and the one a tool asks for to say why a control is disabled, is W12 item 50(a)'s **`Transition.explain`** (**built**, `f9b87be50`): a verdict, and the smallest parts of the guard that decide it, each with the sub-expression (subterm), the value it has, and every place it read with the value held there (with any `Schema.Redacted` place replaced by a redaction marker). For `Add` on a row at its stock, that is the part `qty < stock`, the value false, and the two readings `qty = 2` and `stock = 2` on the row with key `b`.
 
-The same value serves three callers: a tool showing it; a form putting it beside the right field ([view core](./metakit-ui-view-core-DESIGN.md), "Forms"); and a server answering a refused post.
+**Devtools only — never sent over HTTP.** `Transition.explain` exposes internal state places and runtime values. Over HTTP and in client forms, MetaKit UI exclusively uses **`Transition.refusal` (`PublicRefusal`, built 2026-12-06, decision row 164)**, which carries only failing `input` field paths with fixed reason tags and author-declared public labels (`Transition.label(...)`), never state places, `supplied` places, or runtime values ([view core](./metakit-ui-view-core-DESIGN.md), "Forms").
 
 ## How the data reaches a tool
 
 Three steps, each a boundary a production page stops at.
 
 1. **The service.** `Inspect` is an Effect service the **prepared** (in-process closures) and **interpreted** (reference evaluator) runners write to. A Layer provides a recorder, or nothing. An **emitted** production page (ahead-of-time compiled modules) is linked with no recorder and holds no call to one; the bundle-size budget fixtures check that by naming modules.
-2. **The recorder.** A ring buffer of the last few thousand events, in the page.
-3. **The bridge.** The buffer and the plan, sent as JSON over `postMessage` or a socket. The Schemas above are the protocol, with a version, so a tool in another window, a browser extension or an editor reads the same thing.
+2. **The recorder.** A ring buffer of the last few thousand events, in the page. Before any event enters the buffer, a redaction pass scrubs every `Schema.Redacted` value (decision row 173).
+3. **The bridge (hardened, decision row 173).** The scrubbed buffer and the plan, sent as JSON over `postMessage` or a socket. The Schemas above are the protocol, with a version, so a tool in another window, a browser extension or an editor reads the same thing. Every `postMessage` call passes an explicit `targetOrigin` (never `'*'`), and every receiver checks `event.origin` against an explicit allowlist (same origin or configured devtools origin) and validates `event.source` before reading a message.
 
 The tools are an entry of their own (`@doeixd/metakit-ui/devtools`, proposed) and are themselves a MetaKit UI application: a machine whose model is the plan and the buffer, with views over it. That is not decoration. It is the second application the framework runs, written by the people who can fix what it shows to be awkward.
 
@@ -81,7 +83,7 @@ Reads: the event plan (the control's intent), the model, and the explanation. **
 
 A list of commits, newest first. Each shows the Message and its origin (a press, an answer to named work, or an **installation** — state handed over by an external authority without a guard), the places that changed, and one line per derived member the transition could reach: *unaffected*, *preserved*, *delta* or *recompute*, with the evidence and whether the value changed. A member that recomputed where a delta was hoped for is marked, with the reason from the plan's report.
 
-Selecting a commit moves a cursor. The page is shown at that version through a read-only mount: nothing can be sent and nothing is started. Stepping forward and back replays from the nearest checkpoint.
+Selecting a commit moves a cursor. The page is shown at that version through a read-only mount: nothing can be sent and nothing is started. Stepping forward and back uses `Journal.replay` from the nearest checkpoint (applying recorded writes with no transitions loaded, decision row 167); loading a production journal against a modified build also runs `Journal.verify` to flag any entry whose transition hash or outcome changed.
 
 Reads: the journal, the `Committed` events, the plan's change plans. This is the tool that shows the speed claim working or failing on a real page, one commit at a time, and it is where a developer sees a fold reading every row.
 
@@ -91,7 +93,7 @@ The tree of machines, each with its current named state lit and its fields shown
 
 Selecting a machine shows its diagram, with the edges that can be taken now distinguished from the ones whose guard is false, each explained by tool 1.
 
-Reads: the plan's tree, the model, the `Demand changed`, `Work` and `Local root` events. **Built** underneath it: `Machine.diagram`, `reachability` and `phaseTable` for one machine. Through a placement they wait on W12 item 44.
+Reads: the plan's tree, the model, the `Demand changed`, `Work` and `Local root` events. **Built** underneath it: `Machine.diagram`, `reachability` and `phaseTable` (`packages/metakit/src/machinePhaseGraph.ts`) already work through nested placements, and will update to follow hierarchical routing (decision row 163).
 
 ### What comes after, and why later
 
@@ -107,7 +109,7 @@ Reads: the plan's tree, the model, the `Demand changed`, `Work` and `Local root`
 | The explanation by part, with readings | W12 item 50(a), built |
 | An opaque term's declared footprint tested by observation | W12 item 50(c) |
 | The inspection events, as Schemas, through a service | W12 item 50(d) |
-| A machine's diagram, reachability and state table through a placement | W12 items 50(e), 44 |
+| A machine's diagram, reachability and state table through placements | W12 items 50(e), 44 (**built** in `machinePhaseGraph.ts`; update for hierarchical routing per row 163) |
 | The journal the log reads | W12 item 46 |
 | The demand and its members | W12 item 47 |
 | Change plans with evidence | W12 item 21 |

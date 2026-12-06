@@ -1,6 +1,6 @@
 # MetaKit UI: derived members and change plans
 
-**Status:** a design page, written 2026-12-05. It fills in sections 2 and 11 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, and gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) items 3, 21, 24 and 43 and workstream W7's verification gates G1, G2, G12, G15 and G24 (listed under "What would prove it"). Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**. **Measured** is a number with a source; **probed** was compiled or run for this page (`packages/metakit/.rdesign2/`, untracked); **proposed** does not exist.
+**Status:** a design page, written 2026-12-05 and **revised 2026-12-06 after the design review** ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); revision log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)). It fills in sections 2 and 11 of [the MetaKit UI design](./metakit-ui-DESIGN.md) and gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) items 3, 21, 24 and 43 and workstream W7's verification gates G1, G2, G12, G15 and G24. Changes in the 2026-12-06 revision: dependency-ordered builder with per-state `.deriveIn` before `.transitions`/`.runs` and row derived members exposed on `Machine.each` folds (row 163); reopened row 154 via row 159 (only algebraic rules move from `foldkit-remote/maintained/`; persistent O(log n) order-statistic B-tree indexes are built new on `keyedTable.ts`); typed `RowDelta` collection deltas giving an O(1) equality stop; unified `Async<T, E>` status (row 169); and explicit requirement that `Compile` emit keyed/valued write deltas before Cut B. Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**. **Measured** is a number with a source; **probed** was compiled or run for this page (`packages/metakit/.rdesign2/`, untracked); **designed** / **proposed** does not exist.
 
 ## The problem
 
@@ -10,24 +10,39 @@ Two terms from the main design are used throughout. A **derived member** is a va
 
 ## Declaring a derived member
 
-Assuming `LineState` is an Effect `Schema.Struct` with numeric `price`, `qty` and `fee` fields:
+Assuming `LineState` is an Effect `Schema.Struct` with numeric `price`, `qty` and `fee` fields, and `Lines` is `Arr.keyed(LineState, each => each.id)`:
 
-*proposed* (W12 item 43):
+*designed* (W12 item 43; decision row 163):
 
 ```ts
-const Line = Machine.make({
-  state: LineState,
-  transitions: ({ state }) => ({ /* … */ }),
-})
+const Line = Machine.state(LineState)
   .derive(({ state }) => ({ total: Num.mul(state.price, state.qty) }))
   .derive(({ state, total }) => ({ withFee: Num.add(total, state.fee) }))
+  .transitions(({ state }) => ({
+    Add: { when: Ord.lt(state.qty, state.stock), apply: [Transition.set(state.qty, Num.add(state.qty, 1))] },
+  }))
+
+const Cart = Machine.states({
+  Empty: {},
+  Open: { lines: Machine.each(Lines, Line), category: Category, checkout: Checkout },
+})
+  .deriveIn(
+    s => s.Open,
+    ({ state }) => ({
+      total: Arr.sum(state.lines, line => line.total),
+      suggestions: Products.where({ category: state.category }),
+    }),
+  )
+  .transitions(({ state, on, enter, stay }) => ({ /* guards and writes read state.total */ }))
+  .runs(({ state, send }) => [ /* demand reads all stored and derived members */ ])
 ```
 
-`derive` takes a function from the machine's scope to a record of expressions and returns the machine with those members added to its scope. The function runs once. A second `derive` sees the first's members.
+**Dependency-ordered pipeline and per-state scope (decision row 163).** A machine is built in data-dependency order: `Machine.state(...)` or `Machine.states(...)` -> per-state `.deriveIn(s => s.<State>, ...)` (repeatable in stages) -> machine-wide `.derive(...)` (repeatable in stages) -> `.transitions(...)` -> `.runs(...)`.
 
-**This revises W12 item 43(a) and the main design's examples**, which wrote `derive` as one option of `Machine.make` whose members could read "members declared before it in the record". **Probed** (`derive.ts`): TypeScript cannot infer a record from a callback that both receives and returns it. Inside one record, a member read from the record itself has the type `Expr<unknown>` (MetaKit's typed expression wrapper, with its value type lost), and arithmetic over it is a type error. The staged form infers with no annotation through three stages. So one stage may hold any number of members that read stored fields and earlier stages, and a member that reads another member is in a later stage. A single `derive` option on `Machine.make` stays as the spelling of the first stage, which is what the main design's cart uses.
-
-Two things follow from stages and need no check at run time. A cycle has no spelling, since a stage cannot name a later one (**probed**: it is a type error on the line). And the order in which members are worked out is the order of the stages.
+- **Why derivations precede transitions and `runs`.** Chaining `.derive(...)` *after* `Machine.make({ transitions })` prevented transition guards, writes, and `runs` from reading derived members, contradicting "everything reads them through the same handle". Placing `.deriveIn` and `.derive` before `.transitions` and `.runs` lets TypeScript infer every stage without annotation (**probed** in `derive.ts` across three stages) while giving guards, writes, `runs`, and views full access to every derived member.
+- **Per-state derivations (`.deriveIn`).** `total` and `suggestions` exist **only** while `Cart` is in `Open`. Their kept indexes are created when entering `Open` and torn down when leaving `Open`, `Products.where` never runs in `Empty`, and `Ui.match` puts `open.state.total` in scope only in the `Open` arm.
+- **Child derived members in parent folds.** `Machine.each(Lines, Line)` exposes `Line`'s derived members (`line.total`, `line.withFee`) as read-only expressions on each row handle inside parent folds (`Arr.sum(state.lines, line => line.total)`).
+- **No cycles.** A stage sees only stored fields and earlier stages, so a cycle has no spelling (**probed**: it is a type error on the line), and evaluation order is stage order.
 
 ### What a derived member is, to a reader
 
@@ -84,9 +99,9 @@ The plan table is sparse and is never searched at run time. From it the build ma
 
 What a commit then does:
 
-1. Run the step. It returns the new model and the writes it made, with keys.
+1. Run the step. It returns the new model and the typed write deltas it made (including keys, fields, and old/new values — `Machine.stepObserved` is **built**; lowered steps in `Compile` must gain keyed/valued delta output before Cut B, W12 item 13).
 2. For each direct binding of a written place, assign the hole.
-3. For each affected member in order: apply its plan. If the value is equal to the one before, stop: its bindings and every member downstream of it alone are skipped.
+3. For each affected member in order: apply its plan. For scalar members, if the new value equals the old value, stop; for kept collections, each operator produces a typed **collection delta** (`ReadonlyArray<RowDelta>`, where `RowDelta` is `Added(key, row, at?) | Removed(key, row, at?) | Updated(key, before, after) | Moved(key, from, to, row)`), so an empty delta (`delta.length === 0`) is an **O(1) equality stop** — skipping its bindings and downstream members without scanning the collection.
 4. Hand the model's change to the demand (which is itself a kept member; see [effects](./metakit-ui-effects-DESIGN.md)).
 
 Nothing in these four steps walks a graph, subscribes, or allocates per binding. The lists were made at build.
@@ -95,29 +110,31 @@ Nothing in these four steps walks a graph, subscribes, or allocates per binding.
 
 A kept member is correct only if every transition that can change it either updates it or marks it to be rebuilt. So the build decides per member, not per pair: if any reachable transition's plan for a member is *recompute* and that transition is frequent, keeping the member buys nothing and it becomes *on read*. The report names the transition that forced it. W12 item 21 plans one pair; this decision over a machine's whole set is MetaKit UI's.
 
-## Keeping a derived value: one rule per kind
+## Keeping a derived value: one rule per kind (decision row 159)
 
-A kept member holds its value and whatever index its rule needs. Each rule takes the change of a keyed collection as decision row 91 defines it: per key, the row before and the row after.
+A kept member holds its value and whatever persistent index its rule needs. Each rule takes the change of a keyed collection as decision row 91 defines it (per key, the row before and the row after) and produces either a new scalar value or a typed `RowDelta` list plus a new persistent collection.
 
-| Kind | Rule | Holds besides the value | Per changed row | State |
+**Decision row 159 (2026-12-06, reopening and amending row 154):** Inspection of `packages/remote/src/maintained/` showed that its `OrderIndex` (`indexes.ts`) uses mutable `Array.splice` (O(n), not O(log n)), `aggregate.ts` rescans O(n) on min/max removal, `join.ts` takes a plain JS closure, and all keepers mutate in place — incompatible with O(1) optimistic rollback, speculative branches, and the G15 speed claim. Therefore **only the algebraic classification and delta rules (over MetaKit `Expr`s)** move from `foldkit-remote/maintained/` into MetaKit. **All kept collection indexes are built new in MetaKit as persistent O(log n) structures**, reusing `packages/metakit/src/keyedTable.ts`'s already-built zero-import persistent 32-way order-statistic B-tree (`entryAt`, `rankOf`). `foldkit-remote` moves onto MetaKit's persistent keepers later (stage 3).
+
+| Kind | Rule | Persistent index held | Per changed row | State |
 |---|---|---|---|---|
-| Sum, count | Subtract the old row's term, add the new | Nothing | Constant | **Built** in `@doeixd/metakit/aggregates` |
-| Every, any | Count the rows that fail (or pass); the answer is whether the count is zero | One number | Constant | **Built** in `foldkit-remote` (`maintained/aggregate.ts`) |
-| Minimum, maximum | Insert and remove in an ordered index; the answer is its first | An index ordered by the term | Logarithmic. Removing the current minimum is why the index is needed | **Built** in `foldkit-remote` (`maintained/indexes.ts`), above 400 rows |
-| Filter | Test the row before and after: it joined, left, changed in place or was never in | Nothing: the result is a keyed collection that shares rows with its source | Constant | Proposed (W12 item 24) |
-| Sort | Move the row in an ordered index | The index | Logarithmic | **Built** in `foldkit-remote` for its lists |
-| Group, and a join on a key | Move the row between buckets found by the grouping key | A reverse index from key to bucket | Constant per bucket touched | **Built** in `foldkit-remote` (`maintained/join.ts`) |
-| A custom fold | A delta only if the operation claims the properties one needs (it can be undone, order does not matter), checked as decision row 46 checks any claim | By the claim | By the claim, or a recompute with the reason | **Built** in `foldkit-remote` (`maintained/classify.ts`, `reduce.ts`) |
+| Sum, count | Subtract the old row's term, add the new | Nothing | O(1) | **Built** in `@doeixd/metakit/aggregates` |
+| Every, any | Count the rows that fail (or pass); the answer is whether the count is zero | One number | O(1) | Algebraic rule from `foldkit-remote`; persistent keeper in W12 item 24 |
+| Minimum, maximum | Insert/remove `(value, rowKey)` in a persistent order-statistic B-tree; answer is rank 0 or rank *n*−1 | Persistent 32-way B-tree ordered by `(value, rowKey)` (above 400 rows) | O(log n) — even when removing the current extreme | **Designed** on `keyedTable.ts` (row 159; W12 item 24) |
+| Filter | Test the row before and after: emits `Added`, `Removed`, `Updated`, or empty `RowDelta` | Persistent `KeyedTable` sharing row objects with source | O(log n) (O(1) on non-matching row) | **Designed** (W12 item 24) |
+| Sort | Move `(sortKey, rowKey)` in a persistent order-statistic B-tree; emits `Added`/`Removed`/`Moved` | Persistent 32-way order-statistic B-tree (supports `entryAt`/`rankOf` for windows) | O(log n) | **Designed** on `keyedTable.ts` (row 159; W12 item 24) |
+| Group, and a join on a key | Move row between buckets by evaluating key `Expr`; emits per-bucket `RowDelta` | Persistent HAMT from group key to persistent `KeyedTable` + reverse HAMT | O(log n) per bucket touched | **Designed** (row 159; W12 item 24) |
+| A custom fold | A delta only if the operation claims the properties one needs (invertible, commutative), checked under decision row 46 | By the claim | By the claim, or a recompute with the reason | Classification rules from `foldkit-remote`; persistent keeper in W12 item 24 |
 
-Six of the seven rules already run in the repository's `foldkit-remote` package (`packages/remote/src/maintained/`), behind one small interface (a keeper takes a row's change and answers its value). They are written against `foldkit-remote`'s store. W12 item 24 is those rules stated over MetaKit's change of a keyed collection, held equal to the kernel's reference fold by decision row 92. Whether the code moves or is written again was decision row 154, decided 2026-12-05: the rules move.
+Because every index is persistent (structural sharing, zero in-place mutation), an optimistic rollback, a speculative branch, or a time-travel cursor restores any prior index state in O(1) with zero O(n) rebuilds.
 
-A kept filter, sort or group gives a keyed collection, so a list in a view over it is driven by the same per-key changes as a list over stored rows, and a fold over it chains.
+A kept filter, sort or group gives a persistent keyed collection and emits `RowDelta`s, so a list in a view (`Ui.each`) over it is driven by the same per-key changes as a list over stored rows, and a fold over it chains cleanly.
 
-**Folds over a filter** are the case to watch. `Arr.sum(Arr.filter(lines, inStock), total)` is one kept value if the two rules compose (the filter's per-key change feeds the sum), and a recompute if they do not. W12 item 24's done-when requires the composition.
+**Folds over a filter** are the case to watch. `Arr.sum(Arr.filter(lines, inStock), total)` is one kept value because the filter's `RowDelta` feeds the sum's delta rule directly (with an empty `RowDelta` stopping in O(1)). W12 item 24's done-when requires this composition.
 
-### What "behind" means for a kept value
+### What "behind" means for a kept value (decision row 169)
 
-A kept member marked as allowed to run later holds, with its value, the version it is of. While it is behind, commits are queued as their changes and applied in order when the frame has time; it is never restarted. Its status type is the main design's (current, behind, waiting, failed). A member not so marked is updated inside the commit and has no status.
+A kept member marked as allowed to run later holds, with its value, the version it is of. While it is behind, commits are queued as their deltas and applied in order when the frame has time; it is never restarted. Its status type is the unified `Async<T, E>` (decision row 169): `Waiting`, `Behind` (with `value` and `reason: 'stale' | 'streaming'`), `Current`, or `Failed` (with `last: Option<T>`). A member not so marked is updated inside the commit and has no status.
 
 ## What a press costs, against Solid's signals
 
@@ -170,4 +187,4 @@ Read as a model: here a commit costs one step, plus one rule per affected member
 - Whether the prover decides *preserved* for real pairs often enough to matter. A transfer is the textbook case; nobody has counted the pairs in `domains-plus` (the repository's full-size sample application).
 - The cost of a commit program in bytes. Each affected member adds a line to a Message's chunk. A machine with many kept members and many transitions could ship more plan than code.
 - Whether folds over filters compose in the cases real pages write.
-- How the equality stop compares a keyed collection. By identity it is free and stops only when nothing changed; by value it is a scan.
+- Memory overhead of persistent 32-way order-statistic B-trees per kept sort/min/max on 100,000 rows (measured by G15).
