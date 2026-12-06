@@ -11,9 +11,9 @@
  *
  * `pnpm mutate packages/metakit/test/wire-security.mutations.ts`.
  */
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -395,16 +395,102 @@ describe('H3 / P5b: supplied values are refused on the wire and come only from t
       Machine.update(SuppliedMachine, initial, msg, { supplied: { principal: 'victim-id' } })[0],
     ).toEqual({ owner: 'victim-id', secret: 'updated' })
 
-    // Even if an unvalidated object carries a forged `supplied`, host `{ supplied }` always wins.
+    // Even if an unvalidated object carries a forged `supplied`, dispatch and update refuse it
+    // both with and without host `{ supplied }` options (second design review H5 / Probe P3).
     const unvalidated = {
-      _tag: 'Update' as const,
-      input: { secret: 'pwned' },
+      ...msg,
       supplied: { principal: 'victim-id' },
     }
-    const overridden = Machine.dispatch(SuppliedMachine, initial, unvalidated, {
-      supplied: { principal: 'attacker-id' },
+    // @ts-expect-error message carrying supplied is refused at compile time and runtime
+    const withoutOptions = Machine.dispatch(SuppliedMachine, initial, unvalidated)
+    expect(Result.isFailure(withoutOptions) && withoutOptions.failure.why._tag).toBe('Supplied')
+    // @ts-expect-error message carrying supplied is refused even when host passes { supplied }
+    const withOptions = Machine.dispatch(SuppliedMachine, initial, unvalidated, {
+      supplied: { principal: 'victim-id' },
     })
-    expect(Result.isFailure(overridden) && overridden.failure.why._tag).toBe('Guard')
+    expect(Result.isFailure(withOptions) && withOptions.failure.why._tag).toBe('Supplied')
+    // @ts-expect-error update refuses message.supplied too
+    expect(Machine.update(SuppliedMachine, initial, unvalidated)[0]).toBe(initial)
+
+    // Also refused with supplied: undefined and on arms declaring no supplied fields.
+    const undefSupplied = {
+      ...msg,
+      supplied: undefined,
+    }
+    // @ts-expect-error supplied: undefined on message is refused
+    const refusedUndef = Machine.dispatch(SuppliedMachine, initial, undefSupplied, {
+      supplied: { principal: 'victim-id' },
+    })
+    expect(Result.isFailure(refusedUndef) && refusedUndef.failure.why._tag).toBe('Supplied')
+
+    const touch = Schema.decodeUnknownSync(schema.cases.Touch)({ _tag: 'Touch', input: {} })
+    const touchForged = { ...touch, supplied: { principal: 'victim-id' } }
+    // @ts-expect-error supplied on message is refused even on arms declaring no supplied fields
+    const refusedTouch = Machine.dispatch(SuppliedMachine, initial, touchForged)
+    expect(Result.isFailure(refusedTouch) && refusedTouch.failure.why._tag).toBe('Supplied')
+  })
+
+  it('H5 / P3: Machine.dispatchClient steps only client arms, takes supplied only from host options, and refuses answer arms', () => {
+    // Client arm steps through dispatchClient.
+    const payMsg = Schema.decodeUnknownSync(Machine.messages(Checkout))({
+      _tag: 'Pay',
+      input: { orderId: 'o-1' },
+    })
+    const paying = Result.getOrThrow(
+      Machine.dispatchClient(Checkout, Checkout.states.Idle(), payMsg),
+    )
+    expect(paying.state).toEqual({ _tag: 'Paying', orderId: 'o-1' })
+
+    // Answer arm decoded via Machine.answers is refused by dispatchClient at runtime
+    // (while plain Machine.dispatch still accepts it for the effect runner).
+    const settledMsg = Schema.decodeUnknownSync(Machine.answers(Checkout))({
+      _tag: 'Settled',
+      input: { orderId: 'o-1', receipt: 'FAKE-RECEIPT' },
+    })
+    // @ts-expect-error Settled is an answer arm, excluded from dispatchClient
+    const refusedAnswer = Machine.dispatchClient(Checkout, paying.state, settledMsg)
+    expect(Result.isFailure(refusedAnswer) && refusedAnswer.failure.why).toEqual(
+      Transition.Why.UnknownMessage({ tag: 'Settled' }),
+    )
+    const runnerPaid = Result.getOrThrow(Machine.dispatch(Checkout, paying.state, settledMsg))
+    expect(runnerPaid.state).toEqual({ _tag: 'Paid', receipt: 'FAKE-RECEIPT' })
+
+    // Nested answer arm in Cart is also refused by dispatchClient.
+    const openCart = Cart.states.Open({
+      lines: Keyed.make(Lines, []),
+      checkout: paying.state,
+      category: 'tea',
+    })
+    const cartSettled = Schema.decodeUnknownSync(Machine.answers(Cart))({
+      _tag: 'Settled',
+      input: { orderId: 'o-1', receipt: 'FAKE' },
+    })
+    // @ts-expect-error nested answer arm is refused by dispatchClient
+    const refusedNested = Machine.dispatchClient(Cart, openCart, cartSettled)
+    expect(Result.isFailure(refusedNested) && refusedNested.failure.why).toEqual(
+      Transition.Why.UnknownMessage({ tag: 'Settled' }),
+    )
+
+    // dispatchClient uses host { supplied } and refuses forged message.supplied.
+    const initial = { owner: 'victim-id', secret: 'orig' }
+    const updateMsg = Schema.decodeUnknownSync(Machine.messages(SuppliedMachine))({
+      _tag: 'Update',
+      input: { secret: 'ok' },
+    })
+    const ok = Result.getOrThrow(
+      Machine.dispatchClient(SuppliedMachine, initial, updateMsg, {
+        supplied: { principal: 'victim-id' },
+      }),
+    )
+    expect(ok.state).toEqual({ owner: 'victim-id', secret: 'ok' })
+
+    const forgedClient = {
+      ...updateMsg,
+      supplied: { principal: 'victim-id' },
+    }
+    // @ts-expect-error forged message.supplied is refused by dispatchClient
+    const refusedForged = Machine.dispatchClient(SuppliedMachine, initial, forgedClient)
+    expect(Result.isFailure(refusedForged) && refusedForged.failure.why._tag).toBe('Supplied')
   })
 
   it('dispatches a decoded union whose arms declare distinct supplied fields', () => {
@@ -454,15 +540,547 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
     })
 
     const pub = Transition.refusal(Buy, { state: { stock: 2 }, input: { qty: 5 } })
+    // Unlabeled mixed input+state conjunct emits no input field issue (prevents state oracle).
     expect(pub).toEqual({
       outcome: 'refused',
-      fields: [{ field: ['qty'], reason: 'guard', label: Option.none() }],
+      fields: [],
       labels: [],
     })
     const wire = JSON.stringify(pub)
     expect(wire).not.toContain('stock')
+    expect(wire).not.toContain('qty')
     expect(wire).not.toContain('2')
     expect(wire).not.toContain('5')
+  })
+
+  it('H5 / P2: Transition.refusal is never a state oracle on unlabeled mixed conjuncts, while input-only conjuncts still emit', () => {
+    const SecretGuard = Transition.make({
+      state: Schema.Struct({
+        adminEmail: Schema.String,
+        fraudThreshold: Schema.Int,
+        vip: Schema.Boolean,
+      }),
+      input: Schema.Struct({
+        email: Schema.String,
+        amount: Schema.Int,
+        actor: Schema.String,
+      }),
+      supplied: { role: Schema.String },
+      when: ({ state, input, supplied }) =>
+        Expr.all(
+          Eq.is(input.email, state.adminEmail),
+          Eq.is(supplied.role, 'admin'),
+          Eq.is(input.actor, supplied.role),
+          Ord.gt(input.amount, 0),
+        ),
+      apply: () => [],
+    })
+
+    // Probe P2: mixed input+state and input+supplied conjuncts are unlabeled -> emit nothing;
+    // amount > 0 holds here so no fields at all are emitted.
+    const p2 = Transition.refusal(SecretGuard, {
+      state: { adminEmail: 'ceo@corp.internal', fraudThreshold: 500, vip: true },
+      input: { email: 'user@example.com', amount: 10, actor: 'user' },
+      supplied: { role: 'user' },
+    })
+    expect(p2).toEqual({ outcome: 'refused', fields: [], labels: [] })
+
+    // When the pure input-only conjunct (amount > 0) also fails, ONLY `amount` is emitted.
+    const withInputOnly = Transition.refusal(SecretGuard, {
+      state: { adminEmail: 'ceo@corp.internal', fraudThreshold: 500, vip: true },
+      input: { email: 'user@example.com', amount: -5, actor: 'other' },
+      supplied: { role: 'user' },
+    })
+    expect(withInputOnly).toEqual({
+      outcome: 'refused',
+      fields: [{ field: ['amount'], reason: 'guard', label: Option.none() }],
+      labels: [],
+    })
+
+    // An If branch whose condition reads state must not leak that branch via an unlabeled input check.
+    const BranchingGuard = Transition.make({
+      state: Schema.Struct({ strictMode: Schema.Boolean }),
+      input: Schema.Struct({ amount: Schema.Int }),
+      when: ({ state, input }) =>
+        Expr.when(state.strictMode, {
+          then: Ord.gt(input.amount, 100),
+          else: Ord.gt(input.amount, 0),
+        }),
+      apply: () => [],
+    })
+    expect(
+      Transition.refusal(BranchingGuard, {
+        state: { strictMode: true },
+        input: { amount: 50 },
+      }),
+    ).toEqual({ outcome: 'refused', fields: [], labels: [] })
+
+    // An Opaque term reading state paired with input must not emit an unlabeled input issue.
+    const OpaqueGuard = Transition.make({
+      state: Schema.Struct({ secret: Schema.String }),
+      input: Schema.Struct({ guess: Schema.String }),
+      when: ({ state, input }) =>
+        Eq.is(
+          input.guess,
+          Expr.opaque({ name: 'hidden', reads: [state.secret] }, env => env.state.secret),
+        ),
+      apply: () => [],
+    })
+    expect(
+      Transition.refusal(OpaqueGuard, {
+        state: { secret: 'secret-val' },
+        input: { guess: 'wrong' },
+        supplied: {},
+      }),
+    ).toEqual({ outcome: 'refused', fields: [], labels: [] })
+
+    // A failing Bool.or mixing state and input must not leak state via the input disjunct
+    // (e.g., when another conjunct already refuses the transition).
+    const OrOracleGuard = Transition.make({
+      state: Schema.Struct({ isVip: Schema.Boolean, locked: Schema.Boolean }),
+      input: Schema.Struct({ amount: Schema.Int }),
+      when: ({ state, input }) =>
+        Bool.and(
+          Bool.or(Eq.is(state.isVip, true), Ord.gt(input.amount, 100)),
+          Eq.is(state.locked, false),
+        ),
+      apply: () => [],
+    })
+    expect(
+      Transition.refusal(OrOracleGuard, {
+        state: { isVip: false, locked: true },
+        input: { amount: 50 },
+      }),
+    ).toEqual({ outcome: 'refused', fields: [], labels: [] })
+
+    // Negated Bool.and mixing state and input must not leak state via the input conjunct.
+    const NotAndOracleGuard = Transition.make({
+      state: Schema.Struct({ isAdmin: Schema.Boolean }),
+      input: Schema.Struct({ code: Schema.String }),
+      when: ({ state, input }) =>
+        Bool.not(Bool.and(Eq.is(state.isAdmin, true), Eq.is(input.code, 'secret'))),
+      apply: () => [],
+    })
+    expect(
+      Transition.refusal(NotAndOracleGuard, {
+        state: { isAdmin: true },
+        input: { code: 'secret' },
+      }),
+    ).toEqual({ outcome: 'refused', fields: [], labels: [] })
+
+    // Pure input-only Bool.or still emits its failing input fields.
+    const InputOnlyOr = Transition.make({
+      state: Schema.Struct({ ok: Schema.Boolean }),
+      input: Schema.Struct({ a: Schema.Int, b: Schema.Int }),
+      when: ({ input }) => Bool.or(Ord.gt(input.a, 0), Ord.gt(input.b, 0)),
+      apply: () => [],
+    })
+    expect(
+      Transition.refusal(InputOnlyOr, {
+        state: { ok: true },
+        input: { a: -1, b: -2 },
+      }),
+    ).toEqual({
+      outcome: 'refused',
+      fields: [
+        { field: ['a'], reason: 'guard', label: Option.none() },
+        { field: ['b'], reason: 'guard', label: Option.none() },
+      ],
+      labels: [],
+    })
+  })
+
+  it('H5 / P1: Transition.explain and Expr.explain scrub Schema.Redacted paths and Redacted values', () => {
+    const SecretState = Schema.Struct({
+      apiKey: Schema.Redacted(Schema.String),
+      maybeKey: Schema.NullOr(Schema.Redacted(Schema.String)),
+      optKey: Schema.Option(Schema.Redacted(Schema.String)),
+      creds: Schema.Struct({
+        user: Schema.String,
+        pass: Schema.Redacted(Schema.String),
+      }),
+      tries: Schema.Int,
+    })
+    const UseSecret = Transition.make({
+      state: SecretState,
+      input: Schema.Struct({ token: Schema.Redacted(Schema.String) }),
+      when: ({ state, input }) =>
+        Bool.and(Eq.is(state.apiKey, input.token), Ord.lt(state.tries, 0)),
+      apply: () => [],
+    })
+
+    const exp = Transition.explain(UseSecret, {
+      state: {
+        apiKey: Redacted.make('sk_live_SUPER_SECRET_999'),
+        maybeKey: null,
+        optKey: Option.none(),
+        creds: { user: 'alice', pass: Redacted.make('nested_pw_123') },
+        tries: 1,
+      },
+      input: { token: Redacted.make('wrong_token_111') },
+    })
+
+    const allReads = exp.parts.flatMap(p => p.reads)
+    expect(allReads).toContainEqual({
+      place: ['state', 'apiKey'],
+      value: Option.some({ _tag: 'Redacted' }),
+    })
+    expect(allReads).toContainEqual({
+      place: ['input', 'token'],
+      value: Option.some({ _tag: 'Redacted' }),
+    })
+    expect(allReads).toContainEqual({
+      place: ['state', 'tries'],
+      value: Option.some(1),
+    })
+
+    // Neither live Redacted objects nor secret text may appear anywhere in the returned explanation.
+    for (const part of exp.parts) {
+      if (Option.isSome(part.value)) expect(Redacted.isRedacted(part.value.value)).toBe(false)
+      for (const read of part.reads) {
+        if (Option.isSome(read.value)) expect(Redacted.isRedacted(read.value.value)).toBe(false)
+      }
+    }
+    const serialized = JSON.stringify(exp)
+    expect(serialized).not.toContain('sk_live_SUPER_SECRET_999')
+    expect(serialized).not.toContain('wrong_token_111')
+
+    // A raw string sitting at a Schema.Redacted path is also scrubbed to { _tag: 'Redacted' }.
+    const rawExp = Transition.explain(UseSecret, {
+      state: {
+        // @ts-expect-error raw string at a Schema.Redacted path
+        apiKey: 'raw_secret_777',
+        maybeKey: null,
+        optKey: Option.none(),
+        creds: { user: 'alice', pass: Redacted.make('nested_pw_123') },
+        tries: 1,
+      },
+      // @ts-expect-error raw string at a Schema.Redacted path
+      input: { token: 'raw_input_888' },
+    })
+    const rawReads = rawExp.parts.flatMap(p => p.reads)
+    expect(rawReads).toContainEqual({
+      place: ['state', 'apiKey'],
+      value: Option.some({ _tag: 'Redacted' }),
+    })
+    expect(rawReads).toContainEqual({
+      place: ['input', 'token'],
+      value: Option.some({ _tag: 'Redacted' }),
+    })
+    const rawSerialized = JSON.stringify(rawExp)
+    expect(rawSerialized).not.toContain('raw_secret_777')
+    expect(rawSerialized).not.toContain('raw_input_888')
+
+    // NullOr(Redacted) and Option(Redacted) preserve null when absent and scrub present values;
+    // nested structs holding Redacted fields scrub only the redacted field.
+    const Creds = Schema.Struct({
+      user: Schema.String,
+      pass: Schema.Redacted(Schema.String),
+    })
+    const CheckNested = Transition.make({
+      state: SecretState,
+      input: Schema.Struct({ expectedCreds: Creds }),
+      when: ({ state, input }) =>
+        Expr.all(
+          Eq.is(state.maybeKey, null),
+          Eq.is(state.optKey, null),
+          Eq.is(state.creds, input.expectedCreds),
+        ),
+      apply: () => [],
+    })
+    const nestedExp = Transition.explain(CheckNested, {
+      state: {
+        apiKey: Redacted.make('sk_top'),
+        // @ts-expect-error raw string at NullOr(Redacted)
+        maybeKey: 'raw_maybe_secret',
+        optKey: Option.some(Redacted.make('opt_secret_456')),
+        creds: { user: 'alice', pass: Redacted.make('nested_pw_123') },
+        tries: 0,
+      },
+      input: { expectedCreds: { user: 'other', pass: Redacted.make('expected_pw_999') } },
+    })
+    const nestedReads = nestedExp.parts.flatMap(p => p.reads)
+    expect(nestedReads).toContainEqual({
+      place: ['state', 'maybeKey'],
+      value: Option.some({ _tag: 'Redacted' }),
+    })
+    expect(nestedReads).toContainEqual({
+      place: ['state', 'optKey'],
+      value: Option.some({ _tag: 'Redacted' }),
+    })
+    expect(nestedReads).toContainEqual({
+      place: ['state', 'creds'],
+      value: Option.some({ user: 'alice', pass: { _tag: 'Redacted' } }),
+    })
+    expect(nestedReads).toContainEqual({
+      place: ['input', 'expectedCreds'],
+      value: Option.some({ user: 'other', pass: { _tag: 'Redacted' } }),
+    })
+    const nestedJson = JSON.stringify(nestedExp)
+    expect(nestedJson).not.toContain('raw_maybe_secret')
+    expect(nestedJson).not.toContain('opt_secret_456')
+    expect(nestedJson).not.toContain('nested_pw_123')
+    expect(nestedJson).not.toContain('expected_pw_999')
+
+    // Absent NullOr(Redacted) stays null (not replaced with Redacted marker).
+    const absentExp = Transition.explain(CheckNested, {
+      state: {
+        apiKey: Redacted.make('sk_top'),
+        maybeKey: null,
+        optKey: Option.none(),
+        creds: { user: 'alice', pass: Redacted.make('nested_pw_123') },
+        tries: 0,
+      },
+      input: { expectedCreds: { user: 'other', pass: Redacted.make('expected_pw_999') } },
+    })
+    expect(absentExp.parts.flatMap(p => p.reads).find(r => r.place[1] === 'creds')?.value).toEqual(
+      Option.some({ user: 'alice', pass: { _tag: 'Redacted' } }),
+    )
+
+    // Opaque reads (which have no path.ast) still scrub using transition.stateSchema.
+    const OpaqueRedacted = Transition.make({
+      state: SecretState,
+      input: Schema.Struct({}),
+      when: ({ state }) => Expr.opaque({ name: 'checkKey', reads: [state.apiKey] }, () => false),
+      apply: () => [],
+    })
+    const opaqueExp = Transition.explain(OpaqueRedacted, {
+      state: {
+        // @ts-expect-error raw string at Schema.Redacted path read through Opaque
+        apiKey: 'opaque_raw_secret',
+        maybeKey: null,
+        optKey: Option.none(),
+        creds: { user: 'alice', pass: Redacted.make('p') },
+        tries: 0,
+      },
+      input: {},
+    })
+    expect(opaqueExp.parts[0]!.reads).toEqual([
+      { place: ['state', 'apiKey'], value: Option.some({ _tag: 'Redacted' }) },
+    ])
+    expect(JSON.stringify(opaqueExp)).not.toContain('opaque_raw_secret')
+
+    // Expr.explain scrubs Redacted values directly too, including at a non-Redacted (Schema.Unknown) path.
+    const sPath = Path.from(SecretState)
+    const directExp = Expr.explain(Eq.is(sPath.apiKey, sPath.maybeKey), {
+      apiKey: Redacted.make('expr_direct_secret'),
+      maybeKey: null,
+      optKey: Option.none(),
+      creds: { user: 'alice', pass: Redacted.make('p') },
+      tries: 0,
+    })
+    expect(directExp.parts[0]!.reads).toContainEqual({
+      place: ['apiKey'],
+      value: Option.some({ _tag: 'Redacted' }),
+    })
+    expect(directExp.parts[0]!.reads).toContainEqual({
+      place: ['maybeKey'],
+      value: Option.some(null),
+    })
+    expect(JSON.stringify(directExp)).not.toContain('expr_direct_secret')
+
+    const UnknownBox = Schema.Struct({ payload: Schema.Unknown })
+    const unknownPath = Path.from(UnknownBox)
+    const unknownExp = Expr.explain(Eq.is(unknownPath.payload, 'public'), {
+      payload: Redacted.make('untyped_redacted_secret'),
+    })
+    expect(unknownExp.parts[0]!.reads).toEqual([
+      { place: ['payload'], value: Option.some({ _tag: 'Redacted' }) },
+    ])
+    expect(Redacted.isRedacted(Option.getOrThrow(unknownExp.parts[0]!.reads[0]!.value))).toBe(false)
+    expect(JSON.stringify(unknownExp)).not.toContain('untyped_redacted_secret')
+
+    // A whole struct preserves an absent Option and scrubs a present secret.
+    const VaultState = Schema.Struct({
+      box: Schema.Struct({
+        label: Schema.String,
+        optSecret: Schema.Option(Schema.Redacted(Schema.String)),
+      }),
+    })
+    const CheckVault = Transition.make({
+      state: VaultState,
+      input: VaultState,
+      when: ({ state, input }) => Eq.is(state.box, input.box),
+      apply: () => [],
+    })
+    const vaultExp = Transition.explain(CheckVault, {
+      state: {
+        box: { label: 'a', optSecret: Option.none() },
+      },
+      input: {
+        // @ts-expect-error raw string inside Option.some at Option(Redacted(String))
+        box: { label: 'b', optSecret: Option.some('raw_opt_secret_666') },
+      },
+    })
+    const vaultReads = vaultExp.parts.flatMap(p => p.reads)
+    expect(vaultReads).toContainEqual({
+      place: ['state', 'box'],
+      value: Option.some({ label: 'a', optSecret: Option.none() }),
+    })
+    expect(vaultReads).toContainEqual({
+      place: ['input', 'box'],
+      value: Option.some({ label: 'b', optSecret: Option.some({ _tag: 'Redacted' }) }),
+    })
+    expect(JSON.stringify(vaultExp)).not.toContain('raw_opt_secret_666')
+  })
+
+  it('keeps an independent input issue when a private sibling refuses evaluation', () => {
+    const Check = Transition.make({
+      state: Schema.Struct({ counter: Schema.Int }),
+      input: Schema.Struct({ amount: Schema.Int }),
+      when: ({ state, input }) =>
+        Bool.and(Ord.gt(input.amount, 0), Ord.gt(Num.add(state.counter, 1), 0)),
+      apply: () => [],
+    })
+    for (const counter of [0, Number.MAX_SAFE_INTEGER]) {
+      expect(Transition.refusal(Check, { state: { counter }, input: { amount: -1 } })).toEqual({
+        outcome: 'refused',
+        fields: [{ field: ['amount'], reason: 'guard', label: Option.none() }],
+        labels: [],
+      })
+    }
+  })
+
+  it('does not infer public fields from an opaque callback with access to the whole environment', () => {
+    const Check = Transition.make({
+      state: Schema.Struct({ blocked: Schema.Boolean }),
+      input: Schema.Struct({ name: Schema.String }),
+      when: ({ state, input }) =>
+        Bool.and(
+          Expr.opaque({ reads: [input.name] }, env => !env.state.blocked),
+          Eq.is(state.blocked, true),
+        ),
+      apply: () => [],
+    })
+    for (const blocked of [false, true]) {
+      expect(Transition.refusal(Check, { state: { blocked }, input: { name: 'same' } })).toEqual({
+        outcome: 'refused',
+        fields: [],
+        labels: [],
+      })
+    }
+  })
+
+  it('scrubs raw entries in nullable Maps and Options read through a struct', () => {
+    const Secret = Schema.Redacted(Schema.String)
+    const Check = Transition.make({
+      state: Schema.Struct({
+        vault: Schema.Struct({
+          map: Schema.NullOr(Schema.ReadonlyMap(Schema.String, Secret)),
+          opt: Schema.NullOr(Schema.Option(Secret)),
+        }),
+      }),
+      input: Schema.Struct({}),
+      when: ({ state }) => Expr.opaque({ reads: [state.vault] }, () => false),
+      apply: () => [],
+    })
+    const explanation = Transition.explain(Check, {
+      state: {
+        vault: {
+          map: new Map([['label', 'raw-map-secret']]),
+          // @ts-expect-error raw value inside a nullable Option of a Redacted
+          opt: Option.some('raw-optional-secret'),
+        },
+      },
+      input: {},
+    })
+    const marker = { _tag: 'Redacted' }
+    expect(explanation.parts.flatMap(part => part.reads)).toEqual([
+      {
+        place: ['state', 'vault'],
+        value: Option.some({
+          map: new Map([['label', marker]]),
+          opt: Option.some(marker),
+        }),
+      },
+    ])
+    expect(JSON.stringify(explanation)).not.toContain('raw-optional-secret')
+  })
+
+  it('scrubs raw map entries and redacted fields in overlapping union variants', () => {
+    const Check = Transition.make({
+      state: Schema.Struct({
+        secrets: Schema.ReadonlyMap(Schema.String, Schema.Redacted(Schema.String)),
+        credential: Schema.Union([
+          Schema.TaggedStruct('Token', { kind: Schema.Literal('public'), value: Schema.String }),
+          Schema.TaggedStruct('Token', {
+            kind: Schema.Literal('private'),
+            value: Schema.Redacted(Schema.String),
+          }),
+        ]),
+      }),
+      input: Schema.Struct({}),
+      when: ({ state }) => Expr.opaque({ reads: [state.secrets, state.credential] }, () => false),
+      apply: () => [],
+    })
+    const explanation = Transition.explain(Check, {
+      state: {
+        secrets: new Map([['first', 'raw-map-member']]),
+        // @ts-expect-error the private variant's raw value must be scrubbed too
+        credential: { _tag: 'Token', kind: 'private', value: 'raw-union-member' },
+      },
+      input: {},
+    })
+    const marker = { _tag: 'Redacted' }
+    expect(explanation.parts.flatMap(part => part.reads)).toEqual([
+      { place: ['state', 'secrets'], value: Option.some(new Map([['first', marker]])) },
+      {
+        place: ['state', 'credential'],
+        value: Option.some({ _tag: 'Token', kind: 'private', value: marker }),
+      },
+    ])
+    expect(JSON.stringify(explanation)).not.toContain('raw-union-member')
+  })
+
+  it('scrubs nested values in whole opaque readings and runtime Maps', () => {
+    const Check = Transition.make({
+      state: Schema.Struct({
+        credentials: Schema.Struct({ user: Schema.String, secret: Schema.Redacted(Schema.String) }),
+        cache: Schema.Unknown,
+      }),
+      input: Schema.Struct({}),
+      when: ({ state }) =>
+        Expr.opaque({ name: 'credentials', reads: [state.credentials, state.cache] }, () => false),
+      apply: () => [],
+    })
+    const marker = { _tag: 'Redacted' }
+    const exp = Transition.explain(Check, {
+      state: {
+        // @ts-expect-error raw string at Schema.Redacted inside a whole struct
+        credentials: { user: 'alice', secret: 'raw-credential' },
+        cache: new Map([[Redacted.make('secret-map-key'), Redacted.make('secret-map-value')]]),
+      },
+      input: {},
+    })
+    expect(exp.parts.flatMap(part => part.reads)).toEqual([
+      { place: ['state', 'credentials'], value: Option.some({ user: 'alice', secret: marker }) },
+      { place: ['state', 'cache'], value: Option.some(new Map([[marker, marker]])) },
+    ])
+    expect(JSON.stringify(exp)).not.toContain('raw-credential')
+  })
+
+  it('scrubs a redacted key embedded in the place of a pinned row reading', () => {
+    const Key = Schema.Redacted(Schema.String)
+    const Check = Transition.make({
+      state: Schema.Struct({ rows: Schema.Array(Schema.Struct({ id: Key, count: Schema.Int })) }),
+      input: Schema.Struct({ id: Key }),
+      when: ({ state, input }) =>
+        Arr.any(state.rows, row => Bool.and(Eq.is(row.id, input.id), Ord.gt(row.count, 0))),
+      apply: () => [],
+    })
+    const explanation = Transition.explain(Check, {
+      // @ts-expect-error the diagnostic may receive the encoded row
+      state: { rows: [{ id: 'raw-row-key', count: 0 }] },
+      // @ts-expect-error the diagnostic may receive the encoded key
+      input: { id: 'raw-row-key' },
+    })
+    expect(explanation.parts.flatMap(part => part.reads)).toMatchObject([
+      {
+        place: ['state', 'rows', { _tag: 'Key', value: { value: { _tag: 'Redacted' } } }, 'count'],
+        value: Option.some(0),
+      },
+    ])
+    expect(JSON.stringify(explanation)).not.toContain('raw-row-key')
   })
 
   it('leaks nothing when a failing guard reads only state and supplied', () => {
@@ -527,12 +1145,11 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
     })
 
     // Label preserved through Machine.each and Machine.lift, with no state row value leaked.
-    const openCart = {
-      _tag: 'Open' as const,
+    const openCart = Cart.states.Open({
       lines: Keyed.make(Lines, [{ id: 'b', qty: 2, stock: 2 }]),
       checkout: Checkout.states.Idle(),
       category: 'tea',
-    }
+    })
     const rowRefused = Transition.refusal(Cart.transitions.Add, {
       state: openCart,
       input: { id: 'b' },

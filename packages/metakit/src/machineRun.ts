@@ -1,10 +1,21 @@
 /**
- * Running a machine: `dispatch` steps the arm a message names, and `update`
- * is the same step in the shape a TEA runtime's `update` returns.
+ * Running a machine: `dispatch` steps any arm a message names (for hosts and
+ * effect runners), `dispatchClient` steps only client-callable arms (refusing
+ * answer arms), and `update` is `dispatch` in the shape a TEA runtime's
+ * `update` returns. None of them reads `supplied` from the message: supplied
+ * values come only from host `options.supplied`, and any message carrying a
+ * `supplied` property is refused.
  */
 import { Option, Result } from 'effect'
 import type { ReaderOptions } from './expr.js'
-import type { EmitOf, Machine, MessageOf, SuppliedOf, WireMessageOf } from './machineTypes.js'
+import {
+  isAnswerArm,
+  type ClientTransitions,
+  type EmitOf,
+  type Machine,
+  type SuppliedOf,
+  type WireMessageOf,
+} from './machineTypes.js'
 import { step } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { Refused, Why, type StepResult } from './transitionStep.js'
@@ -31,7 +42,7 @@ type NeededSupplied<Transitions extends Readonly<Record<string, unknown>>, M> = 
   ? unknown
   : UnionToIntersection<NeededSuppliedUnion<Transitions, M>>
 
-/** Options for `Machine.dispatch` / `Machine.update` carrying host-provided `supplied` values. */
+/** Options for `Machine.dispatch` / `Machine.dispatchClient` / `Machine.update` carrying host-provided `supplied` values. */
 export interface DispatchOptions<Supplied> extends ReaderOptions {
   readonly supplied: Supplied
 }
@@ -43,6 +54,9 @@ export type WireDispatchArgs<Transitions extends Readonly<Record<string, unknown
   ? [options?: ReaderOptions]
   : [options: DispatchOptions<NoInfer<NeededSupplied<Transitions, M>>>]
 
+type MessageKeys<M> = M extends unknown ? keyof M : never
+type HostSuppliedOnly<M> = 'supplied' extends MessageKeys<M> ? never : unknown
+
 // A tag may come from outside the types (an agent's tool call): `constructor`
 // names a member of `Object.prototype`, not a transition.
 const armOf = <State>(
@@ -53,47 +67,45 @@ const armOf = <State>(
     ? Option.some(transitions[tag] as Transition<State, unknown, unknown, unknown>)
     : Option.none()
 
-/**
- * Step `machine` by the tagged message `{ _tag, input }` against `state`:
- * the next state and the records the step emits, or `Result.fail(Refused)`
- * where the message names no transition or the transition refuses. A no-op
- * keeps `state`'s identity.
- *
- * For a wire message decoded by `Machine.messages` or `Machine.answers` (which
- * never carries `supplied`), pass host-provided supplied values as
- * `{ supplied }` in the fourth argument; host-provided `supplied` always takes
- * precedence over any `supplied` field on `message`. `options.foreign` holds
- * the implementations of the foreign operations the transitions call.
- */
-const dispatchImpl = <State, Transitions extends Readonly<Record<string, unknown>>>(
+const dispatchImpl = <State, Transitions extends Readonly<Record<string, unknown>>, Emit>(
   machine: Machine<State, Transitions>,
   state: State,
-  message: { readonly _tag: string; readonly input: unknown; readonly supplied?: unknown },
-  options?: ReaderOptions & { readonly supplied?: unknown },
-): Result.Result<StepResult<State, EmitOf<Transitions>>, Refused> => {
+  message: { readonly _tag: string; readonly input: unknown },
+  options: (ReaderOptions & { readonly supplied?: unknown }) | undefined,
+  clientOnly: boolean,
+): Result.Result<StepResult<State, Emit>, Refused> => {
+  if ('supplied' in message) {
+    return Result.fail(new Refused({ why: Why.Supplied() }))
+  }
   const supplied =
-    options !== undefined && Object.hasOwn(options, 'supplied')
-      ? (options.supplied ?? {})
-      : 'supplied' in message && message.supplied !== undefined
-        ? message.supplied
-        : {}
+    options !== undefined && Object.hasOwn(options, 'supplied') ? options.supplied : undefined
   return Option.match(armOf<State>(machine.transitions, message._tag), {
     onNone: () => Result.fail(new Refused({ why: Why.UnknownMessage({ tag: message._tag }) })),
-    onSome: transition =>
-      // cast: the arm `message._tag` names emits one of the machine's records
-      step(transition, state, message.input, supplied, options) as Result.Result<
-        StepResult<State, EmitOf<Transitions>>,
+    onSome: transition => {
+      if (clientOnly && isAnswerArm(transition)) {
+        return Result.fail(new Refused({ why: Why.UnknownMessage({ tag: message._tag }) }))
+      }
+      // cast: the arm `message._tag` names emits one of the permitted arms' records
+      return step(transition, state, message.input, supplied, options) as Result.Result<
+        StepResult<State, Emit>,
         Refused
-      >,
+      >
+    },
   })
 }
 
-export function dispatch<State, Transitions extends Readonly<Record<string, unknown>>>(
-  machine: Machine<State, Transitions>,
-  state: NoInfer<State>,
-  message: NoInfer<MessageOf<Transitions>>,
-  options?: ReaderOptions,
-): Result.Result<StepResult<State, EmitOf<Transitions>>, Refused>
+/**
+ * Step `machine` by the tagged message `{ _tag, input }` against `state`:
+ * the next state and the records the step emits, or `Result.fail(Refused)`
+ * where the message names no transition, carries a `supplied` property, or
+ * the transition refuses. A no-op keeps `state`'s identity.
+ *
+ * Accepts both client arms and effect-answer arms (the runner's entry point);
+ * for untrusted client/wire input use `Machine.dispatchClient`, which also
+ * refuses answer arms. Supplied values come only from `{ supplied }` in the
+ * fourth argument — never from `message`. `options.foreign` holds the
+ * implementations of the foreign operations the transitions call.
+ */
 export function dispatch<
   State,
   Transitions extends Readonly<Record<string, unknown>>,
@@ -101,29 +113,47 @@ export function dispatch<
 >(
   machine: Machine<State, Transitions>,
   state: NoInfer<State>,
-  message: M,
+  message: M & HostSuppliedOnly<NoInfer<M>>,
   ...args: WireDispatchArgs<Transitions, M>
-): Result.Result<StepResult<State, EmitOf<Transitions>>, Refused>
-export function dispatch<State, Transitions extends Readonly<Record<string, unknown>>>(
+): Result.Result<StepResult<State, EmitOf<Transitions>>, Refused> {
+  return dispatchImpl<State, Transitions, EmitOf<Transitions>>(
+    machine,
+    state,
+    message,
+    args[0],
+    false,
+  )
+}
+
+/**
+ * Step a client arm decoded by `Machine.messages`. Refuses effect-answer
+ * arms and messages carrying a `supplied` property. Pass any host-provided
+ * values as `{ supplied }` in the fourth argument.
+ */
+export function dispatchClient<
+  State,
+  Transitions extends Readonly<Record<string, unknown>>,
+  M extends WireMessageOf<ClientTransitions<NoInfer<Transitions>>>,
+>(
   machine: Machine<State, Transitions>,
   state: NoInfer<State>,
-  message: { readonly _tag: string; readonly input: unknown; readonly supplied?: unknown },
-  options?: ReaderOptions & { readonly supplied?: unknown },
-): Result.Result<StepResult<State, EmitOf<Transitions>>, Refused> {
-  return dispatchImpl(machine, state, message, options)
+  message: M & HostSuppliedOnly<NoInfer<M>>,
+  ...args: WireDispatchArgs<ClientTransitions<Transitions>, M>
+): Result.Result<StepResult<State, EmitOf<ClientTransitions<Transitions>>>, Refused> {
+  return dispatchImpl<State, Transitions, EmitOf<ClientTransitions<Transitions>>>(
+    machine,
+    state,
+    message,
+    args[0],
+    true,
+  )
 }
 
 /**
  * `dispatch` as a TEA runtime's `update` answers: `[nextState, emitted]`,
  * with `state` itself and nothing emitted where the step is refused.
- * Pass host-provided supplied values via `{ supplied }` for wire messages.
+ * Pass host-provided values as `{ supplied }` in the fourth argument.
  */
-export function update<State, Transitions extends Readonly<Record<string, unknown>>>(
-  machine: Machine<State, Transitions>,
-  state: NoInfer<State>,
-  message: NoInfer<MessageOf<Transitions>>,
-  options?: ReaderOptions,
-): readonly [State, ReadonlyArray<EmitOf<Transitions>>]
 export function update<
   State,
   Transitions extends Readonly<Record<string, unknown>>,
@@ -131,16 +161,10 @@ export function update<
 >(
   machine: Machine<State, Transitions>,
   state: NoInfer<State>,
-  message: M,
+  message: M & HostSuppliedOnly<NoInfer<M>>,
   ...args: WireDispatchArgs<Transitions, M>
-): readonly [State, ReadonlyArray<EmitOf<Transitions>>]
-export function update<State, Transitions extends Readonly<Record<string, unknown>>>(
-  machine: Machine<State, Transitions>,
-  state: NoInfer<State>,
-  message: { readonly _tag: string; readonly input: unknown; readonly supplied?: unknown },
-  options?: ReaderOptions & { readonly supplied?: unknown },
 ): readonly [State, ReadonlyArray<EmitOf<Transitions>>] {
-  return Result.match(dispatchImpl(machine, state, message, options), {
+  return Result.match(dispatch<State, Transitions, M>(machine, state, message, ...args), {
     onSuccess: ({ state: next, emitted }) => [next, emitted] as const,
     onFailure: () => [state, []] as const,
   })

@@ -135,16 +135,49 @@ const decoded = decodeSupplied(rawBody)
 const ownerState = { owner: 'alice', secret: 'init' }
 
 Machine.dispatch(SuppliedMachine, ownerState, decoded, { supplied: { principal: 'alice' } })
+Machine.dispatchClient(SuppliedMachine, ownerState, decoded, { supplied: { principal: 'alice' } })
 Machine.update(SuppliedMachine, ownerState, decoded, { supplied: { principal: 'alice' } })
 // A narrowed arm with no supplied values dispatches with 3 args.
 Machine.dispatch(SuppliedMachine, ownerState, { _tag: 'Touch', input: {} })
+Machine.dispatchClient(SuppliedMachine, ownerState, { _tag: 'Touch', input: {} })
 
 // @ts-expect-error wire message union includes Update which needs supplied; host must pass { supplied }
 Machine.dispatch(SuppliedMachine, ownerState, decoded)
+// @ts-expect-error dispatchClient also requires host { supplied } when any arm in the union needs it
+Machine.dispatchClient(SuppliedMachine, ownerState, decoded)
 // @ts-expect-error wire message union includes Update which needs supplied; host must pass { supplied }
 Machine.update(SuppliedMachine, ownerState, decoded)
 // @ts-expect-error wrong type for host-supplied principal
 Machine.dispatch(SuppliedMachine, ownerState, decoded, { supplied: { principal: 123 } })
+// @ts-expect-error wrong type for host-supplied principal on dispatchClient
+Machine.dispatchClient(SuppliedMachine, ownerState, decoded, { supplied: { principal: 123 } })
+
+const forgedMessage = {
+  ...decoded,
+  supplied: { principal: 'alice' },
+}
+// @ts-expect-error message carrying supplied is refused at compile time on dispatch
+Machine.dispatch(SuppliedMachine, ownerState, forgedMessage, { supplied: { principal: 'alice' } })
+// @ts-expect-error message carrying supplied is refused at compile time on dispatchClient
+Machine.dispatchClient(SuppliedMachine, ownerState, forgedMessage, {
+  supplied: { principal: 'alice' },
+})
+// @ts-expect-error message carrying supplied is refused at compile time on update
+Machine.update(SuppliedMachine, ownerState, forgedMessage, { supplied: { principal: 'alice' } })
+
+// dispatchClient accepts only client arms and refuses answer arms; dispatch accepts both.
+const checkoutPay = Schema.decodeUnknownSync(checkoutClient)(rawBody)
+const checkoutAnswer = Schema.decodeUnknownSync(checkoutAnswers)(rawBody)
+Machine.dispatchClient(Checkout, Checkout.states.Idle(), checkoutPay)
+Machine.dispatch(Checkout, Checkout.states.Idle(), checkoutPay)
+Machine.dispatch(Checkout, Checkout.states.Idle(), checkoutAnswer)
+// @ts-expect-error answer arms are refused by Machine.dispatchClient
+Machine.dispatchClient(Checkout, Checkout.states.Idle(), checkoutAnswer)
+Machine.dispatchClient(Checkout, Checkout.states.Idle(), {
+  // @ts-expect-error literal answer arm tag is refused by Machine.dispatchClient
+  _tag: 'Settled',
+  input: { orderId: 'o-1' },
+})
 
 // --- P6: Transition.refusal & Transition.label inference ---------------------------------
 

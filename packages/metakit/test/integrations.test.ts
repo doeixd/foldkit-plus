@@ -169,7 +169,7 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
     const message = approve.message(input)
     expect(message).toEqual({ _tag: 'Approve', input })
     const open: Account = { id: 'u1', balance: 100, reserved: 20, status: 'open' }
-    const applied = Machine.dispatch(machine, open, { ...message, supplied: { threshold: 5 } })
+    const applied = Machine.dispatch(machine, open, message, { supplied: { threshold: 5 } })
     expect(Result.getOrThrow(applied).state.reserved).toBe(25)
   })
 

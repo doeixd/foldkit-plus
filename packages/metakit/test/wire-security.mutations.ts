@@ -1,8 +1,9 @@
 /**
- * Mutations for H3 wire and authorization security:
+ * Mutations for H3 & H5 wire and authorization security:
  * - Machine.messages / Machine.answers filtering & answer propagation
- * - supplied refused on the wire & host supplied overriding message.supplied
- * - Transition.refusal stripping state/supplied places and values & preserving labels
+ * - supplied refused on the wire & in dispatch/dispatchClient/update; dispatchClient refusing answer arms
+ * - Transition.refusal preventing state oracles on mixed conjuncts & preserving labels
+ * - Transition.explain / Expr.explain scrubbing Redacted values and Schema.Redacted paths
  *
  * `pnpm mutate packages/metakit/test/wire-security.mutations.ts`.
  */
@@ -51,10 +52,82 @@ export default [
     'if (false && !edges.every(edge => edge.from.includes(entry.state))) {',
   ),
   edit(
-    'Machine.dispatch lets message.supplied override host options.supplied',
+    'Machine.dispatch accepts message.supplied instead of refusing it',
     '../src/machineRun.ts',
-    "    options !== undefined && Object.hasOwn(options, 'supplied')\n      ? (options.supplied ?? {})\n      : 'supplied' in message && message.supplied !== undefined\n        ? message.supplied\n        : {}",
-    "    'supplied' in message && message.supplied !== undefined\n      ? message.supplied\n      : options !== undefined && Object.hasOwn(options, 'supplied')\n        ? (options.supplied ?? {})\n        : {}",
+    "if ('supplied' in message) {",
+    "if (false && 'supplied' in message) {",
+  ),
+  edit(
+    'Machine.dispatchClient accepts answer arms instead of refusing them',
+    '../src/machineRun.ts',
+    'if (clientOnly && isAnswerArm(transition)) {',
+    'if (false && clientOnly && isAnswerArm(transition)) {',
+  ),
+  edit(
+    'Transition.refusal leaks unlabeled mixed input+state conjuncts as a state oracle',
+    '../src/guardExplain.ts',
+    'if (!inputOnly && Option.isNone(label)) continue',
+    'if (false && !inputOnly && Option.isNone(label)) continue',
+  ),
+  edit(
+    'Transition.refusal leaks state-dependent If branches into unlabeled input issues',
+    '../src/guardExplain.ts',
+    'each([taken], dependsOnNonInput || hasNonInputRead(chooser, scope))',
+    'each([taken], dependsOnNonInput)',
+  ),
+  edit(
+    'Transition.refusal hides independent input failures when a private sibling refuses',
+    '../src/guardExplain.ts',
+    'Option.isNone(roots) && decisive === failure && Option.exists(value, Node.isRefusal)',
+    'false',
+  ),
+  edit(
+    'Transition.refusal trusts opaque read declarations as an access boundary',
+    '../src/guardExplain.ts',
+    'Opaque: () => true,',
+    "Opaque: opaque => Option.exists(opaque.reads, reads => reads.some(place => place[0] !== 'input')),",
+  ),
+  edit(
+    'Transition.explain skips Redacted.isRedacted scrubbing',
+    '../src/guardExplainRedact.ts',
+    'if (Redacted.isRedacted(value)) return marker()',
+    'if (false && Redacted.isRedacted(value)) return marker()',
+  ),
+  edit(
+    'Transition.explain skips Schema.Redacted AST scrubbing for raw values',
+    '../src/guardExplainRedact.ts',
+    'if (Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return marker()',
+    'if (false && Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return marker()',
+  ),
+  edit(
+    'Transition.explain skips Schema lookup for Opaque reads',
+    '../src/guardExplainReadings.ts',
+    'const ast = astAtPlace(schemas, segments)',
+    'const ast = Option.none()',
+  ),
+  edit(
+    'Transition.explain leaves Redacted Map entries visible',
+    '../src/guardExplainRedact.ts',
+    'if (value instanceof Map) {',
+    'if (false && value instanceof Map) {',
+  ),
+  edit(
+    'Transition.explain skips collection Schemas inside unions',
+    '../src/guardExplainRedact.ts',
+    'return union(current.types.flatMap(member => Option.toArray(memberAst(member, select, seen))))',
+    'return Option.none()',
+  ),
+  edit(
+    'Transition.explain picks the first arm of a union with repeated tags',
+    '../src/guardExplainRedact.ts',
+    'if (Option.isSome(matched)) return Option.none()',
+    'if (Option.isSome(matched)) return matched',
+  ),
+  edit(
+    'Transition.explain exposes a secret key in a pinned row place',
+    '../src/guardExplainReadings.ts',
+    'return scrubValue(scrubValue(key, rowKeyAst), selectorAst)',
+    'return key',
   ),
   edit(
     'Transition.refusal leaks non-input (state/supplied) places into fields',

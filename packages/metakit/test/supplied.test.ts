@@ -60,13 +60,17 @@ describe('supplied values', () => {
     expect(Verdict.isTrue(Transition.can(Submitted, { state: empty }))).toBe(true)
   })
 
-  it('travel in the message a machine runs', () => {
+  it('are passed separately via host options when a machine runs', () => {
     const machine = Machine.make({ state: State, transitions: { Submitted } })
-    const [next] = Machine.update(machine, empty, {
-      _tag: 'Submitted',
-      input: { title: 'b' },
-      supplied: { id: 't2', now: 9 },
-    })
+    const [next] = Machine.update(
+      machine,
+      empty,
+      {
+        _tag: 'Submitted',
+        input: { title: 'b' },
+      },
+      { supplied: { id: 't2', now: 9 } },
+    )
     expect([next.lastId, next.lastAt]).toEqual(['t2', 9])
   })
 

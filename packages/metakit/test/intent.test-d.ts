@@ -27,7 +27,7 @@ expectTypeOf(message).toEqualTypeOf<{
 }>()
 expectTypeOf(child.transitions.Add.name).toEqualTypeOf<'Add'>()
 add.can({ input: { amount: 4 }, supplied: { limit: 5 } })
-Machine.dispatch(child, { total: 0 }, { ...message, supplied: { limit: 5 } })
+Machine.dispatch(child, { total: 0 }, message, { supplied: { limit: 5 } })
 
 // @ts-expect-error client intent needs host-supplied data before dispatch
 Machine.dispatch(child, { total: 0 }, message)

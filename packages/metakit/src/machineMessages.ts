@@ -99,8 +99,8 @@ const buildSchema = (
  * are excluded by construction — use `Machine.answers(machine)` for the runner.
  * No arm accepts a `supplied` field from the wire: a body carrying one is
  * refused at decode, and the host passes supplied values separately to
- * `Machine.dispatch` / `Machine.update` (or `Transition.step`). A Schema keeps
- * other extra keys unless the decode call refuses them (`{ onExcessProperty: 'error' }`).
+ * `Machine.dispatchClient`. Pass `{ onExcessProperty: 'error' }` when decoding
+ * to refuse other extra keys.
  * Throws for a client arm loaded from a bundle, which keeps no input Schema.
  */
 export const messages = <State, Transitions extends Readonly<Record<string, unknown>>>(

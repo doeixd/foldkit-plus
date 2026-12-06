@@ -24,7 +24,13 @@ export {
   type Lifted,
   type SharedTags,
 } from './machineMake.js'
-export { dispatch, update, type DispatchOptions, type WireDispatchArgs } from './machineRun.js'
+export {
+  dispatch,
+  dispatchClient,
+  update,
+  type DispatchOptions,
+  type WireDispatchArgs,
+} from './machineRun.js'
 export {
   answers,
   messages,

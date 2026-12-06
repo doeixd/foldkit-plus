@@ -17,23 +17,27 @@
  */
 import { Option } from 'effect'
 import type * as Expr from './expr.js'
-import { pinOf } from './keyedPin.js'
+import { scrubOption, type EnvAstRoots } from './guardExplainRedact.js'
+import {
+  once,
+  pathAst,
+  pinnedRow,
+  placeOf,
+  readsIn,
+  type Reading,
+  type Scope,
+  type Settle,
+} from './guardExplainReadings.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { matchArm } from './ops/eval.js'
 import { Settled, judgeNode, settleNode } from './ops/judge.js'
 import type { Expr as Expression } from './path.js'
-import { isHeldList } from './pathStore.js'
-import { Dynamic, type Place, type Segment } from './place.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 import { admits, type Check } from './valueCheck.js'
 import * as Verdict from './verdict.js'
 
-/** A place a part read, with the value the environment holds there; none where it holds none whole. */
-export interface Reading {
-  readonly place: Place
-  readonly value: Option.Option<unknown>
-}
+export type { Reading } from './guardExplainReadings.js'
 
 /**
  * A part of the term that decides its verdict: the subterm, what it
@@ -88,70 +92,39 @@ export interface PublicRefusal {
 interface LabeledPart<Env> {
   readonly part: Part<Env>
   readonly label: Option.Option<string>
+  /** True only when the failing part and every enclosing branch/row selection read `input` exclusively. */
+  readonly inputOnly: boolean
 }
 
-/** Where the element each binder in scope holds is: the place a bound read starts from. */
-type Scope = ReadonlyMap<Node.Binder, Place>
-
-/** What a node settles to on an environment: a value, null or a refusal; none where it is left open. */
-type Settle = (node: Node.Node, env: unknown) => Option.Option<unknown>
+/** True if `node` reads any place outside `input` (state, supplied, or an opaque term with unknown reads). */
+const hasNonInputRead = (node: Node.Node, scope: Scope): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: path =>
+      Option.match(placeOf(path, scope), {
+        onNone: () => false,
+        onSome: place => place[0] !== 'input',
+      }),
+    Call: ({ args }) => args.some(arg => hasNonInputRead(arg, scope)),
+    If: ({ cond, then, otherwise }) =>
+      [cond, then, otherwise].some(part => hasNonInputRead(part, scope)),
+    Match: ({ on, cases, otherwise }) =>
+      hasNonInputRead(on, scope) ||
+      cases.some(([, arm]) => hasNonInputRead(arm, scope)) ||
+      Option.exists(otherwise, arm => hasNonInputRead(arm, scope)),
+    // A declared footprint doesn't restrict what the callback can read from its environment.
+    Opaque: () => true,
+    Rows: rows =>
+      Node.RowsOver.$is('Related')(rows.over) ||
+      hasNonInputRead(Node.rowsSource(rows.over), scope) ||
+      Node.rowsBody(rows).some(part => hasNonInputRead(part, scope)),
+  })
 
 const sameOutcome = (left: Option.Option<unknown>, right: Option.Option<unknown>): boolean =>
   Option.isNone(left)
     ? Option.isNone(right)
     : Option.isSome(right) &&
       (left.value === right.value || (Node.isRefusal(left.value) && Node.isRefusal(right.value)))
-
-/**
- * Each place `node` reads, with what `env` holds there: a read of the
- * environment, of an element a fold in `scope` binds, or one an opaque term
- * declares. A read of an element no fold in scope binds is one a fold inside
- * `node` makes, and names no place.
- */
-const readsIn = (
-  node: Node.Node,
-  env: unknown,
-  scope: Scope,
-  settle: Settle,
-): ReadonlyArray<Reading> => {
-  const inner = (part: Node.Node) => readsIn(part, env, scope, settle)
-  return Node.$match(node, {
-    Lit: () => [],
-    Path: path =>
-      Option.toArray(placeOf(path, scope)).map(place => ({ place, value: settle(path, env) })),
-    Call: ({ args }) => args.flatMap(inner),
-    If: ({ cond, then, otherwise }) => [cond, then, otherwise].flatMap(inner),
-    Match: ({ on, cases, otherwise }) => [
-      ...inner(on),
-      ...cases.flatMap(([, arm]) => inner(arm)),
-      ...Option.toArray(otherwise).flatMap(inner),
-    ],
-    Opaque: opaque =>
-      Option.getOrElse(opaque.reads, () => []).map(segments => ({
-        place: segments,
-        value: settle(Node.Path({ segments, ast: Option.none() }), env),
-      })),
-    Rows: rows => [inner(Node.rowsSource(rows.over)), ...Node.rowsBody(rows).map(inner)].flat(),
-  })
-}
-
-const placeOf = (path: Node.PathNode, scope: Scope): Option.Option<Place> =>
-  path.bound === undefined
-    ? Option.some(path.segments)
-    : Option.map(Option.fromUndefinedOr(scope.get(path.bound)), base => [...base, ...path.segments])
-
-const segmentKey = (segment: Segment): string =>
-  typeof segment === 'string'
-    ? JSON.stringify(segment)
-    : Dynamic.$match(segment, {
-        Key: ({ field, value }) => `key:${JSON.stringify(field)}=${Node.key(value)}`,
-        At: ({ index }) => `at:${Node.key(index)}`,
-      })
-
-/** Each place once, in the order first read. */
-const once = (readings: ReadonlyArray<Reading>): ReadonlyArray<Reading> => [
-  ...new Map(readings.map(reading => [reading.place.map(segmentKey).join('/'), reading])).values(),
-]
 
 /**
  * The parts of a connective that decide `result`, the connective's value:
@@ -181,33 +154,84 @@ const explainLabeledNode = <Env>(
   scope: Scope,
   settle: Settle,
   enclosing: Option.Option<string>,
+  roots: Option.Option<EnvAstRoots>,
+  dependsOnNonInput: boolean,
+  failure = false,
 ): ReadonlyArray<LabeledPart<Env>> => {
   const label = node.label !== undefined ? Option.some(node.label) : enclosing
   const value = settle(node, env)
-  const whole = (): ReadonlyArray<LabeledPart<Env>> => [
-    {
-      part: {
-        term: wrap<Env, unknown>(node),
-        value,
-        reads: once(readsIn(node, env, scope, settle)),
+  const whole = (): ReadonlyArray<LabeledPart<Env>> => {
+    const reads = once(readsIn(node, env, scope, settle, roots))
+    const nodeAst = Option.flatMap(roots, schemas =>
+      Node.$is('Path')(node)
+        ? Option.flatMap(placeOf(node, scope), place => pathAst(node, schemas, place))
+        : Option.none(),
+    )
+    const inputOnly =
+      !dependsOnNonInput &&
+      !hasNonInputRead(node, scope) &&
+      reads.length > 0 &&
+      reads.every(reading => reading.place[0] === 'input')
+    return [
+      {
+        part: {
+          term: wrap<Env, unknown>(node),
+          value: Option.isSome(roots) ? scrubOption(value, nodeAst) : value,
+          reads,
+        },
+        label,
+        inputOnly,
       },
-      label,
-    },
-  ]
-  const each = (nodes: ReadonlyArray<Node.Node>): ReadonlyArray<LabeledPart<Env>> =>
-    nodes.flatMap(part => explainLabeledNode<Env>(part, env, scope, settle, label))
+    ]
+  }
+  const each = (
+    nodes: ReadonlyArray<Node.Node>,
+    branchNonInput = dependsOnNonInput,
+    branchFailure = failure,
+  ): ReadonlyArray<LabeledPart<Env>> =>
+    nodes.flatMap(part =>
+      explainLabeledNode<Env>(
+        part,
+        env,
+        scope,
+        settle,
+        label,
+        roots,
+        branchNonInput,
+        branchFailure,
+      ),
+    )
   /** A literal arm decides nothing: the choice is decided by what chose it. */
   const arm = (taken: Node.Node, chooser: Node.Node): ReadonlyArray<LabeledPart<Env>> =>
-    Node.$is('Lit')(taken) ? each([chooser]) : each([taken])
+    Node.$is('Lit')(taken)
+      ? each([chooser])
+      : each([taken], dependsOnNonInput || hasNonInputRead(chooser, scope))
 
   return Node.$match(node, {
     Call: ({ op, args }) => {
-      if (op.id === 'bool.not' && args.length === 1) return each(args)
+      if (op.id === 'bool.not' && args.length === 1) return each(args, dependsOnNonInput, !failure)
       if (op.id !== 'bool.and' && op.id !== 'bool.or') return whole()
+      const decisive = op.id === 'bool.or'
       const values = args.map(arg => settle(arg, env))
-      const chosen = deciding(value, values, op.id === 'bool.or').map(index => args[index]!)
+      // A private operand's evaluation refusal must not hide an independent input issue.
+      const inspectIndependentFailures =
+        Option.isNone(roots) && decisive === failure && Option.exists(value, Node.isRefusal)
+      const chosen = inspectIndependentFailures
+        ? args.filter((_, index) =>
+            Option.exists(values[index]!, held => held === decisive || Node.isRefusal(held)),
+          )
+        : deciding(value, values, decisive).map(index => args[index]!)
       // A law may decide a connective no single part does (`x and x`): it is a part whole.
-      return chosen.length === 0 ? whole() : each(chosen)
+      if (chosen.length === 0) return whole()
+      // Only a decisive outcome (`false` for `and`, `true` for `or`) lets each chosen
+      // branch fail independently of its siblings; otherwise (`or` failing, `and`
+      // holding inside `not`, or `null`/refusal), a non-input sibling taints the branch.
+      const branchNonInput =
+        dependsOnNonInput ||
+        (!inspectIndependentFailures &&
+          !Option.contains(value, decisive) &&
+          args.some(arg => hasNonInputRead(arg, scope)))
+      return each(chosen, branchNonInput)
     },
     If: branch => {
       // A condition that is not a boolean (open, null, refused) decides the choice itself.
@@ -227,10 +251,24 @@ const explainLabeledNode = <Env>(
     Rows: rows =>
       Option.getOrElse(
         // The row's answer must be the fold's, or another row decides it too.
-        Option.map(pinnedRow(rows, env, scope, settle), ({ test, rowEnv, rowScope }) =>
-          sameOutcome(settle(test, rowEnv), value)
-            ? explainLabeledNode<Env>(test, rowEnv, rowScope, settle, label)
-            : whole(),
+        Option.map(
+          pinnedRow(rows, env, scope, settle, roots),
+          ({ test, rowEnv, rowScope, pinValue }) =>
+            sameOutcome(settle(test, rowEnv), value)
+              ? explainLabeledNode<Env>(
+                  test,
+                  rowEnv,
+                  rowScope,
+                  settle,
+                  label,
+                  roots,
+                  dependsOnNonInput ||
+                    Node.RowsOver.$is('Related')(rows.over) ||
+                    hasNonInputRead(Node.rowsSource(rows.over), scope) ||
+                    hasNonInputRead(pinValue, scope),
+                  failure,
+                )
+              : whole(),
         ),
         whole,
       ),
@@ -245,65 +283,11 @@ const explainNode = <Env>(
   env: unknown,
   scope: Scope,
   settle: Settle,
+  roots: EnvAstRoots,
 ): ReadonlyArray<Part<Env>> =>
-  explainLabeledNode<Env>(node, env, scope, settle, Option.none()).map(entry => entry.part)
-
-/**
- * The one row an `any` asks its test of, where its test pins a key the
- * environment holds and its list is a read the environment holds whole: a
- * held list's row at the key, or the one element of an array holding it.
- */
-const pinnedRow = (
-  rows: Node.Rows,
-  env: unknown,
-  scope: Scope,
-  settle: Settle,
-): Option.Option<{
-  readonly test: Node.Node
-  readonly rowEnv: unknown
-  readonly rowScope: Scope
-}> => {
-  const source = Node.rowsSource(rows.over)
-  if (rows.fold.id !== 'any' || Option.isNone(rows.where) || !Node.$is('Path')(source))
-    return Option.none()
-  const test = rows.where.value
-  return Option.flatMap(pinOf(rows), pin => {
-    if (pin.negated) return Option.none()
-    return Option.flatMap(
-      Option.all([
-        placeOf(source, scope),
-        settle(source, env),
-        Option.filter(settle(pin.value, env), key => key !== null && !Node.isRefusal(key)),
-      ]),
-      ([listPlace, list, key]) =>
-        Option.map(rowAt(list, pin.field, key), element => ({
-          test,
-          rowEnv: Object.assign({}, env, { [rows.binder.slot]: element }),
-          rowScope: new Map(scope).set(rows.binder, [
-            ...listPlace,
-            Dynamic.Key({ field: pin.field, value: Node.Lit({ value: key }) }),
-          ]),
-        })),
-    )
-  })
-}
-
-/** The row of `list` whose `field` is `key`: a held list's by its index, where `field` is its key, or an array's only one. */
-const rowAt = (list: unknown, field: string, key: unknown): Option.Option<unknown> => {
-  if (isHeldList(list)) {
-    if (field !== list.keyField) return Option.none()
-    return Option.flatMap(list.keyOf(key), found => list.get(found))
-  }
-  if (!Array.isArray(list)) return Option.none()
-  const found = list.filter(
-    each =>
-      typeof each === 'object' &&
-      each !== null &&
-      Object.hasOwn(each, field) &&
-      Reflect.get(each, field) === key,
+  explainLabeledNode<Env>(node, env, scope, settle, Option.none(), Option.some(roots), false).map(
+    entry => entry.part,
   )
-  return found.length === 1 ? Option.some(found[0]) : Option.none()
-}
 
 const settlerOf =
   (options: Expr.ReaderOptions | undefined): Settle =>
@@ -326,24 +310,41 @@ export const explain = <Env>(
   options?: Expr.ReaderOptions,
 ): Explanation<Env> => ({
   verdict: judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy),
-  parts: explainNode<Env>(expr.node, partialEnv, new Map(), settlerOf(options)),
+  parts: explainNode<Env>(expr.node, partialEnv, new Map(), settlerOf(options), {}),
+})
+
+const transitionRoots = <State, Input, Emit, Supplied>(
+  transition: Transition<State, Input, Emit, Supplied>,
+): EnvAstRoots => ({
+  state: Option.map(transition.stateSchema, s => s.ast),
+  input: Option.map(transition.inputSchema, s => s.ast),
+  supplied: Option.map(transition.suppliedSchema, s => s.ast),
 })
 
 /**
  * Developer explanation of why `transition`'s guard has the verdict
  * `Transition.can` gives it on `partial`: give it the state and input of a
  * refused step for devtools or local diagnostics, or a partial state to ask
- * why a control is disabled or pending.
+ * why a control is disabled or pending. Values at `Schema.Redacted` paths and
+ * Effect `Redacted` values are replaced with `{ _tag: 'Redacted' }`.
  *
- * **NOT for the wire.** The returned `Explanation` carries raw expression terms
- * and every place and runtime value read from `state` and `supplied`. For a
- * client-facing refusal sent over HTTP, use `Transition.refusal` instead.
+ * The returned `Explanation` carries raw terms, places, and other values
+ * read from `state` and `supplied`. Send `Transition.refusal` to clients.
  */
 export const explainGuard = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
-): Explanation<TransitionEnv<State, Input, Supplied>> => explain(transition.when, partial, options)
+): Explanation<TransitionEnv<State, Input, Supplied>> => ({
+  verdict: judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy),
+  parts: explainNode<TransitionEnv<State, Input, Supplied>>(
+    transition.when.node,
+    partial,
+    new Map(),
+    settlerOf(options),
+    transitionRoots(transition),
+  ),
+})
 
 /** Collect every failing field path of `value` against `check`, without quoting any runtime value. */
 const failedInputFields = (
@@ -378,7 +379,8 @@ const failedInputFields = (
  * - `outcome`: `'refused'`, `'allowed'`, or `'unknown'`
  * - `fields`: failing input field paths (without the leading `'input'` segment),
  *   a fixed reason tag (`'invalid'`, `'guard'`, `'refused'`), and any
- *   author-declared public label (`Transition.label`)
+ *   author-declared public label (`Transition.label`). A guard clause that
+ *   depends on state or supplied values needs a label to report an input field.
  * - `labels`: unique author-declared public labels from failing guard clauses
  *
  * Never carries any value read from `state` or `supplied`, any place in `state`
@@ -415,12 +417,14 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
         new Map(),
         settlerOf(options),
         Option.none(),
+        Option.none(),
+        false,
       )
       const fields: Array<InputIssue> = []
       const labels: Array<string> = []
       const seenFields = new Set<string>()
       const seenLabels = new Set<string>()
-      for (const { part, label } of decided) {
+      for (const { part, label, inputOnly } of decided) {
         const reason: InputIssueReason = Option.exists(part.value, Node.isRefusal)
           ? 'refused'
           : 'guard'
@@ -428,12 +432,13 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
           seenLabels.add(label.value)
           labels.push(label.value)
         }
+        if (!inputOnly && Option.isNone(label)) continue
         for (const reading of part.reads) {
           if (reading.place[0] !== 'input') continue
           const field = reading.place
             .slice(1)
             .filter((segment): segment is string => typeof segment === 'string')
-          const key = `${JSON.stringify(field)}|${reason}|${Option.getOrElse(label, () => '')}`
+          const key = `${JSON.stringify(field)}|${reason}|${Option.match(label, { onNone: () => '', onSome: text => `:${text}` })}`
           if (seenFields.has(key)) continue
           seenFields.add(key)
           fields.push({ field, reason, label })
