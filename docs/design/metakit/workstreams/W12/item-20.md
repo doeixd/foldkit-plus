@@ -2,9 +2,28 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 20". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Not started. `residualize` and `judge` exist; no fact source, receipt or Schema assumption. Audited by reading at HEAD, nothing run.
+**Status (2026-12-06).** Built. `Expr.FactSource`, `Expr.Receipt` (`assumptions`, `applied`, `leftAlone`), `Expr.specialize`, `Expr.residualize(..., { facts })`, `Expr.judge(..., { facts })`, and `Abstract.facts` are implemented with soundness property tests, type tests, reader-agreement coverage, and mutation specs (`packages/metakit/test/item20.{test,test-d,mutations}.ts`).
 
 Item 20 is what `#681` adds. Its thesis: prove before the program runs that work is not needed, instead of doing needed work faster. Most of it was held (items 1 to 3, 7, 13, 14, row 42); what was not is below, and what is not taken is rows 48 and 49 and `#681`'s row in §10.
+
+---
+
+## Design note (row 47)
+
+- **Kernel fact interface (`packages/metakit/src/ops/factSource.ts`, re-exported from `@doeixd/metakit` under `Expr`).** The kernel imports no checker (rule 26, row 47). It defines `Expr.FactSource<in Env>`: `source`, optional default `evidence: Verdict.ProofEvidence`, `assumptions: ReadonlyArray<Expr.Assumption>`, `decide(node): Verdict<never>`, plus optional `matchCase(on, cases): Option<FactMatch>`, `constant(node): Option<FactConstant>`, and `narrow(cond, truth): FactSource<Env>`. Callers pass `facts?: FactSource<Env> | ReadonlyArray<FactSource<Env>>` in `PartialOptions` / `FactPartialOptions` beside `foreign` and `rewritePolicy`.
+- **Checker fact builder (`packages/metakit/src/abstract/factSource.ts`, exported as `Abstract.facts` from `@doeixd/metakit/abstract`).** Accepts a root `Schema` or a record of named `Schema` slices plus `{ assume?, scope?, scopes?, label?, labels? }`. Does not accept `foreign` or `rewritePolicy` (preventing a fact source from binding a conflicting implementation table or bypassing `Expr.specialize`'s `rewritePolicy`). Lazily builds and propagates `AbstractState` on first query; narrows inside unresolved `If` arms only when all paths in the condition are declared fields.
+- **One-point constants (row 47 open question).** A term whose proven interval is a single finite point (`lo === hi`) and that satisfies `state.hasValue(node)` (non-null, non-refused, finite), or a path pinned to a single literal/equality fact (excluding `\uFFFD` ambiguity on `eqFacts` and NUL), folds to `Node.Lit` (normalizing `-0` to `0` and `undefined` to `null`) and records `Applied.Fact({ outcome: 'constant', ... })` plus the source's assumptions.
+- **Receipt and defect class 5.** `Expr.specialize(expr, partial, options?)` always returns `{ expr, receipt }`. `Expr.residualize(expr, partial, { facts })` delegates to `specialize` and returns `{ expr, receipt }`, so passing `facts` can never silently drop assumptions; `Expr.residualize(expr, partial, readerOptions?)` without `facts` continues returning `Expr`. `Receipt` carries:
+  - `assumptions`: deduplicated `Assumption.Schema` (with `at`, `schema`, `label`, `scope: 'decoded' | 'step-input' | 'invariant'`, `condition`), `Assumption.Invariant`, or `Assumption.External`, recorded only for fact sources that actually shrank the term (so priority lists `[inputFacts, stateFacts]` never assume state when input alone decides).
+  - `applied`: `Applied.Fact` (with `term`, `source`, `outcome`, `value`, `evidence`) and `Applied.Claim` (foreign `identity`/`absorbing`/`idempotent`/`total` claims with bound `ForeignRewriteEvidence`, row 21).
+  - `leftAlone`: pruned to nodes reachable in the final residual, naming `reason` (`missing-env`, `fact-unknown`, `missing-implementation`, `unverified-claim`, `no-schema`, `may-refuse`, `opaque`), `detail`, and `Option<Verdict.Obligation>` (T19).
+- **Benchmark (W6 step 1 comparison: interpreted `Expr.eval` vs prepared `Interpreter.prepare`, 2026-12-06, Windows Node 26.5):**
+
+| Term | `Abstract.facts` | Warm `specialize` | `Expr.eval` (before → after) | `prepare` (before → after) | Break-even (warm eval / prep) |
+|---|---:|---:|---:|---:|---:|
+| Probe `when(qty > 0, 'In stock', 'Unavailable')` (`qty: 1..100`) | 184 µs | 121 µs | 13.88 → 2.76 µs (−11.12 µs) | 0.497 → 0.009 µs (−0.488 µs) | 11 / 247 evals |
+| Multi-branch `match(status)` + `when(qty > 0 && price >= 100, qty * price, 0)` | 172 µs | 598 µs | 36.51 → 8.33 µs (−28.17 µs) | 2.562 → 0.723 µs (−1.839 µs) | 22 / 326 evals |
+| **Loser:** `when(qty > 0, ...)` under `qty: 0..100` (`If` stays, 0 nodes dropped) | 122 µs | 167 µs | 12.81 → 12.58 µs (noise) | 0.490 → 0.482 µs (noise) | Never (pure ~167–288 µs overhead) |
 
 ---
 

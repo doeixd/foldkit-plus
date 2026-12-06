@@ -6,6 +6,7 @@
 import { Option, type Schema } from 'effect'
 import * as Node from '../node.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
+import type { ClaimObserver, ObservedRewritePolicy } from './factSource.js'
 import { admitted, admitsNoRefusable } from './kind.js'
 import { astWithin } from './lawsSchema.js'
 import { nodeView } from './residualize.js'
@@ -146,37 +147,46 @@ const dependenciesMatch = (
   return true
 }
 
+interface PermittedClaim {
+  readonly assurance: EvidenceAssurance
+  readonly evidence: Option.Option<ForeignRewriteEvidence>
+}
+
 /**
  * What a policy decides: whether a reader may answer from `op`'s `claim` for
- * `boundImpl`, the implementation `foreign` binds to `op`.
+ * `boundImpl`, the implementation `foreign` binds to `op`, with its assurance
+ * and matching evidence (none for `trusted`).
  */
 type Permits = (
   op: Node.ForeignOp,
   boundImpl: ForeignImplementation | undefined,
   claim: ForeignClaimKind,
   foreign: ForeignImplementations | undefined,
-) => boolean
+) => Option.Option<PermittedClaim>
 
 /** `verified`'s decision: evidence issued for this descriptor, implementation, claim value and bindings. */
 const permitsByEvidence =
   (evidence: ReadonlyArray<ForeignRewriteEvidence>, minAssurance: EvidenceAssurance): Permits =>
   (op, boundImpl, claim, foreign) => {
-    if (boundImpl === undefined) return false
+    if (boundImpl === undefined) return Option.none()
     const minRank = ASSURANCE_RANK[minAssurance]
     const currentClaim = op.claims?.[claim]
-    if (currentClaim === undefined) return false
-    return evidence.some(raw => {
+    if (currentClaim === undefined) return Option.none()
+    for (const raw of evidence) {
       const entry = inspectEvidence(raw)
-      if (entry === undefined) return false
-      return (
+      if (entry === undefined) continue
+      if (
         entry.descriptor === op &&
         entry.implementation === boundImpl &&
         entry.claimSnapshots.has(claim) &&
         ASSURANCE_RANK[entry.assurance] >= minRank &&
         sameClaimValue(currentClaim, entry.claimSnapshots.get(claim)) &&
         dependenciesMatch(entry.dependencies, foreign)
-      )
-    })
+      ) {
+        return Option.some({ assurance: entry.assurance, evidence: Option.some(raw) })
+      }
+    }
+    return Option.none()
   }
 
 const boundTo = (
@@ -244,10 +254,24 @@ const rewriteForeign = <T>(
   args: ReadonlyArray<T>,
   permits: Permits,
   foreign: ForeignImplementations,
+  observer?: ClaimObserver,
 ): Option.Option<Node.Rewrite<T>> => {
   const boundImpl = boundTo(op, foreign)
   const { claims, args: argSchemas, checkArgs } = op
-  if (claims === undefined || argSchemas === undefined || checkArgs === undefined) {
+  if (claims === undefined) return Option.none()
+  const opName = Node.foreignName(op)
+  if (argSchemas === undefined || checkArgs === undefined) {
+    if (
+      observer !== undefined &&
+      (claims.identity !== undefined ||
+        claims.absorbing !== undefined ||
+        claims.idempotent === true)
+    ) {
+      observer.onClaimLeftAlone(
+        'no-schema',
+        `${opName}: declared claims require argument Schemas on the operation`,
+      )
+    }
     return Option.none()
   }
 
@@ -262,18 +286,29 @@ const rewriteForeign = <T>(
 
   const strict = op.nulls === 'strict'
 
-  if (
-    args.length === 1 &&
-    claims.idempotent === true &&
-    permits(op, boundImpl, 'idempotent', foreign)
-  ) {
+  if (args.length === 1 && claims.idempotent === true) {
     const inner = view.unary(args[0]!)
-    if (
-      inner !== undefined &&
-      inner.id === Node.foreignName(op) &&
-      withinSchema(args[0]!, 0, strict)
-    ) {
-      return Option.some({ operand: args[0]! })
+    if (inner !== undefined && inner.id === opName) {
+      const permitted = permits(op, boundImpl, 'idempotent', foreign)
+      if (Option.isNone(permitted)) {
+        observer?.onClaimLeftAlone(
+          'unverified-claim',
+          `${opName}: claim "idempotent" is not permitted by rewritePolicy`,
+        )
+      } else if (!withinSchema(args[0]!, 0, strict)) {
+        observer?.onClaimLeftAlone(
+          'no-schema',
+          `${opName}: claim "idempotent" needs a Schema on operand 0 within its argument Schema`,
+        )
+      } else {
+        observer?.onClaimApplied(
+          op,
+          'idempotent',
+          permitted.value.assurance,
+          permitted.value.evidence,
+        )
+        return Option.some({ operand: args[0]! })
+      }
     }
   }
 
@@ -281,15 +316,46 @@ const rewriteForeign = <T>(
     const left = args[0]!
     const right = args[1]!
 
-    if (claims.absorbing !== undefined && permits(op, boundImpl, 'absorbing', foreign)) {
+    if (claims.absorbing !== undefined) {
       const { value, result, side } = claims.absorbing
-      const drops = (operand: T, index: number): boolean =>
-        view.cannotRefuse(operand) && withinSchema(operand, index, false)
-      if ((side === 'left' || side === 'both') && isLit(left, value) && drops(right, 1)) {
+      const tryAbsorb = (operand: T, index: number): Option.Option<Node.Rewrite<T>> => {
+        const permitted = permits(op, boundImpl, 'absorbing', foreign)
+        if (Option.isNone(permitted)) {
+          observer?.onClaimLeftAlone(
+            'unverified-claim',
+            `${opName}: claim "absorbing" is not permitted by rewritePolicy`,
+          )
+          return Option.none()
+        }
+        if (!withinSchema(operand, index, false)) {
+          observer?.onClaimLeftAlone(
+            'no-schema',
+            `${opName}: claim "absorbing" needs a Schema on operand ${index} within its argument Schema`,
+          )
+          return Option.none()
+        }
+        if (!view.cannotRefuse(operand)) {
+          observer?.onClaimLeftAlone(
+            'may-refuse',
+            `${opName}: claim "absorbing" cannot drop operand ${index} because it may refuse`,
+          )
+          return Option.none()
+        }
+        observer?.onClaimApplied(
+          op,
+          'absorbing',
+          permitted.value.assurance,
+          permitted.value.evidence,
+        )
         return Option.some({ value: result })
       }
-      if ((side === 'right' || side === 'both') && isLit(right, value) && drops(left, 0)) {
-        return Option.some({ value: result })
+      if ((side === 'left' || side === 'both') && isLit(left, value)) {
+        const hit = tryAbsorb(right, 1)
+        if (Option.isSome(hit)) return hit
+      }
+      if ((side === 'right' || side === 'both') && isLit(right, value)) {
+        const hit = tryAbsorb(left, 0)
+        if (Option.isSome(hit)) return hit
       }
     }
 
@@ -311,35 +377,67 @@ const rewriteForeign = <T>(
       )
     }
 
-    if (claims.identity !== undefined && permits(op, boundImpl, 'identity', foreign)) {
+    if (claims.identity !== undefined) {
       const { value, side } = claims.identity
-      if (
-        (side === 'left' || side === 'both') &&
-        isLit(left, value) &&
-        withinSchema(right, 1, strict) &&
-        returnedDirectly(right)
-      ) {
-        return Option.some({ operand: right })
+      const tryIdentity = (operand: T, index: number): Option.Option<Node.Rewrite<T>> => {
+        const permitted = permits(op, boundImpl, 'identity', foreign)
+        if (Option.isNone(permitted)) {
+          observer?.onClaimLeftAlone(
+            'unverified-claim',
+            `${opName}: claim "identity" is not permitted by rewritePolicy`,
+          )
+          return Option.none()
+        }
+        if (!withinSchema(operand, index, strict) || !returnedDirectly(operand)) {
+          observer?.onClaimLeftAlone(
+            'no-schema',
+            `${opName}: claim "identity" needs a Schema on operand ${index} within its argument and result Schemas`,
+          )
+          return Option.none()
+        }
+        observer?.onClaimApplied(
+          op,
+          'identity',
+          permitted.value.assurance,
+          permitted.value.evidence,
+        )
+        return Option.some({ operand })
       }
-      if (
-        (side === 'right' || side === 'both') &&
-        isLit(right, value) &&
-        withinSchema(left, 0, strict) &&
-        returnedDirectly(left)
-      ) {
-        return Option.some({ operand: left })
+      if ((side === 'left' || side === 'both') && isLit(left, value)) {
+        const hit = tryIdentity(right, 1)
+        if (Option.isSome(hit)) return hit
+      }
+      if ((side === 'right' || side === 'both') && isLit(right, value)) {
+        const hit = tryIdentity(left, 0)
+        if (Option.isSome(hit)) return hit
       }
     }
 
-    if (
-      claims.idempotent === true &&
-      permits(op, boundImpl, 'idempotent', foreign) &&
-      view.same(left, right) &&
-      withinSchema(left, 0, strict) &&
-      withinSchema(right, 1, strict) &&
-      returnedDirectly(left)
-    ) {
-      return Option.some({ operand: left })
+    if (claims.idempotent === true && view.same(left, right)) {
+      const permitted = permits(op, boundImpl, 'idempotent', foreign)
+      if (Option.isNone(permitted)) {
+        observer?.onClaimLeftAlone(
+          'unverified-claim',
+          `${opName}: claim "idempotent" is not permitted by rewritePolicy`,
+        )
+      } else if (
+        !withinSchema(left, 0, strict) ||
+        !withinSchema(right, 1, strict) ||
+        !returnedDirectly(left)
+      ) {
+        observer?.onClaimLeftAlone(
+          'no-schema',
+          `${opName}: claim "idempotent" needs a Schema on both operands within its argument and result Schemas`,
+        )
+      } else {
+        observer?.onClaimApplied(
+          op,
+          'idempotent',
+          permitted.value.assurance,
+          permitted.value.evidence,
+        )
+        return Option.some({ operand: left })
+      }
     }
   }
 
@@ -347,21 +445,38 @@ const rewriteForeign = <T>(
 }
 
 /** A policy deciding by `permits`, holding the readers of claims that decision gates. */
-const policyOf = (permits: Permits): ForeignRewritePolicy => {
+const policyOf = (permits: Permits): ObservedRewritePolicy => {
   const applies = (
     op: Node.ForeignOp,
     claim: ForeignClaimKind,
     foreign?: ForeignImplementations,
   ): boolean =>
-    op.claims?.[claim] !== undefined && permits(op, boundTo(op, foreign), claim, foreign)
+    op.claims?.[claim] !== undefined &&
+    Option.isSome(permits(op, boundTo(op, foreign), claim, foreign))
+  const totalCheck = <T>(
+    view: Node.View<T>,
+    op: Node.ForeignOp,
+    args: ReadonlyArray<T>,
+    foreign: ForeignImplementations,
+    observer?: ClaimObserver,
+  ): boolean => {
+    if (!Object.hasOwn(foreign, Node.foreignName(op)) || op.claims?.total !== true) return false
+    const permitted = permits(op, boundTo(op, foreign), 'total', foreign)
+    if (Option.isNone(permitted)) return false
+    if (!argsWithinSchemas(view, op, args) || !args.every(arg => view.cannotRefuse(arg))) {
+      return false
+    }
+    observer?.onClaimApplied(op, 'total', permitted.value.assurance, permitted.value.evidence)
+    return true
+  }
   return {
     applies,
     rewrite: (view, op, args, foreign) => rewriteForeign(view, op, args, permits, foreign),
-    callCannotRefuse: (view, op, args, foreign) =>
-      Object.hasOwn(foreign, Node.foreignName(op)) &&
-      applies(op, 'total', foreign) &&
-      argsWithinSchemas(view, op, args) &&
-      args.every(arg => view.cannotRefuse(arg)),
+    rewriteObserved: (view, op, args, foreign, observer) =>
+      rewriteForeign(view, op, args, permits, foreign, observer),
+    callCannotRefuse: (view, op, args, foreign) => totalCheck(view, op, args, foreign),
+    callCannotRefuseObserved: (view, op, args, foreign, observer) =>
+      totalCheck(view, op, args, foreign, observer),
   }
 }
 
@@ -370,7 +485,11 @@ const policyOf = (permits: Permits): ForeignRewritePolicy => {
  * claim that is false of the implementation gives wrong answers from every
  * reader; use `verified` to have claims checked.
  */
-export const trusted: ForeignRewritePolicy = /* @__PURE__ */ policyOf(() => true)
+export const trusted: ForeignRewritePolicy = /* @__PURE__ */ policyOf((op, _impl, claim) =>
+  op.claims?.[claim] !== undefined
+    ? Option.some({ assurance: 'claim', evidence: Option.none() })
+    : Option.none(),
+)
 
 /** Permit a claim rewrite only when bound evidence at or above `minAssurance` (default `'tested'`) matches. */
 export const verified = (

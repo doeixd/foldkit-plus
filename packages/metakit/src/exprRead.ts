@@ -8,8 +8,9 @@ import { Result } from 'effect'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
+import type { FactSources, Receipt } from './ops/factSource.js'
 import { judgeNode } from './ops/judge.js'
-import { residualizeNode } from './ops/residualize.js'
+import { residualizeNode, specializeNode } from './ops/residualize.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { Expr as ExprType } from './path.js'
 import type { Verdict } from './verdict.js'
@@ -73,39 +74,97 @@ export type PartialEnv<Env> =
       : Env
 
 /**
- * Partially evaluate `expr` against a partially known environment, returning
- * the simplified residual `Expr`. A whole struct read stays open until the
- * environment supplies all declared keys, including optional keys.
+ * Options for partial evaluation (`Expr.specialize`) and partial judgement
+ * (`Expr.judge`): `ReaderOptions` plus optional `facts` (`Abstract.facts`
+ * from `@doeixd/metakit/abstract`, or a priority-ordered list of fact sources).
+ */
+export interface PartialOptions<Env = unknown> extends ReaderOptions {
+  readonly facts?: FactSources<Env> | undefined
+}
+
+/** Options for `Expr.residualize` with static `facts`, which returns `{ expr, receipt }`. */
+export interface FactPartialOptions<Env = unknown> extends ReaderOptions {
+  readonly facts: FactSources<Env>
+}
+
+/** The result of `Expr.specialize` (and `Expr.residualize` with `facts`): the residual `Expr` beside its audit `Receipt`. */
+export interface Specialized<Env, A> {
+  readonly expr: ExprType<Env, A>
+  readonly receipt: Receipt
+}
+
+/**
+ * Partially evaluate `expr` against a partially known environment.
+ *
+ * Without `facts`, returns the simplified residual `Expr`. When `facts` is
+ * given, returns `Specialized<Env, A>` (`{ expr, receipt }`) so assumptions
+ * relied on by applied facts are never dropped; use `Expr.specialize` when
+ * you always want `{ expr, receipt }` (including without `facts`).
  *
  * Precondition: as with `Expr.evaluate`, completions must decode against the
- * Schemas `expr` was built from. Algebraic rewrites and `cannotRefuse` trust
- * declared field Schemas (`Schema.Finite`, `Schema.Int`, `Text.schema`,
- * `CalendarDay`, literal unions); validate untrusted inputs before calling.
+ * Schemas `expr` was built from and satisfy any assumptions in the receipt.
  */
-export const residualize = <Env, A>(
+export function residualize<Env, A>(
+  expr: ExprType<Env, A>,
+  partialEnv: NoInfer<PartialEnv<Env>>,
+  options: FactPartialOptions<NoInfer<Env>>,
+): Specialized<Env, A>
+export function residualize<Env, A>(
   expr: ExprType<Env, A>,
   partialEnv: NoInfer<PartialEnv<Env>>,
   options?: ReaderOptions,
-): ExprType<Env, A> =>
-  wrap(residualizeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy))
+): ExprType<Env, A>
+export function residualize<Env, A>(
+  expr: ExprType<Env, A>,
+  partialEnv: NoInfer<PartialEnv<Env>>,
+  options?: PartialOptions<NoInfer<Env>>,
+): ExprType<Env, A> | Specialized<Env, A> {
+  if (options?.facts !== undefined) {
+    return specialize(expr, partialEnv, options)
+  }
+  return wrap(residualizeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy))
+}
 
 /**
- * Partially evaluate a boolean `expr` and say whether it holds: `True` where
- * it is known to be true, `False` where it is known to be false, null or
- * refused (the refusal is the `witness`), `Unknown` where it cannot tell.
- * A foreign call with no implementation given is `Unknown`.
- * An omitted optional struct key is unknown in the partial environment.
+ * Partially evaluate `expr` against `partialEnv` and optional static `facts`,
+ * returning both the residual `Expr` and its `Receipt` (every assumption relied
+ * on, every fact or foreign algebraic claim applied with its evidence, and what
+ * was left alone and why).
+ *
+ * The residual equals `expr` on every completion of `partialEnv` that satisfies
+ * every assumption in `receipt.assumptions` (for a machine's state, where the
+ * state was decoded and every step preserves it).
+ */
+export const specialize = <Env, A>(
+  expr: ExprType<Env, A>,
+  partialEnv: NoInfer<PartialEnv<Env>>,
+  options?: PartialOptions<NoInfer<Env>>,
+): Specialized<Env, A> => {
+  const { node, receipt } = specializeNode(
+    expr.node,
+    partialEnv,
+    options?.foreign,
+    options?.rewritePolicy,
+    options?.facts,
+  )
+  return { expr: wrap(node), receipt }
+}
+
+/**
+ * Partially evaluate a boolean `expr` against `partialEnv` and optional static
+ * `facts`, and say whether it holds: `True` where it is known to be true,
+ * `False` where it is known to be false, null or refused (the refusal is the
+ * `witness`), `Unknown` where it cannot tell.
  *
  * Precondition: as with `Expr.evaluate`, completions must decode against the
- * Schemas `expr` was built from. Rewrites and exhaustiveness checks trust
- * declared field Schemas (including finite numbers, `Text.schema`, and literal
- * unions); validate untrusted inputs before judging. A settled non-boolean,
- * non-null value is reported as `False` with an `ill-typed` witness at
- * `'transition guard'`, matching `Transition.can` and `Transition.step`.
+ * Schemas `expr` was built from and satisfy any assumptions carried by `facts`.
+ * A settled non-boolean, non-null value is reported as `False` with an
+ * `ill-typed` witness at `'transition guard'`, matching `Transition.can` and
+ * `Transition.step`.
  */
 export const judge = <Env>(
   expr: ExprType<Env, boolean | null>,
   partialEnv: NoInfer<PartialEnv<Env>>,
-  options?: ReaderOptions,
+  options?: PartialOptions<NoInfer<Env>>,
 ): Verdict<Node.Refusal> =>
-  judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy)
+  judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy, options?.facts)

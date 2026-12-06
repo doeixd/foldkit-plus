@@ -16,9 +16,9 @@ export default [
     edits: [
       {
         file: '../src/ops/lawsForeign.ts',
-        find: '      if (entry === undefined) return false',
+        find: '      if (entry === undefined) continue',
         replace:
-          '      if (entry === undefined) return raw.descriptor === op && raw.implementation === boundImpl && raw.claims.has(claim) && ASSURANCE_RANK[raw.assurance] >= minRank',
+          '      if (entry === undefined) { if (raw.descriptor === op && raw.implementation === boundImpl && raw.claims.has(claim) && ASSURANCE_RANK[raw.assurance] >= minRank) return Option.some({ assurance: raw.assurance, evidence: Option.some(raw) }); continue }',
       },
     ],
     tests: evidenceTests,

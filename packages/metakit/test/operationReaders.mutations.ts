@@ -12,14 +12,14 @@ export default [
   edit(
     'rewriteForeign skips Schema check on identity operand',
     laws,
-    '        isLit(right, value) &&\n        withinSchema(left, 0, strict)',
-    '        isLit(right, value)',
+    '        if (!withinSchema(operand, index, strict) || !returnedDirectly(operand)) {',
+    '        if (!returnedDirectly(operand)) {',
   ),
   edit(
     'rewriteForeign allows null in absorbing dropped operand',
     laws,
-    'view.cannotRefuse(operand) && withinSchema(operand, index, false)',
-    'view.cannotRefuse(operand) && withinSchema(operand, index, true)',
+    '        if (!withinSchema(operand, index, false)) {',
+    '        if (!withinSchema(operand, index, true)) {',
   ),
   edit(
     'monotoneForeignTerm ignores none direction singleton requirement',

@@ -17,6 +17,7 @@ import {
   keepFold,
   patchFold,
 } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import {
   attestClaims,
   coreOps,
@@ -692,4 +693,131 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
 
   expect(failures.slice(0, 3), `${failures.length} disagreements`).toEqual([])
   expect(drawn.missing(), inspect(drawn.report())).toEqual([])
+}, 30_000)
+
+it('agrees across reference, specialize and judge under Abstract.facts (W12 item 20)', () => {
+  const Env = Schema.Struct({
+    qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+    zeroToTen: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })),
+    maybeQty: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
+    optScore: Schema.Option(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 }))),
+    status: Schema.Literals(['open', 'pending', 'closed']),
+    note: Text.schema,
+    raw: Schema.String,
+    pin: Schema.Int.check(Schema.isBetween({ minimum: 4, maximum: 4 })),
+  }).pipe(Expr.refine($ => Eq.isNot($.status, 'closed')))
+  type FactEnv = typeof Env.Type
+  const $ = Path.from(Env)
+  const facts = Abstract.facts(Env)
+
+  const random = mulberry32(seed + 20)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const drawn = shapeCounts([
+    shapes.schemaRule,
+    shapes.optionField,
+    shapes.untakenBranch,
+    shapes.controlText,
+  ])
+
+  const failures: Array<string> = []
+  let factShrinks = 0
+
+  for (let n = 0; n < 500; n++) {
+    const validEnv: FactEnv = {
+      qty: pick([1, 2, 50, 100]),
+      zeroToTen: pick([0, 1, 5, 10]),
+      maybeQty: pick([null, 1, 40, 100]),
+      optScore: pick([Option.none<number>(), Option.some(1), Option.some(25)]),
+      status: pick(['open', 'pending'] as const),
+      note: pick(['', 'ok', 'line\nbreak', '\t']),
+      raw: pick(['clean', 'a\u0000b', '\uD800']),
+      pin: 4,
+    }
+    if (validEnv.raw.includes('\u0000') || validEnv.note.includes('\n')) {
+      drawn.drew(shapes.controlText)
+    }
+    drawn.drew(shapes.schemaRule, shapes.optionField)
+
+    const mask = Math.floor(random() * 256)
+    const partial: Expr.PartialEnv<FactEnv> = {
+      ...(mask & 1 ? { qty: validEnv.qty } : {}),
+      ...(mask & 2 ? { zeroToTen: validEnv.zeroToTen } : {}),
+      ...(mask & 4 ? { maybeQty: validEnv.maybeQty } : {}),
+      ...(mask & 8 ? { optScore: validEnv.optScore } : {}),
+      ...(mask & 16 ? { status: validEnv.status } : {}),
+      ...(mask & 32 ? { note: validEnv.note } : {}),
+      ...(mask & 64 ? { raw: validEnv.raw } : {}),
+      ...(mask & 128 ? { pin: validEnv.pin } : {}),
+    }
+
+    type Pair = readonly [
+      Expr.Expr<FactEnv, unknown>,
+      Option.Option<Expr.Expr<FactEnv, boolean | null>>,
+    ]
+    const [expr, pred] = pick<() => Pair>([
+      () => {
+        drawn.drew(shapes.untakenBranch)
+        return [Expr.when(Ord.gt($.qty, 0), { then: $.note, else: $.raw }), Option.none()]
+      },
+      () => {
+        drawn.drew(shapes.untakenBranch)
+        return [
+          Expr.when(Ord.gt($.zeroToTen, 0), { then: Num.add($.pin, $.qty), else: 0 }),
+          Option.none(),
+        ]
+      },
+      () => [Expr.when(Ord.gt($.maybeQty, 0), { then: 'some', else: 'none' }), Option.none()],
+      () => {
+        const p = Bool.and(Ord.gt($.qty, 0), Opt.isSome($.optScore))
+        return [p, Option.some(p)]
+      },
+      () => {
+        const p = Bool.or(Ord.lt($.qty, 0), Eq.is($.status, 'closed'))
+        return [p, Option.some(p)]
+      },
+      () => {
+        const p = Bool.or(Ord.gt($.qty, 0), Eq.is($.raw, 'clean'))
+        return [p, Option.some(p)]
+      },
+      () => [Expr.matchOrElse($.status, { closed: 'done' }, 'active'), Option.none()],
+    ])()
+
+    const { expr: residual, receipt } = Expr.specialize(expr, partial, { facts })
+    if (receipt.applied.length > 0) factShrinks++
+
+    const reference = Result.merge(Expr.evalResult(expr, validEnv))
+    const actual = Result.merge(Expr.evalResult(residual, validEnv))
+    let agrees = sameAnswer(reference, actual)
+
+    if (Option.isSome(pred)) {
+      const verdict = Expr.judge(pred.value, partial, { facts })
+      agrees &&= Verdict.match(verdict, {
+        True: () => !Node.isRefusal(reference) && reference === true,
+        False: ({ witness }) =>
+          Option.match(witness, {
+            onNone: () => !Node.isRefusal(reference) && reference !== true,
+            onSome: refusal => Node.isRefusal(reference) && sameAnswer(refusal, reference),
+          }),
+        Unknown: () => true,
+      })
+    }
+
+    if (!agrees) {
+      failures.push(
+        inspect({
+          n,
+          expr: Expr.show(expr),
+          residual: Expr.show(residual),
+          partial,
+          validEnv,
+          reference,
+          actual,
+        }),
+      )
+    }
+  }
+
+  expect(failures.slice(0, 3), `${failures.length} disagreements under Abstract.facts`).toEqual([])
+  expect(drawn.missing(), inspect(drawn.report())).toEqual([])
+  expect(factShrinks).toBeGreaterThan(100)
 }, 30_000)

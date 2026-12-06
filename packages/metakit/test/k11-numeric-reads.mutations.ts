@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'Option.some(normalizeRead(current))',
+        find: 'Option.some(raw ? normalizeRead(current) : readHeld(current))',
         replace: 'Option.some(current)',
       },
     ],

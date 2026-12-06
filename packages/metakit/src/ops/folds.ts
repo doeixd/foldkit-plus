@@ -175,6 +175,14 @@ const numbers = (
 
 /** The exact total of `values`: by integers where each is one, refused past the safe range. */
 const total = (rows: Node.Rows, values: ReadonlyArray<number>): number | Node.Refusal => {
+  const unsafe = values.find(value => Math.abs(value) > Number.MAX_SAFE_INTEGER)
+  if (unsafe !== undefined) {
+    return new Node.Refusal({
+      reason: 'unsafe-integer',
+      at: at(rows),
+      detail: `the value ${unsafe} is past ±(2^53−1)`,
+    })
+  }
   if (values.every(Number.isSafeInteger)) {
     const exact = values.reduce((sum, value) => sum + BigInt(value), 0n)
     return exact <= BigInt(Number.MAX_SAFE_INTEGER) && exact >= BigInt(-Number.MAX_SAFE_INTEGER)
@@ -191,6 +199,13 @@ const total = (rows: Node.Rows, values: ReadonlyArray<number>): number | Node.Re
       reason: 'non-finite',
       at: at(rows),
       detail: 'the total is not finite',
+    })
+  }
+  if (Number.isInteger(sum) && !Number.isSafeInteger(sum)) {
+    return new Node.Refusal({
+      reason: 'unsafe-integer',
+      at: at(rows),
+      detail: 'the total is past ±(2^53−1)',
     })
   }
   // -0 is a double's accident, as `num.add` has it.

@@ -33,9 +33,9 @@ export default [
     edits: [
       {
         file: '../src/ops/judge.ts',
-        find: `    Rows: rows =>
-      rows.fold.judge(`,
-        replace: `    Rows: rows => ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => null)(`,
+        find: `      Rows: rows =>
+        rows.fold.judge(`,
+        replace: `      Rows: rows => ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => null)(`,
       },
     ],
     tests,

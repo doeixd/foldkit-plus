@@ -220,10 +220,10 @@ export default [
     differential,
     'the judge never shows an exists unrefused',
     judge,
-    `              foldCannotRefuse(
-                kept,`,
-    `              false && foldCannotRefuse(
-                kept,`,
+    `                foldCannotRefuse(
+                  kept,`,
+    `                false && foldCannotRefuse(
+                  kept,`,
   ),
   mutation(
     differential,

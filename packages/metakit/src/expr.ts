@@ -48,9 +48,26 @@ export {
   holds,
   judge,
   residualize,
+  specialize,
+  type FactPartialOptions,
   type PartialEnv,
+  type PartialOptions,
   type ReaderOptions,
+  type Specialized,
 } from './exprRead.js'
+export {
+  Applied,
+  Assumption,
+  FactMatch,
+  assumptionCondition,
+  type AssumptionScope,
+  type FactConstant,
+  type FactSource,
+  type FactSources,
+  type LeftAlone,
+  type LeftAloneReason,
+  type Receipt,
+} from './ops/factSource.js'
 export { explain, type Explanation, type Part, type Reading } from './guardExplain.js'
 export { match, matchOrElse, matchTags, matchTagsExhaustive } from './exprMatch.js'
 export { refine } from './exprRefine.js'

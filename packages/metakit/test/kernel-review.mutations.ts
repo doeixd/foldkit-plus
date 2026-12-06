@@ -119,7 +119,7 @@ export default [
   edit(
     'partialRows folds non-atomic Related rows on find/keep/patch',
     'ops/partialRows.ts',
-    '    if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return kept()',
+    '    if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()',
     '',
     residualizeTests,
   ),
@@ -148,8 +148,8 @@ export default [
   edit(
     'judge executes Opaque inside unresolved If/Match branches',
     'ops/judge.ts',
-    '        !inBranch &&\n        Option.isSome(opaque.reads) &&',
-    '        Option.isSome(opaque.reads) &&',
+    '          !inBranch &&\n          Option.isSome(opaque.reads) &&',
+    '          Option.isSome(opaque.reads) &&',
     judgeTests,
   ),
   edit(

@@ -34,6 +34,8 @@ import {
 import { proved } from './support.js'
 
 // The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
+export { facts } from './factSource.js'
+export type { FactsOptions, SlicedFactsOptions } from './factSource.js'
 export { fieldsOf } from './fields.js'
 export type { FieldInfo, FieldKind } from './fields.js'
 export type { Slice } from './unordered.js'

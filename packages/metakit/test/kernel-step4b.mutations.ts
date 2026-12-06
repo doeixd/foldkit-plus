@@ -184,7 +184,10 @@ export default [
     step,
     'a strict call beside a known null is never folded',
     residualize,
-    'if (nullBesideUnrefused(residual, op, nextArgs)) return Node.Lit({ value: null })',
+    `        if (nullBesideUnrefused(residual, op, nextArgs)) {
+          flushPendingTotals(trace)
+          return Node.Lit({ value: null })
+        }`,
     '',
   ),
   mutation(
