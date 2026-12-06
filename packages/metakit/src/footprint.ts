@@ -10,6 +10,7 @@ import {
   walk,
   walkRows,
   type Bound,
+  type Found,
   type Reads,
 } from './footprintWalk.js'
 import * as Node from './node.js'
@@ -172,12 +173,12 @@ const written = (
 }
 
 /** Fields inspected by the input or supplied check of an admitted step. */
-const checked = (slice: string, check: Check): ReadonlyArray<Place> => {
-  const whole = (): ReadonlyArray<Place> => [[slice]]
+const checked = (slice: string, check: Check): ReadonlyArray<Found> => {
+  const whole = (): ReadonlyArray<Found> => [{ place: [slice], must: true }]
   return Check.$match(check, {
     Anything: () => [],
     Struct: ({ fields }) =>
-      fields.flatMap(field => (Check.$is('Anything')(field.check) ? [] : [[slice, field.name]])),
+      fields.map(field => ({ place: [slice, field.name], must: !field.optional })),
     Literals: whole,
     Number: whole,
     Text: whole,
@@ -234,11 +235,11 @@ export const of = (transition: AnyTransition): Footprint => {
   }
   for (const segments of variantReads(transition)) found.out({ place: segments, must: true })
   for (const place of ancestorReads(transition)) found.out({ place, must: true })
-  for (const place of [
+  for (const read of [
     ...checked('input', transition.accepts.input),
     ...checked('supplied', transition.accepts.supplied),
   ])
-    found.out({ place, must: true })
+    found.out(read)
   const footprint: Footprint = { reads: found.reads(), writes: writesWith(transition, rowFound) }
   memo.set(transition, footprint)
   return footprint
