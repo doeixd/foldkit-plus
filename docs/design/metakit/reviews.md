@@ -106,3 +106,4 @@ Work built without the review its kind needs. It is not counted as done until th
 - **Core review of MetaKit's machine core** (`32698f361`): ran on 2026-12-06 by Gemini 4 Neon ([report](./probes/core-review-machine-2026-12-06.md)); found 10 Highs (plus 5 Medium and 4 Low) across 2,717 cases; a fresh review is owed after the fixes.
 - **Soundness pass, expression core (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 15 Highs ([report](./probes/soundness-expr-2026-12-06.md)).
 - **Soundness pass, footprints**: 2026-12-06 by Gemini 4 Neon, 7 Highs ([report](./probes/soundness-footprints-2026-12-06.md)); item 3 may start only when Highs are 0 after a fresh pass.
+- **Soundness pass, the machine core (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 14 Highs ([report](./probes/soundness-machine-2026-12-06.md)).
