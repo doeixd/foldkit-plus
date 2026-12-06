@@ -86,7 +86,12 @@ export const residualizeNode = (
   const residual = viewFor(foreign, rewritePolicy)
   const visit = (current: Node.Node, env: unknown, inBranch = false): Node.Node =>
     Node.$match(current, {
-      Lit: lit => (lit.value === undefined ? Node.Lit({ value: null }) : lit),
+      Lit: lit =>
+        lit.value === undefined
+          ? Node.Lit({ value: null })
+          : Object.is(lit.value, -0)
+            ? Node.Lit({ value: 0 })
+            : lit,
       Path: path =>
         Option.match(lookupRead(env, path), {
           onNone: () => path,

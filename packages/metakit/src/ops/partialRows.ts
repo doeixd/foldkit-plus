@@ -7,10 +7,29 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { readHeld } from '../nodeText.js'
 import { isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
 import { type Combine, Elements, elementsOf, passing, withEach } from './rows.js'
+
+const containsRelated = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: () => false,
+    Opaque: () => false,
+    Call: ({ args }) => args.some(containsRelated),
+    If: ({ cond, then, otherwise }) =>
+      containsRelated(cond) || containsRelated(then) || containsRelated(otherwise),
+    Match: ({ on, cases, otherwise }) =>
+      containsRelated(on) ||
+      cases.some(([, arm]) => containsRelated(arm)) ||
+      Option.exists(otherwise, containsRelated),
+    Rows: rows =>
+      Node.RowsOver.$is('Related')(rows.over) ||
+      containsRelated(Node.rowsSource(rows.over)) ||
+      Node.rowsBody(rows).some(containsRelated),
+  })
 
 /** Whether `value` holds no plain object, `HeldList`, or `Set` (so it cannot carry an incomplete related row). */
 const isAtomic = (value: unknown): boolean => {
@@ -76,10 +95,17 @@ export const partialRows = <T>(
   foreign?: Node.ForeignImplementations,
   writes = false,
 ): T => {
-  const source = reader.judge(Node.rowsSource(rows.over), partialEnv)
+  const sourceNode = Node.rowsSource(rows.over)
+  const source = reader.judge(sourceNode, partialEnv)
   const outer = withoutEach(partialEnv, rows.binder)
-  const kept = (): T => reader.kept(rows, source, outer)
   const sourceValue = reader.known(source)
+  const kept = (dropBakedSource = false): T =>
+    reader.kept(
+      rows,
+      dropBakedSource && Option.isSome(sourceValue) ? reader.judge(sourceNode, {}) : source,
+      outer,
+    )
+  const keptOpen = (): T => kept(Node.rowsBody(rows).some(containsRelated))
   const held: Option.Option<Elements> = Option.isSome(sourceValue)
     ? Option.some(elementsOf(rows, sourceValue.value, true))
     : Node.RowsOver.$match(rows.over, {
@@ -96,10 +122,10 @@ export const partialRows = <T>(
   if (Option.isNone(held)) return kept()
   // Narrowed, not matched: `$match` over a reader's own type does not unify to it.
   if (Elements.$is('Value')(held.value)) return reader.value(held.value.value)
-  if (Elements.$is('Absent')(held.value)) return kept()
+  if (Elements.$is('Absent')(held.value)) return kept(true)
   const { elements, whole } = held.value
   for (let index = 0; index < elements.length; index++) {
-    if (!Object.hasOwn(elements, index)) return kept()
+    if (!Object.hasOwn(elements, index)) return keptOpen()
   }
   const answer = (node: Node.Node, index: number): T =>
     reader.judge(node, withEach(outer, elements[index], rows.binder))
@@ -136,7 +162,7 @@ export const partialRows = <T>(
       rows.fold.id === 'keep' ||
       rows.fold.id === 'patch' ||
       (rows.fold.id === 'find' && Option.isNone(rows.value))
-    if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return kept()
+    if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
     const result =
       writes &&
       Option.isSome(sourceValue) &&
@@ -146,10 +172,14 @@ export const partialRows = <T>(
           ? sourceValue.value
           : sourceValue.value.rebuild(combined)
         : combined
-    return reader.value(result)
+    const normalized =
+      rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
+        ? readHeld(result)
+        : result
+    return reader.value(normalized)
   }
   return Option.match(decidedBy(rows, whole, tests, reader.known), {
-    onNone: kept,
+    onNone: keptOpen,
     onSome: value => reader.value(value),
   })
 }

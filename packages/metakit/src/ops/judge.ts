@@ -16,7 +16,7 @@ import { Data, Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
-import { evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import { evalNode, ifArm, matchArm, normalizeRead, type ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
 import {
   admitted,
@@ -193,7 +193,7 @@ const judge = (
   inBranch = false,
 ): unknown =>
   Node.$match(node, {
-    Lit: ({ value }) => (value === undefined ? null : value),
+    Lit: ({ value }) => (value === undefined ? null : normalizeRead(value)),
     Path: path =>
       Option.getOrElse(
         lookupRead(env, path),
