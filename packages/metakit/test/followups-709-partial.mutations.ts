@@ -44,8 +44,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'return value.every((element, index) => isWhole(element, elementAt(index)))',
-        replace: 'return elementAt(0) !== undefined',
+        find: '  if (Array.isArray(value)) return listWhole(value, ast)',
+        replace: '  if (Array.isArray(value)) return elementAsts(ast)(0) !== undefined',
       },
     ],
     tests: [followups],
@@ -55,8 +55,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'isWhole(element, elementAt(index))',
-        replace: 'isWhole(element, Option.none())',
+        find: 'isWhole(rows[index], elementAt(index))',
+        replace: 'isWhole(rows[index], Option.none())',
       },
     ],
     tests: [followups],

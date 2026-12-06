@@ -6,6 +6,8 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
+import { readerAst } from '../pathSchema.js'
+import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { normalizeRead } from './eval.js'
 import { present } from '../schemaAdmits.js'
@@ -52,7 +54,7 @@ const elementAsts = (
 ): ((index: number) => Option.Option<SchemaAST.AST>) => {
   const lists = Option.match(ast, {
     onNone: () => [],
-    onSome: list => present(list).filter(SchemaAST.isArrays),
+    onSome: list => present(list).map(readerAst).filter(SchemaAST.isArrays),
   })
   if (lists.length !== 1) return () => Option.none()
   const { elements, rest } = lists[0]!
@@ -76,23 +78,40 @@ const relatedWhole = (row: Readonly<Record<string, unknown>>): boolean =>
     return (
       isPlainObject(slot) &&
       Array.isArray(slot['rows']) &&
-      typeof slot['whole'] === 'boolean' &&
+      slot['whole'] === true &&
       isWhole(slot['rows'], Option.none())
     )
   })
+
+const listWhole = (rows: ReadonlyArray<unknown>, ast: Option.Option<SchemaAST.AST>): boolean => {
+  const elementAt = elementAsts(ast)
+  for (let index = 0; index < rows.length; index++) {
+    if (!Object.hasOwn(rows, index) || !isWhole(rows[index], elementAt(index))) return false
+  }
+  return true
+}
 
 /**
  * Whether `value` is all of what `ast` describes. A partial environment may
  * hold some of a struct's fields, so a plain object is whole only against a
  * struct Schema (or a tagged-union variant pinned by its literal tag) whose
  * every declared key it holds. A missing optional key still leaves the read
- * open to a completion that supplies it. A list is whole only where each of
- * its elements is: data decoded from the wire may hold an element in part.
+ * open to a completion that supplies it. A list, `Option`, `Keyed` list, or
+ * `Set` is whole only where each of its held values is: data decoded from the
+ * wire may hold an element in part.
  */
 const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => {
-  if (Array.isArray(value)) {
+  if (value === null || typeof value !== 'object') return true
+  const unwrapped = Path.readable(value)
+  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast)
+  if (Array.isArray(value)) return listWhole(value, ast)
+  if (isHeldList(value)) return listWhole(value.toArray(), ast)
+  if (value instanceof Set) {
     const elementAt = elementAsts(ast)
-    return value.every((element, index) => isWhole(element, elementAt(index)))
+    for (const element of value) {
+      if (!isWhole(element, elementAt(0))) return false
+    }
+    return true
   }
   if (!isPlainObject(value)) return true
   if (!relatedWhole(value)) return false
@@ -121,6 +140,12 @@ export const lookupPartial = (
     current = Path.readable(current)
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
+    if (isHeldList(current)) {
+      const row = rowAtSegment(current, segment)
+      if (Option.isNone(row)) return Option.some(null)
+      current = row.value
+      continue
+    }
     if (current === undefined || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
       return Option.none()
     }

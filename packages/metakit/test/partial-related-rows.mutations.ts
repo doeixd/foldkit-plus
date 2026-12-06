@@ -32,7 +32,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: "      typeof slot['whole'] === 'boolean' &&\n",
+        find: "      slot['whole'] === true &&\n",
         replace: '',
       },
     ],
