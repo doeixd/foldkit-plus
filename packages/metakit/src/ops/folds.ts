@@ -110,7 +110,7 @@ const fold = (
     })
   },
   judge: (rows, partialEnv, reader, lookup, foreign) =>
-    partialRows(combine, rows, partialEnv, reader, lookup, foreign),
+    partialRows(combine, rows, partialEnv, reader, lookup, foreign, writes),
 })
 
 /** `any` is `bool.or` of the passes (`decisive` true), `every` is `bool.and` (false). */

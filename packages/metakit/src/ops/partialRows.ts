@@ -7,8 +7,24 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { isHeldList, readable } from '../pathStore.js'
+import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
 import { type Combine, Elements, elementsOf, passing, withEach } from './rows.js'
+
+/** Whether `value` holds no plain object, `HeldList`, or `Set` (so it cannot carry an incomplete related row). */
+const isAtomic = (value: unknown): boolean => {
+  if (value === null || typeof value !== 'object') return true
+  const unwrapped = readable(value)
+  if (!Object.is(unwrapped, value)) return isAtomic(unwrapped)
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index++) {
+      if (!Object.hasOwn(value, index) || !isAtomic(value[index])) return false
+    }
+    return true
+  }
+  return !isHeldList(value) && !(value instanceof Set) && !isPlainObject(value)
+}
 
 /** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
 const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
@@ -58,6 +74,7 @@ export const partialRows = <T>(
   reader: Node.RowsReader<T>,
   lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
   foreign?: Node.ForeignImplementations,
+  writes = false,
 ): T => {
   const source = reader.judge(Node.rowsSource(rows.over), partialEnv)
   const outer = withoutEach(partialEnv, rows.binder)
@@ -81,17 +98,20 @@ export const partialRows = <T>(
   if (Elements.$is('Value')(held.value)) return reader.value(held.value.value)
   if (Elements.$is('Absent')(held.value)) return kept()
   const { elements, whole } = held.value
+  for (let index = 0; index < elements.length; index++) {
+    if (!Object.hasOwn(elements, index)) return kept()
+  }
   const answer = (node: Node.Node, index: number): T =>
     reader.judge(node, withEach(outer, elements[index], rows.binder))
   const tests = Option.match(rows.where, {
-    onNone: () => elements.map(() => reader.value(true)),
-    onSome: where => elements.map((_, index) => answer(where, index)),
+    onNone: () => Array.from({ length: elements.length }, () => reader.value(true)),
+    onSome: where => Array.from({ length: elements.length }, (_, index) => answer(where, index)),
   })
   const values = Option.match(rows.value, {
     onNone: (): ReadonlyArray<T> => [],
-    onSome: value => elements.map((_, index) => answer(value, index)),
+    onSome: value => Array.from({ length: elements.length }, (_, index) => answer(value, index)),
   })
-  const sets = elements.map((_, index) =>
+  const sets = Array.from({ length: elements.length }, (_, index) =>
     rows.set.map(([field, value]) => [field, answer(value, index)] as const),
   )
   const answers = [...tests, ...values, ...sets.flat().map(([, value]) => value)]
@@ -101,18 +121,32 @@ export const partialRows = <T>(
   if (whole && !missingOp && answers.every(each => Option.isSome(reader.known(each)))) {
     const valueOf = (judged: T | undefined): unknown =>
       judged === undefined ? null : Option.getOrNull(reader.known(judged))
-    return reader.value(
-      combine(
-        rows,
-        elements,
-        {
-          where: index => valueOf(tests[index]),
-          value: index => valueOf(values[index]),
-          set: (index, field) => valueOf(sets[index]!.find(([name]) => name === field)?.[1]),
-        },
-        foreign ?? {},
-      ),
+    const combined = combine(
+      rows,
+      elements,
+      {
+        where: index => valueOf(tests[index]),
+        value: index => valueOf(values[index]),
+        set: (index, field) => valueOf(sets[index]!.find(([name]) => name === field)?.[1]),
+      },
+      foreign ?? {},
     )
+    const fromRelatedLookup = Option.isNone(sourceValue)
+    const emitsRows =
+      rows.fold.id === 'keep' ||
+      rows.fold.id === 'patch' ||
+      (rows.fold.id === 'find' && Option.isNone(rows.value))
+    if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return kept()
+    const result =
+      writes &&
+      Option.isSome(sourceValue) &&
+      isHeldList(sourceValue.value) &&
+      Array.isArray(combined)
+        ? combined === elements
+          ? sourceValue.value
+          : sourceValue.value.rebuild(combined)
+        : combined
+    return reader.value(result)
   }
   return Option.match(decidedBy(rows, whole, tests, reader.known), {
     onNone: kept,
