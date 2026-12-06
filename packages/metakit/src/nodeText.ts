@@ -128,12 +128,8 @@ type SetReader = (
   memo?: Map<object, unknown>,
 ) => ReadonlyArray<unknown>
 
-let readSetHook: SetReader | undefined // state: registered when setHeld loads (Sets.of) so pages using no Sets carry zero set canonicalization code
-
-/** Register the single canonical `Set` reader from `setHeld.ts` (Rule 27: keeps set code off pages that use no sets). */
-export const registerSetReader = (reader: SetReader): void => {
-  readSetHook = reader
-}
+/** No-op: `readHeld` and `textIdentity` canonicalize `Set` values directly without registration order dependence. */
+export const registerSetReader = (_reader: SetReader): void => {}
 
 /**
  * Canonicalize a `ReadonlySet` to its sorted unique array, normalizing each
@@ -166,7 +162,7 @@ export const readHeld = (value: unknown): unknown => {
   const unwrapped = readable(value)
   if (unwrapped === undefined) return null
   if (Object.is(unwrapped, -0)) return 0
-  if (unwrapped instanceof Set) return (readSetHook ?? Array.from)(unwrapped)
+  if (unwrapped instanceof Set) return canonicalSetFrom(unwrapped)
   return unwrapped
 }
 
@@ -195,6 +191,15 @@ export const readHeldPath = (env: unknown, segments: ReadonlyArray<string>): unk
   return readHeld(current)
 }
 
+const defineOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+}
+
 const textIdentityInner = (
   value: unknown,
   seen: Set<object>,
@@ -215,9 +220,7 @@ const textIdentityInner = (
     return result
   }
   if (value instanceof Set) {
-    return readSetHook
-      ? readSetHook(value, seen, memo)
-      : Array.from(value, item => textIdentityInner(item, seen, memo))
+    return canonicalSetFrom(value, seen, memo)
   }
   const list = isReadableHeldList(value)
     ? value.toArray()
@@ -250,21 +253,9 @@ const textIdentityInner = (
             string,
             unknown
           >
-          for (const k of Object.keys(value)) {
-            Object.defineProperty(out, k, {
-              value: value[k],
-              enumerable: true,
-              writable: true,
-              configurable: true,
-            })
-          }
+          for (const k of Object.keys(value)) defineOwn(out, k, value[k])
         }
-        Object.defineProperty(out, key, {
-          value: next,
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        })
+        defineOwn(out, key, next)
       }
     }
     seen.delete(value)

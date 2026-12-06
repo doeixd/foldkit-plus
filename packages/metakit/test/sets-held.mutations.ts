@@ -56,9 +56,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (unwrapped instanceof Set) return (readSetHook ?? Array.from)(unwrapped)',
-        replace:
-          '  if (false && unwrapped instanceof Set) return (readSetHook ?? Array.from)(unwrapped)',
+        find: '  if (unwrapped instanceof Set) return canonicalSetFrom(unwrapped)',
+        replace: '  if (false && unwrapped instanceof Set) return canonicalSetFrom(unwrapped)',
       },
     ],
     tests,
