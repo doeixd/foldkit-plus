@@ -62,7 +62,7 @@ Two rules hold for every kind. A review that finds a High is run again after the
 
 ## Where reviews sit in the order
 
-- **Soundness comes first.** A soundness review's findings are fixed before any other work in the same files and before a feature that rests on the claim is built; a known soundness bug in the core outranks every other item in "What is next". After its fixes, a fresh soundness pass on the same area confirms them.
+- **Soundness comes first.** A soundness review's findings are fixed before any other work in the same files and before a feature that rests on the claim is built; a known soundness bug in the core outranks every other item in "What is next". After its fixes, a fresh soundness pass on the same area confirms them. The loop runs until it is sound (the maintainer, 2026-12-06: "Keep reviewing and fixing until it's sound"): pass, fix, fresh pass, for each core area, until a fresh pass by a reviewer who did not fix that area finds zero Highs; only then is the area called sound, with the date and commit of that pass recorded here.
 - **A design review comes before the code it shapes.** A W12 item starts as a design note and an admission under §4.3; the note is reviewed before the item's code starts.
 - **A reader review comes before anything relies on the reader's answer**, as rule 24 orders its test: before the corpus records it, before a change plan trusts it, before a page is built on it.
 - **A cold reader comes before a document is called done** and before a step that cites the document as adopted.
