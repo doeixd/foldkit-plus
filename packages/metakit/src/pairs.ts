@@ -223,9 +223,15 @@ const differences = (forward: Outcome, backward: Outcome): string => {
   ].join(', ')
 }
 
+interface WalkStep {
+  readonly message: { readonly _tag: string; readonly input: unknown }
+  readonly supplied: unknown
+}
+
 type Dispatch = (
   state: unknown,
-  message: { readonly _tag: string; readonly input: unknown; readonly supplied: unknown },
+  message: { readonly _tag: string; readonly input: unknown },
+  options: { readonly supplied: unknown },
 ) => Result.Result<{ readonly state: unknown; readonly emitted: ReadonlyArray<unknown> }, unknown>
 
 /**
@@ -260,21 +266,21 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
     suppliedB: slice(b.suppliedSchema),
   })
   // cast: Machine types dispatch by its own State and Transitions; the walk drives it with unknown values it generated from the schemas
-  const dispatch = ((state, message) =>
-    dispatchMessage(machine, state as never, message as never)) as Dispatch
+  const dispatch = ((state, message, options) =>
+    dispatchMessage(machine, state as never, message as never, options as never)) as Dispatch
 
   /** What running `steps` in order leaves: the state, the records emitted and the steps refused. */
-  const outcome = (state: unknown, steps: ReadonlyArray<Parameters<Dispatch>[1]>): Outcome => {
+  const outcome = (state: unknown, steps: ReadonlyArray<WalkStep>): Outcome => {
     let at = state
     const emitted: Array<string> = []
     const refused: Array<string> = []
     for (const step of steps) {
-      const result = dispatch(at, step)
+      const result = dispatch(at, step.message, { supplied: step.supplied })
       if (Result.isSuccess(result)) {
         at = result.success.state
         emitted.push(...result.success.emitted.map(canonical))
       } else {
-        // By the Message, not its place: two equal Messages swap without a trace.
+        // By the Message and supplied values, not its place: two equal steps swap without a trace.
         refused.push(canonical(step))
       }
     }
@@ -293,15 +299,19 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
     if (drawn === undefined) continue
     sampled += 1
     const next = Temporal.generator(seed)
-    const stepA = {
-      _tag: first,
-      input: meeting(drawn.inputA, drawn.state, a.inputSchema, next),
-      supplied: drawn.suppliedA,
+    const stepA: WalkStep = {
+      message: {
+        _tag: first,
+        input: meeting(drawn.inputA, drawn.state, a.inputSchema, next),
+      },
+      supplied: meeting(drawn.suppliedA, drawn.state, a.suppliedSchema, next),
     }
-    const stepB = {
-      _tag: second,
-      input: meeting(drawn.inputB, drawn.state, b.inputSchema, next),
-      supplied: drawn.suppliedB,
+    const stepB: WalkStep = {
+      message: {
+        _tag: second,
+        input: meeting(drawn.inputB, drawn.state, b.inputSchema, next),
+      },
+      supplied: meeting(drawn.suppliedB, drawn.state, b.suppliedSchema, next),
     }
     const [forward, backward] = [
       outcome(drawn.state, [stepA, stepB]),
@@ -312,7 +322,7 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
         seed,
         interleaving: [second, first],
         minimal: [second, first],
-        reason: `with ${first} ${clip(canonical(stepA.input))} and ${second} ${clip(canonical(stepB.input))}, ${first} first and ${second} first differ in ${differences(forward, backward)}`,
+        reason: `with ${first} ${clip(canonical(stepA.message.input))} and ${second} ${clip(canonical(stepB.message.input))}, ${first} first and ${second} first differ in ${differences(forward, backward)}`,
       })
     }
   }

@@ -214,6 +214,20 @@ describe('walking both orders of a pair', () => {
     const mark = Marks.transitions.Mark
     expect(Pairs.walkPair(Marks, [mark, mark])._tag).toBe('Broken')
   })
+
+  it('walks a machine whose arms declare supplied values and breaks where orders differ', () => {
+    const Stamp = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      supplied: { actor: Schema.String },
+      apply: ({ state, supplied }) => [Transition.append(state.log, supplied.actor)],
+    })
+    const Stamped = Machine.make({ state: State, transitions: { Stamp } })
+    const stamp = Stamped.transitions.Stamp
+    const result = Pairs.walkPair(Stamped, [stamp, stamp])
+    expect(result._tag).toBe('Broken')
+    expect(reasonOf(result)).toContain('differ in log')
+  })
 })
 
 describe('settling a machine', () => {

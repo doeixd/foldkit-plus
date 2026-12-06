@@ -39,6 +39,12 @@ export default [
     tests: ['examples/todo-app/test/pairs.test.ts'],
   },
   mutation(
+    'the walk drops supplied values when dispatching a step',
+    pairs,
+    'const result = dispatch(at, step.message, { supplied: step.supplied })',
+    'const result = dispatch(at, step.message, { supplied: {} })',
+  ),
+  mutation(
     'the walk never reports a difference',
     pairs,
     'if (canonical(forward) !== canonical(backward)) {',
