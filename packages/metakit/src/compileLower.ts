@@ -16,6 +16,7 @@ import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import { keyedValued, lower } from './compileNode.js'
 import {
+  astHoldsSet,
   hoist,
   isOptHelper,
   keyedByOptionField,
@@ -271,7 +272,8 @@ const lowerStep = (
     const value = J.name(`v${index}`)
     const atScope = scope(`the write to ${Path.format(write.target)}`)
     refuseInsideKeyed(atScope, state, write.target)
-    const { options } = walkAstOptions(atScope, state, write.target)
+    const { options, leaf } = walkAstOptions(atScope, state, write.target)
+    if (astHoldsSet(leaf)) refuse(atScope, 'a write to a declared set')
     // Each list the written value holds where the state declares a keyed list is held by its
     // key, by the plan `Transition.step` holds it by; a keyed list written whole needs no check.
     const stored = Option.match(Option.fromUndefinedOr(write.holds), {

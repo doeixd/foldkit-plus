@@ -379,6 +379,13 @@ const OptLineMachine = Machine.make({
       input: RowTagInput,
       apply: ({ state, input }) => [Transition.set(state.meta.tag, input.tag)],
     }),
+    // H1: child guard returning null when Option is None must agree (Guard({ answer: null })).
+    BumpIfUrgent: Transition.make({
+      state: OptLine,
+      input: EmptyInput,
+      when: ({ state }) => Eq.is(state.note, 'urgent'),
+      apply: ({ state }) => [Transition.set(state.qty, Num.add(state.qty, 1))],
+    }),
   },
 })
 
@@ -563,6 +570,7 @@ const genPlacedCartMessage = (
   const tag = pick(random, [
     'RowNote',
     'RowTag',
+    'BumpIfUrgent',
     'InsertLine',
     'AppendWhole',
     'RemoveLine',
@@ -612,6 +620,7 @@ const genPlacedCartMessage = (
         wire: { _tag: tag, input: { row: wireLine(row) } },
       }
     }
+    case 'BumpIfUrgent':
     case 'RemoveLine':
     case 'CopyFirstNote':
       return { interpreted: { _tag: tag, input: { id } }, wire: { _tag: tag, input: { id } } }

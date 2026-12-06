@@ -83,6 +83,7 @@ export { isTable, type KeyedTable } from './keyedTable.js'
 export {
   answerRefused,
   blocked,
+  eachGuard,
   guardRefused,
   keepsTag,
   pin,

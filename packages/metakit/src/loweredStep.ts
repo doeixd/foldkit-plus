@@ -5,6 +5,7 @@
  */
 import {
   ABSENT,
+  at,
   Blocked,
   format,
   ill,
@@ -131,12 +132,45 @@ export const variant = (
 
 /** What a guard that is not true gives: `Guard` for false or null, and the refusal of anything else. */
 export const unguarded = (answer: unknown): Outcome<never, never> =>
-  answer === false || answer === null
-    ? { ok: false, why: { _tag: 'Guard', answer } }
+  answer === false || answer === null || answer === undefined
+    ? { ok: false, why: { _tag: 'Guard', answer: answer ?? null } }
     : {
         ok: false,
         why: { _tag: 'GuardRefused', refusal: ill('transition guard', 'a boolean', answer) },
       }
+
+/** Guard fold for `Machine.each`: finds the single matching row (refusing duplicate keys) and returns its raw guard answer. */
+export const eachGuard = (
+  elements: ReadonlyArray<unknown> | null,
+  keyField: string,
+  matches: (row: unknown) => unknown,
+  check: (row: unknown) => unknown,
+): unknown => {
+  if (elements === null) return null
+  let matched: unknown
+  let count = 0
+  let refused: Refusal | undefined
+  for (const row of elements) {
+    let hit: unknown
+    try {
+      hit = matches(row)
+    } catch (error) {
+      refused ??= refusalOf(error)
+      continue
+    }
+    if (hit !== true) continue
+    if (++count === 1) matched = row
+    else {
+      throw new Refusal(
+        'duplicate-key',
+        'keyed',
+        `two rows hold the key ${shown(at(row, keyField))} on field "${keyField}"`,
+      )
+    }
+  }
+  if (refused !== undefined) throw refused
+  return count === 0 ? false : check(matched)
+}
 
 /** What a guard that threw gives. */
 export const guardRefused = (error: unknown): Outcome<never, never> => ({

@@ -7,6 +7,7 @@
 import { Option, type SchemaAST } from 'effect'
 import * as J from './compileJs.js'
 import {
+  astHoldsSet,
   fresh,
   hoist,
   keyedByOptionField,
@@ -75,6 +76,9 @@ const overElement = (
   return J.arrow([element], [J.lets(inner.temps), J.returns(result)])
 }
 
+const EACH_GUARD_KEY = /*#__PURE__*/ Symbol.for('metakit/eachGuard')
+const EACH_PATCH_KEY = /*#__PURE__*/ Symbol.for('metakit/eachPatch')
+
 const folds = ['any', 'every', 'count', 'find', 'keep', 'patch'] as const
 type LoweredFold = (typeof folds)[number]
 const isLoweredFold = (id: Node.RowsFold): id is LoweredFold =>
@@ -87,6 +91,8 @@ export const lowerRows = (
   lower: (scope: Scope, node: Node.Node) => J.Js,
 ): J.Js => {
   const unit = scope.unit
+  const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
+  if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason)
   const id = rows.fold.id
   if (!isLoweredFold(id)) return refuse(scope, `the fold ${id} has no lowering`)
   const source = Node.RowsOver.$match(rows.over, {
@@ -111,12 +117,30 @@ export const lowerRows = (
     bodies.push(J.assign(name, fn))
     return J.name(name)
   }
-  const where = held(
-    Option.match(rows.where, {
-      onNone: () => J.arrow([], [J.returns(J.value(true))]),
-      onSome: test => overElement(scope, rows.binder, rowAsts, inner => lower(inner, test)),
-    }),
-  )
+  const eachGuardKey: unknown = Reflect.get(rows.fold, EACH_GUARD_KEY)
+  const eachWhere =
+    typeof eachGuardKey === 'string' &&
+    Option.isSome(rows.where) &&
+    Node.$is('If')(rows.where.value)
+      ? rows.where.value
+      : undefined
+  const eachMatches =
+    eachWhere === undefined
+      ? undefined
+      : held(overElement(scope, rows.binder, rowAsts, inner => lower(inner, eachWhere.cond)))
+  const eachCheck =
+    eachWhere === undefined
+      ? undefined
+      : held(overElement(scope, rows.binder, rowAsts, inner => lower(inner, eachWhere.then)))
+  const where =
+    eachWhere !== undefined
+      ? eachMatches!
+      : held(
+          Option.match(rows.where, {
+            onNone: () => J.arrow([], [J.returns(J.value(true))]),
+            onSome: test => overElement(scope, rows.binder, rowAsts, inner => lower(inner, test)),
+          }),
+        )
   const rest: ReadonlyArray<J.Js> =
     id === 'patch'
       ? [
@@ -125,10 +149,13 @@ export const lowerRows = (
             overElement(scope, rows.binder, rowAsts, inner =>
               J.list(
                 rows.set.map(([field, value]) => {
+                  const walked =
+                    rowAsts.length > 0 ? walkAstOptions(inner, rowAsts, [field]) : undefined
+                  if (walked !== undefined && astHoldsSet(walked.leaf)) {
+                    return refuse(inner, 'a write to a declared set')
+                  }
                   const lowered = lower(inner, value)
-                  const isOptField =
-                    rowAsts.length > 0 &&
-                    walkAstOptions(inner, rowAsts, [field]).options[1] === true
+                  const isOptField = walked?.options[1] === true
                   return isOptField
                     ? J.invoke(optSetHelper(unit), [
                         J.invoke(use(unit, 'at'), [
@@ -150,7 +177,15 @@ export const lowerRows = (
             ),
           )
         : []
-  const over = (elements: J.Js): J.Js => J.invoke(use(unit, id), [elements, where, ...rest])
+  const over = (elements: J.Js): J.Js =>
+    eachWhere !== undefined
+      ? J.invoke(use(unit, 'eachGuard'), [
+          elements,
+          J.value(eachGuardKey as string),
+          eachMatches!,
+          eachCheck!,
+        ])
+      : J.invoke(use(unit, id), [elements, where, ...rest])
   const structured = keyDeclarationOfNode(source)?.structured
   const structure = (member: keyof typeof LoweredStructured, ...args: ReadonlyArray<J.Js>) =>
     J.invoke(useStructured(unit, member), [J.name(list), J.value(structured!.id), ...args])
@@ -225,7 +260,13 @@ export const lowerRows = (
             : structure('replace', J.name(key), J.member(J.name(result), '0')),
         )
       default:
-        return over(pinnedRows)
+        return eachWhere !== undefined
+          ? J.choose(
+              J.binary('===', J.member(pinnedRows, 'length'), J.value(0)),
+              J.value(false),
+              J.invoke(eachCheck!, [J.member(J.name(one), '0')]),
+            )
+          : over(pinnedRows)
     }
   })()
   const inner: Scope = { ...scope, temps: [] }

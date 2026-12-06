@@ -104,7 +104,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: '                  const isOptField =\n                    rowAsts.length > 0 &&\n                    walkAstOptions(inner, rowAsts, [field]).options[1] === true',
+        find: '                  const isOptField = walked?.options[1] === true',
         replace: '                  const isOptField = false',
       },
     ],

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Ord, Rec, Str, Transition } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Num, Ord, Rec, Sets, Str, Transition } from '../src/index.js'
 import * as Compile from '../src/compile.js'
 import * as Keyed from '../src/keyed.js'
 import * as Lowered from '../src/lowered.js'
@@ -500,8 +500,8 @@ const statesLines = (random: Random) =>
     id,
     name: 'n',
     price: 1,
-    qty: pick(random, [0, 1, 3]),
-    stock: pick(random, [0, 2, 3]),
+    qty: pick(random, [0, 1, 3, null]),
+    stock: pick(random, [0, 2, 3, null]),
   }))
 const machineInput = (random: Random): unknown =>
   sometimes(random, () =>
@@ -627,7 +627,13 @@ describe('a lowered machine agrees where a write holds a keyed list or enters a 
             { _tag: 'Empty' },
             {
               _tag: 'Open',
-              lines: Lowered.keyed('id', statesLines(random)),
+              lines:
+                random() < 0.12
+                  ? [
+                      { id: 'a', name: 'n', price: 1, qty: 1, stock: 3 },
+                      { id: 'a', name: 'n', price: 1, qty: 2, stock: 3 },
+                    ]
+                  : Lowered.keyed('id', statesLines(random)),
               checkout: checkoutOf(random),
               category: pick(random, ['c', 'd']),
             },
@@ -834,6 +840,28 @@ describe('what lowering cannot write as plain code is refused, naming the part',
           apply: ({ state }) => [Transition.set(state.n, 1)],
         }),
       /eq\.is of a keyed list/,
+    ],
+    [
+      // H2: whole-struct write carrying both a keyed list and a declared Set.
+      'a whole-struct write holding both a keyed list and a declared Set',
+      () => {
+        const Combined = Schema.Struct({
+          lines: Rows,
+          tags: Sets.of(Schema.String),
+        })
+        return Transition.make({
+          state: Combined,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [
+            Transition.set(
+              state,
+              // @ts-expect-error raw arrays converted to Keyed and Set by write holds
+              { lines: [{ id: 'a', q: 1 }], tags: ['x'] },
+            ),
+          ],
+        })
+      },
+      /a write to a declared set/,
     ],
   ] as const)('%s', (_, make, message) => {
     expect(() => Compile.transition(make() as never)).toThrow(message)

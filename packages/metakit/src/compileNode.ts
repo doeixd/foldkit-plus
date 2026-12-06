@@ -12,9 +12,11 @@ import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { eitherList, keyedField, lowerRows, sourceAsts } from './compileRows.js'
 import {
+  astHoldsSet,
   hoist,
   isOptionAst,
   keyedByOptionField,
+  listElementAsts,
   refuse,
   temp,
   toOptHelper,
@@ -145,11 +147,14 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   if (op.id === 'arr.append') {
     if (args.length < 2) return refuse(scope, 'arr.append without an element')
     const declared = keyedField(scope, args[0]!)
-    if (Option.isSome(declared) && keyedByOptionField(sourceAsts(scope, args[0]!), declared.value))
+    const listAsts = sourceAsts(scope, args[0]!)
+    if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))
       return refuse(
         scope,
         `arr.append of a keyed list keyed by an Option field "${declared.value}"`,
       )
+    if (astHoldsSet(listElementAsts(listAsts)))
+      return refuse(scope, 'arr.append of a row holding a declared set')
     const keyed = Option.isSome(declared) || eitherList(scope, args[0]!)
     if (
       !keyed &&

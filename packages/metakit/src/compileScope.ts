@@ -10,7 +10,7 @@ import * as J from './compileJs.js'
 import type * as Lowered from './lowered.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
-import { keyedListOf } from './pathSchema.js'
+import { keyedListOf, setListOf } from './pathSchema.js'
 import { Check, type PortableCheck } from './valueCheck.js'
 
 /** The entry a lowered module imports its runtime from. */
@@ -249,6 +249,56 @@ const expandAst = (
 /** Whether `ast` holds a `Schema.Option` directly or in a union (unwrapping `Suspend`). */
 export const isOptionAst = (ast: SchemaAST.AST): boolean =>
   expandAst([ast]).some(member => Option.isSome(optionInner(member)))
+
+/** Whether `asts` holds a declared set (`Sets.of`) anywhere inside (structs, lists, keyed lists, options, unions, suspends). */
+export const astHoldsSet = (
+  asts: ReadonlyArray<SchemaAST.AST>,
+  seen: Set<SchemaAST.AST> = new Set(),
+): boolean => {
+  for (const ast of asts) {
+    if (seen.has(ast)) continue
+    seen.add(ast)
+    if (Option.isSome(setListOf(ast))) return true
+    if (SchemaAST.isSuspend(ast)) {
+      if (astHoldsSet([ast.thunk()], seen)) return true
+      continue
+    }
+    const opt = optionInner(ast)
+    if (Option.isSome(opt)) {
+      if (astHoldsSet([opt.value], seen)) return true
+      continue
+    }
+    const keyed = keyedListOf(ast)
+    if (Option.isSome(keyed)) {
+      if (astHoldsSet([keyed.value.list], seen)) return true
+      continue
+    }
+    if (SchemaAST.isUnion(ast)) {
+      if (astHoldsSet(ast.types, seen)) return true
+      continue
+    }
+    if (SchemaAST.isObjects(ast)) {
+      if (
+        astHoldsSet(
+          ast.propertySignatures.map(property => property.type),
+          seen,
+        ) ||
+        astHoldsSet(
+          ast.indexSignatures.map(signature => signature.type),
+          seen,
+        )
+      ) {
+        return true
+      }
+      continue
+    }
+    if (SchemaAST.isArrays(ast)) {
+      if (astHoldsSet([...ast.elements, ...ast.rest], seen)) return true
+      continue
+    }
+  }
+  return false
+}
 
 const tagAdmitsOption = (ast: SchemaAST.AST): boolean =>
   expandAst([ast]).some(
