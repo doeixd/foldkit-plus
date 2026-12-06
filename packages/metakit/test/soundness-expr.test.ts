@@ -1,0 +1,544 @@
+/**
+ * Regression tests for Highs H5–H15 of the 2026-12-06 expression core
+ * soundness pass (`docs/design/metakit/probes/soundness-expr-2026-12-06.md`).
+ * (H1–H4 are covered in `soundness-expr-h1-4.test.ts`.)
+ */
+import { Option, Result, Schema } from 'effect'
+import { describe, expect, it, vi } from 'vitest'
+import { Arr, Bool, Eq, Expr, Node, Path, Rec, Sets } from '../src/index.js'
+import * as Build from '../src/build.js'
+import { Text } from '../src/domain.js'
+import * as Key from '../src/key.js'
+import * as Keyed from '../src/keyed.js'
+import { keepFold, patchFold } from '../src/ops/folds.js'
+
+const expectRefusal = (
+  result: Result.Result<unknown, Node.Refusal>,
+  reason: Node.Refusal['reason'],
+) => {
+  expect(Result.isFailure(result)).toBe(true)
+  if (Result.isFailure(result)) {
+    expect(result.failure.reason).toBe(reason)
+  }
+}
+
+const expectNodeRefusal = (value: unknown, reason: Node.Refusal['reason']) => {
+  expect(Node.isRefusal(value)).toBe(true)
+  if (Node.isRefusal(value)) {
+    expect(value.reason).toBe(reason)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// H5: Set canonicalization does not depend on process-global hook registration
+// ---------------------------------------------------------------------------
+describe('H5: readHeld, readHeldPath, textIdentity and Eq.is canonicalize Sets without Sets.of()', () => {
+  it('canonicalizes Sets identically in a fresh module graph before Sets.of is ever called', async () => {
+    vi.resetModules()
+    const freshText = await import('../src/nodeText.js')
+    const freshEq = await import('../src/ops/eq.js')
+    const freshEval = await import('../src/ops/eval.js')
+    const freshNode = await import('../src/node.js')
+    const freshPath = await import('../src/path.js')
+
+    expect(freshText.readHeld(new Set([2, 1]))).toEqual([1, 2])
+    expect(freshText.readHeldPath({ s: new Set([2, 1]) }, ['s'])).toEqual([1, 2])
+    expect(freshText.readHeld(new Set(['\uD800', '\uFFFD']))).toEqual(['\uFFFD'])
+    expect(freshText.textIdentity(new Set([2, 1]))).toEqual([1, 2])
+
+    const eqNode = freshNode.Call({
+      op: freshEq.isOp,
+      args: [freshPath.make(['a']).node, freshPath.make(['b']).node],
+    })
+    expect(
+      freshEval.evalNode(eqNode, {
+        a: new Set([1, 2]),
+        b: new Set([2, 1]),
+      }),
+    ).toBe(true)
+    expect(
+      freshEval.evalNode(eqNode, {
+        a: new Set(['\uD800', '\uFFFD']),
+        b: new Set(['\uFFFD']),
+      }),
+    ).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H6: Rec.make, Rec.with, Rec.pick, Rec.omit, Rec.merge preserve Sets.of & Arr.keyed
+// ---------------------------------------------------------------------------
+describe('H6: Rec.* preserves Sets.of and Arr.keyed held forms', () => {
+  const Item = Schema.Struct({ id: Text.wellFormed })
+  const Items = Arr.keyed(Item, e => e.id)
+  const Row = Schema.Struct({
+    name: Text.wellFormed,
+    tags: Sets.of(Schema.Int),
+    optTags: Schema.Option(Sets.of(Schema.Int)),
+    nullTags: Schema.NullOr(Sets.of(Schema.Int)),
+    optKeyTags: Schema.optionalKey(Sets.of(Schema.Int)),
+    items: Items,
+    optItems: Schema.Option(Items),
+  })
+  const Other = Schema.Struct({ extra: Schema.Int })
+  const Env = Schema.Struct({ row: Row, other: Other })
+  const $ = Path.from(Env)
+
+  const baseEnv: typeof Env.Type = {
+    row: {
+      name: 'a',
+      tags: new Set([3, 1]),
+      optTags: Option.some(new Set([5, 2])),
+      nullTags: new Set([4, 2]),
+      optKeyTags: new Set([9, 7]),
+      items: Keyed.make(Items, [{ id: 'x' }]),
+      optItems: Option.some(Keyed.make(Items, [{ id: 'y' }])),
+    },
+    other: { extra: 42 },
+  }
+
+  it('Rec.with keeps Sets.of, Option<Sets.of>, NullOr<Sets.of>, optionalKey<Sets.of>, and Keyed held', () => {
+    const updated = Expr.evaluate(Rec.with($.row, { name: 'b' }), baseEnv)
+    expect(updated.tags).toBeInstanceOf(Set)
+    expect([...updated.tags].sort((a, b) => a - b)).toEqual([1, 3])
+    expect(Option.isSome(updated.optTags)).toBe(true)
+    if (Option.isSome(updated.optTags)) {
+      expect(updated.optTags.value).toBeInstanceOf(Set)
+      expect([...updated.optTags.value].sort((a, b) => a - b)).toEqual([2, 5])
+    }
+    expect(updated.nullTags).toBeInstanceOf(Set)
+    expect(updated.optKeyTags).toBeInstanceOf(Set)
+    expect(Keyed.isKeyed(updated.items)).toBe(true)
+    expect(Option.isSome(updated.optItems) && Keyed.isKeyed(updated.optItems.value)).toBe(true)
+    expect(Schema.is(Row)(updated)).toBe(true)
+
+    // Updating a set field or keyed field from a plain array rebuilds held form
+    const replaced = Expr.evaluate(
+      Rec.with($.row, {
+        tags: [8, 4, 8],
+        optTags: null,
+        nullTags: null,
+        optKeyTags: null,
+        items: [{ id: 'z' }],
+        optItems: [{ id: 'w' }],
+      }),
+      baseEnv,
+    )
+    expect(replaced.tags).toBeInstanceOf(Set)
+    expect(Option.isNone(replaced.optTags)).toBe(true)
+    expect(replaced.nullTags).toBeNull()
+    expect(Object.hasOwn(replaced, 'optKeyTags')).toBe(false)
+    expect(Keyed.isKeyed(replaced.items)).toBe(true)
+    expect(Option.isSome(replaced.optItems) && Keyed.isKeyed(replaced.optItems.value)).toBe(true)
+    expect(Schema.is(Row)(replaced)).toBe(true)
+  })
+
+  it('Rec.pick, Rec.omit, and Rec.merge keep Sets.of and Keyed held', () => {
+    const picked = Expr.evaluate(
+      Rec.pick($.row, r => [r.tags, r.optTags, r.items]),
+      baseEnv,
+    )
+    expect(picked.tags).toBeInstanceOf(Set)
+    expect(Option.isSome(picked.optTags) && picked.optTags.value instanceof Set).toBe(true)
+    expect(Keyed.isKeyed(picked.items)).toBe(true)
+
+    const omitted = Expr.evaluate(
+      Rec.omit($.row, r => [r.name]),
+      baseEnv,
+    )
+    expect(omitted.tags).toBeInstanceOf(Set)
+    expect(Option.isSome(omitted.optTags) && omitted.optTags.value instanceof Set).toBe(true)
+    expect(Keyed.isKeyed(omitted.items)).toBe(true)
+
+    const merged = Expr.evaluate(Rec.merge($.row, $.other), baseEnv)
+    expect(merged.tags).toBeInstanceOf(Set)
+    expect(Option.isSome(merged.optTags) && merged.optTags.value instanceof Set).toBe(true)
+    expect(Keyed.isKeyed(merged.items)).toBe(true)
+    expect(merged.extra).toBe(42)
+  })
+
+  it('Rec.make builds Set and Keyed held forms and propagates duplicate-key refusals', () => {
+    const made = Expr.evaluate(
+      Rec.make(Row, {
+        name: 'b',
+        tags: [3, 1, 3],
+        optTags: [5, 2],
+        nullTags: [6],
+        items: [{ id: 'x' }, { id: 'y' }],
+        optItems: [{ id: 'z' }],
+      }),
+      {},
+    )
+    expect(made.tags).toBeInstanceOf(Set)
+    expect(Option.isSome(made.optTags) && made.optTags.value instanceof Set).toBe(true)
+    expect(made.nullTags).toBeInstanceOf(Set)
+    expect(Keyed.isKeyed(made.items)).toBe(true)
+    expect(Option.isSome(made.optItems) && Keyed.isKeyed(made.optItems.value)).toBe(true)
+    expect(Schema.is(Row)(made)).toBe(true)
+
+    const dup = Expr.evalResult(
+      Rec.make(Row, {
+        name: 'b',
+        tags: [1],
+        optTags: null,
+        nullTags: null,
+        items: [{ id: 'x' }, { id: 'x' }],
+        optItems: null,
+      }),
+      {},
+    )
+    expectRefusal(dup, 'duplicate-key')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H7: patchFold (writeFields) preserves Set, Option<Set>, Option<Keyed> & __proto__
+// ---------------------------------------------------------------------------
+describe('H7: patchFold preserves Set, Option<Set>, Option<Keyed>, and own "__proto__"', () => {
+  it('rebuilds Set, Option<Set>, and Option<Keyed> and defines "__proto__" as own property', () => {
+    const Sub = Schema.Struct({ id: Text.wellFormed })
+    const SubK = Arr.keyed(Sub, e => e.id)
+    const row = {
+      id: 'r1',
+      tags: new Set(['a']),
+      optTags: Option.some(new Set(['x'])),
+      optSub: Option.some(Keyed.make(SubK, [{ id: 's1' }])),
+    }
+    const pNode = Node.Rows({
+      fold: patchFold,
+      over: Node.RowsOver.List({ list: Path.make(['rows']).node }),
+      where: Option.some(Node.Lit({ value: true })),
+      value: Option.none(),
+      set: [
+        ['tags', Node.Lit({ value: ['a', 'b'] })],
+        ['optTags', Node.Lit({ value: ['x', 'y'] })],
+        ['optSub', Node.Lit({ value: [{ id: 's1' }, { id: 's2' }] })],
+        ['__proto__', Node.Lit({ value: { polluted: true } })],
+      ],
+      binder: Node.binder(),
+    })
+    const out = Build.evalNode(pNode, { rows: [row] })
+    expect(Array.isArray(out)).toBe(true)
+    if (Array.isArray(out)) {
+      const r0: Record<string, unknown> = out[0]
+      expect(r0['tags']).toBeInstanceOf(Set)
+      expect(Option.isOption(r0['optTags']) && Option.isSome(r0['optTags'])).toBe(true)
+      if (Option.isOption(r0['optTags']) && Option.isSome(r0['optTags'])) {
+        expect(r0['optTags'].value).toBeInstanceOf(Set)
+      }
+      expect(Option.isOption(r0['optSub']) && Option.isSome(r0['optSub'])).toBe(true)
+      if (Option.isOption(r0['optSub']) && Option.isSome(r0['optSub'])) {
+        expect(Keyed.isKeyed(r0['optSub'].value)).toBe(true)
+      }
+      expect(Object.hasOwn(r0, '__proto__')).toBe(true)
+      expect(Object.getPrototypeOf(r0)).toBe(Object.prototype)
+      expect(r0['polluted']).toBeUndefined()
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H8: pinOf / structuredPin rejects non-boolean cannotRefuse conjuncts
+// ---------------------------------------------------------------------------
+describe('H8: Keyed folds agree with plain arrays on non-boolean cannotRefuse conjuncts in bool.and', () => {
+  it('scalar Keyed does not pin when a sibling conjunct has non-boolean kind', () => {
+    const Row = Schema.Struct({ id: Text.wellFormed, n: Schema.Int })
+    const K = Arr.keyed(Row, e => e.id)
+    const rows = [{ id: 'b', n: 2 }]
+    const keyed = Keyed.make(K, rows)
+    const binder = Node.binder()
+    const each = Path.accessor<unknown, typeof Row.Type>([], Option.some(Row.ast), {
+      binder,
+      open: () => true,
+      name: 't',
+    })
+    const where = Node.Call({
+      op: Bool.andOp,
+      args: [
+        Node.Call({ op: Eq.isOp, args: [each.id.node, Node.Lit({ value: 'a' })] }),
+        each.n.node,
+      ],
+    })
+    const fold = Node.Rows({
+      fold: keepFold,
+      over: Node.RowsOver.List({ list: Path.make(['rows']).node }),
+      where: Option.some(where),
+      value: Option.none(),
+      set: [],
+      binder,
+    })
+
+    const plainOut = Build.evalNode(fold, { rows })
+    const keyedOut = Build.evalNode(fold, { rows: keyed })
+    expectNodeRefusal(plainOut, 'ill-typed')
+    expectNodeRefusal(keyedOut, 'ill-typed')
+  })
+
+  it('structured Keyed does not pin when an unpinned conjunct has non-boolean kind', () => {
+    const Row = Schema.Struct({ a: Text.wellFormed, b: Schema.Int, n: Schema.Int })
+    const K = Arr.keyed(
+      Row,
+      Key.by(e => [e.a, e.b]),
+    )
+    const rows = [{ a: 'x', b: 2, n: 9 }]
+    const keyed = Keyed.make(K, rows)
+    const binder = Node.binder()
+    const each = Path.accessor<unknown, typeof Row.Type>([], Option.some(Row.ast), {
+      binder,
+      open: () => true,
+      name: 't',
+    })
+    const where = Node.Call({
+      op: Bool.andOp,
+      args: [
+        Node.Call({
+          op: Bool.andOp,
+          args: [
+            Node.Call({ op: Eq.isOp, args: [each.a.node, Node.Lit({ value: 'y' })] }),
+            Node.Call({ op: Eq.isOp, args: [each.b.node, Node.Lit({ value: 1 })] }),
+          ],
+        }),
+        each.n.node,
+      ],
+    })
+    const fold = Node.Rows({
+      fold: keepFold,
+      over: Node.RowsOver.List({ list: Path.make(['rows']).node }),
+      where: Option.some(where),
+      value: Option.none(),
+      set: [],
+      binder,
+    })
+
+    const plainOut = Build.evalNode(fold, { rows })
+    const keyedOut = Build.evalNode(fold, { rows: keyed })
+    expectNodeRefusal(plainOut, 'ill-typed')
+    expectNodeRefusal(keyedOut, 'ill-typed')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H9: Key.order supports Schema.Union containing Schema.suspend
+// ---------------------------------------------------------------------------
+describe('H9: Key.order agrees with Key.admit on Schema.Union containing Schema.suspend', () => {
+  it('orders a top-level union with Schema.suspend', () => {
+    const S = Schema.Union([Schema.suspend(() => Schema.Int), Schema.Literal(1)])
+    expect(Result.isSuccess(Key.admit(S))).toBe(true)
+    const order = Key.order(S)
+    expect(order(1, 2)).toBe(-1)
+    expect(order(2, 1)).toBe(1)
+    expect(order(1, 1)).toBe(0)
+  })
+
+  it('orders structs and tuples containing a suspended union', () => {
+    const SuspendedText = Schema.Union([Schema.suspend(() => Text.wellFormed), Schema.Literal('a')])
+    const StructKey = Schema.Struct({ s: SuspendedText, n: Schema.Int })
+    expect(Result.isSuccess(Key.admit(StructKey))).toBe(true)
+    const structOrder = Key.order(StructKey)
+    expect(structOrder({ s: 'a', n: 2 }, { s: 'b', n: 1 })).toBe(-1)
+    expect(structOrder({ s: 'a', n: 1 }, { s: 'a', n: 2 })).toBe(-1)
+    expect(structOrder({ s: 'a', n: 1 }, { s: 'a', n: 1 })).toBe(0)
+
+    const TupleKey = Schema.Tuple([SuspendedText, Schema.Boolean])
+    expect(Result.isSuccess(Key.admit(TupleKey))).toBe(true)
+    const tupleOrder = Key.order(TupleKey)
+    expect(tupleOrder(['a', false], ['a', true])).toBe(-1)
+    expect(tupleOrder(['\uE000', false], ['\u{1F600}', false])).toBe(-1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H10: Key.encodeSegments rejects excess properties
+// ---------------------------------------------------------------------------
+describe('H10: Key.encodeSegments refuses excess properties like Key.encode and Key.encodeJson', () => {
+  it('throws InvalidKey on top-level and nested excess properties', () => {
+    const S = Schema.Struct({ a: Schema.Int, b: Text.wellFormed })
+    const raw = { a: 1, b: 'x', extra: 2 }
+    const withExtra: typeof S.Type = raw
+    expect(() => Key.encode(S)(withExtra)).toThrow(Key.InvalidKey)
+    expect(() => Key.encodeJson(S)(withExtra)).toThrow(Key.InvalidKey)
+    expect(() => Key.encodeSegments(S)(withExtra)).toThrow(Key.InvalidKey)
+    expect(Key.encodeSegments(S)({ a: 1, b: 'x' })).toEqual(['1', 'x'])
+
+    const Nested = Schema.Struct({ inner: S, ok: Schema.Boolean })
+    const nestedRaw = { inner: raw, ok: true }
+    const nestedWithExtra: typeof Nested.Type = nestedRaw
+    expect(() => Key.encodeSegments(Nested)(nestedWithExtra)).toThrow(Key.InvalidKey)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H11: arr.has unwraps Option elements through readHeld
+// ---------------------------------------------------------------------------
+describe('H11: arr.has unwraps Option elements through readHeld', () => {
+  it('finds Option.some values, ignores Option.none, and refuses NUL/NaN inside Option.some', () => {
+    const S = Schema.Struct({
+      opts: Schema.Array(Schema.Option(Schema.Int)),
+      strOpts: Schema.Array(Schema.Option(Schema.String)),
+      numOpts: Schema.Array(Schema.Option(Schema.Number)),
+    })
+    const $ = Path.from(S)
+    const env = {
+      opts: [Option.some(5), Option.none()],
+      strOpts: [Option.some('\uD800'), Option.none()],
+      numOpts: [Option.some(-0), Option.none()],
+    }
+
+    expect(
+      Build.evalNode(
+        Node.Call({ op: Arr.hasOp, args: [$.opts.node, Node.Lit({ value: 5 })] }),
+        env,
+      ),
+    ).toBe(true)
+    expect(
+      Build.evalNode(
+        Node.Call({ op: Arr.hasOp, args: [$.opts.node, Node.Lit({ value: 9 })] }),
+        env,
+      ),
+    ).toBe(false)
+    expect(
+      Build.evalNode(
+        Node.Call({ op: Arr.hasOp, args: [$.strOpts.node, Node.Lit({ value: '\uFFFD' })] }),
+        env,
+      ),
+    ).toBe(true)
+    expect(
+      Build.evalNode(
+        Node.Call({ op: Arr.hasOp, args: [$.numOpts.node, Node.Lit({ value: 0 })] }),
+        env,
+      ),
+    ).toBe(true)
+
+    expectNodeRefusal(
+      Build.evalNode(
+        Node.Call({ op: Arr.hasOp, args: [$.strOpts.node, Node.Lit({ value: 'a' })] }),
+        {
+          ...env,
+          strOpts: [Option.some('bad\u0000')],
+        },
+      ),
+      'unportable',
+    )
+    expectNodeRefusal(
+      Build.evalNode(Node.Call({ op: Arr.hasOp, args: [$.numOpts.node, Node.Lit({ value: 1 })] }), {
+        ...env,
+        numOpts: [Option.some(Number.NaN)],
+      }),
+      'non-finite',
+    )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H12: Path.get normalizes -0 -> 0, undefined -> null, and Set via readHeld
+// ---------------------------------------------------------------------------
+describe('H12: Path.get routes logical reads through readHeld', () => {
+  it('returns 0 for -0 and null for undefined on schema-backed paths', () => {
+    const S = Schema.Struct({
+      n: Schema.Number,
+      u: Schema.optional(Schema.Int),
+      optNeg: Schema.Option(Schema.Number),
+      unionSet: Schema.Union([Sets.of(Schema.Int), Schema.String]),
+    })
+    const $ = Path.from(S)
+    const env: typeof S.Type = {
+      n: -0,
+      u: undefined,
+      optNeg: Option.some(-0),
+      unionSet: new Set([3, 1]),
+    }
+
+    const gotN = Path.get($.n, env)
+    expect(Option.isSome(gotN) && Object.is(gotN.value, 0)).toBe(true)
+
+    const gotU = Path.get($.u, env)
+    expect(gotU).toEqual(Option.some(null))
+
+    const gotOptNeg = Path.get($.optNeg, env)
+    expect(Option.isSome(gotOptNeg) && Object.is(gotOptNeg.value, 0)).toBe(true)
+
+    const gotUnionSet = Path.get($.unionSet, env)
+    expect(gotUnionSet).toEqual(Option.some([1, 3]))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H13: eq.in treats sparse array holes as null
+// ---------------------------------------------------------------------------
+describe('H13: eq.in treats sparse array holes as null, matching eq.among and Rows', () => {
+  it('matches null against a hole in a sparse array', () => {
+    const sparse: Array<number> = []
+    sparse[1] = 5
+    const xsNode = Path.make(['xs']).node
+
+    expect(
+      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: null }), xsNode] }), {
+        xs: sparse,
+      }),
+    ).toBe(true)
+    expect(
+      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 5 }), xsNode] }), {
+        xs: sparse,
+      }),
+    ).toBe(true)
+    expect(
+      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 99 }), xsNode] }), {
+        xs: sparse,
+      }),
+    ).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H14: arr.move screens fractional toIndex before null
+// ---------------------------------------------------------------------------
+describe('H14: arr.move refuses fractional toIndex before null list or null keyValue', () => {
+  it('returns ill-typed when held is null or keyValue is null and toIndex is fractional', () => {
+    expectNodeRefusal(
+      Build.evalNode(
+        Node.Call({
+          op: Arr.moveOp,
+          args: [
+            Node.Lit({ value: null }),
+            Node.Lit({ value: 'id' }),
+            Node.Lit({ value: 'a' }),
+            Node.Lit({ value: 1.5 }),
+          ],
+        }),
+        {},
+      ),
+      'ill-typed',
+    )
+    expectNodeRefusal(
+      Build.evalNode(
+        Node.Call({
+          op: Arr.moveOp,
+          args: [
+            Node.Lit({ value: [{ id: 'a' }] }),
+            Node.Lit({ value: 'id' }),
+            Node.Lit({ value: null }),
+            Node.Lit({ value: 1.5 }),
+          ],
+        }),
+        {},
+      ),
+      'ill-typed',
+    )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H15: Path.forEnv handles "__proto__" slice without prototype corruption
+// ---------------------------------------------------------------------------
+describe('H15: Path.forEnv defines "__proto__" as an own property without mutating prototype', () => {
+  it('keeps Object.prototype intact and exposes "__proto__" as an own property', () => {
+    const shape: Record<string, Schema.Top> = Object.defineProperty({}, '__proto__', {
+      value: Schema.Int,
+      enumerable: true,
+    })
+    const env = Path.forEnv(shape)
+    expect(Object.hasOwn(env, '__proto__')).toBe(true)
+    expect(Object.getPrototypeOf(env)).toBe(Object.prototype)
+    expect(env['__proto__']?.segments).toEqual(['__proto__'])
+  })
+})

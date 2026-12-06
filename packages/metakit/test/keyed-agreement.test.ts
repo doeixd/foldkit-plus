@@ -1,9 +1,10 @@
 import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { keepFold } from '../src/ops/folds.js'
 import { evalNode } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import { Text } from '@doeixd/metakit/domain'
@@ -259,6 +260,29 @@ describe('a keyed list agrees with the array of its rows', () => {
     ),
   )
 
+  it('non-boolean cannotRefuse conjunct in bool.and refuses ill-typed identically on array and scalar Keyed', () => {
+    const binder = Node.binder()
+    const each = Path.accessor<unknown, Line>([], Option.some(Line.ast), {
+      binder,
+      open: () => true,
+      name: 'agree',
+    })
+    const fold = Node.Rows({
+      fold: keepFold,
+      over: Node.RowsOver.List({ list: $.lines.node }),
+      where: Option.some(
+        Node.Call({
+          op: Bool.andOp,
+          args: [Node.Call({ op: Eq.isOp, args: [each.id.node, $.input.id.node] }), each.qty.node],
+        }),
+      ),
+      value: Option.none(),
+      set: [],
+      binder,
+    })
+    agree(fold, ({ input, lines }) => ({ input, lines }), seeds)
+  })
+
   it('draws keys a row holds, none holds, null, and one no row may hold', () => {
     const kinds = new Set(
       seeds.map(seed => {
@@ -360,6 +384,44 @@ describe('a structured keyed list agrees with the array and the lowered step', (
       const held = Keyed.make(TupleRows, rows)
       expect(seen(evalNode(expr.node, { rows: held, input })), `seed ${seed}`).toEqual(
         seen(evalNode(expr.node, { rows, input })),
+      )
+    }
+  })
+
+  it('non-boolean cannotRefuse conjunct in bool.and refuses ill-typed identically on array and tuple Keyed', () => {
+    const binder = Node.binder()
+    const each = Path.accessor<unknown, Stock>([], Option.some(Stock.ast), {
+      binder,
+      open: () => true,
+      name: 'agree',
+    })
+    const fold = Node.Rows({
+      fold: keepFold,
+      over: Node.RowsOver.List({ list: $t.rows.node }),
+      where: Option.some(
+        Node.Call({
+          op: Bool.andOp,
+          args: [
+            Node.Call({
+              op: Bool.andOp,
+              args: [
+                Node.Call({ op: Eq.isOp, args: [each.tenant.node, $t.input.key[0].node] }),
+                Node.Call({ op: Eq.isOp, args: [each.product.node, $t.input.key[1].node] }),
+              ],
+            }),
+            each.qty.node,
+          ],
+        }),
+      ),
+      value: Option.none(),
+      set: [],
+      binder,
+    })
+    for (const seed of structuredSeeds) {
+      const { rows, input } = drawStructured(seed)
+      const held = Keyed.make(TupleRows, rows)
+      expect(seen(evalNode(fold, { rows: held, input })), `seed ${seed}`).toEqual(
+        seen(evalNode(fold, { rows, input })),
       )
     }
   })

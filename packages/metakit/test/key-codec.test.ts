@@ -121,6 +121,16 @@ describe('law 4: the encoding is injective', () => {
     expect(() => Key.encode(Schema.Int)(Number.NaN)).toThrow(Key.InvalidKey)
     expect(() => Key.encode(Text.wellFormed)('\u{d800}')).toThrow(Key.InvalidKey)
     expect(() => Key.encodeSegments(Schema.Int)(0.5)).toThrow(Key.InvalidKey)
+
+    // Excess properties on generated struct keys are refused by all three encoders
+    for (const key of generated) {
+      const sample = drawKeys(key, seeded(SEED + 7), 1)[0]
+      if (sample === null || typeof sample !== 'object' || Array.isArray(sample)) continue
+      const withExtra = { ...sample, __excessKeyProp: 1 }
+      expect(() => Key.encode(key.schema)(withExtra), key.label).toThrow(Key.InvalidKey)
+      expect(() => Key.encodeJson(key.schema)(withExtra), key.label).toThrow(Key.InvalidKey)
+      expect(() => Key.encodeSegments(key.schema)(withExtra), key.label).toThrow(Key.InvalidKey)
+    }
   })
 })
 

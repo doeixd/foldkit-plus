@@ -1193,6 +1193,56 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
           aEnv,
         ),
       )
+      // Rec.make / Rec.with preserve Keyed held form
+      const rebuiltEnv = Expr.evaluate(Rec.make(KEnv, { rows: plain, needle, cutoff }), {})
+      expect(Keyed.isKeyed(rebuiltEnv.rows)).toBe(true)
+      if (Keyed.isKeyed(rebuiltEnv.rows)) expect(Keyed.toArray(rebuiltEnv.rows)).toEqual(plain)
+      const updatedEnv = Expr.evaluate(Rec.with($k, { cutoff: cutoff + 1 }), kEnv)
+      expect(Keyed.isKeyed(updatedEnv.rows)).toBe(true)
+
+      // Arr.has over Option elements agrees with Arr.any
+      const optIds = plain.map((row, idx) => (idx % 2 === 0 ? Option.some(row.id) : Option.none()))
+      expect(
+        Build.evalNode(
+          Node.Call({
+            op: Arr.hasOp,
+            args: [Path.make(['opts']).node, Node.Lit({ value: needle })],
+          }),
+          { opts: optIds },
+        ),
+      ).toBe(optIds.some(o => Option.isSome(o) && o.value === needle))
+
+      // Sparse array holes in eq.in agree with Arr.any
+      const sparse: Array<string> = []
+      if (plain.length > 0) sparse[1] = plain[0]!.id
+      else sparse.length = 1
+      expect(
+        Build.evalNode(
+          Node.Call({
+            op: Eq.inOp,
+            args: [Node.Lit({ value: null }), Path.make(['xs']).node],
+          }),
+          { xs: sparse },
+        ),
+      ).toBe(true)
+
+      // arr.move screens fractional toIndex before null list / null key
+      expectNodeRefusal(
+        Build.evalNode(
+          Node.Call({
+            op: Arr.moveOp,
+            args: [
+              Node.Lit({ value: null }),
+              Node.Lit({ value: 'id' }),
+              Node.Lit({ value: needle }),
+              Node.Lit({ value: toIdx + 0.5 }),
+            ],
+          }),
+          {},
+        ),
+        'ill-typed',
+      )
+
       expect(Expr.evaluate(Eq.is($k.rows, plain), kEnv)).toBe(true)
     }
   })
@@ -1256,6 +1306,25 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
       ).toEqual(canonical)
       expect(Expr.evaluate(Expr.lift($.item, Path.from(Item).tags), state)).toEqual(canonical)
       expect(Expr.evaluate(Eq.is($.item.tags, canonical), state)).toBe(true)
+      expect(Path.get($.item.tags, state)).toEqual(Option.some(canonical))
+
+      // Rec.with, Rec.pick, Rec.omit, Rec.make keep declared sets held
+      const recUpdated = Expr.evaluate(Rec.with($.item, { id: 'i2' }), state)
+      expect(recUpdated.tags).toBeInstanceOf(Set)
+      expect(Schema.is(Item)(recUpdated)).toBe(true)
+      const recPicked = Expr.evaluate(
+        Rec.pick($.item, r => [r.tags]),
+        state,
+      )
+      expect(recPicked.tags).toBeInstanceOf(Set)
+      const recOmitted = Expr.evaluate(
+        Rec.omit($.item, r => [r.id]),
+        state,
+      )
+      expect(recOmitted.tags).toBeInstanceOf(Set)
+      const recMade = Expr.evaluate(Rec.make(Item, { id: 'i3', tags: rawA }), {})
+      expect(recMade.tags).toBeInstanceOf(Set)
+      expect(Schema.is(Item)(recMade)).toBe(true)
 
       const stepped = Result.getOrThrow(Transition.step(WriteSet, state, { add: 'omega' })).state
       expect(stepped.item.tags).toBeInstanceOf(Set)

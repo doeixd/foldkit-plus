@@ -157,6 +157,11 @@ describe('law 1: admission is total and named', () => {
       Schema.Literals([1, 2]),
       Schema.Int.pipe(Schema.brand('Count')),
       Schema.Tuple([]),
+      Schema.Union([Schema.suspend(() => Schema.Int), Schema.Literal(1)]),
+      Schema.Struct({
+        s: Schema.Union([Schema.suspend(() => Text.wellFormed), Schema.Literal('a')]),
+        n: Schema.Int,
+      }),
       ...generated.map(each => each.schema),
     ]
     for (const schema of admitted) expect(Key.admit(schema)).toEqual(Result.succeed(schema))
@@ -272,5 +277,35 @@ describe('law 7: order is total, agrees with equality, and is by part', () => {
   it('orders a struct by its fields in the order the Schema declares them, not by name', () => {
     const order = Key.order(Schema.Struct({ z: Schema.Int, a: Schema.Int }))
     expect(order({ z: 1, a: 9 }, { z: 2, a: 0 })).toBe(-1)
+  })
+
+  it('orders every admitted Schema.Union containing Schema.suspend in agreement with equality', () => {
+    const SuspendedInt = Schema.Union([Schema.suspend(() => Schema.Int), Schema.Literal(1)])
+    const SuspendedStruct = Schema.Struct({
+      s: Schema.Union([Schema.suspend(() => Text.wellFormed), Schema.Literal('a')]),
+      n: SuspendedInt,
+    })
+    const intOrder = Key.order(SuspendedInt)
+    const intEq = Key.equivalence(SuspendedInt)
+    for (const a of [-1, 0, 1, 2]) {
+      for (const b of [-1, 0, 1, 2]) {
+        expect(intOrder(a, b)).toBe(referenceCompare(a, b))
+        expect(intOrder(a, b) === 0).toBe(intEq(a, b))
+      }
+    }
+    const structOrder = Key.order(SuspendedStruct)
+    const structEq = Key.equivalence(SuspendedStruct)
+    const samples = [
+      { s: 'a', n: 0 },
+      { s: 'a', n: 1 },
+      { s: 'b', n: 0 },
+      { s: '\u{10000}', n: 1 },
+    ]
+    for (const a of samples) {
+      for (const b of samples) {
+        expect(structOrder(a, b)).toBe(referenceCompare(a, b))
+        expect(structOrder(a, b) === 0).toBe(structEq(a, b))
+      }
+    }
   })
 })
