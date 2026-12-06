@@ -5,7 +5,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import type * as Expr from './expr.js'
-import { empty as emptyKeyed, type Keyed, type KeyedArray } from './keyedList.js'
+import { empty as emptyKeyed, type Keyed, type KeyedArray, type KeyedBy } from './keyedList.js'
 import {
   armOf,
   type InputOf,
@@ -62,6 +62,9 @@ export interface EachLifted<
   }
 }
 
+/** What `Machine.each` accepts as its list: a path to a keyed list in a parent state, or a keyed list Schema for a state member. */
+type EachTarget = Path.Path<never, ReadonlyArray<unknown>> | Schema.Top
+
 /** The key a list Schema declares with `Arr.keyed`, or `never` for a list that declares none. */
 type KeyOfList<L extends Schema.Top> = L['Type'] extends Keyed<unknown, infer K> ? K : never
 
@@ -72,6 +75,46 @@ type RowOfList<L extends Schema.Top> =
     : L['Type'] extends ReadonlyArray<infer Row>
       ? Row
       : never
+
+/** The key a list (Path or Schema) declares with `Arr.keyed`, or `never` where it declares none. */
+type KeyOfTarget<L extends EachTarget> =
+  L extends Path.Path<never, infer A>
+    ? typeof KeyedBy extends keyof A
+      ? Exclude<A[typeof KeyedBy], undefined> extends infer K extends string
+        ? string extends K
+          ? never
+          : K
+        : never
+      : never
+    : L extends Schema.Top
+      ? KeyOfList<L>
+      : never
+
+/** The row of a list (Path or Schema). */
+type RowOfTarget<L extends EachTarget> =
+  L extends Path.Path<never, ReadonlyArray<infer Row>>
+    ? Row
+    : L extends Schema.Top
+      ? RowOfList<L>
+      : never
+
+/** The outer state a list Path reads from. */
+type OuterOfPath<L> = L extends Path.Path<infer Outer, unknown> ? Outer : never
+
+/** What `Machine.each` returns for `L`: lifted transitions for a Path, a state member for a Schema. */
+type EachResult<
+  L extends EachTarget,
+  Transitions extends Readonly<Record<string, unknown>>,
+> = L extends Path.AnyPath
+  ? EachLifted<
+      OuterOfPath<L>,
+      KeyOfTarget<L>,
+      RowOfTarget<L>[KeyOfTarget<L> & keyof RowOfTarget<L>],
+      Transitions
+    >
+  : L extends Schema.Top
+    ? EachPlace<L, RowOfTarget<L>, KeyOfTarget<L>, Transitions>
+    : never
 
 /** What a list with no declared key is told where `Machine.each` is called: the brand names the fix. */
 type KeyedList<K> = [K] extends [never]
@@ -345,40 +388,27 @@ const liftEachTransition = <Outer, Child, K extends string>(
 
 /**
  * Lift every transition of a child `machine` over the rows of `list`, a list
- * declared with `Arr.keyed(Row, each => each.sku)`: each transition's input
- * gains `{ sku: Row['sku'] }`, and a step changes the row whose key is that
- * value, where the child's guard holds on it. A held list finds the row
- * through its index, so a step costs the child's step and the lookup, and
- * writes as `Transition.patch(list, input.sku, …)` would. Refuses at
- * definition time a list with no declared key, a key that is not a plain
- * scalar, a child transition whose input is not a plain `Schema.Struct`, and
- * one with `ensures`: a postcondition is not lifted over the row yet, and is
- * not dropped.
+ * declared with `Arr.keyed(Row, each => each.sku)`: given a `Path` into a
+ * parent state, returns the lifted transitions (`EachLifted`); given a list
+ * `Schema` as a member of `Machine.states`, returns a state member (`EachPlace`).
+ * Each lifted transition's input gains `{ sku: Row['sku'] }`, and a step
+ * changes the row whose key is that value, where the child's guard holds on
+ * it. Refuses at definition time a list with no declared key, a key that is
+ * not a plain scalar, a child transition whose input is not a plain
+ * `Schema.Struct`, and one with `ensures`.
+ *
+ * One signature rather than Path/Schema overloads so a failed call over a
+ * Schema still returns `EachPlace` (a valid `Member`) and a failed call over a
+ * Path still returns `EachLifted`, reporting one error on the bad argument.
  */
-export function each<
-  Outer,
-  Child,
-  Transitions extends Readonly<Record<string, unknown>>,
-  K extends keyof Child & string = never,
->(
-  list: Path.Path<Outer, KeyedArray<Child, K>> & KeyedList<K>,
-  child: Machine<Child, Transitions>,
-): EachLifted<Outer, K, Child[K], Transitions>
-/**
- * A member of a state (`Machine.make({ states })`) that holds a list declared
- * with `Arr.keyed` and places `child` over each of its rows: the machine
- * that holds it gains the child's transitions, each taking the row's key.
- */
-export function each<L extends Schema.Top, Transitions extends Readonly<Record<string, unknown>>>(
-  list: L & KeyedList<KeyOfList<L>>,
-  child: Machine<RowOfList<L>, Transitions>,
-): EachPlace<L, RowOfList<L>, KeyOfList<L>, Transitions>
+export function each<L extends EachTarget, Transitions extends Readonly<Record<string, unknown>>>(
+  list: L & KeyedList<KeyOfTarget<L>>,
+  child: Machine<RowOfTarget<L>, Transitions>,
+): EachResult<L, Transitions>
 export function each(
-  list: Path.Path<unknown, KeyedArray<unknown, string>> | Schema.Top,
+  list: EachTarget,
   child: Machine<unknown, Readonly<Record<string, unknown>>>,
-):
-  | EachLifted<unknown, string, unknown, Readonly<Record<string, unknown>>>
-  | EachPlace<Schema.Top, unknown, string, Readonly<Record<string, unknown>>> {
+): unknown {
   if (!Path.isPath(list)) {
     if (Option.isNone(declaredKeyOfAst(list.ast))) {
       throw new Error(
@@ -390,7 +420,7 @@ export function each(
       list,
       child,
       empty: emptyKeyed(list as Schema.Schema<Keyed<unknown, string>>),
-      placeAt: (at, state) =>
+      placeAt: (at: Path.Path<unknown, never>, state: Option.Option<string>) =>
         eachAt(at as Path.Path<unknown, KeyedArray<unknown, string>>, child, state).transitions,
     }
   }
@@ -404,7 +434,7 @@ export const eachAt = <
   Transitions extends Readonly<Record<string, unknown>>,
   K extends string,
 >(
-  list: Path.Path<Outer, KeyedArray<Child, string>>,
+  list: Path.Path<Outer, ReadonlyArray<Child>>,
   child: Machine<Child, Transitions>,
   state: Option.Option<string> = Option.none(),
 ): EachLifted<Outer, K, unknown, Transitions> => {

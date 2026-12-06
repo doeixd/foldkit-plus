@@ -21,14 +21,16 @@ const Root = Schema.Struct({ mids: Arr.keyed(Mid, each => each.id) })
 const placed = Machine.each(Path.from(Root).mids, MidMachine).transitions.Bump
 
 // Beside a child input with no field of the key's name, the key is one of its fields.
-expectTypeOf<Machine.InputOf<typeof MidMachine.transitions.Bump>>().toEqualTypeOf<
-  { readonly by: number } & { readonly id: string }
->()
+expectTypeOf<Machine.InputOf<typeof MidMachine.transitions.Bump>>().toEqualTypeOf<{
+  readonly by: number
+  readonly id: string
+}>()
 
 // Two placements keyed by `id`: the outer key beside the inner placement's whole input.
-expectTypeOf<Machine.InputOf<typeof placed>>().toEqualTypeOf<
-  { readonly id: string } & { readonly input: { readonly by: number } & { readonly id: string } }
->()
+expectTypeOf<Machine.InputOf<typeof placed>>().toEqualTypeOf<{
+  readonly id: string
+  readonly input: { readonly by: number; readonly id: string }
+}>()
 declare const root: typeof Root.Type
 Transition.step(placed, root, { id: 'o', input: { id: 'p', by: 1 } })
 // @ts-expect-error one `id` cannot address both rows: the inner key goes under `input`

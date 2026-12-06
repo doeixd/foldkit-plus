@@ -221,8 +221,28 @@ export type StateEntry<
         paths: StepPaths<Shape, Input, L>,
       ) => R & Partial<Given<Shape, Input, N>> & Refused<R, Shape[N]>
     : [FieldKeys<Shape[N]>] extends [never]
-      ? 'Machine.make: a state with no fields is entered by its name alone'
+      ? (paths: StepPaths<Shape, Input, L>) => {
+          readonly 'Machine.make: a state with no fields is entered by its name alone': never
+        }
       : (paths: StepPaths<Shape, Input, L>) => R & Given<Shape, Input, N> & Refused<R, Shape[N]>
+
+/**
+ * `StateEntry` for `Target`, or a permissive callback when `Target` is already
+ * in error (`any` from a misspelled state, or a phase of another machine), so
+ * a bad target produces only the error on the target and no cascading errors
+ * on the callback or its destructured parameters.
+ */
+type EntryFor<
+  Shape extends StateShape,
+  Input,
+  L extends keyof Shape & string,
+  Target,
+  R,
+> = 0 extends 1 & Target
+  ? (paths: StepPaths<Shape, Input, L>) => unknown
+  : Target extends Phase<StateOf<Shape>, infer N extends keyof Shape & string, unknown>
+    ? StateEntry<Shape, Input, L, N, R>
+    : (paths: StepPaths<Shape, Input, L>) => unknown
 
 /** The states `to` enters with no callback: one with no fields, or the one state it leaves, which it keeps as it is. */
 type Bare<Shape extends StateShape, L> = {
@@ -256,9 +276,9 @@ export interface Leaving<
     <N extends Bare<Shape, L>>(
       target: Phase<StateOf<Shape>, N, StateValue<Shape, N>>,
     ): PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>>
-    <N extends keyof Shape & string, R>(
-      target: Phase<StateOf<Shape>, N, StateValue<Shape, N>>,
-      entry: StateEntry<Shape, I['Type'], L, N, R>,
+    <Target extends Phase<StateOf<Shape>, keyof Shape & string, unknown>, R>(
+      target: Target,
+      entry: EntryFor<Shape, I['Type'], L, Target, R>,
     ): PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>>
   }
 }

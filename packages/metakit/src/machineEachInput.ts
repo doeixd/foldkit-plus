@@ -11,6 +11,9 @@ import * as Path from './path.js'
 /** The key an arm placed by `Machine.each` carries in its input; `never` for any other arm. */
 type PlacedKeyOf<T> = T extends { readonly _placedKey?: () => infer K } ? K : never
 
+/** Flatten an intersection of plain object types so hover and declarations show one object type. */
+type Flat<T> = T extends unknown ? { [K in keyof T]: T[K] } : never
+
 /**
  * A placed transition's input, for a child transition `T` taking `Input`:
  * the child's input with the row's key beside its fields, or, where `T` is
@@ -22,10 +25,10 @@ type PlacedKeyOf<T> = T extends { readonly _placedKey?: () => infer K } ? K : ne
 export type KeyedInput<T, Input, KeyField extends string, KeyValue> = [PlacedKeyOf<T>] extends [
   never,
 ]
-  ? Input & { readonly [P in KeyField]: KeyValue }
+  ? Flat<Input & { readonly [P in KeyField]: KeyValue }>
   : [PlacedKeyOf<T>] extends [KeyField]
-    ? { readonly [P in KeyField]: KeyValue } & { readonly input: Input }
-    : Input & { readonly [P in KeyField]: KeyValue }
+    ? Flat<{ readonly [P in KeyField]: KeyValue } & { readonly input: Input }>
+    : Flat<Input & { readonly [P in KeyField]: KeyValue }>
 
 /** The property `key` of the struct `ast`, where it has one. */
 export const keyPropertyOf = (
