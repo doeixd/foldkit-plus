@@ -2,6 +2,8 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 2". The workstream's needs and its closing done-when are in its index.
 
+**Status (2026-12-06).** Footprints track where a fold's elements come from separately from what the source reads. Whole-row folds read the returned rows, and scalar key renames write the list. A seeded 5,600-case test compares outcomes before and after each write that `Footprint.disjoint` says misses the term.
+
 **Status (2026-12-05).** Built: one classed footprint per transition and per expression (`packages/metakit/src/footprint.ts`), found once per transition by `Transition.footprint` and per machine arm by `Graph.footprints(machine)`, read by `/graph`, the temporal obligations, the phase graph, `Machine.each`, `foldkit-sync` and `foldkit-surface`, with an agreement test against counted reads over the corpus. Not built: the admission note under §4.3 as its own row (the decisions are below), and a runtime index keyed by a found segment's value, which is MetaKit UI's (W7). Checked by running the tests named below.
 
 **Status (2026-12-04).** Not started. Footprints exist in `graph.ts` and `transitionObserve.ts`; the four classes (exact, must-read, may-read, unknown) are not written. Audited by reading at HEAD, nothing run.

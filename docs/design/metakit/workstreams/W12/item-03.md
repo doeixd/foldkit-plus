@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 3". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-06).** Prerequisite footprint soundness (H1/M4) landed: `Footprint.disjoint` is now sound over `byKey`, whole-row `find`, `keep`, `sum(keep(...))`, `any(keep(...))`, double `keep`, `If`-chosen lists, `Arr.with`, and scalar/structured key renames.
+**Status (2026-12-06).** The footprint regression test exercises the first check over whole-row lookups, filtered lists, selected lists, indexed replacements and key renames. The fresh footprint soundness review is still owed.
 
 **Status (2026-12-04).** Not started. No preserved, delta or conditional answer; no zero-evaluation test. Audited by reading at HEAD, nothing run.
 

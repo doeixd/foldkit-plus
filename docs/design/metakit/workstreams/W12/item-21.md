@@ -2,6 +2,8 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 21". The workstream's needs and its closing done-when are in its index.
 
+**Status (2026-12-06).** A seeded regression test checks that the expressions it derives from whole rows and filtered lists keep the same evaluation result whenever `Footprint.disjoint` says a write misses them.
+
 **Status (2026-12-04).** Not started. No change plan, decider, receipt or generated test. K32 is settled first. Audited by reading at HEAD, nothing run.
 
 Item 21 is what `#697` adds. Its thesis: the paths a derived value reads say a write *may* matter; what the write does can show that it does not, or give a cheaper update, before the derived value is evaluated. `#697` is `#612`'s comment of 2026-11-28 19:29 written out as an RFC, so most of it was held (items 1 to 3, 13 and 20). What was not: how an answer is proved, what test holds it, and what stops the analysis growing. What is not taken is row 77 and `#697`'s row in §10.

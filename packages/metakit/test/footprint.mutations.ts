@@ -13,74 +13,77 @@ const tests = [
   'packages/metakit/test/union-tag-write-715.test.ts',
 ]
 
-const mutation = (name: string, find: string, replace: string) => ({
+const mutation = (name: string, find: string, replace: string, file = '../src/footprint.ts') => ({
   name,
-  edits: [{ file: '../src/footprint.ts', find, replace }],
+  edits: [{ file, find, replace }],
   tests,
 })
 
+const walkMutation = (name: string, find: string, replace: string) =>
+  mutation(name, find, replace, '../src/footprintWalk.ts')
+
 export default [
-  mutation(
+  walkMutation(
     'a branch is read on every evaluation',
     'visit(then, false)\n        visit(otherwise, false)',
     'visit(then, must)\n        visit(otherwise, must)',
   ),
-  mutation(
+  walkMutation(
     'a case of a match is read on every evaluation',
     'for (const [, arm] of cases) visit(arm, false)',
     'for (const [, arm] of cases) visit(arm, must)',
   ),
-  mutation(
+  walkMutation(
     'a literal condition’s branch is read on some evaluations only',
     'if (isLit(cond, true)) visit(then, must)',
     'if (isLit(cond, true)) visit(then, false)',
   ),
-  mutation(
+  walkMutation(
     'an opaque term that declares no reads reads nothing',
     'unknown()\n        return',
     'return',
   ),
-  mutation(
+  walkMutation(
     'what an opaque term declares is read on every evaluation',
     'for (const segments of reads.value) out({ place: segments, must: false })',
     'for (const segments of reads.value) out({ place: segments, must: true })',
   ),
-  mutation(
+  walkMutation(
     'a fold that stops at an answer asks every element',
-    'const scans = key === undefined && scansEvery.has(rows.fold.id)',
-    'const scans = key === undefined',
+    'const scans = Option.isNone(key) && scansEvery.has(rows.fold.id)',
+    'const scans = Option.isNone(key)',
   ),
-  mutation(
+  walkMutation(
     'a fold’s test never finds a row by its key',
-    'const key = declared === undefined ? undefined : keyOf(rows, declared)',
-    'const key = undefined as ReturnType<typeof keyOf>',
+    'const key = declared === undefined ? Option.none<KeyPlace>() : keyOf(rows, declared)',
+    'const key = Option.none<KeyPlace>()',
   ),
-  mutation(
+  walkMutation(
     'a key finds a row of a list not declared keyed',
-    'const key = declared === undefined ? undefined : keyOf(rows, declared)',
+    'const key = declared === undefined ? Option.none<KeyPlace>() : keyOf(rows, declared)',
     'const key = keyOf(rows, declared)',
   ),
-  mutation(
+  walkMutation(
     'which row holds a key reads no key',
     'out({ place: [...place, EVERY, field], must: false })',
     'void field',
   ),
-  mutation(
+  walkMutation(
     'a body’s read outside its element is read on every evaluation',
     'out({ place: segments, must: must && !inBody })',
     'out({ place: segments, must })',
   ),
-  mutation(
+  walkMutation(
     'an element of a fold that stops is read on every evaluation',
     'out({ place: [...base, ...segments], must: must && element.must })',
     'out({ place: [...base, ...segments], must })',
   ),
-  mutation(
+  walkMutation(
     'an enclosing element is read in an inner body on every evaluation',
-    'Array.from(scope, ([binder, bound]) => [binder, { ...bound, must: false }]),',
-    'Array.from(scope, ([binder, bound]) => [binder, bound]),',
+    'Array.from(scope, ([binder, bound]) => [binder, { ...bound, must: false }])',
+    'Array.from(scope, ([binder, bound]) => [binder, bound])',
   ),
-  mutation(
+  walkMutation(
     'a body that reads no element reads no list',
     'if (!readsElement) for (const list of lists) out(list)',
     '',
@@ -112,7 +115,7 @@ export default [
   ),
   mutation(
     'a patch writes every row',
-    'keyOf(node, keyDeclarationOfNode(Node.rowsSource(node.over))) ?? EVERY',
+    'Option.getOrElse(keyOf(node, keyDeclarationOfNode(Node.rowsSource(node.over))), () => EVERY)',
     'EVERY',
   ),
   mutation(
