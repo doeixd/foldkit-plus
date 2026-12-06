@@ -12,17 +12,21 @@
  * naming the part, and is never interpreted in its place.
  */
 import { Match, Option, Result, SchemaAST } from 'effect'
-import { optionInner } from './absenceShape.js'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import { keyedValued, lower } from './compileNode.js'
 import {
   hoist,
+  isOptHelper,
+  keyedByOptionField,
+  optSetHelper,
   refuse,
   runtime,
   structuredRuntime,
   Unlowerable,
   use,
+  walkAstOptions,
+  walkCheckOptions,
   type Scope,
   type Unit,
 } from './compileScope.js'
@@ -39,26 +43,6 @@ import { holdsOf } from './writeHoldsOf.js'
 
 const resolved = (ast: SchemaAST.AST): SchemaAST.AST =>
   SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-
-/** Whether the state Schema holds an Effect `Option` anywhere, which a page without Effect cannot hold. */
-const holdsOption = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): boolean => {
-  if (seen.has(ast)) return false
-  seen.add(ast)
-  if (Option.isSome(optionInner(ast))) return true
-  const next = resolved(ast)
-  if (next !== ast) return holdsOption(next, seen)
-  if (SchemaAST.isObjects(ast))
-    return (
-      ast.propertySignatures.some(property => holdsOption(property.type, seen)) ||
-      ast.indexSignatures.some(signature => holdsOption(signature.type, seen))
-    )
-  if (SchemaAST.isArrays(ast))
-    return [...ast.elements, ...ast.rest].some(element => holdsOption(element, seen))
-  if (SchemaAST.isUnion(ast)) return ast.types.some(member => holdsOption(member, seen))
-  if (SchemaAST.isDeclaration(ast))
-    return ast.typeParameters.some(parameter => holdsOption(parameter, seen))
-  return false
-}
 
 /** Refuses a write whose target lies inside a keyed list the state declares, through records, lists and each member of a union. */
 const refuseInsideKeyed = (
@@ -86,22 +70,35 @@ const refuseInsideKeyed = (
 }
 
 /** `plan` as data a page reads, without the functions the interpreter holds rows with. */
-const printable = (plan: Holds, at: Scope): Lowered.Plan => {
+const printable = (
+  plan: Holds,
+  at: Scope,
+  state: SchemaAST.AST,
+  segments: ReadonlyArray<string>,
+): Lowered.Plan => {
   switch (plan._tag) {
-    case 'Keyed':
+    case 'Keyed': {
       if (plan.structured)
         return refuse(at, 'a write constructing a structured keyed list; hold it with Keyed.make')
+      const { leaf } = walkAstOptions(at, state, segments)
+      if (keyedByOptionField(leaf, plan.field))
+        return refuse(at, `a write to a keyed list keyed by an Option field "${plan.field}"`)
       return { _tag: 'Keyed', field: plan.field }
+    }
     case 'Fields':
       return {
         _tag: 'Fields',
-        fields: plan.fields.map(([field, inner]) => [field, printable(inner, at)] as const),
+        fields: plan.fields.map(
+          ([field, inner]) => [field, printable(inner, at, state, [...segments, field])] as const,
+        ),
       }
     case 'Variants':
       return {
         _tag: 'Variants',
         tag: plan.tag,
-        members: plan.members.map(([tag, inner]) => [tag, printable(inner, at)] as const),
+        members: plan.members.map(
+          ([tag, inner]) => [tag, printable(inner, at, state, segments)] as const,
+        ),
       }
   }
 }
@@ -178,33 +175,64 @@ const lowerStep = (
   )
   // Where the state holds keyed lists, as the reference plans the hold of a whole state.
   const plan = Option.map(holdsOf(state, []), held => held.plan)
-  const base: Scope = {
-    unit,
-    at: 'state',
-    temps: [],
-    elements: new Map(),
-    root: segments =>
-      segments[0] === 'state'
-        ? [J.name('state'), segments.slice(1)]
-        : segments[0] === 'input'
-          ? [J.name('input'), segments.slice(1)]
-          : segments[0] === 'supplied'
-            ? [J.name('sp'), segments.slice(1)]
-            : refuse(base, `a read of ${Path.format(segments)}, outside state, input and supplied`),
-    mayBeKeyed: segments =>
-      segments[0] === 'state' && Option.exists(plan, held => keyedIn(held, segments.slice(1))),
+  const inputAst = Option.map(transition.inputSchema, schema => schema.ast)
+  const suppliedAst = Option.map(transition.suppliedSchema, schema => schema.ast)
+  const inputPortable = portableCheck(transition.accepts.input)
+  const suppliedPortable = portableCheck(transition.accepts.supplied)
+  const temps: Array<string> = []
+  const scope = (at: string): Scope => {
+    const current: Scope = {
+      unit,
+      at,
+      temps,
+      elements: new Map(),
+      elementAsts: new Map(),
+      root: segments =>
+        segments[0] === 'state'
+          ? [J.name('state'), segments.slice(1)]
+          : segments[0] === 'input'
+            ? [J.name('input'), segments.slice(1)]
+            : segments[0] === 'supplied'
+              ? [J.name('sp'), segments.slice(1)]
+              : refuse(
+                  current,
+                  `a read of ${Path.format(segments)}, outside state, input and supplied`,
+                ),
+      optionSteps: segments => {
+        const rest = segments.slice(1)
+        if (segments[0] === 'state') return walkAstOptions(current, state, rest).options
+        if (segments[0] === 'input') {
+          if (Option.isSome(inputAst)) return walkAstOptions(current, inputAst.value, rest).options
+          if (Option.isSome(inputPortable)) return walkCheckOptions(inputPortable.value, rest)
+        }
+        if (segments[0] === 'supplied') {
+          if (Option.isSome(suppliedAst))
+            return walkAstOptions(current, suppliedAst.value, rest).options
+          if (Option.isSome(suppliedPortable)) return walkCheckOptions(suppliedPortable.value, rest)
+        }
+        return Array<boolean>(rest.length + 1).fill(false)
+      },
+      rootAst: segments => {
+        const rest = segments.slice(1)
+        if (segments[0] === 'state') return walkAstOptions(current, state, rest).leaf
+        if (segments[0] === 'input' && Option.isSome(inputAst))
+          return walkAstOptions(current, inputAst.value, rest).leaf
+        if (segments[0] === 'supplied' && Option.isSome(suppliedAst))
+          return walkAstOptions(current, suppliedAst.value, rest).leaf
+        return []
+      },
+      mayBeKeyed: segments =>
+        segments[0] === 'state' && Option.exists(plan, held => keyedIn(held, segments.slice(1))),
+    }
+    return current
   }
-  if (holdsOption(state))
-    refuse(base, 'the state holds an Option, which a page without Effect cannot hold')
-  const scope = (at: string): Scope => ({ ...base, at })
-  const checkOf = (at: string, check: Transition<unknown, unknown>['accepts']['input']) =>
-    Option.match(portableCheck(check), {
+  const checkOf = (at: string, portable: Option.Option<import('./valueCheck.js').PortableCheck>) =>
+    Option.match(portable, {
       onNone: () => refuse(scope(at), 'a check that has no plain form'),
-      onSome: portable =>
-        admits(scope(at), portable, J.name(at === 'input check' ? 'input' : 'sp')),
+      onSome: check => admits(scope(at), check, J.name(at === 'input check' ? 'input' : 'sp')),
     })
-  const inputCheck = checkOf('input check', transition.accepts.input)
-  const suppliedCheck = checkOf('supplied check', transition.accepts.supplied)
+  const inputCheck = checkOf('input check', inputPortable)
+  const suppliedCheck = checkOf('supplied check', suppliedPortable)
   const guarded: ReadonlyArray<J.Statement> =
     Node.$is('Lit')(transition.when.node) && transition.when.node.value === true
       ? []
@@ -241,14 +269,16 @@ const lowerStep = (
   const writes = transition.writes.flatMap((write, index) => {
     const target = hoist(unit, 'w', J.value(write.target))
     const value = J.name(`v${index}`)
-    refuseInsideKeyed(scope(`the write to ${Path.format(write.target)}`), state, write.target)
+    const atScope = scope(`the write to ${Path.format(write.target)}`)
+    refuseInsideKeyed(atScope, state, write.target)
+    const { options } = walkAstOptions(atScope, state, write.target)
     // Each list the written value holds where the state declares a keyed list is held by its
     // key, by the plan `Transition.step` holds it by; a keyed list written whole needs no check.
     const stored = Option.match(Option.fromUndefinedOr(write.holds), {
       onNone: () => value,
       onSome: ({ plan }) =>
         plan === undefined
-          ? refuse(scope(`the write to ${Path.format(write.target)}`), 'a write to a declared set')
+          ? refuse(atScope, 'a write to a declared set')
           : Match.valueTags(plan, {
                 Keyed: () => keyedValued(write.value.node),
                 Fields: () => false,
@@ -257,16 +287,40 @@ const lowerStep = (
             ? value
             : J.invoke(use(unit, 'hold'), [
                 value,
-                hoist(
-                  unit,
-                  'h',
-                  J.value(printable(plan, scope(`the write to ${Path.format(write.target)}`))),
-                ),
+                hoist(unit, 'h', J.value(printable(plan, atScope, state, write.target))),
               ]),
     })
+    const readInState = (segments: ReadonlyArray<string>): J.Js =>
+      segments.reduce<J.Js>(
+        (from, segment) => J.invoke(use(unit, 'at'), [from, J.value(segment)]),
+        J.name('s'),
+      )
+    const insideOptions: Array<J.Statement> = []
+    for (let k = 1; k < write.target.length; k++) {
+      if (!options[k]) continue
+      const ancestor = write.target.slice(0, k)
+      insideOptions.push(
+        J.when(J.invoke(isOptHelper(unit), [readInState(ancestor)]), [
+          J.run(
+            J.invoke(use(unit, 'blocked'), [
+              target,
+              J.value(`is inside the Option at "${Path.format(ancestor)}": write the whole value`),
+            ]),
+          ),
+        ]),
+      )
+    }
+    const prepared =
+      insideOptions.length > 0 && stored !== value ? J.constant(`h${index}`, stored) : undefined
+    const heldValue = prepared === undefined ? stored : J.name(`h${index}`)
+    const written = options[write.target.length]
+      ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])
+      : heldValue
     return [
       ...variantChecks(unit, write, target, value),
-      J.run(J.assign('n', J.invoke(use(unit, 'put'), [J.name('s'), target, stored]))),
+      ...(prepared === undefined ? [] : [prepared]),
+      ...insideOptions,
+      J.run(J.assign('n', J.invoke(use(unit, 'put'), [J.name('s'), target, written]))),
       J.when(J.binary('!==', J.name('n'), J.name('s')), [
         J.run(J.invoke(J.member(J.name('writes'), 'push'), [target])),
         J.run(J.assign('s', J.name('n'))),
@@ -290,7 +344,7 @@ const lowerStep = (
       ),
       J.when(J.not(inputCheck), [J.returns(failure(unit, { _tag: 'Input' }))]),
       J.when(J.not(suppliedCheck), [J.returns(failure(unit, { _tag: 'Supplied' }))]),
-      J.lets(base.temps),
+      J.lets(temps),
       ...guarded,
       J.attempt(
         [
@@ -318,7 +372,13 @@ const lowerStep = (
 }
 
 const unitOf = (): Unit => {
-  const unit: Unit = { imports: new Set(), structuredImports: new Set(), constants: [], count: 0 }
+  const unit: Unit = {
+    imports: new Set(),
+    structuredImports: new Set(),
+    constants: [],
+    helpers: new Map(),
+    count: 0,
+  }
   return unit
 }
 
@@ -399,7 +459,10 @@ export const lowerExpression = (node: Node.Node): J.Module => {
     at: 'expression',
     temps: [],
     elements: new Map(),
+    elementAsts: new Map(),
     root: segments => [J.name('env'), segments],
+    optionSteps: segments => Array<boolean>(segments.length + 1).fill(false),
+    rootAst: () => [],
     mayBeKeyed: () => false,
   }
   const lowered = lower(scope, node)

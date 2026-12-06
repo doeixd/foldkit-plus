@@ -213,7 +213,7 @@ export default [
     edits: [
       {
         file: lower,
-        find: 'J.value(printable(plan, scope(`the write to ${Path.format(write.target)}`)))',
+        find: 'J.value(printable(plan, atScope, state, write.target))',
         replace: "J.value({ _tag: 'Fields', fields: [] })",
       },
     ],

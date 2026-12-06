@@ -15,6 +15,7 @@ export {
   type Evaluation,
   type MachineStep,
   type Held,
+  type PlainOption,
   type Step,
 } from './compileStep.js'
 export { Unlowerable } from './compileScope.js'

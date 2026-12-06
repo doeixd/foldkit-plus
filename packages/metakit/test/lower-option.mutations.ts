@@ -1,0 +1,167 @@
+/**
+ * Row 157 / H5 point 4: Option lowering broken in turn:
+ * `pnpm mutate packages/metakit/test/lower-option.mutations.ts`.
+ */
+const tests = ['packages/metakit/test/lower-option.test.ts']
+const check = '../src/compileCheck.ts'
+const scope = '../src/compileScope.ts'
+const node = '../src/compileNode.ts'
+const lower = '../src/compileLower.ts'
+const step = '../src/compileStep.ts'
+
+export default [
+  {
+    name: 'Option input check accepts { _tag: "Some" } missing its value key',
+    edits: [
+      {
+        file: check,
+        find: "            J.binary('in', J.value('value'), value),\n",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Option input check accepts arrays with a _tag property',
+    edits: [
+      {
+        file: check,
+        find: '        J.not(isArray(value)),\n        either([',
+        replace: '        either([',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'unwrapOpt returns the Option wrapper instead of its value on Some',
+    edits: [
+      {
+        file: scope,
+        find: "              J.value(null),\n              J.member(v, 'value'),\n",
+        replace: '              J.value(null),\n              v,\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'toOpt writes _id on None, diverging from Schema.toCodecJson(Schema.Option)',
+    edits: [
+      {
+        file: scope,
+        find: "            J.record([['_tag', J.value('None')]]),\n",
+        replace: "            J.record([['_id', J.value('Option')], ['_tag', J.value('None')]]),\n",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'optSet skips the no-op identity check and reallocates unchanged Options',
+    edits: [
+      {
+        file: scope,
+        find: '              h,\n              J.invoke(toOpt, [v]),',
+        replace: '              J.invoke(toOpt, [v]),\n              J.invoke(toOpt, [v]),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'walkAstOptions allows an ambiguous union mixing Option with a Some/None struct',
+    edits: [
+      {
+        file: scope,
+        find: '    if (\n      hasOpt &&\n      others.some(member => SchemaAST.isObjects(member) && structAdmitsOptionTag(member))\n    ) {',
+        replace: '    if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'rec.make / arr.append does not wrap Option fields into plain tagged Options',
+    edits: [
+      {
+        file: node,
+        find: 'return spec[index]?.[1] === true ? J.invoke(toOptHelper(scope.unit), [lowered]) : lowered',
+        replace: 'return lowered',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'lowerPath skips unwrapping intermediate Option segments (breaks nested Option in struct)',
+    edits: [
+      {
+        file: node,
+        find: 'index === segments.length - 1 ? leafOption : (options[index + 1] ?? false),',
+        replace: 'index === segments.length - 1 ? leafOption : false,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'patch over a keyed row skips optSet on Option row fields',
+    edits: [
+      {
+        file: node,
+        find: '                  const isOptField =\n                    rowAsts.length > 0 &&\n                    walkAstOptions(inner, rowAsts, [field]).options[1] === true',
+        replace: '                  const isOptField = false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'lowerRows does not refuse a keyed list keyed by an Option field',
+    edits: [
+      {
+        file: node,
+        find: '  if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))\n    return refuse(scope, `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`)',
+        replace: '  if (false) return refuse(scope, "disabled")',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'plainLiteral stops converting Option values inside Node.Lit',
+    edits: [
+      {
+        file: node,
+        find: 'if (Option.isOption(value)) {',
+        replace: 'if (false && Option.isOption(value)) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a write inside an Option is not refused as Unwritable',
+    edits: [
+      {
+        file: lower,
+        find: '      if (!options[k]) continue\n',
+        replace: '      if (true) continue\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a write to an Option state field stores the raw value without wrapping',
+    edits: [
+      {
+        file: lower,
+        find: '    const written = options[write.target.length]\n      ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])\n      : heldValue',
+        replace: '    const written = heldValue',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'in-process reference step loses no-op identity on unchanged Option states',
+    edits: [
+      {
+        file: step,
+        find: 'if (given !== undefined && Object.is(value, read)) return given',
+        replace: 'if (false) return given',
+      },
+    ],
+    tests,
+  },
+]

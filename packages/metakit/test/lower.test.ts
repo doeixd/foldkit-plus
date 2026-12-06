@@ -775,14 +775,16 @@ describe('what lowering cannot write as plain code is refused, naming the part',
       /test\.twice@1 has no lowering/,
     ],
     [
-      'a state holding an Option',
+      'an operator with no lowering over an Option state',
       () =>
         Transition.make({
           state: Schema.Struct({ count: Schema.Option(Schema.Int) }),
           input: Schema.Struct({}),
-          apply: ({ state }) => [Transition.set(state.count, 1)],
+          apply: ({ state }) => [
+            Transition.set(state.count, Num.div(state.count, 2, { rounding: 'floor' })),
+          ],
         }),
-      /holds an Option/,
+      /num\.div has no lowering/,
     ],
     [
       'an operator with no lowering',

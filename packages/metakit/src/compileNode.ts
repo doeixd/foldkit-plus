@@ -7,9 +7,24 @@
  * refusal by (`null.coalesce`, a branch not taken, `any` and `every`) is
  * written as anything but a call.
  */
-import { Option } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import * as J from './compileJs.js'
-import { fresh, hoist, refuse, temp, use, useStructured, type Scope } from './compileScope.js'
+import {
+  fresh,
+  hoist,
+  isOptionAst,
+  keyedByOptionField,
+  listElementAsts,
+  optSetHelper,
+  refuse,
+  temp,
+  toOptHelper,
+  unwrapOptHelper,
+  use,
+  useStructured,
+  walkAstOptions,
+  type Scope,
+} from './compileScope.js'
 import type { StructuredKey } from './keySelection.js'
 import { pinOf } from './keyedPin.js'
 import type * as Lowered from './lowered.js'
@@ -101,6 +116,82 @@ export const keyedValued = (node: Node.Node): boolean =>
       Option.isSome(declaredKeyOfNode(Node.rowsSource(rows.over))),
   })
 
+/** A static `[fieldName, isOption]` list from `rec.make` or `arr.append`, or undefined if dynamic/malformed. */
+const fieldSpec = (node: Node.Node): ReadonlyArray<readonly [string, boolean]> | undefined =>
+  Node.$is('Lit')(node) &&
+  Array.isArray(node.value) &&
+  node.value.every(
+    (each): each is readonly [string, boolean] =>
+      Array.isArray(each) &&
+      each.length === 2 &&
+      typeof each[0] === 'string' &&
+      typeof each[1] === 'boolean',
+  )
+    ? node.value
+    : undefined
+
+/** Lowered values for a record's fields, wrapping each Option field into its plain tagged shape. */
+const lowerRecordValues = (
+  scope: Scope,
+  spec: ReadonlyArray<readonly [string, boolean]>,
+  values: ReadonlyArray<Node.Node>,
+): ReadonlyArray<J.Js> =>
+  values.map((arg, index) => {
+    const lowered = lower(scope, arg)
+    return spec[index]?.[1] === true ? J.invoke(toOptHelper(scope.unit), [lowered]) : lowered
+  })
+
+/** The Schema ASTs of a list read, from the enclosing Schema or the path's own AST. */
+const sourceAsts = (scope: Scope, node: Node.Node): ReadonlyArray<SchemaAST.AST> => {
+  if (!Node.$is('Path')(node)) return []
+  if (node.bound === undefined) {
+    const found = scope.rootAst(node.segments)
+    return found.length > 0 ? found : Option.toArray(node.ast)
+  }
+  const element = scope.elementAsts.get(node.bound)
+  return element === undefined
+    ? Option.toArray(node.ast)
+    : walkAstOptions(scope, element, node.segments).leaf
+}
+
+/** Replaces any Effect `Option` inside a literal with its plain JSON-encoded shape. */
+const plainLiteral = (value: unknown, seen: Set<object> = new Set()): unknown => {
+  if (Option.isOption(value)) {
+    return Option.match(value, {
+      onNone: () => ({ _tag: 'None' }),
+      onSome: inner => ({ _tag: 'Some', value: plainLiteral(inner, seen) }),
+    })
+  }
+  if (value === null || typeof value !== 'object' || seen.has(value)) return value
+  seen.add(value)
+  if (Array.isArray(value)) {
+    let out: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const next = plainLiteral(value[i], seen)
+      if (next !== value[i] && out === undefined) out = value.slice()
+      if (out !== undefined) out[i] = next
+    }
+    seen.delete(value)
+    return out ?? value
+  }
+  const proto: unknown = Object.getPrototypeOf(value)
+  if (proto === Object.prototype || proto === null) {
+    const record = value as Readonly<Record<string, unknown>>
+    let out: Record<string, unknown> | undefined
+    for (const key of Object.keys(record)) {
+      const next = plainLiteral(record[key], seen)
+      if (next !== record[key]) {
+        out ??= { ...record }
+        out[key] = next
+      }
+    }
+    seen.delete(value)
+    return out ?? value
+  }
+  seen.delete(value)
+  return value
+}
+
 const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   const { op, args } = call
   if (Node.isForeign(op))
@@ -116,30 +207,23 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       J.name(held),
     )
   }
-  if (op.id === 'rec.make' || op.id === 'arr.append') {
-    // A field the Schema holds as an Effect `Option` takes its value as some: no page without Effect holds one.
-    const fields = op.id === 'rec.make' ? args[0] : args.length > 2 ? args[1] : undefined
-    if (
-      fields !== undefined &&
-      !(
-        Node.$is('Lit')(fields) &&
-        Array.isArray(fields.value) &&
-        fields.value.every(each => Array.isArray(each) && each[1] === false)
-      )
-    )
-      return refuse(
-        scope,
-        `${op.id} of fields not all known to be held as they are, not as an Option`,
-      )
+  if (op.id === 'rec.make') {
+    const spec = args.length > 0 ? fieldSpec(args[0]!) : undefined
+    if (spec === undefined) return refuse(scope, 'rec.make of fields not statically known')
+    return J.invoke(use(unit, 'record'), [
+      lower(scope, args[0]!),
+      ...lowerRecordValues(scope, spec, args.slice(1)),
+    ])
   }
-  if (op.id === 'rec.make')
-    return J.invoke(
-      use(unit, 'record'),
-      args.map(arg => lower(scope, arg)),
-    )
   if (op.id === 'arr.append') {
     if (args.length < 2) return refuse(scope, 'arr.append without an element')
-    const keyed = Option.isSome(keyedField(scope, args[0]!)) || eitherList(scope, args[0]!)
+    const declared = keyedField(scope, args[0]!)
+    if (Option.isSome(declared) && keyedByOptionField(sourceAsts(scope, args[0]!), declared.value))
+      return refuse(
+        scope,
+        `arr.append of a keyed list keyed by an Option field "${declared.value}"`,
+      )
+    const keyed = Option.isSome(declared) || eitherList(scope, args[0]!)
     if (
       !keyed &&
       !Node.$is('Path')(args[0]!) &&
@@ -147,7 +231,18 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       !(Node.$is('Call')(args[0]!) && args[0]!.op.id === 'arr.append')
     )
       return refuse(scope, 'arr.append to a list that is not read from the state')
-    const lowered = args.map(arg => lower(scope, arg))
+    let lowered: ReadonlyArray<J.Js>
+    if (args.length > 2) {
+      const spec = fieldSpec(args[1]!)
+      if (spec === undefined) return refuse(scope, 'arr.append of fields not statically known')
+      lowered = [
+        lower(scope, args[0]!),
+        lower(scope, args[1]!),
+        ...lowerRecordValues(scope, spec, args.slice(2)),
+      ]
+    } else {
+      lowered = args.map(arg => lower(scope, arg))
+    }
     const structured = structuredKeyOf(args[0]!)
     if (structured !== undefined)
       return J.invoke(useStructured(unit, 'append'), [
@@ -216,19 +311,46 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
           ),
           path.segments,
         ]
+  const options: ReadonlyArray<boolean> =
+    path.bound === undefined
+      ? scope.optionSteps(path.segments)
+      : (() => {
+          const element = scope.elementAsts.get(path.bound)
+          return element === undefined
+            ? Array<boolean>(segments.length + 1).fill(false)
+            : walkAstOptions(scope, element, segments).options
+        })()
+  const leafOption =
+    (options[segments.length] ?? false) || (Option.isSome(path.ast) && isOptionAst(path.ast.value))
+  const unwrap = (expr: J.Js, isOpt: boolean): J.Js =>
+    isOpt ? J.invoke(unwrapOptHelper(scope.unit), [expr]) : expr
   const at = use(scope.unit, 'at')
-  return J.invoke(use(scope.unit, 'read'), [
-    segments.reduce<J.Js>((from, segment) => J.invoke(at, [from, J.value(segment)]), base),
-  ])
+  const start = unwrap(base, segments.length === 0 ? leafOption : (options[0] ?? false))
+  const walked = segments.reduce<J.Js>(
+    (from, segment, index) =>
+      unwrap(
+        J.invoke(at, [from, J.value(segment)]),
+        index === segments.length - 1 ? leafOption : (options[index + 1] ?? false),
+      ),
+    start,
+  )
+  return J.invoke(use(scope.unit, 'read'), [walked])
 }
 
 /** A function of one element, holding the temporaries its body needs. */
-const overElement = (scope: Scope, binder: Node.Binder, body: (inner: Scope) => J.Js): J.Js => {
+const overElement = (
+  scope: Scope,
+  binder: Node.Binder,
+  rowAsts: ReadonlyArray<SchemaAST.AST>,
+  body: (inner: Scope) => J.Js,
+): J.Js => {
   const element = fresh(scope.unit, 'e')
   const inner: Scope = {
     ...scope,
     temps: [],
     elements: new Map(scope.elements).set(binder, element),
+    elementAsts:
+      rowAsts.length === 0 ? scope.elementAsts : new Map(scope.elementAsts).set(binder, rowAsts),
   }
   const result = body(inner)
   return J.arrow([element], [J.lets(inner.temps), J.returns(result)])
@@ -251,6 +373,10 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
   // The key field the path's Schema declares; where it cannot say, a keyed table or an array is
   // read as what the state holds when the step runs, as evaluation reads a held list.
   const declared = keyedField(scope, source)
+  const listAsts = sourceAsts(scope, source)
+  if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))
+    return refuse(scope, `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`)
+  const rowAsts = listElementAsts(listAsts)
   const keyed = Option.isSome(declared) || eitherList(scope, source)
   const list = temp(scope)
   // The body's functions, held in temporaries where a keyed list may read them twice.
@@ -264,7 +390,7 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
   const where = held(
     Option.match(rows.where, {
       onNone: () => J.arrow([], [J.returns(J.value(true))]),
-      onSome: test => overElement(scope, rows.binder, inner => lower(inner, test)),
+      onSome: test => overElement(scope, rows.binder, rowAsts, inner => lower(inner, test)),
     }),
   )
   const rest: ReadonlyArray<J.Js> =
@@ -272,15 +398,31 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
       ? [
           hoist(unit, 'f', J.list(rows.set.map(([field]) => J.value(field)))),
           held(
-            overElement(scope, rows.binder, inner =>
-              J.list(rows.set.map(([, value]) => lower(inner, value))),
+            overElement(scope, rows.binder, rowAsts, inner =>
+              J.list(
+                rows.set.map(([field, value]) => {
+                  const lowered = lower(inner, value)
+                  const isOptField =
+                    rowAsts.length > 0 &&
+                    walkAstOptions(inner, rowAsts, [field]).options[1] === true
+                  return isOptField
+                    ? J.invoke(optSetHelper(unit), [
+                        J.invoke(use(unit, 'at'), [
+                          J.name(inner.elements.get(rows.binder)!),
+                          J.value(field),
+                        ]),
+                        lowered,
+                      ])
+                    : lowered
+                }),
+              ),
             ),
           ),
         ]
       : id === 'find'
         ? Option.toArray(
             Option.map(rows.value, node =>
-              held(overElement(scope, rows.binder, inner => lower(inner, node))),
+              held(overElement(scope, rows.binder, rowAsts, inner => lower(inner, node))),
             ),
           )
         : []
@@ -405,10 +547,12 @@ const lowerRows = (scope: Scope, rows: Node.Rows): J.Js => {
 /** `node` as an expression of the function `scope` writes. */
 export const lower = (scope: Scope, node: Node.Node): J.Js =>
   Node.$match(node, {
-    Lit: ({ value }) =>
-      value !== null && typeof value === 'object'
-        ? hoist(scope.unit, 'k', J.value(value))
-        : J.value(value === undefined ? null : value),
+    Lit: ({ value }) => {
+      const plain = plainLiteral(value)
+      return plain !== null && typeof plain === 'object'
+        ? hoist(scope.unit, 'k', J.value(plain))
+        : J.value(plain === undefined ? null : plain)
+    },
     Path: path => lowerPath(scope, path),
     Call: call => lowerCall(scope, call),
     If: ({ cond, then, otherwise }) => {

@@ -405,8 +405,10 @@ const ceilings: Record<string, number> = {
   // absence instead of Effect `Option`; design review H5).
   './loadables': 200,
   // 25,135 on 2026-12-05, plus 3%: lowering and, in the process, the step it lowers (W12 item 13).
-  // A page built with `loadables()` imports `./lowered` in its place.
-  './compile': 25900,
+  // 28,514 on 2026-12-06, plus 3%: `Compile` lowers `Schema.Option` to its plain JSON-encoded shape
+  // (inline helpers, Option AST/Check walks, record/patch/write lowering, and in-process reference
+  // bridge; row 157, design review H5). A page built with `loadables()` imports `./lowered` instead.
+  './compile': 29400,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the

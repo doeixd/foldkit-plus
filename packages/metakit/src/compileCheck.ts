@@ -1,8 +1,9 @@
 /**
  * A transition's input check as predicates: the `PortableCheck` it recorded
  * of its input Schema (`checkOf`), written as a test of `typeof`, a range, a
- * length, a pattern and the fields of a record. A check with no such form
- * (an `Option`, a keyed list, a tuple with a rest, a test only `Schema.is` makes) is
+ * length, a pattern, an `Option`'s plain tagged shape (`{ _tag: 'None' }` or
+ * `{ _tag: 'Some', value }`) and the fields of a record. A check with no such
+ * form (a keyed list, a tuple with a rest, a test only `Schema.is` makes) is
  * refused, so the page answers no press it cannot check.
  */
 import { Match } from 'effect'
@@ -111,6 +112,19 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
       ])
     },
     Union: ({ members }) => either(members.map(member => admits(scope, member, value))),
-    Option: () => refuse(scope, 'an Option, which a page without Effect cannot hold'),
+    Option: ({ value: inner }) =>
+      and([
+        J.binary('===', J.typeOf(value), J.value('object')),
+        J.binary('!==', value, J.value(null)),
+        J.not(isArray(value)),
+        either([
+          J.binary('===', J.member(value, '_tag'), J.value('None')),
+          and([
+            J.binary('===', J.member(value, '_tag'), J.value('Some')),
+            J.binary('in', J.value('value'), value),
+            admits(scope, inner, J.member(value, 'value')),
+          ]),
+        ]),
+      ]),
     Tested: () => refuse(scope, 'a check that has no plain form'),
   })
