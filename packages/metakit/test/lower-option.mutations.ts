@@ -4,10 +4,11 @@
  */
 const tests = ['packages/metakit/test/lower-option.test.ts']
 const check = '../src/compileCheck.ts'
+const held = '../src/compileHeld.ts'
 const scope = '../src/compileScope.ts'
 const node = '../src/compileNode.ts'
+const rows = '../src/compileRows.ts'
 const lower = '../src/compileLower.ts'
-const step = '../src/compileStep.ts'
 
 export default [
   {
@@ -102,7 +103,7 @@ export default [
     name: 'patch over a keyed row skips optSet on Option row fields',
     edits: [
       {
-        file: node,
+        file: rows,
         find: '                  const isOptField =\n                    rowAsts.length > 0 &&\n                    walkAstOptions(inner, rowAsts, [field]).options[1] === true',
         replace: '                  const isOptField = false',
       },
@@ -113,7 +114,7 @@ export default [
     name: 'lowerRows does not refuse a keyed list keyed by an Option field',
     edits: [
       {
-        file: node,
+        file: rows,
         find: '  if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))\n    return refuse(scope, `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`)',
         replace: '  if (false) return refuse(scope, "disabled")',
       },
@@ -124,9 +125,10 @@ export default [
     name: 'plainLiteral stops converting Option values inside Node.Lit',
     edits: [
       {
-        file: node,
-        find: 'if (Option.isOption(value)) {',
-        replace: 'if (false && Option.isOption(value)) {',
+        file: held,
+        find: 'export const plainLiteral = (value: unknown, seen: Set<object> = new Set()): unknown => {\n  if (Option.isOption(value)) {',
+        replace:
+          'export const plainLiteral = (value: unknown, seen: Set<object> = new Set()): unknown => {\n  if (false && Option.isOption(value)) {',
       },
     ],
     tests,
@@ -157,7 +159,7 @@ export default [
     name: 'in-process reference step loses no-op identity on unchanged Option states',
     edits: [
       {
-        file: step,
+        file: held,
         find: 'if (given !== undefined && Object.is(value, read)) return given',
         replace: 'if (false) return given',
       },

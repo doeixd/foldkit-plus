@@ -8,8 +8,10 @@ const ops = '../src/loweredOps.ts'
 const rows = '../src/loweredRows.ts'
 const step = '../src/loweredStep.ts'
 const check = '../src/compileCheck.ts'
+const held = '../src/compileHeld.ts'
 const lower = '../src/compileLower.ts'
 const node = '../src/compileNode.ts'
+const compileRows = '../src/compileRows.ts'
 const inProcess = '../src/compileStep.ts'
 const table = '../src/keyedTable.ts'
 
@@ -121,7 +123,7 @@ export default [
     name: 'a patch of a keyed list keeps the row it replaced',
     edits: [
       {
-        file: node,
+        file: compileRows,
         find: "J.member(J.name(result), '0'),",
         replace: "J.member(J.name(one), '0'),",
       },
@@ -132,7 +134,7 @@ export default [
     name: 'a pinned fold reads every row instead',
     edits: [
       {
-        file: node,
+        file: compileRows,
         find: 'if (Option.isNone(pin) || Option.exists(declared, field => field !== pin.value.field))\n    return J.sequence([read, scan])',
         replace: 'return J.sequence([read, scan])',
       },
@@ -193,7 +195,7 @@ export default [
   },
   {
     name: 'a fold over a keyed list reads it as an array',
-    edits: [{ file: node, find: "keyed ? 'keyedRows' : 'rows'", replace: "'rows'" }],
+    edits: [{ file: compileRows, find: "keyed ? 'keyedRows' : 'rows'", replace: "'rows'" }],
     tests,
   },
   // The reader review of 2026-12-05 (H1 to H3, M1, L1).
@@ -243,7 +245,7 @@ export default [
   },
   {
     name: 'a fold or an append through a union field reads an array',
-    edits: [{ file: node, find: 'scope.mayBeKeyed(node.segments)', replace: 'false' }],
+    edits: [{ file: compileRows, find: 'scope.mayBeKeyed(node.segments)', replace: 'false' }],
     tests,
   },
   {
@@ -274,7 +276,7 @@ export default [
     name: 'the step in the process reads tables through records only',
     edits: [
       {
-        file: inProcess,
+        file: held,
         find: 'return plan.members.flatMap(([, inner]) => placesIn(inner, at))',
         replace: 'return []',
       },

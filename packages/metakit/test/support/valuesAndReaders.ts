@@ -89,9 +89,11 @@ export const roles = {
   // Lowering writes a definition as plain code: a translator, like SQL.
   'compile.ts': 'reader',
   'compileCheck.ts': 'reader',
+  'compileHeld.ts': 'reader',
   'compileJs.ts': 'reader',
   'compileLower.ts': 'reader',
   'compileNode.ts': 'reader',
+  'compileRows.ts': 'reader',
   'compileScope.ts': 'reader',
   'compileStep.ts': 'reader',
   'conformance.ts': 'reader',

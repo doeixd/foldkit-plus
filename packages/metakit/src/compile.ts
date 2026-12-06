@@ -6,6 +6,7 @@
  * the emitted records as ordinary code over plain objects, importing
  * `@doeixd/metakit/lowered` and no Effect, Schema or evaluator.
  */
+export type { Held, PlainOption } from './compileHeld.js'
 export {
   expr,
   isCompiled,
@@ -14,8 +15,6 @@ export {
   transition,
   type Evaluation,
   type MachineStep,
-  type Held,
-  type PlainOption,
   type Step,
 } from './compileStep.js'
 export { Unlowerable } from './compileScope.js'
