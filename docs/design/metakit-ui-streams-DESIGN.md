@@ -1,6 +1,6 @@
 # MetaKit UI: streams
 
-**Status:** a design page, written 2026-12-05 in answer to two questions the maintainer asked the same day: "How would async streaming work with metakit and metakit UI? If the async stuff is all typed data? Continuations. Etc? If in loading state it would just render the loading state and then we could stream in the new data the new state and it would update the global type state? And swap in the new stuff the new data?", and "Is Async streaming somewhere in the plan? It should be." It belongs to [the MetaKit UI design](./metakit-ui-DESIGN.md), section 4, and extends [its effects page](./metakit-ui-effects-DESIGN.md), whose descriptions, policies, laws and resume envelope it builds on. It is the detail behind [W12](./metakit/workstreams/W12.md) item 60 and W7 gates G34 and G35. Nothing on this page is built unless it says **built**; **read** means the source was read for this page; **proposed** does not exist. No probe was compiled for this page.
+**Status:** a design page, written 2026-12-05 in answer to two questions the maintainer asked the same day: "How would async streaming work with metakit and metakit UI? If the async stuff is all typed data? Continuations. Etc? If in loading state it would just render the loading state and then we could stream in the new data the new state and it would update the global type state? And swap in the new stuff the new data?", and "Is Async streaming somewhere in the plan? It should be." It belongs to [the MetaKit UI design](./metakit-ui-DESIGN.md), section 4, and extends [its effects page](./metakit-ui-effects-DESIGN.md), whose descriptions, policies, laws and resume **envelope** (the serialized state JSON a server embeds in HTML for resume) it builds on. It gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) item 60 and workstream W7 (the MetaKit UI build plan) verification gates G34 and G35 (listed under "What would prove it"). Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**; **read** means the source was read for this page; **proposed** does not exist. No probe was compiled for this page.
 
 ## The problem
 
@@ -12,7 +12,7 @@ A page asks for something that arrives in pieces: the rows of a long report, the
 
 The answer here is the one the main design already gives for a single request, applied to a request that answers many times. The waiting is a named state, and the position in the stream is a field of that state. Each piece is a Message, admitted by a guard and committed atomically like any other. What is running is derived from the model. So a stream needs no new kind of thing. It needs a description of the work, a few policies, the laws a runner keeps, and a helper for the common shape.
 
-Terms from the main design and its effects page, used throughout. A **description** is work written as data, with its parameters as expressions over a state's fields. A state **runs** a description while the machine is in it. The **demand** is the set of descriptions the current model wants running. A **runner** starts what joined the demand and stops what left. An **answer** is a Message the runner sends back, naming one of the machine's transitions. The **journal** is the ordered record of every committed change, each entry holding the command (the Message) and the event (what the step wrote, with values). An **installation** is a value an authority already decided, entering the model with no guard.
+Terms from the main design and its effects page, used throughout. A **root** is a part of the model with one owner (its **authority**, such as the browser or the server). A **Message** is a typed input naming a transition and carrying its payload. A **description** is work written as data, with its parameters as expressions over a state's fields; its **content hash** is computed from that data tree, and its **footprint** is the static set of state paths it reads or writes. A state **runs** a description while the machine is in it. The **demand** is the set of descriptions the current model wants running. A **runner** starts what joined the demand and stops what left. An **answer** is a Message the runner sends back, naming one of the machine's transitions. The **journal** is the ordered record of every committed change, each entry holding the command (the Message) and the event (what the step wrote, with values). An **installation** is a value an authority already decided, entering the model with no guard.
 
 ## The idea in one paragraph
 
@@ -31,7 +31,7 @@ Solid 2.0's `live` yields snapshots only, and says so (each yield is "the curren
 
 ## The description
 
-*proposed*. A stream is a description of the closed set (W12 item 51) whose transport delivers many elements: `Http.stream` (a response body read as newline-delimited JSON or as server-sent events), `Events.source`, and `Socket.connect`. Each takes an element Schema and a cursor, and names its answers by value.
+*proposed*. A stream is a description of the **closed set** of standard effects MetaKit UI can run with no Effect runtime on an emitted page (W12 item 51) whose transport delivers many elements: `Http.stream` (a response body read as newline-delimited JSON or as server-sent events), `Events.source`, and `Socket.connect`. Each takes an element Schema and a cursor, and names its answers by value. Assuming `Month`, `Row` and `RequestId` are Effect Schemas and `reportUrl` is an endpoint URL:
 
 ```ts
 const Report = Machine.make({
@@ -49,12 +49,12 @@ const Report = Machine.make({
 
 What each part is.
 
-- **The element Schema** checks every element. An element that fails it is the failure answer, never a value (law 5 of the effects page). Its Schema lowers to predicates on an emitted page (item 51(e)).
+- **The element Schema** checks every element. An element that fails it is the failure answer, never a value (law 5 of the effects page). Its Schema lowers to predicates on an emitted page (W12 item 51(e)).
 - **The cursor** is a value of a Schema with an order. Three constructors, no flag:
   - `Live.sequence`: an integer that rises by one per element. A gap (an element whose cursor is not the next) is detected, and the runner resumes from the state's cursor.
   - `Live.ordered(schema)`: any ordered value the source sends (a timestamp, an id that sorts). Rising is checked; gaps cannot be seen.
   - `Live.none`: for snapshots only. The state holds the content hash of the last snapshot in its place, which is what a reconnect sends.
-- **The id.** As for a request (item 47(c)), a state that runs a stream holds the id it sends, and a stream restarted after a reload carries the same id, so the source can resume or deduplicate.
+- **The id.** As for a request (W12 item 47(c)), a state that runs a stream holds the id it sends, and a stream restarted after a reload carries the same id, so the source can resume or deduplicate.
 - **The answers**, named by value: one element transition that stays in the state, one done transition that leaves it, one failure transition. A stream with no end (a feed) names no done. `Live.runs` fills them from `Live.states`; written by hand they are `answers({ element: send.Received, done: send.Done, failed: send.Failed })`.
 
 ### Policies
@@ -63,7 +63,7 @@ Each is data, and each adds to the three of the effects page (timeout, retry, st
 
 - **Buffer.** What the runner does when elements come faster than the page commits them.
   - `Buffer.each`: one answer per element. The default for a socket of chat messages.
-  - `Buffer.frame`: elements that arrive before the next frame are delivered as one answer holding them in order (`Received { rows: [...] }`). A stream of 1,000 elements a second then commits about 60 times, not 1,000. The frame is an event of the scripted world (below), so the journal is the same on every replay.
+  - `Buffer.frame`: elements that arrive before the next frame are delivered as one answer holding them in order (`Received { rows: [...] }`). A stream of 1,000 elements a second then commits about 60 times, not 1,000. The frame is an event of the **scripted world** (the effects page's deterministic test harness of a virtual clock and scripted transport driven by schedules), so the journal is the same on every replay.
   - `Buffer.bounded(n)`: at most *n* elements wait. For deltas, overflow stops the connection and resumes from the cursor, so nothing is lost and memory is bounded. For snapshots, overflow keeps the newest.
 - **Retry from the cursor.** A reconnect is a retry (effects page, law 7): the same id, after the policy's delay, and from the cursor **the state holds at that moment**, read from the model and not from the runner's memory. That is what makes a reconnect, a reload and a handoff one case.
 - **Idle.** A connection that sends nothing (not even a heartbeat) for the given time is a failure of kind timeout. Solid's `live` sends a comment every 20 seconds for the same reason: proxies close quiet connections.
@@ -74,7 +74,7 @@ Each is data, and each adds to the three of the effects page (timeout, retry, st
 A member of the demand is named, as before, by its root, its machine's place, its state, the description's content hash and its evaluated parameters. Two refinements, both from Solid 2.0 (below):
 
 - **One connection per source, many members.** Two members whose description hash and evaluated parameters are equal (two views of the same room, two rows watching one price) share one connection in the runner, and each receives every answer through its own place. The connection closes when its last member leaves. Law 1 (at most one runs per member) becomes: at most one connection runs per source.
-- **On a server, one source per key across sessions.** A source whose parameters read nothing that belongs to the person asking (no field of a session root, no principal) gives every viewer the same elements, so the server may run it once and send each element's encoded bytes to every viewer. Here that is decided, not declared: a description's parameters are expressions, so whether they read a principal is a question of their footprint. A source whose handler is ordinary Effect code cannot be read, so it is declared shared, and is then run with no principal in scope. Admission is still per viewer: the check of who may join runs for each, and a refused viewer never joins.
+- **On a server, one source per key across sessions.** A source whose parameters read nothing that belongs to the person asking (no field of a session root, no **principal** — the authenticated caller) gives every viewer the same elements, so the server may run it once and send each element's encoded bytes to every viewer. Here that is decided, not declared: a description's parameters are expressions, so whether they read a principal is a question of their footprint. A source whose handler is ordinary Effect code cannot be read, so it is declared shared, and is then run with no principal in scope. Admission is still per viewer: the check of who may join runs for each, and a refused viewer never joins.
 
 ## The status union
 
@@ -92,14 +92,14 @@ In `Loading` the description is handed the cursor's start (zero for `Live.sequen
 
 Five states, not the four of `Loading | Streaming | Ready | Failed` one might expect: `Idle` is where a stream that has not been asked for sits, and every machine needs a start. `Failed` keeps what was received and the cursor, so a retry from it resumes and does not start again. The generated transitions are ordinary ones, read by the prover, the diagram and SQL as any other:
 
-- `Received`, from `Loading` or `Streaming` to `Streaming`, when `input.requestId` equals the state's and `input.cursor` is past the state's, appending the element's rows by key (item 42's keyed table: a write of one row, flat in the list's length) and setting the cursor.
+- `Received`, from `Loading` or `Streaming` to `Streaming`, when `input.requestId` equals the state's and `input.cursor` is past the state's, appending the element's rows by key (W12 item 42's keyed table: a write of one row, flat in the list's length) and setting the cursor.
 - `Done`, from `Streaming` (or `Loading`, for an empty stream) to `Ready`, under the same id test.
 - `Failed`, from `Loading` or `Streaming` to `Failed`.
 - `Retry`, from `Failed` to `Streaming` with a new attempt and the same id and cursor.
 
 Options of the helper, each data: `keep: { last: n }` makes `Received` drop the oldest rows past *n* (a live feed); `element` may be a scalar for snapshots, and then the state holds `value` in place of `items`. An application adds its own states and transitions beside the generated ones, as any spec of `Machine.states` allows.
 
-A view handles each case with no cast, through the match the main design already has:
+A view handles each case with no cast, through the match the main design already has (assuming `report = Machine.place(Report)`, `month` is a month expression, `RowView` is a row view function, and `Ui` is the portable view vocabulary):
 
 ```ts
 const view = Ui.match(report.state, {
@@ -111,11 +111,11 @@ const view = Ui.match(report.state, {
 })
 ```
 
-`Fresh.id()` (proposed) is how a control supplies a new request id: by row 25 a random value is an input of the Message and is recorded in the journal, never made inside a step.
+`Fresh.id()` (proposed) is how a control supplies a new request id: by decision row 25 a random value is an input of the Message and is recorded in the journal, never made inside a step.
 
 A case left out is a type error on the `Ui.match` line; `s.state.items` in the `Loading` case is a type error, because `Loading` holds no items; `Retry` is in scope only in `Failed`. These are the view core page's probed errors, applied to these states; they were not compiled for this page.
 
-**How it relates to the status type of item 47(e).** That type (current, behind, waiting, failed) is for a value the application does not hold: a derivation allowed to run late, or rows read on the server. `Live.states` is for a stream the application holds in its own states. They meet where a server read is streamed: such a read reports *waiting* until its first element, *behind* with the rows so far until its last, then *current*. This amends 47(e) in one place: *behind* says why it is behind, either an earlier version (as now) or a prefix of the current answer, with the count received. Four cases stay four.
+**How it relates to the status type of W12 item 47(e).** That type (current, behind, waiting, failed) is for a value the application does not hold: a derivation allowed to run late, or rows read on the server. `Live.states` is for a stream the application holds in its own states. They meet where a server read is streamed: such a read reports *waiting* until its first element, *behind* with the rows so far until its last, then *current*. This amends W12 item 47(e) in one place: *behind* says why it is behind, either an earlier version (as now) or a prefix of the current answer, with the count received. Four cases stay four.
 
 ## The laws a runner keeps for a stream
 
@@ -130,7 +130,7 @@ The effects page's seven laws hold for streams. These add to them, stated over t
 7. **Overflow loses nothing silently.** A bounded buffer that fills either resumes from the cursor (deltas) or keeps the newest (snapshots), and the inspection stream records which.
 8. **A shared source does not leak.** On a server, a source shared across sessions is run with no principal in scope, and an element reaches a viewer only after that viewer was admitted.
 
-Laws 2 and 3 are Remote's today. Its live events carry "a monotonic cursor ordered per stream: duplicates are ignored, and a gap is surfaced so the caller can resume or invalidate" (**read**, `packages/remote/src/liveEvents.ts`, its header; `LiveOutcome` is `'applied' | 'duplicate' | 'gap'` in `liveState.ts`). The rule moves into MetaKit with the rest of Remote's maintained rules (row 154).
+Laws 2 and 3 are `foldkit-remote`'s today. Its live events carry "a monotonic cursor ordered per stream: duplicates are ignored, and a gap is surfaced so the caller can resume or invalidate" (**read**, `packages/remote/src/liveEvents.ts`, its header; `LiveOutcome` is `'applied' | 'duplicate' | 'gap'` in `liveState.ts`). The rule moves into MetaKit with the rest of `foldkit-remote`'s maintained rules (decision row 154).
 
 ## Streaming a server render
 
@@ -147,11 +147,11 @@ Nothing decides the order of chunks but the order of commits. A region low on th
 *proposed*. A chunk is a journal entry with markup beside it:
 
 - **The entry**, as the event sourcing page defines it, as a subset: the sequence number, the root and its new revision, the writes with their values, and the transition's index into the header's table. Redaction applies: a place of `Schema.Redacted` is a marker. The command's input is not sent (the page does not re-decide).
-- **The regions**: for each hole or row the entry's writes reach through the binding plan, its new markup. A row appended to a list is one row of markup; a `Match` whose case changed (`Loading` to `Streaming`) is that case's markup. Nothing outside what the entry wrote.
+- **The regions**: for each **hole** (a dynamic slot in the static template) or row the entry's writes reach through the **binding plan** (the mapping from expressions to holes), its new markup. A row appended to a list is one row of markup; a `Match` whose case changed (`Loading` to `Streaming`) is that case's markup. Nothing outside what the entry wrote.
 
-In HTML a chunk is an inert `<script type="application/json">` holding the entry, and a `<template>` per region naming the hole or row it fills. The shell carries one small inline **swapper** that, for each chunk, moves each template's content to its place and appends the entry to the envelope's list. Its bytes count in gate G6. The entry is not parsed on arrival; it is folded into the state when the first press needs it, by applying writes, which needs no transition and no Schema (item 46(g), `Machine.applyObserved`, **built**).
+In HTML a chunk is an inert `<script type="application/json">` holding the entry, and a `<template>` per region naming the hole or row it fills. The shell carries one small inline **swapper** that, for each chunk, moves each template's content to its place and appends the entry to the envelope's list. Its bytes count in gate G6 (the 20 kB Brotli script budget before first press). The entry is not parsed on arrival; it is folded into the state when the first press needs it, by applying writes, which needs no transition and no Schema (W12 item 46(g), `Machine.applyObserved`, **built**).
 
-Why both the entry and the markup. A resumed page has loaded no view code before its first press (effects page, "Resume"). Without the markup it could not show a chunk without loading the code that draws it. Without the entry, the state it carries would fall behind the screen, and the first press would step from a state the user is not looking at. With both, the screen and the carried state move together, and the page loads nothing to show either. A page whose code for that region is already loaded (after a press) may ignore the markup and apply the entry through its commit program; gate G34 holds the two results equal.
+Why both the entry and the markup. A resumed page has loaded no view code before its first press (effects page, "Resume"). Without the markup it could not show a chunk without loading the code that draws it. Without the entry, the state it carries would fall behind the screen, and the first press would step from a state the user is not looking at. With both, the screen and the carried state move together, and the page loads nothing to show either. A page whose code for that region is already loaded (after a press) may ignore the markup and apply the entry through its **commit program** (the precomputed post-step update list); gate G34 holds the two results equal.
 
 ### The order a page applies chunks in
 
@@ -178,26 +178,26 @@ A reload mid-stream is the same case with a journal or a stored root in place of
 
 ### Security
 
-- **Chunks in the document** are the server's own output in the same response as the envelope, and have the envelope's trust (row 37: the server decoded the state before rendering, and never accepts state back from a page). What must be right is on the server: a chunk's entry is redacted as a journal entry is; a JSON entry inside a `<script>` is escaped for `</script>` and `<!--`; a region's markup is escaped as any rendered markup is.
+- **Chunks in the document** are the server's own output in the same response as the envelope, and have the envelope's trust (decision row 37: the server decoded the state before rendering, and never accepts state back from a page). What must be right is on the server: a chunk's entry is redacted as a journal entry is; a JSON entry inside a `<script>` is escaped for `</script>` and `<!--`; a region's markup is escaped as any rendered markup is.
 - **Elements after the handoff** cross the network into a running page. Each is decoded by its element Schema before anything else, and an element that fails is the failure answer (law 5). The guard then admits or refuses it.
 - **A posted Message** never carries a chunk or a cursor the server trusts. A cursor in a resumed request is a position to read from, checked against what the asker may read, like any query parameter.
 - **A shared source** (one per key across sessions) runs with no principal, so it cannot carry one person's data to another (law 8); who may join is checked per viewer. A source declared shared whose handler reads the request anyway is the defect Solid's compiler refuses for its `broadcast`; here the handler is given an empty principal, so the read finds nothing.
 
 ## Large and unbounded streams
 
-- **Memory.** A stream's items are a keyed list in the model, held as item 42's table, so an append writes one row and copies nothing. A feed with `keep: { last: n }` holds *n*. A list of 100,000 streamed rows shows through a window (view core page): rows outside it hold no markup.
+- **Memory.** A stream's items are a keyed list in the model, held as W12 item 42's keyed table, so an append writes one row and copies nothing. A feed with `keep: { last: n }` holds *n*. A list of 100,000 streamed rows shows through a **window** (rendering only the visible range of rows; see [the view core page](./metakit-ui-view-core-DESIGN.md)): rows outside it hold no markup.
 - **A stream that should not be in the model.** A 100,000-row export to a file is not state. Its description writes to a host sink (a download) and answers only with progress (`Progress { received }`) and the end. The model holds a count.
 - **An AI answer.** Its tokens are deltas of text. Held as one string, each token rewrites the whole string and the journal holds the answer *n* times. Held as a list of chunks (`items`, with a derived `text` worked out on read), each token is one appended row and one appended text node on screen. `Buffer.frame` makes a fast model's 200 tokens a second about 60 commits.
 - **The journal.** Two costs, and both have an answer here.
-  - *An append's event is the whole list today.* Item 46(g), as built, records a change of membership as the list after it, by reference: free in memory, and quadratic once encoded, since a stream of 100,000 rows would store the list 100,000 times. So an entry's encoding records a change of membership as the keys and rows added and removed, worked out against the state before; applying it gives the same state. This is item 60(e), and the test is item 46(g)'s: applying the encoded writes equals the step.
-  - *A stream floods retention.* Development keeps the last 1,000 entries (row 153's defaults); one AI answer can be 1,000 entries. The retention policy gains one rule, as data: a stream's entries may be **collapsed when its state is left**, into one entry holding the final writes to the stream's places. Applying it gives the same state; the history of the individual elements is gone, which is the policy's to choose (the event sourcing page's note on compaction). The default in development is to collapse; in production nothing is journaled unless asked (row 153).
+  - *An append's event is the whole list today.* W12 item 46(g), as built, records a change of membership as the list after it, by reference: free in memory, and quadratic once encoded, since a stream of 100,000 rows would store the list 100,000 times. So an entry's encoding records a change of membership as the keys and rows added and removed, worked out against the state before; applying it gives the same state. This is W12 item 60(e), and the test is W12 item 46(g)'s: applying the encoded writes equals the step.
+  - *A stream floods retention.* Development keeps the last 1,000 entries (decision row 153's defaults); one AI answer can be 1,000 entries. The retention policy gains one rule, as data: a stream's entries may be **collapsed when its state is left**, into one entry holding the final writes to the stream's places. Applying it gives the same state; the history of the individual elements is gone, which is the policy's to choose (the event sourcing page's note on compaction). The default in development is to collapse; in production nothing is journaled unless asked (decision row 153).
 - **Devtools.** A stream is a member of the demand, so the state tree already shows it running. The devtools page's inspection stream gains, per member: elements received, the cursor, the rate, reconnects, elements dropped as late or repeated (which are inspection events, not journal entries), and the buffer's overflows. The commit log groups a stream's entries into one row that opens.
 
 ## Live reads and sync are the same mechanism
 
 Not a second way. Each is a stream of deltas whose answers are installations instead of transitions, because what arrives was decided by another authority.
 
-- **A live read** (the framework's read of server rows, kept current): a stream whose elements are the events of the server's root, whose cursor is that root's revision, and whose answers install into the server root's place in the model. Remote does this today with its own cursor, duplicate and gap rules (**read**, as above), and those rules are law 2 and law 3.
+- **A live read** (the framework's read of server rows, kept current): a stream whose elements are the events of the server's root, whose cursor is that root's revision, and whose answers install into the server root's place in the model. `foldkit-remote` does this today with its own cursor, duplicate and gap rules (**read**, as above), and those rules are law 2 and law 3.
 - **Sync** (the event sourcing page): commands go up to the authority; events come down. The way down is this stream, with the document's revision as the cursor.
 - **A subscription** (a socket, a timer) is a stream of deltas with no cursor and no end, whose answers stay in the state: what section 4 of the main design already calls a subscription.
 
@@ -236,11 +236,11 @@ Around them, from RFCs 5 and 12: a memo may return a promise or an async iterabl
 | `renderToStream` with activation scripts | Out-of-order boundaries swapped in by script | Chunks of entry plus region markup, applied in journal order by a small swapper | Gained: the page's carried state moves with the screen, so the first press steps from what is shown; no-script appends through slots. Lost, until measured: Solid's swapper and serializer are years old |
 | `deferStream: true` | Hold the shell for a source that sets status or headers | Derived: hold for members whose answers write what the head or status reads | Gained: nothing to mark, nothing to forget |
 | Slow viewer queues without bound (not built) | | `Buffer.bounded(n)`: resume from cursor, or keep newest | Gained |
-| Hidden tabs keep connections (pause deferred) | | A state may read the host signal "page visible" (item 51), so the demand drops the member while hidden | Gained, as data, with nothing added |
+| Hidden tabs keep connections (pause deferred) | | A state may read the host signal "page visible" (W12 item 51), so the demand drops the member while hidden | Gained, as data, with nothing added |
 
 ### What changed in this design because of it
 
-Four things were adopted, and each is in item 60's asks:
+Four things were adopted, and each is in W12 item 60's asks:
 
 1. **Snapshots as a kind of element**, beside deltas, with the content hash of the last value as its resume position. The first draft of this page had deltas only.
 2. **One connection per source in the runner**, shared by the members that want it (`liveQuery`), and law 1 reworded to say so.
@@ -251,7 +251,7 @@ What it did not change: the position stays in the model, not in a header; status
 
 ### Names
 
-- **Kept close to Solid's:** `Live` as the namespace (Solid's word for a standing answer, and Remote's `foldkit-remote/live` already uses it for the same idea); `Loading` as the waiting state's name (Solid's boundary); "snapshot" for an element that is the whole value.
+- **Kept close to Solid's:** `Live` as the namespace (Solid's word for a standing answer, and `foldkit-remote/live` already uses it for the same idea); `Loading` as the waiting state's name (Solid's boundary); "snapshot" for an element that is the whole value.
 - **Deliberately not Solid's:** `broadcast` is not a word here, because sharing is decided and has no call to name; `onstatus` is not, because a callback is not data. And not `Stream`: Effect's `Stream` is a pull-based effect, a different meaning, and the server runs our description *on* an Effect `Stream`; two `Stream` imports in one file would be a daily confusion.
 
 ## The smallest examples
@@ -260,7 +260,7 @@ All *proposed*; none compiles.
 
 **A streamed list.** The `Report` machine above, and its view. What happens: the button sends `Open`; the state is `Loading` and the view shows "Loading"; the runner opens the request; each frame's rows arrive as one `Received`, the state becomes `Streaming`, and the rows append, each a new row of markup with no other row touched; a dropped connection reconnects from the cursor; `Done` moves to `Ready`. Leaving the screen (a transition to another state) aborts the request, and a row that was already on its way is refused by the id.
 
-**A streamed AI answer.**
+**A streamed AI answer** (assuming `RequestId` and `Token` are Effect Schemas, `answerUrl` is the endpoint URL, and `answer = Machine.place(Answer)`):
 
 ```ts
 const Answer = Machine.make({
@@ -300,23 +300,23 @@ A press of `Add` on a cart row at any point steps from the state the page carrie
 
 ## What MetaKit must provide
 
-| Need | Item |
+| Need | W12 item |
 |---|---|
-| Element kinds, cursors, `Http.stream` and the stream forms of `Events.source` and `Socket.connect`, the buffer and idle policies | 60(a), (b), with 51 |
-| The eight stream laws and the scripted world's element, frame and death events | 60(c), with 51(d) |
-| `Live.states` and `Live.runs` over `Machine.states` | 60(d), with 44 and 47 |
-| The chunk's entry as a subset of the journal entry; a change of membership encoded as what was added and removed; collapsing a finished stream's entries | 60(e), with 46 |
-| The decider for a shareable source, from the parameters' footprint | 60(f), with 2 |
-| *Behind* that says why: an earlier version, or a prefix | 60(g), amending 47(e) |
-| Remote's cursor, duplicate and gap rules as laws 2 and 3, for installations | 60(h), with 24 and row 154 |
+| Element kinds, cursors, `Http.stream` and the stream forms of `Events.source` and `Socket.connect`, the buffer and idle policies | W12 items 60(a), (b), with 51 |
+| The eight stream laws and the scripted world's element, frame and death events | W12 items 60(c), with 51(d) |
+| `Live.states` and `Live.runs` over `Machine.states` | W12 items 60(d), with 44 and 47 |
+| The chunk's entry as a subset of the journal entry; a change of membership encoded as what was added and removed; collapsing a finished stream's entries | W12 items 60(e), with 46 |
+| The decider for a shareable source, from the parameters' footprint | W12 items 60(f), with 2 |
+| *Behind* that says why: an earlier version, or a prefix | W12 item 60(g), amending 47(e) |
+| `foldkit-remote`'s cursor, duplicate and gap rules as laws 2 and 3, for installations | W12 items 60(h), with 24 and decision row 154 |
 
-What is not MetaKit's: the two runners, the swapper, the chunk's HTML and the handoff, which are W7's (steps 2c and 6).
+What is not MetaKit's: the two runners, the swapper, the chunk's HTML and the handoff, which are workstream W7's (steps 2c and 6).
 
 ## What would prove it
 
-- **G34, a streamed server render** (new). On the slice's cart with its suggestions streamed as 1,000 rows in about 20 chunks: the shell's first byte is sent before the first row is read; every chunk's regions are exactly the holes and rows its entry's writes reach (a counted check against the binding plan, so a chunk carrying anything else fails); after the last chunk the page's DOM equals a render of the final model with no streaming, and the state the page carries equals the server's final state; no script but the listener and the swapper is fetched before the first press, and the swapper is counted in G6; a press of `Add` between two chunks steps from the state the screen shows; with script disabled, the appended rows show through the slot in each engine pinned by row 152, or the build lists the region as held, and the final page equals the scripted one.
+- **G34, a streamed server render** (new). On the shopping-cart vertical slice with its suggestions streamed as 1,000 rows in about 20 chunks: the shell's first byte is sent before the first row is read; every chunk's regions are exactly the holes and rows its entry's writes reach (a counted check against the binding plan, so a chunk carrying anything else fails); after the last chunk the page's DOM equals a render of the final model with no streaming, and the state the page carries equals the server's final state; no script but the listener and the swapper is fetched before the first press, and the swapper is counted in G6; a press of `Add` between two chunks steps from the state the screen shows; with script disabled, the appended rows show through the slot in each engine pinned by decision row 152, or the build lists the region as held, and the final page equals the scripted one.
 - **G35, resume mid-stream** (new). A stream of 1,000 elements handed off after 400, and generated schedules that reload or drop the connection at random points: the browser resumes from cursor 400 with no element before it requested again from a source that has a cursor (counted at the scripted server); the elements admitted are exactly the 1,000, each once; the final state and journal writes equal those of the same stream run without interruption; an element of an abandoned stream (the user left and came back) is refused by the id in every schedule; and the two runners give equal journals on the same schedules.
-- **Item 60's own tests**, below its done-when in the plan.
+- **W12 item 60's own tests**, below its done-when in the plan.
 
 ## What is not known
 

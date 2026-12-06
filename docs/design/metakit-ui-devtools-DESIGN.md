@@ -1,12 +1,14 @@
 # MetaKit UI: devtools
 
-**Status:** a design page, written 2026-12-05. It turns section 10 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, into a data model and a first three tools. It is the detail behind W7 step 5, [W12](./metakit/workstreams/W12.md) item 50 and gate G29. Nothing on this page is built unless it says **built**. **Probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked); **proposed** does not exist.
+**Status:** a design page, written 2026-12-05. It turns section 10 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, into a data model and a first three tools. It gives the detail behind workstream W7 (the MetaKit UI build plan) step 5, [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) item 50 and verification gate G29 (under "What would prove it"). Nothing on this page is built unless it says **built**. **Probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked); **proposed** does not exist.
 
 ## The problem
 
 A button is disabled and you want to know why. A total changed and you want to know what changed it and whether the page did more work than it needed. A user reports a bug and you want to see their session. In most frameworks each of these is answered by reading code or adding a log line, because the reasons are inside functions.
 
-In MetaKit UI the reasons are data: a guard is an expression, an update is a transition with a footprint, a wait is a state. So one tool, written once, can answer for every application. This page says what data the tools read, how it reaches them, and which three to build first.
+In MetaKit UI the reasons are data: a guard is an expression, an update is a transition with a **footprint** (the static set of state paths it reads or writes), a wait is a named state. So one tool, written once, can answer for every application. This page says what data the tools read, how it reaches them, and which three to build first.
+
+Terms used here, from the main design. A **Message** is a typed input naming a transition and carrying its payload; a **placement** is a machine's `state`/`send` handle inside the model. A **derived member** is a formula declared over stored fields, and its **change plan** says whether a transition leaves it *unaffected*, provably *preserved*, updated by *delta*, or *recomputed*. A **hole** is a dynamic slot in a view's static template; the **binding plan** maps holes to expressions and the **event plan** maps controls to Messages. The **demand** is the derived set of active effect **descriptions** (work written as data); a **runner** steps transitions and reconciles the demand, recording commits in the **journal**. A **view-local root** is a machine owned by a mounted view rather than the application model, and an **opaque term** is an ordinary TypeScript or Effect function the analyser cannot look inside.
 
 ## Two kinds of data
 
@@ -14,7 +16,7 @@ A tool reads a **static model**, which is the same for every run of a build, and
 
 ### The static model
 
-It is the plan (main design, section 6), which is already data with a content hash. A tool loads it once. What it holds, and what it lets a tool draw before anything has run:
+It is the compilation **plan** (main design, section 6), which is already data with a **content hash** (a hash computed from its definition trees). A tool loads it once. What it holds, and what it lets a tool draw before anything has run:
 
 | In the plan | Lets a tool show |
 |---|---|
@@ -47,7 +49,7 @@ Three properties of the stream.
 
 ### The explanation
 
-The value a `Refused` event carries, and the one a tool asks for to say why a control is disabled, is W12 item 50(a)'s, **built** while this page was being written (`Transition.explain` and `Expr.explain`, `f9b87be50`; its source and commit message were read, and it was not run for this page): a verdict, and the smallest parts of the guard that decide it, each with the subterm, the value it has, and every place it read with the value held there. For `Add` on a row at its stock, that is the part `qty < stock`, the value false, and the two readings `qty = 2` and `stock = 2` on the row with key `b`.
+The value a `Refused` event carries, and the one a tool asks for to say why a control is disabled, is W12 item 50(a)'s, **built** while this page was being written (`Transition.explain` and `Expr.explain`, `f9b87be50`; its source and commit message were read, and it was not run for this page): a verdict, and the smallest parts of the guard that decide it, each with the sub-expression (subterm), the value it has, and every place it read with the value held there. For `Add` on a row at its stock, that is the part `qty < stock`, the value false, and the two readings `qty = 2` and `stock = 2` on the row with key `b`.
 
 The same value serves three callers: a tool showing it; a form putting it beside the right field ([view core](./metakit-ui-view-core-DESIGN.md), "Forms"); and a server answering a refused post.
 
@@ -55,7 +57,7 @@ The same value serves three callers: a tool showing it; a form putting it beside
 
 Three steps, each a boundary a production page stops at.
 
-1. **The service.** `Inspect` is an Effect service the prepared and interpreted runners write to. A Layer provides a recorder, or nothing. An emitted production page is linked with no recorder and holds no call to one; the budget fixtures check that by naming modules.
+1. **The service.** `Inspect` is an Effect service the **prepared** (in-process closures) and **interpreted** (reference evaluator) runners write to. A Layer provides a recorder, or nothing. An **emitted** production page (ahead-of-time compiled modules) is linked with no recorder and holds no call to one; the bundle-size budget fixtures check that by naming modules.
 2. **The recorder.** A ring buffer of the last few thousand events, in the page.
 3. **The bridge.** The buffer and the plan, sent as JSON over `postMessage` or a socket. The Schemas above are the protocol, with a version, so a tool in another window, a browser extension or an editor reads the same thing.
 
@@ -63,7 +65,7 @@ The tools are an entry of their own (`@doeixd/metakit-ui/devtools`, proposed) an
 
 ## The first three tools
 
-Section 10 of the main design lists eleven. Three are built first, on the slice's cart, and gate G29 is that all three work with no line written for the cart. They are chosen so that each depends on a different part of the data: the definitions, the journal with the plan, and the model with the demand. If all three work, the data model is whole.
+Section 10 of the main design lists eleven. Three are built first, on the shopping-cart vertical slice, and gate G29 is that all three work with no line written for the cart. They are chosen so that each depends on a different part of the data: the definitions, the journal with the plan, and the model with the demand. If all three work, the data model is whole.
 
 ### 1. Why
 
@@ -73,11 +75,11 @@ Point at a control, or pick a refused Message from the log.
 - For a refused Message: which of the five refusals it was (bad input, a false guard, a guard that could not be evaluated, a write that cannot be made, an unknown Message), and the same parts.
 - For a control in a state it cannot be sent from: *`Settled` cannot be sent from `Idle`; it leaves `Paying`.*
 
-Reads: the event plan (the control's intent), the model, and the explanation. **Built** underneath it: `Refused.why`; `Machine.affordances`, which since `bc9fc0d84` answers *disabled* from the state alone where it used to answer *pending*; and the explanation.
+Reads: the event plan (the control's intent), the model, and the explanation. **Built** underneath it: `Refused.why`; `Machine.affordances`, which since `bc9fc0d84` answers *disabled* (ruled out by the current state alone) where it used to answer *pending* (needs input to decide); and the explanation.
 
 ### 2. The commit log, with time travel
 
-A list of commits, newest first. Each shows the Message and its origin (a press, an answer to named work, an installation), the places that changed, and one line per derived member the transition could reach: *unaffected*, *preserved*, *delta* or *recompute*, with the evidence and whether the value changed. A member that recomputed where a delta was hoped for is marked, with the reason from the plan's report.
+A list of commits, newest first. Each shows the Message and its origin (a press, an answer to named work, or an **installation** — state handed over by an external authority without a guard), the places that changed, and one line per derived member the transition could reach: *unaffected*, *preserved*, *delta* or *recompute*, with the evidence and whether the value changed. A member that recomputed where a delta was hoped for is marked, with the reason from the plan's report.
 
 Selecting a commit moves a cursor. The page is shown at that version through a read-only mount: nothing can be sent and nothing is started. Stepping forward and back replays from the nearest checkpoint.
 
@@ -93,26 +95,26 @@ Reads: the plan's tree, the model, the `Demand changed`, `Work` and `Local root`
 
 ### What comes after, and why later
 
-- **An agent driving the application**, and the semantic tree it reads: needs the headless host's tree, which cut B builds.
-- **Replaying a production journal**: needs the export and the redaction of item 46; the commit log is its screen.
-- **The prover's verdicts in the editor**: an editor integration, W9.
+- **An agent driving the application**, and the **semantic tree** (role, name, state and intent tree) it reads: needs the **headless host's** (in-memory test/agent host's) tree, which cut B (the second cut of the cart vertical slice in workstream W7) builds.
+- **Replaying a production journal**: needs the export and the redaction of W12 item 46; the commit log is its screen.
+- **The prover's verdicts in the editor**: an editor integration, workstream W9.
 - **A diff of two builds by meaning**, and **what this page ships and why**: both are views over two plans or one plan's report, and need no event stream. They fit a command-line tool before a panel.
 
 ## What MetaKit must provide
 
-| Need | Item |
+| Need | W12 item |
 |---|---|
-| The explanation by part, with readings | 50(a), built |
-| An opaque term's declared footprint tested by observation | 50(c) |
-| The inspection events, as Schemas, through a service | 50(d) |
-| A machine's diagram, reachability and state table through a placement | 50(e), 44 |
-| The journal the log reads | 46 |
-| The demand and its members | 47 |
-| Change plans with evidence | 21 |
+| The explanation by part, with readings | W12 item 50(a), built |
+| An opaque term's declared footprint tested by observation | W12 item 50(c) |
+| The inspection events, as Schemas, through a service | W12 item 50(d) |
+| A machine's diagram, reachability and state table through a placement | W12 items 50(e), 44 |
+| The journal the log reads | W12 item 46 |
+| The demand and its members | W12 item 47 |
+| Change plans with evidence | W12 item 21 |
 
 ## What would prove it
 
-**Gate G29, the tools need no code.** On the slice's cart, with the tools attached and nothing written for the cart:
+**Gate G29, the tools need no code.** On the cart vertical slice, with the tools attached and nothing written for the cart:
 
 - Tool 1 says why `Add` is disabled on row `b`, naming the part and the two values, and why `Settled` for order `o-1` was refused while the checkout waits on `o-2`.
 - Tool 2 lists a press of `Add` on row `a` with the quantity and the two totals changed and every other member unaffected, and a transfer with the total *preserved*; moving the cursor back shows the earlier quantities and starts no request.
@@ -124,4 +126,4 @@ Reads: the plan's tree, the model, the `Demand changed`, `Work` and `Local root`
 
 - How large the stream is on a busy page. A commit event for a press is small; a page that commits on every socket message could fill the buffer in seconds. The buffer's size and what is dropped first are to be set by trying it.
 - Whether the tools should also ship as a browser extension. The bridge makes one possible; nothing here needs it.
-- Whether a read-only mount of an old version is cheap enough to scrub through, or needs the kept values of each checkpoint rebuilt first.
+- Whether a read-only mount of an old version is cheap enough to scrub through, or needs the **kept values** (incrementally cached derived values) of each checkpoint rebuilt first.

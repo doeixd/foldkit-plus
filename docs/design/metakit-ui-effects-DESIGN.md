@@ -1,6 +1,6 @@
 # MetaKit UI: work in flight, effects, resume and history
 
-**Status:** a design page, written 2026-12-05. It fills in sections 3, 4 and 7 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, and is the detail behind [W12](./metakit/workstreams/W12.md) items 46, 47 and 51, W7 steps 2c and 6, and gates G6, G7, G8, G14, G25 and G30. Nothing on this page is built unless it says **built**. **Probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked); **proposed** does not exist.
+**Status:** a design page, written 2026-12-05. It fills in sections 3, 4 and 7 of [the MetaKit UI design](./metakit-ui-DESIGN.md), which the maintainer adopted the same day, and gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) items 46, 47 and 51, workstream W7 (the MetaKit UI build plan) steps 2c and 6, and verification gates G6, G7, G8, G14, G25 and G30 (listed under "What would prove it"). Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**. **Probed** was compiled for this page (`packages/metakit/.rdesign2/shapes.ts`, untracked); **proposed** does not exist.
 
 ## The problem
 
@@ -8,7 +8,7 @@ A page starts a charge, and before the answer comes the user reloads. Or leaves 
 
 The main design's answer is that a wait is a named state of a machine, and what should be running is worked out from the model. This page says exactly which kinds of work can be declared that way, what a runner must guarantee, what a server hands a browser, and how the past is kept.
 
-Terms used here, from the main design. A **description** is a piece of work written as data: what to do, with its parameters as expressions. A state **runs** a description while the machine is in it. The **demand** is the set of descriptions the current model wants running, each with its parameters evaluated. A **runner** starts what joined the demand and stops what left. The **journal** is the ordered record of every change to the model.
+Terms used here, from the main design. A **root** is a part of the model with one owner (its **authority**, such as the browser, the server, or the URL). A **Message** is a typed input naming a transition and carrying its payload; an **intent** is a transition with its input expressions filled in as data. **Admission** checks a Message against the machine's current state and guard before a **commit** (one atomic state change) happens; an **installation** is an authority handing over state it already decided, applied atomically without a guard. A **description** is a piece of work written as data: what to do, with its parameters as expressions. A state **runs** a description while the machine is in it. The **demand** is the set of descriptions the current model wants running, each with its parameters evaluated. A **runner** starts what joined the demand and stops what left. The **journal** is the ordered record of every change to the model.
 
 ## The effects a page can declare
 
@@ -28,9 +28,9 @@ Three things an application might expect in this table are not effects, and each
 
 - **Navigation.** The URL is a root whose authority is the browser's history. The application changes it with a transition on the route's machine and the host mirrors the commit into the address bar. Back and Forward are installations. So a route is state, a link is an intent, and nothing "performs" a navigation.
 - **Writing to storage.** Where a root lives between visits is that root's declaration (main design, section 9), and the stored value arrives as an installation when the page starts. Only *watching* a key is work in flight.
-- **The clock and randomness.** A time or a random value is an input of a Message, recorded in the journal (row 25).
+- **The clock and randomness.** A time or a random value is an input of a Message, recorded in the journal (decision row 25).
 
-**A custom description** is allowed and is the extension point: a host package may define one (a clipboard read, a geolocation fix) with a parameter Schema, an answer Schema and a runner. It is named by value, never registered by string. If it brings a plain runner it costs a page what that runner weighs; if it brings only an Effect runner, Effect loads in the chunk that needs it, and the plan's report says so. The closed set is what the framework promises to run with no Effect, not a limit on what can be described.
+**A custom description** is allowed and is the extension point: a host package may define one (a clipboard read, a geolocation fix) with a parameter Schema, an answer Schema and a runner. It is named by value, never registered by string. If it brings a plain runner it costs a page what that runner weighs; if it brings only an Effect runner, Effect loads in the chunk that needs it, and the build-time compilation plan's report says so. The closed set is what the framework promises to run with no Effect, not a limit on what can be described.
 
 ### Policies
 
@@ -46,14 +46,14 @@ Jitter is left out. A delay nobody recorded cannot be replayed, and a seeded one
 
 ### What identifies a piece of running work
 
-A member of the demand is named by its root, the place of its machine (with the row's key under a list), the state it belongs to, the description's content hash, and its evaluated parameters. Two consequences.
+A member of the demand is named by its root, the place of its machine (with the row's key under a list), the state it belongs to, the description's **content hash** (a hash computed from the description data tree itself), and its evaluated parameters. Two consequences.
 
 - **Changing a parameter restarts the work.** A search box whose state is `Searching { query }` and whose `Edit` transition stays in `Searching` with a new query makes the old request leave the demand and a new one join. No cancel call is written.
 - **Debounce is a state.** `Typing { query }` runs `Timer.after('300 millis')` answering `send.Fire`, which moves to `Searching`. Each keystroke stays in `Typing` with a new query, so the timer restarts.
 
 ## The contract a runner keeps
 
-Two runners exist: one on Effect, for a server, tests and development; one in plain code, for an emitted page. The main design gives five laws over the journal. Reading them again to write a test found two that were missing, and both are added to item 51(c).
+Two runners exist: one on Effect, for a server, tests and development; one in plain code, for an emitted page. The main design gives five laws over the journal. Reading them again to write a test found two that were missing, and both are added to W12 item 51(c).
 
 1. A member starts after the commit that added it to the demand, and at most one runs per member.
 2. An answer is delivered as one of the declared transitions, at most once per attempt of a request.
@@ -67,7 +67,7 @@ What is deliberately not in the contract: the instant at which stopped work actu
 
 ### The scripted world
 
-A runner is tested in a world made of two things, both data (item 51(d)): a **virtual clock** that moves only when told, and a **scripted transport** that answers requests from a schedule. A schedule is a list of events: this member's attempt answers with this payload at this instant; it fails this way; this Message is sent by the user at this instant; the clock advances.
+A runner is tested in a world made of two things, both data (W12 item 51(d)): a **virtual clock** that moves only when told, and a **scripted transport** that answers requests from a schedule. A schedule is a list of events: this member's attempt answers with this payload at this instant; it fails this way; this Message is sent by the user at this instant; the clock advances.
 
 One rule makes schedules deterministic: **events at the same instant happen in the schedule's order.** So "an answer and an exit in the same tick" is two schedules, one each way, and both are generated. In the first the answer is admitted or refused by the guard. In the second the member has left, and the answer is dropped before admission.
 
@@ -77,7 +77,7 @@ What the journal holds matters for this. An answer that reached admission and wa
 
 ### The plain runner
 
-*proposed*. Its whole interface is one function per kind of description:
+*proposed*. Its whole interface is one function per kind of description (taking a demand `Member`, a callback to `deliver` an answering `Message`, and a real or virtual `Clock`, and returning a `Stop` callback):
 
 ```ts
 type Start = (member: Member, deliver: (answer: Message) => void, clock: Clock) => Stop
@@ -94,7 +94,7 @@ A request that answers many times (the rows of a report, the tokens of an AI ans
 
 ## A chain of waits
 
-Three waits in a row are three states and their transitions, each holding what the next needs. Written by hand that is tedious, and item 47 says a helper is admitted once a build shows the tedium. Its shape, so the question is settled before then:
+Three waits in a row are three states and their transitions, each holding what the next needs. Written by hand that is tedious, and W12 item 47 says a helper is admitted once a build shows the tedium. Its shape, assuming `OrderId`, `Reservation` and `Receipt` are Effect Schemas and `reserveUrl`/`chargeUrl` are endpoint URLs, so the question is settled before then:
 
 *proposed*:
 
@@ -105,7 +105,7 @@ const Order = Flow.make({ id: OrderId })
   .done('Paid')
 ```
 
-Each `wait` names a state, says what it runs given everything gathered so far, and adds its answer to what later steps see. The result is an ordinary machine: states `Reserving`, `Charging`, `Paid` and `Failed`, with transitions between them and the id carried through. It is defunctionalizing done where the program is built: the fields each state holds are the earlier answers, which have Schemas because the responses do. Nothing reads TypeScript source, the states have the names the author gave, and the machine's diagram shows them.
+Each `wait` names a state, says what it runs given everything gathered so far, and adds its answer to what later steps see. The result is an ordinary machine: states `Reserving`, `Charging`, `Paid` and `Failed`, with transitions between them and the id carried through. It is **defunctionalizing** (turning suspended async continuations into explicit named state records) done where the program is built: the fields each state holds are the earlier answers, which have Schemas because the responses do. Nothing reads TypeScript source, the states have the names the author gave, and the machine's diagram shows them.
 
 What it cannot do, and should not grow to do: branch, loop or race. A flow with a choice in it is a machine, written as one.
 
@@ -118,8 +118,8 @@ What it cannot do, and should not grow to do: branch, loop or race. A flow with 
 One value, the **envelope**, as JSON in the page (**probed** as a Schema):
 
 - **The build.** The plan's content hash. A page whose hash differs from the script it loads does not resume: it takes over in full, as a fresh mount over the server's markup.
-- **Each root's state and revision.** Only the fields that transitions reachable on this page read (W12 item 14's slice). The rest of the model was needed to draw the page and is not needed to change it.
-- **Kept values the server already has**, by the member's definition hash: the cart's total, so the first press adjusts it and does not add it up.
+- **Each root's state and revision.** Only the **slice** of fields that transitions reachable on this page read (W12 item 14). The rest of the model was needed to draw the page and is not needed to change it.
+- **Kept values the server already has** (cached derived values updated incrementally by commits), by the member's definition hash: the cart's total, so the first press adjusts it and does not add it up.
 - **Work to start with no press**: for each, the member and the chunk that runs it.
 - **The journal's position**, for a page that keeps one.
 
@@ -129,7 +129,7 @@ The one list it does send, the work to start, exists for size and not for meanin
 
 Three limits, so the claim is not read too widely:
 
-- A view-local root (an open menu) is not in the envelope. After a resume it is at its machine's start.
+- A **view-local root** (a machine owned by a mounted view rather than the application model, such as an open menu) is not in the envelope. After a resume it is at its machine's start.
 - Host state (scroll, focus, a caret) is the browser's and survives only as the browser keeps it.
 - The envelope is untrusted when it comes back. The server never accepts state from a page; a posted Message is decoded and stepped against the server's own model.
 
@@ -137,25 +137,25 @@ Three limits, so the claim is not read too widely:
 
 - The markup.
 - The envelope, as inert JSON. It is not parsed until a press needs it.
-- One listener on the root, inline. It finds the pressed element's entry in the event plan (an attribute naming the Message and its chunk; the row's key on the row's element) and imports that chunk.
+- One listener on the root, inline. It finds the pressed element's entry in the **event plan** (the static table mapping interactive elements to their Message and chunk: an attribute naming the Message and its chunk, plus the row's key on the row's element) and imports that chunk.
 
-On the first press the chunk brings the lowered step, the predicates that check the Message's input, the helpers the step calls, and the assignments for the holes that Message can change. The envelope is parsed then, and the holes of the pressed row are found then, by walking that row's markup only.
+On the first press the chunk brings the **lowered step** (the transition compiled to a plain JavaScript function), the predicates that check the Message's input, the helpers the step calls, and the assignments for the **holes** (dynamic DOM slots in the static template) that Message can change. The envelope is parsed then, and the holes of the pressed row are found then, by walking that row's markup only.
 
 ### The two bars, and how each is measured
 
-Both are measured on the slice's cart page at 1,000 rows, server-rendered, on the production build, with the browser, machine and versions pinned as row 152 requires.
+Both are measured on the shopping-cart vertical slice's page at 1,000 rows, server-rendered, on the production build, with the browser, machine and versions pinned as decision row 152 requires.
 
 **G6: under 20 kB of script before and for the first press.** The sum, in Brotli at its highest level, of every script the page inlines or fetches from navigation until the first press of `Add` has painted: the listener, the event plan where it is script, the chunk for `Add` and everything that chunk imports. The envelope is data and is reported beside it, not in it. Measured twice: from the build's output, with every module named and sized; and in a browser test, from the transfer sizes the page reports, so a chunk the build missed is seen.
 
 **G7: under 200 ms of blocking.** Total blocking time: the sum, over every task longer than 50 ms, of the part beyond 50 ms, from navigation start until the paint that follows the first press. The press is sent 100 ms after first paint. The CPU is slowed fourfold through the browser's own throttle. The figure is the median of ten runs, and the ten are published. Reported beside it: the time from the press to its paint.
 
-The first attempt on Foldkit recorded 54.6 kB and 1.4 to 1.5 s. Where its method is recorded it is reused, so the two numbers compare; W7 step 3 pins it.
+The first attempt on Foldkit (this project's earlier UI framework) recorded 54.6 kB and 1.4 to 1.5 s. Where its method is recorded it is reused, so the two numbers compare; workstream W7 step 3 pins it.
 
 What the lowered steps already say about G6 (**measured**, W12 item 13, Brotli): the cart's step is 1,713 bytes and the keyed cart's 3,818. The view's part does not exist, so the bar is unmet and unrefuted.
 
 ## History
 
-**Revised the same day** by [the event sourcing page](./metakit-ui-event-sourcing-DESIGN.md), which answers the maintainer's question of whether recording transitions gives event sourcing. It keeps the three entries below and changes two things. An admitted *stepped* entry also records what the step wrote, with values, and what it emitted; those are the truth, and state is rebuilt by applying them, with the command kept as the cause. And redaction is then of written places: a redacted input never stops a replay, so the two-case rule under "Redaction" below is superseded. That page also covers changes of Schema, sync as commands one way and events the other, and Alchemy.
+**Revised the same day** by [the event sourcing page](./metakit-ui-event-sourcing-DESIGN.md), which answers the maintainer's question of whether recording transitions gives event sourcing. It keeps the three entries below and changes two things. An admitted *stepped* entry also records what the step wrote, with values, and what it emitted; those are the truth, and state is rebuilt by applying them, with the command kept as the cause. And redaction is then of written places: a redacted input never stops a replay, so the two-case rule under "Redaction" below is superseded. That page also covers changes of Schema, sync as commands one way and events the other, and how Alchemy fits (detailed on that page).
 
 ### What an entry is
 
@@ -177,13 +177,13 @@ An entry whose hash is not in the code replaying it is refused by name. W12 item
 
 A retention policy is data: how many entries (the last *n*, or all), how often a checkpoint is written, and whether refused entries are kept. In memory a checkpoint costs almost nothing to take, since versions share structure, and costs what it pins to hold. On disk it is the encoded state.
 
-The defaults proposed: in development, the last 1,000 entries with a checkpoint every 100, in memory. In production, nothing unless the application asks (row 153, decided 2026-12-05 by the maintainer, as it is a decision about users' data).
+The defaults proposed: in development, the last 1,000 entries with a checkpoint every 100, in memory. In production, nothing unless the application asks (decision row 153, decided 2026-12-05 by the maintainer, as it is a decision about users' data).
 
 ### Redaction
 
 A field is secret when its Schema says so. Effect already has the type: a field of `Schema.Redacted` is secret by construction, and the journal uses that and adds no annotation of its own. A secret field is replaced by a marker before an entry is written, in an input and in an installed value, and its place is listed in the header.
 
-A replay meets a redacted input in one of two ways, and the transition's footprint says which (**proposed**; item 46(d)):
+A replay meets a redacted input in one of two ways, and the transition's footprint says which (**proposed**; W12 item 46(d)):
 
 - **The secret is read only by the guard**, or only passed to a description. The outcome was recorded, and no write depends on the missing value. The replay takes the recorded outcome and carries on.
 - **A write reads the secret.** The state after cannot be rebuilt. The replay stops at that entry and names the field, or continues from the next checkpoint.
@@ -200,14 +200,14 @@ The header and entries, redacted as above, are exported as a file. A developer l
 
 ## What MetaKit must provide
 
-| Need | Item |
+| Need | W12 item |
 |---|---|
-| `runs`, `answers`, the id rule, `Machine.demand`, the status type | 47 |
-| The seven descriptions, the policies, the seven laws, the scripted world and its generated schedules | 51 |
-| The entry, header and retention Schemas; replay with its law; redaction by `Schema.Redacted`; replay by recorded outcome | 46 |
-| The reachable slice the envelope carries | 14 |
-| An installation as the second way in | 52(b), (c) |
-| Streams: element kinds, cursors, the stream laws, `Live.states`, the streamed chunk's entry | 60 |
+| `runs`, `answers`, the id rule, `Machine.demand`, the status type | W12 item 47 |
+| The seven descriptions, the policies, the seven laws, the scripted world and its generated schedules | W12 item 51 |
+| The entry, header and retention Schemas; replay with its law; redaction by `Schema.Redacted`; replay by recorded outcome | W12 item 46 |
+| The reachable slice the envelope carries | W12 item 14 |
+| An installation as the second way in | W12 item 52(b), (c) |
+| Streams: element kinds, cursors, the stream laws, `Live.states`, the streamed chunk's entry | W12 item 60 |
 
 ## What would prove it
 
