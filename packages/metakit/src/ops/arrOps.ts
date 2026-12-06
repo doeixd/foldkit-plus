@@ -7,7 +7,7 @@
 import { Option } from 'effect'
 import type { SelectorShape } from '../keySelection.js'
 import * as Node from '../node.js'
-import { canonicalizeSet, compareCanonical, refusedForSet } from '../nodeText.js'
+import { canonicalizeSet, compareCanonical, readHeld, refusedForSet } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowsOf } from '../pathStore.js'
 import { isOp } from './eq.js'
@@ -66,8 +66,9 @@ export const hasOp: Node.Op<'arr.has'> = {
     const needle = normalizeHasScalar(rawNeedle)
     if (Node.isRefusal(needle)) return needle
     let found = false
-    for (const item of rows.value) {
-      if (item === null || item === undefined) continue
+    for (const rawItem of rows.value) {
+      const item = readHeld(rawItem)
+      if (item === null) continue
       if (typeof item === 'string' && Node.holdsNul([item])) return Node.unportable('arr.has')
       if (typeof item === 'number' && !Number.isFinite(item)) {
         return new Node.Refusal({
@@ -76,12 +77,7 @@ export const hasOp: Node.Op<'arr.has'> = {
           detail: `list element is ${item}`,
         })
       }
-      const norm =
-        typeof item === 'string'
-          ? wellFormed(item)
-          : typeof item === 'number' && Object.is(item, -0)
-            ? 0
-            : item
+      const norm = typeof item === 'string' ? wellFormed(item) : item
       if (norm === needle) found = true
     }
     return found
@@ -282,6 +278,9 @@ export const moveOp: Node.Op<'arr.move'> = {
           at: 'arr.move',
           detail: `index ${toIndex} is outside ±(2^53−1)`,
         })
+      }
+      if (!Number.isInteger(toIndex)) {
+        return Node.illTyped('arr.move', 'an integer index', toIndex)
       }
     }
     if (held === null) return null
