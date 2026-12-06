@@ -28,7 +28,11 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
     if (!seen.has(k)) seen.set(k, read)
   }
 
-  const visitRows = (rows: Node.Rows, read: (read: Read) => void): ReadonlyArray<Read> => {
+  const visitRows = (
+    rows: Node.Rows,
+    read: (read: Read) => void,
+    returnsRows: boolean,
+  ): ReadonlyArray<Read> => {
     const source: Array<Read> = []
     Node.RowsOver.$match(rows.over, {
       List: ({ list }) => visitListSource(list, each => source.push(each), read),
@@ -36,7 +40,7 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
     })
     const body: Array<Read> = []
     for (const part of Node.rowsBody(rows)) visit(part, each => body.push(each))
-    for (const each of readsOfRows(rows, source, body)) read(each)
+    for (const each of readsOfRows(rows, source, body, returnsRows)) read(each)
     return source
   }
 
@@ -69,8 +73,9 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
         for (const arg of args) visit(arg, onAux)
       },
       Rows: inner => {
-        const sources = visitRows(inner, onAux)
-        if (inner.fold.id !== 'keep' && inner.fold.id !== 'patch') return
+        const streams = inner.fold.id === 'keep' || inner.fold.id === 'patch'
+        const sources = visitRows(inner, onAux, !streams)
+        if (!streams) return
         for (const source of sources) {
           onBase(
             Node.RowsOver.$match(inner.over, {
@@ -112,7 +117,7 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
         }
         for (const segments of reads.value) read({ segments })
       },
-      Rows: rows => visitRows(rows, read),
+      Rows: rows => visitRows(rows, read, true),
     })
   }
 
@@ -138,9 +143,10 @@ export const readsOfNode = (node: Node.Node): Option.Option<ReadonlyArray<Readon
  * body that reads nothing of its element still reads those places.
  */
 export const readsOfRows = (
-  rows: Pick<Node.Rows, 'over' | 'binder'>,
+  rows: Pick<Node.Rows, 'fold' | 'over' | 'binder' | 'value'>,
   source: ReadonlyArray<Read>,
   body: ReadonlyArray<Read>,
+  returnsRows = true,
 ): ReadonlyArray<Read> => {
   const bases = source.map(read =>
     Node.RowsOver.$match(rows.over, {
@@ -152,12 +158,22 @@ export const readsOfRows = (
     }),
   )
   const isOwn = (read: Read): boolean => read.bound === rows.binder
+  const readsElement = body.some(isOwn)
+  const returnsWholeRows =
+    returnsRows &&
+    readsElement &&
+    (rows.fold.id === 'keep' ||
+      rows.fold.id === 'patch' ||
+      (rows.fold.id === 'find' && Option.isNone(rows.value)))
   return [
     ...body.flatMap(read =>
       isOwn(read)
         ? bases.map(base => ({ ...base, segments: [...base.segments, '*', ...read.segments] }))
         : [read],
     ),
-    ...(body.some(isOwn) ? [] : bases),
+    ...(returnsWholeRows
+      ? bases.map(base => ({ ...base, segments: [...base.segments, '*'] }))
+      : []),
+    ...(readsElement ? [] : bases),
   ]
 }
