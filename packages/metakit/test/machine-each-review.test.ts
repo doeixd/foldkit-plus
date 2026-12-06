@@ -1542,14 +1542,16 @@ describe('seeded property comparison: child stepped on its row vs Machine.each',
       Schema.TaggedStruct('A', { a: Schema.Int }),
       Schema.TaggedStruct('B', { b: Schema.Int }),
     ])
+    const InputRecord = Schema.Struct({ note: Schema.String, count: Schema.Int })
     const Row = Schema.Struct({
       id: Schema.String,
       n: Schema.Number,
       tags: TagSet,
       maybeParts: Schema.NullOr(Parts),
       box: Box,
-      meta: Schema.NullOr(Schema.Struct({ note: Schema.String, count: Schema.Int })),
+      meta: Schema.NullOr(InputRecord),
       step: Step,
+      lastInput: Schema.NullOr(InputRecord),
     })
     type Row = typeof Row.Type
     const Rows = Arr.keyed(Row, each => each.id)
@@ -1575,6 +1577,7 @@ describe('seeded property comparison: child stepped on its row vs Machine.each',
                 box: state.box,
                 meta: state.meta,
                 step: state.step,
+                lastInput: state.lastInput,
               }),
             ),
           ],
@@ -1657,6 +1660,35 @@ describe('seeded property comparison: child stepped on its row vs Machine.each',
             tags: new Set([...s.tags, `${i.tag}:${Object.keys(i).sort().join(',')}`]),
           }),
         }),
+        // H3: child reading input whole in write and emit
+        SaveInputWhole: Transition.make({
+          state: Row,
+          input: InputRecord,
+          apply: ({ state, input }) => [Transition.set(state.lastInput, input)],
+          emits: ({ input }) => [Transition.emit('SavedInput', { payload: input })],
+        }),
+        // H5 part 1: nullable sub-struct write paired with an emit that may overflow
+        MetaWithEmit: Transition.make({
+          state: Row,
+          input: Schema.Struct({ note: Schema.String }),
+          apply: ({ state, input }) => [Transition.set(state.meta.note, input.note)],
+          emits: ({ state }) => [Transition.emit('MetaBumped', { next: Num.add(state.n, 1) })],
+        }),
+        // H5 part 2: multi-write in reverse Schema property order (count before note)
+        ReverseMetaOrder: Transition.make({
+          state: Row,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [
+            Transition.set(state.meta.count, Num.add(state.n, 1)),
+            Transition.set(
+              state.meta.note,
+              Expr.when(Ord.gt(Num.div(1, state.n, { onZero: 'refuse', rounding: 'floor' }), 0), {
+                then: 'pos',
+                else: 'nonpos',
+              }),
+            ),
+          ],
+        }),
       },
     })
     const placed = Machine.each(Path.from(Outer).rows, Child).transitions
@@ -1685,6 +1717,7 @@ describe('seeded property comparison: child stepped on its row vs Machine.each',
       },
       meta: rand() < 0.4 ? null : { note: pick(rand, ['old', 'new']), count: pick(rand, [0, 2]) },
       step: rand() < 0.5 ? { _tag: 'A', a: 1 } : { _tag: 'B', b: 2 },
+      lastInput: null,
     })
 
     let cases = 0
@@ -1810,8 +1843,108 @@ describe('seeded property comparison: child stepped on its row vs Machine.each',
         placedInput: { id, tag },
         outerAdmits: admits,
       })
-      cases += 10
+      assertAgrees({
+        label: `s${i}-SaveInputWhole`,
+        child: Child.transitions.SaveInputWhole,
+        placed: placed.SaveInputWhole,
+        outerState: state,
+        getList: s => s.rows,
+        rowKey: id,
+        childInput: { note, count: delta },
+        placedInput: { id, note, count: delta },
+        outerAdmits: admits,
+      })
+      assertAgrees({
+        label: `s${i}-MetaWithEmit`,
+        child: Child.transitions.MetaWithEmit,
+        placed: placed.MetaWithEmit,
+        outerState: state,
+        getList: s => s.rows,
+        rowKey: id,
+        childInput: { note },
+        placedInput: { id, note },
+        outerAdmits: admits,
+        checkIdentity: false,
+      })
+      assertAgrees({
+        label: `s${i}-ReverseMetaOrder`,
+        child: Child.transitions.ReverseMetaOrder,
+        placed: placed.ReverseMetaOrder,
+        outerState: state,
+        getList: s => s.rows,
+        rowKey: id,
+        childInput: {},
+        placedInput: { id },
+        outerAdmits: admits,
+        checkIdentity: false,
+      })
+      cases += 13
     }
-    expect(cases).toBe(1200)
+    expect(cases).toBe(1560)
+  })
+
+  it('seeded nested colliding-key Machine.each agrees on writeChecks RHS and emit refusal order (H4, H5)', () => {
+    const Phase = Schema.Union([
+      Schema.TaggedStruct('A', { x: Schema.Int }),
+      Schema.TaggedStruct('B', { y: Schema.Int }),
+    ])
+    const Item = Schema.Struct({
+      id: Schema.String,
+      n: Schema.Number,
+      phase: Phase,
+    })
+    const Items = Arr.keyed(Item, each => each.id)
+    const Group = Schema.Struct({ id: Schema.String, items: Items })
+    const Groups = Arr.keyed(Group, each => each.id)
+    const Root = Schema.Struct({ groups: Groups })
+
+    const KeepTag = Transition.make({
+      state: Item,
+      input: Schema.Struct({ tag: Schema.Literals(['A', 'B']) }),
+      apply: ({ input }) => [
+        Transition.set(
+          // @ts-expect-error deliberate untyped tag path for nested colliding-key test
+          Path.make<
+            Transition.TransitionEnv<typeof Item.Type, { readonly tag: 'A' | 'B' }>,
+            string
+          >(['state', 'phase', '_tag']),
+          input.tag,
+        ),
+      ],
+      emits: ({ state }) => [Transition.emit('Tagged', { next: Num.add(state.n, 1) })],
+    })
+    const itemM = Machine.make({ state: Item, transitions: { KeepTag } })
+    const groupM = Machine.compose({
+      state: Group,
+      transitions: {},
+      children: { I: Machine.each(Path.from(Group).items, itemM) },
+    })
+    const rootM = Machine.compose({
+      state: Root,
+      transitions: {},
+      children: { G: Machine.each(Path.from(Root).groups, groupM) },
+    })
+
+    const rand = seeded(20261207)
+    for (let i = 0; i < 40; i++) {
+      const item: typeof Item.Type = {
+        id: 'i1',
+        n: pick(rand, [0, 1, MAX]),
+        phase: rand() < 0.5 ? { _tag: 'A', x: 1 } : { _tag: 'B', y: 2 },
+      }
+      const tag = pick(rand, ['A', 'B'] as const)
+      const root0 = {
+        groups: Keyed.make(Groups, [{ id: 'g1', items: Keyed.make(Items, [item]) }]),
+      }
+      const direct = Transition.step(KeepTag, item, { tag })
+      const nested = Machine.dispatch(rootM, root0, {
+        _tag: 'GIKeepTag',
+        input: { id: 'g1', input: { id: 'i1', tag } },
+      })
+      expect(Result.isSuccess(nested), `nested-${i}`).toBe(Result.isSuccess(direct))
+      if (Result.isFailure(direct) && Result.isFailure(nested)) {
+        expect(refusalDiffs(direct.failure, nested.failure), `nested-${i}`).toEqual([])
+      }
+    }
   })
 })

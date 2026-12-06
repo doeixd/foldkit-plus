@@ -27,9 +27,16 @@ import { isOp } from './ops/eq.js'
 import { findFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
-import { eachGuardFold, eachPatchFold, fieldHoldsOf, wrapRefused } from './machineEachFold.js'
-import { holdsOpaque, substitute } from './machineEachSubstitute.js'
 import {
+  eachGuardFold,
+  eachPatchFold,
+  fieldHoldsOf,
+  packEachPatch,
+  wrapRefused,
+} from './machineEachFold.js'
+import { substitute } from './machineEachSubstitute.js'
+import {
+  childInputNodeOf,
   childInputOf,
   keyPropertyOf,
   placedInputSchema,
@@ -87,16 +94,9 @@ type EachResult<
     : never
 
 /**
- * A child's node read on one element of the list at `listSegments`: a read
- * of the child's state becomes a read of the element `binder` holds. An
- * opaque term states what it reads as the reads of every element
- * (`state.<list>.*.<field>`), what a fold's reads would give, since a
- * declared read is a path of the environment and cannot name a binder.
- * A node object is rewritten once, so a subterm shared in the child is
- * shared in the lift. One rewriter per binder: its answer names the
- * binder, so a memo kept across two binders would bind one element's reads
- * to the other's. Where the placed input holds the child's under `input`
- * (`nested`), a read of the child's input reads it there.
+ * Rewrites a child's node to read one element bound to `binder` instead of
+ * `state`, preserves shared subterms, and adjusts `input` reads (nesting under
+ * `input` on key collision, or stripping the injected `key` on bare `input`).
  */
 const stateToEach = (
   projected: WeakMap<object, WeakMap<object, unknown>>,
@@ -104,8 +104,12 @@ const stateToEach = (
   listSegments: ReadonlyArray<string>,
   key: string,
   nested: boolean,
+  childInputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
 ): ((node: Node.Node) => Node.Node) => {
   const inputOf = (input: unknown): unknown => (nested ? childInputOf(input) : stripKey(input, key))
+  let strippedInput: Node.Node | undefined
+  const childInputNode = (): Node.Node =>
+    (strippedInput ??= childInputNodeOf(childInputSchema, key))
   const moveRead = placedRead(listSegments, nested)
   const memo = new WeakMap<Node.Node, Node.Node>()
   const visit = (node: Node.Node): Node.Node => {
@@ -136,12 +140,16 @@ const stateToEach = (
                 bound: binder,
                 ...(path.set === undefined ? {} : { set: path.set }),
               })
-            : nested && path.segments[0] === 'input'
-              ? Node.Path({
-                  segments: ['input', ...path.segments],
-                  ast: path.ast,
-                  ...(path.set === undefined ? {} : { set: path.set }),
-                })
+            : path.segments[0] === 'input'
+              ? nested
+                ? Node.Path({
+                    segments: ['input', ...path.segments],
+                    ast: path.ast,
+                    ...(path.set === undefined ? {} : { set: path.set }),
+                  })
+                : path.segments.length === 1
+                  ? childInputNode()
+                  : path
               : path,
       Call: ({ op, args }) => Node.Call({ op, args: args.map(visit) }),
       If: ({ cond, then, otherwise }) =>
@@ -232,7 +240,14 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const inputKeyNode = Node.Path({ segments: ['input', key], ast: Option.none() })
   const matchesKey = Node.Call({ op: isOp, args: [keyFieldNode, inputKeyNode] })
   const projected = new WeakMap<object, WeakMap<object, unknown>>()
-  const toElement = stateToEach(projected, binder, list.segments, key, nested)
+  const toElement = stateToEach(
+    projected,
+    binder,
+    list.segments,
+    key,
+    nested,
+    transition.inputSchema,
+  )
 
   const liftedReads = rewriteFootprintReads(
     readPaths(footprint(transition).reads),
@@ -246,9 +261,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const rewriteEmitNode = (node: Node.Node): Node.Node => {
     const nodeReads = readsOfNode(node)
     const readsState = Option.isNone(nodeReads) || nodeReads.value.some(segs => segs[0] === 'state')
-    // A field that reads only the input reads it where the placed input holds the child's
-    // (and strips the outer key for opaque terms when not nested).
-    if (!readsState) return nested || holdsOpaque(node) ? toElement(node) : node
+    if (!readsState) return toElement(node)
     return rowsOver(findFold, listNode, { where: matchesKey, value: toElement(node), binder })
   }
 
@@ -296,7 +309,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
       },
     })
 
-  const { fields, writeChecks } = substitute(
+  const { fields, writeChecks, orderedWrites, needsWriteOrder } = substitute(
     transition,
     rowAst,
     binder,
@@ -322,10 +335,15 @@ const liftEachTransition = <Outer, Child, K extends string>(
   // A patch at the input's key, as `Transition.patch` writes one: a held list
   // replaces the row at that key, and `Machine.stepObserved` reports the
   // fields of that row the step changed. `when` has asked the child's guard.
-  const fold =
-    writeChecks.length === 0 && fieldHolds.size === 0
-      ? patchFold
-      : eachPatchFold(writeChecks, fieldHolds)
+  const needsEachPatch = writeChecks.length > 0 || fieldHolds.size > 0 || needsWriteOrder
+  const { plan, packedValue } = packEachPatch(
+    orderedWrites,
+    writeChecks,
+    fieldHolds,
+    transition.emits,
+    toElement,
+  )
+  const fold = needsEachPatch ? eachPatchFold(plan, fieldHolds) : patchFold
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
     fields.length === 0
       ? []
@@ -333,7 +351,14 @@ const liftEachTransition = <Outer, Child, K extends string>(
           {
             _tag: 'WriteEquation' as const,
             target: list.segments,
-            value: wrap(rowsOver(fold, listNode, { where: matchesKey, set: fields, binder })),
+            value: wrap(
+              rowsOver(fold, listNode, {
+                where: matchesKey,
+                ...(packedValue === undefined ? {} : { value: packedValue }),
+                set: fields,
+                binder,
+              }),
+            ),
           },
         ]
 

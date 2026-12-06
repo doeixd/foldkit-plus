@@ -47,8 +47,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '        if (Option.isSome(variant)) return wrapRefused(variant.value)',
-        replace: '        if (false && Option.isSome(variant)) return wrapRefused(variant.value)',
+        find: '        if (Option.isSome(variant)) {\n          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)\n        }',
+        replace:
+          '        if (false && Option.isSome(variant)) {\n          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)\n        }',
       },
     ],
     tests,
@@ -58,9 +59,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '        if (Option.isSome(unwritable)) return wrapRefused(unwritable.value)',
+        find: '        if (Option.isSome(unwritable)) {\n          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)\n        }',
         replace:
-          '        if (false && Option.isSome(unwritable)) return wrapRefused(unwritable.value)',
+          '        if (false && Option.isSome(unwritable)) {\n          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)\n        }',
       },
     ],
     tests,
@@ -70,9 +71,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '        const value = run(check.rhs, rowEnv)\n        if (Node.isRefusal(value)) return value',
+        find: '      const value = run(packed[i]!, rowEnv)\n      if (Node.isRefusal(value)) return value',
         replace:
-          '        const value = run(check.rhs, rowEnv)\n        if (false && Node.isRefusal(value)) return value',
+          '      const value = run(packed[i]!, rowEnv)\n      if (false && Node.isRefusal(value)) return value',
       },
     ],
     tests,
@@ -126,8 +127,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '        if (matchCount === 1) {\n          matched = element\n        } else {',
-        replace: '        if (matchCount >= 1) {\n          matched = element\n        } else {',
+        find: '            if (matchCount === 1) {\n              matched = element\n            } else {',
+        replace:
+          '            if (matchCount >= 1) {\n              matched = element\n            } else {',
       },
     ],
     tests,

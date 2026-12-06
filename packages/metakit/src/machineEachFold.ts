@@ -16,6 +16,7 @@ import { Absent } from './absent.js'
 import * as Node from './node.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { formatValue } from './ops/format.js'
+import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 import { KEYED_ANNOTATION_KEY, setListOf } from './pathSchema.js'
 import { isHeldList, readable, readAt } from './pathStore.js'
@@ -23,6 +24,25 @@ import type { WriteCheck } from './machineEachSubstitute.js'
 import type * as Transition from './transitionShape.js'
 import { Refused, Why } from './transitionStep.js'
 import type { WriteHolds } from './writeHolds.js'
+
+/** Symbol carrying the key field on `eachGuardFold` so `Compile` recognizes and lowers it faithfully. */
+export const EACH_GUARD_KEY = /*#__PURE__*/ Symbol.for('metakit/eachGuard')
+
+/** Symbol carrying the unlowerable reason on `eachPatchFold` so `Compile` refuses it cleanly. */
+export const EACH_PATCH_KEY = /*#__PURE__*/ Symbol.for('metakit/eachPatch')
+
+/** Emit shape metadata so emit evaluation refusals are reported before `Unwritable`. */
+export interface EachEmitSpec {
+  readonly hasWhen: boolean
+  readonly fieldCount: number
+}
+
+/** Packed-node layout carried by `eachPatchFold` (the nodes themselves live in `rows.value` so `Node.mapRows` rewrites them). */
+export interface EachPatchPlan {
+  readonly writeCount: number
+  readonly writeChecks: ReadonlyArray<WriteCheck>
+  readonly emits: ReadonlyArray<EachEmitSpec>
+}
 
 export type HoldsOf = (
   state: SchemaAST.AST,
@@ -205,60 +225,69 @@ const listElements = (source: unknown): ReadonlyArray<unknown> | undefined =>
   isHeldList(source) ? source.toArray() : Array.isArray(source) ? source : undefined
 
 /** Guard fold for `Machine.each`: see module documentation. */
-export const eachGuardFold = (keyField: string): Node.Fold => ({
-  id: 'any',
-  evaluate: (rows, source, env, run) => {
-    const where = Option.getOrUndefined(rows.where)
-    if (where === undefined || !Node.$is('If')(where)) {
-      return anyFold.evaluate(rows, source, env, run)
-    }
-    if (isHeldList(source)) {
-      const pin = source.pinOf(rows)
-      if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
-        const key = source.keyOf(run(pin.value.value, env))
-        if (Option.isSome(key)) {
-          const found = source.get(key.value)
-          if (Option.isNone(found)) return false
-          return run(where.then, withEach(env, found.value, rows.binder))
+export const eachGuardFold = (keyField: string): Node.Fold =>
+  Object.assign(
+    {
+      id: 'any' as const,
+      evaluate: (
+        rows: Node.Rows,
+        source: unknown,
+        env: unknown,
+        run: (node: Node.Node, env: unknown) => unknown,
+      ) => {
+        const where = Option.getOrUndefined(rows.where)
+        if (where === undefined || !Node.$is('If')(where)) {
+          return anyFold.evaluate(rows, source, env, run)
         }
-      }
-    }
-    if (source === null || source === undefined) return null
-    if (Node.isRefusal(source)) return source
-    const elements = listElements(source)
-    if (elements === undefined) return Node.illTyped('rows.any', 'a list', source)
-    let matched: unknown
-    let matchCount = 0
-    let matchRefusal: Node.Refusal | undefined
-    for (const element of elements) {
-      const hit = run(where.cond, withEach(env, element, rows.binder))
-      if (Node.isRefusal(hit)) {
-        matchRefusal ??= hit
-        continue
-      }
-      if (hit === true) {
-        matchCount++
-        if (matchCount === 1) {
-          matched = element
-        } else {
-          const dupKey =
-            element !== null && typeof element === 'object' && Object.hasOwn(element, keyField)
-              ? (element as Readonly<Record<string, unknown>>)[keyField]
-              : undefined
-          return new Node.Refusal({
-            reason: 'duplicate-key',
-            at: 'keyed',
-            detail: `two rows hold the key ${typeof dupKey === 'string' ? JSON.stringify(dupKey) : String(dupKey)} on field "${keyField}"`,
-          })
+        if (isHeldList(source)) {
+          const pin = source.pinOf(rows)
+          if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
+            const key = source.keyOf(run(pin.value.value, env))
+            if (Option.isSome(key)) {
+              const found = source.get(key.value)
+              if (Option.isNone(found)) return false
+              return run(where.then, withEach(env, found.value, rows.binder))
+            }
+          }
         }
-      }
-    }
-    if (matchRefusal !== undefined) return matchRefusal
-    if (matchCount === 0) return false
-    return run(where.then, withEach(env, matched, rows.binder))
-  },
-  judge: anyFold.judge,
-})
+        if (source === null || source === undefined) return null
+        if (Node.isRefusal(source)) return source
+        const elements = listElements(source)
+        if (elements === undefined) return Node.illTyped('rows.any', 'a list', source)
+        let matched: unknown
+        let matchCount = 0
+        let matchRefusal: Node.Refusal | undefined
+        for (const element of elements) {
+          const hit = run(where.cond, withEach(env, element, rows.binder))
+          if (Node.isRefusal(hit)) {
+            matchRefusal ??= hit
+            continue
+          }
+          if (hit === true) {
+            matchCount++
+            if (matchCount === 1) {
+              matched = element
+            } else {
+              const dupKey =
+                element !== null && typeof element === 'object' && Object.hasOwn(element, keyField)
+                  ? (element as Readonly<Record<string, unknown>>)[keyField]
+                  : undefined
+              return new Node.Refusal({
+                reason: 'duplicate-key',
+                at: 'keyed',
+                detail: `two rows hold the key ${typeof dupKey === 'string' ? JSON.stringify(dupKey) : String(dupKey)} on field "${keyField}"`,
+              })
+            }
+          }
+        }
+        if (matchRefusal !== undefined) return matchRefusal
+        if (matchCount === 0) return false
+        return run(where.then, withEach(env, matched, rows.binder))
+      },
+      judge: anyFold.judge,
+    },
+    { [EACH_GUARD_KEY]: keyField },
+  )
 
 const writeRowFields = (
   element: Readonly<Record<string, unknown>>,
@@ -296,11 +325,76 @@ const writeRowFields = (
   return next ?? element
 }
 
-/** Patch fold for `Machine.each`: see module documentation. */
-export const eachPatchFold = (
+const firstEmitRefusal = (
+  packed: ReadonlyArray<Node.Node>,
+  plan: EachPatchPlan,
+  rowEnv: unknown,
+  run: (node: Node.Node, env: unknown) => unknown,
+): Node.Refusal | undefined => {
+  let cursor = plan.writeCount
+  for (const emit of plan.emits) {
+    let fires: unknown = true
+    if (emit.hasWhen) {
+      fires = run(packed[cursor++]!, rowEnv)
+      if (Node.isRefusal(fires)) return fires
+    }
+    if (fires !== true) {
+      cursor += emit.fieldCount
+      continue
+    }
+    for (let f = 0; f < emit.fieldCount; f++) {
+      const value = run(packed[cursor++]!, rowEnv)
+      if (Node.isRefusal(value)) return value
+    }
+  }
+  return undefined
+}
+
+/** Pack ordered write RHSs and child emits into a single `rows.value` node so `Node.mapRows` rewrites them. */
+export const packEachPatch = (
+  orderedWrites: ReadonlyArray<Node.Node>,
   writeChecks: ReadonlyArray<WriteCheck>,
   fieldHolds: ReadonlyMap<string, WriteHolds>,
+  emits: ReadonlyArray<Transition.EmitSpec>,
+  toElement: (node: Node.Node) => Node.Node,
+): { readonly plan: EachPatchPlan; readonly packedValue: Node.Node | undefined } => {
+  const packedNodes: Array<Node.Node> = [...orderedWrites]
+  const emitSpecs: Array<EachEmitSpec> = []
+  if ((writeChecks.length > 0 || fieldHolds.size > 0) && emits.length > 0) {
+    for (const entry of emits) {
+      const hasWhen = Option.isSome(entry.when)
+      if (Option.isSome(entry.when)) packedNodes.push(toElement(entry.when.value))
+      for (const [, fieldNode] of entry.fields) packedNodes.push(toElement(fieldNode))
+      emitSpecs.push({ hasWhen, fieldCount: entry.fields.length })
+    }
+  }
+  const packedValue: Node.Node | undefined =
+    packedNodes.length === 0
+      ? undefined
+      : Node.Call({
+          op: makeOp,
+          args: [
+            Node.Lit({ value: packedNodes.map((_, index) => [`_${index}`, false] as const) }),
+            ...packedNodes,
+          ],
+        })
+  return {
+    plan: { writeCount: orderedWrites.length, writeChecks, emits: emitSpecs },
+    packedValue,
+  }
+}
+
+/** Patch fold for `Machine.each`: see module documentation. */
+export const eachPatchFold = (
+  plan: EachPatchPlan,
+  fieldHolds: ReadonlyMap<string, WriteHolds>,
 ): Node.Fold => {
+  const reasons: Array<string> = []
+  if (plan.writeChecks.length > 0) reasons.push('write-time row checks')
+  if (fieldHolds.size > 0) reasons.push('held row fields (Sets.of or nested Arr.keyed)')
+  if (reasons.length === 0) reasons.push('multi-write evaluation ordering')
+  const detail = `a Machine.each patch with ${reasons.join(' and ')}`
+
   const patchElement = (
     element: unknown,
     env: unknown,
@@ -309,67 +403,93 @@ export const eachPatchFold = (
   ): unknown => {
     if (!isRecord(element)) return Node.illTyped('rows.patch', 'a record', element)
     const rowEnv = withEach(env, element, rows.binder)
+    const packed: ReadonlyArray<Node.Node> =
+      Option.isSome(rows.value) && Node.$is('Call')(rows.value.value)
+        ? rows.value.value.args.slice(1)
+        : []
+    const rhsValues: Array<unknown> = []
+    for (let i = 0; i < plan.writeCount; i++) {
+      const value = run(packed[i]!, rowEnv)
+      if (Node.isRefusal(value)) return value
+      rhsValues.push(value === undefined ? null : value)
+    }
     const entries: Array<readonly [string, unknown]> = []
     for (const [field, valueNode] of rows.set) {
       const value = run(valueNode, rowEnv)
       if (Node.isRefusal(value)) return value
       entries.push([field, value === undefined ? null : value])
     }
-    if (writeChecks.length > 0) {
-      const rhsValues: Array<unknown> = []
-      for (const check of writeChecks) {
-        const value = run(check.rhs, rowEnv)
-        if (Node.isRefusal(value)) return value
-        rhsValues.push(value === undefined ? null : value)
-      }
-      for (const [index, check] of writeChecks.entries()) {
-        const variant = variantRefusal(element, check.target, rhsValues[index], check.variant)
-        if (Option.isSome(variant)) return wrapRefused(variant.value)
+    if (plan.writeChecks.length > 0) {
+      for (const check of plan.writeChecks) {
+        const variant = variantRefusal(
+          element,
+          check.target,
+          rhsValues[check.rhsIndex],
+          check.variant,
+        )
+        if (Option.isSome(variant)) {
+          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)
+        }
         const unwritable = unwritableAt(element, check.target)
-        if (Option.isSome(unwritable)) return wrapRefused(unwritable.value)
+        if (Option.isSome(unwritable)) {
+          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)
+        }
       }
     }
-    return writeRowFields(element, entries, fieldHolds)
+    const written = writeRowFields(element, entries, fieldHolds)
+    if (Node.isRefusal(written)) {
+      return firstEmitRefusal(packed, plan, rowEnv, run) ?? written
+    }
+    return written
   }
 
-  return {
-    id: 'patch',
-    evaluate: (rows, source, env, run) => {
-      if (isHeldList(source)) {
-        const pin = source.pinOf(rows)
-        if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
-          const key = source.keyOf(run(pin.value.value, env))
-          if (Option.isSome(key)) {
-            const found = source.get(key.value)
-            if (Option.isNone(found)) return source
-            const next = patchElement(found.value, env, rows, run)
-            if (Node.isRefusal(next)) return next
-            return next === found.value ? source : source.replace(key.value, next)
+  return Object.assign(
+    {
+      id: 'patch' as const,
+      evaluate: (
+        rows: Node.Rows,
+        source: unknown,
+        env: unknown,
+        run: (node: Node.Node, env: unknown) => unknown,
+      ) => {
+        if (isHeldList(source)) {
+          const pin = source.pinOf(rows)
+          if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
+            const key = source.keyOf(run(pin.value.value, env))
+            if (Option.isSome(key)) {
+              const found = source.get(key.value)
+              if (Option.isNone(found)) return source
+              const next = patchElement(found.value, env, rows, run)
+              if (Node.isRefusal(next)) return next
+              return next === found.value ? source : source.replace(key.value, next)
+            }
           }
         }
-      }
-      if (source === null || source === undefined) return null
-      if (Node.isRefusal(source)) return source
-      const elements = listElements(source)
-      if (elements === undefined) return Node.illTyped('rows.patch', 'a list', source)
-      const where = Option.getOrUndefined(rows.where)
-      let changed = false
-      const out: Array<unknown> = []
-      for (const element of elements) {
-        const passed = where === undefined ? true : run(where, withEach(env, element, rows.binder))
-        if (Node.isRefusal(passed)) return passed
-        if (passed !== true) {
-          out.push(element)
-          continue
+        if (source === null || source === undefined) return null
+        if (Node.isRefusal(source)) return source
+        const elements = listElements(source)
+        if (elements === undefined) return Node.illTyped('rows.patch', 'a list', source)
+        const where = Option.getOrUndefined(rows.where)
+        let changed = false
+        const out: Array<unknown> = []
+        for (const element of elements) {
+          const passed =
+            where === undefined ? true : run(where, withEach(env, element, rows.binder))
+          if (Node.isRefusal(passed)) return passed
+          if (passed !== true) {
+            out.push(element)
+            continue
+          }
+          const next = patchElement(element, env, rows, run)
+          if (Node.isRefusal(next)) return next
+          changed ||= next !== element
+          out.push(next)
         }
-        const next = patchElement(element, env, rows, run)
-        if (Node.isRefusal(next)) return next
-        changed ||= next !== element
-        out.push(next)
-      }
-      if (!changed) return source
-      return isHeldList(source) ? source.rebuild(out) : out
+        if (!changed) return source
+        return isHeldList(source) ? source.rebuild(out) : out
+      },
+      judge: patchFold.judge,
     },
-    judge: patchFold.judge,
-  }
+    { [EACH_PATCH_KEY]: detail },
+  )
 }

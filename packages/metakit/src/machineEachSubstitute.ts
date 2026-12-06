@@ -19,14 +19,20 @@ import { present } from './schemaAdmits.js'
 import type { Transition, VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
 
+/** A leaf write recorded in `Tree`, keeping its original index in `transition.writes`. */
+interface IndexedWrite {
+  readonly node: Node.Node
+  readonly index: number
+}
+
 /** The writes of a child under one place of its row, by the next segment: a value, or the writes below it. */
-type Tree = Map<string, Node.Node | Tree>
+type Tree = Map<string, IndexedWrite | Tree>
 
 /** A child write below the row's top whose parent/variant validity is checked at write time. */
 export interface WriteCheck {
   readonly target: ReadonlyArray<string>
   readonly variant: Result.Result<VariantWrite, string>
-  readonly rhs: Node.Node
+  readonly rhsIndex: number
 }
 
 /** Whether `node` holds a term no reader can see into. */
@@ -46,8 +52,15 @@ export const holdsOpaque = (node: Node.Node): boolean =>
 
 const treeHoldsOpaque = (tree: Tree): boolean =>
   [...tree.values()].some(entry =>
-    entry instanceof Map ? treeHoldsOpaque(entry) : holdsOpaque(entry),
+    entry instanceof Map ? treeHoldsOpaque(entry) : holdsOpaque(entry.node),
   )
+
+const collectIndices = (tree: Tree, out: Array<number>): void => {
+  for (const entry of tree.values()) {
+    if (entry instanceof Map) collectIndices(entry, out)
+    else out.push(entry.index)
+  }
+}
 
 const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => (SchemaAST.isSuspend(ast) ? ast.thunk() : ast)
 
@@ -111,6 +124,8 @@ export const substitute = <State>(
 ): {
   readonly fields: ReadonlyArray<readonly [string, Node.Node]>
   readonly writeChecks: ReadonlyArray<WriteCheck>
+  readonly orderedWrites: ReadonlyArray<Node.Node>
+  readonly needsWriteOrder: boolean
 } => {
   const refuse = (detail: string): never => {
     throw new Error(`[metakit] Machine.each: transition "${tag}" ${detail}`)
@@ -137,6 +152,8 @@ export const substitute = <State>(
       return {
         fields: props.map(property => [property.name, stepped(property.name)] as const),
         writeChecks: [],
+        orderedWrites: [],
+        needsWriteOrder: false,
       }
     }
     const rec = recordFields(wholeWrite.value.node)
@@ -150,6 +167,8 @@ export const substitute = <State>(
             : ([property.name, Node.Lit({ value: Absent })] as const)
         }),
         writeChecks: [],
+        orderedWrites: [],
+        needsWriteOrder: false,
       }
     }
     if (props.some(property => absenceOf(property.type).forms.omitted)) {
@@ -167,17 +186,19 @@ export const substitute = <State>(
           ] as const,
       ),
       writeChecks: [],
+      orderedWrites: [],
+      needsWriteOrder: false,
     }
   }
 
   const tree: Tree = new Map()
-  for (const write of transition.writes) {
+  transition.writes.forEach((write, writeIndex) => {
     let at = tree
     write.target.forEach((segment, index) => {
       const held = at.get(segment)
       if (index === write.target.length - 1) {
         if (held !== undefined) refuse(`writes "${Path.format(write.target)}" twice over`)
-        at.set(segment, write.value.node)
+        at.set(segment, { node: write.value.node, index: writeIndex })
         return
       }
       if (held !== undefined && !(held instanceof Map)) {
@@ -187,13 +208,15 @@ export const substitute = <State>(
       at.set(segment, next)
       at = next
     })
-  }
+  })
 
   for (const write of transition.writes) {
     Result.getOrElse(write.variant, detail =>
       refuse(`writes "${Path.format(write.target)}", which ${detail}`),
     )
   }
+
+  const evalOrder: Array<number> = []
 
   /** The record at `segments`, of Schema `ast`, with the writes of `below` made. */
   const record = (segments: ReadonlyArray<string>, ast: SchemaAST.AST, below: Tree): Node.Node => {
@@ -224,13 +247,14 @@ export const substitute = <State>(
           )
         }
         spec.push([property.name, Option.isSome(Path.optionInner(property.type))])
-        values.push(
-          entry === undefined
-            ? read(at, Option.some(property.type))
-            : entry instanceof Map
-              ? record(at, property.type, entry)
-              : onRow(entry),
-        )
+        if (entry === undefined) {
+          values.push(read(at, Option.some(property.type)))
+        } else if (entry instanceof Map) {
+          values.push(record(at, property.type, entry))
+        } else {
+          evalOrder.push(entry.index)
+          values.push(onRow(entry.node))
+        }
       }
       return Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
     }
@@ -283,9 +307,13 @@ export const substitute = <State>(
   )
   const steppedFields = new Set<string>()
   const fields = [...tree].map(([field, entry]): readonly [string, Node.Node] => {
-    if (!(entry instanceof Map)) return [field, onRow(entry)]
+    if (!(entry instanceof Map)) {
+      evalOrder.push(entry.index)
+      return [field, onRow(entry.node)]
+    }
     if (treeHoldsOpaque(entry)) {
       steppedFields.add(field)
+      collectIndices(entry, evalOrder)
       return [field, stepped(field)]
     }
     const ast = rowFields.get(field)
@@ -294,9 +322,9 @@ export const substitute = <State>(
   })
 
   const writeChecks: Array<WriteCheck> = []
-  for (const write of transition.writes) {
-    if (write.target.length <= 1) continue
-    if (steppedFields.has(write.target[0]!)) continue
+  transition.writes.forEach((write, rhsIndex) => {
+    if (write.target.length <= 1) return
+    if (steppedFields.has(write.target[0]!)) return
     const variant = Result.getOrThrow(write.variant)
     if (
       variant.checks.length > 0 ||
@@ -306,9 +334,16 @@ export const substitute = <State>(
       writeChecks.push({
         target: write.target,
         variant: write.variant,
-        rhs: onRow(write.value.node),
+        rhsIndex,
       })
     }
-  }
-  return { fields, writeChecks }
+  })
+  const needsWriteOrder =
+    evalOrder.length !== transition.writes.length ||
+    evalOrder.some((writeIndex, position) => writeIndex !== position)
+  const orderedWrites =
+    writeChecks.length > 0 || needsWriteOrder
+      ? transition.writes.map(write => onRow(write.value.node))
+      : []
+  return { fields, writeChecks, orderedWrites, needsWriteOrder }
 }

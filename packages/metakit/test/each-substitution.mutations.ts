@@ -37,8 +37,8 @@ export default [
     edits: [
       {
         file,
-        find: '          entry === undefined\n            ? read(at, Option.some(property.type))',
-        replace: '          true\n            ? read(at, Option.some(property.type))',
+        find: '        if (entry === undefined) {\n          values.push(read(at, Option.some(property.type)))',
+        replace: '        if (true) {\n          values.push(read(at, Option.some(property.type)))',
       },
     ],
     tests,

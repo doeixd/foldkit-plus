@@ -7,7 +7,10 @@
  * lifts the rest.
  */
 import { Option, Schema, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
 import type { Keyed, KeyedBy } from './keyedList.js'
+import * as Node from './node.js'
+import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 
 /** What `Machine.each` accepts as its list: a path to a keyed list in a parent state, or a keyed list Schema for a state member. */
@@ -187,6 +190,46 @@ export const stripKey = (input: unknown, key: string): unknown => {
   if (input === null || typeof input !== 'object' || !Object.hasOwn(input, key)) return input
   const { [key]: _removed, ...rest } = input as Readonly<Record<string, unknown>>
   return rest
+}
+
+const hasLossyOption = (ast: SchemaAST.AST): boolean => {
+  const unwrapped = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const inner = Path.optionInner(unwrapped)
+  if (Option.isSome(inner)) return absenceOf(inner.value).mayBeAbsent
+  if (SchemaAST.isUnion(unwrapped)) {
+    return unwrapped.types.some(
+      member => Option.isSome(Path.optionInner(member)) || hasLossyOption(member),
+    )
+  }
+  return false
+}
+
+/** Node yielding the child's own input record without the injected outer `key` (used when `!nested`). */
+export const childInputNodeOf = (
+  inputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
+  key: string,
+): Node.Node => {
+  const fallback = () =>
+    Node.Opaque({
+      name: 'Machine.each.input',
+      reads: Option.some([['input']]),
+      run: env => stripKey((env as { readonly input: unknown }).input, key),
+    })
+  if (Option.isNone(inputSchema)) return fallback()
+  const ast = inputSchema.value.ast
+  if (!SchemaAST.isObjects(ast) || ast.indexSignatures.length > 0) return fallback()
+  const spec: Array<readonly [string, boolean]> = []
+  const values: Array<Node.Node> = []
+  for (const property of ast.propertySignatures) {
+    if (typeof property.name !== 'string') return fallback()
+    const abs = absenceOf(property.type)
+    if (abs.forms.omitted || abs.forms.undefined || hasLossyOption(property.type)) {
+      return fallback()
+    }
+    spec.push([property.name, Option.isSome(Path.optionInner(property.type))])
+    values.push(Node.Path({ segments: ['input', property.name], ast: Option.some(property.type) }))
+  }
+  return Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
 }
 
 /** Rewrite a child's read footprint paths for a `Machine.each` placement. */
