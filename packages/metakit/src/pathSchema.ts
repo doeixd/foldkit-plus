@@ -7,12 +7,15 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { optionInner, optionShape } from './absenceShape.js'
+import { registerHashSetFrom } from './pathStore.js'
 
 /** What a path's own reads and writes need of its Schema. */
 export interface PathRead {
   readonly ast: SchemaAST.AST
   /** The value is an Effect `Option`: a write of null stores none, and of a value some. */
   readonly option: boolean
+  /** When the declared Schema is a `ReadonlySet` or `HashSet`, rebuilds the set from an array. */
+  readonly setFrom?: (items: ReadonlyArray<unknown>) => unknown
 }
 
 /** A path's `PathRead`, and what an accessor needs to build the paths under it. */
@@ -28,19 +31,25 @@ export interface PathSchema extends PathRead {
 }
 
 /** What a path's own reads and writes need of `ast`: all `Path.make` reads, so a step that makes paths keeps no field reader. */
-export const readOf = (ast: SchemaAST.AST): PathRead => ({
-  ast,
-  option: optionShape(ast).isOption,
-})
+export const readOf = (ast: SchemaAST.AST): PathRead => {
+  const setFrom = setRebuilderOf(ast)
+  return {
+    ast: readerAst(ast),
+    option: optionShape(ast).isOption,
+    ...(setFrom === undefined ? {} : { setFrom }),
+  }
+}
 
 /** Reads, once, what an accessor over `ast` needs of it; each field's `PathSchema` when it is first asked for. */
 export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema => {
   const absence = optionShape(ast)
   const fields = propertyAsts(ast)
+  const setFrom = setRebuilderOf(ast)
   const children = new Map<string, PathSchema>() // state: each field's PathSchema, so a field asked for twice is read once
   return {
-    ast,
+    ast: readerAst(ast),
     option: absence.isOption,
+    ...(setFrom === undefined ? {} : { setFrom }),
     nullableOption: absence.isNullableOption,
     nestedOption: absence.isNestedOption,
     underOption,
@@ -159,16 +168,85 @@ export const keyedListOf = (
   return Option.some({ field, list: listWithChecks(ast, list) })
 }
 
+const READONLY_SET_ID = 'effect/schema/ReadonlySet'
+const HASH_SET_ID = 'effect/schema/HashSet'
+
+export interface SetListInfo {
+  readonly kind: 'ReadonlySet' | 'HashSet'
+  readonly element: SchemaAST.AST
+  readonly list: SchemaAST.Arrays
+  readonly fromArray: (items: ReadonlyArray<unknown>) => unknown
+}
+
+const setLists = new WeakMap<SchemaAST.AST, SetListInfo>() // state: one list AST per set declaration, which readers compare by identity
+
+/**
+ * The kind, element AST, list AST, and array-to-set builder of a declaration
+ * made by `Schema.ReadonlySet` or `Schema.HashSet`; none for any other AST.
+ */
+export const setListOf = (ast: SchemaAST.AST): Option.Option<SetListInfo> => {
+  if (!SchemaAST.isDeclaration(ast) || ast.typeParameters.length !== 1) return Option.none()
+  const known = setLists.get(ast)
+  if (known !== undefined) return Option.some(known)
+  const repr: unknown = ast.annotations?.representation
+  if (typeof repr !== 'object' || repr === null || !('id' in repr)) return Option.none()
+  const id = (repr as { readonly id?: unknown }).id
+  if (id !== READONLY_SET_ID && id !== HASH_SET_ID) return Option.none()
+  const element = ast.typeParameters[0]!
+  const toCodec: unknown = ast.annotations?.toCodec
+  if (typeof toCodec !== 'function') return Option.none()
+  // Effect's `ReadonlySet` and `HashSet` carry `toCodec`, which builds the element array AST
+  // and its decode transform without importing `Schema` or `HashSet` on pages that use neither.
+  const link = (
+    toCodec as (params: ReadonlyArray<{ readonly ast: SchemaAST.AST }>) => {
+      readonly to?: SchemaAST.AST
+      readonly transformation?: {
+        readonly decode?: { readonly transform?: (items: ReadonlyArray<unknown>) => unknown }
+      }
+    }
+  )([{ ast: element }])
+  if (link.to === undefined || !SchemaAST.isArrays(link.to)) return Option.none()
+  const fromArray = link.transformation?.decode?.transform
+  if (typeof fromArray !== 'function') return Option.none()
+  if (id === HASH_SET_ID) registerHashSetFrom(fromArray)
+  const entry: SetListInfo = {
+    kind: id === READONLY_SET_ID ? 'ReadonlySet' : 'HashSet',
+    element,
+    list: link.to,
+    fromArray,
+  }
+  setLists.set(ast, entry)
+  return Option.some(entry)
+}
+
+/** Rebuilds a set from an array when `ast` (possibly inside `Option` or a nullable union) declares a `ReadonlySet` or `HashSet`. */
+const setRebuilderOf = (
+  ast: SchemaAST.AST,
+): ((items: ReadonlyArray<unknown>) => unknown) | undefined => {
+  const present = presentMembers(ast)
+  if (present.length !== 1) return undefined
+  return Option.match(setListOf(present[0]!), {
+    onNone: () => undefined,
+    onSome: ({ fromArray }) => fromArray,
+  })
+}
+
 /**
  * What a reader of a Schema's AST reads at a node: a list declared with
  * `Arr.keyed`, which the state holds as a `Keyed`, is read as the list of its
- * rows with the key on its uniqueness check, so every reader of a list reads
- * it as one; a nullable one stays nullable. A reader that walks an AST calls
- * it on each node it inspects; a path's readers call it through `propertyAsts`.
+ * rows with the key on its uniqueness check, and a declared `ReadonlySet` or
+ * `HashSet` is read as the list of its elements, so every reader of a list
+ * reads either as one; a nullable one stays nullable. A reader that walks an
+ * AST calls it on each node it inspects; a path's readers call it through
+ * `schemaOf` and `readOf`.
  */
 export const readerAst = (ast: SchemaAST.AST): SchemaAST.AST => {
   if (SchemaAST.isDeclaration(ast)) {
-    return Option.match(keyedListOf(ast), { onNone: () => ast, onSome: ({ list }) => list })
+    const keyed = keyedListOf(ast)
+    if (Option.isSome(keyed)) return keyed.value.list
+    const set = setListOf(ast)
+    if (Option.isSome(set)) return set.value.list
+    return ast
   }
   if (!SchemaAST.isUnion(ast)) return ast
   const types = ast.types.map(readerAst)
@@ -180,13 +258,13 @@ const propertyAsts = (ast: SchemaAST.AST): ReadonlyMap<string, SchemaAST.AST> =>
   // A tuple's fixed positions, each by its index, as JavaScript names an array's element.
   const tuples = presentMembers(ast).filter(SchemaAST.isArrays)
   if (tuples.length === 1) {
-    tuples[0]!.elements.forEach((element, index) => map.set(String(index), readerAst(element)))
+    tuples[0]!.elements.forEach((element, index) => map.set(String(index), element))
     return map
   }
   const struct = structOf(ast)
   if (Option.isNone(struct)) return sharedAsts(unionStructs(ast))
   for (const prop of struct.value.propertySignatures) {
-    if (typeof prop.name === 'string') map.set(prop.name, readerAst(prop.type))
+    if (typeof prop.name === 'string') map.set(prop.name, prop.type)
   }
   return map
 }

@@ -217,7 +217,29 @@ export const exclude = <
   call(Arr.excludeOp, [s, value])
 
 /** True when `value` is a member of `s` (`x ∈ S`). */
-export const has = Arr.has
+export const has: {
+  <V extends ExprInput<never, SetElement | null>>(
+    value: V,
+  ): <S extends NullableSet>(
+    s: S &
+      (V extends ExprInput<
+        never,
+        ([SetElementOf<S>] extends [never] ? SetElement : SetElementOf<S>) | null
+      >
+        ? unknown
+        : never),
+  ) => Expr<EnvOfInput<S> & EnvOfInput<V>, boolean | NullOf<S> | NullOf<V>>
+  <
+    S extends NullableSet,
+    V extends ExprInput<
+      never,
+      ([SetElementOf<S>] extends [never] ? SetElement : SetElementOf<S>) | null
+    >,
+  >(
+    s: S,
+    value: V,
+  ): Expr<EnvOfInput<S> & EnvOfInput<V>, boolean | NullOf<S> | NullOf<V>>
+} = Arr.has
 
 /** Cardinality of `s` (`|S|`). */
 export const count = Arr.count

@@ -24,13 +24,21 @@ const placeholder = (ast: SchemaAST.AST): Option.Option<unknown> => {
   return Option.none()
 }
 
-/** `rows` as the list `info` holds: the `Keyed` its Schema decodes from them, where it is a keyed list. */
+/** `rows` as the list `info` holds: the `Keyed` or set its Schema decodes from them, where it is a keyed list or set. */
 const heldAs = (info: PathInfo, rows: Option.Option<unknown>): Option.Option<unknown> => {
   const { held } = info
   return held === undefined
     ? rows
     : Option.flatMap(rows, each =>
-        Schema.decodeUnknownOption(Schema.make<Schema.Codec<unknown>>(held))(each),
+        Option.match(Path.setListOf(held), {
+          onNone: () => Schema.decodeUnknownOption(Schema.make<Schema.Codec<unknown>>(held))(each),
+          onSome: set =>
+            Array.isArray(each)
+              ? Schema.decodeUnknownOption(Schema.make<Schema.Codec<unknown>>(held))(
+                  set.fromArray(each),
+                )
+              : Option.none(),
+        }),
       )
 }
 
@@ -73,7 +81,8 @@ export const readModel = (
   }
   const readSet = (name: string, info: PathInfo): Option.Option<unknown> => {
     const set = sets.get(name)
-    if (set === undefined || info.setElement === undefined) return placeholder(info.ast)
+    if (set === undefined || info.setElement === undefined)
+      return heldAs(info, placeholder(info.ast))
     const candidates =
       info.setLiterals !== undefined
         ? new Set(info.setLiterals.map(lit => (typeof lit === 'string' ? codeOf(lit) : lit)))
@@ -88,7 +97,7 @@ export const readModel = (
         }
       }
     }
-    return Option.some(items)
+    return heldAs(info, Option.some(items))
   }
   // A list whose Schema bounds its length holds as many elements as its count, each written at its
   // position after it (`PathInfo.element`), so the witness is a list the Schema admits.

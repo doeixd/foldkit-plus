@@ -52,7 +52,7 @@ const elementAsts = (
 ): ((index: number) => Option.Option<SchemaAST.AST>) => {
   const lists = Option.match(ast, {
     onNone: () => [],
-    onSome: list => present(list).filter(SchemaAST.isArrays),
+    onSome: list => present(list).map(Path.readerAst).filter(SchemaAST.isArrays),
   })
   if (lists.length !== 1) return () => Option.none()
   const { elements, rest } = lists[0]!

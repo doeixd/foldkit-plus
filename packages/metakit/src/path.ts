@@ -6,12 +6,12 @@
  * `Transition.set` requires a path from the transition's state accessor.
  */
 import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
-import type { Schema, SchemaAST } from 'effect'
+import type { HashSet, Schema, SchemaAST } from 'effect'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
 import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
-import { readAt, storeAt } from './pathStore.js'
+import { readAt, sameHeldValue, storeAt } from './pathStore.js'
 
 export { optionInner } from './absenceShape.js'
 export {
@@ -20,6 +20,8 @@ export {
   KEYED_ANNOTATION_KEY,
   keyedListOf,
   readerAst,
+  setListOf,
+  type SetListInfo,
 } from './pathSchema.js'
 export { EVERY, isPrefix, meets, sameSegment } from './pathSegments.js'
 export { HeldListId, isHeldList, readable, type HeldList } from './pathStore.js'
@@ -118,6 +120,11 @@ const UnderOption: unique symbol = Symbol.for('metakit/Path.underOption') // glo
 export const underOption = (path: object): boolean =>
   (path as { readonly [UnderOption]?: boolean })[UnderOption] === true
 
+const SetFrom: unique symbol = Symbol.for('metakit/Path.setFrom') // global: same reason as HoldsOption
+type SetRebuilder = (items: ReadonlyArray<unknown>) => unknown
+const setFromOf = (path: object): SetRebuilder | undefined =>
+  (path as { readonly [SetFrom]?: SetRebuilder })[SetFrom]
+
 /** A `Path` over `read`, what was read of its Schema; none for a path of raw segments. */
 const carrier = <Env, A>(
   segments: ReadonlyArray<string>,
@@ -127,6 +134,7 @@ const carrier = <Env, A>(
 ): Path<Env, A> => {
   const frozen = Object.freeze([...segments])
   const ast = Option.map(read, ({ ast }) => ast)
+  const setFrom = Option.match(read, { onNone: () => undefined, onSome: r => r.setFrom })
   const node = Node.Path({ segments: frozen, ast, ...(bound === undefined ? {} : { bound }) })
   return Object.assign(Object.create(pathProto) as Path<Env, A>, {
     // cast: the type ids are phantom brands that exist only in the type, so no value is read from them
@@ -134,6 +142,7 @@ const carrier = <Env, A>(
     [PathTypeId]: undefined as never,
     [HoldsOption]: Option.exists(read, ({ option }) => option),
     [UnderOption]: under,
+    ...(setFrom === undefined ? {} : { [SetFrom]: setFrom }),
     node,
     segments: frozen,
     ast,
@@ -170,10 +179,12 @@ export function compose<Outer, Mid, Inner>(
   outer: Path<Outer, Mid>,
   inner: Path<Mid, Inner>,
 ): Path<Outer, Inner> {
+  const read = Option.map(inner.ast, ast => ({ ast, option: holdsOption(inner) }))
+  const setFrom = setFromOf(inner)
   return withRoot(
     carrier<Outer, Inner>(
       [...outer.segments, ...inner.segments],
-      Option.map(inner.ast, ast => ({ ast, option: holdsOption(inner) })),
+      setFrom === undefined ? read : Option.map(read, r => ({ ...r, setFrom })),
       outer.node.bound,
       underOption(outer) || holdsOption(outer) || underOption(inner),
     ),
@@ -183,9 +194,7 @@ export function compose<Outer, Mid, Inner>(
 
 /**
  * Read the value at `path` from `env`, or `Option.none()` if any segment is
- * missing. A path built from a Schema reads the logical value: through an
- * `Option` to its value, or null for a none; a path made from raw segments
- * reads storage, an `Option` included.
+ * missing. A Schema path reads logical values (`Option`, sets); a raw path reads storage.
  */
 export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
   const bound = path.node.bound
@@ -200,9 +209,7 @@ export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
 }
 
 /**
- * Pure structural update at `path` inside `env`. Returns a new object along
- * the updated spine; returns `env` untouched when the new value is `Object.is`
- * equal to the existing one.
+ * Pure structural update at `path` inside `env`, returning `env` untouched when unchanged.
  */
 export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
   if (path.node.bound !== undefined) {
@@ -210,13 +217,21 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
       `[metakit] Path: "${format(path.segments)}" reads a fold's element, which is not a place to write`,
     )
   }
+  const setFrom = setFromOf(path)
   if (path.segments.length === 0) {
+    const built = setFrom !== undefined && Array.isArray(value) ? setFrom(value) : value
     // cast: an empty path is the whole environment, so A and Env are the same type, which Path<Env, A> cannot say
-    return Object.is(env, value) ? env : (value as unknown as Env)
+    return sameHeldValue(env, built) ? env : (built as unknown as Env)
   }
   const logical = Option.isSome(path.ast)
   const option = holdsOption(path)
   const stored = option ? (value === null ? Option.none() : Option.some(value)) : value
+  const kept =
+    setFrom !== undefined && Array.isArray(value)
+      ? option
+        ? Option.some(setFrom(value))
+        : setFrom(value)
+      : stored
   if (logical && !option) {
     let current: unknown = env
     for (let index = 0; index < path.segments.length - 1; index++) {
@@ -236,8 +251,14 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
   if (Option.isSome(existing) && Object.is(existing.value, value)) {
     return env
   }
+  if (
+    setFrom !== undefined &&
+    Option.exists(readAt(path.segments, env, false), held => sameHeldValue(held, kept))
+  ) {
+    return env
+  }
   // cast: a write at a place copies `env`'s own shape with one value replaced
-  return storeAt(path.segments, env, stored) as Env
+  return storeAt(path.segments, env, kept) as Env
 }
 
 /**
@@ -261,22 +282,23 @@ export type Read<A> = [Exclude<A, undefined>] extends [Option.Option<infer T>]
     ? Listed<Exclude<A, undefined>> | null
     : Listed<A>
 
-/** A keyed list as a reader reads it: the list of its rows, its key in the type. */
-type Listed<A> = A extends Keyed<infer Row, infer K> ? KeyedArray<Row, K> : A
+/** A keyed list or declared set as a reader reads it: the list of its elements. */
+type Listed<A> =
+  A extends Keyed<infer Row, infer K>
+    ? KeyedArray<Row, K>
+    : A extends ReadonlySet<infer E>
+      ? ReadonlyArray<E>
+      : A extends HashSet.HashSet<infer E>
+        ? ReadonlyArray<E>
+        : A
 
 /** `null` where a read of `A` may give null: a null, an absent key, or a none. */
 type NullIn<A> = null extends A ? null : undefined extends A ? null : never
 
 /**
- * Recursive typed accessor for an environment value `A`: every plain object
- * property (including TypeScript `interface`s) becomes a nested
- * `PathAccessor<Env, A[K]>`, and every level is itself a `Path<Env, A>`.
- * An `Option` reads as its value or null, and a field under a value that may
- * be null may be null too, as evaluation reads it.
- *
- * A field named as a member of `Path` itself (`node`, `segments`, `ast`) is
- * not reached by its name, which reads the member: compose it,
- * `Path.compose(parent, Path.field('segments'))`.
+ * Recursive typed accessor for `A`: plain object properties become nested
+ * accessors, and every level is a `Path`. `Option` reads as its value or null.
+ * Fields colliding with `Path` (`node`, `segments`, `ast`) use `Path.compose`.
  */
 export type PathAccessor<Env, A, Writable extends boolean = false> = (Writable extends true
   ? StatePath<Env, Read<A>>
@@ -381,12 +403,14 @@ const rootedAccessor = <Env, A>(
     Option.flatMap(schema, ({ field }) => field(name))
   const declares = (name: string): boolean => Option.isSome(fieldOf(name))
   const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
+  const baseSetFrom = setFromOf(base)
   const target: Record<PropertyKey, unknown> = withRoot(
     Object.assign(Object.create(pathProto), {
       [ExprTypeId]: base[ExprTypeId],
       [PathTypeId]: base[PathTypeId],
       [HoldsOption]: holdsOption(base),
       [UnderOption]: underOption(base),
+      ...(baseSetFrom === undefined ? {} : { [SetFrom]: baseSetFrom }),
       [ElementKey]: element,
       segments: base.segments,
       ast: base.ast,

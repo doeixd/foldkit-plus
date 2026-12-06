@@ -1181,6 +1181,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Read` | type |
 | `SchemaOf` | type |
 | `Selector` | type |
+| `SetListInfo` | interface |
 | `StatePath` | type |
 | `accessor` | const |
 | `compose` | function |
@@ -1206,6 +1207,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `root` | const |
 | `sameSegment` | const |
 | `set` | const |
+| `setListOf` | const |
 | `underOption` | const |
 
 ## `@doeixd/metakit/policy`

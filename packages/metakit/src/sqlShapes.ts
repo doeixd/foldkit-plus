@@ -4,8 +4,12 @@ import { guardOf } from './fnGuard.js'
 import { isIntegerOperand } from './ops/integerTerm.js'
 import { cannotRefuse, isSafeRead, kindOf, maxAbsOfAst } from './ops/kind.js'
 import { isFiniteNumber, isText, present } from './schemaAdmits.js'
+import { readerAst } from './pathSchema.js'
 import { isRoundingMode } from './ops/num.js'
 import * as Node from './node.js'
+
+const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
+  present(ast).map(readerAst)
 
 export const isLitBool = (node: Node.Node, expected: boolean): boolean =>
   Node.$is('Lit')(node) && node.value === expected
@@ -92,7 +96,8 @@ const cannotYieldRefusalOrNonFinite = (node: Node.Node): boolean =>
 
 const isArrayRead = (node: Node.Node): boolean =>
   (Node.$is('Lit')(node) && Array.isArray(node.value)) ||
-  (Node.$is('Path')(node) && Option.exists(node.ast, ast => present(ast).every(SchemaAST.isArrays)))
+  (Node.$is('Path')(node) &&
+    Option.exists(node.ast, ast => presentReader(ast).every(SchemaAST.isArrays)))
 
 export const isNullLit = (node: Node.Node): boolean =>
   Node.$is('Lit')(node) && (node.value === null || node.value === undefined)
@@ -377,7 +382,7 @@ export const elementKind = (node: Node.Node): OperandKind => {
     return Array.isArray(node.value) ? joinKinds(node.value.map(ofValue)) : 'unknown'
   }
   if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return 'unknown'
-  const members = present(node.ast.value)
+  const members = presentReader(node.ast.value)
   if (!members.every(SchemaAST.isArrays)) return 'unknown'
   return joinKinds(
     members.flatMap(member => [...member.elements, ...member.rest]).map(element => ofAst(element)),
@@ -395,7 +400,7 @@ export const elementHazards = (
 ): { readonly nul: boolean; readonly nonFinite: boolean } => {
   const elements =
     Node.$is('Path')(node) && Option.isSome(node.ast)
-      ? present(node.ast.value)
+      ? presentReader(node.ast.value)
           .filter(SchemaAST.isArrays)
           .flatMap(member => [...member.elements, ...member.rest])
       : []
@@ -411,11 +416,11 @@ export const elementHazards = (
 export const holdsLists = (node: Node.Node): boolean =>
   Node.$is('Path')(node) &&
   Option.exists(node.ast, ast =>
-    present(ast)
+    presentReader(ast)
       .filter(SchemaAST.isArrays)
       .some(member =>
         [...member.elements, ...member.rest].some(element =>
-          present(element).some(SchemaAST.isArrays),
+          presentReader(element).some(SchemaAST.isArrays),
         ),
       ),
   )

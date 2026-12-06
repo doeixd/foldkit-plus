@@ -39,8 +39,10 @@ export interface PathInfo {
   readonly finite: boolean
   /** What the checks on text ask of it (none for any other sort); `nulFree` of `Text.schema`. */
   readonly text: TextChecks
-  /** The declaration of a list the state holds as a `Keyed` (`Arr.keyed`), whose list `ast` is. */
+  /** The declaration of a list the state holds as a `Keyed` (`Arr.keyed`) or set (`ReadonlySet`, `HashSet`), whose list `ast` is. */
   readonly held?: SchemaAST.AST
+  /** True when the list holds distinct elements (a declared `ReadonlySet` or `HashSet`). */
+  readonly distinct?: boolean
   /** True when the Schema stores this field as an Effect `Option`. */
   readonly isOption?: boolean
   /** Element kind when this path is a scalar array (`Schema.Array(Int | Text | Literals)`). */
@@ -238,15 +240,23 @@ const readShape = (
   const isOption = kernel.isOption
   let current = kernel.inner
   let present = kernel.present
-  // The declaration of a keyed list, which `current` then is the list of.
+  // The declaration of a keyed list or set, which `current` then is the list of.
   let held: SchemaAST.AST | undefined
+  let distinct = false
   if (present.length === 1) {
-    // A keyed list is read as the list of its rows, as a path to it reads it.
+    // A keyed list or set is read as the list of its elements, as a path to it reads it.
     current = present[0]!
     const keyed = Path.keyedListOf(current)
     if (Option.isSome(keyed)) {
       held = current
       current = keyed.value.list
+    } else {
+      const set = Path.setListOf(current)
+      if (Option.isSome(set)) {
+        held = current
+        current = set.value.list
+        distinct = true
+      }
     }
     present = [current]
   }
@@ -280,6 +290,7 @@ const readShape = (
       text: { minLength: 0, maxLength: Infinity, nulFree: false, modelled: true },
       ...(isOption ? { isOption: true } : {}),
       ...(held === undefined ? {} : { held }),
+      ...(distinct ? { distinct: true } : {}),
       ...(element === undefined ? {} : { element }),
       ...more,
     })
