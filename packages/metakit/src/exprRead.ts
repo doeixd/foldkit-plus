@@ -76,6 +76,11 @@ export type PartialEnv<Env> =
  * Partially evaluate `expr` against a partially known environment, returning
  * the simplified residual `Expr`. A whole struct read stays open until the
  * environment supplies all declared keys, including optional keys.
+ *
+ * Precondition: as with `Expr.evaluate`, completions must decode against the
+ * Schemas `expr` was built from. Algebraic rewrites and `cannotRefuse` trust
+ * declared field Schemas (`Schema.Finite`, `Schema.Int`, `Text.schema`,
+ * `CalendarDay`, literal unions); validate untrusted inputs before calling.
  */
 export const residualize = <Env, A>(
   expr: ExprType<Env, A>,
@@ -90,6 +95,13 @@ export const residualize = <Env, A>(
  * refused (the refusal is the `witness`), `Unknown` where it cannot tell.
  * A foreign call with no implementation given is `Unknown`.
  * An omitted optional struct key is unknown in the partial environment.
+ *
+ * Precondition: as with `Expr.evaluate`, completions must decode against the
+ * Schemas `expr` was built from. Rewrites and exhaustiveness checks trust
+ * declared field Schemas (including finite numbers, `Text.schema`, and literal
+ * unions); validate untrusted inputs before judging. A settled non-boolean,
+ * non-null value is reported as `False` with an `ill-typed` witness at
+ * `'transition guard'`, matching `Transition.can` and `Transition.step`.
  */
 export const judge = <Env>(
   expr: ExprType<Env, boolean | null>,

@@ -115,6 +115,7 @@ export interface MemoryBackendOptions {
   readonly name?: string | undefined
   readonly foreign?: Expr.ForeignImplementations | undefined
   readonly allowlist?: ReadonlyArray<Node.ForeignOp> | undefined
+  readonly rewritePolicy?: Expr.ForeignRewritePolicy | undefined
 }
 
 export const filterForeign = (
@@ -153,15 +154,21 @@ const intersectAllowlists = (
 
 /** Construct an in-memory `InterpreterBackend` with optional ambient `foreign` implementations. */
 export const makeMemoryBackend = (options?: MemoryBackendOptions): InterpreterBackend =>
-  memoryBackendOf(options?.name ?? 'memory', options?.foreign, allowedNames(options?.allowlist))
+  memoryBackendOf(
+    options?.name ?? 'memory',
+    options?.foreign,
+    allowedNames(options?.allowlist),
+    options?.rewritePolicy,
+  )
 
 const memoryBackendOf = (
   name: string,
   ambient: Expr.ForeignImplementations | undefined,
   allowlist: ReadonlySet<string> | undefined,
+  rewritePolicy?: Expr.ForeignRewritePolicy | undefined,
 ): InterpreterBackend => {
   const foreign: Expr.ForeignImplementations = filterForeign(ambient ?? {}, allowlist)
-  const readerOptions: Expr.ReaderOptions = { foreign }
+  const readerOptions: Expr.ReaderOptions = { foreign, rewritePolicy }
 
   return {
     name,
@@ -201,6 +208,7 @@ const memoryBackendOf = (
         next.name ?? name,
         next.foreign,
         intersectAllowlists(allowlist, allowedNames(next.allowlist)),
+        rewritePolicy,
       ),
   }
 }

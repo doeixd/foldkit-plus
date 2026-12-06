@@ -1,9 +1,37 @@
 import { inspect } from 'node:util'
-import { Arr, Eq, Expr, Node, Opt, Num, Path, Verdict } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Opt,
+  Ord,
+  Num,
+  Path,
+  Rec,
+  Sets,
+  Verdict,
+  anyFold,
+  findFold,
+  keepFold,
+  patchFold,
+} from '@doeixd/metakit'
+import {
+  attestClaims,
+  coreOps,
+  evalNode,
+  judgeNode,
+  residualizeNode,
+  sameAnswer,
+} from '@doeixd/metakit/build'
+import { Text } from '@doeixd/metakit/domain'
 import * as Interpreter from '@doeixd/metakit/interpreter'
+import * as Key from '@doeixd/metakit/key'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Operation from '@doeixd/metakit/operation'
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { sameAnswer } from '@doeixd/metakit/build'
 import { Follows, generate, type Env } from './support/generate.js'
 import { shapeCounts, shapes } from './support/shapes.js'
 
@@ -282,4 +310,386 @@ it('holds each True and False of Expr.judge over generated predicates to evaluat
   expect(counts.true, inspect(counts)).toBeGreaterThan(100)
   expect(counts.false, inspect(counts)).toBeGreaterThan(100)
   expect(counts.refused, inspect(counts)).toBeGreaterThan(10)
+}, 30_000)
+
+it('agrees across residualize and judge on generated Schema-reading shapes (2026-12-06 review)', () => {
+  const Inner = Schema.Struct({ a: Schema.Int, b: Schema.Int })
+  const OuterOpt = Schema.Struct({ child: Schema.Option(Inner) })
+  const Obj = Schema.Struct({ s: Schema.String, x: Schema.Number })
+  const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int })
+  const Lines = Arr.keyed(Line, each => each.id)
+  const PartialLines = Arr.keyed(Schema.Struct({ id: Schema.String }), each => each.id)
+  const Cell = Schema.Struct({ row: Schema.Int, col: Schema.Int, val: Schema.Int })
+  const Grid = Arr.keyed(
+    Cell,
+    Key.by(each => [each.row, each.col] as const),
+  )
+  const NonNegInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+  const Wide = Schema.Struct({
+    outer: OuterOpt,
+    optList: Schema.Array(Schema.Option(Inner)),
+    optKey: Schema.optionalKey(Schema.Int),
+    nullI: Schema.NullOr(Schema.Int),
+    i: Schema.Int,
+    n: Schema.Number,
+    s: Schema.String,
+    obj: Obj,
+    lines: Lines,
+    grid: Grid,
+    tags: Sets.of(Text.schema),
+    structSet: Sets.of(Inner),
+    owner: Schema.Struct({ id: Schema.Int }),
+  })
+  const $ = Path.forSchema(Wide)
+  type W = typeof Wide.Type
+  const rawTags = Path.of<W>().tags
+  const relKey = Node.relatedSegment('items')
+
+  const mulOp = Operation.define({
+    id: 'ra.mul',
+    version: 1,
+    args: [Schema.Int, Schema.Int],
+    returns: Schema.Int,
+    claims: { absorbing: { value: 0, result: 0, side: 'both' } },
+  })
+  const addNumOp = Operation.define({
+    id: 'ra.addNum',
+    version: 1,
+    args: [Schema.Number, Schema.Number],
+    returns: Schema.Number,
+    claims: { identity: { value: 0, side: 'both' } },
+  })
+  const concatOp = Operation.define({
+    id: 'ra.concat',
+    version: 1,
+    args: [Schema.String, Schema.String],
+    returns: Schema.String,
+    claims: { identity: { value: '', side: 'both' } },
+  })
+  const nonNegOp = Operation.define({
+    id: 'ra.nonNeg',
+    version: 1,
+    args: [Schema.Int, Schema.Int],
+    returns: NonNegInt,
+    claims: { identity: { value: 0, side: 'both' } },
+  })
+  const ownTotalOp = Operation.define({
+    id: 'ra.ownTotal',
+    version: 1,
+    nulls: 'own',
+    args: [Schema.Int],
+    returns: Schema.Int,
+    claims: { total: true },
+  })
+  const foreign: Expr.ForeignImplementations = {
+    'ra.mul@1': {
+      run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a * b : 0),
+    },
+    'ra.addNum@1': {
+      run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 0),
+    },
+    'ra.concat@1': {
+      run: ([a, b]) => (typeof a === 'string' && typeof b === 'string' ? a + b : ''),
+    },
+    'ra.nonNeg@1': {
+      run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 0),
+    },
+    'ra.ownTotal@1': {
+      run: ([x]) => {
+        if (x === null) throw new Error('null disallowed')
+        return typeof x === 'number' ? x + 1 : 0
+      },
+    },
+  }
+  const evidence = [
+    ...Option.toArray(attestClaims(mulOp.descriptor, foreign, { absorbing: [[1, 2]] }).evidence),
+    ...Option.toArray(
+      attestClaims(addNumOp.descriptor, foreign, {
+        identity: [
+          [0, 3],
+          [2, 0],
+        ],
+      }).evidence,
+    ),
+    ...Option.toArray(
+      attestClaims(concatOp.descriptor, foreign, {
+        identity: [
+          ['', 'a'],
+          ['b', ''],
+        ],
+      }).evidence,
+    ),
+    ...Option.toArray(
+      attestClaims(nonNegOp.descriptor, foreign, {
+        identity: [
+          [0, 2],
+          [3, 0],
+        ],
+      }).evidence,
+    ),
+    ...Option.toArray(attestClaims(ownTotalOp.descriptor, foreign, { total: [[1], [2]] }).evidence),
+  ]
+  const policies: ReadonlyArray<Expr.ForeignRewritePolicy | undefined> = [
+    undefined,
+    Expr.RewritePolicy.trusted,
+    Expr.RewritePolicy.verified(evidence),
+  ]
+
+  const reviewShapes = {
+    optionStruct: { label: 'optionStruct' },
+    optionalKeyForeign: { label: 'optionalKeyForeign' },
+    keyedWrites: { label: 'keyedWrites' },
+    setsHeld: { label: 'setsHeld' },
+    structReflexive: { label: 'structReflexive' },
+    relatedEdges: { label: 'relatedEdges' },
+    foreignPolicy: { label: 'foreignPolicy' },
+  }
+  const drawn = shapeCounts([shapes.optionField, shapes.schemaRule, ...Object.values(reviewShapes)])
+
+  const random = mulberry32(seed + 20261206)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const failures: Array<string> = []
+
+  const makeRelated = (
+    fold: Node.Fold,
+    options?: {
+      readonly where?: (binder: Node.Binder) => Node.Node
+      readonly set?: (binder: Node.Binder) => ReadonlyArray<readonly [string, Node.Node]>
+    },
+  ): Node.Node => {
+    const binder = Node.binder()
+    return Node.Rows({
+      fold,
+      over: Node.RowsOver.Related({ of: $.owner.node, relation: 'items' }),
+      where: options?.where ? Option.some(options.where(binder)) : Option.none(),
+      value: Option.none(),
+      set: options?.set ? options.set(binder) : [],
+      binder,
+    })
+  }
+
+  for (let n = 0; n < 600; n++) {
+    const lineRows = [
+      { id: 'a', qty: pick([0, 1, 5]) },
+      { id: 'b', qty: pick([2, 5, 9]) },
+    ]
+    const fullLines = Keyed.make(Lines, lineRows)
+    const fullGrid = Keyed.make(Grid, [
+      { row: 0, col: 0, val: 1 },
+      { row: 0, col: 1, val: 2 },
+    ])
+    const optInner: Option.Option<{ readonly a: number; readonly b: number }> = pick([
+      Option.none(),
+      Option.some({ a: 1, b: 2 }),
+      Option.some({ a: 3, b: 4 }),
+    ])
+    const relSlot = pick<unknown>([
+      { rows: [{ a: 1, b: 99 }], whole: true },
+      { rows: [], whole: true },
+      { rows: [{ a: 1, b: 99 }], whole: false },
+      'not-a-slot',
+    ])
+    const env: Readonly<Record<string, unknown>> = {
+      outer: { child: optInner },
+      optList: [optInner],
+      ...(random() < 0.5 ? { optKey: pick([0, 5]) } : {}),
+      nullI: pick([null, 1, 5]),
+      i: pick([-5, 0, 5]),
+      n: pick([0, 1.5, Number.NaN, Number.POSITIVE_INFINITY]),
+      s: pick(['ok', '', 'a\u0000b']),
+      obj: { s: pick(['ok', 'a\u0000b']), x: pick([1, Number.NaN]) },
+      lines: fullLines,
+      grid: fullGrid,
+      tags: new Set(['a', 'b']),
+      structSet: new Set([{ a: 1, b: 99 }]),
+      owner: { id: 1, [relKey]: relSlot },
+    }
+    const partialOwner =
+      relSlot !== null &&
+      typeof relSlot === 'object' &&
+      'whole' in relSlot &&
+      relSlot.whole === true
+        ? {
+            id: 1,
+            [relKey]: pick([
+              {
+                rows:
+                  'rows' in relSlot && Array.isArray(relSlot.rows) && relSlot.rows.length > 0
+                    ? [{ a: 1 }]
+                    : [],
+                whole: true,
+              },
+              { rows: [], whole: false },
+            ]),
+          }
+        : undefined
+    const partial: Readonly<Record<string, unknown>> = {
+      ...(random() < 0.5
+        ? {
+            outer: Option.isSome(optInner)
+              ? { child: Option.some({ a: optInner.value.a }) }
+              : { child: Option.none() },
+          }
+        : {}),
+      ...(random() < 0.5
+        ? {
+            optList: Option.isSome(optInner)
+              ? [Option.some({ a: optInner.value.a })]
+              : [Option.none()],
+          }
+        : {}),
+      ...(random() < 0.5
+        ? { lines: Keyed.make(PartialLines, [{ id: 'a' }]) }
+        : { lines: fullLines }),
+      ...(random() < 0.5 ? { grid: fullGrid } : {}),
+      ...(random() < 0.5 ? { structSet: new Set([{ a: 1 }]) } : {}),
+      ...(random() < 0.5 ? { obj: env['obj'] } : {}),
+      ...(partialOwner !== undefined && random() < 0.5 ? { owner: partialOwner } : {}),
+    }
+    const policy = pick(policies)
+
+    type Case = readonly [node: Node.Node, isPredicate: boolean]
+    const [node, isPredicate] = pick<() => Case>([
+      () => {
+        drawn.drew(shapes.optionField, reviewShapes.optionStruct)
+        return pick<Case>([
+          [$.outer.node, false],
+          [Rec.get($.outer, o => o.child).node, false],
+          [
+            Eq.is($.outer, Rec.make(OuterOpt, { child: Rec.make(Inner, { a: 1, b: 2 }) })).node,
+            true,
+          ],
+          [Arr.sum($.optList, each => each.b).node, false],
+        ])
+      },
+      () => {
+        drawn.drew(reviewShapes.optionalKeyForeign, reviewShapes.foreignPolicy)
+        return [Node.Call({ op: mulOp.descriptor, args: [Expr.lit(0).node, $.optKey.node] }), false]
+      },
+      () => {
+        drawn.drew(reviewShapes.keyedWrites)
+        const b1 = Node.binder()
+        const b2 = Node.binder()
+        return pick<Case>([
+          [Arr.keep($.lines, each => Ord.gt(each.qty, 2)).node, false],
+          [Arr.keep($.grid, each => Ord.gt(each.val, 1)).node, false],
+          [
+            Node.Rows({
+              fold: patchFold,
+              over: Node.RowsOver.List({ list: $.lines.node }),
+              where: Option.some(
+                Eq.is(Path.make(['id'], Option.some(Schema.String.ast), b1), 'b').node,
+              ),
+              value: Option.none(),
+              set: [['id', Expr.lit(pick(['a', 'z'])).node]],
+              binder: b1,
+            }),
+            false,
+          ],
+          [
+            Node.Rows({
+              fold: patchFold,
+              over: Node.RowsOver.List({ list: $.grid.node }),
+              where: Option.some(
+                Bool.and(
+                  Eq.is(Path.make(['row'], Option.some(Schema.Int.ast), b2), 0),
+                  Eq.is(Path.make(['col'], Option.some(Schema.Int.ast), b2), 1),
+                ).node,
+              ),
+              value: Option.none(),
+              set: [['col', Expr.lit(0).node]],
+              binder: b2,
+            }),
+            false,
+          ],
+          [Path.make(['lines', 'keyField']).node, false],
+          [Eq.is(Path.make(['lines', 'keyField']), 'id').node, true],
+        ])
+      },
+      () => {
+        drawn.drew(reviewShapes.setsHeld)
+        return pick<Case>([
+          [$.structSet.node, false],
+          [Node.Call({ op: coreOps['eq.is'], args: [$.tags.node, rawTags.node] }), true],
+          [Eq.is($.structSet, [{ a: 1, b: 99 }]).node, true],
+        ])
+      },
+      () => {
+        drawn.drew(reviewShapes.structReflexive)
+        return pick<Case>([
+          [Eq.is($.obj, $.obj).node, true],
+          [Eq.in($.obj, []).node, true],
+          [
+            Bool.and(
+              false,
+              Expr.fromNode<W, boolean>(
+                Node.Call({ op: coreOps['eq.is'], args: [$.obj.node, $.i.node] }),
+              ),
+            ).node,
+            true,
+          ],
+        ])
+      },
+      () => {
+        drawn.drew(reviewShapes.relatedEdges)
+        const whereA1 = (b: Node.Binder) =>
+          Eq.is(Path.make(['a'], Option.some(Schema.Int.ast), b), 1).node
+        const anyRel = Expr.fromNode<W, boolean>(
+          makeRelated(anyFold, { where: () => Expr.lit(true).node }),
+        )
+        return pick<Case>([
+          [makeRelated(findFold, { where: whereA1 }), false],
+          [makeRelated(keepFold, { where: whereA1 }), false],
+          [makeRelated(patchFold, { where: whereA1, set: () => [['a', Expr.lit(2).node]] }), false],
+          [Bool.or(true, anyRel).node, true],
+          [Bool.and(false, anyRel).node, true],
+        ])
+      },
+      () => {
+        drawn.drew(shapes.schemaRule, reviewShapes.foreignPolicy)
+        return pick<Case>([
+          [addNumOp(0, $.n).node, false],
+          [concatOp('', $.s).node, false],
+          [nonNegOp(0, $.i).node, false],
+          [Bool.not(Eq.among(addNumOp(0, $.n), [])).node, true],
+          [
+            Bool.and(
+              false,
+              Eq.is(
+                Expr.fromNode<W, number | null>(
+                  Node.Call({ op: ownTotalOp.descriptor, args: [$.nullI.node] }),
+                ),
+                1,
+              ),
+            ).node,
+            true,
+          ],
+        ])
+      },
+    ])()
+
+    const reference = evalNode(node, env, foreign)
+    const residual = evalNode(residualizeNode(node, partial, foreign, policy), env, foreign)
+    let agrees = sameAnswer(reference, residual)
+    if (isPredicate) {
+      const verdict = judgeNode(node, partial, foreign, policy)
+      agrees &&= Verdict.match(verdict, {
+        True: () => !Node.isRefusal(reference) && reference === true,
+        False: ({ witness }) =>
+          Option.match(witness, {
+            onNone: () => !Node.isRefusal(reference) && reference !== true,
+            onSome: refusal => Node.isRefusal(reference) && sameAnswer(refusal, reference),
+          }),
+        Unknown: () => true,
+      })
+    }
+    if (!agrees) {
+      failures.push(
+        inspect({ n, node, env, partial, policy: Boolean(policy), reference, residual }),
+      )
+    }
+  }
+
+  expect(failures.slice(0, 3), `${failures.length} disagreements`).toEqual([])
+  expect(drawn.missing(), inspect(drawn.report())).toEqual([])
 }, 30_000)
