@@ -5,7 +5,6 @@
  */
 import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
-import { absenceOf } from '../absence.js'
 import { fieldsOf } from '../fieldSelector.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -18,11 +17,14 @@ import { getOp } from './recGet.js'
 import {
   asStructSchema,
   carriedSchema,
+  fieldSpec,
+  KeyedHoldKey,
   schemaOf,
   structAstOf,
   structFromAst,
   structFromRoot,
   withRecordSchema,
+  type FieldSpec,
   type StructSchema,
 } from './recSchema.js'
 
@@ -61,32 +63,28 @@ export type WithFields<M> = {
 /** Result type of merging `A` with `B`, where `B`'s fields win on overlap. */
 export type Merged<A, B> = Simplify<Omit<A, keyof B> & B>
 
-type FieldSpec = readonly [string, boolean] | readonly [string, boolean, boolean]
-
-/** A list of `[name, option]` or `[name, option, omitNull]` tuples: anything else, from data, is refused, never thrown on. */
+/** A list of `[name, option, omitNull?, 'set'?]` tuples: anything else, from data, is refused, never thrown on. */
 const isFieldList = (value: unknown): value is ReadonlyArray<FieldSpec> =>
   Array.isArray(value) &&
   value.every(
     field =>
       Array.isArray(field) &&
-      (field.length === 2 || (field.length === 3 && typeof field[2] === 'boolean')) &&
       typeof field[0] === 'string' &&
-      typeof field[1] === 'boolean',
+      typeof field[1] === 'boolean' &&
+      (field.length === 2 ||
+        (field.length === 3 && typeof field[2] === 'boolean') ||
+        (field.length === 4 && typeof field[2] === 'boolean' && field[3] === 'set')),
   )
-
-const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
-  if (Option.isSome(Path.optionInner(type))) return [name, true]
-  const forms = absenceOf(type).forms
-  return forms.omitted && !forms.null ? [name, false, true] : [name, false]
-}
 
 /**
  * `rec.make(fields, ...values)`: the record of those fields to those values,
- * each field a `[name, option]` (or `[name, false, true]` when an optional key
- * omits the property on null) tuple: where `option` is true the Schema holds
- * the field as an Effect `Option`, which takes the value as some and null as
- * none. A refused value refuses the record; a null value is held as it is
- * (or omitted when `omitNull` is true), for the Schema to take or refuse.
+ * each field a `[name, option]` (or extended with `omitNull` / `'set'`, plus
+ * `KeyedHoldKey` for `Arr.keyed`) tuple: where `option` is true the Schema
+ * holds the field as an Effect `Option`, which takes the value as some and
+ * null as none; where `'set'` or `KeyedHoldKey` is present, non-null arrays
+ * are rebuilt in their declared held form. A refused value refuses the record;
+ * a null value is held as it is (or omitted when `omitNull` is true), for the
+ * Schema to take or refuse.
  */
 export const makeOp: Node.Op<'rec.make'> = {
   id: 'rec.make',
@@ -101,9 +99,30 @@ export const makeOp: Node.Op<'rec.make'> = {
     }
     const entries: Array<readonly [string, unknown]> = []
     for (let index = 0; index < fields.length; index++) {
-      const [name, option, omitNull] = fields[index]!
-      const value = values[index] ?? null
+      const spec = fields[index]!
+      const [name, option, omitNull, hold] = spec
+      let value: unknown = values[index] ?? null
       if (omitNull === true && value === null) continue
+      if (value !== null) {
+        if (hold === 'set') {
+          if (Array.isArray(value)) value = new Set(value)
+        } else {
+          const keyed = spec[KeyedHoldKey]
+          if (
+            keyed !== undefined &&
+            !(
+              Path.isHeldList(value) &&
+              value.keyField === keyed.field &&
+              Boolean(value.structured) === keyed.structured
+            ) &&
+            (Array.isArray(value) || Path.isHeldList(value))
+          ) {
+            const built = keyed.rows(Array.isArray(value) ? value : value.toArray())
+            if (Node.isRefusal(built)) return built
+            value = built
+          }
+        }
+      }
       entries.push([name, option ? Option.fromNullOr(value) : value])
     }
     return Object.fromEntries(entries)

@@ -3,6 +3,7 @@
  * operations (`rec.ts`, `recGet.ts`).
  */
 import { Option, Schema, SchemaAST } from 'effect'
+import { absenceOf } from '../absence.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
@@ -232,6 +233,84 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
       return Option.none()
     },
   })
+
+export interface KeyedFieldHold {
+  readonly field: string
+  readonly structured: boolean
+  readonly rows: (rows: ReadonlyArray<unknown>) => unknown
+}
+
+export const KeyedHoldKey: unique symbol = Symbol('metakit/Rec.keyedHold')
+
+export type FieldSpec = (
+  | readonly [string, boolean]
+  | readonly [string, boolean, boolean]
+  | readonly [string, boolean, boolean, 'set']
+) & {
+  readonly [KeyedHoldKey]?: KeyedFieldHold
+}
+
+const keyedHoldOf = (ast: SchemaAST.AST): KeyedFieldHold | undefined => {
+  if (!SchemaAST.isDeclaration(ast)) return undefined
+  const ann: unknown = ast.annotations?.[Path.KEYED_ANNOTATION_KEY]
+  if (
+    typeof ann !== 'object' ||
+    ann === null ||
+    !('field' in ann) ||
+    typeof ann.field !== 'string' ||
+    !('rows' in ann) ||
+    typeof ann.rows !== 'function'
+  ) {
+    return undefined
+  }
+  return {
+    field: ann.field,
+    structured: 'structured' in ann && ann.structured !== undefined,
+    // cast: `Arr.keyed` stores its row-holding function under KEYED_ANNOTATION_KEY.
+    rows: ann.rows as KeyedFieldHold['rows'],
+  }
+}
+
+const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
+    seen.add(current)
+    current = current.thunk()
+  }
+  return current
+}
+
+/**
+ * Field descriptor for `rec.make`: `[name, option]` (or `[name, false, true]`
+ * for `omitNull`, or `[name, option, omitNull, 'set']` for `Sets.of`). For
+ * `Arr.keyed`, keeps the static `[name, option]` tuple so `Compile` can still
+ * lower the record and attaches the declaration's row builder on `KeyedHoldKey`.
+ */
+export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
+  const option = Option.isSome(Path.optionInner(type))
+  const forms = absenceOf(type).forms
+  const omitNull = !option && forms.omitted && !forms.null
+  const members = present(unwrapSuspend(type)).map(unwrapSuspend)
+  if (members.length === 1) {
+    const only = members[0]!
+    if (Option.isSome(Path.setListOf(only))) {
+      return [name, option, omitNull, 'set']
+    }
+    const keyed = keyedHoldOf(only)
+    if (keyed !== undefined) {
+      const entry: FieldSpec = option
+        ? [name, true]
+        : omitNull
+          ? [name, false, true]
+          : [name, false]
+      Object.defineProperty(entry, KeyedHoldKey, { value: keyed })
+      return entry
+    }
+  }
+  if (option) return [name, true]
+  return omitNull ? [name, false, true] : [name, false]
+}
 
 /** The `Schema.Struct` carried by a `Rec` expression or a struct-yielding expression, when known. */
 export const schemaOf = (record: Expr<never, unknown>): Option.Option<StructSchema> => {
