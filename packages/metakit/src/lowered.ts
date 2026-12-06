@@ -75,6 +75,7 @@ export {
   rekeyed,
   remove,
   replace,
+  rowOf,
   rows,
   type Plan,
 } from './loweredRows.js'

@@ -8,5 +8,16 @@
  * same table without Effect (`@doeixd/metakit/lowered`); `Keyed.fromTable`
  * reads one as a `Keyed` without copying it.
  */
-export { empty, fromTable, isKeyed, make, toArray, type Keyed } from './keyedList.js'
+export {
+  empty,
+  fromTable,
+  get,
+  has,
+  indexOf,
+  isKeyed,
+  keys,
+  make,
+  toArray,
+  type Keyed,
+} from './keyedList.js'
 export type { KeyedTable } from './keyedTable.js'

@@ -255,5 +255,40 @@ export const make = <Row, K extends string>(
 /** Whether `value` is a `Keyed` list. */
 export const isKeyed = (value: unknown): value is Keyed<unknown> => value instanceof Keyed
 
+const lookupOrd = (list: KeyedTable, key: unknown): number | undefined => {
+  const held = keyFrom(key)
+  return held instanceof Refusal ? undefined : ordOf(list, held)
+}
+
+/** The row of `list` whose key is `key`, or `Option.none()` where no row holds it. */
+export const get = <Row, K extends keyof Row & string>(
+  list: Keyed<Row, K>,
+  key: NoInfer<Row[K]>,
+): Option.Option<Row> => {
+  const ord = lookupOrd(list, key)
+  // cast: the tree holds this list's rows, which are `Row`s
+  return ord === undefined ? Option.none() : Option.some(rowAt(list, ord) as Row)
+}
+
+/** Whether a row of `list` holds `key`. */
+export const has = <Row, K extends keyof Row & string>(
+  list: Keyed<Row, K>,
+  key: NoInfer<Row[K]>,
+): boolean => lookupOrd(list, key) !== undefined
+
+/** The index of the row of `list` whose key is `key`, or `Option.none()` where no row holds it. */
+export const indexOf = <Row, K extends keyof Row & string>(
+  list: Keyed<Row, K>,
+  key: NoInfer<Row[K]>,
+): Option.Option<number> => {
+  const ord = lookupOrd(list, key)
+  return ord === undefined ? Option.none() : Option.some(rankOf(list, ord))
+}
+
+/** The keys of `list` in row order. */
+export const keys = <Row, K extends keyof Row & string>(
+  list: Keyed<Row, K>,
+): ReadonlyArray<Row[K]> => list.toArray().map(row => row[list.keyField])
+
 /** The rows of `list` in order. */
 export const toArray = <Row>(list: Keyed<Row>): ReadonlyArray<Row> => list.toArray()

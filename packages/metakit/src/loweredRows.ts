@@ -268,6 +268,20 @@ export const hold = (value: unknown, plan: Plan): unknown => {
   }
 }
 
+/** The fields of `Row` a keyed table may be keyed by: text, a number, a boolean, or null (including optional fields). */
+type ScalarKeyField<Row> = {
+  readonly [F in keyof Row & string]: [Row[F]] extends [
+    string | number | boolean | null | undefined,
+  ]
+    ? F
+    : never
+}[keyof Row & string]
+
+/** What a non-scalar key field is told at `keyed`: the brand states the rule in words. */
+type CheckScalarKey<Row, K extends keyof Row & string> = [K] extends [ScalarKeyField<Row>]
+  ? unknown
+  : { readonly 'keyed: a key must be text, a number, a boolean or null': never }
+
 /**
  * The keyed table of `rows` in order, found by the field `field`, as a page
  * builds the state a lowered step takes: `keyed('id', lines)`. Throws the
@@ -275,7 +289,7 @@ export const hold = (value: unknown, plan: Plan): unknown => {
  * holding a NUL), or of a key two rows hold.
  */
 export const keyed = <Row, K extends keyof Row & string>(
-  field: K,
+  field: K & CheckScalarKey<NoInfer<Row>, NoInfer<K>>,
   rows: ReadonlyArray<Row>,
 ): KeyedTable<Row, K> => {
   const keys: Array<unknown> = []
@@ -287,4 +301,16 @@ export const keyed = <Row, K extends keyof Row & string>(
     keys.push(key)
   }
   return new KeyedTable(field, ...partsOf(keys, rows))
+}
+
+/** The row of `table` whose key is `key`, or `null` where no row holds it. */
+export const rowOf = <Row, K extends keyof Row & string>(
+  table: KeyedTable<Row, K>,
+  key: NoInfer<Row[K]>,
+): Row | null => {
+  const held = keyFrom(key)
+  if (held instanceof Refusal) return null
+  const ord = ordOf(table, held)
+  // cast: the tree holds this table's rows, which are `Row`s
+  return ord === undefined ? null : (rowAt(table, ord) as Row)
 }

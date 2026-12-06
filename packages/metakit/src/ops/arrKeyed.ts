@@ -38,6 +38,11 @@ export type ScalarKeyOf<E> = {
     : never
 }[keyof E & string]
 
+/** What a non-scalar key field is told at `Arr.keyed`: the brand states the rule in words. */
+type ScalarKeyCheck<E, K extends keyof E & string> = [K] extends [ScalarKeyOf<E>]
+  ? unknown
+  : { readonly 'Arr.keyed: a key must be text, a number, a boolean or null': never }
+
 /** A Schema for a list of `S` rows uniquely keyed by field `K`, held as a `Keyed` and encoded as the array. */
 export type KeyedSchema<S extends Schema.Top, K extends keyof S['Type'] & string> = Schema.Codec<
   Keyed<S['Type'], K>,
@@ -213,9 +218,11 @@ const listOf = <S extends Schema.Top>(row: S, key: string) =>
  * Throws where `row` is not a struct, or the key field does not read as text,
  * a number, a boolean or null.
  */
-export const keyed = <S extends Schema.Top, K extends ScalarKeyOf<S['Type']>>(
+export const keyed = <S extends Schema.Top, K extends keyof S['Type'] & string>(
   row: S,
-  keySelector: Path.Selector<S['Type'], K>,
+  keySelector: (
+    each: Path.Fields<S['Type']>,
+  ) => Path.Field<S['Type'], K> & ScalarKeyCheck<NoInfer<S['Type']>, NoInfer<K>>,
 ): KeyedSchema<S, K> => {
   const element = Option.some(row.ast)
   if (Option.isNone(Path.declaredFields(element))) {

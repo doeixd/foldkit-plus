@@ -750,7 +750,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `KeyedTable` | type |
 | `empty` | const |
 | `fromTable` | const |
+| `get` | const |
+| `has` | const |
+| `indexOf` | const |
 | `isKeyed` | const |
+| `keys` | const |
 | `make` | const |
 | `toArray` | const |
 
@@ -851,6 +855,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `rekeyed` | const |
 | `remove` | const |
 | `replace` | const |
+| `rowOf` | const |
 | `rows` | const |
 | `startsWith` | const |
 | `sub` | const |
