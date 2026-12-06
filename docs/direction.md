@@ -304,6 +304,15 @@ Most of this is not a plan. It is built, measured and in use here, on top of a r
 **Where it ends** (the maintainer, 2026-12-05): "eventually we're going to move the website over to the Metakit branding and lead with Metakit and we are going to have all of the existing packages in the fold kit Plus stuff be refactored and either made substrate independent of fold kit … and redesigned to be based on meta kit. To be metakit native. This will mean possibly big redesigns for some packages. Then we will republish all the packages of sub-modules underneath the main Metakit package." So stage 3 ends in four things:
 
 - **MetaKit-native packages.** Each package stands on no upstream Foldkit, and is redesigned on MetaKit's terms where that is the better design: its rules are MetaKit expressions and policies, its state machines are MetaKit machines, its views are built with MetaKit UI's capability vocabulary, and its runtime is MetaKit UI's. Moving off Foldkit and redesigning are one piece of work per package, not two releases. A redesign may be large (the view kit, `remote`, `sync`, `guard`, `form` and `entity` most likely), and is judged by the project's usual bar: the best design, whatever it breaks.
+- **Better and hardened, not rebased** (the maintainer, 2026-12-06: "When we redesign them they should be improved not just re-based on top of metakit and metakit UI. The designs should be better and hardened."). A package that only swaps Foldkit for MetaKit underneath, keeping its old design, has not met stage 3. Each redesign starts from what the package is for, not from its current API, and comes out better by AGENTS.md's measures (more capable with fewer concepts, one idea in place of special cases, composing with the rest of MetaKit, typed by reference, inferring at the call site). It comes out hardened as well:
+  - its open issues, known traps and recorded workarounds are closed or designed away;
+  - every claim in its README and skill reference has a test;
+  - untrusted input crosses a Schema boundary first, and capability and authorization checks cannot be skipped;
+  - its readers agree with MetaKit's reference by generated tests;
+  - it carries mutation specs, browser tests for what it claims about focus, layout or the pointer, and a page budget that holds rules 26 to 29;
+  - it passes the reviews the MetaKit plan's `reviews.md` lists before it is republished: a design review by another model family, reader reviews of each reader it adds, a security review where it touches the wire, identity or caching, a types review, and cold reads of its documents.
+
+  Each package's redesign is a design note and decision rows before code, like MetaKit UI's.
 - **One published family.** The packages are republished as submodules of the main MetaKit package, one import root with an entry per package (rule 29: a namespace is a module with an entry of its own), in place of today's `foldkit-*` package names. The exact naming (subpaths of one package, or a scope of packages released together) is decided when the first package moves; it is recorded as a decision row then.
 - **The website leads with MetaKit.** `examples/site` is rebranded to MetaKit: MetaKit and MetaKit UI first, with the former Foldkit Plus packages presented as MetaKit's submodules. The `foldkit-plus` agent skill follows the same naming.
 - **Foldkit Plus as a name retires** once its last package has moved, with a release note that maps every old import to its new one.
@@ -345,7 +354,7 @@ The estimates are the probe's, not measured builds; each refactor measures its o
 | 1. MetaKit | Now | The four conditions under "Stage 1" hold |
 | 2. Successor: plan and one vertical slice | The kernel workstream (W1) is done. The plan can be written at once | The slice runs, is measured against the Effect UI baseline, and the gates set in its plan are met or the misses are recorded with what was decided |
 | 2. Successor: the rest (`#612` phases P2 to P5) | The slice passes | Two representative applications run on it |
-| 3. Plus rebase, as MetaKit's | Two applications run on the successor | Every supported route has an owner, telemetry and a recovery path (`#612` P6); every package is MetaKit-native and republished under the main MetaKit package; the website leads with MetaKit |
+| 3. Plus rebase, as MetaKit's | Two applications run on the successor | Every supported route has an owner, telemetry and a recovery path (`#612` P6); every package is MetaKit-native, redesigned better and hardened (not only rebased), has passed its reviews, and is republished under the main MetaKit package; the website leads with MetaKit |
 
 Work on a later stage before its gate is allowed where it is research, a design note or a probe. It is not allowed where it adds public surface that the earlier stage would have to carry.
 
