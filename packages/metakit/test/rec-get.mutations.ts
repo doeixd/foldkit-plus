@@ -42,9 +42,9 @@ export default [
     name: 'Rec.getOpskips Path.readable Option unwrapping',
     edits: [
       {
-        file: '../src/ops/recGet.ts',
-        find: `const value = Path.readable(raw)`,
-        replace: `const value = raw`,
+        file: '../src/nodeText.ts',
+        find: `  const unwrapped = readable(value)`,
+        replace: `  const unwrapped = value`,
       },
     ],
     tests,
@@ -53,8 +53,8 @@ export default [
     name: 'Rec.getOpskips undefined-to-null normalization',
     edits: [
       {
-        file: '../src/ops/recGet.ts',
-        find: `if (value === undefined) return null`,
+        file: '../src/nodeText.ts',
+        find: `  if (unwrapped === undefined) return null`,
         replace: ``,
       },
     ],
@@ -64,9 +64,9 @@ export default [
     name: 'Rec.getOpskips -0-to-0 normalization',
     edits: [
       {
-        file: '../src/ops/recGet.ts',
-        find: `return Object.is(value, -0) ? 0 : value`,
-        replace: `return value`,
+        file: '../src/nodeText.ts',
+        find: `  if (Object.is(unwrapped, -0)) return 0`,
+        replace: ``,
       },
     ],
     tests,

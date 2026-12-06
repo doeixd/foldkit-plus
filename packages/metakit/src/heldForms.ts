@@ -18,6 +18,7 @@ import {
 import { absenceOf, readAbsent, type AbsenceInfo } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
+import { canonicalizeSet } from './nodeText.js'
 
 /** Earliest valid JavaScript `Date` / `DateTime.Utc` timestamp in epoch milliseconds. */
 export const DATE_MIN_EPOCH_MILLIS = -8_640_000_000_000_000
@@ -204,35 +205,6 @@ export const heldFormOf = (ast: SchemaAST.AST): Option.Option<HeldForm> => {
   }
 }
 
-const byCodePoint = (a: string, b: string): number => {
-  const left = Array.from(a)
-  const right = Array.from(b)
-  for (let i = 0; i < Math.min(left.length, right.length); i++) {
-    const x = left[i]!.codePointAt(0)!
-    const y = right[i]!.codePointAt(0)!
-    if (x !== y) return x < y ? -1 : 1
-  }
-  return Math.sign(left.length - right.length)
-}
-
-const valueRank = (value: unknown): number => {
-  if (value === null) return 0
-  if (typeof value === 'boolean') return 1
-  if (typeof value === 'number') return 2
-  if (typeof value === 'string') return 3
-  return 4
-}
-
-const compareCanonical = (a: unknown, b: unknown): number => {
-  const rankDiff = valueRank(a) - valueRank(b)
-  if (rankDiff !== 0) return rankDiff
-  if (a === null) return 0
-  if (typeof a === 'boolean') return Number(a) - Number(b as boolean)
-  if (typeof a === 'number') return Math.sign(a - (b as number))
-  if (typeof a === 'string') return byCodePoint(a, b as string)
-  return byCodePoint(JSON.stringify(a) ?? '', JSON.stringify(b) ?? '')
-}
-
 const normalizeSetElement = (value: unknown): Result.Result<unknown, Node.Refusal> => {
   if (typeof value === 'string') {
     if (Node.holdsNul([value])) return Result.fail(Node.unportable('held.set'))
@@ -252,18 +224,6 @@ const normalizeSetElement = (value: unknown): Result.Result<unknown, Node.Refusa
   }
   if (Node.holdsNul([value])) return Result.fail(Node.unportable('held.set'))
   return Result.succeed(value)
-}
-
-const canonicalizeSet = (items: ReadonlyArray<unknown>): ReadonlyArray<unknown> => {
-  if (items.length <= 1) return [...items]
-  const sorted = [...items].sort(compareCanonical)
-  const out: Array<unknown> = [sorted[0]]
-  for (let i = 1; i < sorted.length; i++) {
-    if (compareCanonical(sorted[i], out[out.length - 1]) !== 0) {
-      out.push(sorted[i])
-    }
-  }
-  return out
 }
 
 const readEpochMillis = (label: string, ms: number): Result.Result<number, Node.Refusal> => {

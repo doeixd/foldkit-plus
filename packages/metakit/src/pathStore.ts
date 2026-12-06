@@ -9,13 +9,10 @@ import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
 import type { StructuredKey } from './keySelection.js'
 import { isRefusal, type Refusal } from './nodeOps.js'
+import { HeldListId, readable } from './nodeText.js'
 import type { Rows } from './nodeTree.js'
 
-/** What evaluation reads of a held value: an `Option`'s value, or null for a none. */
-export const readable = (value: unknown): unknown =>
-  Option.isOption(value) ? Option.getOrNull(value) : value
-
-export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: a list held by one copy of the package is read by another only through this shared key
+export { HeldListId, readable }
 
 /**
  * A list held as something other than an array, which evaluation reads in
@@ -92,6 +89,7 @@ export const readAt = (
       if (Option.isNone(current)) return Option.some(null)
       current = current.value
     }
+    if (logical && current === null) return Option.some(null)
     if (isHeldList(current)) {
       const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return row

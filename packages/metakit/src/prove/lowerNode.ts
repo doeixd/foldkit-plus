@@ -92,13 +92,9 @@ export const nodeLowering = (
         if (!abstractOps[op.id].unportable) return term
         if (op.id === 'eq.among' && noCandidate(args[1])) return term
         // Text holding a NUL is refused after a refused operand, and before null. A null operand
-        // holds no text, whatever `nulOf` says of the branches it did not take. `arr.include` and
-        // `arr.exclude` answer a null list, and keep the list for a null element, before they
-        // read text (`setOp` in `ops/arrOps.ts`).
-        const nullFirst = op.id === 'arr.include' || op.id === 'arr.exclude'
+        // holds no text, whatever `nulOf` says of the branches it did not take.
         const nul = z3.And(
           z3.Not(anyRefused(operands)),
-          nullFirst ? z3.Not(anyNull(operands)) : z3.Bool.val(true),
           z3.Or(...args.map((arg, index) => z3.And(z3.Not(operands[index]!.isNull), nulOf(arg)))),
         )
         return {

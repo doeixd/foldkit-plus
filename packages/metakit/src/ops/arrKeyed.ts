@@ -125,22 +125,62 @@ export const declaredKeyOf = (schema: Schema.Top): Option.Option<string> =>
 export const declaredKeyOfNode = (node: Node.Node): Option.Option<string> =>
   Option.fromUndefinedOr(keyDeclarationOfNode(node)?.field)
 
-/** The key declaration carried by the list a path reads. */
-export const keyDeclarationOfNode = (node: Node.Node): KeyDeclaration | undefined =>
-  Node.$is('Path')(node) && Option.isSome(node.ast)
-    ? keyDeclarationOfAst(node.ast.value)
-    : undefined
+const isKeyedPreservingOp = (id: Node.CoreOpId): boolean =>
+  id === 'arr.append' || id === 'arr.move' || id === 'arr.with'
 
-/** Extract the element AST from a list Path node (mirrors `arr.ts`'s `elementAst` without a value import cycle). */
+const unwrapKeyedSource = (node: Node.Node): Node.Node => {
+  if (Node.$is('Rows')(node)) {
+    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
+      Node.RowsOver.$is('List')(node.over)
+      ? unwrapKeyedSource(node.over.list)
+      : node
+  }
+  if (
+    Node.$is('Call')(node) &&
+    !Node.isForeign(node.op) &&
+    isKeyedPreservingOp(node.op.id) &&
+    node.args.length > 0
+  ) {
+    return unwrapKeyedSource(node.args[0]!)
+  }
+  return node
+}
+
+/** The key declaration carried by the list a path or list-preserving expression reads. */
+export const keyDeclarationOfNode = (node: Node.Node): KeyDeclaration | undefined => {
+  const source = unwrapKeyedSource(node)
+  if (Node.$is('If')(source)) {
+    const left = keyDeclarationOfNode(source.then)
+    const right = keyDeclarationOfNode(source.otherwise)
+    if (left !== undefined && right !== undefined) {
+      return left.field === right.field && left.structured === right.structured ? left : undefined
+    }
+    return left ?? right
+  }
+  return Node.$is('Path')(source) && Option.isSome(source.ast)
+    ? keyDeclarationOfAst(source.ast.value)
+    : undefined
+}
+
+/** Extract the element AST from a list Path or list-preserving node (mirrors `arr.ts`'s `elementAst` without a value import cycle). */
 const listElementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
-  if (!Node.$is('Path')(list) || Option.isNone(list.ast)) return Option.none()
+  const source = unwrapKeyedSource(list)
+  if (Node.$is('If')(source)) {
+    const left = listElementAst(source.then)
+    const right = listElementAst(source.otherwise)
+    if (Option.isSome(left) && Option.isSome(right)) {
+      return left.value === right.value ? left : Option.none()
+    }
+    return Option.isSome(left) ? left : right
+  }
+  if (!Node.$is('Path')(source) || Option.isNone(source.ast)) return Option.none()
   const arrays = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Arrays> => {
     const inner = Path.optionInner(ast)
     if (Option.isSome(inner)) return arrays(inner.value)
     if (SchemaAST.isUnion(ast)) return ast.types.flatMap(arrays)
     return SchemaAST.isArrays(ast) ? [ast] : []
   }
-  const found = arrays(list.ast.value)
+  const found = arrays(source.ast.value)
   return found.length === 1 && found[0]!.elements.length === 0 && found[0]!.rest.length === 1
     ? Option.some(found[0]!.rest[0]!)
     : Option.none()

@@ -1,8 +1,9 @@
 /**
- * String primitives (`str.len`, `str.startsWith`, `str.contains`,
- * `str.lowerAscii`, `str.trim`, the code-point orders `str.lt`, `str.lte`,
- * `str.gt`, `str.gte`) and derived helper (`Str.isEmpty`). Null-strict: a null string gives null, and text
- * holding a NUL character is refused (`unportable`), before null.
+ * String primitives (`str.len`, `str.startsWith`, `str.endsWith`,
+ * `str.contains`, `str.lowerAscii`, `str.upperAscii`, `str.concat`,
+ * `str.trim`, the code-point orders `str.lt`, `str.lte`, `str.gt`, `str.gte`)
+ * and derived helper (`Str.isEmpty`). Null-strict: a null string gives null,
+ * and text holding a NUL character is refused (`unportable`), before null.
  *
  * `str.len` counts Unicode code points (`[...s].length`) so JavaScript,
  * Postgres (`char_length`), and SQLite (`length`) agree identically on
@@ -11,6 +12,7 @@
  */
 import * as Node from '../node.js'
 import { wellFormed } from '../node.js'
+import { byCodePoint } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
 import * as Eq from './eq.js'
@@ -75,6 +77,7 @@ export const endsWithOp: Node.Op<'str.endsWith'> = {
   refuses: nul('str.endsWith'),
   evaluate: textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
   properties: {},
+  total: { over: 'text' },
 }
 
 export const containsOp: Node.Op<'str.contains'> = {
@@ -108,6 +111,7 @@ export const upperAsciiOp: Node.Op<'str.upperAscii'> = {
     text!.replace(/[a-z]/g, letter => letter.toUpperCase()),
   ),
   properties: { idempotent: true },
+  total: { over: 'text' },
 }
 
 export const concatOp: Node.Op<'str.concat'> = {
@@ -117,6 +121,7 @@ export const concatOp: Node.Op<'str.concat'> = {
   refuses: nul('str.concat'),
   evaluate: textual('str.concat', ([left, right]) => left! + right!),
   properties: { identity: { value: '', side: 'both', over: 'portableText' } },
+  total: { over: 'text' },
 }
 
 /** The white space every database trims alike: space, tab, line feed, carriage return. */
@@ -133,14 +138,7 @@ export const trimOp: Node.Op<'str.trim'> = {
 }
 
 /** -1, 0 or 1 as `a` is before, at or after `b` by code point, which UTF-16 order is not. */
-export const byCodePoint = (a: string, b: string): number => {
-  const [left, right] = [Array.from(a), Array.from(b)]
-  for (let index = 0; index < Math.min(left.length, right.length); index++) {
-    const [x, y] = [left[index]!.codePointAt(0)!, right[index]!.codePointAt(0)!]
-    if (x !== y) return x < y ? -1 : 1
-  }
-  return Math.sign(left.length - right.length)
-}
+export { byCodePoint }
 
 const order = <Id extends 'str.lt' | 'str.lte' | 'str.gt' | 'str.gte'>(
   id: Id,

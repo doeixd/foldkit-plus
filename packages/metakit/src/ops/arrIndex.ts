@@ -7,8 +7,9 @@
  */
 import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { readHeld } from '../nodeText.js'
 import { isHeldList } from '../pathStore.js'
-import { optionInner, readable, type Expr, type Read } from '../path.js'
+import { optionInner, type Expr, type Read } from '../path.js'
 import {
   call,
   toNode,
@@ -53,14 +54,14 @@ export const atOp: Node.Op<'arr.at'> = {
   id: 'arr.at',
   returns: 'operand',
   nulls: 'strict',
-  refuses: value => badIndex('arr.at', value),
+  refuses: (value, index) => (index === 1 ? badIndex('arr.at', value) : undefined),
   evaluate: ([list, index]) => {
     if (!Array.isArray(list) && !isHeldList(list)) return Node.illTyped('arr.at', 'an array', list)
     if (typeof index !== 'number') return Node.illTyped('arr.at', 'an integer index', index)
     // `+ 0`: -0 names the first element, as 0 does.
     const at = index + 0
     const element: unknown = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
-    return element === undefined ? null : readable(element)
+    return readHeld(element)
   },
   properties: {},
 }
@@ -80,8 +81,8 @@ export const withOp: Node.Op<'arr.with'> = {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused
     const [list, index, value] = args
-    // As `arr.at`'s `refuses` screens its operands: in order, and before null.
-    const bad = badIndex('arr.with', list) ?? badIndex('arr.with', index)
+    // As `arr.at`'s `refuses` screens its index operand: before null.
+    const bad = badIndex('arr.with', index)
     if (bad !== undefined) return bad
     if (list === null || index === null) return null
     if (!Array.isArray(list) && !isHeldList(list)) {

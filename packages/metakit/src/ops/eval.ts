@@ -9,7 +9,7 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
-import type { HeldSetAccess } from '../nodeTree.js'
+import { readHeld } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { applyForeign } from './foreignCall.js'
@@ -17,7 +17,7 @@ import { formatValue } from './format.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
 
-/** The value at `segments`: null where a step is absent, and an `Option` read as its value or null. */
+/** The value at `segments`: null where a step is absent, and held values (`Option`, `Set`) read through the single boundary. */
 export const readSegments = (env: unknown, segments: ReadonlyArray<string>): unknown => {
   let current: unknown = env
   for (const segment of segments) {
@@ -36,8 +36,7 @@ export const readSegments = (env: unknown, segments: ReadonlyArray<string>): unk
     }
     current = (current as Record<string, unknown>)[segment]
   }
-  current = readable(current)
-  return current === undefined ? null : normalizeRead(current)
+  return readHeld(current)
 }
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */
@@ -99,9 +98,6 @@ export type { ForeignImplementation, ForeignImplementations } from '../node.js'
 
 const none: Node.ForeignImplementations = {}
 
-const readPathValue = (value: unknown, set: HeldSetAccess | undefined): unknown =>
-  set === undefined ? value : set.read(value)
-
 /**
  * Evaluate `node` against a concrete `env`: a value, null, or a
  * `Node.Refusal`. A foreign call runs the implementation `foreign` gives.
@@ -112,12 +108,9 @@ export const evalNode = (
   foreign: Node.ForeignImplementations = none,
 ): unknown =>
   Node.$match(node, {
-    Lit: ({ value }) => (value === undefined ? null : value),
-    Path: ({ segments, bound, set }) =>
-      readPathValue(
-        readSegments(bound === undefined ? env : Node.element(env, bound), segments),
-        set,
-      ),
+    Lit: ({ value }) => (value === undefined ? null : normalizeRead(value)),
+    Path: ({ segments, bound }) =>
+      readSegments(bound === undefined ? env : Node.element(env, bound), segments),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalNode(arg, env, foreign))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : Node.apply(op, values)
@@ -134,12 +127,16 @@ export const evalNode = (
       const value = run(env, foreign, (body, at) => evalNode(body, at, foreign))
       return value === undefined ? null : value
     },
-    Rows: rows =>
-      rows.fold.evaluate(
+    Rows: rows => {
+      const result = rows.fold.evaluate(
         rows,
         evalNode(Node.rowsSource(rows.over), env, foreign),
         env,
         (node, each) => evalNode(node, each, foreign),
         foreign,
-      ),
+      )
+      return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
+        ? readHeld(result)
+        : result
+    },
   })

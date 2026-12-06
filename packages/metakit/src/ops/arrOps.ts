@@ -7,10 +7,11 @@
 import { Option } from 'effect'
 import type { SelectorShape } from '../keySelection.js'
 import * as Node from '../node.js'
+import { canonicalizeSet, compareCanonical, refusedForSet } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowsOf } from '../pathStore.js'
 import { isOp } from './eq.js'
-import { byCodePoint, wellFormed } from './str.js'
+import { wellFormed } from './str.js'
 
 /** The number of rows of a list, an array's or a held list's, or the refusal of any other value. */
 const lengthOf = (id: Node.CoreOpId, items: unknown): number | Node.Refusal =>
@@ -58,7 +59,7 @@ export const hasOp: Node.Op<'arr.has'> = {
   id: 'arr.has',
   returns: 'boolean',
   nulls: 'strict',
-  refuses: value => (Node.holdsNul([value]) ? Node.unportable('arr.has') : undefined),
+  refuses: value => refusedForSet('arr.has', value),
   evaluate: ([held, rawNeedle]) => {
     const rows = rowsOf(held)
     if (Option.isNone(rows)) return Node.illTyped('arr.has', 'an array', held)
@@ -118,12 +119,21 @@ export const appendOp: Node.Op<'arr.append'> = {
       if (!Array.isArray(fields) || fields.length !== values.length) {
         return Node.illTyped('arr.append', 'a field per value', fields)
       }
-      element = Object.fromEntries(
-        fields.map(([name, option]: readonly [string, boolean], index) => {
-          const value = values[index] ?? null
-          return [name, option ? Option.fromNullOr(value) : value] as const
-        }),
-      )
+      const entries: Array<readonly [string, unknown]> = []
+      for (let index = 0; index < fields.length; index++) {
+        const field: unknown = fields[index]
+        if (
+          !Array.isArray(field) ||
+          field.length !== 2 ||
+          typeof field[0] !== 'string' ||
+          typeof field[1] !== 'boolean'
+        ) {
+          return Node.illTyped('arr.append', 'a [name, option] field descriptor', field)
+        }
+        const value = values[index] ?? null
+        entries.push([field[0], field[1] ? Option.fromNullOr(value) : value])
+      }
+      element = Object.fromEntries(entries)
     }
     // A held list refuses an element whose key a row holds (`duplicate-key`).
     return Array.isArray(list) ? [...list, element] : list.append(element)
@@ -132,7 +142,7 @@ export const appendOp: Node.Op<'arr.append'> = {
 }
 
 /** A scalar a set may hold, or the refusal of anything else: a finite number or text without a NUL. */
-const scalarOf = (id: Node.CoreOpId, value: unknown): number | string | Node.Refusal => {
+export const setScalar = (id: Node.CoreOpId, value: unknown): number | string | Node.Refusal => {
   if (typeof value === 'string')
     return Node.holdsNul([value]) ? Node.unportable(id) : wellFormed(value)
   if (typeof value !== 'number') return Node.illTyped(id, 'a number or text', value)
@@ -147,11 +157,10 @@ const compare = (
   id: Node.CoreOpId,
   a: number | string,
   b: number | string,
-): number | Node.Refusal => {
-  if (typeof a === 'number' && typeof b === 'number') return Math.sign(a - b)
-  if (typeof a === 'string' && typeof b === 'string') return byCodePoint(a, b)
-  return Node.illTyped(id, `a ${typeof a} in a set of ${typeof a}s`, b)
-}
+): number | Node.Refusal =>
+  typeof a === typeof b
+    ? compareCanonical(a, b)
+    : Node.illTyped(id, `a ${typeof a} in a set of ${typeof a}s`, b)
 
 /**
  * A set held as a list kept in ascending order, with `value` in or out. The
@@ -167,19 +176,23 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
     const refused = refusedOf(args)
     if (refused !== undefined) return refused
     const [list, raw] = args
+    const screened = refusedForSet(id, list) ?? refusedForSet(id, raw)
+    if (screened !== undefined) return screened
     if (list === null) return null
     if (!Array.isArray(list)) return Node.illTyped(id, 'an array', list)
     if (raw === null) return list
-    const value = scalarOf(id, raw)
+    const value = setScalar(id, raw)
     if (Node.isRefusal(value)) return value
     let at = list.length
     let found = false
     let sorted = true
+    let normalized = true
     let prev: string | number | undefined
     const seen: Array<string | number> = []
     for (let index = 0; index < list.length; index++) {
-      const held = scalarOf(id, list[index])
+      const held = setScalar(id, list[index])
       if (Node.isRefusal(held)) return held
+      if (!Object.is(held, list[index])) normalized = false
       const sign = compare(id, held, value)
       if (Node.isRefusal(sign)) return sign
       if (prev !== undefined) {
@@ -198,21 +211,14 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
     }
     if (sorted) {
       if (id === 'arr.include') {
-        return found ? list : [...list.slice(0, at), value, ...list.slice(at)]
+        return found ? (normalized ? list : seen) : [...seen.slice(0, at), value, ...seen.slice(at)]
       }
-      return found ? seen : list
+      return found ? seen : normalized ? list : seen
     }
     // Unsorted or duplicate input: canonicalize to ascending unique order so
     // include/exclude agree in either order on any array.
     if (id === 'arr.include' && !found) seen.push(value)
-    seen.sort((a, b) => compare(id, a, b) as number)
-    const canonical: Array<string | number> = []
-    for (const item of seen) {
-      if (canonical.length === 0 || compare(id, canonical.at(-1)!, item) !== 0) {
-        canonical.push(item)
-      }
-    }
-    return canonical
+    return canonicalizeSet(seen)
   },
   properties: {},
 })
@@ -258,6 +264,26 @@ export const moveOp: Node.Op<'arr.move'> = {
     const refused = refusedOf(args)
     if (refused !== undefined) return refused
     const [held, keyField, keyValue, toIndex] = args
+    if (keyValue !== null) {
+      const badKey = refusedForSet('arr.move', keyValue)
+      if (badKey !== undefined) return badKey
+    }
+    if (typeof toIndex === 'number') {
+      if (!Number.isFinite(toIndex)) {
+        return new Node.Refusal({
+          reason: 'non-finite',
+          at: 'arr.move',
+          detail: `index is ${toIndex}`,
+        })
+      }
+      if (Number.isInteger(toIndex) && !Number.isSafeInteger(toIndex)) {
+        return new Node.Refusal({
+          reason: 'unsafe-integer',
+          at: 'arr.move',
+          detail: `index ${toIndex} is outside ±(2^53−1)`,
+        })
+      }
+    }
     if (held === null) return null
     const shape = isShape(keyField) ? keyField : undefined
     if (!Array.isArray(held) && !isHeldList(held))
@@ -265,16 +291,6 @@ export const moveOp: Node.Op<'arr.move'> = {
     if (typeof keyField !== 'string' && shape === undefined)
       return Node.illTyped('arr.move', 'a string key field', keyField)
     if (keyValue === null) return held
-    if (typeof keyValue === 'string' && Node.holdsNul([keyValue])) {
-      return Node.unportable('arr.move')
-    }
-    if (typeof keyValue === 'number' && !Number.isFinite(keyValue)) {
-      return new Node.Refusal({
-        reason: 'non-finite',
-        at: 'arr.move',
-        detail: `key is ${keyValue}`,
-      })
-    }
     if (typeof toIndex !== 'number' || !Number.isInteger(toIndex)) {
       return Node.illTyped('arr.move', 'an integer index', toIndex)
     }

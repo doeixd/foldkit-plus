@@ -13,11 +13,21 @@
  */
 import { Function, Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import type { KeyedBy } from './arrKeyed.js'
 import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } from './arrOps.js'
 import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
-import { call, isExpr, toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
+import {
+  call,
+  isExpr,
+  toNode,
+  wrap,
+  type EnvOfInput,
+  type ExprInput,
+  type NullOf,
+  type ValueOfInput,
+} from './core.js'
 import {
   anyFold,
   countFold,
@@ -73,10 +83,42 @@ export type ElementOf<L> =
 /** What a body's arrow is given: a path for the element, typed by the list's element. */
 export type Each<E> = PathAccessor<unknown, E>
 
-/** The Schema of a list's elements, where the list's Schema says it. */
+const isListPreservingOp = (id: Node.CoreOpId): boolean =>
+  id === 'arr.append' ||
+  id === 'arr.move' ||
+  id === 'arr.with' ||
+  id === 'arr.include' ||
+  id === 'arr.exclude' ||
+  id === 'set.union' ||
+  id === 'set.intersect' ||
+  id === 'set.difference'
+
+/** The Schema of a list's elements, where the list's Schema says it (unwrapping Option and list-preserving folds/calls/conditionals). */
 export const elementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
+  if (Node.$is('Rows')(list)) {
+    if (
+      (list.fold.id === 'keep' || list.fold.id === 'patch') &&
+      Node.RowsOver.$is('List')(list.over)
+    ) {
+      return elementAst(list.over.list)
+    }
+    return Option.none()
+  }
+  if (Node.$is('Call')(list) && !Node.isForeign(list.op) && isListPreservingOp(list.op.id)) {
+    return list.args.length > 0 ? elementAst(list.args[0]!) : Option.none()
+  }
+  if (Node.$is('If')(list)) {
+    const left = elementAst(list.then)
+    const right = elementAst(list.otherwise)
+    if (Option.isSome(left) && Option.isSome(right)) {
+      return left.value === right.value ? left : Option.none()
+    }
+    return Option.isSome(left) ? left : right
+  }
   if (!Node.$is('Path')(list) || Option.isNone(list.ast)) return Option.none()
   const arrays = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Arrays> => {
+    const inner = Path.optionInner(ast)
+    if (Option.isSome(inner)) return arrays(inner.value)
     if (SchemaAST.isUnion(ast)) return ast.types.flatMap(arrays)
     return SchemaAST.isArrays(ast) ? [ast] : []
   }
@@ -405,11 +447,11 @@ export const max: NumericFold<number | null> = /* @__PURE__ */ numeric(maxFold) 
   number | null
 >
 
-/** The first element that passes `test`, or `value` of it: null where none does. */
+/** Read the first element that passes `test`, or evaluate `value` on it. Returns null where none passes. */
 export const find: {
   <E, R extends ExprInput<never, boolean | null>, Env>(
     test: (each: Each<E>) => R,
-  ): (list: Expr<Env, ReadonlyArray<E> | null>) => Expr<Env & EnvOfInput<R>, E | null>
+  ): (list: Expr<Env, ReadonlyArray<E> | null>) => Expr<Env & EnvOfInput<R>, Path.Read<E> | null>
   <E, R extends ExprInput<never, boolean | null>, V extends ExprInput<never, unknown>, Env>(
     test: (each: Each<E>) => R,
     value: (each: Each<E>) => V,
@@ -422,7 +464,7 @@ export const find: {
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, ElementOf<L> | null>
+  ): Expr<EnvOfInput<L> & EnvOfInput<R>, Path.Read<ElementOf<L>> | null>
   <
     L extends NullableItems,
     R extends ExprInput<never, boolean | null>,
@@ -444,6 +486,14 @@ export const find: {
   ): Expr<unknown, unknown> => wrap(fold(findFold)(list, { test, value })),
 )
 
+/** Preserve any `KeyedArray` brand on `L` while keeping `ReadonlyArray<ElementOf<L>>` immediately visible for inference. */
+type KeyedBrandOf<L> =
+  NonNullable<ValueOfInput<L>> extends { readonly [KeyedBy]?: infer K }
+    ? [K] extends [undefined]
+      ? unknown
+      : { readonly [KeyedBy]?: K }
+    : unknown
+
 /** The elements that pass `test`, in order; the list itself where every one does. */
 export const keep: {
   <E, R extends ExprInput<never, boolean | null>, Env, N extends null | undefined = never>(
@@ -454,14 +504,19 @@ export const keep: {
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, ReadonlyArray<ElementOf<L>> | NullOf<L>>
+  ): Expr<
+    EnvOfInput<L> & EnvOfInput<R>,
+    (ReadonlyArray<ElementOf<L>> & KeyedBrandOf<L>) | NullOf<L>
+  >
 } = /* @__PURE__ */ Function.dual(
   2,
   <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
     list: L,
     test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, ReadonlyArray<ElementOf<L>> | NullOf<L>> =>
-    wrap(fold(keepFold)(list, { test: test as (each: Each<unknown>) => R })),
+  ): Expr<
+    EnvOfInput<L> & EnvOfInput<R>,
+    (ReadonlyArray<ElementOf<L>> & KeyedBrandOf<L>) | NullOf<L>
+  > => wrap(fold(keepFold)(list, { test: test as (each: Each<unknown>) => R })),
 )
 
 /** True when `items` has zero elements. */

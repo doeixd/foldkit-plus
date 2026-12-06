@@ -6,7 +6,8 @@
 import { Function, Option } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
 import * as Node from '../node.js'
-import * as Path from '../path.js'
+import { readHeld } from '../nodeText.js'
+import type * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { isPlainObject } from '../plain.js'
 import { wrap } from './core.js'
@@ -36,9 +37,7 @@ export const getOp: Node.Op<'rec.get'> = {
     if (!isPlainObject(record)) return Node.illTyped('rec.get', 'a record', record)
     if (typeof fieldName !== 'string') return Node.illTyped('rec.get', 'a field name', fieldName)
     const raw: unknown = Object.hasOwn(record, fieldName) ? record[fieldName] : null
-    const value = Path.readable(raw)
-    if (value === undefined) return null
-    return Object.is(value, -0) ? 0 : value
+    return readHeld(raw)
   },
   properties: {},
 }

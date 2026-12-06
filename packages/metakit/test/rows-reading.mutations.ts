@@ -11,14 +11,18 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: `    Rows: rows =>
-      rows.fold.evaluate(
+        find: `    Rows: rows => {
+      const result = rows.fold.evaluate(
         rows,
         evalNode(Node.rowsSource(rows.over), env, foreign),
         env,
         (node, each) => evalNode(node, each, foreign),
         foreign,
-      ),`,
+      )
+      return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
+        ? readHeld(result)
+        : result
+    },`,
         replace: '    Rows: () => null,',
       },
     ],

@@ -3,7 +3,7 @@ import { Data, Option, type Schema, type SchemaAST } from 'effect'
 import type { Node } from './nodeTree.js'
 import type { OpProperties } from './properties.js'
 
-/** The closed set of 50 primitive operators. */
+/** The closed set of 51 primitive operators. */
 export type CoreOpId =
   | 'bool.and'
   | 'bool.or'
@@ -159,7 +159,7 @@ export interface Op<Id extends CoreOpId = CoreOpId> {
    * The refusal of one operand the operator refuses whatever the others hold
    * (text holding a NUL, NaN), which a strict operator gives before null.
    */
-  readonly refuses?: (value: unknown) => Refusal | undefined
+  readonly refuses?: (value: unknown, index?: number) => Refusal | undefined
   /** The operator on argument values. It never throws: it returns a `Refusal`. */
   readonly evaluate: (args: ReadonlyArray<unknown>) => unknown
   /**
@@ -369,8 +369,9 @@ export const applying = (
     if (refused !== undefined) return refused
     const refuses = isForeign(op) ? undefined : op.refuses
     if (refuses !== undefined) {
-      for (const value of values) {
-        const screened = value === null ? undefined : refuses(value)
+      for (let index = 0; index < values.length; index++) {
+        const value = values[index]
+        const screened = value === null ? undefined : refuses(value, index)
         if (screened !== undefined) return screened
       }
     }

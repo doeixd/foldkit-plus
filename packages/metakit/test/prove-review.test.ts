@@ -322,14 +322,17 @@ describe('a hypothesis the prover may not drop', () => {
     ['include', Sets.include],
     ['exclude', Sets.exclude],
   ] as const)(
-    'is that %s of text holding a NUL over a null list is null, which evaluation answers before the text',
+    'is that %s of text holding a NUL over a null list refuses unportable before null decides',
     async (_, write) => {
       const isNull = Opt.isNone(write(texts.xs, '\u0000'))
-      expect(Expr.evalResult(isNull, { xs: null })).toEqual(Result.succeed(true))
+      expect(Expr.evalResult(isNull, { xs: null })).toMatchObject({
+        _tag: 'Failure',
+        failure: { reason: 'unportable' },
+      })
       const verdict = await run(
         Prove.policy(Texts, Expr.lit(false), { hypotheses: [isNull, Opt.isNone(texts.xs)] }),
       )
-      expect(Option.getOrThrow(witnessOf(verdict))).toEqual({ xs: null })
+      expect(Verdict.isTrue(verdict)).toBe(true)
     },
     30_000,
   )

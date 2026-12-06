@@ -15,8 +15,8 @@ export default [
   mutation(
     'holdsNul does not look inside an array candidate',
     '../src/nodeText.ts',
-    '  if (Array.isArray(value)) return value.some(item => valueHoldsNul(item, seen))',
-    '  if (Array.isArray(value)) return false',
+    '  if (items instanceof Set || Array.isArray(items)) {\n    for (const item of items) if (valueHoldsNul(item, seen)) return true\n    return false\n  }',
+    '  if (items instanceof Set || Array.isArray(items)) return false',
   ),
   mutation(
     'the NUL flag of a coalesce is that of both operands, taken or not',

@@ -4,57 +4,24 @@
  * declaration's `metakit/set` annotation so pages that declare no set keep
  * none of this module.
  */
-import { Option, SchemaAST } from 'effect'
+import { Equal, Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { isRefusal } from './nodeOps.js'
+import { textIdentity } from './nodeText.js'
 import { setListOf, type SetListInfo } from './pathSchema.js'
 import { isHeldList, readable, readAt, storeAt } from './pathStore.js'
 import { taggedUnion } from './variantWrite.js'
 import type { WriteHolds } from './writeHolds.js'
 
-const compareCanonical = (a: unknown, b: unknown): number => {
-  if (a === b) return 0
-  if (a === null) return -1
-  if (b === null) return 1
-  const ta = typeof a
-  const tb = typeof b
-  if (ta !== tb) return ta < tb ? -1 : 1
-  if (ta === 'number') {
-    if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : 1
-    if (Number.isNaN(b)) return -1
-    return (a as number) < (b as number) ? -1 : 1
-  }
-  if (ta === 'string') {
-    const left = a as string
-    const right = b as string
-    for (let i = 0, j = 0; ;) {
-      const x = left.codePointAt(i)
-      const y = right.codePointAt(j)
-      if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x - y
-      i += x! > 0xffff ? 2 : 1
-      j += y! > 0xffff ? 2 : 1
-    }
-  }
-  return ta === 'boolean' ? (a ? 1 : -1) : 0
-}
-
-/** Read a `ReadonlySet` as a canonical ascending array (numbers with `-0` as `0`, strings by code point, booleans `false < true`, `null` first). */
-const setToArray = (value: ReadonlySet<unknown>): ReadonlyArray<unknown> => {
-  const items = Array.from(value, item => (Object.is(item, -0) ? 0 : item))
-  return items.length > 1 ? items.sort(compareCanonical) : items
-}
-
-const readSet = (value: unknown): unknown => (value instanceof Set ? setToArray(value) : value)
+const readSet = (value: unknown): unknown => (value instanceof Set ? textIdentity(value) : value)
 
 const fromArray = (items: ReadonlyArray<unknown>): ReadonlySet<unknown> => new Set(items)
 
-/** Whether two values are identical, or two `Set`s with the same members. */
+/** Whether two values are identical, or two `Set`s with the same canonical members. */
 const sameSet = (held: unknown, next: unknown): boolean => {
   if (Object.is(held, next)) return true
   if (held instanceof Set && next instanceof Set) {
-    if (held.size !== next.size) return false
-    for (const item of held) if (!next.has(item)) return false
-    return true
+    return Equal.equals(textIdentity(held), textIdentity(next))
   }
   return false
 }
@@ -86,17 +53,42 @@ const holdSet: HoldFn = (value, previous) => {
   return value instanceof Set && sameSet(prev, value) ? prev : value
 }
 
-const holdOptionSet: HoldFn = (value, previous) => {
-  const raw = readable(value)
-  if (raw === value || raw === null) return value
-  const inner = holdSet(raw, previous)
-  return Object.is(inner, raw) ? value : Option.some(inner)
-}
-
 const members = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   const at = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (SchemaAST.isUnion(at)) return at.types.flatMap(members)
-  return SchemaAST.isObjects(at) || SchemaAST.isDeclaration(at) ? [at] : []
+  return SchemaAST.isObjects(at) || SchemaAST.isDeclaration(at) || SchemaAST.isArrays(at)
+    ? [at]
+    : []
+}
+
+const arrayHold = (ast: SchemaAST.Arrays): Option.Option<HoldFn> => {
+  const elementHolds = ast.elements.map(el => holdsAt(el, false))
+  const restHold = ast.rest.length === 1 ? holdsAt(ast.rest[0]!, false) : Option.none()
+  if (elementHolds.every(Option.isNone) && Option.isNone(restHold)) return Option.none()
+  const holdFor = (index: number): Option.Option<HoldFn> =>
+    index < elementHolds.length ? elementHolds[index]! : restHold
+  return Option.some((value, previous) => {
+    const held = isHeldList(value)
+    if (!Array.isArray(value) && !held) return value
+    const rows = held ? value.toArray() : value
+    const prevRaw = readable(previous)
+    const prevRows = Array.isArray(prevRaw)
+      ? prevRaw
+      : isHeldList(prevRaw)
+        ? prevRaw.toArray()
+        : undefined
+    let next: Array<unknown> | undefined
+    for (let i = 0; i < rows.length; i++) {
+      const fn = holdFor(i)
+      if (Option.isNone(fn)) continue
+      const kept = fn.value(rows[i], prevRows?.[i])
+      if (Object.is(kept, rows[i])) continue
+      next ??= [...rows]
+      next[i] = kept
+    }
+    if (next === undefined) return value
+    return held ? value.rebuild(next) : next
+  })
 }
 
 const fieldsOf = (member: SchemaAST.Objects): Option.Option<HoldFn> => {
@@ -138,12 +130,20 @@ const holdsAt = (ast: SchemaAST.AST, atRoot: boolean): Option.Option<HoldFn> => 
     const inner = holdsAt(opt.value, false)
     if (Option.isNone(inner)) return Option.none()
     if (atRoot) return inner
-    return inner.value === holdSet ? Option.some(holdOptionSet) : Option.none()
+    return Option.some((value, previous) => {
+      const raw = readable(value)
+      if (raw === value || raw === null) return value
+      const next = inner.value(raw, previous)
+      return Object.is(next, raw) ? value : Option.some(next)
+    })
   }
   const present = members(ast)
   const [only] = present
   if (present.length === 1 && Option.isSome(setListOf(only!))) {
     return Option.some(holdSet)
+  }
+  if (present.length === 1 && SchemaAST.isArrays(only!)) {
+    return arrayHold(only!)
   }
   const structs = present.filter(SchemaAST.isObjects)
   if (structs.length === 0) return Option.none()

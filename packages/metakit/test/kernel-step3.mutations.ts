@@ -225,8 +225,8 @@ export default [
     [...rowsTests, ...transitionTests],
     'append stores null into an Option field',
     arrOps,
-    'return [name, option ? Option.fromNullOr(value) : value] as const',
-    'return [name, value] as const',
+    'entries.push([field[0], field[1] ? Option.fromNullOr(value) : value])',
+    'entries.push([field[0], value])',
   ),
 
   // The ways of writing.

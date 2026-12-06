@@ -5,9 +5,9 @@ export default [
     name: 'concrete path reads keep negative zero',
     edits: [
       {
-        file: '../src/ops/eval.ts',
-        find: 'return current === undefined ? null : normalizeRead(current)',
-        replace: 'return current === undefined ? null : current',
+        file: '../src/nodeText.ts',
+        find: '  if (Object.is(unwrapped, -0)) return 0',
+        replace: '',
       },
     ],
     tests,

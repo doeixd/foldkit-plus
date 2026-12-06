@@ -122,8 +122,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'nodeText.ts': {
     'Option.isOption': heldValue(
-      3,
-      'walks a held value for its text, a NUL and an unordered number; an Option holds a value to walk into',
+      4,
+      'defines `readable` (the one held-value Option boundary) and walks a held value for its text, a NUL and an unordered number',
     ),
   },
   'operationDerived.ts': {
@@ -170,8 +170,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'pathStore.ts': {
     'Option.isOption': heldValue(
-      3,
-      "`readable` reads a held Option as its value or null, the one reading of a held value evaluation makes, and the store's walk goes through it",
+      2,
+      "the store's walk goes through a held Option when reading logical segments",
     ),
   },
   'prove/shape.ts': {

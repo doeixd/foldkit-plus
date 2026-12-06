@@ -13,13 +13,14 @@
  */
 import { Schema } from 'effect'
 import * as Node from '../node.js'
+import { canonicalSetFrom, canonicalizeSet, refusedForSet, registerSetReader } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { SET_ANNOTATION_KEY } from '../pathSchema.js'
 import { setDeclaration } from '../setHeld.js'
 import * as Arr from './arr.js'
+import { setScalar } from './arrOps.js'
 import * as Bool from './bool.js'
 import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
-import { byCodePoint, wellFormed } from './str.js'
 
 /**
  * Declare a set Schema over `element`, backed by Effect's `Schema.ReadonlySet`.
@@ -27,6 +28,7 @@ import { byCodePoint, wellFormed } from './str.js'
  * writes rebuild the `Set` with duplicates collapsed.
  */
 export const of = <E extends Schema.Top>(element: E): Schema.$ReadonlySet<E> => {
+  registerSetReader(canonicalSetFrom)
   const list = Schema.Array(element)
   return Schema.ReadonlySet(element).annotate({
     [SET_ANNOTATION_KEY]: setDeclaration(element.ast, list.ast),
@@ -50,21 +52,6 @@ export type SetElementOf<S> =
       ? Extract<E, SetElement>
       : SetElement
 
-const scalarOf = (id: Node.CoreOpId, value: unknown): number | string | Node.Refusal => {
-  if (typeof value === 'string') {
-    return Node.holdsNul([value]) ? Node.unportable(id) : wellFormed(value)
-  }
-  if (typeof value !== 'number') return Node.illTyped(id, 'a number or text', value)
-  return Number.isFinite(value)
-    ? value + 0
-    : new Node.Refusal({ reason: 'non-finite', at: id, detail: `${value} in a set` })
-}
-
-const compareScalar = (a: number | string, b: number | string): number =>
-  typeof a === 'number' && typeof b === 'number'
-    ? Math.sign(a - b)
-    : byCodePoint(a as string, b as string)
-
 /** Validate and normalize both array operands to sorted unique scalar lists of one kind. */
 const readPair = (
   id: Node.CoreOpId,
@@ -77,9 +64,9 @@ const readPair = (
   const parse = (items: ReadonlyArray<unknown>): Array<number | string> | Node.Refusal => {
     const out: Array<number | string> = []
     for (const item of items) {
-      const scalar = scalarOf(id, item)
+      const scalar = setScalar(id, item)
       if (Node.isRefusal(scalar)) return scalar
-      const k = typeof scalar as 'number' | 'string'
+      const k = typeof scalar === 'number' ? 'number' : 'string'
       if (kind === undefined) kind = k
       else if (kind !== k) return Node.illTyped(id, `a ${kind} in a set of ${kind}s`, scalar)
       out.push(scalar)
@@ -93,31 +80,21 @@ const readPair = (
   return [a, b]
 }
 
-const canonicalize = (items: ReadonlyArray<number | string>): ReadonlyArray<number | string> => {
-  if (items.length <= 1) return [...items]
-  const sorted = [...items].sort(compareScalar)
-  const out: Array<number | string> = [sorted[0]!]
-  for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i] !== out[out.length - 1]) out.push(sorted[i]!)
-  }
-  return out
-}
-
-const nulRefusal =
+const setRefusal =
   (id: Node.CoreOpId) =>
   (value: unknown): Node.Refusal | undefined =>
-    Node.holdsNul([value]) ? Node.unportable(id) : undefined
+    refusedForSet(id, value)
 
 export const unionOp: Node.Op<'set.union'> = {
   id: 'set.union',
   returns: 'operand',
   nulls: 'strict',
-  refuses: nulRefusal('set.union'),
+  refuses: setRefusal('set.union'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.union', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
-    return canonicalize([...a, ...b])
+    return canonicalizeSet([...a, ...b])
   },
   properties: {},
 }
@@ -126,13 +103,13 @@ export const intersectOp: Node.Op<'set.intersect'> = {
   id: 'set.intersect',
   returns: 'operand',
   nulls: 'strict',
-  refuses: nulRefusal('set.intersect'),
+  refuses: setRefusal('set.intersect'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.intersect', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
     const inB = new Set(b)
-    return canonicalize(a.filter(x => inB.has(x)))
+    return canonicalizeSet(a.filter(x => inB.has(x)))
   },
   properties: {},
 }
@@ -141,13 +118,13 @@ export const differenceOp: Node.Op<'set.difference'> = {
   id: 'set.difference',
   returns: 'operand',
   nulls: 'strict',
-  refuses: nulRefusal('set.difference'),
+  refuses: setRefusal('set.difference'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.difference', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
     const inB = new Set(b)
-    return canonicalize(a.filter(x => !inB.has(x)))
+    return canonicalizeSet(a.filter(x => !inB.has(x)))
   },
   properties: {},
 }

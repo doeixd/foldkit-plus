@@ -150,8 +150,8 @@ export const setReading = (ctx: LowerCtx) => {
 
   /**
    * `arr.include` and `arr.exclude` as evaluation runs them (`setOp` in `ops/arrOps.ts`): a refused
-   * operand first, the list's or the element's, even where the list is null; then a null list;
-   * then a null element, which changes nothing; then a bad element of either.
+   * operand or bad element of either operand first (before null), then a null list, then a null
+   * element which changes nothing.
    */
   const setWrite =
     (id: 'arr.include' | 'arr.exclude', apply: (set: ZSet, elem: ZArith) => ZSet): Lowerer =>
@@ -166,7 +166,8 @@ export const setReading = (ctx: LowerCtx) => {
       const refused = z3.Or(
         a!.refused,
         b!.refused,
-        z3.And(z3.Not(a!.isNull), z3.Not(b!.isNull), z3.Or(s.bad, e.bad)),
+        z3.And(z3.Not(a!.isNull), s.bad),
+        z3.And(z3.Not(b!.isNull), e.bad),
       )
       return { value, isNull: z3.And(z3.Not(refused), a!.isNull), refused, kind: 'set' }
     }

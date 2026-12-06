@@ -10,6 +10,7 @@ import { Effect, Equal, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Node, Path, Sets, Verdict } from '@doeixd/metakit'
 import { sameAnswer } from '@doeixd/metakit/build'
+import { refusedForSet } from '../src/nodeText.js'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 
 // The removed descriptors, as they read before the removal. Only `Node.apply`
@@ -72,7 +73,7 @@ const oldSetPredicate = (decide: (a: ReadonlyArray<unknown>, inB: Set<unknown>) 
     id: 'set.difference',
     returns: 'boolean',
     nulls: 'strict',
-    refuses: value => (Node.holdsNul([value]) ? Node.unportable('set') : undefined),
+    refuses: value => refusedForSet('set', value),
     evaluate: ([rawA, rawB]) => {
       const pair = readPair(rawA, rawB)
       if (Node.isRefusal(pair)) return pair
@@ -235,15 +236,22 @@ describe('Sets.subset and Sets.disjoint are Arr.isEmpty over difference and inte
     },
   )
 
-  it('screens text holding a NUL in either operand before a non-finite element, as the operators did', () => {
-    const env = { a: [NaN], b: ['a\u0000b'] }
-    for (const [old, expr] of [
-      [oldSubset, Sets.subset($.a, $.b)],
-      [oldDisjoint, Sets.disjoint($.a, $.b)],
-    ] as const) {
-      const expected = Node.apply(old, [env.a, env.b])
-      expect(expected).toMatchObject({ reason: 'unportable' })
-      expect(sameAnswer(Result.merge(Expr.evalResult(expr, env)), expected)).toBe(true)
+  it('screens non-finite and NUL operands left-to-right before null decides', () => {
+    const cases: ReadonlyArray<readonly [Pair<ReadonlyArray<number | string> | null>, string]> = [
+      [{ a: [NaN], b: ['a\u0000b'] }, 'non-finite'],
+      [{ a: ['a\u0000b'], b: [NaN] }, 'unportable'],
+      [{ a: null, b: [NaN] }, 'non-finite'],
+      [{ a: null, b: ['a\u0000b'] }, 'unportable'],
+    ]
+    for (const [env, reason] of cases) {
+      for (const [old, expr] of [
+        [oldSubset, Sets.subset($.a, $.b)],
+        [oldDisjoint, Sets.disjoint($.a, $.b)],
+      ] as const) {
+        const expected = Node.apply(old, [env.a, env.b])
+        expect(expected).toMatchObject({ reason })
+        expect(sameAnswer(Result.merge(Expr.evalResult(expr, env)), expected)).toBe(true)
+      }
     }
   })
 })

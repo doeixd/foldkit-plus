@@ -29,12 +29,12 @@ export default [
     tests,
   },
   {
-    name: 'setToArray returns insertion order instead of canonical ascending order',
+    name: 'canonicalizeSet returns insertion order instead of canonical ascending order',
     edits: [
       {
-        file: '../src/setHeld.ts',
-        find: '  return items.length > 1 ? items.sort(compareCanonical) : items',
-        replace: '  return items',
+        file: '../src/nodeText.ts',
+        find: '  const sorted = [...items].sort(compareCanonical)',
+        replace: '  const sorted = [...items]',
       },
     ],
     tests,
@@ -52,12 +52,13 @@ export default [
     tests,
   },
   {
-    name: 'evalNode does not apply a declared set read hook',
+    name: 'readHeld does not canonicalize a declared Set to an array',
     edits: [
       {
-        file: '../src/ops/eval.ts',
-        find: '  set === undefined ? value : set.read(value)',
-        replace: '  value',
+        file: '../src/nodeText.ts',
+        find: '  if (unwrapped instanceof Set) return (readSetHook ?? Array.from)(unwrapped)',
+        replace:
+          '  if (false && unwrapped instanceof Set) return (readSetHook ?? Array.from)(unwrapped)',
       },
     ],
     tests,

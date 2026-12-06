@@ -20,7 +20,8 @@ const reverts: ReadonlyArray<
     'a set write over a null list is null though its element refuses',
     'prove/lowerOpsSets',
     `        b!.refused,
-        z3.And(z3.Not(a!.isNull), z3.Not(b!.isNull), z3.Or(s.bad, e.bad)),`,
+        z3.And(z3.Not(a!.isNull), s.bad),
+        z3.And(z3.Not(b!.isNull), e.bad),`,
     `        z3.And(z3.Not(a!.isNull), z3.Or(b!.refused, z3.And(z3.Not(b!.isNull), z3.Or(s.bad, e.bad)))),`,
   ],
   [
@@ -30,10 +31,10 @@ const reverts: ReadonlyArray<
     'z3.Or(...args.map(nulOf)),',
   ],
   [
-    'a set write refuses a NUL before it answers a null list',
+    'a set write answers a null list before refusing NUL text',
     'prove/lowerNode',
-    "const nullFirst = op.id === 'arr.include' || op.id === 'arr.exclude'",
-    'const nullFirst = false',
+    '        const nul = z3.And(\n          z3.Not(anyRefused(operands)),\n          z3.Or(...args.map((arg, index) => z3.And(z3.Not(operands[index]!.isNull), nulOf(arg)))),\n        )',
+    "        const nul = z3.And(\n          z3.Not(anyRefused(operands)),\n          op.id === 'arr.include' || op.id === 'arr.exclude' ? z3.Not(anyNull(operands)) : z3.Bool.val(true),\n          z3.Or(...args.map((arg, index) => z3.And(z3.Not(operands[index]!.isNull), nulOf(arg)))),\n        )",
   ],
   [
     'two paths whose segments join to one text are one name',

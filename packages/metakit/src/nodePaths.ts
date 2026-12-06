@@ -1,5 +1,6 @@
 /** Rewriting the reads of a node's environment: `prefix`, `mapPaths`, `substitutePaths`. */
 import { Option } from 'effect'
+import { readHeldPath } from './nodeText.js'
 import { isPlainObject } from './plain.js'
 import {
   Call,
@@ -66,25 +67,19 @@ export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
   segments.length === 0
     ? node
     : rewriteReads(
-        path => Path({ segments: [...segments, ...path.segments], ast: path.ast }),
+        path =>
+          Path({
+            segments: [...segments, ...path.segments],
+            ast: path.ast,
+            ...(path.set === undefined ? {} : { set: path.set }),
+          }),
         ({ name, reads, run }) =>
           Opaque({
             name,
             reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
             run: (env, foreign, evaluate) => {
-              let sub: unknown = env
-              for (const seg of segments) {
-                if (
-                  sub === null ||
-                  sub === undefined ||
-                  typeof sub !== 'object' ||
-                  !Object.hasOwn(sub, seg)
-                ) {
-                  return undefined
-                }
-                sub = (sub as Record<string, unknown>)[seg]
-              }
-              return run(keepSlots(env, sub), foreign, evaluate)
+              const sub = readHeldPath(env, segments)
+              return sub === null ? null : run(keepSlots(env, sub), foreign, evaluate)
             },
           }),
       )(node)

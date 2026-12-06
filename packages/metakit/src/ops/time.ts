@@ -11,6 +11,7 @@
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
+import { notFinite } from './nonFinite.js'
 import type { NullableNumber } from './ord.js'
 import { EARLIEST_DAY, LATEST_DAY } from './calendarRange.js'
 
@@ -52,8 +53,15 @@ const checkSafeInt = (id: Node.CoreOpId, value: unknown): number | Node.Refusal 
   if (!Number.isFinite(value)) {
     return new Node.Refusal({ reason: 'non-finite', at: id, detail: `an operand is ${value}` })
   }
+  if (!Number.isInteger(value)) {
+    return Node.illTyped(id, 'an integer', value)
+  }
   if (!Number.isSafeInteger(value)) {
-    return Node.illTyped(id, 'a safe integer', value)
+    return new Node.Refusal({
+      reason: 'unsafe-integer',
+      at: id,
+      detail: `the operand ${value} is past ±(2^53−1)`,
+    })
   }
   return Object.is(value, -0) ? 0 : value
 }
@@ -113,6 +121,7 @@ export const addDaysOp: Node.Op<'time.addDays'> = {
   id: 'time.addDays',
   returns: 'number',
   nulls: 'strict',
+  refuses: notFinite('time.addDays'),
   evaluate: ([day, days]) => {
     const d = checkSafeInt('time.addDays', day)
     if (Node.isRefusal(d)) return d
@@ -138,6 +147,7 @@ export const addMonthsOp: Node.Op<'time.addMonths'> = {
   id: 'time.addMonths',
   returns: 'number',
   nulls: 'strict',
+  refuses: notFinite('time.addMonths'),
   evaluate: ([day, months]) => {
     const d = checkCalendarDay('time.addMonths', day)
     if (Node.isRefusal(d)) return d
@@ -155,6 +165,7 @@ export const daysBetweenOp: Node.Op<'time.daysBetween'> = {
   id: 'time.daysBetween',
   returns: 'number',
   nulls: 'strict',
+  refuses: notFinite('time.daysBetween'),
   evaluate: ([a, b]) => {
     const da = checkSafeInt('time.daysBetween', a)
     if (Node.isRefusal(da)) return da
@@ -177,6 +188,7 @@ export const startOfMonthOp: Node.Op<'time.startOfMonth'> = {
   id: 'time.startOfMonth',
   returns: 'number',
   nulls: 'strict',
+  refuses: notFinite('time.startOfMonth'),
   evaluate: ([day]) => {
     const d = checkCalendarDay('time.startOfMonth', day)
     if (Node.isRefusal(d)) return d
@@ -189,6 +201,7 @@ export const overlapsOp: Node.Op<'time.overlaps'> = {
   id: 'time.overlaps',
   returns: 'boolean',
   nulls: 'strict',
+  refuses: notFinite('time.overlaps'),
   evaluate: ([s1, e1, s2, e2]) => {
     const a = checkSafeInt('time.overlaps', s1)
     if (Node.isRefusal(a)) return a

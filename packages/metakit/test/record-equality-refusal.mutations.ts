@@ -11,31 +11,21 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (isPlainObject(value)) {\n    if (seen.has(value)) return undefined\n',
+        find: '  if (isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite)',
         replace:
-          '  if (false && isPlainObject(value)) {\n    if (seen.has(value)) return undefined\n',
+          '  if (false && isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite)',
       },
     ],
     tests: [test],
   },
   {
-    name: 'refusedForEquality drops seen guard on plain objects',
+    name: 'refusedForEquality drops seen guard on plain objects and arrays',
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (isPlainObject(value)) {\n    if (seen.has(value)) return undefined\n    seen.add(value)\n',
-        replace: '  if (isPlainObject(value)) {\n    seen.add(value)\n',
-      },
-    ],
-    tests: [test],
-  },
-  {
-    name: 'refusedForEquality drops seen guard on arrays',
-    edits: [
-      {
-        file: '../src/nodeText.ts',
-        find: '  if (Array.isArray(value)) {\n    if (seen.has(value)) return undefined\n    seen.add(value)\n',
-        replace: '  if (Array.isArray(value)) {\n    seen.add(value)\n',
+        find: "  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined\n  seen.add(value)",
+        replace:
+          "  if (value === null || typeof value !== 'object') return undefined\n  seen.add(value)",
       },
     ],
     tests: [test],
@@ -57,9 +47,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (Array.isArray(value)) {\n    seen.add(value)\n    let out: Array<unknown> | undefined\n',
-        replace:
-          '  if (false && Array.isArray(value)) {\n    seen.add(value)\n    let out: Array<unknown> | undefined\n',
+        find: '  if (list !== undefined) {\n    seen.add(value)\n',
+        replace: '  if (false && list !== undefined) {\n    seen.add(value)\n',
       },
     ],
     tests: [test],
