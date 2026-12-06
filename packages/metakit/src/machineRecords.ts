@@ -6,8 +6,10 @@
  * record of unknown shape with it, with no handler written by hand.
  */
 import { Option, Schema } from 'effect'
+import { absenceOf } from './absence.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
+import { present } from './schemaAdmits.js'
 import type { Transition } from './transition.js'
 
 /** A record Schema per emitted tag, and the union of them. */
@@ -28,11 +30,26 @@ const orNull = (schema: Schema.Top, nullable: boolean): Schema.Top =>
 const union = (members: ReadonlyArray<Schema.Top>): Schema.Top =>
   members.length === 1 ? members[0]! : Schema.Union(members)
 
-/** The Schema a path reads as: an `Option` as its value or null, a keyed list as its rows. */
+/** The non-null Schema members of `schema`, or none when `schema` accepts only null/absent values. */
+const nonNullSchema = (schema: Schema.Top): Option.Option<Schema.Top> => {
+  const members = present(schema.ast)
+  return members.length === 0
+    ? Option.none()
+    : Option.some(union(members.map(ast => Schema.make(ast))))
+}
+
+/** Whether a `num.div` or `num.rem` call returns `null` when its divisor is zero. */
+const divZeroIsNull = (id: string, args: ReadonlyArray<Node.Node>): boolean => {
+  const policy = id === 'num.div' ? args[3] : id === 'num.rem' ? args[2] : undefined
+  return policy !== undefined && Node.$is('Lit')(policy) && policy.value === 'null'
+}
+
+/** The Schema a path reads as: an `Option` or optional field as its value or null, a keyed list as its rows. */
 const pathSchema = (ast: SchemaAST): Schema.Top => {
   const reader = readerAst(ast)
+  const absent = absenceOf(ast).mayBeAbsent
   return Option.match(optionInner(reader), {
-    onNone: () => Schema.make(reader),
+    onNone: () => orNull(Schema.make(reader), absent),
     onSome: inner => Schema.NullOr(Schema.make(readerAst(inner))),
   })
 }
@@ -43,6 +60,16 @@ const kindSchemas = {
   number: Schema.Number,
   text: Schema.String,
 } as const
+
+const listMayBeAbsent = (node: Node.Node): boolean => {
+  if (Node.$is('Rows')(node) && (node.fold.id === 'keep' || node.fold.id === 'patch')) {
+    return rowsMayBeAbsent(node.over)
+  }
+  return !Option.exists(resultSchema(node), schema => !acceptsNull(schema))
+}
+
+const rowsMayBeAbsent = (over: Node.RowsOver): boolean =>
+  Node.RowsOver.$match(over, { List: ({ list }) => listMayBeAbsent(list), Related: () => true })
 
 /** The result Schema of `node`, or the reason it has none. */
 const resultSchema = (node: Node.Node): Option.Option<Schema.Top> => {
@@ -63,6 +90,15 @@ const resultSchema = (node: Node.Node): Option.Option<Schema.Top> => {
           : Option.none(),
     Path: ({ ast }) => Option.map(ast, pathSchema),
     Call: ({ op, args }) => {
+      if (!Node.isForeign(op) && op.id === 'null.coalesce') {
+        return Option.map(all(args), schemas => {
+          const presentMembers = schemas.flatMap(s => Option.toArray(nonNullSchema(s)))
+          const allNullable = schemas.every(acceptsNull)
+          return presentMembers.length === 0
+            ? Schema.Null
+            : orNull(union(presentMembers), allNullable)
+        })
+      }
       const given = Node.isForeign(op) ? Option.fromUndefinedOr(op.result) : Option.none()
       const base = Option.isSome(given)
         ? given
@@ -75,7 +111,8 @@ const resultSchema = (node: Node.Node): Option.Option<Schema.Top> => {
             : op.returns in kindSchemas
               ? Option.some<Schema.Top>(kindSchemas[op.returns as keyof typeof kindSchemas])
               : Option.none()
-      return Option.map(base, schema => orNull(schema, nullable(args)))
+      const mayBeNull = nullable(args) || (!Node.isForeign(op) && divZeroIsNull(op.id, args))
+      return Option.map(base, schema => orNull(schema, mayBeNull))
     },
     If: ({ cond, then, otherwise }) =>
       Option.map(all([then, otherwise]), schemas => orNull(union(schemas), nullable([cond]))),
@@ -85,12 +122,15 @@ const resultSchema = (node: Node.Node): Option.Option<Schema.Top> => {
         schemas => orNull(union(schemas), nullable([on]) || Option.isNone(otherwise)),
       ),
     Opaque: () => Option.none(),
-    Rows: ({ fold }) =>
-      fold.id === 'any' || fold.id === 'every'
-        ? Option.some<Schema.Top>(Schema.Boolean)
-        : fold.id === 'count' || fold.id === 'sum'
-          ? Option.some<Schema.Top>(Schema.Number)
-          : Option.none(),
+    Rows: ({ over, fold }) => {
+      const base: Option.Option<Schema.Top> =
+        fold.id === 'any' || fold.id === 'every'
+          ? Option.some<Schema.Top>(Schema.Boolean)
+          : fold.id === 'count' || fold.id === 'sum'
+            ? Option.some<Schema.Top>(Schema.Number)
+            : Option.none()
+      return Option.map(base, schema => orNull(schema, rowsMayBeAbsent(over)))
+    },
   })
 }
 
@@ -99,9 +139,10 @@ const built = new WeakMap<object, Schema.Top>()
 /**
  * The Schema of the records `transition` emits, derived once per transition:
  * the union of one tagged struct per `Transition.emit`, and each by its tag
- * as `cases.<Tag>`. A transition that emits nothing gives a Schema that decodes nothing.
- * Throws, naming the record and the field, for a field whose expression has
- * no result Schema (an opaque term, or a fold that gives a row).
+ * as `cases.<Tag>`. Multiple conditional emits sharing a tag are unioned
+ * under that tag's case. A transition that emits nothing gives a Schema that
+ * decodes nothing. Throws, naming the record and the field, for a field whose
+ * expression has no result Schema (an opaque term, or a fold that gives a row).
  */
 export const records = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
@@ -125,7 +166,18 @@ export const records = <State, Input, Emit, Supplied>(
       ),
     ),
   )
-  const schema = Schema.Union(members).pipe(Schema.toTaggedUnion('_tag'))
+  const byTag = new Map<string, Array<Schema.Top>>()
+  for (const [index, { tag }] of transition.emits.entries()) {
+    const group = byTag.get(tag)
+    if (group === undefined) byTag.set(tag, [members[index]!])
+    else group.push(members[index]!)
+  }
+  const hasSharedTag = [...byTag.values()].some(group => group.length > 1)
+  const schema: Schema.Top = !hasSharedTag
+    ? Schema.Union(members).pipe(Schema.toTaggedUnion('_tag'))
+    : Object.assign(Schema.Union(members), {
+        cases: Object.fromEntries([...byTag.entries()].map(([tag, group]) => [tag, union(group)])),
+      })
   built.set(transition, schema)
   // cast: one tagged struct per emit, each field typed by its expression's result Schema, is the records `Emit` types
   return schema as unknown as Records<Emit>
