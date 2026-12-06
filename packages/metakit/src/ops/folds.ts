@@ -245,11 +245,22 @@ const writeFields = (
       continue
     }
     const held = owned ? element[field] : undefined
-    if (Object.is(readable(held), value)) continue
-    const kept = isHeldList(held) && Array.isArray(value) ? held.rebuild(value) : value
+    const inner = readable(held)
+    if (Object.is(inner, value)) continue
+    const kept =
+      isHeldList(inner) && Array.isArray(value)
+        ? inner.rebuild(value)
+        : inner instanceof Set && Array.isArray(value)
+          ? new Set(value)
+          : value
     if (Node.isRefusal(kept)) return kept
     next ??= { ...element }
-    next[field] = Option.isOption(held) ? Option.fromNullOr(kept) : kept
+    Object.defineProperty(next, field, {
+      value: Option.isOption(held) ? Option.fromNullOr(kept) : kept,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
   }
   return next ?? element
 }

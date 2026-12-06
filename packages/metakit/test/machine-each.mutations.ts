@@ -25,8 +25,9 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: 'where: matchesKey, set: fields, binder',
-        replace: 'where: elementCond, set: fields, binder',
+        find: '                where: matchesKey,\n                ...(packedValue === undefined ? {} : { value: packedValue }),\n                set: fields,\n                binder,',
+        replace:
+          '                where: elementCond,\n                ...(packedValue === undefined ? {} : { value: packedValue }),\n                set: fields,\n                binder,',
       },
     ],
     tests: agreement,
@@ -47,7 +48,7 @@ export default [
     edits: [
       {
         file: '../src/ops/folds.ts',
-        find: 'isHeldList(held) && Array.isArray(value) ? held.rebuild(value) : value',
+        find: 'isHeldList(inner) && Array.isArray(value)\n        ? inner.rebuild(value)\n        : inner instanceof Set && Array.isArray(value)\n          ? new Set(value)\n          : value',
         replace: 'value',
       },
     ],
@@ -82,8 +83,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: "            : nested && path.segments[0] === 'input'",
-        replace: "            : false && path.segments[0] === 'input'",
+        find: '              ? nested\n                ? Node.Path({',
+        replace: '              ? false\n                ? Node.Path({',
       },
     ],
     tests: nestedKeys,
@@ -104,8 +105,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: 'return nested || holdsOpaque(node) ? toElement(node) : node',
-        replace: 'return node',
+        find: 'if (!readsState) return toElement(node)',
+        replace: 'if (!readsState) return node',
       },
     ],
     tests: nestedKeys,
