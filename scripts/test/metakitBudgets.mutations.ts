@@ -235,6 +235,18 @@ export default [
     tests,
   },
   {
+    name: 'pathSchema imports the set module eagerly',
+    edits: [
+      {
+        file: '../../packages/metakit/src/pathSchema.ts',
+        find: "import { optionInner, optionShape } from './absenceShape.js'",
+        replace:
+          "import { optionInner, optionShape } from './absenceShape.js'\nimport { setDeclaration as eagerSet } from './setHeld.js'\nconsole.log(eagerSet)",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the package is built linked into its entries',
     edits: [
       {

@@ -1184,6 +1184,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PathAccessor` | type |
 | `PathTypeId` | const |
 | `Read` | type |
+| `SET_ANNOTATION_KEY` | const |
 | `SchemaOf` | type |
 | `Selector` | type |
 | `SetListInfo` | interface |
@@ -1313,6 +1314,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `intersectOp` | const |
 | `isEmpty` | const |
 | `nonEmpty` | const |
+| `of` | const |
 | `overlaps` | const |
 | `properSubset` | const |
 | `subset` | const |

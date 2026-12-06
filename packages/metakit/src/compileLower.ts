@@ -236,13 +236,15 @@ const lowerStep = (
     const stored = Option.match(Option.fromUndefinedOr(write.holds), {
       onNone: () => value,
       onSome: ({ plan }) =>
-        Match.valueTags(plan, {
-          Keyed: () => keyedValued(write.value.node),
-          Fields: () => false,
-          Variants: () => false,
-        })
-          ? value
-          : J.invoke(use(unit, 'hold'), [value, hoist(unit, 'h', J.value(printable(plan)))]),
+        plan === undefined
+          ? refuse(scope(`the write to ${Path.format(write.target)}`), 'a write to a declared set')
+          : Match.valueTags(plan, {
+                Keyed: () => keyedValued(write.value.node),
+                Fields: () => false,
+                Variants: () => false,
+              })
+            ? value
+            : J.invoke(use(unit, 'hold'), [value, hoist(unit, 'h', J.value(printable(plan)))]),
     })
     return [
       ...variantChecks(unit, write, target, value),

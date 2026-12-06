@@ -30,10 +30,10 @@ export type Holds =
       readonly members: ReadonlyArray<readonly [VariantTag, Holds]>
     }
 
-/** What a write records of where its value holds keyed lists: the plan, and `hold` of it, which the step calls. */
+/** What a write records of where its value holds keyed lists or declared sets: the keyed plan (where any), and `hold`, which the step calls. */
 export interface WriteHolds {
-  readonly plan: Holds
-  readonly hold: (value: unknown) => unknown
+  readonly plan?: Holds | undefined
+  readonly hold: (value: unknown, previous?: unknown) => unknown
 }
 
 /** `value` with each plain list where `holds` says a keyed list is held by its key; a refusal of a key two rows hold. */

@@ -113,9 +113,18 @@ const stateToEach = (
         path.bound !== undefined
           ? path
           : path.segments[0] === 'state'
-            ? Node.Path({ segments: path.segments.slice(1), ast: path.ast, bound: binder })
+            ? Node.Path({
+                segments: path.segments.slice(1),
+                ast: path.ast,
+                bound: binder,
+                ...(path.set === undefined ? {} : { set: path.set }),
+              })
             : nested && path.segments[0] === 'input'
-              ? Node.Path({ segments: ['input', ...path.segments], ast: path.ast })
+              ? Node.Path({
+                  segments: ['input', ...path.segments],
+                  ast: path.ast,
+                  ...(path.set === undefined ? {} : { set: path.set }),
+                })
               : path,
       Call: ({ op, args }) => Node.Call({ op, args: args.map(visit) }),
       If: ({ cond, then, otherwise }) =>

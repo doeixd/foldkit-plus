@@ -9,6 +9,7 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import type { HeldSetAccess } from '../nodeTree.js'
 import { readable } from '../path.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { applyForeign } from './foreignCall.js'
@@ -98,6 +99,9 @@ export type { ForeignImplementation, ForeignImplementations } from '../node.js'
 
 const none: Node.ForeignImplementations = {}
 
+const readPathValue = (value: unknown, set: HeldSetAccess | undefined): unknown =>
+  set === undefined ? value : set.read(value)
+
 /**
  * Evaluate `node` against a concrete `env`: a value, null, or a
  * `Node.Refusal`. A foreign call runs the implementation `foreign` gives.
@@ -109,8 +113,11 @@ export const evalNode = (
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => (value === undefined ? null : value),
-    Path: ({ segments, bound }) =>
-      readSegments(bound === undefined ? env : Node.element(env, bound), segments),
+    Path: ({ segments, bound, set }) =>
+      readPathValue(
+        readSegments(bound === undefined ? env : Node.element(env, bound), segments),
+        set,
+      ),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalNode(arg, env, foreign))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : Node.apply(op, values)

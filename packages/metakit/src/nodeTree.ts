@@ -21,6 +21,17 @@ export interface Binder {
 /** A new binder, distinct from every other. */
 export const binder = (): Binder => ({ slot: Symbol('element') })
 
+/** Reading and writing hooks carried on a `PathNode` by a `Sets.of` declaration so generic modules import no set code. */
+export interface HeldSetAccess {
+  readonly read: (value: unknown) => unknown
+  readonly write: (
+    segments: ReadonlyArray<string>,
+    env: unknown,
+    value: unknown,
+    option: boolean,
+  ) => unknown
+}
+
 /**
  * A read at `segments`, typed by the Schema it was built from: of the
  * environment, or, where `bound` is set, of the element that binder holds.
@@ -30,6 +41,7 @@ export interface PathNode {
   readonly segments: ReadonlyArray<string>
   readonly ast: Option.Option<SchemaAST.AST>
   readonly bound?: Binder | undefined
+  readonly set?: HeldSetAccess | undefined
 }
 
 /** An operator applied to arguments. */

@@ -180,6 +180,20 @@ const keyedWrite = (ast: SchemaAST.AST, literal: unknown): 'fits' | 'duplicate' 
   return 'none'
 }
 
+/** Whether `literal` is an array whose rebuilt set fits a declared `Sets.of` member of `ast` (duplicates collapse). */
+const setWrite = (ast: SchemaAST.AST, literal: unknown): boolean => {
+  if (!Array.isArray(literal)) return false
+  const sets = (
+    member: SchemaAST.AST,
+  ): ReadonlyArray<readonly [SchemaAST.AST, Path.SetListInfo]> => {
+    const inner = Path.optionInner(member)
+    if (Option.isSome(inner)) return sets(inner.value)
+    if (SchemaAST.isUnion(member)) return member.types.flatMap(sets)
+    return Option.toArray(Option.map(Path.setListOf(member), info => [member, info] as const))
+  }
+  return sets(ast).some(([decl, info]) => takesExactly(decl, info.fromArray(literal)))
+}
+
 export function fits(
   this: AbstractState,
   value: Node.Node,
@@ -199,6 +213,7 @@ export function fits(
           Path.format(info.segments),
         )
       }
+      if (setWrite(info.ast, literal)) return proved('concrete')
       if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()
       // A step's parents hold values (`stepState`), so it is this key's own presence that decides.
       return Option.match(

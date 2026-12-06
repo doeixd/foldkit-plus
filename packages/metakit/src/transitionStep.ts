@@ -122,8 +122,11 @@ export const stepWith = <State, Input, Emit, Supplied>(
     const { target } = write
     const variant = variantRefusal(state, target, computedValue, write.variant)
     if (Option.isSome(variant)) return Result.fail(variant.value)
-    // What the written place's keyed list carries, so a step over a state with none keeps none of it.
-    const value = write.holds === undefined ? computedValue : write.holds.hold(computedValue)
+    // What the written place's keyed list or declared set carries, so a step over a state with none keeps none of it.
+    const value =
+      write.holds === undefined
+        ? computedValue
+        : write.holds.hold(computedValue, readAt(target, nextState, false))
     if (Node.isRefusal(value)) {
       return Result.fail(new Refused({ why: Why.Evaluation({ refusal: value }) }))
     }

@@ -11,12 +11,27 @@
  * (`unportable`), non-finite numbers (`non-finite`), and mixed scalar kinds
  * (`ill-typed`), and are null-strict.
  */
+import { Schema } from 'effect'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
+import { SET_ANNOTATION_KEY } from '../pathSchema.js'
+import { setDeclaration } from '../setHeld.js'
 import * as Arr from './arr.js'
 import * as Bool from './bool.js'
 import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
 import { byCodePoint, wellFormed } from './str.js'
+
+/**
+ * Declare a set Schema over `element`, backed by Effect's `Schema.ReadonlySet`.
+ * Readers read a declared set as a canonical ascending list of its elements, and
+ * writes rebuild the `Set` with duplicates collapsed.
+ */
+export const of = <E extends Schema.Top>(element: E): Schema.$ReadonlySet<E> => {
+  const list = Schema.Array(element)
+  return Schema.ReadonlySet(element).annotate({
+    [SET_ANNOTATION_KEY]: setDeclaration(element.ast, list.ast),
+  })
+}
 
 /** A scalar element a set may hold. */
 export type SetElement = number | string

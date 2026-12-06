@@ -320,6 +320,7 @@ export const roles = {
   'schemaChecks.ts': 'value',
   'schemaInterface.ts': 'reader',
   'schemaNumericChecks.ts': 'shared',
+  'setHeld.ts': 'value',
   'sql.ts': 'reader',
   'sqlBuilders.ts': 'reader',
   'sqlHas.ts': 'reader',

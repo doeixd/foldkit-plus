@@ -9,7 +9,7 @@
  */
 import { Option, SchemaAST, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
-import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
+import { KEYED_ANNOTATION_KEY, setListOf } from './pathSchema.js'
 import type { NoSupplied, Transition } from './transitionShape.js'
 import { recorded, type TransitionParts } from './transitionRecorded.js'
 import { Check } from './valueCheck.js'
@@ -19,27 +19,36 @@ import type { WriteHolds } from './writeHolds.js'
 const checkOfSchema = (schema: Option.Option<Schema.Top>): Check =>
   Option.match(schema, { onNone: () => Check.Anything(), onSome: checkOf })
 
-/** What a keyed list's declaration carries to read where a written value holds a keyed list. */
-type HoldsOf = (state: SchemaAST.AST, target: ReadonlyArray<string>) => Option.Option<WriteHolds>
+/** What a keyed list or declared set carries to read where a written value holds one. */
+type HoldsOf = (
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+  prior?: WriteHolds,
+) => Option.Option<WriteHolds>
 
 /**
- * The reading a keyed list declared in `ast` carries (`Arr.keyed`'s
- * annotation), so a step holds a list written where one is declared by its
- * key; none where `ast` declares no keyed list, and then the reading is not
- * loaded at all.
+ * The readings declared in `ast` (`Arr.keyed`'s and `Sets.of`'s annotations),
+ * so a step holds written lists/sets without loading either module where the
+ * state declares none. Refuses a raw `Schema.ReadonlySet` or `Schema.HashSet`.
  */
-const keyedReading = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): Option.Option<HoldsOf> => {
+const keyedReading = (
+  ast: SchemaAST.AST,
+  seen: Set<SchemaAST.AST>,
+  setOut: { holdsOf?: HoldsOf },
+): Option.Option<HoldsOf> => {
   if (seen.has(ast)) return Option.none()
   seen.add(ast)
   const first = (asts: ReadonlyArray<SchemaAST.AST>): Option.Option<HoldsOf> =>
-    asts.reduce<Option.Option<HoldsOf>>(
-      (found, each) => (Option.isSome(found) ? found : keyedReading(each, seen)),
-      Option.none(),
-    )
-  if (SchemaAST.isSuspend(ast)) return keyedReading(ast.thunk(), seen)
+    asts.reduce<Option.Option<HoldsOf>>((found, each) => {
+      const next = keyedReading(each, seen, setOut)
+      return Option.isSome(found) ? found : next
+    }, Option.none())
+  if (SchemaAST.isSuspend(ast)) return keyedReading(ast.thunk(), seen, setOut)
   if (SchemaAST.isUnion(ast)) return first(ast.types)
   if (SchemaAST.isObjects(ast)) return first(ast.propertySignatures.map(property => property.type))
   if (!SchemaAST.isDeclaration(ast)) return Option.none()
+  const set = setListOf(ast)
+  if (Option.isSome(set)) setOut.holdsOf ??= set.value.holdsOf
   const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
   return typeof keyed === 'object' && keyed !== null && 'holdsOf' in keyed
     ? Option.some(keyed.holdsOf as HoldsOf)
@@ -62,25 +71,31 @@ export const assemble = <
   parts: TransitionParts<State, Input, Supplied, InputServices>,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
   const state = Option.map(parts.stateSchema, schema => schema.ast)
-  const holdsAt = Option.flatMap(state, ast =>
-    Option.map(
-      keyedReading(ast, new Set()),
-      holdsOf => (target: ReadonlyArray<string>) => holdsOf(ast, target),
-    ),
-  )
+  const setOut: { holdsOf?: HoldsOf } = {}
+  const keyed = Option.flatMap(state, ast => keyedReading(ast, new Set(), setOut))
   return recorded<State, Input, Emit, Supplied, InputServices>({
     ...parts,
     accepts: {
       input: checkOfSchema(parts.inputSchema),
       supplied: checkOfSchema(parts.suppliedSchema),
     },
-    writes: parts.writes.map(write => ({
-      ...write,
-      variant: variantOf(state, write.target),
-      ...Option.match(
-        Option.flatMap(holdsAt, at => at(write.target)),
-        { onNone: () => ({}), onSome: holds => ({ holds }) },
-      ),
-    })),
+    writes: parts.writes.map(write => {
+      let holds: Option.Option<WriteHolds> = Option.none()
+      if (Option.isSome(state)) {
+        if (Option.isSome(keyed)) holds = keyed.value(state.value, write.target)
+        if (setOut.holdsOf !== undefined) {
+          holds = setOut.holdsOf(
+            state.value,
+            write.target,
+            Option.isSome(holds) ? holds.value : undefined,
+          )
+        }
+      }
+      return {
+        ...write,
+        variant: variantOf(state, write.target),
+        ...(Option.isSome(holds) ? { holds: holds.value } : {}),
+      }
+    }),
   })
 }

@@ -52,7 +52,7 @@ const elementAsts = (
 ): ((index: number) => Option.Option<SchemaAST.AST>) => {
   const lists = Option.match(ast, {
     onNone: () => [],
-    onSome: list => present(list).map(Path.readerAst).filter(SchemaAST.isArrays),
+    onSome: list => present(list).filter(SchemaAST.isArrays),
   })
   if (lists.length !== 1) return () => Option.none()
   const { elements, rest } = lists[0]!
@@ -133,10 +133,15 @@ export const lookupPartial = (
   return raw || isWhole(current, ast) ? Option.some(normalizeRead(current)) : Option.none()
 }
 
-/** The value `partial` holds whole where `path` reads: of the element its binder holds, for a bound read. */
-export const lookupRead = (partial: unknown, path: Node.PathNode): Option.Option<unknown> =>
+const readPartial = (partial: unknown, path: Node.PathNode): Option.Option<unknown> =>
   path.bound === undefined
     ? lookupPartial(partial, path.segments, path.ast)
     : Option.flatMap(Node.held(partial, path.bound), element =>
         lookupPartial(element, path.segments, path.ast),
       )
+
+/** The value `partial` holds whole where `path` reads: of the element its binder holds, for a bound read. */
+export const lookupRead = (partial: unknown, path: Node.PathNode): Option.Option<unknown> => {
+  const found = readPartial(partial, path)
+  return path.set === undefined ? found : Option.map(found, path.set.read)
+}

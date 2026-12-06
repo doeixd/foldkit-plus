@@ -1,4 +1,4 @@
-import { HashSet, Option, Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
 import { Path, Sets, Transition } from '@doeixd/metakit'
 import type { Expression } from '@doeixd/metakit'
@@ -6,13 +6,15 @@ import type { Expression } from '@doeixd/metakit'
 const Tag = Schema.Literals(['alpha', 'beta', 'gamma'])
 type Tag = typeof Tag.Type
 
+const TagSet = Sets.of(Tag)
+const IntSet = Sets.of(Schema.Int)
+
 const State = Schema.Struct({
-  tags: Schema.ReadonlySet(Tag),
-  other: Schema.ReadonlySet(Tag),
-  hashTags: Schema.HashSet(Tag),
-  maybeTags: Schema.NullOr(Schema.ReadonlySet(Tag)),
-  optTags: Schema.Option(Schema.ReadonlySet(Tag)),
-  nums: Schema.ReadonlySet(Schema.Int),
+  tags: TagSet,
+  other: Sets.of(Tag),
+  maybeTags: Schema.NullOr(Sets.of(Tag)),
+  optTags: Schema.Option(Sets.of(Tag)),
+  nums: IntSet,
   tag: Tag,
   num: Schema.Int,
 })
@@ -21,13 +23,13 @@ type StateType = typeof State.Type
 const $ = Path.forSchema(State)
 
 describe('declared sets types', () => {
-  it('maps ReadonlySet and HashSet to ReadonlyArray in Path.Read', () => {
+  it('infers element type of Sets.of(Element) with no annotation and maps ReadonlySet to ReadonlyArray in Path.Read', () => {
+    expectTypeOf<typeof TagSet.Type>().toEqualTypeOf<ReadonlySet<Tag>>()
+    expectTypeOf<typeof IntSet.Type>().toEqualTypeOf<ReadonlySet<number>>()
     expectTypeOf<StateType['tags']>().toEqualTypeOf<ReadonlySet<Tag>>()
-    expectTypeOf<StateType['hashTags']>().toEqualTypeOf<HashSet.HashSet<Tag>>()
     expectTypeOf<StateType['optTags']>().toEqualTypeOf<Option.Option<ReadonlySet<Tag>>>()
 
     expectTypeOf<Path.Read<ReadonlySet<Tag>>>().toEqualTypeOf<ReadonlyArray<Tag>>()
-    expectTypeOf<Path.Read<HashSet.HashSet<Tag>>>().toEqualTypeOf<ReadonlyArray<Tag>>()
     expectTypeOf<Path.Read<ReadonlySet<Tag> | null>>().toEqualTypeOf<ReadonlyArray<Tag> | null>()
     expectTypeOf<
       Path.Read<Option.Option<ReadonlySet<Tag>>>
@@ -38,7 +40,6 @@ describe('declared sets types', () => {
     expectTypeOf(Sets.has($.tags, 'alpha')).toEqualTypeOf<Expression<StateType, boolean>>()
     expectTypeOf(Sets.has($.tags, $.tag)).toEqualTypeOf<Expression<StateType, boolean>>()
     expectTypeOf($.tags.pipe(Sets.has('alpha'))).toEqualTypeOf<Expression<StateType, boolean>>()
-    expectTypeOf(Sets.has($.hashTags, 'beta')).toEqualTypeOf<Expression<StateType, boolean>>()
     expectTypeOf(Sets.has($.maybeTags, 'alpha')).toEqualTypeOf<
       Expression<StateType, boolean | null>
     >()

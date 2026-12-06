@@ -1,6 +1,7 @@
-import { Effect, HashSet, Option, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
+  Arr,
   Bool,
   Eq,
   Expr,
@@ -12,6 +13,8 @@ import {
   Transition,
   Verdict,
 } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
@@ -23,18 +26,11 @@ const Tag = Schema.Literals(['alpha', 'beta', 'gamma', 'delta'])
 type Tag = typeof Tag.Type
 
 const SetState = Schema.Struct({
-  a: Schema.ReadonlySet(Tag),
-  b: Schema.ReadonlySet(Tag),
+  a: Sets.of(Tag),
+  b: Sets.of(Tag),
   tag: Tag,
 })
 type SetState = typeof SetState.Type
-
-const HashSetState = Schema.Struct({
-  a: Schema.HashSet(Tag),
-  b: Schema.HashSet(Tag),
-  tag: Tag,
-})
-type HashSetState = typeof HashSetState.Type
 
 const ArrayState = Schema.Struct({
   a: Schema.Array(Tag),
@@ -69,17 +65,53 @@ const generateSets = (seed: number, count: number): ReadonlyArray<ReadonlySet<Ta
   return out
 }
 
+describe('declared sets: raw Schema.ReadonlySet and Schema.HashSet refusal', () => {
+  const cases = [
+    ['Schema.ReadonlySet', () => Schema.ReadonlySet(Tag), /Schema\.ReadonlySet.*Sets\.of/],
+    ['Schema.HashSet', () => Schema.HashSet(Tag), /Schema\.HashSet.*Sets\.of/],
+  ] as const
+
+  it.each(cases)(
+    'refuses raw %s by name in readerAst, paths, transitions, and readers',
+    (_, mk, pattern) => {
+      const Raw = mk()
+      const RawStruct = Schema.Struct({ a: Raw })
+      const RawOpt = Schema.Struct({ a: Schema.Option(Raw) })
+      const RawNull = Schema.Struct({ a: Schema.NullOr(Raw) })
+
+      expect(() => readerAst(Raw.ast)).toThrow(pattern)
+      expect(() => readerAst(Schema.NullOr(Raw).ast)).toThrow(pattern)
+      expect(() => Path.from(RawStruct).a).toThrow(pattern)
+      expect(() => Path.from(RawOpt).a).toThrow(pattern)
+      expect(() => Path.from(RawNull).a).toThrow(pattern)
+      expect(() => Path.make(['a'], Option.some(Raw.ast))).toThrow(pattern)
+      expect(() =>
+        Transition.make({
+          state: RawStruct,
+          input: Schema.Struct({}),
+          apply: () => [],
+        }),
+      ).toThrow(pattern)
+      expect(() =>
+        Transition.make({
+          state: RawOpt,
+          input: Schema.Struct({}),
+          apply: () => [],
+        }),
+      ).toThrow(pattern)
+      expect(() => shapeOf([[[], RawStruct]])).toThrow(pattern)
+      expect(() => shapeOf([[[], RawOpt]])).toThrow(pattern)
+    },
+  )
+})
+
 describe('declared sets: readerAst and path reading', () => {
-  it('unwraps ReadonlySet, HashSet, and NullOr(ReadonlySet) to element list ASTs in readerAst', () => {
-    const rs = readerAst(Schema.ReadonlySet(Tag).ast)
+  it('unwraps Sets.of and NullOr(Sets.of) to element list ASTs in readerAst', () => {
+    const rs = readerAst(Sets.of(Tag).ast)
     expect(SchemaAST.isArrays(rs)).toBe(true)
     if (SchemaAST.isArrays(rs)) expect(rs.rest[0]).toBe(Tag.ast)
 
-    const hs = readerAst(Schema.HashSet(Tag).ast)
-    expect(SchemaAST.isArrays(hs)).toBe(true)
-    if (SchemaAST.isArrays(hs)) expect(hs.rest[0]).toBe(Tag.ast)
-
-    const nullable = readerAst(Schema.NullOr(Schema.ReadonlySet(Tag)).ast)
+    const nullable = readerAst(Schema.NullOr(Sets.of(Tag)).ast)
     expect(SchemaAST.isUnion(nullable)).toBe(true)
     if (SchemaAST.isUnion(nullable)) {
       expect(nullable.types.some(SchemaAST.isArrays)).toBe(true)
@@ -89,7 +121,7 @@ describe('declared sets: readerAst and path reading', () => {
     expect(Option.exists($.a.ast, SchemaAST.isArrays)).toBe(true)
   })
 
-  it('reads sets in canonical ascending order regardless of insertion or hash order', () => {
+  it('reads sets in canonical ascending order regardless of insertion order', () => {
     const $ = Path.from(SetState)
     const env1: SetState = {
       a: new Set(['gamma', 'alpha']),
@@ -108,17 +140,7 @@ describe('declared sets: readerAst and path reading', () => {
     expect(Expr.evaluate(Sets.equal($.a, $.b), env1)).toBe(true)
     expect(Path.get($.a, env1)).toEqual(Option.some(['alpha', 'gamma']))
 
-    const $h = Path.from(HashSetState)
-    const henv: HashSetState = {
-      a: HashSet.fromIterable<Tag>(['gamma', 'alpha']),
-      b: HashSet.fromIterable<Tag>(['alpha', 'gamma']),
-      tag: 'alpha',
-    }
-    expect(Expr.evaluate($h.a, henv)).toEqual(['alpha', 'gamma'])
-    expect(Expr.evaluate(Eq.is($h.a, $h.b), henv)).toBe(true)
-    expect(Expr.evaluate(Sets.equal($h.a, $h.b), henv)).toBe(true)
-
-    const NumSetState = Schema.Struct({ nums: Schema.ReadonlySet(Schema.Number) })
+    const NumSetState = Schema.Struct({ nums: Sets.of(Schema.Number) })
     const $n = Path.from(NumSetState)
     expect(Expr.evaluate($n.nums, { nums: new Set([10, -0, -2, 3]) })).toEqual([-2, 0, 3, 10])
     const negZero = Expr.evaluate($n.nums, { nums: new Set([-0]) })
@@ -186,60 +208,14 @@ describe('declared sets: evaluation and judge agree on every Sets operator', () 
     }
   })
 
-  it('matches reference array evaluation and judge for HashSet across generated sets including empty', () => {
-    const $h = Path.from(HashSetState)
-    const hashPredicates = [
-      ['has', Sets.has($h.a, $h.tag), Sets.has($arr.a, $arr.tag)],
-      ['isEmpty', Sets.isEmpty($h.a), Sets.isEmpty($arr.a)],
-      ['nonEmpty', Sets.nonEmpty($h.a), Sets.nonEmpty($arr.a)],
-      ['subset', Sets.subset($h.a, $h.b), Sets.subset($arr.a, $arr.b)],
-      ['superset', Sets.superset($h.a, $h.b), Sets.superset($arr.a, $arr.b)],
-      ['properSubset', Sets.properSubset($h.a, $h.b), Sets.properSubset($arr.a, $arr.b)],
-      ['equal', Sets.equal($h.a, $h.b), Sets.equal($arr.a, $arr.b)],
-      ['disjoint', Sets.disjoint($h.a, $h.b), Sets.disjoint($arr.a, $arr.b)],
-      ['overlaps', Sets.overlaps($h.a, $h.b), Sets.overlaps($arr.a, $arr.b)],
-    ] as const
-    const hashValues: ReadonlyArray<
-      readonly [string, Expression<HashSetState, unknown>, Expression<ArrayState, unknown>]
-    > = [
-      ['count', Sets.count($h.a), Sets.count($arr.a)],
-      ['union', Sets.union($h.a, $h.b), Sets.union($arr.a, $arr.b)],
-      ['intersect', Sets.intersect($h.a, $h.b), Sets.intersect($arr.a, $arr.b)],
-      ['difference', Sets.difference($h.a, $h.b), Sets.difference($arr.a, $arr.b)],
-      ['symDiff', Sets.symDiff($h.a, $h.b), Sets.symDiff($arr.a, $arr.b)],
-      ['include', Sets.include($h.a, $h.tag), Sets.include($arr.a, $arr.tag)],
-      ['exclude', Sets.exclude($h.a, $h.tag), Sets.exclude($arr.a, $arr.tag)],
-    ]
-
-    for (let i = 0; i < sets.length; i++) {
-      const a = sets[i]!
-      const b = sets[(i * 7 + 3) % sets.length]!
-      const tag = ALL_TAGS[i % ALL_TAGS.length]!
-      const hEnv: HashSetState = { a: HashSet.fromIterable(a), b: HashSet.fromIterable(b), tag }
-      const arrEnv: ArrayState = { a: [...a], b: [...b], tag }
-
-      for (const [, setExpr, arrExpr] of hashPredicates) {
-        const evalSet = Expr.evaluate(setExpr, hEnv)
-        expect(evalSet).toBe(Expr.evaluate(arrExpr, arrEnv))
-        const judged = Expr.judge(setExpr, hEnv)
-        expect(Verdict.isTrue(judged)).toBe(evalSet === true)
-        expect(Verdict.isFalse(judged)).toBe(evalSet === false)
-      }
-      for (const [, setExpr, arrExpr] of hashValues) {
-        const evalSet = Expr.evaluate(setExpr, hEnv)
-        expect(evalSet).toEqual(Expr.evaluate(arrExpr, arrEnv))
-      }
-    }
-  })
-
-  it('refuses NUL text and NaN numbers in a ReadonlySet the same way as an array', () => {
-    const StrSet = Schema.Struct({ a: Schema.ReadonlySet(Schema.String) })
+  it('refuses NUL text and NaN numbers in a declared set the same way as an array', () => {
+    const StrSet = Schema.Struct({ a: Sets.of(Schema.String) })
     const $str = Path.from(StrSet)
     const nulRes = Expr.evalResult(Sets.has($str.a, 'ok'), { a: new Set(['ok', 'bad\u0000']) })
     expect(Result.isFailure(nulRes)).toBe(true)
     if (Result.isFailure(nulRes)) expect(nulRes.failure.reason).toBe('unportable')
 
-    const NumSet = Schema.Struct({ a: Schema.ReadonlySet(Schema.Number) })
+    const NumSet = Schema.Struct({ a: Sets.of(Schema.Number) })
     const $num = Path.from(NumSet)
     const nanRes = Expr.evalResult(Sets.union($num.a, [1]), { a: new Set([1, Number.NaN]) })
     expect(Result.isFailure(nanRes)).toBe(true)
@@ -263,7 +239,7 @@ describe('declared sets: evaluation and judge agree on every Sets operator', () 
 })
 
 describe('declared sets: writes round-trip and collapse duplicates', () => {
-  it('Path.set rebuilds ReadonlySet, HashSet, and Option<ReadonlySet> with duplicates collapsed', () => {
+  it('Path.set rebuilds Sets.of, Option<Sets.of>, and NullOr<Sets.of> with duplicates collapsed', () => {
     const $ = Path.from(SetState)
     const start: SetState = { a: new Set(['alpha']), b: new Set(), tag: 'beta' }
     const next = Path.set($.a, start, ['gamma', 'alpha', 'gamma', 'alpha'])
@@ -271,21 +247,9 @@ describe('declared sets: writes round-trip and collapse duplicates', () => {
     expect(next.a.size).toBe(2)
     expect(Schema.is(SetState)(next)).toBe(true)
     expect(Path.get($.a, next)).toEqual(Option.some(['alpha', 'gamma']))
+    expect(Path.set($.a, next, ['alpha', 'gamma'])).toBe(next)
 
-    const $h = Path.from(HashSetState)
-    const hStart: HashSetState = {
-      a: HashSet.fromIterable<Tag>(['alpha']),
-      b: HashSet.empty<Tag>(),
-      tag: 'beta',
-    }
-    const hNext = Path.set($h.a, hStart, ['gamma', 'alpha', 'gamma'])
-    expect(HashSet.isHashSet(hNext.a)).toBe(true)
-    expect(HashSet.size(hNext.a)).toBe(2)
-    expect(Schema.is(HashSetState)(hNext)).toBe(true)
-    expect(Path.get($h.a, hNext)).toEqual(Option.some(['alpha', 'gamma']))
-    expect(Path.set($h.a, hNext, ['alpha', 'gamma'])).toBe(hNext)
-
-    const OptState = Schema.Struct({ tags: Schema.Option(Schema.ReadonlySet(Tag)) })
+    const OptState = Schema.Struct({ tags: Schema.Option(Sets.of(Tag)) })
     const $o = Path.from(OptState)
     const oStart: typeof OptState.Type = { tags: Option.none() }
     const oNext = Path.set($o.tags, oStart, ['delta', 'beta', 'delta'])
@@ -301,7 +265,7 @@ describe('declared sets: writes round-trip and collapse duplicates', () => {
     expect(Option.isNone(oCleared.tags)).toBe(true)
     expect(Schema.is(OptState)(oCleared)).toBe(true)
 
-    const NullState = Schema.Struct({ tags: Schema.NullOr(Schema.ReadonlySet(Tag)) })
+    const NullState = Schema.Struct({ tags: Schema.NullOr(Sets.of(Tag)) })
     const $nu = Path.from(NullState)
     const nuStart: typeof NullState.Type = { tags: null }
     const nuNext = Path.set($nu.tags, nuStart, ['gamma', 'alpha', 'gamma'])
@@ -322,7 +286,7 @@ describe('declared sets: writes round-trip and collapse duplicates', () => {
     expect(Schema.is(Nested)(nestedNext)).toBe(true)
   })
 
-  it('Transition.step rebuilds a ReadonlySet on set, include, exclude, and union writes', () => {
+  it('Transition.step rebuilds a declared set on set, include, exclude, and union writes', () => {
     const SetWithDupes = Transition.make({
       state: SetState,
       input: Schema.Struct({}),
@@ -371,51 +335,77 @@ describe('declared sets: writes round-trip and collapse duplicates', () => {
     expect(Schema.is(SetState)(s4)).toBe(true)
   })
 
-  it('Transition.step rebuilds a HashSet on set, include, exclude, and union writes', () => {
-    const SetHash = Transition.make({
-      state: HashSetState,
+  it('Transition.step writing an array onto null NullOr(Sets.of) or none Option(Sets.of) stores a Set', () => {
+    const NullState = Schema.Struct({ tags: Schema.NullOr(Sets.of(Tag)) })
+    const FillNull = Transition.make({
+      state: NullState,
       input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.a, ['gamma', 'alpha', 'gamma'])],
+      apply: ({ state }) => [Transition.set(state.tags, ['gamma', 'alpha', 'gamma'])],
     })
-    const AddHash = Transition.make({
-      state: HashSetState,
-      input: Schema.Struct({ tag: Tag }),
-      apply: ({ state, input }) => [Transition.include(state.a, input.tag)],
+    const ClearNull = Transition.make({
+      state: NullState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.tags, null)],
     })
-    const RemoveHash = Transition.make({
-      state: HashSetState,
-      input: Schema.Struct({ tag: Tag }),
-      apply: ({ state, input }) => [Transition.exclude(state.a, input.tag)],
-    })
+    const n1 = Result.getOrThrow(Transition.step(FillNull, { tags: null }, {})).state
+    expect(n1.tags).toBeInstanceOf(Set)
+    expect(n1.tags?.size).toBe(2)
+    expect(Schema.is(NullState)(n1)).toBe(true)
+    expect(Expr.evaluate(Path.from(NullState).tags, n1)).toEqual(['alpha', 'gamma'])
+    expect(Result.getOrThrow(Transition.step(FillNull, n1, {})).state).toBe(n1)
+    const nCleared = Result.getOrThrow(Transition.step(ClearNull, n1, {})).state
+    expect(nCleared.tags).toBeNull()
+    expect(Schema.is(NullState)(nCleared)).toBe(true)
 
-    const initial: HashSetState = {
-      a: HashSet.fromIterable<Tag>(['beta']),
-      b: HashSet.fromIterable<Tag>(['delta', 'alpha']),
-      tag: 'alpha',
+    const OptState = Schema.Struct({ tags: Schema.Option(Sets.of(Tag)) })
+    const FillOpt = Transition.make({
+      state: OptState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.tags, ['delta', 'beta', 'delta'])],
+    })
+    const ClearOpt = Transition.make({
+      state: OptState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.tags, null)],
+    })
+    const o1 = Result.getOrThrow(Transition.step(FillOpt, { tags: Option.none() }, {})).state
+    expect(Option.isSome(o1.tags)).toBe(true)
+    if (Option.isSome(o1.tags)) {
+      expect(o1.tags.value).toBeInstanceOf(Set)
+      expect(o1.tags.value.size).toBe(2)
     }
-    const h1 = Result.getOrThrow(Transition.step(SetHash, initial, {})).state
-    expect(HashSet.isHashSet(h1.a)).toBe(true)
-    expect(HashSet.size(h1.a)).toBe(2)
-    expect(Schema.is(HashSetState)(h1)).toBe(true)
-    expect(Expr.evaluate(Path.from(HashSetState).a, h1)).toEqual(['alpha', 'gamma'])
+    expect(Schema.is(OptState)(o1)).toBe(true)
+    expect(Expr.evaluate(Path.from(OptState).tags, o1)).toEqual(['beta', 'delta'])
+    expect(Result.getOrThrow(Transition.step(FillOpt, o1, {})).state).toBe(o1)
+    const oCleared = Result.getOrThrow(Transition.step(ClearOpt, o1, {})).state
+    expect(Option.isNone(oCleared.tags)).toBe(true)
+    expect(Schema.is(OptState)(oCleared)).toBe(true)
+  })
 
-    const h2 = Result.getOrThrow(Transition.step(AddHash, h1, { tag: 'beta' })).state
-    expect(HashSet.isHashSet(h2.a)).toBe(true)
-    expect(HashSet.size(h2.a)).toBe(3)
-    expect(Schema.is(HashSetState)(h2)).toBe(true)
-
-    const h2Same = Result.getOrThrow(Transition.step(AddHash, h2, { tag: 'beta' })).state
-    expect(h2Same).toBe(h2)
-
-    const h3 = Result.getOrThrow(Transition.step(RemoveHash, h2, { tag: 'alpha' })).state
-    expect(HashSet.isHashSet(h3.a)).toBe(true)
-    expect(Expr.evaluate(Path.from(HashSetState).a, h3)).toEqual(['beta', 'gamma'])
-    expect(Schema.is(HashSetState)(h3)).toBe(true)
+  it('Transition.step holds both a keyed list and a declared set in one state', () => {
+    const Row = Schema.Struct({ id: Schema.String, count: Schema.Int })
+    const Rows = Arr.keyed(Row, each => each.id)
+    const Combined = Schema.Struct({ rows: Rows, tags: Schema.NullOr(Sets.of(Tag)) })
+    const UpdateBoth = Transition.make({
+      state: Combined,
+      input: Schema.Struct({ id: Schema.String }),
+      apply: ({ state, input }) => [
+        Transition.append(state.rows, { id: input.id, count: 1 }),
+        Transition.set(state.tags, ['beta', 'alpha', 'beta']),
+      ],
+    })
+    const next = Result.getOrThrow(
+      Transition.step(UpdateBoth, { rows: Keyed.empty(Rows), tags: null }, { id: 'r1' }),
+    ).state
+    expect(Schema.is(Combined)(next)).toBe(true)
+    expect(next.tags).toBeInstanceOf(Set)
+    expect(next.tags?.size).toBe(2)
+    expect(next.rows.size).toBe(1)
   })
 })
 
-describe('declared sets: prover shape, theorems, and replaying witnesses', () => {
-  it('shapeOf reads ReadonlySet and HashSet as distinct scalar lists', () => {
+describe('declared sets: prover shape, theorems, literal fits, and replaying witnesses', () => {
+  it('shapeOf reads Sets.of as a distinct scalar list', () => {
     const setInfo = shapeOf([[[], SetState]]).paths.get('a')!
     expect(SchemaAST.isArrays(setInfo.ast)).toBe(true)
     expect(setInfo.distinct).toBe(true)
@@ -423,16 +413,65 @@ describe('declared sets: prover shape, theorems, and replaying witnesses', () =>
     expect(setInfo.setValid).toBe(true)
     expect(setInfo.setLiterals).toEqual(['alpha', 'beta', 'gamma', 'delta'])
 
-    const hashInfo = shapeOf([[[], HashSetState]]).paths.get('a')!
-    expect(SchemaAST.isArrays(hashInfo.ast)).toBe(true)
-    expect(hashInfo.distinct).toBe(true)
-    expect(hashInfo.setElement).toBe('text')
-
     const arrInfo = shapeOf([[[], ArrayState]]).paths.get('a')!
     expect(arrInfo.distinct).toBeUndefined()
   })
 
-  it('proves set laws over ReadonlySet and HashSet and refutes false claims with schema-valid witnesses', async () => {
+  it('Abstract.checkTransition and Prove.transition prove a literal array written to a declared set (duplicates collapse) and refute an invalid element', async () => {
+    const Reset = Transition.make({
+      state: SetState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.a, ['gamma', 'alpha', 'gamma'])],
+    })
+    expect(Verdict.isTrue(Abstract.checkTransition(SetState, Reset))).toBe(true)
+    const provedReset = await Effect.runPromise(
+      Prove.transition(SetState, Reset, { timeoutMs: 20_000 }),
+    )
+    expect(Verdict.isTrue(provedReset)).toBe(true)
+
+    const NullState = Schema.Struct({ tags: Schema.NullOr(Sets.of(Tag)) })
+    const FillNull = Transition.make({
+      state: NullState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.tags, ['alpha', 'alpha'])],
+    })
+    expect(Verdict.isTrue(Abstract.checkTransition(NullState, FillNull))).toBe(true)
+    expect(
+      Verdict.isTrue(
+        await Effect.runPromise(Prove.transition(NullState, FillNull, { timeoutMs: 20_000 })),
+      ),
+    ).toBe(true)
+
+    const OptState = Schema.Struct({ tags: Schema.Option(Sets.of(Tag)) })
+    const FillOpt = Transition.make({
+      state: OptState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.tags, ['beta', 'beta'])],
+    })
+    expect(Verdict.isTrue(Abstract.checkTransition(OptState, FillOpt))).toBe(true)
+    expect(
+      Verdict.isTrue(
+        await Effect.runPromise(Prove.transition(OptState, FillOpt, { timeoutMs: 20_000 })),
+      ),
+    ).toBe(true)
+
+    const BadLiteral = Transition.make({
+      state: SetState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        // intentionally invalid literal to verify refutation
+        Transition.set(state.a, ['not-a-tag'] as unknown as ReadonlyArray<Tag>),
+      ],
+    })
+    expect(Verdict.isFalse(Abstract.checkTransition(SetState, BadLiteral))).toBe(true)
+    expect(
+      Verdict.isFalse(
+        await Effect.runPromise(Prove.transition(SetState, BadLiteral, { timeoutMs: 20_000 })),
+      ),
+    ).toBe(true)
+  }, 60_000)
+
+  it('proves set laws over Sets.of and refutes false claims with schema-valid witnesses', async () => {
     const $ = Path.from(SetState)
     const theorems = [
       Sets.subset($.a, $.a),
@@ -492,32 +531,13 @@ describe('declared sets: prover shape, theorems, and replaying witnesses', () =>
     } else {
       throw new Error(`expected False with non-empty witness, got ${refutedNonEmpty._tag}`)
     }
-
-    const $h = Path.from(HashSetState)
-    const hashRefuted = await Effect.runPromise(
-      Prove.invariant(HashSetState, Bool.not(Sets.has($h.a, 'alpha')), { timeoutMs: 20_000 }),
-    )
-    expect(Verdict.isFalse(hashRefuted)).toBe(true)
-    if (Verdict.isFalse(hashRefuted) && Option.isSome(hashRefuted.witness)) {
-      const witness = Object.fromEntries(
-        Object.entries(hashRefuted.witness.value).map(([path, value]) => [`s.${path}`, value]),
-      )
-      const state = under(witness, 's')
-      expect(Schema.is(HashSetState)(state)).toBe(true)
-      if (!Schema.is(HashSetState)(state)) throw new Error('expected valid HashSetState witness')
-      expect(HashSet.isHashSet(state.a)).toBe(true)
-      expect(HashSet.has(state.a, 'alpha')).toBe(true)
-      expect(Expr.evaluate(Bool.not(Sets.has($h.a, 'alpha')), state)).toBe(false)
-    } else {
-      throw new Error(`expected False with HashSet witness, got ${hashRefuted._tag}`)
-    }
   }, 60_000)
 
-  it('proves RBAC transitions over ReadonlySet and refutes a buggy transition with a replaying witness', async () => {
+  it('proves RBAC transitions over Sets.of and refutes a buggy transition with a replaying witness', async () => {
     const Access = Schema.Struct({
-      roles: Schema.ReadonlySet(Tag),
-      allowed: Schema.ReadonlySet(Tag),
-      denied: Schema.ReadonlySet(Tag),
+      roles: Sets.of(Tag),
+      allowed: Sets.of(Tag),
+      denied: Sets.of(Tag),
     }).pipe(
       Expr.refine($ => Expr.all(Sets.subset($.roles, $.allowed), Sets.disjoint($.roles, $.denied))),
     )
@@ -559,7 +579,6 @@ describe('declared sets: prover shape, theorems, and replaying witnesses', () =>
 
 describe('declared sets: SQL matches list lowering and refusals', () => {
   const $s = Path.forEnv({ row: SetState }).row
-  const $h = Path.forEnv({ row: HashSetState }).row
   const $a = Path.forEnv({ row: ArrayState }).row
 
   it.each(['postgres', 'sqlite'] as const)(
@@ -598,13 +617,6 @@ describe('declared sets: SQL matches list lowering and refusals', () => {
         }
       }
 
-      const hashSubsetRes = Sql.toWhere(Sets.subset($h.a, $h.b), { dialect })
-      const arrSubsetRes = Sql.toWhere(Sets.subset($a.a, $a.b), { dialect })
-      expect(Result.isFailure(hashSubsetRes)).toBe(true)
-      if (Result.isFailure(hashSubsetRes) && Result.isFailure(arrSubsetRes)) {
-        expect(hashSubsetRes.failure.reason).toBe(arrSubsetRes.failure.reason)
-      }
-
       const loweredPairs = [
         [Sets.has($s.a, 'alpha'), Sets.has($a.a, 'alpha')],
         [Sets.isEmpty($s.a), Sets.isEmpty($a.a)],
@@ -622,14 +634,7 @@ describe('declared sets: SQL matches list lowering and refusals', () => {
         }
       }
 
-      const hashHasRes = Sql.toWhere(Sets.has($h.a, 'alpha'), { dialect })
-      const arrHasRes = Sql.toWhere(Sets.has($a.a, 'alpha'), { dialect })
-      expect(Result.isSuccess(hashHasRes)).toBe(true)
-      if (Result.isSuccess(hashHasRes) && Result.isSuccess(arrHasRes)) {
-        expect(hashHasRes.success).toEqual(arrHasRes.success)
-      }
-
-      const OptSetRow = Schema.Struct({ a: Schema.Option(Schema.ReadonlySet(Tag)) })
+      const OptSetRow = Schema.Struct({ a: Schema.Option(Sets.of(Tag)) })
       const OptArrRow = Schema.Struct({ a: Schema.Option(Schema.Array(Tag)) })
       const $os = Path.forEnv({ row: OptSetRow }).row
       const $oa = Path.forEnv({ row: OptArrRow }).row

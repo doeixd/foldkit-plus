@@ -386,7 +386,9 @@ const ceilings: Record<string, number> = {
   './rec': 29700,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
-  './sets': 17100,
+  // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
+  // `setHeld` on its annotation so pages with no set keep none of it (row 125, W12 item 30).
+  './sets': 30900,
   // 3,339 on 2026-12-05, plus 3%: the index of definitions without the plugin (W12 item 41 f).
   './loadables': 3500,
   // 25,135 on 2026-12-05, plus 3%: lowering and, in the process, the step it lowers (W12 item 13).
@@ -1599,6 +1601,19 @@ test.each(bundlers)(
   async bundler => {
     const kept = await reading('keyedStep', bundler)
     expect(writeCheck.filter(module => !kept.modules.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+// Rule 27, W12 item 30: a declared set's reading, rebuilding and canonical order travel with
+// `Sets.of`'s annotation (`setHeld`), so a use with no set keeps none of the set modules.
+const setModules = ['ops/set', 'setHeld']
+
+test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, has no set and keeps no set module',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.modules.filter(module => setModules.includes(module))).toEqual([])
   },
   120_000,
 )

@@ -1,5 +1,5 @@
 /**
- * Mutations for declared sets (`Schema.ReadonlySet` / `Schema.HashSet`) across readers:
+ * Mutations for declared sets (`Sets.of(Element)`) across readers:
  * `pnpm mutate packages/metakit/test/sets-held.mutations.ts`
  */
 const tests = ['packages/metakit/test/sets-held.test.ts']
@@ -10,9 +10,20 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: '    const set = setListOf(ast)\n    if (Option.isSome(set)) return set.value.list',
+        find: '    const set = setInfoOf(ast)\n    return set === undefined ? ast : set.list',
+        replace: '    const set = setInfoOf(ast)\n    return set === undefined ? ast : ast',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'setInfoOf does not refuse raw Schema.ReadonlySet or Schema.HashSet',
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: "  if (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet') {\n    throw new Error(`[metakit] Schema.${id.slice(14)}: use Sets.of`)\n  }",
         replace:
-          '    const set = setListOf(ast)\n    if (false && Option.isSome(set)) return set.value.list',
+          "  if (false && (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet')) {\n    throw new Error(`[metakit] Schema.${id.slice(14)}: use Sets.of`)\n  }",
       },
     ],
     tests,
@@ -21,7 +32,7 @@ export default [
     name: 'setToArray returns insertion order instead of canonical ascending order',
     edits: [
       {
-        file: '../src/pathStore.ts',
+        file: '../src/setHeld.ts',
         find: '  return items.length > 1 ? items.sort(compareCanonical) : items',
         replace: '  return items',
       },
@@ -29,47 +40,69 @@ export default [
     tests,
   },
   {
-    name: 'Path.set does not rebuild a set from an array',
+    name: 'Path.set does not rebuild a declared set from an array',
     edits: [
       {
         file: '../src/path.ts',
-        find: '    setFrom !== undefined && Array.isArray(value)\n      ? option\n        ? Option.some(setFrom(value))\n        : setFrom(value)\n      : stored',
-        replace: '    stored',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'setAt does not rebuild a ReadonlySet when Transition.step writes an array',
-    edits: [
-      {
-        file: '../src/pathStore.ts',
-        find: '    if (held instanceof Set) return new Set(value)',
-        replace: '    if (false && held instanceof Set) return new Set(value)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'setAt does not rebuild a HashSet when Transition.step writes an array',
-    edits: [
-      {
-        file: '../src/pathStore.ts',
-        find: '    if (isHashSet(held) && hashSetFrom !== undefined) return hashSetFrom(value)',
+        find: "  if (path.node.set !== undefined) {\n    // cast: a write at a place copies `env`'s own shape with one value replaced\n    return path.node.set.write(path.segments, env, value, option) as Env\n  }",
         replace:
-          '    if (false && isHashSet(held) && hashSetFrom !== undefined) return hashSetFrom(value)',
+          '  if (false && path.node.set !== undefined) {\n    return path.node.set.write(path.segments, env, value, option) as Env\n  }',
       },
     ],
     tests,
   },
   {
-    name: 'setListOf keeps raw array instead of collapsing duplicates into a set',
+    name: 'evalNode does not apply a declared set read hook',
     edits: [
       {
-        file: '../src/pathSchema.ts',
-        find: '    list: link.to,\n    fromArray,',
+        file: '../src/ops/eval.ts',
+        find: '  set === undefined ? value : set.read(value)',
+        replace: '  value',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'writeSet keeps raw array instead of collapsing duplicates into a Set',
+    edits: [
+      {
+        file: '../src/setHeld.ts',
+        find: '  const built = Array.isArray(value) ? new Set(value) : value',
+        replace: '  const built = value',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'holdSet does not rebuild a Set when Transition.step writes an array onto a declared or absent set',
+    edits: [
+      {
+        file: '../src/setHeld.ts',
+        find: '  if (Array.isArray(value)) {\n    const next = new Set(value)\n    return sameSet(prev, next) ? prev : next\n  }',
         replace:
-          '    list: link.to,\n    fromArray: (items: ReadonlyArray<unknown>): unknown => items,',
+          '  if (false && Array.isArray(value)) {\n    const next = new Set(value)\n    return sameSet(prev, next) ? prev : next\n  }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'setHoldsOf does not unwrap Option around a declared set at the write target',
+    edits: [
+      {
+        file: '../src/setHeld.ts',
+        find: '  const opt = optionInner(ast)\n  if (Option.isSome(opt)) {',
+        replace: '  const opt = optionInner(ast)\n  if (false && Option.isSome(opt)) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'abstract/fits does not accept a literal array written to a declared set',
+    edits: [
+      {
+        file: '../src/abstract/fits.ts',
+        find: "      if (setWrite(info.ast, literal)) return proved('concrete')",
+        replace: "      if (false && setWrite(info.ast, literal)) return proved('concrete')",
       },
     ],
     tests,

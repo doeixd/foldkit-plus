@@ -9,7 +9,7 @@
 import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
-import type { VariantTag } from './transitionShape.js'
+import { taggedUnion } from './variantWrite.js'
 import { hold, type Holds, type WriteHolds } from './writeHolds.js'
 
 /**
@@ -41,32 +41,6 @@ const keyedOf = (ast: SchemaAST.AST): Option.Option<Holds> => {
     : Option.none()
 }
 
-const literalOf = (property: SchemaAST.PropertySignature): Option.Option<VariantTag> =>
-  SchemaAST.isLiteral(property.type) &&
-  (typeof property.type.literal === 'string' ||
-    typeof property.type.literal === 'number' ||
-    typeof property.type.literal === 'boolean')
-    ? Option.some(property.type.literal)
-    : Option.none()
-
-/** The field that tells `structs` apart, each holding its own literal there, `_tag` first. */
-const tagOf = (structs: ReadonlyArray<SchemaAST.Objects>): Option.Option<string> => {
-  const names = structs[0]!.propertySignatures.flatMap(property =>
-    typeof property.name === 'string' ? [property.name] : [],
-  )
-  const ordered = names.includes('_tag') ? ['_tag', ...names.filter(n => n !== '_tag')] : names
-  return Option.fromUndefinedOr(
-    ordered.find(name => {
-      const tags = structs.flatMap(member =>
-        member.propertySignatures.flatMap(property =>
-          property.name === name ? Option.toArray(literalOf(property)) : [],
-        ),
-      )
-      return tags.length === structs.length && new Set(tags).size === tags.length
-    }),
-  )
-}
-
 const fieldsOf = (member: SchemaAST.Objects): Option.Option<Holds> => {
   const fields = member.propertySignatures.flatMap(property =>
     typeof property.name === 'string'
@@ -90,16 +64,9 @@ const holdsAt = (ast: SchemaAST.AST): Option.Option<Holds> => {
   const structs = present.filter(SchemaAST.isObjects)
   if (structs.length === 0) return Option.none()
   if (structs.length === 1) return fieldsOf(structs[0]!)
-  return Option.flatMap(tagOf(structs), tag => {
-    const held = structs.flatMap(member =>
-      Option.toArray(
-        Option.flatMap(
-          Option.fromUndefinedOr(member.propertySignatures.find(property => property.name === tag)),
-          literalOf,
-        ).pipe(
-          Option.flatMap(value => Option.map(fieldsOf(member), holds => [value, holds] as const)),
-        ),
-      ),
+  return Option.flatMap(taggedUnion(structs), ({ members: variants, tag, tags }) => {
+    const held = variants.flatMap((member, index) =>
+      Option.toArray(Option.map(fieldsOf(member), holds => [tags[index]!, holds] as const)),
     )
     return held.length === 0 ? Option.none() : Option.some({ _tag: 'Variants', tag, members: held })
   })
@@ -132,7 +99,7 @@ const astAt = (
 export const holdsOf = (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
-): Option.Option<WriteHolds> =>
+): Option.Option<WriteHolds & { readonly plan: Holds }> =>
   Option.map(Option.flatMap(astAt(state, target), holdsAt), plan => ({
     plan,
     hold: (value: unknown) => hold(value, plan),

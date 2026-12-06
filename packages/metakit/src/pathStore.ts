@@ -10,70 +10,9 @@ import type { Pin } from './keyedPin.js'
 import { isRefusal, type Refusal } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
 
-interface HashSetValue extends Iterable<unknown> {
-  readonly '~effect/Equal': (other: unknown) => boolean
-}
-
-const isHashSet = (value: unknown): value is HashSetValue =>
-  typeof value === 'object' && value !== null && '~effect/HashSet' in value
-
-/** Whether `value` is a JavaScript `Set` (`ReadonlySet`) or an Effect `HashSet`. */
-export const isHeldSet = (value: unknown): value is ReadonlySet<unknown> | Iterable<unknown> =>
-  value instanceof Set || isHashSet(value)
-
-let hashSetFrom: ((items: ReadonlyArray<unknown>) => unknown) | undefined // state: Effect's HashSet.fromIterable, recorded once a Schema.HashSet is read so pages without one never import effect/HashSet
-
-/** Register `HashSet.fromIterable` when a `Schema.HashSet` is read, avoiding an eager `effect/HashSet` import. */
-export const registerHashSetFrom = (fn: (items: ReadonlyArray<unknown>) => unknown): void => {
-  hashSetFrom = fn
-}
-
-const compareCanonical = (a: unknown, b: unknown): number => {
-  if (a === b) return 0
-  if (a === null) return -1
-  if (b === null) return 1
-  const ta = typeof a
-  const tb = typeof b
-  if (ta !== tb) return ta < tb ? -1 : 1
-  if (ta === 'number') {
-    if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : 1
-    if (Number.isNaN(b)) return -1
-    return (a as number) < (b as number) ? -1 : 1
-  }
-  if (ta === 'string') {
-    const left = a as string
-    const right = b as string
-    for (let i = 0, j = 0; ;) {
-      const x = left.codePointAt(i)
-      const y = right.codePointAt(j)
-      if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x - y
-      i += x! > 0xffff ? 2 : 1
-      j += y! > 0xffff ? 2 : 1
-    }
-  }
-  return ta === 'boolean' ? (a ? 1 : -1) : 0
-}
-
-/**
- * Read a `Set` (`ReadonlySet`) or Effect `HashSet` as an array in canonical
- * ascending order (numbers ascending with `-0` normalized to `0`, strings by
- * Unicode code point, booleans `false < true`, `null` first). Canonical order
- * matches across every reader and keeps set equality independent of insertion
- * or hash order.
- */
-export const setToArray = (value: Iterable<unknown>): ReadonlyArray<unknown> => {
-  const items = Array.from(value, item => (Object.is(item, -0) ? 0 : item))
-  return items.length > 1 ? items.sort(compareCanonical) : items
-}
-
-/**
- * What evaluation reads of a held value: an `Option`'s value (or null for none),
- * and a `Set` or `HashSet` as a canonical ascending array of its elements.
- */
-export const readable = (value: unknown): unknown => {
-  const unwrapped = Option.isOption(value) ? Option.getOrNull(value) : value
-  return isHeldSet(unwrapped) ? setToArray(unwrapped) : unwrapped
-}
+/** What evaluation reads of a held value: an `Option`'s value, or null for a none. */
+export const readable = (value: unknown): unknown =>
+  Option.isOption(value) ? Option.getOrNull(value) : value
 
 export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: a list held by one copy of the package is read by another only through this shared key
 
@@ -118,15 +57,13 @@ export interface HeldList {
 export const isHeldList = (value: unknown): value is HeldList =>
   typeof value === 'object' && value !== null && HeldListId in value
 
-/** The rows of a list value in order: an array as it is, a held list's rows, or a set's canonical array; none for any other value. */
+/** The rows of a list value in order: an array as it is, a held list's rows; none for any other value. */
 export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>
   Array.isArray(value)
     ? Option.some(value)
     : isHeldList(value)
       ? Option.some(value.toArray())
-      : isHeldSet(value)
-        ? Option.some(setToArray(value))
-        : Option.none()
+      : Option.none()
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
@@ -156,20 +93,12 @@ export const readAt = (
       current = row.value
       continue
     }
-    if (logical && isHeldSet(current)) {
-      const items = setToArray(current)
-      if (!ARRAY_INDEX.test(segment)) return Option.none()
-      const index = Number(segment)
-      if (index >= items.length) return Option.none()
-      current = items[index]
-      continue
-    }
     if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
       return Option.none()
     }
     current = (current as Record<string, unknown>)[segment]
   }
-  return Option.some(logical ? readable(current) : current)
+  return Option.some(logical && Option.isOption(current) ? readable(current) : current)
 }
 
 /**
@@ -211,44 +140,9 @@ export const storeAt = (
   return updateAt(env, 0)
 }
 
-const someOf = (value: unknown): Option.Option<unknown> =>
-  Option.isOption(value) ? value : Option.none()
-
-/** Whether two stored values are identical, or two sets (including inside `Option.some`) with the same members. */
-export const sameHeldValue = (held: unknown, next: unknown): boolean => {
-  if (Object.is(held, next)) return true
-  if (held instanceof Set && next instanceof Set) {
-    if (held.size !== next.size) return false
-    for (const item of held) if (!next.has(item)) return false
-    return true
-  }
-  if (isHashSet(held) && isHashSet(next)) return held['~effect/Equal'](next)
-  const h = someOf(held)
-  const n = someOf(next)
-  return Option.isSome(h) && Option.isSome(n) && sameHeldValue(h.value, n.value)
-}
-
-/** Rebuild a `Set` or `HashSet` (including inside `Option.some`) when an array is written onto one. */
-const rebuildSet = (held: unknown, value: unknown): unknown => {
-  if (Array.isArray(value)) {
-    if (held instanceof Set) return new Set(value)
-    if (isHashSet(held) && hashSetFrom !== undefined) return hashSetFrom(value)
-  }
-  const h = someOf(held)
-  const v = someOf(value)
-  if (Option.isSome(h) && Option.isSome(v)) {
-    const inner = rebuildSet(h.value, v.value)
-    return inner === v.value ? value : Option.some(inner)
-  }
-  return value
-}
-
 /** `env` with `value` stored at `segments` (none: `value` is the whole of it), or `env` itself where it holds that value there already. */
-export const setAt = <Env>(segments: ReadonlyArray<string>, env: Env, value: unknown): Env => {
-  const existing = readAt(segments, env, false)
-  const next = Option.isSome(existing) ? rebuildSet(existing.value, value) : value
-  return Option.exists(existing, held => sameHeldValue(held, next))
+export const setAt = <Env>(segments: ReadonlyArray<string>, env: Env, value: unknown): Env =>
+  Option.exists(readAt(segments, env, false), held => Object.is(held, value))
     ? env
     : // cast: a write at a place copies `env`'s own shape with one value replaced; at no place it is the value written
-      ((segments.length === 0 ? next : storeAt(segments, env, next)) as Env)
-}
+      ((segments.length === 0 ? value : storeAt(segments, env, value)) as Env)
