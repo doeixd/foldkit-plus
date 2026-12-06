@@ -42,6 +42,7 @@ import { checkedState } from './machineStart.js'
 import * as Path from './path.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
+import { impossibleInState } from './variantWrite.js'
 
 const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // Bundle can lift machines from both copies without importing the runtime. The same key resolves to a separate method slot on each copy's prototype.
 
@@ -135,28 +136,69 @@ export function make(
 const isPrefix = (prefix: ReadonlyArray<string>, path: ReadonlyArray<string>): boolean =>
   prefix.length <= path.length && prefix.every((segment, index) => path[index] === segment)
 
+interface ArmShape {
+  readonly when?: { readonly node: Node.Node }
+  readonly writes?: ReadonlyArray<WriteEquationLike>
+}
+
+/** Whether `arm` can run in `placeState`; false when its guard proves another state. */
+const mayRunInState = (arm: ArmShape, placeState: Option.Option<string>): boolean =>
+  Option.match(placeState, {
+    onNone: () => true,
+    onSome: stateName => arm.when === undefined || !impossibleInState(arm.when.node, stateName),
+  })
+
+const containsOpaque = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: () => false,
+    Opaque: () => true,
+    Call: ({ args }) => args.some(containsOpaque),
+    If: ({ cond, then, otherwise }) =>
+      containsOpaque(cond) || containsOpaque(then) || containsOpaque(otherwise),
+    Match: ({ on, cases, otherwise }) =>
+      containsOpaque(on) ||
+      cases.some(([, arm]) => containsOpaque(arm)) ||
+      Option.exists(otherwise, containsOpaque),
+    Rows: rows =>
+      containsOpaque(Node.rowsSource(rows.over)) || Node.rowsBody(rows).some(containsOpaque),
+  })
+
 /**
  * One writer per part of the model: a write inside a placed child's part is
- * refused unless the arm is that child's own, lifted. Inside means below the
- * place, or, for a child over each row of a list, a patch of the rows'
- * fields at the place; replacing a child whole, and adding or removing rows,
- * is the parent's, as entering a state that holds a child starts it.
+ * refused unless the arm is that child's own, lifted, or runs only in a
+ * disjoint state. Inside means below the place, an opaque write to an
+ * enclosing ancestor, or, for a child over each row of a list, a patch,
+ * indexed replacement (`setAt`), or opaque write of the rows at the place;
+ * replacing a child whole, and adding or removing rows, is the parent's, as
+ * entering a state that holds a child starts it.
  */
 const oneWriter = (arms: Readonly<Record<string, object>>): void => {
   const places = Object.values(arms).flatMap(arm => Option.toArray(placementOf(arm)))
   for (const [tag, arm] of Object.entries(arms)) {
     const own = placementOf(arm)
-    const writes = (arm as { readonly writes?: ReadonlyArray<WriteEquationLike> }).writes ?? []
+    const shape = arm as ArmShape
+    const writes = shape.writes ?? []
     for (const write of writes) {
-      const inside = places.find(
-        place =>
-          !Option.exists(
-            own,
-            mine => mine.machine === place.machine && sameAt(mine.at, place.at),
-          ) &&
+      const inside = places.find(place => {
+        if (
+          Option.exists(own, mine => mine.machine === place.machine && sameAt(mine.at, place.at)) ||
+          !mayRunInState(shape, place.state)
+        ) {
+          return false
+        }
+        if (
+          write.target.length < place.at.length &&
+          isPrefix(write.target, place.at) &&
+          containsOpaque(write.value.node)
+        ) {
+          return true
+        }
+        return (
           isPrefix(place.at, write.target) &&
-          (write.target.length > place.at.length || (place.each && patchesRows(write.value.node))),
-      )
+          (write.target.length > place.at.length || (place.each && patchesRows(write.value.node)))
+        )
+      })
       if (inside !== undefined) {
         const where = Option.match(inside.state, {
           onNone: () => '',
@@ -178,8 +220,18 @@ interface WriteEquationLike {
 const sameAt = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
   left.length === right.length && isPrefix(left, right)
 
-/** Whether a written list's value changes the fields of its rows (a patch), not which rows it holds. */
-const patchesRows = (node: Node.Node): boolean => Node.$is('Rows')(node) && node.fold.id === 'patch'
+/** Whether a written list's value mutates rows' fields (patch, setAt, opaque), even under branches. */
+const patchesRows = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: () => false,
+    Opaque: () => true,
+    Rows: rows => rows.fold.id === 'patch' || patchesRows(Node.rowsSource(rows.over)),
+    Call: ({ op, args }) => (!Node.isForeign(op) && op.id === 'arr.with') || args.some(patchesRows),
+    If: ({ then, otherwise }) => patchesRows(then) || patchesRows(otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.some(([, arm]) => patchesRows(arm)) || Option.exists(otherwise, patchesRows),
+  })
 
 const makeOver = <
   S extends Schema.Top,
@@ -367,6 +419,7 @@ export const compose = <
 >(
   config: {
     readonly state: S
+    readonly start?: S['Type']
     readonly transitions: Own
     readonly children?: Children | undefined
     readonly lazyChildren?: Lazy | undefined
@@ -415,6 +468,7 @@ export const compose = <
   }
   const base = make({
     state: config.state,
+    ...(config.start === undefined ? {} : { start: config.start }),
     transitions: Object.fromEntries(transitions) as Composed<Own, Children>,
   })
   return Object.assign(base, {
@@ -437,8 +491,9 @@ export const attach = <
   Own extends Readonly<Record<string, AnyTransition<State>>>,
   Prefix extends string,
   Child extends LazyMachineLike<State>,
+  M extends Machine<State, Own> = Machine<State, Own>,
 >(
-  machine: Machine<State, Own>,
+  machine: M & Machine<State, Own>,
   prefix: Prefix,
   child: Child,
 ): Machine<
@@ -449,7 +504,8 @@ export const attach = <
         K in keyof Child['transitions'] & string as `${Prefix}${K}`
       ]: Child['transitions'][K]
     }>
-> => {
+> &
+  Pick<M, Extract<keyof M, 'lazyChildren' | 'states'>> => {
   const merged: Record<string, AnyTransition<State>> = { ...machine.transitions }
   for (const [tag, transition] of Object.entries(child.transitions)) {
     const full = `${prefix}${tag}`
@@ -460,13 +516,17 @@ export const attach = <
     }
     merged[full] = transition
   }
-  // Each of `Own` is already named by its key, so `Arms` of it is `Own` again.
-  // cast: make infers its Arms from the merged record, which is keyed by string; the prefixed key map is what the caller typed
-  return make({
+  const next = make({
     state: machine.stateSchema,
     ...Option.match(machine.start, { onNone: () => ({}), onSome: start => ({ start }) }),
     transitions: merged,
-  }) as unknown as Machine<
+  })
+  const extras: Record<PropertyKey, unknown> = {}
+  if ('lazyChildren' in machine) extras['lazyChildren'] = machine.lazyChildren
+  if ('states' in machine) extras['states'] = machine.states
+  // Each of `Own` is already named by its key, so `Arms` of it is `Own` again.
+  // cast: make infers its Arms from the merged record, which is keyed by string; the prefixed key map is what the caller typed
+  return Object.assign(next, extras) as unknown as Machine<
     State,
     Own &
       Arms<{
@@ -474,5 +534,6 @@ export const attach = <
           K in keyof Child['transitions'] & string as `${Prefix}${K}`
         ]: Child['transitions'][K]
       }>
-  >
+  > &
+    Pick<M, Extract<keyof M, 'lazyChildren' | 'states'>>
 }

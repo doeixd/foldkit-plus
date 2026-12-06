@@ -25,12 +25,16 @@ export default [
   },
   {
     name: "a patch of a row machine's rows is the parent's",
-    edits: [{ file, find: "Node.$is('Rows')(node) && node.fold.id === 'patch'", replace: 'false' }],
+    edits: [
+      { file, find: "rows.fold.id === 'patch' || patchesRows", replace: 'false || patchesRows' },
+    ],
     tests,
   },
   {
     name: 'adding or removing rows is refused as a write inside them',
-    edits: [{ file, find: "Node.$is('Rows')(node) && node.fold.id === 'patch'", replace: 'true' }],
+    edits: [
+      { file, find: "rows.fold.id === 'patch' || patchesRows", replace: 'true || patchesRows' },
+    ],
     tests,
   },
   {
@@ -38,8 +42,8 @@ export default [
     edits: [
       {
         file,
-        find: 'mine => mine.machine === place.machine && sameAt(mine.at, place.at),',
-        replace: 'mine => mine.machine === place.machine && mine.at.length < 0,',
+        find: 'mine => mine.machine === place.machine && sameAt(mine.at, place.at)',
+        replace: 'mine => mine.machine === place.machine && mine.at.length < 0',
       },
     ],
     tests,
