@@ -33,7 +33,7 @@ describe('Machine.messages(machine).cases', () => {
     expect(messages.members).toHaveLength(Object.keys(CartMachine.transitions).length)
   })
 
-  it('keeps a supplied value in its arm', () => {
+  it('refuses a supplied value on the wire even on a single arm case', () => {
     const Stamp = Transition.make({
       state: Schema.Struct({ at: Schema.Int }),
       input: Schema.Struct({}),
@@ -43,16 +43,17 @@ describe('Machine.messages(machine).cases', () => {
     const stamped = Machine.messages(
       Machine.make({ state: Schema.Struct({ at: Schema.Int }), transitions: { Stamp } }),
     )
-    expect(
+    expect(Schema.decodeUnknownSync(stamped.cases.Stamp)({ _tag: 'Stamp', input: {} })).toEqual({
+      _tag: 'Stamp',
+      input: {},
+    })
+    expect(() =>
       Schema.decodeUnknownSync(stamped.cases.Stamp)({
         _tag: 'Stamp',
         input: {},
         supplied: { now: 3 },
       }),
-    ).toEqual({ _tag: 'Stamp', input: {}, supplied: { now: 3 } })
-    expect(() =>
-      Schema.decodeUnknownSync(stamped.cases.Stamp)({ _tag: 'Stamp', input: {} }),
-    ).toThrow()
+    ).toThrow(/supplied/)
   })
 })
 

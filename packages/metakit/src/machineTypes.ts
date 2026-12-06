@@ -33,6 +33,18 @@ export type TransitionEmit<T> = T extends { readonly _emit?: () => infer E } ? E
 export type SuppliedOf<T> = T extends { readonly _supplied?: () => infer S } ? S : never
 
 /**
+ * Tagged wire message union derived from a `Record<Tag, Transition>` map:
+ * `{ _tag, input }` per arm, with no `supplied` field (supplied values always
+ * come from the host, never from the wire).
+ */
+export type WireMessageOf<Transitions extends Readonly<Record<string, unknown>>> = {
+  readonly [K in keyof Transitions & string]: {
+    readonly _tag: K
+    readonly input: InputOf<Transitions[K]>
+  }
+}[keyof Transitions & string]
+
+/**
  * Tagged message union derived from a `Record<Tag, Transition>` map. A
  * transition that declares supplied values carries them in its message, so a
  * replay runs it with the values the first run was given.
@@ -45,6 +57,29 @@ export type MessageOf<Transitions extends Readonly<Record<string, unknown>>> = {
     ? unknown
     : { readonly supplied: SuppliedOf<Transitions[K]> })
 }[keyof Transitions & string]
+
+/**
+ * Marker carried by an arm that answers a named state's running work
+ * (declared through `state.<Name>.answers(...)` in `Machine.make({ states })`).
+ * Excluded from `Machine.messages` and included in `Machine.answers`.
+ */
+export interface AnswerArm {
+  readonly answerStates: ReadonlyArray<string>
+}
+
+/** Only the arms a client may send (excluding arms that answer a state's running work). */
+export type ClientTransitions<Transitions extends Readonly<Record<string, unknown>>> = {
+  readonly [
+    K in keyof Transitions & string as Transitions[K] extends AnswerArm ? never : K
+  ]: Transitions[K]
+}
+
+/** Only the arms that answer a state's running work, for the runner alone. */
+export type AnswerTransitions<Transitions extends Readonly<Record<string, unknown>>> = {
+  readonly [
+    K in keyof Transitions & string as Transitions[K] extends AnswerArm ? K : never
+  ]: Transitions[K]
+}
 
 export type EmitOf<Transitions extends Readonly<Record<string, unknown>>> = TransitionEmit<
   Transitions[keyof Transitions]
@@ -120,6 +155,37 @@ export const placed = <T extends object>(
  * same key on each copy of the package, so either copy's `make` reads it.
  */
 export const lowerStates: unique symbol = /*#__PURE__*/ Symbol.for('metakit/Machine.states')
+
+/** A frozen copy of `transition` recording the states whose running work it answers. */
+export const asAnswer = <T extends object>(
+  transition: T,
+  states: ReadonlyArray<string>,
+): T & AnswerArm =>
+  Object.freeze(
+    Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, {
+      answerStates: Object.freeze([...states]),
+    }),
+  )
+
+/** The states whose running work `arm` answers, where it is an answer arm. */
+export const answerStatesOf = (arm: unknown): Option.Option<ReadonlyArray<string>> =>
+  typeof arm === 'object' &&
+  arm !== null &&
+  'answerStates' in arm &&
+  Array.isArray(arm.answerStates) &&
+  arm.answerStates.length > 0
+    ? Option.some(arm.answerStates as ReadonlyArray<string>)
+    : Option.none()
+
+/** Whether `arm` answers a state's running work rather than a client intent. */
+export const isAnswerArm = (arm: unknown): arm is AnswerArm => Option.isSome(answerStatesOf(arm))
+
+/** Copy `from`'s answer-arm record onto `to` when `from` is an answer arm. */
+export const preserveAnswer = <T extends object>(from: unknown, to: T): T =>
+  Option.match(answerStatesOf(from), {
+    onNone: () => to,
+    onSome: states => asAnswer(to, states),
+  })
 
 /** The placement an arm records, where it was lifted from a child machine. */
 export const placementOf = (arm: unknown): Option.Option<Placement> =>

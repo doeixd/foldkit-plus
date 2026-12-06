@@ -896,12 +896,21 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `Alternative` | type |
 | `Alternatives` | type |
+| `AnswerArm` | interface |
+| `AnswerRef` | interface |
+| `AnswerStateRef` | type |
+| `AnswerTagsOf` | type |
+| `AnswerTransitions` | type |
+| `AnswersEnv` | interface |
 | `ArmKind` | type |
 | `ArmOf` | type |
+| `ArmOrigin` | type |
 | `ArmSpec` | interface |
 | `Arms` | type |
 | `ChildValue` | interface |
+| `ClientTransitions` | type |
 | `Composed` | type |
+| `DispatchOptions` | interface |
 | `EachLifted` | interface |
 | `EachPlace` | interface |
 | `EmitOf` | type |
@@ -941,6 +950,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Records` | type |
 | `ShapeMember` | type |
 | `SharedTags` | type |
+| `StateAnswers` | interface |
 | `StateEntry` | type |
 | `StateFields` | type |
 | `StateOf` | type |
@@ -955,12 +965,15 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `StepPaths` | interface |
 | `SuppliedOf` | type |
 | `Taken` | const, type |
+| `WireDispatchArgs` | type |
+| `WireMessageOf` | type |
 | `affordances` | const |
+| `answers` | const |
 | `applyObserved` | const |
 | `attach` | const |
 | `compose` | const |
 | `diagram` | const |
-| `dispatch` | const |
+| `dispatch` | function |
 | `each` | function |
 | `intent` | const |
 | `lazyChild` | const |
@@ -974,7 +987,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `startsOf` | const |
 | `states` | const |
 | `stepObserved` | const |
-| `update` | const |
+| `update` | function |
 
 ## `@doeixd/metakit/node`
 
@@ -1573,10 +1586,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EmitOfEntries` | type |
 | `EmitSpec` | interface |
 | `Emitted` | interface |
+| `InputIssue` | interface |
+| `InputIssueReason` | type |
 | `LazyTransition` | interface |
 | `NoSupplied` | type |
 | `Patch` | type |
 | `PortableCheck` | type |
+| `PublicOutcome` | type |
+| `PublicRefusal` | interface |
 | `Refused` | class |
 | `ReplaceFields` | type |
 | `Rule` | const, type |
@@ -1617,6 +1634,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `insert` | const |
 | `isLazy` | const |
 | `isTransition` | const |
+| `label` | const |
 | `lazy` | const |
 | `lift` | const |
 | `make` | const |
@@ -1627,6 +1645,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `pathsOf` | const |
 | `portableCheck` | const |
 | `readingNodes` | const |
+| `refusal` | const |
 | `remove` | function |
 | `removeWhere` | const |
 | `replace` | const |

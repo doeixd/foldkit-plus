@@ -43,14 +43,14 @@ export default [
   mutation(
     'dispatch: the options are not given to the step',
     machine,
-    "        'supplied' in message ? message.supplied : {},\n        options,\n",
-    "        'supplied' in message ? message.supplied : {},\n",
+    'step(transition, state, message.input, supplied, options)',
+    'step(transition, state, message.input, supplied)',
   ),
   mutation(
     'update: the options are not given to dispatch',
     machine,
-    'Result.match(dispatch(machine, state, message, options), {',
-    'Result.match(dispatch(machine, state, message), {',
+    'Result.match(dispatchImpl(machine, state, message, options), {',
+    'Result.match(dispatchImpl(machine, state, message), {',
   ),
   mutation(
     'aggregate: the total past the range is refused only above',

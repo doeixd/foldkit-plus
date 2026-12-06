@@ -95,7 +95,9 @@ const ceilings: Record<string, number> = {
   // `HashMap`), and the folds read a pinned key through it (W12 item 42).
   // 71,539 on 2026-12-05 (CI, at 0f0e08381), plus 3%: a keyed list's length bound and the
   // prover's append rule (W12 item 30), `Opt`'s operators in `ops/optOps`, and footprints (item 2).
-  '.': 73700,
+  // 74,513 on 2026-12-06, plus 3%: `Transition.refusal` (wire-safe refusal) and `Transition.label`
+  // (design review H3), plus 2026-12-06 `ops/partial` and `ops/kind` fixes.
+  '.': 76800,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -369,7 +371,9 @@ const ceilings: Record<string, number> = {
   // (`footprint`, `keyedPin`, `ops/kind`, the declared key of `ops/arrKeyed`; W12 item 2).
   // Plus 850 on 2026-12-05: `Transition.explain` adds 826 (52,328 against 51,502 on one tree;
   // W12 item 50 a). A page that steps keeps none of it.
-  './transition': 49750,
+  // 50,589 on 2026-12-06, plus 3%: `Transition.refusal` (wire-safe refusal) and `Transition.label`
+  // (design review H3). A page that steps keeps none of it.
+  './transition': 52200,
   './bool': 6600,
   // Effect 4.2: 13,650.
   './eq': 14100,

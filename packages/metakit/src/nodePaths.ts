@@ -29,7 +29,7 @@ export const rewriteReads = (
   const visit = (current: Node): Node => {
     const known = memo.get(current)
     if (known !== undefined) return known
-    const moved = $match(current, {
+    const rewritten = $match(current, {
       Lit: lit => lit,
       Path: path => (path.bound === undefined ? free(path) : path),
       Call: ({ op, args }) => Call({ op, args: args.map(visit) }),
@@ -44,6 +44,14 @@ export const rewriteReads = (
       Opaque: opaque,
       Rows: rows => mapRows(rows, visit, visit),
     })
+    const moved =
+      current.label === undefined || rewritten.label === current.label
+        ? rewritten
+        : Object.freeze(
+            Object.assign(Object.create(Object.getPrototypeOf(rewritten)) as Node, rewritten, {
+              label: current.label,
+            }),
+          )
     memo.set(current, moved)
     return moved
   }

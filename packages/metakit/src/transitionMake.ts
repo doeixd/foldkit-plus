@@ -36,6 +36,24 @@ import {
 } from './transitionShape.js'
 
 /**
+ * Attach an author-declared public label to a guard expression (or clause).
+ * `Transition.refusal` includes this label in wire-safe client refusals when
+ * the clause fails, without exposing internal state places or values. All
+ * other readers (evaluation, SQL, prover, hashes) ignore it.
+ */
+export const label = <E extends ExprType<never, boolean | null>>(expr: E, text: string): E => {
+  if (text.trim().length === 0) {
+    throw new Error('[metakit] Transition.label: label must be non-empty')
+  }
+  const copied = Object.freeze(
+    Object.assign(Object.create(Object.getPrototypeOf(expr.node)) as Node.Node, expr.node, {
+      label: text,
+    }),
+  )
+  return wrap(copied) as E
+}
+
+/**
  * Declare a write to a path inside `state`. Strictly requires a `Path` rooted
  * in `state` (such as `state.balance` from `apply: ({ state, input }) => [...]`).
  * The target decides the type: a value wider than the field is refused. Where the field is

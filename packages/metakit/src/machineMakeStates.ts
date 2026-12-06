@@ -8,9 +8,11 @@
  */
 import { Option, Schema } from 'effect'
 import type {
+  AnswersEnv,
   AnyEachPlace,
   Member,
   ShapeMember,
+  StateAnswers,
   StateRef,
   StateRefs,
   States,
@@ -19,11 +21,14 @@ import type {
   StatesSpec,
 } from './machineMakeStateTypes.js'
 import { phasesWith } from './machinePhases.js'
-import type { Phase } from './machinePhaseTypes.js'
+import type { Phase, PhaseEdges } from './machinePhaseTypes.js'
 import {
+  armsOf,
+  asAnswer,
   lowerStates,
   placed,
   placementOf,
+  preserveAnswer,
   type AnyTransition,
   type Machine,
 } from './machineTypes.js'
@@ -46,8 +51,8 @@ import type { Transition } from './transitionShape.js'
 const insideState = (
   transition: Transition<unknown, unknown, unknown, unknown>,
   state: string,
-): Transition<unknown, unknown, unknown, unknown> =>
-  placed(
+): Transition<unknown, unknown, unknown, unknown> => {
+  const guarded = placed(
     assemble({
       ...transition,
       when: wrap(
@@ -66,6 +71,8 @@ const insideState = (
     }),
     Option.getOrThrow(placementOf(transition)),
   )
+  return preserveAnswer(transition, guarded)
+}
 
 type AnyMachine = Machine<unknown, Readonly<Record<string, AnyTransition<unknown>>>>
 const isEachPlace = (member: Member): member is AnyEachPlace =>
@@ -179,7 +186,13 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
   const refOf = (name: string): Phase<unknown, string, unknown> => {
     const ref = (fields?: Readonly<Record<string, unknown>>) => valueOf(name, fields)
     Object.defineProperty(ref, 'name', { value: name })
-    return Object.freeze(Object.assign(ref, { _tag: 'Phase' as const }))
+    const answers = (...refs: ReadonlyArray<unknown>) =>
+      Object.freeze({
+        state: phaseRef,
+        answers: Object.freeze([...refs]),
+      })
+    const phaseRef = Object.freeze(Object.assign(ref, { _tag: 'Phase' as const, answers }))
+    return phaseRef
   }
   // cast: a reference names a phase of this machine's own state, whatever its type
   const { phase, from } = phasesWith(stateSchema, state => state, refOf as never)
@@ -302,6 +315,55 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
   const env = { state, on, from: on(Schema.Struct({})).from }
   // cast: the env is built for the spec the machine was given
   const own = config.transitions?.(env as unknown as StatesEnv<StateShape>) ?? {}
+  const ownArms = armsOf(own as Readonly<Record<string, object>>)
+  const answerStatesByTag = new Map<string, Array<string>>()
+  if (config.answers !== undefined) {
+    const validStates = new Set<unknown>(Object.values(state))
+    const declared = config.answers({
+      state,
+      transitions: ownArms,
+    } as unknown as AnswersEnv<StateShape, Readonly<Record<string, unknown>>>)
+    for (const entry of declared as ReadonlyArray<StateAnswers<unknown, string, string>>) {
+      if (
+        typeof entry !== 'object' ||
+        entry === null ||
+        !validStates.has(entry.state) ||
+        !Array.isArray(entry.answers)
+      ) {
+        throw new Error(
+          '[metakit] Machine.make: answers must be declared through state.<Name>.answers(...) on a state of this machine',
+        )
+      }
+      if (entry.answers.length === 0) {
+        throw new Error(
+          `[metakit] Machine.make: state ${entry.state.name}.answers requires at least one transition`,
+        )
+      }
+      for (const arm of entry.answers) {
+        const tag =
+          typeof arm === 'object' && arm !== null && 'name' in arm && typeof arm.name === 'string'
+            ? arm.name
+            : undefined
+        if (tag === undefined || !Object.hasOwn(ownArms, tag) || ownArms[tag] !== arm) {
+          throw new Error(
+            `[metakit] Machine.make: state ${entry.state.name}.answers names a transition that is not one of this machine's own transitions`,
+          )
+        }
+        if ('phaseEdges' in arm) {
+          const edges = (arm as { readonly phaseEdges: PhaseEdges<unknown, unknown, string> })
+            .phaseEdges.edges
+          if (!edges.every(edge => edge.from.includes(entry.state))) {
+            throw new Error(
+              `[metakit] Machine.make: transition "${tag}" cannot answer state ${entry.state.name} because it does not leave ${entry.state.name}`,
+            )
+          }
+        }
+        const list = answerStatesByTag.get(tag) ?? []
+        if (!list.includes(entry.state.name)) list.push(entry.state.name)
+        answerStatesByTag.set(tag, list)
+      }
+    }
+  }
 
   const transitions = new Map<string, readonly [AnyTransition<unknown>, string]>()
   const add = (tag: string, transition: AnyTransition<unknown>, source: string) => {
@@ -314,7 +376,12 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
     transitions.set(tag, [transition, source])
   }
   for (const [tag, transition] of Object.entries(own)) {
-    add(tag, transition as AnyTransition<unknown>, 'the transitions')
+    const answerStates = answerStatesByTag.get(tag)
+    const marked =
+      answerStates === undefined
+        ? (transition as AnyTransition<unknown>)
+        : asAnswer(transition as AnyTransition<unknown>, answerStates)
+    add(tag, marked, 'the transitions')
   }
   for (const place of places) {
     const at = Path.make<unknown, never>(
@@ -328,19 +395,22 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
       : Object.fromEntries(
           Object.entries(member.transitions).map(([tag, transition]) => [
             tag,
-            placed(
-              // The machine's own Schema, so a lifted write knows the state that holds its place.
-              lift(at, transition as Transition<unknown, unknown, unknown, unknown>, {
-                state: stateSchema as Schema.Codec<unknown, unknown, unknown, unknown>,
-              }),
-              {
-                at: [place.field],
-                state: Option.some(place.state),
-                machine: member,
-                tag,
-                each: false,
-                key: Option.none(),
-              },
+            preserveAnswer(
+              transition,
+              placed(
+                // The machine's own Schema, so a lifted write knows the state that holds its place.
+                lift(at, transition as Transition<unknown, unknown, unknown, unknown>, {
+                  state: stateSchema as Schema.Codec<unknown, unknown, unknown, unknown>,
+                }),
+                {
+                  at: [place.field],
+                  state: Option.some(place.state),
+                  machine: member,
+                  tag,
+                  each: false,
+                  key: Option.none(),
+                },
+              ),
             ),
           ]),
         )

@@ -15,7 +15,14 @@
  * no reader.
  */
 export { can } from './can.js'
-export { explainGuard as explain } from './guardExplain.js'
+export {
+  explainGuard as explain,
+  refusalGuard as refusal,
+  type InputIssue,
+  type InputIssueReason,
+  type PublicOutcome,
+  type PublicRefusal,
+} from './guardExplain.js'
 export { assertLiftablePath, lift } from './transitionLift.js'
 export {
   append,
@@ -56,6 +63,7 @@ export {
   combine,
   emit,
   isLazy,
+  label,
   lazy,
   make,
   readingNodes,

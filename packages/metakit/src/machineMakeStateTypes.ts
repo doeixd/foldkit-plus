@@ -8,7 +8,9 @@ import type { Option, Schema } from 'effect'
 import type { KeyedInput } from './machineEachInput.js'
 import type { Phase, PhaseTransition } from './machinePhaseTypes.js'
 import type {
+  AnswerArm,
   AnyTransition,
+  Arms,
   InputOf,
   InputServicesOf,
   lowerStates,
@@ -17,6 +19,7 @@ import type {
   SuppliedOf,
   TransitionEmit,
 } from './machineTypes.js'
+import type * as Expr from './expr.js'
 import type { ExprInput } from './ops/core.js'
 import type { Path, PathAccessor, Read } from './path.js'
 import type { NoSupplied, Transition, TransitionEnv } from './transitionShape.js'
@@ -93,6 +96,9 @@ export interface StatesConfig {
   readonly states: States<StateShape, StatesSpec>
   readonly start?: unknown
   readonly transitions?: (env: StatesEnv<StateShape>) => Readonly<Record<string, unknown>>
+  readonly answers?: (
+    env: AnswersEnv<StateShape, Readonly<Record<string, unknown>>>,
+  ) => ReadonlyArray<StateAnswers<unknown, string, string>>
 }
 
 /**
@@ -144,6 +150,57 @@ export type StateFields<Shape extends StateShape, N extends keyof Shape> = {
 } & {
   readonly [F in ChildKeys<Shape[N]>]?: MemberType<Shape[N][F]>
 }
+
+/** One of this machine's own transition arms, referenced by value in `state.<Name>.answers(...)`. */
+export interface AnswerRef<State, Tag extends string = string> {
+  readonly _tag: 'Transition'
+  readonly name: Tag
+  readonly when: Expr.Expr<TransitionEnv<State, never, never>, boolean | null>
+}
+
+/** Which transitions answer the work a named state runs (declared via `state.<Name>.answers(...)`). */
+export interface StateAnswers<State, N extends string, Tag extends string> {
+  readonly state: Phase<State, N, unknown>
+  readonly answers: ReadonlyArray<AnswerRef<State, Tag>>
+}
+
+/**
+ * The state `N` as `answers`'s callback sees it: `state.<Name>.answers(...)`
+ * only accepts this machine's own transition arms (whose tags are `OwnTags`),
+ * so an error lands on the bad argument rather than cascading to `Machine.make`.
+ */
+export type AnswerStateRef<
+  Shape extends StateShape,
+  N extends keyof Shape & string,
+  OwnTags extends string,
+> = Phase<StateOf<Shape>, N, StateValue<Shape, N>> & {
+  readonly answers: <
+    const Refs extends readonly [
+      AnswerRef<StateOf<Shape>, OwnTags>,
+      ...ReadonlyArray<AnswerRef<StateOf<Shape>, OwnTags>>,
+    ],
+  >(
+    ...refs: Refs
+  ) => StateAnswers<StateOf<Shape>, N, Refs[number]['name']>
+}
+
+/** What a machine's `answers` callback is handed: its states and its own named transition arms. */
+export interface AnswersEnv<
+  Shape extends StateShape,
+  Own extends Readonly<Record<string, unknown>>,
+> {
+  readonly state: {
+    readonly [N in keyof Shape & string]: AnswerStateRef<Shape, N, keyof Own & string>
+  }
+  readonly transitions: Arms<Own>
+}
+
+/** The union of transition tags declared as answers across `Answers`. */
+export type AnswerTagsOf<
+  Answers extends ReadonlyArray<{
+    readonly answers: ReadonlyArray<{ readonly name: string }>
+  }>,
+> = Answers[number]['answers'][number]['name']
 
 /**
  * The state `N`, named by this value and never by its text: a phase of the
@@ -313,30 +370,40 @@ type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) exten
  */
 export type ArmKind = 'phase' | 'placed' | 'given'
 
+/** Who may send an arm: `'client'` (decoded by `Machine.messages`) or `'answer'` (decoded by `Machine.answers` for the runner alone). */
+export type ArmOrigin = 'client' | 'answer'
+
 /**
  * What the type of an arm of a machine that declares its states records,
  * its state left out: the machine's type names its state once, and each arm
  * is typed from this over it, so a declaration grows with the machine's
  * states and transitions, not with their product.
  */
-export interface ArmSpec<Input, Emit, Supplied, Services, Kind extends ArmKind> {
+export interface ArmSpec<
+  Input,
+  Emit,
+  Supplied,
+  Services,
+  Kind extends ArmKind,
+  Origin extends ArmOrigin = 'client',
+> {
   readonly input: Input
   readonly emit: Emit
   readonly supplied: Supplied
   readonly services: Services
   readonly kind: Kind
+  readonly origin: Origin
 }
 
-type AnyArmSpec = ArmSpec<unknown, unknown, unknown, unknown, ArmKind>
+type AnyArmSpec = ArmSpec<unknown, unknown, unknown, unknown, ArmKind, ArmOrigin>
 
-/** The spec of the transition `T`, held as `Kind`, its input `Input`. */
-type SpecOf<T, Kind extends ArmKind, Input = InputOf<T>> = ArmSpec<
-  Input,
-  TransitionEmit<T>,
-  SuppliedOf<T>,
-  InputServicesOf<T>,
-  Kind
->
+/** The spec of the transition `T`, held as `Kind`, its input `Input`, and its origin `Origin`. */
+type SpecOf<
+  T,
+  Kind extends ArmKind,
+  Input = InputOf<T>,
+  Origin extends ArmOrigin = T extends AnswerArm ? 'answer' : 'client',
+> = ArmSpec<Input, TransitionEmit<T>, SuppliedOf<T>, InputServicesOf<T>, Kind, Origin>
 
 /** The arm a spec describes, over the machine's `State`, named `K`. */
 export type ArmFrom<State, Names extends string, S, K extends string> = (S extends ArmSpec<
@@ -344,13 +411,15 @@ export type ArmFrom<State, Names extends string, S, K extends string> = (S exten
   infer E,
   infer Sup,
   infer R,
-  infer Kind
+  infer Kind,
+  infer Origin
 >
-  ? Kind extends 'phase'
-    ? PhaseTransition<State, I, Names, R>
-    : Kind extends 'placed'
-      ? Transition<State, I, E, Sup, R> & { readonly place: Placement }
-      : Transition<State, I, E, Sup, R>
+  ? (Kind extends 'phase'
+      ? PhaseTransition<State, I, Names, R>
+      : Kind extends 'placed'
+        ? Transition<State, I, E, Sup, R> & { readonly place: Placement }
+        : Transition<State, I, E, Sup, R>) &
+      (Origin extends 'answer' ? AnswerArm : unknown)
   : never) & { readonly name: K }
 
 /**
@@ -372,11 +441,15 @@ export interface StatesMachine<
   readonly _specs?: () => Specs
 }
 
-/** The specs of a machine's own transitions. */
-export type OwnSpecs<Own> = {
-  readonly [K in keyof Own & string]: SpecOf<
-    Own[K],
-    Own[K] extends { readonly phaseEdges: unknown } ? 'phase' : 'given'
+/** The specs of a machine's own transitions, marking those in `AnswerTags` as `'answer'`. */
+export type OwnSpecs<Own, AnswerTags extends string = never> = {
+  readonly [K in keyof Own & string]: ArmSpec<
+    InputOf<Own[K]>,
+    TransitionEmit<Own[K]>,
+    SuppliedOf<Own[K]>,
+    InputServicesOf<Own[K]>,
+    Own[K] extends { readonly phaseEdges: unknown } ? 'phase' : 'given',
+    K extends AnswerTags ? 'answer' : 'client'
   >
 }
 
@@ -399,10 +472,10 @@ type PlacedBy<M> =
         ? { readonly [Tag in keyof T & string]: SpecOf<T[Tag], 'placed'> }
         : never
 
-/** A child's arm spec as its parent holds it: lifted. */
+/** A child's arm spec as its parent holds it: lifted, preserving its client/answer origin. */
 type Placed<S> =
-  S extends ArmSpec<infer I, infer E, infer Sup, infer R, ArmKind>
-    ? ArmSpec<I, E, Sup, R, 'placed'>
+  S extends ArmSpec<infer I, infer E, infer Sup, infer R, ArmKind, infer Origin>
+    ? ArmSpec<I, E, Sup, R, 'placed', Origin>
     : never
 
 /** The specs of every child's transitions, lifted to where its state holds it; `unknown` where there is no child. */

@@ -2,8 +2,13 @@
 import { Data, Option, type SchemaAST } from 'effect'
 import type { AnyOp, ForeignOp } from './nodeOps.js'
 
+/** Optional author-declared public label carried for `Transition.refusal` (ignored by all other readers). */
+interface LabeledNode {
+  readonly label?: string | undefined
+}
+
 /** A constant. */
-export interface Lit {
+export interface Lit extends LabeledNode {
   readonly _tag: 'Lit'
   readonly value: unknown
 }
@@ -36,7 +41,7 @@ export interface HeldSetAccess {
  * A read at `segments`, typed by the Schema it was built from: of the
  * environment, or, where `bound` is set, of the element that binder holds.
  */
-export interface PathNode {
+export interface PathNode extends LabeledNode {
   readonly _tag: 'Path'
   readonly segments: ReadonlyArray<string>
   readonly ast: Option.Option<SchemaAST.AST>
@@ -45,14 +50,14 @@ export interface PathNode {
 }
 
 /** An operator applied to arguments. */
-export interface Call {
+export interface Call extends LabeledNode {
   readonly _tag: 'Call'
   readonly op: AnyOp
   readonly args: ReadonlyArray<Node>
 }
 
 /** A two-way choice on a boolean; a null condition gives null. */
-export interface If {
+export interface If extends LabeledNode {
   readonly _tag: 'If'
   readonly cond: Node
   readonly then: Node
@@ -65,7 +70,7 @@ export interface If {
  * with one, it takes null and every value no case names. A subject holding
  * a NUL is refused (`unportable`).
  */
-export interface Match {
+export interface Match extends LabeledNode {
   readonly _tag: 'Match'
   readonly on: Node
   readonly cases: ReadonlyArray<readonly [value: string, then: Node]>
@@ -95,7 +100,7 @@ export type ForeignImplementations = Readonly<Record<string, ForeignImplementati
  * guard, its step) is walked by that reader, as a fold's body is, and the
  * term imports none.
  */
-export interface Opaque {
+export interface Opaque extends LabeledNode {
   readonly _tag: 'Opaque'
   readonly name: string
   readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
@@ -179,7 +184,7 @@ export interface Fold {
  * and `set` read the element through paths bound to `binder`; an element
  * passes only where `where` is true.
  */
-export interface Rows {
+export interface Rows extends LabeledNode {
   readonly _tag: 'Rows'
   readonly fold: Fold
   readonly over: RowsOver

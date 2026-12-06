@@ -11,16 +11,10 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
-    'an arm that declares supplied values drops them from its Message',
+    'a posted body carrying a supplied field is silently accepted',
     '../src/machineMessages.ts',
-    "Schema.TaggedStruct(tag, { input: inputOf(tag, arm, 'Machine.messages'), supplied }),",
-    "inputMessageOf(tag, arm, 'Machine.messages'),",
-  ),
-  edit(
-    'an arm with no supplied values asks for an empty supplied field',
-    '../src/machineMessages.ts',
-    'schema.ast.propertySignatures.length > 0',
-    'schema.ast.propertySignatures.length >= 0',
+    'supplied: Schema.optionalKey(forbidSupplied),',
+    '',
   ),
   edit(
     'an arm with no input Schema takes any input',
@@ -31,7 +25,7 @@ export default [
   edit(
     'the Schema is built again on every call',
     '../src/machineMessages.ts',
-    'if (known !== undefined) return known as Messages<Transitions>',
+    'if (known !== undefined) return known as Messages<ClientTransitions<Transitions>>',
     '',
   ),
   edit(

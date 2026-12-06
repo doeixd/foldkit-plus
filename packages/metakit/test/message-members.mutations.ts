@@ -36,7 +36,7 @@ export default [
   edit(
     'the Messages of a machine are built per call',
     '../src/machineMessages.ts',
-    'if (known !== undefined) return known as Messages<Transitions>',
+    'if (known !== undefined) return known as Messages<ClientTransitions<Transitions>>',
     'void known',
   ),
 ]

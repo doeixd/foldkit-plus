@@ -99,15 +99,14 @@ describe('Machine.messages', () => {
   })
   const Stamped = Machine.make({ state: Total, transitions: { Stamp } })
 
-  it('carries the supplied values of an arm that declares them, as dispatch takes it', () => {
+  it('refuses supplied values on the wire and lets the host pass them separately to dispatch', () => {
     const decodeStamped = Schema.decodeUnknownResult(Machine.messages(Stamped))
-    const message = Result.getOrThrow(
-      decodeStamped({ _tag: 'Stamp', input: { by: 2 }, supplied: { now: 7 } }, strict),
-    )
-    expect(Machine.dispatch(Stamped, { total: 1 }, message)).toEqual(
+    const forged = decodeStamped({ _tag: 'Stamp', input: { by: 2 }, supplied: { now: 7 } })
+    expect(Result.isFailure(forged) && forged.failure.message).toContain('supplied')
+    const message = Result.getOrThrow(decodeStamped({ _tag: 'Stamp', input: { by: 2 } }, strict))
+    expect(Machine.dispatch(Stamped, { total: 1 }, message, { supplied: { now: 7 } })).toEqual(
       Result.succeed({ state: { total: 3 }, emitted: [] }),
     )
-    expect(Result.isFailure(decodeStamped({ _tag: 'Stamp', input: { by: 2 } }, strict))).toBe(true)
   })
 
   const loadedMachine = async () => {

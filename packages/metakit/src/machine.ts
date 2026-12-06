@@ -24,8 +24,9 @@ export {
   type Lifted,
   type SharedTags,
 } from './machineMake.js'
-export { dispatch, update } from './machineRun.js'
+export { dispatch, update, type DispatchOptions, type WireDispatchArgs } from './machineRun.js'
 export {
+  answers,
   messages,
   type MessageCase,
   type Messages,
@@ -37,12 +38,18 @@ export { each, type EachLifted } from './machineEach.js'
 export type { KeyedInput } from './machineEachInput.js'
 export { states } from './machineMakeStates.js'
 export type {
+  AnswerRef,
+  AnswersEnv,
+  AnswerStateRef,
+  AnswerTagsOf,
   ArmKind,
+  ArmOrigin,
   ArmSpec,
   ChildValue,
   StatesMachine,
   EachPlace,
   ShapeMember,
+  StateAnswers,
   StateShape,
   States,
   StateEntry,
@@ -86,8 +93,11 @@ export {
   type Reachability,
 } from './machinePhaseGraph.js'
 export type {
+  AnswerArm,
+  AnswerTransitions,
   ArmOf,
   Arms,
+  ClientTransitions,
   EmitOf,
   InputOf,
   InputServicesOf,
@@ -95,5 +105,6 @@ export type {
   MessageOf,
   Placement,
   SuppliedOf,
+  WireMessageOf,
 } from './machineTypes.js'
 export { applyObserved, stepObserved, type ObservedWrite } from './transitionObserve.js'

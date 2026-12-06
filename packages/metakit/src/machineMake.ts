@@ -13,6 +13,8 @@ import {
   lowerStates,
   placed,
   placementOf,
+  preserveAnswer,
+  type AnswerArm,
   type AnyTransition,
   type Arms,
   type InputOf,
@@ -24,7 +26,10 @@ import {
 } from './machineTypes.js'
 import type {
   OwnSpecs,
+  AnswersEnv,
+  AnswerTagsOf,
   PlacedSpecs,
+  StateAnswers,
   StateOf,
   States,
   StatesMachine,
@@ -81,17 +86,22 @@ export function make<
   Shape extends StateShape,
   Spec extends StatesSpec,
   Own extends Readonly<Record<string, AnyTransition<StateOf<Shape>>>> = {},
+  const Answers extends ReadonlyArray<StateAnswers<StateOf<Shape>, keyof Shape & string, string>> =
+    readonly [],
 >(config: {
   readonly states: States<Shape, Spec>
   // `NoInfer` around each parameter, not inside the types it holds, so no type a reader sees names it.
   readonly start?: NoInfer<StateOf<Shape> | ((env: StatesEnv<Shape>) => StateOf<Shape>)>
   readonly transitions?: (env: NoInfer<StatesEnv<Shape>>) => Own
+  /** Declare which transitions answer work running in each state (`state.<Name>.answers(transitions.<Arm>, ...)`). */
+  readonly answers?: (env: NoInfer<AnswersEnv<Shape, Own>>) => Answers
 }): StatesMachine<
   Shape,
   // Inline, with no alias, so a declaration prints each arm's spec and not what it was read from.
   {
-    readonly [K in keyof (OwnSpecs<Own> & PlacedSpecs<Spec>) & string]: (OwnSpecs<Own> &
-      PlacedSpecs<Spec>)[K]
+    readonly [
+      K in keyof (OwnSpecs<Own, AnswerTagsOf<Answers>> & PlacedSpecs<Spec>) & string
+    ]: (OwnSpecs<Own, AnswerTagsOf<Answers>> & PlacedSpecs<Spec>)[K]
   }
 >
 /**
@@ -204,7 +214,9 @@ export interface Lifted<Outer, Transitions extends Readonly<Record<string, unkno
       TransitionEmit<Transitions[K]>,
       SuppliedOf<Transitions[K]>,
       InputServicesOf<Transitions[K]>
-    > & { readonly name: K; readonly place: Placement }
+    > & { readonly name: K; readonly place: Placement } & (Transitions[K] extends AnswerArm
+        ? AnswerArm
+        : unknown)
   }
 }
 
@@ -221,9 +233,8 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
   assertLiftablePath(path)
   return {
     transitions: Object.fromEntries(
-      Object.entries(machine.transitions).map(([tag, transition]) => [
-        tag,
-        armOf(
+      Object.entries(machine.transitions).map(([tag, transition]) => {
+        const lifted = armOf(
           placed(
             liftTransition(
               path,
@@ -239,8 +250,9 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
             },
           ),
           tag,
-        ),
-      ]),
+        )
+        return [tag, preserveAnswer(transition, lifted)]
+      }),
     ) as Lifted<Outer, Transitions>['transitions'],
   }
 }

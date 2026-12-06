@@ -8,6 +8,8 @@ import type * as Expr from './expr.js'
 import { empty as emptyKeyed, type Keyed, type KeyedArray, type KeyedBy } from './keyedList.js'
 import {
   armOf,
+  preserveAnswer,
+  type AnswerArm,
   type InputOf,
   type InputServicesOf,
   type Machine,
@@ -58,7 +60,7 @@ export interface EachLifted<
       readonly place: Placement
       /** The key this arm's input carries, which a placement around it reads. */
       readonly _placedKey?: () => KeyField
-    }
+    } & (Transitions[K] extends AnswerArm ? AnswerArm : unknown)
   }
 }
 
@@ -145,7 +147,15 @@ const stateToEach = (
   const visit = (node: Node.Node): Node.Node => {
     const known = memo.get(node)
     if (known !== undefined) return known
-    const moved = rewrite(node)
+    const rewritten = rewrite(node)
+    const moved =
+      node.label === undefined || rewritten.label === node.label
+        ? rewritten
+        : Object.freeze(
+            Object.assign(Object.create(Object.getPrototypeOf(rewritten)) as Node.Node, rewritten, {
+              label: node.label,
+            }),
+          )
     memo.set(node, moved)
     return moved
   }
@@ -470,23 +480,26 @@ export const eachAt = <
       Object.entries(child.transitions).map(([tag, transition]) => [
         tag,
         armOf(
-          placed(
-            liftEachTransition(
-              list,
-              key,
-              keyProp.value.type,
-              child.stateSchema.ast,
-              transition as Transition.Transition<Child, unknown, unknown, unknown>,
-              tag,
+          preserveAnswer(
+            transition,
+            placed(
+              liftEachTransition(
+                list,
+                key,
+                keyProp.value.type,
+                child.stateSchema.ast,
+                transition as Transition.Transition<Child, unknown, unknown, unknown>,
+                tag,
+              ),
+              {
+                at: list.segments,
+                state,
+                machine: child as Machine<unknown, Readonly<Record<string, unknown>>>,
+                tag,
+                each: true,
+                key: Option.some(key),
+              },
             ),
-            {
-              at: list.segments,
-              state,
-              machine: child as Machine<unknown, Readonly<Record<string, unknown>>>,
-              tag,
-              each: true,
-              key: Option.some(key),
-            },
           ),
           tag,
         ),
