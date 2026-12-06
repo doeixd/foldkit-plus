@@ -37,6 +37,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/language/sql` | boundary | a reader: SQL for a language |
 | `@doeixd/metakit/loadables` | boundary | the definitions this build wrote, by hash |
 | `@doeixd/metakit/lowered` | boundary | what a lowered step calls on a page |
+| `@doeixd/metakit/lowered/observed` | boundary | zero-Effect observed-write fold for a cold page |
 | `@doeixd/metakit/lowered/structured` | boundary | what a lowered step calls for a structured keyed list |
 | `@doeixd/metakit/machine` | domain contract | machine |
 | `@doeixd/metakit/node` | formation rule | the node kinds and their keys |
@@ -796,6 +797,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `LoadedDefinition` | type |
+| `LoadedStep` | type |
+| `Trusted` | type |
 | `trusted` | const |
 
 ## `@doeixd/metakit/lowered`
@@ -876,6 +880,18 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `unmatched` | const |
 | `upperAscii` | const |
 | `variant` | const |
+
+## `@doeixd/metakit/lowered/observed`
+
+| Export | Kind |
+| --- | --- |
+| `KeySelectorShape` | type |
+| `ObservedOptions` | interface |
+| `ObservedPlan` | type |
+| `ObservedWrite` | type |
+| `applyObserved` | const |
+| `hold` | const |
+| `keyedStructured` | const |
 
 ## `@doeixd/metakit/lowered/structured`
 

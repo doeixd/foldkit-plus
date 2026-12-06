@@ -36,6 +36,7 @@
       "@doeixd/metakit/language/sql": ["./src/language/sql.ts"],
       "@doeixd/metakit/loadables": ["./src/loadables.ts"],
       "@doeixd/metakit/lowered": ["./src/lowered.ts"],
+      "@doeixd/metakit/lowered/observed": ["./src/loweredObserved.ts"],
       "@doeixd/metakit/lowered/structured": ["./src/loweredStructured.ts"],
       "@doeixd/metakit/machine": ["./src/machine.ts"],
       "@doeixd/metakit/node": ["./src/node.ts"],

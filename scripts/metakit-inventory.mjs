@@ -87,6 +87,7 @@ const entryClasses = {
     boundary,
     'what a lowered step calls for a structured keyed list',
   ],
+  '@doeixd/metakit/lowered/observed': [boundary, 'zero-Effect observed-write fold for a cold page'],
   '@doeixd/metakit/verdict': [formation, 'the judgement: what a reader may say of a term'],
   '@doeixd/metakit/path': [formation, 'refer: typed paths into a Schema'],
   '@doeixd/metakit/expr': [formation, 'the expression constructors: literal, reference, apply'],

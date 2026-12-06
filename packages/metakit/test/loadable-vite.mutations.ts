@@ -95,9 +95,30 @@ export default [
     edits: [
       {
         file: writer,
-        find: "'export const trusted = hash => Option.fromUndefinedOr(written.get(hash))',",
-        replace:
-          "'export const trusted = hash => Option.fromUndefinedOr(written.get(hash) ?? [...written.values()][0])',",
+        find: `"export const trusted = hash => { const load = written.get(hash); return load === undefined ? none : { _tag: 'Some', value: load } }",`,
+        replace: `"export const trusted = hash => { const load = written.get(hash) ?? [...written.values()][0]; return load === undefined ? none : { _tag: 'Some', value: load } }",`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the generated index imports Option from effect',
+    edits: [
+      {
+        file: writer,
+        find: `"const none = { _tag: 'None' }",`,
+        replace: `"import { Option } from 'effect'\\nconst none = { _tag: 'None' }",`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a Compile-lowered step is left out of the hash index',
+    edits: [
+      {
+        file: plugin,
+        find: 'hash = Option.some(computed.success)',
+        replace: 'hash = Option.none()',
       },
     ],
     tests,

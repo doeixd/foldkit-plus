@@ -33,8 +33,8 @@ const entries = [
   { entry: './machine', excludes: inMemory },
   { entry: './inspect', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
   { entry: './interpreter', excludes: [...inMemory, lawChecks] },
-  // The index of definitions a build wrote, as a page has it without the plugin: no MetaKit at all.
-  { entry: './loadables', excludes: [/^(?!(?:loadables\.ts|effect)$)/] },
+  // The index of definitions a build wrote, as a page has it without the plugin: no MetaKit and no Effect.
+  { entry: './loadables', excludes: [/^(?!loadables\.ts$)/] },
   // The build step: it reads MetaKit through the server it evaluates definitions with, never by import.
   {
     entry: './vite',
@@ -46,6 +46,11 @@ const entries = [
   { entry: './lowered', excludes: [/^(?!(?:lowered\w*|keyedTable)\.ts$)/] },
   // What a lowered step calls for a structured keyed list: its own runtime entry, not even Effect.
   { entry: './lowered/structured', excludes: [/^(?!(?:lowered\w*|keyedTable)\.ts$)/] },
+  // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
+  {
+    entry: './lowered/observed',
+    excludes: [/^(?!(?:loweredObserved|loweredBase|keyedTable)\.ts$)/],
+  },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
     entry: './graph/match',

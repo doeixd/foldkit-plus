@@ -180,7 +180,9 @@ const ceilings: Record<string, number> = {
   // phase readers answering for a parent with its children nested (W12 item 44).
   // 61,278 on 2026-12-05, plus 0.5%: `Machine.applyObserved` and `Machine.records`, which only a page
   // that names them loads (W12 items 46 and 53).
-  './machine': 61600,
+  // Raised to 62,200 on 2026-12-06: scalar `keyed-insert`/`keyed-remove` and JSON-array `HeldList`
+  // rebuild in `Machine.applyObserved` (design review H5); only a page naming `applyObserved` loads it.
+  './machine': 62200,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -399,8 +401,9 @@ const ceilings: Record<string, number> = {
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
   // `setHeld` on its annotation so pages with no set keep none of it (row 125, W12 item 30).
   './sets': 30900,
-  // 3,339 on 2026-12-05, plus 3%: the index of definitions without the plugin (W12 item 41 f).
-  './loadables': 3500,
+  // 107 on 2026-12-06 (was 3,339 on 2026-12-05): zero-Effect hash index (`loadables.ts`, plain tagged
+  // absence instead of Effect `Option`; design review H5).
+  './loadables': 200,
   // 25,135 on 2026-12-05, plus 3%: lowering and, in the process, the step it lowers (W12 item 13).
   // A page built with `loadables()` imports `./lowered` in its place.
   './compile': 25900,
@@ -412,6 +415,9 @@ const ceilings: Record<string, number> = {
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   './lowered/structured': 1500,
+  // 5,145 on 2026-12-06, plus 3%: zero-Effect observed-write fold (`loweredObserved`, `loweredBase`,
+  // `keyedTable`), kept off ordinary lowered pages (design review H5).
+  './lowered/observed': 5300,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */

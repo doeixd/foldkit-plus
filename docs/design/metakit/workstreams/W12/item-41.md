@@ -422,3 +422,5 @@ and `Add` has the type the module gives it, with no cast and no declaration file
 - A wider profile for pages (folds, custom operations), which needs the loader module to import a custom operation from the application's module that defines it, and `operatorEntry` to find it there.
 - Generic instantiations (item 40's `over`): an instantiation is a value made at build time, and its loader import needs a module that exports it.
 - The cms and chirp pages do not use the plugin yet.
+
+**Fixed (2026-12-06, design review H5).** `@doeixd/metakit/loadables` and `loadableWrite.ts`'s generated index emit plain tagged absence (`{ _tag: 'Some', value } | { _tag: 'None' }`) with zero Effect imports (`./loadables` 3,339 to 107 bytes Brotli), and `loadables()` indexes `Compile`-lowered transitions, machines and expressions by their executable hashes.

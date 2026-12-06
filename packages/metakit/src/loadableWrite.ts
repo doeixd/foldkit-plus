@@ -113,13 +113,13 @@ export const indexModule = (
   }>,
 ): string =>
   [
-    "import { Option } from 'effect'",
+    "const none = { _tag: 'None' }",
     'const written = new Map([',
     ...entries.map(
       ({ hash, specifier, name }) =>
         `  [${JSON.stringify(hash)}, () => import(${JSON.stringify(specifier)}).then(module => module[${JSON.stringify(name)}])],`,
     ),
     '])',
-    'export const trusted = hash => Option.fromUndefinedOr(written.get(hash))',
+    "export const trusted = hash => { const load = written.get(hash); return load === undefined ? none : { _tag: 'Some', value: load } }",
     '',
   ].join('\n')

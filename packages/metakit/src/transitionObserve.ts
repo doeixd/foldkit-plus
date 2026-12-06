@@ -8,6 +8,7 @@
 import { Option, Result } from 'effect'
 import type { Json } from './keyCodec.js'
 import { isRefusal } from './nodeOps.js'
+import { refusedForEquality, wellFormed } from './nodeText.js'
 import type * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
@@ -202,8 +203,20 @@ export const stepObserved = <State, Input, Emit, Supplied>(
 }
 
 const withField = (row: unknown, field: string, value: unknown): unknown => {
-  const { [field]: _, ...rest } = row as Record<string, unknown>
+  const record = row as Record<string, unknown>
+  const owned = Object.hasOwn(record, field)
+  if (value === undefined ? !owned : owned && Object.is(record[field], value)) return row
+  const { [field]: _, ...rest } = record
   return value === undefined ? rest : { ...rest, [field]: value }
+}
+
+const scalarKey = (raw: unknown): unknown => {
+  if (raw === undefined || raw === null) return undefined
+  if (refusedForEquality('keyed', raw) !== undefined) return undefined
+  if (typeof raw === 'string') return wellFormed(raw)
+  if (typeof raw === 'number') return raw + 0
+  if (typeof raw === 'boolean') return raw
+  return undefined
 }
 
 const replayKeyedField = (
@@ -223,11 +236,13 @@ const replayKeyedField = (
     return next
   }
   if (!Array.isArray(list)) throw new Error(`[metakit] applyObserved: ${where} is not a list`)
+  const key = scalarKey(write.key.value)
+  if (key === undefined) throw new Error(`[metakit] applyObserved: no row of ${where}`)
   const at = list.findIndex(
     row =>
       typeof row === 'object' &&
       row !== null &&
-      readMember(row, write.key.field) === write.key.value,
+      Object.is(scalarKey(readMember(row, write.key.field)), key),
   )
   if (at < 0) throw new Error(`[metakit] applyObserved: no row of ${where}`)
   return list.map((row, index) => (index === at ? withField(row, write.field, write.value) : row))
@@ -237,10 +252,66 @@ const replayMembership = (
   list: unknown,
   write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
 ): unknown => {
-  if (!isHeldList(list) || list.structured === undefined) {
+  const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
+  if (isHeldList(list)) {
+    if (list.structured !== undefined) {
+      if (
+        write.kind === 'keyed-insert' &&
+        (typeof write.index !== 'number' || !Number.isInteger(write.index))
+      )
+        throw new Error('[metakit] applyObserved: invalid insert index')
+      return list.structured.replay(list, write)
+    }
+    if (list.keyField !== write.key.field)
+      throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
+    const heldKey = list.keyOf(write.key.value)
+    if (Option.isNone(heldKey)) throw new Error(`[metakit] applyObserved: invalid key of ${where}`)
+    if (write.kind === 'keyed-remove') {
+      const next = list.remove(heldKey.value)
+      if (next === list) throw new Error('[metakit] applyObserved: the removed row is absent')
+      return next
+    }
+    if (typeof write.index !== 'number' || !Number.isInteger(write.index))
+      throw new Error('[metakit] applyObserved: invalid insert index')
+    const rowKey =
+      typeof write.value === 'object' && write.value !== null
+        ? list.keyOf(readMember(write.value, write.key.field))
+        : Option.none()
+    if (Option.isNone(rowKey) || !Object.is(rowKey.value, heldKey.value))
+      throw new Error('[metakit] applyObserved: the inserted row has a different key')
+    const next = list.append(write.value)
+    if (isRefusal(next)) throw next
+    return next.move(heldKey.value, write.index)
+  }
+  if (!Array.isArray(list)) {
+    throw new Error('[metakit] applyObserved: no list of the key named by the write')
+  }
+  const key = scalarKey(write.key.value)
+  if (key === undefined) {
     throw new Error('[metakit] applyObserved: no list of the structured key named by the write')
   }
-  return list.structured.replay(list, write)
+  const at = list.findIndex(
+    row =>
+      typeof row === 'object' &&
+      row !== null &&
+      Object.is(scalarKey(readMember(row, write.key.field)), key),
+  )
+  if (write.kind === 'keyed-remove') {
+    if (at < 0) throw new Error('[metakit] applyObserved: the removed row is absent')
+    return list.filter((_, i) => i !== at)
+  }
+  if (typeof write.index !== 'number' || !Number.isInteger(write.index))
+    throw new Error('[metakit] applyObserved: invalid insert index')
+  if (
+    typeof write.value !== 'object' ||
+    write.value === null ||
+    !Object.is(scalarKey(readMember(write.value, write.key.field)), key)
+  ) {
+    throw new Error('[metakit] applyObserved: the inserted row has a different key')
+  }
+  if (at >= 0) throw new Error(`[metakit] applyObserved: ${where} refused`)
+  const to = Math.max(0, Math.min(list.length, write.index))
+  return [...list.slice(0, to), write.value, ...list.slice(to)]
 }
 
 /**
@@ -260,7 +331,12 @@ export const applyObserved = <State>(state: State, writes: ReadonlyArray<Observe
       case 'keyed-insert':
         return Path.set(path, current, replayMembership(stored(write.path, current), write))
       case 'path':
-      case 'membership':
-        return Path.set(path, current, write.value)
+      case 'membership': {
+        const prior = stored(write.path, current)
+        const nextValue =
+          isHeldList(prior) && Array.isArray(write.value) ? prior.rebuild(write.value) : write.value
+        if (isRefusal(nextValue)) throw nextValue
+        return Path.set(path, current, nextValue)
+      }
     }
   }, state)

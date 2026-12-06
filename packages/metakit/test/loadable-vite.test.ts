@@ -111,12 +111,13 @@ describe('a page built with loadables()', { timeout: 180_000 }, () => {
     const { page } = await built()
     for (const transition of [Add, Reset]) {
       const { bundle } = await Effect.runPromise(Artifact.encodeLoadable(transition, { profile }))
-      // The page bundles its own copy of Effect, so its Option is compared by what it holds.
       const found = JSON.stringify(await page.viaIndex(bundle.fingerprint))
       expect(found).toContain('"Some"')
-      expect(found).toEqual(JSON.stringify(Option.some(step(transition, state, { by: 2 }))))
+      expect(found).toEqual(
+        JSON.stringify({ _tag: 'Some', value: step(transition, state, { by: 2 }) }),
+      )
     }
-    expect(JSON.stringify(await page.viaIndex('sha256:00'))).toEqual(JSON.stringify(Option.none()))
+    expect(await page.viaIndex('sha256:00')).toEqual({ _tag: 'None' })
   })
 
   it('holds no module of Effect’s Schema, no decoder, no judge and no table of operators', async () => {
@@ -139,7 +140,7 @@ describe('a page built with loadables()', { timeout: 180_000 }, () => {
 })
 
 describe('a page built with loadables() that runs a lowered step', { timeout: 180_000 }, () => {
-  it('answers as the step does in the process, holding no Effect and no evaluator', async () => {
+  it('answers as the step does in the process, indexes lowered steps by hash, and holds no Effect or evaluator', async () => {
     const outDir = scratch('lowered-page-')
     const chunks = await buildPage(join(fixtures, 'lowered'), 'page.ts', outDir)
     const kept = chunks.flatMap(chunk =>
@@ -151,11 +152,24 @@ describe('a page built with loadables() that runs a lowered step', { timeout: 18
     const page = (await import(
       /* @vite-ignore */ pathToFileURL(join(outDir, 'page.js')).href
     )) as typeof import('./fixtures/lowered/page.js')
-    const { Increment } = await import('./fixtures/lowered/counter.loadable.js')
+    const { Increment, CounterMachine } = await import('./fixtures/lowered/counter.loadable.js')
+    const { increment, counterMachine } = await import('./fixtures/lowered/defs.js')
+    const incrementHash = (await Effect.runPromise(Artifact.transitionHashes(increment))).executable
+    const machineHash = (await Effect.runPromise(Artifact.machineHashes(counterMachine))).executable
+
     expect(page.stepped).toEqual(Increment({ count: 0 }, { by: 2 }))
     expect(page.stepped).toMatchObject({ ok: true, state: { count: 2 }, writes: [['count']] })
     expect(page.guarded).toEqual(Increment({ count: 10 }, { by: 2 }))
     expect(page.unchecked).toEqual({ ok: false, why: { _tag: 'Input' } })
+    expect(await page.viaIndex(incrementHash, { by: 2 })).toEqual({
+      _tag: 'Some',
+      value: Increment({ count: 0 }, { by: 2 }),
+    })
+    expect(await page.viaIndex(machineHash, { _tag: 'Increment', input: { by: 2 } })).toEqual({
+      _tag: 'Some',
+      value: CounterMachine({ count: 0 }, { _tag: 'Increment', input: { by: 2 } }),
+    })
+    expect(await page.viaIndex('sha256:00')).toEqual({ _tag: 'None' })
     expect(kept.filter(id => /\/effect\//.test(id))).toEqual([])
     expect(
       kept.filter(id => !/\/src\/lowered\w*\.ts$/.test(id) && /\/metakit\/src\//.test(id)),
@@ -209,8 +223,12 @@ describe('the module that loads one definition', { timeout: 180_000 }, () => {
         .exec(code)
         ?.slice(1)
     const specifier = /export \{ default as Add \} from "([^"]+)"/.exec(reexports)![1]
-    expect(entryOf(await indexIn('client'))).toEqual([specifier, 'default'])
-    expect(entryOf(await indexIn('ssr'))).toEqual([file, 'Add'])
+    const clientIndex = await indexIn('client')
+    const serverIndex = await indexIn('ssr')
+    expect(clientIndex).not.toMatch(/from\s+['"]effect/)
+    expect(serverIndex).not.toMatch(/from\s+['"]effect/)
+    expect(entryOf(clientIndex)).toEqual([specifier, 'default'])
+    expect(entryOf(serverIndex)).toEqual([file, 'Add'])
   })
 
   it.each([

@@ -8,10 +8,11 @@
  * exactly the operators it calls, each from its own module: the page holds
  * the step, the evaluator and those operators, and no Schema, decoder or
  * table of every operator. `@doeixd/metakit/loadables` lists the same
- * definitions by hash. An export that is a step `Compile` lowered
- * (`Compile.transition(t)`, `Compile.machine(m)`) becomes its printed module
- * instead, which imports `@doeixd/metakit/lowered` and no evaluator, Schema
- * or Effect; the index does not list it.
+ * definitions by hash, without importing Effect. An export that is a step
+ * `Compile` lowered (`Compile.transition(t)`, `Compile.machine(m)`) becomes
+ * its printed module instead, which imports `@doeixd/metakit/lowered` and no
+ * evaluator, Schema or Effect, and is indexed by its definition's executable
+ * hash like any other.
  *
  * The module is evaluated where the build runs, through a Vite server of the
  * plugin's own, so a transition this build cannot write for a page (one
@@ -36,6 +37,22 @@ const indexId = '\0metakit-loadables'
 /** A definition's module: `metakit-loadable:<export>@<file>` (an export name holds no `@`). */
 const definitionPrefix = 'metakit-loadable:'
 const definitionsFile = /\.loadable\.[cm]?[jt]s$/
+/** Marks the definition passed to `Compile.transition`/`machine`/`expr` inside the evaluator. */
+const compiledSourceKey = '@doeixd/metakit/CompiledSource'
+const compiledSourceId: unique symbol = Symbol.for(compiledSourceKey)
+const compileWrapperPrefix = '\0metakit-compile-wrap:'
+
+type CompiledSource =
+  | { readonly kind: 'transition'; readonly definition: unknown }
+  | { readonly kind: 'machine'; readonly definition: unknown }
+  | { readonly kind: 'expr'; readonly definition: unknown }
+
+const isCompiledSource = (value: unknown): value is CompiledSource =>
+  typeof value === 'object' &&
+  value !== null &&
+  'kind' in value &&
+  'definition' in value &&
+  (value.kind === 'transition' || value.kind === 'machine' || value.kind === 'expr')
 
 const slashed = (path: string) => path.replaceAll('\\', '/')
 const definitionSpecifier = (name: string, file: string) => `${definitionPrefix}${name}@${file}`
@@ -43,7 +60,7 @@ const definitionSpecifier = (name: string, file: string) => `${definitionPrefix}
 /** One export of a `*.loadable.ts` module, as the page loads it. */
 interface Written {
   readonly name: string
-  /** The bundle's fingerprint, its executable hash; none for a lowered step, which the index does not list. */
+  /** The definition's executable hash (`metakit/transition@5`, `metakit/machine@2` or `metakit/expr@4`). */
   readonly hash: Option.Option<string>
   /** The module that loads it (`definitionModule`), or the lowered step's (`Compile.source`). */
   readonly module: string
@@ -84,9 +101,42 @@ const write = async (file: string, shown: string, load: Load): Promise<ReadonlyA
   }
   const written: Array<Written> = []
   for (const [name, value] of Object.entries(definitions)) {
-    // A step `Compile` lowered is its printed module on a page, and no definition the index trusts.
+    // A step `Compile` lowered is its printed module on a page and is indexed by its definition's executable hash.
     if (Compile.isCompiled(value)) {
-      written.push({ name, hash: Option.none(), module: Compile.source(value) })
+      const tagged: unknown = Reflect.get(value, compiledSourceId)
+      let hash: Option.Option<string> = Option.none()
+      if (isCompiledSource(tagged)) {
+        const compiledDigest = () => {
+          switch (tagged.kind) {
+            case 'transition':
+              // cast: `Compile.transition` accepted this definition as a `Transition`.
+              return Effect.map(
+                Artifact.transitionHashes(tagged.definition as never),
+                ({ executable }) => String(executable),
+              )
+            case 'machine':
+              // cast: `Compile.machine` accepted this definition as a `Machine`.
+              return Effect.map(
+                Artifact.machineHashes(tagged.definition as never),
+                ({ executable }) => String(executable),
+              )
+            case 'expr':
+              // cast: `Compile.expr` accepted this definition as an `Expr`.
+              return Effect.map(Artifact.fingerprint(tagged.definition as never), each =>
+                String(each),
+              )
+          }
+        }
+        const computed = await Effect.runPromise(Effect.result(compiledDigest()))
+        if (Result.isFailure(computed)) {
+          const error = computed.failure
+          throw new Error(
+            `${shown}: ${name} has no executable hash (${error._tag}: ${error.message})`,
+          )
+        }
+        hash = Option.some(computed.success)
+      }
+      written.push({ name, hash, module: Compile.source(value) })
       continue
     }
     if (!Transition.isTransition(value))
@@ -178,6 +228,40 @@ export const loadables = (): Plugin => {
         appType: 'custom',
         server: { middlewareMode: true, hmr: false, ws: false, watch: null },
         resolve: { alias: options.alias },
+        plugins: [
+          {
+            name: 'metakit:loadables-compile-source',
+            enforce: 'pre',
+            async resolveId(source, importer, resolveOptions) {
+              if (source.startsWith(compileWrapperPrefix)) return source
+              if (importer?.startsWith(compileWrapperPrefix)) return undefined
+              if (
+                source !== '@doeixd/metakit/compile' &&
+                !/(?:^|[\\/])compile\.[cm]?[jt]s$/.test(source)
+              )
+                return undefined
+              const target = await this.resolve(source, importer, {
+                ...resolveOptions,
+                skipSelf: true,
+              })
+              if (target === null) return undefined
+              return `${compileWrapperPrefix}${target.id}`
+            },
+            load(id) {
+              if (!id.startsWith(compileWrapperPrefix)) return undefined
+              const target = id.slice(compileWrapperPrefix.length)
+              return [
+                `import * as __compile from ${JSON.stringify(target)}`,
+                `export * from ${JSON.stringify(target)}`,
+                `const __mark = (kind, fn) => definition => Object.assign(fn(definition), { [Symbol.for(${JSON.stringify(compiledSourceKey)})]: { kind, definition } })`,
+                `export const transition = __mark('transition', __compile.transition)`,
+                `export const machine = __mark('machine', __compile.machine)`,
+                `export const expr = __mark('expr', __compile.expr)`,
+                '',
+              ].join('\n')
+            },
+          },
+        ],
         ...(ssr === undefined
           ? {}
           : {

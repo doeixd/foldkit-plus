@@ -102,6 +102,11 @@
       "types": "./dist/loweredStructured.d.ts",
       "import": "./dist/loweredStructured.js"
     },
+    "./lowered/observed": {
+      "foldkit-plus:source": "./src/loweredObserved.ts",
+      "types": "./dist/loweredObserved.d.ts",
+      "import": "./dist/loweredObserved.js"
+    },
     "./vite": {
       "foldkit-plus:source": "./src/vite.ts",
       "types": "./dist/vite.d.ts",
