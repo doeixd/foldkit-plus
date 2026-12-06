@@ -67,12 +67,16 @@ export const key = (node: Node): string => {
 const keys = new WeakMap<Node, string>() // state: each node's key, weakly held; a node is immutable, so a stored key is the one a fresh read would give
 
 /** `node`'s key as a part of a term whose folds around it bind `scope`, innermost last. */
-export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
-  const at = (current: Node): string => keyWithin(current, scope)
+export const keyWithin = (
+  node: Node,
+  scope: ReadonlyArray<Binder>,
+  distinguishSet = false,
+): string => {
+  const at = (current: Node): string => keyWithin(current, scope, distinguishSet)
   return $match(node, {
     Lit: ({ value }) => litKey(value),
-    Path: ({ segments, bound }) => {
-      const read = JSON.stringify(segments)
+    Path: ({ segments, bound, set }) => {
+      const read = `${distinguishSet && set !== undefined ? 'set' : ''}${JSON.stringify(segments)}`
       if (bound === undefined) return `$${read}`
       const index = scope.lastIndexOf(bound)
       return index === -1 ? `^#${identityOf(bound)}${read}` : `^${scope.length - 1 - index}${read}`
@@ -87,7 +91,7 @@ export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
     Opaque: ({ name, run }) => `opaque#${identityOf(run)}:${name}`,
     Rows: rows => {
       const inner = [...scope, rows.binder]
-      const body = (part: Node): string => keyWithin(part, inner)
+      const body = (part: Node): string => keyWithin(part, inner, distinguishSet)
       return `rows.${rows.fold.id}(${RowsOver.$match(rows.over, {
         List: ({ list }) => at(list),
         Related: ({ of, relation }) => `${at(of)}${JSON.stringify(relatedSegment(relation))}`,

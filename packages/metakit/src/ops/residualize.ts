@@ -17,6 +17,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { keyWithin } from '../nodeKey.js'
 import { evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
 import { callCannotRefuse, cannotRefuse, isPortableRead, isSafeRead, kindOf } from './kind.js'
@@ -47,7 +48,8 @@ export const nodeView: Node.View<Node.Node> = {
           arg: node.args[0]!,
         }
       : undefined,
-  same: (left, right) => Node.key(left) === Node.key(right),
+  same: (left, right) =>
+    Node.key(left) === Node.key(right) && keyWithin(left, [], true) === keyWithin(right, [], true),
   ast: astOfNode,
 }
 

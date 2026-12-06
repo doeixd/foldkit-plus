@@ -98,7 +98,8 @@ const same = (left: unknown, right: unknown): boolean =>
   isLeftover(left) &&
   isLeftover(right) &&
   (left.path !== undefined && right.path !== undefined
-    ? Node.key(left.path) === Node.key(right.path)
+    ? (left.path.set === undefined) === (right.path.set === undefined) &&
+      Node.key(left.path) === Node.key(right.path)
     : left.unary !== undefined &&
       right.unary !== undefined &&
       left.unary.id === right.unary.id &&
