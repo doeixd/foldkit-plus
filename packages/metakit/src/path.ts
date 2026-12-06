@@ -484,15 +484,12 @@ export type SchemaOf = Schema.Top & Schema.ConstraintDecoder<unknown>
 /** Build the proxy record `{ row, principal, ... }` for an `Env` shape. */
 export const forEnv = <Shape extends Readonly<Record<string, Schema.Top>>>(
   shape: Shape,
-): { readonly [K in keyof Shape & string]: PathAccessor<EnvOf<Shape>, Shape[K]['Type']> } => {
-  const result: Record<string, unknown> = {}
-  for (const [key, schema] of Object.entries(shape)) {
-    result[key] = accessor([key], Option.some(schema.ast))
-  }
-  return result as {
+): { readonly [K in keyof Shape & string]: PathAccessor<EnvOf<Shape>, Shape[K]['Type']> } =>
+  Object.fromEntries(
+    Object.entries(shape).map(([key, schema]) => [key, accessor([key], Option.some(schema.ast))]),
+  ) as {
     readonly [K in keyof Shape & string]: PathAccessor<EnvOf<Shape>, Shape[K]['Type']>
   }
-}
 
 export const isPath = (value: unknown): value is AnyPath =>
   typeof value === 'object' && value !== null && PathTypeId in value
