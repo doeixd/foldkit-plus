@@ -17,7 +17,7 @@
  * checked when a source is registered, and the order terms.
  */
 import { sql, type AnyColumn, type SQL } from 'drizzle-orm'
-import { Match, Option } from 'effect'
+import { Match, Option, Schema } from 'effect'
 import {
   Computation,
   Expr,
@@ -102,14 +102,24 @@ const callsAnOperator = (expr: AnyExpr): boolean =>
 const ordersByCall = (expr: AnyExpr): boolean =>
   callsAnOperator(expr) && Node.$is('Call')(expr.node) && expr.node.op.returns !== 'boolean'
 
+/** A binding: the table's columns, and the Schema of each field a computation reads. */
+type ComputedTarget = CompileTarget & { readonly fields: Readonly<Record<string, Schema.Top>> }
+
 /**
  * A computed assignment, as data, as a node: a field its column, a value
  * itself, a call by the operator the binding's tables name (text a collation
  * compares arrives folded, as a call of `lowerAsciiName`).
  */
-const computedNode = (computation: Computation, target: CompileTarget, query: string): Node.Node =>
+const computedNode = (computation: Computation, target: ComputedTarget, query: string): Node.Node =>
   Computation.$match(computation, {
-    Field: ({ key }) => Node.Path({ segments: ['row', key], ast: Option.none() }),
+    // The field's own Schema, so the SQL operand-kind check knows what the column holds.
+    Field: ({ key }) =>
+      Node.Path({
+        segments: ['row', key],
+        ast: Object.hasOwn(target.fields, key)
+          ? Option.some(Schema.toEncoded(target.fields[key]!).ast)
+          : Option.none(),
+      }),
     Value: ({ value }) => Node.Lit({ value }),
     Call: ({ operator, args }) => {
       if (operator === lowerAsciiName) {
@@ -141,7 +151,7 @@ const computedNode = (computation: Computation, target: CompileTarget, query: st
  */
 export const computationSql = (
   computation: Computation,
-  target: CompileTarget,
+  target: ComputedTarget,
   query: string,
 ): SQL => {
   const node = computedNode(computation, target, query)

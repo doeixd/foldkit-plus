@@ -366,6 +366,8 @@ const unparenthesized = (pieces: Sql): Sql => {
     !SqlPiece.$is('Text')(first) ||
     !SqlPiece.$is('Text')(last) ||
     !first.text.startsWith('(') ||
+    // A scalar subquery is no expression without its parentheses.
+    /^\(\s*SELECT\b/i.test(first.text) ||
     !last.text.endsWith(')')
   ) {
     return pieces
