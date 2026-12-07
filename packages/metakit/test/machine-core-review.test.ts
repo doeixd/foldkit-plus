@@ -22,6 +22,7 @@ import * as Relation from '@doeixd/metakit/relation'
 import { wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
 import { variantChecks } from '../src/variantWrite.js'
+import { readsAt } from './footprintRoots.js'
 
 // ---------------------------------------------------------------------------
 // H1 & M4: Footprint soundness (whole-row folds, filtered/derived list folds,
@@ -160,7 +161,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     expectedDisjoint: boolean,
   ) => {
     const fp = Transition.footprint(tx)
-    const reads = Graph.readsOf(expr)
+    const reads = Graph.readsOf(expr, Graph.Root.Env)
     const disj = Graph.disjoint(fp.writes, reads)
     const stepped = Result.getOrThrow(Transition.step(tx, fp0, input))
     const before = Expr.evalResult(expr, { state: fp0 })
@@ -202,9 +203,9 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     const valueAt = (state: FpStateValue) =>
       Expr.evalResult(expr, { state, input: { qty: 4 }, supplied: {} })
     expect(valueAt(stepped.state)).not.toEqual(valueAt(fp0))
-    expect(Graph.disjoint(Transition.footprint(PatchAPrice).writes, Graph.readsOf(expr))).toBe(
-      false,
-    )
+    expect(
+      Graph.disjoint(Transition.footprint(PatchAPrice).writes, Graph.readsOf(expr, Graph.Root.Env)),
+    ).toBe(false)
     expect(
       Graph.disjoint(
         Transition.footprint(PatchAPrice).writes,
@@ -260,7 +261,11 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     )
     assertSound(ToggleUseA, {}, condSum, false)
     assertSound(PatchListAPrice, { price: 99 }, condSum, false)
-    expect(Graph.Access.$is('Must')(Graph.access(Graph.readsOf(condSum), $.state.useA))).toBe(true)
+    expect(
+      Graph.Access.$is('Must')(
+        Graph.access(Graph.readsOf(condSum, Graph.Root.Env), $.state.useA, Graph.Root.Env),
+      ),
+    ).toBe(true)
   })
 
   const folder = join(import.meta.dirname, `.lowered-machine-core-${process.pid}`)
@@ -624,8 +629,8 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       r => Eq.is(r.id, 'b'),
       r => r.id,
     )
-    const findOverPlacedReads = Graph.readsOf(findOverPlacedWrite)
-    const findOverPlacedFlat = Expr.reads(findOverPlacedWrite)
+    const findOverPlacedReads = Graph.readsOf(findOverPlacedWrite, Graph.Root.Env)
+    const findOverPlacedFlat = readsAt(Graph.Root.Env, Expr.reads(findOverPlacedWrite))
     const moveProbeInputs: ReadonlyArray<{
       readonly key: readonly [string, string]
       readonly to: number
@@ -701,7 +706,6 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
           const afterLifted = Transition.step(LiftedPlacedSetSubX, next, { id: 'a', v: 7 })
           expect(Result.isSuccess(afterLifted)).toBe(Result.isSuccess(beforeLifted))
         }
-        const wPaths = Graph.writePaths(writes)
         if (Graph.disjoint(writes, findOverPlacedReads)) {
           placedWriteFoldChecked++
           const beforeVal = evalNode(findOverPlacedWrite.node, {
@@ -720,8 +724,8 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
           }
         }
         if (
-          Option.isSome(findOverPlacedFlat) &&
-          !Graph.writesOverlapReads(wPaths, findOverPlacedFlat)
+          Option.isSome(findOverPlacedFlat.may) &&
+          !Graph.writesOverlapReads(writes, findOverPlacedFlat)
         ) {
           const beforeVal = evalNode(findOverPlacedWrite.node, {
             state,
@@ -736,7 +740,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
           expect(Node.isRefusal(afterVal)).toBe(Node.isRefusal(beforeVal))
         }
         for (const term of derivedTerms) {
-          const reads = Graph.readsOf(term.expr)
+          const reads = Graph.readsOf(term.expr, Graph.Root.Env)
           checked++
           if (Graph.disjoint(writes, reads)) {
             disjointChecked++
@@ -744,8 +748,8 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
             const after = Expr.evalResult(term.expr, { state: next })
             expect(after, `unsound skip: ${tx.name} vs ${term.name}`).toStrictEqual(before)
           }
-          const flat = Expr.reads(term.expr)
-          if (Option.isSome(flat) && !Graph.writesOverlapReads(wPaths, flat)) {
+          const flat = readsAt(Graph.Root.Env, Expr.reads(term.expr))
+          if (Option.isSome(flat.may) && !Graph.writesOverlapReads(writes, flat)) {
             flatDisjointChecked++
             const before = Expr.evalResult(term.expr, { state })
             const after = Expr.evalResult(term.expr, { state: next })

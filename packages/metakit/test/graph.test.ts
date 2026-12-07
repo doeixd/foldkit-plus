@@ -9,6 +9,7 @@ import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
 import { define } from '../src/operation.js'
+import { readsAt, writesAt } from './footprintRoots.js'
 
 const Account = Schema.Struct({
   id: Schema.String,
@@ -607,15 +608,20 @@ describe('metakit/graph', () => {
     })
 
     it('computes writesOverlapReads and affectedTags accurately', () => {
-      expect(Graph.writesOverlapReads([['account', 'balance']], Option.some([['account']]))).toBe(
-        true,
-      )
-      expect(Graph.writesOverlapReads([['account']], Option.some([['account', 'balance']]))).toBe(
-        true,
-      )
-      expect(Graph.writesOverlapReads([['count']], Option.some([['title']]))).toBe(false)
-      expect(Graph.writesOverlapReads([['count']], Option.none())).toBe(true)
-      expect(Graph.writesOverlapReads([], Option.none())).toBe(false)
+      const root = Graph.Root.State
+      const reading = (...paths: ReadonlyArray<ReadonlyArray<string>>) =>
+        readsAt(root, Option.some(paths))
+      expect(
+        Graph.writesOverlapReads(writesAt(root, ['account', 'balance']), reading(['account'])),
+      ).toBe(true)
+      expect(
+        Graph.writesOverlapReads(writesAt(root, ['account']), reading(['account', 'balance'])),
+      ).toBe(true)
+      expect(Graph.writesOverlapReads(writesAt(root, ['count']), reading(['title']))).toBe(false)
+      expect(
+        Graph.writesOverlapReads(writesAt(root, ['count']), readsAt(root, Option.none())),
+      ).toBe(true)
+      expect(Graph.writesOverlapReads(writesAt(root), readsAt(root, Option.none()))).toBe(false)
 
       const footprints = {
         Deposited: { writes: [['account', 'balance']] },

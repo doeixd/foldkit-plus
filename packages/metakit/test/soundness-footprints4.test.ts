@@ -14,6 +14,7 @@ import * as Pairs from '@doeixd/metakit/pairs'
 import { wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
 import { readsOfNode } from '../src/ops/reads.js'
+import { readsAt, writesAt } from './footprintRoots.js'
 
 describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-changing patches', () => {
   const Row = Schema.Struct({
@@ -60,7 +61,7 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
 
   it('covers key-field reads for Arr.count(Arr.with(keyedList, ...)) and preserves non-key precision', () => {
     const term = Arr.count(Arr.with(p.rows, 0, p.rep), r => r.flag)
-    const reads = Graph.readsOf(term)
+    const reads = Graph.readsOf(term, Graph.Root.State)
 
     const s0 = {
       rows: Keyed.make(ById, [
@@ -81,13 +82,21 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
     expect(Node.isRefusal(v0)).toBe(true)
     expect(v1).toBe(2)
 
-    expect(Graph.access(reads, Path.make(['rows', '1', 'id']))).toEqual(Graph.Access.May())
-    expect(Graph.disjoint({ must: [['rows', '1', 'id']], may: [] }, reads)).toBe(false)
+    expect(Graph.access(reads, Path.make(['rows', '1', 'id']), Graph.Root.State)).toEqual(
+      Graph.Access.May(),
+    )
+    expect(
+      Graph.disjoint({ root: Graph.Root.State, must: [['rows', '1', 'id']], may: [] }, reads),
+    ).toBe(false)
     // Key reads from Arr.with are May, not Must (empty or null list refuses/returns null without reading row keys).
     expect(reads.must).not.toContainEqual(['rows', '*', 'id'])
     // Non-key unread field stays Untouched and disjoint.
-    expect(Graph.access(reads, Path.make(['rows', '1', 'qty']))).toEqual(Graph.Access.Untouched())
-    expect(Graph.disjoint({ must: [['rows', '1', 'qty']], may: [] }, reads)).toBe(true)
+    expect(Graph.access(reads, Path.make(['rows', '1', 'qty']), Graph.Root.State)).toEqual(
+      Graph.Access.Untouched(),
+    )
+    expect(
+      Graph.disjoint({ root: Graph.Root.State, must: [['rows', '1', 'qty']], may: [] }, reads),
+    ).toBe(true)
   })
 
   it('covers key-field reads across every unpinned fold over Arr.with', () => {
@@ -106,34 +115,46 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
       ),
     ]
     for (const term of folds) {
-      const reads = Graph.readsOf(term)
-      expect(Graph.access(reads, Path.make(['rows', '1', 'id']))).toEqual(Graph.Access.May())
-      expect(Graph.disjoint({ must: [['rows', '1', 'id']], may: [] }, reads)).toBe(false)
+      const reads = Graph.readsOf(term, Graph.Root.State)
+      expect(Graph.access(reads, Path.make(['rows', '1', 'id']), Graph.Root.State)).toEqual(
+        Graph.Access.May(),
+      )
+      expect(
+        Graph.disjoint({ root: Graph.Root.State, must: [['rows', '1', 'id']], may: [] }, reads),
+      ).toBe(false)
     }
   })
 
   it('covers every key part for structured tuple and struct Key.by lists under Arr.with', () => {
     const tupleTerm = Arr.count(Arr.with(p.grid, 0, p.gridRep), r => r.flag)
-    const tupleReads = Graph.readsOf(tupleTerm)
-    expect(Graph.access(tupleReads, Path.make(['grid', '1', 'org']))).toEqual(Graph.Access.May())
-    expect(Graph.access(tupleReads, Path.make(['grid', '1', 'seq']))).toEqual(Graph.Access.May())
-    expect(Graph.disjoint({ must: [['grid', '1', 'org']], may: [] }, tupleReads)).toBe(false)
-    expect(Graph.disjoint({ must: [['grid', '1', 'seq']], may: [] }, tupleReads)).toBe(false)
-    expect(Graph.access(tupleReads, Path.make(['grid', '1', 'qty']))).toEqual(
+    const tupleReads = Graph.readsOf(tupleTerm, Graph.Root.State)
+    expect(Graph.access(tupleReads, Path.make(['grid', '1', 'org']), Graph.Root.State)).toEqual(
+      Graph.Access.May(),
+    )
+    expect(Graph.access(tupleReads, Path.make(['grid', '1', 'seq']), Graph.Root.State)).toEqual(
+      Graph.Access.May(),
+    )
+    expect(
+      Graph.disjoint({ root: Graph.Root.State, must: [['grid', '1', 'org']], may: [] }, tupleReads),
+    ).toBe(false)
+    expect(
+      Graph.disjoint({ root: Graph.Root.State, must: [['grid', '1', 'seq']], may: [] }, tupleReads),
+    ).toBe(false)
+    expect(Graph.access(tupleReads, Path.make(['grid', '1', 'qty']), Graph.Root.State)).toEqual(
       Graph.Access.Untouched(),
     )
 
     const structTerm = Arr.count(Arr.with(p.gridStruct, 0, p.gridRep), r => r.flag)
-    const structReads = Graph.readsOf(structTerm)
-    expect(Graph.access(structReads, Path.make(['gridStruct', '1', 'org']))).toEqual(
-      Graph.Access.May(),
-    )
-    expect(Graph.access(structReads, Path.make(['gridStruct', '1', 'seq']))).toEqual(
-      Graph.Access.May(),
-    )
-    expect(Graph.access(structReads, Path.make(['gridStruct', '1', 'qty']))).toEqual(
-      Graph.Access.Untouched(),
-    )
+    const structReads = Graph.readsOf(structTerm, Graph.Root.State)
+    expect(
+      Graph.access(structReads, Path.make(['gridStruct', '1', 'org']), Graph.Root.State),
+    ).toEqual(Graph.Access.May())
+    expect(
+      Graph.access(structReads, Path.make(['gridStruct', '1', 'seq']), Graph.Root.State),
+    ).toEqual(Graph.Access.May())
+    expect(
+      Graph.access(structReads, Path.make(['gridStruct', '1', 'qty']), Graph.Root.State),
+    ).toEqual(Graph.Access.Untouched())
   })
 
   it('covers key-field reads through If, Match, null.coalesce, union lists, keep, nested folds, and untyped paths', () => {
@@ -142,28 +163,56 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
       Arr.with(Expr.when(p.flag, { then: p.rows, else: p.plain }), 0, p.rep),
       r => r.flag,
     )
-    const ifMixedReads = Graph.readsOf(ifMixed)
-    expect(Graph.disjoint({ must: [['rows', '1', 'id']], may: [] }, ifMixedReads)).toBe(false)
-    expect(Graph.disjoint({ must: [['plain', '1', 'id']], may: [] }, ifMixedReads)).toBe(true)
+    const ifMixedReads = Graph.readsOf(ifMixed, Graph.Root.State)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['rows', '1', 'id']], may: [] },
+        ifMixedReads,
+      ),
+    ).toBe(false)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['plain', '1', 'id']], may: [] },
+        ifMixedReads,
+      ),
+    ).toBe(true)
 
     // Differently keyed branches in If: each branch emits its own key field.
     const ifTwoKeys = Arr.count(
       Arr.with(Expr.when(p.flag, { then: p.rows, else: p.byCode }), 0, p.rep),
       r => r.flag,
     )
-    const ifTwoKeysReads = Graph.readsOf(ifTwoKeys)
-    expect(Graph.disjoint({ must: [['rows', '1', 'id']], may: [] }, ifTwoKeysReads)).toBe(false)
-    expect(Graph.disjoint({ must: [['byCode', '1', 'code']], may: [] }, ifTwoKeysReads)).toBe(false)
-    expect(Graph.disjoint({ must: [['byCode', '1', 'id']], may: [] }, ifTwoKeysReads)).toBe(true)
+    const ifTwoKeysReads = Graph.readsOf(ifTwoKeys, Graph.Root.State)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['rows', '1', 'id']], may: [] },
+        ifTwoKeysReads,
+      ),
+    ).toBe(false)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['byCode', '1', 'code']], may: [] },
+        ifTwoKeysReads,
+      ),
+    ).toBe(false)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['byCode', '1', 'id']], may: [] },
+        ifTwoKeysReads,
+      ),
+    ).toBe(true)
 
     // Match over keyed vs plain.
     const matchTerm = Arr.count(
       Arr.with(Expr.match(p.mode, { A: p.rows, B: p.plain }), 0, p.rep),
       r => r.flag,
     )
-    expect(Graph.disjoint({ must: [['rows', '1', 'id']], may: [] }, Graph.readsOf(matchTerm))).toBe(
-      false,
-    )
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['rows', '1', 'id']], may: [] },
+        Graph.readsOf(matchTerm, Graph.Root.State),
+      ),
+    ).toBe(false)
 
     // null.coalesce (Opt.getOrElse) over Option(Keyed) with plain fallback, and Option(Union([ById, ByCode])).
     const coalesceTerm = Arr.count(
@@ -171,34 +220,67 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
       r => r.flag,
     )
     expect(
-      Graph.disjoint({ must: [['optRows', '1', 'id']], may: [] }, Graph.readsOf(coalesceTerm)),
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['optRows', '1', 'id']], may: [] },
+        Graph.readsOf(coalesceTerm, Graph.Root.State),
+      ),
     ).toBe(false)
     expect(
-      Graph.disjoint({ must: [['optRows', '1', 'qty']], may: [] }, Graph.readsOf(coalesceTerm)),
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['optRows', '1', 'qty']], may: [] },
+        Graph.readsOf(coalesceTerm, Graph.Root.State),
+      ),
     ).toBe(true)
 
     const optUnionTerm = Arr.count(Arr.with(p.optUnionRows, 0, p.rep), r => r.flag)
-    const optUnionReads = Graph.readsOf(optUnionTerm)
-    expect(Graph.disjoint({ must: [['optUnionRows', '1', 'id']], may: [] }, optUnionReads)).toBe(
-      false,
-    )
-    expect(Graph.disjoint({ must: [['optUnionRows', '1', 'code']], may: [] }, optUnionReads)).toBe(
-      false,
-    )
-    expect(Graph.disjoint({ must: [['optUnionRows', '1', 'qty']], may: [] }, optUnionReads)).toBe(
-      true,
-    )
+    const optUnionReads = Graph.readsOf(optUnionTerm, Graph.Root.State)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['optUnionRows', '1', 'id']], may: [] },
+        optUnionReads,
+      ),
+    ).toBe(false)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['optUnionRows', '1', 'code']], may: [] },
+        optUnionReads,
+      ),
+    ).toBe(false)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['optUnionRows', '1', 'qty']], may: [] },
+        optUnionReads,
+      ),
+    ).toBe(true)
 
     // Union of differently keyed lists and union of keyed + plain list.
     const unionTerm = Arr.count(Arr.with(p.unionRows, 0, p.rep), r => r.flag)
-    const unionReads = Graph.readsOf(unionTerm)
-    expect(Graph.disjoint({ must: [['unionRows', '1', 'id']], may: [] }, unionReads)).toBe(false)
-    expect(Graph.disjoint({ must: [['unionRows', '1', 'code']], may: [] }, unionReads)).toBe(false)
-    expect(Graph.disjoint({ must: [['unionRows', '1', 'qty']], may: [] }, unionReads)).toBe(true)
+    const unionReads = Graph.readsOf(unionTerm, Graph.Root.State)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['unionRows', '1', 'id']], may: [] },
+        unionReads,
+      ),
+    ).toBe(false)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['unionRows', '1', 'code']], may: [] },
+        unionReads,
+      ),
+    ).toBe(false)
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['unionRows', '1', 'qty']], may: [] },
+        unionReads,
+      ),
+    ).toBe(true)
 
     const mixedUnionTerm = Arr.count(Arr.with(p.mixedUnion, 0, p.rep), r => r.flag)
     expect(
-      Graph.disjoint({ must: [['mixedUnion', '1', 'id']], may: [] }, Graph.readsOf(mixedUnionTerm)),
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['mixedUnion', '1', 'id']], may: [] },
+        Graph.readsOf(mixedUnionTerm, Graph.Root.State),
+      ),
     ).toBe(false)
 
     // Arr.with over Arr.keep(keyedList).
@@ -210,18 +292,27 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
       ),
       r => r.flag,
     )
-    expect(Graph.disjoint({ must: [['rows', '1', 'id']], may: [] }, Graph.readsOf(keptTerm))).toBe(
-      false,
-    )
+    expect(
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['rows', '1', 'id']], may: [] },
+        Graph.readsOf(keptTerm, Graph.Root.State),
+      ),
+    ).toBe(false)
 
     // Nested fold with Arr.with on a bound inner keyed list.
     const nestedTerm = Arr.sum(p.groups, g => Arr.count(Arr.with(g.items, 0, p.rep), r => r.flag))
-    const nestedReads = Graph.readsOf(nestedTerm)
+    const nestedReads = Graph.readsOf(nestedTerm, Graph.Root.State)
     expect(
-      Graph.disjoint({ must: [['groups', '0', 'items', '1', 'id']], may: [] }, nestedReads),
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['groups', '0', 'items', '1', 'id']], may: [] },
+        nestedReads,
+      ),
     ).toBe(false)
     expect(
-      Graph.disjoint({ must: [['groups', '0', 'items', '1', 'qty']], may: [] }, nestedReads),
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['groups', '0', 'items', '1', 'qty']], may: [] },
+        nestedReads,
+      ),
     ).toBe(true)
 
     // Untyped synthetic Path (ast: Option.none()) inside Arr.with conservatively covers the whole list.
@@ -230,7 +321,10 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
     )
     const untypedTerm = Arr.count(Arr.with(rawPath, 0, p.rep), r => r.flag)
     expect(
-      Graph.disjoint({ must: [['rows', '1', 'id']], may: [] }, Graph.readsOf(untypedTerm)),
+      Graph.disjoint(
+        { root: Graph.Root.State, must: [['rows', '1', 'id']], may: [] },
+        Graph.readsOf(untypedTerm, Graph.Root.State),
+      ),
     ).toBe(false)
   })
 
@@ -273,13 +367,22 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
     expect(Node.isRefusal(evalNode(outerDirect.node, s0))).toBe(true)
     expect(evalNode(outerDirect.node, s1)).toBe(2)
     expect(
-      Graph.disjoint({ must: [['state', 'rows', '1', 'id']], may: [] }, Graph.readsOf(outerDirect)),
+      Graph.disjoint(
+        { root: Graph.Root.Env, must: [['state', 'rows', '1', 'id']], may: [] },
+        Graph.readsOf(outerDirect, Graph.Root.Env),
+      ),
     ).toBe(false)
-    expect(Graph.writesOverlapReads([['state', 'rows', '1', 'id']], Expr.reads(outerDirect))).toBe(
-      true,
-    )
     expect(
-      Graph.writesOverlapReads([['state', 'rows', '1', 'id']], readsOfNode(outerDirect.node)),
+      Graph.writesOverlapReads(
+        writesAt(Graph.Root.Env, ['state', 'rows', '1', 'id']),
+        readsAt(Graph.Root.Env, Expr.reads(outerDirect)),
+      ),
+    ).toBe(true)
+    expect(
+      Graph.writesOverlapReads(
+        writesAt(Graph.Root.Env, ['state', 'rows', '1', 'id']),
+        readsAt(Graph.Root.Env, readsOfNode(outerDirect.node)),
+      ),
     ).toBe(true)
 
     // Mixed keyed + plain If feeding an inner key-changing patch inside an unpinned fold.
@@ -295,11 +398,17 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
       r => Ord.gt(r.qty, 0),
     )
     expect(
-      Graph.disjoint({ must: [['state', 'rows', '1', 'id']], may: [] }, Graph.readsOf(outerMixed)),
+      Graph.disjoint(
+        { root: Graph.Root.Env, must: [['state', 'rows', '1', 'id']], may: [] },
+        Graph.readsOf(outerMixed, Graph.Root.Env),
+      ),
     ).toBe(false)
-    expect(Graph.writesOverlapReads([['state', 'rows', '1', 'id']], Expr.reads(outerMixed))).toBe(
-      true,
-    )
+    expect(
+      Graph.writesOverlapReads(
+        writesAt(Graph.Root.Env, ['state', 'rows', '1', 'id']),
+        readsAt(Graph.Root.Env, Expr.reads(outerMixed)),
+      ),
+    ).toBe(true)
   })
 })
 

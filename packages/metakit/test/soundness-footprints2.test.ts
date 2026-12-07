@@ -25,6 +25,7 @@ import { moveOp } from '../src/ops/arrOps.js'
 import { wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
 import { residualSettled } from '../src/residualJudge.js'
+import { readsAt, writesAt } from './footprintRoots.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp2-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -466,13 +467,13 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
       ],
     })
 
-    const wPaths = Graph.writePaths(Transition.footprint(T1).writes)
-    expect(Graph.writesOverlapReads(wPaths, reads)).toBe(true)
+    const t1Writes = Transition.footprint(T1).writes
+    expect(Graph.writesOverlapReads(t1Writes, readsAt(Graph.Root.Env, reads))).toBe(true)
 
     const settled = residualSettled(relatedOverAt.node, {})
     expect(settled._tag).toBe('Open')
     if (settled._tag === 'Open') {
-      expect(Graph.writesOverlapReads(wPaths, settled.reads)).toBe(true)
+      expect(Graph.writesOverlapReads(t1Writes, readsAt(Graph.Root.Env, settled.reads))).toBe(true)
     }
 
     expect(Verdict.isUnknown(Pairs.commutes(T1, T2))).toBe(true)
@@ -556,8 +557,18 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
     const direct = Relation.sum($.state.o1, Lines, line => line.qty)
     const directReads = Expr.reads(direct)
     expect(Option.getOrThrow(directReads)).toEqual([['state', 'o1', '<lines', '*', 'qty']])
-    expect(Graph.writesOverlapReads([['state', 'o1', 'id']], directReads)).toBe(false)
-    expect(Graph.writesOverlapReads([['state', 'o1']], directReads)).toBe(true)
+    expect(
+      Graph.writesOverlapReads(
+        writesAt(Graph.Root.Env, ['state', 'o1', 'id']),
+        readsAt(Graph.Root.Env, directReads),
+      ),
+    ).toBe(false)
+    expect(
+      Graph.writesOverlapReads(
+        writesAt(Graph.Root.Env, ['state', 'o1']),
+        readsAt(Graph.Root.Env, directReads),
+      ),
+    ).toBe(true)
 
     // Bodyless Relation.count over Arr.at and Expr.when also separates auxiliary reads.
     const countAt = Relation.count(Arr.at($.state.orders, 0), Lines)
@@ -995,7 +1006,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
     const compiledEmitRec = Compile.transition(EmitRec)
     const { fn: loweredEmitRec } = await printed(compiledEmitRec)
 
-    const findReads = Graph.readsOf(findOverWrite)
+    const findReads = Graph.readsOf(findOverWrite, Graph.Root.Env)
     const findFlat = Expr.reads(findOverWrite)
     const liftReads = Transition.footprint(LiftedSetX).reads
 
@@ -1035,7 +1046,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
             evalNode(findOverWrite.node, { state: s0, input: { id: 'a', n: 5 }, supplied: {} }),
           )
         }
-        if (!Graph.writesOverlapReads(Graph.writePaths(writes), findFlat)) {
+        if (!Graph.writesOverlapReads(writes, readsAt(Graph.Root.Env, findFlat))) {
           expect(
             evalNode(findOverWrite.node, { state: s1, input: { id: 'a', n: 5 }, supplied: {} }),
           ).toEqual(

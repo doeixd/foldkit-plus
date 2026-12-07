@@ -22,6 +22,7 @@ import { evalNode } from '../src/ops/eval.js'
 import { readsOfNode } from '../src/ops/reads.js'
 import { residualSettled } from '../src/residualJudge.js'
 import { commutes } from '../src/transitionCommutes.js'
+import { readsAt } from './footprintRoots.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -112,9 +113,12 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
     const s1 = Result.getOrThrow(Transition.step(patchPlainQty, s0, { n: 99, b: true })).state
     expect(evalNode(derived.node, { state: s0 })).toBe(1)
     expect(evalNode(derived.node, { state: s1 })).toBe(99)
-    expect(Graph.disjoint(Transition.footprint(patchPlainQty).writes, Graph.readsOf(derived))).toBe(
-      false,
-    )
+    expect(
+      Graph.disjoint(
+        Transition.footprint(patchPlainQty).writes,
+        Graph.readsOf(derived, Graph.Root.Env),
+      ),
+    ).toBe(false)
   })
 
   it('covers reads of every row when If mixes a keyed list with an unkeyed list', () => {
@@ -128,7 +132,7 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
       input: Input,
       apply: ({ state, input }) => [Transition.patch(state.plain, 'b', () => ({ flag: input.b }))],
     })
-    const reads = Graph.readsOf(derived)
+    const reads = Graph.readsOf(derived, Graph.Root.Env)
     // Evaluation on plain = [{ id: 'b', flag: false }, { id: 'a', flag: true }] reads row 'b'.flag.
     expect(Graph.disjoint(Transition.footprint(patchPlainBFlag).writes, reads)).toBe(false)
     expect(reads.may).toEqual(
@@ -157,16 +161,21 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
       r => Eq.is(r.id, 'a'),
       r => r.qty,
     )
-    expect(Graph.disjoint(Transition.footprint(patchB).writes, Graph.readsOf(withNull))).toBe(true)
+    expect(
+      Graph.disjoint(Transition.footprint(patchB).writes, Graph.readsOf(withNull, Graph.Root.Env)),
+    ).toBe(true)
 
     const withSameKey = Arr.find(
       Expr.when($.state.flag, { then: $.state.rows, else: $.state.otherRows }),
       r => Eq.is(r.id, 'a'),
       r => r.qty,
     )
-    expect(Graph.disjoint(Transition.footprint(patchB).writes, Graph.readsOf(withSameKey))).toBe(
-      true,
-    )
+    expect(
+      Graph.disjoint(
+        Transition.footprint(patchB).writes,
+        Graph.readsOf(withSameKey, Graph.Root.Env),
+      ),
+    ).toBe(true)
   })
 })
 
@@ -194,19 +203,19 @@ describe('H2: ops/reads.ts emits whole-row reads for byKey, find, keep, and patc
     input: Input,
     apply: ({ state, input }) => [Transition.patch(state.rows, 'a', () => ({ qty: input.n }))],
   })
-  const w1 = Graph.writePaths(Transition.footprint(T1).writes)
+  const w1 = Transition.footprint(T1).writes
 
   it('covers whole-row reads in Expr.reads for byKey, keep, and Rec.get(byKey)', () => {
     const byKeyReads = Expr.reads(Arr.byKey($.state.rows, 'a'))
-    expect(Graph.writesOverlapReads(w1, byKeyReads)).toBe(true)
+    expect(Graph.writesOverlapReads(w1, readsAt(Graph.Root.Env, byKeyReads))).toBe(true)
     expect(Option.getOrThrow(byKeyReads)).toContainEqual(['state', 'rows', '*'])
 
     const keepReads = Expr.reads(Arr.keep($.state.rows, r => Ord.gt(r.stock, 0)))
-    expect(Graph.writesOverlapReads(w1, keepReads)).toBe(true)
+    expect(Graph.writesOverlapReads(w1, readsAt(Graph.Root.Env, keepReads))).toBe(true)
     expect(Option.getOrThrow(keepReads)).toContainEqual(['state', 'rows', '*'])
 
     const recGetReads = Expr.reads(Rec.get(Arr.byKey($.state.rows, 'a'), r => r.qty))
-    expect(Graph.writesOverlapReads(w1, recGetReads)).toBe(true)
+    expect(Graph.writesOverlapReads(w1, readsAt(Graph.Root.Env, recGetReads))).toBe(true)
   })
 
   it('preserves field precision when keep feeds an enclosing scalar fold', () => {
@@ -218,9 +227,12 @@ describe('H2: ops/reads.ts emits whole-row reads for byKey, find, keep, and patc
     const kept = Arr.keep($.state.rows, r => Ord.gt(r.stock, 0))
     const sumKeep = Arr.sum(kept, r => r.qty)
     const reads = Expr.reads(sumKeep)
-    expect(Graph.writesOverlapReads(w1, reads)).toBe(true)
+    expect(Graph.writesOverlapReads(w1, readsAt(Graph.Root.Env, reads))).toBe(true)
     expect(
-      Graph.writesOverlapReads(Graph.writePaths(Transition.footprint(patchTag).writes), reads),
+      Graph.writesOverlapReads(
+        Transition.footprint(patchTag).writes,
+        readsAt(Graph.Root.Env, reads),
+      ),
     ).toBe(false)
   })
 
@@ -234,7 +246,7 @@ describe('H2: ops/reads.ts emits whole-row reads for byKey, find, keep, and patc
     )
     expect(settled._tag).toBe('Open')
     if (settled._tag === 'Open') {
-      expect(Graph.writesOverlapReads(w1, settled.reads)).toBe(true)
+      expect(Graph.writesOverlapReads(w1, readsAt(Graph.Root.Env, settled.reads))).toBe(true)
     }
 
     const T2 = Transition.make({
@@ -1428,14 +1440,14 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
         name,
         node: expr.node,
         evalTerm: (state: StateValue) => Expr.evalResult(expr, { state }),
-        readsOfTerm: Graph.readsOf(expr),
+        readsOfTerm: Graph.readsOf(expr, Graph.Root.Env),
         flatReads: Expr.reads(expr),
       })),
       {
         name: 'find(If(useKeyed, lines, patch(plain, a->b)), id=b).qty',
         node: mixedRenameFindNode,
         evalTerm: (state: StateValue) => evalNode(mixedRenameFindNode, { state }),
-        readsOfTerm: Graph.readsOf({ node: mixedRenameFindNode }),
+        readsOfTerm: Graph.readsOf({ node: mixedRenameFindNode }, Graph.Root.Env),
         flatReads: Option.none(),
       },
       (() => {
@@ -1464,7 +1476,7 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
           node: placedFindNode,
           evalTerm: (state: StateValue) =>
             evalNode(placedFindNode, { state, input: { id: 'a', v: 7 }, supplied: {} }),
-          readsOfTerm: Graph.readsOf({ node: placedFindNode }),
+          readsOfTerm: Graph.readsOf({ node: placedFindNode }, Graph.Root.Env),
           flatReads: readsOfNode(placedFindNode),
         }
       })(),
@@ -1615,7 +1627,6 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
           observedChecks++
         }
 
-        const wPaths = Graph.writePaths(writes)
         for (const term of derivedTerms) {
           pairChecks++
           if (Graph.disjoint(writes, term.readsOfTerm)) {
@@ -1624,7 +1635,10 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
             const after = term.evalTerm(next)
             expect(after, `Graph.disjoint miss: ${tx.name} vs ${term.name}`).toStrictEqual(before)
           }
-          if (Option.isSome(term.flatReads) && !Graph.writesOverlapReads(wPaths, term.flatReads)) {
+          if (
+            Option.isSome(term.flatReads) &&
+            !Graph.writesOverlapReads(writes, readsAt(Graph.Root.Env, term.flatReads))
+          ) {
             flatDisjointChecks++
             const before = term.evalTerm(state)
             const after = term.evalTerm(next)

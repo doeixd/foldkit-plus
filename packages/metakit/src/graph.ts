@@ -12,6 +12,7 @@ import {
   ofState,
   readPaths,
   readsOf,
+  Root,
   stateWritePaths,
   writePaths,
   type Footprint,
@@ -30,7 +31,7 @@ import {
   type WriterNode,
 } from './graph/structure.js'
 
-export { affectedTags, minimizePaths, pathsOverlap, writesOverlapReads } from './graph/match.js'
+export { affectedTags, minimizePaths, pathsOverlap } from './graph/match.js'
 export {
   addressesOverlap,
   build,
@@ -60,9 +61,13 @@ export {
   ofState,
   readPaths,
   readsOf,
+  Root,
   segmentsOf,
   writePaths,
+  writesOverlapReads,
   type Footprint,
+  type RootMismatch,
+  type SameRoot,
   type Place,
   type Reads,
   type Segment,
@@ -140,7 +145,7 @@ export const analyze = <
 
   const readers: Array<ReaderNode<keyof Bindings & string>> = []
   for (const id of bindingIds) {
-    const r = readPaths(readsOf(bindings[id]!))
+    const r = readPaths(readsOf(bindings[id]!, Root.State))
     bindingReadsMap[id] = r
     if (Option.isNone(r)) {
       unboundedModel = true

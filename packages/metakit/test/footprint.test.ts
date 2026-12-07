@@ -25,7 +25,7 @@ const env = { state: State }
 const format = (places: ReadonlyArray<Graph.Place>): ReadonlyArray<string> =>
   places.map(place => Path.format(Graph.segmentsOf(place)))
 const reads = (expr: Expr.Expr<never, unknown>) => {
-  const found = Graph.readsOf(expr)
+  const found = Graph.readsOf(expr, Graph.Root.Env)
   return { must: format(found.must), may: Option.map(found.may, format) }
 }
 
@@ -91,6 +91,7 @@ describe('the class of a read', () => {
       Expr.in({ state: State, input: ById }, ({ state, input }) =>
         Arr.any(state.lines, row => Bool.and(Eq.is(row.id, input.id), Ord.lt(row.qty, row.stock))),
       ),
+      Graph.Root.Env,
     )
     expect(found.must).toEqual([])
     const may = Option.getOrThrow(found.may)
@@ -119,8 +120,8 @@ describe('the class of a read', () => {
 
   it('is unknown under an opaque term that declares no reads, and may under one that does', () => {
     const blind = Expr.opaque({ name: 'blind' }, () => 1)
-    expect(Graph.readsOf(blind).may).toEqual(Option.none())
-    expect(Graph.exact(Graph.readsOf(blind))).toBe(false)
+    expect(Graph.readsOf(blind, Graph.Root.Env).may).toEqual(Option.none())
+    expect(Graph.exact(Graph.readsOf(blind, Graph.Root.Env))).toBe(false)
     const declared = Expr.opaque({ name: 'declared', reads: [$.limit] }, () => 1)
     expect(reads(declared)).toEqual({ must: [], may: Option.some(['limit']) })
   })
@@ -184,8 +185,8 @@ describe('a transition’s footprint', () => {
   it('reads its guard on every step, and is exact where nothing else is read', () => {
     const close = Transition.footprint(Close)
     expect(close).toEqual({
-      reads: { must: [['state', 'open']], may: Option.some([]) },
-      writes: { must: [['state', 'open']], may: [] },
+      reads: { root: Graph.Root.Env, must: [['state', 'open']], may: Option.some([]) },
+      writes: { root: Graph.Root.Env, must: [['state', 'open']], may: [] },
     })
     expect(Graph.exact(close.reads)).toBe(true)
     expect(Graph.exact(Transition.footprint(Add).reads)).toBe(false)
@@ -199,6 +200,7 @@ describe('a transition’s footprint', () => {
       emits: ({ state }) => [Transition.emit('Noted', { at: state.limit }, { when: state.open })],
     })
     expect(Transition.footprint(Noted).reads).toEqual({
+      root: Graph.Root.Env,
       must: [['state', 'open']],
       may: Option.some([['state', 'limit']]),
     })
@@ -214,20 +216,25 @@ describe('a transition’s footprint', () => {
 describe('Graph.access', () => {
   const add = Graph.ofState(Transition.footprint(Add))
   it('says how a typed path is read', () => {
-    expect(Graph.access(add.reads, $.open)._tag).toBe('Must')
-    expect(Graph.access(add.reads, $.lines)._tag).toBe('May')
-    expect(Graph.access(add.reads, $.limit)._tag).toBe('Untouched')
-    const blind = Graph.readsOf(Expr.opaque({ name: 'blind' }, () => 1))
-    expect(Graph.access(blind, $.limit)._tag).toBe('Unknown')
+    expect(Graph.access(add.reads, $.open, Graph.Root.State)._tag).toBe('Must')
+    expect(Graph.access(add.reads, $.lines, Graph.Root.State)._tag).toBe('May')
+    expect(Graph.access(add.reads, $.limit, Graph.Root.State)._tag).toBe('Untouched')
+    const blind = Graph.readsOf(
+      Expr.opaque({ name: 'blind' }, () => 1),
+      Graph.Root.State,
+    )
+    expect(Graph.access(blind, $.limit, Graph.Root.State)._tag).toBe('Unknown')
   })
 
   it('reads a field of every element where a fold asks each one', () => {
     const total = Graph.readsOf(
       Expr.in({ state: State }, ({ state }) => Arr.sum(state.plain, row => row.qty)),
+      Graph.Root.Env,
     )
-    expect(Graph.access(total, Path.from(Schema.Struct({ state: State })).state.plain)._tag).toBe(
-      'Must',
-    )
+    expect(
+      Graph.access(total, Path.from(Schema.Struct({ state: State })).state.plain, Graph.Root.Env)
+        ._tag,
+    ).toBe('Must')
   })
 })
 
@@ -245,6 +252,7 @@ describe('Graph.disjoint', () => {
         row => row.qty,
       ),
     ),
+    Graph.Root.Env,
   )
 
   it('keeps apart two rows whose keys are known and differ', () => {
@@ -256,15 +264,24 @@ describe('Graph.disjoint', () => {
   })
 
   it('keeps apart a write and a read of another field, and never unknown reads', () => {
-    const limit = Graph.readsOf(Expr.in({ state: State }, ({ state }) => state.limit))
+    const limit = Graph.readsOf(
+      Expr.in({ state: State }, ({ state }) => state.limit),
+      Graph.Root.Env,
+    )
     expect(Graph.disjoint(Transition.footprint(Close).writes, limit)).toBe(true)
     expect(
       Graph.disjoint(
         Transition.footprint(Close).writes,
-        Graph.readsOf(Expr.in({ state: State }, ({ state }) => state.open)),
+        Graph.readsOf(
+          Expr.in({ state: State }, ({ state }) => state.open),
+          Graph.Root.Env,
+        ),
       ),
     ).toBe(false)
-    const blind = Graph.readsOf(Expr.opaque({ name: 'blind' }, () => 1))
+    const blind = Graph.readsOf(
+      Expr.opaque({ name: 'blind' }, () => 1),
+      Graph.Root.Env,
+    )
     expect(Graph.disjoint(Transition.footprint(Close).writes, blind)).toBe(false)
   })
 })

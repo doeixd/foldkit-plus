@@ -16,25 +16,51 @@ import {
 } from './footprintWalk.js'
 import * as Node from './node.js'
 import { isOp } from './ops/eq.js'
-import { EVERY } from './pathSegments.js'
-import { Dynamic, type Place, type Segment } from './place.js'
+import { EVERY, meets } from './pathSegments.js'
+import { Dynamic, Root, type Place, type Segment } from './place.js'
 import { readsList, readsTargetOf } from './transitionPatch.js'
 import type { Transition } from './transitionShape.js'
 import { Check } from './valueCheck.js'
 import { variantReads } from './variantWrite.js'
 
-export { Dynamic, readsOf, type Place, type Reads, type Segment }
+export { Dynamic, Root, readsOf, type Place, type Reads, type Segment }
 
-/** What is written: places assigned on every step taken, and places some steps assign. */
-export interface Writes {
+/**
+ * What is written, relative to `root`: places assigned on every step taken,
+ * and places some steps assign.
+ */
+export interface Writes<R extends Root = 'env'> {
+  readonly root: R
   readonly must: ReadonlyArray<Place>
   readonly may: ReadonlyArray<Place>
 }
 
-/** A transition's dependencies and assignments. Copying untouched state contributes neither. */
-export interface Footprint {
-  readonly reads: Reads
-  readonly writes: Writes
+/**
+ * A transition's dependencies and assignments, relative to one `root`.
+ * Copying untouched state contributes neither.
+ */
+export interface Footprint<R extends Root = 'env'> {
+  readonly reads: Reads<R>
+  readonly writes: Writes<R>
+}
+
+/** The parameter type of a side whose root differs from the other's: its name is the error. */
+export interface RootMismatch {
+  readonly 'rooted differently: convert the footprint with Graph.ofState first': never
+}
+
+/** Accepts a side rooted as `Other` is, and `RootMismatch` otherwise. */
+export type SameRoot<Other extends Root, Side extends Root> = [Other] extends [Side]
+  ? [Side] extends [Other]
+    ? unknown
+    : RootMismatch
+  : RootMismatch
+
+const refuseMixed = (call: string, writes: Root, reads: Root): void => {
+  if (writes !== reads)
+    throw new Error(
+      `${call}: the writes are rooted at "${String(writes)}" and the reads at "${String(reads)}"; convert the footprint with Graph.ofState (or read the expression over the root of the writes)`,
+    )
 }
 
 /** How a place is read. */
@@ -159,11 +185,14 @@ const rowFound = (node: Node.Rows): Segment =>
 
 const everyRow = (): Segment => EVERY
 
+/** The places of a `Writes`, before they are given a root. */
+type Assigned = Omit<Writes, 'root'>
+
 /** Named row writes, or the whole target when the assignment may replace it. */
 const written = (
   write: AnyTransition['writes'][number],
   rowOf: (node: Node.Rows) => Segment,
-): Writes => {
+): Assigned => {
   const target: Place = ['state', ...write.target]
   const { node } = write.value
   const readsTarget = readsTargetOf(write.target)
@@ -215,8 +244,8 @@ const checked = (slice: string, check: Check): ReadonlyArray<Found> => {
 
 const memo = new WeakMap<object, Footprint>() // state: footprints cached by immutable transition identity
 
-/** The dependencies and assignments of a transition, cached by definition. */
-export const of = (transition: AnyTransition): Footprint => {
+/** The dependencies and assignments of a transition, cached by definition, rooted at its environment. */
+export const of = (transition: AnyTransition): Footprint<'env'> => {
   const known = memo.get(transition)
   if (known !== undefined) return known
   const found = collector()
@@ -264,7 +293,10 @@ export const of = (transition: AnyTransition): Footprint => {
     ...checked('supplied', transition.accepts.supplied),
   ])
     found.out(read)
-  const footprint: Footprint = { reads: found.reads(), writes: writesWith(transition, rowFound) }
+  const footprint: Footprint<'env'> = {
+    reads: found.reads(Root.Env),
+    writes: { root: Root.Env, ...writesWith(transition, rowFound) },
+  }
   memo.set(transition, footprint)
   return footprint
 }
@@ -272,13 +304,14 @@ export const of = (transition: AnyTransition): Footprint => {
 const writesWith = (
   transition: Pick<AnyTransition, 'writes'>,
   rowOf: (node: Node.Rows) => Segment,
-): Writes => {
+): Assigned => {
   const writes = transition.writes.map(write => written(write, rowOf))
   return { must: writes.flatMap(each => each.must), may: writes.flatMap(each => each.may) }
 }
 
 /** Whether there are only definite reads. */
-export const exact = (reads: Reads): boolean => Option.exists(reads.may, may => may.length === 0)
+export const exact = (reads: Reads<Root>): boolean =>
+  Option.exists(reads.may, may => may.length === 0)
 
 /** A place with each dynamic segment widened to `Path.EVERY`. */
 export const segmentsOf = (place: Place): ReadonlyArray<string> =>
@@ -294,20 +327,31 @@ const unique = (places: ReadonlyArray<Place>): ReadonlyArray<ReadonlyArray<strin
 }
 
 /** The paths read, widened to strings. None means unknown reads. */
-export const readPaths = (reads: Reads): Option.Option<ReadonlyArray<ReadonlyArray<string>>> =>
+export const readPaths = (
+  reads: Reads<Root>,
+): Option.Option<ReadonlyArray<ReadonlyArray<string>>> =>
   Option.map(reads.may, may => unique([...reads.must, ...may]))
 
 /** The paths written, widened to strings. */
-export const writePaths = (writes: Writes): ReadonlyArray<ReadonlyArray<string>> =>
+export const writePaths = (writes: Writes<Root>): ReadonlyArray<ReadonlyArray<string>> =>
   unique([...writes.must, ...writes.may])
 
 const under = (places: ReadonlyArray<Place>): ReadonlyArray<Place> =>
   places.flatMap(([root, ...rest]) => (root === 'state' ? [rest] : []))
 
-/** Restrict the footprint to the state and express places relative to it. */
-export const ofState = (footprint: Footprint): Footprint => ({
-  reads: { must: under(footprint.reads.must), may: Option.map(footprint.reads.may, under) },
-  writes: { must: under(footprint.writes.must), may: under(footprint.writes.may) },
+/**
+ * Restrict the footprint to the state and express places relative to it: the
+ * one way to change a root. A footprint already rooted at the state is returned as it is.
+ */
+export const ofState = ({ reads, writes }: Footprint<Root>): Footprint<'state'> => ({
+  reads:
+    reads.root === Root.State
+      ? { ...reads, root: Root.State }
+      : { root: Root.State, must: under(reads.must), may: Option.map(reads.may, under) },
+  writes:
+    writes.root === Root.State
+      ? { ...writes, root: Root.State }
+      : { root: Root.State, must: under(writes.must), may: under(writes.may) },
 })
 
 /** The state paths written, without walking reads or resolving keys. */
@@ -315,7 +359,7 @@ export const stateWritePaths = (
   transition: Pick<AnyTransition, 'writes'>,
 ): ReadonlyArray<ReadonlyArray<string>> => {
   const writes = writesWith(transition, everyRow)
-  return writePaths({ must: under(writes.must), may: under(writes.may) })
+  return writePaths({ root: Root.State, must: under(writes.must), may: under(writes.may) })
 }
 
 const meetSegment = (a: Segment, b: Segment): boolean => {
@@ -346,11 +390,16 @@ const meet = (a: Place, b: Place): boolean => {
   return true
 }
 
-/** Classify reads that overlap `path`. Use `ofState` for a path relative to the state. */
-export const access = (
-  reads: Reads,
+/**
+ * Classify reads that overlap `path`, a path relative to `root`, which must be
+ * the root of `reads` (`ofState` roots a footprint at the state).
+ */
+export const access = <R extends Root, P extends Root>(
+  reads: Reads<R>,
   path: { readonly segments: ReadonlyArray<string> },
+  root: P & SameRoot<R, P>,
 ): Access => {
+  refuseMixed('Graph.access', reads.root, root)
   const target: Place = path.segments
   if (reads.must.some(place => meet(place, target))) return Access.Must()
   if (
@@ -360,9 +409,37 @@ export const access = (
   return Option.isNone(reads.may) ? Access.Unknown() : Access.Untouched()
 }
 
-/** Whether the footprints prove that no write overlaps a read. */
-export const disjoint = (writes: Writes, reads: Reads): boolean => {
+/**
+ * Whether the footprints prove that no write overlaps a read. The two sides
+ * must have one root: a transition's writes are rooted at its environment
+ * (`['state', 'n']`), so read an expression over the state through
+ * `ofState(footprint).writes`. A mixed pair is a type error, and refused
+ * with an `Error` where the types were bypassed.
+ */
+export const disjoint = <W extends Root, R extends Root>(
+  writes: Writes<W>,
+  reads: Reads<R> & SameRoot<W, R>,
+): boolean => {
+  refuseMixed('Graph.disjoint', writes.root, reads.root)
   if (Option.isNone(reads.may)) return writes.must.length === 0 && writes.may.length === 0
   const read = [...reads.must, ...reads.may.value]
   return [...writes.must, ...writes.may].every(write => read.every(place => !meet(write, place)))
+}
+
+/**
+ * Whether any write can touch a read, by path alone: a coarser answer than
+ * `disjoint`, which also tells rows apart by key. No writes touch nothing, and
+ * unknown reads are touched by any write. Same roots, as for `disjoint`.
+ */
+export const writesOverlapReads = <W extends Root, R extends Root>(
+  writes: Writes<W>,
+  reads: Reads<R> & SameRoot<W, R>,
+): boolean => {
+  refuseMixed('Graph.writesOverlapReads', writes.root, reads.root)
+  const written = writePaths(writes)
+  if (written.length === 0) return false
+  return Option.match(readPaths(reads), {
+    onNone: () => true,
+    onSome: read => read.some(r => written.some(w => meets(r, w))),
+  })
 }

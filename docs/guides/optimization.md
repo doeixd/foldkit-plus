@@ -131,7 +131,7 @@ const pruned = pruneStatic(
 
 Profiling the `domains-plus` example app showed why fine-grained DOM patching alone is not enough. Removing DOM drawing and diffing from two slow frames left **59 to 72%** and **87 to 101%** of their time intact (the 101% top end is measurement variance; [direction](../direction.md)). Recomputing derived values took more than half of each frame. Keeping updates fast requires narrow work at every layer: stepping the state, routing the write, updating derived values, and patching the DOM.
 
-**How it works.** First, footprints let you check whether a transition can affect a derived value before either runs (**Built**, `@doeixd/metakit/graph`). Inside `Arr.sum`, `row` is also a symbolic path proxy, so `Graph.readsOf(total)` inspects every field `total` reads without running it:
+**How it works.** First, footprints let you check whether a transition can affect a derived value before either runs (**Built**, `@doeixd/metakit/graph`). Inside `Arr.sum`, `row` is also a symbolic path proxy, so `Graph.readsOf(total, Graph.Root.State)` inspects every field `total` reads without running it:
 
 ```ts
 import { Schema } from 'effect'
@@ -150,7 +150,10 @@ const SetNote = Transition.make({
 })
 const total = Arr.sum(cart.lines, row => Num.mul(row.price, row.qty))
 
-const unaffected = Graph.disjoint(Transition.footprint(SetNote).writes, Graph.readsOf(total))
+const unaffected = Graph.disjoint(
+  Graph.ofState(Transition.footprint(SetNote)).writes,
+  Graph.readsOf(total, Graph.Root.State),
+)
 ```
 
 `unaffected` is `true` without stepping `SetNote` or summing `cart.lines`.

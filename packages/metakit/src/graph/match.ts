@@ -51,13 +51,14 @@ export const covers = (cover: ReadonlyArray<string>, candidate: ReadonlyArray<st
 }
 
 /**
- * Whether a transition's `writes` can affect a reader with `reads`.
+ * Whether a transition's `writes` can affect a reader with `reads`, both lists
+ * of paths from one root.
  *
  * - A transition with zero writes affects nothing.
  * - A reader with unknown reads (`Option.none()`) is conservatively affected by
  *   every transition that writes at least one path (never treated as empty).
  */
-export const writesOverlapReads = (
+const pathsAffect = (
   writes: ReadonlyArray<ReadonlyArray<string>>,
   reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>,
 ): boolean => {
@@ -77,7 +78,7 @@ export const affectedTags = <Tag extends string>(
 ): ReadonlyArray<Tag> => {
   const out: Array<Tag> = []
   for (const tag of Object.keys(footprints) as Array<Tag>) {
-    if (writesOverlapReads(footprints[tag].writes, reads)) {
+    if (pathsAffect(footprints[tag].writes, reads)) {
       out.push(tag)
     }
   }

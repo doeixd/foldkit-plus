@@ -8,10 +8,14 @@ import * as Node from './node.js'
 import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import * as Path from './path.js'
 import { EVERY } from './pathSegments.js'
-import { Dynamic, type Place } from './place.js'
+import { Dynamic, type Place, type Root } from './place.js'
 
-/** Places always read or possibly read. An absent `may` means unknown reads. */
-export interface Reads {
+/**
+ * Places always read or possibly read, relative to `root`. An absent `may`
+ * means unknown reads.
+ */
+export interface Reads<R extends Root = 'env'> {
+  readonly root: R
   readonly must: ReadonlyArray<Place>
   readonly may: Option.Option<ReadonlyArray<Place>>
 }
@@ -456,9 +460,10 @@ export const collector = () => {
     unknown: (): void => {
       isUnknown = true
     },
-    reads: (): Reads => {
+    reads: <R extends Root>(root: R): Reads<R> => {
       const all = Array.from(seen.values())
       return {
+        root,
         must: all.filter(found => found.must).map(found => found.place),
         may: isUnknown
           ? Option.none()
@@ -468,15 +473,22 @@ export const collector = () => {
   }
 }
 
-const exprMemo = new WeakMap<Node.Node, Reads>() // state: reads cached by immutable node identity
+const exprMemo = new WeakMap<Node.Node, Partial<Record<Root, Reads<Root>>>>() // state: reads cached by immutable node identity and root
 
-/** The dependencies of an expression. */
-export const readsOf = (expr: { readonly node: Node.Node }): Reads => {
-  const known = exprMemo.get(expr.node)
-  if (known !== undefined) return known
+/**
+ * The dependencies of an expression, as places relative to `root`: the
+ * environment the expression was built over (`Root.Env` for `Expr.in({ state })`,
+ * `Root.State` for one over the state alone). The walk reads the same places
+ * either way; `root` is what a later comparison checks.
+ */
+export const readsOf = <R extends Root>(expr: { readonly node: Node.Node }, root: R): Reads<R> => {
+  const byRoot = exprMemo.get(expr.node) ?? {}
+  const known = byRoot[root]
+  // cast: an entry cached under `root` was built with that root
+  if (known !== undefined) return known as Reads<R>
   const found = collector()
   walk(expr.node, true, false, new Map(), found.out, found.unknown)
-  const reads = found.reads()
-  exprMemo.set(expr.node, reads)
+  const reads = found.reads(root)
+  exprMemo.set(expr.node, { ...byRoot, [root]: reads })
   return reads
 }

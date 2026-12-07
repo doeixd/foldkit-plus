@@ -23,3 +23,13 @@ export type Segment = string | Dynamic
 
 /** A place in the environment, from its root (`state`, `input`, `supplied` for a transition). */
 export type Place = ReadonlyArray<Segment>
+
+/**
+ * What a place is relative to: the environment of a transition, whose first
+ * segment names a slice (`['state', 'n']`), or the state itself (`['n']`).
+ * A place carries no root, so the `Reads`, `Writes` and `Footprint` that hold
+ * places do, and two of them are compared only when it is the same.
+ */
+export type Root = 'env' | 'state'
+
+export const Root = { Env: 'env', State: 'state' } as const satisfies Record<string, Root>

@@ -33,6 +33,7 @@ import * as Sets from '@doeixd/metakit/sets'
 import { wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
 import { readsOfNode } from '../src/ops/reads.js'
+import { readsAt } from './footprintRoots.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp3-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -107,19 +108,22 @@ describe('H1: eachPatchFold writeChecks are visible to expression, footprint, an
     expect(evBefore).toBe(20)
     expect(Node.isRefusal(evAfter)).toBe(true)
 
-    expect(Graph.disjoint(Transition.footprint(ClearSubA).writes, Graph.readsOf(outerTerm))).toBe(
-      false,
-    )
+    expect(
+      Graph.disjoint(
+        Transition.footprint(ClearSubA).writes,
+        Graph.readsOf(outerTerm, Graph.Root.Env),
+      ),
+    ).toBe(false)
     expect(
       Graph.writesOverlapReads(
-        Graph.writePaths(Transition.footprint(ClearSubA).writes),
-        Expr.reads(outerTerm),
+        Transition.footprint(ClearSubA).writes,
+        readsAt(Graph.Root.Env, Expr.reads(outerTerm)),
       ),
     ).toBe(true)
     expect(
       Graph.writesOverlapReads(
-        Graph.writePaths(Transition.footprint(ClearSubA).writes),
-        readsOfNode(outerTerm.node),
+        Transition.footprint(ClearSubA).writes,
+        readsAt(Graph.Root.Env, readsOfNode(outerTerm.node)),
       ),
     ).toBe(true)
   })
@@ -198,13 +202,13 @@ describe('H1: eachPatchFold writeChecks are visible to expression, footprint, an
         evalNode(outerTerm.node, { state: u1, input: { id: 'a', n: 5 }, supplied: {} }),
       ),
     ).toBe(true)
-    expect(Graph.disjoint(Transition.footprint(CloseA).writes, Graph.readsOf(outerTerm))).toBe(
-      false,
-    )
+    expect(
+      Graph.disjoint(Transition.footprint(CloseA).writes, Graph.readsOf(outerTerm, Graph.Root.Env)),
+    ).toBe(false)
     expect(
       Graph.writesOverlapReads(
-        Graph.writePaths(Transition.footprint(CloseA).writes),
-        Expr.reads(outerTerm),
+        Transition.footprint(CloseA).writes,
+        readsAt(Graph.Root.Env, Expr.reads(outerTerm)),
       ),
     ).toBe(true)
 

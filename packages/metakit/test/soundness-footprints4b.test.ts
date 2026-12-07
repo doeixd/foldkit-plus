@@ -37,6 +37,7 @@ import { toNode, wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
 import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
+import { readsAt } from './footprintRoots.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp4b-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -1001,17 +1002,16 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
         const stepped = Transition.step(tx, state, input)
         if (Result.isFailure(stepped)) continue
         const writes = Transition.footprint(tx).writes
-        const writePaths = Graph.writePaths(writes)
         for (const term of allTerms) {
           checked++
-          const reads = Graph.readsOf(term)
+          const reads = Graph.readsOf(term, Graph.Root.Env)
           const before = evalNode(term.node, { state })
           const after = evalNode(term.node, { state: stepped.success.state })
           const same = Equal.equals(before, after)
           if (Graph.disjoint(writes, reads)) {
             expect(same).toBe(true)
           }
-          if (!Graph.writesOverlapReads(writePaths, Expr.reads(term))) {
+          if (!Graph.writesOverlapReads(writes, readsAt(Graph.Root.Env, Expr.reads(term)))) {
             expect(same).toBe(true)
           }
         }
