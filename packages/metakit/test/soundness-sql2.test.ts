@@ -947,6 +947,140 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
   })
 })
 
+describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Schema.is on NaN (Postgres) and NUL strings (SQLite)', () => {
+  const renderDrizzleCheck = (built: {
+    toQuery: (config: {
+      escapeName: (name: string) => string
+      escapeParam: () => never
+      escapeString: (value: string) => string
+    }) => { sql: string }
+  }, tableName: string) =>
+    `CHECK (${built
+      .toQuery({
+        escapeName: name => `"${name}"`,
+        escapeParam: () => {
+          throw new Error('a CHECK takes no parameter')
+        },
+        escapeString: value => `'${value.replaceAll("'", "''")}'`,
+      })
+      .sql.replaceAll(`"${tableName}".`, '')})`
+
+  it('accepts NaN on Postgres for built-in Schema.isLessThan / isLessThanOrEqualTo while Expr.refine stays strict', async () => {
+    const Lt10 = Schema.Struct({ x: Schema.Number.check(Schema.isLessThan(10)) })
+    const Lte10 = Schema.Struct({ x: Schema.Number.check(Schema.isLessThanOrEqualTo(10)) })
+    const NullOrLt10 = Schema.Struct({
+      x: Schema.NullOr(Schema.Number.check(Schema.isLessThan(10))),
+    })
+    const RefineLt10 = Schema.Struct({ x: Schema.Number }).pipe(
+      Expr.refine($ => Ord.lt($.x, 10)),
+    )
+
+    expect(Schema.is(Lt10)({ x: Number.NaN })).toBe(true)
+    expect(Schema.is(Lte10)({ x: Number.NaN })).toBe(true)
+    expect(Schema.is(NullOrLt10)({ x: Number.NaN })).toBe(true)
+    expect(Schema.is(RefineLt10)({ x: Number.NaN })).toBe(false)
+
+    const pgTbl = pgTable('h9_num', { x: pgDouble('x') })
+    const checkPg = async (
+      name: string,
+      schema: Schema.Codec<{ readonly x: number | null }> | Schema.Codec<{ readonly x: number }>,
+      samples: ReadonlyArray<number | null>,
+    ) => {
+      const exact = Result.getOrThrow(Sql.toCheckExact(schema, { dialect: 'postgres' }))
+      expect(exact.omitted).toEqual([])
+      const drClause = renderDrizzleCheck(
+        Result.getOrThrow(Drizzle.toCheck(schema, pgTbl, { dialect: 'postgres' })),
+        'h9_num',
+      )
+
+      for (const [tag, clause] of [
+        ['sql', exact.sql],
+        ['drizzle', drClause],
+      ] as const) {
+        const tbl = `h9_${name}_${tag}`
+        await pg.exec(`DROP TABLE IF EXISTS "${tbl}"; CREATE TABLE "${tbl}" ("x" DOUBLE PRECISION, ${clause})`)
+        for (const v of samples) {
+          const accepted = await pg.query(`INSERT INTO "${tbl}" VALUES ($1)`, [v]).then(
+            () => true,
+            () => false,
+          )
+          expect([name, tag, v, accepted]).toEqual([name, tag, v, Schema.is(schema)({ x: v })])
+        }
+      }
+    }
+
+    const numSamples = [Number.NaN, -Infinity, Infinity, 5, 10, 11, null]
+    await checkPg('lt10', Lt10, numSamples)
+    await checkPg('lte10', Lte10, numSamples)
+    await checkPg('null_lt10', NullOrLt10, numSamples)
+    await checkPg('refine_lt10', RefineLt10, numSamples)
+  })
+
+  it('omits SQLite built-in string checks on NUL-admitting Schema.String while enforcing Text.schema and Expr.refine', () => {
+    const Sw = Schema.Struct({ s: Schema.String.check(Schema.isStartingWith('a')) })
+    const Ew = Schema.Struct({ s: Schema.String.check(Schema.isEndingWith('z')) })
+    const Inc = Schema.Struct({ s: Schema.String.check(Schema.isIncluding('m')) })
+    const Cp = Schema.Struct({ s: Schema.String.check(Schema.isBetweenCodePoints(1, 3)) })
+    const SwText = Schema.Struct({ s: Domain.Text.schema.check(Schema.isStartingWith('a')) })
+    const SwRefine = Schema.Struct({ s: Schema.String }).pipe(
+      Expr.refine($ => Str.startsWith($.s, 'a')),
+    )
+
+    expect(Schema.is(Sw)({ s: 'a\u0000' })).toBe(true)
+    expect(Schema.is(SwRefine)({ s: 'a\u0000' })).toBe(false)
+
+    const sqTbl = sqliteTable('h9_str', { s: sqText('s') })
+    for (const [id, schema, sample] of [
+      ['effect/schema/isStartingWith', Sw, 'a\u0000'],
+      ['effect/schema/isEndingWith', Ew, '\u0000z'],
+      ['effect/schema/isIncluding', Inc, 'a\u0000m'],
+      ['effect/schema/isBetweenCodePoints', Cp, 'a\u0000'],
+    ] as const) {
+      const exact = Result.getOrThrow(Sql.toCheckExact(schema, { dialect: 'sqlite' }))
+      expect(exact.omitted.map(o => Option.getOrUndefined(o.id))).toEqual([id])
+      const drClause = renderDrizzleCheck(
+        Result.getOrThrow(Drizzle.toCheck(schema, sqTbl, { dialect: 'sqlite' })),
+        'h9_str',
+      )
+
+      for (const clause of [exact.sql, drClause]) {
+        const db = new DatabaseSync(':memory:')
+        try {
+          db.exec(`CREATE TABLE "t" ("s" TEXT, ${clause})`)
+          expect(() => db.prepare(`INSERT INTO "t" VALUES (?)`).run(sample)).not.toThrow()
+        } finally {
+          db.close()
+        }
+      }
+    }
+
+    // Text.schema enforces isStartingWith on SQLite (and reports metakit/text/noNul in omitted).
+    const textExact = Result.getOrThrow(Sql.toCheckExact(SwText, { dialect: 'sqlite' }))
+    expect(textExact.omitted.map(o => Option.getOrUndefined(o.id))).toEqual(['metakit/text/noNul'])
+    const dbText = new DatabaseSync(':memory:')
+    try {
+      dbText.exec(`CREATE TABLE "t" ("s" TEXT, ${textExact.sql})`)
+      expect(() => dbText.prepare(`INSERT INTO "t" VALUES (?)`).run('a_ok')).not.toThrow()
+      expect(() => dbText.prepare(`INSERT INTO "t" VALUES (?)`).run('bad')).toThrow()
+    } finally {
+      dbText.close()
+    }
+
+    // Expr.refine(Str.startsWith) still rejects NUL on SQLite, matching Schema.is === false.
+    const refineExact = Result.getOrThrow(Sql.toCheckExact(SwRefine, { dialect: 'sqlite' }))
+    expect(refineExact.omitted).toEqual([])
+    const dbRef = new DatabaseSync(':memory:')
+    try {
+      dbRef.exec(`CREATE TABLE "t" ("s" TEXT, ${refineExact.sql})`)
+      expect(() => dbRef.prepare(`INSERT INTO "t" VALUES (?)`).run('a_ok')).not.toThrow()
+      expect(() => dbRef.prepare(`INSERT INTO "t" VALUES (?)`).run('a\u0000')).toThrow()
+    } finally {
+      dbRef.close()
+    }
+  })
+})
+
+
 
 
 

@@ -23,6 +23,7 @@ import { integer as sqInt, real, sqliteTable, text } from 'drizzle-orm/sqlite-co
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Str, Time, type Path } from '@doeixd/metakit'
+import * as Domain from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts, type Random } from './support/generateTransitions.js'
@@ -365,7 +366,7 @@ describe('CHECK conformance on SQLite', () => {
         const wrapper = pick(['NullOr', 'Option', 'optionalKey'] as const)
         const Inner = Schema.Struct({
           zip: Schema.Int.check(Schema.isBetween({ minimum: minZip, maximum: maxZip })),
-          code: Schema.String.check(Schema.isBetweenCodePoints(1, 10)),
+          code: Domain.Text.schema.check(Schema.isBetweenCodePoints(1, 10)),
         })
         const Outer =
           wrapper === 'NullOr'
