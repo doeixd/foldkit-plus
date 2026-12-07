@@ -40,7 +40,7 @@ export default [
   ),
   edit(
     'a choice names the literal arm it takes',
-    "Node.$is('Lit')(taken)\n      ? each([chooser])\n      : each([taken], dependsOnNonInput || hasNonInputRead(chooser, scope))",
+    "Node.$is('Lit')(taken)\n      ? each([chooser], dependsOnNonInput || hasNonInputRead(chooser, scope))\n      : each([taken], dependsOnNonInput || hasNonInputRead(chooser, scope))",
     'each([taken], dependsOnNonInput || hasNonInputRead(chooser, scope))',
   ),
   edit(

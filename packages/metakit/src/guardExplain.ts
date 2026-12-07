@@ -204,7 +204,7 @@ const explainLabeledNode = <Env>(
   /** A literal arm decides nothing: the choice is decided by what chose it. */
   const arm = (taken: Node.Node, chooser: Node.Node): ReadonlyArray<LabeledPart<Env>> =>
     Node.$is('Lit')(taken)
-      ? each([chooser])
+      ? each([chooser], dependsOnNonInput || hasNonInputRead(chooser, scope))
       : each([taken], dependsOnNonInput || hasNonInputRead(chooser, scope))
 
   return Node.$match(node, {
@@ -229,7 +229,7 @@ const explainLabeledNode = <Env>(
       const branchNonInput =
         dependsOnNonInput ||
         (!inspectIndependentFailures &&
-          !Option.contains(value, decisive) &&
+          (decisive !== failure || !Option.contains(value, decisive)) &&
           args.some(arg => hasNonInputRead(arg, scope)))
       return each(chosen, branchNonInput)
     },
@@ -238,14 +238,16 @@ const explainLabeledNode = <Env>(
       const cond = settle(branch.cond, env)
       if (Option.contains(cond, true)) return arm(branch.then, branch.cond)
       if (Option.contains(cond, false)) return arm(branch.otherwise, branch.cond)
-      return each([branch.cond])
+      return each([branch.cond], dependsOnNonInput || hasNonInputRead(branch.cond, scope))
     },
     Match: match =>
       Option.match(settle(match.on, env), {
-        onNone: () => each([match.on]),
+        onNone: () => each([match.on], dependsOnNonInput || hasNonInputRead(match.on, scope)),
         onSome: on => {
           const taken = matchArm(match, on)
-          return 'arm' in taken ? arm(taken.arm, match.on) : each([match.on])
+          return 'arm' in taken
+            ? arm(taken.arm, match.on)
+            : each([match.on], dependsOnNonInput || hasNonInputRead(match.on, scope))
         },
       }),
     Rows: rows =>
@@ -265,7 +267,8 @@ const explainLabeledNode = <Env>(
                   dependsOnNonInput ||
                     Node.RowsOver.$is('Related')(rows.over) ||
                     hasNonInputRead(Node.rowsSource(rows.over), scope) ||
-                    hasNonInputRead(pinValue, scope),
+                    hasNonInputRead(pinValue, scope) ||
+                    hasNonInputRead(test, rowScope),
                   failure,
                 )
               : whole(),
