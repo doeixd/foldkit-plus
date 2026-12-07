@@ -7,6 +7,7 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { isHeldList } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 
 const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
@@ -27,8 +28,9 @@ const firstNonFinite = (value: unknown, seen: Set<object>): number | undefined =
   seen.add(value)
   if (Option.isOption(value))
     return Option.isSome(value) ? firstNonFinite(value.value, seen) : undefined
-  if (Array.isArray(value)) {
-    for (const item of value) {
+  const items = isHeldList(value) ? value.toArray() : value
+  if (items instanceof Set || Array.isArray(items)) {
+    for (const item of items) {
       const bad = firstNonFinite(item, seen)
       if (bad !== undefined) return bad
     }

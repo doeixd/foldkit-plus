@@ -201,10 +201,18 @@ const comparatorOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): Com
   if (SchemaAST.isArrays(ast) && ast.rest.length === 0) {
     return byParts(ast.elements.map((element, i) => [i, comparatorOf(element, seen)] as const))
   }
-  return comparators[orderKindOf(ast)]
+  return comparators[orderKindOf(ast, seen)]
 }
 
-const orderKindOf = (ast: SchemaAST.AST): OrderKind => {
+const orderKindOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): OrderKind => {
+  if (SchemaAST.isSuspend(ast)) {
+    if (seen.has(ast)) {
+      throw new Error('[metakit] Ord.order: cyclic Suspend schemas are not supported.')
+    }
+    const next = new Set(seen)
+    next.add(ast)
+    return orderKindOf(ast.thunk(), next)
+  }
   if (SchemaAST.isNumber(ast)) {
     if (!isFiniteNumber(ast)) {
       throw new Error(
@@ -251,7 +259,7 @@ const orderKindOf = (ast: SchemaAST.AST): OrderKind => {
     }
     let kind: OrderKind | undefined
     for (const member of ast.types) {
-      const memberKind = orderKindOf(member)
+      const memberKind = orderKindOf(member, seen)
       if (kind === undefined) {
         kind = memberKind
       } else if (kind !== memberKind) {

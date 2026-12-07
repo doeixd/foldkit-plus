@@ -44,20 +44,24 @@ export const isRecord = (value: unknown): value is Readonly<Record<string, unkno
  * is `Absent` too: a completion may supply what it lacks.
  */
 export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): Elements => {
-  if (source === null || source === undefined) return Elements.Value({ value: null })
   if (Node.isRefusal(source)) return Elements.Value({ value: source })
+  const unwrapped = readable(source)
+  if (unwrapped === null || unwrapped === undefined) return Elements.Value({ value: null })
   return Node.RowsOver.$match(rows.over, {
     List: () =>
-      Option.match(rowsOf(source), {
-        onNone: () => Elements.Value({ value: Node.illTyped(at(rows), 'a list', source) }),
+      Option.match(rowsOf(unwrapped), {
+        onNone: () => Elements.Value({ value: Node.illTyped(at(rows), 'a list', unwrapped) }),
         onSome: elements => Elements.Held({ elements, whole: true }),
       }),
     Related: ({ relation }) => {
-      const row = readable(source)
       const segment = Node.relatedSegment(relation)
-      if (!isRecord(row)) return Elements.Value({ value: Node.illTyped(at(rows), 'a row', row) })
-      if (!Object.hasOwn(row, segment) || row[segment] === undefined) return Elements.Absent()
-      const slot = row[segment]
+      if (!isRecord(unwrapped)) {
+        return Elements.Value({ value: Node.illTyped(at(rows), 'a row', unwrapped) })
+      }
+      if (!Object.hasOwn(unwrapped, segment) || unwrapped[segment] === undefined) {
+        return Elements.Absent()
+      }
+      const slot = unwrapped[segment]
       if (inPart && isRecord(slot) && (slot['rows'] === undefined || slot['whole'] === undefined))
         return Elements.Absent()
       return isRecord(slot) && Array.isArray(slot['rows']) && typeof slot['whole'] === 'boolean'

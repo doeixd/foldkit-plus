@@ -49,9 +49,11 @@ export const inOp: Node.Op<'eq.in'> = {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused
     const [needle, haystack] = args
+    const badNeedle = Node.refusedForEquality('eq.in', needle)
+    if (badNeedle !== undefined) return badNeedle
     if (!Array.isArray(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)
-    const screened = Node.refusedForEquality('eq.in', [needle, haystack])
-    if (screened !== undefined) return screened
+    const badHaystack = Node.refusedForEquality('eq.in', haystack)
+    if (badHaystack !== undefined) return badHaystack
     for (let i = 0; i < haystack.length; i++) {
       const item = haystack[i]
       if (sameValue(needle, item === undefined ? null : item)) return true

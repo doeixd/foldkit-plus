@@ -49,14 +49,43 @@ const narrowsToVariant = (
   return pinnedByLiteral ? Option.some(only) : Option.none()
 }
 
-/** The Schema of a list's element by its index, where `ast` describes one list. */
+const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
+    seen.add(current)
+    current = current.thunk()
+  }
+  return current
+}
+
+/** Whether `ast` is an open/opaque member we cannot see into (Unknown, Any, Object, unknown Declaration, or cyclic Suspend). */
+const isOpaqueMember = (ast: SchemaAST.AST): boolean => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current)) {
+    if (seen.has(current)) return true
+    seen.add(current)
+    current = current.thunk()
+  }
+  return (
+    SchemaAST.isUnknown(current) ||
+    SchemaAST.isAny(current) ||
+    SchemaAST.isObjectKeyword(current) ||
+    SchemaAST.isDeclaration(current)
+  )
+}
+
+/** The Schema of a list's element by its index, where `ast` describes one list and no opaque union member. */
 const elementAsts = (
   ast: Option.Option<SchemaAST.AST>,
 ): ((index: number) => Option.Option<SchemaAST.AST>) => {
-  const lists = Option.match(ast, {
+  const members = Option.match(ast, {
     onNone: () => [],
-    onSome: list => present(list).map(readerAst).filter(SchemaAST.isArrays),
+    onSome: list => present(list).map(readerAst),
   })
+  if (members.some(isOpaqueMember)) return () => Option.none()
+  const lists = members.map(unwrapSuspend).filter(SchemaAST.isArrays)
   if (lists.length !== 1) return () => Option.none()
   const { elements, rest } = lists[0]!
   const after = rest.length === 1 ? Option.some(rest[0]!) : Option.none()
@@ -117,7 +146,9 @@ const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => 
   if (!isPlainObject(value)) return true
   if (!relatedWhole(value)) return false
   if (Option.isNone(ast)) return false
-  const structs = present(ast.value).filter(SchemaAST.isObjects)
+  const members = present(ast.value).map(readerAst)
+  if (members.some(isOpaqueMember)) return false
+  const structs = members.map(unwrapSuspend).filter(SchemaAST.isObjects)
   if (structs.length === 1) return structWhole(value, structs[0]!)
   if (structs.length > 1) {
     return Option.exists(narrowsToVariant(value, structs), struct => structWhole(value, struct))
