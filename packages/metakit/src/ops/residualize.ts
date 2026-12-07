@@ -409,8 +409,10 @@ const runSpecialize = (
         )
         return opaque
       },
-      Rows: rows =>
-        rows.fold.judge(
+      Rows: rows => {
+        const unknown = Node.unknownFold(rows)
+        if (Option.isSome(unknown)) return Node.Lit({ value: unknown.value })
+        return rows.fold.judge(
           rows,
           env,
           {
@@ -429,7 +431,8 @@ const runSpecialize = (
           },
           segments => lookupPartial(env, segments, Option.none(), true),
           foreign,
-        ),
+        )
+      },
     })
 
   return visit(node, partialEnv, initialFacts)

@@ -1,6 +1,7 @@
 /** Wire schemas, limits and errors of portable artifacts (`@doeixd/metakit/artifact`). */
 import { Schema } from 'effect'
 import type { Unhashable } from './hash.js'
+import { rowsFolds } from './nodeTree.js'
 
 /**
  * Current wire format version for portable expression artifacts. Version 2 is
@@ -16,12 +17,13 @@ export { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 
 /**
  * A node or literal value lies outside the portable subset: an `Opaque` node, a
- * literal such as `NaN` or a function (`'Lit'`), or a bound read outside its fold (`'Path'`).
+ * literal such as `NaN` or a function (`'Lit'`), a bound read outside its fold
+ * (`'Path'`), or a fold the kernel does not have (`'Rows'`).
  */
 export class UnsupportedNodeError extends Schema.TaggedError<UnsupportedNodeError>()(
   'UnsupportedNodeError',
   {
-    nodeTag: Schema.Literals(['Opaque', 'Lit', 'Path']),
+    nodeTag: Schema.Literals(['Opaque', 'Lit', 'Path', 'Rows']),
     detail: Schema.String,
   },
 ) {}
@@ -141,18 +143,7 @@ export const PortableOpRef = Schema.Union([
 ])
 export type PortableOpRef = Schema.Schema.Type<typeof PortableOpRef>
 
-const RowsFoldSchema = Schema.Literals([
-  'any',
-  'every',
-  'count',
-  'sum',
-  'min',
-  'max',
-  'reduce',
-  'find',
-  'keep',
-  'patch',
-])
+const RowsFoldSchema = Schema.Literals(rowsFolds)
 
 const CardinalitySchema = Schema.Literals(['one', 'optional', 'many'])
 

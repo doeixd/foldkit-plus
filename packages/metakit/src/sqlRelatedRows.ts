@@ -20,8 +20,10 @@ export const relatedRows = (
 ): Result.Result<
   Pick<Extract<SqlPiece, { readonly _tag: 'Rows' }>, 'fold' | 'relation' | 'of' | 'op'>,
   SqlUnsupportedError
-> =>
-  Node.RowsOver.$match(rows.over, {
+> => {
+  const unknown = Node.unknownFold(rows)
+  if (Option.isSome(unknown)) return unsupported(unknown.value.detail)
+  return Node.RowsOver.$match(rows.over, {
     List: () =>
       unsupported(
         `rows.${rows.fold.id} over a list: a list held in a column is not lowered to SQL`,
@@ -44,6 +46,7 @@ export const relatedRows = (
       })
     },
   })
+}
 
 export type RelatedRows = Result.Result.Success<ReturnType<typeof relatedRows>>
 

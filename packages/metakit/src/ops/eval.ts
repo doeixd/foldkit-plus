@@ -147,6 +147,8 @@ export const evalNode = (
       return value === undefined ? null : normalizeRead(value)
     },
     Rows: rows => {
+      const unknown = Node.unknownFold(rows)
+      if (Option.isSome(unknown)) return unknown.value
       const result = rows.fold.evaluate(
         rows,
         evalNode(Node.rowsSource(rows.over), env, foreign),

@@ -414,8 +414,10 @@ const settleWithTracker = (
           activeFacts.length > 0 ? opaque : undefined,
         )
       },
-      Rows: rows =>
-        rows.fold.judge(
+      Rows: rows => {
+        const unknown = Node.unknownFold(rows)
+        if (Option.isSome(unknown)) return unknown.value
+        return rows.fold.judge(
           rows,
           env,
           {
@@ -461,7 +463,8 @@ const settleWithTracker = (
           },
           segments => lookupPartial(env, segments, Option.none(), true),
           foreign,
-        ),
+        )
+      },
     })
   }
 

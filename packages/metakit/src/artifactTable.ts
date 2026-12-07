@@ -270,6 +270,13 @@ export const tableWith = (
             ),
           Rows: rows =>
             Effect.gen(function* () {
+              const unknown = Node.unknownFold(rows)
+              if (Option.isSome(unknown)) {
+                return yield* new UnsupportedNodeError({
+                  nodeTag: 'Rows',
+                  detail: unknown.value.detail,
+                })
+              }
               const inner = [...scope, rows.binder]
               const over = yield* Node.RowsOver.$match(rows.over, {
                 List: ({ list }) =>
@@ -334,5 +341,6 @@ export const noHash = (error: UnsupportedNodeError): Unhashable | UnsupportedNod
       Opaque: ({ detail }) => new Unhashable({ reason: 'opaque', detail }),
       Lit: ({ detail }) => new Unhashable({ reason: 'leaf', detail }),
       Path: () => error,
+      Rows: () => error,
     }),
   )

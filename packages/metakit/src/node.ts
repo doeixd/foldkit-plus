@@ -66,8 +66,10 @@ export {
   mapRows,
   relatedSegment,
   rowsBody,
+  rowsFolds,
   rowsSource,
   unbound,
+  unknownFold,
 } from './nodeTree.js'
 export type {
   Binder,

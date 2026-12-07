@@ -1,6 +1,6 @@
 /** The seven node kinds, a `Rows` node's folds, and the walks over a node's parts. */
 import { Data, Option, type SchemaAST } from 'effect'
-import type { AnyOp, ForeignOp } from './nodeOps.js'
+import { Refusal, type AnyOp, type ForeignOp } from './nodeOps.js'
 
 /** Optional author-declared public label carried for `Transition.refusal` (ignored by all other readers). */
 interface LabeledNode {
@@ -117,18 +117,22 @@ export interface Opaque extends LabeledNode {
 /** A reader's evaluation of `node` against a concrete `env`: a value, null, or a `Refusal`. */
 export type Evaluate = (node: Node, env: unknown) => unknown
 
+/** The folds there are: the set a `Rows` node's fold is named from is closed. */
+export const rowsFolds = [
+  'any',
+  'every',
+  'count',
+  'sum',
+  'min',
+  'max',
+  'reduce',
+  'find',
+  'keep',
+  'patch',
+] as const
+
 /** The question a `Rows` node asks of each element. */
-export type RowsFold =
-  | 'any'
-  | 'every'
-  | 'count'
-  | 'sum'
-  | 'min'
-  | 'max'
-  | 'reduce'
-  | 'find'
-  | 'keep'
-  | 'patch'
+export type RowsFold = (typeof rowsFolds)[number]
 
 /**
  * What a `Rows` node asks its question of: the elements of a list the
@@ -206,7 +210,39 @@ export interface Rows extends LabeledNode {
 
 export type Node = Lit | PathNode | Call | If | Match | Opaque | Rows
 
-export const { Lit, Path, Call, If, Match, Opaque, Rows, $match, $is } = Data.taggedEnum<Node>()
+const constructors = Data.taggedEnum<Node>()
+export const { Lit, Path, Call, If, Match, Opaque, $match, $is } = constructors
+
+const known: ReadonlySet<string> = new Set(rowsFolds) // state: `rowsFolds` as a set, built once and never written
+
+/**
+ * What every reader answers for a `Rows` node whose fold is not one of the
+ * kernel's `rowsFolds`: a refusal naming the fold, never the fold's own
+ * reading, which no reader was written for. `Fold.id` is closed in the
+ * types, so only a cast reaches it. The same decision is the constructor's
+ * throw and, for a node built around the constructor, evaluation's refusal,
+ * the artifact's and the key's failure and SQL's.
+ */
+export const unknownFold = (rows: Rows): Option.Option<Refusal> => {
+  const id = String(rows.fold.id)
+  return known.has(id)
+    ? Option.none()
+    : Option.some(
+        new Refusal({
+          reason: 'unsupported',
+          at: `rows.${id}`,
+          detail: `the fold "${id}" is not one of the kernel's folds (${rowsFolds.join(', ')}), and the set is closed; build the node from one of them`,
+        }),
+      )
+}
+
+/** A `Rows` node, refused at once where its fold is not one of the kernel's. */
+export const Rows = (args: Parameters<typeof constructors.Rows>[0]): Rows => {
+  const rows = constructors.Rows(args)
+  const unknown = unknownFold(rows)
+  if (Option.isSome(unknown)) throw new Error(`[metakit] Node.Rows: ${unknown.value.detail}`)
+  return rows
+}
 
 /** The node a `Rows` node asks its question of: the list, or the row the related rows point at. */
 export const rowsSource = (over: RowsOver): Node =>

@@ -2,7 +2,14 @@
 import { Option } from 'effect'
 import { foreignName, isForeign, type AnyOp } from './nodeOps.js'
 import { isPlainObject } from './plain.js'
-import { $match, RowsOver, relatedSegment, type Binder, type Node } from './nodeTree.js'
+import {
+  $match,
+  RowsOver,
+  relatedSegment,
+  unknownFold,
+  type Binder,
+  type Node,
+} from './nodeTree.js'
 
 const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
 let nextIdentity = 0 // state: the next number of `identities`; nothing a caller writes or names, and a number is read only through a key of the copy that gave it
@@ -119,6 +126,8 @@ export const keyWithin = (
       )})`,
     Opaque: ({ name, run }) => `opaque#${identityOf(run)}:${name}`,
     Rows: rows => {
+      const unknown = unknownFold(rows)
+      if (Option.isSome(unknown)) throw new Error(`[metakit] Node.key: ${unknown.value.detail}`)
       const inner = [...scope, rows.binder]
       const body = (part: Node): string => keyWithin(part, inner, distinguishSet)
       return `rows.${rows.fold.id}(${RowsOver.$match(rows.over, {
