@@ -138,7 +138,10 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     },
     assume: (args, state) => {
       const [needle, haystack] = [args[0]!, args[1]!]
-      if (!Node.$is('Lit')(haystack) || !Array.isArray(haystack.value)) return
+      if (!Node.$is('Lit')(haystack) || !Array.isArray(haystack.value)) {
+        state.drop('unsupported', 'eq.in')
+        return
+      }
       const values: ReadonlyArray<unknown> = haystack.value
       if (values.length === 0) {
         state.markBottom()
@@ -204,7 +207,10 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
         state.drop('unsupported', 'eq.among')
         return
       }
-      if (candidates.value.some(item => Number.isNaN(item))) return
+      if (candidates.value.some(item => Number.isNaN(item))) {
+        state.drop('unsupported', 'eq.among')
+        return
+      }
       const present = candidates.value.filter(item => item !== null && item !== undefined)
       if (present.length === 0) {
         state.markBottom()
@@ -229,7 +235,10 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       if (candidates.value.length === 0) return
       // Which values are excluded is not kept.
       state.drop('unsupported', 'eq.among')
-      if (candidates.value.some(item => Number.isNaN(item))) return
+      if (candidates.value.some(item => Number.isNaN(item))) {
+        state.drop('unsupported', 'eq.among')
+        return
+      }
       if (candidates.value.some(item => item === null || item === undefined)) state.markBottom()
       else state.markValued(needle!)
     },
@@ -287,9 +296,17 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
         const pk = Node.key(target)
         if (state.nullFacts.get(pk) === false) state.markBottom()
         else state.nullFacts.set(pk, true)
+      } else {
+        state.drop('unsupported', 'null.isNull')
       }
     },
-    refute: (args, state) => state.markNotNull(args[0]!),
+    refute: (args, state) => {
+      const target = args[0]!
+      if (!Node.$is('Path')(target) && !Node.$is('Lit')(target)) {
+        state.drop('unsupported', 'null.isNull')
+      }
+      state.markNotNull(target)
+    },
   },
   'ord.lt': comparison(ascending, true),
   'ord.lte': comparison(ascending, false),
@@ -488,10 +505,12 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     assume: (args, state) => {
       const count = state.varOf(countOf(args[0]!))
       if (Option.isSome(count)) state.zone.constrainEq(count.value, ZERO, 0)
+      else state.drop('unsupported', 'arr.isEmpty')
     },
     refute: (args, state) => {
       const count = state.varOf(countOf(args[0]!))
       if (Option.isSome(count)) state.zone.constrainLower(count.value, 1)
+      else state.drop('unsupported', 'arr.isEmpty')
     },
   },
   'arr.has': {

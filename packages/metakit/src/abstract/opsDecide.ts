@@ -90,7 +90,10 @@ export const assumeEqual = (args: ReadonlyArray<Node.Node>, state: AbstractState
     // Only two numbers' equality is kept (in the Zone); of other terms nothing is.
     if (Option.isNone(av) || Option.isNone(bv)) state.drop('unsupported', 'eq.is')
     // Null equals null, so equality says two terms have values only where one is known to.
-    if (!state.hasValue(a) && !state.hasValue(b)) return
+    if (!state.hasValue(a) && !state.hasValue(b)) {
+      if (Option.isSome(av) && Option.isSome(bv)) state.drop('unsupported', 'eq.is')
+      return
+    }
     state.markValued(a)
     state.markValued(b)
     if (Option.isSome(av) && Option.isSome(bv)) state.zone.constrainEq(av.value, bv.value, 0)
@@ -99,24 +102,55 @@ export const assumeEqual = (args: ReadonlyArray<Node.Node>, state: AbstractState
   const [term, literal] = compared.value
   if (literal === null) {
     if (state.hasValue(term)) state.markBottom()
-    else if (Node.$is('Path')(term)) state.nullFacts.set(Node.key(term), true)
+    else if (Node.$is('Path')(term)) {
+      const pk = Node.key(term)
+      if (state.nullFacts.get(pk) === false) state.markBottom()
+      else state.nullFacts.set(pk, true)
+    } else {
+      state.drop('unsupported', 'eq.is')
+    }
     return
   }
   if (typeof literal === 'number' && !Number.isFinite(literal)) {
+    if (Number.isNaN(literal)) {
+      state.markBottom()
+      return
+    }
+    const isFiniteTerm =
+      state.isIntNode(term) ||
+      Option.exists(state.fieldOf(term), info =>
+        info.kind === 'number' ? info.finite : info.kind !== 'other',
+      )
+    if (isFiniteTerm) {
+      state.markBottom()
+      return
+    }
     state.markNotNull(term)
-  } else {
-    state.markValued(term)
+    state.drop('unsupported', 'eq.is')
+    return
   }
+  state.markValued(term)
   const id = state.varOf(term)
   if (typeof literal === 'number' && Option.isSome(id)) {
+    if (state.intVars.has(id.value) && !Number.isInteger(literal)) {
+      state.markBottom()
+      return
+    }
     state.zone.constrainEq(id.value, ZERO, literal)
   } else if (Node.$is('Path')(term)) {
     const pk = Node.key(term)
+    const kindMismatch = Option.exists(
+      state.fieldOf(term),
+      info =>
+        (info.kind === 'number' && typeof literal !== 'number') ||
+        (info.kind === 'boolean' && typeof literal !== 'boolean') ||
+        (info.kind === 'text' && typeof literal !== 'string'),
+    )
     const outside = Option.exists(literalsLeft(state, pk), left => !holds(left, literal))
     // Compared as evaluation compares: a struct or list literal written twice is one value.
     const other =
       state.eqFacts.has(pk) && Node.apply(Eq.isOp, [state.eqFacts.get(pk), literal]) !== true
-    if (outside || other) state.markBottom()
+    if (kindMismatch || outside || other) state.markBottom()
     else state.eqFacts.set(pk, literal)
   } else {
     state.drop('unsupported', 'eq.is')
@@ -133,6 +167,7 @@ export const assumeUnequal = (args: ReadonlyArray<Node.Node>, state: AbstractSta
   }
   const [term, literal] = compared.value
   if (literal === null) {
+    if (!Node.$is('Path')(term) && !Node.$is('Lit')(term)) state.drop('unsupported', 'eq.is')
     state.markNotNull(term)
     return
   }

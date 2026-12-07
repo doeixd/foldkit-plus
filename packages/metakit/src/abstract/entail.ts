@@ -47,18 +47,51 @@ export function assumeLeq(
   // A term is a double, so against a constant `x < m` is `x <= nextDown(m)`
   // exactly; between two terms the difference rounds, so `<` keeps `<=`.
   const strictReal = strict && !bothInt
+  const opName = strict ? 'ord.lt' : 'ord.lte'
+  if (Option.exists(lConst, Number.isNaN) || Option.exists(rConst, Number.isNaN)) {
+    this.markBottom()
+    return
+  }
   if (Option.isSome(lv) && Option.isSome(rConst)) {
-    this.zone.constrainUpper(
-      lv.value,
-      strictReal ? Interval.nextDown(rConst.value) : rConst.value + delta,
-    )
+    if (Number.isFinite(rConst.value)) {
+      this.zone.constrainUpper(
+        lv.value,
+        strictReal ? Interval.nextDown(rConst.value) : rConst.value + delta,
+      )
+    } else if (rConst.value === -Infinity) {
+      const finite =
+        this.isIntRef(left) || Option.exists(this.fieldOf(left), info => info.finite)
+      if (strict || finite) this.markBottom()
+      else this.drop('unsupported', opName)
+    } else if (strict) {
+      const finite =
+        this.isIntRef(left) || Option.exists(this.fieldOf(left), info => info.finite)
+      if (!finite) this.drop('unsupported', opName)
+    }
   } else if (Option.isSome(lConst) && Option.isSome(rv)) {
-    this.zone.constrainLower(
-      rv.value,
-      strictReal ? Interval.nextUp(lConst.value) : lConst.value - delta,
-    )
+    if (Number.isFinite(lConst.value)) {
+      this.zone.constrainLower(
+        rv.value,
+        strictReal ? Interval.nextUp(lConst.value) : lConst.value - delta,
+      )
+    } else if (lConst.value === Infinity) {
+      const finite =
+        this.isIntRef(right) || Option.exists(this.fieldOf(right), info => info.finite)
+      if (strict || finite) this.markBottom()
+      else this.drop('unsupported', opName)
+    } else if (strict) {
+      const finite =
+        this.isIntRef(right) || Option.exists(this.fieldOf(right), info => info.finite)
+      if (!finite) this.drop('unsupported', opName)
+    }
   } else if (Option.isSome(lv) && Option.isSome(rv)) {
     this.zone.constrainDiff(lv.value, rv.value, delta)
+    if (strictReal) this.drop('unsupported', opName)
+  } else if (Option.isSome(lConst) && Option.isSome(rConst)) {
+    const holds = strict ? lConst.value < rConst.value : lConst.value <= rConst.value
+    if (!holds) this.markBottom()
+  } else {
+    this.drop('unsupported', opName)
   }
   // The rewrites below move a term across the comparison, which is exact
   // for integers and not for doubles (`x <= y + 0.1` does not give

@@ -54,7 +54,7 @@ export function refute(this: AbstractState, node: Node.Node): void {
 /** A call with a truth value was evaluated: a strict one over operands that all have values. */
 function settle(this: AbstractState, call: Node.Call, truth: boolean): void {
   Match.valueTags(abstractOf(call.op, this), {
-    Term: () => {},
+    Term: () => this.drop('unsupported', call.op.id),
     // A value of `null.coalesce` that is true says nothing this state holds.
     Value: () => this.drop('unsupported', call.op.id),
     Predicate: row => {
