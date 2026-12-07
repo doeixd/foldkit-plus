@@ -237,7 +237,9 @@ describe('Arr.reduce', () => {
     expect(Result.isSuccess(pg)).toBe(true)
     if (Result.isSuccess(pg)) {
       // The aggregate's lowering is written in parentheses of its own.
-      expect(pg.success.text).toContain('COALESCE((bit_or("roles"."bits")), $1::bigint)')
+      expect(pg.success.text).toContain(
+        'CASE WHEN COUNT("v") = 0 THEN $1::bigint ELSE (bit_or("v")) END',
+      )
       expect(pg.success.params).toEqual([0, 0])
     }
 

@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: 'Option.some(sql`COALESCE(${agg}, ${idSql})`)',
+        find: 'Option.some(sql`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`)',
         replace: 'Option.some(agg)',
       },
     ],
@@ -17,20 +17,20 @@ export default [
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: 'Option.some(`COALESCE(${agg}, ${idSql})`)',
+        find: 'Option.some(`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`)',
         replace: 'Option.some(agg)',
       },
     ],
     tests,
   },
   {
-    name: 'the SQL text renders the filter before the aggregate, binding its parameter first (#691)',
+    name: 'the SQL text renders the filter before the value, binding its parameter first (#691)',
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: '          Result.flatMap(aggregate(), agg =>\n            Result.flatMap(body(piece.where), where =>',
+        find: '        Result.flatMap(body(piece.value), value =>\n          Result.flatMap(body(piece.where), where =>',
         replace:
-          '          Result.flatMap(body(piece.where), where =>\n            Result.flatMap(aggregate(), agg =>',
+          '        Result.flatMap(body(piece.where), where =>\n          Result.flatMap(body(piece.value), value =>',
       },
     ],
     tests,

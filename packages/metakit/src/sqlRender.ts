@@ -284,6 +284,18 @@ export const relatedSubquery = <S>(
     case 'reduce':
       return parts.aggregate === undefined
         ? unsupported('rows.reduce over related rows has no aggregate lowering')
-        : Result.succeed(select('', [parts.aggregate], ''))
+        : Option.match(parts.value, {
+            onNone: () => Result.succeed(select('', [parts.aggregate!], '')),
+            onSome: value =>
+              Result.succeed(
+                join([
+                  text('(SELECT '),
+                  parts.aggregate!,
+                  text(' FROM '),
+                  select('', [value], ' AS "v"'),
+                  text(' AS "__reduce")'),
+                ]),
+              ),
+          })
   }
 }

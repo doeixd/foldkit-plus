@@ -29,9 +29,9 @@ export default [
     'if (false && !Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
   ),
   edit(
-    'sql reduce omits COALESCE identity wrapper',
+    'sql reduce omits empty-count identity branch',
     sql,
-    'Option.some(`COALESCE(${agg}, ${idSql})`)',
+    'Option.some(`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`)',
     'Option.some(agg + idSql.slice(0, 0))',
   ),
   edit(

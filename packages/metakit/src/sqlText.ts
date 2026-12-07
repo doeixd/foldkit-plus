@@ -190,15 +190,14 @@ export const renderer = <D extends SqlDialect>(options: {
           onNone: () => Result.succeed(Option.none<string>()),
           onSome: each => Result.map(render(each, relCtx), Option.some),
         })
-      // The value, or a reduce's aggregate, before the filter: the subquery writes SELECT's
-      // value ahead of WHERE's filter, and SQLite's `?` takes parameters in the order the text
-      // names them. A reduce renders its value inside the aggregate, where the lowering writes it.
+      // The aggregate (with its identity), then the value, then the filter: SQLite's `?` takes
+      // parameters in left-to-right text order, matching `(SELECT CASE WHEN COUNT("v") = 0 THEN
+      // id ELSE agg("v") END FROM (SELECT value AS "v" FROM ... WHERE filter) AS "__reduce")`.
       const reduced = piece.fold === 'reduce'
       const aggregate = (): Result.Result<Option.Option<string>, SqlUnsupportedError> => {
         const op = piece.op
         if (!reduced || op === undefined) return Result.succeed(Option.none())
-        const rowValue = piece.value
-        if (Option.isNone(rowValue)) {
+        if (Option.isNone(piece.value)) {
           return unsupported('rows.reduce over related rows has no value to fold')
         }
         const identity = op.claims?.identity
@@ -206,43 +205,40 @@ export const renderer = <D extends SqlDialect>(options: {
           return unsupported('rows.reduce over related rows has no identity')
         }
         return Result.flatMap(literal(identity.value), idPieces =>
-          Result.flatMap(
-            foreign.renderAggregate(
-              options.dialect,
-              op,
-              rowValue.value,
-              each => render(each, relCtx),
-              parts => parts.join(''),
-            ),
-            agg =>
-              Result.map(render(idPieces, relCtx), idSql =>
-                Option.some(`COALESCE(${agg}, ${idSql})`),
+          Result.flatMap(render(idPieces, relCtx), idSql =>
+            Result.map(
+              foreign.renderAggregate(
+                options.dialect,
+                op,
+                '"v"',
+                each => Result.succeed(each),
+                parts => parts.join(''),
               ),
+              agg => Option.some(`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`),
+            ),
           ),
         )
       }
-      return Result.flatMap(
-        reduced ? Result.succeed(Option.none<string>()) : body(piece.value),
-        value =>
-          Result.flatMap(aggregate(), agg =>
-            Result.flatMap(body(piece.where), where =>
-              relatedSubquery(
-                piece.fold,
-                {
-                  dialect: options.dialect,
-                  from: selfRef
-                    ? `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`
-                    : quoteIdent(related.table),
-                  matches,
-                  where,
-                  value,
-                  aggregate: Option.getOrUndefined(agg),
-                },
-                text => text,
-                chunks => chunks.join(''),
-              ),
+      return Result.flatMap(aggregate(), agg =>
+        Result.flatMap(body(piece.value), value =>
+          Result.flatMap(body(piece.where), where =>
+            relatedSubquery(
+              piece.fold,
+              {
+                dialect: options.dialect,
+                from: selfRef
+                  ? `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`
+                  : quoteIdent(related.table),
+                matches,
+                where,
+                value,
+                aggregate: Option.getOrUndefined(agg),
+              },
+              text => text,
+              chunks => chunks.join(''),
             ),
           ),
+        ),
       )
     })
   }

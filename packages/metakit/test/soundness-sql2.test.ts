@@ -29,6 +29,7 @@ import {
   Bool,
   Eq,
   Expr,
+  Node,
   Num,
   Opt,
   Ord,
@@ -746,6 +747,206 @@ describe('H4: Relation.sum on SQLite handles large cancelling and overflowing sa
     expect(drRows.map(r => r.id).sort()).toEqual(['o_cancel', 'o_empty'])
   })
 })
+
+describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescing them to identity', () => {
+  const SafeTotal = Operation.define({
+    id: 'test.safeTotal',
+    version: 1,
+    args: [Schema.Int, Schema.Int],
+    returns: Schema.Int,
+    nulls: 'strict',
+    claims: { commutative: true, associative: true, identity: { value: 0, side: 'both' } },
+  })
+  const foreign = lowerings(
+    lowering(SafeTotal, {
+      sqlite: (a, b) => piece`CASE WHEN (${a} + ${b}) > 100 THEN NULL ELSE (${a} + ${b}) END`,
+      postgres: (a, b) => piece`CASE WHEN (${a} + ${b}) > 100 THEN NULL ELSE (${a} + ${b}) END`,
+      aggregate: {
+        sqlite: x => piece`CASE WHEN SUM(${x}) > 100 THEN NULL ELSE SUM(${x}) END`,
+        postgres: x => piece`CASE WHEN SUM(${x}) > 100 THEN NULL ELSE SUM(${x}) END`,
+      },
+    }),
+  )
+  const impls: Expr.ForeignImplementations = {
+    'test.safeTotal@1': {
+      run: ([a, b]) => {
+        const s = Number(a) + Number(b)
+        return s > 100
+          ? new Node.Refusal({ reason: 'failed', at: 'test.safeTotal@1', detail: 'exceeds 100' })
+          : s
+      },
+    },
+  }
+
+  const Owner = Schema.Struct({ id: Schema.String })
+  const Part = Schema.Struct({
+    id: Schema.String,
+    ownerId: Schema.String,
+    n: Schema.NullOr(Schema.Int),
+    k: Schema.Int,
+  })
+  const Parts = Relation.make('H5Part.ownerId', Part)
+  const { row } = Path.forEnv({ row: Owner })
+
+  const ownerData = [
+    { id: 'o_allnull', parts: [{ id: 'p1', ownerId: 'o_allnull', n: null, k: 2 }, { id: 'p2', ownerId: 'o_allnull', n: null, k: 2 }] },
+    { id: 'o_big', parts: [{ id: 'p3', ownerId: 'o_big', n: 60, k: 2 }, { id: 'p4', ownerId: 'o_big', n: 50, k: 2 }] },
+    { id: 'o_empty', parts: [] },
+    { id: 'o_ok', parts: [{ id: 'p5', ownerId: 'o_ok', n: 30, k: 2 }, { id: 'p6', ownerId: 'o_ok', n: 40, k: 2 }] },
+  ]
+
+  const pgOwners = pgTable('h5_owners', { id: pgText('id').primaryKey() })
+  const pgParts = pgTable('h5_parts', {
+    id: pgText('id').primaryKey(),
+    ownerId: pgText('owner_id'),
+    n: pgInt('n'),
+    k: pgInt('k'),
+  })
+  const sqOwners = sqliteTable('h5_owners', { id: sqText('id').primaryKey() })
+  const sqParts = sqliteTable('h5_parts', {
+    id: sqText('id').primaryKey(),
+    ownerId: sqText('owner_id'),
+    n: sqInt('n'),
+    k: sqInt('k'),
+  })
+
+  it('matches Expr.evalResult across Sql and Drizzle on both SQLite and Postgres, including parameterized value and filter', async () => {
+    lite.exec(`DROP TABLE IF EXISTS "h5_owners"; DROP TABLE IF EXISTS "h5_parts";`)
+    lite.exec(`CREATE TABLE "h5_owners" ("id" TEXT PRIMARY KEY)`)
+    lite.exec(`CREATE TABLE "h5_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER, "k" INTEGER)`)
+    await pg.exec(`DROP TABLE IF EXISTS "h5_owners"; DROP TABLE IF EXISTS "h5_parts";`)
+    await pg.exec(`CREATE TABLE "h5_owners" ("id" TEXT PRIMARY KEY)`)
+    await pg.exec(`CREATE TABLE "h5_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER, "k" INTEGER)`)
+
+    for (const o of ownerData) {
+      lite.prepare(`INSERT INTO "h5_owners" VALUES (?)`).run(o.id)
+      await pg.query(`INSERT INTO "h5_owners" VALUES ($1)`, [o.id])
+      for (const p of o.parts) {
+        lite.prepare(`INSERT INTO "h5_parts" VALUES (?, ?, ?, ?)`).run(p.id, p.ownerId, p.n, p.k)
+        await pg.query(`INSERT INTO "h5_parts" VALUES ($1, $2, $3, $4)`, [p.id, p.ownerId, p.n, p.k])
+      }
+    }
+
+    const redPlain = Relation.reduce(row, Parts, SafeTotal, p => p.n)
+    const redParam = Relation.reduce(
+      row,
+      Parts,
+      SafeTotal,
+      p => Num.add(p.n, 1),
+      p => Ord.gte(p.k, 2),
+    )
+
+    for (const red of [redPlain, redParam]) {
+      const pred = Eq.equals(red, 0)
+      const expectedIds = ownerData
+        .filter(o =>
+          Expr.holds(
+            pred,
+            { row: { id: o.id, '<H5Part.ownerId': { rows: o.parts, whole: true } } },
+            { foreign: impls },
+          ),
+        )
+        .map(o => o.id)
+      expect(expectedIds).toEqual(['o_allnull', 'o_empty'])
+
+      const expectedVals = ownerData.map(o => {
+        const r = Expr.evalResult(
+          red,
+          { row: { id: o.id, '<H5Part.ownerId': { rows: o.parts, whole: true } } },
+          { foreign: impls },
+        )
+        return [o.id, Result.isSuccess(r) ? r.success : null] as const
+      })
+
+      // SQLite Sql.toWhere & Sql.toValue & Drizzle.toWhere
+      const sqWhere = Result.getOrThrow(
+        Sql.toWhere(pred, {
+          dialect: 'sqlite',
+          foreign,
+          table: 'h5_owners',
+          relations: [[Parts, { table: 'h5_parts', foreignKey: 'owner_id' }]],
+        }),
+      )
+      expect(
+        lite
+          .prepare(`SELECT "id" FROM "h5_owners" WHERE ${sqWhere.text} ORDER BY "id"`)
+          .all(...sqWhere.params)
+          .map(r => r['id']),
+      ).toEqual(expectedIds)
+
+      const sqVal = Result.getOrThrow(
+        Sql.toValue(red, {
+          dialect: 'sqlite',
+          foreign,
+          table: 'h5_owners',
+          relations: [[Parts, { table: 'h5_parts', foreignKey: 'owner_id' }]],
+        }),
+      )
+      expect(
+        lite
+          .prepare(`SELECT "id", ${sqVal.text} AS "v" FROM "h5_owners" ORDER BY "id"`)
+          .all(...sqVal.params)
+          .map(r => [r['id'], r['v']]),
+      ).toEqual(expectedVals)
+
+      const drSqWhere = Result.getOrThrow(
+        Drizzle.toWhere(pred, sqOwners, {
+          dialect: 'sqlite',
+          foreign,
+          relations: [[Parts, { table: sqParts, foreignKey: sqParts.ownerId }]],
+        }),
+      )
+      const sqOrm = drizzleSqlite({ client: lite })
+      expect((await sqOrm.select({ id: sqOwners.id }).from(sqOwners).where(drSqWhere)).map(r => r.id).sort()).toEqual(expectedIds)
+
+      // Postgres Sql.toWhere & Sql.toValue & Drizzle.toWhere
+      const pgWhere = Result.getOrThrow(
+        Sql.toWhere(pred, {
+          dialect: 'postgres',
+          foreign,
+          table: 'h5_owners',
+          relations: [[Parts, { table: 'h5_parts', foreignKey: 'owner_id' }]],
+        }),
+      )
+      expect(
+        (
+          await pg.query<{ id: string }>(
+            `SELECT "id" FROM "h5_owners" WHERE ${pgWhere.text} ORDER BY "id"`,
+            [...pgWhere.params],
+          )
+        ).rows.map(r => r.id),
+      ).toEqual(expectedIds)
+
+      const pgVal = Result.getOrThrow(
+        Sql.toValue(red, {
+          dialect: 'postgres',
+          foreign,
+          table: 'h5_owners',
+          relations: [[Parts, { table: 'h5_parts', foreignKey: 'owner_id' }]],
+        }),
+      )
+      expect(
+        (
+          await pg.query<{ id: string; v: unknown }>(
+            `SELECT "id", ${pgVal.text} AS "v" FROM "h5_owners" ORDER BY "id"`,
+            [...pgVal.params],
+          )
+        ).rows.map(r => [r.id, r.v === null ? null : Number(r.v)]),
+      ).toEqual(expectedVals)
+
+      const drPgWhere = Result.getOrThrow(
+        Drizzle.toWhere(pred, pgOwners, {
+          dialect: 'postgres',
+          foreign,
+          relations: [[Parts, { table: pgParts, foreignKey: pgParts.ownerId }]],
+        }),
+      )
+      const pgOrm = drizzlePg({ client: pg })
+      expect((await pgOrm.select({ id: pgOwners.id }).from(pgOwners).where(drPgWhere)).map(r => r.id).sort()).toEqual(expectedIds)
+    }
+  })
+})
+
 
 
 

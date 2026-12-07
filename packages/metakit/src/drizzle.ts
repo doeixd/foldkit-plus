@@ -228,8 +228,7 @@ const renderer = (
       const aggregateOf = (): Result.Result<Option.Option<SQL>, SqlUnsupportedError> => {
         const op = piece.op
         if (!reduced || op === undefined) return Result.succeed(Option.none())
-        const rowValue = piece.value
-        if (Option.isNone(rowValue)) {
+        if (Option.isNone(piece.value)) {
           return unsupported('rows.reduce over related rows has no value to fold')
         }
         const identity = op.claims?.identity
@@ -237,19 +236,18 @@ const renderer = (
           return unsupported('rows.reduce over related rows has no identity')
         }
         return Result.flatMap(literal(identity.value), idPieces =>
-          Result.flatMap(
-            foreign.renderAggregate(
-              options.dialect,
-              op,
-              rowValue.value,
-              each => render(each, relCtx),
-              parts =>
-                sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
-            ),
-            agg =>
-              Result.map(render(idPieces, relCtx), idSql =>
-                Option.some(sql`COALESCE(${agg}, ${idSql})`),
+          Result.flatMap(render(idPieces, relCtx), idSql =>
+            Result.map(
+              foreign.renderAggregate(
+                options.dialect,
+                op,
+                sql.raw('"v"'),
+                each => Result.succeed(each),
+                parts =>
+                  sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
               ),
+              agg => Option.some(sql`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`),
+            ),
           ),
         )
       }
@@ -263,31 +261,29 @@ const renderer = (
           Result.flatMap(Result.all(own), ownCols =>
             Result.flatMap(aggregateOf(), aggregate =>
               Result.flatMap(body(piece.where), where =>
-                Result.flatMap(
-                  reduced ? Result.succeed(Option.none<SQL>()) : body(piece.value),
-                  value =>
-                    relatedSubquery<SQL>(
-                      piece.fold,
-                      {
-                        dialect: options.dialect,
-                        from:
-                          alias === undefined
-                            ? sql`${related.table}`
-                            : sql`${related.table} AS ${sql.raw(quoteIdent(alias))}`,
-                        matches: sql.join(
-                          foreignCols.map((fc, i) => {
-                            const left = alias === undefined ? fc : aliasedCol(fc, alias)
-                            return sql`${left} = ${ownCols[i]!}`
-                          }),
-                          sql.raw(' AND '),
-                        ),
-                        where,
-                        value,
-                        aggregate: Option.getOrUndefined(aggregate),
-                      },
-                      text => sql.raw(text),
-                      parts => sql.join([...parts]),
-                    ),
+                Result.flatMap(body(piece.value), value =>
+                  relatedSubquery<SQL>(
+                    piece.fold,
+                    {
+                      dialect: options.dialect,
+                      from:
+                        alias === undefined
+                          ? sql`${related.table}`
+                          : sql`${related.table} AS ${sql.raw(quoteIdent(alias))}`,
+                      matches: sql.join(
+                        foreignCols.map((fc, i) => {
+                          const left = alias === undefined ? fc : aliasedCol(fc, alias)
+                          return sql`${left} = ${ownCols[i]!}`
+                        }),
+                        sql.raw(' AND '),
+                      ),
+                      where,
+                      value,
+                      aggregate: Option.getOrUndefined(aggregate),
+                    },
+                    text => sql.raw(text),
+                    parts => sql.join([...parts]),
+                  ),
                 ),
               ),
             ),
