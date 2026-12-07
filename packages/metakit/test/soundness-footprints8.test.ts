@@ -87,6 +87,12 @@ describe('M1: the root of an expression is what it was built over, and is checke
     const raw = Expr.fromNode<unknown, number>(Path.make<unknown, number>(['state', 'n']).node)
     expect(() => Graph.readsOf(raw, S)).toThrow(/Graph\.readsOf/)
     expect(Graph.readsOf(raw, { state: S }).must).toEqual([['state', 'n']])
+    const U = Schema.Union([
+      Schema.Struct({ _tag: Schema.Literal('A'), a: Schema.Int }),
+      Schema.Struct({ _tag: Schema.Literal('B'), b: Schema.Int }),
+    ])
+    const ofB = Expr.fromNode<unknown, number>(Path.make<unknown, number>(['b']).node)
+    expect(Graph.readsOf(ofB, U).must).toEqual([['b']])
     const declared = Expr.opaque({ name: 'declared', reads: [p.m] }, () => 1)
     expect(Graph.readsOf(declared, S).may).toEqual(Option.some([['m']]))
     // @ts-expect-error the opaque term declares reads of the state

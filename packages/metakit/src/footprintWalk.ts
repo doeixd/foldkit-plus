@@ -8,7 +8,6 @@ import * as Node from './node.js'
 import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import * as Path from './path.js'
 import type { EnvOf, Expr } from './path.js'
-import { schemaOf } from './pathSchema.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, Root, type Place } from './place.js'
 
@@ -495,12 +494,25 @@ export const readsAt = <R extends Root>(node: Node.Node, root: R): Reads<R> => {
  */
 export type Over = Schema.Top | Readonly<Record<string, Schema.Top>>
 
-const isAnchoredAt = (rootAst: SchemaAST.AST, at: ReadonlyArray<string>, ast: SchemaAST.AST) => {
-  if (at.length === 0) return rootAst === ast
-  let current = Option.some(schemaOf(rootAst))
-  for (const segment of at) current = Option.flatMap(current, found => found.field(segment))
-  return Option.exists(current, found => found.rawAst === ast || found.ast === ast)
+/** The Schemas field `name` of a value of `ast` may have: one per member of a union that declares it. */
+const fieldAsts = (ast: SchemaAST.AST, name: string): ReadonlyArray<SchemaAST.AST> => {
+  const current = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const inner = Path.optionInner(current)
+  if (Option.isSome(inner)) return fieldAsts(inner.value, name)
+  if (SchemaAST.isUnion(current)) return current.types.flatMap(member => fieldAsts(member, name))
+  if (!SchemaAST.isObjects(current)) return []
+  const declared = current.propertySignatures.find(property => property.name === name)
+  return declared !== undefined ? [declared.type] : current.indexSignatures.map(sig => sig.type)
 }
+
+/** Whether the Schema `ast` sits at `at` in a value of `rootAst`. */
+const isAnchoredAt = (rootAst: SchemaAST.AST, at: ReadonlyArray<string>, ast: SchemaAST.AST) =>
+  at
+    .reduce<ReadonlyArray<SchemaAST.AST>>(
+      (candidates, segment) => candidates.flatMap(candidate => fieldAsts(candidate, segment)),
+      [rootAst],
+    )
+    .includes(ast)
 
 /** Each read of the environment `node` makes: its segments, and the Schema root it was built from. */
 const freeReads = (
@@ -552,7 +564,7 @@ const rootOver = (call: string, node: Node.Node, over: Over): Root => {
   freeReads(node, (segments, anchor) => {
     const fits = state
       ? anchor === undefined
-        ? segments.length === 0 || Option.isSome(schemaOf(over.ast).field(segments[0]!))
+        ? segments.length === 0 || fieldAsts(over.ast, segments[0]!).length > 0
         : isAnchoredAt(over.ast, anchor.at, anchor.ast)
       : (() => {
           const [slice, ...rest] = anchor?.at ?? segments

@@ -23,13 +23,18 @@ export default [
   ),
   edit(
     'a read built from raw segments is not held to a field of the state',
-    '        ? segments.length === 0 || Option.isSome(schemaOf(over.ast).field(segments[0]!))',
+    '        ? segments.length === 0 || fieldAsts(over.ast, segments[0]!).length > 0',
     '        ? true',
   ),
   edit(
-    'a read at the top of a Schema matches any Schema',
-    '  if (at.length === 0) return rootAst === ast',
-    '  if (at.length === 0) return true',
+    'a read built from a Schema matches any Schema at its place',
+    '    .includes(ast)',
+    '    .length > 0',
+  ),
+  edit(
+    'a field of one member of a union is no field',
+    '  if (SchemaAST.isUnion(current)) return current.types.flatMap(member => fieldAsts(member, name))\n',
+    '',
   ),
   edit(
     'a read under the `state` slice is not held to the slice Schema',
