@@ -13,12 +13,12 @@ export default [
     tests,
   },
   {
-    name: 'a child replaced whole is refused as a write inside it',
+    name: 'resetting a child to its start is refused as a write inside it',
     edits: [
       {
         file,
-        find: '          (write.target.length > place.at.length ||',
-        replace: '          (write.target.length >= place.at.length ||',
+        find: '        if (write.target.length > place.at.length) return true',
+        replace: '        if (write.target.length >= place.at.length && !place.each) return true',
       },
     ],
     tests,
@@ -26,14 +26,22 @@ export default [
   {
     name: "a patch of a row machine's rows is the parent's",
     edits: [
-      { file, find: "rows.fold.id === 'patch' || patchesRows", replace: 'false || patchesRows' },
+      {
+        file,
+        find: "rows.fold.id === 'keep' &&",
+        replace: "(rows.fold.id === 'keep' || rows.fold.id === 'patch') &&",
+      },
     ],
     tests,
   },
   {
     name: 'adding or removing rows is refused as a write inside them',
     edits: [
-      { file, find: "rows.fold.id === 'patch' || patchesRows", replace: 'true || patchesRows' },
+      {
+        file,
+        find: "rows.fold.id === 'keep' &&",
+        replace: 'false &&',
+      },
     ],
     tests,
   },
@@ -42,8 +50,8 @@ export default [
     edits: [
       {
         file,
-        find: 'mine => mine.machine === place.machine && sameAt(mine.at, place.at)',
-        replace: 'mine => mine.machine === place.machine && mine.at.length < 0',
+        find: 'Option.exists(own, mine => samePlacement(mine, place)) ||',
+        replace: 'false ||',
       },
     ],
     tests,

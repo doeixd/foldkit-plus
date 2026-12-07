@@ -44,6 +44,7 @@ import * as Path from './path.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
 import { impossibleInState } from './variantWrite.js'
+import { plainHeld } from './writeHolds.js'
 
 const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // Bundle can lift machines from both copies without importing the runtime. The same key resolves to a separate method slot on each copy's prototype.
 
@@ -158,10 +159,196 @@ const containsOpaque = (node: Node.Node): boolean =>
       containsOpaque(Node.rowsSource(rows.over)) || Node.rowsBody(rows).some(containsOpaque),
   })
 
+const sameState = (left: Option.Option<string>, right: Option.Option<string>): boolean =>
+  Option.match(left, {
+    onNone: () => Option.isNone(right),
+    onSome: a => Option.exists(right, b => a === b),
+  })
+
+const samePlacement = (left: Placement, right: Placement): boolean =>
+  left.machine === right.machine &&
+  sameAt(left.at, right.at) &&
+  sameState(left.state, right.state) &&
+  left.each === right.each
+
+const plainEqual = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true
+  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') {
+    return false
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, index) => plainEqual(item, right[index]))
+    )
+  }
+  const leftKeys = Object.keys(left)
+  const rightKeys = Object.keys(right)
+  if (leftKeys.length !== rightKeys.length) return false
+  return leftKeys.every(
+    key =>
+      Object.hasOwn(right, key) &&
+      plainEqual(
+        (left as Readonly<Record<string, unknown>>)[key],
+        (right as Readonly<Record<string, unknown>>)[key],
+      ),
+  )
+}
+
+const recMakeEntries = (
+  node: Node.Node,
+): Option.Option<ReadonlyArray<readonly [string, Node.Node]>> => {
+  if (
+    !Node.$is('Call')(node) ||
+    Node.isForeign(node.op) ||
+    node.op.id !== 'rec.make' ||
+    node.args.length === 0
+  ) {
+    return Option.none()
+  }
+  const specNode = node.args[0]!
+  if (!Node.$is('Lit')(specNode) || !Array.isArray(specNode.value)) return Option.none()
+  const entries: Array<readonly [string, Node.Node]> = []
+  for (let i = 0; i < specNode.value.length; i++) {
+    const pair: unknown = specNode.value[i]
+    if (!Array.isArray(pair) || typeof pair[0] !== 'string') return Option.none()
+    const fieldNode = node.args[i + 1]
+    if (fieldNode === undefined) return Option.none()
+    entries.push([pair[0], fieldNode])
+  }
+  return Option.some(entries)
+}
+
+const constantValue = (node: Node.Node): Option.Option<unknown> =>
+  Node.$match(node, {
+    Lit: ({ value }) => Option.some(value),
+    Call: () =>
+      Option.flatMap(recMakeEntries(node), entries => {
+        const built: Array<readonly [string, unknown]> = []
+        for (const [name, fieldNode] of entries) {
+          const val = constantValue(fieldNode)
+          if (Option.isNone(val)) return Option.none()
+          built.push([name, val.value])
+        }
+        return Option.some(Object.fromEntries(built))
+      }),
+    Path: () => Option.none(),
+    If: () => Option.none(),
+    Match: () => Option.none(),
+    Opaque: () => Option.none(),
+    Rows: () => Option.none(),
+  })
+
+const isSameStatePath = (node: Node.Node, at: ReadonlyArray<string>): boolean =>
+  Node.$is('Path')(node) &&
+  node.bound === undefined &&
+  node.segments.length === at.length + 1 &&
+  node.segments[0] === 'state' &&
+  isPrefix(at, node.segments.slice(1))
+
+/** Whether `node` only resets a placed child to its declared `start`, clears it to `null`, or keeps it unchanged. */
+const isAuthorizedChildWrite = (node: Node.Node, place: Placement): boolean =>
+  Node.$match(node, {
+    If: ({ then, otherwise }) =>
+      isAuthorizedChildWrite(then, place) && isAuthorizedChildWrite(otherwise, place),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isAuthorizedChildWrite(arm, place)) &&
+      Option.match(otherwise, {
+        onNone: () => true,
+        onSome: arm => isAuthorizedChildWrite(arm, place),
+      }),
+    Path: () => isSameStatePath(node, place.at),
+    Lit: ({ value }) =>
+      value === null ||
+      Option.exists(place.machine.start, start => plainEqual(plainHeld(value), plainHeld(start))),
+    Call: () =>
+      Option.exists(constantValue(node), value =>
+        Option.exists(place.machine.start, start => plainEqual(plainHeld(value), plainHeld(start))),
+      ),
+    Opaque: () => false,
+    Rows: () => false,
+  })
+
+const rootTagOf = (node: Node.Node): Option.Option<string> => {
+  if (
+    Node.$is('Lit')(node) &&
+    node.value !== null &&
+    typeof node.value === 'object' &&
+    !Array.isArray(node.value) &&
+    Object.hasOwn(node.value, '_tag')
+  ) {
+    // tag-check: open — reading a user state literal's discriminant field to compare against a declared state name
+    const tag: unknown = Reflect.get(node.value, '_tag')
+    return typeof tag === 'string' ? Option.some(tag) : Option.none()
+  }
+  return Option.flatMap(recMakeEntries(node), entries => {
+    const tagEntry = entries.find(([name]) => name === '_tag')
+    return tagEntry !== undefined &&
+      Node.$is('Lit')(tagEntry[1]) &&
+      typeof tagEntry[1].value === 'string'
+      ? Option.some(tagEntry[1].value)
+      : Option.none()
+  })
+}
+
+/** Whether writing `node` to an ancestor path `prefix` preserves or authorizes every placed child at `place`. */
+const isAuthorizedAncestorWrite = (
+  node: Node.Node,
+  prefix: ReadonlyArray<string>,
+  place: Placement,
+): boolean => {
+  if (prefix.length === place.at.length) {
+    return place.each ? preservesEachList(node, place.at) : isAuthorizedChildWrite(node, place)
+  }
+  if (Node.$is('If')(node)) {
+    return (
+      isAuthorizedAncestorWrite(node.then, prefix, place) &&
+      isAuthorizedAncestorWrite(node.otherwise, prefix, place)
+    )
+  }
+  if (Node.$is('Match')(node)) {
+    return (
+      node.cases.every(([, arm]) => isAuthorizedAncestorWrite(arm, prefix, place)) &&
+      Option.match(node.otherwise, {
+        onNone: () => true,
+        onSome: arm => isAuthorizedAncestorWrite(arm, prefix, place),
+      })
+    )
+  }
+  if (isSameStatePath(node, prefix)) return true
+  if (prefix.length === 0 && Option.isSome(place.state)) {
+    const stateName = place.state.value
+    if (Option.exists(rootTagOf(node), tag => tag !== stateName)) return true
+  }
+  const seg = place.at[prefix.length]!
+  const nextPrefix = [...prefix, seg]
+  if (Node.$is('Lit')(node)) {
+    if (node.value === null) return true
+    if (typeof node.value !== 'object' || Array.isArray(node.value)) return false
+    if (!Object.hasOwn(node.value, seg)) return true
+    return isAuthorizedAncestorWrite(
+      Node.Lit({ value: (node.value as Readonly<Record<string, unknown>>)[seg] }),
+      nextPrefix,
+      place,
+    )
+  }
+  const entries = recMakeEntries(node)
+  if (Option.isSome(entries)) {
+    const found = entries.value.find(([name]) => name === seg)
+    if (found === undefined) return true
+    return isAuthorizedAncestorWrite(found[1], nextPrefix, place)
+  }
+  return false
+}
+
 /**
  * One writer per part: refuse overlapping child placements and any write
- * inside a placed child's part (below its path, opaque ancestor write, or
- * row-mutating write on `Machine.each`), unless by that child or in a disjoint state.
+ * inside or overwriting a placed child's part (below its path, whole-child
+ * overwrite, ancestor overwrite, or row-mutating/wholesale write on
+ * `Machine.each`), unless by that child, in a disjoint state, or an authorized
+ * reset/membership operation.
  */
 const oneWriter = (arms: Readonly<Record<string, object>>): void => {
   const places = Object.values(arms).flatMap(arm => Option.toArray(placementOf(arm)))
@@ -171,7 +358,7 @@ const oneWriter = (arms: Readonly<Record<string, object>>): void => {
       const mine = own.value
       const conflict = places.find(
         place =>
-          (place.machine !== mine.machine || !sameAt(place.at, mine.at)) &&
+          !samePlacement(place, mine) &&
           (isPrefix(place.at, mine.at) || isPrefix(mine.at, place.at)) &&
           (Option.isNone(mine.state) ||
             Option.isNone(place.state) ||
@@ -192,7 +379,7 @@ const oneWriter = (arms: Readonly<Record<string, object>>): void => {
     for (const write of writes) {
       const inside = places.find(place => {
         if (
-          Option.exists(own, mine => mine.machine === place.machine && sameAt(mine.at, place.at)) ||
+          Option.exists(own, mine => samePlacement(mine, place)) ||
           !mayRunInState(shape, place.state)
         ) {
           return false
@@ -200,14 +387,16 @@ const oneWriter = (arms: Readonly<Record<string, object>>): void => {
         if (
           write.target.length < place.at.length &&
           isPrefix(write.target, place.at) &&
-          containsOpaque(write.value.node)
+          (containsOpaque(write.value.node) ||
+            !isAuthorizedAncestorWrite(write.value.node, write.target, place))
         ) {
           return true
         }
-        return (
-          isPrefix(place.at, write.target) &&
-          (write.target.length > place.at.length || (place.each && patchesRows(write.value.node)))
-        )
+        if (!isPrefix(place.at, write.target)) return false
+        if (write.target.length > place.at.length) return true
+        return place.each
+          ? !preservesEachList(write.value.node, place.at)
+          : !isAuthorizedChildWrite(write.value.node, place)
       })
       if (inside !== undefined) {
         const where = Option.match(inside.state, {
@@ -230,17 +419,25 @@ interface WriteEquationLike {
 const sameAt = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
   left.length === right.length && isPrefix(left, right)
 
-/** Whether a written list's value mutates rows' fields (patch, setAt, opaque), even under branches. */
-const patchesRows = (node: Node.Node): boolean =>
+/** Whether a written list's value only preserves, filters, reorders, clears, or appends to `at` (never mutating or wholesale-replacing rows). */
+const preservesEachList = (node: Node.Node, at: ReadonlyArray<string>): boolean =>
   Node.$match(node, {
-    Lit: () => false,
-    Path: () => false,
-    Opaque: () => true,
-    Rows: rows => rows.fold.id === 'patch' || patchesRows(Node.rowsSource(rows.over)),
-    Call: ({ op, args }) => (!Node.isForeign(op) && op.id === 'arr.with') || args.some(patchesRows),
-    If: ({ then, otherwise }) => patchesRows(then) || patchesRows(otherwise),
+    Lit: ({ value }) => Array.isArray(value) && value.length === 0,
+    Path: () => isSameStatePath(node, at),
+    Opaque: () => false,
+    Rows: rows =>
+      rows.fold.id === 'keep' &&
+      Node.RowsOver.$is('List')(rows.over) &&
+      preservesEachList(rows.over.list, at),
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) &&
+      (op.id === 'arr.append' || op.id === 'arr.move') &&
+      args.length > 0 &&
+      preservesEachList(args[0]!, at),
+    If: ({ then, otherwise }) => preservesEachList(then, at) && preservesEachList(otherwise, at),
     Match: ({ cases, otherwise }) =>
-      cases.some(([, arm]) => patchesRows(arm)) || Option.exists(otherwise, patchesRows),
+      cases.every(([, arm]) => preservesEachList(arm, at)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: arm => preservesEachList(arm, at) }),
   })
 
 const makeOver = <

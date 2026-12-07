@@ -198,7 +198,7 @@ export default [
       const mine = own.value
       const conflict = places.find(
         place =>
-          (place.machine !== mine.machine || !sameAt(place.at, mine.at)) &&
+          !samePlacement(place, mine) &&
           (isPrefix(place.at, mine.at) || isPrefix(mine.at, place.at)) &&
           (Option.isNone(mine.state) ||
             Option.isNone(place.state) ||

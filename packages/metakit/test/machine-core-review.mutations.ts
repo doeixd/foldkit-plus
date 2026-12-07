@@ -129,20 +129,20 @@ export default [
   edit(
     'H8: oneWriter allows Transition.opaque whole-state writes over placed children',
     '../src/machineMake.ts',
-    'write.target.length < place.at.length &&\n          isPrefix(write.target, place.at) &&\n          containsOpaque(write.value.node)',
+    'write.target.length < place.at.length &&\n          isPrefix(write.target, place.at) &&\n          (containsOpaque(write.value.node) ||\n            !isAuthorizedAncestorWrite(write.value.node, write.target, place))',
     'false',
   ),
   edit(
-    'H8: patchesRows ignores arr.with (Transition.setAt)',
+    'H8: preservesEachList accepts arr.with (Transition.setAt)',
     '../src/machineMake.ts',
-    "(!Node.isForeign(op) && op.id === 'arr.with') || args.some(patchesRows)",
-    'args.some(patchesRows)',
+    "(op.id === 'arr.append' || op.id === 'arr.move') &&",
+    "(op.id === 'arr.append' || op.id === 'arr.move' || op.id === 'arr.with') &&",
   ),
   edit(
-    'H8: patchesRows ignores If-wrapped patches',
+    'H8: preservesEachList ignores If-wrapped patches',
     '../src/machineMake.ts',
-    'If: ({ then, otherwise }) => patchesRows(then) || patchesRows(otherwise),',
-    'If: () => false,',
+    'If: ({ then, otherwise }) => preservesEachList(then, at) && preservesEachList(otherwise, at),',
+    'If: () => true,',
   ),
   edit(
     'L1: Machine.compose drops its start option',

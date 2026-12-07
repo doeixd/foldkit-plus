@@ -28,6 +28,7 @@ const Checkout = Schema.Struct({ step: Schema.Literals(['Idle', 'Paying', 'Done'
 const { phase, from } = Machine.phases(Checkout, state => state.step)
 const CheckoutMachine = Machine.make({
   state: Checkout,
+  start: { step: 'Idle' },
   transitions: { Pay: from(phase.Idle).to(phase.Paying), Paid: from(phase.Paying).to(phase.Done) },
 })
 const App = Schema.Struct({ checkout: Checkout, visits: Schema.Int })
@@ -50,7 +51,7 @@ describe('one writer per part of the model', () => {
     )
   })
 
-  it("keeps the parent's own fields, and a child replaced whole, the parent's", () => {
+  it("keeps the parent's own fields and resetting a child to its start the parent's, while refusing arbitrary whole-child overwrites", () => {
     const Visit = Transition.make({
       state: App,
       input: Schema.Struct({}),
@@ -64,6 +65,14 @@ describe('one writer per part of the model', () => {
     expect(() =>
       Machine.make({ state: App, transitions: { ...placed, Visit, Reset } }),
     ).not.toThrow()
+    const Bypass = Transition.make({
+      state: App,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.checkout, { step: 'Done' })],
+    })
+    expect(() => Machine.make({ state: App, transitions: { ...placed, Bypass } })).toThrow(
+      /transition "Bypass" writes "checkout", inside the child "checkout", which only that child's own transitions write/,
+    )
   })
 
   it("refuses a parent's patch of the rows a row machine owns, and lets it add and remove rows", () => {
