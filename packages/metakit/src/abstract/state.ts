@@ -76,6 +76,8 @@ export class AbstractState {
    * this state does, does not prove past one. Shared with every clone.
    */
   readonly gaps: Array<Verdict.Verdict<never>>
+  /** Top-level transition write expressions already assumed evaluated without refusing. */
+  readonly writtenWrites: ReadonlySet<string>
   zone: Zone
 
   constructor(
@@ -83,6 +85,7 @@ export class AbstractState {
     fields: ReadonlyMap<string, FieldInfo>,
     from?: AbstractState,
     reader: ReaderOptions = {},
+    writtenWrites: ReadonlySet<string> = new Set(),
   ) {
     this.fields = fields
     if (from !== undefined) {
@@ -102,9 +105,11 @@ export class AbstractState {
       this.counted = from.counted
       this.dropped = from.dropped
       this.gaps = from.gaps
+      this.writtenWrites = from.writtenWrites
       this.zone = from.zone.clone()
       return
     }
+    this.writtenWrites = writtenWrites
     this.foreign = reader.foreign ?? {}
     this.rewritePolicy = reader.rewritePolicy
     this.varIndex = new Map()

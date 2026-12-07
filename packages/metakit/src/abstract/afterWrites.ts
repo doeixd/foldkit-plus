@@ -4,17 +4,60 @@
  * cannot follow: the checker reads it as a term it cannot see into, the
  * prover refuses the proof.
  */
-import { Option } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
+import { present } from '../schemaAdmits.js'
 
 /** One write: the path under `state` it targets and the value it writes. */
 export interface Write {
   readonly target: ReadonlyArray<string>
   readonly value: Node.Node
+  /** True when the target field is a `Sets.of` whose hold plan deduplicates `value` on write. */
+  readonly deduplicates?: boolean
 }
+
+/** Whether `ast` holds a declared `Sets.of` member whose writes deduplicate elements. */
+export const isSetSchema = (ast: SchemaAST.AST): boolean =>
+  present(ast).some(member => Option.isSome(Path.setListOf(member)))
+
+/** Whether `node` already produces a deduplicated set (so writing it to `Sets.of` does not drop duplicates). */
+export const isDistinctSetExpr = (
+  node: Node.Node,
+  isSetPath: (segments: ReadonlyArray<string>) => boolean,
+): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => {
+      if (value === null || value === undefined || value instanceof Set) return true
+      if (!Array.isArray(value)) return false
+      return (
+        value.every(
+          el => typeof el === 'string' || typeof el === 'number' || typeof el === 'boolean',
+        ) && new Set(value.map(el => (Object.is(el, -0) ? 0 : el))).size === value.length
+      )
+    },
+    Path: ({ segments, bound }) => bound === undefined && isSetPath(segments),
+    Call: ({ op }) =>
+      !Node.isForeign(op) &&
+      (op.id === 'arr.include' ||
+        op.id === 'arr.exclude' ||
+        op.id === 'set.union' ||
+        op.id === 'set.intersect' ||
+        op.id === 'set.difference'),
+    If: ({ then, otherwise }) =>
+      isDistinctSetExpr(then, isSetPath) && isDistinctSetExpr(otherwise, isSetPath),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isDistinctSetExpr(arm, isSetPath)) &&
+      Option.match(otherwise, {
+        onNone: () => true,
+        onSome: arm => isDistinctSetExpr(arm, isSetPath),
+      }),
+    Opaque: () => false,
+    Rows: ({ fold: { id }, over }) =>
+      id === 'keep' && Node.RowsOver.$is('List')(over) && isDistinctSetExpr(over.list, isSetPath),
+  })
 
 /** What a reader puts in place of the read of `segments` it cannot follow, `reason` saying why. */
 export type Unfollowable = (segments: ReadonlyArray<string>, reason: string) => Node.Node
@@ -77,8 +120,16 @@ const resolve = (
 ): Option.Option<Node.Node> => {
   if (segments[0] !== 'state') return Option.none()
   const read = segments.slice(1)
-  for (const { target, value } of writes) {
+  for (const { target, value, deduplicates } of writes) {
     if (Path.isPrefix(target, read)) {
+      if (deduplicates === true && !nullOnly) {
+        return Option.some(
+          unfollowable(
+            segments,
+            `a write to the set "${Path.format(target)}" deduplicates elements, so the post-write value is not substituted raw`,
+          ),
+        )
+      }
       return Option.some(
         target.length === read.length
           ? value

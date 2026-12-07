@@ -5,12 +5,63 @@
  */
 import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import * as Path from '../path.js'
 import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
 import { countBounds, refusesNothing } from './lists.js'
 import { resolveMatchArm } from './matches.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
 import { isRead } from './support.js'
+
+/** Whether `node` evaluates only to a boolean (or null/refusal). */
+export const isBooleanNode = (state: AbstractState, node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => typeof value === 'boolean',
+    Path: path =>
+      Option.exists(
+        state.fieldOf(path),
+        info =>
+          info.kind === 'boolean' ||
+          (info.kind === 'literal' &&
+            Option.exists(info.literals, lits => lits.every(item => typeof item === 'boolean'))),
+      ),
+    Call: ({ op, args }) =>
+      (!Node.isForeign(op) && op.returns === 'boolean') ||
+      (!Node.isForeign(op) &&
+        op.id === 'null.coalesce' &&
+        args.every(arg => isBooleanNode(state, arg))),
+    If: ({ then, otherwise }) => isBooleanNode(state, then) && isBooleanNode(state, otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isBooleanNode(state, arm)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: arm => isBooleanNode(state, arm) }),
+    Opaque: () => false,
+    Rows: ({ fold: { id } }) => id === 'any' || id === 'every',
+  })
+
+/** Whether `node` evaluates only to text (or null/refusal). */
+export const isTextNode = (state: AbstractState, node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => typeof value === 'string',
+    Path: path =>
+      Option.exists(
+        state.fieldOf(path),
+        info =>
+          info.kind === 'text' ||
+          (info.kind === 'literal' &&
+            Option.exists(info.literals, lits => lits.every(item => typeof item === 'string'))),
+      ),
+    Call: ({ op, args }) =>
+      (!Node.isForeign(op) && op.returns === 'text') ||
+      (!Node.isForeign(op) &&
+        op.id === 'null.coalesce' &&
+        args.every(arg => isTextNode(state, arg))),
+    If: ({ then, otherwise }) => isTextNode(state, then) && isTextNode(state, otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isTextNode(state, arm)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: arm => isTextNode(state, arm) }),
+    Opaque: () => false,
+    Rows: () => false,
+  })
 
 /**
  * Whether `node` is known to evaluate to a value: not null (so no nullable
@@ -31,9 +82,27 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
         onSome: info => info.kind !== 'number' || info.finite,
       }),
     Call: call => {
-      // An insert's list is a written value, which was not refused: it has a value where its list has.
+      // An insert's list has a value only where its base list has one, its condition is a non-null
+      // boolean, and the appended elements cannot refuse (or the `If` was an evaluated transition write).
       const inserted = Option.filter(countBounds(call), bounds => bounds.kind === 'inserted')
-      if (Option.isSome(inserted)) return this.hasValue(inserted.value.base)
+      if (Option.isSome(inserted)) {
+        const branch = call.args[0]!
+        if (!Node.$is('If')(branch) || !this.hasValue(inserted.value.base)) return false
+        const evaluatedWrite = this.writtenWrites.has(Node.key(branch))
+        const condValued =
+          (isBooleanNode(this, branch.cond) && this.hasValue(branch.cond)) ||
+          (evaluatedWrite &&
+            Node.$is('Rows')(branch.cond) &&
+            (branch.cond.fold.id === 'any' || branch.cond.fold.id === 'every') &&
+            this.hasValue(Node.rowsSource(branch.cond.over)))
+        if (!condValued) return false
+        if (evaluatedWrite) return true
+        if (!Node.$is('Call')(branch.otherwise)) return false
+        const keyed = Option.exists(this.fieldOf(branch.then), info =>
+          present(info.ast).some(member => Option.isSome(Path.keyedListOf(member))),
+        )
+        return !keyed && branch.otherwise.args.slice(1).every(arg => this.notRefused(arg))
+      }
       const settled = (arg: Node.Node): boolean => isRead(arg) || this.hasValue(arg)
       const row = abstractOf(call.op, this)
       if (row.unportable && !call.args.every(arg => this.portable(arg))) return false

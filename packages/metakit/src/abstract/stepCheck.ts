@@ -12,9 +12,16 @@ import { isNullOp } from '../ops/optOps.js'
 import * as Path from '../path.js'
 import type { Transition } from '../transition.js'
 import * as Verdict from '../verdict.js'
-import { afterWrites, project, type Unfollowable, type Write } from './afterWrites.js'
+import {
+  afterWrites,
+  isDistinctSetExpr,
+  isSetSchema,
+  project,
+  type Unfollowable,
+  type Write,
+} from './afterWrites.js'
 import { collectFields, pathKey, takesAbsence, type FieldInfo } from './fields.js'
-import { normalize } from './normalize.js'
+import { normalize, normalizeWritten } from './normalize.js'
 import { hasWrapperChecks, isRecordWrite, readRecordWrite } from './recordFits.js'
 import { takesExactly } from '../variantWrite.js'
 import { AbstractState } from './state.js'
@@ -85,11 +92,23 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
     otherInvariants.push(...rulesUnder(schema.value, [slice]))
   }
 
-  const writes: ReadonlyArray<Write> = transition.writes.map(eq => ({
-    target: eq.target,
-    value: normalize(eq.value.node),
-  }))
-  const postGoals = goals(writes, preInvariants).map(normalize)
+  const isSetPath = (segments: ReadonlyArray<string>): boolean => {
+    const info = fields.get(pathKey(segments))
+    return info !== undefined && isSetSchema(info.ast)
+  }
+  const writes: ReadonlyArray<Write> = transition.writes.map(eq => {
+    const value = normalize(eq.value.node)
+    const targetInfo = fields.get(pathKey(['state', ...eq.target]))
+    const deduplicates =
+      targetInfo !== undefined &&
+      isSetSchema(targetInfo.ast) &&
+      !isDistinctSetExpr(value, isSetPath)
+    return deduplicates
+      ? { target: eq.target, value, deduplicates: true }
+      : { target: eq.target, value }
+  })
+  const writtenValues = new Set(writes.map(write => Node.key(write.value)))
+  const postGoals = goals(writes, preInvariants).map(goal => normalizeWritten(goal, writtenValues))
   // A write under a field that holds no value refuses the step, so a step
   // taken has a value at every proper prefix of every target; one inside an
   // `Option` refuses it whatever the Option holds, so no step is taken.
@@ -122,6 +141,7 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
     fields,
     undefined,
     reader,
+    writtenValues,
   )
   for (const hypothesis of hypotheses) state.assume(hypothesis)
   // A write whose value is refused refuses the transition, so no state follows it.

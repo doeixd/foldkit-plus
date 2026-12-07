@@ -5,7 +5,14 @@
  * entry may re-export it (`test/base-boundary.test.ts`), so it may change in
  * any commit. A caller's face is `check.ts`, published as `Abstract`.
  */
-export { afterWrites, project, type Unfollowable, type Write } from './afterWrites.js'
+export {
+  afterWrites,
+  isDistinctSetExpr,
+  isSetSchema,
+  project,
+  type Unfollowable,
+  type Write,
+} from './afterWrites.js'
 export { absentForms, takesAbsence, type Absent } from './fields.js'
 export { abstractOps } from './ops.js'
 export type { AbstractOp, PredicateOp, TermOp } from './ops.js'

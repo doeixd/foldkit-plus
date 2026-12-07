@@ -4,6 +4,7 @@ import {
   afterWrites,
   checkTransitionGaps,
   hasWrapperChecks,
+  isDistinctSetExpr,
   isRecordWrite,
   project,
   readRecordWrite,
@@ -367,11 +368,67 @@ const solveTransition = <State, Input, Emit, Supplied>(
 > => {
   const ensuresOpt = tr.ensures
   const rules = Expr.refinementsOf(stateSchema).map(rule => Node.prefix(rule.node, ['state']))
-  const writes: ReadonlyArray<Write> = tr.writes.map(write => ({
-    target: write.target,
-    value: write.value.node,
-  }))
   const plain = shapeOf(slices)
+  const isSetPath = (segments: ReadonlyArray<string>): boolean =>
+    plain.paths.get(Path.format(segments))?.distinct === true
+  const writes: ReadonlyArray<Write> = tr.writes.map(write => {
+    const value = write.value.node
+    const deduplicates =
+      isSetPath(['state', ...write.target]) && !isDistinctSetExpr(value, isSetPath)
+    return deduplicates
+      ? { target: write.target, value, deduplicates: true }
+      : { target: write.target, value }
+  })
+  const writtenPatches = new Set(
+    writes
+      .filter(
+        ({ value, deduplicates }) =>
+          deduplicates !== true &&
+          Node.$is('Rows')(value) &&
+          value.fold.id === 'patch' &&
+          Node.RowsOver.$is('List')(value.over),
+      )
+      .map(({ value }) => Node.key(value)),
+  )
+  // A top-level transition patch that refuses aborts the step, so after writes its count is its list's.
+  const countWrittenPatches = (node: Node.Node): Node.Node =>
+    writtenPatches.size === 0
+      ? node
+      : Node.$match(node, {
+          Lit: lit => lit,
+          Path: path => path,
+          Opaque: opaque => opaque,
+          Call: ({ op, args }) => {
+            const inner = args.map(countWrittenPatches)
+            const [arg] = inner
+            if (
+              !Node.isForeign(op) &&
+              op.id === 'arr.count' &&
+              inner.length === 1 &&
+              arg !== undefined &&
+              writtenPatches.has(Node.key(arg)) &&
+              Node.$is('Rows')(arg) &&
+              arg.fold.id === 'patch' &&
+              Node.RowsOver.$is('List')(arg.over)
+            ) {
+              return call(countOp, arg.over.list)
+            }
+            return Node.Call({ op, args: inner })
+          },
+          If: ({ cond, then, otherwise }) =>
+            Node.If({
+              cond: countWrittenPatches(cond),
+              then: countWrittenPatches(then),
+              otherwise: countWrittenPatches(otherwise),
+            }),
+          Match: ({ on, cases, otherwise }) =>
+            Node.Match({
+              on: countWrittenPatches(on),
+              cases: cases.map(([label, arm]) => [label, countWrittenPatches(arm)] as const),
+              otherwise: Option.map(otherwise, countWrittenPatches),
+            }),
+          Rows: rows => Node.mapRows(rows, countWrittenPatches, countWrittenPatches),
+        })
   const perRow = rowByRow(plain, writes, [
     tr.when.node,
     ...rules,
@@ -477,10 +534,12 @@ const solveTransition = <State, Input, Emit, Supplied>(
   try {
     variants = variantsHeld()
     goals = [
-      ...rules.map(rule => afterWrites(rule, writes, refuseUnfollowable)),
+      ...rules.map(rule => countWrittenPatches(afterWrites(rule, writes, refuseUnfollowable))),
       ...fits(),
       ...refused.map(neverTaken),
-      ...(Option.isSome(ensuresOpt) ? [substituteNext(ensuresOpt.value.node)] : []),
+      ...(Option.isSome(ensuresOpt)
+        ? [countWrittenPatches(substituteNext(ensuresOpt.value.node))]
+        : []),
     ]
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error
