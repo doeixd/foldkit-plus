@@ -186,11 +186,57 @@ const planFromAst = (
         return members.length === 0 ? undefined : { _tag: 'Variants', tag: nonStr.tag, members }
       }
     }
-    if (structs.length === 1 && present.every(m => SchemaAST.isObjects(m) || isScalarAst(m))) {
-      return planFromAst(structs[0]!, nextVisiting)
+    const optionMembers: Array<ObservedPlan> = []
+    const listLikeMembers: Array<ObservedPlan> = []
+    for (const member of present) {
+      const m = unwrapSuspend(member)
+      if (Option.isSome(Path.optionInner(m))) {
+        const inner = planFromAst(m, nextVisiting)
+        if (inner !== undefined) optionMembers.push(inner)
+        continue
+      }
+      if (keyedAnnotationOf(m) !== undefined || Option.isSome(Path.setListOf(m))) {
+        const inner = planFromAst(m, nextVisiting)
+        if (inner !== undefined) listLikeMembers.push(inner)
+        continue
+      }
+      if (SchemaAST.isArrays(m)) {
+        const inner = planFromAst(m, nextVisiting)
+        if (inner !== undefined) listLikeMembers.push(inner)
+      }
     }
-    const nonScalars = present.filter(m => !isScalarAst(m))
-    return nonScalars.length === 1 ? planFromAst(nonScalars[0]!, nextVisiting) : undefined
+    const parts: Array<ObservedPlan> = []
+    if (optionMembers.length === 1) parts.push(optionMembers[0]!)
+    if (listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)
+    if (structs.length === 1) {
+      const inner = planFromAst(structs[0]!, nextVisiting)
+      if (inner !== undefined) parts.push(inner)
+    } else if (structs.length > 1) {
+      const structUnion = new SchemaAST.Union(structs)
+      const sDisc = discriminantOf(structUnion)
+      if (Option.isSome(sDisc)) {
+        const members: Array<readonly [unknown, ObservedPlan]> = []
+        for (const variant of sDisc.value.variants) {
+          const inner = planFromAst(variant.ast, nextVisiting)
+          if (inner !== undefined) members.push([variant.tag, inner])
+        }
+        if (members.length > 0) {
+          parts.push({ _tag: 'Variants', tag: sDisc.value.discriminant, members })
+        }
+      } else {
+        const nonStr = nonStringDiscriminant(structs)
+        if (nonStr !== undefined) {
+          const members: Array<readonly [unknown, ObservedPlan]> = []
+          for (const [tag, structAst] of nonStr.members) {
+            const inner = planFromAst(structAst, nextVisiting)
+            if (inner !== undefined) members.push([tag, inner])
+          }
+          if (members.length > 0) parts.push({ _tag: 'Variants', tag: nonStr.tag, members })
+        }
+      }
+    }
+    if (parts.length === 0) return undefined
+    return parts.length === 1 ? parts[0]! : { _tag: 'Union', members: parts }
   }
 
   if (SchemaAST.isArrays(current)) {
@@ -212,12 +258,29 @@ const planFromAst = (
 
   if (SchemaAST.isObjects(current)) {
     const fields: Array<readonly [string, ObservedPlan]> = []
+    const known: Array<string> = []
     for (const prop of current.propertySignatures) {
       if (typeof prop.name !== 'string') continue
+      known.push(prop.name)
       const inner = planFromAst(prop.type, nextVisiting)
       if (inner !== undefined) fields.push([prop.name, inner])
     }
-    return fields.length === 0 ? undefined : { _tag: 'Fields', fields }
+    const restTypes = current.indexSignatures
+      .filter(sig => !SchemaAST.isSymbol(sig.parameter))
+      .map(sig => sig.type)
+    const restAst =
+      restTypes.length === 0
+        ? undefined
+        : restTypes.length === 1
+          ? restTypes[0]!
+          : new SchemaAST.Union(restTypes)
+    const rest = restAst === undefined ? undefined : planFromAst(restAst, nextVisiting)
+    if (fields.length === 0 && rest === undefined) return undefined
+    return rest === undefined
+      ? { _tag: 'Fields', fields }
+      : known.length === 0
+        ? { _tag: 'Fields', fields, rest }
+        : { _tag: 'Fields', fields, rest, known }
   }
 
   return undefined
@@ -425,7 +488,16 @@ export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
         const kept = holdInterp(value[field], inner)
         if (Object.is(kept, value[field])) continue
         next ??= { ...value }
-        next[field] = kept
+        setOwn(next, field, kept)
+      }
+      if (plan.rest !== undefined) {
+        for (const key of Object.keys(value)) {
+          if (plan.known !== undefined && plan.known.includes(key)) continue
+          const kept = holdInterp(value[key], plan.rest)
+          if (Object.is(kept, value[key])) continue
+          next ??= { ...value }
+          setOwn(next, key, kept)
+        }
       }
       return next ?? value
     }
@@ -433,6 +505,26 @@ export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
       const resolved = resolveVariantPlan(plan, value)
       return resolved === undefined ? value : holdInterp(value, resolved)
     }
+    case 'Union': {
+      for (const member of plan.members) {
+        const next = holdInterp(value, member)
+        if (!Object.is(next, value)) return next
+      }
+      return value
+    }
+  }
+}
+
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  } else {
+    target[key] = value
   }
 }
 

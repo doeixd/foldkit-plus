@@ -157,45 +157,46 @@ export default [
     tests,
   },
   {
-    name: 'H12: prepareObserved leaves optional undefined own keys in plain records',
+    name: 'H12: prepareObserved leaves raw undefined instead of encoding WIRE_UNDEFINED',
     edits: [
       {
         file: prepare,
-        find: '        changed = true\n        stripped = true\n        continue',
-        replace: '        entries.push([key, raw])\n        continue',
+        find: '  if (value === undefined) return WIRE_UNDEFINED',
+        replace: '  if (value === undefined) return value',
       },
     ],
     tests,
   },
   {
-    name: 'H12: stepObserved skips cleaning stripped optional undefined keys out of returned state',
+    name: 'H12: decodeWireLeaf stops decoding WIRE_UNDEFINED back to undefined',
     edits: [
       {
-        file: interp,
-        find: '      if (deleteTargets.length === 0 && strippedTargets.length === 0) {\n        return Result.succeed({ ...result, writes })\n      }',
-        replace: '      return Result.succeed({ ...result, writes })',
+        file: table,
+        find: '  if (id === WIRE_UNDEFINED_ID && Object.keys(record).length === 1) return undefined',
+        replace:
+          '  if (false && id === WIRE_UNDEFINED_ID && Object.keys(record).length === 1) return undefined',
       },
     ],
     tests,
   },
   {
-    name: 'H12: prepareObserved strips required UndefinedOr fields instead of refusing',
+    name: 'H12: prepareObserved skips descending into plain records',
     edits: [
       {
         file: prepare,
-        find: '        if (prop !== undefined && !SchemaAST.isOptional(prop.type)) {\n          return {\n            value,\n            stripped: false,\n            refused: `required field "${key}" holds undefined, which cannot be observed`,\n          }\n        }',
-        replace: '',
+        find: '  if (isPlainRecord(value)) {',
+        replace: '  if (false && isPlainRecord(value)) {',
       },
     ],
     tests,
   },
   {
-    name: 'H12: prepareObserved accepts undefined array elements instead of refusing',
+    name: 'H12: prepareObserved skips descending into arrays',
     edits: [
       {
         file: prepare,
-        find: "  if (value === undefined) {\n    return {\n      value,\n      stripped: false,\n      refused: 'an observed write carries no undefined value',\n    }\n  }",
-        replace: '  if (value === undefined) return { value, stripped: false }',
+        find: '  if (Array.isArray(value)) {',
+        replace: '  if (false && Array.isArray(value)) {',
       },
     ],
     tests,

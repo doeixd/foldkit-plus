@@ -118,8 +118,8 @@ export default [
     edits: [
       {
         file: prepare,
-        find: '    return wireSets\n      ? { value: items, stripped }\n      : stripped\n        ? { value: new Set(items), stripped }\n        : { value, stripped }',
-        replace: '    return { value, stripped }',
+        find: '  if (value instanceof Set) {\n    const items: Array<unknown> = []\n    for (const item of value) items.push(prepareObserved(item))\n    return items\n  }',
+        replace: '  if (value instanceof Set) return value',
       },
     ],
     tests,

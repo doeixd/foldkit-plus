@@ -8,6 +8,7 @@
  */
 import { Option, Schema } from 'effect'
 import type { Json } from './keyCodec.js'
+import { decodeWireLeaf, isWireEscape, WIRE_NOT_SENTINEL } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
 import { isHeldList } from './pathStore.js'
 
@@ -39,6 +40,27 @@ export const hasUndefined = (value: unknown, seen: Set<object> = new Set()): boo
   return false
 }
 
+/** Whether `value` holds a non-finite number (`NaN`, `Infinity`, `-Infinity`) or `-0` anywhere inside plain records, arrays, `Set`s, `Option`s or held lists. */
+export const hasNonFinite = (value: unknown, seen: Set<object> = new Set()): boolean => {
+  if (typeof value === 'number') return !Number.isFinite(value) || Object.is(value, -0)
+  if (value === null || typeof value !== 'object') return false
+  if (seen.has(value)) return false
+  seen.add(value)
+  if (Array.isArray(value)) return value.some(item => hasNonFinite(item, seen))
+  if (value instanceof Set) {
+    for (const item of value) {
+      if (hasNonFinite(item, seen)) return true
+    }
+    return false
+  }
+  if (Option.isOption(value)) return Option.isSome(value) && hasNonFinite(value.value, seen)
+  if (isHeldList(value)) return value.toArray().some(row => hasNonFinite(row, seen))
+  if (isPlainRecord(value)) {
+    return Object.keys(value).some(key => hasNonFinite(value[key], seen))
+  }
+  return false
+}
+
 const KeyJson: Schema.Codec<Json, Json> = Schema.suspend(() =>
   Schema.Union([
     Schema.String,
@@ -57,9 +79,11 @@ const KeyJson: Schema.Codec<Json, Json> = Schema.suspend(() =>
 const DefinedValue = Schema.Unknown.check(
   Schema.makeFilter(
     value =>
-      !hasUndefined(value)
-        ? undefined
-        : 'an observed write carries no undefined value; use kind "delete" or "keyed-field-delete"',
+      hasUndefined(value)
+        ? 'an observed write carries no undefined value; use kind "delete" or "keyed-field-delete"'
+        : hasNonFinite(value)
+          ? 'an observed write carries no non-finite number or -0; encode with metakit/NonFinite'
+          : undefined,
     { title: 'DefinedValue' },
   ),
 )
@@ -159,10 +183,54 @@ const sameVariant = (
     !Object.is(prior._tag, next._tag)
   )
 
-/** Revive Effect `Option.toJSON()` objects (`{ _id: 'Option', _tag: 'None' | 'Some' }`) after JSON round-trip. */
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  } else {
+    target[key] = value
+  }
+}
+
+const reviveEscaped = (inner: unknown): unknown => {
+  if (!isPlainRecord(inner)) return reviveOptions(inner)
+  let next: Record<string, unknown> | undefined
+  for (const key of Object.keys(inner)) {
+    const revived = reviveOptions(inner[key])
+    if (!Object.is(revived, inner[key])) {
+      next ??= { ...inner }
+      setOwn(next, key, revived)
+    }
+  }
+  return next ?? inner
+}
+
+/** Revive Effect `Option.toJSON()` objects and lossless wire sentinels (`undefined`, `NaN`, `Infinity`, `-0`). */
 export const reviveOptions = (value: unknown): unknown => {
-  if (value === null || typeof value !== 'object' || Option.isOption(value) || isHeldList(value)) {
-    return value
+  if (value === null || typeof value !== 'object') return value
+  if (Option.isOption(value)) {
+    if (Option.isNone(value)) return value
+    const revived = reviveOptions(value.value)
+    return Object.is(revived, value.value) ? value : Option.some(revived)
+  }
+  if (isHeldList(value)) {
+    const rows = value.toArray()
+    let next: Array<unknown> | undefined
+    for (let i = 0; i < rows.length; i++) {
+      const revived = reviveOptions(rows[i])
+      if (!Object.is(revived, rows[i])) {
+        next ??= rows.slice()
+        next[i] = revived
+      }
+    }
+    if (next === undefined) return value
+    const rebuilt = value.rebuild(next)
+    if (isRefusal(rebuilt)) throw rebuilt
+    return rebuilt
   }
   if (Array.isArray(value)) {
     let next: Array<unknown> | undefined
@@ -176,6 +244,9 @@ export const reviveOptions = (value: unknown): unknown => {
     return next ?? value
   }
   if (!isPlainRecord(value)) return value
+  const leaf = decodeWireLeaf(value)
+  if (leaf !== WIRE_NOT_SENTINEL) return leaf
+  if (isWireEscape(value)) return reviveEscaped(value.value)
   const keys = Object.keys(value)
   if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
   if (keys.length === 3 && isJsonEffectSome(value)) return Option.some(reviveOptions(value.value))
@@ -184,13 +255,13 @@ export const reviveOptions = (value: unknown): unknown => {
     const revived = reviveOptions(value[key])
     if (!Object.is(revived, value[key])) {
       next ??= { ...value }
-      next[key] = revived
+      setOwn(next, key, revived)
     }
   }
   return next ?? value
 }
 
-/** Revive `value` against `prior`: revives `{ _id: 'Option', ... }` everywhere and plain `{ _tag: 'None' | 'Some' }` where `prior` holds an `Option`. */
+/** Revive `value` against `prior`: revives `{ _id: 'Option', ... }` and wire sentinels everywhere and plain `{ _tag: 'None' | 'Some' }` where `prior` holds an `Option`. */
 export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
   if (Option.isOption(prior)) {
     if (Option.isOption(value)) {
@@ -201,6 +272,9 @@ export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
       return Object.is(inner, value.value) ? value : Option.some(inner)
     }
     if (isPlainRecord(value)) {
+      const leaf = decodeWireLeaf(value)
+      if (leaf !== WIRE_NOT_SENTINEL) return leaf
+      if (isWireEscape(value)) return reviveEscaped(value.value)
       const keys = Object.keys(value)
       if (keys.length === 1 && isPlainNone(value)) return Option.none()
       if (keys.length === 2 && isPlainSome(value)) {
@@ -231,6 +305,9 @@ export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
     return next ?? value
   }
   if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
+    const leaf = decodeWireLeaf(value)
+    if (leaf !== WIRE_NOT_SENTINEL) return leaf
+    if (isWireEscape(value)) return reviveEscaped(value.value)
     const keys = Object.keys(value)
     if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
     if (keys.length === 3 && isJsonEffectSome(value)) return Option.some(reviveOptions(value.value))
@@ -241,7 +318,7 @@ export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
         : reviveOptions(value[key])
       if (!Object.is(revived, value[key])) {
         next ??= { ...value }
-        next[key] = revived
+        setOwn(next, key, revived)
       }
     }
     return next ?? value

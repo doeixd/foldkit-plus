@@ -17,25 +17,13 @@ import { isHeldList } from './pathStore.js'
 import {
   evaluateStep,
   Refused,
-  Why,
   type StepResult,
   type SuppliedArgs,
   type Transition,
 } from './transition.js'
 import { holdInterp, observedPlanOf, planAt, rowPlanOf } from './transitionObservePlan.js'
-import {
-  astAtPath,
-  isRequiredProperty,
-  normalizeChange,
-  readMember,
-  scalarKey,
-} from './transitionObservePrepare.js'
-import {
-  cleanObservedState,
-  deleteAt,
-  replayMembership,
-  requireDefined,
-} from './transitionObserveReplay.js'
+import { normalizeChange, readMember, scalarKey } from './transitionObservePrepare.js'
+import { deleteAt, replayMembership, requireDefined } from './transitionObserveReplay.js'
 import {
   ObservedKey,
   ObservedWrite,
@@ -202,14 +190,10 @@ export const stepObserved = <State, Input, Emit, Supplied>(
   Refused
 > => {
   const writes: Array<ObservedWrite> = []
-  const deleteTargets: Array<ReadonlyArray<string>> = []
-  const strippedTargets: Array<ReadonlyArray<string>> = []
-  let refused: string | undefined
-  const rootAst = Option.getOrUndefined(Option.map(transition.stateSchema, s => s.ast))
   // A write's key is read against the state before the step, as every right-hand side is.
   const env = { state, input, supplied: args[0] ?? {} }
   const valueOf = (node: Node.Node): unknown => evalNode(node, env, args[1]?.foreign)
-  return Result.flatMap(
+  return Result.map(
     evaluateStep(transition, state, input, args, (write, before, after) => {
       const { target } = write
       const afterSlot = Path.get(Path.make<unknown, unknown>(target), after)
@@ -217,70 +201,20 @@ export const stepObserved = <State, Input, Emit, Supplied>(
         writes.push({ kind: 'delete', path: target })
         return
       }
-      if (afterSlot.value === undefined) {
-        if (target.length === 0) {
-          refused ??= 'root state holds undefined, which cannot be observed'
-          return
-        }
-        const parentPath = target.slice(0, -1)
-        const field = target[target.length - 1]!
-        if (
-          isRequiredProperty(
-            astAtPath(rootAst, after, parentPath),
-            stored(parentPath, after),
-            field,
-          )
-        ) {
-          refused ??= `required field "${field}" holds undefined, which cannot be observed`
-          return
-        }
-        writes.push({ kind: 'delete', path: target })
-        deleteTargets.push(target)
-        return
-      }
       const beforeRaw = stored(target, before)
       const latest = afterSlot.value
       const prior = Path.readable(beforeRaw)
       const next = Path.readable(latest)
-      const targetAst = astAtPath(rootAst, after, target)
       const observed =
         isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)
           ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
           : undefined
       for (const change of observed ??
         observeWrite(target, wayOf(write), prior, next, latest, valueOf)) {
-        const normalized = normalizeChange(change, targetAst)
-        if (normalized.refused !== undefined) {
-          refused ??= normalized.refused
-          continue
-        }
-        if (normalized.stripped) strippedTargets.push(target)
-        if (normalized.write !== undefined) writes.push(normalized.write)
+        writes.push(normalizeChange(change))
       }
     }),
-    result => {
-      if (refused !== undefined) {
-        return Result.fail(
-          new Refused({
-            why: Why.Evaluation({
-              refusal: new Node.Refusal({
-                reason: 'unportable',
-                at: 'stepObserved',
-                detail: refused,
-              }),
-            }),
-          }),
-        )
-      }
-      if (deleteTargets.length === 0 && strippedTargets.length === 0) {
-        return Result.succeed({ ...result, writes })
-      }
-      return Result.succeed({
-        ...result,
-        state: cleanObservedState(result.state, rootAst, deleteTargets, strippedTargets),
-        writes,
-      })
-    },
+    result => ({ ...result, writes }),
   )
 }
 

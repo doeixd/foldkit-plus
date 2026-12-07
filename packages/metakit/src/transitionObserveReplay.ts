@@ -4,13 +4,11 @@
  * `Machine.stepObserved` and `Machine.applyObserved`.
  */
 import { Option } from 'effect'
-import type { SchemaAST } from 'effect'
 import type { ObservedPlan } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
-import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
 import { holdInterp, resolveVariantPlan, stepPlan } from './transitionObservePlan.js'
-import { astAtPath, prepareObserved, readMember, scalarKey } from './transitionObservePrepare.js'
+import { readMember, scalarKey } from './transitionObservePrepare.js'
 import {
   isPlainRecord,
   rebuildHeldRowFromList,
@@ -173,32 +171,4 @@ export const replayMembership = (
   if (at >= 0) throw new Error(`[metakit] applyObserved: ${where} refused`)
   const to = Math.max(0, Math.min(list.length, inserted.index))
   return [...list.slice(0, to), inserted.value, ...list.slice(to)]
-}
-
-/** Remove stripped optional `undefined` keys from `stepObserved`'s returned state so it matches replayed writes. */
-export const cleanObservedState = <State>(
-  state: State,
-  rootAst: SchemaAST.AST | undefined,
-  deleteTargets: ReadonlyArray<ReadonlyArray<string>>,
-  strippedTargets: ReadonlyArray<ReadonlyArray<string>>,
-): State => {
-  let nextState = state
-  for (const target of deleteTargets) {
-    const slot = Path.get(Path.make<unknown, unknown>(target), nextState)
-    if (Option.isSome(slot) && slot.value === undefined) {
-      // cast: deleteAt removes an optional key whose value is undefined, keeping `State`'s shape.
-      nextState = deleteAt(target, nextState) as State
-    }
-  }
-  for (const target of strippedTargets) {
-    const path = Path.make<unknown, unknown>(target)
-    const slot = Path.get(path, nextState)
-    if (Option.isSome(slot) && slot.value !== undefined) {
-      const cleaned = prepareObserved(slot.value, astAtPath(rootAst, nextState, target), false)
-      if (!Object.is(cleaned.value, slot.value)) {
-        nextState = Path.set(path, nextState, cleaned.value)
-      }
-    }
-  }
-  return nextState
 }

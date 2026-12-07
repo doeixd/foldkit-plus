@@ -45,11 +45,20 @@ export type ObservedPlan =
       readonly from?: number | undefined
       readonly rest?: ObservedPlan | undefined
     }
-  | { readonly _tag: 'Fields'; readonly fields: ReadonlyArray<readonly [string, ObservedPlan]> }
+  | {
+      readonly _tag: 'Fields'
+      readonly fields: ReadonlyArray<readonly [string, ObservedPlan]>
+      readonly rest?: ObservedPlan | undefined
+      readonly known?: ReadonlyArray<string> | undefined
+    }
   | {
       readonly _tag: 'Variants'
       readonly tag: string
       readonly members: ReadonlyArray<readonly [unknown, ObservedPlan]>
+    }
+  | {
+      readonly _tag: 'Union'
+      readonly members: ReadonlyArray<ObservedPlan>
     }
 
 export interface TableCodec {
@@ -65,6 +74,78 @@ const TAG_KEY = '_tag'
 
 /** Sentinel returned by `unwrapSome` when a value is not a `Some` option. */
 export const NOT_SOME: unique symbol = Symbol('not-some')
+
+/** Sentinel returned by `decodeWireLeaf` when a plain record is not an encoded wire leaf. */
+export const WIRE_NOT_SENTINEL: unique symbol = Symbol('not-wire-sentinel')
+
+export const WIRE_UNDEFINED_ID = 'metakit/Undefined'
+export const WIRE_NON_FINITE_ID = 'metakit/NonFinite'
+export const WIRE_ESCAPE_ID = 'metakit/Escape'
+
+export const WIRE_UNDEFINED: Readonly<{ readonly _id: 'metakit/Undefined' }> = Object.freeze({
+  _id: WIRE_UNDEFINED_ID,
+})
+
+const WIRE_NAN = Object.freeze({ _id: WIRE_NON_FINITE_ID, value: 'NaN' as const })
+const WIRE_POS_INF = Object.freeze({ _id: WIRE_NON_FINITE_ID, value: 'Infinity' as const })
+const WIRE_NEG_INF = Object.freeze({ _id: WIRE_NON_FINITE_ID, value: '-Infinity' as const })
+const WIRE_NEG_ZERO = Object.freeze({ _id: WIRE_NON_FINITE_ID, value: '-0' as const })
+
+export const isWireSentinelId = (id: unknown): boolean =>
+  id === WIRE_UNDEFINED_ID || id === WIRE_NON_FINITE_ID || id === WIRE_ESCAPE_ID
+
+export const encodeNonFinite = (
+  value: number,
+):
+  | Readonly<{
+      readonly _id: 'metakit/NonFinite'
+      readonly value: 'NaN' | 'Infinity' | '-Infinity' | '-0'
+    }>
+  | undefined => {
+  if (Number.isNaN(value)) return WIRE_NAN
+  if (value === Number.POSITIVE_INFINITY) return WIRE_POS_INF
+  if (value === Number.NEGATIVE_INFINITY) return WIRE_NEG_INF
+  if (Object.is(value, -0)) return WIRE_NEG_ZERO
+  return undefined
+}
+
+/** Decode a lossless JSON wire leaf (`undefined`, `NaN`, `Infinity`, `-Infinity`, `-0`), or `WIRE_NOT_SENTINEL`. */
+export const decodeWireLeaf = (record: Readonly<Record<string, unknown>>): unknown => {
+  const id = readOwn(record, '_id')
+  if (id === WIRE_UNDEFINED_ID && Object.keys(record).length === 1) return undefined
+  if (
+    id === WIRE_NON_FINITE_ID &&
+    Object.keys(record).length === 2 &&
+    Object.hasOwn(record, 'value')
+  ) {
+    const raw = record.value
+    if (raw === 'NaN') return Number.NaN
+    if (raw === 'Infinity') return Number.POSITIVE_INFINITY
+    if (raw === '-Infinity') return Number.NEGATIVE_INFINITY
+    if (raw === '-0') return -0
+  }
+  return WIRE_NOT_SENTINEL
+}
+
+export const isWireEscape = (
+  record: Readonly<Record<string, unknown>>,
+): record is Readonly<{ readonly _id: 'metakit/Escape'; readonly value: unknown }> =>
+  readOwn(record, '_id') === WIRE_ESCAPE_ID &&
+  Object.keys(record).length === 2 &&
+  Object.hasOwn(record, 'value')
+
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  } else {
+    target[key] = value
+  }
+}
 
 // state: structured key selectors carried for cold-page `KeyedTable`s built without Effect's `Key.by`; dies with each table.
 const selectors = new WeakMap<KeyedTable, KeySelectorShape>()
@@ -291,18 +372,36 @@ export const normalizeOptions = (value: unknown): unknown => {
     return next ?? value
   }
   if (!isPlain(value)) return value
+  const record = value as Readonly<Record<string, unknown>>
+  const leaf = decodeWireLeaf(record)
+  if (leaf !== WIRE_NOT_SENTINEL) return leaf
+  if (isWireEscape(record)) {
+    const inner = record.value
+    if (inner !== null && typeof inner === 'object' && isPlain(inner)) {
+      const innerRec = inner as Readonly<Record<string, unknown>>
+      let nextInner: Record<string, unknown> | undefined
+      for (const key of Object.keys(innerRec)) {
+        const normalized = normalizeOptions(innerRec[key])
+        if (!Object.is(normalized, innerRec[key])) {
+          nextInner ??= { ...innerRec }
+          setOwn(nextInner, key, normalized)
+        }
+      }
+      return nextInner ?? inner
+    }
+    return normalizeOptions(inner)
+  }
   if (isJsonEffectOption(value)) {
     return readOwn(value, TAG_KEY) === 'Some'
       ? { _tag: 'Some', value: normalizeOptions(value.value) }
       : { _tag: 'None' }
   }
-  const record = value as Readonly<Record<string, unknown>>
   let next: Record<string, unknown> | undefined
   for (const key of Object.keys(record)) {
     const normalized = normalizeOptions(record[key])
     if (!Object.is(normalized, record[key])) {
       next ??= { ...record }
-      next[key] = normalized
+      setOwn(next, key, normalized)
     }
   }
   return next ?? value
@@ -387,13 +486,29 @@ export const hold = (value: unknown, plan: ObservedPlan): unknown => {
         const kept = hold(record[field], inner)
         if (kept === record[field]) continue
         next ??= { ...record }
-        next[field] = kept
+        setOwn(next, field, kept)
+      }
+      if (plan.rest !== undefined) {
+        for (const key of Object.keys(record)) {
+          if (plan.known !== undefined && plan.known.includes(key)) continue
+          const kept = hold(record[key], plan.rest)
+          if (Object.is(kept, record[key])) continue
+          next ??= { ...record }
+          setOwn(next, key, kept)
+        }
       }
       return next ?? record
     }
     case 'Variants': {
       const resolved = resolveVariantPlan(plan, value)
       return resolved === undefined ? value : hold(value, resolved)
+    }
+    case 'Union': {
+      for (const member of plan.members) {
+        const next = hold(value, member)
+        if (!Object.is(next, value)) return next
+      }
+      return value
     }
   }
 }
@@ -403,6 +518,12 @@ export const optionInnerPlan = (plan: ObservedPlan | undefined): ObservedPlan | 
   switch (plan._tag) {
     case 'Option':
       return plan.inner
+    case 'Union': {
+      for (const member of plan.members) {
+        if (member._tag === 'Option') return member.inner
+      }
+      return plan
+    }
     case 'Keyed':
     case 'KeyedStructured':
     case 'Set':
@@ -423,6 +544,13 @@ export const rowPlanOf = (plan: ObservedPlan | undefined): ObservedPlan | undefi
       return target.row
     case 'Array':
       return target.element
+    case 'Union': {
+      for (const member of target.members) {
+        const row = rowPlanOf(member)
+        if (row !== undefined) return row
+      }
+      return undefined
+    }
     case 'Set':
     case 'Option':
     case 'Tuple':
@@ -461,8 +589,13 @@ export const stepPlan = (
   const resolved = resolveVariantPlan(plan, state)
   if (resolved === undefined) return undefined
   switch (resolved._tag) {
-    case 'Fields':
-      return resolved.fields.find(([field]) => field === segment)?.[1]
+    case 'Fields': {
+      const direct = resolved.fields.find(([field]) => field === segment)?.[1]
+      if (direct !== undefined) return direct
+      return resolved.rest !== undefined && !(resolved.known?.includes(segment) ?? false)
+        ? resolved.rest
+        : undefined
+    }
     case 'Keyed':
     case 'KeyedStructured':
       return ARRAY_INDEX.test(segment) ? resolved.row : undefined
@@ -470,6 +603,13 @@ export const stepPlan = (
       return ARRAY_INDEX.test(segment) ? resolved.element : undefined
     case 'Tuple':
       return ARRAY_INDEX.test(segment) ? tuplePlanAt(resolved, Number(segment)) : undefined
+    case 'Union': {
+      for (const member of resolved.members) {
+        const next = stepPlan(member, state, segment)
+        if (next !== undefined) return next
+      }
+      return undefined
+    }
     case 'Option':
     case 'Set':
     case 'Variants':
@@ -495,10 +635,31 @@ export const planAt = (
   if (index === path.length) return plan
   const resolved = resolveVariantPlan(plan, state)
   if (resolved === undefined) return undefined
-  if (resolved._tag === 'Option') {
-    if (resolved.inner === undefined) return undefined
-    const inner = unwrapSome(state)
-    return inner === NOT_SOME ? undefined : planAt(resolved.inner, inner, path, index)
+  switch (resolved._tag) {
+    case 'Option': {
+      if (resolved.inner === undefined) return undefined
+      const inner = unwrapSome(state)
+      return inner === NOT_SOME ? undefined : planAt(resolved.inner, inner, path, index)
+    }
+    case 'Union': {
+      const inner = unwrapSome(state)
+      if (inner !== NOT_SOME) {
+        for (const member of resolved.members) {
+          if (member._tag === 'Option' && member.inner !== undefined) {
+            return planAt(member.inner, inner, path, index)
+          }
+        }
+      }
+      break
+    }
+    case 'Keyed':
+    case 'KeyedStructured':
+    case 'Set':
+    case 'Array':
+    case 'Tuple':
+    case 'Fields':
+    case 'Variants':
+      break
   }
   const segment = path[index]!
   const next = stepPlan(resolved, state, segment)

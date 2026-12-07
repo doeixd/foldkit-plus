@@ -8,7 +8,7 @@
  */
 import { Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Num, Path, Sets, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Num, Path, Sets, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
@@ -1638,5 +1638,220 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
     expect(filledOptKeyed).toBeGreaterThan(0)
     expect(subUndefs).toBeGreaterThan(0)
     expect(deletedUserSome).toBeGreaterThan(0)
+  })
+
+  it('replays generated transitions over Schema.Record, untagged unions, undefined, and non-finite numbers while matching Transition.step (second pass H6, H7, H8, H9)', () => {
+    const RecRow = Schema.Struct({ id: Text.wellFormed, n: Schema.Int })
+    const RecRows = Arr.keyed(RecRow, r => r.id)
+    const ErrStruct = Schema.Struct({ error: Schema.String })
+    const State = Schema.Struct({
+      buckets: Schema.Record(Schema.String, RecRows),
+      tagMap: Schema.Record(Schema.String, Sets.of(Schema.String)),
+      keyedUnion: Schema.Union([RecRows, ErrStruct]),
+      setUnion: Schema.Union([Sets.of(Schema.String), ErrStruct]),
+      opt: Schema.optional(Schema.String),
+      metric: Schema.Number,
+    })
+    type S = typeof State.Type
+    const rawPlan = observedPlanOf(State)
+    expect(rawPlan).toBeDefined()
+    const plan: LoweredObserved.ObservedPlan = JSON.parse(JSON.stringify(rawPlan))
+
+    const toPage = (value: unknown): unknown => {
+      const convert = (v: unknown): unknown => {
+        if (Option.isOption(v)) {
+          return Option.match(v, {
+            onNone: () => ({ _tag: 'None' }),
+            onSome: inner => ({ _tag: 'Some', value: convert(inner) }),
+          })
+        }
+        if (v instanceof Set) return new Set([...v].map(convert))
+        if (isHeldList(v)) return v.toArray().map(convert)
+        if (Array.isArray(v)) return v.map(convert)
+        if (isRecord(v)) {
+          return Object.fromEntries(Object.keys(v).map(k => [k, convert(v[k])]))
+        }
+        return v
+      }
+      return LoweredObserved.hold(convert(value), plan)
+    }
+
+    const m = Machine.make({
+      state: State,
+      transitions: {
+        SetBucket: Transition.make({
+          state: State,
+          input: Schema.Struct({ rows: Schema.Array(RecRow) }),
+          apply: ({ state, input }) => [
+            Transition.set(
+              Path.compose(
+                state.buckets,
+                Path.make<(typeof State.Type)['buckets'], ReadonlyArray<typeof RecRow.Type>>(['a']),
+              ),
+              input.rows,
+            ),
+          ],
+        }),
+        SetRecordWhole: Transition.make({
+          state: State,
+          input: Schema.Struct({
+            buckets: Schema.Record(Schema.String, Schema.Array(RecRow)),
+            tagMap: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+          }),
+          apply: ({ state, input }) => [
+            // @ts-expect-error raw arrays held by Schema.Record hold plan
+            Transition.set(state.buckets, input.buckets),
+            // @ts-expect-error raw array held as Set by Schema.Record hold plan
+            Transition.set(state.tagMap, input.tagMap),
+          ],
+        }),
+        ToggleKeyedUnion: Transition.make({
+          state: State,
+          input: Schema.Struct({ toList: Schema.Boolean, rows: Schema.Array(RecRow) }),
+          apply: ({ state, input }) => [
+            Transition.set(
+              state.keyedUnion,
+              Expr.when(input.toList, {
+                then: input.rows,
+                else: { error: 'err' },
+              }),
+            ),
+          ],
+        }),
+        ToggleSetUnion: Transition.make({
+          state: State,
+          input: Schema.Struct({ toSet: Schema.Boolean, tags: Schema.Array(Schema.String) }),
+          apply: ({ state, input }) => [
+            Transition.set(
+              state.setUnion,
+              Expr.when(input.toSet, {
+                then: input.tags,
+                else: { error: 'err' },
+              }),
+            ),
+          ],
+        }),
+        WriteOptUndef: Transition.opaque({
+          name: 'WriteOptUndef',
+          state: State,
+          input: Schema.Struct({ mode: Schema.Literals(['set', 'undef', 'omit']) }),
+          reads: ({ state }) => [state],
+          writes: ({ state }) => [state],
+          run: (s, input): S => {
+            const { opt: _o, ...rest } = s
+            return input.mode === 'omit'
+              ? rest
+              : { ...rest, opt: input.mode === 'undef' ? undefined : 'ok' }
+          },
+        }),
+        SetMetric: Transition.make({
+          state: State,
+          input: Schema.Struct({ x: Schema.Number }),
+          apply: ({ state, input }) => [Transition.set(state.metric, input.x)],
+        }),
+      },
+    })
+
+    const metrics = [
+      0,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ] as const
+    const tags = ['x', 'y', 'z'] as const
+    let cases = 0
+    for (const seed of [11, 22, 33, 44, 55]) {
+      const random = seeded(seed)
+      let state: S = {
+        buckets: {},
+        tagMap: {},
+        keyedUnion: { error: 'init' },
+        setUnion: { error: 'init' },
+        metric: 0,
+      }
+      let page = toPage(state)
+      for (let step = 0; step < 60; step++) {
+        const roll = random()
+        const n = Math.floor(random() * 10)
+        const tag = pick(random, tags)
+        const [direct, obs] = (() => {
+          if (roll < 0.18) {
+            const inp = { rows: [{ id: 'r1', n }] }
+            return [
+              Transition.step(m.transitions.SetBucket, state, inp),
+              Machine.stepObserved(m.transitions.SetBucket, state, inp),
+            ] as const
+          }
+          if (roll < 0.34) {
+            const inp = { buckets: { a: [{ id: 'r1', n }] }, tagMap: { k: [tag] } }
+            return [
+              Transition.step(m.transitions.SetRecordWhole, state, inp),
+              Machine.stepObserved(m.transitions.SetRecordWhole, state, inp),
+            ] as const
+          }
+          if (roll < 0.52) {
+            const inp = { toList: random() < 0.5, rows: [{ id: 'u1', n }] }
+            return [
+              Transition.step(m.transitions.ToggleKeyedUnion, state, inp),
+              Machine.stepObserved(m.transitions.ToggleKeyedUnion, state, inp),
+            ] as const
+          }
+          if (roll < 0.68) {
+            const inp = { toSet: random() < 0.5, tags: [tag] }
+            return [
+              Transition.step(m.transitions.ToggleSetUnion, state, inp),
+              Machine.stepObserved(m.transitions.ToggleSetUnion, state, inp),
+            ] as const
+          }
+          if (roll < 0.84) {
+            const mode = pick(random, ['set', 'undef', 'omit'] as const)
+            return [
+              Transition.step(m.transitions.WriteOptUndef, state, { mode }),
+              Machine.stepObserved(m.transitions.WriteOptUndef, state, { mode }),
+            ] as const
+          }
+          const x = pick(random, metrics)
+          return [
+            Transition.step(m.transitions.SetMetric, state, { x }),
+            Machine.stepObserved(m.transitions.SetMetric, state, { x }),
+          ] as const
+        })()
+
+        expect(Result.isSuccess(obs), `seed ${seed} step ${step}`).toBe(Result.isSuccess(direct))
+        if (Result.isFailure(direct) || Result.isFailure(obs)) continue
+        expect(
+          strictDiff(direct.success.state, obs.success.state),
+          `step vs obs ${seed}:${step}`,
+        ).toBeUndefined()
+
+        const { state: nextState, writes } = obs.success
+        expect(() => decodeWrites(writes)).not.toThrow()
+        const decoded = decodeWrites(JSON.parse(JSON.stringify(writes)))
+        for (const ws of [writes, decoded]) {
+          expect(
+            strictDiff(nextState, Machine.applyObserved(state, ws, { plan })),
+            `plan ${seed}:${step}`,
+          ).toBeUndefined()
+          expect(
+            strictDiff(nextState, Machine.applyObserved(state, ws, { schema: State })),
+            `schema ${seed}:${step}`,
+          ).toBeUndefined()
+          expect(
+            strictDiff(
+              toPage(nextState),
+              LoweredObserved.applyObserved(page, ws, { plan }),
+              '$',
+              false,
+            ),
+            `page ${seed}:${step}`,
+          ).toBeUndefined()
+        }
+        state = nextState
+        page = toPage(nextState)
+        cases++
+      }
+    }
+    expect(cases).toBe(300)
   })
 })

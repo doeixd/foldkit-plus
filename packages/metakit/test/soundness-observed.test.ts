@@ -401,8 +401,8 @@ describe('H11: observed writes preserve Sets.of and Keyed after JSON round-trip 
   })
 })
 
-describe('H12: nested undefined on Schema.optional fields passes ObservedWrite decode and preserves own-key parity', () => {
-  it('H12 #1: Transition.opaque writing { a: undefined, b: 2 } onto Schema.optional strips optional undefined consistently', () => {
+describe('H12: nested undefined on Schema.optional/UndefinedOr fields passes ObservedWrite decode, agrees with Transition.step, and preserves own-key parity', () => {
+  it('H12 #1: Transition.opaque writing { a: undefined, b: 2 } onto Schema.optional encodes undefined losslessly and matches Transition.step', () => {
     const Sub = Schema.Struct({ a: Schema.optional(Schema.Number), b: Schema.Number })
     const State = Schema.Struct({ sub: Sub })
     const WriteUndef = Transition.opaque({
@@ -415,6 +415,7 @@ describe('H12: nested undefined on Schema.optional fields passes ObservedWrite d
     })
 
     const s0: typeof State.Type = { sub: { a: 1, b: 1 } }
+    const direct = Result.getOrThrow(Transition.step(WriteUndef, s0, {}))
     const stepped = Result.getOrThrow(Machine.stepObserved(WriteUndef, s0, {}))
 
     const beforeDecode = decodeWritesStrict(stepped.writes)
@@ -424,7 +425,9 @@ describe('H12: nested undefined on Schema.optional fields passes ObservedWrite d
     expect(Result.isSuccess(afterDecode)).toBe(true)
     const decoded = Result.getOrThrow(afterDecode)
 
-    expect(Object.hasOwn(stepped.state.sub, 'a')).toBe(false)
+    expect(strictDiff(direct.state, stepped.state)).toBeUndefined()
+    expect(Object.hasOwn(stepped.state.sub, 'a')).toBe(true)
+    expect(stepped.state.sub.a).toBeUndefined()
     expect(Schema.is(State)(stepped.state)).toBe(true)
 
     const replayDirect = Machine.applyObserved(s0, stepped.writes)
@@ -436,7 +439,7 @@ describe('H12: nested undefined on Schema.optional fields passes ObservedWrite d
     expect(strictDiff(stepped.state, replayLowered)).toBeUndefined()
   })
 
-  it('H12 #2: declarative Transition.set with optional undefined input, plus Option/Keyed nested optional undefined strip cleanly', () => {
+  it('H12 #2: declarative Transition.set with optional undefined input, plus Option/Keyed nested optional undefined round-trip losslessly', () => {
     const Sub = Schema.Struct({ a: Schema.optional(Schema.Number), b: Schema.Number })
     const Row = Schema.Struct({ id: Text.wellFormed, note: Schema.optional(Schema.String) })
     const Rows = Arr.keyed(Row, r => r.id)
@@ -472,10 +475,13 @@ describe('H12: nested undefined on Schema.optional fields passes ObservedWrite d
       rows: Keyed.make(Rows, [{ id: 'r1', note: 'hi' }]),
     }
 
+    const d1 = Result.getOrThrow(Transition.step(SetSub, s0, { sub: { a: undefined, b: 7 } }))
     const r1 = Result.getOrThrow(Machine.stepObserved(SetSub, s0, { sub: { a: undefined, b: 7 } }))
+    expect(strictDiff(d1.state, r1.state)).toBeUndefined()
     expect(Result.isSuccess(decodeWritesStrict(r1.writes))).toBe(true)
     const w1 = decodeWrites(JSON.parse(JSON.stringify(r1.writes)))
-    expect(Object.hasOwn(r1.state.sub, 'a')).toBe(false)
+    expect(Object.hasOwn(r1.state.sub, 'a')).toBe(true)
+    expect(r1.state.sub.a).toBeUndefined()
     expect(Schema.is(State)(r1.state)).toBe(true)
     expect(strictDiff(r1.state, Machine.applyObserved(s0, w1, { plan }))).toBeUndefined()
     expect(
@@ -487,11 +493,13 @@ describe('H12: nested undefined on Schema.optional fields passes ObservedWrite d
       ),
     ).toBeUndefined()
 
+    const d2 = Result.getOrThrow(Transition.step(SetOptAndRow, r1.state, {}))
     const r2 = Result.getOrThrow(Machine.stepObserved(SetOptAndRow, r1.state, {}))
+    expect(strictDiff(d2.state, r2.state)).toBeUndefined()
     expect(Result.isSuccess(decodeWritesStrict(r2.writes))).toBe(true)
     const w2 = decodeWrites(JSON.parse(JSON.stringify(r2.writes)))
-    expect(Option.isSome(r2.state.optSub) && Object.hasOwn(r2.state.optSub.value, 'a')).toBe(false)
-    expect(Object.hasOwn(Keyed.toArray(r2.state.rows)[0]!, 'note')).toBe(false)
+    expect(Option.isSome(r2.state.optSub) && Object.hasOwn(r2.state.optSub.value, 'a')).toBe(true)
+    expect(Object.hasOwn(Keyed.toArray(r2.state.rows)[0]!, 'note')).toBe(true)
     expect(Schema.is(State)(r2.state)).toBe(true)
     expect(strictDiff(r2.state, Machine.applyObserved(r1.state, w2, { plan }))).toBeUndefined()
     expect(
@@ -504,7 +512,7 @@ describe('H12: nested undefined on Schema.optional fields passes ObservedWrite d
     ).toBeUndefined()
   })
 
-  it('H12 #3: refuses non-strippable undefined (required UndefinedOr, array element, Option.some(undefined))', () => {
+  it('H12 #3: required UndefinedOr and array undefined agree with Transition.step and round-trip losslessly across JSON', () => {
     const ReqState = Schema.Struct({
       sub: Schema.Struct({ a: Schema.UndefinedOr(Schema.Number), b: Schema.Number }),
     })
@@ -516,8 +524,14 @@ describe('H12: nested undefined on Schema.optional fields passes ObservedWrite d
       writes: ({ state }) => [state.sub],
       run: () => ({ sub: { a: undefined, b: 2 } }),
     })
-    const resReq = Machine.stepObserved(WriteReq, { sub: { a: 1, b: 1 } }, {})
-    expect(Result.isFailure(resReq)).toBe(true)
+    const sReq0 = { sub: { a: 1, b: 1 } }
+    const dReq = Result.getOrThrow(Transition.step(WriteReq, sReq0, {}))
+    const resReq = Result.getOrThrow(Machine.stepObserved(WriteReq, sReq0, {}))
+    expect(strictDiff(dReq.state, resReq.state)).toBeUndefined()
+    expect(Result.isSuccess(decodeWritesStrict(resReq.writes))).toBe(true)
+    const wReq = decodeWrites(JSON.parse(JSON.stringify(resReq.writes)))
+    expect(strictDiff(resReq.state, Machine.applyObserved(sReq0, wReq))).toBeUndefined()
+    expect(strictDiff(resReq.state, LoweredObserved.applyObserved(sReq0, wReq))).toBeUndefined()
 
     const ArrState = Schema.Struct({ xs: Schema.Array(Schema.UndefinedOr(Schema.Number)) })
     const WriteArr = Transition.opaque({
@@ -528,8 +542,14 @@ describe('H12: nested undefined on Schema.optional fields passes ObservedWrite d
       writes: ({ state }) => [state.xs],
       run: () => ({ xs: [1, undefined] }),
     })
-    const resArr = Machine.stepObserved(WriteArr, { xs: [1] }, {})
-    expect(Result.isFailure(resArr)).toBe(true)
+    const sArr0 = { xs: [1] }
+    const dArr = Result.getOrThrow(Transition.step(WriteArr, sArr0, {}))
+    const resArr = Result.getOrThrow(Machine.stepObserved(WriteArr, sArr0, {}))
+    expect(strictDiff(dArr.state, resArr.state)).toBeUndefined()
+    expect(Result.isSuccess(decodeWritesStrict(resArr.writes))).toBe(true)
+    const wArr = decodeWrites(JSON.parse(JSON.stringify(resArr.writes)))
+    expect(strictDiff(resArr.state, Machine.applyObserved(sArr0, wArr))).toBeUndefined()
+    expect(strictDiff(resArr.state, LoweredObserved.applyObserved(sArr0, wArr))).toBeUndefined()
   })
 })
 
