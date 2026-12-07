@@ -2,6 +2,7 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import * as Arith from '../ops/arith.js'
 import * as Arr from '../ops/arr.js'
+import { divOp, remOp } from '../ops/divRem.js'
 export type { AbstractOp, PredicateOp, TermOp, ValueOp } from './opsTypes.js'
 import * as Eq from '../ops/eq.js'
 import * as Str from '../ops/str.js'
@@ -13,6 +14,7 @@ import { kleeneAnd, kleeneOr, negated, noCandidate, proved, refuted, undecided }
 import { ZERO } from './zone.js'
 
 import type { AbstractOp } from './opsTypes.js'
+import type { AbstractState } from './state.js'
 import {
   arithmetic,
   ascending,
@@ -34,6 +36,21 @@ import {
   search,
   unabsorbed,
 } from './opsDecide.js'
+
+/** `num.div`/`num.rem` with `onZero !== 'refuse'` yields null on divisor 0 without refusing. */
+const divRemValued =
+  (op: Node.Op<'num.div' | 'num.rem'>, onZeroIndex: number) =>
+  (args: ReadonlyArray<Node.Node>, state: AbstractState): boolean => {
+    if (!args.every(arg => state.hasValue(arg))) return false
+    if (!state.inRange(Node.Call({ op, args }))) return false
+    const onZero = args[onZeroIndex]
+    const refusesZero =
+      (op.id === 'num.rem' && onZero === undefined) ||
+      (onZero !== undefined && Node.$is('Lit')(onZero) && onZero.value === 'refuse')
+    if (refusesZero) return true
+    const divisor = state.evalInterval(args[1]!)
+    return divisor.lo >= 1 || divisor.hi <= -1
+  }
 
 /** Every primitive's Tier 3 row: a new `CoreOpId` fails to compile until it has one. */
 export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
@@ -309,6 +326,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       return Interval.between(lo, hi)
     }),
     integral: ([a, b]) => a === true && b === true,
+    valued: divRemValued(divOp, 3),
     unrefused: ([a, b], [aInt, bInt]) =>
       aInt === true &&
       bInt === true &&
@@ -327,6 +345,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       return Interval.between(lo, hi)
     }),
     integral: ([a, b]) => a === true && b === true,
+    valued: divRemValued(remOp, 2),
     unrefused: ([a, b], [aInt, bInt]) =>
       aInt === true &&
       bInt === true &&

@@ -222,6 +222,14 @@ const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
       }),
     Call: ({ op, args }) => {
       if (Node.isForeign(op)) return true
+      if (op.id === 'arr.at' || op.id === 'rec.get') return true
+      if (op.id === 'num.div' || op.id === 'num.rem') {
+        const onZero = op.id === 'num.div' ? args[3] : args[2]
+        const refusesZero =
+          (op.id === 'num.rem' && onZero === undefined) ||
+          (onZero !== undefined && Node.$is('Lit')(onZero) && onZero.value === 'refuse')
+        if (!refusesZero) return true
+      }
       if (op.id === 'null.coalesce') return args.every(arg => mayBeNull(arg, shape))
       if (op.id === 'eq.among') {
         const candidates = args[1]

@@ -39,7 +39,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
       if (row.unportable && !call.args.every(arg => this.portable(arg))) return false
       if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg)))
         return false
-      if (row._tag !== 'Term' && row.valued !== undefined) return row.valued(call.args, this)
+      if (row.valued !== undefined) return row.valued(call.args, this)
       if (call.op.nulls === 'strict') {
         return call.args.every(arg => this.hasValue(arg)) && this.inRange(call)
       }

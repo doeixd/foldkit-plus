@@ -31,6 +31,8 @@ export interface TermOp {
   readonly relation: 'add' | 'sub' | 'none'
   /** Whether the evaluator refuses an operand that is text holding a NUL. */
   readonly unportable: boolean
+  /** Whether the call has a value, where its operands having theirs and `inRange` do not rule out null (`num.div`/`num.rem` with `onZero: 'null'`). */
+  readonly valued?: (args: ReadonlyArray<Node.Node>, state: AbstractState) => boolean
 }
 
 /** A boolean operator's row: how it is decided, and what its truth and its falsity say. */
