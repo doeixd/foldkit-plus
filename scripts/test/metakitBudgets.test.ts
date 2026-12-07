@@ -501,7 +501,8 @@ const ceilings: Record<string, number> = {
   // 6,132 on 2026-12-06, plus 3%: `50347ba6b` (explicit `delete`/`keyed-field-delete` observed writes
   // and replay rebuild in `loweredObserved`/`loweredObservedTable`, machine core review H7, row 175).
   // 7,838 on 2026-12-07, plus 3%: machine2/footprint4 H4 (`17219a48f`, `9a57ab6db`: `loweredObserved`/`loweredObservedTable` Record/untagged-union/array replay).
-  './lowered/observed': 8100,
+  // 8,125 on 2026-12-07, plus 3%: machine3 H8/H9/H11 (`decodeWire` plan-guided replay, `scalarFieldKey` Option keys on plain arrays, `fallbackOnIllTyped`).
+  './lowered/observed': 8400,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -551,7 +552,8 @@ const coldStepCeiling = 41_100
 // 11,099 on 2026-12-05: a write records where its value holds a keyed list (W12 item 44).
 // 11,742 on 2026-12-06, plus 3%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
 // 15,200 share ceiling on 2026-12-07: unified HoldPlan in `transitionAssemble` (`3e6ebbf07`, `76a8ee9bb`, minus `writeHoldsCodec`).
-const coldStepShareCeiling = 15_600
+// 15,682 on 2026-12-07, plus 3%: machine3 H1/H2/H6/H7/H12-H15 (`fb9346e12`, `f88650894`, `c5d2eeae5`: `transitionStep` Keyed refusal/removeAt, `writeHoldsOf` structural `agreedHoldPlan`, `writeHoldRun` `plainHeld`).
+const coldStepShareCeiling = 16_200
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -1194,6 +1196,8 @@ const Reset = Transition.make({
 const counter = Machine.make({ state: State, transitions: { Add, Sub, Reset } })
 console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     modules: [
+      // `c5d2eeae5` (machine3 H14): `machineMake` `oneWriter` asks `absenceOf` whether a child slot admits absence or omission.
+      'absence',
       'absenceShape',
       'absent',
       'checkOf',
@@ -1248,7 +1252,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 118,344 in Rolldown on 2026-12-06, plus 2%: `4f7d84592` (`machineMake` state-scoped `oneWriter`),
     // `cdd8bb7d1` (`variantWrite`), and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
     // 2026-12-07: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
-    ceilings: { rolldown: 136_000, esbuild: 400_000 },
+    // 139,139 / 402,561 on 2026-12-07, plus 2%: machine3 H1/H2/H6/H7/H12-H15 (`fb9346e12`, `f88650894`, `c5d2eeae5`: `machineMake` `oneWriter` `absenceOf` & ancestor checks).
+    ceilings: { rolldown: 142_000, esbuild: 411_000 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {

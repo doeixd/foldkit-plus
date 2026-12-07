@@ -281,7 +281,7 @@ const astsAt = (
           member.propertySignatures.some(
             prop =>
               prop.name === '_tag' &&
-              !SchemaAST.isOptional(prop.type) &&
+              !absenceOf(prop.type).forms.omitted &&
               SchemaAST.isLiteral(unwrapAst(prop.type)) &&
               (unwrapAst(prop.type) as SchemaAST.Literal).literal === tag,
           ),

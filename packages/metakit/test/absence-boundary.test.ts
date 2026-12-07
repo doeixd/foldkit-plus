@@ -212,11 +212,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'transitionObservePlan.ts': {
     'Option.isOption': heldValue(
       1,
-      'checks held Option values when planning observed writes over Option-wrapped fields',
-    ),
-    'SchemaAST.isOptional': keyOmitted(
-      1,
-      'tracks optional struct keys when planning observed writes',
+      'checks held Option values when hydrating observed writes over Option-wrapped fields',
     ),
   },
   'transitionObservePrepare.ts': {
@@ -463,13 +459,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     'SchemaAST.isUndefined': undefinedNode(
       1,
       'lists the members a union checks other than undefined',
-    ),
-  },
-  'transitionObservePlan.ts': {
-    'SchemaAST.isNull': nullNode(1, 'skips null union members when planning observed writes'),
-    'SchemaAST.isUndefined': undefinedNode(
-      1,
-      'skips undefined union members when planning observed writes',
     ),
   },
 }
