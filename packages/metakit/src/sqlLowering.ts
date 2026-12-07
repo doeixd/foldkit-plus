@@ -140,6 +140,11 @@ const oneKind = (
       ? nonNull.filter(kind => kind !== 'list:null')
       : nonNull,
   )
+  if (hasList && kinds.size === 0) {
+    return unsupported(
+      `${operator}: its list arms hold no typed element, and SQL has no element type for an empty list`,
+    )
+  }
   if (kinds.has('unknown') && kinds.size === 1 && !arms.some(isStructPath)) {
     return unsupported(
       `${operator}: its arms have an unknown kind of value, and a SQL value has one type`,

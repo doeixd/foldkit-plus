@@ -1110,6 +1110,36 @@ describe('H10: nested num.mul of Schema.Finite terms on Postgres uses OFFSET 0 o
   })
 })
 
+describe('H11: oneKind refuses all-empty-list conditionals whose element type SQL cannot infer', () => {
+  const Row = Schema.Struct({
+    id: Schema.String,
+    b: Schema.NullOr(Schema.Boolean),
+    st: Schema.Literals(['a', 'b']),
+    tags: Schema.Array(Schema.String),
+  })
+  const { row } = Path.forEnv({ row: Row })
+
+  it('refuses Expr.when and Expr.match whose list arms have no typed elements while still lowering mixed empty/typed lists', () => {
+    const empty: ReadonlyArray<string> = []
+    const allEmptyIf = Expr.when(row.b, { then: empty, else: empty })
+    const emptyAndNullIf = Expr.when(row.b, { then: empty, else: null })
+    const allEmptyMatch = Expr.match(row.st, { a: empty, b: empty })
+    const typedIf = Expr.when(row.b, { then: empty, else: row.tags })
+
+    for (const dialect of dialects) {
+      for (const expr of [allEmptyIf, emptyAndNullIf, allEmptyMatch]) {
+        const res = Sql.toValue(expr, { dialect })
+        expect(Result.isFailure(res)).toBe(true)
+        if (Result.isFailure(res)) {
+          expect(res.failure._tag).toBe('SqlUnsupportedError')
+        }
+      }
+      expect(Result.isSuccess(Sql.toValue(typedIf, { dialect }))).toBe(true)
+    }
+  })
+})
+
+
 
 
 
