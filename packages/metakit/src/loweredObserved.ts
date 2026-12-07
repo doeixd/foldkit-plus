@@ -265,9 +265,11 @@ const replayKeyedMembership = (
   if (write.kind === 'keyed-insert') requireDefined(write.value)
   const insertedRaw = write.kind === 'keyed-insert' ? normalizeOptions(write.value) : undefined
   const insertedValue =
-    write.kind === 'keyed-insert' && rowPlan !== undefined
-      ? hold(insertedRaw, rowPlan)
-      : rebuildExisting(priorRow, insertedRaw)
+    write.kind === 'keyed-insert'
+      ? rowPlan !== undefined
+        ? hold(insertedRaw, rowPlan)
+        : rebuildRowFromTable(list, priorRow, insertedRaw)
+      : undefined
   if (isTable(list)) {
     if (list.keyField !== write.key.field)
       throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
@@ -331,12 +333,65 @@ const sameVariant = (
     !Object.is(prior._tag, next._tag)
   )
 
+const heldShapeKey = (value: unknown, depth = 0): string | undefined => {
+  if (depth > 8 || value === null || typeof value !== 'object') return undefined
+  if (value instanceof Set) return 'S'
+  if (isTable(value)) {
+    const inner = value.size > 0 ? heldShapeKey(entryAt(value, 0)[2], depth + 1) : undefined
+    return inner === undefined ? `K:${value.keyField}` : `K:${value.keyField}(${inner})`
+  }
+  const innerOpt = unwrapSome(value)
+  if (innerOpt !== NOT_SOME) {
+    const inner = heldShapeKey(innerOpt, depth + 1)
+    return inner === undefined ? undefined : `O(${inner})`
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const inner = heldShapeKey(value[i], depth + 1)
+      if (inner !== undefined) return `[${value.length}:${i}:${inner}]`
+    }
+    return undefined
+  }
+  if (!isPlainRecord(value) || isOptionShape(value)) return undefined
+  const parts: Array<string> = []
+  for (const key of Object.keys(value)) {
+    const inner = heldShapeKey(value[key], depth + 1)
+    if (inner !== undefined) parts.push(`${key}:${inner}`)
+  }
+  if (parts.length === 0) return undefined
+  const tag = Object.hasOwn(value, '_tag') ? `@${String(value._tag)}:` : ''
+  return `{${tag}${parts.join(',')}}`
+}
+
+const tableTemplatesOf = (table: import('./keyedTable.js').KeyedTable): ReadonlyArray<unknown> => {
+  const seen = new Set<string>()
+  const templates: Array<unknown> = []
+  for (const row of table.toArray()) {
+    const key = heldShapeKey(row)
+    if (key === undefined || seen.has(key)) continue
+    seen.add(key)
+    templates.push(row)
+  }
+  return templates
+}
+
+const rebuildRowFromTable = (list: unknown, priorRow: unknown, row: unknown): unknown => {
+  let current = priorRow === undefined ? row : rebuildExisting(priorRow, row)
+  if (priorRow === undefined && isTable(list) && list.size > 0) {
+    for (const template of tableTemplatesOf(list)) {
+      current = rebuildExisting(template, current)
+    }
+  }
+  return current
+}
+
 const rebuildTableRows = (
   prior: import('./keyedTable.js').KeyedTable,
   rows: ReadonlyArray<unknown>,
 ): ReadonlyArray<unknown> => {
   const codec = codecOf(prior)
   let out: Array<unknown> | undefined
+  let templates: ReadonlyArray<unknown> | undefined
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
     let key: unknown
@@ -346,8 +401,22 @@ const rebuildTableRows = (
       continue
     }
     const ord = ordOf(prior, key)
-    if (ord === undefined) continue
-    const rebuilt = rebuildExisting(rowAt(prior, ord), row)
+    let rebuilt: unknown
+    if (ord !== undefined) {
+      rebuilt = rebuildExisting(rowAt(prior, ord), row)
+    } else if (prior.size > 0) {
+      let current: unknown = row
+      if (rows.length === prior.size) {
+        current = rebuildExisting(entryAt(prior, i)[2], current)
+      }
+      templates ??= tableTemplatesOf(prior)
+      for (const template of templates) {
+        current = rebuildExisting(template, current)
+      }
+      rebuilt = current
+    } else {
+      continue
+    }
     if (!Object.is(rebuilt, row)) {
       out ??= rows.slice()
       out[i] = rebuilt

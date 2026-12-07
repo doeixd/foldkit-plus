@@ -13,7 +13,7 @@ import { holdInterp, resolveVariantPlan, stepPlan } from './transitionObservePla
 import { astAtPath, prepareObserved, readMember, scalarKey } from './transitionObservePrepare.js'
 import {
   isPlainRecord,
-  rebuildHeld,
+  rebuildHeldRowFromList,
   reviveAgainst,
   type ObservedWrite,
 } from './transitionObserveSchema.js'
@@ -110,7 +110,7 @@ export const replayMembership = (
           ...write,
           value:
             rowPlan === undefined
-              ? rebuildHeld(priorRow, revivedInsert)
+              ? rebuildHeldRowFromList(list, priorRow, revivedInsert)
               : holdInterp(revivedInsert, rowPlan),
         }
       : write

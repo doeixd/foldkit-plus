@@ -11,30 +11,30 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  // H1: footprint.ts (placed Machine.each absent-capable ancestor reads)
+  // H1: machineEachFold.ts & footprint.ts (eachPatchFold write-check ancestor/variant reads in rows.value)
   edit(
-    'H1: Transition.footprint skips placedWriteReads',
-    '../src/footprint.ts',
-    'for (const place of placedWriteReads(transition)) found.out({ place, must: false })',
-    'void placedWriteReads',
+    'H1: packEachPatch skips writeCheckReadNodes',
+    '../src/machineEachFold.ts',
+    'packedNodes.push(...writeCheckReadNodes(writeChecks, rowAst, binder))',
+    'void writeCheckReadNodes',
   ),
   edit(
-    'H1: placedWriteReads stops at non-each Machine.lift instead of walking into inner Machine.each',
-    '../src/footprint.ts',
-    '    if (!place.each) {\n      statePrefix = [...statePrefix, ...place.at]\n      current = child\n      continue\n    }',
-    '    if (!place.each) break',
+    'H1: writeCheckReadNodes omits uncertainAncestorPrefixes',
+    '../src/machineEachFold.ts',
+    '    for (const prefix of uncertainAncestorPrefixes(rowAst, check.target)) {\n      add(prefix)\n    }',
+    '    void uncertainAncestorPrefixes',
   ),
   edit(
-    'H1: placedWriteReads omits ancestorReads of the placed child',
-    '../src/footprint.ts',
-    'for (const childPlace of [...variantReads(child), ...ancestors]) {',
-    'for (const childPlace of variantReads(child)) {',
+    'H1: writeCheckReadNodes omits bound binder on packed check paths',
+    '../src/machineEachFold.ts',
+    'nodes.push(Node.Path({ segments, ast: Option.none(), bound: binder }))',
+    'nodes.push(Node.Path({ segments, ast: Option.none() }))',
   ),
   edit(
-    'H1: placedWriteReads resets statePrefix on nested Machine.each instead of accumulating it',
+    'H1: uncertainAncestorPrefixes skips absent-capable object property check',
     '../src/footprint.ts',
-    'statePrefix = [...statePrefix, ...place.at, rowSegment]',
-    "statePrefix = ['state', ...place.at, rowSegment]",
+    '          if (\n            info.mayBeAbsent ||\n            info.present.length === 0 ||\n            !info.present.every(isContainerAst)\n          ) {\n            uncertain = true\n          }',
+    '          if (info.present.length === 0) {\n            uncertain = true\n          }',
   ),
 
   // H2: ops/reads.ts (RowsOver.Related source provenance separation)
@@ -116,13 +116,13 @@ export default [
   edit(
     'H4: interpreter inserts the wire value without restoring the previous held form',
     '../src/transitionObserveReplay.ts',
-    'rebuildHeld(priorRow, revivedInsert)',
+    'rebuildHeldRowFromList(list, priorRow, revivedInsert)',
     'revivedInsert',
   ),
   edit(
     'H4: lowered replay inserts the wire value without restoring the previous held form',
     '../src/loweredObserved.ts',
-    'rebuildExisting(priorRow, insertedRaw)',
+    'rebuildRowFromTable(list, priorRow, insertedRaw)',
     'insertedRaw',
   ),
 ]

@@ -249,11 +249,66 @@ export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
   return reviveOptions(value)
 }
 
+const heldShapeKey = (value: unknown, depth = 0): string | undefined => {
+  if (depth > 8 || value === null || typeof value !== 'object') return undefined
+  if (value instanceof Set) return 'S'
+  if (isHeldList(value)) {
+    const inner =
+      value.size > 0 ? heldShapeKey(Option.getOrUndefined(value.at(0)), depth + 1) : undefined
+    return inner === undefined ? `K:${value.keyField}` : `K:${value.keyField}(${inner})`
+  }
+  if (Option.isOption(value)) {
+    if (Option.isNone(value)) return undefined
+    const inner = heldShapeKey(value.value, depth + 1)
+    return inner === undefined ? undefined : `O(${inner})`
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const inner = heldShapeKey(value[i], depth + 1)
+      if (inner !== undefined) return `[${value.length}:${i}:${inner}]`
+    }
+    return undefined
+  }
+  if (!isPlainRecord(value)) return undefined
+  const parts: Array<string> = []
+  for (const key of Object.keys(value)) {
+    const inner = heldShapeKey(value[key], depth + 1)
+    if (inner !== undefined) parts.push(`${key}:${inner}`)
+  }
+  if (parts.length === 0) return undefined
+  const tag = Object.hasOwn(value, '_tag') ? `@${String(value._tag)}:` : ''
+  return `{${tag}${parts.join(',')}}`
+}
+
+const heldTemplatesOf = (list: import('./pathStore.js').HeldList): ReadonlyArray<unknown> => {
+  const seen = new Set<string>()
+  const templates: Array<unknown> = []
+  for (const row of list.toArray()) {
+    const key = heldShapeKey(row)
+    if (key === undefined || seen.has(key)) continue
+    seen.add(key)
+    templates.push(row)
+  }
+  return templates
+}
+
+/** Rebuild a single row using `priorRow` when known, falling back to held-form templates from `list`. */
+export const rebuildHeldRowFromList = (list: unknown, priorRow: unknown, row: unknown): unknown => {
+  let current = priorRow === undefined ? row : rebuildHeld(priorRow, row)
+  if (priorRow === undefined && isHeldList(list) && list.size > 0) {
+    for (const template of heldTemplatesOf(list)) {
+      current = rebuildHeld(template, current)
+    }
+  }
+  return current
+}
+
 const rebuildHeldListRows = (
   prior: import('./pathStore.js').HeldList,
   rows: ReadonlyArray<unknown>,
 ): ReadonlyArray<unknown> => {
   let out: Array<unknown> | undefined
+  let templates: ReadonlyArray<unknown> | undefined
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
     if (typeof row !== 'object' || row === null) continue
@@ -264,8 +319,23 @@ const rebuildHeldListRows = (
           ? (row as Readonly<Record<string, unknown>>)[prior.keyField]
           : undefined
     const priorRow = Option.flatMap(prior.keyOf(rawKey), k => prior.get(k))
-    if (Option.isNone(priorRow)) continue
-    const rebuilt = rebuildHeld(priorRow.value, row)
+    let rebuilt: unknown
+    if (Option.isSome(priorRow)) {
+      rebuilt = rebuildHeld(priorRow.value, row)
+    } else if (prior.size > 0) {
+      let current: unknown = row
+      if (rows.length === prior.size) {
+        const atSame = prior.at(i)
+        if (Option.isSome(atSame)) current = rebuildHeld(atSame.value, current)
+      }
+      templates ??= heldTemplatesOf(prior)
+      for (const template of templates) {
+        current = rebuildHeld(template, current)
+      }
+      rebuilt = current
+    } else {
+      continue
+    }
     if (!Object.is(rebuilt, row)) {
       out ??= rows.slice()
       out[i] = rebuilt
