@@ -34,7 +34,22 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, real, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Sets, Str, Transition } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Opt,
+  Num,
+  Ord,
+  Path,
+  Sets,
+  Str,
+  Transition,
+} from '@doeixd/metakit'
+import { wrap } from '@doeixd/metakit/build'
+import * as Relation from '@doeixd/metakit/relation'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import * as Drizzle from '@doeixd/metakit/drizzle'
@@ -304,24 +319,47 @@ const negatedInts: ReadonlyArray<X<number | null>> = [
 ]
 const negatedBools: ReadonlyArray<X<boolean | null>> = [Ord.lt(Num.mul(s.edge, Num.neg(4000)), 0)]
 const negatedTerms: ReadonlyArray<X<unknown>> = [...negatedInts, ...negatedBools]
-/** A product of tiny doubles, a literal past 32 bits beside an `INTEGER` column, and a negated literal beside an integer at the safe edge. */
+/** A product of tiny doubles, a literal past 32 bits beside an `INTEGER` column, a negated literal beside an integer at the safe edge, and the soundness-pass shapes (H2, H3, H4). */
 const shapedInts: ReadonlyArray<X<number | null>> = [
   Num.mul(s.tiny, s.tiny),
   Num.mul(s.tiny, 0.5),
+  Opt.getOrElse(Num.mul(s.tiny, s.tiny), 0),
+  Opt.getOrElse(Num.mul(s.tiny, 1e-200), 0),
+  Num.neg(s.tiny),
+  Opt.getOrElse(Num.neg(s.tiny), 0),
+  Num.add(s.narrow, Opt.getOrElse(Expr.lit(null), Expr.lit(null))),
   Num.rem(s.narrow, wide),
   ...negatedInts,
 ]
 const shapedBools: ReadonlyArray<X<boolean | null>> = [
   Ord.gt(Num.mul(s.tiny, s.tiny), 0),
+  Eq.is(Num.mul(s.tiny, 1e-200), 0),
+  Eq.is(s.narrow, Opt.getOrElse(Expr.lit(null), Expr.lit(null))),
   Ord.lt(s.narrow, wide),
   Eq.in(s.narrow, [wide, 1]),
   ...negatedBools,
 ]
-/** Conditionals whose arms differ in kind, which the lowerings refuse by name. */
+/** Conditionals whose arms differ in kind, including list/scalar and mismatched list kinds (H11), which the lowerings refuse by name. */
 const [seven, sevenText] = shapes.mixedArms.arms
 const mixedTerms: ReadonlyArray<X<unknown>> = [
   Expr.when(s.flag, { then: seven, else: sevenText }),
   Expr.matchOrElse(s.tag, { a: seven }, sevenText),
+  wrap<{ readonly state: Shp }, unknown>(
+    Node.If({ cond: s.flag.node, then: s.strs.node, otherwise: s.narrow.node }),
+  ),
+  wrap<{ readonly state: Shp }, unknown>(
+    Node.If({ cond: s.flag.node, then: s.strs.node, otherwise: s.nums.node }),
+  ),
+  wrap<{ readonly state: Shp }, unknown>(
+    Node.Match({
+      on: s.tag.node,
+      cases: [
+        ['A', s.strs.node],
+        ['a', s.narrow.node],
+      ],
+      otherwise: Option.none(),
+    }),
+  ),
 ]
 /** A struct read whole, which a flattened table has no column for: refused by name (#710). */
 const structTerms: ReadonlyArray<X<unknown>> = [
@@ -364,6 +402,17 @@ const transitions = [
     state: Shp,
     input: Schema.Struct({}),
     apply: ({ state }) => [Transition.set(state.child.n, 5), Transition.set(state.r, 1)],
+  }),
+  // H2 & H3: tiny float product underflow and float negation in an update.
+  Transition.make({
+    state: Shp,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.tiny, Num.mul(state.tiny, 1e-200))],
+  }),
+  Transition.make({
+    state: Shp,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.tiny, Num.neg(state.tiny))],
   }),
 ]
 const aggregatesOf = (term: Int) => ({
@@ -845,5 +894,296 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     for (const outcome of ['null', 'value', 'refused']) {
       expect(outcomes.filter(each => each === outcome).length, outcome).toBeGreaterThan(30)
     }
+  })
+
+  it('agrees over generated soundness-pass shapes (seed 20261307: H1 related comparisons, H3 +0 sign, H7 union-in-nullable-struct, H14 Option(Struct), H15 NOCASE)', async () => {
+    const rand = seeded(20261307)
+    const choose = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(rand() * pool.length)]!
+
+    // H1: 30 generated compound predicates wrapping Relation.every / Relation.any inside Eq.is, Eq.in, Opt.isNone, Opt.isSome
+    const Parent = Schema.Struct({ id: Schema.String, b: Schema.NullOr(Schema.Boolean) })
+    const Child = Schema.Struct({ id: Schema.String, pid: Schema.String, v: Schema.Int })
+    const rel = Relation.define({
+      name: 'shp_h1',
+      parent: Parent,
+      child: Child,
+      foreignKey: c => c.pid,
+    })
+    const P = Path.forEnv({ row: Parent }).row
+    const pgP = pgTable('shp_h1_p', { id: pgText('id').primaryKey(), b: boolean('b') })
+    const pgC = pgTable('shp_h1_c', {
+      id: pgText('id').primaryKey(),
+      pid: pgText('pid'),
+      v: pgInteger('v'),
+    })
+    const sqP = sqliteTable('shp_h1_p', {
+      id: sqliteText('id').primaryKey(),
+      b: integer('b', { mode: 'boolean' }),
+    })
+    const sqC = sqliteTable('shp_h1_c', {
+      id: sqliteText('id').primaryKey(),
+      pid: sqliteText('pid'),
+      v: integer('v'),
+    })
+
+    const parents = Array.from({ length: 8 }, (_, i) => ({
+      id: `p${i}`,
+      b: choose([null, true, false]),
+      children: Array.from({ length: choose([0, 1, 2, 3]) }, (__, j) => ({
+        id: `c${i}_${j}`,
+        pid: `p${i}`,
+        v: choose([-5, 0, 1, 4, 10]),
+      })),
+    }))
+    for (const dialect of dialects) {
+      if (dialect === 'postgres') {
+        await pg.exec(`
+          DROP TABLE IF EXISTS "shp_h1_c"; DROP TABLE IF EXISTS "shp_h1_p";
+          CREATE TABLE "shp_h1_p" ("id" TEXT PRIMARY KEY, "b" BOOLEAN);
+          CREATE TABLE "shp_h1_c" ("id" TEXT PRIMARY KEY, "pid" TEXT, "v" INTEGER);
+        `)
+      } else {
+        db.exec(`
+          DROP TABLE IF EXISTS "shp_h1_c"; DROP TABLE IF EXISTS "shp_h1_p";
+          CREATE TABLE "shp_h1_p" ("id" TEXT PRIMARY KEY, "b" INTEGER);
+          CREATE TABLE "shp_h1_c" ("id" TEXT PRIMARY KEY, "pid" TEXT, "v" INTEGER);
+        `)
+      }
+      for (const p of parents) {
+        await all(
+          dialect,
+          dialect === 'postgres'
+            ? 'INSERT INTO "shp_h1_p" VALUES ($1, $2)'
+            : 'INSERT INTO "shp_h1_p" VALUES (?, ?)',
+          [p.id, p.b],
+        )
+        for (const c of p.children) {
+          await all(
+            dialect,
+            dialect === 'postgres'
+              ? 'INSERT INTO "shp_h1_c" VALUES ($1, $2, $3)'
+              : 'INSERT INTO "shp_h1_c" VALUES (?, ?, ?)',
+            [c.id, c.pid, c.v],
+          )
+        }
+      }
+    }
+    const dbSq = drizzleSqlite({ client: db })
+    const dbPg = drizzlePg({ client: pg })
+    let h1Checked = 0
+    for (let i = 0; i < 30; i++) {
+      const thresh = choose([-2, 0, 3])
+      const quant = choose(['every', 'any'] as const)
+      const qExpr =
+        quant === 'every'
+          ? Relation.every(P, rel, c => Ord.gt(c.v, thresh))
+          : Relation.any(P, rel, c => Ord.gt(c.v, thresh))
+      const pred = choose([
+        () => Eq.in(qExpr, choose([[true], [false], [true, false]])),
+        () => Opt.isNone(qExpr),
+        () => Opt.isSome(qExpr),
+        () => Eq.is(qExpr, P.b),
+        () => Bool.not(Eq.is(qExpr, P.b)),
+      ])()
+      const expected = parents
+        .filter(p => {
+          const r = Expr.evalResult(pred, {
+            row: Relation.withRows({ id: p.id, b: p.b }, rel, p.children),
+          })
+          return Result.isSuccess(r) && r.success === true
+        })
+        .map(p => p.id)
+        .sort()
+      for (const dialect of dialects) {
+        const w = Result.getOrThrow(
+          Sql.toWhere(pred, {
+            dialect,
+            table: 'shp_h1_p',
+            relations: [[rel, { table: 'shp_h1_c', foreignKey: 'pid' }]],
+          }),
+        )
+        const got = (
+          await all(dialect, `SELECT "id" FROM "shp_h1_p" WHERE ${w.text} ORDER BY "id"`, w.params)
+        ).map(r => r.id)
+        expect(got, `H1 ${dialect} #${i}`).toEqual(expected)
+        const drGot =
+          dialect === 'postgres'
+            ? (
+                await dbPg
+                  .select({ id: pgP.id })
+                  .from(pgP)
+                  .where(
+                    Result.getOrThrow(
+                      Drizzle.toWhere(pred, pgP, {
+                        dialect,
+                        relations: [[rel, { table: pgC, foreignKey: pgC.pid }]],
+                      }),
+                    ),
+                  )
+              )
+                .map(r => r.id)
+                .sort()
+            : dbSq
+                .select({ id: sqP.id })
+                .from(sqP)
+                .where(
+                  Result.getOrThrow(
+                    Drizzle.toWhere(pred, sqP, {
+                      dialect,
+                      relations: [[rel, { table: sqC, foreignKey: sqC.pid }]],
+                    }),
+                  ),
+                )
+                .all()
+                .map(r => r.id)
+                .sort()
+        expect(drGot, `H1 drizzle ${dialect} #${i}`).toEqual(expected)
+        h1Checked += 2
+      }
+    }
+    expect(h1Checked).toBe(120)
+
+    // H3: exact +0 (never -0) for Num.neg on float 0 across Postgres and SQLite
+    const negFloat = Result.getOrThrow(
+      Sql.toValue(Num.neg(s.tiny), { dialect: 'postgres', rowPrefix: s }),
+    )
+    await pg.exec('DELETE FROM "shp"; INSERT INTO "shp" ("id", "tiny") VALUES (\'z0\', 0);')
+    const pgZero = (
+      await pg.query<{ readonly v: number }>(`SELECT (${negFloat.text}) AS "v" FROM "shp"`, [
+        ...negFloat.params,
+      ])
+    ).rows[0]?.v
+    expect(Object.is(pgZero, 0)).toBe(true)
+
+    // H7 + H14 + H15: 20 seeded transitions over union-in-nullable-struct, Option(Struct), and NOCASE text keys
+    const VarA = Schema.Struct({ _tag: Schema.Literal('A'), a: Schema.Int })
+    const Vara = Schema.Struct({ _tag: Schema.Literal('a'), b: Schema.String })
+    const Box = Schema.Struct({
+      u: Schema.Union([VarA, Vara]),
+      x: Schema.NullOr(Schema.Int),
+      k: Schema.Int,
+    })
+    const OptBox = Schema.Struct({ p: Schema.Int, q: Schema.Int })
+    const WideState = Schema.Struct({
+      id: Schema.String,
+      box: Schema.NullOr(Box),
+      opt: Schema.Option(OptBox),
+    })
+    const wideRows: ReadonlyArray<typeof WideState.Type> = Array.from({ length: 6 }, (_, i) => ({
+      id: i % 2 === 0 ? `Key${i}` : `key${i}`,
+      box:
+        i % 3 === 0
+          ? null
+          : i % 2 === 0
+            ? { u: { _tag: 'A', a: i }, x: i, k: i + 1 }
+            : { u: { _tag: 'a', b: `s${i}` }, x: null, k: i + 1 },
+      opt: i % 2 === 0 ? Option.some({ p: i, q: i + 10 }) : Option.none(),
+    }))
+    let wideChecked = 0
+    for (let i = 0; i < 20; i++) {
+      const kind = choose(['boxX', 'optNull', 'optSet', 'whereId'] as const)
+      const val = choose([0, 7, 42])
+      const tr =
+        kind === 'boxX'
+          ? Transition.make({
+              state: WideState,
+              input: Schema.Struct({}),
+              when: () => Expr.lit(true),
+              apply: ({ state }) => [Transition.set(state.box.x, val)],
+            })
+          : kind === 'optNull'
+            ? Transition.make({
+                state: WideState,
+                input: Schema.Struct({}),
+                when: () => Expr.lit(true),
+                apply: ({ state }) => [Transition.set(state.opt, null)],
+              })
+            : kind === 'optSet'
+              ? Transition.make({
+                  state: WideState,
+                  input: Schema.Struct({}),
+                  when: () => Expr.lit(true),
+                  apply: ({ state }) => [Transition.set(state.opt, { p: val, q: val + 1 })],
+                })
+              : Transition.make({
+                  state: WideState,
+                  input: Schema.Struct({}),
+                  when: () => Expr.lit(true),
+                  apply: ({ state }) => [Transition.set(state.opt, { p: val, q: val })],
+                })
+      const targetId = choose(['key0', 'Key0', 'key1', 'Key2'])
+      for (const dialect of dialects) {
+        if (dialect === 'postgres') {
+          await pg.exec(`
+            DROP TABLE IF EXISTS "shp_wide";
+            CREATE TABLE "shp_wide" ("id" TEXT PRIMARY KEY, "box_u__tag" TEXT, "box_u_a" INTEGER, "box_u_b" TEXT, "box_x" INTEGER, "box_k" INTEGER, "opt_p" INTEGER, "opt_q" INTEGER);
+          `)
+        } else {
+          db.exec(`
+            DROP TABLE IF EXISTS "shp_wide";
+            CREATE TABLE "shp_wide" ("id" TEXT COLLATE NOCASE PRIMARY KEY, "box_u__tag" TEXT COLLATE NOCASE, "box_u_a" INTEGER, "box_u_b" TEXT, "box_x" INTEGER, "box_k" INTEGER, "opt_p" INTEGER, "opt_q" INTEGER);
+          `)
+        }
+        for (const r of wideRows) {
+          const vals = [
+            r.id,
+            r.box?.u._tag ?? null,
+            r.box?.u._tag === 'A' ? r.box.u.a : null,
+            r.box?.u._tag === 'a' ? r.box.u.b : null,
+            r.box?.x ?? null,
+            r.box?.k ?? null,
+            Option.isSome(r.opt) ? r.opt.value.p : null,
+            Option.isSome(r.opt) ? r.opt.value.q : null,
+          ]
+          await all(
+            dialect,
+            dialect === 'postgres'
+              ? 'INSERT INTO "shp_wide" VALUES ($1,$2,$3,$4,$5,$6,$7,$8)'
+              : 'INSERT INTO "shp_wide" VALUES (?,?,?,?,?,?,?,?)',
+            vals,
+          )
+        }
+        const upd = Result.getOrThrow(
+          Sql.toUpdate(
+            'shp_wide',
+            tr,
+            {},
+            kind === 'whereId'
+              ? { dialect, whereId: { field: st => st.id, value: targetId } }
+              : { dialect },
+          ),
+        )
+        await all(dialect, upd.text, upd.params)
+        const after = await all(
+          dialect,
+          'SELECT "id", "box_x", "opt_p", "opt_q" FROM "shp_wide" ORDER BY "id"',
+          [],
+        )
+        const expected = wideRows
+          .map(r => {
+            if (kind === 'whereId' && r.id !== targetId) return r
+            const stepped = Transition.step(tr, r, {})
+            return Result.isSuccess(stepped) ? stepped.success.state : r
+          })
+          .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+          .map(r => ({
+            id: r.id,
+            box_x: r.box?.x ?? null,
+            opt_p: Option.isSome(r.opt) ? r.opt.value.p : null,
+            opt_q: Option.isSome(r.opt) ? r.opt.value.q : null,
+          }))
+        const got = after
+          .map(r => ({
+            id: r.id,
+            box_x: r.box_x === null ? null : Number(r.box_x),
+            opt_p: r.opt_p === null ? null : Number(r.opt_p),
+            opt_q: r.opt_q === null ? null : Number(r.opt_q),
+          }))
+          .sort((a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0))
+        expect(got, `wide ${dialect} ${kind} #${i}`).toEqual(expected)
+        wideChecked++
+      }
+    }
+    expect(wideChecked).toBe(40)
   })
 })

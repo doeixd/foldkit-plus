@@ -12,8 +12,15 @@
  */
 import { inspect } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
-import { real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { Result, Schema } from 'effect'
+import { PGlite } from '@electric-sql/pglite'
+import {
+  doublePrecision as pgDouble,
+  integer as pgInt,
+  pgTable,
+  text as pgText,
+} from 'drizzle-orm/pg-core'
+import { integer as sqInt, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Str, Time, type Path } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
@@ -337,4 +344,115 @@ describe('CHECK conformance on SQLite', () => {
       expect(drawn.missing(), show(drawn.report())).toEqual([])
     })
   }
+
+  it('widens CHECK conformance over nullable/Option/optionalKey nested structs (H5) and Arr.has (H6) on SQLite and Postgres (seed 20261203)', async () => {
+    const pg = await PGlite.create()
+    try {
+      const rand = randomOf(20261203)
+      const { pick } = rand
+      const sqNested = sqliteTable('t_nested', {
+        addr_zip: sqInt('addr_zip'),
+        addr_code: text('addr_code'),
+      })
+      const pgNested = pgTable('t_nested', {
+        addr_zip: pgInt('addr_zip'),
+        addr_code: pgText('addr_code'),
+      })
+      let nestedCases = 0
+      for (let i = 0; i < 30; i++) {
+        const minZip = pick([0, 1, 10])
+        const maxZip = pick([50, 100, 999])
+        const wrapper = pick(['NullOr', 'Option', 'optionalKey'] as const)
+        const Inner = Schema.Struct({
+          zip: Schema.Int.check(Schema.isBetween({ minimum: minZip, maximum: maxZip })),
+          code: Schema.String.check(Schema.isBetweenCodePoints(1, 10)),
+        })
+        const Outer =
+          wrapper === 'NullOr'
+            ? Schema.Struct({ addr: Schema.NullOr(Inner) })
+            : wrapper === 'Option'
+              ? Schema.Struct({ addr: Schema.Option(Inner) })
+              : Schema.Struct({ addr: Schema.optionalKey(Inner) })
+
+        const sqCheck = Result.getOrThrow(Sql.toCheck(Outer, { dialect: 'sqlite' }))
+        const pgCheck = Result.getOrThrow(Sql.toCheck(Outer, { dialect: 'postgres' }))
+        expect(Result.isSuccess(Drizzle.toCheck(Outer, sqNested, { dialect: 'sqlite' }))).toBe(true)
+        expect(Result.isSuccess(Drizzle.toCheck(Outer, pgNested, { dialect: 'postgres' }))).toBe(
+          true,
+        )
+
+        const db = new DatabaseSync(':memory:')
+        db.exec(`CREATE TABLE "t_nested" ("addr_zip" INTEGER, "addr_code" TEXT, ${sqCheck})`)
+        const sqIns = db.prepare('INSERT INTO "t_nested" VALUES (?, ?)')
+        await pg.exec(
+          `DROP TABLE IF EXISTS "t_nested"; CREATE TABLE "t_nested" ("addr_zip" INTEGER, "addr_code" TEXT, ${pgCheck});`,
+        )
+
+        const samples: ReadonlyArray<readonly [number | null, string | null]> = [
+          [null, null],
+          [minZip, 'a'],
+          [maxZip, 'ok'],
+          [minZip - 1, 'a'],
+          [maxZip + 1, 'a'],
+          [minZip, ''],
+        ]
+        for (const [zip, code] of samples) {
+          const obj =
+            zip === null && code === null
+              ? wrapper === 'NullOr'
+                ? { addr: null }
+                : wrapper === 'Option'
+                  ? { addr: Option.none() }
+                  : {}
+              : {
+                  addr:
+                    wrapper === 'Option'
+                      ? Option.some({ zip: zip ?? 0, code: code ?? '' })
+                      : { zip: zip ?? 0, code: code ?? '' },
+                }
+          const expected = Schema.is(Outer)(obj)
+          let sqOk = true
+          try {
+            sqIns.run(zip, code)
+          } catch {
+            sqOk = false
+          }
+          expect(sqOk, `H5 sqlite #${i} (${wrapper}) [${zip},${code}]`).toBe(expected)
+
+          let pgOk = true
+          try {
+            await pg.query('INSERT INTO "t_nested" VALUES ($1, $2)', [zip, code])
+          } catch {
+            pgOk = false
+          }
+          expect(pgOk, `H5 postgres #${i} (${wrapper}) [${zip},${code}]`).toBe(expected)
+          nestedCases += 2
+        }
+        db.close()
+      }
+      expect(nestedCases).toBe(360)
+
+      // H6: Arr.has in CHECK refused on SQLite (always) and Postgres (Schema.Number), accepted on Postgres (Schema.String / Schema.Int)
+      const sqStrTbl = sqliteTable('t_h6_s', { tags: text('tags') })
+      const pgNumTbl = pgTable('t_h6_n', { nums: pgDouble('nums').array() })
+      const sStr = Schema.Struct({ tags: Schema.Array(Schema.String) }).pipe(
+        Expr.refine(p => Arr.has(p.tags, 'ok')),
+      )
+      const sNum = Schema.Struct({ nums: Schema.Array(Schema.Number) }).pipe(
+        Expr.refine(p => Arr.has(p.nums, 1)),
+      )
+      expect(Result.isFailure(Sql.toCheck(sStr, { dialect: 'sqlite' }))).toBe(true)
+      expect(Result.isFailure(Drizzle.toCheck(sStr, sqStrTbl, { dialect: 'sqlite' }))).toBe(true)
+      expect(Result.isFailure(Sql.toCheck(sNum, { dialect: 'postgres' }))).toBe(true)
+      expect(Result.isFailure(Drizzle.toCheck(sNum, pgNumTbl, { dialect: 'postgres' }))).toBe(true)
+      const pgStrCheck = Result.getOrThrow(Sql.toCheck(sStr, { dialect: 'postgres' }))
+      await pg.exec(
+        `DROP TABLE IF EXISTS "t_h6_s"; CREATE TABLE "t_h6_s" ("tags" TEXT[], ${pgStrCheck});`,
+      )
+      await pg.query('INSERT INTO "t_h6_s" VALUES ($1)', [['ok', 'x']])
+      await expect(pg.query('INSERT INTO "t_h6_s" VALUES ($1)', [['no']])).rejects.toThrow()
+    } finally {
+      await pg.close()
+    }
+  }, 60_000)
 })
