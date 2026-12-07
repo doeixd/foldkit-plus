@@ -11,19 +11,9 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: `    Rows: rows => {
-      const result = rows.fold.evaluate(
-        rows,
-        evalNode(Node.rowsSource(rows.over), env, foreign),
-        env,
-        (node, each) => evalNode(node, each, foreign),
-        foreign,
-      )
-      return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
-        ? readHeld(result)
-        : result
-    },`,
-        replace: '    Rows: () => null,',
+        find: '      const result = rows.fold.evaluate(',
+        replace:
+          '      const result = ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => null)(',
       },
     ],
     tests,
@@ -33,9 +23,9 @@ export default [
     edits: [
       {
         file: '../src/ops/judge.ts',
-        find: `      Rows: rows =>
-        rows.fold.judge(`,
-        replace: `      Rows: rows => ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => null)(`,
+        find: 'return rows.fold.judge(',
+        replace:
+          'return ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => null)(',
       },
     ],
     tests,
@@ -45,9 +35,9 @@ export default [
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: `      Rows: rows =>
-        rows.fold.judge(`,
-        replace: `      Rows: rows => ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => rows)(`,
+        find: 'return rows.fold.judge(',
+        replace:
+          'return ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => rows)(',
       },
     ],
     tests,

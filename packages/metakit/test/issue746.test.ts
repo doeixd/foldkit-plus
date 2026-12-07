@@ -52,7 +52,11 @@ const forged = (node: Node.Node): Node.Rows => {
 const overList = forged(toNode(Arr.any($.items, each => each.ok)))
 const overRelated = forged(toNode(Relation.any($.row, Lines, each => each.open)))
 
-const detail = Option.getOrThrow(Node.unknownFold(overList)).detail
+// Not thrown here: where a mutant accepts the fold, the tests below fail, not the collection.
+const detail = Option.match(Node.unknownFold(overList), {
+  onNone: () => 'the fold was accepted',
+  onSome: refusal => refusal.detail,
+})
 
 describe('a fold outside the kernel (#746)', () => {
   it('is refused where a Rows node is defined, naming the fold and the ones there are', () => {

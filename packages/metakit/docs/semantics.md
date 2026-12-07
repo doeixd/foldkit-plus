@@ -133,6 +133,7 @@ Evaluation here is the reference evaluator: `Expr.evalResult` returns a refusal 
 - An element passes only where its test is `true`.
 - Over an empty list, `any` is false, `every` true, `count` and `sum` 0, and `min` and `max` null.
 - A refused answer refuses every fold that needs it, except that `any` and `every` settle past it (§1).
+- The folds are the ten the kernel has (`Node.rowsFolds`), a closed set. A fold named outside it, which only a cast can build, is refused at once where the node is defined (`Node.Rows` throws), and, for a node built around the constructor, by every reader with the one answer of `Node.unknownFold`: evaluation, `judgeNode` and `residualizeNode` give a refusal (`unsupported`, `rows.<id>`) and run no reading of the fold's own; `Artifact.encodeExpr` and the fingerprint fail with `UnsupportedNodeError` (`nodeTag: 'Rows'`); `Node.key` throws; and SQL lowers nothing of it.
 
 ### Scope: what a reference refers to
 
