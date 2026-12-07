@@ -286,6 +286,68 @@ const fieldWriteSteady = (write: AnyWrite, field: string, body: Node.Node): bool
   return false
 }
 
+/** Substitute written row fields into `node` to check whether a second run's selection can refuse. */
+const substRow = (
+  node: Node.Node,
+  binder: Node.Binder,
+  written: ReadonlyMap<string, Node.Node>,
+): Option.Option<Node.Node> => {
+  const opt = (n: Option.Option<Node.Node>) =>
+    Option.match(n, {
+      onNone: () => Option.some(Option.none<Node.Node>()),
+      onSome: inner => Option.map(go(inner), Option.some),
+    })
+  const pairs = <K>(entries: ReadonlyArray<readonly [K, Node.Node]>) =>
+    Option.all(entries.map(([k, v]) => Option.map(go(v), next => [k, next] as const)))
+  const go = (n: Node.Node): Option.Option<Node.Node> =>
+    Node.$match(n, {
+      Lit: () => Option.some(n),
+      Opaque: () => Option.none(),
+      Path: p => {
+        if (p.bound !== binder) return Option.some(n)
+        const [head, ...rest] = p.segments
+        if (head === undefined) return Option.none()
+        const body = written.get(head)
+        return body === undefined
+          ? Option.some(n)
+          : rest.length === 0
+            ? Option.some(body)
+            : Option.none()
+      },
+      Call: c => Option.map(Option.all(c.args.map(go)), args => Node.Call({ ...c, args })),
+      If: i =>
+        Option.map(
+          Option.all([go(i.cond), go(i.then), go(i.otherwise)]),
+          ([cond, then, otherwise]) => Node.If({ cond, then, otherwise }),
+        ),
+      Match: m =>
+        Option.map(
+          Option.all([go(m.on), pairs(m.cases), opt(m.otherwise)]),
+          ([on, cases, otherwise]) => Node.Match({ on, cases, otherwise }),
+        ),
+      Rows: r =>
+        Option.map(
+          Option.all([
+            Node.RowsOver.$match(r.over, {
+              List: ({ list }) => Option.map(go(list), next => Node.RowsOver.List({ list: next })),
+              Related: () => Option.none<Node.RowsOver>(),
+            }),
+            opt(r.where),
+            opt(r.value),
+            pairs(r.set),
+          ]),
+          ([over, where, value, set]) => Node.Rows({ ...r, over, where, value, set }),
+        ),
+    })
+  return go(node)
+}
+
+const postTestSteady = (
+  test: Node.Node,
+  binder: Node.Binder,
+  set: ReadonlyArray<readonly [string, Node.Node]>,
+): boolean => Option.exists(substRow(test, binder, new Map(set)), Facts.cannotRefuse)
+
 /**
  * Whether a list write is refused by no element: its key and the element's
  * key field, or its test, and what it sets, are values no operation refuses
@@ -307,16 +369,28 @@ export const steady = (write: AnyWrite): boolean => {
       if (declared !== undefined && changesKey(node, declared)) return false
       if (declared === undefined && changesAnyKey(node, Node.rowsSource(node.over))) return false
     }
-    // A path set is copied, not compared; a literal is held to `cannotRefuse` since a later run may read it (a NUL text, NaN).
+    const read = elementFieldsRead(write)
+    // A path set into an unread field is copied, not compared; a literal or a
+    // field the selection reads is held to `cannotRefuse` since a later run
+    // may read what was written (a NUL text, NaN, or wider integer).
     return (
-      setBodies(set).every(body => Node.$is('Path')(body) || Facts.cannotRefuse(body)) &&
-      set.every(([field, body]) => fieldWriteSteady(write, field, body))
+      set.every(
+        ([field, body]) =>
+          (!touches(read, [field]) && Node.$is('Path')(body)) || Facts.cannotRefuse(body),
+      ) && set.every(([field, body]) => fieldWriteSteady(write, field, body))
     )
   }
   return Way.$match(write.way, {
     removeWhere: ({ test }) => Facts.cannotRefuse(test),
     patch: ({ key, value, set }) => keyed(key, value) && patchSteady(set),
-    patchWhere: ({ test, set }) => Facts.cannotRefuse(test) && patchSteady(set),
+    patchWhere: ({ test, set, binder }) =>
+      Facts.cannotRefuse(test) &&
+      patchSteady(set) &&
+      (!touches(
+        fieldsRead(binder)(test),
+        set.map(([field]) => field),
+      ) ||
+        postTestSteady(test, binder, set)),
     set: () => false,
     add: () => false,
     combine: () => false,

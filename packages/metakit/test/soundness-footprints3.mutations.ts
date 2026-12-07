@@ -99,8 +99,8 @@ export default [
   edit(
     'H4: steady skips fieldWriteSteady check on patch fields',
     '../src/transitionWrites.ts',
-    '      set.every(([field, body]) => fieldWriteSteady(write, field, body))',
-    '      true',
+    ') && set.every(([field, body]) => fieldWriteSteady(write, field, body))',
+    ') && true',
   ),
   edit(
     'H4: fieldWriteSteady ignores nested Keyed holds on target row field',

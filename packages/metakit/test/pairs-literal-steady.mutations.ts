@@ -6,9 +6,9 @@ export default [
     edits: [
       {
         file: '../src/transitionWrites.ts',
-        find: "setBodies(set).every(body => Node.$is('Path')(body) || Facts.cannotRefuse(body))",
+        find: "(!touches(read, [field]) && Node.$is('Path')(body)) || Facts.cannotRefuse(body)",
         replace:
-          "setBodies(set).every(body => Node.$is('Path')(body) || Node.$is('Lit')(body) || Facts.cannotRefuse(body))",
+          "(!touches(read, [field]) && Node.$is('Path')(body)) || Node.$is('Lit')(body) || Facts.cannotRefuse(body)",
       },
     ],
     tests,
