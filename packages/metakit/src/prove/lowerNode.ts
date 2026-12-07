@@ -142,7 +142,11 @@ export const nodeLowering = (
           free = z3.Bool.const(key)
           opaque.set(key, free)
         }
-        return { ...present(free, 'other'), isNull: flagVar(`absent:${key}`) }
+        return {
+          ...present(free, 'other'),
+          isNull: flagVar(`absent:${key}`),
+          refused: flagVar(`refused:${key}`),
+        }
       },
       Rows: rows => lowerRows(ctx, lower, rows),
     })
