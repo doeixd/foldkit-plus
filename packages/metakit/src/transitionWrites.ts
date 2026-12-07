@@ -4,7 +4,7 @@
  */
 import { Option, SchemaAST, type Schema } from 'effect'
 import { Abstract, Interval } from './abstract.js'
-import { changesKey, declaredKeyOfList } from './footprintWalk.js'
+import { changesAnyKey, changesKey, declaredKeyOfList } from './footprintWalk.js'
 import { EACH_PATCH_KEY } from './machineEachFold.js'
 import * as Node from './node.js'
 import type { ReaderOptions } from './expr.js'
@@ -21,7 +21,7 @@ import type { Transition, WriteEquation } from './transition.js'
 import { Way, wayOf } from './transitionWay.js'
 import { variantReads } from './variantWrite.js'
 import * as Verdict from './verdict.js'
-import { HoldPlan } from './writeHolds.js'
+import { containsKeyed, HoldPlan } from './writeHolds.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 export type AnyTransition = Transition<never, never, unknown, never>
@@ -231,31 +231,29 @@ const differ = (x: unknown, y: unknown): boolean =>
   (typeof x === 'string' || typeof x === 'number') &&
   Node.textIdentity(x) !== Node.textIdentity(y)
 
+const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
+    seen.add(current)
+    current = current.thunk()
+  }
+  return current
+}
+
 /** The Schema of field `key` of the elements of the list a write changes, where the list's Schema says it. */
 const elementField = (write: AnyWrite, key: string): Option.Option<SchemaAST.AST> => {
   const { node } = write.value
   if (!Node.$is('Rows')(node)) return Option.none()
-  return Option.flatMap(elementAst(Node.rowsSource(node.over)), element =>
-    Option.fromUndefinedOr(
+  return Option.flatMap(elementAst(Node.rowsSource(node.over)), rawElement => {
+    const element = unwrapSuspend(rawElement)
+    return Option.fromUndefinedOr(
       SchemaAST.isObjects(element)
         ? element.propertySignatures.find(property => property.name === key)?.type
         : undefined,
-    ),
-  )
-}
-
-const containsKeyed = (plan: HoldPlan): boolean =>
-  HoldPlan.$match(plan, {
-    Keyed: () => true,
-    Set: () => false,
-    Option: ({ inner }) => Option.exists(inner, containsKeyed),
-    Array: ({ elements, rest }) =>
-      elements.some(el => Option.exists(el, containsKeyed)) || Option.exists(rest, containsKeyed),
-    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyed(inner)),
-    Variants: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
-    ByVariant: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
-    Union: ({ members }) => members.some(containsKeyed),
+    )
   })
+}
 
 const directKeyedOf = (plan: HoldPlan): Extract<HoldPlan, { readonly _tag: 'Keyed' }> | undefined =>
   HoldPlan.$match(plan, {
@@ -307,6 +305,7 @@ export const steady = (write: AnyWrite): boolean => {
       if (EACH_PATCH_KEY in node.fold) return false
       const declared = declaredKeyOfList(Node.rowsSource(node.over))
       if (declared !== undefined && changesKey(node, declared)) return false
+      if (declared === undefined && changesAnyKey(node, Node.rowsSource(node.over))) return false
     }
     // A path set is copied, not compared; a literal is held to `cannotRefuse` since a later run may read it (a NUL text, NaN).
     return (

@@ -148,6 +148,21 @@ export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
     Union: ({ members }) => members.some(containsKeyedOrSet),
   })
 
+/** Whether `plan` contains any `Keyed` list anywhere inside it (fields, index signatures, arrays, tuples, Options, unions). */
+export const containsKeyed = (plan: HoldPlan): boolean =>
+  HoldPlan.$match(plan, {
+    Keyed: () => true,
+    Set: () => false,
+    Option: ({ inner }) => Option.exists(inner, containsKeyed),
+    Array: ({ elements, rest }) =>
+      elements.some(el => Option.exists(el, containsKeyed)) || Option.exists(rest, containsKeyed),
+    Fields: ({ fields, rest }) =>
+      fields.some(([, inner]) => containsKeyed(inner)) || Option.exists(rest, containsKeyed),
+    Variants: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
+    ByVariant: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
+    Union: ({ members }) => members.some(containsKeyed),
+  })
+
 /**
  * Project `plan` to the 3-variant `Holds` subset (`Keyed | Fields | Variants`)
  * that `@doeixd/metakit/lowered` can execute directly; `undefined` when any

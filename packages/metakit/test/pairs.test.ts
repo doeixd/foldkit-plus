@@ -326,20 +326,29 @@ describe('the report of evidence', () => {
   })
 })
 
-describe('Pairs over nested keyed rows and key renames', () => {
+describe('Pairs over nested keyed rows, records, index signatures, Options, and key renames', () => {
   const Item = Schema.Struct({ iid: Text.wellFormed, v: Schema.Int })
   const Items = Arr.keyed(Item, i => i.iid)
   const OtherItems = Arr.keyed(Item, i => i.v)
+  const RestItems = Schema.StructWithRest(Schema.Struct({ primary: Items }), [
+    Schema.Record(Schema.String, Items),
+  ])
   const Row = Schema.Struct({
     id: Text.wellFormed,
     items: Items,
+    dict: Schema.Record(Schema.String, Items),
+    restStruct: RestItems,
+    optItems: Schema.Option(Items),
+    optDict: Schema.Option(Schema.Record(Schema.String, Items)),
+    tupItems: Schema.Tuple([Schema.Int, Items]),
+    plainDict: Schema.Record(Schema.String, Schema.Array(Item)),
     qty: Schema.Int,
     flag: Schema.Boolean,
   })
   const Rows = Arr.keyed(Row, r => r.id)
   const NestedState = Schema.Struct({ rows: Rows })
 
-  it('agrees with seeded two-order execution for every pair decided True over nested keyed rows', () => {
+  it('agrees with seeded two-order execution for every pair decided True over nested keyed rows, records, index signatures, and Options', () => {
     const PatchUnkeyed = Transition.make({
       state: NestedState,
       input: Schema.Struct({ items: Schema.Array(Item) }),
@@ -360,6 +369,65 @@ describe('Pairs over nested keyed rows and key renames', () => {
       apply: ({ state, input }) => [
         // @ts-expect-error: deliberately assigning a differently-keyed list to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ items: input.items })),
+      ],
+    })
+    const PatchDictBad = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ dict: Schema.Record(Schema.String, Schema.Array(Item)) }),
+      apply: ({ state, input }) => [
+        // @ts-expect-error: deliberately assigning an unkeyed record to verify Pairs.commutes refuses True
+        Transition.patch(state.rows, 'x', () => ({ dict: input.dict })),
+      ],
+    })
+    const PatchRestBad = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({
+        rest: Schema.StructWithRest(Schema.Struct({ primary: Schema.Array(Item) }), [
+          Schema.Record(Schema.String, Schema.Array(Item)),
+        ]),
+      }),
+      apply: ({ state, input }) => [
+        // @ts-expect-error: deliberately assigning an unkeyed StructWithRest to verify Pairs.commutes refuses True
+        Transition.patch(state.rows, 'x', () => ({ restStruct: input.rest })),
+      ],
+    })
+    const PatchOptBad = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ opt: Schema.Option(Schema.Array(Item)) }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.rows, 'x', () => ({ optItems: input.opt })),
+      ],
+    })
+    const PatchOptGood = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ opt: Schema.Option(Items) }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.rows, 'x', () => ({ optItems: input.opt })),
+      ],
+    })
+    const PatchOptDictBad = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({
+        opt: Schema.Option(Schema.Record(Schema.String, Schema.Array(Item))),
+      }),
+      apply: ({ state, input }) => [
+        // @ts-expect-error: deliberately assigning an Option of unkeyed record to verify Pairs.commutes refuses True
+        Transition.patch(state.rows, 'x', () => ({ optDict: input.opt })),
+      ],
+    })
+    const PatchTupBad = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ tup: Schema.Tuple([Schema.Int, Schema.Array(Item)]) }),
+      apply: ({ state, input }) => [
+        // @ts-expect-error: deliberately assigning a tuple with unkeyed array to verify Pairs.commutes refuses True
+        Transition.patch(state.rows, 'x', () => ({ tupItems: input.tup })),
+      ],
+    })
+    const PatchPlainDict = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ dict: Schema.Record(Schema.String, Schema.Array(Item)) }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.rows, 'x', () => ({ plainDict: input.dict })),
       ],
     })
     const PatchQty = Transition.make({
@@ -385,8 +453,15 @@ describe('Pairs over nested keyed rows and key renames', () => {
 
     expect(Verdict.isUnknown(Pairs.commutes(PatchUnkeyed, RemoveX))).toBe(true)
     expect(Verdict.isUnknown(Pairs.commutes(PatchOtherKeyed, RemoveX))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(PatchDictBad, RemoveX))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(PatchRestBad, RemoveX))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(PatchOptBad, RemoveX))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(PatchOptDictBad, RemoveX))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(PatchTupBad, RemoveX))).toBe(true)
     expect(Verdict.isUnknown(Pairs.commutes(PatchRename, RemoveFlag))).toBe(true)
     expect(Verdict.isTrue(Pairs.commutes(PatchSameKeyed, RemoveX))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(PatchOptGood, RemoveX))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(PatchPlainDict, RemoveX))).toBe(true)
     expect(Verdict.isTrue(Pairs.commutes(PatchQty, RemoveX))).toBe(true)
 
     const NestedMachine = Machine.make({
@@ -395,6 +470,13 @@ describe('Pairs over nested keyed rows and key renames', () => {
         PatchUnkeyed,
         PatchSameKeyed,
         PatchOtherKeyed,
+        PatchDictBad,
+        PatchRestBad,
+        PatchOptBad,
+        PatchOptGood,
+        PatchOptDictBad,
+        PatchTupBad,
+        PatchPlainDict,
         PatchQty,
         PatchRename,
         RemoveX,
@@ -422,47 +504,75 @@ describe('Pairs over nested keyed rows and key renames', () => {
       steps: inputs.map(input => (cur: typeof NestedState.Type) => Transition.step(t, cur, input)),
     })
 
+    const dup = [
+      { iid: 'k', v: 1 },
+      { iid: 'k', v: 2 },
+    ] as const
+    const single = [{ iid: 'k', v: 1 }] as const
+
     const arms = [
-      makeArm('PatchUnkeyed', PatchUnkeyed, [
-        {
-          items: [
-            { iid: 'k', v: 1 },
-            { iid: 'k', v: 2 },
-          ],
-        },
-        { items: [{ iid: 'k', v: 1 }] },
-      ]),
+      makeArm('PatchUnkeyed', PatchUnkeyed, [{ items: [...dup] }, { items: [...single] }]),
       makeArm('PatchSameKeyed', PatchSameKeyed, [
-        { items: Keyed.make(Items, [{ iid: 'k', v: 1 }]) },
+        { items: Keyed.make(Items, [...single]) },
         { items: Keyed.empty(Items) },
       ]),
-      makeArm('PatchOtherKeyed', PatchOtherKeyed, [
-        {
-          items: Keyed.make(OtherItems, [
-            { iid: 'k', v: 1 },
-            { iid: 'k', v: 2 },
-          ]),
-        },
+      makeArm('PatchOtherKeyed', PatchOtherKeyed, [{ items: Keyed.make(OtherItems, [...dup]) }]),
+      makeArm('PatchDictBad', PatchDictBad, [
+        { dict: { a: [...dup] } },
+        { dict: { a: [...single] } },
       ]),
+      makeArm('PatchRestBad', PatchRestBad, [
+        { rest: { primary: [...single], extra: [...dup] } },
+        { rest: { primary: [...single] } },
+      ]),
+      makeArm('PatchOptBad', PatchOptBad, [{ opt: Option.some([...dup]) }, { opt: Option.none() }]),
+      makeArm('PatchOptGood', PatchOptGood, [
+        { opt: Option.some(Keyed.make(Items, [...single])) },
+        { opt: Option.none() },
+      ]),
+      makeArm('PatchOptDictBad', PatchOptDictBad, [
+        { opt: Option.some({ a: [...dup] }) },
+        { opt: Option.none() },
+      ]),
+      makeArm('PatchTupBad', PatchTupBad, [{ tup: [1, [...dup]] }, { tup: [2, [...single]] }]),
+      makeArm('PatchPlainDict', PatchPlainDict, [{ dict: { a: [...dup] } }, { dict: {} }]),
       makeArm('PatchQty', PatchQty, [{ qty: 7 }, { qty: 9 }]),
       makeArm('PatchRename', PatchRename, [{}]),
       makeArm('RemoveX', RemoveX, [{}]),
       makeArm('RemoveFlag', RemoveFlag, [{}]),
     ]
 
+    const makeRow = (
+      id: string,
+      items: typeof Items.Type,
+      qty: number,
+      flag: boolean,
+    ): typeof Row.Type => ({
+      id,
+      items,
+      dict: {},
+      restStruct: { primary: Keyed.empty(Items) },
+      optItems: Option.none(),
+      optDict: Option.none(),
+      tupItems: [0, Keyed.empty(Items)],
+      plainDict: {},
+      qty,
+      flag,
+    })
+
     const states: ReadonlyArray<typeof NestedState.Type> = [
       { rows: Keyed.empty(Rows) },
-      { rows: Keyed.make(Rows, [{ id: 'x', items: Keyed.empty(Items), qty: 1, flag: false }]) },
+      { rows: Keyed.make(Rows, [makeRow('x', Keyed.empty(Items), 1, false)]) },
       {
         rows: Keyed.make(Rows, [
-          { id: 'x', items: Keyed.make(Items, [{ iid: 'a', v: 1 }]), qty: 1, flag: false },
-          { id: 'y', items: Keyed.empty(Items), qty: 2, flag: true },
+          makeRow('x', Keyed.make(Items, [{ iid: 'a', v: 1 }]), 1, false),
+          makeRow('y', Keyed.empty(Items), 2, true),
         ]),
       },
       {
         rows: Keyed.make(Rows, [
-          { id: 'x', items: Keyed.empty(Items), qty: 1, flag: true },
-          { id: 'z', items: Keyed.empty(Items), qty: 3, flag: false },
+          makeRow('x', Keyed.empty(Items), 1, true),
+          makeRow('z', Keyed.empty(Items), 3, false),
         ]),
       },
     ]
@@ -507,6 +617,6 @@ describe('Pairs over nested keyed rows and key renames', () => {
         }
       }
     }
-    expect(decidedPairCases).toBeGreaterThanOrEqual(80)
+    expect(decidedPairCases).toBeGreaterThanOrEqual(140)
   })
 })
